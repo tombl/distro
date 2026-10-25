@@ -16,11 +16,8 @@
 }:
 
 let
-  # The UAPI headers are fixed-output so that kernel bumps which leave them
-  # untouched do not change the store path of, and so rebuild, the whole
-  # userland. When a bump does change them, the build fails with a hash
-  # mismatch that names the new value to paste here.
-  headers = pkgs.stdenvNoCC.mkDerivation {
+  # A kernel-only bump should keep the sysroot and its consumers cached.
+  headerAttrs = {
     pname = "linux-headers";
     version = "0.0.0";
     inherit src;
@@ -52,7 +49,13 @@ pkgs.stdenvNoCC.mkDerivation {
   version = "0.0.0";
   inherit src;
 
-  passthru = { inherit headers; };
+  passthru = {
+    headers = pkgs.stdenvNoCC.mkDerivation headerAttrs;
+
+    # In CI, make the store path depend on the recipe as well as the hash.
+    # An old cached output could otherwise hide a change to the UAPI.
+    checks.headers = pkgs.testers.invalidateFetcherByDrvHash pkgs.stdenvNoCC.mkDerivation headerAttrs;
+  };
 
   # The output is wasm: nixpkgs' fixup would strip nothing.
   dontFixup = true;
