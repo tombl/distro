@@ -163,6 +163,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
             userland
             ;
           image-resolver = self.image-checks.resolver;
+          image-modes = self.image-checks.modes;
         };
       };
 
