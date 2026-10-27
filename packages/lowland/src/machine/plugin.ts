@@ -57,18 +57,12 @@ export interface MachineSetup {
 export interface MachinePlugin {
   /** Contributes configuration before the machine is booted. */
   configure(setup: MachineSetup): void | Promise<void>;
-  /** Runs after boot; `bootMachine()` does not resolve until this hook does. */
-  booted?(machine: Machine): void | Promise<void>;
   /**
-   * Runs when `machine.close()` is called, before workers and devices are torn
-   * down. Hooks run one at a time in reverse plugin order, so a plugin can
-   * still use the plugins listed before it. Every hook runs even if one
-   * rejects; the first rejection makes `machine.closed` reject and forces
-   * teardown (see {@link Machine.close}). There is no general timeout, so a
-   * hook must bound its own work. Hooks do not run when the guest powers off
-   * or the machine fails.
+   * Runs after every boot, reboots included. `bootMachine()` does not
+   * resolve until this hook does. On a reboot, `machine.nextBoot` waits for it too.
+   * Return before awaiting the next boot or asking the agent to change power state.
    */
-  closing?(): void | Promise<void>;
+  booted?(machine: Machine): void | Promise<void>;
 }
 
 /** Routes early kernel output to a writable stream before the machine boots. */
