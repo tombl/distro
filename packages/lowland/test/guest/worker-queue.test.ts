@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
-import { bootMachine } from "@lowland/kernel";
-import { guestAgent } from "../src/index.ts";
+import { bootMachine } from "../../src/machine/index.ts";
+import { guestAgent } from "../../src/guest/index.ts";
 import { root_mount } from "./assets.ts";
 import { collect } from "./helpers.ts";
 
