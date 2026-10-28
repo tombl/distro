@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
-import { open, readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { open, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { bootMachine } from "../../src/machine/index.ts";
@@ -17,18 +16,6 @@ async function boot(root: Mount) {
   const guest = guestAgent({ mounts: [root] });
   const machine = await bootMachine({ cpus: 1, plugins: [guest] });
   return { guest, machine };
-}
-
-function erofs_bytes(size = 4096) {
-  const bytes = new Uint8Array(size);
-  new DataView(bytes.buffer).setUint32(1024, 0xe0f5e1e2, true);
-  return bytes;
-}
-
-function ext4_bytes(size = 4096) {
-  const bytes = new Uint8Array(size);
-  new DataView(bytes.buffer).setUint16(1024 + 56, 0xef53, true);
-  return bytes;
 }
 
 test("boots the root image with the guest agent", async (t) => {
@@ -67,20 +54,22 @@ test("is the root of a mount table, beneath an overlay", () => {
     type: "erofs",
     mode: "overlay",
   });
-  const blob = new Blob([erofs_bytes()]);
+  const blob = new Blob([new ArrayBuffer(4096)]);
   assert.deepEqual(rootImage(blob), { path: "/", source: blob, mode: "overlay" });
 });
 
-test("reads the filesystem of bytes and paths now", async () => {
-  assert.equal(rootImage(erofs_bytes()).type, "erofs");
-  assert.equal(rootImage(ext4_bytes().buffer).type, "ext4");
-  assert.equal(rootImage(canonical_image).type, "erofs");
-  assert.equal(rootImage(pathToFileURL(canonical_image)).type, "erofs");
-  // Fetched images are read when the machine boots, and the guest tries
-  // each filesystem.
-  assert.equal(rootImage(new URL("https://example.com/app.ext4")).type, undefined);
+test("defers opening and identifying custom images until boot", async () => {
   await using handle = await open(canonical_image, "r");
-  assert.equal(rootImage(handle).type, undefined);
+  for (const source of [
+    await readFile(canonical_image),
+    new ArrayBuffer(4096),
+    canonical_image,
+    pathToFileURL(canonical_image),
+    new URL("https://example.com/app.ext4"),
+    handle,
+  ]) {
+    assert.deepEqual(rootImage(source), { path: "/", source, mode: "overlay" });
+  }
 });
 
 test("boots an image from a path", async () => {
@@ -116,53 +105,22 @@ test("never writes to the image", async () => {
   {
     const { guest, machine } = await boot(rootImage(path));
     await using _ = machine;
-    assert.equal(rootImage(path).type, "ext4");
     await guest.fs.writeTextFile("/root/marker", "discarded\n");
     assert.deepEqual((await guest.run(["sync"])).status, success);
   }
   assert.ok(before.equals(await readFile(path)));
 });
 
-test("rejects bytes without a superblock", () => {
-  assert.throws(
-    () => rootImage(new Uint8Array(4096)),
-    new Error(
-      "the image bytes are not a filesystem image: got 4096 bytes with no EROFS or ext4 superblock",
-    ),
+test("reports the guest's filesystem attempts for unrecognized whole sectors", async () => {
+  await assert.rejects(
+    boot(rootImage(new Uint8Array(4096))),
+    /mounting .*4096 bytes.*tried .*EINVAL/,
   );
 });
 
-test("rejects a file that is not a filesystem image", async () => {
-  await using directory = await scratch_directory();
-  const path = join(directory.path, "index.html");
-  const page =
-    "<!doctype html><html><head><title>app</title></head><body>not an image</body></html>\n";
-  await writeFile(path, page);
-  assert.throws(
-    () => rootImage(path),
-    new Error(`${path} is not a filesystem image: got ${page.length} bytes`),
-  );
-});
-
-// Linux lists a process's open files in /proc/self/fd.
-const open_files = async () => (await readdir("/proc/self/fd")).length;
-
-test("rejects a file that is not whole sectors without leaking it", async () => {
-  await using directory = await scratch_directory();
-  const path = join(directory.path, "partial.ext4");
-  await writeFile(path, ext4_bytes(4097));
-  const before = await open_files();
-  for (let i = 0; i < 10; i++) {
-    assert.throws(
-      () => rootImage(path),
-      new Error(
-        `${path} is not a filesystem image: got 4097 bytes, which is not a multiple of 512`,
-      ),
-    );
-  }
-  assert.equal(await open_files(), before);
-});
-
-test("rejects a missing file now", () => {
-  assert.throws(() => rootImage("/no/such/image.erofs"), { code: "ENOENT" });
+test("rejects a missing file, partial sector or HTML response before boot", async () => {
+  await assert.rejects(boot(rootImage("/no/such/image.erofs")), { code: "ENOENT" });
+  await assert.rejects(boot(rootImage(new Uint8Array(4097))), /not a multiple of 512/);
+  const page = new Response("<html>", { headers: { "content-type": "text/html" } });
+  await assert.rejects(boot(rootImage(page)), /not a disk image.*text\/html/);
 });
