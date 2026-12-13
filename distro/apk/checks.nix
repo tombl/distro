@@ -1,6 +1,7 @@
 {
   apk,
   apk-tools,
+  apk-tools-host,
   bash,
   busybox,
   ca-certificates,
@@ -82,6 +83,19 @@ let
   '';
 in
 {
+  publish =
+    pkgs.runCommand "apk-publish-check"
+      {
+        nativeBuildInputs = [
+          apk-tools-host
+          pkgs.openssl
+          pkgs.rclone
+        ];
+      }
+      ''
+        bash ${./publish-test.sh} ${../site/scripts/publish-apk-repo.sh} ${installRepository}
+        touch "$out"
+      '';
   install = vm-test.installedTest {
     name = "apk-tools-install";
     init = ../apk-tools/install-test.sh;

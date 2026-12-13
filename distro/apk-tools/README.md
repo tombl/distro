@@ -46,6 +46,21 @@ Repositories built by Nix are unsigned and local system construction uses
 `--allow-untrusted`. Release signing remains outside Nix so a private key never
 becomes a derivation input or enters the store.
 
+Package files are named `<name>-<version>.<identity>.apk`. The suffix is the
+first 16 hex digits of the package's v3 identity hash. The index records this
+pattern as its `pkgname-spec`, so apk can find each file from the same
+`.../wasm32/Packages.adb` URL. A change to package metadata or any payload
+file gives the package a new URL, even if its version stays the same. A change
+to compression alone keeps the identity. In that case publication fails if
+the bytes at the immutable URL differ.
+
+Publishing is append-only. Each deployment uploads new packages, then replaces
+the signed `Packages.adb` index. An older index still resolves to the same
+files, even after a package leaves the current repository. Use `apk update`
+to get the latest index. To roll back, publish the previous package set with
+the current publisher. The old `rclone sync` workflow would delete packages
+still referenced by installed machines.
+
 Build the complete repository with:
 
 ```console
@@ -56,6 +71,10 @@ The repository checks boot package-installed ext4 systems. One invokes target
 apk to install jq, Lua, and a scripted package from a nested local repository;
 another installs Bash, coreutils, file, ncurses, and util-linux by name and
 verifies their dependency, ownership, replacement, and removal behavior.
+
+`nix build .#checks.x86_64-linux.repository-check-publish` exercises the
+publisher with a disposable signing key and a local bucket. It checks a fresh
+signed install, retention of earlier packages and refusal to overwrite an APK.
 
 `replaces` permits the selected full userland package to overwrite a BusyBox
 applet (and lets util-linux win its shared `kill` path over coreutils). apk does
