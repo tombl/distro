@@ -24,10 +24,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+mkdir -p "$target/etc/apk/keys"
+cp /etc/apk/keys/site.rsa.pub "$target/etc/apk/keys/site.rsa.pub"
 apk \
   --root "$target" \
   --arch wasm32 \
-  --allow-untrusted \
   --repository "$repository" \
   add --initdb \
   apk-tools \
@@ -36,8 +37,6 @@ apk \
   lowland-boot
 
 cp /sbin/site-init "$target/init"
-mkdir -p "$target/etc/apk/keys"
-cp /etc/apk/keys/site.rsa.pub "$target/etc/apk/keys/site.rsa.pub"
 cp /etc/apk/repositories "$target/etc/apk/repositories"
 cp -P /etc/resolv.conf "$target/etc/resolv.conf"
 touch "$target/etc/lowland-installed"

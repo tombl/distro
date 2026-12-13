@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { testAsset } from "../../../scripts/test-assets.ts";
 
 // The deployed site, from the config's second web server.
 test.use({ baseURL: process.env.SITE_BASE_URL });
@@ -56,6 +58,37 @@ async function waitForGuest(page) {
   return input;
 }
 
+test.beforeEach(async ({ page }) => {
+  await page.route("https://assets.low.land/apk/**", async (route) => {
+    const requested = new URL(route.request().url());
+    const local = new URL(requested.pathname + requested.search, page.url());
+    const response = await page.request.get(local.href);
+    await route.fulfill({ response });
+  });
+});
+
+// Supply the test trust root from the local fixture, independently of the
+// package server. Only the live guest's temporary overlay changes.
+async function trustCandidate(input) {
+  const key = await readFile(await testAsset("site-test.rsa.pub"), "base64");
+  await run(input, `echo ${key} | base64 -d > /etc/apk/keys/site.rsa.pub`);
+}
+
+test("the live guest only accepts the candidate index with its test key", async ({ page }) => {
+  await page.goto("/?webgl=0");
+  const input = await waitForShell(page);
+  // apk update can succeed with an untrusted index. Ask for a package
+  // available only from the candidate, without modifying the live system.
+  const probe = "apk --no-cache add --simulate lowland-boot";
+  await run(input, `${probe} || printf 'candidate-%s\\n' rejected`);
+  await expectOutput(page, /UNTRUSTED signature/, { timeout: 30_000 });
+  await expectOutput(page, /^candidate-rejected$/m);
+
+  await trustCandidate(input);
+  await run(input, `${probe} && printf 'candidate-%s\\n' verified`);
+  await expectOutput(page, /^candidate-verified$/m, { timeout: 30_000 });
+});
+
 test("boots and formats a blank persistent disk into the canonical system", async ({
   browserName,
   page,
@@ -68,12 +101,6 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
     if (/\/rootfs-[^/]+\.erofs$/.test(new URL(request.url()).pathname)) {
       rootfsRequests.push(request.headers());
     }
-  });
-  await page.route("https://assets.low.land/apk/**", async (route) => {
-    const requested = new URL(route.request().url());
-    const local = new URL(requested.pathname + requested.search, page.url());
-    const response = await page.request.get(local.href);
-    await route.fulfill({ response });
   });
 
   await page.goto("/?webgl=0");
@@ -91,6 +118,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   );
   await expectOutput(page, /^install-disk-blank$/m);
 
+  await trustCandidate(input);
   await run(input, "install-lowland");
   await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
 
@@ -106,7 +134,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
 
   await run(
     installedInput,
-    "printf user-customized > /boot/index.html; apk --allow-untrusted fix --reinstall lowland-boot; grep -qx user-customized /boot/index.html && test -f /boot/index.html.apk-new && printf 'protected-boot-%s\\n' ok",
+    "printf user-customized > /boot/index.html; apk fix --reinstall lowland-boot && grep -qx user-customized /boot/index.html && test -f /boot/index.html.apk-new && printf 'protected-boot-%s\\n' ok",
   );
   await expectOutput(page, /^protected-boot-ok$/m, { timeout: 60_000 });
 
