@@ -14,7 +14,7 @@
 let
   targetTriple = platform.system.rust.rustcTargetSpec;
 
-  frontend = import ./cargo.nix { inherit pkgs rustc-wasm-linux; };
+  frontend = import ./cargo.nix { inherit pkgs rustc-wasm-linux targetTriple; };
   ports = rust-crate-patches.package;
 
   cargoConfig = pkgs.writeText "wasm32-linux-cargo-config.toml" ''
@@ -36,8 +36,7 @@ let
       # Keep the frontend and compiler paired when consumers install only this
       # wrapper from Nix; an explicit RUSTC remains an escape hatch.
       export RUSTC="''${RUSTC:-${rust-toolchain.rustc}/bin/rustc}"
-      export CARGO_BUILD_TARGET="''${CARGO_BUILD_TARGET:-${targetTriple}}"
-      export LOWLAND_RUST_PORTS=${ports}
+      export LOWLAND_RUST_PORTS="''${LOWLAND_RUST_PORTS-${ports}}"
       exec ${frontend}/bin/cargo --config ${cargoConfig} "$@"
     '').overrideAttrs
       (old: {
@@ -72,7 +71,7 @@ let
     (baseBuildRustPackage (
       args
       // {
-        LOWLAND_RUST_PORTS = ports;
+        LOWLAND_RUST_PORTS = args.LOWLAND_RUST_PORTS or ports;
         cargoBuildFlags = [ "--locked" ] ++ asList (args.cargoBuildFlags or [ ]);
         # Target crt objects are Wasm objects rather than LLVM bitcode.
         CARGO_PROFILE_RELEASE_LTO = "false";

@@ -18,7 +18,7 @@
      /// remove all residual state from previous lock files.
 --- a/src/ops/resolve.rs
 +++ b/src/ops/resolve.rs
-@@ -265,6 +265,51 @@
+@@ -265,6 +265,53 @@
          (resolve, resolved_with_overrides)
      };
  
@@ -35,12 +35,14 @@
 +    } else {
 +        // Keep using the full workspace lock here. The selected subgraph
 +        // omits optional dependencies and cannot itself pin every edge.
++        // An unlocked install has no workspace lock. Keep its first-pass
++        // choices, including path patches that override newer versions.
 +        let selected = resolve_with_previous(
 +            &mut registry,
 +            ws,
 +            cli_features,
 +            has_dev_units,
-+            resolve.as_ref(),
++            Some(resolve.as_ref().unwrap_or(&resolved_with_overrides)),
 +            None,
 +            specs,
 +            false,
@@ -70,7 +72,7 @@
      let pkg_set = get_resolved_packages(&resolved_with_overrides, registry)?;
  
      let members_with_features = ws.members_with_features(specs, cli_features)?;
-@@ -551,6 +596,78 @@
+@@ -551,6 +598,79 @@
      let mut deferred = gctx.deferred_global_last_use()?;
      deferred.save_no_error(gctx);
      Ok(resolved)
@@ -85,10 +87,11 @@
 +    let CompileKind::Target(target) = kind else {
 +        return None;
 +    };
-+    if target.rustc_target().as_str() != "wasm32-lowland-linux-musl" {
++    if target.rustc_target().as_str() != env!("LOWLAND_TARGET") {
 +        return None;
 +    }
 +    gctx.get_env_os("LOWLAND_RUST_PORTS")
++        .filter(|root| !root.is_empty())
 +        .map(std::path::Path::new)
 +}
 +
@@ -214,3 +217,17 @@
      }
  
      /// Returns whether or not warnings should be displayed for this unit.
+--- a/src/compiler/compile_kind.rs
++++ b/src/compiler/compile_kind.rs
+@@ -119,7 +119,10 @@
+         }
+ 
+         let kinds = match (fallback, &gctx.build_config()?.target) {
+-            (_, None) | (CompileKindFallback::JustHost, _) => Ok(vec![CompileKind::Host]),
++            (CompileKindFallback::JustHost, _) => Ok(vec![CompileKind::Host]),
++            // The SDK supplies a default only after all of Cargo's own
++            // sources, including the project's [build] target, have had a say.
++            (CompileKindFallback::BuildConfig, None) => dedup(&[env!("LOWLAND_TARGET").to_owned()]),
+             (CompileKindFallback::BuildConfig, Some(build_target_config)) => {
+                 dedup(&build_target_config.values(gctx.cwd())?)
+             }

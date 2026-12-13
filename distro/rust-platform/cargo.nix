@@ -1,6 +1,10 @@
 # Build the frontend from the same source distribution as rustc. The tarball
 # includes Cargo's entire vendor tree, so this adds no registry fetches.
-{ pkgs, rustc-wasm-linux }:
+{
+  pkgs,
+  rustc-wasm-linux,
+  targetTriple,
+}:
 
 pkgs.rustPlatform.buildRustPackage {
   pname = "lowland-cargo";
@@ -38,6 +42,7 @@ pkgs.rustPlatform.buildRustPackage {
     pkgs.sqlite
   ];
   env = {
+    LOWLAND_TARGET = targetTriple;
     OPENSSL_NO_VENDOR = "1";
     LIBSSH2_SYS_USE_PKG_CONFIG = "1";
     LIBSQLITE3_SYS_USE_PKG_CONFIG = "1";

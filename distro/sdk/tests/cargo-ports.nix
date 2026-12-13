@@ -6,7 +6,17 @@
   target,
 }:
 let
-  vendor = pkgs.rustPlatform.importCargoLock { lockFile = ../../rust-smoke/Cargo.lock; };
+  vendor = pkgs.rustPlatform.importCargoLock {
+    # Offer a newer registry version than the project's path patch.
+    lockFileContents = builtins.readFile ../../rust-smoke/Cargo.lock + ''
+
+      [[package]]
+      name = "cfg-if"
+      version = "1.0.4"
+      source = "registry+https://github.com/rust-lang/crates.io-index"
+      checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
+    '';
+  };
 in
 pkgs.runCommandCC "sdk-cargo-ports"
   {
