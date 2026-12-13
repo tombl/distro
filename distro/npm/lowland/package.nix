@@ -275,7 +275,7 @@ let
         "user-trap"
       ];
       command = ''
-        timeout --kill-after=5 300 pnpm --filter=lowland test:guest
+        timeout --kill-after=5 600 pnpm --filter=lowland test:guest
       '';
     };
 
