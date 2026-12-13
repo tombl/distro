@@ -70,8 +70,9 @@ result.stdout; // Uint8Array
 
 The argv array goes to `execve()` as it is. There is no shell, so nothing is split, quoted or
 expanded, and the first element is looked up on `PATH`. Programs start in `/`, as root, with
-`PATH=/bin:/usr/bin:/sbin:/usr/sbin`, `HOME=/root` and `TMPDIR=/tmp`. The `cwd` and `env` options
-change that. Variables in `env` are added to those defaults.
+`PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`, `HOME=/root` and
+`TMPDIR=/tmp`. Set `cwd` to change the working directory. Variables in `env` add to or replace
+these defaults, so setting `env.PATH` replaces the whole search path.
 
 `input` is what the program reads on its standard input, as text or bytes. Without it, the
 program's input is empty:

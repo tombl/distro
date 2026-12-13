@@ -50,6 +50,9 @@ import {
   type TerminalSize,
 } from "./process.ts";
 
+/** @internal The executable search path shared by init and spawned programs. */
+export const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
 /** Data that can be written to a guest file: bytes, a `Blob`, or a stream of bytes. */
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
 
@@ -58,8 +61,8 @@ export interface SpawnOptions {
   cwd?: string;
   /**
    * Environment for the process, merged over the defaults of
-   * `PATH=/bin:/usr/bin:/sbin:/usr/sbin`, `HOME=/root`, and
-   * `TMPDIR=/tmp`. Only the variables being changed need to be set.
+   * `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
+   * `HOME=/root`, and `TMPDIR=/tmp`. Set only the variables you want to change.
    */
   env?: Readonly<Record<string, string>>;
   /**
@@ -735,7 +738,7 @@ class GuestClient {
     const session = await this.#connect();
     options.signal?.throwIfAborted();
     const environment = {
-      PATH: "/bin:/usr/bin:/sbin:/usr/sbin",
+      PATH: DEFAULT_PATH,
       HOME: "/root",
       TMPDIR: "/tmp",
       ...options.env,

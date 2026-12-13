@@ -204,6 +204,23 @@ guest_test("processes", async (t, fixture) => {
       });
     });
 
+    await t.test("finds locally installed commands on the default PATH", async () => {
+      for (const dir of ["bin", "sbin"]) {
+        const bin = `/usr/local/${dir}`;
+        const name = `local-${dir}`;
+        await guest.fs.mkdir(bin, { recursive: true });
+        await guest.fs.writeTextFile(`${bin}/${name}`, '#!/bin/sh\nprintf %s "$PATH"\n', {
+          mode: 0o755,
+        });
+        const result = await guest.run([name]);
+        assert.deepEqual(result.status, succeeded);
+        assert.equal(
+          decode(result.stdout),
+          "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        );
+      }
+    });
+
     await t.test("resolves commands from the supplied PATH and cwd", async () => {
       const bin = `${directory}/custom-bin`;
       await guest.fs.mkdir(bin);

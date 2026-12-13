@@ -147,12 +147,14 @@ flags. Meson takes `--cross-file wasm32-unknown-linux-musl`. Install into a stag
 and put the result in an image with `lowland build`:
 
 ```sh
-./configure --prefix=/usr && make && make install DESTDIR=$PWD/stage
-npx lowland build -p busybox -f ./stage/usr/bin/hello:/usr/bin/hello -o hello.erofs
+./configure --prefix=/usr/local && make && make install DESTDIR=$PWD/stage
+npx lowland build -p busybox -f ./stage/usr/local/bin/hello:/usr/local/bin/hello:0755 -o hello.erofs
+npx lowland run --image hello.erofs hello
 ```
 
-Use `--prefix=/usr`. Programs started by the guest agent search
-`PATH=/bin:/usr/bin:/sbin:/usr/sbin`, which leaves out `/usr/local/bin`.
+The guest agent searches `/usr/local/sbin` and `/usr/local/bin` first, so you can run the
+installed program by name. See [Run a program](/running-programs/#run-a-program) for the full
+search path.
 
 Most programs build unchanged. The ones that don't usually fork, map memory, or spin.
 [What runs, and what doesn't](/what-runs/) covers each case and what to change.
