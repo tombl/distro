@@ -4,23 +4,52 @@
 # from the distro headers with cgo's 32-bit type reader, but compile and run the
 # resulting package with the normal 64-bit-pointer Go wasm architecture.
 {
+  lib,
   pkgs,
   go-toolchain,
   sysroot,
 }:
 
 let
-  xSysUpstream = pkgs.fetchFromGitHub {
-    owner = "golang";
-    repo = "sys";
-    rev = "v0.47.0";
-    hash = "sha256-St0+knON6NE8ApWfjOjzw4O8wInQ23f1bNRy7pp2Vpo=";
-  };
+  releases = import ./releases.nix;
+
+  # Prepare module zip contents so the upstream hash is exactly the one
+  # that cmd/go verifies, including nested module and vendor exclusions.
+  prepare =
+    module: recipe: version: hash:
+    let
+      zip = pkgs.fetchurl {
+        url = "https://proxy.golang.org/${module}/@v/${version}.zip";
+        inherit hash;
+      };
+      upstream =
+        pkgs.runCommand "${baseNameOf module}-${version}-source"
+          {
+            nativeBuildInputs = [ pkgs.unzip ];
+          }
+          ''
+            unzip -q ${zip}
+            mv ${module}@${version} "$out"
+          '';
+      tree = recipe version upstream;
+    in
+    {
+      inherit
+        module
+        version
+        zip
+        upstream
+        tree
+        ;
+    };
+
+  portsFor = name: recipe: lib.mapAttrs (prepare name recipe) releases.${name};
 
   generationCC = "${pkgs.llvmPackages.clang-unwrapped}/bin/clang";
 
-  xSys =
-    pkgs.runCommand "golang-x-sys-0.47.0-wasm-linux"
+  makeSys =
+    version: xSysUpstream:
+    pkgs.runCommand "golang-x-sys-${version}-wasm-linux"
       {
         nativeBuildInputs = [
           go-toolchain.package
@@ -33,7 +62,7 @@ let
       ''
         cp -r ${xSysUpstream} $out
         chmod -R u+w $out
-        patch --ignore-whitespace -p1 -d $out < ${./x-sys-types-wasm.patch}
+        patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${./x-sys-types-wasm.patch}
         substituteInPlace $out/unix/linux/types.go \
           --replace-fail 'defined(__aarch64__) || (defined(__mips__)' 'defined(__aarch64__) || defined(__wasm__) || (defined(__mips__)'
         substituteInPlace $out/cpu/cpu_linux.go \
@@ -41,7 +70,22 @@ let
         cd $out/unix
         export HOME=$TMPDIR
         export GOCACHE=$TMPDIR/go-cache
+        export GOMAXPROCS=$NIX_BUILD_CORES
+        # Older releases predate the timespec fields in Linux taskstats.
+        if ! grep -q '^type KernelTimespec ' linux/types.go; then
+          echo 'type KernelTimespec C.struct___kernel_timespec' >>linux/types.go
+        fi
         mkdir -p linux/abi
+        # x/sys 0.48+ expects glibc's sys/pidfd.h. Use the UAPI definitions
+        # with musl's existing fcntl.h, avoiding a second definition of flock.
+        # Flatten the anonymous struct so cgo names the four coredump fields.
+        mkdir -p linux/sys
+        {
+          grep '^#define PIDFD_' ${sysroot}/include/linux/fcntl.h
+          sed -e '/^#include <linux\/fcntl.h>/d' \
+            -e '/struct .*coredump info.*{/,/};/ { /{/d; /};/d; }' \
+            ${sysroot}/include/linux/pidfd.h
+        } >linux/sys/pidfd.h
         for bit in $(seq 0 63); do
           printf '#define BITFIELD_MASK_%s (1ULL << %s)\n' "$bit" "$bit"
         done > linux/abi/abi.h
@@ -143,6 +187,10 @@ let
               Ctim      Timespec
               X__unused [2]uint32
           }'
+        if grep -E '_Ctype_|_cgopackage\.Incomplete' ztypes_linux_wasm.go; then
+          echo "unresolved C types in generated Go bindings" >&2
+          exit 1
+        fi
 
         substituteInPlace endian_little.go \
           --replace-fail '386 || amd64' '386 || wasm || amd64'
@@ -152,10 +200,8 @@ let
         # wasm forwards raw calls through the forked standard syscall package;
         # the architecture assembly shims used elsewhere cannot express the
         # wasm host-call instruction sequence.
-        substituteInPlace syscall_unix_gc.go \
-          --replace-fail '(linux && !ppc64 && !ppc64le)' '(linux && !ppc64 && !ppc64le && !wasm)'
-        substituteInPlace syscall_linux_gc.go \
-          --replace-fail 'linux && gc' 'linux && gc && !wasm'
+        substituteInPlace syscall_unix_gc.go syscall_linux_gc.go \
+          --replace-fail '&& gc' '&& gc && !wasm'
         install -m644 ${./syscall_gc_wasm.go} syscall_gc_wasm.go
 
         # The kernel takes i386-style 32-bit slots: split 64-bit arguments.
@@ -169,6 +215,11 @@ let
         # structures the kernel only offers in a time32 layout, are renamed
         # out of the way; syscall_linux_wasm.go and x_sys_vector_wasm.go
         # provide marshalling replacements.
+        # Older x/sys calls the vector syscalls directly. Normalize those
+        # names so both layouts use the same ILP32 marshalling below.
+        if grep -q '^func preadv(' zsyscall_linux.go; then
+          sed -Ei 's/\b(p(read|write)v2?)\(/\1Syscall(/g' syscall_linux.go zsyscall_linux.go
+        fi
         substituteInPlace zsyscall_linux.go \
           --replace-fail 'Syscall(SYS_CLOCK_GETRES,' 'Syscall(SYS_CLOCK_GETRES_TIME64,' \
           --replace-fail 'Syscall(SYS_CLOCK_GETTIME,' 'Syscall(SYS_CLOCK_GETTIME64,' \
@@ -215,36 +266,66 @@ let
     hash = "sha256-vPBeJkepEZ1D9k4oaV20IuQlVmfAFv15KQgnhl9MNgw=";
   };
 
-  xNetUpstream = pkgs.fetchFromGitHub {
-    owner = "golang";
-    repo = "net";
-    rev = "v0.57.0";
-    hash = "sha256-gKo8UMw4hfETBHm8N5GOfuNadse9TWEQXJo2YWq5bY4=";
-  };
+  makeNet =
+    version: xNetUpstream:
+    pkgs.runCommand "golang-x-net-${version}-wasm-linux" { } ''
+      cp -r ${xNetUpstream} $out
+      chmod -R u+w $out
+      substituteInPlace $out/internal/socket/cmsghdr_linux_32bit.go \
+        --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
+      substituteInPlace $out/internal/socket/iovec_32bit.go \
+        --replace-fail 'ppc) && (darwin' 'ppc || wasm) && (darwin'
+      substituteInPlace $out/internal/socket/msghdr_linux_32bit.go \
+        --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
+      substituteInPlace $out/internal/socket/rawconn_mmsg.go \
+        --replace-fail '//go:build linux' '//go:build linux && !wasm'
+      substituteInPlace $out/internal/socket/rawconn_nommsg.go \
+        --replace-fail '//go:build !linux' '//go:build !linux || wasm'
+      substituteInPlace $out/internal/socket/sys_linux.go \
+        --replace-fail '!s390x && !386' '!s390x && !386 && !wasm'
+      substituteInPlace $out/internal/socket/mmsghdr_unix.go \
+        --replace-fail 'aix || linux || netbsd' 'aix || (linux && !wasm) || netbsd'
+      install -m644 ${./x-net-zsys_linux_wasm.go} \
+        $out/internal/socket/zsys_linux_wasm.go
+      cp $out/ipv4/zsys_linux_arm.go $out/ipv4/zsys_linux_wasm.go
+      cp $out/ipv6/zsys_linux_arm.go $out/ipv6/zsys_linux_wasm.go
+    '';
 
-  xNet = pkgs.runCommand "golang-x-net-0.57.0-wasm-linux" { } ''
-    cp -r ${xNetUpstream} $out
-    chmod -R u+w $out
-    substituteInPlace $out/internal/socket/cmsghdr_linux_32bit.go \
-      --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
-    substituteInPlace $out/internal/socket/iovec_32bit.go \
-      --replace-fail 'ppc) && (darwin' 'ppc || wasm) && (darwin'
-    substituteInPlace $out/internal/socket/msghdr_linux_32bit.go \
-      --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
-    substituteInPlace $out/internal/socket/rawconn_mmsg.go \
-      --replace-fail '//go:build linux' '//go:build linux && !wasm'
-    substituteInPlace $out/internal/socket/rawconn_nommsg.go \
-      --replace-fail '//go:build !linux' '//go:build !linux || wasm'
-    substituteInPlace $out/internal/socket/sys_linux.go \
-      --replace-fail '!s390x && !386' '!s390x && !386 && !wasm'
-    substituteInPlace $out/internal/socket/mmsghdr_unix.go \
-      --replace-fail 'aix || linux || netbsd' 'aix || (linux && !wasm) || netbsd'
-    install -m644 ${./x-net-zsys_linux_wasm.go} \
-      $out/internal/socket/zsys_linux_wasm.go
-    cp $out/ipv4/zsys_linux_arm.go $out/ipv4/zsys_linux_wasm.go
-    cp $out/ipv6/zsys_linux_arm.go $out/ipv6/zsys_linux_wasm.go
-  '';
+  sys = portsFor "golang.org/x/sys" makeSys;
+  net = portsFor "golang.org/x/net" makeNet;
+  prepared = builtins.attrValues sys ++ builtins.attrValues net;
 
+  ports =
+    pkgs.runCommand "go-wasm-ports"
+      {
+        nativeBuildInputs = [ pkgs.go_1_27 ];
+      }
+      ''
+        export HOME="$PWD" GOPATH="$PWD" GO111MODULE=off
+        # Use Go's vendored hash implementation without a separate module fetch.
+        mkdir -p src/golang.org/x "$out"
+        ln -s "$(go env GOROOT)/src/cmd/vendor/golang.org/x/mod" src/golang.org/x/mod
+        go build -o mkindex ${./index.go}
+
+        ${lib.concatMapStrings (
+          {
+            module,
+            version,
+            zip,
+            upstream,
+            tree,
+          }:
+          ''
+            cmp ${upstream}/go.mod ${tree}/go.mod
+            mkdir -p "$out/${dirOf module}"
+            ln -s ${tree} "$out/${module}@${version}"
+            ./mkindex ${module} ${version} ${zip} ${tree} >> "$out/ports.txt"
+          ''
+        ) prepared}
+      '';
+
+  xSys = sys."v0.47.0".tree;
+  xNet = net."v0.57.0".tree;
   xCrypto = pkgs.fetchFromGitHub {
     owner = "golang";
     repo = "crypto";
@@ -254,6 +335,7 @@ let
 in
 {
   package = xSys;
+  inherit ports prepared;
   inherit
     xCrypto
     xNet

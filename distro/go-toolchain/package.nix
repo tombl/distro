@@ -11,8 +11,8 @@
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "go";
-    rev = "5e45acd80db72474e5863a5ef65dad8507fe67e8";
-    hash = "sha256-xqKNXg60iFw2lIpci8JPmCYjdVs4mYuUAocRCK1god4=";
+    rev = "09a1ef7db5615b04cbff2e9cb330d1ab8bc78105";
+    hash = "sha256-QLHVvVxNBP+QmsKXQQ4Du31lB3qYbwe9Xq2Kwr2r3ks=";
   },
 }:
 
@@ -20,7 +20,7 @@ let
   nativeGo = pkgs.go_1_27.overrideAttrs (
     _finalAttrs: previousAttrs: {
       pname = "go-wasm-linux";
-      version = "1.27.0-port-5e45acd80d";
+      version = "1.27.0-port-09a1ef7db5";
       inherit src;
 
       # Undo host-specific nixpkgs data-path substitutions for binaries that
