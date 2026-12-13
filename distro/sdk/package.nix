@@ -99,12 +99,18 @@ let
           };
 
           checks = {
+            cargo-ports = import ./tests/cargo-ports.nix {
+              inherit pkgs rustPlatform;
+              target = triple;
+            };
+
             run = vm-test.installedTest {
               name = "sdk-run";
               init = ./tests/run-test.sh;
               contents = [
                 busybox
                 sdk.checks.build
+                sdk.checks.cargo-ports
               ];
             };
 
@@ -127,7 +133,14 @@ let
                 cargo new --bin --vcs none hello-rust
                 cp build.rs hello-rust/
                 cp hello.rs hello-rust/src/main.rs
-                (cd hello-rust && cargo build && cargo build --locked --release)
+                (
+                  cd hello-rust
+                  cargo build 2>&1 | tee build.log
+                  if grep -q '^warning:' build.log; then exit 1; fi
+                  cp Cargo.lock original.lock
+                  cargo build --locked --release
+                  cmp Cargo.lock original.lock
+                )
                 cp hello-rust/target/${triple}/release/hello-rust $out/usr/bin/
 
                 # A Go module with and without static C code.

@@ -58,6 +58,10 @@ let
     in
     pkgs.runCommand "libc-${version}-wasm32-linux"
       {
+        passthru = {
+          crateName = "libc";
+          inherit version hash;
+        };
         nativeBuildInputs = [
           pkgs.gnutar
           pkgs.gzip

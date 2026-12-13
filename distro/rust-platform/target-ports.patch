@@ -1,0 +1,216 @@
+--- a/src/workspace/registry.rs
++++ b/src/workspace/registry.rs
+@@ -279,6 +279,15 @@
+     pub fn add_override(&mut self, source: Box<dyn Source + 'gctx>) {
+         self.overrides.borrow_mut().push(source.source_id());
+         self.add_source(source, Kind::Override);
++    }
++
++    // Make an already selected port available only to the build resolver.
++    // No entry goes into the workspace's [patch] list or lockfile.
++    pub(crate) fn add_port(&mut self, upstream: PackageId, port: Summary, deps: Vec<PackageId>) {
++        self.register_lock(port.package_id(), deps);
++        let port = self.lock(port);
++        let source = upstream.source_id().canonical_url().clone();
++        self.patches.entry(source).or_default().push(port);
+     }
+ 
+     /// remove all residual state from previous lock files.
+--- a/src/ops/resolve.rs
++++ b/src/ops/resolve.rs
+@@ -265,6 +265,51 @@
+         (resolve, resolved_with_overrides)
+     };
+ 
++    // Resolve first, including the user's overrides. This also covers install,
++    // which doesn't need the optional dependencies of the whole workspace.
++    let ports = add_target_ports(
++        ws,
++        requested_targets,
++        &resolved_with_overrides,
++        &mut registry,
++    )?;
++    let resolved_with_overrides = if ports.is_empty() {
++        resolved_with_overrides
++    } else {
++        // Keep using the full workspace lock here. The selected subgraph
++        // omits optional dependencies and cannot itself pin every edge.
++        let selected = resolve_with_previous(
++            &mut registry,
++            ws,
++            cli_features,
++            has_dev_units,
++            resolve.as_ref(),
++            None,
++            specs,
++            false,
++        )?;
++        // A port may adjust target predicates, never introduce a dependency
++        // edge outside the graph the user selected.
++        let upstream = |id| ports.get(&id).copied().unwrap_or(id);
++        for parent in selected.iter() {
++            let original = upstream(parent);
++            anyhow::ensure!(
++                resolved_with_overrides.contains(&original),
++                "port requires {original} outside the upstream lock",
++            );
++            for (dep, _) in selected.deps(parent) {
++                let dep = upstream(dep);
++                anyhow::ensure!(
++                    resolved_with_overrides
++                        .deps(original)
++                        .any(|(id, _)| id == dep),
++                    "port of {original} requires {dep} outside the upstream lock",
++                );
++            }
++        }
++        selected
++    };
++
+     let pkg_set = get_resolved_packages(&resolved_with_overrides, registry)?;
+ 
+     let members_with_features = ws.members_with_features(specs, cli_features)?;
+@@ -551,6 +596,78 @@
+     let mut deferred = gctx.deferred_global_last_use()?;
+     deferred.save_no_error(gctx);
+     Ok(resolved)
++}
++
++/// SDK ports are immutable paths. Resolve upstream first so adding a port can
++/// never select a version, alter the user's lockfile, or rewrite registry data.
++pub(crate) fn target_ports(
++    gctx: &crate::context::GlobalContext,
++    kind: CompileKind,
++) -> Option<&std::path::Path> {
++    let CompileKind::Target(target) = kind else {
++        return None;
++    };
++    if target.rustc_target().as_str() != "wasm32-unknown-linux-musl" {
++        return None;
++    }
++    gctx.get_env_os("LOWLAND_RUST_PORTS")
++        .map(std::path::Path::new)
++}
++
++fn add_target_ports<'gctx>(
++    ws: &Workspace<'gctx>,
++    targets: &[CompileKind],
++    resolve: &Resolve,
++    registry: &mut PackageRegistry<'gctx>,
++) -> CargoResult<HashMap<PackageId, PackageId>> {
++    let mut ports = HashMap::default();
++    let Some(root) = targets
++        .iter()
++        .find_map(|&kind| target_ports(ws.gctx(), kind))
++    else {
++        return Ok(ports);
++    };
++    for id in resolve.iter().filter(|id| id.source_id().is_crates_io()) {
++        if resolve.replacement(id).is_some() {
++            continue;
++        }
++        let path = root.join(id.name().as_str()).join(id.version().to_string());
++        if !path.try_exists()? {
++            continue;
++        }
++        let Some(Some(checksum)) = resolve.checksums().get(&id) else {
++            anyhow::bail!("missing registry checksum for {id}");
++        };
++        anyhow::ensure!(
++            checksum.len() == 64 && checksum.bytes().all(|b| b.is_ascii_hexdigit()),
++            "invalid registry checksum for {id}"
++        );
++        let path = path.join(checksum);
++        if !path.try_exists()? {
++            continue;
++        }
++        let path = path.canonicalize()?;
++        // The SDK owns this read-only source, so use Cargo's ordinary
++        // dependency lint policy. A path override remains user-editable.
++        let mut source =
++            crate::sources::PathSource::new(&path, SourceId::for_path(&path)?, ws.gctx());
++        let mut package = source.root_package()?;
++        package.is_target_port = true;
++        let port = package.package_id();
++        anyhow::ensure!(
++            port.name() == id.name() && port.version() == id.version(),
++            "source port for {id} contains {port}"
++        );
++
++        let deps = resolve.deps_not_replaced(id).map(|(dep, _)| dep).collect();
++        registry.add_port(id, package.summary().clone(), deps);
++        registry.add_preloaded(Box::new(crate::sources::PathSource::preload_with(
++            package,
++            ws.gctx(),
++        )));
++        ports.insert(port, id);
++    }
++    Ok(ports)
+ }
+ 
+ /// Read the `paths` configuration variable to discover all path overrides that
+--- a/src/ops/cargo_compile/mod.rs
++++ b/src/ops/cargo_compile/mod.rs
+@@ -608,6 +608,24 @@
+             .entry(unit.clone())
+             .or_default()
+             .extend(args);
++    }
++
++    // Check the actual target units. A host tool, an optional dependency, or
++    // a crate locked for another OS doesn't need the target's ABI.
++    for unit in unit_graph.keys() {
++        let id = unit.pkg.package_id();
++        if id.source_id().is_crates_io()
++            && let Some(root) = crate::ops::resolve::target_ports(gctx, unit.kind)
++        {
++            let path = root.join(id.name().as_str());
++            if path.join("required").try_exists()?
++                || path.join(id.version().to_string()).try_exists()?
++            {
++                anyhow::bail!(
++                    "no matching source port for {id} and its locked checksum in this Lowland SDK"
++                );
++            }
++        }
+     }
+ 
+     // Validate target src path for each root unit
+--- a/src/workspace/package.rs
++++ b/src/workspace/package.rs
+@@ -41,6 +41,8 @@
+ /// A package is a `Cargo.toml` file plus all the files that are part of it.
+ #[derive(Clone)]
+ pub struct Package {
++    /// Immutable SDK sources retain their path identity for diagnostics.
++    pub(crate) is_target_port: bool,
+     inner: Rc<PackageInner>,
+ }
+ 
+@@ -102,6 +104,7 @@
+     /// Creates a package from a manifest and its location.
+     pub fn new(manifest: Manifest, manifest_path: &Path) -> Package {
+         Package {
++            is_target_port: false,
+             inner: Rc::new(PackageInner {
+                 manifest,
+                 manifest_path: manifest_path.to_path_buf(),
+@@ -185,6 +188,7 @@
+ 
+     pub fn map_source(self, to_replace: SourceId, replace_with: SourceId) -> Package {
+         Package {
++            is_target_port: self.is_target_port,
+             inner: Rc::new(PackageInner {
+                 manifest: self.manifest().clone().map_source(to_replace, replace_with),
+                 manifest_path: self.manifest_path().to_owned(),
+--- a/src/compiler/unit.rs
++++ b/src/compiler/unit.rs
+@@ -162,7 +162,7 @@
+     /// A "local" package is one that the user can likely edit, or otherwise
+     /// wants warnings, etc.
+     pub fn is_local(&self) -> bool {
+-        self.pkg.package_id().source_id().is_path() && !self.is_std
++        self.pkg.package_id().source_id().is_path() && !self.is_std && !self.pkg.is_target_port
+     }
+ 
+     /// Returns whether or not warnings should be displayed for this unit.

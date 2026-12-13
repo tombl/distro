@@ -14,6 +14,10 @@ let
 in
 pkgs.runCommand "${name}-${version}-source"
   {
+    passthru = {
+      crateName = name;
+      inherit version hash;
+    };
     nativeBuildInputs = [
       pkgs.gnutar
       pkgs.gzip
