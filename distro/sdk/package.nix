@@ -229,8 +229,12 @@ let
 
                 # Exercise setjmp and C++ catch when code generation happens
                 # in the linker. Both can link successfully and trap at runtime.
-                clang -flto=thin hello.c -o $out/usr/bin/hello-c-thinlto
-                clang++ -flto hello.cc -o $out/usr/bin/hello-cxx-lto
+                clang -flto=thin -Wl,--fatal-warnings hello.c -o $out/usr/bin/hello-c-thinlto
+                clang++ -flto -Wl,--fatal-warnings hello.cc -o $out/usr/bin/hello-cxx-lto
+
+                # Keep every startup section. An unused reference to the generic
+                # main symbol would break the three-argument Wasm entry point.
+                clang -Wl,--fatal-warnings,--no-gc-sections hello-args.c -o $out/usr/bin/hello-args
 
                 cmake -S . -B cmake-build -G Ninja
                 cmake --build cmake-build
