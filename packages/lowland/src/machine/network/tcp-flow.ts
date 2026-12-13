@@ -71,6 +71,8 @@ export class TcpFlow {
   private peer_window: number;
   private advertised_window = TCP_RECEIVE_WINDOW;
   private pending?: PendingSegment;
+  private probe?: ReturnType<typeof setTimeout>;
+  private probe_timeout?: ReturnType<typeof setTimeout>;
   private phase: "handshake" | "established" | "closed" = "handshake";
   private local_ended = false;
   private remote_ended = false;
@@ -196,7 +198,41 @@ export class TcpFlow {
     else this.maybeSend();
   }
 
+  // A window update carries no data, so the guest won't retransmit it.
+  // As in Linux tcp_xmit_probe_skb, send an empty segment one byte behind
+  // the next sequence. It elicits an ACK without consuming a queued byte.
+  private probeWindow(delay: number) {
+    const timer = setTimeout(() => {
+      this.probe_timeout ??= setTimeout(
+        () => this.abort(new Error("timed out probing the guest TCP window")),
+        TCP_TIMEOUT_MS,
+      );
+      void this.transmit(TcpFlag.ACK, undefined, sequence_add(this.send_sequence, -1)).then(
+        () => {
+          if (this.probe === timer) this.probeWindow(Math.min(delay * 2, TCP_TIMEOUT_MS / 3));
+        },
+        (error) => this.abort(error),
+      );
+    }, delay);
+    this.probe = timer;
+  }
+
+  private stopProbing() {
+    clearTimeout(this.probe);
+    this.probe = undefined;
+    clearTimeout(this.probe_timeout);
+    this.probe_timeout = undefined;
+  }
+
   private updatePeerWindow(window: number) {
+    // A peer that still responds may keep its window closed indefinitely.
+    if (this.probe !== undefined) {
+      if (window > 0) this.stopProbing();
+      else {
+        clearTimeout(this.probe_timeout);
+        this.probe_timeout = undefined;
+      }
+    }
     this.peer_window = window;
     this.maybeSend();
   }
@@ -211,7 +247,10 @@ export class TcpFlow {
       this.maybeSend();
       return;
     }
-    if (this.peer_window === 0) return;
+    if (this.peer_window === 0) {
+      if (this.probe === undefined) this.probeWindow(this.rto.current);
+      return;
+    }
     if (request.kind === "fin") {
       this.local_ended = true;
       this.startSegment(TcpFlag.ACK | TcpFlag.FIN, new Uint8Array(), request);
@@ -349,7 +388,12 @@ export class TcpFlow {
       return;
     }
     const consumes = segment.payload.byteLength + (segment.flags & TcpFlag.FIN ? 1 : 0);
-    if (consumes === 0) return;
+    if (consumes === 0) {
+      // Linux probes our receive window the same way.
+      if (segment.sequence === sequence_add(this.receive_sequence, -1))
+        this.sendControl(TcpFlag.ACK);
+      return;
+    }
     if (
       segment.sequence !== this.receive_sequence ||
       segment.payload.byteLength > this.receiveWindow()
@@ -452,6 +496,7 @@ export class TcpFlow {
   private finish(error?: unknown) {
     if (this.closed) return;
     this.phase = "closed";
+    this.stopProbing();
     this.options.onClose();
     if (this.handshake_timeout !== undefined) clearTimeout(this.handshake_timeout);
     const failure = error ?? new Error("TCP connection closed");

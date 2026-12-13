@@ -173,6 +173,54 @@ guest_test("TCP packet loss", async (t, fixture) => {
     assert.equal((await server_error).byteLength, 0);
   });
 
+  await t.test("recovers from lost receive window updates", async () => {
+    const port = 12015;
+    const length = 128 * 1024;
+    const server = await guest.spawn([
+      "/tmp/network-test",
+      "receive",
+      "tcp",
+      String(port),
+      String(length),
+      "stdin",
+    ]);
+    const server_output = collect(server.stdout);
+    const server_error = collect(server.stderr);
+    await wait_for_listener(guest, port);
+    gate.reset();
+    const connection = await guest.network.connect({ port });
+    const writer = connection.writable.getWriter();
+    const ack = (frame: TcpFrame) => frame.sourcePort === port && frame.flags === 0x10;
+    const writing = writer.write(pattern_bytes(length));
+    // A failed assertion tears down the VM and may then reject the write.
+    void writing.catch(() => {});
+    await wait_for_frames((frame) => ack(frame) && frame.window === 0, 1);
+    // Keep the guest blocked until the sender has actually filled the
+    // window. A single read can then generate several window updates.
+    let probe: TcpFrame | undefined;
+    gate.dropUntil(
+      (frame) => ack(frame) && frame.window > 0,
+      (frame) => {
+        if (gate.dropped.length === 0 || frame.destinationPort !== port || frame.flags !== 0x10)
+          return false;
+        probe = frame;
+        return true;
+      },
+    );
+    const ready = server.stdin.getWriter();
+    await ready.write(Uint8Array.of(1));
+    await ready.close();
+    await wait_for_frames((frame) => frame === probe, 1);
+    assert.ok(probe);
+    assert.equal(probe.payload.byteLength, 0);
+    assert.equal((probe.sequence + 1) >>> 0, gate.dropped[0]!.acknowledgement);
+    await writing;
+    await writer.close();
+    assert.deepEqual(await server.status, { success: true, code: 0, signal: null });
+    assert.equal((await server_output).byteLength, 0);
+    assert.equal((await server_error).byteLength, 0);
+  });
+
   await t.test("answers a repeated SYN-ACK after the handshake ACK is dropped", async () => {
     const port = 12012;
     const server = await guest.spawn(["/tmp/network-test", "listen", "tcp", String(port)]);

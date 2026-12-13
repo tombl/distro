@@ -380,3 +380,63 @@ test("a guest reset aborts the session signal and errors both streams", async ()
   await assert.rejects(read, /guest reset TCP connection/);
   await assert.rejects(writer.closed, /guest reset TCP connection/);
 });
+
+test("probes a zero window only while a write waits and resumes without consuming a byte", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = lossy(() => false);
+  const { flow } = host_flow(link.send);
+  const connected = flow.startHostConnect("handshake timed out");
+  flow.onPacket({ ...segment(500, 101, SYN | ACK), window: 0 });
+  await connected;
+  await flush();
+  const start = link.sent.length;
+  t.mock.timers.tick(60_000);
+  assert.equal(link.sent.length, start);
+
+  const written = flow.write(Uint8Array.of(9, 8, 7));
+  t.mock.timers.tick(999);
+  assert.equal(link.sent.length, start);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.deepEqual(link.sent.slice(start), [segment(100, 501, ACK)]);
+
+  // The reply to the first probe was lost. Back off independently of the
+  // retransmission timer for a segment already in flight.
+  t.mock.timers.tick(1_999);
+  assert.equal(link.sent.length, start + 1);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.deepEqual(link.sent.at(-1), segment(100, 501, ACK));
+  assert.equal(link.sent.length, start + 2);
+
+  flow.onPacket(segment(501, 101, ACK));
+  assert.deepEqual(link.sent.at(-1), segment(101, 501, ACK | 0x08, Uint8Array.of(9, 8, 7)));
+  flow.onPacket(segment(501, 104, ACK));
+  await written;
+  t.mock.timers.tick(120_000);
+  assert.equal(link.sent.length, start + 3);
+  flow.abort();
+});
+
+test("replies to the guest's window probe and stops probing on teardown", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = lossy(() => false);
+  const { flow } = host_flow(link.send);
+  const connected = flow.startHostConnect("handshake timed out");
+  flow.onPacket(segment(0xffffffff, 101, SYN | ACK));
+  await connected;
+  const count = link.sent.length;
+  flow.onPacket({ ...segment(0xffffffff, 101, ACK), window: 0 });
+  assert.equal(link.sent.length, count + 1);
+  assert.deepEqual(link.sent.at(-1), segment(101, 0, ACK));
+
+  const closed = flow.end();
+  t.mock.timers.tick(1000);
+  await flush();
+  assert.deepEqual(link.sent.at(-1), segment(100, 0, ACK));
+  flow.abort();
+  await assert.rejects(closed, /reset/);
+  const sent = link.sent.length;
+  t.mock.timers.tick(120_000);
+  assert.equal(link.sent.length, sent);
+});

@@ -18,6 +18,7 @@ export interface TcpFrame {
   readonly sequence: number;
   readonly acknowledgement: number;
   readonly flags: number;
+  readonly window: number;
   readonly payload: Uint8Array;
 }
 
@@ -39,6 +40,7 @@ function parse_tcp_frame(frame: Uint8Array): TcpFrame | undefined {
     sequence: view.getUint32(tcp + 4),
     acknowledgement: view.getUint32(tcp + 8),
     flags: view.getUint8(tcp + 13),
+    window: view.getUint16(tcp + 14),
     payload: frame.slice(tcp + tcp_length, end),
   };
 }
@@ -58,7 +60,6 @@ export class TcpFrameGate {
             const tcp = parse_tcp_frame(frame);
             if (tcp) this.frames.push(tcp);
             if (tcp && this.rule?.(tcp)) {
-              this.rule = undefined;
               this.dropped.push(tcp);
               return;
             }
@@ -79,7 +80,20 @@ export class TcpFrameGate {
 
   dropNext(rule: (frame: TcpFrame) => boolean) {
     assert.equal(this.rule, undefined, "a frame-drop rule is already active");
-    this.rule = rule;
+    this.rule = (frame) => {
+      if (!rule(frame)) return false;
+      this.rule = undefined;
+      return true;
+    };
+  }
+
+  dropUntil(rule: (frame: TcpFrame) => boolean, until: (frame: TcpFrame) => boolean) {
+    assert.equal(this.rule, undefined, "a frame-drop rule is already active");
+    this.rule = (frame) => {
+      if (!until(frame)) return rule(frame);
+      this.rule = undefined;
+      return false;
+    };
   }
 }
 
