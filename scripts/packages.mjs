@@ -13,6 +13,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
+/** @import { Manifest, PublishedPackage, WorkspacePackage } from "./manifest.ts" */
+
+/** @param {string} message @returns {never} */
 function fail(message) {
   console.error(`packages: ${message}`);
   process.exit(1);
@@ -28,17 +31,21 @@ export function workspaceRoot(start = process.cwd()) {
   return root;
 }
 
+/** @param {string} directory @returns {Manifest} */
 export function readManifest(directory) {
   return JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
 }
 
 // Every named workspace package, by name, with its absolute directory.
+/** @param {string} root */
 export function workspacePackages(root) {
   const workspace = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
-  const directories = [...workspace.matchAll(/^\s*-\s+([^#\s]+)\s*$/gm)].map((match) => match[1]);
+  const directories = workspace.matchAll(/^\s*-\s+([^#\s]+)\s*$/gm);
+  /** @type {Map<string, WorkspacePackage>} */
   const packages = new Map();
 
-  for (const directory of directories) {
+  for (const [, directory] of directories) {
+    if (!directory) continue;
     const absolute = resolve(root, directory);
     const manifest = readManifest(absolute);
     if (manifest.name) packages.set(manifest.name, { directory: absolute, manifest });
@@ -46,16 +53,27 @@ export function workspacePackages(root) {
   return packages;
 }
 
+/** @param {Map<string, WorkspacePackage>} packages @param {string} name */
+function workspacePackage(packages, name) {
+  const pkg = packages.get(name);
+  if (!pkg) fail(`missing workspace package ${name}`);
+  return pkg;
+}
+
 // The archive name for a package in .#npm-packages: @scope/name → scope-name.tgz.
+/** @param {string} name */
 export function tarballName(name) {
   return `${name.replace(/^@/, "").replace("/", "-")}.tgz`;
 }
 
+/** @param {Manifest} manifest */
 function bundled(manifest) {
   return manifest.bundledDependencies ?? manifest.bundleDependencies ?? [];
 }
 
+/** @param {Manifest} manifest @param {Map<string, WorkspacePackage>} packages */
 function workspaceDependencies(manifest, packages) {
+  /** @type {Set<string>} */
   const names = new Set();
   for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
     for (const name of Object.keys(manifest[field] ?? {})) if (packages.has(name)) names.add(name);
@@ -65,17 +83,21 @@ function workspaceDependencies(manifest, packages) {
 
 // Published packages, each after the published packages it depends on, so a
 // release never exposes a version whose dependencies are not on npm yet.
+/** @param {string} root */
 export function publishedPackages(root, packages = workspacePackages(root)) {
   const published = [...packages.values()].filter(({ manifest }) => manifest.private !== true);
+  /** @type {PublishedPackage[]} */
   const ordered = [];
+  /** @type {Set<string>} */
   const visiting = new Set();
 
+  /** @param {WorkspacePackage} pkg */
   function visit({ directory, manifest }) {
     if (ordered.some((pkg) => pkg.name === manifest.name)) return;
     if (visiting.has(manifest.name)) fail(`${manifest.name} is part of a dependency cycle`);
     visiting.add(manifest.name);
     for (const name of workspaceDependencies(manifest, packages)) {
-      const dependency = packages.get(name);
+      const dependency = workspacePackage(packages, name);
       if (dependency.manifest.private === true) {
         if (!bundled(manifest).includes(name)) {
           fail(`${manifest.name} depends on private ${name} without bundling it`);
@@ -109,21 +131,24 @@ export function publishedPackages(root, packages = workspacePackages(root)) {
 // packages they bundle, whose manifests ship inside the published archives.
 // Every other workspace package is private and must not carry a version, so
 // there is nothing for a release to bump or a check to miss.
+/** @param {string} root */
 export function versionedPackages(root, packages = workspacePackages(root)) {
+  /** @type {Set<string>} */
   const names = new Set();
   for (const { name } of publishedPackages(root, packages)) {
     names.add(name);
-    for (const dependency of bundled(packages.get(name).manifest)) names.add(dependency);
+    const pkg = workspacePackage(packages, name);
+    for (const dependency of bundled(pkg.manifest)) names.add(dependency);
   }
   for (const [name, { manifest }] of packages) {
     if (!names.has(name) && manifest.version !== undefined) {
       fail(`${name} is neither published nor bundled, so it must not have a version`);
     }
   }
-  return [...names].map((name) => ({
-    name,
-    directory: relative(root, packages.get(name).directory),
-  }));
+  return [...names].map((name) => {
+    const pkg = workspacePackage(packages, name);
+    return { name, directory: relative(root, pkg.directory) };
+  });
 }
 
 if (import.meta.main) {
