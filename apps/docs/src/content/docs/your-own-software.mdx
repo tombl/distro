@@ -40,6 +40,24 @@ rg -n Wasm /tmp
 In the default image, packages land in memory and disappear when the machine
 exits. For programs you boot repeatedly, build an image.
 
+### Choosing a shell
+
+On low.land, run `apk add nushell` and then `nu` to try a structured shell.
+Run `exit` to return to ash. You can also give an embedder a root image
+with Nushell as its only shell.
+
+```sh
+npx lowland build -p nushell -o nu.erofs
+npx lowland run --image nu.erofs nu -c '1..10 | math sum'
+npx lowland run -t --image nu.erofs nu
+```
+
+The first command inside the guest prints `55`. The second opens an
+interactive terminal. Try `ps | first 5 | select pid name`. Add
+`-p busybox` at build time if scripts also need `/bin/sh` or external
+commands like `cat`. Nushell's `idx` commands need memory-mapped files and
+are unavailable on this target.
+
 ### Python packages
 
 Create a virtual environment in the guest to get a copy of pip. With the Node.js

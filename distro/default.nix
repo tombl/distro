@@ -127,6 +127,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     lua = callPackage ./lua/package.nix { };
     make = callPackage ./make/package.nix { };
     ncurses = callPackage ./ncurses/package.nix { };
+    nushell = callPackage ./nushell/package.nix { };
     openssl = callPackage ./openssl/package.nix { };
     patch = callPackage ./patch/package.nix { };
     python = callPackage ./python/package.nix { };

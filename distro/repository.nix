@@ -33,6 +33,7 @@
   lua,
   make,
   ncurses,
+  nushell,
   openssl,
   patch,
   python,
@@ -100,6 +101,7 @@ apk.mkRepository {
       lua
       make
       ncurses
+      nushell
       openssl
       patch
       python
