@@ -5,7 +5,7 @@
   canonicalExt4,
   jq,
   lib,
-  mkImage,
+  mkApk,
   node-workspace,
   pkgs,
   test-assets,
@@ -174,22 +174,9 @@ let
     echo "nameserver 203.0.113.53" >$out/etc/resolv.conf
   '';
 
-  # mkImage's passthru carries the APKs it would install; reading them does
-  # not build the image itself.
-  testPackages = lib.listToAttrs (
-    map (package: lib.nameValuePair package.name package)
-      (mkImage {
-        name = "lowland-image-test-packages";
-        packages = [
-          busybox
-          jq
-          resolver
-        ];
-      }).packages
-  );
-  busyboxPackage = testPackages.busybox;
-  jqPackage = testPackages.jq;
-  resolverPackage = testPackages.lowland-test-resolver;
+  busyboxPackage = mkApk busybox;
+  jqPackage = mkApk jq;
+  resolverPackage = mkApk resolver;
 
   # A repository index that nothing signs, which the build helper must refuse
   # even when local packages are installed without signature checks.

@@ -24,7 +24,8 @@ for browser setup and the [porting guide](https://docs.low.land/your-own-softwar
 
 The [porting template](templates/port) builds a C program into an image. Run
 `npm run boot` in the template to try it in Node and `npm run dev` to open it
-in a browser. Both hosts use the same [ten-line module](templates/port/hello.mjs).
+in a browser. Both hosts use the same [module](templates/port/hello.mjs).
+To distribute the program by itself, run `nix build .#apk` in the template.
 
 ## Package
 

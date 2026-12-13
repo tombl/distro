@@ -44,6 +44,25 @@ Both hosts call `hello(image)` in `hello.mjs`. Node passes the path
 as the page. The guest runs `/bin/hello`, and the host gets its exit status
 and output before shutting the machine down.
 
+## Share the program as an APK
+
+The template exposes `apk = wasmpkgs.mkApk hello;`. Build that output to
+get the same package that goes into the image.
+
+```sh
+nix build .#apk
+npx lowland build -p ./result/hello-1.0-r0.apk -o standalone.erofs
+npx lowland run --image standalone.erofs hello
+```
+
+Only the first command needs Nix. Someone with the APK and the installed
+`lowland` package can run the other two offline. This image contains just
+`hello`. To try it on the page, write it to `public/hello.erofs` in a fresh
+copy of the template.
+
+Local APKs are unsigned. Use files you trust and include any runtime
+dependencies in the image.
+
 ## Publish the page
 
 ```sh

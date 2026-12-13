@@ -24,6 +24,7 @@ let
     outputs;
 
   port = instantiate ./port;
+  apk = port.packages.${system}.apk;
   image = port.packages.${system}.image;
 
   # The template's own boot script, resolving the packages it would install
@@ -45,6 +46,13 @@ let
         timeout --kill-after=5 300 node boot.mjs > output
         cat output
         grep -qx 'Hello from Linux on wasm!' output
+
+        # An embedder who only receives the APK can build an image offline.
+        # Include no shell or default image that could supply a different hello.
+        cli=node_modules/lowland/dist/cli/cli.js
+        timeout --kill-after=5 300 node "$cli" build -p ${apk}/${apk.filename} -o standalone.erofs
+        timeout --kill-after=5 300 node boot.mjs standalone.erofs > standalone
+        cmp output standalone
         mkdir $out
       '';
 in

@@ -165,6 +165,32 @@ image = wasmpkgs.mkImage {
 };
 ```
 
+### Share a package
+
+To let another application choose what goes into its image, give it the APK. The template
+defines `apk = wasmpkgs.mkApk hello;` in `flake.nix`. This uses the same packaging step as
+`mkImage`. Build just the archive with Nix.
+
+```sh
+nix build .#apk
+```
+
+The output directory contains `hello-1.0-r0.apk`. An embedder with the file and the
+`lowland` npm package can build and run an image offline.
+
+```sh
+npx lowland build -p ./result/hello-1.0-r0.apk -o standalone.erofs
+npx lowland run --image standalone.erofs hello
+```
+
+This works without a shell because `hello` is a static executable. If a program needs other
+packages, include them in the image too. Local APKs are unsigned, so only install archives
+you trust.
+
+By default `mkApk` takes the package name and version from the derivation. You can declare
+runtime dependencies in `passthru.apk.depends` and refer to the exact archive path from
+Nix with `"${apk}/${apk.filename}"`.
+
 ### With the SDK shell
 
 To build by hand:

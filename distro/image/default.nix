@@ -77,7 +77,7 @@ in
 }:
 
 let
-  requested = map apk.packageFrom packages;
+  requested = map scope.mkApk packages;
   requestedByName = lib.groupBy (package: package.name) requested;
 
   # Two different payloads under one name would install whichever came first.
@@ -99,7 +99,7 @@ let
   fromScope =
     dependent: dependency:
     let
-      package = apk.packageFrom scope.${dependency};
+      package = scope.mkApk scope.${dependency};
     in
     if !lib.isDerivation (scope.${dependency} or null) then
       throw "mkImage ${name}: ${dependent} depends on unknown package ${dependency}; add it to packages or to the scope"
