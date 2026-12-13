@@ -160,7 +160,7 @@ function observeMemoryGrowth(stage) {
   if (stage < 2) void inputWriter.write(new Uint8Array([0x0a]));
 }
 
-function consoleOutput({ failWhenClosed }) {
+function consoleOutput() {
   const decoder = new LineDecoder();
   // The guest's terminal ends lines with CRLF, and a Nix build log takes the
   // carriage return as a return to the start of the line, which blanks every
@@ -180,15 +180,6 @@ function consoleOutput({ failWhenClosed }) {
     close() {
       if (carriageReturn) process.stdout.write("\r");
       for (const line of decoder.close()) consumeLine(line);
-      if (failWhenClosed) {
-        finish({
-          passed: false,
-          reason: "guest console closed before reporting a result",
-        });
-      }
-    },
-    abort(error) {
-      finish({ passed: false, reason: `guest console failed: ${error}` });
     },
   });
 }
@@ -237,8 +228,8 @@ async function serveGuestListener(port) {
 const input = new TransformStream();
 const inputWriter = input.writable.getWriter();
 const devices = [
-  bootConsole(consoleOutput({ failWhenClosed: false })),
-  consoleDevice(input.readable, consoleOutput({ failWhenClosed: true })),
+  bootConsole(consoleOutput()),
+  consoleDevice(input.readable, consoleOutput()),
   entropyDevice(),
   vsock,
 ];
@@ -282,8 +273,14 @@ machine = await bootMachine({
 
 if (machine) initialMemoryBytes = machine.memory.buffer.byteLength;
 
+// Teardown aborts the console before the machine can report a crash. Only
+// the exit result knows why a guest stopped without printing a marker.
 void machine?.exited.then((exit) => {
-  if (exit.reason === "crash") finish({ passed: false, reason: `machine failed: ${exit.error}` });
+  const reason =
+    exit.reason === "crash"
+      ? `machine failed: ${exit.error}`
+      : `machine exited (${exit.reason}) before reporting a result`;
+  finish({ passed: false, reason });
 });
 
 const outcome = await result;
