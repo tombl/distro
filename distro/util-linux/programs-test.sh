@@ -155,10 +155,36 @@ exec 9>&-
 # the documented zero-timeout spelling (which disables the timeout).
 /test_fd_events || fail "signalfd/timerfd syscall probe"
 
-sleep .1 &
-waitpid_child=$!
-waitpid -t 2 "$waitpid_child" || fail "waitpid exit before timeout"
-wait "$waitpid_child" 2>/dev/null
+# waitpid opens all pidfds before it registers the first epoll listener.
+# A short-lived child can otherwise exit while the worker is starting up.
+waitpid_ready() {
+  i=0
+  until grep -qs '^tfd:' "/proc/$1/fdinfo/"*; do
+    i=$((i + 1))
+    if [ "$i" -ge 100 ] || ! kill -0 "$1" 2>/dev/null; then
+      fail "waitpid $1 did not register an epoll listener"
+    fi
+    sleep .01
+  done
+}
+
+finish_waitpid() {
+  waiter=$1
+  shift
+  waitpid_ready "$waiter"
+  kill "$@" || fail "stop waitpid targets $*"
+  wait "$waiter" || fail "waitpid did not observe the exits of $*"
+  wait "$@" 2>/dev/null || :
+}
+
+waitpid_exit() {
+  sleep 30 &
+  waitpid_child=$!
+  waitpid "$@" "$waitpid_child" &
+  finish_waitpid "$!" "$waitpid_child"
+}
+
+waitpid_exit -t 2
 
 sleep 5 &
 waitpid_child=$!
@@ -183,6 +209,7 @@ waitpid_child=$!
 waitpid_start=$(monotonic_msec)
 waitpid -v -t .5 "$waitpid_child" >/tmp/waitpid-eintr.out &
 waitpid_waiter=$!
+waitpid_ready "$waitpid_waiter"
 sleep .2
 kill -STOP "$waitpid_waiter" || fail "stop waitpid EINTR waiter"
 sleep .4
@@ -202,13 +229,13 @@ kill -0 "$waitpid_child" 2>/dev/null || fail "waitpid EINTR killed its target"
 kill "$waitpid_child" || fail "stop waitpid EINTR child"
 wait "$waitpid_child" 2>/dev/null
 
-sleep 1 &
+sleep 30 &
 waitpid_child_a=$!
-sleep 1.5 &
+sleep 30 &
 waitpid_child_b=$!
 waitpid -v -c 2 -t 3 "$waitpid_child_a" "$waitpid_child_b" \
-  >/tmp/waitpid-count.out ||
-  fail "waitpid count across two children"
+  >/tmp/waitpid-count.out &
+finish_waitpid "$!" "$waitpid_child_a" "$waitpid_child_b"
 [ "$(awk '/^PID [0-9]+ finished$/ { count++ } END { print count + 0 }' /tmp/waitpid-count.out)" -eq 2 ] ||
   fail "waitpid count completion records: $(cat /tmp/waitpid-count.out)"
 contains "$(cat /tmp/waitpid-count.out)" "PID $waitpid_child_a finished" ||
@@ -216,15 +243,8 @@ contains "$(cat /tmp/waitpid-count.out)" "PID $waitpid_child_a finished" ||
 contains "$(cat /tmp/waitpid-count.out)" "PID $waitpid_child_b finished" ||
   fail "waitpid omitted second counted PID"
 
-sleep .2 &
-waitpid_child=$!
-waitpid -t 0 "$waitpid_child" || fail "waitpid zero timeout was not disabled"
-wait "$waitpid_child" 2>/dev/null
-
-sleep .2 &
-waitpid_child=$!
-waitpid "$waitpid_child" || fail "waitpid without timeout"
-wait "$waitpid_child" 2>/dev/null
+waitpid_exit -t 0
+waitpid_exit
 
 # The foreground service must answer real protocol requests, ignore SIGPIPE,
 # and remove both ownership files on a terminating signal.
