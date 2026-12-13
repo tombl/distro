@@ -1,12 +1,13 @@
 import { createReadStream, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { stripTypeScriptTypes } from "node:module";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testAsset, testAssets } from "../../scripts/test-assets.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const types = {
+const types: Record<string, string> = {
   ".cpio": "application/octet-stream",
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
@@ -19,8 +20,8 @@ const types = {
   ".woff2": "font/woff2",
 };
 
-// `node server.js` serves this package: the scenario page, the workspace
-// packages it imports, and the Nix-built images it boots. `node server.js
+// `node server.ts` serves this package: the scenario page, the workspace
+// packages it imports, and the Nix-built images it boots. `node server.ts
 // --site` serves the deployed site from the test assets instead.
 const site = process.argv.includes("--site");
 
@@ -62,7 +63,7 @@ async function siteServiceWorker() {
 }
 
 // Resolves a request path to a file, or to generated contents.
-async function resolve(relative) {
+async function resolve(relative: string) {
   if (site) {
     if (relative === "service-worker.js") return { contents: await siteServiceWorker() };
     const directory = await testAssets();
@@ -70,12 +71,16 @@ async function resolve(relative) {
       ? join(directory, relative)
       : join(directory, "site", relative);
   }
+  if (relative === "app.js") {
+    const source = await readFile(join(here, "src/app.ts"), "utf8");
+    return { contents: stripTypeScriptTypes(source) };
+  }
   if (assets.has(relative)) return testAsset(relative);
   if (relative === "service-worker.js") return testAsset("site/service-worker.js");
   return join(here, relative);
 }
 
-function isFile(path) {
+function isFile(path: string) {
   try {
     return statSync(path).isFile();
   } catch {
@@ -89,7 +94,7 @@ const isolation = {
 };
 
 const server = createServer(async (request, response) => {
-  const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+  const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
   const relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
   if (relative.startsWith("..") || relative.startsWith("/")) {
     response.writeHead(403).end();
@@ -99,12 +104,18 @@ const server = createServer(async (request, response) => {
   try {
     path = await resolve(relative);
   } catch (error) {
-    console.error(`failed to resolve ${relative}:`, error.stderr ?? error);
+    console.error(
+      `failed to resolve ${relative}:`,
+      error instanceof Error && "stderr" in error ? error.stderr : error,
+    );
     response.writeHead(500).end();
     return;
   }
   if (typeof path === "object") {
-    response.writeHead(200, { "Content-Type": types[extname(relative)], ...isolation });
+    response.writeHead(200, {
+      "Content-Type": types[extname(relative)] ?? "application/octet-stream",
+      ...isolation,
+    });
     response.end(path.contents);
     return;
   }
@@ -143,5 +154,7 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(0, "127.0.0.1", () => {
-  console.log(`Listening on http://127.0.0.1:${server.address().port}`);
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("missing server address");
+  console.log(`Listening on http://127.0.0.1:${address.port}`);
 });

@@ -45,7 +45,7 @@ test("serves an installed boot tree from OPFS and supports live recovery", async
     await boot.getDirectoryHandle(".installing", { create: true });
   });
   const incomplete = await page.reload();
-  expect(await incomplete.text()).toContain("lowland/machine");
+  expect(await incomplete?.text()).toContain("lowland/machine");
   await page.evaluate(async () => {
     const boot = await (await navigator.storage.getDirectory()).getDirectoryHandle("boot");
     await boot.removeEntry(".installing");
@@ -57,7 +57,7 @@ test("serves an installed boot tree from OPFS and supports live recovery", async
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 
   const live = await page.goto("/?live=1");
-  expect(await live.text()).toContain("lowland/machine");
+  expect(await live?.text()).toContain("lowland/machine");
   expect(await page.evaluate(() => fetch("/app.js").then((response) => response.text()))).toContain(
     "guestAgent",
   );

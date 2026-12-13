@@ -1,0 +1,5 @@
+// Playwright specs run in Node and pass callbacks to the page.
+{
+  "extends": "./tsconfig.page.json",
+  "compilerOptions": { "types": ["node"] }
+}

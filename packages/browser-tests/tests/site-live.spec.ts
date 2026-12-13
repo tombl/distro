@@ -1,6 +1,13 @@
-import { expect, test } from "@playwright/test";
+import type { Terminal } from "@xterm/xterm";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { testAsset } from "../../../scripts/test-assets.ts";
+
+declare global {
+  interface Window {
+    terminal: Terminal;
+  }
+}
 
 // The deployed site, from the config's second web server.
 test.use({ baseURL: process.env.SITE_BASE_URL });
@@ -8,12 +15,13 @@ test.use({ baseURL: process.env.SITE_BASE_URL });
 // The whole terminal buffer, scrollback included, with rows that xterm wrapped
 // joined back up, so output that later boot messages scroll out of view
 // still counts.
-function terminalText(page) {
+function terminalText(page: Page) {
   return page.evaluate(() => {
     const buffer = window.terminal.buffer.active;
     let text = "";
     for (let row = 0; row < buffer.length; row++) {
       const line = buffer.getLine(row);
+      if (!line) throw new Error(`missing terminal row ${row}`);
       if (row > 0 && !line.isWrapped) text += "\n";
       text += line.translateToString(true);
     }
@@ -23,11 +31,11 @@ function terminalText(page) {
 
 // Commands print their markers through printf, so a pattern anchored to a
 // whole line matches the output and never the echoed command.
-function expectOutput(page, pattern, options) {
+function expectOutput(page: Page, pattern: RegExp, options?: { timeout: number }) {
   return expect.poll(() => terminalText(page), options).toMatch(pattern);
 }
 
-async function run(input, command) {
+async function run(input: Locator, command: string) {
   await input.pressSequentially(command);
   await input.press("Enter");
 }
@@ -35,7 +43,7 @@ async function run(input, command) {
 // The motd banner can scroll away before anything looks for it, so readiness
 // is a round trip through the shell: retype a marker command until its output
 // comes back.
-async function waitForShell(page) {
+async function waitForShell(page: Page) {
   await expect(page.locator("[data-terminal]")).toHaveAttribute("aria-busy", "false", {
     timeout: 30_000,
   });
@@ -48,7 +56,7 @@ async function waitForShell(page) {
   return input;
 }
 
-async function waitForGuest(page) {
+async function waitForGuest(page: Page) {
   const input = await waitForShell(page);
   await run(input, "grep -q ' /boot virtiofs ' /proc/mounts && printf 'boot-%s\\n' mounted");
   await expectOutput(page, /^boot-mounted$/m, { timeout: 30_000 });
@@ -66,7 +74,7 @@ test.beforeEach(async ({ page }) => {
 
 // Supply the test trust root from the local fixture, independently of the
 // package server. Only the live guest's temporary overlay changes.
-async function trustCandidate(input) {
+async function trustCandidate(input: Locator) {
   const key = await readFile(await testAsset("site-test.rsa.pub"), "base64");
   await run(input, `echo ${key} | base64 -d > /etc/apk/keys/site.rsa.pub`);
 }
@@ -88,7 +96,7 @@ test("the live guest only accepts the candidate index with its test key", async 
 
 test("boots and formats a blank persistent disk into the canonical system", async ({ page }) => {
   test.setTimeout(300_000);
-  const rootfsRequests = [];
+  const rootfsRequests: Record<string, string>[] = [];
   page.on("pageerror", (error) => console.log(`browser error: ${error.stack ?? error}`));
   page.on("request", (request) => {
     if (/\/rootfs-[^/]+\.erofs$/.test(new URL(request.url()).pathname)) {
@@ -156,7 +164,7 @@ test("falls back to live-only mode when persistent storage is unavailable", asyn
     });
   });
 
-  const dialogs = [];
+  const dialogs: string[] = [];
   page.on("dialog", async (dialog) => {
     dialogs.push(dialog.message());
     await dialog.dismiss();
@@ -178,7 +186,7 @@ test("falls back to live-only mode when persistent storage is unavailable", asyn
   expect(dialogs).toEqual([]);
 });
 
-async function diskSize(page) {
+async function diskSize(page: Page) {
   return page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     return (await (await root.getFileHandle("root.ext4")).getFile()).size;
@@ -244,7 +252,7 @@ test("installs from the live session and keeps the disk across a recovery boot",
   await expectOutput(page, /^saved$/m);
 });
 
-async function checkBusyDisk(page) {
+async function checkBusyDisk(page: Page) {
   const other = await page.context().newPage();
   try {
     await other.goto("/?webgl=0");

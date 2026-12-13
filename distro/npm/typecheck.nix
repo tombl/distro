@@ -13,6 +13,8 @@ pkgs.stdenvNoCC.mkDerivation {
     "scripts"
     "tsconfig.base.json"
     "tsconfig.node.json"
+    "tsconfig.page.json"
+    "tsconfig.spec.json"
   ];
   env.CI = "true";
   pnpmDeps = node-workspace.deps;

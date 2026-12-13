@@ -5,11 +5,13 @@ import {
   consoleDevice,
   fileSystemDevice,
   workerDevice,
+  type Device,
+  type Machine,
 } from "lowland/machine";
-import { guestAgent } from "lowland/guest";
+import { guestAgent, type ChildProcess, type GuestAgent, type Mount } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
 
-async function collectProcess(child) {
+async function collectProcess(child: ChildProcess) {
   const [status, stdout, stderr] = await Promise.all([
     child.status,
     new Response(child.stdout).text(),
@@ -24,11 +26,11 @@ const rootfs = fetch("/rootfs.erofs").then(async (response) => {
 });
 
 // The test system beneath an overlay: the root of every guest's mount table.
-async function rootMount() {
+async function rootMount(): Promise<Mount> {
   return { path: "/", source: await rootfs, type: "erofs", mode: "overlay" };
 }
 
-async function opfsDiskDevice(handle, capacity) {
+async function opfsDiskDevice(handle: FileSystemFileHandle, capacity?: number) {
   const worker = new Worker("/opfs-disk-worker.js", { type: "module" });
   const devicePromise = workerDevice(worker);
   worker.postMessage({
@@ -47,7 +49,10 @@ async function opfsDiskDevice(handle, capacity) {
 
 // Boots a guest, runs the scenario, and always shuts the machine down.
 // Scenarios return plain JSON so specs assert on the result directly.
-async function withGuest(scenario, options) {
+async function withGuest<T>(
+  scenario: (guest: GuestAgent) => Promise<T>,
+  options?: { cpus?: number; devices?: Device[] },
+) {
   const agent = guestAgent({ mounts: [await rootMount()] });
   await bootMachine({
     cpus: options?.cpus ?? 1,
@@ -61,13 +66,13 @@ async function withGuest(scenario, options) {
   }
 }
 
-globalThis.bootSmoke = () =>
+const bootSmoke = () =>
   withGuest(async (guest) => {
     const result = await collectProcess(await guest.spawn(["uname", "-a"]));
     return { ...result, machineClosed: true };
   });
 
-globalThis.opfsWorkerDiskRoundTrip = async () => {
+const opfsWorkerDiskRoundTrip = async () => {
   const directory = await navigator.storage.getDirectory();
   const name = "virtio-worker-round-trip.img";
   await directory.removeEntry(name).catch((error) => {
@@ -109,7 +114,7 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
 };
 
 // A second worker opening the same disk should report a busy disk on all engines.
-globalThis.opfsWorkerDiskLocked = async () => {
+const opfsWorkerDiskLocked = async () => {
   const directory = await navigator.storage.getDirectory();
   const name = "virtio-worker-locked.img";
   await directory.removeEntry(name).catch((error) => {
@@ -128,6 +133,7 @@ globalThis.opfsWorkerDiskLocked = async () => {
       await challenged;
       return { rejected: false };
     } catch (error) {
+      if (!(error instanceof Error)) throw error;
       return { rejected: true, name: error.name, message: error.message };
     }
   } finally {
@@ -146,7 +152,7 @@ globalThis.opfsWorkerDiskLocked = async () => {
   }
 };
 
-globalThis.spawnStress = () =>
+const spawnStress = () =>
   withGuest(async (guest) => {
     // One in-guest shell spawning a vfork+exec pair per iteration at full
     // burst rate, with no host round-trip pacing between iterations. This is
@@ -169,7 +175,7 @@ async function memoryHeadroom() {
   const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
   const worker = new Worker(url);
   try {
-    return await new Promise((resolve, reject) => {
+    return await new Promise<number>((resolve, reject) => {
       worker.onmessage = ({ data }) => resolve(data);
       worker.onerror = reject;
     });
@@ -179,7 +185,7 @@ async function memoryHeadroom() {
   }
 }
 
-globalThis.execReservations = (depth) =>
+const execReservations = (depth: number) =>
   withGuest(async (guest) => {
     const before = await memoryHeadroom();
     // Each image execs the next, and the last waits for its stdin to close.
@@ -209,7 +215,7 @@ globalThis.execReservations = (depth) =>
 // the next step allocates.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 2000));
 
-globalThis.processReservations = (count) =>
+const processReservations = (count: number) =>
   withGuest(async (guest) => {
     // Each background sleep is spawned by the shell and execs straight away, so it
     // should hold exactly one reservation: its own program's memory. A
@@ -243,7 +249,7 @@ globalThis.processReservations = (count) =>
     const decoder = new TextDecoder();
     let stdout = "";
     // Reads stdout until marker appears, or to EOF without one.
-    const output = async (marker) => {
+    const output = async (marker?: string) => {
       while (marker === undefined || !stdout.includes(marker)) {
         const { done, value } = await reader.read();
         if (done) return false;
@@ -280,7 +286,7 @@ globalThis.processReservations = (count) =>
     };
   });
 
-globalThis.remoteMemoryMetadata = () =>
+const remoteMemoryMetadata = () =>
   withGuest(
     async (guest) => {
       const script = [
@@ -307,16 +313,16 @@ globalThis.remoteMemoryMetadata = () =>
     { cpus: 1 },
   );
 
-let lifecycleGuest;
+let lifecycleGuest: { agent: GuestAgent; machine: Machine } | undefined;
 
-globalThis.startRemoteMemoryLifecycle = async () => {
+const startRemoteMemoryLifecycle = async () => {
   if (lifecycleGuest) throw new Error("remote-memory lifecycle guest is already running");
   const agent = guestAgent({ mounts: [await rootMount()] });
   const machine = await bootMachine({ cpus: 1, plugins: [agent] });
   lifecycleGuest = { agent, machine };
 };
 
-globalThis.runRemoteMemoryLifecycleBatch = async (batch, iterations) => {
+const runRemoteMemoryLifecycleBatch = async (batch: string | number, iterations: number) => {
   if (!lifecycleGuest) throw new Error("remote-memory lifecycle guest is not running");
   const script = [
     "i=0",
@@ -347,7 +353,7 @@ globalThis.runRemoteMemoryLifecycleBatch = async (batch, iterations) => {
   return collectProcess(await lifecycleGuest.agent.spawn(["sh", "-c", script]));
 };
 
-globalThis.closeRemoteMemoryLifecycle = async () => {
+const closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
   lifecycleGuest = undefined;
@@ -355,7 +361,7 @@ globalThis.closeRemoteMemoryLifecycle = async () => {
   await machine.exited;
 };
 
-async function fetchBytes(path) {
+async function fetchBytes(path: string) {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`failed to load ${path}: ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
@@ -363,7 +369,7 @@ async function fetchBytes(path) {
 
 const bootInitramfs = fetchBytes("/boot.cpio");
 
-async function runInstalledSystem(path, cpus) {
+async function runInstalledSystem(path: string, cpus: number) {
   const [initcpio, disk] = await Promise.all([bootInitramfs, fetchBytes(path)]);
   const root = blockDevice({
     capacity: disk.byteLength,
@@ -374,15 +380,10 @@ async function runInstalledSystem(path, cpus) {
     },
   });
 
-  let resolve;
-  let reject;
-  const completed = new Promise((resolve_, reject_) => {
-    resolve = resolve_;
-    reject = reject_;
-  });
+  const { resolve, reject, promise: completed } = Promise.withResolvers<void>();
   let output = "";
   const decoder = new TextDecoder();
-  const consume = (chunk) => {
+  const consume = (chunk: Uint8Array) => {
     // Virtio console output may be a view into shared WebAssembly memory,
     // which TextDecoder deliberately rejects in Chromium and Firefox.
     output += decoder.decode(Uint8Array.from(chunk), { stream: true });
@@ -426,13 +427,19 @@ async function runInstalledSystem(path, cpus) {
   }
 }
 
-globalThis.schedulerHandoffStress = () => runInstalledSystem("/scheduler-handoff.erofs", 2);
+const schedulerHandoffStress = () => runInstalledSystem("/scheduler-handoff.erofs", 2);
 
-globalThis.remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
+const remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
 
-globalThis.posixSpawnHandoffStress = () => runInstalledSystem("/posix-spawn-stress.erofs", 1);
+const posixSpawnHandoffStress = () => runInstalledSystem("/posix-spawn-stress.erofs", 1);
 
-globalThis.opfsVirtioFileSystem = async () => {
+async function lookup(fs: BrowserFS, parent: BrowserFS["root"], name: string) {
+  const node = await fs.lookup(parent, name);
+  if (!node) throw new Error(`missing OPFS entry: ${name}`);
+  return node;
+}
+
+const opfsVirtioFileSystem = async () => {
   const storage = await navigator.storage.getDirectory();
   await storage.removeEntry("virtio-fs-test", { recursive: true }).catch(() => {});
   const directory = await storage.getDirectoryHandle("virtio-fs-test", { create: true });
@@ -466,17 +473,18 @@ globalThis.opfsVirtioFileSystem = async () => {
     .sort();
 
   const reopened = new BrowserFS(directory);
-  const node = await reopened.lookup(reopened.root, "renamed");
+  const node = await lookup(reopened, reopened.root, "renamed");
   const handle = await reopened.open(node, 0);
   const persisted = await reopened.read(node, handle, 0n, input.length);
-  const movedDirectory = await reopened.lookup(reopened.root, "moved-directory");
-  const nestedNode = await reopened.lookup(movedDirectory, "nested");
+  const movedDirectory = await lookup(reopened, reopened.root, "moved-directory");
+  const nestedNode = await lookup(reopened, movedDirectory, "nested");
   const nestedHandle = await reopened.open(nestedNode, 0);
   const nestedPersisted = await reopened.read(nestedNode, nestedHandle, 0n, 5);
   await filesystem.setattr(created.node, {
     mtime: { seconds: 123n, nanoseconds: 456_000_000 },
   });
   const stat = await filesystem.getattr(created.node);
+  if (!stat.mtime) throw new Error("missing modification time after setattr");
 
   const concurrent = await filesystem.create(filesystem.root, "concurrent", 0x40 | 0x80 | 0x2, {
     mode: 0o100600,
@@ -528,7 +536,7 @@ globalThis.opfsVirtioFileSystem = async () => {
   await filesystem
     .write(externalOld.node, externalOld.handle, 0n, new TextEncoder().encode("OLD"))
     .catch(() => {});
-  const externalReplacement = await filesystem.lookup(filesystem.root, "external-identity");
+  const externalReplacement = await lookup(filesystem, filesystem.root, "external-identity");
   const externalReplacementHandle = await filesystem.open(externalReplacement, 0);
   const externalReplacementData = await filesystem.read(
     externalReplacement,
@@ -563,7 +571,7 @@ globalThis.opfsVirtioFileSystem = async () => {
     new TextEncoder().encode("destination"),
   );
   await filesystem.rename(filesystem.root, "rename-source", filesystem.root, "rename-destination");
-  const renamed = await filesystem.lookup(filesystem.root, "rename-destination");
+  const renamed = await lookup(filesystem, filesystem.root, "rename-destination");
   const renamedHandle = await filesystem.open(renamed, 0);
   const renameDestinationData = await filesystem.read(renamed, renamedHandle, 0n, 6);
   const renameSourceMissing =
@@ -590,7 +598,7 @@ globalThis.opfsVirtioFileSystem = async () => {
   };
 };
 
-globalThis.opfsVirtioFileSystemGuest = async () => {
+const opfsVirtioFileSystemGuest = async () => {
   const storage = await navigator.storage.getDirectory();
   await storage.removeEntry("virtio-fs-guest-test", { recursive: true }).catch(() => {});
   const directory = await storage.getDirectoryHandle("virtio-fs-guest-test", { create: true });
@@ -627,7 +635,7 @@ globalThis.opfsVirtioFileSystemGuest = async () => {
   );
 
   const reopened = new BrowserFS(directory);
-  const node = await reopened.lookup(reopened.root, "persistent");
+  const node = await lookup(reopened, reopened.root, "persistent");
   const handle = await reopened.open(node, 0);
   const persisted = await reopened.read(node, handle, 0n, input.byteLength);
   return {
@@ -641,7 +649,7 @@ globalThis.opfsVirtioFileSystemGuest = async () => {
 // Boots the lowland Linux facade, which takes objects rather than host paths,
 // with an OPFS directory mounted. It is imported here rather than at the top
 // so a failure to load it fails only this scenario.
-globalThis.lowlandLinux = async () => {
+const lowlandLinux = async () => {
   const { Linux } = await import("lowland");
   const storage = await navigator.storage.getDirectory();
   await storage.removeEntry("lowland-linux-test", { recursive: true }).catch(() => {});
@@ -679,3 +687,23 @@ globalThis.lowlandLinux = async () => {
     terminal: { status: terminal.status, stdout: decoder.decode(terminal.stdout) },
   };
 };
+
+export const hooks = {
+  bootSmoke,
+  opfsWorkerDiskRoundTrip,
+  opfsWorkerDiskLocked,
+  spawnStress,
+  execReservations,
+  processReservations,
+  remoteMemoryMetadata,
+  startRemoteMemoryLifecycle,
+  runRemoteMemoryLifecycleBatch,
+  closeRemoteMemoryLifecycle,
+  schedulerHandoffStress,
+  remoteMemoryProtocol,
+  posixSpawnHandoffStress,
+  opfsVirtioFileSystem,
+  opfsVirtioFileSystemGuest,
+  lowlandLinux,
+};
+Object.assign(window, hooks);

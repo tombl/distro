@@ -1,14 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+// Chromium-only and missing from TypeScript's DOM library.
+declare global {
+  interface Performance {
+    measureUserAgentSpecificMemory?(): Promise<{ bytes: number }>;
+  }
+}
+
 test("reads live process metadata with one logical CPU", async ({ page }) => {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 
   await page.goto("/");
-  await expect
-    .poll(() => page.evaluate(() => typeof globalThis.remoteMemoryMetadata))
-    .toBe("function");
-  const result = await page.evaluate(() => globalThis.remoteMemoryMetadata());
+  await expect.poll(() => page.evaluate(() => typeof window.remoteMemoryMetadata)).toBe("function");
+  const result = await page.evaluate(() => window.remoteMemoryMetadata());
 
   expect(result.stderr).toBe("");
   expect(result.status).toEqual({ code: 0, signal: null, success: true });
@@ -21,7 +26,7 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 
-  const memorySample = async (stage) => {
+  const memorySample = async (stage: string) => {
     const bytes = await page.evaluate(async () => {
       const measure = performance.measureUserAgentSpecificMemory;
       if (typeof measure !== "function") return null;
@@ -35,7 +40,7 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
   };
   const workerCount = () => page.workers().length;
   const settledWorkerCount = async () => {
-    let previous;
+    let previous: number | undefined;
     let stable = 0;
     await expect
       .poll(
@@ -64,19 +69,19 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
 
   await page.goto("/");
   await expect
-    .poll(() => page.evaluate(() => typeof globalThis.startRemoteMemoryLifecycle))
+    .poll(() => page.evaluate(() => typeof window.startRemoteMemoryLifecycle))
     .toBe("function");
   const pageBaseline = workerCount();
   await memorySample("before");
 
   try {
-    await page.evaluate(() => globalThis.startRemoteMemoryLifecycle());
+    await page.evaluate(() => window.startRemoteMemoryLifecycle());
     // Linux may retain a workqueue worker that it creates lazily under load.
     // Take the baseline only after exercising the measured workload so that
     // legitimate workqueue growth is not reported as a process-worker leak.
     for (let batch = 0; batch < 4; batch++) {
       const warmup = await page.evaluate(
-        ({ batch }) => globalThis.runRemoteMemoryLifecycleBatch(`warmup-${batch}`, 8),
+        ({ batch }) => window.runRemoteMemoryLifecycleBatch(`warmup-${batch}`, 8),
         { batch },
       );
       expect(warmup.stderr).toBe("");
@@ -88,7 +93,7 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
 
     for (let batch = 0; batch < 3; batch++) {
       const result = await page.evaluate(
-        ({ batch }) => globalThis.runRemoteMemoryLifecycleBatch(batch, 8),
+        ({ batch }) => window.runRemoteMemoryLifecycleBatch(batch, 8),
         { batch },
       );
       expect(result.stderr).toBe("");
@@ -99,7 +104,7 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
     }
     expect(peakWorkers).toBeGreaterThan(machineBaseline);
   } finally {
-    await page.evaluate(() => globalThis.closeRemoteMemoryLifecycle());
+    await page.evaluate(() => window.closeRemoteMemoryLifecycle());
   }
 
   await expect.poll(workerCount).toBe(pageBaseline);
@@ -112,8 +117,6 @@ test("cancels and pumps reciprocal remote-memory requests", async ({ page }) => 
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 
   await page.goto("/");
-  await expect
-    .poll(() => page.evaluate(() => typeof globalThis.remoteMemoryProtocol))
-    .toBe("function");
-  await page.evaluate(() => globalThis.remoteMemoryProtocol());
+  await expect.poll(() => page.evaluate(() => typeof window.remoteMemoryProtocol)).toBe("function");
+  await page.evaluate(() => window.remoteMemoryProtocol());
 });
