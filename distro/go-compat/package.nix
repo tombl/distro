@@ -6,7 +6,6 @@
 {
   lib,
   pkgs,
-  go-toolchain,
   sysroot,
 }:
 
@@ -52,7 +51,7 @@ let
     pkgs.runCommand "golang-x-sys-${version}-wasm-linux"
       {
         nativeBuildInputs = [
-          go-toolchain.package
+          pkgs.go_1_27
           pkgs.bash
           pkgs.gawk
           pkgs.gnused
@@ -96,8 +95,7 @@ let
         #
         # Timespec and Timeval follow musl's time64 layout, so the socket
         # timeout and timestamp options are musl's time64 values, which select
-        # the kernel's 64-bit timeval variants. This source tree is only
-        # compiled for linux/wasm, so the shared SO_TIMESTAMP can change too.
+        # the kernel's 64-bit timeval variants.
         cp zerrors_linux_386.go zerrors_linux_wasm.go
         substituteInPlace zerrors_linux_wasm.go \
           --replace-fail '386 && linux' 'wasm && linux' \
@@ -142,20 +140,24 @@ let
         )
         SYSNUM
 
-          # cgo cannot decode a wasm object even in -godefs mode. Generate an ELF
-          # object with the equivalent little-endian ILP32 data model and 8-byte
-          # i64 alignment, while preprocessing the distro's actual wasm headers.
-          # GOARCH_TARGET keeps mkpost's architecture cleanups on wasm.
-          GOOS=linux GOARCH=arm GOARCH_TARGET=wasm CGO_ENABLED=1 CC=${generationCC} \
-            go tool cgo -godefs -- -Wall '-Wno-error=#warnings' -static \
-              --target=armv7-none-linux-gnueabihf --sysroot=${sysroot} \
-              -U__arm__ -U__ARM_EABI__ -D__wasm__=1 \
-              -fsigned-char '-D__SIZE_TYPE__=long unsigned int' \
-              -I$PWD/linux linux/types.go \
-            | env -u GOOS -u GOARCH GOOS_TARGET=linux GOARCH_TARGET=wasm \
-              GOLANG_SYS_BUILD=docker go run mkpost.go \
-            > ztypes_linux_wasm.go
-          rm ztypes_linux.go
+        # cgo cannot decode a wasm object even in -godefs mode. Generate an ELF
+        # object with the equivalent little-endian ILP32 data model and 8-byte
+        # i64 alignment, while preprocessing the distro's actual wasm headers.
+        # GOARCH_TARGET keeps mkpost's architecture cleanups on wasm.
+        GOOS=linux GOARCH=arm GOARCH_TARGET=wasm CGO_ENABLED=1 CC=${generationCC} \
+          go tool cgo -objdir "$TMPDIR/obj" -godefs -- -Wall '-Wno-error=#warnings' -static \
+            --target=armv7-none-linux-gnueabihf --sysroot=${sysroot} \
+            -U__arm__ -U__ARM_EABI__ -D__wasm__=1 \
+            -fsigned-char '-D__SIZE_TYPE__=long unsigned int' \
+            -I$PWD/linux linux/types.go \
+          | env -u GOOS -u GOARCH GOOS_TARGET=linux GOARCH_TARGET=wasm \
+            GOLANG_SYS_BUILD=docker go run mkpost.go \
+          > ztypes_linux_wasm.go
+        # The synthetic headers and generator edits are build inputs only.
+        rm -r linux
+        cp -r ${xSysUpstream}/unix/linux .
+        substituteInPlace ztypes_linux.go \
+          --replace-fail '//go:build linux' '//go:build linux && !wasm'
 
         # cgo cannot name musl's deliberately opaque struct stat after the
         # synthetic target has had its ARM identity removed. Its layout is
@@ -193,14 +195,16 @@ let
         fi
 
         substituteInPlace endian_little.go \
-          --replace-fail '386 || amd64' '386 || wasm || amd64'
+          --replace-fail '386 || amd64' '386 || (linux && wasm) || amd64'
 
         install -m644 ${./x-sys-syscall-linux-wasm.go} syscall_linux_wasm.go
 
         # wasm forwards raw calls through the forked standard syscall package;
         # the architecture assembly shims used elsewhere cannot express the
         # wasm host-call instruction sequence.
-        substituteInPlace syscall_unix_gc.go syscall_linux_gc.go \
+        substituteInPlace syscall_unix_gc.go \
+          --replace-fail '&& gc' '&& gc && !(linux && wasm)'
+        substituteInPlace syscall_linux_gc.go \
           --replace-fail '&& gc' '&& gc && !wasm'
         install -m644 ${./syscall_gc_wasm.go} syscall_gc_wasm.go
 
@@ -254,6 +258,15 @@ let
         install -m644 ${./x-sys-vector-wasm.go} x_sys_vector_wasm.go
         install -m644 ${./x-sys-abi-wasm_test.go} wasm_abi_linux_test.go
 
+        # x/sys merges declarations shared across Linux architectures into
+        # these files. Keep the upstream definitions for every other target.
+        for file in zerrors_linux.go zsyscall_linux.go syscall_linux.go; do
+          sed -e '1i//go:build linux && wasm\n' -e '/^\/\/go:build linux$/d' \
+            "$file" > "wasm_$file"
+          sed -e '1i//go:build linux && !wasm\n' -e '/^\/\/go:build linux$/d' \
+            "${xSysUpstream}/unix/$file" > "$file"
+        done
+
         gofmt -w syscall_linux_wasm.go syscall_gc_wasm.go \
           ztypes_linux_wasm.go zsyscall_linux_wasm.go x_sys_vector_wasm.go \
           zsysnum_linux_wasm.go
@@ -274,7 +287,7 @@ let
       substituteInPlace $out/internal/socket/cmsghdr_linux_32bit.go \
         --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
       substituteInPlace $out/internal/socket/iovec_32bit.go \
-        --replace-fail 'ppc) && (darwin' 'ppc || wasm) && (darwin'
+        --replace-fail 'ppc) && (darwin' 'ppc || (linux && wasm)) && (darwin'
       substituteInPlace $out/internal/socket/msghdr_linux_32bit.go \
         --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
       substituteInPlace $out/internal/socket/rawconn_mmsg.go \

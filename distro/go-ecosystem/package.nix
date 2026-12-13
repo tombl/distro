@@ -11,12 +11,27 @@
 }:
 
 let
-  replaceXSys = ''
+  # These tests receive a fresh vendor tree from buildGoModule. Select the
+  # same prepared sources as cmd/go by the version and checksum the upstream
+  # project used. Never change an explicit replacement.
+  prepareVendor = ''
     chmod -R u+w vendor
-    rm -rf vendor/golang.org/x/sys
-    mkdir -p vendor/golang.org/x
-    cp -r ${go-compat.xSys} vendor/golang.org/x/sys
-    chmod -R u+w vendor/golang.org/x/sys
+    while read -r marker module version replacement; do
+      case "$marker $module" in
+        "# golang.org/x/sys"|"# golang.org/x/net") ;;
+        *) continue ;;
+      esac
+      if test -n "$replacement" || ! test -d "vendor/$module"; then
+        continue
+      fi
+      sum=$(awk -v m="$module" -v v="$version" '$1 == m && $2 == v {print $3}' ${go-compat.ports}/ports.txt)
+      if test -z "$sum" || ! grep -Fqx "$module $version $sum" go.sum; then
+        echo "No matching Lowland source for $module@$version in go.sum" >&2
+        exit 1
+      fi
+      rm -r "vendor/$module"
+      cp -r "${go-compat.ports}/$module@$version/." "vendor/$module"
+    done <vendor/modules.txt
 
     # go-isatty treats every wasm architecture as a browser-style sandbox.
     # linux/wasm has the ordinary Unix ioctl implementation instead.
@@ -34,30 +49,6 @@ let
     if test -f "$azure_runtime/transport_default_dialer_other.go"; then
       substituteInPlace "$azure_runtime/transport_default_dialer_other.go" \
         --replace-fail '//go:build !wasm' '//go:build !wasm || (linux && wasm)'
-    fi
-
-    if test -d vendor/golang.org/x/net/internal/socket; then
-      xnet_socket=vendor/golang.org/x/net/internal/socket
-      substituteInPlace "$xnet_socket/cmsghdr_linux_32bit.go" \
-        --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
-      substituteInPlace "$xnet_socket/iovec_32bit.go" \
-        --replace-fail 'ppc) && (darwin' 'ppc || wasm) && (darwin'
-      substituteInPlace "$xnet_socket/msghdr_linux_32bit.go" \
-        --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
-      substituteInPlace "$xnet_socket/rawconn_mmsg.go" \
-        --replace-fail '//go:build linux' '//go:build linux && !wasm'
-      substituteInPlace "$xnet_socket/rawconn_nommsg.go" \
-        --replace-fail '//go:build !linux' '//go:build !linux || wasm'
-      substituteInPlace "$xnet_socket/sys_linux.go" \
-        --replace-fail '!s390x && !386' '!s390x && !386 && !wasm'
-      substituteInPlace "$xnet_socket/mmsghdr_unix.go" \
-        --replace-fail 'aix || linux || netbsd' 'aix || (linux && !wasm) || netbsd'
-      install -m644 ${../go-compat/x-net-zsys_linux_wasm.go} \
-        "$xnet_socket/zsys_linux_wasm.go"
-      cp vendor/golang.org/x/net/ipv4/zsys_linux_arm.go \
-        vendor/golang.org/x/net/ipv4/zsys_linux_wasm.go
-      cp vendor/golang.org/x/net/ipv6/zsys_linux_arm.go \
-        vendor/golang.org/x/net/ipv6/zsys_linux_wasm.go
     fi
 
     bbolt_common=vendor/go.etcd.io/bbolt/internal/common
@@ -88,7 +79,7 @@ let
         ;
 
       postConfigure = lib.optionalString (name != "x-sys" && vendorHash != null) ''
-        ${replaceXSys}
+        ${prepareVendor}
       '';
 
       buildPhase = ''
@@ -275,7 +266,7 @@ let
         subPackages
         tags
         ;
-      postConfigure = replaceXSys;
+      postConfigure = prepareVendor;
     };
 
   candidates = {

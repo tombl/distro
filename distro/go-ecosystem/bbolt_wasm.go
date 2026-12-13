@@ -1,4 +1,4 @@
-//go:build wasm
+//go:build linux && wasm
 
 package common
 
