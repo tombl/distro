@@ -7,6 +7,11 @@
 }:
 
 let
+  # Content-addressed package file names. Published APKs are written once and
+  # served as immutable; only Packages.adb changes between releases, and it
+  # carries this spec so apk derives each package's URL from the index.
+  pkgnameSpec = "\${name}-\${version}.\${hash:16}.apk";
+
   mkRepository =
     {
       name,
@@ -44,21 +49,32 @@ let
         nativeBuildInputs = [ tools ];
         passthru = {
           isApkRepository = true;
-          inherit arch name;
+          inherit arch name pkgnameSpec;
           packageSet = packages;
           packages = sortedPackages;
         };
       }
       ''
-        mkdir -p $out/${arch}
+        mkdir -p staging $out/${arch}
         ${lib.concatMapStringsSep "\n" (apkPackage: ''
-          cp ${apkPackage}/${apkPackage.filename} $out/${arch}/${apkPackage.filename}
+          cp ${apkPackage}/${apkPackage.filename} staging/${apkPackage.filename}
         '') sortedPackages}
+        # Build the index once, then let apk resolve the URLs it records.
+        # mkndx warns that the unhashed staging names differ from the spec.
         apk --allow-untrusted mkndx \
           --compression deflate:9 \
           --description ${lib.escapeShellArg description} \
-          --output $out/${arch}/Packages.adb \
-          $out/${arch}/*.apk
+          --pkgname-spec ${lib.escapeShellArg pkgnameSpec} \
+          --output "$out/${arch}/Packages.adb" staging/*.apk
+        apk --allow-untrusted --no-network --arch ${lib.escapeShellArg arch} \
+          --repository "$out/${arch}/Packages.adb" \
+          fetch --from none --simulate --url --all-matches '*' \
+          | while IFS= read -r url; do
+            name=''${url##*/}
+            mv "staging/''${name%.*.apk}.apk" "$out/${arch}/$name"
+          done
+        # A missing entry would leave an APK behind.
+        rmdir staging
       '';
 in
 {

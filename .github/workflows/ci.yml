@@ -267,9 +267,8 @@ jobs:
       !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
       github.event.pull_request.head.repo.full_name == 'tombl/distro')
-    # One deploy per ref at a time, so the bridge site's check below for a
-    # newer commit holds until it has published. Every waiting run queues:
-    # GitHub otherwise keeps only the last to arrive, which may be older.
+    # Serialize index and site updates so the production head check stays valid.
+    # Queue every run so a late arrival cannot displace a newer pending one.
     concurrency:
       group: deploy-site-${{ github.ref }}
       queue: max
@@ -281,8 +280,18 @@ jobs:
         with:
           name: linuxwasm
           authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
-      - name: Publish apk repository
+      - name: Check production is current
+        id: production
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        run: |
+          head=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo current=true >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice::main is now at $head, skipping the deploy of $GITHUB_SHA"
+          fi
+      - name: Publish apk repository
+        if: steps.production.outputs.current == 'true'
         env:
           APK_SIGNING_KEY: ${{secrets.APK_SIGNING_KEY}}
           CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
@@ -295,7 +304,7 @@ jobs:
         run: |
           distro/site/scripts/publish-apk-repo.sh
       - name: Publish bridge site
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        if: steps.production.outputs.current == 'true'
         env:
           RCLONE_CONFIG_GARAGE_TYPE: s3
           RCLONE_CONFIG_GARAGE_PROVIDER: Other
@@ -304,16 +313,9 @@ jobs:
           RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID: ${{secrets.GARAGE_ACCESS_KEY_ID}}
           RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY: ${{secrets.GARAGE_SECRET_ACCESS_KEY}}
         run: |
-          # A run whose checks finish after a newer commit's mustn't put the
-          # older bridge back.
-          git fetch --quiet origin main
-          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
-            echo "main has moved on from $GITHUB_SHA; leaving the bridge site to its run"
-            exit 0
-          fi
           packages/bridge-site/publish.sh
       - name: Deploy production
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        if: steps.production.outputs.current == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
         run: |
