@@ -111,6 +111,11 @@ let
                 clang++ -Werror -c hello.cc -o hello-cxx.o
                 $CXX hello-cxx.o -o $out/usr/bin/hello-cxx
 
+                # Exercise setjmp and C++ catch when code generation happens
+                # in the linker. Both can link successfully and trap at runtime.
+                clang -flto=thin hello.c -o $out/usr/bin/hello-c-thinlto
+                clang++ -flto hello.cc -o $out/usr/bin/hello-cxx-lto
+
                 cmake -S . -B cmake-build -G Ninja
                 cmake --build cmake-build
                 cp cmake-build/hello-cmake cmake-build/hello-cmake-cxx $out/usr/bin/
