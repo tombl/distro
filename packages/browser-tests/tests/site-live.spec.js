@@ -256,6 +256,24 @@ test("a second tab runs live without access to the first tab's disk", async ({ p
   await expectOutput(page, /Install to disk with install-lowland\./);
 });
 
+test("the installer leaves a disk written during the live session alone", async ({ page }) => {
+  await page.goto("/?webgl=0");
+  const input = await waitForGuest(page);
+  await run(
+    input,
+    "printf keepme | dd of=/dev/vdb bs=1 seek=1048577 conv=notrunc 2>/dev/null && install-lowland",
+  );
+  await expectOutput(page, /refusing to format \/dev\/vdb/, { timeout: 30_000 });
+  await run(
+    input,
+    'test ! -e /boot/.installing && test "$(dd if=/dev/vdb bs=1 skip=1048577 count=6 2>/dev/null)" = keepme && printf "disk-%s\\n" preserved',
+  );
+  await expectOutput(page, /^disk-preserved$/m);
+  await page.reload();
+  await waitForShell(page);
+  await expectOutput(page, /Existing disk kept offline\./);
+});
+
 test("a nonempty disk without a boot tree is kept offline", async ({ page }) => {
   await page.goto("/?live=1&webgl=0");
   await waitForShell(page);

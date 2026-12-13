@@ -33,6 +33,13 @@ if [ -d "$pending" ]; then
 else
   [ ! -e /boot/index.html ] || fail "Lowland is already installed"
   [ "$#" -eq 0 ] || fail "usage: install-lowland"
+  # The browser checked the disk before attaching it. Flush any writes
+  # made in this shell before checking the kernel's completed write count.
+  sync
+  block=/sys/class/block/vdb
+  [ "$(cat "$block/queue/iostats")" = 1 ] || fail "cannot verify the installation disk"
+  read -r _ _ _ _ writes _ <"$block/stat" || fail "cannot verify the installation disk"
+  [ "$writes" = 0 ] || fail "disk written during this session, refusing to format /dev/vdb"
   mkdir "$pending"
 fi
 
