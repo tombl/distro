@@ -1,8 +1,4 @@
 {
   "extends": "../tsconfig.node.json",
-  "compilerOptions": {
-    "allowJs": true,
-    "checkJs": true
-  },
-  "include": ["*.mjs", "*.ts", "../distro/guest-agent/gen-abi-check.ts"]
+  "include": ["*.ts", "../distro/guest-agent/gen-abi-check.ts"]
 }

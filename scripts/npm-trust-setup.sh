@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Walks a maintainer through npm trusted publishing for every published
-# package (scripts/packages.mjs): claim the names that are not on npm yet,
+# package (scripts/packages.ts): claim the names that are not on npm yet,
 # trust .github/workflows/ci.yml to publish them, and disallow tokens. Safe to
 # re-run; each step skips what is already done.
 #
@@ -129,9 +129,9 @@ REPO="tombl/distro"
 WORKFLOW="ci.yml"
 NPM_USER="tombl"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-packages=$(node scripts/packages.mjs | jq --raw-output '.[].name')
+packages=$(node scripts/packages.ts | jq --raw-output '.[].name')
 [[ -n $packages ]] || {
-  echo "scripts/packages.mjs lists no published packages" >&2
+  echo "scripts/packages.ts lists no published packages" >&2
   exit 1
 }
 mapfile -t PACKAGES <<<"$packages"

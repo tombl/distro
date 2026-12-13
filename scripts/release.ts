@@ -3,33 +3,29 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { readManifest, versionedPackages, workspaceRoot } from "./packages.mjs";
+import { readManifest, versionedPackages, workspaceRoot } from "./packages.ts";
 
 const bump = process.argv[2];
-if (!bump || !["major", "minor", "patch"].includes(bump)) {
+if (bump !== "major" && bump !== "minor" && bump !== "patch") {
   console.error("usage: pnpm release <major|minor|patch>");
   process.exit(1);
 }
 
-/** @param {string} command @param {string[]} args */
-function run(command, args) {
+function run(command: string, args: string[]) {
   console.log(`$ ${command} ${args.join(" ")}`);
   return execFileSync(command, args, { encoding: "utf8", stdio: "inherit" });
 }
 
-/** @param {string} command @param {string[]} args */
-function output(command, args) {
+function output(command: string, args: string[]) {
   return execFileSync(command, args, { encoding: "utf8" }).trim();
 }
 
-/** @param {string} message @returns {never} */
-function fail(message) {
+function fail(message: string): never {
   console.error(`release: ${message}`);
   process.exit(1);
 }
 
-/** @param {unknown} version @param {string} kind */
-function nextVersion(version, kind) {
+function nextVersion(version: unknown, kind: "major" | "minor" | "patch") {
   const match = typeof version === "string" && /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   if (!match) fail(`unsupported version ${JSON.stringify(version)}`);
   let major = Number(match[1]);
@@ -58,7 +54,8 @@ const packages = versionedPackages(root).map(({ directory }) => {
 });
 
 const versions = new Set(packages.map(({ manifest }) => manifest.version));
-if (versions.size !== 1) fail(`workspace packages are not in lockstep: ${[...versions].join(", ")}`);
+if (versions.size !== 1)
+  fail(`workspace packages are not in lockstep: ${[...versions].join(", ")}`);
 const version = nextVersion([...versions][0], bump);
 const tag = `v${version}`;
 
@@ -77,7 +74,8 @@ if (changelog.indexOf(heading, headingIndex + heading.length) !== -1) {
 const sectionStart = headingIndex + heading.length;
 const nextHeading = changelog.slice(sectionStart).search(/^## \[/m);
 const sectionEnd = nextHeading === -1 ? changelog.length : sectionStart + nextHeading;
-if (!changelog.slice(sectionStart, sectionEnd).trim()) fail("CHANGELOG.md [Unreleased] section is empty");
+if (!changelog.slice(sectionStart, sectionEnd).trim())
+  fail("CHANGELOG.md [Unreleased] section is empty");
 
 for (const pkg of packages) {
   pkg.manifest.version = version;

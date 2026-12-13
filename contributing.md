@@ -131,11 +131,11 @@ incremental state in your checkout.
 ## Releasing
 
 A workspace package is published to npm iff its `package.json` is not
-`"private": true`. `node scripts/packages.mjs` prints that set, and the archive
+`"private": true`. `node scripts/packages.ts` prints that set, and the archive
 build (`.#npm-packages`), the release job, its dry run and the trusted-publishing
 setup all read it. Publishing a new package takes three steps:
 
-1. Remove `"private": true` and fill in the npm metadata; `packages.mjs` lists
+1. Remove `"private": true` and fill in the npm metadata; `packages.ts` lists
    what's missing.
 2. Add the package's derivation to the map in `distro/npm/packages.nix`. The
    `npm-packages-check-published-set` check fails until the map matches.

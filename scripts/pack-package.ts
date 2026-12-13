@@ -12,23 +12,24 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { readManifest, workspacePackages, workspaceRoot } from "./packages.mjs";
+import {
+  type Manifest,
+  type WorkspacePackage,
+  readManifest,
+  workspacePackages,
+  workspaceRoot,
+} from "./packages.ts";
 
-/** @import { Manifest, WorkspacePackage } from "./manifest.ts" */
-
-/** @param {string} message @returns {never} */
-function fail(message) {
+function fail(message: string): never {
   console.error(`pack-package: ${message}`);
   process.exit(1);
 }
 
 // The default catalog: the indented `name: range` lines under `catalog:`.
-/** @param {string} root */
-function workspaceCatalog(root) {
+function workspaceCatalog(root: string) {
   const workspace = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
   const block = workspace.match(/^catalog:\n((?:[ \t]+.*\n?)*)/m)?.[1] ?? "";
-  /** @type {Map<string, string>} */
-  const catalog = new Map();
+  const catalog = new Map<string, string>();
   for (const line of block.split("\n")) {
     const entry = line.match(/^\s+("[^"]+"|'[^']+'|[^:\s]+):\s*(.+?)\s*$/);
     if (!entry?.[1] || !entry[2]) continue;
@@ -37,8 +38,7 @@ function workspaceCatalog(root) {
   return catalog;
 }
 
-/** @param {string} specifier @param {string} version */
-function publishedRange(specifier, version) {
+function publishedRange(specifier: string, version: string) {
   const range = specifier.slice("workspace:".length);
   if (range === "" || range === "*") return version;
   if (range === "^") return `^${version}`;
@@ -48,12 +48,11 @@ function publishedRange(specifier, version) {
   fail(`unsupported workspace range ${JSON.stringify(specifier)}`);
 }
 
-/**
- * @param {Manifest} manifest
- * @param {Map<string, WorkspacePackage>} packages
- * @param {Map<string, string>} catalog
- */
-function publishManifest(manifest, packages, catalog) {
+function publishManifest(
+  manifest: Manifest,
+  packages: Map<string, WorkspacePackage>,
+  catalog: Map<string, string>,
+) {
   const published = structuredClone(manifest);
   for (const dependencies of [
     published.dependencies,
@@ -65,14 +64,17 @@ function publishManifest(manifest, packages, catalog) {
     for (const [name, specifier] of Object.entries(dependencies)) {
       if (specifier === "catalog:" || specifier === "catalog:default") {
         const range = catalog.get(name);
-        if (range === undefined) fail(`${manifest.name} references ${name} missing from the catalog`);
+        if (range === undefined)
+          fail(`${manifest.name} references ${name} missing from the catalog`);
         dependencies[name] = range;
         continue;
       }
       if (typeof specifier !== "string" || !specifier.startsWith("workspace:")) continue;
       const dependency = packages.get(name);
       if (!dependency) fail(`${manifest.name} references missing workspace package ${name}`);
-      if (typeof dependency.manifest.version !== "string") fail(`${name} has no string version`);
+      if (typeof dependency.manifest.version !== "string" || !dependency.manifest.version) {
+        fail(`${name} has no string version`);
+      }
       dependencies[name] = publishedRange(specifier, dependency.manifest.version);
     }
   }
@@ -82,26 +84,24 @@ function publishManifest(manifest, packages, catalog) {
   return published;
 }
 
-/** @param {string} directory */
-function packFiles(directory) {
+function packFiles(directory: string) {
   const output = execFileSync(
     "npm",
     ["pack", "--dry-run", "--json", "--ignore-scripts", directory],
     { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
   );
-  /** @type {{files: {path: string}[]}[]} */
-  const result = JSON.parse(output);
+  const result: { files: { path: string }[] }[] = JSON.parse(output);
   if (result.length !== 1 || !result[0]) fail(`expected one package from ${directory}`);
   return result[0].files.map(({ path }) => path);
 }
 
-/** @param {string} source @param {string} destination */
-function copyPackageFiles(source, destination) {
+function copyPackageFiles(source: string, destination: string) {
   for (const path of packFiles(source)) {
     if (path === "package.json") continue;
     const input = resolve(source, path);
     const output = resolve(destination, path);
-    if (relative(source, input).startsWith(`..${sep}`)) fail(`package file escapes source: ${path}`);
+    if (relative(source, input).startsWith(`..${sep}`))
+      fail(`package file escapes source: ${path}`);
     mkdirSync(dirname(output), { recursive: true });
     cpSync(input, output, { recursive: true, dereference: true });
   }
@@ -112,7 +112,7 @@ const outIndex = args.indexOf("--out");
 const packageArgument = args[0];
 const output = outIndex === -1 ? undefined : args[outIndex + 1];
 if (!packageArgument || (outIndex !== -1 && !output)) {
-  fail("usage: pack-package.mjs PACKAGE_DIRECTORY [--out ARCHIVE]");
+  fail("usage: pack-package.ts PACKAGE_DIRECTORY [--out ARCHIVE]");
 }
 
 const root = workspaceRoot();
@@ -145,8 +145,7 @@ try {
     );
   }
 
-  /** @type {{filename: string}[]} */
-  const packed = JSON.parse(
+  const packed: { filename: string }[] = JSON.parse(
     execFileSync(
       "npm",
       ["pack", "--json", "--ignore-scripts", "--pack-destination", temporary, stage],
