@@ -1,0 +1,382 @@
+// SPDX-License-Identifier: MIT
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { TcpFlow, type TcpOutgoingSegment } from "../../src/machine/network/tcp-flow.ts";
+
+function host_flow(send: (segment: TcpOutgoingSegment) => Promise<void>) {
+  let closed = 0;
+  const flow = new TcpFlow({
+    key: "test",
+    guest: {},
+    localAddr: { transport: "tcp", hostname: "192.0.2.1", port: 2000 },
+    remoteAddr: { transport: "tcp", hostname: "192.0.2.2", port: 3000 },
+    initialSendSequence: 100,
+    initialReceiveSequence: 0,
+    peerWindow: 0,
+    hostInitiated: true,
+    send,
+    onClose: () => closed++,
+  });
+  return {
+    flow,
+    get closed() {
+      return closed;
+    },
+  };
+}
+
+test("one TCP flow serializes data and FIN, copying caller-owned bytes", async () => {
+  const sent: TcpOutgoingSegment[] = [];
+  const { flow } = host_flow(async (segment) => {
+    sent.push(segment);
+  });
+  const connected = flow.startHostConnect("handshake timed out");
+  assert.equal(sent.length, 1);
+  flow.onPacket({
+    sequence: 500,
+    acknowledgement: 101,
+    flags: 0x12,
+    window: 65535,
+    payload: new Uint8Array(),
+  });
+  await connected;
+
+  const bytes = Uint8Array.from({ length: 2500 }, (_, index) => index % 251);
+  const expected = bytes.slice();
+  const written = flow.write(bytes);
+  const ended = flow.end();
+  bytes.fill(0);
+  let data = sent.filter((segment) => segment.payload.byteLength > 0);
+  assert.equal(data.length, 1);
+  assert.deepEqual(data[0]!.payload, expected.subarray(0, 1200));
+  assert.equal(sent.filter((segment) => segment.flags & 0x01).length, 0);
+
+  for (const [ack, count] of [
+    [1301, 2],
+    [2501, 3],
+    [2601, 3],
+  ] as const) {
+    flow.onPacket({
+      sequence: 501,
+      acknowledgement: ack,
+      flags: 0x10,
+      window: 65535,
+      payload: new Uint8Array(),
+    });
+    data = sent.filter((segment) => segment.payload.byteLength > 0);
+    assert.equal(data.length, count);
+  }
+  await written;
+  assert.deepEqual(
+    data.map((segment) => segment.sequence),
+    [101, 1301, 2501],
+  );
+  assert.deepEqual(
+    data.map((segment) => segment.payload.byteLength),
+    [1200, 1200, 100],
+  );
+  assert.deepEqual(Uint8Array.from(data.flatMap((segment) => [...segment.payload])), expected);
+  const fin = sent.filter((segment) => segment.flags & 0x01);
+  assert.equal(fin.length, 1);
+  assert.equal(fin[0]!.sequence, 2601);
+  flow.onPacket({
+    sequence: 501,
+    acknowledgement: 2602,
+    flags: 0x10,
+    window: 65535,
+    payload: new Uint8Array(),
+  });
+  await ended;
+  flow.abort();
+});
+
+test("teardown rejects pending work and ignores a late transmit completion", async () => {
+  let finish_send!: () => void;
+  const first_send = new Promise<void>((resolve) => {
+    finish_send = resolve;
+  });
+  const sent: TcpOutgoingSegment[] = [];
+  const owner = host_flow((segment) => {
+    sent.push(segment);
+    return first_send;
+  });
+  const connected = owner.flow.startHostConnect("handshake timed out");
+  owner.flow.abort(new Error("detached"));
+  await assert.rejects(connected, /detached/);
+  assert.equal(owner.closed, 1);
+  finish_send();
+  await Promise.resolve();
+  assert.equal(sent.length, 2); // SYN, then RST; completion must not retry SYN.
+  assert.equal(owner.flow.closed, true);
+});
+
+test("teardown rejects both an outstanding write and its queued FIN", async () => {
+  const owner = host_flow(async () => {});
+  const connected = owner.flow.startHostConnect("handshake timed out");
+  owner.flow.onPacket({
+    sequence: 500,
+    acknowledgement: 101,
+    flags: 0x12,
+    window: 65535,
+    payload: new Uint8Array(),
+  });
+  await connected;
+  const written = owner.flow.write(new Uint8Array(2500));
+  const ended = owner.flow.end();
+  owner.flow.abort(new Error("detached"));
+  await assert.rejects(written, /detached/);
+  await assert.rejects(ended, /detached/);
+  assert.equal(owner.closed, 1);
+});
+
+test("a synchronous peer ACK cannot race ahead of pending send registration", async () => {
+  let flow!: TcpFlow;
+  const sent: TcpOutgoingSegment[] = [];
+  const owner = host_flow(async (segment) => {
+    sent.push(segment);
+    if (segment.payload.byteLength > 0) {
+      flow.onPacket({
+        sequence: 501,
+        acknowledgement: segment.sequence + segment.payload.byteLength,
+        flags: 0x10,
+        window: 65535,
+        payload: new Uint8Array(),
+      });
+    }
+  });
+  flow = owner.flow;
+  const connected = flow.startHostConnect("handshake timed out");
+  flow.onPacket({
+    sequence: 500,
+    acknowledgement: 101,
+    flags: 0x12,
+    window: 65535,
+    payload: new Uint8Array(),
+  });
+  await connected;
+  await flow.write(new Uint8Array(2500));
+  assert.deepEqual(
+    sent
+      .filter((segment) => segment.payload.byteLength > 0)
+      .map((segment) => segment.payload.byteLength),
+    [1200, 1200, 100],
+  );
+  flow.abort();
+});
+
+const SYN = 0x02;
+const ACK = 0x10;
+const FIN = 0x01;
+const RST = 0x04;
+
+/** Lets transmit completions register their retransmission timers. */
+function flush() {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+function segment(
+  sequence: number,
+  acknowledgement: number,
+  flags: number,
+  payload = new Uint8Array(),
+) {
+  return { sequence, acknowledgement, flags, window: 65535, payload };
+}
+
+/** A send callback that loses the segments `lose` selects, and records every attempt. */
+function lossy(lose: (segment: TcpOutgoingSegment, attempt: number) => boolean) {
+  const sent: TcpOutgoingSegment[] = [];
+  const delivered: TcpOutgoingSegment[] = [];
+  const send = async (segment: TcpOutgoingSegment) => {
+    sent.push(segment);
+    if (!lose(segment, sent.length - 1)) delivered.push(segment);
+  };
+  return { sent, delivered, send };
+}
+
+test("a lost SYN is resent with its sequence after the RTO, and a clean exchange is sent once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = lossy((_, attempt) => attempt === 0);
+  const { flow } = host_flow(link.send);
+  const connected = flow.startHostConnect("handshake timed out");
+  await flush();
+  assert.equal(link.delivered.length, 0);
+  t.mock.timers.tick(999);
+  await flush();
+  assert.equal(link.sent.length, 1);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.deepEqual(
+    link.sent.map((segment) => [segment.flags, segment.sequence]),
+    [
+      [SYN, 100],
+      [SYN, 100],
+    ],
+  );
+  flow.onPacket(segment(500, 101, SYN | ACK));
+  const connection = await connected;
+
+  // Without loss, data and FIN go out exactly once, and no timer fires again.
+  const before = link.sent.length;
+  const writer = connection.writable.getWriter();
+  const written = writer.write(new Uint8Array(1000));
+  await flush();
+  flow.onPacket(segment(501, 1101, ACK));
+  await written;
+  const closed = writer.close();
+  await flush();
+  flow.onPacket(segment(501, 1102, ACK));
+  await closed;
+  t.mock.timers.tick(60_000);
+  await flush();
+  const after = link.sent.slice(before);
+  assert.deepEqual(
+    after.map((segment) => [segment.flags & (SYN | FIN), segment.sequence, segment.payload.length]),
+    [
+      [0, 101, 1000],
+      [FIN, 1101, 0],
+    ],
+  );
+  flow.abort();
+});
+
+test("an unanswered SYN backs off and the handshake times out after 30 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = lossy(() => true);
+  const owner = host_flow(link.send);
+  const connected = owner.flow.startHostConnect("timed out connecting to 192.0.2.2:3000");
+  const settled = connected.then(
+    () => undefined,
+    (error: Error) => error,
+  );
+  const syn_times: number[] = [];
+  for (let now = 0; now < 30_000; now += 100) {
+    await flush();
+    while (link.sent.length > syn_times.length) syn_times.push(now);
+    t.mock.timers.tick(100);
+  }
+  await flush();
+  assert.deepEqual(syn_times, [0, 1_000, 3_000, 7_000, 15_000]);
+  assert.ok(
+    link.sent.slice(0, 5).every((segment) => segment.flags === SYN && segment.sequence === 100),
+  );
+  const error = await settled;
+  assert.match(String(error), /timed out connecting to 192\.0\.2\.2:3000/);
+  assert.equal(owner.closed, 1);
+  assert.equal(link.sent.at(-1)!.flags, RST | ACK);
+});
+
+test("unacknowledged data is resent unchanged, then the flow resets after 30 seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let lose = false;
+  const link = lossy(() => lose);
+  const owner = host_flow(link.send);
+  const connected = owner.flow.startHostConnect("handshake timed out");
+  await flush();
+  owner.flow.onPacket(segment(500, 101, SYN | ACK));
+  const connection = await connected;
+  const readable = connection.readable.getReader();
+  lose = true;
+  const payload = Uint8Array.from({ length: 1000 }, (_, index) => index % 251);
+  const written = owner.flow.write(payload);
+  const write_error = written.then(
+    () => undefined,
+    (error: Error) => error,
+  );
+  for (let elapsed = 0; elapsed <= 30_000; elapsed += 100) {
+    await flush();
+    t.mock.timers.tick(100);
+  }
+  await flush();
+  const data = link.sent.filter((segment) => segment.payload.byteLength > 0);
+  assert.ok(data.length >= 4, `expected retransmissions, saw ${data.length} sends`);
+  for (const resent of data) {
+    assert.equal(resent.sequence, 101);
+    assert.deepEqual(resent.payload, payload);
+  }
+  assert.match(String(await write_error), /timed out waiting for guest TCP acknowledgement/);
+  await assert.rejects(readable.read(), /timed out waiting for guest TCP acknowledgement/);
+  assert.equal(link.sent.at(-1)!.flags, RST | ACK);
+  assert.equal(owner.closed, 1);
+});
+
+function guest_flow(send: (segment: TcpOutgoingSegment) => Promise<void>) {
+  const flow = new TcpFlow({
+    key: "guest",
+    guest: {},
+    localAddr: { transport: "tcp", hostname: "192.0.2.1", port: 80 },
+    remoteAddr: { transport: "tcp", hostname: "192.0.2.2", port: 40000 },
+    initialSendSequence: 1000,
+    initialReceiveSequence: 501,
+    peerWindow: 65535,
+    hostInitiated: false,
+    send,
+    onClose() {},
+  });
+  flow.startGuestConnect("timed out connecting");
+  return flow;
+}
+
+test("a lost SYN-ACK to a guest-initiated session is resent until the guest acknowledges it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = lossy((_, attempt) => attempt === 0);
+  const flow = guest_flow(link.send);
+  const { writable } = flow.connection();
+  const writer = writable.getWriter();
+  const written = writer.write(new TextEncoder().encode("hi"));
+  await flush();
+  t.mock.timers.tick(1_000);
+  await flush();
+  assert.deepEqual(
+    link.sent.map((segment) => [segment.flags, segment.sequence, segment.acknowledgement]),
+    [
+      [SYN | ACK, 1000, 501],
+      [SYN | ACK, 1000, 501],
+    ],
+  );
+  flow.onPacket(segment(501, 1001, ACK));
+  await flush();
+  flow.onPacket(segment(501, 1003, ACK));
+  await written;
+  assert.equal(flow.signal.aborted, false);
+  flow.abort();
+});
+
+test("a graceful close leaves the session signal alone until the guest detaches", async () => {
+  const link = lossy(() => false);
+  const flow = guest_flow(link.send);
+  const { readable, writable } = flow.connection();
+  const writer = writable.getWriter();
+  const reader = readable.getReader();
+  const read = reader.read();
+  await flush();
+  flow.onPacket(segment(501, 1001, ACK));
+  const closed = writer.close();
+  await flush();
+  flow.onPacket(segment(501, 1002, ACK));
+  await closed;
+  flow.onPacket(segment(501, 1002, FIN | ACK));
+  await flush();
+  assert.equal((await read).done, true);
+  assert.equal(flow.closed, true);
+  assert.equal(flow.signal.aborted, false);
+  const detached = new Error("guest detached from network");
+  flow.detach(detached);
+  assert.equal(flow.signal.reason, detached);
+});
+
+test("a guest reset aborts the session signal and errors both streams", async () => {
+  const link = lossy(() => false);
+  const flow = guest_flow(link.send);
+  const { readable, writable } = flow.connection();
+  const writer = writable.getWriter();
+  const reader = readable.getReader();
+  const read = reader.read();
+  await flush();
+  flow.onPacket(segment(501, 1001, ACK));
+  flow.onPacket(segment(501, 1001, RST));
+  assert.equal(flow.signal.aborted, true);
+  await assert.rejects(read, /guest reset TCP connection/);
+  await assert.rejects(writer.closed, /guest reset TCP connection/);
+});

@@ -171,6 +171,10 @@
   rejecting with `ENOENT`.
 - Fixed outbound TCP sessions aborting on every close: each direction now
   half-closes, and the session signal aborts only on reset.
+- Fixed a single lost frame stalling a host TCP connection for 30 seconds and
+  then failing it: the host TCP stack retransmits unacknowledged SYN, SYN-ACK,
+  data, and FIN segments with exponential backoff, and acknowledges a
+  retransmitted guest SYN-ACK again.
 - Fixed BrowserFS losing nodes when namespace operations overlap, and losing
   writes to a file that a rename was moving.
 - Fixed `copy_from_user()` and `copy_to_user()` copying nothing when a range
