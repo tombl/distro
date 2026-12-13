@@ -158,13 +158,13 @@ globalThis.spawnStress = () =>
     return collectProcess(await guest.spawn(["sh", "-c", script]));
   });
 
-// Counts the 4 GiB shared memories a fresh worker can still reserve: the
-// renderer-wide budget Chromium checks when the guest allocates user memory.
+// Use the same maximum as the BusyBox processes we measure. In WebKit
+// headroom is a byte budget, so 4 GiB probes miss small reservations.
 async function memoryHeadroom() {
   const source = `const memories = [];
     try {
       while (memories.length < 1000)
-        memories.push(new WebAssembly.Memory({ initial: 1, maximum: 65536, shared: true }));
+        memories.push(new WebAssembly.Memory({ initial: 1, maximum: 256 * 1024 * 1024 / 65536, shared: true }));
     } catch {}
     postMessage(memories.length);`;
   const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
@@ -203,6 +203,82 @@ globalThis.execReservations = (depth) =>
     await child.stdin.close();
     while (await read());
     return { before, during, status: await child.status, stdout, stderr: await stderr };
+  });
+
+// WebKit returns a dropped reservation asynchronously, so give the probe's
+// memories (and any short-lived guest processes) time to come back before
+// the next step allocates.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 2000));
+
+globalThis.processReservations = (count) =>
+  withGuest(async (guest) => {
+    // Each background sleep is spawned by the shell and execs straight away, so it
+    // should hold exactly one reservation: its own program's memory. A
+    // spawn that copies the shell first holds a second one for the copy.
+    const script = [
+      "echo idle",
+      "read _ || exit 1",
+      "i=0",
+      "pids=",
+      `while [ $i -lt ${count} ]; do`,
+      "  sleep 120 &",
+      '  pids="$pids $!"',
+      "  i=$((i+1))",
+      "done",
+      "for pid in $pids; do",
+      "  attempt=0",
+      "  until [ \"$(tr '\\000' ' ' < /proc/$pid/cmdline)\" = 'sleep 120 ' ]; do",
+      "    attempt=$((attempt+1))",
+      "    [ $attempt -lt 500 ] || exit 2",
+      "    sleep 0.01",
+      "  done",
+      "done",
+      "echo ready",
+      "read _",
+      "kill $pids",
+      "wait",
+    ].join("\n");
+    const child = await guest.spawn(["sh", "-c", script]);
+    const stderr = new Response(child.stderr).text();
+    const reader = child.stdout.getReader();
+    const decoder = new TextDecoder();
+    let stdout = "";
+    // Reads stdout until marker appears, or to EOF without one.
+    const output = async (marker) => {
+      while (marker === undefined || !stdout.includes(marker)) {
+        const { done, value } = await reader.read();
+        if (done) return false;
+        stdout += decoder.decode(Uint8Array.from(value), { stream: true });
+      }
+      return true;
+    };
+    const stdin = child.stdin.getWriter();
+    const proceed = () => stdin.write(new TextEncoder().encode("\n"));
+
+    let idle;
+    let held;
+    if (await output("idle\n")) {
+      // Boot and the agent's exec of this shell also leave workers for
+      // WebKit to reclaim. Let both measurements start from a quiet guest.
+      await settle();
+      idle = await memoryHeadroom();
+      await settle();
+      await proceed().catch(() => {});
+      if (await output("ready\n")) {
+        await settle();
+        held = await memoryHeadroom();
+      }
+      await proceed().catch(() => {});
+    }
+    await stdin.close().catch(() => {});
+    await output();
+    return {
+      status: await child.status,
+      stdout,
+      stderr: await stderr,
+      idle,
+      held,
+    };
   });
 
 globalThis.remoteMemoryMetadata = () =>
