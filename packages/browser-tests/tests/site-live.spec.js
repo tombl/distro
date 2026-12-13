@@ -221,6 +221,7 @@ test("installs from the live session and keeps the disk across a recovery boot",
   const installed = await waitForGuest(page);
   await expectOutput(page, /boot +local disk/);
   expect(await terminalText(page)).not.toContain("install-lowland");
+  await checkBusyDisk(page);
   await run(installed, "test ! -e /temporary && echo saved >/my-file && printf 'fresh-%s\\n' disk");
   await expectOutput(page, /^fresh-disk$/m);
   await run(installed, "poweroff");
@@ -243,10 +244,8 @@ test("installs from the live session and keeps the disk across a recovery boot",
   await expectOutput(page, /^saved$/m);
 });
 
-test("a second tab runs live without access to the first tab's disk", async ({ page, context }) => {
-  await page.goto("/?webgl=0");
-  await waitForGuest(page);
-  const other = await context.newPage();
+async function checkBusyDisk(page) {
+  const other = await page.context().newPage();
   try {
     await other.goto("/?webgl=0");
     const input = await waitForShell(other);
@@ -260,7 +259,46 @@ test("a second tab runs live without access to the first tab's disk", async ({ p
   } finally {
     await other.close();
   }
+}
+
+test("a second tab runs live without access to the first tab's disk", async ({ page }) => {
+  await page.goto("/?webgl=0");
+  await waitForGuest(page);
+  await checkBusyDisk(page);
   await expectOutput(page, /Install to disk with install-lowland\./);
+});
+
+test("a guest can supply its own boot page", async ({ page }) => {
+  await page.goto("/?webgl=0");
+  const input = await waitForGuest(page);
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await run(
+    input,
+    "echo '<p>guest boot page</p>' > /boot/index.html && sync && printf 'boot-%s\\n' written",
+  );
+  await expectOutput(page, /^boot-written$/m);
+  await page.reload();
+  await expect(page.locator("p")).toHaveText("guest boot page");
+});
+
+test("a disk allocation failure reaches the terminal", async ({ page }) => {
+  await page.goto("/?webgl=0");
+  const input = await waitForGuest(page);
+  const disk = page.workers().find((worker) => worker.url().includes("opfs-disk-worker-"));
+  if (!disk) throw new Error("missing OPFS disk worker");
+  // Fail the first allocation in the running worker, after its handle is open.
+  await disk.evaluate(() => {
+    const Handle = Reflect.get(globalThis, "FileSystemSyncAccessHandle");
+    Handle.prototype.truncate = () => {
+      throw new DOMException("No space for the disk", "QuotaExceededError");
+    };
+  });
+  await run(input, "install-lowland");
+  await expectOutput(page, /The machine stopped unexpectedly\./, { timeout: 60_000 });
+  await expectOutput(page, /No space for the disk/);
+  expect(await diskSize(page)).toBe(0);
 });
 
 test("the installer leaves a disk written during the live session alone", async ({ page }) => {

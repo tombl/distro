@@ -108,8 +108,7 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
   }
 };
 
-// A second worker opening a disk that is already open, as a second tab would,
-// must surface the browser's own error rather than a generic worker failure.
+// A second worker opening the same disk should report a busy disk on all engines.
 globalThis.opfsWorkerDiskLocked = async () => {
   const directory = await navigator.storage.getDirectory();
   const name = "virtio-worker-locked.img";

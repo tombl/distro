@@ -24,10 +24,14 @@ async function openAccessHandle(handle: FileSystemFileHandle): Promise<FileSyste
     } catch (error) {
       if (
         !(error instanceof DOMException) ||
-        error.name !== "NoModificationAllowedError" ||
-        attempt === 7
+        (error.name !== "NoModificationAllowedError" && error.name !== "InvalidStateError")
       ) {
         throw error;
+      }
+      // WebKit reports InvalidStateError for a held handle. Normalize only
+      // here, so an occupied installation target still has a distinct error.
+      if (attempt === 7) {
+        throw new DOMException("The local disk is in use.", "NoModificationAllowedError");
       }
       await new Promise((resolve) => setTimeout(resolve, 10 * 2 ** attempt));
     }

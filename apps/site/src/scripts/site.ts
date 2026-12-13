@@ -20,10 +20,10 @@ const terminalElement = document.querySelector<HTMLElement>("[data-terminal]");
 const placeholderElement = document.querySelector<HTMLElement>("[data-terminal-placeholder]");
 let activeTerminal: Terminal | undefined;
 
-function reportError(error: unknown) {
+function reportError(error: unknown, heading = "The machine could not start.") {
   console.error(error);
   const message = [
-    "The machine could not start.",
+    heading,
     "",
     String(error),
     "",
@@ -274,6 +274,7 @@ const machine = await bootMachine({
 void machine.exited.then((exit) => {
   term.options.disableStdin = true;
   term.options.cursorBlink = false;
+  if (exit.reason === "crash") reportError(exit.error, "The machine stopped unexpectedly.");
   // Resolve the boot files again. Installation can change the boot medium.
   if (exit.reason === "reboot") location.reload();
 });
