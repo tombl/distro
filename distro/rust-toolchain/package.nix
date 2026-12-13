@@ -19,66 +19,7 @@
 let
   inherit (platform) targetTriple;
 
-  libcReleases = {
-    "0.2.177" = {
-      hash = "sha256-KHSir0eiMlwgAabm+tmxalO4AhArUoFjiFFxz5KxWXY=";
-      patches = [ ./libc-0.2.177-compat.patch ];
-    };
-    "0.2.180" = {
-      hash = "sha256-vMNaOFRKiRpffIZaylSKmCzLO4ZQpbBtD9M6ECg8Vvw=";
-      patches = [ ./libc-0.2.180-compat.patch ];
-    };
-    "0.2.182" = {
-      hash = "sha256-aAC622yyCC/9e2pn5hJbs58YeC95NSDK7oy4hGvgYRI=";
-      patches = [ ./libc-0.2.182-compat.patch ];
-    };
-    "0.2.186" = {
-      hash = "sha256-aKuRAX/hbGIkhoQOTIPJo3r+/5eL0jm1KT1h7OWH3mY=";
-      patches = [ ./libc-0.2.186-compat.patch ];
-    };
-    "0.2.189" = {
-      hash = "sha256-Pq8+3j/ubbGkwu4JG/iotNzNxtF/ZW+weJbucoZ2EvI=";
-      patches = [ ./libc-0.2.189-compat.patch ];
-    };
-  };
-
-  # Patch every libc release already locked by the acceptance graphs. Cargo
-  # can then substitute an exact version without rewriting consumer locks.
-  mkLibcSrc =
-    version:
-    {
-      hash,
-      patches,
-    }:
-    let
-      archive = pkgs.fetchurl {
-        url = "https://static.crates.io/crates/libc/libc-${version}.crate";
-        inherit hash;
-      };
-    in
-    pkgs.runCommand "libc-${version}-wasm32-linux"
-      {
-        passthru = {
-          crateName = "libc";
-          inherit version hash;
-        };
-        nativeBuildInputs = [
-          pkgs.gnutar
-          pkgs.gzip
-          pkgs.patch
-        ];
-      }
-      ''
-        mkdir $out
-        tar -xzf ${archive} --strip-components=1 -C $out
-        chmod -R u+w $out
-        ${lib.concatMapStrings (patch: ''
-          patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${patch}
-        '') patches}
-        patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${./libc-wasm32-linux.patch}
-      '';
-
-  libcSrcs = lib.mapAttrs mkLibcSrc libcReleases;
+  libcSrcs = import ./libc { inherit lib pkgs; };
   libcSrc = libcSrcs."0.2.189";
 
   toolchain = rustc-wasm-linux;

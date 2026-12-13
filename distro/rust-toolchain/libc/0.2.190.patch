@@ -1,0 +1,54 @@
+--- a/build.rs
++++ b/build.rs
+@@ -40,6 +40,7 @@
+     /// Corresponds to `__USE_TIME_BITS64` in UAPI. Implies Linux and 64-bit `time_t`, but is set
+     /// on both 32-bit and 64-bit platforms.
+     LinuxTimeBits64,
++    Lowland,
+     /// Corresponds to `_FILE_OFFSET_BITS=64` in glibc. Implies 32-bit GNU target.
+     GnuFileOffsetBits64,
+     /// Corresponds to `_TIME_BITS=64` in glibc. Also used in x86 Windows with GNU to expose a
+@@ -77,6 +78,7 @@
+     Cfg::GnuFileOffsetBits64,
+     Cfg::GnuTimeBits64,
+     Cfg::LinuxTimeBits64,
++    Cfg::Lowland,
+     Cfg::MuslV1_2,
+     Cfg::Musl32Time64,
+     Cfg::MuslRedirTime64,
+@@ -102,6 +104,7 @@
+             Cfg::GnuFileOffsetBits64 => "gnu_file_offset_bits64",
+             Cfg::GnuTimeBits64 => "gnu_time_bits64",
+             Cfg::LinuxTimeBits64 => "linux_time_bits64",
++            Cfg::Lowland => "lowland",
+             Cfg::MuslV1_2 => "musl_v1_2",
+             Cfg::Musl32Time64 => "musl32_time64",
+             Cfg::MuslRedirTime64 => "musl_redir_time64",
+@@ -249,9 +252,15 @@
+         musl_v1_2_env |= old_musl_v1_2_3_env != "0";
+     }
+ 
++    let lowland = env::var("TARGET").as_deref() == Ok("wasm32-unknown-linux-musl");
++    if lowland {
++        cfgs.push(Cfg::Lowland);
++    }
++
+     // Targets that only exist with recent musl. 32-bit targets not in this list need
+     // `_REDIR_TIME64` for 64-bit `time_t`.
+-    let only_v1_2_on_musl = target_arch == "loongarch64"
++    let only_v1_2_on_musl = lowland
++        || target_arch == "loongarch64"
+         || target_arch == "hexagon"
+         || target_arch == "riscv32"
+         || target_env == "ohos"
+@@ -487,6 +496,10 @@
+             Cfg::LinuxTimeBits64 => {
+                 assert_eq!(target_os, "linux", "{cfg:?} set on non-linux platform");
+             }
++            Cfg::Lowland => {
++                assert!(list.contains(&Cfg::Musl32Time64));
++                assert!(!list.contains(&Cfg::MuslRedirTime64));
++            }
+             Cfg::MuslV1_2 => {
+                 assert!(
+                     matches!(target_env, "musl" | "ohos"),

@@ -5,6 +5,7 @@
 # which corrupt timeouts silently rather than failing loudly.
 {
   rustPlatform,
+  callPackage,
   busybox,
   vm-test,
 }:
@@ -16,6 +17,7 @@ let
     src = ./.;
     cargoLock.lockFile = ./Cargo.lock;
 
+    passthru.checks.libc = callPackage ../rust-toolchain/libc/check.nix { };
     passthru.checks.threads = vm-test.installedTest {
       name = "rust-smoke-threads";
       cpus = 2;
