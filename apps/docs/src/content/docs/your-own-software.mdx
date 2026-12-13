@@ -99,7 +99,7 @@ services in the background and waits works.
 
 ## Compiling your own
 
-The SDK cross-compiles C and C++ for the guest. It is a Nix package set, so you need
+The SDK cross-compiles C, C++, Rust and Go for the guest. It is a Nix package set, so you need
 [Nix](https://nixos.org/download) with flakes. On macOS, guest programs build on a Linux
 builder such as the
 [nixpkgs Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder).
@@ -191,16 +191,106 @@ By default `mkApk` takes the package name and version from the derivation. You c
 runtime dependencies in `passthru.apk.depends` and refer to the exact archive path from
 Nix with `"${apk}/${apk.filename}"`.
 
-### With the SDK shell
+### Try a program without packaging it
 
-To build by hand:
+In the template directory, enter the SDK shell on Linux. All four compilers are in
+the same shell. They build for the guest by default.
 
 ```sh
 nix develop github:tombl/distro#sdk
 ```
 
-The shell's `clang` and `clang++` target `wasm32-unknown-linux-musl`. For example, from
-the template directory, `clang hello.c -o hello` builds just the guest program.
+Pick one of these examples. Each one puts a single executable at `/bin/hello` in the
+image the template loads. The program can run without a shell or an APK database.
+
+#### C and C++
+
+```sh
+clang hello.c -o hello
+npx lowland build -f ./hello:/bin/hello -o public/hello.erofs
+```
+
+Use `clang++` for a C++ program, including the final link. Both drivers target
+`wasm32-unknown-linux-musl`.
+
+#### Rust
+
+```sh
+cargo new --bin hello-rust
+cd hello-rust
+cargo build --release
+cd ..
+npx lowland build -f ./hello-rust/target/wasm32-lowland-linux-musl/release/hello-rust:/bin/hello -o public/hello.erofs
+```
+
+The SDK's Rust target is `wasm32-lowland-linux-musl`. The vendor distinguishes
+Lowland from WALI, which also reports `wasm32`, `linux` and `musl` but uses a
+64-bit C `long`. Lowland uses a 32-bit C `long`. To isolate a change to this target,
+use a condition like this one.
+
+```rust
+#[cfg(all(
+    target_arch = "wasm32",
+    target_os = "linux",
+    target_env = "musl",
+    target_vendor = "lowland",
+))]
+const _: () = assert!(size_of::<std::ffi::c_long>() == 4);
+```
+
+#### Go
+
+```sh
+cat > hello.go <<'EOF'
+package main
+
+import "fmt"
+
+func main() { fmt.Println("Hello from Go!") }
+EOF
+go build -o hello-go hello.go
+npx lowland build -f ./hello-go:/bin/hello -o public/hello.erofs
+```
+
+The shell sets `GOOS=linux` and `GOARCH=wasm`. For a project that calls C code,
+use `CGO_ENABLED=1 go build`. The SDK supplies the guest C compiler.
+
+#### Run the result
+
+```sh
+npm run boot
+npm run dev
+```
+
+The greeting in Node and on the page comes from the program you just compiled.
+After an edit, repeat the compiler and image commands and reload the page.
+
+### Working with dependencies
+
+Start with the versions your project already uses. Cargo and Go resolve dependencies
+as usual. For libraries that need a port, the SDK looks up a prepared source tree by
+version and upstream checksum. You can see which sources the build uses.
+
+```sh
+# In a Cargo project with a lockfile
+cargo build --locked
+cargo tree --locked
+
+# In a Go module
+go build -mod=readonly .
+go list -deps -f '{{if .Module}}{{.ImportPath}} {{.Dir}}{{end}}' .
+```
+
+When a host build script and a guest library share a crate, Cargo builds each from
+the same source tree. Target conditions select the guest code. An explicit host build
+such as `cargo build --target host-tuple` uses the original sources.
+
+If the SDK reports a missing port, look up the selected version with
+`cargo tree -i libc` or `go list -m golang.org/x/sys`, for example. You can provide
+your own port with a Cargo `[patch.crates-io]` entry or a local Go `replace` directive.
+The SDK leaves workspace sources, local dependencies and Go vendor directories alone.
+
+### Cross-compiling an existing C project
 
 `CC`, `CXX`, `AR` and the rest name the guest toolchain. The shell configures Autoconf and
 CMake. Meson takes `--cross-file wasm32-unknown-linux-musl`. For an Autotools project
@@ -209,7 +299,7 @@ that installs a program called `hello`, stage the files and put them in an image
 
 ```sh
 ./configure --prefix=/usr/local && make && make install DESTDIR=$PWD/stage
-npx lowland build -p busybox -f ./stage/usr/local/bin/hello:/usr/local/bin/hello:0755 -o hello.erofs
+npx lowland build -f ./stage/usr/local/bin/hello:/usr/local/bin/hello:0755 -o hello.erofs
 npx lowland run --image hello.erofs hello
 ```
 
