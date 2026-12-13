@@ -5,8 +5,12 @@
     "artifacts": "nix run .#artifacts",
     "npm-packages": "nix build .#npm-packages --out-link result-packages",
     "release": "node scripts/release.mjs",
-    "typecheck": "pnpm --filter=lowland build && pnpm --recursive check",
+    "check": "tsc -p scripts && node --test scripts/*.test.ts packages/bridge-site/*.test.js && pnpm --filter=lowland build && pnpm --recursive check",
     "bundle-check": "pnpm --filter=lowland build && pnpm --filter=@lowland/bundle-check test"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
   },
   "packageManager": "pnpm@11.13.1"
 }

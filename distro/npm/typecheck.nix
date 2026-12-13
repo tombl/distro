@@ -1,0 +1,31 @@
+{ node-workspace, pkgs }:
+
+# Use the checkout command, including its build of lowland's JavaScript and
+# declarations before checking the packages that import its public entry points.
+pkgs.stdenvNoCC.mkDerivation {
+  name = "typecheck";
+  src = node-workspace.source [
+    "apps/docs"
+    "apps/site"
+    "distro/guest-agent/gen-abi-check.ts"
+    "packages"
+    "scripts"
+    "tsconfig.base.json"
+    "tsconfig.node.json"
+  ];
+  env.CI = "true";
+  pnpmDeps = node-workspace.deps;
+  nativeBuildInputs = [
+    pkgs.nodejs_26
+    pkgs.pnpmConfigHook
+    node-workspace.pnpm
+  ];
+
+  buildPhase = ''
+    runHook preBuild
+    pnpm check
+    runHook postBuild
+  '';
+
+  installPhase = "touch $out";
+}

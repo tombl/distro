@@ -3,32 +3,38 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { versionedPackages, workspaceRoot } from "./packages.mjs";
+import { readManifest, versionedPackages, workspaceRoot } from "./packages.mjs";
 
 const bump = process.argv[2];
-if (!["major", "minor", "patch"].includes(bump)) {
+if (!bump || !["major", "minor", "patch"].includes(bump)) {
   console.error("usage: pnpm release <major|minor|patch>");
   process.exit(1);
 }
 
-function run(command, args, options = {}) {
+/** @param {string} command @param {string[]} args */
+function run(command, args) {
   console.log(`$ ${command} ${args.join(" ")}`);
-  return execFileSync(command, args, { encoding: "utf8", stdio: "inherit", ...options });
+  return execFileSync(command, args, { encoding: "utf8", stdio: "inherit" });
 }
 
+/** @param {string} command @param {string[]} args */
 function output(command, args) {
   return execFileSync(command, args, { encoding: "utf8" }).trim();
 }
 
+/** @param {string} message @returns {never} */
 function fail(message) {
   console.error(`release: ${message}`);
   process.exit(1);
 }
 
+/** @param {unknown} version @param {string} kind */
 function nextVersion(version, kind) {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  const match = typeof version === "string" && /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   if (!match) fail(`unsupported version ${JSON.stringify(version)}`);
-  let [, major, minor, patch] = match.map(Number);
+  let major = Number(match[1]);
+  let minor = Number(match[2]);
+  let patch = Number(match[3]);
   if (kind === "major") [major, minor, patch] = [major + 1, 0, 0];
   if (kind === "minor") [minor, patch] = [minor + 1, 0];
   if (kind === "patch") patch += 1;
@@ -47,8 +53,8 @@ if (output("git", ["rev-parse", "HEAD"]) !== output("git", ["rev-parse", "origin
 // release version; the release job validates the same set.
 const root = workspaceRoot();
 const packages = versionedPackages(root).map(({ directory }) => {
-  const path = resolve(root, directory, "package.json");
-  return { path, manifest: JSON.parse(readFileSync(path, "utf8")) };
+  const dir = resolve(root, directory);
+  return { path: resolve(dir, "package.json"), manifest: readManifest(dir) };
 });
 
 const versions = new Set(packages.map(({ manifest }) => manifest.version));

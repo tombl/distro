@@ -85,6 +85,10 @@ Use `buildTestBinaries = true;` to compile upstream tests for a guest.
 - `nix develop .#sdk` opens the [porting shell](distro/sdk/README.md).
   `clang`, `clang++`, `cargo build` and `go build` all target the guest.
   The SDK also configures Autoconf, CMake and Meson.
+- Run `pnpm install --frozen-lockfile` once, then `pnpm check` to check the
+  workspace and release scripts. This builds the Lowland declarations and
+  runs the packaging and bridge unit tests. To run the same checks in a clean
+  Linux build, use `nix build .#checks.x86_64-linux.typecheck`.
 
 ## Formatting
 

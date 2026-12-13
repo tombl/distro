@@ -10,7 +10,7 @@ import { publishedPackages, workspaceRoot } from "./packages.mjs";
 const args = process.argv.slice(2);
 const unreleased = args.includes("--unreleased");
 const [version, ...extra] = args.filter((arg) => arg !== "--unreleased");
-if (!/^\d+\.\d+\.\d+$/.test(version ?? "") || extra.length) {
+if (!version || !/^\d+\.\d+\.\d+$/.test(version) || extra.length) {
   console.error("usage: node scripts/release-notes.mjs VERSION [--unreleased]");
   process.exit(1);
 }

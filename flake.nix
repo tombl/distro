@@ -71,6 +71,7 @@
             ;
         }
         // {
+          typecheck = wasmpkgs.callPackage ./distro/npm/typecheck.nix { };
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
             cp -r ${self} tree
             chmod -R u+w tree
