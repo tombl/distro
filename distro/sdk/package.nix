@@ -20,6 +20,7 @@
 let
   triple = platform.targetTriple;
   rustTarget = platform.system.rust.rustcTargetSpec;
+  testCrates = pkgs.rustPlatform.importCargoLock { lockFile = ./tests/rust-cc/Cargo.lock; };
 
   # Keep real module downloads and go.sum checks in the offline SDK test.
   # Serve the original module zips, never the port trees.
@@ -177,6 +178,22 @@ let
                 )
                 cp hello-rust/target/${rustTarget}/release/hello-rust $out/usr/bin/
 
+                # cc-rs must use headers for the same platform as its Rust
+                # caller, both in native tools and in programs for the guest.
+                (
+                  cd rust-cc
+                  mkdir .cargo
+                  cat > .cargo/config.toml <<EOF
+                [source.crates-io]
+                replace-with = "vendor"
+                [source.vendor]
+                directory = "${testCrates}"
+                EOF
+                  cargo run --frozen --target host-tuple
+                  cargo build --frozen --release
+                  cp target/${rustTarget}/release/rust-cc $out/usr/bin/
+                )
+
                 # A Go module with and without static C code.
                 export GOPROXY=off
                 mkdir hello-go
@@ -322,6 +339,9 @@ let
         export CC_FOR_BUILD=${pkgs.stdenv.cc}/bin/cc
         export CXX_FOR_BUILD=${pkgs.stdenv.cc}/bin/c++
         export AR_FOR_BUILD=${pkgs.stdenv.cc.bintools}/bin/ar
+        # cc-rs uses HOST_* for native build dependencies. Falling back to
+        # CC can produce host objects compiled against the guest's headers.
+        export HOST_CC=\$CC_FOR_BUILD HOST_CXX=\$CXX_FOR_BUILD HOST_AR=\$AR_FOR_BUILD
         export CONFIG_SITE=$out/share/config.site
         export CMAKE_TOOLCHAIN_FILE=$out/share/cmake/${triple}.cmake
         addToSearchPath XDG_DATA_DIRS $out/share

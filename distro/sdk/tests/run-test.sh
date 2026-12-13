@@ -24,6 +24,7 @@ done
 expect "Hello, world!" hello
 expect "hi" hello --greeting=hi
 expect "hello from Rust" hello-rust
+expect "C and Rust agree on stat" rust-cc
 expect "ABI checked" check-ports
 expect "ABI checked" installed-ports
 expect "" install-test
