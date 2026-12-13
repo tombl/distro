@@ -64,7 +64,7 @@ let
     strings = "llvm-strings";
     addr2line = "llvm-addr2line";
     "c++filt" = "llvm-cxxfilt";
-    ld = "wasm-ld";
+    ld = "ld";
   };
 
   sdk =
@@ -106,7 +106,8 @@ let
                 # The plain driver names and the cross-prefixed drivers can be
                 # used interchangeably, including separate compilation and linking.
                 clang -Werror -c hello.c -o hello-c.o
-                $CC hello-c.o -o $out/usr/bin/hello-c
+                $LD -r hello-c.o -o partial.o
+                $CC partial.o -o $out/usr/bin/hello-c
                 clang++ -Werror -c hello.cc -o hello-cxx.o
                 $CXX hello-cxx.o -o $out/usr/bin/hello-cxx
 

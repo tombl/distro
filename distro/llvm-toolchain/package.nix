@@ -13,6 +13,11 @@
 let
   inherit (llvm-toolchain-unwrapped) version;
   llvmMajorVersion = lib.versions.major version;
+  # LLD picks its driver from argv[0]. A symlink named ld or <triple>-ld
+  # makes it dispatch to the ELF linker, even if it points at wasm-ld.
+  ld = pkgs.writeShellScript "wasm-ld" ''
+    exec ${llvm-toolchain-unwrapped}/bin/wasm-ld "$@"
+  '';
 in
 
 pkgs.symlinkJoin {
@@ -45,6 +50,6 @@ pkgs.symlinkJoin {
     cp -r ${llvm-runtimes}/lib/clang/${llvmMajorVersion}/lib/wasm32 $out/lib/clang/${llvmMajorVersion}/lib/
     cp -r ${llvm-runtimes}/lib/clang/${llvmMajorVersion}/lib/wasm32-unknown $out/lib/clang/${llvmMajorVersion}/lib/
 
-    ln -sf wasm-ld $out/bin/ld
+    ln -sf ${ld} $out/bin/ld
   '';
 }
