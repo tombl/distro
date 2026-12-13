@@ -8,6 +8,7 @@
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
+    passthru.commitDate = "2026-10-27";
     owner = "tombl";
     repo = "linux";
     rev = "ee14437cd16843308b58340504f11b1f3420d5af";
@@ -59,6 +60,13 @@ pkgs.stdenvNoCC.mkDerivation {
 
   # The output is wasm: nixpkgs' fixup would strip nothing.
   dontFixup = true;
+
+  # Use the pin for /proc/version and the built-in cpio. GitHub tarballs
+  # have no commit timestamp once imported into the Nix store.
+  env.KBUILD_BUILD_USER = "nixbld";
+  env.KBUILD_BUILD_HOST = "localhost";
+  env.KBUILD_BUILD_VERSION = builtins.substring 0 8 (src.rev or "1");
+  env.KBUILD_BUILD_TIMESTAMP = src.commitDate or "1970-01-01";
 
   nativeBuildInputs = [
     llvm-toolchain-unwrapped
