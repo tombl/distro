@@ -6,7 +6,7 @@ diff --git a/Cargo.toml b/Cargo.toml
  version = "^0.7.2"
 
 -[dependencies.memmap2]
-+[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "unknown")))'.dependencies.memmap2]
++[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "lowland")))'.dependencies.memmap2]
  version = "0.9.10"
 
  [dependencies.parking_lot]
@@ -22,14 +22,14 @@ diff --git a/src/store_impls/loose/find.rs b/src/store_impls/loose/find.rs
 +    target_arch = "wasm32",
 +    target_os = "linux",
 +    target_env = "musl",
-+    target_vendor = "unknown"
++    target_vendor = "lowland"
 +))]
 +type FileData = Vec<u8>;
 +#[cfg(not(all(
 +    target_arch = "wasm32",
 +    target_os = "linux",
 +    target_env = "musl",
-+    target_vendor = "unknown"
++    target_vendor = "lowland"
 +)))]
 +type FileData = memmap2::Mmap;
 
@@ -43,14 +43,14 @@ diff --git a/src/store_impls/loose/find.rs b/src/store_impls/loose/find.rs
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown"
++        target_vendor = "lowland"
 +    )))]
      const OPEN_OR_MAP_ACTION: &'static str = "open or map";
 +    #[cfg(all(
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown"
++        target_vendor = "lowland"
 +    ))]
 +    const OPEN_OR_MAP_ACTION: &'static str = "open or read";
 
@@ -73,7 +73,7 @@ diff --git a/src/store_impls/loose/find.rs b/src/store_impls/loose/find.rs
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown"
++        target_vendor = "lowland"
 +    )))]
      pub fn read_only(path: &Path) -> std::io::Result<memmap2::Mmap> {
          let file = std::fs::File::open(path)?;
@@ -87,7 +87,7 @@ diff --git a/src/store_impls/loose/find.rs b/src/store_impls/loose/find.rs
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown"
++        target_vendor = "lowland"
 +    ))]
 +    pub fn read_only(path: &Path) -> std::io::Result<Vec<u8>> {
 +        std::fs::read(path)

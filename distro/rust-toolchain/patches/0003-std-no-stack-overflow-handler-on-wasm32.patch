@@ -8,7 +8,7 @@
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown",
++        target_vendor = "lowland",
 +    )),
      any(
          target_os = "linux",
@@ -21,7 +21,7 @@
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown",
++        target_vendor = "lowland",
 +    )),
      any(
          target_os = "linux",
@@ -34,7 +34,7 @@
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown",
++        target_vendor = "lowland",
 +    ),
      not(any(
          target_os = "linux",

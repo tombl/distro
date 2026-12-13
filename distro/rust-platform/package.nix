@@ -12,7 +12,7 @@
 }:
 
 let
-  inherit (platform) targetTriple;
+  targetTriple = platform.system.rust.rustcTargetSpec;
 
   frontend = import ./cargo.nix { inherit pkgs rustc-wasm-linux; };
   ports = rust-crate-patches.package;

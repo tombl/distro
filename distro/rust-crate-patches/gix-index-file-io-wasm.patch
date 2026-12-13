@@ -6,7 +6,7 @@ diff --git a/Cargo.toml b/Cargo.toml
  version = "1.0.17"
 
 -[dependencies.memmap2]
-+[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "unknown")))'.dependencies.memmap2]
++[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "lowland")))'.dependencies.memmap2]
  version = "0.9.10"
 
  [dependencies.serde]
@@ -21,7 +21,7 @@ diff --git a/src/file/init.rs b/src/file/init.rs
 +                target_arch = "wasm32",
 +                target_os = "linux",
 +                target_env = "musl",
-+                target_vendor = "unknown"
++                target_vendor = "lowland"
 +            ))]
 +            let data = {
 +                use std::io::Read;
@@ -36,7 +36,7 @@ diff --git a/src/file/init.rs b/src/file/init.rs
 +                target_arch = "wasm32",
 +                target_os = "linux",
 +                target_env = "musl",
-+                target_vendor = "unknown"
++                target_vendor = "lowland"
 +            )))]
              let data = unsafe { memmap2::MmapOptions::new().map_copy_read_only(&file)? };
 
@@ -49,7 +49,7 @@ diff --git a/src/file/init.rs b/src/file/init.rs
 +                        target_arch = "wasm32",
 +                        target_os = "linux",
 +                        target_env = "musl",
-+                        target_vendor = "unknown"
++                        target_vendor = "lowland"
 +                    ))]
 +                    std::io::Seek::rewind(&mut file)?;
                      gix_hash::bytes(

@@ -6,11 +6,11 @@
              all(target_pointer_width = "64", not(windows)),
 -            // wasm32 Linux ABI uses 64-bit long
 -            all(target_arch = "wasm32", target_os = "linux")
-+            // WALI uses 64-bit long. wasm32-unknown-linux-musl is ILP32.
++            // WALI uses 64-bit long. wasm32-lowland-linux-musl is ILP32.
 +            all(
 +                target_arch = "wasm32",
 +                target_os = "linux",
-+                not(all(target_env = "musl", target_vendor = "unknown")),
++                not(all(target_env = "musl", target_vendor = "lowland")),
 +            )
          ) => {
              pub(super) type c_long = i64;

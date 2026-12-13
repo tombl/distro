@@ -6,7 +6,7 @@ diff --git a/Cargo.toml b/Cargo.toml
  version = "^0.11.2"
 
 -[dependencies.memmap2]
-+[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "unknown")))'.dependencies.memmap2]
++[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "lowland")))'.dependencies.memmap2]
  version = "0.9.10"
 
  [dependencies.serde]
@@ -21,7 +21,7 @@ diff --git a/src/store/packed/buffer.rs b/src/store/packed/buffer.rs
 +                target_arch = "wasm32",
 +                target_os = "linux",
 +                target_env = "musl",
-+                target_vendor = "unknown"
++                target_vendor = "lowland"
 +            )))]
              packed::Backing::Mapped(map) => map,
          }
@@ -34,7 +34,7 @@ diff --git a/src/store/packed/buffer.rs b/src/store/packed/buffer.rs
 +                target_arch = "wasm32",
 +                target_os = "linux",
 +                target_env = "musl",
-+                target_vendor = "unknown"
++                target_vendor = "lowland"
 +            ))]
 +            let backing = {
 +                let _ = use_memory_map_if_larger_than_bytes;
@@ -44,7 +44,7 @@ diff --git a/src/store/packed/buffer.rs b/src/store/packed/buffer.rs
 +                target_arch = "wasm32",
 +                target_os = "linux",
 +                target_env = "musl",
-+                target_vendor = "unknown"
++                target_vendor = "lowland"
 +            )))]
              let backing = if std::fs::metadata(&path)?.len() <= use_memory_map_if_larger_than_bytes {
                  packed::Backing::InMemory(std::fs::read(&path)?)
@@ -60,7 +60,7 @@ diff --git a/src/store/packed/mod.rs b/src/store/packed/mod.rs
 +    target_arch = "wasm32",
 +    target_os = "linux",
 +    target_env = "musl",
-+    target_vendor = "unknown"
++    target_vendor = "lowland"
 +)))]
  use memmap2::Mmap;
 
@@ -73,7 +73,7 @@ diff --git a/src/store/packed/mod.rs b/src/store/packed/mod.rs
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown"
++        target_vendor = "lowland"
 +    )))]
      Mapped(Mmap),
  }

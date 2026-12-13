@@ -8,13 +8,13 @@ diff --git a/src/lib.rs b/src/lib.rs
 -#[cfg(target_arch = "wasm32")]
 +#[cfg(all(
 +    target_arch = "wasm32",
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +))]
  mod wasm;
 -#[cfg(target_arch = "wasm32")]
 +#[cfg(all(
 +    target_arch = "wasm32",
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +))]
  use wasm as sys;
 
@@ -24,7 +24,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 -    target_arch = "wasm32"
 +    all(
 +        target_arch = "wasm32",
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +    )
  )))]
  mod lin;
@@ -34,7 +34,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 -    target_arch = "wasm32"
 +    all(
 +        target_arch = "wasm32",
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +    )
  )))]
  use lin as sys;

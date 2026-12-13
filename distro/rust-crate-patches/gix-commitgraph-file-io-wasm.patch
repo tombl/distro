@@ -6,7 +6,7 @@ diff --git a/Cargo.toml b/Cargo.toml
  version = "^0.25.1"
 
 -[dependencies.memmap2]
-+[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "unknown")))'.dependencies.memmap2]
++[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "lowland")))'.dependencies.memmap2]
  version = "0.9.10"
 
  [dependencies.nonempty]
@@ -30,7 +30,7 @@ diff --git a/src/file/init.rs b/src/file/init.rs
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown"
++            target_vendor = "lowland"
 +        )))]
          let data = std::fs::File::open(path)
              .and_then(|file| {
@@ -43,7 +43,7 @@ diff --git a/src/file/init.rs b/src/file/init.rs
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown"
++            target_vendor = "lowland"
 +        ))]
 +        let data = std::fs::read(path)
 +            .or_raise(|| message!("Could not read commit-graph file at '{path}'", path = path.display()))?;
@@ -61,14 +61,14 @@ diff --git a/src/lib.rs b/src/lib.rs
 +    target_arch = "wasm32",
 +    target_os = "linux",
 +    target_env = "musl",
-+    target_vendor = "unknown"
++    target_vendor = "lowland"
 +)))]
 +use memmap2::Mmap as FileData;
 +#[cfg(all(
 +    target_arch = "wasm32",
 +    target_os = "linux",
 +    target_env = "musl",
-+    target_vendor = "unknown"
++    target_vendor = "lowland"
 +))]
 +type FileData = Vec<u8>;
 +

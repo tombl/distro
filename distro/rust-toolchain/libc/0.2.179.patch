@@ -14,7 +14,7 @@
  
 +    // Lowland has native time64. On these releases musl32_time64 would
 +    // also redirect symbols to legacy compatibility entry points.
-+    if env::var("TARGET").as_deref() == Ok("wasm32-unknown-linux-musl") {
++    if env::var("TARGET").as_deref() == Ok("wasm32-lowland-linux-musl") {
 +        musl_v1_2_3 = true;
 +        set_cfg("lowland");
 +        set_cfg("linux_time_bits64");

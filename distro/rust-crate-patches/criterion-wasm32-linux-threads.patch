@@ -9,7 +9,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 +#[cfg(all(
 +    feature = "rayon",
 +    target_arch = "wasm32",
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +))]
  compile_error!("Rayon cannot be used when targeting wasi32. Try disabling default features.");
 

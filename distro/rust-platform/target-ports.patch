@@ -85,7 +85,7 @@
 +    let CompileKind::Target(target) = kind else {
 +        return None;
 +    };
-+    if target.rustc_target().as_str() != "wasm32-unknown-linux-musl" {
++    if target.rustc_target().as_str() != "wasm32-lowland-linux-musl" {
 +        return None;
 +    }
 +    gctx.get_env_os("LOWLAND_RUST_PORTS")

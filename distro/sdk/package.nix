@@ -19,6 +19,7 @@
 
 let
   triple = platform.targetTriple;
+  rustTarget = platform.system.rust.rustcTargetSpec;
 
   # Keep real module downloads and go.sum checks in the offline SDK test.
   # Serve the original module zips, never the port trees.
@@ -134,7 +135,7 @@ let
           checks = {
             cargo-ports = import ./tests/cargo-ports.nix {
               inherit pkgs rustPlatform;
-              target = triple;
+              target = rustTarget;
             };
 
             run = vm-test.installedTest {
@@ -174,7 +175,7 @@ let
                   cargo build --locked --release
                   cmp Cargo.lock original.lock
                 )
-                cp hello-rust/target/${triple}/release/hello-rust $out/usr/bin/
+                cp hello-rust/target/${rustTarget}/release/hello-rust $out/usr/bin/
 
                 # A Go module with and without static C code.
                 export GOPROXY=off
@@ -203,6 +204,9 @@ let
                 $LD -r hello-c.o -o combined.o
                 $CC -Werror -r combined.o -o partial.o
                 $CC -Werror partial.o -o $out/usr/bin/hello-c
+                # A native dependency's configure probe can inherit Cargo's
+                # TARGET from cc-rs. Exercise the final compiler-rt lookup.
+                clang -Werror --target=${rustTarget} hello.c -o $out/usr/bin/hello-c-rust-target
                 clang++ -Werror -c hello.cc -o hello-cxx.o
                 $CXX -Werror hello-cxx.o -o $out/usr/bin/hello-cxx
 

@@ -1,4 +1,4 @@
-# The canary for the Rust toolchain: std on wasm32-unknown-linux-musl,
+# The canary for the Rust toolchain: std on wasm32-lowland-linux-musl,
 # exercising the surface most likely to break with an ABI mistake in the libc
 # port. Threads cover clone/futex/TLS, the mutex counter catches lost atomics,
 # and the sleep/park_timeout assertions catch time64 timespec mismatches,

@@ -9,12 +9,12 @@
 -            )),
 +            all(target_family = "wasm", not(any(
 +                all(target_os = "wasi", target_env = "p1", target_feature = "atomics"),
-+                // wasm32-unknown-linux-musl runs pthread key destructors at thread exit.
++                // wasm32-lowland-linux-musl runs pthread key destructors at thread exit.
 +                all(
 +                    target_arch = "wasm32",
 +                    target_os = "linux",
 +                    target_env = "musl",
-+                    target_vendor = "unknown",
++                    target_vendor = "lowland",
 +                ),
 +            ))),
              target_os = "uefi",
@@ -28,7 +28,7 @@
 +                target_arch = "wasm32",
 +                target_os = "linux",
 +                target_env = "musl",
-+                target_vendor = "unknown",
++                target_vendor = "lowland",
 +            ),
          ) => {
              mod racy;

@@ -5,11 +5,11 @@ diff --git a/src/lib.rs b/src/lib.rs
 
  // We have to do it here because we load macros
  #[cfg(all(target_arch = "wasm32", not(target_os = "emscripten"),
-+          not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown")),
++          not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
            feature = "wasm-bindgen"))]
  extern crate wasm_bindgen;
  #[cfg(all(target_arch = "wasm32", not(target_os = "emscripten"),
-+          not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown")),
++          not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
            not(feature = "wasm-bindgen"),
            feature = "stdweb"))]
  #[macro_use] extern crate stdweb;
@@ -17,7 +17,7 @@ diff --git a/src/lib.rs b/src/lib.rs
      cfg(all(
          target_arch = "wasm32",
          not(target_os = "emscripten"),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown")),
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
          feature = "wasm-bindgen"
      )),
      wasm32_bindgen
@@ -25,7 +25,7 @@ diff --git a/src/lib.rs b/src/lib.rs
      cfg(all(
          target_arch = "wasm32",
          not(target_os = "emscripten"),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown")),
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
          not(feature = "wasm-bindgen"),
          feature = "stdweb",
      )),
@@ -33,7 +33,7 @@ diff --git a/src/lib.rs b/src/lib.rs
  #[cfg(all(
      target_arch = "wasm32",
      not(target_os = "emscripten"),
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown")),
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
      not(feature = "wasm-bindgen"),
      not(feature = "stdweb"),
  ))]
@@ -45,7 +45,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 +#[cfg(all(
 +    feature = "wasm-bindgen",
 +    target_arch = "wasm32",
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +))]
  #[doc(hidden)]
  #[allow(missing_debug_implementations)]

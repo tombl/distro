@@ -8,7 +8,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 +        all(
 +            target_arch = "wasm32",
 +            not(target_os = "wasi"),
-+            not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++            not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +        ),
          target_arch = "asmjs"
      ))] {

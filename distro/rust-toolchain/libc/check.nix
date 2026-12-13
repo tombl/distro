@@ -42,6 +42,15 @@ let
       }
       ''
         ${stdenv.cc}/bin/${stdenv.cc.targetPrefix}cc -fsyntax-only ${./check.c}
+        rustc --print cfg --target ${platform.system.rust.rustcTargetSpec} >lowland.cfg
+        rustc --print cfg --target wasm32-wali-linux-musl >wali.cfg
+        rustc --print cfg --target wasm64-lowland-linux-musl >lowland64.cfg
+        grep -Fx 'target_vendor="lowland"' lowland.cfg
+        grep -Fx 'target_abi=""' lowland.cfg
+        grep -Fx 'target_vendor="lowland"' lowland64.cfg
+        grep -Fx 'target_pointer_width="64"' lowland64.cfg
+        grep -Fx 'target_abi=""' wali.cfg
+        grep -Fx 'target_vendor="unknown"' wali.cfg
         export HOME=$PWD CARGO_HOME=$PWD/.cargo CARGO_NET_OFFLINE=true
         mkdir -p "$CARGO_HOME" src "$out/bin"
         cp ${./check.rs} src/main.rs
@@ -72,7 +81,7 @@ let
           esac
           ${pkgs.cargo}/bin/cargo generate-lockfile
           cargo build --frozen --release "''${features[@]}"
-          cp target/${platform.targetTriple}/release/libc-probe "$out/bin/probe-$release"
+          cp target/${platform.system.rust.rustcTargetSpec}/release/libc-probe "$out/bin/probe-$release"
         done
       '';
 in

@@ -5,7 +5,7 @@ diff --git a/build.rs b/build.rs
  use std::path::{Path, PathBuf};
  use std::process::Command;
 +
-+const WASM32_LINUX_MUSL: &str = "wasm32-unknown-linux-musl";
++const WASM32_LINUX_MUSL: &str = "wasm32-lowland-linux-musl";
 
  /// Tries to use system libgit2 and emits necessary build script instructions.
 @@ -187,4 +189,10 @@
@@ -14,7 +14,7 @@ diff --git a/build.rs b/build.rs
 +    if target == WASM32_LINUX_MUSL {
 +        // File-backed mappings are unavailable. Use libgit2's pread fallback.
 +        cfg.define("NO_MMAP", Some("1"));
-+        cfg.define("GIT_WASM32_UNKNOWN_LINUX_MUSL", Some("1"));
++        cfg.define("GIT_WASM32_LOWLAND_LINUX_MUSL", Some("1"));
 +    }
 +
      cfg.file("libgit2/src/util/allocators/failalloc.c");
@@ -39,7 +39,7 @@ diff --git a/libgit2/src/util/integer.h b/libgit2/src/util/integer.h
 
 -# if (SIZE_MAX == UINT_MAX)
 +/* Here size_t is unsigned long, but SIZE_MAX also equals UINT_MAX. */
-+# if defined(GIT_WASM32_UNKNOWN_LINUX_MUSL)
++# if defined(GIT_WASM32_LOWLAND_LINUX_MUSL)
 +#  define git__add_sizet_overflow(out, one, two) \
 +     __builtin_add_overflow(one, two, out)
 +#  define git__multiply_sizet_overflow(out, one, two) \

@@ -6,17 +6,17 @@ diff --git a/Cargo.toml b/Cargo.toml
  winapi = ["windows-targets"]
 
 -[target."cfg(all(target_arch = \"wasm32\", not(any(target_os = \"emscripten\", target_os = \"wasi\"))))".dependencies.js-sys]
-+[target.'cfg(all(target_arch = "wasm32", not(any(target_os = "emscripten", target_os = "wasi")), not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))))'.dependencies.js-sys]
++[target.'cfg(all(target_arch = "wasm32", not(any(target_os = "emscripten", target_os = "wasi")), not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))))'.dependencies.js-sys]
  version = "0.3"
  optional = true
 
 -[target."cfg(all(target_arch = \"wasm32\", not(any(target_os = \"emscripten\", target_os = \"wasi\"))))".dependencies.wasm-bindgen]
-+[target.'cfg(all(target_arch = "wasm32", not(any(target_os = "emscripten", target_os = "wasi")), not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))))'.dependencies.wasm-bindgen]
++[target.'cfg(all(target_arch = "wasm32", not(any(target_os = "emscripten", target_os = "wasi")), not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))))'.dependencies.wasm-bindgen]
  version = "0.2"
  optional = true
 
 -[target."cfg(all(target_arch = \"wasm32\", not(any(target_os = \"emscripten\", target_os = \"wasi\"))))".dev-dependencies.wasm-bindgen-test]
-+[target.'cfg(all(target_arch = "wasm32", not(any(target_os = "emscripten", target_os = "wasi")), not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))))'.dev-dependencies.wasm-bindgen-test]
++[target.'cfg(all(target_arch = "wasm32", not(any(target_os = "emscripten", target_os = "wasi")), not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))))'.dev-dependencies.wasm-bindgen-test]
  version = "0.3"
 
  [target."cfg(target_os = \"android\")".dependencies.android-tzdata]
@@ -29,7 +29,7 @@ diff --git a/src/datetime/mod.rs b/src/datetime/mod.rs
      feature = "wasmbind",
 -    not(any(target_os = "emscripten", target_os = "wasi"))
 +    not(any(target_os = "emscripten", target_os = "wasi")),
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
  ))]
  #[cfg_attr(
      docsrs,
@@ -38,7 +38,7 @@ diff --git a/src/datetime/mod.rs b/src/datetime/mod.rs
          feature = "wasmbind",
 -        not(any(target_os = "emscripten", target_os = "wasi"))
 +        not(any(target_os = "emscripten", target_os = "wasi")),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
      )))
  )]
  impl From<js_sys::Date> for DateTime<Utc> {
@@ -48,7 +48,7 @@ diff --git a/src/datetime/mod.rs b/src/datetime/mod.rs
      feature = "wasmbind",
 -    not(any(target_os = "emscripten", target_os = "wasi"))
 +    not(any(target_os = "emscripten", target_os = "wasi")),
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
  ))]
  #[cfg_attr(
      docsrs,
@@ -57,7 +57,7 @@ diff --git a/src/datetime/mod.rs b/src/datetime/mod.rs
          feature = "wasmbind",
 -        not(any(target_os = "emscripten", target_os = "wasi"))
 +        not(any(target_os = "emscripten", target_os = "wasi")),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
      )))
  )]
  impl From<&js_sys::Date> for DateTime<Utc> {
@@ -67,7 +67,7 @@ diff --git a/src/datetime/mod.rs b/src/datetime/mod.rs
      feature = "wasmbind",
 -    not(any(target_os = "emscripten", target_os = "wasi"))
 +    not(any(target_os = "emscripten", target_os = "wasi")),
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
  ))]
  #[cfg_attr(
      docsrs,
@@ -76,7 +76,7 @@ diff --git a/src/datetime/mod.rs b/src/datetime/mod.rs
          feature = "wasmbind",
 -        not(any(target_os = "emscripten", target_os = "wasi"))
 +        not(any(target_os = "emscripten", target_os = "wasi")),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
      )))
  )]
  impl From<DateTime<Utc>> for js_sys::Date {
@@ -89,7 +89,7 @@ diff --git a/src/offset/local/mod.rs b/src/offset/local/mod.rs
          feature = "wasmbind",
 -        not(any(target_os = "emscripten", target_os = "wasi"))
 +        not(any(target_os = "emscripten", target_os = "wasi")),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
      ))
  ))]
  mod inner {
@@ -99,7 +99,7 @@ diff --git a/src/offset/local/mod.rs b/src/offset/local/mod.rs
      feature = "wasmbind",
 -    not(any(target_os = "emscripten", target_os = "wasi"))
 +    not(any(target_os = "emscripten", target_os = "wasi")),
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
  ))]
  mod inner {
      use crate::{Datelike, FixedOffset, LocalResult, NaiveDateTime, Timelike};
@@ -112,7 +112,7 @@ diff --git a/src/offset/utc.rs b/src/offset/utc.rs
          feature = "wasmbind",
 -        not(any(target_os = "emscripten", target_os = "wasi"))
 +        not(any(target_os = "emscripten", target_os = "wasi")),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
      ))
  ))]
  use std::time::{SystemTime, UNIX_EPOCH};
@@ -122,7 +122,7 @@ diff --git a/src/offset/utc.rs b/src/offset/utc.rs
          feature = "wasmbind",
 -        not(any(target_os = "emscripten", target_os = "wasi"))
 +        not(any(target_os = "emscripten", target_os = "wasi")),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
      )))]
      #[must_use]
      pub fn now() -> DateTime<Utc> {
@@ -132,7 +132,7 @@ diff --git a/src/offset/utc.rs b/src/offset/utc.rs
          feature = "wasmbind",
 -        not(any(target_os = "emscripten", target_os = "wasi"))
 +        not(any(target_os = "emscripten", target_os = "wasi")),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
      ))]
      #[must_use]
      pub fn now() -> DateTime<Utc> {

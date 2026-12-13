@@ -8,7 +8,7 @@
 +    all(
 +        target_arch = "wasm32",
 +        not(target_os = "emscripten"),
-+        not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown")),
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
 +    ),
      target_env = "sgx",
      target_os = "hermit",
@@ -21,7 +21,7 @@
 +        all(
 +            target_arch = "wasm32",
 +            not(target_os = "emscripten"),
-+            not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown")),
++            not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
 +        ),
          target_os = "hermit",
          target_os = "trusty",
@@ -34,7 +34,7 @@
 +        all(
 +            target_arch = "wasm32",
 +            not(target_os = "emscripten"),
-+            not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown")),
++            not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
 +        ),
          target_os = "hermit",
          target_os = "trusty"
@@ -49,7 +49,7 @@
 +            all(
 +                target_arch = "wasm32",
 +                not(target_os = "emscripten"),
-+                not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown")),
++                not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
 +            ),
              target_os = "hermit",
              target_os = "trusty",

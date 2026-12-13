@@ -128,7 +128,7 @@ let
             '    target_arch = "wasm32",' \
             '    target_os = "linux",' \
             '    target_env = "musl",' \
-            '    target_vendor = "unknown",' \
+            '    target_vendor = "lowland",' \
             '))]' \
             "#[path = \"wasm32/$module.rs\"]" \
             "pub mod $module;" \

@@ -28,7 +28,7 @@
          musl_v1_2_env |= old_musl_v1_2_3_env != "0";
      }
  
-+    let lowland = env::var("TARGET").as_deref() == Ok("wasm32-unknown-linux-musl");
++    let lowland = env::var("TARGET").as_deref() == Ok("wasm32-lowland-linux-musl");
 +    if lowland {
 +        cfgs.push(Cfg::Lowland);
 +    }

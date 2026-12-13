@@ -43,8 +43,8 @@ cd hello-rust
 cargo build
 ```
 
-Cargo targets `wasm32-unknown-linux-musl`. The program is
-`target/wasm32-unknown-linux-musl/debug/hello-rust`. Use `cargo build --release`
+Cargo targets `wasm32-lowland-linux-musl`. The program is
+`target/wasm32-lowland-linux-musl/debug/hello-rust`. Use `cargo build --release`
 to produce the optimized program under `release/`. In an existing workspace,
 run the same build command from your crate directory.
 

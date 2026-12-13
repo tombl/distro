@@ -8,11 +8,11 @@
 +                target_arch = "wasm32",
 +                target_os = "linux",
 +                target_env = "musl",
-+                target_vendor = "unknown"
++                target_vendor = "lowland"
 +            ))]
 +            let time = {
 +                // SAFETY: Both timespecs accept zero, including the private
-+                // padding field in the wasm32-unknown-linux-musl time64 ABI.
++                // padding field in the wasm32-lowland-linux-musl time64 ABI.
 +                let mut time: libc::itimerspec = unsafe { std::mem::zeroed() };
 +                time.it_value.tv_sec = timeout.as_secs() as _;
 +                time.it_value.tv_nsec = timeout.subsec_nanos() as _;
@@ -22,7 +22,7 @@
 +                target_arch = "wasm32",
 +                target_os = "linux",
 +                target_env = "musl",
-+                target_vendor = "unknown"
++                target_vendor = "lowland"
 +            )))]
              let time = libc::itimerspec {
                  it_interval: libc::timespec {

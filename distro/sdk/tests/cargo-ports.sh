@@ -27,7 +27,7 @@ fn main() {
     assert_eq!(size_of::<libc::c_long>(), size_of::<usize>());
     assert_eq!(size_of::<libc::time_t>(), 8);
     assert_eq!(size_of::<libc::timespec>(), 16);
-    assert_ne!(std::env::var("HOST").unwrap(), "wasm32-unknown-linux-musl");
+    assert_ne!(std::env::var("HOST").unwrap(), "wasm32-lowland-linux-musl");
 }
 EOF
 cat >helper/Cargo.toml <<'EOF'
@@ -49,8 +49,9 @@ EOF
 cat >helper/src/lib.rs <<'EOF'
 pub fn check() {
     assert_eq!(size_of::<libc::c_long>(), size_of::<usize>());
-    #[cfg(all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "unknown"))]
+    #[cfg(target_arch = "wasm32")]
     {
+        assert!(cfg!(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")));
         assert_eq!(size_of::<libc::time_t>(), 8);
         assert_eq!(size_of::<libc::timespec>(), 16);
         assert_eq!(libc::SYS_futex, 422);

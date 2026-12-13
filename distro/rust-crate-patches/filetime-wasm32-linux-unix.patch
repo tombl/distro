@@ -13,7 +13,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown"
++            target_vendor = "lowland"
 +        ))
 +    ))] {
          #[path = "wasm.rs"]

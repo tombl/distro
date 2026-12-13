@@ -1,8 +1,8 @@
-# The Rust toolchain for wasm32-unknown-linux-musl: rustc-wasm-linux, which
+# The Rust toolchain for wasm32-lowland-linux-musl: rustc-wasm-linux, which
 # knows the target in-tree, with a from-source std sysroot for the wasm target.
 # Nightly is a hard requirement for now: std is built with -Zbuild-std.
 # Everything unstable is confined to this file; `buildRustPackage` consumers
-# run plain `cargo build --target wasm32-unknown-linux-musl`.
+# run plain `cargo build --target wasm32-lowland-linux-musl`.
 #
 # libc 0.2.189 is patched locally because upstream's wasm32+musl support is
 # WALI's b64 ABI with syscalls as host imports, while ours is ILP32 through
@@ -17,7 +17,7 @@
 }:
 
 let
-  inherit (platform) targetTriple;
+  targetTriple = platform.system.rust.rustcTargetSpec;
 
   libcSrcs = import ./libc { inherit lib pkgs; };
   libcSrc = libcSrcs."0.2.189";
@@ -32,8 +32,8 @@ let
   '';
 
   patches = [
-    ./patches/0001-core-gate-wali-c_long-on-vendor.patch
-    ./patches/0002-std-args-gate-wali-on-vendor.patch
+    ./patches/0001-core-use-ilp32-c-long.patch
+    ./patches/0002-std-use-unix-args-on-wasm32-linux.patch
     ./patches/0003-std-no-stack-overflow-handler-on-wasm32.patch
     ./patches/0004-std-fd-dup-on-wasm-linux.patch
     ./patches/0005-std-process-use-posix-spawn-on-wasm-linux.patch

@@ -8,7 +8,7 @@ diff --git a/src/lib.rs b/src/lib.rs
 -#[cfg(target_arch = "wasm32")]
 +#[cfg(all(
 +    target_arch = "wasm32",
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +))]
  mod wasm_term;
  #[cfg(windows)]
@@ -23,7 +23,7 @@ diff --git a/src/term.rs b/src/term.rs
 -        #[cfg(target_arch = "wasm32")]
 +        #[cfg(all(
 +            target_arch = "wasm32",
-+            not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++            not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +        ))]
          {
              TermFamily::Dummy
@@ -35,7 +35,7 @@ diff --git a/src/term.rs b/src/term.rs
 -#[cfg(target_arch = "wasm32")]
 +#[cfg(all(
 +    target_arch = "wasm32",
-+    not(all(target_os = "linux", target_env = "musl", target_vendor = "unknown"))
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
 +))]
  pub use crate::wasm_term::*;
  #[cfg(windows)]
