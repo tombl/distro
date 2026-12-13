@@ -7,7 +7,7 @@ index 49e3d2b..d425141 100644
  pub const FixedBufferAllocator = @import("heap/FixedBufferAllocator.zig");
  pub const PageAllocator = @import("heap/PageAllocator.zig");
 -pub const WasmAllocator = if (builtin.single_threaded) BrkAllocator else @compileError("unimplemented");
-+pub const WasmAllocator = if (builtin.link_libc)
++pub const WasmAllocator = if (builtin.os.tag == .linux and builtin.link_libc and builtin.target.isMuslLibC())
 +    c_allocator_impl
 +else if (builtin.single_threaded)
 +    BrkAllocator

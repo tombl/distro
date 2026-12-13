@@ -1,18 +1,34 @@
 {
   pkgs,
+  lib,
+  platform,
+  llvm-toolchain,
   sysroot,
 }:
 
 let
-  target = "wasm32-linux-musl";
-  cpu = "baseline+atomics+bulk_memory+mutable_globals+sign_ext";
+  target = platform.multiarchTriple;
+  cpu = "baseline+atomics+bulk_memory+exception_handling+mutable_globals+sign_ext";
 
   unwrapped = pkgs.zig_0_16.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
-      ./compiler-patches/0001-add-distro-wasm-linux-target.patch
-      ./compiler-patches/0002-link-external-libc-for-wasm.patch
+      (pkgs.replaceVars ./compiler-patches/0001-add-distro-wasm-linux-target.patch {
+        inherit (platform) targetTriple;
+      })
+      (pkgs.replaceVars ./compiler-patches/0002-link-external-libc-for-wasm.patch {
+        defaultMaxMemory = toString platform.defaultMaxMemory;
+        ltoFlags = lib.concatMapStringsSep ", " builtins.toJSON (
+          builtins.filter (lib.hasPrefix "--mllvm=") platform.linkerFlags
+        );
+      })
     ];
   });
+
+  clangConfig = pkgs.writeText "zig-clang.cfg" ''
+    --sysroot=${sysroot}
+    ${toString platform.compilerFlags}
+    -ffile-prefix-map=${sysroot}=/usr
+  '';
 
   libcFile = pkgs.writeText "wasm32-linux-musl.libc" ''
     include_dir=${sysroot}/include
@@ -37,8 +53,15 @@ let
     patch -p1 -d $out < ${./patches/0009-skip-elf-auxv-startup-on-wasm.patch}
     patch -p1 -d $out < ${./patches/0010-disable-wasm-signal-stack.patch}
     install -m644 ${./wasm32.zig} $out/std/os/linux/wasm32.zig
-    mkdir -p $out/libc
-    install -m644 ${libcFile} $out/libc/wasm32-linux-musl.conf
+    # Expand the header's aliases and architecture-specific calls with the
+    # same preprocessor used for C applications.
+    awk -f ${./syscalls.awk} ${sysroot}/include/bits/syscall.h \
+      | ${llvm-toolchain}/bin/clang --target=${platform.targetTriple} --sysroot=${sysroot} -E -P -x c - \
+      > $out/std/os/linux/wasm32-syscalls.zig
+    mkdir -p $out/libc/${target}
+    install -m644 ${libcFile} $out/libc/${target}.conf
+    ln -s ${llvm-toolchain}/bin/clang $out/libc/${target}/clang
+    install -m644 ${clangConfig} $out/libc/${target}/clang.cfg
   '';
 
   zigPackage = pkgs.runCommand "zig-wasm32-linux-${unwrapped.version}" { } ''
@@ -89,7 +112,7 @@ in
   inherit target cpu;
   linkerFlags = [
     "--import-memory"
-    "--max-memory=4294967296"
+    "--max-memory=${toString platform.defaultMaxMemory}"
     "--shared-memory"
     "--export-table"
     "--stack"

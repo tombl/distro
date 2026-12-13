@@ -56,7 +56,4 @@ pub fn syscall6(number: SYS, arg1: u32, arg2: u32, arg3: u32, arg4: u32, arg5: u
 pub const time_t = i64;
 
 // WebAssembly Linux has no vDSO. Calls use libc or the syscall import above.
-pub const VDSO = struct {
-    pub const CGT_SYM = "";
-    pub const CGT_VER = "";
-};
+pub const VDSO = void;
