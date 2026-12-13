@@ -118,6 +118,7 @@ const linux_open = {
   readonly: 0,
   writeonly: 0x1,
   readwrite: 0x2,
+  exec: 0x20,
   create: 0x40,
   exclusive: 0x80,
   noTerminal: 0x100,
@@ -178,10 +179,10 @@ function translate_open_flags(flags: number) {
   map(linux_open.noFollow, constants.O_NOFOLLOW, "O_NOFOLLOW");
   map(linux_open.noAtime, host_constants.O_NOATIME, "O_NOATIME");
 
-  // File descriptors never cross the JavaScript boundary, and Node already
-  // opens its own descriptors close-on-exec. O_LARGEFILE is similarly a guest
-  // ABI implementation detail rather than a host open mode.
-  remaining &= ~(linux_open.largeFile | linux_open.closeOnExec);
+  // Linux marks execve's read with __FMODE_EXEC. The guest checks execute
+  // permission and runs the program. The host only reads its bytes.
+  // O_LARGEFILE and O_CLOEXEC also describe the guest's descriptor.
+  remaining &= ~(linux_open.exec | linux_open.largeFile | linux_open.closeOnExec);
 
   if (remaining & (linux_open.path | linux_open.temporaryFile)) {
     throw new SystemError("EOPNOTSUPP", "unsupported Linux open mode");
