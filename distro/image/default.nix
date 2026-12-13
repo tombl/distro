@@ -5,7 +5,7 @@
 #
 #   mkImage {
 #     name;              # store name; the output is "${name}.${format}"
-#     packages;          # guest derivations to install, e.g. [ busybox jq ]
+#     packages ? [ ];   # guest derivations to install, e.g. [ busybox jq ]
 #     files ? { };       # "/abs/path" = path | store path string
 #                        #             | { source; mode ? null; }
 #     links ? { };       # "/abs/path" = "symlink target"
@@ -15,6 +15,7 @@
 #     size ? "256M";     # ext4 capacity; EROFS is always exactly its contents
 #   }
 #
+# An image with just files and links needs no APK repository or database.
 # Each package is converted to an APK from its passthru.apk metadata and
 # installed by apk, so the image carries a real package database and a booted
 # guest can upgrade or remove what the build installed. A package's
@@ -67,7 +68,7 @@ in
 
 {
   name,
-  packages,
+  packages ? [ ],
   files ? { },
   links ? { },
   format ? "erofs",
@@ -142,11 +143,13 @@ let
 
   system = apk.mkSystem {
     inherit files links;
-    repositories = [ repository ];
+    repositories = lib.optional (packages != [ ]) repository;
     packages = requested;
   };
 in
-assert lib.assertMsg (packages != [ ]) "mkImage ${name} requires at least one package";
+assert lib.assertMsg (
+  packages != [ ] || files != { } || links != { }
+) "mkImage ${name} requires at least one package, file or link";
 assert lib.assertMsg (conflicts == { })
   "mkImage ${name}: packages contains different packages with the same name: ${lib.concatStringsSep ", " (builtins.attrNames conflicts)}";
 mkFilesystem {
@@ -158,5 +161,5 @@ mkFilesystem {
     label
     size
     ;
-  passthru.packages = repository.packages;
+  passthru.packages = if packages == [ ] then [ ] else repository.packages;
 }

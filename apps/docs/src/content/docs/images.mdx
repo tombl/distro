@@ -216,13 +216,14 @@ wasmpkgs.mkImage {
 ```
 
 `mkImage` is a function in the Nix package set of `github:tombl/distro`, which the porting
-template calls `wasmpkgs`. Its result is the image file, named `${name}.${format}`. Its
-arguments are:
+template calls `wasmpkgs`. Its result is the image file, named `${name}.${format}`. Like
+`buildImage()`, it needs at least one package, file or link. An image built solely from
+files and links needs no APK repository.
 
 | Argument   | Default          | Description                                                                                                                                                                                  |
 | ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`     | required         | The name of the result.                                                                                                                                                                      |
-| `packages` | required         | Guest packages to install: packages from the package set, such as `wasmpkgs.busybox`, and packages you build with its `stdenv`. At least one package is required.                           |
+| `packages` | `[ ]`            | Guest packages to install: packages from the package set, such as `wasmpkgs.busybox`, and packages you build with its `stdenv`.                                                             |
 | `files`    | `{ }`            | Files to add, keyed by absolute guest path. A value is a path, or `{ source; mode; }` with an octal mode string such as `"0755"`. Without a mode, a file is `0755` if it is executable and `0644` otherwise. |
 | `links`    | `{ }`            | Symbolic links to create, keyed by absolute guest path, with the link target as the value.                                                                                                   |
 | `format`   | `"erofs"`        | `"erofs"` or `"ext4"`.                                                                                                                                                                       |
