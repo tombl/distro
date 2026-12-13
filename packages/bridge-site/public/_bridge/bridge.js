@@ -21,7 +21,7 @@ window.addEventListener("message", ({ data, source, origin, ports }) => {
   if (embedder === null) embedder = origin;
   else if (origin !== embedder) return;
   if (data?.type !== "bridge:port") return;
-  registration.active.postMessage({ type: "bridge:port" }, ports);
+  registration.active?.postMessage({ type: "bridge:port" }, ports);
 });
 
 announce();

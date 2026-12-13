@@ -151,12 +151,13 @@ function connectBridge({ origin, fetch }) {
 
   /** @param {MessageEvent} event */
   function onMessage(event) {
-    if (event.source !== iframe.contentWindow) return;
+    const target = iframe.contentWindow;
+    if (!target || event.source !== target) return;
     if (event.data?.type !== "bridge:ready") return;
     // A fresh channel per ready covers both startup and service-worker restarts.
     const channel = new MessageChannel();
     serve(channel.port1);
-    iframe.contentWindow.postMessage({ type: "bridge:port" }, origin, [channel.port2]);
+    target.postMessage({ type: "bridge:port" }, origin, [channel.port2]);
   }
 
   window.addEventListener("message", onMessage);

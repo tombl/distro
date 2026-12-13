@@ -9,7 +9,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("message", ({ data, ports }) => {
-  if (data?.type !== "bridge:port") return;
+  if (data?.type !== "bridge:port" || !ports[0]) return;
   bridgePort = ports[0];
   onPort?.();
 });

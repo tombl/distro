@@ -58,7 +58,7 @@
         requester.hidden = true;
         requester.src = `${hub}/_bridge/requester.html`;
         requester.addEventListener("load", () => {
-          requester.contentWindow.postMessage({ version: 1, type: "demand" }, hub);
+          requester.contentWindow?.postMessage({ version: 1, type: "demand" }, hub);
         });
         document.body.appendChild(requester);
 
