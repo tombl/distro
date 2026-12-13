@@ -22,6 +22,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
   self:
   let
     inherit (self) callPackage;
+    goPrograms = callPackage ./go-programs/package.nix { };
     # The APK package, repository, and system-install machinery. It is private:
     # images go through mkImage, and only the published repository and its
     # checks index packages directly.
@@ -81,6 +82,13 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     buildGoModule = self.go-toolchain.buildGoModule;
     buildGoModuleCgo = self.go-toolchain.buildGoModuleCgo;
     go-compat = callPackage ./go-compat/package.nix { };
+    inherit (goPrograms)
+      age
+      caddy
+      fzf
+      restic
+      yq
+      ;
 
     # userland:
     apk-tools = callPackage ./apk-tools/package.nix {

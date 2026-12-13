@@ -1,4 +1,5 @@
 {
+  age,
   apk,
   bootFiles,
   apk-tools,
@@ -7,6 +8,7 @@
   busybox,
   bzip2,
   ca-certificates,
+  caddy,
   coreutils,
   curl,
   diffutils,
@@ -15,6 +17,7 @@
   erofs-utils,
   file,
   findutils,
+  fzf,
   gawk,
   git,
   grep,
@@ -28,6 +31,7 @@
   python,
   quickjs,
   readline,
+  restic,
   sed,
   socat,
   sqlite3,
@@ -35,6 +39,7 @@
   util-linux,
   vim,
   xz,
+  yq,
   zlib,
   zstd,
 }:
@@ -51,6 +56,7 @@ apk.mkRepository {
   description = "tombl site demo repository";
   packages = {
     inherit
+      age
       apk-tools
       basic-init
       bash
@@ -58,6 +64,7 @@ apk.mkRepository {
       busybox
       bzip2
       ca-certificates
+      caddy
       coreutils
       curl
       diffutils
@@ -66,6 +73,7 @@ apk.mkRepository {
       erofs-utils
       file
       findutils
+      fzf
       gawk
       git
       grep
@@ -79,6 +87,7 @@ apk.mkRepository {
       python
       quickjs
       readline
+      restic
       sed
       socat
       sqlite3
@@ -86,6 +95,7 @@ apk.mkRepository {
       util-linux
       vim
       xz
+      yq
       zlib
       zstd
       ;

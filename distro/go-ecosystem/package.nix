@@ -1,62 +1,21 @@
 {
+  age,
   buildGoModule,
   buildGoModuleCgo,
   busybox,
+  caddy,
+  fzf,
   go-compat,
   go-toolchain,
   lib,
   pkgs,
+  restic,
   vm-test,
+  yq,
   zlib,
 }:
 
 let
-  # These tests receive a fresh vendor tree from buildGoModule. Select the
-  # same prepared sources as cmd/go by the version and checksum the upstream
-  # project used. Never change an explicit replacement.
-  prepareVendor = ''
-    chmod -R u+w vendor
-    while read -r marker module version replacement; do
-      case "$marker $module" in
-        "# golang.org/x/sys"|"# golang.org/x/net") ;;
-        *) continue ;;
-      esac
-      if test -n "$replacement" || ! test -d "vendor/$module"; then
-        continue
-      fi
-      sum=$(awk -v m="$module" -v v="$version" '$1 == m && $2 == v {print $3}' ${go-compat.ports}/ports.txt)
-      if test -z "$sum" || ! grep -Fqx "$module $version $sum" go.sum; then
-        echo "No matching Lowland source for $module@$version in go.sum" >&2
-        exit 1
-      fi
-      rm -r "vendor/$module"
-      cp -r "${go-compat.ports}/$module@$version/." "vendor/$module"
-    done <vendor/modules.txt
-
-    # go-isatty treats every wasm architecture as a browser-style sandbox.
-    # linux/wasm has the ordinary Unix ioctl implementation instead.
-    if test -f vendor/github.com/mattn/go-isatty/isatty_others.go; then
-      sed -i \
-        -e 's/|| wasm ||/|| (wasm \&\& !linux) ||/' \
-        -e 's/|| wasm)/|| (wasm \&\& !linux))/' \
-        -e 's/ tinygo wasm wasip1/ tinygo wasm,!linux wasip1/' \
-        -e 's/ tinygo wasm$/ tinygo wasm,!linux/' \
-        vendor/github.com/mattn/go-isatty/isatty_others.go
-      grep -q 'wasm && !linux' vendor/github.com/mattn/go-isatty/isatty_others.go
-    fi
-
-    azure_runtime=vendor/github.com/Azure/azure-sdk-for-go/sdk/azcore/runtime
-    if test -f "$azure_runtime/transport_default_dialer_other.go"; then
-      substituteInPlace "$azure_runtime/transport_default_dialer_other.go" \
-        --replace-fail '//go:build !wasm' '//go:build !wasm || (linux && wasm)'
-    fi
-
-    bbolt_common=vendor/go.etcd.io/bbolt/internal/common
-    if test -d "$bbolt_common"; then
-      install -m644 ${./bbolt_wasm.go} "$bbolt_common/bolt_wasm.go"
-    fi
-  '';
-
   mkTests =
     {
       name,
@@ -78,9 +37,7 @@ let
         patches
         ;
 
-      postConfigure = lib.optionalString (name != "x-sys" && vendorHash != null) ''
-        ${prepareVendor}
-      '';
+      postConfigure = lib.optionalString (name != "x-sys" && vendorHash != null) go-compat.prepareVendor;
 
       buildPhase = ''
         runHook preBuild
@@ -144,6 +101,15 @@ let
     };
   };
 
+  programTests =
+    program: packages:
+    mkTests {
+      name = program.pname;
+      inherit (program) src;
+      inherit packages;
+      vendorHash = program.goModules.outputHash;
+    };
+
   applicationTests = {
     go-sqlite3 = mkTests {
       name = "go-sqlite3";
@@ -160,46 +126,17 @@ let
       patches = [ ./go-sqlite3-wasm.patch ];
     };
 
-    yq = mkTests {
-      name = "yq";
-      src = pkgs.yq-go.src;
-      packages = [ "./pkg/yqlib" ];
-      vendorHash = pkgs.yq-go.goModules.outputHash;
-    };
-
-    age = mkTests {
-      name = "age";
-      src = pkgs.age.src;
-      packages = [ "." ];
-      vendorHash = pkgs.age.goModules.outputHash;
-    };
-
-    restic = mkTests {
-      name = "restic";
-      src = pkgs.restic.src;
-      packages = [
-        "./internal/crypto"
-        "./internal/restic"
-      ];
-      vendorHash = pkgs.restic.goModules.outputHash;
-    };
-
-    caddy = mkTests {
-      name = "caddy";
-      src = pkgs.caddy.src;
-      packages = [
-        "."
-        "./caddyconfig/caddyfile"
-      ];
-      vendorHash = pkgs.caddy.goModules.outputHash;
-    };
-
-    fzf = mkTests {
-      name = "fzf";
-      src = pkgs.fzf.src;
-      packages = [ "./src" ];
-      vendorHash = pkgs.fzf.goModules.outputHash;
-    };
+    age = programTests age [ "." ];
+    caddy = programTests caddy [
+      "."
+      "./caddyconfig/caddyfile"
+    ];
+    fzf = programTests fzf [ "./src" ];
+    restic = programTests restic [
+      "./internal/crypto"
+      "./internal/restic"
+    ];
+    yq = programTests yq [ "./pkg/yqlib" ];
   };
 
   cgoPrototype = buildGoModuleCgo {
@@ -244,73 +181,13 @@ let
     '';
   };
 
-  tests = libraryTests // applicationTests;
-
-  mkCandidate =
-    {
-      name,
-      upstream,
-      subPackages,
-      tags ? [ ],
-      ldflags ? [
-        "-s"
-        "-w"
-      ],
-    }:
-    buildGoModule {
-      pname = name;
-      inherit (upstream) version src;
-      vendorHash = upstream.goModules.outputHash;
-      inherit
-        ldflags
-        subPackages
-        tags
-        ;
-      postConfigure = prepareVendor;
+  tests =
+    libraryTests
+    // applicationTests
+    // {
+      cgo-prototype = cgoPrototype;
+      cgo-zlib = cgoZlib;
     };
-
-  candidates = {
-    cgo-prototype = cgoPrototype;
-    cgo-zlib = cgoZlib;
-
-    yq = mkCandidate {
-      name = "yq";
-      upstream = pkgs.yq-go;
-      subPackages = [ "." ];
-    };
-
-    age = mkCandidate {
-      name = "age";
-      upstream = pkgs.age;
-      subPackages = [
-        "./cmd/age"
-        "./cmd/age-keygen"
-      ];
-    };
-
-    restic = mkCandidate {
-      name = "restic";
-      upstream = pkgs.restic;
-      subPackages = [ "./cmd/restic" ];
-    };
-
-    caddy = mkCandidate {
-      name = "caddy";
-      upstream = pkgs.caddy;
-      subPackages = [ "./cmd/caddy" ];
-      tags = [
-        "nobadger"
-        "nomysql"
-        "nopgx"
-      ];
-    };
-
-    fzf = mkCandidate {
-      name = "fzf";
-      upstream = pkgs.fzf;
-      subPackages = [ "." ];
-    };
-  };
 
   # The compiler deliberately uses the conventional FHS zoneinfo path in the
   # guest. Include the database so cgo ecosystem tests exercise named local
@@ -329,25 +206,13 @@ let
       busybox
       zoneinfo
     ]
-    ++ lib.attrValues tests
-    ++ lib.attrValues candidates;
+    ++ lib.attrValues tests;
   };
 in
 {
-  inherit candidates tests;
-  package =
-    (pkgs.linkFarm "go-ecosystem-tests" (
-      lib.mapAttrsToList (name: path: {
-        name = "test-${name}";
-        inherit path;
-      }) tests
-      ++ lib.mapAttrsToList (name: path: {
-        name = "candidate-${name}";
-        inherit path;
-      }) candidates
-    )).overrideAttrs
-      (_: {
-        passthru.checks.guest = guestCheck;
-      });
+  inherit tests;
+  package = (pkgs.linkFarm "go-ecosystem-tests" tests).overrideAttrs (_: {
+    passthru.checks.guest = guestCheck;
+  });
   recurseForDerivations = true;
 }

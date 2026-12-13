@@ -348,6 +348,7 @@ let
 in
 {
   package = xSys;
+  prepareVendor = import ./vendor.nix { inherit ports; };
   inherit ports prepared;
   inherit
     xCrypto

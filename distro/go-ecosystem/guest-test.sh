@@ -27,7 +27,7 @@ for test_binary in /bin/*.test; do
     ;;
   */caddy-caddy.test)
     # Skip tests which need an IPv6 localhost resolver or source-tree-relative
-    # fixtures. The file-server smoke below exercises Caddy's native bind path.
+    # fixtures. The Caddy package check serves a file over loopback.
     test_run='^(TestUnsyncedConfigAccess|TestLoadConcurrent|TestAdminHandler.*|TestNewAdminHandlerRouterRegistration|TestAdminRouterProvisioning|TestAllowedOriginsUnixSocket|TestRemoteAdminAccessControlPathSegmentMatching|TestUnsyncedConfigAccessCanonicalArrayIndices|TestReplacer|TestReplacerSet|TestReplacerReplaceKnown|TestReplacerDelete|TestReplacerMap|TestReplacerNewWithoutFile)$'
     ;;
   */caddy-caddyconfig-caddyfile.test)
@@ -56,7 +56,7 @@ for test_binary in /bin/*.test; do
     ;;
   */x-net-websocket.test)
     # httptest prefers IPv6 loopback, which this kernel does not enable. Keep
-    # the framing and handshake coverage; Caddy's smoke covers server startup.
+    # the framing and handshake coverage; Caddy's package check covers HTTP.
     test_run='^(TestSecWebSocketAccept|TestHybi.*|TestParseAuthority)$'
     ;;
   */x-sys-unix.test)
@@ -82,45 +82,6 @@ for test_binary in /bin/*.test; do
   "$test_binary" $test_verbose -test.run="$test_run" -test.skip="$test_skip" -test.timeout=120s ||
     fail "$test_binary exited with $?"
 done
-
-printf 'smoking yq\n'
-echo 'answer: 42' | yq -r '.answer' >/tmp/yq.out || fail "yq failed"
-grep -qx 42 /tmp/yq.out || fail "yq returned the wrong value"
-
-printf 'smoking age\n'
-printf 'secret payload\n' >/tmp/age.plain
-age-keygen -o /tmp/age.key >/tmp/age-keygen.log 2>&1 || fail "age-keygen failed"
-age-keygen -y /tmp/age.key >/tmp/age.recipient || fail "age recipient extraction failed"
-age -R /tmp/age.recipient -o /tmp/age.enc /tmp/age.plain || fail "age encryption failed"
-age -d -i /tmp/age.key -o /tmp/age.out /tmp/age.enc || fail "age decryption failed"
-grep -qx 'secret payload' /tmp/age.out || fail "age roundtrip changed the payload"
-
-printf 'smoking restic\n'
-restic version >/tmp/restic.out 2>&1 || fail "restic startup failed"
-grep -q '^restic ' /tmp/restic.out || fail "restic returned an unexpected version"
-
-printf 'smoking caddy\n'
-mkdir -p /tmp/caddy-root
-printf 'served by caddy\n' >/tmp/caddy-root/index.html
-caddy file-server --listen :8080 --root /tmp/caddy-root >/tmp/caddy.log 2>&1 &
-caddy_pid=$!
-caddy_ready=false
-for _attempt in 1 2 3 4 5 6 7 8 9 10; do
-  if kill -0 "$caddy_pid" 2>/dev/null && grep -q 'Caddy serving static files' /tmp/caddy.log; then
-    caddy_ready=true
-    break
-  fi
-  sleep 1
-done
-kill "$caddy_pid" 2>/dev/null || true
-wait "$caddy_pid" 2>/dev/null || true
-[ "$caddy_ready" = true ] || fail "caddy did not start its file server: $(cat /tmp/caddy.log)"
-
-printf 'smoking fzf\n'
-echo 'alpha
-needle
-omega' | fzf --filter=need >/tmp/fzf.out || fail "fzf failed"
-grep -qx needle /tmp/fzf.out || fail "fzf returned the wrong match"
 
 printf 'smoking static cgo ABI\n'
 static-cgo-prototype >/tmp/static-cgo.out 2>&1 ||
