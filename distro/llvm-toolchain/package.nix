@@ -15,29 +15,30 @@ let
   llvmMajorVersion = lib.versions.major version;
 in
 
-pkgs.runCommand "llvm-toolchain-${version}"
-  {
-    passthru = {
-      isClang = true;
-      hardeningUnsupportedFlags = [
-        "bindnow"
-        "fortify"
-        "fortify3"
-        "pic"
-        "pie"
-        "relro"
-        "shadowstack"
-        "stackclashprotection"
-        "stackprotector"
-        "strictoverflow"
-        "trivialautovarinit"
-        "zerocallusedregs"
-      ];
-    };
-  }
-  ''
-    cp -r ${llvm-toolchain-unwrapped} $out
-    chmod -R u+w $out
+pkgs.symlinkJoin {
+  name = "llvm-toolchain-${version}";
+  paths = [ llvm-toolchain-unwrapped ];
+  passthru = {
+    isClang = true;
+    hardeningUnsupportedFlags = [
+      "bindnow"
+      "fortify"
+      "fortify3"
+      "pic"
+      "pie"
+      "relro"
+      "shadowstack"
+      "stackclashprotection"
+      "stackprotector"
+      "strictoverflow"
+      "trivialautovarinit"
+      "zerocallusedregs"
+    ];
+  };
+  postBuild = ''
+    # Clang looks for its resource directory relative to its real executable.
+    # Keep only the driver local so it finds the guest builtins below.
+    cp --remove-destination ${llvm-toolchain-unwrapped}/bin/clang-${llvmMajorVersion} $out/bin/
     mkdir -p $out/lib/clang/${llvmMajorVersion}/lib
 
     cp -r ${llvm-runtimes}/lib/clang/${llvmMajorVersion}/lib/${platform.targetTriple} $out/lib/clang/${llvmMajorVersion}/lib/
@@ -45,4 +46,5 @@ pkgs.runCommand "llvm-toolchain-${version}"
     cp -r ${llvm-runtimes}/lib/clang/${llvmMajorVersion}/lib/wasm32-unknown $out/lib/clang/${llvmMajorVersion}/lib/
 
     ln -sf wasm-ld $out/bin/ld
-  ''
+  '';
+}
