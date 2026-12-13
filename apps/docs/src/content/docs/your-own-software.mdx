@@ -11,13 +11,13 @@ Guest programs are WebAssembly binaries for 32-bit Linux, linked statically agai
 existing x86 or Arm binaries do not run, and neither do container images. Software has to be
 compiled for the guest, and either installed at runtime or built into the root image.
 
-The default image has BusyBox and apk, and the public repository has a few dozen ported
-packages, Python, Lua, QuickJS, Git, curl, SQLite and Vim among them. If what you need is
-there, you need no compiler.
+The default image has BusyBox and apk. With a network attached, use `apk search`
+to find programs you can install without a compiler, including Python, Lua,
+QuickJS, Git, curl, SQLite and Vim.
 
 ## Installing at runtime
 
-With a network attached, apk installs from the public repository:
+Install packages from the public repository with `apk add`.
 
 ```js
 await linux.run(["apk", "add", "python"]);
@@ -27,9 +27,18 @@ await linux.run(["apk", "add", "python"]);
 npx lowland run --network nat sh -c 'apk add python && python3 -V'
 ```
 
-The package lands in the memory layer, so it costs a download on every boot and is gone when the
-machine ends. That is fine for trying things. For anything you boot repeatedly, build an
-image.
+Package names and command names can differ. For example, install `ripgrep` to
+get `rg`, `bottom` for `btm` and `uutils` for the `coreutils` command.
+
+```sh
+apk add ripgrep fd
+echo 'hello from Wasm' >/tmp/hello.txt
+fd -t f hello /tmp
+rg -n Wasm /tmp
+```
+
+In the default image, packages land in memory and disappear when the machine
+exits. For programs you boot repeatedly, build an image.
 
 ### Python packages
 

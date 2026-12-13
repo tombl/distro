@@ -5,22 +5,29 @@
   apk-tools,
   basic-init,
   bash,
+  bat,
+  bottom,
   busybox,
   bzip2,
   ca-certificates,
   caddy,
   coreutils,
   curl,
+  delta,
   diffutils,
   dropbear,
+  dust,
   e2fsprogs,
   erofs-utils,
+  eza,
+  fd,
   file,
   findutils,
   fzf,
   gawk,
   git,
   grep,
+  hyperfine,
   jq,
   less,
   lua,
@@ -32,16 +39,19 @@
   quickjs,
   readline,
   restic,
-  shfmt,
+  ripgrep,
   sed,
+  shfmt,
   socat,
   sqlite3,
   tar,
   util-linux,
+  uutils,
   vim,
   xz,
   yq,
   zlib,
+  zoxide,
   zstd,
 }:
 
@@ -61,6 +71,8 @@ apk.mkRepository {
       apk-tools
       basic-init
       bash
+      bat
+      bottom
       bootFiles
       busybox
       bzip2
@@ -68,16 +80,21 @@ apk.mkRepository {
       caddy
       coreutils
       curl
+      delta
       diffutils
       dropbear
+      dust
       e2fsprogs
       erofs-utils
+      eza
+      fd
       file
       findutils
       fzf
       gawk
       git
       grep
+      hyperfine
       jq
       less
       lua
@@ -89,16 +106,19 @@ apk.mkRepository {
       quickjs
       readline
       restic
-      shfmt
+      ripgrep
       sed
+      shfmt
       socat
       sqlite3
       tar
       util-linux
+      uutils
       vim
       xz
       yq
       zlib
+      zoxide
       zstd
       ;
   };
