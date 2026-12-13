@@ -1,57 +1,68 @@
-// Must load before @lowland/kernel captures node:worker_threads' Worker.
-import { drain_worker_queue, worker_queue } from "./worker-queue.ts";
-
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Worker } from "node:worker_threads";
 import { bootMachine } from "@lowland/kernel";
 import { guestAgent } from "../src/index.ts";
 import { root_device } from "./assets.ts";
 import { collect } from "./helpers.ts";
 
-// A fork waits for its child's worker to copy its memory, and an exec waits
-// for its successor's worker to allocate the new one. Under a worker limit
-// either may wait until another process exits, so the wait must give up the
-// cpu: with one cpu, holding it would stop the process that would exit.
-test(
-  "forks and execs wait for queued workers without holding the cpu",
-  { timeout: 120_000 },
-  async () => {
-    const agent = guestAgent();
-    const machine = await bootMachine({ cpus: 1, plugins: [root_device(), agent] });
-    let debug: ReturnType<typeof setInterval> | undefined;
-    try {
-      const warm = await agent.exec(["true"]);
-      assert.deepEqual(await warm.status, { success: true, code: 0, signal: null });
+// Firefox can queue a new worker until another process exits. Delay the
+// worker's first message so it cannot run guest code. On one CPU, cat can
+// only exit if the task waiting for the new worker gave up that CPU.
+for (const [operation, command] of [
+  ["fork", "(echo done); :"],
+  ["exec", "exec /bin/echo done"],
+] as const) {
+  test(
+    `${operation} releases the CPU while its worker is queued`,
+    { timeout: 30_000 },
+    async (t) => {
+      const agent = guestAgent();
+      const machine = await bootMachine({ cpus: 1, plugins: [root_device(), agent] });
+      t.after(async () => {
+        machine.close();
+        await machine.closed;
+      });
 
-      // The shell, a sleep, and one more fit. /bin/true's child takes the last
-      // slot, so its exec successor queues until the sleep exits, which needs
-      // the only cpu. The loop waits, with builtins only, until the sleep has
-      // execed, so the sleep's own successor never competes for a slot.
-      worker_queue.limit = worker_queue.live + Number(process.env.WORKER_QUEUE_SLACK ?? 3);
-      debug = process.env.WORKER_QUEUE_DEBUG
-        ? setInterval(() => console.error("worker queue", JSON.stringify(worker_queue)), 2000)
-        : undefined;
-      const queued_before = worker_queue.queued;
+      // Open both sessions before intercepting a worker. The guest agent
+      // can itself start workers when a pipe is used for the first time.
+      const ready = new TextEncoder().encode(".");
+      const line = new TextEncoder().encode("\n");
+      const peer = await agent.exec(["cat"]);
+      const input = peer.stdin.getWriter();
+      await input.write(ready);
+      assert.deepEqual((await peer.stdout.getReader().read()).value, ready);
       const child = await agent.exec([
         "sh",
         "-c",
-        'sleep 1 & until read -r comm </proc/$!/comm && [ "$comm" = sleep ]; do :; done; /bin/true; echo done; wait',
+        `read -r init; printf . >&2; read -r go; ${command}`,
       ]);
-      const [status, stdout, stderr] = await Promise.all([
-        child.status,
-        collect(child.stdout),
-        collect(child.stderr),
-      ]);
-      assert.equal(new TextDecoder().decode(stderr), "");
-      assert.deepEqual(status, { success: true, code: 0, signal: null });
-      assert.equal(new TextDecoder().decode(stdout), "done\n");
-      assert.ok(worker_queue.queued > queued_before, "no worker was queued");
-    } finally {
-      clearInterval(debug);
-      worker_queue.limit = Infinity;
-      drain_worker_queue();
-      machine.close();
-      await machine.closed;
-    }
-  },
-);
+      const writer = child.stdin.getWriter();
+      await writer.write(line);
+      const reader = child.stderr.getReader();
+      assert.deepEqual((await reader.read()).value, ready);
+
+      const queued = Promise.withResolvers<() => void>();
+      const send = Worker.prototype.postMessage;
+      t.mock.method(
+        Worker.prototype,
+        "postMessage",
+        function (this: Worker, ...args: Parameters<typeof send>) {
+          queued.resolve(() => send.apply(this, args));
+        },
+        { times: 1 },
+      );
+
+      await writer.write(line);
+      const start = await Promise.race([queued.promise, child.status]);
+      assert.ok(typeof start === "function", "no worker was queued");
+      await input.close();
+      assert.deepEqual(await peer.status, { success: true, code: 0, signal: null });
+      start();
+
+      assert.deepEqual(await child.status, { success: true, code: 0, signal: null });
+      assert.ok((await reader.read()).done);
+      assert.equal(new TextDecoder().decode(await collect(child.stdout)), "done\n");
+    },
+  );
+}
