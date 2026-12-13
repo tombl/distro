@@ -1,0 +1,66 @@
+diff --git a/std/Io/Threaded.zig b/std/Io/Threaded.zig
+--- a/std/Io/Threaded.zig
++++ b/std/Io/Threaded.zig
+@@ -4,6 +4,7 @@
+ const native_os = builtin.os.tag;
+ const is_windows = native_os == .windows;
+ const is_darwin = native_os.isDarwin();
++const is_wasm_linux = builtin.cpu.arch == .wasm32 and native_os == .linux and builtin.target.isMuslLibC();
+ const is_debug = builtin.mode == .Debug;
+ 
+ const std = @import("../std.zig");
+@@ -952,7 +953,7 @@
+                     .clock = .boot,
+                 } } else .none,
+             );
+-        } else if (builtin.cpu.arch.isWasm()) {
++        } else if (builtin.cpu.arch.isWasm() and !is_wasm_linux) {
+             comptime assert(builtin.cpu.has(.wasm, .atomics));
+             // TODO implement cancelation for WASM futex waits by signaling the futex
+             if (!uncancelable) try Thread.checkCancel();
+@@ -980,7 +981,11 @@
+                 const linux = std.os.linux;
+                 var ts_buffer: linux.timespec = undefined;
+                 const ts: ?*linux.timespec = if (timeout_ns) |ns| ts: {
+-                    ts_buffer = timestampToPosix(ns);
++                    // On wasm32, Linux takes two i64s here but musl has a c_long tv_nsec.
++                    ts_buffer = if (is_wasm_linux) .{
++                        .sec = @intCast(ns / std.time.ns_per_s),
++                        .nsec = @intCast(ns % std.time.ns_per_s),
++                    } else timestampToPosix(ns);
+                     break :ts &ts_buffer;
+                 } else null;
+                 const syscall: Syscall = if (uncancelable) .{ .thread = null } else try .start();
+@@ -1110,7 +1115,7 @@
+ 
+         if (use_parking_futex) {
+             return parking_futex.wake(ptr, max_waiters);
+-        } else if (builtin.cpu.arch.isWasm()) {
++        } else if (builtin.cpu.arch.isWasm() and !is_wasm_linux) {
+             comptime assert(builtin.cpu.has(.wasm, .atomics));
+             const woken_count = asm volatile (
+                 \\local.get %[ptr]
+@@ -2014,6 +2019,7 @@
+ };
+ 
+ const have_mmap = switch (native_os) {
++    .linux => !is_wasm_linux,
+     .wasi, .windows => false,
+     else => true,
+ };
+@@ -18214,6 +18220,7 @@
+         },
+         .wasi => unreachable,
+         else => {
++            if (!have_mmap) unreachable;
+             if (memory.len == 0) return;
+             switch (posix.errno(posix.system.munmap(memory.ptr, memory.len))) {
+                 .SUCCESS => {},
+@@ -18250,6 +18257,7 @@
+         switch (native_os) {
+             .wasi => unreachable,
+             .linux => {
++                if (!have_mmap) unreachable;
+                 const flags: posix.MREMAP = .{ .MAYMOVE = true };
+                 const addr_hint: ?[*]const u8 = null;
+                 const new_memory = while (true) {

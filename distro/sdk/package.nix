@@ -11,6 +11,7 @@
   llvm-toolchain,
   go-toolchain,
   go-compat,
+  zig-toolchain,
   rustPlatform,
   sysroot,
   busybox,
@@ -58,6 +59,7 @@ let
     inherit (go-toolchain.targetGo) GOOS GOARCH;
     CGO_ENABLED = toString go-toolchain.targetGo.CGO_ENABLED;
     GOTOOLCHAIN = "local";
+    ZIG_BUILD_TARGET = zig-toolchain.target;
     GOWASMPORTS = "${go-compat.ports}";
     # Otherwise Go embeds the immutable GOROOT in the APK payload.
     GOFLAGS = "-trimpath";
@@ -122,6 +124,7 @@ let
             packages = [
               sdk
               go-toolchain.package
+              zig-toolchain.package
               rustPlatform.cargo
               rustPlatform.rustc
               pkgs.autoconf
@@ -134,6 +137,23 @@ let
           };
 
           checks = {
+            zig-build = pkgs.stdenvNoCC.mkDerivation {
+              name = "sdk-zig-build";
+              nativeBuildInputs = sdk.devShell.nativeBuildInputs ++ [ pkgs.wabt ];
+              env = sdkEnv;
+              fixtures = ./tests/zig;
+              maxPages = builtins.div platform.defaultMaxMemory 65536;
+              buildCommand = "bash ${./tests/zig/build.sh}";
+            };
+            zig-run = vm-test.installedTest {
+              name = "sdk-zig";
+              init = ./tests/zig/init.sh;
+              contents = [
+                busybox
+                sdk.checks.zig-build
+              ];
+            };
+
             cargo-ports = import ./tests/cargo-ports.nix {
               inherit pkgs rustPlatform;
               target = rustTarget;

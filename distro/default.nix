@@ -99,13 +99,8 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       yq
       ;
 
-    # Upstream Zig with an external distro libc and a target stdlib overlay.
+    # Zig uses the SDK C driver for target sources and native tools for build steps.
     zig-toolchain = callPackage ./zig-toolchain/package.nix { };
-
-    # Bootstrap proof that upstream Zig can link directly against the distro
-    # sysroot before the target standard-library port is involved.
-    zig-bootstrap-smoke = callPackage ./zig-bootstrap-smoke/package.nix { };
-    zig-smoke = callPackage ./zig-smoke/package.nix { };
 
     # userland:
     apk-tools = callPackage ./apk-tools/package.nix {

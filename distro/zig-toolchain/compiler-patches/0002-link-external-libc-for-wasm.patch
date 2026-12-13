@@ -27,18 +27,20 @@ diff --git a/src/link/Lld.zig b/src/link/Lld.zig
      const base = &lld.base;
      const wasm = &lld.ofmt.wasm;
  
-@@ -1423,6 +1427,10 @@
+@@ -1423,6 +1427,12 @@
  
          try argv.append("--error-limit=0");
  
 +        if (distro_wasm_linux) {
++            // Reserve the null function pointer, SIG_IGN and SIG_HOLD.
++            try argv.append("--table-base=3");
 +            try argv.appendSlice(&.{@ltoFlags@});
 +        }
 +
          if (comp.config.lto != .none) {
              switch (comp.root_mod.optimize_mode) {
                  .Debug => {},
-@@ -1444,7 +1452,7 @@
+@@ -1444,7 +1454,7 @@
              try argv.append("--import-table");
          }
  
@@ -47,7 +49,7 @@ diff --git a/src/link/Lld.zig b/src/link/Lld.zig
              assert(!wasm.import_table);
              try argv.append("--export-table");
          }
-@@ -1464,8 +1472,10 @@
+@@ -1464,8 +1474,10 @@
              try argv.append(arg);
          }
  
@@ -60,11 +62,10 @@ diff --git a/src/link/Lld.zig b/src/link/Lld.zig
              try argv.append(arg);
          }
  
-@@ -1533,6 +1543,21 @@
- 
+@@ -1534,6 +1546,21 @@
          const is_exe_or_dyn_lib = comp.config.output_mode == .Exe or
              (comp.config.output_mode == .Lib and comp.config.link_mode == .dynamic);
-+
+ 
 +        const external_libc = distro_wasm_linux and comp.config.link_libc and
 +            is_exe_or_dyn_lib and comp.libc_installation != null;
 +        const csu: LibCInstallation.CrtPaths = if (external_libc)
@@ -79,16 +80,30 @@ diff --git a/src/link/Lld.zig b/src/link/Lld.zig
 +            try argv.append("-L");
 +            try argv.append(comp.libc_installation.?.crt_dir.?);
 +        }
- 
++
          if (comp.config.link_libc and is_exe_or_dyn_lib) {
              if (target.os.tag == .wasi) {
-@@ -1591,6 +1616,13 @@
+                 try argv.append(try comp.crtFileAsString(
+@@ -1547,7 +1574,7 @@
+                 try argv.append(try zigc.full_object_path.toString(arena));
+             }
+ 
+-            if (comp.config.link_libcpp) {
++            if (comp.config.link_libcpp and !distro_wasm_linux) {
+                 try argv.append(try comp.libcxx_static_lib.?.full_object_path.toString(arena));
+                 try argv.append(try comp.libcxxabi_static_lib.?.full_object_path.toString(arena));
+             }
+@@ -1591,6 +1618,17 @@
          if (ubsan_rt_path) |p| {
              try argv.append(try p.toStringZ(arena));
          }
 +
 +        if (external_libc) {
++            if (comp.config.link_libcpp) try argv.appendSlice(&.{ "-lc++", "-lc++abi" });
 +            try argv.appendSlice(target_util.libcFullLinkFlags(target));
++            // Zig's compiler-rt lacks Clang's Wasm exception tags, including
++            // __c_longjmp. Resolve remaining C builtins from the sysroot.
++            try argv.append("-lclang_rt.builtins");
 +        }
 +
 +        if (csu.crtend) |path| try argv.append(try path.toString(arena));
@@ -96,7 +111,7 @@ diff --git a/src/link/Lld.zig b/src/link/Lld.zig
  
          try spawnLld(comp, arena, argv.items);
  
-@@ -1754,6 +1786,7 @@
+@@ -1754,6 +1792,7 @@
  const fs = std.fs;
  const log = std.log.scoped(.link);
  const mem = std.mem;

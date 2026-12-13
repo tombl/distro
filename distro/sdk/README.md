@@ -84,6 +84,40 @@ The SDK selects `GOOS=linux` and `GOARCH=wasm` and trims build paths so
 programs can be packaged in an APK. Enable cgo for projects that link static
 C code. The shell supplies the guest compiler through `CC`.
 
+## Zig
+
+```sh
+mkdir greeting
+cd greeting
+zig init
+zig build
+npx lowland run -v ./zig-out/bin:/work:ro /work/greeting.wasm
+```
+
+The shell sets `ZIG_BUILD_TARGET=wasm32-linux-musl` as the default for
+`b.standardTargetOptions(.{})`. Explicit project targets and `-Dtarget`
+take precedence. A build-time generator can use `b.graph.host`, and
+`zig build -Dtarget=native` builds the whole project for the host.
+
+Keep using `build.zig.zon` for packages. Zig checks their content hashes.
+The [mixed project](tests/zig/build.zig) uses a Zig dependency, a native
+generator and C and C++ sources. The Wasm executable links musl and the
+SDK's libc++.
+
+For an APK, use `zig build -Doptimize=ReleaseSafe` and strip debug sections
+from the copy you package. Keep the original for debugging.
+
+```sh
+cp zig-out/bin/greeting.wasm greeting
+"$STRIP" --strip-debug greeting
+```
+
+For a Debug APK that includes C or C++, set `.sanitize_c = .trap` on the
+module in `build.zig` before building. The checks still run, but violations
+trap without the detailed sanitizer messages. Those messages can contain
+Nix store paths even after stripping. Leave the default diagnostics enabled
+when running directly from `zig-out`.
+
 ## Dependency sources
 
 Start with the versions your project already uses. The SDK includes prepared

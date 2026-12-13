@@ -52,12 +52,32 @@ diff --git a/c.zig b/c.zig
 diff --git a/std/c.zig b/std/c.zig
 --- a/std/c.zig
 +++ b/std/c.zig
-@@ -118,7 +118,11 @@
+@@ -2,6 +2,7 @@
+ const native_abi = builtin.abi;
+ const native_arch = builtin.cpu.arch;
+ const native_os = builtin.os.tag;
++const is_wasm_linux = native_os == .linux and native_arch == .wasm32 and builtin.target.isMuslLibC();
+ const native_endian = builtin.cpu.arch.endian();
+ 
+ const std = @import("std");
+@@ -105,7 +106,10 @@
+         pub const NOW: timespec = .{ .sec = 0, .nsec = 1000000000 };
+         pub const OMIT: timespec = .{ .sec = 0, .nsec = 1000000001 };
+     },
+-    .linux => linux.UTIME,
++    .linux => if (timespec == linux.timespec) linux.UTIME else struct {
++        pub const NOW: timespec = .{ .sec = 0, .nsec = @intCast(linux.UTIME.NOW.nsec) };
++        pub const OMIT: timespec = .{ .sec = 0, .nsec = @intCast(linux.UTIME.OMIT.nsec) };
++    },
+     .netbsd => struct {
+         pub const NOW: timespec = .{ .sec = 0, .nsec = 0x3fffffff };
+         pub const OMIT: timespec = .{ .sec = 0, .nsec = 0x3ffffffe };
+@@ -118,7 +122,11 @@
  };
  
  pub const timespec = switch (native_os) {
 -    .linux => linux.timespec,
-+    .linux => if (native_arch == .wasm32 and builtin.target.isMuslLibC()) extern struct {
++    .linux => if (is_wasm_linux) extern struct {
 +        sec: time_t,
 +        nsec: c_long,
 +        _pad: c_int = 0,
@@ -65,22 +85,92 @@ diff --git a/std/c.zig b/std/c.zig
      .emscripten => emscripten.timespec,
      // lib/libc/include/wasm-wasi-musl/__struct_timespec.h
      .wasi => extern struct {
-@@ -7015,7 +7019,10 @@
+@@ -4088,7 +4096,10 @@
+     else => void,
+ };
+ pub const itimerspec = switch (native_os) {
+-    .linux => linux.itimerspec,
++    .linux => if (is_wasm_linux) extern struct {
++        it_interval: timespec,
++        it_value: timespec,
++    } else linux.itimerspec,
+     .dragonfly, .freebsd, .netbsd, .openbsd, .haiku, .illumos, .windows, .wasi => extern struct {
+         interval: timespec,
+         value: timespec,
+@@ -4437,7 +4448,30 @@
+     else => void,
+ };
+ pub const rusage = switch (native_os) {
+-    .linux => linux.rusage,
++    // musl expands both kernel timevals to 64-bit seconds and microseconds.
++    .linux => if (is_wasm_linux) extern struct {
++        utime: timeval,
++        stime: timeval,
++        maxrss: c_long,
++        ixrss: c_long,
++        idrss: c_long,
++        isrss: c_long,
++        minflt: c_long,
++        majflt: c_long,
++        nswap: c_long,
++        inblock: c_long,
++        oublock: c_long,
++        msgsnd: c_long,
++        msgrcv: c_long,
++        nsignals: c_long,
++        nvcsw: c_long,
++        nivcsw: c_long,
++        __reserved: [16]c_long = @splat(0),
++
++        pub const SELF = linux.rusage.SELF;
++        pub const CHILDREN = linux.rusage.CHILDREN;
++        pub const THREAD = linux.rusage.THREAD;
++    } else linux.rusage,
+     .emscripten => emscripten.rusage,
+     .driverkit, .ios, .maccatalyst, .macos, .tvos, .visionos, .watchos => extern struct {
+         utime: timeval,
+@@ -7015,7 +7049,10 @@
  };
  
  pub const timeval = switch (native_os) {
 -    .linux => linux.timeval,
-+    .linux => if (native_arch == .wasm32 and builtin.target.isMuslLibC()) extern struct {
++    .linux => if (is_wasm_linux) extern struct {
 +        sec: i64,
 +        usec: i64,
 +    } else linux.timeval,
      .emscripten => emscripten.timeval,
      .windows => extern struct {
          sec: c_long,
+@@ -8078,7 +8115,9 @@
+ };
+ 
+ pub const pthread_attr_t = switch (native_os) {
+-    .linux, .emscripten, .dragonfly => extern struct {
++    .linux, .emscripten, .dragonfly => if (is_wasm_linux) extern struct {
++        data: [9]c_uint,
++    } else extern struct {
+         __size: [56]u8,
+         __align: c_long,
+     },
 diff --git a/std/heap.zig b/std/heap.zig
 --- a/std/heap.zig
 +++ b/std/heap.zig
-@@ -834,6 +834,7 @@
+@@ -13,7 +13,13 @@
+ pub const SmpAllocator = @import("heap/SmpAllocator.zig");
+ pub const FixedBufferAllocator = @import("heap/FixedBufferAllocator.zig");
+ pub const PageAllocator = @import("heap/PageAllocator.zig");
+-pub const WasmAllocator = if (builtin.single_threaded) BrkAllocator else @compileError("unimplemented");
++pub const WasmAllocator = if (builtin.cpu.arch == .wasm32 and builtin.os.tag == .linux and
++    builtin.link_libc and builtin.target.isMuslLibC())
++    c_allocator_impl
++else if (builtin.single_threaded)
++    BrkAllocator
++else
++    @compileError("unimplemented");
+ pub const BrkAllocator = @import("heap/BrkAllocator.zig");
+ 
+ pub const DebugAllocatorConfig = @import("heap/debug_allocator.zig").Config;
+@@ -834,6 +840,7 @@
          .sparc64 => 8 << 10,
          .x86, .x86_64 => 4 << 10,
          .xtensa, .xtensaeb => 4 << 10,
@@ -88,7 +178,7 @@ diff --git a/std/heap.zig b/std/heap.zig
          else => null,
      },
      .freestanding, .other => switch (builtin.cpu.arch) {
-@@ -997,6 +998,7 @@
+@@ -997,6 +1004,7 @@
          .sparc64 => 8 << 10,
          .x86, .x86_64 => 4 << 10,
          .xtensa, .xtensaeb => 4 << 10,

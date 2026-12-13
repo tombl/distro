@@ -1,15 +1,10 @@
 diff --git a/std/Io/Threaded.zig b/std/Io/Threaded.zig
-index c8dbb80..0799314 100644
 --- a/std/Io/Threaded.zig
 +++ b/std/Io/Threaded.zig
-@@ -14870,11 +14870,99 @@
+@@ -14868,6 +14868,98 @@
      stderr: ?File,
  };
-
--fn spawnPosix(t: *Threaded, options: process.SpawnOptions) process.SpawnError!Spawned {
--    // wasm cannot implement fork's return-twice contract. This is replaced by
--    // a callback clone in the next runtime tier.
--    if (is_wasm_linux) return error.OperationUnsupported;
+ 
 +const WasmCloneContext = struct {
 +    options: process.SpawnOptions,
 +    stdin_pipe: [2]posix.fd_t,
@@ -88,7 +83,7 @@ index c8dbb80..0799314 100644
 +                else => forkBail(ep1, error.Unexpected),
 +            }
 +        }
-
++
 +        const err = posixExecv(options.expand_arg0, context.argv_buf.ptr[0].?, context.argv_buf.ptr, context.env_block, context.path);
 +        forkBail(ep1, err);
 +    }
@@ -102,29 +97,28 @@ index c8dbb80..0799314 100644
 +    ...,
 +) c_int;
 +
-+fn spawnPosix(t: *Threaded, options: process.SpawnOptions) process.SpawnError!Spawned {
+ fn spawnPosix(t: *Threaded, options: process.SpawnOptions) process.SpawnError!Spawned {
      // The child process does need to access (one end of) these pipes. However,
      // we must initially set CLOEXEC to avoid a race condition. If another thread
-     // is racing to spawn a different child process, we don't want it to inherit
-@@ -14953,7 +15041,39 @@
+@@ -14947,7 +15039,39 @@
      t.scanEnviron(); // for PATH
      const PATH = t.environ.string.PATH orelse default_PATH;
-
+ 
 -    const pid_result: posix.pid_t = fork: {
-+    var clone_context: WasmCloneContext = .{
-+        .options = options,
-+        .stdin_pipe = stdin_pipe,
-+        .stdout_pipe = stdout_pipe,
-+        .stderr_pipe = stderr_pipe,
-+        .dev_null_fd = dev_null_fd,
-+        .prog_pipe = prog_pipe,
-+        .err_pipe = err_pipe,
-+        .argv_buf = argv_buf,
-+        .env_block = env_block,
-+        .path = PATH,
-+    };
-+
 +    const pid_result: posix.pid_t = if (is_wasm_linux) clone: {
++        var clone_context: WasmCloneContext = .{
++            .options = options,
++            .stdin_pipe = stdin_pipe,
++            .stdout_pipe = stdout_pipe,
++            .stderr_pipe = stderr_pipe,
++            .dev_null_fd = dev_null_fd,
++            .prog_pipe = prog_pipe,
++            .err_pipe = err_pipe,
++            .argv_buf = argv_buf,
++            .env_block = env_block,
++            .path = PATH,
++        };
++
 +        // The process gets a private copy of linear memory, including this
 +        // stack and context. clone's callback form therefore expresses the
 +        // fork-child path without returning twice through structured wasm.
@@ -147,10 +141,10 @@ index c8dbb80..0799314 100644
          const rc = posix.system.fork();
          switch (posix.errno(rc)) {
              .SUCCESS => break :fork @intCast(rc),
-@@ -14964,7 +15084,7 @@
+@@ -14958,7 +15082,7 @@
          }
      };
-
+ 
 -    if (pid_result == 0) {
 +    if (!is_wasm_linux and pid_result == 0) {
          defer comptime unreachable; // We are the child.
