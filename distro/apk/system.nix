@@ -120,7 +120,9 @@ let
             chmod "$existing" "$2"
             (cd "$1" && find . -mindepth 1 ! -type l -print0) | (cd "$2" && xargs -0 -r chmod u+w)
           else
-            cp -a "$1" "$2"
+            # A source can be a symlink through a Nix profile or link farm.
+            # Follow that link only. Nested symlinks belong to the guest.
+            cp -aH "$1" "$2"
             chmod -R u+w "$2"
           fi
         }

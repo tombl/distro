@@ -28,8 +28,10 @@
 # another downstream package either by listing both in `packages` or by adding
 # it to the scope with overrideScope.
 #
-# `files` and `links` are layered over the installed packages; their paths
-# must be absolute and normalized. A file mode is an octal string applied
+# `files` and `links` are layered over the installed packages. Their paths
+# must be absolute and normalized. A file source follows a symlink at its
+# root and preserves symlinks inside directories. Use `links` for a symlink
+# in the guest. A file mode is an octal string applied
 # exactly, setuid, setgid, and sticky bits included; without one a file keeps
 # its executable bit and gains owner write, as 0644 or 0755. A directory
 # source onto an existing directory, such as /etc or /usr, merges its contents

@@ -53,7 +53,11 @@ let
     ).success;
 
   installed = map (package: package.name) resolver.packages;
+  keys = pkgs.linkFarm "keys" {
+    "site.pub" = pkgs.writeText "site.pub" "example public key\n";
+  };
   files = {
+    "/etc/site.pub" = "${keys}/site.pub";
     "/etc/secret" = {
       source = pkgs.writeText "secret" "secret\n";
       mode = "0600";
@@ -74,6 +78,7 @@ let
     "/etc" = pkgs.runCommand "merged-etc" { } ''
       mkdir $out
       echo merged > $out/merged
+      ln -s merged $out/alias
     '';
     "/usr" = {
       source = pkgs.runCommand "merged-usr" { } ''
@@ -91,6 +96,7 @@ let
     "/private" = "700";
     "/private/file" = "644";
     "/etc/plain" = "644";
+    "/etc/site.pub" = "644";
     "/tmp" = "1777";
     # A merge lands beside the existing contents rather than nested under the
     # store name, and only a requested mode changes the directory.
@@ -108,6 +114,7 @@ let
       name = "image-modes";
       packages = [ busybox ];
       inherit files format;
+      links."/etc/current" = "site.pub";
       size = "16M";
     };
   erofs = image "erofs";
@@ -168,6 +175,12 @@ assert lib.assertMsg (fails [
           check "ext4 ${path}" ${expected.${path}} \
             "$(debugfs -R "stat ${path}" ${ext4} 2>/dev/null | sed -n 's/.*Mode: *0*\([0-7]*\).*/\1/p')"
         '') paths}
+        # Resolve a symlink supplied as a source, but keep links inside a
+        # directory and those requested in the image's links attribute.
+        test "$(cat erofs/etc/site.pub)" = "example public key"
+        test "$(debugfs -R 'cat /etc/site.pub' ${ext4} 2>/dev/null)" = "example public key"
+        test "$(readlink erofs/etc/alias)" = merged
+        test "$(readlink erofs/etc/current)" = site.pub
         touch $out
       '';
 }
