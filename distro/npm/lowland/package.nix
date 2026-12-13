@@ -288,9 +288,7 @@ let
     };
 
     cli = {
-      # Builds an image with the published command line from a local
-      # package, so it needs no network, and checks that the result is an
-      # EROFS image.
+      # Exercise both offline inputs through the published command line.
       smoke =
         pkgs.runCommand "lowland-smoke-test"
           {
@@ -298,8 +296,11 @@ let
             passthru.ci.heavy = true;
           }
           ''
+            lowland() {
+              timeout --kill-after=5 600 node ${package}/dist/cli/cli.js "$@"
+            }
             echo hello >motd
-            timeout --kill-after=5 600 node ${package}/dist/cli/cli.js build \
+            lowland build \
               -p ${imageAssets}/busybox.apk \
               -f motd:/etc/motd:0644 \
               -l /usr/bin/hi=/bin/busybox \
@@ -309,6 +310,9 @@ let
               echo "lowland build wrote no EROFS image (magic $magic)" >&2
               exit 1
             fi
+            lowland build -f ${jq}/bin/jq:/bin/jq -o standalone.erofs
+            result=$(lowland run --image standalone.erofs jq -n '6 * 7')
+            test "$result" = 42
             mkdir $out
           '';
 

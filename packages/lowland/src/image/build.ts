@@ -36,14 +36,15 @@ export type ImageFile = string | { source: string; mode?: string };
 /** The contents and encoding of an image built by `buildImage()`. */
 export interface BuildImageOptions {
   /**
-   * apk packages to install. Names such as `"curl"` resolve from the public
+   * apk packages to install. Omit this to build an image from files and
+   * links alone. Names such as `"curl"` resolve from the public
    * Lowland repository, which must sign them. Values that end in `.apk` or
    * contain a slash are paths to local package files, which are trusted
    * because you supplied them and are installed without signature checks.
    * Local packages install after the named ones and never use the network,
    * so their dependencies must be named or local packages too.
    */
-  packages: readonly string[];
+  packages?: readonly string[];
   /**
    * Host files to copy into the image, keyed by absolute guest path. A mode
    * is applied exactly, setuid, setgid, and sticky bits included; without
@@ -189,7 +190,8 @@ const PUBLIC_REPOSITORY: PackageRepository = {
 };
 
 /**
- * Builds a filesystem image from apk packages and host files.
+ * Builds a filesystem image from packages, host files or symbolic links.
+ * Provide at least one entry. A standalone executable needs no packages.
  *
  * The build runs in a Lowland machine that boots a builder image shipped in
  * this package. It formats the output, installs the packages, copies the
@@ -238,8 +240,8 @@ export async function build_image(
     );
   }
   const size = parse_size(options.size ?? "256M");
-  if (options.packages.length === 0) throw new TypeError("an image requires at least one package");
-  for (const name of options.packages) {
+  const packages = options.packages ?? [];
+  for (const name of packages) {
     if (!is_local_package(name) && !valid_package_name(name)) {
       throw new TypeError(`invalid package name: ${JSON.stringify(name)}`);
     }
@@ -249,6 +251,9 @@ export async function build_image(
     a < b ? -1 : a > b ? 1 : 0,
   );
   const links = Object.entries(options.links ?? {});
+  if (!packages.length && !files.length && !links.length) {
+    throw new TypeError("an image requires at least one package, file or link");
+  }
   for (const [path] of [...files, ...links]) {
     if (!valid_path(path))
       throw new TypeError(`image paths must be absolute and normalized: ${path}`);
@@ -284,7 +289,7 @@ export async function build_image(
     ];
     const operations: string[] = [];
     let remote = false;
-    for (const [index, name] of options.packages.entries()) {
+    for (const [index, name] of packages.entries()) {
       if (is_local_package(name)) {
         const staged = posix.join("packages", `${index}.apk`);
         await cp(await realpath(name), join(input, staged));

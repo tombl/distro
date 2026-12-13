@@ -71,13 +71,6 @@ ext4)
 *) fail "unsupported format: $format" ;;
 esac
 
-# apk verifies the repository with the key installed in the new root.
-mkdir -p "$root/etc/apk/keys"
-cp /etc/apk/keys/site.rsa.pub "$root/etc/apk/keys/"
-
-# Some shells, such as BusyBox hush, trip set -e when a while condition ends the
-# loop, so these loops end with break instead.
-
 # Installs the operand of every OPERATION (--package or --local) among the
 # operations that follow it. Each operation is rotated behind a marker and
 # only the selected operands are kept, so they reach apk as separate
@@ -104,6 +97,11 @@ install() {
     esac
   done
   [ $# -gt 0 ] || return 0
+  if [ -n "$initdb" ]; then
+    # Only images with packages need an APK key and database.
+    mkdir -p "$root/etc/apk/keys"
+    cp /etc/apk/keys/site.rsa.pub "$root/etc/apk/keys/"
+  fi
   # $initdb is either empty or the single word --initdb.
   # shellcheck disable=SC2086
   if [ "$operation" = --package ]; then
@@ -178,14 +176,16 @@ contents() {
 initdb=--initdb
 [ -z "$repository" ] || install --package "$@"
 install --local "$@"
-# The log records the build command and a timestamp, like apk.mkSystem drops.
-rm -f "$root/var/log/apk.log"
+if [ -z "$initdb" ]; then
+  # Drop the timestamped build log. Set the guest repository after install
+  # so a build using only local packages never consults it.
+  rm -f "$root/var/log/apk.log"
+  echo http://assets.low.land/apk/wasm32/Packages.adb >"$root/etc/apk/repositories"
+fi
 
-# Like the canonical image, the result installs from the public repository.
-# This is written after the install so offline builds never consult it. Its
-# nameserver is the one the kernel writes to /proc/net/pnp from ip=. The link
-# replaces a resolv.conf a package installed, and a --file still replaces it.
-echo http://assets.low.land/apk/wasm32/Packages.adb >"$root/etc/apk/repositories"
+# Read the nameserver from the kernel's ip= configuration. A user-provided
+# resolv.conf still takes precedence.
+mkdir -p "$root/etc"
 rm -f "$root/etc/resolv.conf"
 ln -s ../proc/net/pnp "$root/etc/resolv.conf"
 
