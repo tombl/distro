@@ -30,8 +30,6 @@ let
     "-DCMAKE_C_COMPILER_TARGET=${platform.targetTriple}"
     "-DCMAKE_CXX_COMPILER_TARGET=${platform.targetTriple}"
     "-DCMAKE_ASM_COMPILER_TARGET=${platform.targetTriple}"
-    "-DCMAKE_C_FLAGS=${wasmCompileFlags}"
-    "-DCMAKE_CXX_FLAGS=${wasmCompileFlags}"
     "-DCMAKE_ASM_FLAGS=-mexception-handling"
     "-DCMAKE_BUILD_WITH_INSTALL_RPATH=OFF"
     "-DCMAKE_SKIP_BUILD_RPATH=ON"
@@ -88,7 +86,11 @@ pkgs.stdenvNoCC.mkDerivation {
 
   configurePhase = ''
     runHook preConfigure
-    cmake -S runtimes -B build -G Ninja -DCMAKE_INSTALL_PREFIX="$out" ${lib.escapeShellArgs cmakeFlags}
+    # Assertions in compiler-rt and libc++abi embed __FILE__. These builds
+    # use Clang directly, without the stdenv wrapper's path remapping.
+    flags="${wasmCompileFlags} -ffile-prefix-map=$PWD=."
+    cmake -S runtimes -B build -G Ninja -DCMAKE_INSTALL_PREFIX="$out" \
+      "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags" ${lib.escapeShellArgs cmakeFlags}
     runHook postConfigure
   '';
 
