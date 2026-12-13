@@ -74,6 +74,14 @@ function is_multicast(address: readonly number[]) {
   return (address[0]! & 1) !== 0;
 }
 
+async function flood_copy(recipient: SwitchPort, frame: Uint8Array) {
+  try {
+    await recipient.receive(frame.slice());
+  } catch {
+    // A port can throw or reject. Only its own copy is lost.
+  }
+}
+
 /** A small learning Ethernet switch. Unknown and multicast frames are flooded. */
 export function ethernetNetwork(): EthernetNetwork {
   const ports = new Set<SwitchPort>();
@@ -110,9 +118,7 @@ export function ethernetNetwork(): EthernetNetwork {
           return;
         }
         // One stalled port must not hold up a flood to the others.
-        for (const recipient of recipients) {
-          void Promise.resolve(recipient.receive(frame.slice())).catch(() => {});
-        }
+        for (const recipient of recipients) void flood_copy(recipient, frame);
       },
       close() {
         if (port.closed) return;
