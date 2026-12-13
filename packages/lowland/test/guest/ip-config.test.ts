@@ -81,7 +81,7 @@ test("the kernel configures a networked machine from ip=", async () => {
   });
 });
 
-test("a machine without a network has no NIC and no ip=", async () => {
+test("a guest without a network can still reach itself on loopback", async () => {
   await with_guest(undefined, async (guest) => {
     const cmdline = await guest.fs.readTextFile("/proc/cmdline");
     assert.doesNotMatch(cmdline, /(^| )ip=/);
@@ -89,6 +89,9 @@ test("a machine without a network has no NIC and no ip=", async () => {
     for await (const entry of guest.fs.readDir("/sys/class/net")) interfaces.push(entry.name);
     assert.deepEqual(interfaces, ["lo"]);
     assert.equal(await guest.fs.readTextFile("/proc/net/pnp"), "#MANUAL\n");
+    const { code, output } = await sh(guest, "ping -c 1 -W 2 127.0.0.1");
+    assert.equal(code, 0, output);
+    assert.match(output, /1 packets received/);
   });
 });
 
