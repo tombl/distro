@@ -79,7 +79,9 @@ crontab -c /tmp/crontabs -l | grep -q '^@reboot ' || fail "listing crontab faile
 
 crond -f -c /tmp/crontabs -L /tmp/crond.log &
 crond_pid=$!
-read -r cron_result </tmp/cron-ready || fail "reading crond @reboot result failed"
+# PID 1 reaps orphaned children. SIGCHLD can interrupt ash while it opens
+# a FIFO for redirection, so let cat wait for the writer in its own process.
+cron_result=$(cat /tmp/cron-ready) || fail "reading crond @reboot result failed"
 kill "$crond_pid" 2>/dev/null || :
 wait "$crond_pid" 2>/dev/null || :
 [ "$cron_result" = cron-ran ] || fail "crond @reboot returned [$cron_result]"
