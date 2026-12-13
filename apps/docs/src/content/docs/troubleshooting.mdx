@@ -105,9 +105,9 @@ fewer processes, or slow the rate.
 
 ## Files written to a disk are missing after reload
 
-The guest kernel had not written them yet when the machine was killed or the tab closed. Shut
-the machine down instead of killing it, call `linux.fs.sync()` after writes that matter, and mount
-with `options: "sync"` if the tab may close at any time. See
+The guest kernel can still have buffered writes when a machine is killed or a tab closes.
+Call `await linux.fs.sync()` after writes that matter and use `await linux.shutdown()` for
+an orderly shutdown. See
 [Files and storage](/files-and-storage/#dont-lose-writes).
 
 ## `NoModificationAllowedError` when attaching an OPFS disk

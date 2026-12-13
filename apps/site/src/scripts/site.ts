@@ -224,7 +224,7 @@ async function bootInstalled(guest: GuestBoot) {
     await guest.mount(type, path, { type });
   }
   await guest.fs.mkdir("/sysroot");
-  await guest.mount(await guest.disk("root"), "/sysroot", { type: "ext4" });
+  await guest.mount(await guest.disk("root"), "/sysroot", { type: "ext4", data: "commit=1" });
   // The first entry of the mount table is the shared boot directory.
   await guest.mount("m0", "/sysroot/boot", { type: "virtiofs" });
   for (const name of ["dev", "proc", "sys"]) {
@@ -253,6 +253,11 @@ const networkAttachment = network.attach();
 
 const args: string[] = [];
 if (session.mode === "live") args.push(`lowland.disk=${session.reason}`);
+if (session.mode === "installed") {
+  // A reload cuts power. Keep buffered I/O, but start writeback after
+  // half a second so small edits can reach disk between journal commits.
+  args.push("sysctl.vm.dirty_expire_centisecs=50", "sysctl.vm.dirty_writeback_centisecs=50");
+}
 if (cmdline) args.push(cmdline);
 
 const plugins: MachinePluginInput[] = [guest, ttyConsole, entropyDevice()];

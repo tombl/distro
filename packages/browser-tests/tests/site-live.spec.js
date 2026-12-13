@@ -100,6 +100,8 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   const input = await waitForGuest(page);
   await expectOutput(page, /boot +live \(temporary\)/);
   await expectOutput(page, /Install to disk with install-lowland\./);
+  await run(input, "grep -q sysctl.vm.dirty /proc/cmdline || printf 'live-%s\\n' defaults");
+  await expectOutput(page, /^live-defaults$/m);
   await expect(page.locator(".xterm-rows")).not.toContainText("Linux version");
   await run(input, "dmesg | grep 'Linux version'");
   await expectOutput(page, /Linux version [0-9]/);
@@ -128,6 +130,11 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   );
   await expectOutput(page, /^\S+ on \/ type ext4 \(rw/m, { timeout: 15_000 });
   await expectOutput(page, /^installed-root-ready$/m);
+  await run(
+    installedInput,
+    "grep -q ' / ext4 .*commit=1[ ,]' /proc/mounts && grep -qx 50 /proc/sys/vm/dirty_expire_centisecs && grep -qx 50 /proc/sys/vm/dirty_writeback_centisecs && printf 'writeback-%s\\n' active",
+  );
+  await expectOutput(page, /^writeback-active$/m);
 
   await run(
     installedInput,
