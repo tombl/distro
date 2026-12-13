@@ -80,7 +80,12 @@ pkgs.stdenvNoCC.mkDerivation {
 
     make defconfig ${lib.optionalString debug "debug.config"}
 
-    make vmlinux.wasm
+    make vmlinux.wasm${
+      # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio
+      # needs a compatibility header on Darwin.
+      lib.optionalString pkgs.stdenv.buildPlatform.isDarwin
+        " 'HOSTCFLAGS_gen_init_cpio.o=-include ${./gen-init-cpio-darwin.h}'"
+    }
 
     cp vmlinux.wasm $out/
 
