@@ -4,7 +4,6 @@
   lib,
   debug,
   linux,
-  platform,
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "busybox";
@@ -104,21 +103,15 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postConfigure
   '';
 
-  # busybox partial-links object files with `$CC -r`, where executable
-  # flags like --export-table are invalid, so the stdenv default is opted
-  # out of and the flags applied to the final binary only.
-  linkerFlags = lib.concatMapStringsSep " " (flag: "-Wl,${flag}") platform.linkerFlags;
-
   buildPhase = ''
     runHook preBuild
-    unset NIX_CFLAGS_LINK
-    make -j$NIX_BUILD_CORES CC="$CC" HOSTCC="$CC_FOR_BUILD" CFLAGS_busybox="$linkerFlags" ${lib.optionalString debug "SKIP_STRIP=y"}
+    make -j$NIX_BUILD_CORES CC="$CC" HOSTCC="$CC_FOR_BUILD" ${lib.optionalString debug "SKIP_STRIP=y"}
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
-    make -j$NIX_BUILD_CORES CC="$CC" HOSTCC="$CC_FOR_BUILD" CFLAGS_busybox="$linkerFlags" CONFIG_PREFIX=$out install
+    make -j$NIX_BUILD_CORES CC="$CC" HOSTCC="$CC_FOR_BUILD" CONFIG_PREFIX=$out install
     runHook postInstall
   '';
 

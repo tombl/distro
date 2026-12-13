@@ -40,15 +40,18 @@ rec {
         isElf = false;
       };
 
-  # Every wasm compilation needs these; the cc-wrapper bakes them in.
+  # Clang supplies the ABI features. The code generation flags have no work
+  # to do when a build system invokes the driver with only object files.
+  # Scope the unused-argument exemption to our flags so -Werror still
+  # diagnoses unused arguments from the caller.
   compilerFlags = [
-    "-matomics"
-    "-mbulk-memory"
+    "--start-no-unused-arguments"
   ]
   ++ lib.concatMap (flag: [
     "-mllvm"
     flag
-  ]) backendFlags;
+  ]) backendFlags
+  ++ [ "--end-no-unused-arguments" ];
 
   # Default declared maximum of a process's shared memory, in bytes. WebKit
   # reserves a shared memory's full maximum up front from a fixed per-tab
@@ -59,19 +62,13 @@ rec {
   # exec.
   defaultMaxMemory = 256 * 1024 * 1024;
 
-  # Flags for linking wasm executables the kernel can load. No --fatal-warnings
-  # here: wasm-ld warns on the wrong-prototype probes autoconf-style configure
-  # scripts link, and promoting that to an error breaks every such probe.
+  # Clang selects the memory import and table export for executable links.
+  # Keep the distro's resource limits and LTO settings here.
   linkerFlags = [
-    "--import-memory"
     "--max-memory=${toString defaultMaxMemory}"
-    "--shared-memory"
-    "--export-table"
     # Clang selects this model for cc1, but wasm-ld's LTO backend defaults
     # to discarding exception handlers even with the lowering flags below.
     "--mllvm=-exception-model=wasm"
-    # clang's wasm-linux toolchain defaults the table base to 3, reserving
-    # function-pointer values 1 and 2 for SIG_IGN and SIG_HOLD.
     # wasm-ld's default shadow stack is 64 KiB, which terminal setup in
     # ncurses/readline overflows; match the 8 MiB Linux convention.
     "-z"

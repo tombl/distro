@@ -3,13 +3,8 @@
   pkgs,
   lib,
   platform,
-  src ? pkgs.fetchFromGitHub {
-    owner = "tombl";
-    repo = "llvm-project";
-    rev = "ddf026705cc567e8119866b0403fec2b034b6d97";
-    hash = "sha256-QeLr6mblVN3ch8/F7cqP9Sk4m+vjvRKWAVQvVPIE9Uo=";
-  },
   llvm-toolchain-unwrapped,
+  src ? llvm-toolchain-unwrapped.src,
   sysroot-base,
 }:
 

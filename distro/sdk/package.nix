@@ -106,10 +106,11 @@ let
                 # The plain driver names and the cross-prefixed drivers can be
                 # used interchangeably, including separate compilation and linking.
                 clang -Werror -c hello.c -o hello-c.o
-                $LD -r hello-c.o -o partial.o
-                $CC partial.o -o $out/usr/bin/hello-c
+                $LD -r hello-c.o -o combined.o
+                $CC -Werror -r combined.o -o partial.o
+                $CC -Werror partial.o -o $out/usr/bin/hello-c
                 clang++ -Werror -c hello.cc -o hello-cxx.o
-                $CXX hello-cxx.o -o $out/usr/bin/hello-cxx
+                $CXX -Werror hello-cxx.o -o $out/usr/bin/hello-cxx
 
                 # Exercise setjmp and C++ catch when code generation happens
                 # in the linker. Both can link successfully and trap at runtime.

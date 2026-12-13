@@ -50,10 +50,6 @@ pkgs.stdenv.override (old: {
   inherit cc;
   hasCC = true;
 
-  # Executable-shaping linker flags belong on clang-driven links only;
-  # NIX_LDFLAGS would also reach partial `ld -r` links, where flags like
-  # --export-table are invalid.
-  #
   # The multiple-outputs hook unconditionally prepends `-rpath $lib/lib` to
   # NIX_LDFLAGS before any platform guard can run, and wasm-ld has no rpath;
   # the wrappers only read NIX_LDFLAGS when the compiler runs, so it can
