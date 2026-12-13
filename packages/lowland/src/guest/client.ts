@@ -66,7 +66,9 @@ export interface SpawnOptions {
    */
   env?: Readonly<Record<string, string>>;
   /**
-   * Aborting kills the process, and `status` rejects with the abort reason.
+   * While the command is waiting for a process slot, aborting rejects
+   * `spawn()` with the abort reason without starting the command. Once
+   * running, aborting kills it and `status` rejects with the same reason.
    *
    * @example Give a command a time budget
    * ```ts
@@ -715,7 +717,8 @@ class GuestClient {
     return new FsFile(await openat(session, path, flags, options.mode ?? 0o666));
   }
 
-  #acquire_process_slot(): Promise<() => void> {
+  #acquire_process_slot(signal?: AbortSignal): Promise<() => void> {
+    signal?.throwIfAborted();
     let released = false;
     const release = () => {
       if (released) return;
@@ -728,15 +731,27 @@ class GuestClient {
       this.#processes++;
       return Promise.resolve(release);
     }
-    return new Promise((resolve) => this.#process_waiters.push(() => resolve(release)));
+    return new Promise((resolve, reject) => {
+      const grant = () => {
+        signal?.removeEventListener("abort", abort);
+        resolve(release);
+      };
+      const abort = () => {
+        const index = this.#process_waiters.indexOf(grant);
+        if (index !== -1) this.#process_waiters.splice(index, 1);
+        reject(signal?.reason);
+      };
+      this.#process_waiters.push(grant);
+      signal?.addEventListener("abort", abort, { once: true });
+    });
   }
 
   async spawn(argv: readonly string[], options: SpawnOptions = {}) {
     if (!argv.length) throw new TypeError("spawn argv must not be empty");
     const stdio = stdio_of(options);
-    options.signal?.throwIfAborted();
+    const { signal } = options;
+    signal?.throwIfAborted();
     const session = await this.#connect();
-    options.signal?.throwIfAborted();
     const environment = {
       PATH: DEFAULT_PATH,
       HOME: "/root",
@@ -744,8 +759,10 @@ class GuestClient {
       ...options.env,
     };
     const env = Object.entries(environment).map(([key, value]) => `${key}=${value}`);
-    const release = await this.#acquire_process_slot();
+    const release = await this.#acquire_process_slot(signal);
     try {
+      // The signal may have aborted between the grant and this continuation.
+      signal?.throwIfAborted();
       const cwd = options.cwd ?? "/";
       const terminal = options.terminal === true ? { rows: 24, columns: 80 } : options.terminal;
       const spawned = terminal
@@ -754,7 +771,7 @@ class GuestClient {
       return new ChildProcess({
         session,
         ...spawned,
-        signal: options.signal,
+        signal,
         release,
       });
     } catch (error) {
