@@ -1,9 +1,12 @@
-# futex/functional: chosen first because its core syscall is wired here
-# (CONFIG_FUTEX=y, CONFIG_FUTEX_PI=y). Only the binary the check runs is built;
-# the rest lean on mmap, SysV shm, signal-interrupted syscalls, or the tabled
-# futex_waitv EFAULT bug (see futex-test.sh for the per-binary rationale).
+# These harness tests need neither fork nor a shared mmap. Run their cases in
+# the test process, as futex_requeue_pi_mismatched_ops already does.
 {
   dir = "tools/testing/selftests/futex/functional";
-  binaries = [ "futex_requeue_pi_mismatched_ops" ];
+  binaries = [
+    "futex_requeue_pi_mismatched_ops"
+    "futex_wait_wouldblock"
+    "futex_wait_timeout"
+  ];
+  makeFlags = [ "CPPFLAGS=-DKSELFTEST_HARNESS_NO_FORK=" ];
   run = ./futex-test.sh;
 }
