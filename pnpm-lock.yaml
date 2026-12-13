@@ -101,6 +101,18 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  distro/vm-test:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.1.2
+      lowland:
+        specifier: workspace:*
+        version: link:../../packages/lowland
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/bridge-site:
     dependencies:
       lowland:

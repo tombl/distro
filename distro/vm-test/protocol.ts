@@ -5,18 +5,18 @@ export class LineDecoder {
   #buffer = "";
   #decoder = new TextDecoder();
 
-  write(chunk) {
+  write(chunk: Uint8Array): string[] {
     this.#buffer += this.#decoder.decode(chunk, { stream: true });
     return this.#lines(false);
   }
 
-  close() {
+  close(): string[] {
     this.#buffer += this.#decoder.decode();
     return this.#lines(true);
   }
 
-  #lines(flush) {
-    const lines = [];
+  #lines(flush: boolean) {
+    const lines: string[] = [];
     for (;;) {
       const newline = this.#buffer.indexOf("\n");
       if (newline < 0) break;
@@ -31,7 +31,9 @@ export class LineDecoder {
   }
 }
 
-export function parseResult(line) {
+export type Result = { passed: true } | { passed: false; reason: string };
+
+export function parseResult(line: string): Result | undefined {
   if (line === PASS) return { passed: true };
   if (line === FAIL) return { passed: false, reason: "guest reported failure" };
   if (line.startsWith(`${FAIL}: `)) {

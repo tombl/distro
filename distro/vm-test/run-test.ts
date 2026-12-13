@@ -10,38 +10,42 @@ import {
   writeSync,
 } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { LineDecoder, parseResult } from "./protocol.js";
+import type { Machine, MachinePluginInput, VsockConnection } from "lowland/machine";
+import { LineDecoder, parseResult, type Result } from "./protocol.ts";
 
 let cpus = 1;
-const positional = [];
+const positional: string[] = [];
 const args = process.argv.slice(2);
 for (let index = 0; index < args.length; index++) {
   if (args[index] === "--cpus") {
     cpus = Number(args[++index]);
   } else {
-    positional.push(args[index]);
+    positional.push(args[index]!);
   }
 }
 const [linuxPath, initramfsPath, ...diskPaths] = positional;
 if (!linuxPath || !initramfsPath || !Number.isSafeInteger(cpus) || cpus < 1) {
-  throw new Error("usage: run-test.js [--cpus <count>] <linux-module> <initramfs> [disk ...]");
+  throw new Error("usage: run-test.ts [--cpus <count>] <linux-module> <initramfs> [disk ...]");
 }
 
-const { blockDevice, bootConsole, bootMachine, consoleDevice, entropyDevice, vsockDevice } =
-  await import(pathToFileURL(linuxPath).href);
+// The check supplies the exact machine build it is exercising.
+const {
+  blockDevice,
+  bootConsole,
+  bootMachine,
+  consoleDevice,
+  entropyDevice,
+  vsockDevice,
+}: typeof import("lowland/machine") = await import(pathToFileURL(linuxPath).href);
 
-let resolveResult;
-const result = new Promise((resolve) => {
-  resolveResult = resolve;
-});
-let settled = false;
-let machine;
-let initialMemoryBytes;
+const { promise: result, resolve: finish } = Promise.withResolvers<Result>();
+let machine: Machine | null;
+let initialMemoryBytes = 0;
 let observingMemoryGrowth = false;
 let memoryGrowthStage = 0;
-let previousMemoryBytes;
-let readyMemoryBytes;
-let stepMemoryBytes;
+let previousMemoryBytes = 0;
+let readyMemoryBytes = 0;
+let stepMemoryBytes: number | undefined;
 let stepsWithGrowth = 0;
 
 const KERNEL_MEMORY_MAXIMUM_BYTES = 0xffff * 0x10000;
@@ -55,13 +59,7 @@ const VSOCK_CONNECT_MARKER = "::vsock::connect ";
 const VSOCK_DIAL_TIMEOUT_MS = 30_000;
 const VSOCK_DIAL_RETRY_MS = 10;
 
-function finish(value) {
-  if (settled) return;
-  settled = true;
-  resolveResult(value);
-}
-
-function consumeLine(line) {
+function consumeLine(line: string) {
   if (line === "::kernel-memory::ready") {
     observingMemoryGrowth = true;
     console.log(`kernel memory after spawn: ${initialMemoryBytes} bytes`);
@@ -76,7 +74,7 @@ function consumeLine(line) {
     return;
   }
   if (line === "::kernel-memory::step") {
-    if (memoryGrowthStage !== 1) {
+    if (!machine || memoryGrowthStage !== 1) {
       finish({ passed: false, reason: "guest reported a step outside the sequential stage" });
       return;
     }
@@ -119,7 +117,7 @@ function consumeLine(line) {
   }
 }
 
-function observeMemoryGrowth(stage) {
+function observeMemoryGrowth(stage: 0 | 1 | 2) {
   if (!machine) {
     finish({ passed: false, reason: "guest reported before machine initialization completed" });
     return;
@@ -166,9 +164,9 @@ function consoleOutput() {
   // carriage return as a return to the start of the line, which blanks every
   // console line, failure reasons included. Echo LF line endings instead.
   let carriageReturn = false;
-  return new WritableStream({
+  return new WritableStream<Uint8Array>({
     write(chunk) {
-      const echoed = [];
+      const echoed: number[] = [];
       for (const byte of chunk) {
         if (carriageReturn && byte !== 0x0a) echoed.push(0x0d);
         carriageReturn = byte === 0x0d;
@@ -187,7 +185,7 @@ function consoleOutput() {
 // An echo service guests can reach at (VMADDR_CID_HOST, port 7), covering
 // guest-initiated vsock connections end to end. Reading zero bytes means the
 // guest half-closed, so the echo is drained before the connection goes away.
-async function echo(connection) {
+async function echo(connection: VsockConnection) {
   for (;;) {
     const chunk = await connection.read();
     if (chunk.byteLength === 0) return;
@@ -204,7 +202,7 @@ vsock.listen(VSOCK_ECHO_PORT, echo);
 // the listener to appear; the guest is free to print the marker before it
 // binds, and an unbound guest port resets rather than hangs, so this simply
 // redials until the listener answers.
-async function dialGuest(port) {
+async function dialGuest(port: number) {
   const deadline = Date.now() + VSOCK_DIAL_TIMEOUT_MS;
   for (;;) {
     try {
@@ -216,7 +214,7 @@ async function dialGuest(port) {
   }
 }
 
-async function serveGuestListener(port) {
+async function serveGuestListener(port: number) {
   const connection = await dialGuest(port);
   try {
     await echo(connection);
@@ -225,16 +223,16 @@ async function serveGuestListener(port) {
   }
 }
 
-const input = new TransformStream();
+const input = new TransformStream<Uint8Array, Uint8Array>();
 const inputWriter = input.writable.getWriter();
-const devices = [
+const devices: MachinePluginInput[] = [
   bootConsole(consoleOutput()),
   consoleDevice(input.readable, consoleOutput()),
   entropyDevice(),
   vsock,
 ];
 
-const disks = [];
+const disks: number[] = [];
 for (const diskPath of diskPaths) {
   const disk = openSync(diskPath, "r+");
   disks.push(disk);

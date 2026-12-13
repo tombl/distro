@@ -8,6 +8,7 @@ pkgs.stdenvNoCC.mkDerivation {
     "apps/docs"
     "apps/site"
     "distro/guest-agent/gen-abi-check.ts"
+    "distro/vm-test"
     "packages"
     "scripts"
     "tsconfig.base.json"
