@@ -1,6 +1,6 @@
 #!/bin/busybox sh
 
-PATH=/bin:/sbin:/usr/bin:/usr/sbin
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
 
 # A name for the machine so the motd reads like a real host.
@@ -29,7 +29,11 @@ printf '%-14s%s\n' '\___)=(___/' "${label}apk${reset}      add curl jq sqlite3"
 echo
 
 if [ ! -e /etc/lowland-installed ] && grep -qw 'lowland.install=1' /proc/cmdline; then
-  echo "Run ${bold}install-lowland${reset} to install this machine locally."
+  if grep -qw 'lowland.retry=1' /proc/cmdline; then
+    echo "Run ${bold}install-lowland --retry${reset} to restart the installation."
+  else
+    echo "Run ${bold}install-lowland${reset} to install this machine locally."
+  fi
   echo
 fi
 

@@ -27,6 +27,14 @@ async function bootFile(pathname: string): Promise<File | undefined> {
 
   let directory = await navigator.storage.getDirectory();
   directory = await directory.getDirectoryHandle("boot");
+  // apk can write the installed page before the root filesystem is ready.
+  // The live installer removes this marker only after a clean unmount.
+  try {
+    await directory.getDirectoryHandle(".installing");
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
+  }
   for (const part of parts.slice(0, -1)) {
     directory = await directory.getDirectoryHandle(part);
   }
@@ -35,7 +43,7 @@ async function bootFile(pathname: string): Promise<File | undefined> {
 
 async function liveRequest(event: FetchEvent, url: URL): Promise<boolean> {
   if (url.searchParams.get("live") === "1") return true;
-  if (!event.clientId) return false;
+  if (event.request.mode === "navigate" || !event.clientId) return false;
   const client = await serviceWorker.clients.get(event.clientId);
   return client !== undefined && new URL(client.url).searchParams.get("live") === "1";
 }

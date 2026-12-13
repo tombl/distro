@@ -8,15 +8,14 @@ import {
   createNetwork,
   entropyDevice,
   fileSystemDevice,
-  type Device,
   guestFetchHandler,
   hostFetchNetwork,
-  workerDevice,
   type MachinePluginInput,
 } from "lowland/machine";
 import { guestAgent, MountFlags, type GuestBoot } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
 import { serveGuest } from "@lowland/bridge-site/client";
+import { openSession } from "./storage.ts";
 
 const terminalElement = document.querySelector<HTMLElement>("[data-terminal]");
 const placeholderElement = document.querySelector<HTMLElement>("[data-terminal-placeholder]");
@@ -41,22 +40,6 @@ addEventListener("error", (event) => reportError(event.error));
 addEventListener("unhandledrejection", (event) => reportError(event.reason));
 
 if (!(terminalElement instanceof HTMLElement)) throw new Error("the terminal element is missing");
-
-const persistentInstallSupported = !navigator.userAgent.includes("Firefox/");
-let bootMode = persistentInstallSupported ? (import.meta.env.PUBLIC_BOOT_MODE ?? "live") : "live";
-if ("serviceWorker" in navigator) {
-  if (!persistentInstallSupported) {
-    await (await navigator.serviceWorker.getRegistration("/"))?.unregister();
-    if (navigator.serviceWorker.controller) {
-      location.reload();
-      await new Promise(() => {});
-    }
-  } else if (bootMode === "live" || !navigator.serviceWorker.controller) {
-    await navigator.serviceWorker.register("/service-worker.js", {
-      scope: "/",
-    });
-  }
-}
 
 const parameters = Object.fromEntries(new URLSearchParams(location.search));
 const cpuCount = Math.max(1, Math.min(navigator.hardwareConcurrency || 1, 4));
@@ -140,13 +123,8 @@ if (parameters.webgl !== "0") {
 }
 if (!window.crossOriginIsolated) throw new Error("This page is not cross-origin isolated.");
 
-let opfs;
-try {
-  opfs = await navigator.storage.getDirectory();
-} catch (error) {
-  console.warn("Persistent storage is unavailable. Continuing in live-only mode", error);
-  bootMode = "live";
-}
+const recovery = parameters.live === "1";
+const session = await openSession(recovery);
 
 const { cmdline = "" } = parameters;
 const stdin = new ReadableStream({
@@ -234,60 +212,6 @@ async function openLiveDisk(): Promise<BlockStorage> {
   };
 }
 
-type InstallDiskOptions = {
-  directory: FileSystemDirectoryHandle;
-  requireFilesystem: boolean;
-  serial: string;
-  timeout?: number;
-};
-
-async function openInstallDisk({
-  directory,
-  requireFilesystem,
-  serial,
-  timeout,
-}: InstallDiskOptions): Promise<Device | undefined> {
-  const handle = await directory.getFileHandle("root.ext4", { create: true });
-  const file = await handle.getFile();
-  const magicOffset = 1024 + 56;
-  const magic = new Uint8Array(await file.slice(magicOffset, magicOffset + 2).arrayBuffer());
-  const hasFilesystem = file.size >= magicOffset + 2 && magic[0] === 0x53 && magic[1] === 0xef;
-  if (requireFilesystem && !hasFilesystem) {
-    throw new Error("persistent disk is not a valid ext4 image");
-  }
-  if (!requireFilesystem && hasFilesystem) return undefined;
-
-  const worker = new Worker(new URL("./opfs-disk-worker.ts", import.meta.url), {
-    type: "module",
-  });
-  const devicePromise = workerDevice(worker);
-  worker.postMessage({
-    handle,
-    capacity: file.size === 0 ? 64 * 1024 * 1024 : undefined,
-    serial,
-  });
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    if (timeout === undefined) return;
-    timeoutId = setTimeout(() => reject(new Error("persistent disk worker timed out")), timeout);
-  });
-  try {
-    const device = await Promise.race([devicePromise, timeoutPromise]);
-    clearTimeout(timeoutId);
-    void device.closed.finally(() => worker.terminate()).catch(() => {});
-    return device;
-  } catch (error) {
-    clearTimeout(timeoutId);
-    worker.terminate();
-    throw error;
-  }
-}
-
-function requireValue<T>(value: T | undefined, message: string): T {
-  if (value === undefined) throw new Error(message);
-  return value;
-}
-
 /**
  * Boots the installed system, whose ext4 root lives in a worker that owns the
  * persistent file, so it is a device rather than a mount table source.
@@ -312,31 +236,10 @@ async function bootInstalled(guest: GuestBoot) {
 }
 
 const network = createNetwork(hostFetchNetwork({ fetch: (request) => fetch(request) }));
-const installedRoot: Device | undefined =
-  bootMode === "live"
-    ? undefined
-    : requireValue(
-        await openInstallDisk({
-          directory: requireValue(opfs, "persistent storage is unavailable"),
-          requireFilesystem: true,
-          serial: "root",
-        }),
-        "persistent disk already contains a filesystem",
-      );
-let installDisk: Device | undefined;
-if (bootMode === "live" && persistentInstallSupported && opfs) {
-  try {
-    installDisk = await openInstallDisk({
-      directory: opfs,
-      requireFilesystem: false,
-      serial: "install",
-      timeout: 2000,
-    });
-  } catch (error) {
-    console.warn("Persistent installation is unavailable. Continuing with the live system", error);
-  }
-}
-const bootDirectory = opfs ? await opfs.getDirectoryHandle("boot", { create: true }) : undefined;
+const installedRoot = session.mode === "installed" ? session.disk : undefined;
+const installDisk =
+  session.mode === "install" || session.mode === "retry" ? session.disk : undefined;
+const bootDirectory = session.mode === "live" ? undefined : session.boot;
 // The live system boots the published image beneath a temporary overlay. The
 // image's /init prints the welcome and runs the console shell, and its exit
 // powers the machine off.
@@ -357,6 +260,7 @@ const networkAttachment = network.attach();
 
 const args: string[] = [];
 if (installDisk) args.push("lowland.install=1");
+if (session.mode === "retry") args.push("lowland.retry=1");
 if (cmdline) args.push(cmdline);
 
 const plugins: MachinePluginInput[] = [guest, ttyConsole];
