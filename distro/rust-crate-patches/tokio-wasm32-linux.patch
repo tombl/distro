@@ -1,0 +1,21 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -910,7 +910,7 @@
+ [target.'cfg(all(tokio_unstable, target_os = "linux"))'.dev-dependencies.backtrace]
+ version = "0.3.58"
+ 
+-[target.'cfg(any(not(target_family = "wasm"), all(target_os = "wasi", not(target_env = "p1"))))'.dependencies.socket2]
++[target.'cfg(any(not(target_family = "wasm"), target_vendor = "lowland", all(target_os = "wasi", not(target_env = "p1"))))'.dependencies.socket2]
+ version = "0.6.3"
+ features = ["all"]
+ optional = true
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -467,6 +467,7 @@
+ #[cfg(all(
+     not(tokio_unstable),
+     target_family = "wasm",
++    not(target_vendor = "lowland"),
+     any(
+         feature = "fs",
+         feature = "io-std",

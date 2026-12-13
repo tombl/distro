@@ -36,7 +36,7 @@ let
         )}
       '';
 
-  matrixSources = map mkPatchedCrate [
+  preparedCrates = map mkPatchedCrate [
     {
       name = "gix-index";
       version = "0.53.0";
@@ -124,6 +124,12 @@ let
     }
     {
       name = "libgit2-sys";
+      version = "0.18.7+1.9.6";
+      hash = "sha256-I8c5HkufT/qxpiQiPMHXOF/5pnj0kHaK3XF95+ovTYk=";
+      patch = ./libgit2-sys-wasm32-linux.patch;
+    }
+    {
+      name = "libgit2-sys";
       version = "0.18.5+1.9.4";
       hash = "sha256-AF1q5urBkSkGBz4Gn322Cx+pjgUqaCJ4JK/j46HFnKI=";
       patch = ./libgit2-sys-wasm32-linux.patch;
@@ -166,14 +172,56 @@ let
     }
     {
       name = "dirs";
+      version = "5.0.1";
+      hash = "sha256-RMRanQPWZ2ZSvLXnJMfpiN4aytI6cRtSF6ucvsvsIiU=";
+      patch = ./dirs-wasm32-linux-native.patch;
+    }
+    {
+      name = "dirs";
       version = "6.0.0";
       hash = "sha256-w+iqlNdRQSKEgClafQ5/62ILGlrZ8SvEC+YkEeOMzk4=";
       patch = ./dirs-wasm32-linux-native.patch;
     }
+    {
+      name = "dirs";
+      version = "7.0.0";
+      hash = "sha256-jVfUI7PILom5okyjCR/uYfRWom7b0o0mxlkG9LwdzY8=";
+      patch = ./dirs-wasm32-linux-native.patch;
+    }
+    {
+      name = "is_executable";
+      version = "1.0.6";
+      hash = "sha256-gstqn2ddqWjGO2IIxkG53KWPwBM65TN1c2sXZ7DKuL0=";
+      patch = ./is-executable-wasm32-linux.patch;
+    }
+    {
+      name = "libsqlite3-sys";
+      version = "0.38.2";
+      hash = "sha256-8dIL7xf1E7mzAEUyIzGHdpzQcteQlx9OTaDjRutkAeg=";
+      patch = ./libsqlite3-sys-no-mmap.patch;
+    }
+    {
+      name = "nix";
+      version = "0.23.2";
+      hash = "sha256-jzeQwAoBUBEt4PTNFh49f8Sy2KVUL/w18JmiVirss1w=";
+      patch = ./nix-0.23-ioctl.patch;
+    }
+    {
+      name = "nix";
+      version = "0.26.4";
+      hash = "sha256-WYvq88xv3Zpd+xYwwoAMes0x33qvD1ZXlvuitTyhrxs=";
+      patch = ./nix-0.26-ioctl.patch;
+    }
+    {
+      name = "tokio";
+      version = "1.53.1";
+      hash = "sha256-ICyuqHG2lmglDSQgcISetJW+F47Wl6PpiuvOW8gaC+0=";
+      patch = ./tokio-wasm32-linux.patch;
+    }
   ];
 
   sources =
-    matrixSources
+    preparedCrates
     ++ builtins.attrValues rust-toolchain.libcSrcs
     ++ builtins.attrValues rust-compat.linuxRawSys
     ++ builtins.attrValues rust-compat.rustix
