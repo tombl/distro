@@ -28,6 +28,7 @@ expect "ABI checked" check-ports
 expect "ABI checked" installed-ports
 expect "hello from Go" hello-go
 expect "hello from C via Go" hello-cgo
+expect "Go module ports checked" check-modules
 
 echo "::vm-test::pass"
 while :; do :; done

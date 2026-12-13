@@ -10,6 +10,7 @@
   platform,
   llvm-toolchain,
   go-toolchain,
+  go-compat,
   rustPlatform,
   sysroot,
   busybox,
@@ -19,11 +20,43 @@
 let
   triple = platform.targetTriple;
 
+  # Keep real module downloads and go.sum checks in the offline SDK test.
+  # Serve the original module zips, never the port trees.
+  testProxy = pkgs.linkFarm "sdk-go-test-proxy" (
+    lib.concatMap (
+      {
+        escaped,
+        version,
+        upstream,
+        zip,
+        ...
+      }:
+      let
+        prefix = "${escaped}/@v/${version}";
+      in
+      [
+        {
+          name = "${prefix}.zip";
+          path = zip;
+        }
+        {
+          name = "${prefix}.mod";
+          path = "${upstream}/go.mod";
+        }
+        {
+          name = "${prefix}.info";
+          path = pkgs.writeText "info" (builtins.toJSON { Version = version; });
+        }
+      ]
+    ) go-compat.prepared
+  );
+
   # Use the same environment in the interactive shell and the sandboxed check.
   sdkEnv = {
     inherit (go-toolchain.targetGo) GOOS GOARCH;
     CGO_ENABLED = toString go-toolchain.targetGo.CGO_ENABLED;
     GOTOOLCHAIN = "local";
+    GOWASMPORTS = "${go-compat.ports}";
     # Otherwise Go embeds the immutable GOROOT in the APK payload.
     GOFLAGS = "-trimpath";
     WASM_MUSL_SYSROOT = "${sysroot}";
@@ -153,6 +186,15 @@ let
                   go build
                   cp hello-go $out/usr/bin/
                   CGO_ENABLED=1 go build -o $out/usr/bin/hello-cgo ../hello-cgo.go
+                )
+
+                (
+                  cd go-ports
+                  export GOPROXY=file://${testProxy}
+                  CGO_ENABLED=1 go build -mod=readonly -o "$out/usr/bin/check-modules"
+                  go mod verify
+                  cmp go.mod ${./tests/go-ports/go.mod}
+                  cmp go.sum ${./tests/go-ports/go.sum}
                 )
 
                 # The plain driver names and the cross-prefixed drivers can be
