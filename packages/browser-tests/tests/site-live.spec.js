@@ -50,10 +50,7 @@ async function waitForShell(page) {
 
 async function waitForGuest(page) {
   const input = await waitForShell(page);
-  await run(
-    input,
-    "until grep -q ' /boot virtiofs ' /proc/mounts; do sleep 1; done; printf 'boot-%s\\n' mounted",
-  );
+  await run(input, "grep -q ' /boot virtiofs ' /proc/mounts && printf 'boot-%s\\n' mounted");
   await expectOutput(page, /^boot-mounted$/m, { timeout: 30_000 });
   return input;
 }
@@ -101,7 +98,11 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
 
   await page.goto("/?webgl=0");
   const input = await waitForGuest(page);
-  await expectOutput(page, /Run install-lowland to install this machine locally\./);
+  await expectOutput(page, /boot +live \(temporary\)/);
+  await expectOutput(page, /Install to disk with install-lowland\./);
+  await expect(page.locator(".xterm-rows")).not.toContainText("Linux version");
+  await run(input, "dmesg | grep 'Linux version'");
+  await expectOutput(page, /Linux version [0-9]/);
   await run(input, "printf 'overlay-%s\\n' write-ok > /live-write-test; cat /live-write-test");
   await expectOutput(page, /^overlay-write-ok$/m);
 
@@ -154,18 +155,127 @@ test("falls back to live-only mode when persistent storage is unavailable", asyn
     await dialog.dismiss();
   });
   await page.goto("/?webgl=0&handoff=slow&cmdline=lowland.test%3Da%2Bb");
-  await expect(page.locator("[data-terminal-placeholder]")).toBeVisible();
+  await expect(page.locator("[data-terminal-placeholder]")).toContainText("Loading Lowland Linux");
   await expect(page.locator("[data-terminal-placeholder]")).toHaveCount(0);
   await expect(page.locator("[data-terminal]")).toBeVisible();
-  await expect(page.locator(".xterm-rows")).toContainText("Loading Lowland Linux");
 
   const input = await waitForShell(page);
   expect(await terminalText(page)).not.toContain("install-lowland");
+  await expectOutput(page, /Local storage unavailable\./);
 
   await run(
     input,
-    "! grep -qw 'lowland.install=1' /proc/cmdline && grep -qw 'lowland.test=a+b' /proc/cmdline && ! grep -q ' /boot virtiofs ' /proc/mounts && printf 'live-only-%s\\n' ready",
+    "test ! -b /dev/vdb && grep -qw 'lowland.test=a+b' /proc/cmdline && ! grep -q ' /boot virtiofs ' /proc/mounts && printf 'live-only-%s\\n' ready",
   );
   await expectOutput(page, /^live-only-ready$/m);
   expect(dialogs).toEqual([]);
+});
+
+async function diskSize(page) {
+  return page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    return (await (await root.getFileHandle("root.ext4")).getFile()).size;
+  });
+}
+
+test("installs from the live session and keeps the disk across a recovery boot", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.goto("/?webgl=0");
+  const input = await waitForGuest(page);
+  expect(await diskSize(page)).toBe(0);
+
+  // An untrusted index must fail inside the actual installer. A partly
+  // populated /boot on the next navigation must still select the live image.
+  await run(input, "install-lowland || printf 'install-%s\\n' rejected");
+  await expectOutput(page, /UNTRUSTED signature/, { timeout: 90_000 });
+  await expectOutput(page, /^install-rejected$/m);
+  await run(input, "printf broken > /boot/index.html; printf 'incomplete-%s\\n' boot");
+  await expectOutput(page, /^incomplete-boot$/m);
+  await page.reload();
+  const retry = await waitForGuest(page);
+  await expectOutput(page, /install-lowland --retry/);
+  await run(retry, "install-lowland");
+  await expectOutput(page, /unfinished installation, use install-lowland --retry/);
+  await trustCandidate(retry);
+  await run(retry, "touch /temporary && install-lowland --retry");
+  await expectOutput(page, /Installation complete. Run reboot to start from disk/, {
+    timeout: 120_000,
+  });
+  expect(await diskSize(page)).toBe(256 * 1024 * 1024);
+  await Promise.all([
+    page.waitForEvent("framenavigated", {
+      predicate: (frame) => frame === page.mainFrame(),
+      timeout: 45_000,
+    }),
+    run(retry, "reboot"),
+  ]);
+  const installed = await waitForGuest(page);
+  await expectOutput(page, /boot +local disk/);
+  expect(await terminalText(page)).not.toContain("install-lowland");
+  await run(installed, "test ! -e /temporary && echo saved >/my-file && printf 'fresh-%s\\n' disk");
+  await expectOutput(page, /^fresh-disk$/m);
+  await run(installed, "poweroff");
+  await expect
+    .poll(() => page.evaluate(() => window.terminal.options.disableStdin), { timeout: 35_000 })
+    .toBe(true);
+
+  await page.goto("/?live=1&webgl=0");
+  const live = await waitForShell(page);
+  await expectOutput(page, /Local disk offline\./);
+  await run(
+    live,
+    "test ! -b /dev/vdb && test ! -e /my-file && ! grep -q ' /boot ' /proc/mounts && printf 'disk-%s\\n' offline",
+  );
+  await expectOutput(page, /^disk-offline$/m);
+  await page.goto("/?webgl=0");
+  const back = await waitForGuest(page);
+  await expectOutput(page, /boot +local disk/);
+  await run(back, "cat /my-file");
+  await expectOutput(page, /^saved$/m);
+});
+
+test("a second tab runs live without access to the first tab's disk", async ({ page, context }) => {
+  await page.goto("/?webgl=0");
+  await waitForGuest(page);
+  const other = await context.newPage();
+  try {
+    await other.goto("/?webgl=0");
+    const input = await waitForShell(other);
+    await expectOutput(other, /Local disk in use in another tab\./);
+    expect(await terminalText(other)).not.toContain("install-lowland");
+    await run(
+      input,
+      "test ! -b /dev/vdb && ! grep -q ' /boot ' /proc/mounts && printf 'other-%s\\n' live",
+    );
+    await expectOutput(other, /^other-live$/m);
+  } finally {
+    await other.close();
+  }
+  await expectOutput(page, /Install to disk with install-lowland\./);
+});
+
+test("a nonempty disk without a boot tree is kept offline", async ({ page }) => {
+  await page.goto("/?live=1&webgl=0");
+  await waitForShell(page);
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const handle = await root.getFileHandle("root.ext4", { create: true });
+    const file = await handle.createWritable();
+    await file.seek(1024 * 1024 + 1);
+    await file.write("keep me");
+    await file.close();
+  });
+  await page.goto("/?webgl=0");
+  await waitForShell(page);
+  await expectOutput(page, /Existing disk kept offline\./);
+  expect(await terminalText(page)).not.toContain("install-lowland");
+  expect(
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      const file = await (await root.getFileHandle("root.ext4")).getFile();
+      return file.slice(1024 * 1024 + 1).text();
+    }),
+  ).toBe("keep me");
 });

@@ -40,6 +40,17 @@ test("serves an installed boot tree from OPFS and supports live recovery", async
     await appWriter.close();
   });
 
+  await page.evaluate(async () => {
+    const boot = await (await navigator.storage.getDirectory()).getDirectoryHandle("boot");
+    await boot.getDirectoryHandle(".installing", { create: true });
+  });
+  const incomplete = await page.reload();
+  expect(await incomplete.text()).toContain("lowland/machine");
+  await page.evaluate(async () => {
+    const boot = await (await navigator.storage.getDirectory()).getDirectoryHandle("boot");
+    await boot.removeEntry(".installing");
+  });
+
   await page.reload();
   await expect(page.locator("body")).toHaveText("local boot");
   await expect(page.locator("body")).toHaveAttribute("data-booted", "local");

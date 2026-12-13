@@ -7,7 +7,6 @@ import {
   consoleDevice,
   createNetwork,
   entropyDevice,
-  fileSystemDevice,
   guestFetchHandler,
   hostFetchNetwork,
   type MachinePluginInput,
@@ -28,7 +27,7 @@ function reportError(error: unknown) {
     "",
     String(error),
     "",
-    "Continue with the documentation or inspect the source.",
+    "Open /?live=1 to start with your local disk offline.",
   ].join("\n");
   // Before hydration, replace the static handoff. Afterwards, append the
   // failure to the same terminal history as the loading message.
@@ -123,8 +122,7 @@ if (parameters.webgl !== "0") {
 }
 if (!window.crossOriginIsolated) throw new Error("This page is not cross-origin isolated.");
 
-const recovery = parameters.live === "1";
-const session = await openSession(recovery);
+const session = await openSession(parameters.live === "1");
 
 const { cmdline = "" } = parameters;
 const stdin = new ReadableStream({
@@ -227,6 +225,8 @@ async function bootInstalled(guest: GuestBoot) {
   }
   await guest.fs.mkdir("/sysroot");
   await guest.mount(await guest.disk("root"), "/sysroot", { type: "ext4" });
+  // The first entry of the mount table is the shared boot directory.
+  await guest.mount("m0", "/sysroot/boot", { type: "virtiofs" });
   for (const name of ["dev", "proc", "sys"]) {
     await guest.mount(`/${name}`, `/sysroot/${name}`, {
       flags: MountFlags.MOVE,
@@ -236,59 +236,45 @@ async function bootInstalled(guest: GuestBoot) {
 }
 
 const network = createNetwork(hostFetchNetwork({ fetch: (request) => fetch(request) }));
-const installedRoot = session.mode === "installed" ? session.disk : undefined;
-const installDisk =
-  session.mode === "install" || session.mode === "retry" ? session.disk : undefined;
-const bootDirectory = session.mode === "live" ? undefined : session.boot;
-// The live system boots the published image beneath a temporary overlay. The
-// image's /init prints the welcome and runs the console shell, and its exit
-// powers the machine off.
-const guest = installedRoot
-  ? guestAgent({ boot: bootInstalled, init: ["/init"] })
-  : guestAgent({
-      mounts: [
-        {
-          path: "/",
-          source: await openLiveDisk(),
-          type: "erofs",
-          mode: "overlay",
-        },
-      ],
-      init: ["/init"],
-    });
+// Mount /boot before /init so the guest can inspect it as it starts.
+const bootMounts =
+  session.mode === "live" ? [] : [{ path: "/boot", source: new BrowserFS(session.boot) }];
+const guest =
+  session.mode === "installed"
+    ? guestAgent({ boot: bootInstalled, mounts: bootMounts, init: ["/init"] })
+    : guestAgent({
+        mounts: [
+          { path: "/", source: await openLiveDisk(), type: "erofs", mode: "overlay" },
+          ...bootMounts,
+        ],
+        init: ["/init"],
+      });
 const networkAttachment = network.attach();
 
 const args: string[] = [];
-if (installDisk) args.push("lowland.install=1");
-if (session.mode === "retry") args.push("lowland.retry=1");
+if (session.mode === "live") args.push(`lowland.disk=${session.reason}`);
 if (cmdline) args.push(cmdline);
 
-const plugins: MachinePluginInput[] = [guest, ttyConsole];
-if (installDisk) plugins.push(installDisk);
-plugins.push(entropyDevice());
-if (bootDirectory) {
-  plugins.push(
-    fileSystemDevice(new BrowserFS(bootDirectory), {
-      tag: "boot",
-      cache: false,
-    }),
-  );
-}
-if (installedRoot) plugins.push(installedRoot);
+const plugins: MachinePluginInput[] = [guest, ttyConsole, entropyDevice()];
+if (session.mode !== "live") plugins.push(session.disk);
 plugins.push(networkAttachment);
 
-await bootMachine({
+const machine = await bootMachine({
+  reboot: "exit",
   cpus: cpuCount,
   args,
   plugins,
 });
 
-if (bootDirectory) {
-  await guest.fs.mkdir("/boot", { recursive: true });
-  await guest.mount("boot", "/boot", { type: "virtiofs" });
-}
+void machine.exited.then((exit) => {
+  term.options.disableStdin = true;
+  term.options.cursorBlink = false;
+  // Resolve the boot files again. Installation can change the boot medium.
+  if (exit.reason === "reboot") location.reload();
+});
 terminalElement.setAttribute("aria-busy", "false");
 termFit.fit();
+term.focus();
 
 if (location.origin === "https://low.land") {
   serveGuest({

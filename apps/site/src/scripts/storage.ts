@@ -2,21 +2,11 @@
 
 import { workerDevice, type Device } from "lowland/machine";
 
-export const diskMiB = 256;
+const diskMiB = 256;
 
 export type Session =
-  | { mode: "live"; notice: string }
-  | { mode: "installed" | "install" | "retry"; disk: Device; boot: FileSystemDirectoryHandle };
-
-export async function unfinished(boot: FileSystemDirectoryHandle) {
-  try {
-    await boot.getDirectoryHandle(".installing");
-    return true;
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "NotFoundError") return false;
-    throw error;
-  }
-}
+  | { mode: "live"; reason: "recovery" | "unavailable" | "busy" | "offline" }
+  | { mode: "installed" | "install"; disk: Device; boot: FileSystemDirectoryHandle };
 
 async function diskDevice(
   handle: FileSystemFileHandle,
@@ -49,9 +39,9 @@ async function diskDevice(
 
 export async function openSession(recovery: boolean): Promise<Session> {
   // A recovery boot never hands a guest the installed disk or its boot files.
-  if (recovery) return { mode: "live", notice: "Local disk offline" };
+  if (recovery) return { mode: "live", reason: "recovery" };
   const installed = import.meta.env.PUBLIC_BOOT_MODE === "installed";
-  const unavailable = { mode: "live", notice: "Installation unavailable in this browser" } as const;
+  const unavailable = { mode: "live", reason: "unavailable" } as const;
   if (!("serviceWorker" in navigator)) return unavailable;
   try {
     if (!installed || !navigator.serviceWorker.controller) {
@@ -62,17 +52,17 @@ export async function openSession(recovery: boolean): Promise<Session> {
     const handle = await root.getFileHandle("root.ext4", { create: !installed });
     const disk = await diskDevice(handle, installed ? undefined : boot);
     return {
-      mode: installed ? "installed" : (await unfinished(boot)) ? "retry" : "install",
+      mode: installed ? "installed" : "install",
       disk,
       boot,
     };
   } catch (error) {
     if (error instanceof Error && error.name === "NoModificationAllowedError") {
-      return { mode: "live", notice: "Local disk in use in another tab" };
+      return { mode: "live", reason: "busy" };
     }
     if (installed) throw error;
     if (error instanceof Error && error.name === "InvalidStateError") {
-      return { mode: "live", notice: "Existing disk kept offline" };
+      return { mode: "live", reason: "offline" };
     }
     console.warn("Persistent installation is unavailable", error);
     return unavailable;
