@@ -1,12 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./opfs.js";
 
-// The lowland facade only coordinates the packages the other specs cover in
-// every engine, so one engine shows that it loads and runs in a browser.
-test("boots the lowland Linux facade with an OPFS mount and a terminal", async ({
-  browserName,
-  page,
-}) => {
-  test.skip(browserName !== "chromium", "the facade is covered in Chromium");
+test("boots the lowland Linux facade with an OPFS mount and a terminal", async ({ page }) => {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 

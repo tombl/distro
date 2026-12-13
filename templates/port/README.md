@@ -1,60 +1,76 @@
-# hello
+# Hello from Linux
 
-This project ports a small C program to Linux on WebAssembly. It builds the
-program for the guest, installs it into a bootable root filesystem image, and
-boots that image under Node to run the program.
+Build a C program into a Linux filesystem and boot it in Node and a browser.
+The program calls `uname` inside the guest. Both hosts should print
+`Hello from Linux on wasm!`.
 
-## Requirements
+## Build the image
 
-The build requires Nix with flakes enabled. Nix installs on any Linux
-distribution. On macOS, the guest packages are Linux derivations, so they
-build on a Linux builder such as the
-[nixpkgs Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder).
-The boot script requires Node 24.20 or a later 24 release, or Node 26.7 or
-later.
-
-## Building
+Use [Nix](https://nixos.org/download/) with flakes enabled and Node.js
+24.20 or a later 24 release, or Node.js 26.7 or later.
 
 ```sh
-nix build .#hello
-nix build .#image
+nix build .#image -o public/hello.erofs
 ```
 
-The flakes have no Darwin outputs, so on macOS add the builder's Linux system
-to each `nix build` in this README, for example
-`nix build --system aarch64-linux .#image`, or `x86_64-linux` for an Intel
-builder.
+On macOS, configure a
+[Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder)
+and add `--system aarch64-linux` to the Nix build commands, or
+`--system x86_64-linux` for an Intel builder.
 
-`hello` is the program alone. `image` is an EROFS root filesystem that
-contains BusyBox and `hello`, and `result` links to it.
-
-## Running
+## Run it
 
 ```sh
 npm install
-node boot.mjs result
+npm run boot
+npm run dev
 ```
 
-Until `lowland` has a release on npm, the registry only holds an empty
-placeholder. Install the package from the distro flake instead:
+Open the local URL Vite prints. Change the greeting in `hello.c`, repeat the
+image build and reload the page. The same change appears the next time you
+run `npm run boot`.
+
+When trying a version of Lowland that has yet to reach npm, replace
+`npm install` with this command. It uses the runtime from the SDK revision
+pinned by `flake.lock`.
 
 ```sh
-lowland=$(nix build --no-link --print-out-paths github:tombl/distro#lowland)
-npm install "$lowland/package.tgz"
+runtime=$(nix build --no-link --print-out-paths .#lowland)
+npm install --no-save "$runtime/package.tgz"
 ```
 
-The script attaches the image as a block device, boots a machine with the
-guest agent, and runs `hello` inside it.
+Both hosts call `hello(image)` in `hello.mjs`. Node passes the path
+`public/hello.erofs`. The browser fetches `hello.erofs` from the same server
+as the page. The guest runs `/bin/hello`, and the host gets its exit status
+and output before shutting the machine down.
 
-## Porting a program
+## Publish the page
 
-`package.nix` is an ordinary nixpkgs derivation. The scope's `stdenv`
-cross-compiles for the guest and stages an installation for a root filesystem
-rather than for the Nix store. The install prefix is `/` and `DESTDIR` is the
-output, so `make install` places the program at `$out/bin/hello`, and the image
-installs it at `/bin/hello`. Autotools, Meson, and CMake projects follow the
-same convention.
+```sh
+npm run build
+npm run preview
+```
 
-Replace `src` with the program's source, for example a `fetchurl` of a release
-tarball, and add its dependencies from the scope as `buildInputs`. Add the
-result to the image's `packages` to install it.
+Serve `dist/` over HTTPS. Lowland's workers share memory, so the page needs
+[cross-origin isolation](https://docs.low.land/hosting/). Vite sets the
+headers for development and preview. The build copies `public/_headers`
+for hosts that support it. On other hosts, set these response headers.
+
+```http
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+## Port a program
+
+- `nix build .#hello` builds the program alone. The guest `stdenv` in
+  `package.nix` cross-compiles for Linux on Wasm. The prefix is `/` and
+  `DESTDIR` is the output directory, so `make install` writes `$out/bin/hello`.
+- For another program, change `src` and add its library dependencies to
+  `buildInputs`. Include new source files in the fileset when building from
+  this directory. If you're using Git, stage new files so Nix sees them.
+- `flake.nix` builds the EROFS image with `mkImage`. Add other packages
+  alongside BusyBox and `hello` and change the command in `hello.mjs`.
+
+See the [porting guide](https://docs.low.land/your-own-software/) for
+building by hand and packaging an existing project.

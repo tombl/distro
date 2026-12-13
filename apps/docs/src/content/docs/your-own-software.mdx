@@ -106,16 +106,47 @@ builder such as the
 
 ### With the porting template
 
+Start with a C program that asks the running kernel for its name and architecture. Build
+it once and run it in two places.
+
 ```sh
 mkdir hello && cd hello
 nix flake init -t github:tombl/distro#port
-nix build .#image
+nix build .#image -o public/hello.erofs
 npm install
-node boot.mjs result
+npm run boot
+npm run dev
 ```
 
-That prints `Hello from Linux on wasm!`, as does `npx lowland run --image result hello`. The template has a C program, a `package.nix` that
-builds it, a `flake.nix` that builds an image with `mkImage`, and `boot.mjs`, which boots it.
+`npm run boot` prints `Hello from Linux on wasm!` in Node. Open the local URL printed by
+`npm run dev` to see the same greeting in a browser. Edit the message in `hello.c`, repeat
+the `nix build` command and reload the page. The browser runs the new binary locally.
+
+Both entry points call this function.
+
+```js title="hello.mjs"
+import { Linux } from "lowland";
+
+export async function hello(image) {
+  const linux = await Linux.create({ image });
+  try {
+    return await linux.run(["hello"]);
+  } finally {
+    await linux.shutdown();
+  }
+}
+```
+
+Node passes the file path `public/hello.erofs`. The page passes `hello.erofs`, a URL
+relative to the page. Vite serves the files under `public/` and sets the
+[isolation headers](/hosting/#the-headers) in development and preview. For deployment,
+run `npm run build` and serve `dist/` with the same headers.
+
+The program also runs without either entry point.
+
+```sh
+npx lowland run --image public/hello.erofs hello
+```
 
 `package.nix` is an ordinary `stdenv.mkDerivation` whose `stdenv` cross-compiles for the guest.
 The prefix is `/` and `DESTDIR` is the output, so `make install` puts the program at
@@ -123,8 +154,8 @@ The prefix is `/` and `DESTDIR` is the output, so `make install` puts the progra
 convention. To port something else, point `src` at its source and add dependencies from the
 package set to `buildInputs`.
 
-`mkImage` takes the same `files`, `links` and `format` as `buildImage()`, but installs Nix
-packages, not packages from the public repository:
+`mkImage` takes the same `files`, `links` and `format` as `buildImage()` and installs Nix
+packages. To include `jq` alongside your program, change the image in `flake.nix`.
 
 ```nix
 image = wasmpkgs.mkImage {
@@ -142,9 +173,13 @@ To build by hand:
 nix develop github:tombl/distro#sdk
 ```
 
-`CC`, `CXX`, `AR` and the rest name the guest toolchain, so `./configure` and CMake work without
-flags. Meson takes `--cross-file wasm32-unknown-linux-musl`. Install into a staging directory
-and put the result in an image with `lowland build`:
+The shell's `clang` and `clang++` target `wasm32-unknown-linux-musl`. For example, from
+the template directory, `clang hello.c -o hello` builds just the guest program.
+
+`CC`, `CXX`, `AR` and the rest name the guest toolchain. The shell configures Autoconf and
+CMake. Meson takes `--cross-file wasm32-unknown-linux-musl`. For an Autotools project
+that installs a program called `hello`, stage the files and put them in an image with
+`lowland build`.
 
 ```sh
 ./configure --prefix=/usr/local && make && make install DESTDIR=$PWD/stage

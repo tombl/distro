@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hello from Linux</title>
+  <pre role="status">Booting Linux…</pre>
+  <script type="module">
+    import { hello } from "./hello.mjs";
+
+    const output = document.querySelector("pre");
+    try {
+      const { status, stdout, stderr } = await hello("hello.erofs");
+      const text = new TextDecoder();
+      output.textContent = text.decode(stdout) + text.decode(stderr);
+      if (!status.success) output.append(`hello failed (${status.signal ?? status.code})`);
+    } catch (error) {
+      output.textContent = error.message;
+      throw error;
+    }
+  </script>
+</html>

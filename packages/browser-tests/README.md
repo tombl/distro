@@ -26,6 +26,11 @@ own served roots:
 - `site-live` runs against the built site (`node server.js --site`), installing
   from the candidate apk repository rather than production. `site-live-firefox`
   runs the same spec in Firefox.
+- `port` boots the porting template in Chromium using its Vite development and
+  preview servers. `nix build .#checks.x86_64-linux.template-port-browser`
+  prepares the template with this checkout's npm package and guest image.
+  For a direct Playwright run, first build the image and install dependencies
+  in `templates/port` as described in its README.
 
 Each project is an ordinary flake check that runs the same `pnpm test` in the
 Nix build sandbox, with nixpkgs' browser builds and only the assets it needs:

@@ -24,6 +24,7 @@ let
     outputs;
 
   port = instantiate ./port;
+  image = port.packages.${system}.image;
 
   # The template's own boot script, resolving the packages it would install
   # from npm to the ones this flake builds.
@@ -35,10 +36,13 @@ let
       }
       ''
         cp ${./port/boot.mjs} boot.mjs
+        cp ${./port/hello.mjs} hello.mjs
         cp ${./port/package.json} package.json
         mkdir -p node_modules
         cp -r ${wasmpkgs.lowland.package} node_modules/lowland
-        timeout --kill-after=5 300 node boot.mjs ${port.packages.${system}.image} > output
+        mkdir public
+        ln -s ${image} public/hello.erofs
+        timeout --kill-after=5 300 node boot.mjs > output
         cat output
         grep -qx 'Hello from Linux on wasm!' output
         mkdir $out
@@ -46,4 +50,24 @@ let
 in
 lib.optionalAttrs (port.packages ? ${system}) {
   template-port-boot = portBoot;
+  template-port-browser = wasmpkgs.playwright.mkCheck {
+    name = "template-port-browser";
+    package = "@lowland/browser-tests";
+    directory = "packages/browser-tests";
+    project = "port";
+    browser = "chromium";
+    paths = [ "templates/port" ];
+    built = { };
+    assets = pkgs.linkFarm "port-assets" {
+      "hello.erofs" = image;
+      lowland = wasmpkgs.lowland.package;
+    };
+    setup = ''
+      # Mirror npm install and the out-link from nix build in a fresh project.
+      mkdir -p templates/port/node_modules
+      cp -r "$LOWLAND_TEST_ASSETS/lowland/." templates/port/node_modules/lowland
+      ln -s "$PWD/packages/browser-tests/node_modules/vite" templates/port/node_modules/vite
+      ln -s "$LOWLAND_TEST_ASSETS/hello.erofs" templates/port/public/hello.erofs
+    '';
+  };
 }
