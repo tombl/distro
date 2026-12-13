@@ -65,8 +65,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     };
     stdenvDebug = pkgs.stdenvAdapters.keepDebugInfo self.stdenvRelease;
 
-    # The C/C++ porting SDK: the stdenv's toolchain and platform knowledge for
-    # builds outside Nix, exposed as the flake's `sdk` devshell.
+    # The porting SDK and its combined development shell.
     sdk = callPackage ./sdk/package.nix { };
 
     # rustc from source on the fork LLVM, with the wasm Linux targets in-tree.

@@ -1,7 +1,6 @@
-# The porting SDK: the stdenv's compiler, flags, and autoconf answers packaged
-# for builds outside Nix. Plain `$CC hello.c`, `./configure && make`, CMake, and
-# Meson produce guest binaries without the porter knowing any wasm flags, so
-# platform knowledge lives here rather than in documentation.
+# The porting shell brings each toolchain together with the same defaults it
+# uses when building distro packages. Each Nix builder can still depend on
+# just the compiler it needs.
 #
 # The stdenv keeps its own cc-wrapper; the SDK is built beside it so adopting
 # the SDK cannot change any package's hash.
@@ -10,6 +9,8 @@
   lib,
   platform,
   llvm-toolchain,
+  go-toolchain,
+  rustPlatform,
   sysroot,
   busybox,
   vm-test,
@@ -17,6 +18,16 @@
 
 let
   triple = platform.targetTriple;
+
+  # Use the same environment in the interactive shell and the sandboxed check.
+  sdkEnv = {
+    inherit (go-toolchain.targetGo) GOOS GOARCH;
+    CGO_ENABLED = toString go-toolchain.targetGo.CGO_ENABLED;
+    GOTOOLCHAIN = "local";
+    # Otherwise Go embeds the immutable GOROOT in the APK payload.
+    GOFLAGS = "-trimpath";
+    WASM_MUSL_SYSROOT = "${sysroot}";
+  };
 
   # Both drivers use the same config. The wasm-linux driver finds libc++ in
   # the sysroot, and libc++abi already includes the wasm unwinder.
@@ -72,8 +83,12 @@ let
       {
         passthru = {
           devShell = pkgs.mkShellNoCC {
+            env = sdkEnv;
             packages = [
               sdk
+              go-toolchain.package
+              rustPlatform.cargo
+              rustPlatform.rustc
               pkgs.autoconf
               pkgs.automake
               pkgs.libtool
@@ -97,11 +112,35 @@ let
             build = pkgs.stdenvNoCC.mkDerivation {
               name = "sdk-build-test";
               nativeBuildInputs = sdk.devShell.nativeBuildInputs;
+              env = sdkEnv;
               buildCommand = ''
                 cp -r ${./tests} tests
                 chmod -R u+w tests
                 cd tests
                 mkdir -p $out/usr/bin
+                export HOME=$TMPDIR/home
+                mkdir -p "$HOME"
+
+                # build.rs runs on the builder. The binary that prints its
+                # output runs under Linux on Wasm.
+                export CARGO_NET_OFFLINE=true
+                cargo new --bin --vcs none hello-rust
+                cp build.rs hello-rust/
+                cp hello.rs hello-rust/src/main.rs
+                (cd hello-rust && cargo build && cargo build --locked --release)
+                cp hello-rust/target/${triple}/release/hello-rust $out/usr/bin/
+
+                # A Go module with and without static C code.
+                export GOPROXY=off
+                mkdir hello-go
+                cp hello.go hello-go/
+                (
+                  cd hello-go
+                  go mod init example.org/hello-go
+                  go build
+                  cp hello-go $out/usr/bin/
+                  CGO_ENABLED=1 go build -o $out/usr/bin/hello-cgo ../hello-cgo.go
+                )
 
                 # The plain driver names and the cross-prefixed drivers can be
                 # used interchangeably, including separate compilation and linking.

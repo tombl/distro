@@ -23,6 +23,9 @@ for program in hello-cxx hello-cxx-lto hello-cmake-cxx hello-meson-cxx; do
 done
 expect "Hello, world!" hello
 expect "hi" hello --greeting=hi
+expect "hello from Rust" hello-rust
+expect "hello from Go" hello-go
+expect "hello from C via Go" hello-cgo
 
 echo "::vm-test::pass"
 while :; do :; done

@@ -39,6 +39,11 @@ let
 
     ${commonCargoConfig}
 
+    # Build scripts and procedural macros run on the build machine. The
+    # porting shell's CC is a cross compiler.
+    [target.${pkgs.stdenv.hostPlatform.rust.rustcTarget}]
+    linker = "${pkgs.stdenv.cc}/bin/cc"
+
     [target.${targetTriple}]
     linker = "${stdenv.cc}/bin/${stdenv.cc.targetPrefix}cc"
     rustflags = [
