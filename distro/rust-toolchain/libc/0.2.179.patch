@@ -49,14 +49,3 @@
  #[cfg_attr(
      not(feature = "rustc-dep-of-std"),
      deprecated(
---- a/src/unix/mod.rs
-+++ b/src/unix/mod.rs
-@@ -78,7 +78,7 @@
-         pub tv_nsec: i64,
-         #[cfg(not(all(target_arch = "x86_64", target_pointer_width = "32")))]
-         pub tv_nsec: c_long,
--        #[cfg(all(musl32_time64, target_endian = "little"))]
-+        #[cfg(all(any(musl32_time64, lowland), target_endian = "little"))]
-         __pad0: Padding<u32>,
-     }
- 

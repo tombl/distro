@@ -12,6 +12,7 @@ check(sizeof(long) == 4);
 check(sizeof(time_t) == 8);
 check(sizeof(suseconds_t) == 8);
 check(sizeof(struct timespec) == 16);
+check(_Alignof(struct timespec) == 8);
 check(offsetof(struct timespec, tv_nsec) == 8);
 check(sizeof(struct timeval) == 16);
 check(offsetof(struct timeval, tv_usec) == 8);
