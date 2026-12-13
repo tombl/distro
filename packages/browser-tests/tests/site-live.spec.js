@@ -89,11 +89,7 @@ test("the live guest only accepts the candidate index with its test key", async 
   await expectOutput(page, /^candidate-verified$/m, { timeout: 30_000 });
 });
 
-test("boots and formats a blank persistent disk into the canonical system", async ({
-  browserName,
-  page,
-}) => {
-  test.skip(browserName === "firefox", "persistent installation is not supported in Firefox");
+test("boots and formats a blank persistent disk into the canonical system", async ({ page }) => {
   test.setTimeout(300_000);
   const rootfsRequests = [];
   page.on("pageerror", (error) => console.log(`browser error: ${error.stack ?? error}`));

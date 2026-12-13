@@ -54,11 +54,6 @@ export async function openSession(recovery: boolean): Promise<Session> {
   const unavailable = { mode: "live", notice: "Installation unavailable in this browser" } as const;
   if (!("serviceWorker" in navigator)) return unavailable;
   try {
-    if (navigator.userAgent.includes("Firefox/")) {
-      await (await navigator.serviceWorker.getRegistration("/"))?.unregister();
-      if (navigator.serviceWorker.controller) location.reload();
-      return unavailable;
-    }
     if (!installed || !navigator.serviceWorker.controller) {
       await navigator.serviceWorker.register("/service-worker.js", { scope: "/" });
     }
