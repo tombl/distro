@@ -8,6 +8,8 @@ fail() {
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 
+# ash gives background jobs /dev/null as stdin when job control is off.
+mount -t devtmpfs devtmpfs /dev || fail "mounting devtmpfs failed"
 mount -t proc proc /proc || fail "mounting proc failed"
 /vm-test-setup-dev-fd || fail "creating /dev/fd links failed"
 ip link set lo up || fail "bringing up loopback failed"
@@ -85,6 +87,16 @@ printf '%s\n' request | nc -u -w 1 127.0.0.1 18082 >/tmp/udp-service-response ||
 grep -qx udp-service /tmp/udp-service-response || fail "udpsvd did not run its service"
 kill "$udpsvd_pid" 2>/dev/null || :
 wait "$udpsvd_pid" 2>/dev/null || :
+
+# A CLONE_VM child that dies must not take the parent's exit with it. wget's
+# openssl helper fails to exec here, and the internal TLS fallback then fails
+# to connect: both must report an ordinary failure instead of trapping in exit.
+wget -Y off -q -O /dev/null https://127.0.0.1:18084/ 2>/dev/null
+wget_rc=$?
+[ "$wget_rc" -eq 1 ] || fail "HTTPS wget to a closed port returned $wget_rc instead of 1"
+/bin/busybox time /nonexistent 2>/dev/null
+time_rc=$?
+[ "$time_rc" -eq 127 ] || fail "time of a missing program returned $time_rc instead of 127"
 
 echo "::vm-test::pass"
 while :; do :; done
