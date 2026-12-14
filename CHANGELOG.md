@@ -18,22 +18,29 @@
 - `lowland/image` provides the canonical system image as the root of a mount
   table with `rootImage()`: a read-only EROFS root with BusyBox, apk-tools and
   CA certificates beneath a writable overlay, set up for the published apk
-  repository. `rootImage(source)` boots a custom EROFS or ext4 image from a
-  path, URL, `FileHandle`, bytes, `Blob` or `Response`.
+  repository. `rootImage(source)` and `Linux.create({ image: source })` accept
+  the same disk and shared filesystem sources. The guest kernel identifies
+  custom disk filesystems at boot.
 - `diskStorage(source, { writable })` from `lowland/machine` opens a path, URL,
   `FileHandle`, bytes, `Blob`, `Response` or `BlockStorage` as block storage,
   rejecting only HTML error pages and partial sectors.
 - `buildImage()` from `lowland/image/build` builds custom images in Node from
   apk packages, host files and symlinks, in a builder machine shipped with the
-  package. Images are compressed with deflate by default; `compression`
+  package. Images are compressed with deflate by default, and `compression`
   selects `lzma` or `none`.
 - `lowland` exports `Linux`, one API that boots a machine and runs
-  commands in Node and in browsers. Its command line runs a command in a fresh
-  machine with `npx lowland run`, sharing host directories (`-v`), setting the
+  commands in Node and in browsers: `bootMachine()` and `guestAgent()`
+  composed, with the bundled root by default, an optional `image` and extra
+  `mounts`. It exposes `linux.machine` and `linux.guest`. Its command
+  line runs a command in a fresh machine with `npx lowland run`, mounting host
+  directories and disk images read-write, read-only or beneath an overlay
+  (`-v src:dst[:rw|:ro|:O]`, with `--image` for the root), setting the
   working directory (`-w`), CPUs and host networking, and giving interactive
   commands a guest terminal (`-t`). `npx lowland build` takes the same options
   as `buildImage()`.
-- `guest.exec(argv, { terminal })` runs a process on a guest pseudoterminal as
+- With a root, the guest agent's default boot mounts a tmpfs at `/run` and
+  `/tmp` unless the mount table has entries there.
+- `guest.spawn(argv, { terminal })` runs a process on a guest pseudoterminal as
   a session leader with job control, and `resize()` changes the terminal's
   size. `{ stdio }` connects its standard input, output and error to pipes,
   `/dev/null`, standard output (`2>&1`), or guest files.
@@ -42,10 +49,16 @@
   `cause`, and holds the end of the kernel log, instead of panicking the
   kernel. An ext4 image whose journal needs recovery fails to mount from
   read-only storage in the kernel's own words.
-- `machine.close()` runs the new optional `MachinePlugin.closing()` hooks, in
-  reverse plugin order, before teardown. The guest agent uses it to sync
-  guest filesystems, so writes to a writable disk survive the close.
-  `guest.sync()` syncs on demand.
+- `Linux` and `GuestAgent` provide `shutdown()` and `reboot()`. PID 1 stops
+  processes, syncs and unmounts filesystems before shutting down. A raw
+  `Machine` exposes `kill()`, `exited` and `nextBoot`. Disposing `Linux`
+  requests a clean shutdown. Disposing a raw machine calls `kill()`.
+  A guest reboot normally starts a new kernel on the same devices and runs
+  the `booted` hooks again. Set `reboot: "exit"` to end the machine instead.
+- `guest.run(argv, { input })` feeds a command its input. Commands run in `/`
+  by default, `CommandStatus.code` is `null` for a signal, and `exitCode()`
+  gives a shell's exit status. Guest syscalls and shared filesystems throw one
+  `SystemError`.
 - The vsock device accepts guest-initiated connections: `listen(port,
   handler)` serves a host port for as long as the handler runs.
 - The kernel mounts EROFS images compressed with deflate, LZMA or LZ4, and
@@ -85,10 +98,10 @@
   also exports the plugin API from `@lowland/kernel/plugin`. `@lowland/guest`
   is `lowland/guest`, with `NodeFS` in `lowland/node` and `BrowserFS` in
   `lowland/browser`. `@lowland/image` is `lowland/image` and
-  `lowland/image/build`. The binary-data helpers are internal source. Each
-  entry point loads only its own assets, so an application bundles the
-  canonical image only if it imports `lowland/image`, and `Linux.create()`
-  needs an `image`: `rootImage()` for the canonical one, or your own.
+  `lowland/image/build`. The binary-data helpers are internal source.
+  `Linux.create()` boots the bundled image by default. Pass `image` to boot
+  your own, or compose `lowland/machine` and `lowland/guest` directly to
+  omit the bundled image from the build.
 - **Breaking:** networks are virtual hardware in `lowland/machine`.
   `createNetwork()`, `hostFetchNetwork()`, `guestFetchHandler()` and their
   types move there from `lowland/guest`. `network.attach()` takes no guest

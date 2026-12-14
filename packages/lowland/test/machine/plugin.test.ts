@@ -3,11 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bootMachine, type Machine } from "../../src/machine/index.ts";
-import {
-  configure_machine,
-  run_machine_booted,
-  run_machine_closing,
-} from "../../src/machine/plugin-internal.ts";
+import { configure_machine, run_machine_booted } from "../../src/machine/plugin-internal.ts";
 import {
   bootConsole,
   machinePlugin,
@@ -18,13 +14,14 @@ import { public_handle } from "../../src/machine/virtio/device.ts";
 import { close_device, TestDevice } from "./virtio-fixture.ts";
 
 function machine_stub(): Machine {
-  const closed = Promise.resolve();
+  const exited = Promise.resolve({ reason: "kill" } as const);
   return {
     memory: {} as WebAssembly.Memory,
-    closed,
-    close() {},
-    [Symbol.dispose]() {},
-    [Symbol.asyncDispose]: () => closed,
+    exited,
+    rebooting: false,
+    nextBoot: Promise.resolve(),
+    kill() {},
+    [Symbol.asyncDispose]: async () => {},
   };
 }
 
@@ -162,6 +159,55 @@ test("configuration failure closes devices already contributed", async () => {
   await device.handle.closed;
 });
 
+test("a failure closes later devices without configuring later plugins", async () => {
+  const failure = new Error("configuration failed");
+  let closes = 0;
+  const device = new TestDevice({
+    close() {
+      closes++;
+      throw new Error("cleanup failed");
+    },
+  }).handle;
+  let configured = false;
+  await assert.rejects(
+    bootMachine({
+      cpus: 1,
+      plugins: [
+        {
+          configure() {
+            throw failure;
+          },
+        },
+        {
+          configure() {
+            configured = true;
+          },
+        },
+        device,
+      ],
+    }),
+    (error) => error === failure,
+  );
+  assert.equal(configured, false);
+  assert.equal(closes, 1);
+  await assert.rejects(device.closed, /cleanup failed/);
+});
+
+test("an invalid boot option releases supplied devices", async () => {
+  let closes = 0;
+  const device = new TestDevice({
+    close() {
+      closes++;
+    },
+  }).handle;
+  await assert.rejects(
+    bootMachine({ cpus: 1, plugins: [device], reboot: "bad" as "exit" }),
+    /reboot must be/,
+  );
+  assert.equal(closes, 1);
+  await device.closed;
+});
+
 test("initramfs archives concatenate in plugin order on 4-byte boundaries", async () => {
   const configured = await configure_machine(
     [],
@@ -275,56 +321,4 @@ test("booted hooks finish in plugin order", async () => {
   first.resolve();
   await booted;
   assert.deepEqual(calls, ["first started", "first finished", "second"]);
-});
-
-test("every closing hook runs and the first failure is reported", async () => {
-  const first_failure = new Error("last plugin failed");
-  let earliest_ran = false;
-  const plugins: MachinePlugin[] = [
-    {
-      configure() {},
-      closing() {
-        earliest_ran = true;
-        throw new Error("first plugin failed");
-      },
-    },
-    { configure() {} },
-    {
-      configure() {},
-      async closing() {
-        throw first_failure;
-      },
-    },
-  ];
-
-  await assert.rejects(run_machine_closing(plugins), (error) => error === first_failure);
-  assert(earliest_ran);
-});
-
-test("closing hooks run one at a time in reverse plugin order", async () => {
-  const calls: string[] = [];
-  const last = Promise.withResolvers<void>();
-  const plugins: MachinePlugin[] = [
-    {
-      configure() {},
-      closing() {
-        calls.push("first");
-      },
-    },
-    {
-      configure() {},
-      async closing() {
-        calls.push("last started");
-        await last.promise;
-        calls.push("last finished");
-      },
-    },
-  ];
-
-  const closing = run_machine_closing(plugins);
-  await Promise.resolve();
-  assert.deepEqual(calls, ["last started"]);
-  last.resolve();
-  await closing;
-  assert.deepEqual(calls, ["last started", "last finished", "first"]);
 });

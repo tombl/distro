@@ -1,0 +1,171 @@
+---
+title: The layers beneath
+description: The machine and the guest agent that Linux composes, plugins, custom boots, and machines without the agent.
+section: chapters
+order: 7
+---
+
+# The layers beneath
+
+`Linux` is a small composition of two lower layers. `bootMachine()` from `lowland/machine` boots
+a kernel with a set of plugins, which add its devices. `guestAgent()` from `lowland/guest` is one
+of those plugins: the agent that runs as PID 1, boots the mount table, and runs your programs.
+Start with `Linux.create()`. Its `linux.machine` and `linux.guest` are the actual machine and
+agent. For example, you can call `linux.guest.mount()` after boot without changing how you
+start the machine.
+
+When you need to choose every device or omit the bundled image from your build, compose the
+layers yourself. This boots `app.erofs` with a temporary writable layer and runs a command.
+
+```js
+import { bootMachine, entropyDevice } from "lowland/machine";
+import { guestAgent } from "lowland/guest";
+
+const guest = guestAgent({
+  mounts: [{ path: "/", source: "app.erofs", mode: "overlay" }],
+});
+await using machine = await bootMachine({ cpus: 1, plugins: [guest, entropyDevice()] });
+try {
+  const result = await guest.run(["uname", "-a"]);
+  console.log(new TextDecoder().decode(result.stdout));
+} finally {
+  await guest.shutdown();
+}
+```
+
+The layer you dispose matters. `await using linux = await Linux.create()` asks the agent
+to shut down cleanly. Disposing a raw `Machine` calls `kill()`. When you assemble the
+layers yourself, call `guest.shutdown()` first so PID 1 can flush and unmount disks.
+
+To reproduce the default root, use `rootImage()` from `lowland/image` as the first mount.
+For networking, pass `network.attach()` as another plugin. You can also tell `bootMachine()`
+to exit on reboot with `reboot: "exit"` or boot without the guest agent.
+
+## Devices the mount table does not cover
+
+Every device of the mount table is created for you, with default options. For other options,
+or other kinds of device, create the device yourself, pass it in `plugins`, and mount it once the
+machine has booted. A shared directory that the host changes while the guest runs, for example,
+needs its metadata cache off:
+
+```js
+import { fileSystemDevice } from "lowland/machine";
+import { NodeFS } from "lowland/node";
+
+const live = fileSystemDevice(new NodeFS("./live"), { tag: "live", cache: false });
+await using linux = await Linux.create({ plugins: [live] });
+
+await linux.fs.mkdir("/live");
+await linux.guest.mount("live", "/live", { type: "virtiofs" });
+```
+
+A block device works the same way. Give it a serial, `blockDevice(storage, { serial: "data" })`,
+and `linux.guest.disk("data")` resolves to its device node, as in
+[Files and storage](/files-and-storage/#format-and-mount-it). The mount table uses the tags and
+serials `m0`, `m1` and so on for its own devices.
+
+Pass each device to one machine. `Linux.create()` and `bootMachine()` take ownership of devices
+in `plugins` as soon as you call them, even if validation fails or an earlier plugin throws.
+The machine closes them before rejecting. For a retry, create fresh devices. A plugin that
+constructs a device hands it over when it calls `setup.devices.add()`.
+
+`consoleDevice(input, output)` adds the console `/dev/hvc0`, and `bootConsole(output)` receives
+the kernel's messages from early boot. `vsockDevice()` carries stream connections between the
+guest and the host without a network.
+
+## A boot of your own
+
+The guest agent's default boot mounts the mount table beneath `/sysroot`, moves `/dev`, `/proc`
+and `/sys` into it, and switches root. `boot` replaces those steps with your own calls. It
+receives the agent before any filesystem but `/dev` is mounted, with one more method,
+`switchRoot()`. This boot mounts an ext4 root from a disk that a worker serves, which the mount
+table cannot describe:
+
+```js
+import { guestAgent, MountFlags } from "lowland/guest";
+
+const guest = guestAgent({
+  init: ["/sbin/my-init"],
+  async boot(guest) {
+    for (const [type, path] of [["proc", "/proc"], ["sysfs", "/sys"], ["devpts", "/dev/pts"]]) {
+      await guest.fs.mkdir(path, { recursive: true });
+      await guest.mount(type, path, { type });
+    }
+    await guest.fs.mkdir("/sysroot");
+    await guest.mount(await guest.disk("root"), "/sysroot", { type: "ext4" });
+    for (const name of ["dev", "proc", "sys"]) {
+      await guest.mount(`/${name}`, `/sysroot/${name}`, { flags: MountFlags.MOVE });
+    }
+    await guest.switchRoot();
+  },
+});
+await using machine = await bootMachine({ cpus: 1, plugins: [guest, rootDisk] });
+await guest.shutdown();
+```
+
+`switchRoot()` deletes the initramfs's files, ends every process the boot started, and starts
+`init` in the new root. A boot of your own gets no tmpfs at `/run` and `/tmp` unless it mounts
+them. Without a root, there is nothing to switch to, and the agent stays on its initramfs.
+
+## Plugins
+
+Each plugin has a `configure` hook and an optional `booted` hook. Both run in plugin order.
+
+- `configure(setup)` runs once, before the first boot. It adds devices with
+  `setup.devices.add()`, kernel arguments with `setup.args.add()`, and initramfs archives in the
+  newc format with `setup.initramfs.add()`, which the kernel unpacks in the order they were
+  added. `setup.bootConsole` is a stream of the kernel's early messages.
+- `booted(machine)` runs after every boot. The first call to `bootMachine()` and each
+  `guest.reboot()` wait for all the hooks to finish. Return from the hook before
+  awaiting a reboot or shutdown.
+
+A reboot resets the devices and starts a fresh kernel. The plugins keep their devices,
+`machine.memory` changes, and `configure` runs only once. To observe a reboot initiated
+by the guest, read `machine.nextBoot` before triggering it and await that promise.
+`machine.rebooting` stays true while the kernel restarts and the boot hooks run.
+With `reboot: "exit"` the machine ends on reboot, `machine.exited` resolves to
+`{ reason: "reboot" }` and `machine.nextBoot` rejects.
+
+## Machines without the guest agent
+
+You can boot a kernel with your own init. This example builds a read-only root with
+BusyBox. The kernel runs `/sbin/init`, which prints the kernel version to the console
+and powers off. As PID 1, the script calls `poweroff -f` directly. A system with
+other processes and writable disks should stop its services and unmount those disks first.
+
+```sh title="init.sh"
+#!/bin/sh
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+mount -t devtmpfs devtmpfs /dev
+exec >/dev/console 2>&1
+uname -sr
+exec poweroff -f
+```
+
+```sh
+npx lowland build -p busybox -f ./init.sh:/sbin/init:0755 -o app.erofs
+```
+
+In Node, attach the image as the first block device, `/dev/vda`, and pass the console
+output to the terminal.
+
+```js
+import { blockDevice, bootMachine, consoleDevice, diskStorage } from "lowland/machine";
+
+const input = new ReadableStream({ start(controller) { controller.close(); } });
+const output = new WritableStream({ write(chunk) { process.stdout.write(chunk); } });
+
+await using machine = await bootMachine({
+  cpus: 1,
+  args: ["root=/dev/vda", "ro"],
+  plugins: [
+    blockDevice(await diskStorage("app.erofs", { writable: false })),
+    consoleDevice(input, output),
+  ],
+});
+console.log(await machine.exited); // { reason: "poweroff" }
+```
+
+A raw machine exposes `kill()` for an immediate stop. If you need to request a clean
+shutdown from the host, attach the guest agent or teach your init to accept requests
+over a channel such as [vsock](/reference/machine/).

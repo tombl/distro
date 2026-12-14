@@ -1,4 +1,4 @@
-// The minimal application with its own image.
+// The default application boots the bundled image.
 import { Linux } from "lowland";
 
-export const linux = await Linux.create({ image: "/app.erofs" });
+export const linux = await Linux.create();
