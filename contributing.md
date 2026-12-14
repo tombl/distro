@@ -41,25 +41,34 @@ depending on image composition order.
 
 ## Go packages
 
-Use the scope's `buildGoModule` exactly as you would use nixpkgs' builder:
+Use `buildGoModule` for pure Go and static cgo. For example, this builds
+a shell formatter from the same source as Nixpkgs.
 
 ```nix
-{ buildGoModule }:
+{ buildGoModule, pkgs }:
 
 buildGoModule {
-  pname = "example";
-  version = "1.0.0";
-  src = ./.;
-  vendorHash = null; # Replace with the fixed-output hash when dependencies exist.
+  inherit (pkgs.shfmt) pname version src patches;
+  subPackages = [ "cmd/shfmt" ];
+  vendorHash = "sha256-6zWmcKrKs0MjsRk+D95AkEH6QztoVYICwHrEuwN3dQA=";
 }
 ```
 
-The builder uses the pinned native Go fork and produces `linux/wasm` programs
-with CGO disabled. Target binaries cannot run during a normal Nix build, so
-package checks are disabled by default; add a `vm-test` passthru check for
-runtime coverage. The default development shell exposes the same toolchain and
-target environment, so ordinary commands such as `go build` produce matching
-WebAssembly binaries.
+For a new module, start with `vendorHash = lib.fakeHash;` and use the
+hash Nix reports. The builder defaults to `proxyVendor = true` for fetched
+dependencies. This hashes the complete offline module proxy, so a hash
+from a vendored build will differ. Use `vendorHash = null;` for projects
+without dependencies or with a checked-in vendor directory.
+
+The development shell and the builder both target `linux/wasm`. Go checks
+the selected modules against `go.sum`, then looks up prepared sources in
+[`go-compat`](distro/go-compat). Local replacements and checked-in vendor
+trees keep their own source. When adding a port, pin the upstream zip and
+apply the change there so SDK users get it too.
+
+Set `env.CGO_ENABLED = 1;` to link static C code. Put libraries such as
+`zlib` in `buildInputs`. Add a guest check for the installed program.
+Use `buildTestBinaries = true;` to compile upstream tests for a guest.
 
 ## Building and running
 

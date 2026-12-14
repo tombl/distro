@@ -32,6 +32,7 @@
   quickjs,
   readline,
   restic,
+  shfmt,
   sed,
   socat,
   sqlite3,
@@ -88,6 +89,7 @@ apk.mkRepository {
       quickjs
       readline
       restic
+      shfmt
       sed
       socat
       sqlite3

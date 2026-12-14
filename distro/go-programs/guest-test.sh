@@ -72,6 +72,12 @@ restic)
   restic restore latest --target /tmp/recovered || fail "restoring"
   cmp original/data recovered/tmp/original/data || fail "restored data changed"
   ;;
+shfmt)
+  check_version shfmt --version
+  printf 'if true;then\necho   ok\nfi\n' | shfmt -i 2 >formatted || fail "formatting shell"
+  printf 'if true; then\n  echo ok\nfi\n' >expected
+  cmp expected formatted || fail "wrong shell formatting"
+  ;;
 yq)
   check_version yq --version
   printf 'answer: 41\n' >input.yml || fail "writing input"

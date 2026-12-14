@@ -1,6 +1,5 @@
-# Exact compatibility source for the foundational golang.org/x modules. The
-# wasm Linux Go port has a deliberately unusual split ABI: Go pointers are
-# 64-bit, while the kernel and musl structures are ILP32. Generate x/sys types
+# Versioned sources for Go modules on linux/wasm. Go pointers are 64-bit,
+# while the kernel and musl structures are ILP32. Generate x/sys types
 # from the distro headers with cgo's 32-bit type reader, but compile and run the
 # resulting package with the normal 64-bit-pointer Go wasm architecture.
 {
@@ -17,8 +16,11 @@ let
   prepare =
     module: recipe: version: hash:
     let
+      # Go escapes capitals in proxy URLs and on disk, but the module
+      # name in go.mod, go.sum and inside the archive keeps its case.
+      escaped = lib.replaceStrings lib.upperChars (map (c: "!${lib.toLower c}") lib.upperChars) module;
       zip = pkgs.fetchurl {
-        url = "https://proxy.golang.org/${module}/@v/${version}.zip";
+        url = "https://proxy.golang.org/${escaped}/@v/${version}.zip";
         inherit hash;
       };
       upstream =
@@ -34,6 +36,7 @@ let
     in
     {
       inherit
+        escaped
         module
         version
         zip
@@ -306,7 +309,50 @@ let
 
   sys = portsFor "golang.org/x/sys" makeSys;
   net = portsFor "golang.org/x/net" makeNet;
-  prepared = builtins.attrValues sys ++ builtins.attrValues net;
+  sqlite = portsFor "github.com/mattn/go-sqlite3" (
+    version: src:
+    pkgs.applyPatches {
+      name = "go-sqlite3-${version}-wasm-linux";
+      inherit src;
+      patches = [ ./go-sqlite3-wasm.patch ];
+    }
+  );
+  isatty = portsFor "github.com/mattn/go-isatty" (
+    version: src:
+    pkgs.runCommand "go-isatty-${version}-wasm-linux" { } ''
+      cp -r ${src} $out
+      chmod -R u+w $out
+      # Linux already has a working ioctl implementation.
+      substituteInPlace $out/isatty_others.go \
+        --replace-fail '|| wasm ||' '|| (wasm && !linux) ||' \
+        --replace-fail 'tinygo wasm wasip1' 'tinygo wasm,!linux wasip1'
+    ''
+  );
+  azcore = portsFor "github.com/Azure/azure-sdk-for-go/sdk/azcore" (
+    version: src:
+    pkgs.runCommand "azcore-${version}-wasm-linux" { } ''
+      cp -r ${src} $out
+      chmod -R u+w $out
+      substituteInPlace $out/runtime/transport_default_dialer_other.go \
+        --replace-fail '//go:build !wasm' '//go:build !wasm || linux'
+    ''
+  );
+  bbolt = portsFor "go.etcd.io/bbolt" (
+    version: src:
+    pkgs.runCommand "bbolt-${version}-wasm-linux" { } ''
+      cp -r ${src} $out
+      chmod -R u+w $out
+      install -m644 ${./bbolt_wasm.go} $out/internal/common/bolt_wasm.go
+    ''
+  );
+  prepared = lib.concatMap builtins.attrValues [
+    sys
+    net
+    sqlite
+    isatty
+    azcore
+    bbolt
+  ];
 
   ports =
     pkgs.runCommand "go-wasm-ports"
@@ -323,6 +369,7 @@ let
         ${lib.concatMapStrings (
           {
             module,
+            escaped,
             version,
             zip,
             upstream,
@@ -330,13 +377,14 @@ let
           }:
           ''
             cmp ${upstream}/go.mod ${tree}/go.mod
-            mkdir -p "$out/${dirOf module}"
-            ln -s ${tree} "$out/${module}@${version}"
+            mkdir -p "$out/${dirOf escaped}"
+            ln -s ${tree} "$out/${escaped}@${version}"
             ./mkindex ${module} ${version} ${zip} ${tree} >> "$out/ports.txt"
           ''
         ) prepared}
       '';
 
+  goSqlite3 = sqlite."v1.14.50".tree;
   xSys = sys."v0.47.0".tree;
   xNet = net."v0.57.0".tree;
   xCrypto = pkgs.fetchFromGitHub {
@@ -348,9 +396,9 @@ let
 in
 {
   package = xSys;
-  prepareVendor = import ./vendor.nix { inherit ports; };
   inherit ports prepared;
   inherit
+    goSqlite3
     xCrypto
     xNet
     xSys

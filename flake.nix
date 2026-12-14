@@ -114,6 +114,7 @@
               inherit (wasmpkgs.platform.system.go) GOOS GOARCH;
               CGO_ENABLED = "0";
               GOTOOLCHAIN = "local";
+              GOWASMPORTS = "${wasmpkgs.go-compat.ports}";
               sysroot = "${wasmpkgs.sysroot}";
             };
           };
