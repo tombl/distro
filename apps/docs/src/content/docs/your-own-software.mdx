@@ -263,6 +263,12 @@ all the compilers. They build for the guest by default.
 nix develop github:tombl/distro#sdk
 ```
 
+Run a compiled program with `lowland-exec ./hello`. The SDK also runs
+`cargo test`, `go test`, `zig build test`, CTest and Meson tests in Linux.
+Each program starts in a fresh guest with an empty `/tmp` as its working
+directory. Only the executable is shared, read-only. Use [explicit mounts](/files-and-storage/)
+if a test needs files from your project. Build scripts still run on the host.
+
 Pick one of these examples. Each one puts a single executable at `/bin/hello` in the
 image the template loads. The program can run without a shell or an APK database.
 
@@ -281,6 +287,7 @@ Use `clang++` for a C++ program, including the final link. Both drivers target
 ```sh
 cargo new --bin hello-rust
 cd hello-rust
+cargo run
 cargo build --release
 cd ..
 npx lowland build -f ./hello-rust/target/wasm32-lowland-linux-musl/release/hello-rust:/bin/hello -o public/hello.erofs
@@ -311,6 +318,7 @@ import "fmt"
 
 func main() { fmt.Println("Hello from Go!") }
 EOF
+go run hello.go
 go build -o hello-go hello.go
 npx lowland build -f ./hello-go:/bin/hello -o public/hello.erofs
 ```
@@ -333,6 +341,7 @@ pub fn main(init: std.process.Init) !void {
     try std.Io.File.stdout().writeStreamingAll(init.io, "Hello from Zig!\n");
 }
 EOF
+zig build run
 zig build
 cd ..
 npx lowland build -f ./greeting/zig-out/bin/greeting.wasm:/bin/hello -o public/hello.erofs

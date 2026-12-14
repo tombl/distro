@@ -12,6 +12,7 @@
   go-toolchain,
   go-compat,
   zig-toolchain,
+  lowland,
   rustPlatform,
   sysroot,
   busybox,
@@ -54,12 +55,31 @@ let
     ) go-compat.prepared
   );
 
+  # All target runners share one fresh, offline guest per executable.
+  # Go discovers the runner by name on PATH.
+  executor = pkgs.writeShellApplication {
+    name = "lowland-exec";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.nodejs_26
+    ];
+    runtimeEnv.cli = "${lowland.package}/dist/cli/cli.js";
+    text = builtins.readFile ./exec.sh;
+  };
+  runner = pkgs.linkFarm "sdk-runners" {
+    "bin/lowland-exec" = lib.getExe executor;
+    "bin/go_linux_wasm_exec" = lib.getExe executor;
+  };
+
   # Use the same environment in the interactive shell and the sandboxed check.
   sdkEnv = {
     inherit (go-toolchain.targetGo) GOOS GOARCH;
     CGO_ENABLED = toString go-toolchain.targetGo.CGO_ENABLED;
     GOTOOLCHAIN = "local";
     ZIG_BUILD_TARGET = zig-toolchain.target;
+    ZIG_WASM_LINUX_RUNNER = "lowland-exec";
+    "CARGO_TARGET_${platform.system.rust.cargoEnvVarTarget}_RUNNER" = "lowland-exec";
+    CMAKE_CROSSCOMPILING_EMULATOR = "lowland-exec";
     GOWASMPORTS = "${go-compat.ports}";
     # Otherwise Go embeds the immutable GOROOT in the APK payload.
     GOFLAGS = "-trimpath";
@@ -123,6 +143,7 @@ let
             env = sdkEnv;
             packages = [
               sdk
+              runner
               go-toolchain.package
               zig-toolchain.package
               rustPlatform.cargo
@@ -137,6 +158,12 @@ let
           };
 
           checks = {
+            runners = pkgs.runCommand "sdk-runners" {
+              nativeBuildInputs = sdk.devShell.nativeBuildInputs;
+              env = sdkEnv;
+              passthru.ci.heavy = true;
+            } (builtins.readFile ./tests/runners.sh);
+
             zig-build = pkgs.stdenvNoCC.mkDerivation {
               name = "sdk-zig-build";
               nativeBuildInputs = sdk.devShell.nativeBuildInputs ++ [ pkgs.wabt ];
@@ -332,6 +359,7 @@ let
         # XDG_DATA_DIRS, which the setup hook extends.
         cat > $out/share/meson/cross/${triple} <<EOF
         [binaries]
+        exe_wrapper = 'lowland-exec'
         c = '$out/bin/${triple}-cc'
         cpp = '$out/bin/${triple}-c++'
         ar = '$out/bin/${triple}-ar'

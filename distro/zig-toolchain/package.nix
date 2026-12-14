@@ -48,6 +48,7 @@ let
     patch --fuzz=0 -p1 -d $out < ${./patches/0004-spawn-with-callback-clone.patch}
     patch --fuzz=0 -p1 -d $out < ${./patches/0005-threads-and-wasm-signal-handling.patch}
     patch --fuzz=0 -p1 -d $out < ${./patches/0006-wasm-process-startup.patch}
+    patch --fuzz=0 -p1 -d $out < ${./patches/0007-build-run-linux-wasm-tests.patch}
     install -m644 ${./wasm32.zig} $out/std/os/linux/wasm32.zig
     # Expand the header's aliases and architecture-specific calls with the
     # same preprocessor used for C applications.

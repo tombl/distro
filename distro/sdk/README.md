@@ -10,6 +10,26 @@ Keep that shell open and use your project's usual build command. The programs
 run inside Lowland. Host tools such as Cargo build scripts still run on the
 machine doing the build.
 
+## Run and test
+
+Use `cargo run`, `cargo test`, `go run`, `go test`, `zig build run` or
+`zig build test` as usual. The shell also configures CTest and Meson's test
+runner for the guest. To run a single executable, use `lowland-exec ./hello`.
+
+Each invocation starts a fresh Linux guest with an empty working directory
+at `/tmp`. It gets a read-only copy of the executable under `/program`,
+its arguments and standard streams. It has no network or host project mount.
+Host build scripts and generators still run with your normal host access.
+
+Tests that load data relative to the project need to embed it at build time
+or use [the CLI](../../packages/lowland/README.md) to mount specific files.
+For example, to give a test access to `./fixtures`, stage the executable in
+`build` and mount both directories read-only.
+
+```sh
+npx lowland run -v ./build:/program:ro -v ./fixtures:/tmp/fixtures:ro -w /tmp /program/hello
+```
+
 ## C and C++
 
 ```sh
@@ -91,7 +111,8 @@ mkdir greeting
 cd greeting
 zig init
 zig build
-npx lowland run -v ./zig-out/bin:/work:ro /work/greeting.wasm
+zig build test
+zig build run
 ```
 
 The shell sets `ZIG_BUILD_TARGET=wasm32-linux-musl` as the default for
