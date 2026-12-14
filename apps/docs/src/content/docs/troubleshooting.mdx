@@ -81,6 +81,16 @@ whether you set `env.PATH`. It replaces the [default search path](/running-progr
 which includes `/usr/local/bin`. If the full path also fails, check the path in the image and,
 for a script, the interpreter named on its first line.
 
+## `lowland run` says `cannot execute (ENOEXEC)`
+
+Linux found the file but could not load it as a program. For a script, check the
+`#!` line. For WebAssembly, check that you built for Linux with the
+[SDK](/your-own-software/). A valid Wasm module can still import functions the
+guest cannot supply. For example, a WASI binary expects a WASI runtime.
+
+The CLI exits with status 126. In JavaScript, `linux.spawn()` and `linux.run()`
+reject with a `SystemError` whose `code` is `"ENOEXEC"`.
+
 ## `wget https://...` fails in the browser
 
 `hostFetchNetwork()` reads plain HTTP requests to find their destination, and TLS from the guest
