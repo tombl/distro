@@ -1,7 +1,6 @@
-# The porting SDK: the stdenv's compiler, flags, and autoconf answers packaged
-# for builds outside Nix. Plain `$CC hello.c`, `./configure && make`, CMake, and
-# Meson produce guest binaries without the porter knowing any wasm flags, so
-# platform knowledge lives here rather than in documentation.
+# The porting shell brings each toolchain together with the same defaults it
+# uses when building distro packages. Each Nix builder can still depend on
+# just the compiler it needs.
 #
 # The stdenv keeps its own cc-wrapper; the SDK is built beside it so adopting
 # the SDK cannot change any package's hash.
@@ -10,6 +9,9 @@
   lib,
   platform,
   llvm-toolchain,
+  go-toolchain,
+  go-compat,
+  rustPlatform,
   sysroot,
   busybox,
   vm-test,
@@ -17,6 +19,50 @@
 
 let
   triple = platform.targetTriple;
+  rustTarget = platform.system.rust.rustcTargetSpec;
+  testCrates = pkgs.rustPlatform.importCargoLock { lockFile = ./tests/rust-cc/Cargo.lock; };
+
+  # Keep real module downloads and go.sum checks in the offline SDK test.
+  # Serve the original module zips, never the port trees.
+  testProxy = pkgs.linkFarm "sdk-go-test-proxy" (
+    lib.concatMap (
+      {
+        escaped,
+        version,
+        upstream,
+        zip,
+        ...
+      }:
+      let
+        prefix = "${escaped}/@v/${version}";
+      in
+      [
+        {
+          name = "${prefix}.zip";
+          path = zip;
+        }
+        {
+          name = "${prefix}.mod";
+          path = "${upstream}/go.mod";
+        }
+        {
+          name = "${prefix}.info";
+          path = pkgs.writeText "info" (builtins.toJSON { Version = version; });
+        }
+      ]
+    ) go-compat.prepared
+  );
+
+  # Use the same environment in the interactive shell and the sandboxed check.
+  sdkEnv = {
+    inherit (go-toolchain.targetGo) GOOS GOARCH;
+    CGO_ENABLED = toString go-toolchain.targetGo.CGO_ENABLED;
+    GOTOOLCHAIN = "local";
+    GOWASMPORTS = "${go-compat.ports}";
+    # Otherwise Go embeds the immutable GOROOT in the APK payload.
+    GOFLAGS = "-trimpath";
+    WASM_MUSL_SYSROOT = "${sysroot}";
+  };
 
   # Both drivers use the same config. The wasm-linux driver finds libc++ in
   # the sysroot, and libc++abi already includes the wasm unwinder.
@@ -72,8 +118,12 @@ let
       {
         passthru = {
           devShell = pkgs.mkShellNoCC {
+            env = sdkEnv;
             packages = [
               sdk
+              go-toolchain.package
+              rustPlatform.cargo
+              rustPlatform.rustc
               pkgs.autoconf
               pkgs.automake
               pkgs.libtool
@@ -84,12 +134,18 @@ let
           };
 
           checks = {
+            cargo-ports = import ./tests/cargo-ports.nix {
+              inherit pkgs rustPlatform;
+              target = rustTarget;
+            };
+
             run = vm-test.installedTest {
               name = "sdk-run";
               init = ./tests/run-test.sh;
               contents = [
                 busybox
                 sdk.checks.build
+                sdk.checks.cargo-ports
               ];
             };
 
@@ -97,11 +153,67 @@ let
             build = pkgs.stdenvNoCC.mkDerivation {
               name = "sdk-build-test";
               nativeBuildInputs = sdk.devShell.nativeBuildInputs;
+              env = sdkEnv;
               buildCommand = ''
                 cp -r ${./tests} tests
                 chmod -R u+w tests
                 cd tests
                 mkdir -p $out/usr/bin
+                export HOME=$TMPDIR/home
+                mkdir -p "$HOME"
+
+                # build.rs runs on the builder. The binary that prints its
+                # output runs under Linux on Wasm.
+                export CARGO_NET_OFFLINE=true
+                cargo new --bin --vcs none hello-rust
+                cp build.rs hello-rust/
+                cp hello.rs hello-rust/src/main.rs
+                (
+                  cd hello-rust
+                  cargo build 2>&1 | tee build.log
+                  if grep -q '^warning:' build.log; then exit 1; fi
+                  cp Cargo.lock original.lock
+                  cargo build --locked --release
+                  cmp Cargo.lock original.lock
+                )
+                cp hello-rust/target/${rustTarget}/release/hello-rust $out/usr/bin/
+
+                # cc-rs must use headers for the same platform as its Rust
+                # caller, both in native tools and in programs for the guest.
+                (
+                  cd rust-cc
+                  mkdir .cargo
+                  cat > .cargo/config.toml <<EOF
+                [source.crates-io]
+                replace-with = "vendor"
+                [source.vendor]
+                directory = "${testCrates}"
+                EOF
+                  cargo run --frozen --target host-tuple
+                  cargo build --frozen --release
+                  cp target/${rustTarget}/release/rust-cc $out/usr/bin/
+                )
+
+                # A Go module with and without static C code.
+                export GOPROXY=off
+                mkdir hello-go
+                cp hello.go hello-go/
+                (
+                  cd hello-go
+                  go mod init example.org/hello-go
+                  go build
+                  cp hello-go $out/usr/bin/
+                  CGO_ENABLED=1 go build -o $out/usr/bin/hello-cgo ../hello-cgo.go
+                )
+
+                (
+                  cd go-ports
+                  export GOPROXY=file://${testProxy}
+                  CGO_ENABLED=1 go build -mod=readonly -o "$out/usr/bin/check-modules"
+                  go mod verify
+                  cmp go.mod ${./tests/go-ports/go.mod}
+                  cmp go.sum ${./tests/go-ports/go.sum}
+                )
 
                 # The plain driver names and the cross-prefixed drivers can be
                 # used interchangeably, including separate compilation and linking.
@@ -109,13 +221,20 @@ let
                 $LD -r hello-c.o -o combined.o
                 $CC -Werror -r combined.o -o partial.o
                 $CC -Werror partial.o -o $out/usr/bin/hello-c
+                # A native dependency's configure probe can inherit Cargo's
+                # TARGET from cc-rs. Exercise the final compiler-rt lookup.
+                clang -Werror --target=${rustTarget} hello.c -o $out/usr/bin/hello-c-rust-target
                 clang++ -Werror -c hello.cc -o hello-cxx.o
                 $CXX -Werror hello-cxx.o -o $out/usr/bin/hello-cxx
 
                 # Exercise setjmp and C++ catch when code generation happens
                 # in the linker. Both can link successfully and trap at runtime.
-                clang -flto=thin hello.c -o $out/usr/bin/hello-c-thinlto
-                clang++ -flto hello.cc -o $out/usr/bin/hello-cxx-lto
+                clang -flto=thin -Wl,--fatal-warnings hello.c -o $out/usr/bin/hello-c-thinlto
+                clang++ -flto -Wl,--fatal-warnings hello.cc -o $out/usr/bin/hello-cxx-lto
+
+                # Keep every startup section. An unused reference to the generic
+                # main symbol would break the three-argument Wasm entry point.
+                clang -Wl,--fatal-warnings,--no-gc-sections hello-args.c -o $out/usr/bin/hello-args
 
                 cmake -S . -B cmake-build -G Ninja
                 cmake --build cmake-build
@@ -224,6 +343,9 @@ let
         export CC_FOR_BUILD=${pkgs.stdenv.cc}/bin/cc
         export CXX_FOR_BUILD=${pkgs.stdenv.cc}/bin/c++
         export AR_FOR_BUILD=${pkgs.stdenv.cc.bintools}/bin/ar
+        # cc-rs uses HOST_* for native build dependencies. Falling back to
+        # CC can produce host objects compiled against the guest's headers.
+        export HOST_CC=\$CC_FOR_BUILD HOST_CXX=\$CXX_FOR_BUILD HOST_AR=\$AR_FOR_BUILD
         export CONFIG_SITE=$out/share/config.site
         export CMAKE_TOOLCHAIN_FILE=$out/share/cmake/${triple}.cmake
         addToSearchPath XDG_DATA_DIRS $out/share
