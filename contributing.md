@@ -39,6 +39,37 @@ Runtime overlays must not contain conflicting paths. If two fragments need to
 provide the same path, resolve that ownership in the packages rather than
 depending on image composition order.
 
+## Go packages
+
+Use `buildGoModule` for pure Go and static cgo. For example, this builds
+a shell formatter from the same source as Nixpkgs.
+
+```nix
+{ buildGoModule, pkgs }:
+
+buildGoModule {
+  inherit (pkgs.shfmt) pname version src patches;
+  subPackages = [ "cmd/shfmt" ];
+  vendorHash = "sha256-6zWmcKrKs0MjsRk+D95AkEH6QztoVYICwHrEuwN3dQA=";
+}
+```
+
+For a new module, start with `vendorHash = lib.fakeHash;` and use the
+hash Nix reports. The builder defaults to `proxyVendor = true` for fetched
+dependencies. This hashes the complete offline module proxy, so a hash
+from a vendored build will differ. Use `vendorHash = null;` for projects
+without dependencies or with a checked-in vendor directory.
+
+The development shell and the builder both target `linux/wasm`. Go checks
+the selected modules against `go.sum`, then looks up prepared sources in
+[`go-compat`](distro/go-compat). Local replacements and checked-in vendor
+trees keep their own source. When adding a port, pin the upstream zip and
+apply the change there so SDK users get it too.
+
+Set `env.CGO_ENABLED = 1;` to link static C code. Put libraries such as
+`zlib` in `buildInputs`. Add a guest check for the installed program.
+Use `buildTestBinaries = true;` to compile upstream tests for a guest.
+
 ## Building and running
 
 - **Stage new files before running any Nix command.** Flakes copy a Git worktree
