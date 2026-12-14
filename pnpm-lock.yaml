@@ -21,7 +21,14 @@ patchedDependencies:
 
 importers:
 
-  .: {}
+  .:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.1.2
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   apps/docs:
     dependencies:
@@ -94,6 +101,18 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  distro/vm-test:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.1.2
+      lowland:
+        specifier: workspace:*
+        version: link:../../packages/lowland
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/bridge-site:
     dependencies:
       lowland:
@@ -103,6 +122,12 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.64.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.1.2
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
 
   packages/browser-tests:
     dependencies:
@@ -113,6 +138,15 @@ importers:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.64.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.1.2
+      '@xterm/xterm':
+        specifier: ^6.0.0
+        version: 6.0.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
       vite:
         specifier: ^8.2.1
         version: 8.2.1(@types/node@26.1.2)(esbuild@0.28.2)(yaml@2.9.0)

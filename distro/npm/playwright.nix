@@ -36,7 +36,13 @@ in
     }:
     node-workspace.mkTest {
       inherit name built assets;
-      paths = [ directory ] ++ paths;
+      paths = [
+        directory
+        "tsconfig.node.json"
+        "tsconfig.page.json"
+        "tsconfig.spec.json"
+      ]
+      ++ paths;
       env = {
         __EGL_VENDOR_LIBRARY_FILENAMES = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
         FONTCONFIG_FILE = fontconfig;

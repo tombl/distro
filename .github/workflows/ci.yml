@@ -214,7 +214,7 @@ jobs:
 
           exit "$build_status"
       - name: Build npm packages
-        # One archive per published package (scripts/packages.mjs).
+        # One archive per published package (scripts/packages.ts).
         run: |
           archives=$(nix build .#npm-packages --no-link --print-out-paths --print-build-logs)
           cp -RL "$archives" npm-packages
@@ -438,24 +438,24 @@ jobs:
           if [[ $GITHUB_REF == refs/tags/v* ]]; then
             version="${GITHUB_REF_NAME#v}"
           else
-            directory=$(node scripts/packages.mjs | jq --raw-output '.[0].directory')
+            directory=$(node scripts/packages.ts | jq --raw-output '.[0].directory')
             version=$(jq --raw-output .version "$directory/package.json")
           fi
 
           # Off a tag, preview the pending changes in [Unreleased]. With none
           # (a release commit), show the version's own section.
           if [[ $GITHUB_REF != refs/tags/v* ]] &&
-            node scripts/release-notes.mjs "$version" --unreleased > release-notes.md 2>/dev/null; then
+            node scripts/release-notes.ts "$version" --unreleased > release-notes.md 2>/dev/null; then
             :
           else
-            node scripts/release-notes.mjs "$version" > release-notes.md
+            node scripts/release-notes.ts "$version" > release-notes.md
           fi
-          node scripts/publish.mjs "$version" npm-packages --dry-run
+          node scripts/publish.ts "$version" npm-packages --dry-run
 
           {
             echo "### Release dry run for $version"
             echo
-            echo "Would publish, in order: $(node scripts/packages.mjs | jq --raw-output 'map(.name) | join(", ")')."
+            echo "Would publish, in order: $(node scripts/packages.ts | jq --raw-output 'map(.name) | join(", ")')."
             echo "Would attach to the GitHub release: $(cd npm-packages && echo *.tgz)."
             echo
             cat release-notes.md
@@ -488,11 +488,11 @@ jobs:
           package-manager-cache: false
       - run: npm install --global npm@11.16.0
       - name: Release notes
-        run: node scripts/release-notes.mjs "${GITHUB_REF_NAME#v}" > release-notes.md
+        run: node scripts/release-notes.ts "${GITHUB_REF_NAME#v}" > release-notes.md
       - name: Publish packages
         env:
           NPM_CONFIG_PROVENANCE: true
-        run: node scripts/publish.mjs "${GITHUB_REF_NAME#v}" npm-packages
+        run: node scripts/publish.ts "${GITHUB_REF_NAME#v}" npm-packages
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -535,8 +535,8 @@ jobs:
           failed=0
 
           # mapfile can't see a failure in a process substitution.
-          names=$(node scripts/packages.mjs | jq --raw-output '.[].name') || exit 1
-          [ -n "$names" ] || { echo "scripts/packages.mjs lists no published packages"; exit 1; }
+          names=$(node scripts/packages.ts | jq --raw-output '.[].name') || exit 1
+          [ -n "$names" ] || { echo "scripts/packages.ts lists no published packages"; exit 1; }
           mapfile -t packages <<< "$names"
           for package in "${packages[@]}"; do
             if npm view "${package}@${VERSION}" version >/dev/null 2>&1; then

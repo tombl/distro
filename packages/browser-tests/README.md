@@ -12,18 +12,19 @@ From a checkout:
 
 ```console
 pnpm artifacts && pnpm -r build    # once, from the repository root
+pnpm --filter=@lowland/browser-tests check
 pnpm --filter=@lowland/browser-tests test --project=chromium
 ```
 
 The server reads images from `$LOWLAND_TEST_ASSETS`, or builds
 `.#test-assets` on first use when it is unset.
 
-`playwright.config.js` has one project per engine, plus projects with their
+`playwright.config.ts` has one project per engine, plus projects with their
 own served roots:
 
 - `service-worker` exercises the site's service worker, as the site build
   emits it.
-- `site-live` runs against the built site (`node server.js --site`), installing
+- `site-live` runs against the built site (`node server.ts --site`), installing
   from the candidate apk repository rather than production. `site-live-firefox`
   runs the same spec in Firefox.
 - `port` boots the porting template in Chromium using its Vite development and

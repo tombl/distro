@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.node.json",
+  "compilerOptions": {
+    "lib": ["es2024", "esnext.disposable", "webworker"]
+  },
+  "include": ["*.ts"]
+}

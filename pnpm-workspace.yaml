@@ -1,4 +1,5 @@
 packages:
+  - distro/vm-test
   - packages/bridge-site
   - packages/bundle-check
   - packages/lowland
