@@ -1,0 +1,53 @@
+--- a/std/zig/system.zig
++++ b/std/zig/system.zig
+@@ -21,6 +21,7 @@
+     rosetta,
+     qemu: []const u8,
+     wine: []const u8,
++    wasm_linux: []const u8,
+     wasmtime: []const u8,
+     darling: []const u8,
+     bad_dl: []const u8,
+@@ -31,6 +32,7 @@
+     allow_darling: bool = true,
+     allow_qemu: bool = true,
+     allow_rosetta: bool = true,
++    wasm_linux_runner: ?[]const u8 = null,
+     allow_wasmtime: bool = true,
+     allow_wine: bool = true,
+     qemu_fixes_dl: bool = false,
+@@ -78,6 +80,13 @@
+             }
+         }
+         return .native;
++    }
++
++    // A Linux module imports syscalls from the kernel. Neither QEMU user
++    // emulation nor Wasmtime's WASI runtime provides that ABI.
++    if (candidate.cpu.arch == .wasm32 and candidate.os.tag == .linux and candidate.abi == .musl) {
++        const runner = options.wasm_linux_runner orelse return .bad_os_or_cpu;
++        return .{ .wasm_linux = runner };
+     }
+ 
+     // If the OS match and OS is macOS and CPU is arm64, we can use Rosetta 2
+--- a/std/Build/Step/Run.zig
++++ b/std/Build/Step/Run.zig
+@@ -1266,6 +1266,7 @@
+                 (root_target.isGnuLibC() or (root_target.isMuslLibC() and exe.linkage == .dynamic));
+             const other_target = exe.root_module.resolved_target.?.result;
+             switch (std.zig.system.getExternalExecutor(io, &b.graph.host.result, &other_target, .{
++                .wasm_linux_runner = environ_map.get("ZIG_WASM_LINUX_RUNNER"),
+                 .qemu_fixes_dl = need_cross_libc and b.libc_runtimes_dir != null,
+                 .link_libc = exe.is_linking_libc,
+             })) {
+@@ -1320,6 +1321,10 @@
+                     } else {
+                         return failForeign(run, "-fdarling", argv[0], exe);
+                     }
++                },
++                .wasm_linux => |bin_name| {
++                    try interp_argv.append(bin_name);
++                    try interp_argv.appendSlice(argv);
+                 },
+                 .wasmtime => |bin_name| {
+                     if (b.enable_wasmtime) {

@@ -99,6 +99,9 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       yq
       ;
 
+    # Zig uses the SDK C driver for target sources and native tools for build steps.
+    zig-toolchain = callPackage ./zig-toolchain/package.nix { };
+
     # userland:
     apk-tools = callPackage ./apk-tools/package.nix {
       src = self.apk-tools-src;

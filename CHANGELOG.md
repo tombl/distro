@@ -67,9 +67,11 @@
   uses the SDK’s Go module ports for `linux/wasm`. Set `env.CGO_ENABLED = 1;`
   for static cgo. The APK repository adds age, Caddy, fzf, restic, shfmt,
   socat and yq.
-- `nix develop github:tombl/distro#sdk` gives a shell whose compilers, CMake
-  and Meson target the guest, and `nix flake init -t github:tombl/distro#port`
-  starts a downstream project with a package, an image and a boot script.
+- `nix develop github:tombl/distro#sdk` provides Clang, Cargo, Go and Zig.
+  The SDK runs Cargo, Go, Zig, CTest and Meson tests in fresh Linux guests
+  without sharing the host project. `lowland-exec ./hello` runs an individual
+  program. `nix flake init -t github:tombl/distro#port` starts a downstream
+  project with a package, an image and a boot script.
 - `ptrace()` requests after `PTRACE_TRACEME` or `PTRACE_ATTACH` work instead
   of killing the tracer, and `<linux/ptrace.h>` builds in userspace.
 - musl defines syscall numbers 451–471 and provides `swapon()`, `swapoff()`,

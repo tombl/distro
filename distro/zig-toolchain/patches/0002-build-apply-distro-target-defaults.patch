@@ -1,0 +1,18 @@
+diff --git a/std/Build.zig b/std/Build.zig
+--- a/std/Build.zig
++++ b/std/Build.zig
+@@ -1471,11 +1471,13 @@
+ 
+ /// Exposes standard `zig build` options for choosing a target.
+ pub fn standardTargetOptionsQueryOnly(b: *Build, args: StandardTargetOptionsArgs) Target.Query {
++    // Use a toolchain default only when neither the caller nor the project
++    // chose a target. b.graph.host remains native for build-time tools.
+     const maybe_triple = b.option(
+         []const u8,
+         "target",
+         "The CPU architecture, OS, and ABI to build for",
+-    );
++    ) orelse if (args.default_target.eql(.{})) b.graph.environ_map.get("ZIG_BUILD_TARGET") else null;
+     const mcpu = b.option(
+         []const u8,
+         "cpu",

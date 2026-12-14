@@ -1,0 +1,252 @@
+diff --git a/c.zig b/c.zig
+--- a/c.zig
++++ b/c.zig
+@@ -62,25 +62,27 @@
+ }
+ 
+ comptime {
+-    _ = @import("c/ctype.zig");
+-    _ = @import("c/fcntl.zig");
+-    _ = @import("c/inttypes.zig");
+-    if (!builtin.target.isMinGW()) {
+-        _ = @import("c/malloc.zig");
++    if (!(builtin.cpu.arch == .wasm32 and builtin.os.tag == .linux and builtin.target.isMuslLibC())) {
++        _ = @import("c/ctype.zig");
++        _ = @import("c/fcntl.zig");
++        _ = @import("c/inttypes.zig");
++        if (!builtin.target.isMinGW()) {
++            _ = @import("c/malloc.zig");
++        }
++        _ = @import("c/math.zig");
++        _ = @import("c/search.zig");
++        _ = @import("c/stdlib.zig");
++        _ = @import("c/string.zig");
++        _ = @import("c/strings.zig");
++        _ = @import("c/stropts.zig");
++
++        _ = @import("c/sys/capability.zig");
++        _ = @import("c/sys/file.zig");
++        _ = @import("c/sys/mman.zig");
++        _ = @import("c/sys/reboot.zig");
++        _ = @import("c/sys/utsname.zig");
++
++        _ = @import("c/unistd.zig");
++        _ = @import("c/wchar.zig");
+     }
+-    _ = @import("c/math.zig");
+-    _ = @import("c/search.zig");
+-    _ = @import("c/stdlib.zig");
+-    _ = @import("c/string.zig");
+-    _ = @import("c/strings.zig");
+-    _ = @import("c/stropts.zig");
+-
+-    _ = @import("c/sys/capability.zig");
+-    _ = @import("c/sys/file.zig");
+-    _ = @import("c/sys/mman.zig");
+-    _ = @import("c/sys/reboot.zig");
+-    _ = @import("c/sys/utsname.zig");
+-
+-    _ = @import("c/unistd.zig");
+-    _ = @import("c/wchar.zig");
+ }
+diff --git a/std/c.zig b/std/c.zig
+--- a/std/c.zig
++++ b/std/c.zig
+@@ -2,6 +2,7 @@
+ const native_abi = builtin.abi;
+ const native_arch = builtin.cpu.arch;
+ const native_os = builtin.os.tag;
++const is_wasm_linux = native_os == .linux and native_arch == .wasm32 and builtin.target.isMuslLibC();
+ const native_endian = builtin.cpu.arch.endian();
+ 
+ const std = @import("std");
+@@ -105,7 +106,10 @@
+         pub const NOW: timespec = .{ .sec = 0, .nsec = 1000000000 };
+         pub const OMIT: timespec = .{ .sec = 0, .nsec = 1000000001 };
+     },
+-    .linux => linux.UTIME,
++    .linux => if (timespec == linux.timespec) linux.UTIME else struct {
++        pub const NOW: timespec = .{ .sec = 0, .nsec = @intCast(linux.UTIME.NOW.nsec) };
++        pub const OMIT: timespec = .{ .sec = 0, .nsec = @intCast(linux.UTIME.OMIT.nsec) };
++    },
+     .netbsd => struct {
+         pub const NOW: timespec = .{ .sec = 0, .nsec = 0x3fffffff };
+         pub const OMIT: timespec = .{ .sec = 0, .nsec = 0x3ffffffe };
+@@ -118,7 +122,11 @@
+ };
+ 
+ pub const timespec = switch (native_os) {
+-    .linux => linux.timespec,
++    .linux => if (is_wasm_linux) extern struct {
++        sec: time_t,
++        nsec: c_long,
++        _pad: c_int = 0,
++    } else linux.timespec,
+     .emscripten => emscripten.timespec,
+     // lib/libc/include/wasm-wasi-musl/__struct_timespec.h
+     .wasi => extern struct {
+@@ -4088,7 +4096,10 @@
+     else => void,
+ };
+ pub const itimerspec = switch (native_os) {
+-    .linux => linux.itimerspec,
++    .linux => if (is_wasm_linux) extern struct {
++        it_interval: timespec,
++        it_value: timespec,
++    } else linux.itimerspec,
+     .dragonfly, .freebsd, .netbsd, .openbsd, .haiku, .illumos, .windows, .wasi => extern struct {
+         interval: timespec,
+         value: timespec,
+@@ -4437,7 +4448,30 @@
+     else => void,
+ };
+ pub const rusage = switch (native_os) {
+-    .linux => linux.rusage,
++    // musl expands both kernel timevals to 64-bit seconds and microseconds.
++    .linux => if (is_wasm_linux) extern struct {
++        utime: timeval,
++        stime: timeval,
++        maxrss: c_long,
++        ixrss: c_long,
++        idrss: c_long,
++        isrss: c_long,
++        minflt: c_long,
++        majflt: c_long,
++        nswap: c_long,
++        inblock: c_long,
++        oublock: c_long,
++        msgsnd: c_long,
++        msgrcv: c_long,
++        nsignals: c_long,
++        nvcsw: c_long,
++        nivcsw: c_long,
++        __reserved: [16]c_long = @splat(0),
++
++        pub const SELF = linux.rusage.SELF;
++        pub const CHILDREN = linux.rusage.CHILDREN;
++        pub const THREAD = linux.rusage.THREAD;
++    } else linux.rusage,
+     .emscripten => emscripten.rusage,
+     .driverkit, .ios, .maccatalyst, .macos, .tvos, .visionos, .watchos => extern struct {
+         utime: timeval,
+@@ -7015,7 +7049,10 @@
+ };
+ 
+ pub const timeval = switch (native_os) {
+-    .linux => linux.timeval,
++    .linux => if (is_wasm_linux) extern struct {
++        sec: i64,
++        usec: i64,
++    } else linux.timeval,
+     .emscripten => emscripten.timeval,
+     .windows => extern struct {
+         sec: c_long,
+@@ -8078,7 +8115,9 @@
+ };
+ 
+ pub const pthread_attr_t = switch (native_os) {
+-    .linux, .emscripten, .dragonfly => extern struct {
++    .linux, .emscripten, .dragonfly => if (is_wasm_linux) extern struct {
++        data: [9]c_uint,
++    } else extern struct {
+         __size: [56]u8,
+         __align: c_long,
+     },
+diff --git a/std/heap.zig b/std/heap.zig
+--- a/std/heap.zig
++++ b/std/heap.zig
+@@ -13,7 +13,13 @@
+ pub const SmpAllocator = @import("heap/SmpAllocator.zig");
+ pub const FixedBufferAllocator = @import("heap/FixedBufferAllocator.zig");
+ pub const PageAllocator = @import("heap/PageAllocator.zig");
+-pub const WasmAllocator = if (builtin.single_threaded) BrkAllocator else @compileError("unimplemented");
++pub const WasmAllocator = if (builtin.cpu.arch == .wasm32 and builtin.os.tag == .linux and
++    builtin.link_libc and builtin.target.isMuslLibC())
++    c_allocator_impl
++else if (builtin.single_threaded)
++    BrkAllocator
++else
++    @compileError("unimplemented");
+ pub const BrkAllocator = @import("heap/BrkAllocator.zig");
+ 
+ pub const DebugAllocatorConfig = @import("heap/debug_allocator.zig").Config;
+@@ -834,6 +840,7 @@
+         .sparc64 => 8 << 10,
+         .x86, .x86_64 => 4 << 10,
+         .xtensa, .xtensaeb => 4 << 10,
++        .wasm32 => 64 << 10,
+         else => null,
+     },
+     .freestanding, .other => switch (builtin.cpu.arch) {
+@@ -997,6 +1004,7 @@
+         .sparc64 => 8 << 10,
+         .x86, .x86_64 => 4 << 10,
+         .xtensa, .xtensaeb => 4 << 10,
++        .wasm32 => 64 << 10,
+         else => null,
+     },
+     .freestanding => switch (builtin.cpu.arch) {
+diff --git a/std/os/linux.zig b/std/os/linux.zig
+--- a/std/os/linux.zig
++++ b/std/os/linux.zig
+@@ -53,6 +53,7 @@
+         .gnux32, .muslx32 => @import("linux/x32.zig"),
+         else => @import("linux/x86_64.zig"),
+     },
++    .wasm32 => @import("linux/wasm32.zig"),
+     else => struct {},
+ };
+ 
+@@ -141,6 +142,7 @@
+         else => syscalls.X64,
+     },
+     .xtensa, .xtensaeb => syscalls.Xtensa,
++    .wasm32 => @import("linux/wasm32-syscalls.zig").SYS,
+     else => @compileError("The Zig Standard Library is missing syscall definitions for the target CPU architecture"),
+ };
+ 
+@@ -174,7 +176,7 @@
+         UNINITIALIZED: bool = false,
+         _: u5 = 0,
+     },
+-    .aarch64, .aarch64_be, .arm, .armeb, .thumb, .thumbeb => packed struct(u32) {
++    .aarch64, .aarch64_be, .arm, .armeb, .thumb, .thumbeb, .wasm32 => packed struct(u32) {
+         TYPE: MAP_TYPE,
+         FIXED: bool = false,
+         ANONYMOUS: bool = false,
+@@ -331,7 +333,7 @@
+         TMPFILE: bool = false,
+         _23: u9 = 0,
+     },
+-    .x86, .riscv32, .riscv64, .loongarch32, .loongarch64 => packed struct(u32) {
++    .x86, .riscv32, .riscv64, .loongarch32, .loongarch64, .wasm32 => packed struct(u32) {
+         ACCMODE: ACCMODE = .RDONLY,
+         _2: u4 = 0,
+         CREAT: bool = false,
+@@ -1997,6 +1999,8 @@
+ }
+ 
+ pub fn nanosleep(req: *const timespec, rem: ?*timespec) usize {
++    // SYS_nanosleep takes a time32 argument. Use the time64 clock syscall.
++    if (native_arch == .wasm32) return clock_nanosleep(.MONOTONIC, .{ .ABSTIME = false }, req, rem);
+     return syscall2(.nanosleep, @intFromPtr(req), @intFromPtr(rem));
+ }
+ 
+@@ -8679,7 +8683,7 @@
+ 
+ pub const timeval = extern struct {
+     sec: isize,
+-    usec: i64,
++    usec: if (native_arch == .wasm32) isize else i64,
+ };
+ 
+ pub const timezone = extern struct {
+@@ -8712,7 +8716,7 @@
+ };
+ 
+ // https://github.com/ziglang/zig/issues/4726#issuecomment-2190337877
+-pub const timespec = if (native_arch == .hexagon or native_arch == .riscv32) kernel_timespec else extern struct {
++pub const timespec = if (native_arch == .hexagon or native_arch == .riscv32 or native_arch == .wasm32) kernel_timespec else extern struct {
+     sec: isize,
+     nsec: isize,
+ };

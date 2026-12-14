@@ -4,8 +4,6 @@
   DRM only when its userspace memory requirements are supportable.
 - Add outbound UDP to the networking layer.
 - Revisit x86 execution and guest Node.
-- Remove musl's unused generic `_start_c`; section GC currently hides its
-  undefined reference to `main`.
 
 ## Validation suites
 
@@ -24,9 +22,9 @@
 
 ## Platform constraints
 
-- Track wasm guest-process teardown retaining host emulator memory. Repeated
-  guest process spawns cause host RSS to grow cumulatively instead of returning
-  to a steady state; this is a platform lifecycle constraint, not a Bash defect.
+- Measure host memory retained after shutdown across runtimes. In Node 26 on
+  Linux, 8,192 sequential launches of `/bin/true` in one guest levelled off
+  below 700 MiB RSS, but the process still held 521 MiB after shutdown.
 - Make wasm cancellation distinguish a completed cancellation-point syscall
   from one still blocked, so cancellation cannot discard side effects such as
   an acquired semaphore token.
@@ -40,20 +38,14 @@
   `/proc/self/fd` snapshot race.
 - Add a build-time store-path scanner for guest slices using
   `allowedReferences = [ ]`, with separate host and guest derivations.
-- Fix the browser CPU-handoff race where a stale typed-array view can throw a
-  `RangeError` after concurrent memory growth.
-- Add an explicit npm version-bump flow for release staging.
 - Fix System V IPC on wasm. The defconfig currently omits `CONFIG_SYSVIPC`.
   Enabling it builds the generic implementation, but `shmget` traps in
   `ipcget()`. Once fixed, restore util-linux's IPC tools and VM coverage.
 
 ## Deferred toolchain distribution
 
-- Assemble a standalone Lowland SDK after the Nix-native Rust platform is
-  complete. Bundle the patched Cargo and rustc, `lowland-clang`, the C/C++ and
-  Rust sysroots, compiler runtimes, crate patch catalog, and CMake/Autoconf
-  integration in one derivation. Leave Cargo runner configuration disabled
-  until `lowland-run` exists.
+- Package the SDK shell's compilers, sysroots, dependency ports, build-system
+  configuration and guest runner together for distribution outside Nix.
 - Turn the standalone SDK into a relocatable toolchain. Remove absolute Nix
   store references, make launchers and private shared libraries resolve paths
   relative to the SDK root, reduce the installed LLVM tools, and validate the

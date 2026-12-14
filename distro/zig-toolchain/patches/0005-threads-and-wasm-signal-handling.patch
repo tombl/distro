@@ -1,0 +1,38 @@
+diff --git a/std/Thread.zig b/std/Thread.zig
+--- a/std/Thread.zig
++++ b/std/Thread.zig
+@@ -304,7 +304,11 @@
+     /// The allocator to be used to allocate memory for the to-be-spawned thread
+     allocator: ?std.mem.Allocator = null,
+ 
+-    pub const default_stack_size = 16 * 1024 * 1024;
++    // Match the main stack on wasm32 Linux. Threads share its bounded linear memory.
++    pub const default_stack_size = if (target.cpu.arch == .wasm32 and native_os == .linux and target.isMuslLibC())
++        8 * 1024 * 1024
++    else
++        16 * 1024 * 1024;
+ };
+ 
+ pub const SpawnError = error{
+@@ -1727,6 +1731,7 @@
+         // TODO: Windows vectored exception handlers always run on the main stack, but we could use
+         // some target-specific inline assembly to swap the stack pointer.
+         .windows => return,
++        .linux => if (target.cpu.arch.isWasm() and target.isMuslLibC()) return,
+         .wasi => return,
+         else => {},
+     }
+diff --git a/std/debug.zig b/std/debug.zig
+--- a/std/debug.zig
++++ b/std/debug.zig
+@@ -1460,7 +1460,9 @@
+ }
+ 
+ /// Whether or not the current target can print useful debug information when a segfault occurs.
+-pub const have_segfault_handling_support = switch (native_os) {
++pub const have_segfault_handling_support = if (native_os == .linux and native_arch.isWasm() and builtin.target.isMuslLibC())
++    false
++else switch (native_os) {
+     .haiku,
+     .linux,
+     .serenity,

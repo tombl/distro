@@ -1,0 +1,121 @@
+diff --git a/src/link/Lld.zig b/src/link/Lld.zig
+--- a/src/link/Lld.zig
++++ b/src/link/Lld.zig
+@@ -218,7 +218,10 @@
+         .wasm => output_mode != .Obj,
+         else => unreachable,
+     };
++    const distro_wasm_linux = target_util.isWasmLinux(target);
+     const stack_size: u64 = options.stack_size orelse default: {
++        if (distro_wasm_linux)
++            break :default 8 * 1024 * 1024;
+         if (target.ofmt == .wasm and target.os.tag == .freestanding)
+             break :default 1 * 1024 * 1024; // 1 MiB
+         break :default 16 * 1024 * 1024; // 16 MiB
+@@ -1356,10 +1359,11 @@
+ fn wasmLink(lld: *Lld, arena: Allocator) !void {
+     const comp = lld.base.comp;
+     const diags = &comp.link_diags;
+-    const shared_memory = comp.config.shared_memory;
++    const target = &comp.root_mod.resolved_target.result;
++    const distro_wasm_linux = target_util.isWasmLinux(target);
++    const shared_memory = comp.config.shared_memory or distro_wasm_linux;
+     const export_memory = comp.config.export_memory;
+-    const import_memory = comp.config.import_memory;
+-    const target = &comp.root_mod.resolved_target.result;
++    const import_memory = comp.config.import_memory or distro_wasm_linux;
+     const base = &lld.base;
+     const wasm = &lld.ofmt.wasm;
+ 
+@@ -1423,6 +1427,12 @@
+ 
+         try argv.append("--error-limit=0");
+ 
++        if (distro_wasm_linux) {
++            // Reserve the null function pointer, SIG_IGN and SIG_HOLD.
++            try argv.append("--table-base=3");
++            try argv.appendSlice(&.{@ltoFlags@});
++        }
++
+         if (comp.config.lto != .none) {
+             switch (comp.root_mod.optimize_mode) {
+                 .Debug => {},
+@@ -1444,7 +1454,7 @@
+             try argv.append("--import-table");
+         }
+ 
+-        if (wasm.export_table) {
++        if (wasm.export_table or distro_wasm_linux) {
+             assert(!wasm.import_table);
+             try argv.append("--export-table");
+         }
+@@ -1464,8 +1474,10 @@
+             try argv.append(arg);
+         }
+ 
+-        if (wasm.max_memory) |max_memory| {
+-            const arg = try std.fmt.allocPrint(arena, "--max-memory={d}", .{max_memory});
++        const max_memory: ?u64 = wasm.max_memory orelse
++            if (distro_wasm_linux) @defaultMaxMemory@ else null;
++        if (max_memory) |value| {
++            const arg = try std.fmt.allocPrint(arena, "--max-memory={d}", .{value});
+             try argv.append(arg);
+         }
+ 
+@@ -1534,6 +1546,21 @@
+         const is_exe_or_dyn_lib = comp.config.output_mode == .Exe or
+             (comp.config.output_mode == .Lib and comp.config.link_mode == .dynamic);
+ 
++        const external_libc = distro_wasm_linux and comp.config.link_libc and
++            is_exe_or_dyn_lib and comp.libc_installation != null;
++        const csu: LibCInstallation.CrtPaths = if (external_libc)
++            try comp.getCrtPaths(arena)
++        else
++            .{};
++        if (csu.crt0) |path| try argv.append(try path.toString(arena));
++        if (csu.crti) |path| try argv.append(try path.toString(arena));
++        if (csu.crtbegin) |path| try argv.append(try path.toString(arena));
++
++        if (external_libc) {
++            try argv.append("-L");
++            try argv.append(comp.libc_installation.?.crt_dir.?);
++        }
++
+         if (comp.config.link_libc and is_exe_or_dyn_lib) {
+             if (target.os.tag == .wasi) {
+                 try argv.append(try comp.crtFileAsString(
+@@ -1547,7 +1574,7 @@
+                 try argv.append(try zigc.full_object_path.toString(arena));
+             }
+ 
+-            if (comp.config.link_libcpp) {
++            if (comp.config.link_libcpp and !distro_wasm_linux) {
+                 try argv.append(try comp.libcxx_static_lib.?.full_object_path.toString(arena));
+                 try argv.append(try comp.libcxxabi_static_lib.?.full_object_path.toString(arena));
+             }
+@@ -1591,6 +1618,17 @@
+         if (ubsan_rt_path) |p| {
+             try argv.append(try p.toStringZ(arena));
+         }
++
++        if (external_libc) {
++            if (comp.config.link_libcpp) try argv.appendSlice(&.{ "-lc++", "-lc++abi" });
++            try argv.appendSlice(target_util.libcFullLinkFlags(target));
++            // Zig's compiler-rt lacks Clang's Wasm exception tags, including
++            // __c_longjmp. Resolve remaining C builtins from the sysroot.
++            try argv.append("-lclang_rt.builtins");
++        }
++
++        if (csu.crtend) |path| try argv.append(try path.toString(arena));
++        if (csu.crtn) |path| try argv.append(try path.toString(arena));
+ 
+         try spawnLld(comp, arena, argv.items);
+ 
+@@ -1754,6 +1792,7 @@
+ const fs = std.fs;
+ const log = std.log.scoped(.link);
+ const mem = std.mem;
++const LibCInstallation = std.zig.LibCInstallation;
+ 
+ const Compilation = @import("../Compilation.zig");
+ const Zcu = @import("../Zcu.zig");

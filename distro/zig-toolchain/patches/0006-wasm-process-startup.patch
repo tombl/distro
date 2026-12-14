@@ -1,0 +1,28 @@
+diff --git a/std/start.zig b/std/start.zig
+--- a/std/start.zig
++++ b/std/start.zig
+@@ -26,7 +26,11 @@
+     } else if (builtin.output_mode == .Exe or @hasDecl(root, "main")) {
+         if (builtin.link_libc and @hasDecl(root, "main")) {
+             if (is_wasm) {
+-                @export(&mainWithoutEnv, .{ .name = "__main_argc_argv" });
++                if (native_os == .linux and builtin.target.isMuslLibC()) {
++                    @export(&main, .{ .name = "__main_argc_argv_envp" });
++                } else {
++                    @export(&mainWithoutEnv, .{ .name = "__main_argc_argv" });
++                }
+             } else if (!@typeInfo(@TypeOf(root.main)).@"fn".calling_convention.eql(.c)) {
+                 @export(&main, .{ .name = "main" });
+             }
+@@ -644,7 +648,10 @@
+     const envp = c_envp[0..env_count :null];
+ 
+     switch (builtin.os.tag) {
+-        .linux => {
++        .linux => if (!(is_wasm and builtin.target.isMuslLibC())) {
++            // A musl-hosted Wasm executable has no ELF image or program-header
++            // auxiliary-vector entries. musl has already initialized the Wasm
++            // TLS image before invoking this function.
+             const at_phdr = std.c.getauxval(elf.AT_PHDR);
+             const at_phnum = std.c.getauxval(elf.AT_PHNUM);
+             const phdrs = (@as([*]elf.Phdr, @ptrFromInt(at_phdr)))[0..at_phnum];

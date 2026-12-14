@@ -1,0 +1,170 @@
+diff --git a/lib/std/zig/LibCInstallation.zig b/lib/std/zig/LibCInstallation.zig
+--- a/lib/std/zig/LibCInstallation.zig
++++ b/lib/std/zig/LibCInstallation.zig
+@@ -679,7 +679,10 @@
+         args.appendAssumeCapacity(default_cc_exe);
+         return;
+     }
+-    const cc_env_var = std.zig.EnvVar.CC.get(environ_map) orelse {
++    // This probes the native libc, including for host tools in a cross build.
++    // In a cross SDK, CC points at the guest compiler.
++    const native_cc = if (environ_map.contains("ZIG_BUILD_TARGET")) environ_map.get("CC_FOR_BUILD") else null;
++    const cc_env_var = native_cc orelse std.zig.EnvVar.CC.get(environ_map) orelse {
+         args.appendAssumeCapacity(default_cc_exe);
+         return;
+     };
+diff --git a/lib/std/zig/system.zig b/lib/std/zig/system.zig
+--- a/lib/std/zig/system.zig
++++ b/lib/std/zig/system.zig
+@@ -409,6 +409,17 @@
+         },
+         else => {},
+     }
++    if (cpu.arch == .wasm32 and os.tag == .linux and
++        (query.abi orelse Target.Abi.default(cpu.arch, os.tag)) == .musl)
++    {
++        cpu.features.addFeatureSet(Target.wasm.featureSet(&.{
++            .atomics,
++            .bulk_memory,
++            .exception_handling,
++            .mutable_globals,
++            .sign_ext,
++        }));
++    }
+     updateCpuFeatures(
+         &cpu.features,
+         cpu.arch.allFeaturesList(),
+diff --git a/src/Compilation.zig b/src/Compilation.zig
+--- a/src/Compilation.zig
++++ b/src/Compilation.zig
+@@ -1865,13 +1865,13 @@
+         .Exe => true,
+     };
+ 
+-    if (options.linker_export_table and options.linker_import_table) {
++    const target = &options.root_mod.resolved_target.result;
++    if (options.linker_import_table and (options.linker_export_table or target_util.isWasmLinux(target))) {
+         return diag.fail(.export_table_import_table_conflict);
+     }
+ 
+     const have_zcu = options.config.have_zcu;
+     const use_llvm = options.config.use_llvm;
+-    const target = &options.root_mod.resolved_target.result;
+ 
+     const comp: *Compilation = comp: {
+         // We put the `Compilation` itself in the arena. Freeing the arena will free the module.
+@@ -2631,12 +2631,16 @@
+                 }
+             }
+ 
+-            if (comp.wantBuildLibUnwindFromSource()) {
+-                comp.queued_jobs.libunwind = true;
+-            }
+-            if (build_options.have_llvm and is_exe_or_dyn_lib and comp.config.link_libcpp) {
+-                comp.queued_jobs.libcxx = true;
+-                comp.queued_jobs.libcxxabi = true;
++            // Linux on Wasm uses the sysroot's libc++ and libc++abi. Its
++            // unwinder is built into libc++abi with the target exception ABI.
++            if (!target_util.isWasmLinux(target)) {
++                if (comp.wantBuildLibUnwindFromSource()) {
++                    comp.queued_jobs.libunwind = true;
++                }
++                if (build_options.have_llvm and is_exe_or_dyn_lib and comp.config.link_libcpp) {
++                    comp.queued_jobs.libcxx = true;
++                    comp.queued_jobs.libcxxabi = true;
++                }
+             }
+             if (build_options.have_llvm and is_exe_or_dyn_lib and comp.config.any_sanitize_thread) {
+                 comp.queued_jobs.libtsan = true;
+@@ -5699,7 +5703,16 @@
+         const o_basename = try std.fmt.allocPrint(arena, "{s}{s}", .{ o_basename_noext, out_ext });
+         const ext = c_object.src.ext orelse classifyFileExt(c_object.src.src_path);
+ 
+-        try argv.appendSlice(&[_][]const u8{ self_exe_path, "clang" });
++        if (target_util.isWasmLinux(target)) {
++            // The bundled Clang rejects Linux on Wasm. Use the target driver
++            // for C sources, including those compiled by a Zig build step.
++            const dir = comp.dirs.zig_lib;
++            try argv.append(try dir.join(arena, &.{ "libc", "wasm32-linux-musl", "clang" }));
++            const config = try dir.join(arena, &.{ "libc", "wasm32-linux-musl", "clang.cfg" });
++            try argv.append(try std.fmt.allocPrint(arena, "--config={s}", .{config}));
++        } else {
++            try argv.appendSlice(&[_][]const u8{ self_exe_path, "clang" });
++        }
+         // if "ext" is explicit, add "-x <lang>". Otherwise let clang do its thing.
+         if (c_object.src.ext != null or ext.clangNeedsLanguageOverride()) {
+             try argv.appendSlice(&[_][]const u8{ "-x", switch (ext) {
+@@ -6491,7 +6504,15 @@
+                 }
+             }
+ 
+-            if (comp.config.link_libcpp) {
++            if (comp.config.link_libcpp and target_util.isWasmLinux(target)) {
++                // The target-specific __config_site precedes the common headers.
++                for (comp.libc_include_dir_list) |include_dir| {
++                    try argv.append("-isystem");
++                    try argv.append(try fs.path.join(arena, &.{ include_dir, "wasm32-linux-musl/c++/v1" }));
++                    try argv.append("-isystem");
++                    try argv.append(try fs.path.join(arena, &.{ include_dir, "c++/v1" }));
++                }
++            } else if (comp.config.link_libcpp) {
+                 try argv.append("-isystem");
+                 try argv.append(try fs.path.join(arena, &[_][]const u8{
+                     comp.dirs.zig_lib.path.?, "libcxx", "include",
+@@ -6525,7 +6546,7 @@
+                 }
+             }
+ 
+-            if (comp.config.link_libunwind) {
++            if (comp.config.link_libunwind and !target_util.isWasmLinux(target)) {
+                 try argv.append("-isystem");
+                 try argv.append(try fs.path.join(arena, &[_][]const u8{
+                     comp.dirs.zig_lib.path.?, "libunwind", "include",
+diff --git a/src/codegen/llvm.zig b/src/codegen/llvm.zig
+--- a/src/codegen/llvm.zig
++++ b/src/codegen/llvm.zig
+@@ -52,6 +52,8 @@
+ }
+ 
+ pub fn targetTriple(allocator: Allocator, target: *const std.Target) ![]const u8 {
++    // clang, compiler-rt and LTO use the same, unversioned Linux triple.
++    if (target_util.isWasmLinux(target)) return allocator.dupe(u8, "@targetTriple@");
+     var llvm_triple = std.array_list.Managed(u8).init(allocator);
+     defer llvm_triple.deinit();
+ 
+diff --git a/src/main.zig b/src/main.zig
+--- a/src/main.zig
++++ b/src/main.zig
+@@ -4104,6 +4104,16 @@
+             for (paths.lib_dirs.items) |path| addLibDirectoryWarn2(io, &create_module.lib_directories, path, true);
+         }
+ 
++        if (target_util.isWasmLinux(target)) {
++            // musl supplies process startup, TLS and threads on this target.
++            if (create_module.opts.link_libc == null) create_module.opts.link_libc = true;
++            if (create_module.libc_paths_file == null and create_module.opts.link_libc.?) {
++                create_module.libc_paths_file = try create_module.dirs.zig_lib.join(arena, &.{
++                    "libc", "wasm32-linux-musl.conf",
++                });
++            }
++        }
++
+         if (create_module.libc_paths_file) |paths_file| {
+             create_module.libc_installation = LibCInstallation.parse(arena, io, paths_file, target) catch |err|
+                 fatal("unable to parse libc paths file at path {s}: {t}", .{ paths_file, err });
+diff --git a/src/target.zig b/src/target.zig
+--- a/src/target.zig
++++ b/src/target.zig
+@@ -95,7 +95,12 @@
+     return false;
+ }
+ 
++pub fn isWasmLinux(target: *const std.Target) bool {
++    return target.cpu.arch == .wasm32 and target.os.tag == .linux and target.abi == .musl;
++}
++
+ pub fn defaultSingleThreaded(target: *const std.Target) bool {
++    if (isWasmLinux(target)) return false;
+     switch (target.cpu.arch) {
+         .wasm32, .wasm64 => return true,
+         else => {},

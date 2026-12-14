@@ -16,33 +16,53 @@ enum {
 	environment_value_bytes = 2048,
 };
 
+struct spawn_strings {
+	char path[sizeof("/init")];
+	char echo[sizeof("/init")];
+	char cwd[sizeof("/")];
+	char environment[environment_count][environment_value_bytes];
+	unsigned char sentinel;
+};
+
 struct spawn_context {
 	char *environment[environment_count + 1];
-	char *path;
-	char *cwd;
-	char *growth;
-	pthread_mutex_t mutex;
-	pthread_cond_t condition;
-	int memory_ready;
+	struct spawn_strings *strings;
+	pthread_barrier_t handoff;
 };
+
+static void handoff(struct spawn_context *context)
+{
+	int error = pthread_barrier_wait(&context->handoff);
+
+	if (error && error != PTHREAD_BARRIER_SERIAL_THREAD)
+		test_fail("wait for spawn handoff");
+}
 
 static void *spawn_stress(void *argument)
 {
 	struct spawn_context *context = argument;
+	size_t old_end = __builtin_wasm_memory_size(0) * 65536;
+	int fds[2];
 
-	/* The InitMessage carrying this worker's memory is posted before the main
-	 * worker grows it. Waiting here also makes the old wrapper observable
-	 * before any high-memory pathname or environment pointer is consumed. */
-	if (pthread_mutex_lock(&context->mutex))
-		test_fail("lock spawn readiness mutex");
-	while (!context->memory_ready)
-		if (pthread_cond_wait(&context->condition, &context->mutex))
-			test_fail("wait for grown user memory");
-	if (pthread_mutex_unlock(&context->mutex))
-		test_fail("unlock spawn readiness mutex");
+	/* Touch the kernel from this worker before the other worker grows memory.
+	 * The subsequent syscalls must copy in both directions above our old end. */
+	if (pipe(fds))
+		test_perror("create handoff pipe");
+	handoff(context);
+	handoff(context);
+	struct spawn_strings *strings = context->strings;
+	if ((uintptr_t)strings < old_end)
+		test_fail("spawn arguments fit in the original memory");
+	if (write(fds[1], strings->path, sizeof("/init")) != sizeof("/init") ||
+	    read(fds[0], strings->echo, sizeof("/init")) != sizeof("/init"))
+		test_perror("copy through grown user memory");
+	if (memcmp(strings->echo, "/init", sizeof("/init")))
+		test_fail("handoff pipe changed spawn path");
+	close(fds[0]);
+	close(fds[1]);
 
 	for (int i = 0; i < iterations; i++) {
-		char *argv[] = { context->path, "--child", NULL };
+		char *argv[] = { strings->path, "--child", NULL };
 		posix_spawn_file_actions_t actions;
 		pid_t pid;
 		int error;
@@ -53,9 +73,9 @@ static void *spawn_stress(void *argument)
 		actions_initialized = !error;
 		if (!error)
 			error = posix_spawn_file_actions_addchdir_np(&actions,
-							       context->cwd);
+							       strings->cwd);
 		if (!error)
-			error = posix_spawn(&pid, context->path, &actions, NULL,
+			error = posix_spawn(&pid, strings->path, &actions, NULL,
 					    argv, context->environment);
 		if (actions_initialized)
 			posix_spawn_file_actions_destroy(&actions);
@@ -63,7 +83,7 @@ static void *spawn_stress(void *argument)
 			errno = error;
 			printf("posix-spawn-stress iteration=%d pages=%zu path=%p cwd=%p argv=%p envp=%p\n",
 			       i, (size_t)__builtin_wasm_memory_size(0),
-			       context->path, context->cwd, argv,
+			       strings->path, strings->cwd, argv,
 			       context->environment);
 			test_perror("posix_spawn high-memory child");
 		}
@@ -74,7 +94,7 @@ static void *spawn_stress(void *argument)
 	}
 
 	/* Keep the forced growth observable to the optimizer through the soak. */
-	if ((unsigned char)context->growth[growth_bytes - 1] != 0x5a)
+	if (strings->sentinel != 0x5a)
 		test_fail("growth buffer changed");
 	return NULL;
 }
@@ -87,39 +107,35 @@ int main(int argc, char **argv)
 
 	if (argc == 2 && !strcmp(argv[1], "--child"))
 		return 0;
-	if (pthread_mutex_init(&context.mutex, NULL) ||
-	    pthread_cond_init(&context.condition, NULL))
-		test_fail("initialize spawn synchronization");
+	if (pthread_barrier_init(&context.handoff, NULL, 2))
+		test_fail("initialize spawn handoff");
 	if (pthread_create(&thread, NULL, spawn_stress, &context) != 0)
 		test_fail("create spawn stress thread");
 
-	/* Grow only after pthread_create has posted the child's InitMessage, then
-	 * allocate every execve pointer beyond the child's captured old end. */
-	context.growth = malloc(growth_bytes);
-	if (!context.growth)
+	/* Wait for the worker to start. Put the strings at the end of a single
+	 * large allocation so the allocator cannot reuse low addresses for them. */
+	handoff(&context);
+	char *growth = malloc(growth_bytes);
+	if (!growth)
 		test_perror("allocate growth buffer");
-	memset(context.growth, 0x5a, growth_bytes);
-	context.path = strdup("/init");
-	context.cwd = strdup("/");
-	if (!context.path || !context.cwd)
-		test_perror("allocate spawn paths");
+	memset(growth, 0x5a, growth_bytes);
+	struct spawn_strings *strings = (void *)(growth + growth_bytes - sizeof(*strings));
+	context.strings = strings;
+	strcpy(strings->cwd, "/");
+	strcpy(strings->path, "/init");
 	for (int i = 0; i < environment_count; i++) {
-		context.environment[i] = malloc(environment_value_bytes);
-		if (!context.environment[i])
-			test_perror("allocate spawn environment");
+		context.environment[i] = strings->environment[i];
 		int prefix = snprintf(context.environment[i], environment_value_bytes,
 				      "STRESS_%d=", i);
 		memset(context.environment[i] + prefix, 'a' + i % 26,
 		       environment_value_bytes - prefix - 1);
 		context.environment[i][environment_value_bytes - 1] = 0;
 	}
-	if (pthread_mutex_lock(&context.mutex))
-		test_fail("lock spawn publication mutex");
-	context.memory_ready = 1;
-	if (pthread_cond_signal(&context.condition) ||
-	    pthread_mutex_unlock(&context.mutex))
-		test_fail("publish grown user memory");
+	handoff(&context);
 	if (pthread_join(thread, &result) != 0 || result)
 		test_fail("join spawn stress thread");
+	if (pthread_barrier_destroy(&context.handoff))
+		test_fail("destroy spawn handoff");
+	free(growth);
 	test_pass();
 }
