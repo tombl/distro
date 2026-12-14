@@ -5,21 +5,17 @@ import {
   bootMachine,
   type BlockStorage,
   consoleDevice,
+  createNetwork,
   entropyDevice,
   fileSystemDevice,
   type Device,
-  workerDevice,
-} from "@lowland/kernel";
-import type { MachinePluginInput } from "@lowland/kernel/plugin";
-import {
-  createNetwork,
-  guestAgent,
   guestFetchHandler,
   hostFetchNetwork,
-  MountFlags,
-  type GuestBoot,
-} from "@lowland/guest";
-import { BrowserFS } from "@lowland/guest/browser";
+  workerDevice,
+  type MachinePluginInput,
+} from "lowland/machine";
+import { guestAgent, MountFlags, type GuestBoot } from "lowland/guest";
+import { BrowserFS } from "lowland/browser";
 import { serveGuest } from "@lowland/bridge-site/client";
 
 const terminalElement = document.querySelector<HTMLElement>("[data-terminal]");
@@ -357,7 +353,7 @@ const guest = installedRoot
       ],
       init: ["/init"],
     });
-const networkAttachment = network.attach(guest);
+const networkAttachment = network.attach();
 
 const args: string[] = [];
 if (installDisk) args.push("lowland.install=1");
