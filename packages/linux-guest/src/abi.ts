@@ -1,4 +1,4 @@
-// Guest ABI schema (protocol v4).
+// Guest ABI schema (protocol v6).
 //
 // Every fact here is a KERNEL ABI fact for the wasm32 guest. Injected
 // syscalls bypass libc entirely, so these are asm-generic values on a
@@ -90,6 +90,7 @@ const nr = scalar_group("__NR_", {
   mount: 40,
   openat: 56,
   close: 57,
+  pipe2: 59,
   read: 63,
   write: 64,
   llseek: 62, // __NR3264_lseek -> sys_llseek on ILP32
@@ -108,6 +109,8 @@ const nr = scalar_group("__NR_", {
   ioctl: 29,
   kill: 129,
   getpid: 172,
+  syslog: 116,
+  openat2: 437,
 });
 
 /** asm-generic syscall numbers, e.g. `NR.openat === 56`. */
@@ -125,6 +128,7 @@ const o = scalar_group("O_", {
   RDWR: 0o2, // 2
   CREAT: 0o100, // 64
   EXCL: 0o200, // 128
+  NOCTTY: 0o400, // 256
   TRUNC: 0o1000, // 512
   APPEND: 0o2000, // 1024
   NONBLOCK: 0o4000, // 2048
@@ -147,9 +151,26 @@ export const AT = at.values;
 
 const mount_flags = scalar_group("MS_", {
   RDONLY: 1,
+  REMOUNT: 32,
   BIND: 4096,
+  MOVE: 8192,
   REC: 16384,
 });
+
+// openat2(2): include/uapi/linux/openat2.h.
+const resolve_flags = scalar_group("RESOLVE_", {
+  IN_ROOT: 0x10,
+});
+
+/** openat2 resolve flags, e.g. `RESOLVE.IN_ROOT`. */
+export const RESOLVE = resolve_flags.values;
+
+const open_how = define_struct(
+  "struct open_how",
+  { flags: U64LE, mode: U64LE, resolve: U64LE },
+  { assert_sizeof: true },
+);
+export const OpenHow = open_how.Schema;
 
 /** Linux mount flags accepted by {@link GuestAgent.mount}. */
 export const MountFlags = mount_flags.values;
@@ -213,6 +234,7 @@ const e = scalar_group("E", {
   BUSY: 16,
   EXIST: 17,
   XDEV: 18,
+  NODEV: 19,
   NOTDIR: 20,
   ISDIR: 21,
   INVAL: 22,
@@ -263,6 +285,10 @@ export const SIG = sig.values;
 const tioc = scalar_group("TIOC", {
   SWINSZ: 0x5414,
   VHANGUP: 0x5437,
+  SPTLCK: 0x40045431, // _IOW('T', 0x31, int)
+  // _IOR('T', 0x30, unsigned int) is 0x80045430, which the check compares as
+  // the guest's 32-bit long.
+  GPTN: 0x80045430 | 0,
 });
 
 /** Terminal ioctl requests, e.g. `TIOC.SWINSZ === 0x5414`. */
@@ -497,6 +523,7 @@ export const abi_checks: {
     "#include <signal.h>", // SIG*
     "#include <sys/wait.h>", // WIF*/W* macros
     "#include <sys/ioctl.h>", // TIOC*, struct winsize
+    "#include <linux/openat2.h>", // RESOLVE_*, struct open_how
   ],
   scalars: [
     ...nr.checks,
@@ -509,7 +536,8 @@ export const abi_checks: {
     ...e.checks,
     ...sig.checks,
     ...tioc.checks,
+    ...resolve_flags.checks,
   ],
-  structs: [stat.check, dirent.check, winsize.check],
+  structs: [stat.check, dirent.check, winsize.check, open_how.check],
   exprs: wait_checks,
 };

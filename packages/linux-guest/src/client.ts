@@ -3,7 +3,7 @@
 // flow catches SystemError, because exceptions are the errno channel.
 
 import type { VsockDevice } from "@lowland/kernel";
-import { AT, DT, E, O, parse_dirents, SystemError } from "./abi.ts";
+import { AT, DT, E, O, parse_dirents, RESOLVE, SystemError } from "./abi.ts";
 import { GuestSession } from "./conn.ts";
 import {
   CHUNK,
@@ -15,13 +15,15 @@ import {
   getpid,
   type GuestFd,
   mkdirat,
+  mkdirat_in,
   mount,
   openat,
+  openat2,
   read,
+  read_kernel_log,
   readlinkat,
   renameat,
-  spawn,
-  spawn_terminal,
+  switch_root,
   symlinkat,
   sync,
   unlinkat,
@@ -38,7 +40,14 @@ import {
   statToInfo,
   type WriteFileOptions,
 } from "./file.ts";
-import { ChildProcess, type TerminalSize } from "./process.ts";
+import {
+  ChildProcess,
+  spawn_stdio,
+  spawn_terminal,
+  type Stdio,
+  type StdioSpec,
+  type TerminalSize,
+} from "./process.ts";
 
 /** Data that can be written to a guest file: bytes, a `Blob`, or a stream of bytes. */
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
@@ -83,8 +92,61 @@ export interface ExecOptions {
    * const input = shell.stdin.getWriter();
    * await input.write(new TextEncoder().encode("tty\n"));
    * ```
+   *
+   * A terminal is shorthand for standard descriptors of its own, so it
+   * cannot be combined with `stdio`.
    */
   terminal?: boolean | TerminalSize;
+  /**
+   * What the process's standard input, output, and error are connected to.
+   * Each defaults to `"pipe"`, a pipe to the matching `ChildProcess` stream.
+   * `"null"` is `/dev/null`, `"stdout"` sends standard error wherever
+   * standard output goes, like `2>&1`, and an `FsFile` from `guest.fs.open`
+   * connects that guest file, which the process shares with you, offset and
+   * all. A stream whose descriptor is not a pipe has nothing behind it:
+   * `stdout` and `stderr` are empty, writes to `stdin` reject, and closing
+   * `stdin` does nothing, neither closing the file nor ending the process's
+   * input.
+   *
+   * The process gets its own reference to a file, so you can close the
+   * `FsFile` once `exec` resolves.
+   *
+   * @example Collect errors with the output, with no input
+   * ```ts
+   * const build = await guest.run(["make"], { stdio: ["null", "pipe", "stdout"] });
+   * console.log(new TextDecoder().decode(build.stdout));
+   * ```
+   *
+   * @example Redirect a command to and from guest files
+   * ```ts
+   * await using input = await guest.fs.open("/tmp/in.txt");
+   * await using output = await guest.fs.open("/tmp/out.txt", {
+   *   write: true,
+   *   create: true,
+   *   truncate: true,
+   * });
+   * const sorted = await guest.exec(["sort"], { stdio: [input, output, "pipe"] });
+   * await sorted.status;
+   * ```
+   */
+  stdio?: readonly [Exclude<StdioSpec, "stdout">, Exclude<StdioSpec, "stdout">, StdioSpec];
+}
+
+const PIPES: Stdio = ["pipe", "pipe", "pipe"];
+
+function stdio_of(options: ExecOptions): Stdio {
+  const { stdio } = options;
+  if (stdio === undefined) return PIPES;
+  if (options.terminal) throw new TypeError("exec cannot combine `terminal` and `stdio`");
+  if (!Array.isArray(stdio) || stdio.length !== 3) {
+    throw new TypeError("exec `stdio` must have three entries");
+  }
+  stdio.forEach((spec: unknown, fd) => {
+    if (spec === "pipe" || spec === "null" || spec instanceof FsFile) return;
+    if (spec === "stdout" && fd === 2) return;
+    throw new TypeError(`exec \`stdio[${fd}]\` cannot be ${String(spec)}`);
+  });
+  return stdio;
 }
 
 /**
@@ -265,6 +327,21 @@ export interface GuestClientCapabilities {
   readonly exec: Exec;
   readonly mount: Mount;
   readonly unmount: Unmount;
+  /**
+   * Asks PID 1 to enter /sysroot, then start `init` there if given, and
+   * ends the session: PID 1 switches between sessions, and the next call
+   * connects a new one.
+   */
+  switch_root(init?: { argv: readonly string[]; env: readonly string[] }): Promise<void>;
+  /** The end of the kernel log, as text. */
+  kernel_log(): Promise<string>;
+  /**
+   * Opens `path` as a directory with `root` as its `/`, creating missing
+   * directories: symlinks, absolute or relative, and `..` never leave
+   * `root`. The result is an `O_PATH` descriptor, which other calls on this
+   * session name as `/proc/self/fd/N`.
+   */
+  open_directory_in(root: string, path: string): Promise<GuestFd>;
 }
 
 // A process may hold up to four blocked lanes (reap, stdout, stderr, one
@@ -343,6 +420,59 @@ class GuestClient {
     await sync(await this.#connect());
   }
 
+  async switch_root(init?: { argv: readonly string[]; env: readonly string[] }) {
+    const pending = this.#connect();
+    const session = await pending;
+    await switch_root(session, init && { ...init, cwd: "/" });
+    if (this.#session === pending) this.#session = null;
+    session.close();
+  }
+
+  async open_directory_in(root: string, path: string) {
+    const session = await this.#connect();
+    const how = { flags: O.PATH | O.DIRECTORY | O.CLOEXEC, resolve: RESOLVE.IN_ROOT };
+    const parts = path.split("/").filter(Boolean);
+    await using root_fd = await openat(session, root, O.PATH | O.DIRECTORY | O.CLOEXEC, 0);
+    const open = (count: number) =>
+      openat2(session, root_fd, parts.slice(0, count).join("/") || ".", how);
+    try {
+      return await open(parts.length);
+    } catch (error) {
+      if (!(error instanceof SystemError && error.code === "ENOENT")) throw error;
+    }
+    // Something is missing: walk down, creating each missing directory in
+    // the directory its parent resolved to.
+    let parent = await open(0);
+    try {
+      for (let count = 1; count <= parts.length; count++) {
+        let next: GuestFd;
+        try {
+          next = await open(count);
+        } catch (error) {
+          if (!(error instanceof SystemError && error.code === "ENOENT")) throw error;
+          try {
+            await mkdirat_in(parent, parts[count - 1]!, 0o755);
+          } catch (error) {
+            // A dangling symlink: opening it again fails honestly below.
+            if (!(error instanceof SystemError && error.code === "EEXIST")) throw error;
+          }
+          next = await open(count);
+        }
+        await parent.close();
+        parent = next;
+      }
+      return parent;
+    } catch (error) {
+      await parent.close();
+      throw error;
+    }
+  }
+
+  async kernel_log() {
+    const log = await read_kernel_log(await this.#connect(), 4096);
+    return new TextDecoder().decode(log);
+  }
+
   async mount(source: string | null, target: string, options: MountOptions = {}) {
     await mount(
       await this.#connect(),
@@ -387,7 +517,7 @@ class GuestClient {
   async writeFile(path: string, data: FileData, options: WriteFileOptions = {}) {
     const session = await this.#connect();
     options.signal?.throwIfAborted();
-    let flags = O.WRONLY;
+    let flags = O.WRONLY | O.CLOEXEC;
     if (options.create ?? true) flags |= O.CREAT;
     if (options.createNew) flags |= O.CREAT | O.EXCL;
     if (options.append) flags |= O.APPEND;
@@ -524,8 +654,8 @@ class GuestClient {
     if (dst && dst.dev === src.dev && dst.ino === src.ino) {
       throw new SystemError(E.INVAL);
     }
-    await using src_fd = await openat(session, from, O.RDONLY, 0);
-    await using dst_fd = await openat(session, to, O.WRONLY | O.CREAT, 0o666);
+    await using src_fd = await openat(session, from, O.RDONLY | O.CLOEXEC, 0);
+    await using dst_fd = await openat(session, to, O.WRONLY | O.CREAT | O.CLOEXEC, 0o666);
     await ftruncate64(dst_fd, 0n);
     for (;;) {
       const data = await read(src_fd, CHUNK);
@@ -561,13 +691,14 @@ class GuestClient {
 
   async truncate(path: string, length = 0) {
     const session = await this.#connect();
-    await using fd = await openat(session, path, O.WRONLY, 0);
+    await using fd = await openat(session, path, O.WRONLY | O.CLOEXEC, 0);
     await ftruncate64(fd, BigInt(length));
   }
 
   async open(path: string, options: OpenOptions = {}) {
     const session = await this.#connect();
-    return new FsFile(await openat(session, path, openFlags(options), options.mode ?? 0o666));
+    const flags = openFlags(options) | O.CLOEXEC;
+    return new FsFile(await openat(session, path, flags, options.mode ?? 0o666));
   }
 
   #acquire_process_slot(): Promise<() => void> {
@@ -588,6 +719,7 @@ class GuestClient {
 
   async exec(argv: readonly string[], options: ExecOptions = {}) {
     if (!argv.length) throw new TypeError("exec argv must not be empty");
+    const stdio = stdio_of(options);
     options.signal?.throwIfAborted();
     const session = await this.#connect();
     options.signal?.throwIfAborted();
@@ -604,7 +736,7 @@ class GuestClient {
       const terminal = options.terminal === true ? { rows: 24, columns: 80 } : options.terminal;
       const spawned = terminal
         ? await spawn_terminal(session, argv, cwd, env, terminal)
-        : await spawn(session, argv, cwd, env);
+        : await spawn_stdio(session, argv, cwd, env, stdio);
       return new ChildProcess({
         session,
         ...spawned,
@@ -623,6 +755,9 @@ export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities
   return {
     ping: client.ping.bind(client),
     sync: client.sync.bind(client),
+    switch_root: client.switch_root.bind(client),
+    kernel_log: client.kernel_log.bind(client),
+    open_directory_in: client.open_directory_in.bind(client),
     fs: {
       readFile: client.readFile.bind(client),
       readTextFile: client.readTextFile.bind(client),
