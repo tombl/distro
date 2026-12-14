@@ -10,6 +10,7 @@
     "lowland": "workspace:*"
   },
   "devDependencies": {
-    "@playwright/test": "catalog:"
+    "@playwright/test": "catalog:",
+    "vite": "^8.2.1"
   }
 }

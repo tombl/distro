@@ -119,7 +119,14 @@ let
     };
   erofs = image "erofs";
   ext4 = image "ext4";
+  filesOnly = mkImage {
+    name = "image-files-only";
+    files."/data/message" = pkgs.writeText "message" "offline";
+    links."/data/current" = "message";
+  };
 in
+assert lib.assertMsg (fails [ ]) "mkImage accepted an empty image";
+assert lib.assertMsg (filesOnly.packages == [ ]) "mkImage added packages to a files-only image";
 # A virtual dependency is satisfied by its requested provider, a `!` conflict
 # installs nothing, and busybox still comes from the scope.
 assert lib.assertMsg (
@@ -181,6 +188,10 @@ assert lib.assertMsg (fails [
         test "$(debugfs -R 'cat /etc/site.pub' ${ext4} 2>/dev/null)" = "example public key"
         test "$(readlink erofs/etc/alias)" = merged
         test "$(readlink erofs/etc/current)" = site.pub
+        fsck.erofs --extract=files-only ${filesOnly}
+        test "$(cat files-only/data/current)" = offline
+        test ! -e files-only/etc/apk
+        test ! -e files-only/lib/apk
         touch $out
       '';
 }

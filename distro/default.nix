@@ -23,9 +23,8 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
   let
     inherit (self) callPackage;
     goPrograms = callPackage ./go-programs/package.nix { };
-    # The APK package, repository, and system-install machinery. It is private:
-    # images go through mkImage, and only the published repository and its
-    # checks index packages directly.
+    # Repository indexing and system installation stay internal. Expose the
+    # same package conversion to embedders and the image builder below.
     apk = callPackage ./apk {
       tools = self.apk-tools-host;
     };
@@ -134,6 +133,10 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     # Early platform tests boot without the guest agent so a broken SDK cannot
     # hide whether the kernel and libc reached userspace correctly.
     vm-test = callPackage ./vm-test/package.nix { };
+
+    # Convert a staged guest installation to an unsigned APK. The output
+    # directory contains one file, named by the derivation's filename attribute.
+    mkApk = apk.packageFrom;
 
     # The image constructor; see image/default.nix for its arguments. It
     # resolves package dependencies by name against this (final) scope.

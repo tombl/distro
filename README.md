@@ -22,6 +22,11 @@ Each machine starts with a fresh writable root. To run your own build, pass
 `{ image: "app.erofs" }` to `Linux.create()`. See the [quick start](https://docs.low.land/quick-start/)
 for browser setup and the [porting guide](https://docs.low.land/your-own-software/) for the SDK.
 
+The [porting template](templates/port) builds a C program into an image. Run
+`npm run boot` in the template to try it in Node and `npm run dev` to open it
+in a browser. Both hosts use the same [module](templates/port/hello.mjs).
+To distribute the program by itself, run `nix build .#apk` in the template.
+
 ## Package
 
 [`lowland`](packages/lowland) is the one npm package. Its entry points are layers you can

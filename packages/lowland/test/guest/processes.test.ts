@@ -204,6 +204,23 @@ guest_test("processes", async (t, fixture) => {
       });
     });
 
+    await t.test("finds locally installed commands on the default PATH", async () => {
+      for (const dir of ["bin", "sbin"]) {
+        const bin = `/usr/local/${dir}`;
+        const name = `local-${dir}`;
+        await guest.fs.mkdir(bin, { recursive: true });
+        await guest.fs.writeTextFile(`${bin}/${name}`, '#!/bin/sh\nprintf %s "$PATH"\n', {
+          mode: 0o755,
+        });
+        const result = await guest.run([name]);
+        assert.deepEqual(result.status, succeeded);
+        assert.equal(
+          decode(result.stdout),
+          "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        );
+      }
+    });
+
     await t.test("resolves commands from the supplied PATH and cwd", async () => {
       const bin = `${directory}/custom-bin`;
       await guest.fs.mkdir(bin);
@@ -236,6 +253,40 @@ guest_test("processes", async (t, fixture) => {
       abort_controller.abort(abort_reason);
       await assert.rejects(aborted.status, (error) => error === abort_reason);
     });
+
+    await t.test(
+      "aborts a queued spawn without running it or reordering its neighbors",
+      async () => {
+        // Hold all eight slots open until the cancelled spawn has rejected.
+        const busy = await Promise.all(Array.from({ length: 8 }, () => guest.spawn(["cat"])));
+        try {
+          const controller = new AbortController();
+          const reason = new Error("cancel queued spawn");
+          const log = `${directory}/order`;
+          const append = (line: string) => ["sh", "-c", `echo ${line} >> ${log}`];
+          const first = guest.run(append("first"));
+          const cancelled = guest.spawn(append("cancelled"), { signal: controller.signal });
+          const last = guest.run(append("last"));
+
+          // A round trip on the same session lets all three calls reach the queue.
+          await guest.fs.stat(directory);
+          controller.abort(reason);
+          await assert.rejects(within(5000, cancelled), (error) => error === reason);
+          await assert.rejects(guest.fs.stat(log), { code: "ENOENT" });
+
+          // Free just one slot. Both surviving commands must get a turn, in order.
+          await busy[0]!.stdin.close();
+          const results = await within(10_000, Promise.all([first, last]));
+          assert.deepEqual(
+            results.map((result) => result.status),
+            [succeeded, succeeded],
+          );
+          assert.equal(await guest.fs.readTextFile(log), "first\nlast\n");
+        } finally {
+          await Promise.all(busy.map((child) => child[Symbol.asyncDispose]()));
+        }
+      },
+    );
 
     await t.test("settles buffered stdin before its descriptor is reused", async () => {
       // The short-lived background process keeps the old stdin pipe open
