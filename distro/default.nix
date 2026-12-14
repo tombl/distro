@@ -81,6 +81,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     go-toolchain = callPackage ./go-toolchain/package.nix { };
     buildGoModule = self.go-toolchain.buildGoModule;
     go-compat = callPackage ./go-compat/package.nix { };
+    go = callPackage ./go/package.nix { inherit apk; };
     inherit (goPrograms)
       age
       caddy

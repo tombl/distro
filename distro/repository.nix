@@ -20,6 +20,7 @@
   fzf,
   gawk,
   git,
+  go,
   grep,
   jq,
   less,
@@ -77,6 +78,7 @@ apk.mkRepository {
       fzf
       gawk
       git
+      go
       grep
       jq
       less
