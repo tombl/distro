@@ -11,13 +11,13 @@ Guest programs are WebAssembly binaries for 32-bit Linux, linked statically agai
 existing x86 or Arm binaries do not run, and neither do container images. Software has to be
 compiled for the guest, and either installed at runtime or built into the root image.
 
-The default image has BusyBox and apk, and the public repository has a few dozen ported
-packages, Python, Lua, QuickJS, Git, curl, SQLite and Vim among them. If what you need is
-there, you need no compiler.
+The default image has BusyBox and apk. With a network attached, use `apk search`
+to find programs you can install without a compiler, including Python, Lua,
+QuickJS, Git, curl, SQLite and Vim.
 
 ## Installing at runtime
 
-With a network attached, apk installs from the public repository:
+Install packages from the public repository with `apk add`.
 
 ```js
 await linux.run(["apk", "add", "python"]);
@@ -27,9 +27,72 @@ await linux.run(["apk", "add", "python"]);
 npx lowland run --network nat sh -c 'apk add python && python3 -V'
 ```
 
-The package lands in the memory layer, so it costs a download on every boot and is gone when the
-machine ends. That is fine for trying things. For anything you boot repeatedly, build an
-image.
+Package names and command names can differ. For example, install `ripgrep` to
+get `rg`, `bottom` for `btm` and `uutils` for the `coreutils` command.
+
+```sh
+apk add ripgrep fd
+echo 'hello from Wasm' >/tmp/hello.txt
+fd -t f hello /tmp
+rg -n Wasm /tmp
+```
+
+In the default image, packages land in memory and disappear when the machine
+exits. For programs you boot repeatedly, build an image.
+
+### Choosing a shell
+
+On low.land, run `apk add nushell` and then `nu` to try a structured shell.
+Run `exit` to return to ash. You can also give an embedder a root image
+with Nushell as its only shell.
+
+```sh
+npx lowland build -p nushell -o nu.erofs
+npx lowland run --image nu.erofs nu -c '1..10 | math sum'
+npx lowland run -t --image nu.erofs nu
+```
+
+The first command inside the guest prints `55`. The second opens an
+interactive terminal. Try `ps | first 5 | select pid name`. Add
+`-p busybox` at build time if scripts also need `/bin/sh` or external
+commands like `cat`. Nushell's `idx` commands need memory-mapped files and
+are unavailable on this target.
+
+### Python packages
+
+Create a virtual environment in the guest to get a copy of pip. With the Node.js
+[network adapter](/networking/#in-nodejs), pip can fetch packages over HTTPS.
+
+```sh
+npx lowland run --network nat sh
+apk add python
+python3 -m venv /tmp/app
+. /tmp/app/bin/activate
+python -m pip install idna==3.18
+python -c 'import idna; print(idna.encode("münchen.de").decode())'
+```
+
+This prints `xn--mnchen-3ya.de`. Keep the bundled pip. It includes changes for
+running without `mmap` that an upgrade from PyPI would overwrite.
+
+For a browser or an offline guest, download pure Python wheels on the build
+machine and copy them into the image. The browser's HTTP adapter cannot carry
+pip's HTTPS connections.
+
+```sh
+python3 -m pip download --only-binary=:all: --platform any -d wheels idna==3.18
+npx lowland build -p busybox -p python -f ./wheels:/wheels -o python.erofs
+```
+
+Boot `python.erofs` in either environment. After creating and activating the
+virtual environment, install from the directory in the image.
+
+```sh
+python -m pip install --no-index --find-links=/wheels idna==3.18
+```
+
+Wheels containing native extensions for x86 or Arm cannot run here. Lowland's
+Python has its native modules built in statically.
 
 ## Building an image
 

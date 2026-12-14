@@ -1,0 +1,14 @@
+--- a/build.rs
++++ b/build.rs
+@@ -276,6 +276,11 @@
+         if !win_target() {
+             cfg.flag("-DHAVE_LOCALTIME_R");
+         }
++        if env::var("CARGO_CFG_TARGET_VENDOR").is_ok_and(|v| v == "lowland") {
++            // Linux on Wasm has no file-backed mappings or shared WAL index.
++            cfg.define("SQLITE_OMIT_WAL", "1").define("SQLITE_MAX_MMAP_SIZE", "0");
++        }
++
+         if env::var("TARGET").is_ok_and(|v| v.starts_with("wasm32-wasi")) {
+             cfg.flag("-USQLITE_THREADSAFE")
+                 .flag("-DSQLITE_THREADSAFE=0")

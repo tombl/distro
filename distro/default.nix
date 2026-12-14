@@ -23,6 +23,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
   let
     inherit (self) callPackage;
     goPrograms = callPackage ./go-programs/package.nix { };
+    rustPrograms = callPackage ./rust-programs/package.nix { };
     # Repository indexing and system installation stay internal. Expose the
     # same package conversion to embedders and the image builder below.
     apk = callPackage ./apk {
@@ -72,7 +73,19 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     rust-compat = callPackage ./rust-compat/package.nix { };
     rust-crate-patches = callPackage ./rust-crate-patches/package.nix { };
     rustPlatform = callPackage ./rust-platform/package.nix { };
-    rust-cli-matrix = callPackage ./rust-cli-matrix/package.nix { };
+    inherit (rustPrograms)
+      bat
+      bottom
+      delta
+      dust
+      eza
+      fd
+      hyperfine
+      ripgrep
+      uutils
+      zoxide
+      ;
+
     # A native forked Go compiler plus nixpkgs' module builder for linux/wasm.
     go-toolchain = callPackage ./go-toolchain/package.nix { };
     buildGoModule = self.go-toolchain.buildGoModule;
@@ -114,6 +127,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     lua = callPackage ./lua/package.nix { };
     make = callPackage ./make/package.nix { };
     ncurses = callPackage ./ncurses/package.nix { };
+    nushell = callPackage ./nushell/package.nix { };
     openssl = callPackage ./openssl/package.nix { };
     patch = callPackage ./patch/package.nix { };
     python = callPackage ./python/package.nix { };

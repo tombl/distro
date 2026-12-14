@@ -1,4 +1,4 @@
-# Exact-version compatibility sources shared by the Rust CLI matrix. rustix
+# Exact-version compatibility sources shared by the SDK and distro. rustix
 # remains on its libc backend; linux-raw-sys supplies UAPI types and numbers,
 # never a WebAssembly raw-syscall implementation.
 {
@@ -19,6 +19,11 @@ let
   };
 
   linuxRawSysUpstream = {
+    "0.4.15" = fetchCrateSource {
+      name = "linux-raw-sys";
+      version = "0.4.15";
+      hash = "sha256-0mxS29MtzPLRDKx3Jfjq5SlohftXA7Jh99Cgc57IB6s=";
+    };
     "0.11.0" = fetchCrateSource {
       name = "linux-raw-sys";
       version = "0.11.0";
@@ -32,6 +37,11 @@ let
   };
 
   rustixUpstream = {
+    "0.38.44" = fetchCrateSource {
+      name = "rustix";
+      version = "0.38.44";
+      hash = "sha256-/bW8GuK6pZGADfFsnKeGGb9lwEiLQblszsXREiDYwVQ=";
+    };
     "1.1.2" = fetchCrateSource {
       name = "rustix";
       version = "1.1.2";
@@ -75,11 +85,10 @@ let
     LIBCLANG_PATH = "${llvm-toolchain-unwrapped}/lib";
   };
 
-  mkLinuxRawSys =
-    version:
-    pkgs.runCommand "linux-raw-sys-${version}-wasm32-linux"
+  # Generate the target bindings once, independently of the consuming crate.
+  bindings =
+    pkgs.runCommand "linux-raw-sys-wasm32-bindings"
       {
-        inherit (linuxRawSysUpstream.${version}) passthru;
         nativeBuildInputs = [
           generator
           # Linux headers_install builds host helpers; use the build-platform
@@ -87,7 +96,6 @@ let
           # patched libclang through the generator derivation above.
           pkgs.clang
           pkgs.gnumake
-          pkgs.patch
           pkgs.rsync
           pkgs.rustfmt
         ];
@@ -109,19 +117,34 @@ let
           exit 1
         fi
 
+        mkdir "$out"
+        cp generator-source/src/wasm32/*.rs "$out/"
+        cp ${./wasm32-ioctl.rs} "$out/ioctl.rs"
+      '';
+
+  mkLinuxRawSys =
+    version:
+    pkgs.runCommand "linux-raw-sys-${version}-wasm32-linux"
+      {
+        inherit (linuxRawSysUpstream.${version}) passthru;
+        nativeBuildInputs = [ pkgs.patch ];
+      }
+      ''
         cp -r ${linuxRawSysUpstream.${version}} $out
         chmod -R u+w $out
-        patch -p1 -d $out < ${./linux-raw-sys-lib.patch}
+        # The 0.4 series uses a single c_char definition across all targets.
+        ${lib.optionalString (lib.versionAtLeast version "0.11") ''
+          patch --fuzz=0 -p1 -d $out < ${./linux-raw-sys-lib.patch}
+        ''}
         mkdir $out/src/wasm32
-        cp generator-source/src/wasm32/*.rs $out/src/wasm32/
-        cp ${./wasm32-ioctl.rs} $out/src/wasm32/ioctl.rs
 
-        # The generator patch is the single source of truth for the supported
-        # module set. Publish every binding it emitted for the Lowland target.
-        for module_path in generator-source/src/wasm32/*.rs; do
+        # Earlier crate releases expose a smaller set of features.
+        for module_path in ${bindings}/*.rs; do
           test -s "$module_path"
           module=''${module_path##*/}
           module=''${module%.rs}
+          grep -q "^$module =" "$out/Cargo.toml" || continue
+          cp "$module_path" "$out/src/wasm32/"
           printf '%s\n' \
             "#[cfg(feature = \"$module\")]" \
             '#[cfg(all(' \
@@ -148,7 +171,10 @@ let
       ''
         cp -r ${rustixUpstream.${version}} $out
         chmod -R u+w $out
-        patch -p1 -d $out < ${./rustix-wasm32-linux.patch}
+        patch --fuzz=0 -p1 -d $out < ${./rustix-ioctl.patch}
+        ${lib.optionalString (lib.versionAtLeast version "1") ''
+          patch --fuzz=0 -p1 -d $out < ${./rustix-wasm32-linux.patch}
+        ''}
       '';
 
   rustix = lib.mapAttrs (version: _: mkRustix version) rustixUpstream;

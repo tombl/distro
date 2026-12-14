@@ -1,0 +1,12 @@
+--- a/src/sys/ioctl/linux.rs
++++ b/src/sys/ioctl/linux.rs
+@@ -42,7 +42,8 @@
+     target_arch = "x86_64",
+     target_arch = "aarch64",
+     target_arch = "riscv32",
+-    target_arch = "riscv64"
++    target_arch = "riscv64",
++    target_vendor = "lowland"
+ ))]
+ mod consts {
+     #[doc(hidden)]

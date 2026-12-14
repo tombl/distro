@@ -1,0 +1,11 @@
+--- a/src/unix/mod.rs
++++ b/src/unix/mod.rs
+@@ -81,5 +81,7 @@
+         #[cfg(not(all(target_arch = "x86_64", target_pointer_width = "32")))]
+         pub tv_nsec: c_long,
+-        #[cfg(all(musl32_time64, target_endian = "little"))]
++        // On Lowland, repr(C) supplies the trailing four bytes. Keep the
++        // two-field struct literal available to callers, as in musl.
++        #[cfg(all(musl32_time64, not(lowland), target_endian = "little"))]
+         __pad0: Padding<u32>,
+     }

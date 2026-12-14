@@ -19,6 +19,13 @@
 }:
 
 let
+  wheelTools = pkgs.python313.withPackages (p: [ p.wheel ]);
+  pipTest = pkgs.runCommand "python-pip-test" { } ''
+    mkdir -p $out/usr/share/pip-test
+    cp ${pkgs.python313Packages.idna.dist}/*.whl $out/usr/share/pip-test/
+    cp ${./pip-test.py} $out/usr/share/pip-test/pip-test.py
+  '';
+
   package = stdenv.mkDerivation (finalAttrs: {
     pname = "python";
     version = "3.13.14";
@@ -65,17 +72,8 @@ let
       "--prefix=/usr"
       "--disable-shared"
       "--with-build-python=${pkgs.python313}/bin/python3"
-      # No pip, and it is not worth chasing. Two independent blockers:
-      # (1) --with-ensurepip=install misfires on a cross build: the Makefile hook
-      #     runs the *build-host* python with --root=/, so pip lands in the host
-      #     interpreter's scheme, never the target site-packages.
-      # (2) Even side-stepping that (unpack the bundled wheel into the guest's
-      #     site-packages by hand; it is pure python and imports fine), pip
-      #     cannot run: its vendored cachecontrol.filewrapper does an
-      #     unconditional `import mmap`, and mmap is disabled here (no
-      #     <sys/mman.h> on wasm), so `pip install --no-index <localwheel>`
-      #     fails at import before doing any work. Revisit only if pip drops
-      #     that mmap dependency or an mmap shim appears on this platform.
+      # The install hook runs the host Python when cross-compiling. Leave
+      # pip in ensurepip for the guest to install when creating a venv.
       "--with-ensurepip=no"
       "--disable-test-modules" # skip the _test* C extensions and Lib/test
 
@@ -135,11 +133,20 @@ let
 
     installFlags = [ "DESTDIR=$(out)" ];
 
-    # A minimal smoke test at build time: the interpreter binary is wasm, so it
-    # cannot run here; just confirm it and the stdlib landed.
     postInstall = ''
       test -x $out/usr/bin/python3.13
       test -f $out/usr/lib/python3.13/os.py
+
+      # Rich uses mmap only as a type. CacheControl can read a response
+      # into memory instead of mapping its temporary file. Repack the wheel
+      # so its RECORD contains the hashes of the files we actually ship.
+      (
+        cd "$TMPDIR"
+        wheels=$out/usr/lib/python3.13/ensurepip/_bundled
+        ${wheelTools}/bin/python3 -m wheel unpack "$wheels"/pip-*.whl
+        patch --fuzz=0 -p1 -d pip-*/ < ${./pip-no-mmap.patch}
+        ${wheelTools}/bin/python3 -m wheel pack --dest-dir "$wheels" pip-*/
+      )
 
       # CPython installs a snapshot of its cross-build configuration for
       # sysconfig and extension builds. Configure necessarily discovered the
@@ -178,6 +185,7 @@ let
           ca-certificates
           ncurses
           openssl
+          pipTest
           finalAttrs.finalPackage
         ];
       };

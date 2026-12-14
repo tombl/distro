@@ -23,7 +23,7 @@ mount -t proc proc /proc || fail "mounting proc failed"
 openssl ecparam -name prime256v1 -genkey -noout -out /tmp/key.pem 2>/tmp/sslerr ||
   fail "ec keygen failed: $(cat /tmp/sslerr)"
 openssl req -new -x509 -key /tmp/key.pem -out /tmp/cert.pem -days 3650 \
-  -subj /CN=localhost -addext subjectAltName=DNS:localhost 2>/tmp/sslerr ||
+  -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 2>/tmp/sslerr ||
   fail "self-signed cert failed: $(cat /tmp/sslerr)"
 # Make the ephemeral endpoint trusted by the system bundle. The initramfs is
 # writable, so the Python client can exercise create_default_context() without
@@ -621,6 +621,10 @@ grep -qx MPOK /tmp/mpout ||
   fail "multiprocessing test did not reach MPOK out=$(tr '\n' '|' </tmp/mpout) err=$(tr '\n' '|' </tmp/mperr)"
 test ! -s /tmp/mperr ||
   fail "multiprocessing test emitted stderr: $(tr '\n' '|' </tmp/mperr)"
+
+ip link set lo up || fail "bringing up loopback failed"
+python3 -m venv /tmp/venv || fail "creating a virtual environment failed"
+/tmp/venv/bin/python /usr/share/pip-test/pip-test.py || fail "pip wheel test failed"
 
 echo "::vm-test::pass"
 while :; do :; done

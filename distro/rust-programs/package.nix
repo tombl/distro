@@ -1,6 +1,5 @@
-# Ten ordinary Rust package builds form the compatibility acceptance matrix.
-# Target selection and exact transitive crate ports belong to rustPlatform, so
-# this file contains only upstream sources and application-level patches.
+# Each program is a regular guest package. Cargo selects the target-specific
+# dependency ports using the checksums from the upstream lockfile.
 {
   lib,
   pkgs,
@@ -61,6 +60,8 @@ let
       cargoHash = "sha256-Fycw1C6/SmqjBgoGl8YP+520vO1XpegaVa24pp6qVaM=";
     };
     uutils = {
+      mainProgram = "coreutils";
+      upstream = pkgs.uutils-coreutils;
       version = "0.9.0";
       src = fetch {
         owner = "uutils";
@@ -136,49 +137,42 @@ let
     };
   };
 
-  mkCandidate =
-    name: spec:
-    rustPlatform.buildRustPackage {
-      pname = name;
-      inherit (spec) version src;
-      patches = spec.patches or [ ];
-      inherit (spec) cargoHash;
-    };
-
-  candidates = lib.mapAttrs mkCandidate specs;
-
-  probes = {
-    gix-file-probe = rustPlatform.buildRustPackage {
-      pname = "gix-file-probe";
-      version = "0.1.0";
-      src = ./gix-file-probe;
-      cargoHash = "sha256-vlzdlYCnC6h48daCt64TJaMoAlyQDd6Cf+0xprZ39tQ=";
-    };
+  # Exercise gix on the same packed Git fixture as bat without shipping the probe.
+  gixProbe = rustPlatform.buildRustPackage {
+    pname = "gix-file-probe";
+    version = "0.1.0";
+    src = ./gix-file-probe;
+    cargoHash = "sha256-vlzdlYCnC6h48daCt64TJaMoAlyQDd6Cf+0xprZ39tQ=";
   };
 
-  guestCheck = vm-test.installedTest {
-    name = "rust-cli-matrix";
-    cpus = 2;
-    init = ./guest-test.sh;
-    contents = [
-      busybox
-      ca-certificates
-      git
-    ]
-    ++ lib.attrValues candidates
-    ++ lib.attrValues probes;
-  };
+  program =
+    pname: spec:
+    let
+      upstream = spec.upstream or pkgs.${pname};
+      drv = rustPlatform.buildRustPackage {
+        inherit pname;
+        inherit (spec) version src cargoHash;
+        patches = spec.patches or [ ];
+        meta = {
+          inherit (upstream.meta) description homepage license;
+          mainProgram = spec.mainProgram or upstream.meta.mainProgram or pname;
+        };
+        passthru.checks.guest = vm-test.installedTest {
+          name = pname;
+          cpus = 2;
+          init = pkgs.replaceVars ./guest-test.sh { inherit pname; };
+          contents = [
+            busybox
+            drv
+          ]
+          ++ lib.optionals (pname == "eza" || pname == "bat") [
+            ca-certificates
+            git
+          ]
+          ++ lib.optional (pname == "bat") gixProbe;
+        };
+      };
+    in
+    drv;
 in
-{
-  inherit candidates probes;
-  sources = lib.mapAttrs (_: spec: spec.src) specs;
-
-  package =
-    (pkgs.linkFarm "rust-cli-compatibility-matrix" (
-      lib.mapAttrsToList (name: path: { inherit name path; }) (candidates // probes)
-    )).overrideAttrs
-      (_: {
-        passthru.checks.guest = guestCheck;
-      });
-  recurseForDerivations = true;
-}
+lib.mapAttrs program specs

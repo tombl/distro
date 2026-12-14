@@ -178,3 +178,19 @@ index 34bf78e..c8bfc4b 100644
          target_os = "watchos",
          target_os = "tvos",
          target_os = "nto",
+@@ -756,6 +880,14 @@ impl Command {
+             if self.get_setsid() {
+                 cfg_select! {
+-                    all(target_os = "linux", target_env = "gnu") => {
++                    // Lowland's musl implements POSIX_SPAWN_SETSID. Falling
++                    // back to clone here fails in a multithreaded parent.
++                    all(
++                        target_os = "linux",
++                        any(
++                            target_env = "gnu",
++                            all(target_env = "musl", target_vendor = "lowland"),
++                        )
++                    ) => {
+                         flags |= libc::POSIX_SPAWN_SETSID as i32;
+                     }
+                     _ => {

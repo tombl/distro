@@ -8,8 +8,7 @@ diff --git a/build.rs b/build.rs
 +const WASM32_LINUX_MUSL: &str = "wasm32-lowland-linux-musl";
 
  /// Tries to use system libgit2 and emits necessary build script instructions.
-@@ -187,4 +189,10 @@
-     add_c_files(&mut cfg, "libgit2/deps/pcre");
+@@ -188,3 +190,9 @@
 
 +    if target == WASM32_LINUX_MUSL {
 +        // File-backed mappings are unavailable. Use libgit2's pread fallback.

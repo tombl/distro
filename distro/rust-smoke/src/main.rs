@@ -1,3 +1,5 @@
+#![feature(process_setsid)]
+
 use std::env;
 use std::fs;
 use std::io::{Read, Write};
@@ -45,6 +47,11 @@ fn process_child(args: &[String]) -> bool {
         }
         Some("--process-exit") => {
             std::process::exit(37);
+        }
+        Some("--session-leader") => {
+            // SAFETY: Neither query accesses application memory.
+            assert_eq!(unsafe { libc::getsid(0) }, unsafe { libc::getpid() });
+            true
         }
         Some("--process-exec") => {
             let error = Command::new("/bin/busybox")
@@ -122,6 +129,16 @@ fn test_process() {
     for handle in spawn_threads {
         handle.join().unwrap();
     }
+
+    // A second thread rules out falling back to copying the address space.
+    let session = thread::spawn(|| {
+        Command::new("/bin/rust-smoke")
+            .arg("--session-leader")
+            .setsid(true)
+            .status()
+            .unwrap()
+    });
+    assert!(session.join().unwrap().success());
 
     let uid_child = Command::new("/bin/busybox")
         .args(["printf", "UID OK"])

@@ -24,7 +24,10 @@ let
           ./0.2.190.patch
       )
     ]
-    ++ lib.optional (!before "0.2.185") ./sched.patch
+    ++ lib.optionals (!before "0.2.185") [
+      ./sched.patch
+      ./timespec.patch
+    ]
     ++ [ ./wasm32-linux.patch ];
 
   prepare =

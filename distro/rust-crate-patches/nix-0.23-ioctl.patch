@@ -1,0 +1,12 @@
+--- a/src/sys/ioctl/linux.rs
++++ b/src/sys/ioctl/linux.rs
+@@ -34,7 +34,8 @@
+           target_arch = "s390x",
+           target_arch = "x86_64",
+           target_arch = "aarch64",
+-          target_arch = "riscv64"))]
++          target_arch = "riscv64",
++          target_vendor = "lowland"))]
+ mod consts {
+     #[doc(hidden)]
+     pub const NONE: u8 = 0;

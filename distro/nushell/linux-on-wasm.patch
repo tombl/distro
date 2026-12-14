@@ -1,0 +1,209 @@
+--- a/crates/nu-path/src/tilde.rs
++++ b/crates/nu-path/src/tilde.rs
+@@ -60,7 +60,7 @@
+     }
+ }
+ 
+-#[cfg(not(target_arch = "wasm32"))]
++#[cfg(any(not(target_arch = "wasm32"), target_vendor = "lowland"))]
+ fn fallback_home_dir(username: &str) -> PathBuf {
+     PathBuf::from_iter([FALLBACK_USER_HOME_BASE_DIR, username])
+ }
+@@ -111,7 +111,7 @@
+     }
+ }
+ 
+-#[cfg(target_arch = "wasm32")]
++#[cfg(all(target_arch = "wasm32", not(target_vendor = "lowland")))]
+ fn user_home_dir(_: &str) -> PathBuf {
+     // if WASI is used, we try to get a home dir via HOME env, otherwise we don't have a home dir
+     let home = std::env::var("HOME").unwrap_or_else(|_| "/".to_string());
+--- a/crates/nu-path/src/trailing_slash.rs
++++ b/crates/nu-path/src/trailing_slash.rs
+@@ -37,7 +37,7 @@
+ }
+ 
+ /// `true` if the path has a trailing slash, including if it's the root directory.
+-#[cfg(target_arch = "wasm32")]
++#[cfg(all(target_arch = "wasm32", not(target_vendor = "lowland")))]
+ pub fn has_trailing_slash(path: &Path) -> bool {
+     // in the web paths are often just URLs, they are separated by forward slashes
+     path.to_str().is_some_and(|s| s.ends_with('/'))
+--- a/crates/nu-utils/src/time.rs
++++ b/crates/nu-utils/src/time.rs
+@@ -9,10 +9,10 @@
+     time::Duration,
+ };
+ 
+-#[cfg(not(target_arch = "wasm32"))]
++#[cfg(any(not(target_arch = "wasm32"), target_vendor = "lowland"))]
+ use std::time::Instant as InnerInstant;
+ 
+-#[cfg(target_arch = "wasm32")]
++#[cfg(all(target_arch = "wasm32", not(target_vendor = "lowland")))]
+ pub use web_time::Instant as InnerInstant;
+ 
+ /// WASM-safe alternative to [`std::time::Instant`].
+--- a/crates/nu-command/src/debug/info.rs
++++ b/crates/nu-command/src/debug/info.rs
+@@ -177,7 +177,7 @@
+     {
+         nix::sys::pthread::pthread_self() as u64
+     }
+-    #[cfg(target_arch = "wasm32")]
++    #[cfg(all(target_arch = "wasm32", not(target_vendor = "lowland")))]
+     {
+         // wasm doesn't have any threads accessible, so we return 0 as a fallback
+         0
+--- a/crates/nu-command/src/experimental/is_admin.rs
++++ b/crates/nu-command/src/experimental/is_admin.rs
+@@ -102,7 +102,7 @@
+     elevated
+ }
+ 
+-#[cfg(target_arch = "wasm32")]
++#[cfg(all(target_arch = "wasm32", not(target_vendor = "lowland")))]
+ fn is_root_impl() -> bool {
+     // in wasm we don't have a user system, so technically we are never root
+     false
+--- a/crates/nu-command/src/default_context.rs
++++ b/crates/nu-command/src/default_context.rs
+@@ -263,6 +263,9 @@
+             UTouch,
+             Glob,
+             Watch,
++        };
++        #[cfg(not(target_vendor = "lowland"))]
++        bind_command! {
+             Idx,
+             IdxInit,
+             IdxStatus,
+@@ -534,7 +537,7 @@
+             Job,
+         };
+ 
+-        #[cfg(not(target_family = "wasm"))]
++        #[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+         bind_command! {
+             JobSend,
+             JobRecv,
+--- a/crates/nu-command/src/filesystem/mod.rs
++++ b/crates/nu-command/src/filesystem/mod.rs
+@@ -1,6 +1,7 @@
+ mod cd;
+ mod du;
+ mod glob;
++#[cfg(not(target_vendor = "lowland"))]
+ mod idx;
+ mod ls;
+ mod mktemp;
+@@ -19,6 +20,7 @@
+ pub use cd::Cd;
+ pub use du::Du;
+ pub use glob::Glob;
++#[cfg(not(target_vendor = "lowland"))]
+ pub use idx::{Idx, IdxDirs, IdxDrop, IdxFiles, IdxFind, IdxInit, IdxSearch, IdxStatus, IdxWatch};
+ pub use ls::Ls;
+ pub use mktemp::Mktemp;
+--- a/crates/nu-command/Cargo.toml
++++ b/crates/nu-command/Cargo.toml
+@@ -165,10 +165,12 @@
+ [target.'cfg(all(not(target_arch = "wasm32"),not(target_os = "android")))'.dependencies]
+ arboard = { version = "3.6.0", default-features = false, features = ["wayland-data-control"] }
+ 
+-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
++[target.'cfg(any(not(target_arch = "wasm32"), target_vendor = "lowland"))'.dependencies]
+ # `mode` uses rustix::fs::Mode / rustix::process::umask; uucore 0.12 only
+ # enables rustix/process for that feature, so also enable `fs` (rustix/fs).
+ uucore = { workspace = true, features = ["fs", "mode"] }
++
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ fff-search = { workspace = true, optional = true, default-features = false }
+ 
+ [target.'cfg(unix)'.dependencies]
+--- a/crates/nu-utils/Cargo.toml
++++ b/crates/nu-utils/Cargo.toml
+@@ -44,7 +44,7 @@
+ [target.'cfg(unix)'.dependencies]
+ nix = { workspace = true, default-features = false, features = ["user", "fs"] }
+ 
+-[target.'cfg(target_arch = "wasm32")'.dependencies]
++[target.'cfg(all(target_arch = "wasm32", not(target_vendor = "lowland")))'.dependencies]
+ web-time = { workspace = true }
+ 
+ [lints]
+--- a/crates/nu-protocol/src/engine/jobs.rs
++++ b/crates/nu-protocol/src/engine/jobs.rs
+@@ -6,9 +6,9 @@
+     },
+ };
+ 
+-#[cfg(not(target_family = "wasm"))]
++#[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+ use nu_utils::time::Instant;
+-#[cfg(not(target_family = "wasm"))]
++#[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+ use std::time::Duration;
+ 
+ use nu_system::{UnfreezeHandle, kill_by_pid};
+@@ -290,7 +290,7 @@
+         }
+     }
+ 
+-    #[cfg(not(target_family = "wasm"))]
++    #[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+     pub fn recv_timeout(
+         &mut self,
+         filter_tag: Option<FilterTag>,
+@@ -321,7 +321,7 @@
+         }
+     }
+ 
+-    #[cfg(not(target_family = "wasm"))]
++    #[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+     pub fn try_recv(
+         &mut self,
+         filter_tag: Option<FilterTag>,
+--- a/crates/nu-command/src/system/which_.rs
++++ b/crates/nu-command/src/system/which_.rs
+@@ -573,7 +573,7 @@
+ // Since wasm and wasi
+ //  is not supposed to add executables ideologically,
+ // specify them collectively
+-#[cfg(any(target_os = "wasi", target_family = "wasm"))]
++#[cfg(any(target_os = "wasi", all(target_family = "wasm", not(target_vendor = "lowland"))))]
+ mod wasm {
+     use std::path::Path;
+ 
+--- a/crates/nu-command/src/experimental/mod.rs
++++ b/crates/nu-command/src/experimental/mod.rs
+@@ -9,11 +9,11 @@
+ #[cfg(all(unix, feature = "os"))]
+ mod job_unfreeze;
+ 
+-#[cfg(not(target_family = "wasm"))]
++#[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+ mod job_flush;
+-#[cfg(not(target_family = "wasm"))]
++#[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+ mod job_recv;
+-#[cfg(not(target_family = "wasm"))]
++#[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+ mod job_send;
+ 
+ pub use is_admin::IsAdmin;
+@@ -24,11 +24,11 @@
+ pub use job_list::JobList;
+ pub use job_spawn::JobSpawn;
+ 
+-#[cfg(not(target_family = "wasm"))]
++#[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+ pub use job_flush::JobFlush;
+-#[cfg(not(target_family = "wasm"))]
++#[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+ pub use job_recv::JobRecv;
+-#[cfg(not(target_family = "wasm"))]
++#[cfg(any(not(target_family = "wasm"), target_vendor = "lowland"))]
+ pub use job_send::JobSend;
+ 
+ #[cfg(all(unix, feature = "os"))]

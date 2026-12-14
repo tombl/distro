@@ -1,0 +1,15 @@
+--- a/src/ioctl/linux.rs
++++ b/src/ioctl/linux.rs
+@@ -49,5 +49,11 @@
+     target_arch = "riscv64",
+     target_arch = "loongarch64",
+-    target_arch = "csky"
++    target_arch = "csky",
++    all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland",
++    ),
+ ))]
+ mod consts {
