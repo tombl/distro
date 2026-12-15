@@ -41,7 +41,7 @@ inside a machine. The kernel enforces all of them, and its memory is in reach of
 that runs each program.
 
 Do not rely on them to separate tenants that do not trust each other. Give each tenant its own
-machine, with its own call to `Linux.create()`. Each machine has its own memory and its own
+machine, with its own call to `bootLinux()`. Each machine has its own memory and its own
 workers.
 
 ## What a machine can reach on the host

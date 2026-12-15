@@ -17,7 +17,7 @@ Everything a guest mounts at boot comes from one list, the mount table, which wo
 `/etc/fstab`. `image` is its entry at `/`, and `mounts` holds the rest:
 
 ```js
-await using linux = await Linux.create({
+await using linux = await bootLinux({
   mounts: [
     { path: "/data", source: "data.ext4", mode: "rw" },
     { path: "/src", source: new NodeFS("./src"), mode: "ro" },
@@ -42,7 +42,7 @@ Each entry has a `path`, and these fields:
 
 The guest mounts the root first, then a tmpfs at `/run` and `/tmp`, unless the table has an
 entry there, then the other entries in order. Missing mount points are created. If a mount
-fails, `Linux.create()` rejects with a `GuestBootError` that names the entry, and whose
+fails, `bootLinux()` rejects with a `GuestBootError` that names the entry, and whose
 `kernelLog` holds the end of the guest kernel's log, which usually says why.
 
 The `-v` option of `lowland run` is a mount entry on the command line. A host directory is
@@ -55,7 +55,7 @@ npx lowland run -v ./src:/src:ro -v data.ext4:/data sh
 
 ## The root filesystem
 
-By default `Linux.create()` uses `rootImage()` from `lowland/image`. It returns the mount entry `{ path: "/", source, type: "erofs", mode: "overlay" }`.
+By default `bootLinux()` uses `rootImage()` from `lowland/image`. It returns the mount entry `{ path: "/", source, type: "erofs", mode: "overlay" }`.
 Programs can change any file, including in `/etc` and `/usr`, but every change is lost when the
 machine ends. Every boot starts from the same files.
 
@@ -222,7 +222,7 @@ const worker = new Worker(new URL("./disk-worker.ts", import.meta.url), { type: 
 const disk = await workerDevice(worker);
 disk.closed.finally(() => worker.terminate());
 
-await using linux = await Linux.create({ plugins: [disk] });
+await using linux = await bootLinux({ plugins: [disk] });
 ```
 
 `read` and `write` receive views straight into guest memory, valid until the call returns, so
@@ -232,6 +232,10 @@ rejects with an `Error` of the same `name` and `message`.
 
 `truncate()` reserves the full capacity against the origin's storage quota at once, and a file
 that already exists keeps its size. Pick the capacity before the first run.
+
+At low.land, a new installation gets a 1 GiB disk. The live system waits until the first
+write to the installation disk to reserve that space. Existing installations keep their
+original disk size, including 256 MiB disks from earlier releases.
 
 ### Format and mount it
 

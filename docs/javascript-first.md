@@ -96,7 +96,7 @@ This package owns one optional integration: the Lowland guest agent.
   and networking APIs.
 - The package ships the agent as an initramfs asset: a newc archive holding only
   `/init`.
-- `guestAgent()` returns the agent API and is also a machine plugin provider.
+- `guestAgent()` returns the agent API and is itself a machine plugin.
 - It does not boot machines, re-export kernel devices, or ship BusyBox.
 
 The agent executable is PID 1 on the initramfs. It mounts `devtmpfs` and serves
@@ -140,7 +140,7 @@ The ordinary entry point remains small:
 export interface BootMachineOptions {
   cpus: number;
   args?: readonly string[];
-  plugins?: readonly MachinePluginInput[];
+  plugins?: readonly MachinePlugin[];
   reboot?: "restart" | "exit";
 }
 
@@ -166,20 +166,13 @@ kernel pulls the result through its `boot.get_initrd` import.
 The advanced plugin surface is part of `lowland/machine`:
 
 ```ts
-export const machinePlugin: unique symbol;
-
-export interface MachinePluginProvider {
-  [machinePlugin](): MachinePlugin;
-}
-
-export type MachinePluginInput = MachinePlugin | MachinePluginProvider;
-
 export interface MachinePlugin {
   configure(setup: MachineSetup): void | Promise<void>;
   booted?(machine: Machine): void | Promise<void>;
 }
 
 export interface MachineSetup {
+  readonly signal: AbortSignal;
   readonly args: KernelArguments;
   readonly devices: MachineDevices;
   readonly initramfs: MachineInitramfs;
@@ -187,8 +180,7 @@ export interface MachineSetup {
 }
 ```
 
-`bootMachine()` normalizes a provider by checking for `machinePlugin`, runs
-each `configure()` callback against a private in-progress setup, boots once,
+`bootMachine()` runs each `configure()` callback against a private in-progress setup, boots once,
 then awaits each `booted()` callback. The agent contributes its initramfs
 and vsock during configuration and waits for PID 1 during `booted()`.
 On subsequent boots, `machine.nextBoot` resolves once every hook finishes.
@@ -271,16 +263,16 @@ The host never chooses an address in guest memory.
 
 ## High-level JavaScript API
 
-`Linux` is a real class with a private constructor, because it owns a live
-machine and coordinated integrations. Construction is asynchronous. It composes `bootMachine()` and `guestAgent()`
-and adds nothing of its own beyond an entropy device.
+The async function `bootLinux()` composes the public `bootMachine()`, `guestAgent()`,
+`rootImage()` and `entropyDevice()` APIs. It returns a plain object once all boot
+hooks finish. A caller can keep the original plugin object and use its own methods.
+Listeners registered with `setup.signal` stay active across reboots and are removed
+if setup fails or the machine ends.
 
 ```ts
-export class Linux implements AsyncDisposable {
-  private constructor(/* live components */);
+export function bootLinux(options?: LinuxOptions): Promise<Linux>;
 
-  static create(options: LinuxOptions): Promise<Linux>;
-
+export interface Linux extends AsyncDisposable {
   readonly machine: Machine;
   readonly guest: GuestAgent;
   readonly network: NetworkAttachment | undefined;
@@ -301,7 +293,7 @@ export interface LinuxOptions {
   network?: Network;
   cpus?: number;
   init?: readonly string[];
-  plugins?: readonly MachinePluginInput[];
+  plugins?: readonly MachinePlugin[];
 }
 ```
 
@@ -317,7 +309,7 @@ and forward its resizes with `ChildProcess.resize()`.
 The options are the `lowland run` flags in object form, but they take objects
 rather than host paths, so `Linux` runs unchanged in Node and in browsers. Only
 the CLI is Node-specific: it turns paths into these objects and checks them
-before boot. Without an `image`, `Linux.create()` uses `rootImage()` from
+before boot. Without an `image`, `bootLinux()` uses `rootImage()` from
 `lowland/image`. An explicit image avoids fetching the bundled root. Import
 `lowland/guest` and `lowland/machine` directly to leave it out of the build.
 A bare source
@@ -475,7 +467,7 @@ CI application.
 
 1. Move the kernel host TypeScript into `packages/kernel`, materialize its wasm
    artifact, and remove the dangling workspace checkout dependency.
-2. Introduce `bootMachine()` and the symbol-based plugin protocol, and adapt virtio
+2. Introduce `bootMachine()` and the plugin hooks, and adapt virtio
    devices as plugins without changing their device APIs.
 3. Boot every canonical low-level test from a block device while retaining the
    kernel initramfs ABI for non-canonical embeddings.

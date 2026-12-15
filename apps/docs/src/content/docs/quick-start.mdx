@@ -35,9 +35,9 @@ Run `npx lowland run --help` for the other options.
 Save this as `hello.mjs`. On this site, Run boots it in your browser instead.
 
 ```js run
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 
-await using linux = await Linux.create();
+await using linux = await bootLinux();
 const result = await linux.run(["uname", "-a"]);
 console.log(new TextDecoder().decode(result.stdout));
 ```
@@ -50,7 +50,7 @@ It prints a line that starts with `Linux` and ends with `wasm GNU/Linux`. `uname
 machine, and the machine shut down when `await using` went out of scope. Without that, a running
 machine keeps Node.js running.
 
-`Linux.create()` starts with BusyBox and the apk package manager. The guest writes to a private
+`bootLinux()` starts with BusyBox and the apk package manager. The guest writes to a private
 layer in memory. A second machine starts clean. To boot [your own software](/your-own-software/),
 pass `{ image: "app.erofs" }` instead. The rest of the code stays the same.
 
@@ -73,13 +73,13 @@ const headers = {
 export default defineConfig({ server: { headers }, preview: { headers } });
 ```
 
-Import `Linux` from a module script and use the same `Linux.create()` call. The browser downloads
+Import `bootLinux` from a module script and use the same `bootLinux()` call. The browser downloads
 the kernel, the guest agent and the selected root image on demand. [Hosting](/hosting/) covers
 production headers, other bundlers and pages without a bundler.
 
 ## What happened
 
-`Linux.create()` booted a Linux kernel with one virtual CPU. The kernel's first program, PID 1,
+`bootLinux()` booted a Linux kernel with one virtual CPU. The kernel's first program, PID 1,
 is the guest agent, a small program that accepts requests from your process: start this
 program, read this file, mount that device. The agent mounted the image as the root filesystem
 and switched into it, then answered `run()`.

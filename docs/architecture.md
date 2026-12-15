@@ -6,7 +6,16 @@ This repository builds the userspace and opinionated SDK for WebAssembly Linux. 
 
 `lowland/machine`, the machine layer of the `lowland` package published from this repository, owns the raw kernel-to-JavaScript ABI, Web Worker lifecycle, virtio transport, and core devices. The compiled kernel remains sourced from the Linux repository. The layer remains useful without this distro and exposes devices as the extension point.
 
-The guest layer, `lowland/guest`, owns the guest agent and its host client, the supported root filesystem contract, and the APIs for running commands and moving data across the guest boundary. `guestAgent()` is a kernel plugin provider rather than another machine constructor: it contributes the agent as an initramfs, its vsock transport, a device for each source in its mount table, and the hook that boots the guest, while retaining the bound guest capabilities on the returned object. Mount table disks carry virtio serials, so the boot is independent of virtio device ordering. Applications compose it with ordinary kernel plugins and call the kernel's sole `bootMachine()` function.
+The guest layer, `lowland/guest`, owns PID 1 and its host client.
+`guestAgent()` returns a plugin that also exposes the guest API. Its
+`configure(setup)` contributes the initramfs, vsock transport and mount
+devices. Virtio serials identify disks regardless of device order. Its
+`booted(machine)` waits for PID 1 and prepares the filesystem.
+
+`bootMachine()` awaits the hooks in order before returning the machine.
+A rejected hook fails the boot. Configuration runs once, while `booted`
+runs after every restart. Plugins can pass `setup.signal` to
+`addEventListener` so observers survive reboots and detach on failure or exit.
 
 ## Userspace
 
@@ -26,7 +35,7 @@ the package database. Then `mkImage` adds any `files` and `links` and encodes th
 tree as EROFS by default, or ext4 on request. An image built from files or links
 alone skips the repository and package database.
 
-`Linux.create()` composes `bootMachine()` with `guestAgent()`, an entropy device and
+`bootLinux()` composes `bootMachine()` with `guestAgent()`, an entropy device and
 the requested plugins. It mounts the bundled image under a temporary writable
 overlay. The image includes BusyBox, apk-tools and CA certificates. The agent
 lives in an initramfs, so a caller's own root image can contain just one program.
@@ -70,8 +79,18 @@ without a NIC; network creation and ownership remain with the caller.
 
 ## Testing
 
-The distro owns integration tests because kernel smoke tests require the same libc, init, filesystem, and programs that users run.
+The [VM suites](../scripts/test-suites.json) use Node’s test runner. Nix builds
+the guest programs, APKs and disks. The JavaScript tests own the boot and
+assertions. CI exports the fixtures once and runs each suite with the same
+Lowland archive used for release checks. A local run can reuse that export
+without Nix. See [VM tests](../contributing.md#vm-tests).
 
-The installed-disk tests boot a system disk assembled from APKs and test fixtures. A single generic boot initramfs mounts that disk and hands control to its installed `/init`; test programs and support tools arrive through APKs, so even early kernel/libc and browser stress tests exercise package construction and ownership. A small Node runner fails on timeout, exception, kernel panic, explicit failure, or a missing pass marker. The package-manager checks additionally install conflicting userland packages by name from an embedded index, proving dependency and replacement metadata through the target apk implementation.
+The SDK and packaged Go programs each share a guest across subtests. A fresh
+machine is appropriate when testing isolation, startup, failure or shutdown.
+The raw boot tests use `bootMachine()` directly. A generic initramfs hands
+control to the disk’s `/init`, so these tests can diagnose a kernel or libc
+failure even if the agent cannot start.
 
-Consumer tests boot the production root filesystem and exercise the packaged SDK and guest agent through `node:test`. They test the same command, file, device, and lifecycle APIs that applications use. The early boot oracle remains below them so a broken agent cannot hide whether the kernel booted at all.
+The remaining installed-disk checks still run under Nix. Their Node runner
+watches the console for a pass marker, failure, panic or timeout. These
+fixtures often need a writable ext4 disk and a dedicated PID 1.
