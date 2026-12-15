@@ -22,5 +22,7 @@ test("hands CPUs between wasm workers under load", async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() => typeof window.schedulerHandoffStress))
     .toBe("function");
-  await page.evaluate(() => window.schedulerHandoffStress());
+  for (const cpus of [1, 2]) {
+    await page.evaluate((count) => window.schedulerHandoffStress(count), cpus);
+  }
 });

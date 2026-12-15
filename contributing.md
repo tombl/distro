@@ -15,15 +15,31 @@
 
 ## Repository layout
 
-- `distro/default.nix`: the wasm32 package scope. This attrset is the
-  product; every package is listed here.
-- `distro/*/package.nix`: package definitions, written like nixpkgs packages
-  against the scope's wasm `stdenv`. Upstream source pins generally live
-  alongside them; some packages reuse nixpkgs' source.
-- `distro/stdenv.nix`: the wasm stdenv — nixpkgs' generic stdenv with our
-  fork toolchain behind its cc-wrapper.
-- `packages/*`: the JavaScript packages, built and tested with pnpm.
-- `flake.nix`: pins nixpkgs and instantiates the scope.
+- [`distro/default.nix`](distro/default.nix) defines `wasmpkgs`, the public
+  package scope at `legacyPackages.${system}`. Its `callPackage` supplies
+  guest packages and builders by name, `lib` for Nixpkgs helpers and `pkgs`
+  for native tools. `stdenv` targets `wasm32-unknown-linux-musl`.
+- [`distro/packages/`](distro/packages) holds installable guest packages,
+  including their source pins, patches and tests. Programs that share one
+  recipe are grouped in [Go](distro/package-sets/go/package.nix)
+  and [Rust](distro/package-sets/rust/package.nix).
+- [`distro/toolchains/`](distro/toolchains) builds the compilers, kernel,
+  sysroot and target stdenv. Customize these through `wasmpkgs.toolchains`.
+- [`distro/internal.nix`](distro/internal.nix) wires up the test harness,
+  SDK, npm packages and deployment. In-tree packages can request `vm-test`
+  to boot their checks. The flake exposes build targets such as
+  `.#sdk`, `.#lowland`, `.#repository` and `.#site` through `packages`.
+- [`packages/`](packages) holds JavaScript packages built and tested with pnpm.
+
+## Adding a guest package
+
+Create `distro/packages/<name>/package.nix` or add a program to a shared
+recipe. This one definition adds `wasmpkgs.<name>`, `nix build .#<name>`
+and an entry in the published APK repository. Use a unique name across
+these sources. Add runtime coverage to a [VM suite](#vm-tests). Put build-time
+checks under `passthru.checks`. Keep test-only
+packages in [`distro/tests/`](distro/tests) and register them in
+`distro/internal.nix` so they stay out of the repository.
 
 ## Package outputs
 
@@ -63,7 +79,7 @@ without dependencies or with a checked-in vendor directory.
 
 The development shell and the builder both target `linux/wasm`. Go checks
 the selected modules against `go.sum`, then looks up prepared sources in
-[`go-compat`](distro/go-compat). Local replacements and checked-in vendor
+[`go-compat`](distro/toolchains/go/compat). Local replacements and checked-in vendor
 trees keep their own source. When adding a port, pin the upstream zip and
 apply the change there so SDK users get it too.
 
@@ -80,8 +96,8 @@ Use `buildTestBinaries = true;` to compile upstream tests for a guest.
   without seeing the file you just added.
 - `nix run` builds and starts the system in your terminal. Run
   `nix run . -- --help` for debug flags and host integration options.
-- `nix build .#<pkg>` builds one package; `nix flake check` builds every VM and
-  formatting check.
+- `nix build .#<pkg>` builds one package. Run `nix flake check` for Nix checks
+  and `pnpm test:vm` for the Node VM suites.
 - `nix develop .#sdk` opens the [porting shell](distro/sdk/README.md).
   `clang`, `clang++`, `cargo build` and `go build` all target the guest.
   The SDK also configures Autoconf, CMake and Meson.
@@ -89,6 +105,34 @@ Use `buildTestBinaries = true;` to compile upstream tests for a guest.
   workspace and release scripts. This builds the Lowland declarations and
   runs the packaging and bridge unit tests. To run the same checks in a clean
   Linux build, use `nix build .#checks.x86_64-linux.typecheck`.
+
+## VM tests
+
+After `pnpm install --frozen-lockfile`, run `pnpm artifacts` once for the
+kernel and bundled disks, then `pnpm --filter=lowland build`. Use Node 26.
+The CLI terminal tests also need Python 3.
+
+```sh
+pnpm test:vm list
+pnpm test:vm basic-init go-programs
+pnpm test:vm guest -- --test-name-pattern=loopback
+```
+
+Nix builds only the selected fixtures. To repeat a suite without Nix,
+export into an empty directory. Keep the built Lowland package and its
+assets in the workspace. Rebuild the package after editing its sources.
+
+```sh
+fixtures=$(mktemp -d)
+pnpm test:vm export "$fixtures" sdk
+pnpm test:vm --fixtures "$fixtures" sdk
+```
+
+Add the fixture to [test-assets.nix](distro/npm/test-assets.nix) and the
+test files and fixture names to [test-suites.json](scripts/test-suites.json).
+CI reads the same list. See the [Go programs](distro/package-sets/go/guest.test.ts)
+for subtests sharing one guest and [early boot](distro/packages/basic-init/tests/boot.test.ts)
+for a test that needs its own PID 1.
 
 ## Formatting
 
@@ -102,21 +146,28 @@ This runs the same formatter set as the flake's formatting check.
 
 ## Working on dependencies
 
-Each source is pinned by the package that owns it. Override the package's `src`
-argument to point it at a local checkout:
+Use `package.override { src = …; }` to build a single package from a local
+checkout. To replace a dependency throughout the graph, use `overrideScope`.
+For example, the following command builds BusyBox with a local musl. Override
+the nested toolchain scope so the sysroot and compilers see the same change.
 
 ```
 nix build --impure --expr '
   let
     distro = builtins.getFlake (toString ./.);
     wasmpkgs = distro.legacyPackages.${builtins.currentSystem};
+    custom = wasmpkgs.overrideScope (_: prev: {
+      toolchains = prev.toolchains.overrideScope (_: tools: {
+        musl = tools.musl.override { src = /home/me/src/musl; };
+      });
+    });
   in
-  wasmpkgs.musl.override { src = /home/me/src/musl; }
+  custom.busybox
 '
 ```
 
-For toolchain-sized dependencies where a clean rebuild is too slow, work inside
-the package's own environment instead: `nix develop .#llvm-toolchain-unwrapped`
+When a clean rebuild is too slow, work inside the package's own environment.
+For example, `nix develop .#llvm-toolchain-unwrapped`
 gives a shell with the exact compilers and flags, and cmake/ninja keep their
 incremental state in your checkout.
 

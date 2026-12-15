@@ -4,7 +4,8 @@
   self,
   lib,
   pkgs,
-  wasmpkgs,
+  lowland,
+  playwright,
 }:
 
 let
@@ -40,7 +41,7 @@ let
         cp ${./port/hello.mjs} hello.mjs
         cp ${./port/package.json} package.json
         mkdir -p node_modules
-        cp -r ${wasmpkgs.lowland.package} node_modules/lowland
+        cp -r ${lowland.package} node_modules/lowland
         mkdir public
         ln -s ${image} public/hello.erofs
         timeout --kill-after=5 300 node boot.mjs > output
@@ -58,17 +59,17 @@ let
 in
 lib.optionalAttrs (port.packages ? ${system}) {
   template-port-boot = portBoot;
-  template-port-browser = wasmpkgs.playwright.mkCheck {
+  template-port-browser = playwright.mkCheck {
     name = "template-port-browser";
     package = "@lowland/browser-tests";
     directory = "packages/browser-tests";
     project = "port";
     browser = "chromium";
     paths = [ "templates/port" ];
-    built.lowland = wasmpkgs.lowland.dist;
+    built.lowland = lowland.dist;
     assets = pkgs.linkFarm "port-assets" {
       "hello.erofs" = image;
-      lowland = wasmpkgs.lowland.package;
+      lowland = lowland.package;
     };
     setup = ''
       # Mirror npm install and the out-link from nix build in a fresh project.

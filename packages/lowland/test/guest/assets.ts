@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { blockDevice } from "../../src/machine/index.ts";
 import type { MachinePlugin } from "../../src/machine/plugin.ts";
-import { testAsset } from "../../../../scripts/test-assets.ts";
+import { suiteAsset } from "../../../../scripts/test-assets.ts";
 import type { Mount } from "../../src/guest/index.ts";
 
 async function asset(name: string) {
-  return readFile(await testAsset(name));
+  return readFile(await suiteAsset("guest", name));
 }
 
 /** The package's own agent initramfs. */

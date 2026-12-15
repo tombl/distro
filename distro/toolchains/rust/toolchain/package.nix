@@ -1,0 +1,170 @@
+# The Rust toolchain for wasm32-lowland-linux-musl: rustc-wasm-linux, which
+# knows the target in-tree, with a from-source std sysroot for the wasm target.
+# Nightly is a hard requirement for now: std is built with -Zbuild-std.
+# Everything unstable is confined to this file; `buildRustPackage` consumers
+# run plain `cargo build --target wasm32-lowland-linux-musl`.
+#
+# libc 0.2.189 is patched locally because upstream's wasm32+musl support is
+# WALI's b64 ABI with syscalls as host imports, while ours is ILP32 through
+# musl. The std patches are small enough to live in patches/.
+{
+  lib,
+  pkgs,
+  platform,
+  stdenv,
+  llvm-toolchain,
+  rustc-wasm-linux,
+}:
+
+let
+  targetTriple = platform.system.rust.rustcTargetSpec;
+
+  libcSrcs = import ./libc { inherit lib pkgs; };
+  libcSrc = libcSrcs."0.2.189";
+
+  toolchain = rustc-wasm-linux;
+
+  # The standard library sources from the same tarball the compiler was built
+  # from; the compiler patches do not touch library/.
+  rustSrc = pkgs.runCommand "rust-library-src" { } ''
+    mkdir $out
+    tar -xJf ${rustc-wasm-linux.src} -C $out --strip-components=1 rustc-nightly-src/library
+  '';
+
+  patches = [
+    ./patches/0001-core-use-ilp32-c-long.patch
+    ./patches/0002-std-use-unix-args-on-wasm32-linux.patch
+    ./patches/0003-std-no-stack-overflow-handler-on-wasm32.patch
+    ./patches/0004-std-fd-dup-on-wasm-linux.patch
+    ./patches/0005-std-process-use-posix-spawn-on-wasm-linux.patch
+    ./patches/0006-std-tls-destructors-on-wasm-linux.patch
+  ];
+
+  # Registry dependencies of the std workspace, resolved by ./Cargo.lock. The
+  # lock is the toolchain's own library/Cargo.lock with libc re-locked to the
+  # exact locally patched crates.io source (libcSrc, the in-tree patches applied
+  # to the release); regenerate it when bumping rustc or libc:
+  #   cp -rL $(nix build --print-out-paths .#rust-toolchain.rustSrc)/library lib
+  #   libc=$(nix build --print-out-paths .#rust-toolchain.libcSrc)
+  #   chmod -R u+w lib && cd lib
+  #   sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = '$libc' }|" Cargo.toml
+  #   cargo update -p libc && cp Cargo.lock ../distro/toolchains/rust/toolchain/Cargo.lock
+  vendoredDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
+
+  mkRustcWrapper =
+    { name, sysroot }:
+    (pkgs.writeShellScriptBin name ''
+      exec ${toolchain}/bin/rustc ${lib.optionalString (sysroot != null) "--sysroot ${sysroot}"} "$@"
+    '').overrideAttrs
+      (old: {
+        passthru = (old.passthru or { }) // {
+          badTargetPlatforms = [ ];
+          targetPlatforms = [
+            pkgs.stdenv.hostPlatform.system
+            stdenv.hostPlatform.system
+          ];
+        };
+      });
+
+  stdSysroot =
+    pkgs.runCommand "rust-std-${targetTriple}"
+      {
+        nativeBuildInputs = [
+          toolchain
+          cargo
+          # Host cc: the workspace's build scripts compile and link for the
+          # build platform. llvm-toolchain stays off PATH; its unprefixed cc
+          # has no host sysroot and would shadow this one.
+          pkgs.stdenv.cc
+        ];
+      }
+      ''
+        cp -r ${rustSrc} src
+        chmod -R u+w src
+        ${lib.concatMapStrings (patch: ''
+          patch -p1 -d src < ${patch}
+        '') patches}
+
+        sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = \"${libcSrc}\" }|" \
+          src/library/Cargo.toml
+        install -m644 ${./Cargo.lock} src/library/Cargo.lock
+
+        export CARGO_HOME=$PWD/cargo-home
+        mkdir -p $CARGO_HOME
+        cat > $CARGO_HOME/config.toml <<EOF
+        [source.crates-io]
+        replace-with = "vendored-sources"
+        [source.vendored-sources]
+        directory = "${vendoredDeps}"
+
+        # build-std-features = [] drops std's default backtrace machinery,
+        # which needs mmap and an unwinder; the platform has neither.
+        [unstable]
+        build-std = ["std", "panic_abort", "test"]
+        build-std-features = []
+        EOF
+
+        # std builds as the dependency graph of an empty crate.
+        mkdir -p sysroot-build/src
+        touch sysroot-build/src/lib.rs
+        cat > sysroot-build/Cargo.toml <<EOF
+        [package]
+        name = "sysroot-build"
+        version = "0.0.0"
+        edition = "2021"
+        EOF
+
+        export RUSTC=${
+          mkRustcWrapper {
+            name = "rustc-unsysrooted";
+            sysroot = null;
+          }
+        }/bin/rustc-unsysrooted
+        # Source locations used by panic reporting survive in the compiled
+        # standard library, so remap both immutable inputs and this temporary
+        # build tree before every consumer inherits those paths through std.
+        export RUSTFLAGS="--remap-path-prefix=/nix/store=/usr/src/nix --remap-path-prefix=$NIX_BUILD_TOP=/usr/src/rust"
+        export __CARGO_TESTS_ONLY_SRC_ROOT=$PWD/src/library
+        export CARGO_BUILD_JOBS=$NIX_BUILD_CORES
+        cd sysroot-build
+        cargo build --release --offline --target ${targetTriple}
+
+        lib=$out/lib/rustlib/${targetTriple}/lib
+        mkdir -p $lib
+        cp target/${targetTriple}/release/deps/*.rlib $lib/
+
+        # panic=abort and wasm cannot unwind, but std's backtrace scaffolding
+        # still names _Unwind_ symbols; stub them where -lunwind looks.
+        ${stdenv.cc}/bin/${stdenv.cc.targetPrefix}clang -c ${./unwind-stubs.c} -o unwind-stubs.o
+        ${llvm-toolchain}/bin/llvm-ar rcs $lib/libunwind.a unwind-stubs.o
+      '';
+
+  # One sysroot serves host and wasm compiles: host std comes from the
+  # toolchain, the wasm std from stdSysroot.
+  sysroot = pkgs.symlinkJoin {
+    name = "rust-sysroot-${targetTriple}";
+    paths = [
+      toolchain
+      stdSysroot
+    ];
+  };
+
+  rustc = mkRustcWrapper {
+    name = "rustc";
+    inherit sysroot;
+  };
+
+  inherit (rustc-wasm-linux) cargo;
+in
+{
+  inherit
+    toolchain
+    rustSrc
+    sysroot
+    rustc
+    cargo
+    ;
+  inherit libcSrc libcSrcs;
+  # `nix build .#rust-toolchain` builds the substantial artifact.
+  package = stdSysroot;
+}

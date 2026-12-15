@@ -13,7 +13,7 @@ import { bootMachine } from "../../../src/machine/index.ts";
 import { guestAgent } from "../../../src/guest/index.ts";
 import { buildImage } from "../../../src/image/build.ts";
 import { rootImage } from "../../../src/image/index.ts";
-import { jq_package } from "../assets.ts";
+import { jq_package } from "../../assets.ts";
 
 test("builds an image from the public repository and a local package", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "lowland-image-online-"));

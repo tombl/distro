@@ -6,6 +6,7 @@
     "npm-packages": "nix build .#npm-packages --out-link result-packages",
     "release": "node scripts/release.ts",
     "check": "tsc -p scripts && node --test scripts/*.test.ts && pnpm --filter=lowland build && pnpm --recursive check",
+    "test:vm": "node scripts/test-vm.ts",
     "bundle-check": "pnpm --filter=lowland build && pnpm --filter=@lowland/bundle-check test"
   },
   "devDependencies": {

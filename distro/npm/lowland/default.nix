@@ -41,7 +41,12 @@ let
   };
 in
 {
-  inherit (packages) dist machine package;
+  inherit (packages)
+    dist
+    machine
+    package
+    imageFixtures
+    ;
   inherit
     agentInitramfs
     assets

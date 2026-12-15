@@ -3,5 +3,12 @@
   "compilerOptions": {
     "lib": ["es2024", "esnext.disposable", "webworker"]
   },
-  "include": ["*.ts"]
+  // The VM suites (scripts/test-suites.json) live beside what they test and
+  // reach lowland through driver.ts.
+  "include": [
+    "*.ts",
+    "../package-sets/go/*.test.ts",
+    "../sdk/*.test.ts",
+    "../packages/basic-init/tests/*.test.ts"
+  ]
 }

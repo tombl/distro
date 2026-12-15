@@ -8,7 +8,6 @@
   mkApk,
   node-workspace,
   pkgs,
-  test-assets,
 }:
 
 let
@@ -43,17 +42,15 @@ let
       ++ nativeBuildInputs;
     };
 
-  # The machine layer alone, compiled without Node's types and unit-tested.
+  # The machine layer alone, compiled without Node's types.
   # vm-test boots kernels through it, so those checks rerun only when the
   # machine or the kernel changes, not the rest of the package.
   machine = workspaceBuild {
     pname = "lowland-machine";
-    nativeBuildInputs = [ pkgs.wasm-tools ];
     paths = [
       "packages/lowland/tsconfig.json"
       "packages/lowland/src/bytes"
       "packages/lowland/src/machine"
-      "packages/lowland/test/machine"
     ];
     buildPhase = ''
       runHook preBuild
@@ -62,7 +59,6 @@ let
       echo '{ "extends": "./tsconfig.json", "compilerOptions": { "types": [] }, "include": ["src/machine/**/*.ts"] }' \
         >tsconfig.machine.json
       pnpm exec tsc -p tsconfig.machine.json
-      pnpm run test:machine
 
       runHook postBuild
     '';
@@ -149,6 +145,7 @@ let
   # The tests' type check and the unit tests that boot nothing.
   unit = workspaceBuild {
     pname = "lowland-unit-test";
+    nativeBuildInputs = [ pkgs.wasm-tools ];
     paths = [
       "packages/lowland/src"
       "packages/lowland/test"
@@ -160,7 +157,7 @@ let
 
       cd packages/lowland
       pnpm exec tsc -p test
-      node --test test/cli.test.ts test/node/*.test.ts
+      pnpm run test:unit
 
       runHook postBuild
     '';
@@ -191,15 +188,12 @@ let
         apk --allow-untrusted mkndx --output $out/wasm32/Packages.adb $out/wasm32/*.apk
       '';
 
-  # The directory layout test/image/assets.ts and test/assets.ts consume, via
-  # LOWLAND_IMAGE_TEST_ASSETS and LOWLAND_TEST_ASSETS or by building this
-  # attribute themselves. A local package keeps the build helper tests
-  # hermetic in the network-less Nix sandbox.
-  imageAssets = pkgs.linkFarm "lowland-image-test-assets" {
+  # Local packages keep both the CLI and image suites offline.
+  imageFixtures = {
     "busybox.apk" = "${busyboxPackage}/${busyboxPackage.filename}";
     "jq.apk" = "${jqPackage}/${jqPackage.filename}";
     "resolver.apk" = "${resolverPackage}/${resolverPackage.filename}";
-    "rootfs.ext4" = canonicalExt4;
+    "canonical.ext4" = canonicalExt4;
     "rootfs.squashfs" =
       pkgs.runCommand "busybox.squashfs" { nativeBuildInputs = [ pkgs.squashfsTools ]; }
         ''
@@ -238,55 +232,6 @@ let
       '';
     };
 
-    guest.integration = node-workspace.mkTest {
-      name = "lowland-guest-integration-test";
-      paths = [
-        "packages/lowland/src/browser"
-        "packages/lowland/src/bytes"
-        "packages/lowland/src/guest"
-        "packages/lowland/src/machine"
-        "packages/lowland/src/node"
-        "packages/lowland/test/guest"
-      ];
-      built.assets = [
-        assets.kernel
-        assets.agent
-      ];
-      assets = test-assets.select [
-        "boot.cpio"
-        "getdents-inode"
-        "lifecycle.erofs"
-        "network-test"
-        "rootfs.erofs"
-        "rootfs.ext4"
-        "user-trap"
-      ];
-      command = ''
-        timeout --kill-after=5 600 pnpm --filter=lowland test:guest
-      '';
-    };
-
-    image = {
-      assets = imageAssets;
-      integration = node-workspace.mkTest {
-        name = "lowland-image-integration-test";
-        paths = [
-          "packages/lowland/src/bytes"
-          "packages/lowland/src/guest"
-          "packages/lowland/src/image"
-          "packages/lowland/src/machine"
-          "packages/lowland/src/node"
-          "packages/lowland/test/image"
-        ];
-        built.assets = lib.attrValues assets;
-        assets = imageAssets;
-        env.LOWLAND_IMAGE_TEST_ASSETS = imageAssets;
-        command = ''
-          timeout --kill-after=5 600 pnpm --filter=lowland test:image
-        '';
-      };
-    };
-
     cli = {
       # Exercise both offline inputs through the published command line.
       smoke =
@@ -301,7 +246,7 @@ let
             }
             echo hello >motd
             lowland build \
-              -p ${imageAssets}/busybox.apk \
+              -p ${imageFixtures."busybox.apk"} \
               -f motd:/etc/motd:0644 \
               -l /usr/bin/hi=/bin/busybox \
               -o image.erofs
@@ -315,26 +260,14 @@ let
             test "$result" = 42
             mkdir $out
           '';
-
-      # Boots machines through lowland run and the Linux API: commands, exit
-      # statuses, standard I/O, terminals, host directories, disks, and the
-      # ephemeral root. Python drives lowland run on a host pseudoterminal.
-      integration = node-workspace.mkTest {
-        name = "lowland-integration-test";
-        paths = [
-          "packages/lowland/src"
-          "packages/lowland/test"
-        ];
-        built.assets = lib.attrValues assets;
-        assets = imageAssets;
-        nativeBuildInputs = [ pkgs.python3 ];
-        command = ''
-          timeout --kill-after=5 900 pnpm --filter=lowland test:cli
-        '';
-      };
     };
   };
 in
 {
-  inherit dist machine package;
+  inherit
+    dist
+    machine
+    package
+    imageFixtures
+    ;
 }

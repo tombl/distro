@@ -14,8 +14,7 @@
     { self, nixpkgs }:
     let
       inherit (nixpkgs) lib;
-      eachSystem =
-        fn:
+      systems =
         lib.genAttrs
           [
             "x86_64-linux"
@@ -24,54 +23,56 @@
           ]
           (
             system:
-            fn {
+            let
               pkgs = import nixpkgs { inherit system; };
-              wasmpkgs = self.legacyPackages.${system};
+              sourceVersion = toString self.lastModified;
+              wasmpkgs = import ./distro { inherit pkgs sourceVersion; };
+              internal = import ./distro/internal.nix { inherit pkgs sourceVersion wasmpkgs; };
+            in
+            {
+              inherit pkgs wasmpkgs internal;
+              # Build and check every product, including private tools and fixtures.
+              products = wasmpkgs.toolchains // wasmpkgs // internal;
               formatter = self.formatter.${system};
             }
           );
+      eachSystem = fn: lib.mapAttrs (_: fn) systems;
       isPackage =
         _name: value:
         lib.isDerivation value || (builtins.isAttrs value && lib.isDerivation (value.package or null));
       packageFrom = _name: value: if lib.isDerivation value then value else value.package;
     in
     {
-      # The package scope is the product. It contains owner-oriented package
-      # sets and non-derivation helpers, hence legacyPackages rather than only
-      # the flat packages output.
-      legacyPackages = eachSystem (
-        { pkgs, ... }:
-        import ./distro {
-          inherit pkgs;
-          sourceVersion = toString self.lastModified;
-        }
-      );
+      # The overridable scope for downstream package definitions.
+      legacyPackages = eachSystem ({ wasmpkgs, ... }: wasmpkgs);
 
-      # legacyPackages preserves the owner-oriented package sets. The packages
-      # output projects each set's primary derivation back to the conventional
-      # flat flake interface, so `nix build .#site` remains the obvious command
-      # while `legacyPackages.${system}.site.rootfs` stays navigable.
+      # Keep the flat build interface, including .#sdk and .#site.
       packages = eachSystem (
-        { wasmpkgs, ... }: lib.mapAttrs packageFrom (lib.filterAttrs isPackage wasmpkgs)
+        { products, ... }: lib.mapAttrs packageFrom (lib.filterAttrs isPackage products)
       );
 
       checks = eachSystem (
         {
           pkgs,
           wasmpkgs,
+          internal,
+          products,
           formatter,
         }:
-        import ./checks.nix { inherit lib; } wasmpkgs
-        // import ./templates/checks.nix {
+        import ./checks.nix {
           inherit
-            self
             lib
             pkgs
+            products
             wasmpkgs
             ;
         }
+        // import ./templates/checks.nix {
+          inherit self lib pkgs;
+          inherit (internal) lowland playwright;
+        }
         // {
-          typecheck = wasmpkgs.callPackage ./distro/npm/typecheck.nix { };
+          typecheck = internal.callPackage ./distro/npm/typecheck.nix { };
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
             cp -r ${self} tree
             chmod -R u+w tree
@@ -113,14 +114,16 @@
         {
           pkgs,
           wasmpkgs,
+          internal,
           formatter,
+          ...
         }:
         {
           default = pkgs.mkShellNoCC {
             packages = [
               formatter
-              wasmpkgs.go-toolchain.package
-              wasmpkgs.llvm-toolchain
+              wasmpkgs.toolchains.go-toolchain.package
+              wasmpkgs.toolchains.llvm-toolchain
               pkgs.cmake
               pkgs.ninja
               pkgs.nodejs_26
@@ -131,13 +134,13 @@
               inherit (wasmpkgs.platform.system.go) GOOS GOARCH;
               CGO_ENABLED = "0";
               GOTOOLCHAIN = "local";
-              GOWASMPORTS = "${wasmpkgs.go-compat.ports}";
-              sysroot = "${wasmpkgs.sysroot}";
+              GOWASMPORTS = "${wasmpkgs.toolchains.go-compat.ports}";
+              sysroot = "${wasmpkgs.toolchains.sysroot}";
             };
           };
 
           # Each language's normal build command targets the guest.
-          sdk = wasmpkgs.sdk.devShell;
+          sdk = internal.sdk.devShell;
 
           # The deploy shell: sign the apk repository and publish the site to
           # Cloudflare. apk-tools-host is the repo's own apk, so the signed
@@ -146,7 +149,7 @@
             packages = [
               pkgs.jq
               pkgs.rclone
-              wasmpkgs.apk-tools-host
+              internal.apk-tools-host
               pkgs.wrangler
             ];
           };
@@ -155,7 +158,7 @@
       );
 
       apps = eachSystem (
-        { pkgs, wasmpkgs, ... }:
+        { pkgs, internal, ... }:
         let
           siteDeploy = pkgs.writeShellScript "site-deploy" ''
             set -euo pipefail
@@ -163,7 +166,7 @@
             cd "$root"
             chmod -R u+w deploy 2>/dev/null || true
             rm -rf deploy
-            cp -rL ${wasmpkgs.site.package} deploy
+            cp -rL ${internal.site.package} deploy
             chmod -R u+w deploy
             exec ${pkgs.wrangler}/bin/wrangler \
               "$@" --config distro/site/wrangler.toml
@@ -174,7 +177,7 @@
             cd "$root"
             chmod -R u+w docs-deploy 2>/dev/null || true
             rm -rf docs-deploy
-            cp -rL ${wasmpkgs.docs.package} docs-deploy
+            cp -rL ${internal.docs.package} docs-deploy
             chmod -R u+w docs-deploy
             exec ${pkgs.wrangler}/bin/wrangler \
               "$@" --config apps/docs/wrangler.toml
@@ -192,7 +195,7 @@
                     echo "artifacts must be materialized from the repository root" >&2
                     exit 1
                   fi
-                  ${wasmpkgs.node-workspace.installBuilt { assets = lib.attrValues wasmpkgs.lowland.assets; }}
+                  ${internal.node-workspace.installBuilt { assets = lib.attrValues internal.lowland.assets; }}
                 '';
               }
             );
@@ -200,7 +203,7 @@
 
           runner = {
             type = "app";
-            program = lib.getExe wasmpkgs.runner.package;
+            program = lib.getExe internal.runner.package;
           };
 
           wrangler-deploy = {
