@@ -129,6 +129,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   await run(input, "install-lowland");
   await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
 
+  expect(await diskSize(page)).toBe(1024 ** 3);
   const liveRootfsRequests = rootfsRequests.length;
   await page.reload();
   const installedInput = await waitForGuest(page);
@@ -218,7 +219,7 @@ test("installs from the live session and keeps the disk across a recovery boot",
   await expectOutput(page, /Installation complete. Run reboot to start from disk/, {
     timeout: 120_000,
   });
-  expect(await diskSize(page)).toBe(256 * 1024 * 1024);
+  expect(await diskSize(page)).toBe(1024 ** 3);
   await Promise.all([
     page.waitForEvent("framenavigated", {
       predicate: (frame) => frame === page.mainFrame(),
@@ -251,6 +252,41 @@ test("installs from the live session and keeps the disk across a recovery boot",
   await run(back, "cat /my-file");
   await expectOutput(page, /^saved$/m);
 });
+
+for (const sizeMiB of [0, 256]) {
+  test(`retries an interrupted installation with a ${sizeMiB} MiB file`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto("/?live=1&webgl=0");
+    await waitForShell(page);
+    await page.evaluate(
+      async (size) => {
+        const root = await navigator.storage.getDirectory();
+        const boot = await root.getDirectoryHandle("boot", { create: true });
+        await boot.getDirectoryHandle(".installing", { create: true });
+        const handle = await root.getFileHandle("root.ext4", { create: true });
+        if (size) {
+          const file = await handle.createWritable();
+          await file.write("partly installed");
+          await file.truncate(size);
+          await file.close();
+        }
+      },
+      sizeMiB * 1024 ** 2,
+    );
+
+    await page.goto("/?webgl=0");
+    const input = await waitForGuest(page);
+    await expectOutput(page, /install-lowland --retry/);
+    expect(await diskSize(page)).toBe(sizeMiB * 1024 ** 2);
+    await trustCandidate(input);
+    await run(input, "install-lowland --retry");
+    await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
+    await page.reload();
+    await waitForGuest(page);
+    await expectOutput(page, /boot +local disk/);
+    expect(await diskSize(page)).toBe((sizeMiB || 1024) * 1024 ** 2);
+  });
+}
 
 async function checkBusyDisk(page: Page) {
   const other = await page.context().newPage();
