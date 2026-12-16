@@ -65,6 +65,8 @@ lib.makeScope newScope (
     };
 
     sdk = callPackage ./sdk/package.nix { };
+    # Guest compiler benchmark fixtures; see packages/clang/bench/README.md.
+    clang-bench = callPackage ./packages/clang/bench { };
     vm-test = callPackage ./vm-test/package.nix { };
     go-smoke = callPackage ./tests/go-smoke/package.nix { };
     go-ecosystem = callPackage ./tests/go-ecosystem/package.nix { };
