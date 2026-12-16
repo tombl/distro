@@ -649,6 +649,80 @@ const opfsVirtioFileSystemGuest = async () => {
   };
 };
 
+// Runs a program from OPFS until the exec cache holds it, then rewrites it
+// from the page with contents of the same size after the guest set its time,
+// as `touch -d` does: the guest must run the new contents.
+const execCacheOpfs = async () => {
+  // Not public API: the counters of the machine's exec cache, from the same
+  // module instance the machine uses.
+  const internal = "/node_modules/lowland/dist/machine/exec-cache.js";
+  const { exec_cache_stats } = (await import(/* @vite-ignore */ internal)) as {
+    exec_cache_stats(machine: Machine): { hits: number } | undefined;
+  };
+  const storage = await navigator.storage.getDirectory();
+  await storage.removeEntry("exec-cache-test", { recursive: true }).catch(() => {});
+  const directory = await storage.getDirectoryHandle("exec-cache-test", { create: true });
+  const file = await directory.getFileHandle("busybox", { create: true });
+  const write = async (bytes: Uint8Array<ArrayBuffer>) => {
+    const writable = await file.createWritable();
+    await writable.write(bytes);
+    await writable.close();
+  };
+
+  const agent = guestAgent({ mounts: [await rootMount()] });
+  const machine = await bootMachine({
+    cpus: 1,
+    // Cached, so that the file keeps its inode number across runs.
+    plugins: [
+      agent,
+      fileSystemDevice(new BrowserFS(directory), { tag: "exec-cache", cache: true }),
+    ],
+  });
+  try {
+    const sh = async (script: string) => {
+      const result = await collectProcess(await agent.spawn(["sh", "-c", script]));
+      if (!result.status.success) throw new Error(`${script}: ${result.stderr}`);
+      return result.stdout;
+    };
+    const banner = async () => (await sh("/s/busybox --help 2>&1 | head -n 1")).slice(0, 10);
+    const hits = () => exec_cache_stats(machine)?.hits ?? 0;
+
+    // BusyBox, and a copy of the same size with another version digit.
+    const a = await agent.fs.readFile("/bin/busybox");
+    const b = new Uint8Array(a);
+    const text = new TextDecoder("latin1").decode(a);
+    for (let at = text.indexOf("BusyBox v"); at >= 0; at = text.indexOf("BusyBox v", at + 1)) {
+      b[at + 9] = 0x37;
+    }
+    await write(new Uint8Array(a));
+    // WebKit keeps lastModified in whole seconds: rewrite in a later one.
+    const written = (await file.getFile()).lastModified;
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.floor(written / 1000) * 1000 + 1010 - Date.now()),
+    );
+    await sh(
+      "mkdir -p /s && mount -t virtiofs exec-cache /s && chmod 755 /s/busybox && " +
+        "touch -d '2001-09-09 01:46:40' /s/busybox",
+    );
+    const runs = [await banner(), await banner()];
+    const before = hits();
+    runs.push(await banner());
+    const hit = hits() > before;
+
+    // Within the guest's attribute timeout, so only the exec's own stat
+    // sees the change.
+    await write(b);
+    const modified = [written, (await file.getFile()).lastModified];
+    const rewritten = await banner();
+    // What the page and the guest's stat saw, for a failure to show.
+    const seen = { modified, stat: await sh("stat -c '%s %Y %Z %i' /s/busybox") };
+    return { runs, hit, rewritten, seen };
+  } finally {
+    const exit = await agent.shutdown({ timeoutMs: 10_000 });
+    if (exit.reason !== "poweroff") throw new Error(`machine did not power off: ${exit.reason}`);
+  }
+};
+
 // Boots the lowland Linux facade, which takes objects rather than host paths,
 // with an OPFS directory mounted. It is imported here rather than at the top
 // so a failure to load it fails only this scenario.
@@ -755,6 +829,7 @@ export const hooks = {
   posixSpawnHandoffStress,
   opfsVirtioFileSystem,
   opfsVirtioFileSystemGuest,
+  execCacheOpfs,
   lowlandLinux,
   ethernetPeers,
 };
