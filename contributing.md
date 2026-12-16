@@ -14,15 +14,20 @@
 
 ## Repository layout
 
-- `distro/default.nix`: the wasm32 package scope. This attrset is the
-  product; every package is listed here.
-- `distro/*/package.nix`: package definitions, written like nixpkgs packages
-  against the scope's wasm `stdenv`. Upstream source pins generally live
-  alongside them; some packages reuse nixpkgs' source.
-- `distro/stdenv.nix`: the wasm stdenv — nixpkgs' generic stdenv with our
-  fork toolchain behind its cc-wrapper.
-- `packages/*`: the JavaScript packages, built and tested with pnpm.
-- `flake.nix`: pins nixpkgs and instantiates the scope.
+- `distro/default.nix` defines the package set exported as
+  `legacyPackages.${system}`. Use its `callPackage` to add a package and
+  `overrideScope` to replace a dependency throughout the set.
+- `distro/packages/<name>/package.nix` defines a guest package such as
+  `busybox`. The directory name becomes its package name. Keep patches
+  and build instructions with the package.
+- `distro/toolchains/` supplies `toolchains`, including the compiler,
+  Linux and musl. The guest `stdenv` and language builders use those tools.
+- `packages/` and `apps/` hold workspace projects and their build recipes.
+  For example, `js.kernel` lives in `packages/kernel` and `site` in `apps/site`.
+- `distro/tests/` holds cross-package checks. In-tree recipes can request
+  helpers like `vm-test` directly. Downstream code can inspect them under
+  `tests` without adding them to every package's arguments.
+- `flake.nix` projects the package set into build shortcuts, checks and shells.
 
 ## Package outputs
 
@@ -77,12 +82,12 @@ nix build --impure --expr '
     distro = builtins.getFlake (toString ./.);
     wasmpkgs = distro.legacyPackages.${builtins.currentSystem};
   in
-  wasmpkgs.musl.override { src = /home/me/src/musl; }
+  wasmpkgs.toolchains.musl.override { src = /home/me/src/musl; }
 '
 ```
 
 For toolchain-sized dependencies where a clean rebuild is too slow, work inside
-the package's own environment instead: `nix develop .#llvm-toolchain-unwrapped`
+the package's own environment instead: `nix develop .#toolchains.llvm-toolchain-unwrapped`
 gives a shell with the exact compilers and flags, and cmake/ninja keep their
 incremental state in your checkout.
 

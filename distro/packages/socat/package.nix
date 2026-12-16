@@ -32,9 +32,6 @@ stdenv.mkDerivation (finalAttrs: {
   # the patch header.
   patches = [ ./wasm-clone-processes.patch ];
 
-  # yodl2man renders doc/socat.1, which the install target depends on.
-  nativeBuildInputs = [ pkgs.yodl ];
-
   # Static-only, with the two libraries this scope ships. libwrap is off
   # explicitly so a cross configure cannot latch onto a build-platform copy;
   # the address families stay at upstream's defaults, so an address the kernel

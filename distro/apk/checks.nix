@@ -25,7 +25,7 @@ let
     payload = scriptPayload;
     name = "apk-script-test";
     version = "1-r0";
-    scripts.post-install = ../apk-tools/post-install.sh;
+    scripts.post-install = ../packages/apk-tools/post-install.sh;
   };
   installRepository = apk.mkRepository {
     name = "apk-install-targets";
@@ -93,12 +93,12 @@ in
         ];
       }
       ''
-        bash ${./publish-test.sh} ${../site/scripts/publish-apk-repo.sh} ${installRepository}
+        bash ${./publish-test.sh} ${../../apps/site/scripts/publish-apk-repo.sh} ${installRepository}
         touch "$out"
       '';
   install = vm-test.installedTest {
     name = "apk-tools-install";
-    init = ../apk-tools/install-test.sh;
+    init = ../packages/apk-tools/install-test.sh;
     contents = [
       apk-tools
       busybox

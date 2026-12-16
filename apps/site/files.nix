@@ -11,8 +11,8 @@ in
 pkgs.runCommand "site-files-${bootMode}" { } ''
   mkdir -p $out/static/${assetDirectory}
   cp -rL ${assets}/. $out/static/${assetDirectory}/
-  cp -r ${../../apps/site/vendor} $out/vendor
-  cp ${../../apps/site/index.html} $out/index.html
+  cp -r ${./vendor} $out/vendor
+  cp ${./index.html} $out/index.html
   substituteInPlace $out/index.html \
     --replace-fail __ASSET_DIRECTORY__ ${assetDirectory} \
     --replace-fail __BOOT_MODE__ ${bootMode}

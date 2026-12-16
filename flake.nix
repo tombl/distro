@@ -14,8 +14,7 @@
     { self, nixpkgs }:
     let
       inherit (nixpkgs) lib;
-      eachSystem =
-        fn:
+      systems =
         lib.genAttrs
           [
             "x86_64-linux"
@@ -24,44 +23,48 @@
           ]
           (
             system:
-            fn {
+            let
               pkgs = import nixpkgs { inherit system; };
-              wasmpkgs = self.legacyPackages.${system};
+              sourceVersion = toString self.lastModified;
+              wasmpkgs = import ./distro { inherit pkgs sourceVersion; };
+            in
+            {
+              inherit pkgs wasmpkgs;
+              # Build and check every product, including private tools and fixtures.
+              products = wasmpkgs // wasmpkgs.toolchains // wasmpkgs.js // wasmpkgs.tests;
               formatter = self.formatter.${system};
             }
           );
+      eachSystem = fn: lib.mapAttrs (_: fn) systems;
       isPackage =
         _name: value:
         lib.isDerivation value || (builtins.isAttrs value && lib.isDerivation (value.package or null));
       packageFrom = _name: value: if lib.isDerivation value then value else value.package;
     in
     {
-      # The package scope is the product. It contains owner-oriented package
-      # sets and non-derivation helpers, hence legacyPackages rather than only
-      # the flat packages output.
-      legacyPackages = eachSystem (
-        { pkgs, ... }:
-        import ./distro {
-          inherit pkgs;
-          sourceVersion = toString self.lastModified;
-        }
-      );
+      # The overridable scope for downstream package definitions.
+      legacyPackages = eachSystem ({ wasmpkgs, ... }: wasmpkgs);
 
-      # legacyPackages preserves the owner-oriented package sets. The packages
-      # output projects each set's primary derivation back to the conventional
-      # flat flake interface, so `nix build .#site` remains the obvious command
-      # while `legacyPackages.${system}.site.rootfs` stays navigable.
+      # A shortcut for programs and published artifacts. CI also builds tools and fixtures.
       packages = eachSystem (
-        { wasmpkgs, ... }: lib.mapAttrs packageFrom (lib.filterAttrs isPackage wasmpkgs)
+        { wasmpkgs, ... }: lib.mapAttrs packageFrom (lib.filterAttrs isPackage (wasmpkgs // wasmpkgs.js))
       );
 
       checks = eachSystem (
         {
           pkgs,
           wasmpkgs,
+          products,
           formatter,
         }:
-        import ./checks.nix { inherit lib; } wasmpkgs
+        import ./checks.nix {
+          inherit
+            lib
+            pkgs
+            products
+            wasmpkgs
+            ;
+        }
         // {
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
             cp -r ${self} tree
@@ -77,14 +80,14 @@
       # CI enough semantic information to isolate scheduler-sensitive checks;
       # derivations opt in with passthru.ci.heavy rather than naming conventions.
       ciJobs = eachSystem (
-        { pkgs, ... }:
+        { pkgs, products, ... }:
         let
           system = pkgs.stdenv.hostPlatform.system;
           checks = self.checks.${system};
           isHeavy = _name: check: check.ci.heavy or false;
         in
         {
-          builds = self.packages.${system};
+          builds = lib.mapAttrs packageFrom (lib.filterAttrs isPackage products);
           checks = lib.filterAttrs (name: check: !(isHeavy name check)) checks;
           heavyChecks = lib.filterAttrs isHeavy checks;
         }
@@ -97,19 +100,20 @@
           pkgs,
           wasmpkgs,
           formatter,
+          ...
         }:
         {
           default = pkgs.mkShellNoCC {
             packages = [
               formatter
-              wasmpkgs.llvm-toolchain
+              wasmpkgs.toolchains.llvm-toolchain
               pkgs.cmake
               pkgs.ninja
               pkgs.nodejs
               pkgs.pnpm_11
               pkgs.wasm-tools
             ];
-            env.sysroot = "${wasmpkgs.sysroot}";
+            env.sysroot = "${wasmpkgs.toolchains.sysroot}";
           };
 
           # The porting shell: CC, CXX, CONFIG_SITE, and CMake/Meson cross
@@ -123,7 +127,7 @@
             packages = [
               pkgs.jq
               pkgs.rclone
-              wasmpkgs.apk-tools-host
+              wasmpkgs.toolchains.apk-tools-host
               pkgs.wrangler
             ];
           };
@@ -143,7 +147,7 @@
             cp -rL ${wasmpkgs.site.package} deploy
             chmod -R u+w deploy
             exec ${pkgs.wrangler}/bin/wrangler \
-              "$@" --config distro/site/wrangler.toml
+              "$@" --config apps/site/wrangler.toml
           '';
         in
         {
@@ -158,8 +162,8 @@
                     echo "artifacts must be materialized from the repository root" >&2
                     exit 1
                   fi
-                  test_assets=${wasmpkgs.linux-guest.package.checks.tests.assets}
-                  install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/kernel/vmlinux.wasm
+                  test_assets=${wasmpkgs.js.linux-guest.package.checks.tests.assets}
+                  install -Dm0644 ${wasmpkgs.toolchains.linux}/vmlinux.wasm packages/kernel/vmlinux.wasm
                   for asset in "$test_assets"/*; do
                     install -Dm0644 "$asset" "packages/linux-guest/$(basename "$asset")"
                   done
@@ -170,7 +174,7 @@
 
           runner = {
             type = "app";
-            program = lib.getExe wasmpkgs.runner.package;
+            program = lib.getExe wasmpkgs.js.runner.package;
           };
 
           wrangler-deploy = {

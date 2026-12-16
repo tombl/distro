@@ -25,7 +25,10 @@ in
     paths:
     lib.fileset.toSource {
       inherit root;
-      fileset = lib.fileset.unions ([ manifests ] ++ map (path: root + "/${path}") paths);
+      fileset = lib.fileset.unions (
+        [ manifests ]
+        ++ map (path: lib.fileset.fileFilter (file: !file.hasExt "nix") (root + "/${path}")) paths
+      );
     };
 
   deps = pkgs.fetchPnpmDeps {

@@ -1,7 +1,8 @@
 {
   pkgs,
   stdenv,
-  src,
+  apk-tools-src,
+  src ? apk-tools-src,
   openssl,
   zlib,
 }:

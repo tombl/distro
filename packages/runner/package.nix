@@ -14,13 +14,13 @@ let
   lifecycle-rootfs = vm-test.installedDisk {
     name = "linux-runner-lifecycle";
     format = "ext4";
-    init = ../../guest-tests/lifecycle-init.sh;
+    init = ../../distro/guest-tests/lifecycle-init.sh;
     contents = [ busybox ];
   };
 
   console-rootfs = vm-test.installedDisk {
     name = "linux-runner-console";
-    init = ../../runner/console-init.sh;
+    init = ../../distro/runner/console-init.sh;
     contents = [ busybox ];
   };
 

@@ -5,7 +5,7 @@
 
 pkgs.stdenvNoCC.mkDerivation {
   pname = "lowland-bytes";
-  inherit ((builtins.fromJSON (builtins.readFile ../../packages/bytes/package.json))) version;
+  inherit ((builtins.fromJSON (builtins.readFile ./package.json))) version;
   src = node-workspace.source [
     "tsconfig.base.json"
     "packages/bytes"

@@ -9,7 +9,7 @@
 }:
 
 let
-  fetchCrateSource = import ../rust-crate-source.nix { inherit pkgs; };
+  fetchCrateSource = import ../crate-source.nix { inherit pkgs; };
 
   mkPatchedCrate =
     {

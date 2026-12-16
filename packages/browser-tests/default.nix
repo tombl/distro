@@ -12,7 +12,10 @@
 }:
 
 let
-  source = ../../packages/browser-tests;
+  source = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.difference ./. ./default.nix;
+  };
 
   baseSuite = pkgs.runCommand "browser-tests" { } ''
     mkdir -p \
