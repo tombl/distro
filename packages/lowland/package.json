@@ -52,7 +52,7 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/bundle-worker.ts",
     "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
     "test": "node --test --test-concurrency=1 test/machine/*.test.ts test/node/*.test.ts test/guest/*.test.ts test/image/*.test.ts test/*.test.ts",
     "test:machine": "node --test test/machine/*.test.ts",
@@ -64,6 +64,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
     "typescript": "catalog:"
   },
   "engines": {
