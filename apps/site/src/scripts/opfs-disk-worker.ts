@@ -104,6 +104,14 @@ async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage
     write(offset, data) {
       if (blank) {
         access.truncate(capacity);
+        // Chromium in incognito mode can return normally without growing
+        // the file when over quota. Don't let later writes leave a partial disk.
+        if (access.getSize() !== capacity) {
+          throw new DOMException(
+            "Could not allocate the local disk. Check available browser storage.",
+            "QuotaExceededError",
+          );
+        }
         blank = false;
       }
       let written = 0;

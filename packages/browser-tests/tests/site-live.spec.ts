@@ -1,7 +1,8 @@
 import type { Terminal } from "@xterm/xterm";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { testAsset } from "../../../scripts/test-assets.ts";
+import { expect, test } from "./opfs.ts";
 
 declare global {
   interface Window {
@@ -10,7 +11,7 @@ declare global {
 }
 
 // The deployed site, from the config's second web server.
-test.use({ baseURL: process.env.SITE_BASE_URL });
+test.use({ baseURL: process.env.SITE_BASE_URL, largeDisk: true });
 
 // The whole terminal buffer, scrollback included, with rows that xterm wrapped
 // joined back up, so output that later boot messages scroll out of view
@@ -327,11 +328,16 @@ test("a guest can supply its own boot page", async ({ page }) => {
   await expect(page.locator("p")).toHaveText("guest boot page");
 });
 
-test("a disk allocation failure reaches the terminal", async ({ page }) => {
+async function liveDisk(page: Page) {
   await page.goto("/?webgl=0");
   const input = await waitForGuest(page);
   const disk = page.workers().find((worker) => worker.url().includes("opfs-disk-worker-"));
   if (!disk) throw new Error("missing OPFS disk worker");
+  return { input, disk };
+}
+
+test("a disk allocation failure reaches the terminal", async ({ page }) => {
+  const { input, disk } = await liveDisk(page);
   // Fail the first allocation in the running worker, after its handle is open.
   await disk.evaluate(() => {
     const Handle = Reflect.get(globalThis, "FileSystemSyncAccessHandle");
@@ -342,6 +348,21 @@ test("a disk allocation failure reaches the terminal", async ({ page }) => {
   await run(input, "install-lowland");
   await expectOutput(page, /The machine stopped unexpectedly\./, { timeout: 60_000 });
   await expectOutput(page, /No space for the disk/);
+  expect(await diskSize(page)).toBe(0);
+});
+
+test("a silent allocation failure stops installation before the first write", async ({ page }) => {
+  const { input, disk } = await liveDisk(page);
+  await disk.evaluate(() => {
+    const Handle = Reflect.get(globalThis, "FileSystemSyncAccessHandle");
+    Handle.prototype.truncate = () => {};
+    Handle.prototype.write = () => {
+      throw new Error("Wrote to an unallocated disk");
+    };
+  });
+  await run(input, "install-lowland");
+  await expectOutput(page, /The machine stopped unexpectedly\./, { timeout: 60_000 });
+  await expectOutput(page, /Could not allocate the local disk/);
   expect(await diskSize(page)).toBe(0);
 });
 
