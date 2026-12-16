@@ -1,4 +1,5 @@
 {
+  lib,
   pkgs,
   stdenv,
   src ? pkgs.fetchzip {
@@ -16,16 +17,20 @@
   vm-test,
   busybox,
   ca-certificates,
+  mkImage,
+  apk-tools-host,
 }:
 
 let
   package = stdenv.mkDerivation (finalAttrs: {
-    pname = "python";
+    pname = "python3";
     version = "3.13.14";
     inherit src;
     # A general-purpose interpreter: the interpreter check alone peaks at
     # about 120 MiB, half the platform default maximum.
     maxMemory = 1024 * 1024 * 1024;
+    # Keep `apk add python` working.
+    passthru.apk.provides = [ "python=${finalAttrs.version}-r0" ];
     passthru.apk.depends = [
       "ncurses"
       "openssl"
@@ -165,11 +170,37 @@ let
     '';
 
     passthru.tests = {
+      apk-names =
+        let
+          inherit
+            (mkImage {
+              name = "python3-names";
+              packages = [ finalAttrs.finalPackage ];
+            })
+            packages
+            ;
+        in
+        pkgs.runCommand "python3-apk-names" { nativeBuildInputs = [ apk-tools-host ]; } ''
+          mkdir repo
+          ${lib.concatMapStrings (apk: ''
+            cp ${apk}/${apk.filename} repo/
+          '') packages}
+          apk --allow-untrusted mkndx --output repo/Packages.adb repo/*.apk
+          for name in python python3; do
+            mkdir root-$name
+            apk --root "$PWD/root-$name" --arch ${(builtins.head packages).arch} --allow-untrusted \
+              --repository "$PWD/repo/Packages.adb" \
+              add --initdb --usermode "$name" >out-$name 2>&1 || { cat out-$name; exit 1; }
+            cat out-$name
+            grep -Fq 'Installing python3 (${finalAttrs.version}-r0)' out-$name
+          done
+          touch $out
+        '';
       interpreter = vm-test.installedTest {
-        name = "python-interpreter";
+        name = "python3-interpreter";
         # A larger stack than the toolchain default is unnecessary here; the
         # 8 MiB platform default covers CPython's recursion in these tests.
-        init = ./python-test.sh;
+        init = ./python3-test.sh;
         # openssl CLI generates the ephemeral TLS test cert/key in-guest, so
         # its validity window tracks the guest clock (no build-vs-guest time
         # skew) and no PEM fixture has to be baked into the image.
