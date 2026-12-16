@@ -6,6 +6,7 @@ import { configure_machine, run_machine_booted } from "./plugin-internal.ts";
 import type { MachinePluginInput } from "./plugin.ts";
 import { assert, unreachable } from "./util.ts";
 import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
+import { create_trace, next_spawn_id, read_trace, set_trace, trace, TraceEvent } from "./trace.ts";
 import { VirtioBus } from "./virtio/bus.ts";
 import {
   allocate_shared_memory,
@@ -23,6 +24,7 @@ export type { Device } from "./virtio/device.ts";
 export { blockDevice, type BlockStorage } from "./virtio/block.ts";
 export { type Endpoint, serveDevice, serveDeviceError, workerDevice } from "./virtio/remote.ts";
 export { type ConsoleDevice, consoleDevice } from "./virtio/console.ts";
+export { TraceEvent } from "./trace.ts";
 export { entropyDevice } from "./virtio/entropy.ts";
 export {
   type FS,
@@ -65,6 +67,12 @@ export interface BootMachineOptions {
   plugins?: readonly MachinePluginInput[];
   /** Initial ramdisk loaded into memory and passed to the kernel. */
   initcpio?: MaybePromise<ArrayBufferView>;
+  /**
+   * Records a timeline of worker spawns, execs, syscalls and disk requests,
+   * returned by {@link Machine.trace}. Off by default; while on, every
+   * syscall passes through a JS wrapper that times it.
+   */
+  trace?: boolean;
 }
 
 /**
@@ -78,6 +86,12 @@ export interface Machine extends Disposable, AsyncDisposable {
   readonly closed: Promise<void>;
   /** Idempotently shuts down the workers and owned devices. */
   close(): void;
+  /**
+   * With {@link BootMachineOptions.trace}: the records so far, as
+   * `[time, event, id, a, b, c]` with the time in ms since the epoch and the
+   * event one of `TraceEvent`.
+   */
+  trace?(): number[][];
 }
 
 export class MachinePanicError extends Error {
@@ -193,6 +207,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const { plugins } = configured;
   const bus = new VirtioBus(configured.devices);
   const workers = new Set<WorkerHandle>();
+  const trace_buffer = options.trace ? create_trace() : null;
+  set_trace(trace_buffer);
+  const trace_ids = new WeakMap<WorkerHandle, number>();
   let closed = false;
   let failed = false;
   let finish_error: unknown;
@@ -304,18 +321,28 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // call back into, but they only run once exports.boot() starts the kernel.
     let instance: Instance | undefined;
 
-    const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
+    const start_worker = (
+      name: string,
+      init: InitMessage | ForwardedInitMessage,
+      trace_id = 0,
+    ) => {
       if (closed) return;
+      trace(TraceEvent.MainNewWorker, trace_id, 0);
       const worker = platform.spawn_worker(name, {
         on_message(raw) {
           const message = raw as WorkerMessage;
           switch (message.type) {
             case "spawn_worker":
               try {
-                start_worker(message.name, {
-                  type: "forwarded_init",
-                  port: message.port,
-                });
+                trace(TraceEvent.MainReceived, message.trace_id);
+                start_worker(
+                  message.name,
+                  {
+                    type: "forwarded_init",
+                    port: message.port,
+                  },
+                  message.trace_id,
+                );
               } catch (error) {
                 void fail(error);
               }
@@ -349,6 +376,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
               instance.exports.__indirect_function_table.get(message.fn >>> 0)!(message.arg);
               break;
             case "worker_exit": {
+              trace(TraceEvent.MainWorkerExit, trace_ids.get(worker) ?? 0);
               // The worker closes itself after posting this message. Calling
               // terminate() here races that orderly shutdown and leaks the
               // worker's address-space reservations in WebKit.
@@ -361,6 +389,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         },
         on_error: fail,
       });
+      trace(TraceEvent.MainNewWorker, trace_id, 1);
+      if (trace_buffer) trace_ids.set(worker, trace_id);
       workers.add(worker);
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
     };
@@ -385,6 +415,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         copy: false,
         spawn_wait: null,
         exec: null,
+        ...(trace_buffer ? { trace: trace_buffer, trace_id: next_spawn_id() } : {}),
       });
       return 0;
     };
@@ -457,6 +488,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     instance.exports.boot();
 
     const machine: Machine = {
+      ...(trace_buffer ? { trace: () => read_trace(trace_buffer) } : {}),
       memory: wasm_memory,
       closed: closed_promise.promise,
       close,
