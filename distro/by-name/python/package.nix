@@ -1,4 +1,5 @@
 {
+  lib,
   pkgs,
   stdenv,
   src ? pkgs.fetchzip {
@@ -16,6 +17,8 @@
   vm-test,
   busybox,
   ca-certificates,
+  mkImage,
+  apk-tools-host,
 }:
 
 let
@@ -26,6 +29,10 @@ let
     # A general-purpose interpreter: the interpreter check alone peaks at
     # about 120 MiB, half the platform default maximum.
     maxMemory = 1024 * 1024 * 1024;
+    # Alpine and Debian ship CPython 3 as python3; keep `apk add python`
+    # working through a versioned provider.
+    passthru.apk.name = "python3";
+    passthru.apk.provides = [ "python=${finalAttrs.version}-r0" ];
     passthru.apk.depends = [
       "ncurses"
       "openssl"
@@ -165,6 +172,34 @@ let
     '';
 
     passthru.tests = {
+      # apk resolves both names to the python3 package through a real
+      # repository index of python's closure, as mkImage packages it.
+      apk-names =
+        let
+          inherit
+            (mkImage {
+              name = "python-names";
+              packages = [ finalAttrs.finalPackage ];
+            })
+            packages
+            ;
+        in
+        pkgs.runCommand "python-apk-names" { nativeBuildInputs = [ apk-tools-host ]; } ''
+          mkdir repo
+          ${lib.concatMapStrings (apk: ''
+            cp ${apk}/${apk.filename} repo/
+          '') packages}
+          apk --allow-untrusted mkndx --output repo/Packages.adb repo/*.apk
+          for name in python python3; do
+            mkdir root-$name
+            apk --root "$PWD/root-$name" --arch ${(builtins.head packages).arch} --allow-untrusted \
+              --repository "$PWD/repo/Packages.adb" \
+              add --initdb --usermode "$name" >out-$name 2>&1 || { cat out-$name; exit 1; }
+            cat out-$name
+            grep -q 'Installing python3 (${finalAttrs.version}-r0)' out-$name
+          done
+          touch $out
+        '';
       interpreter = vm-test.installedTest {
         name = "python-interpreter";
         # A larger stack than the toolchain default is unnecessary here; the
