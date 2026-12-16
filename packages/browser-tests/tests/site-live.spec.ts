@@ -346,7 +346,8 @@ test("rejects an oversized disk and accepts a smaller one in the same session", 
     const Handle = Reflect.get(globalThis, "FileSystemSyncAccessHandle");
     const truncate = Handle.prototype.truncate;
     Handle.prototype.truncate = function (size: number) {
-      if (size !== 64 * 1024 ** 2) throw new Error("Tried to allocate an oversized disk");
+      // 64 MiB and its trial allocation with 16 MiB for /boot.
+      if (size > 80 * 1024 ** 2) throw new Error("Tried to allocate an oversized disk");
       return truncate.call(this, size);
     };
   });
@@ -366,6 +367,49 @@ test("rejects an oversized disk and accepts a smaller one in the same session", 
   expect(await diskSize(page)).toBe(64 * 1024 ** 2);
 });
 
+// Chromium contexts are off the record unless a test asks for a large disk.
+// Their real quota is a fraction of RAM, but pages see usage + 10 GiB.
+test.describe("with Chromium's incognito quota", () => {
+  test.use({ largeDisk: false });
+
+  test("a disk beyond the real quota is refused before installation starts", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "only Chromium hides its incognito quota");
+    test.setTimeout(240_000);
+    const { input } = await liveDisk(page);
+    const cdp = await page.context().newCDPSession(page);
+    const real = await cdp.send("Storage.getUsageAndQuota", { origin: new URL(page.url()).origin });
+    const reported = await page.evaluate(() => navigator.storage.estimate());
+    const MiB = 1024 ** 2;
+    const size = Math.max(64, Math.ceil((real.quota - real.usage) / MiB));
+    test.skip(
+      (size + 16) * MiB > reported.quota! - reported.usage!,
+      "this machine's incognito quota is too close to the reported quota",
+    );
+
+    await run(input, `install-lowland --size ${size}M || printf 'size-%s\\n' rejected`);
+    await expectOutput(
+      page,
+      new RegExp(
+        `cannot allocate a ${size} MiB disk with 16 MiB for /boot: not enough browser storage`,
+      ),
+    );
+    await expectOutput(page, /^size-rejected$/m);
+    await run(input, "test ! -e /boot/.installing && printf 'disk-%s\\n' unmarked");
+    await expectOutput(page, /^disk-unmarked$/m);
+    expect(await diskSize(page)).toBe(0);
+
+    await trustCandidate(input);
+    await run(input, "install-lowland");
+    await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
+    expect(await diskSize(page)).toBe(128 * MiB);
+  });
+});
+
+// The installer checks the allocation first, but any write can allocate a
+// blank disk. These live-session writes bypass the installer.
 test("a disk allocation failure reaches the terminal", async ({ page }) => {
   const { input, disk } = await liveDisk(page);
   // Fail the first allocation in the running worker, after its handle is open.
@@ -375,23 +419,22 @@ test("a disk allocation failure reaches the terminal", async ({ page }) => {
       throw new DOMException("No space for the disk", "QuotaExceededError");
     };
   });
-  await run(input, "install-lowland");
+  await run(input, "printf x | dd of=/dev/vdb conv=notrunc 2>/dev/null; sync");
   await expectOutput(page, /The machine stopped unexpectedly\./, { timeout: 60_000 });
   await expectOutput(page, /No space for the disk/);
   expect(await diskSize(page)).toBe(0);
 });
 
-test("a silent allocation failure stops installation before the first write", async ({ page }) => {
+test("a silent allocation failure stops the machine before the first write", async ({ page }) => {
   const { input, disk } = await liveDisk(page);
   await disk.evaluate(() => {
     const Handle = Reflect.get(globalThis, "FileSystemSyncAccessHandle");
-    Object.defineProperty(navigator.storage, "estimate", { value: undefined });
     Handle.prototype.truncate = () => {};
     Handle.prototype.write = () => {
       throw new Error("Wrote to an unallocated disk");
     };
   });
-  await run(input, "install-lowland");
+  await run(input, "printf x | dd of=/dev/vdb conv=notrunc 2>/dev/null; sync");
   await expectOutput(page, /The machine stopped unexpectedly\./, { timeout: 60_000 });
   await expectOutput(page, /Could not allocate the local disk/);
   expect(await diskSize(page)).toBe(0);

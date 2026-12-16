@@ -153,14 +153,36 @@ async function diskDevice(access: FileSystemSyncAccessHandle) {
       }
     }
 
-    // Estimates are advisory. Missing or rejected estimates still leave the
-    // actual allocation and size check on first write as the final authority.
+    // Estimates are advisory. Firefox and WebKit report the enforced quota,
+    // and a failed over-quota allocation in WebKit shrinks its quota for the
+    // rest of the session, so reject what is clearly too large up front.
+    // Chromium reports usage + 10 GiB however little it will really allow.
     const estimate = await navigator.storage.estimate?.().catch(() => undefined);
     if (!blank && requestedCapacity !== backend.capacity) return "cannot resize an allocated disk";
     if (blank && estimate?.quota !== undefined) {
       const available = Math.max(0, estimate.quota - (estimate.usage ?? 0));
       if (requestedCapacity - size + bootAllowance > available) {
         return `requested ${requestedCapacity / MiB} MiB disk exceeds browser storage quota (${Math.floor(available / MiB)} MiB available, ${bootAllowance / MiB} MiB needed for /boot)`;
+      }
+    }
+    if (blank) {
+      // The allocation itself is the real check. Try it with room for /boot,
+      // then give the space back so the disk stays blank until the first
+      // write. Chromium incognito reports an over-quota truncate as success
+      // and leaves the size unchanged, so compare sizes as well.
+      const current = access.getSize();
+      const trial = requestedCapacity + bootAllowance;
+      let failure: string | undefined;
+      try {
+        access.truncate(trial);
+        if (access.getSize() !== trial) failure = "not enough browser storage";
+      } catch (error) {
+        failure = error instanceof Error ? error.message || error.name : String(error);
+      } finally {
+        access.truncate(current);
+      }
+      if (failure) {
+        return `cannot allocate a ${requestedCapacity / MiB} MiB disk with ${bootAllowance / MiB} MiB for /boot: ${failure}`;
       }
     }
     backend.capacity = requestedCapacity;
@@ -171,7 +193,12 @@ async function diskDevice(access: FileSystemSyncAccessHandle) {
   if (boot) {
     addEventListener("message", async (event: MessageEvent) => {
       if (event.data.type !== "prepare") return;
-      event.ports[0]!.postMessage(await prepare(event.data.size));
+      // Always answer: the installer waits for this reply.
+      const reply = await prepare(event.data.size).catch(
+        (error: unknown) =>
+          `cannot prepare the disk: ${error instanceof Error ? error.message : error}`,
+      );
+      event.ports[0]!.postMessage(reply);
     });
   }
   return disk;
