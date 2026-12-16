@@ -15,10 +15,16 @@
 ## Repository layout
 
 - `distro/default.nix`: the wasm32 package scope. This attrset is the
-  product; every package is listed here.
-- `distro/*/package.nix`: package definitions, written like nixpkgs packages
-  against the scope's wasm `stdenv`. Upstream source pins generally live
-  alongside them; some packages reuse nixpkgs' source.
+  product. It imports every package from `distro/by-name/` and defines the
+  rest of the scope (the stdenv, build support, JavaScript packages, and
+  applications).
+- `distro/by-name/<name>/package.nix`: package definitions, written like
+  nixpkgs packages against the scope's wasm `stdenv`. Each directory becomes
+  the attribute `<name>` with no registration, and holds everything only that
+  package uses: patches, test scripts, configuration. Nothing in it refers to
+  a path outside it, and it takes every dependency as an argument; the
+  `by-name` check enforces both. Upstream source pins generally live in the
+  recipe; some packages reuse nixpkgs' source.
 - `distro/stdenv/`: how guest code is compiled. `default.nix` is the wasm
   stdenv — nixpkgs' generic stdenv with our fork toolchain behind its
   cc-wrapper; `platform.nix` and `config.site` hold the target's flags and

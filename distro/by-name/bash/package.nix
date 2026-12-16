@@ -65,7 +65,7 @@ let
   testScripts = pkgs.runCommand "bash-test-scripts" { } ''
     mkdir -p $out/tests $out/repo-tests
     cp ${./functional-test.sh} $out/tests/bash-functional-test.sh
-    cp ${../bzip2/roundtrip-test.sh} $out/repo-tests/bzip2-roundtrip-test.sh
+    cp ${./bzip2-roundtrip-test.sh} $out/repo-tests/bzip2-roundtrip-test.sh
   '';
 in
 stdenv.mkDerivation (finalAttrs: {

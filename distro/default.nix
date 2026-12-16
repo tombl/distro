@@ -16,6 +16,13 @@
 
 let
   inherit (pkgs) lib;
+
+  # Every by-name/<name>/package.nix is the attribute <name>, called with the
+  # scope and no other arguments. A package directory holds everything only it
+  # uses and refers to nothing outside itself; the by-name check enforces that.
+  byName = lib.mapAttrs (name: _: ./by-name + "/${name}/package.nix") (
+    lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./by-name)
+  );
 in
 
 lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
@@ -28,142 +35,98 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     apk = callPackage ./build-support/apk {
       tools = self.apk-tools-host;
     };
-  in
-  {
-    inherit debug sourceVersion;
-    platform = callPackage ./stdenv/platform.nix { };
-    apk-tools-src = callPackage ./apk-tools/source.nix { };
-    apk-tools-host = pkgs.apk-tools.overrideAttrs (_old: {
-      version = "3.0.5";
-      src = self.apk-tools-src;
-    });
 
-    # The toolchain bootstrap. These build with the build platform's stdenv and
-    # explicit flags because they exist to produce the wasm stdenv below; they
-    # must not consume it.
-    llvm-toolchain-unwrapped = callPackage ./llvm-toolchain-unwrapped/package.nix { };
-    llvm-runtimes = callPackage ./llvm-runtimes/package.nix { };
-    llvm-toolchain = callPackage ./stdenv/llvm-toolchain.nix { };
-    linux = callPackage ./linux/package.nix { };
-    bytes = callPackage ../packages/bytes/package.nix { };
-    kernel = callPackage ../packages/kernel/package.nix { };
-    musl = callPackage ./musl/package.nix { };
-    sysroot-base = callPackage ./stdenv/sysroot-base.nix { };
-    sysroot = callPackage ./stdenv/sysroot.nix { };
+    packages = lib.mapAttrs (_: file: callPackage file { }) byName;
 
-    # The wasm stdenv: nixpkgs' generic stdenv with a cc-wrapped fork toolchain
-    # and wasm32-unknown-linux-musl as the host platform. Everything below here
-    # is an ordinary nixpkgs-style package.
-    stdenv = if debug then self.stdenvDebug else self.stdenvRelease;
-    # Imported rather than callPackaged: callPackage's makeOverridable would
-    # shadow the stdenv's own `.override`, which the debug adapter needs.
-    stdenvRelease = import ./stdenv {
-      inherit pkgs;
-      inherit (self) platform llvm-toolchain sysroot;
-    };
-    stdenvDebug = pkgs.stdenvAdapters.keepDebugInfo self.stdenvRelease;
+    # Everything that is not a package: the stdenv, the functions packages
+    # call, and the JavaScript packages and applications built from this
+    # repository's own source.
+    scope = {
+      inherit debug sourceVersion;
+      platform = callPackage ./stdenv/platform.nix { };
 
-    # The C/C++ porting SDK: the stdenv's toolchain and platform knowledge for
-    # builds outside Nix, exposed as the flake's `sdk` devshell.
-    sdk = callPackage ./sdk/package.nix { };
+      # The host's apk-tools, on the guest package's source, so the indexes and
+      # images built here are exactly what the guest's apk reads.
+      apk-tools-src = self.apk-tools.src;
+      apk-tools-host = pkgs.apk-tools.overrideAttrs (_old: {
+        version = "3.0.5";
+        src = self.apk-tools-src;
+      });
 
-    # rustc from source on the fork LLVM, with the wasm Linux targets in-tree.
-    rustc-wasm-linux = callPackage ./rustc/package.nix { };
-    # A pinned nightly rustc with a from-source std for the wasm target.
-    rust-toolchain = callPackage ./rust-toolchain/package.nix { };
-    rust-compat = callPackage ./rust-compat/package.nix { };
-    rust-crate-patches = callPackage ./rust-crate-patches/package.nix { };
-    rustPlatform = callPackage ./build-support/rust { };
-    fetchCrateSource = import ./build-support/rust/fetch-crate-source.nix { inherit pkgs; };
-    rust-cli-matrix = callPackage ./rust-cli-matrix/package.nix { };
+      # The toolchain assembly. The compilers, libc, and runtimes it combines
+      # build with the build platform's stdenv and explicit flags, because they
+      # exist to produce the wasm stdenv below; they must not consume it.
+      llvm-toolchain = callPackage ./stdenv/llvm-toolchain.nix { };
+      sysroot-base = callPackage ./stdenv/sysroot-base.nix { };
+      sysroot = callPackage ./stdenv/sysroot.nix { };
 
-    # userland:
-    apk-tools = callPackage ./apk-tools/package.nix {
-      src = self.apk-tools-src;
-    };
-    bash = callPackage ./bash/package.nix { };
-    btop = callPackage ./btop/package.nix { };
-    basic-init = callPackage ./basic-init/package.nix { };
-    busybox = callPackage ./busybox/package.nix { };
-    bzip2 = callPackage ./bzip2/package.nix { };
-    ca-certificates = callPackage ./ca-certificates/package.nix { };
-    coreutils = callPackage ./coreutils/package.nix { };
-    curl = callPackage ./curl/package.nix { };
-    diffutils = callPackage ./diffutils/package.nix { };
-    dropbear = callPackage ./dropbear/package.nix { };
-    e2fsprogs = callPackage ./e2fsprogs/package.nix { };
-    erofs-utils = callPackage ./erofs-utils/package.nix { };
-    file = callPackage ./file/package.nix { };
-    findutils = callPackage ./findutils/package.nix { };
-    gawk = callPackage ./gawk/package.nix { };
-    git = callPackage ./git/package.nix { };
-    grep = callPackage ./grep/package.nix { };
-    jq = callPackage ./jq/package.nix { };
-    less = callPackage ./less/package.nix { };
-    lua = callPackage ./lua/package.nix { };
-    make = callPackage ./make/package.nix { };
-    ncurses = callPackage ./ncurses/package.nix { };
-    openssl = callPackage ./openssl/package.nix { };
-    patch = callPackage ./patch/package.nix { };
-    python = callPackage ./python/package.nix { };
-    quickjs = callPackage ./quickjs/package.nix { };
-    readline = callPackage ./readline/package.nix { };
-    rust-smoke = callPackage ./rust-smoke/package.nix { };
-    sed = callPackage ./sed/package.nix { };
-    socat = callPackage ./socat/package.nix { };
-    sqlite3 = callPackage ./sqlite3/package.nix { };
-    tar = callPackage ./tar/package.nix { };
-    util-linux = callPackage ./util-linux/package.nix { };
-    vim = callPackage ./vim/package.nix { };
-    xz = callPackage ./xz/package.nix { };
-    zlib = callPackage ./zlib/package.nix { };
-    zstd = callPackage ./zstd/package.nix { };
+      # The wasm stdenv: nixpkgs' generic stdenv with a cc-wrapped fork
+      # toolchain and wasm32-unknown-linux-musl as the host platform. Packages
+      # built with it are ordinary nixpkgs-style packages.
+      stdenv = if debug then self.stdenvDebug else self.stdenvRelease;
+      # Imported rather than callPackaged: callPackage's makeOverridable would
+      # shadow the stdenv's own `.override`, which the debug adapter needs.
+      stdenvRelease = import ./stdenv {
+        inherit pkgs;
+        inherit (self) platform llvm-toolchain sysroot;
+      };
+      stdenvDebug = pkgs.stdenvAdapters.keepDebugInfo self.stdenvRelease;
 
-    # Early platform tests boot without the guest agent so a broken SDK cannot
-    # hide whether the kernel and libc reached userspace correctly.
-    vm-test = callPackage ./build-support/vm-test { };
+      rustPlatform = callPackage ./build-support/rust { };
+      fetchCrateSource = import ./build-support/rust/fetch-crate-source.nix { inherit pkgs; };
 
-    # The image constructor; see build-support/image/default.nix for its
-    # arguments. It resolves package dependencies by name against this (final)
-    # scope.
-    mkImage = callPackage ./build-support/image {
-      inherit apk;
-      scope = self;
-    };
+      # Early platform tests boot without the guest agent so a broken SDK
+      # cannot hide whether the kernel and libc reached userspace correctly.
+      vm-test = callPackage ./build-support/vm-test { };
 
-    site = callPackage ../apps/site/package.nix { };
-    bridge-site = callPackage ../apps/bridge-site/package.nix { };
-
-    apk-checks = callPackage ./build-support/apk/tests {
-      inherit apk;
-      publisher = ../apps/site/scripts/publish-apk-repo.sh;
-    };
-    image-checks = callPackage ./build-support/image/tests { };
-    repository =
-      (callPackage ./repository.nix {
+      # The image constructor; see build-support/image/default.nix for its
+      # arguments. It resolves package dependencies by name against this
+      # (final) scope.
+      mkImage = callPackage ./build-support/image {
         inherit apk;
-        bootFiles = self.site.bootFiles;
-      })
-      // {
-        checks = {
-          inherit (self.apk-checks)
-            install
-            publish
-            store-references
-            userland
-            ;
-          image-resolver = self.image-checks.resolver;
-        };
+        scope = self;
       };
 
-    # The private guest protocol and its JavaScript SDK ship together.
-    guest-agent = callPackage ../packages/linux-guest/agent/package.nix { };
-    ltp = callPackage ./ltp/package.nix { };
-    kselftests = callPackage ./kselftests/package.nix { };
-    node-workspace = callPackage ./build-support/node/workspace.nix { };
-    playwright = callPackage ./build-support/node/playwright.nix { };
-    linux-guest = callPackage ../packages/linux-guest/package.nix { };
-    runner = callPackage ../packages/runner/package.nix { };
-    browser-tests = callPackage ../packages/browser-tests/package.nix { };
-  }
+      apk-checks = callPackage ./build-support/apk/tests {
+        inherit apk;
+        publisher = ../apps/site/scripts/publish-apk-repo.sh;
+      };
+      image-checks = callPackage ./build-support/image/tests { };
+      repository =
+        (callPackage ./repository.nix {
+          inherit apk;
+          bootFiles = self.site.bootFiles;
+        })
+        // {
+          checks = {
+            inherit (self.apk-checks)
+              install
+              publish
+              store-references
+              userland
+              ;
+            image-resolver = self.image-checks.resolver;
+          };
+        };
+
+      node-workspace = callPackage ./build-support/node/workspace.nix { };
+      playwright = callPackage ./build-support/node/playwright.nix { };
+      bytes = callPackage ../packages/bytes/package.nix { };
+      kernel = callPackage ../packages/kernel/package.nix { };
+      # The private guest protocol and its JavaScript SDK ship together.
+      guest-agent = callPackage ../packages/linux-guest/agent/package.nix { };
+      linux-guest = callPackage ../packages/linux-guest/package.nix { };
+      runner = callPackage ../packages/runner/package.nix { };
+      browser-tests = callPackage ../packages/browser-tests/package.nix { };
+      site = callPackage ../apps/site/package.nix { };
+      bridge-site = callPackage ../apps/bridge-site/package.nix { };
+    };
+
+    # One name means one thing: a by-name directory is never redefined here.
+    redefined = builtins.attrNames (builtins.intersectAttrs packages scope);
+  in
+  assert lib.assertMsg (
+    redefined == [ ]
+  ) "distro/default.nix redefines by-name packages: ${lib.concatStringsSep ", " redefined}";
+  packages // scope
 )
