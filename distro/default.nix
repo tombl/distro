@@ -46,8 +46,8 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     llvm-runtimes = callPackage ./llvm-runtimes/package.nix { };
     llvm-toolchain = callPackage ./llvm-toolchain/package.nix { };
     linux = callPackage ./linux/package.nix { };
-    bytes = callPackage ./npm/bytes.nix { };
-    kernel = callPackage ./npm/kernel.nix { };
+    bytes = callPackage ../packages/bytes/package.nix { };
+    kernel = callPackage ../packages/kernel/package.nix { };
     musl = callPackage ./musl/package.nix { };
     sysroot-base = callPackage ./sysroot-base/package.nix { };
     sysroot = callPackage ./sysroot/package.nix { };
@@ -130,8 +130,8 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       scope = self;
     };
 
-    site = callPackage ./site { };
-    bridge-site = callPackage ../packages/bridge-site { };
+    site = callPackage ../apps/site/package.nix { };
+    bridge-site = callPackage ../apps/bridge-site/package.nix { };
 
     apk-checks = callPackage ./apk/checks.nix { inherit apk; };
     image-checks = callPackage ./image/checks.nix { };
@@ -153,13 +153,13 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       };
 
     # The private guest protocol and its JavaScript SDK ship together.
-    guest-agent = callPackage ./guest-agent/package.nix { };
+    guest-agent = callPackage ../packages/linux-guest/agent/package.nix { };
     ltp = callPackage ./ltp/package.nix { };
     kselftests = callPackage ./kselftests/package.nix { };
-    node-workspace = callPackage ./npm/node-workspace.nix { };
-    playwright = callPackage ./npm/playwright.nix { };
-    linux-guest = callPackage ./npm/linux-guest { };
-    runner = callPackage ./npm/runner { };
-    browser-tests = callPackage ./npm/browser-tests.nix { };
+    node-workspace = callPackage ./build-support/node/workspace.nix { };
+    playwright = callPackage ./build-support/node/playwright.nix { };
+    linux-guest = callPackage ../packages/linux-guest/package.nix { };
+    runner = callPackage ../packages/runner/package.nix { };
+    browser-tests = callPackage ../packages/browser-tests/package.nix { };
   }
 )

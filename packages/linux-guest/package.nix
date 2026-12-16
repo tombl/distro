@@ -1,11 +1,8 @@
 {
-  agentDisk,
   bytes,
   busybox,
-  ext4Root,
+  callPackage,
   pkgs,
-  rootfs,
-  wrongRoot,
   kernel,
   node-workspace,
   stdenv,
@@ -13,6 +10,16 @@
 }:
 
 let
+  agentDisk = callPackage ./agent-disk.nix { };
+  rootfs = callPackage ./rootfs.nix { };
+  ext4Root = callPackage ./rootfs.nix {
+    format = "ext4";
+    size = "64M";
+  };
+  wrongRoot = callPackage ./rootfs.nix {
+    label = "WRONG_ROOT";
+  };
+
   test-program =
     name: source:
     stdenv.mkDerivation {
@@ -28,13 +35,13 @@ let
         cp ${name} $out/bin/
       '';
     };
-  network-test = test-program "network-test" ../../guest-tests/network-test.c;
-  user-trap = test-program "user-trap" ../../guest-tests/user-trap.c;
-  getdents-inode = test-program "getdents-inode" ../../guest-tests/getdents-inode.c;
+  network-test = test-program "network-test" ./tests/fixtures/network-test.c;
+  user-trap = test-program "user-trap" ./tests/fixtures/user-trap.c;
+  getdents-inode = test-program "getdents-inode" ./tests/fixtures/getdents-inode.c;
 
   lifecycle-rootfs = vm-test.installedDisk {
     name = "linux-guest-lifecycle";
-    init = ../../guest-tests/lifecycle-init.sh;
+    init = ./tests/fixtures/lifecycle-init.sh;
     contents = [ busybox ];
   };
 
@@ -54,7 +61,7 @@ let
 
   package = pkgs.stdenvNoCC.mkDerivation {
     pname = "linux-guest";
-    inherit ((builtins.fromJSON (builtins.readFile ../../../packages/linux-guest/package.json)))
+    inherit ((builtins.fromJSON (builtins.readFile ./package.json)))
       version
       ;
     src = node-workspace.source [
@@ -137,6 +144,7 @@ let
 in
 package
 // {
+  inherit agentDisk;
   checks.tests = {
     assets = test-assets;
     inherit integration;

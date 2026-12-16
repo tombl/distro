@@ -12,7 +12,13 @@
 }:
 
 let
-  source = ../../packages/browser-tests;
+  # The suite's own files, without its recipe, so editing Nix does not rerun
+  # the browsers.
+  source = builtins.path {
+    path = ./.;
+    name = "browser-tests";
+    filter = path: _type: !lib.hasSuffix ".nix" path;
+  };
 
   baseSuite = pkgs.runCommand "browser-tests" { } ''
     mkdir -p \
@@ -23,13 +29,13 @@ let
     cp ${source}/app.js $out/app.js
     cp ${source}/index.html $out/index.html
     cp ${source}/playwright.config.js $out/playwright.config.js
-    cp ${site.package}/static/*/opfs-disk-worker.js $out/opfs-disk-worker.js
+    cp ${site}/static/*/opfs-disk-worker.js $out/opfs-disk-worker.js
     cp ${vm-test.bootInitramfs} $out/boot.cpio
     cp ${basic-init.schedulerHandoffDisk} $out/scheduler-handoff.erofs
     cp ${basic-init.remoteMemoryDisk} $out/remote-vm.erofs
     cp ${basic-init.posixSpawnStressDisk} $out/posix-spawn-stress.erofs
     cp ${source}/server.js $out/server.js
-    cp ${linux-guest.package.checks.tests.assets}/rootfs.erofs $out/rootfs.erofs
+    cp ${linux-guest.checks.tests.assets}/rootfs.erofs $out/rootfs.erofs
     mkdir $out/tests
     cp ${source}/tests/boot.spec.js $out/tests/
     cp ${source}/tests/exec-reservations.spec.js $out/tests/
@@ -41,7 +47,7 @@ let
     cp ${source}/tests/virtio-fs.spec.js $out/tests/
     cp -r ${bytes}/. $out/node_modules/@lowland/bytes/
     cp -r ${kernel}/. $out/node_modules/@lowland/kernel/
-    tar -xzf ${linux-guest.package}/package.tgz --strip-components=1 -C $out/node_modules/@lowland/guest
+    tar -xzf ${linux-guest}/package.tgz --strip-components=1 -C $out/node_modules/@lowland/guest
   '';
 
   suite = baseSuite // {
@@ -74,7 +80,7 @@ let
       cp ${source}/playwright.config.js $out/playwright.config.js
       cp ${source}/server.js $out/server.js
       cp ${source}/tests/site-live.spec.js $out/tests/site-live.spec.js
-      cp -rL ${site.package}/. $out/
+      cp -rL ${site}/. $out/
       # Production and previews fetch the independently published repository.
       # The integration test vendors the exact candidate repository so it can
       # validate an install before those packages have reached production.

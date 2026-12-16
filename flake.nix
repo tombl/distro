@@ -30,15 +30,11 @@
               formatter = self.formatter.${system};
             }
           );
-      isPackage =
-        _name: value:
-        lib.isDerivation value || (builtins.isAttrs value && lib.isDerivation (value.package or null));
-      packageFrom = _name: value: if lib.isDerivation value then value else value.package;
     in
     {
-      # The package scope is the product. It contains owner-oriented package
-      # sets and non-derivation helpers, hence legacyPackages rather than only
-      # the flat packages output.
+      # The package scope is the product. It contains non-derivation helpers
+      # such as mkImage, hence legacyPackages rather than only the flat
+      # packages output.
       legacyPackages = eachSystem (
         { pkgs, ... }:
         import ./distro {
@@ -47,13 +43,10 @@
         }
       );
 
-      # legacyPackages preserves the owner-oriented package sets. The packages
-      # output projects each set's primary derivation back to the conventional
-      # flat flake interface, so `nix build .#site` remains the obvious command
-      # while `legacyPackages.${system}.site.rootfs` stays navigable.
-      packages = eachSystem (
-        { wasmpkgs, ... }: lib.mapAttrs packageFrom (lib.filterAttrs isPackage wasmpkgs)
-      );
+      # The scope's derivations. Artifacts a package owns hang off it as
+      # passthru, so `nix build .#site` builds the site and
+      # `nix build .#site.rootfs` its image.
+      packages = eachSystem ({ wasmpkgs, ... }: lib.filterAttrs (_: lib.isDerivation) wasmpkgs);
 
       checks = eachSystem (
         {
@@ -140,10 +133,10 @@
             cd "$root"
             chmod -R u+w deploy 2>/dev/null || true
             rm -rf deploy
-            cp -rL ${wasmpkgs.site.package} deploy
+            cp -rL ${wasmpkgs.site} deploy
             chmod -R u+w deploy
             exec ${pkgs.wrangler}/bin/wrangler \
-              "$@" --config distro/site/wrangler.toml
+              "$@" --config apps/site/wrangler.toml
           '';
         in
         {
@@ -158,7 +151,7 @@
                     echo "artifacts must be materialized from the repository root" >&2
                     exit 1
                   fi
-                  test_assets=${wasmpkgs.linux-guest.package.checks.tests.assets}
+                  test_assets=${wasmpkgs.linux-guest.checks.tests.assets}
                   install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/kernel/vmlinux.wasm
                   for asset in "$test_assets"/*; do
                     install -Dm0644 "$asset" "packages/linux-guest/$(basename "$asset")"
@@ -170,7 +163,7 @@
 
           runner = {
             type = "app";
-            program = lib.getExe wasmpkgs.runner.package;
+            program = lib.getExe wasmpkgs.runner;
           };
 
           wrangler-deploy = {

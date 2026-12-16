@@ -15,7 +15,7 @@ let
     ];
     files = {
       "/init" = {
-        source = ./init.sh;
+        source = ./agent/init.sh;
         mode = "0755";
       };
       "/bin/linux-guest-agent" = "${guest-agent}/bin/linux-guest-agent";

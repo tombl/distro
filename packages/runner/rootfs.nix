@@ -16,7 +16,7 @@ let
       busybox
     ];
     files."/init" = {
-      source = ../../runner/rootfs-init.sh;
+      source = ./rootfs-init.sh;
       mode = "0755";
     };
     # A real copy, not a link: the wasm kernel cannot exec (or even stat -x)
@@ -28,7 +28,7 @@ package
 // {
   checks.mount = vm-test.installedTest {
     name = "runner-rootfs";
-    init = ../../runner/rootfs-smoke-test.sh;
+    init = ./rootfs-smoke-test.sh;
     contents = [
       apk-tools
       basic-init

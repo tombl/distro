@@ -1,9 +1,25 @@
+# The low.land deployment: the live site's static files plus its immutable
+# root filesystem. The installed site's files ship separately as the
+# lowland-boot APK.
 {
-  liveFiles,
+  callPackage,
   pkgs,
-  rootfs,
 }:
 
+let
+  opfsDiskWorker = callPackage ./opfs-disk-worker.nix { };
+  assets = callPackage ./assets.nix { inherit opfsDiskWorker; };
+  liveFiles = callPackage ./files.nix {
+    inherit assets;
+    bootMode = "live";
+  };
+  installedFiles = callPackage ./files.nix {
+    inherit assets;
+    bootMode = "installed";
+  };
+  rootfs = callPackage ./rootfs.nix { };
+  bootFiles = callPackage ./boot-files.nix { inherit installedFiles; };
+in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "site";
   version = "0.0.0";
@@ -22,8 +38,8 @@ pkgs.stdenvNoCC.mkDerivation {
     size=$(wc -c < ${rootfs})
     printf '{"sha":"%s","size":%s}' "$sha" "$size" > $out/rootfs.erofs.json
 
-    cp ${../../apps/site/service-worker.js} $out/service-worker.js
-    cp ${../../apps/site/_headers} $out/_headers
+    cp ${./service-worker.js} $out/service-worker.js
+    cp ${./_headers} $out/_headers
     # The hosting provider rejects individual assets larger than 25 MB.
     rootfs_bytes=$(wc -c < $out/rootfs-''${sha}.erofs)
     if [ "$rootfs_bytes" -gt 25000000 ]; then
@@ -33,5 +49,14 @@ pkgs.stdenvNoCC.mkDerivation {
 
     runHook postInstall
   '';
-  passthru = { inherit rootfs; };
+  passthru = {
+    inherit
+      assets
+      bootFiles
+      installedFiles
+      liveFiles
+      opfsDiskWorker
+      rootfs
+      ;
+  };
 }

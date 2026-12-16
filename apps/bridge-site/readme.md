@@ -102,7 +102,7 @@ so bridge rollouts and service-worker update checks do not retain old protocol
 code. JavaScript responses must use a JavaScript MIME type.
 
 The VM page must remain same-site with the bridge family. Copy or bundle
-`packages/bridge-site/client.js` into that page and call `serveGuest` once its
+`apps/bridge-site/client.js` into that page and call `serveGuest` once its
 guest network attachment is ready:
 
 ```js

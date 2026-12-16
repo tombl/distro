@@ -21,7 +21,17 @@
   alongside them; some packages reuse nixpkgs' source.
 - `distro/stdenv.nix`: the wasm stdenv — nixpkgs' generic stdenv with our
   fork toolchain behind its cc-wrapper.
-- `packages/*`: the JavaScript packages, built and tested with pnpm.
+- `distro/build-support/node/`: the pnpm workspace dependencies and Playwright
+  runtime that JavaScript recipes build and test with.
+- `packages/*`: the JavaScript packages, built and tested with pnpm. Each
+  package's Nix recipe is its `package.nix`, and the native artifacts it owns
+  sit beside it: `packages/linux-guest/agent/` is the guest agent and
+  `packages/linux-guest/tests/fixtures/` holds the guest programs its tests
+  run.
+- `apps/*`: deployables, each with its recipe and the artifacts it owns.
+  `apps/site` is low.land, including its root filesystem, the `lowland-boot`
+  package and the deployment configuration. `apps/bridge-site` is the
+  `*.localhost.low.land` bridge.
 - `flake.nix`: pins nixpkgs and instantiates the scope.
 
 ## Package outputs

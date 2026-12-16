@@ -1,6 +1,6 @@
 packages:
+  - apps/bridge-site
   - packages/bytes
-  - packages/bridge-site
   - packages/kernel
   - packages/browser-tests
   - packages/linux-guest

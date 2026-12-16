@@ -26,9 +26,9 @@ let
     cp -r ${./tests} $out/tests
     cp -r ${bytes}/dist $out/node_modules/@lowland/bytes/dist
     tar -xzf ${kernel}/package.tgz --strip-components=1 -C $out/node_modules/@lowland/kernel
-    tar -xzf ${linux-guest.package}/package.tgz \
+    tar -xzf ${linux-guest}/package.tgz \
       --strip-components=1 -C $out/node_modules/@lowland/guest
-    cp ${linux-guest.package.checks.tests.assets}/rootfs.erofs \
+    cp ${linux-guest.checks.tests.assets}/rootfs.erofs \
       $out/node_modules/@lowland/guest/rootfs.erofs
   '';
 

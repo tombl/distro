@@ -93,7 +93,7 @@ in
         ];
       }
       ''
-        bash ${./publish-test.sh} ${../site/scripts/publish-apk-repo.sh} ${installRepository}
+        bash ${./publish-test.sh} ${../../apps/site/scripts/publish-apk-repo.sh} ${installRepository}
         touch "$out"
       '';
   install = vm-test.installedTest {

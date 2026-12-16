@@ -1,26 +1,28 @@
 {
   bytes,
   busybox,
+  callPackage,
   pkgs,
   lib,
   kernel,
   linux-guest,
   node-workspace,
-  rootfs,
   vm-test,
 }:
 
 let
+  rootfs = callPackage ./rootfs.nix { };
+
   lifecycle-rootfs = vm-test.installedDisk {
     name = "linux-runner-lifecycle";
     format = "ext4";
-    init = ../../guest-tests/lifecycle-init.sh;
+    init = ../linux-guest/tests/fixtures/lifecycle-init.sh;
     contents = [ busybox ];
   };
 
   console-rootfs = vm-test.installedDisk {
     name = "linux-runner-console";
-    init = ../../runner/console-init.sh;
+    init = ./console-init.sh;
     contents = [ busybox ];
   };
 
@@ -50,7 +52,7 @@ let
       cp -r ${kernel}/dist packages/kernel/dist
       cp -r ${bytes}/dist packages/bytes/dist
       rm packages/runner/node_modules/@lowland/guest
-      ln -s ${linux-guest.package} packages/runner/node_modules/@lowland/guest
+      ln -s ${linux-guest} packages/runner/node_modules/@lowland/guest
       pnpm --filter=@lowland/linux-runner check
 
       runHook postBuild
@@ -67,8 +69,8 @@ let
       cp -RL ${bytes}/. $out/node_modules/@lowland/bytes/
       cp -RL packages/runner/node_modules/@lowland/kernel $out/node_modules/@lowland/kernel
       mkdir $out/node_modules/@lowland/guest
-      cp ${linux-guest.package}/package.json $out/node_modules/@lowland/guest/package.json
-      cp -r ${linux-guest.package}/dist $out/node_modules/@lowland/guest/dist
+      cp ${linux-guest}/package.json $out/node_modules/@lowland/guest/package.json
+      cp -r ${linux-guest}/dist $out/node_modules/@lowland/guest/dist
 
       runHook postInstall
     '';
@@ -118,7 +120,7 @@ let
       cp -r ${kernel}/dist packages/kernel/dist
       cp -r ${bytes}/dist packages/bytes/dist
       rm packages/runner/node_modules/@lowland/guest
-      ln -s ${linux-guest.package} packages/runner/node_modules/@lowland/guest
+      ln -s ${linux-guest} packages/runner/node_modules/@lowland/guest
       pnpm --filter=@lowland/linux-runner check
       LINUX_RUNNER_TEST_RUNNER=${package}/bin/wasm-linux-runner \
         LINUX_RUNNER_TEST_BOOT_INITRAMFS=${vm-test.bootInitramfs} \
@@ -137,5 +139,9 @@ let
 in
 package
 // {
-  checks.tests = integration;
+  inherit rootfs;
+  checks = {
+    tests = integration;
+    rootfs = rootfs.checks;
+  };
 }

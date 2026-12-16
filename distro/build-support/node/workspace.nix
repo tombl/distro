@@ -3,7 +3,7 @@
 let
   inherit (pkgs) lib;
   pnpm = pkgs.pnpm_11;
-  root = ../..;
+  root = ../../..;
 
   # pnpm resolves the workspace from the lockfile and every importer's
   # manifest, so all of them take part even when only one package builds.
@@ -20,12 +20,16 @@ in
 
   # A workspace tree holding only the manifests plus the given paths, so a
   # package rebuilds (and everything downstream retests) only when its own
-  # inputs change rather than on every commit.
+  # inputs change rather than on every commit. Packages keep their Nix recipe
+  # beside their source; the recipe is not an input of the build it describes.
   source =
     paths:
     lib.fileset.toSource {
       inherit root;
-      fileset = lib.fileset.unions ([ manifests ] ++ map (path: root + "/${path}") paths);
+      fileset = lib.fileset.unions (
+        [ manifests ]
+        ++ map (path: lib.fileset.fileFilter (file: !file.hasExt "nix") (root + "/${path}")) paths
+      );
     };
 
   deps = pkgs.fetchPnpmDeps {

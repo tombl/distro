@@ -257,7 +257,12 @@ let
 
   sources = libcSources // baseSources // matrixSources;
 in
-{
+pkgs.linkFarm "rust-crate-patches" (
+  lib.mapAttrsToList (name: path: { inherit name path; }) (
+    lib.mapAttrs (_: entry: entry.path) sources
+  )
+)
+// {
   inherit sources;
 
   entries = lib.mapAttrsToList (
@@ -270,11 +275,4 @@ in
       inherit alias package path;
     }
   ) sources;
-
-  package = pkgs.linkFarm "rust-crate-patches" (
-    lib.mapAttrsToList (name: path: { inherit name path; }) (
-      lib.mapAttrs (_: entry: entry.path) sources
-    )
-  );
-  recurseForDerivations = true;
 }

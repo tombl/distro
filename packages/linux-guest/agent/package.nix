@@ -1,15 +1,26 @@
 {
   bytes,
+  lib,
   stdenv,
   pkgs,
   kernel,
 }:
 
 let
+  # Only what the compiler reads, so documentation and the boot disk's init
+  # script can change without rebuilding the agent.
+  src = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.unions [
+      ./agent.c
+      ./gen-abi-check.ts
+    ];
+  };
+
   package = stdenv.mkDerivation {
     pname = "linux-guest-agent";
     version = "0.0.0";
-    src = ./.;
+    inherit src;
 
     buildPhase = ''
       runHook preBuild
@@ -33,13 +44,13 @@ let
   abi = stdenv.mkDerivation {
     pname = "linux-guest-agent-abi-check";
     version = "0.0.0";
-    src = ./.;
+    inherit src;
     nativeBuildInputs = [ pkgs.nodejs ];
 
     buildPhase = ''
       runHook preBuild
       mkdir -p node_modules/@lowland/bytes node_modules/@lowland/kernel
-      cp ${../../packages/linux-guest/src/abi.ts} abi.ts
+      cp ${../src/abi.ts} abi.ts
       cp -r ${bytes}/. node_modules/@lowland/bytes/
       cp -r ${kernel}/. node_modules/@lowland/kernel/
       echo '{"type":"module","dependencies":{"@lowland/bytes":"*","@lowland/kernel":"*"}}' > package.json

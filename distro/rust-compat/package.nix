@@ -165,7 +165,10 @@ let
 
   mio = lib.mapAttrs (version: _: mkMio version) mioUpstream;
 in
-{
+# `nix build .#rust-compat` builds the generated linux-raw-sys; the rest of the
+# catalog hangs off it.
+linuxRawSys."0.12.1"
+// {
   inherit
     generator
     linuxRawSys
@@ -210,7 +213,4 @@ in
       path = mio."1.2.0";
     }
   ];
-
-  package = linuxRawSys."0.12.1";
-  recurseForDerivations = true;
 }

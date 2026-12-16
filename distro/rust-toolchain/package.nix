@@ -211,7 +211,9 @@ let
 
   inherit (rustc-wasm-linux) cargo;
 in
-{
+# `nix build .#rust-toolchain` builds the substantial artifact.
+stdSysroot
+// {
   inherit
     toolchain
     rustSrc
@@ -220,6 +222,4 @@ in
     cargo
     ;
   inherit libcSrc libcSrcs;
-  # `nix build .#rust-toolchain` builds the substantial artifact.
-  package = stdSysroot;
 }

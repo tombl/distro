@@ -169,16 +169,13 @@ let
     ++ lib.attrValues probes;
   };
 in
-{
-  inherit candidates probes;
-  sources = lib.mapAttrs (_: spec: spec.src) specs;
-
-  package =
-    (pkgs.linkFarm "rust-cli-compatibility-matrix" (
-      lib.mapAttrsToList (name: path: { inherit name path; }) (candidates // probes)
-    )).overrideAttrs
-      (_: {
-        passthru.checks.guest = guestCheck;
-      });
-  recurseForDerivations = true;
-}
+(pkgs.linkFarm "rust-cli-compatibility-matrix" (
+  lib.mapAttrsToList (name: path: { inherit name path; }) (candidates // probes)
+)).overrideAttrs
+  (_: {
+    passthru = {
+      inherit candidates probes;
+      sources = lib.mapAttrs (_: spec: spec.src) specs;
+      checks.guest = guestCheck;
+    };
+  })

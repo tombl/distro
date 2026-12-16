@@ -27,30 +27,37 @@ API without preserving its multiple machine constructors.
 ## Repository layout
 
 ```text
-packages/                  JavaScript workspace
+packages/                  JavaScript workspace; package.nix is each package's recipe
   bytes/                   @lowland/bytes (internal)
   kernel/                  @lowland/kernel
-  guest/                   @lowland/guest
+  guest/                   @lowland/guest, with the guest agent in agent/
   image/                   @lowland/image
   lowland/                 lowland facade and CLI
 
-apps/
-  site/                    low.land browser application
+apps/                      deployables, with the artifacts they own
+  site/                    low.land: browser application, image, boot files, deployment
+  bridge-site/             the *.localhost.low.land bridge
 
-distro/                    Nix package scope
-  linux/                   kernel source pin and build
-  guest-agent/             guest executable
-  image/                   mkImage, the one image constructor
-  site/                    site image, repository, and deployment
-  toolchains/              LLVM, musl, Rust, and the wasm stdenv
-  packages/                BusyBox and other wasm userspace packages
-  tests/                   native assets used by Node tests
+distro/                    Nix package set (wasmpkgs)
+  default.nix              the set: by-name/ auto-imported, plus bootstrap exceptions
+  by-name/<name>/          one directory per package: recipe, patches, tests
+  stdenv/                  how guest code is compiled: platform, toolchain, sysroot
+  build-support/           functions recipes call: apk, mkImage, vm-test, rust, node
 ```
 
 `packages/` should look and behave like an ordinary pnpm workspace. `apps/`
 contains deployable applications rather than reusable packages. `distro/` is
 not a second application framework: it supplies native artifacts to the
 workspace and applications, and provides reproducible wrappers around both.
+
+Directories follow ownership, not audience. A JavaScript package's recipe and
+the native artifacts only it uses live in its own directory; tests sit with
+their subject as `passthru.tests`. "Toolchain" and "test helper" are roles,
+not directories: a toolchain is a recipe built for the build machine, and a
+test suite is a package that is not published. Each `distro/by-name/<name>/`
+is self-contained (nothing in it refers outside it), its name is the
+attribute name and the APK name, and the APK repository publishes every
+by-name package whose metadata does not opt out.
 
 ## Package factoring
 
