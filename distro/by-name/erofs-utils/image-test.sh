@@ -32,10 +32,11 @@ ln -s nested/hello /tmp/tree/data/link || fail "creating a symlink failed"
 ln /tmp/tree/data/numbers /tmp/tree/data/numbers.hard || fail "creating a hard link failed"
 du -sk /tmp/tree
 
-# Centiseconds since boot; busybox date has no subsecond format.
+# Centiseconds since boot; busybox date has no subsecond format. Prefixing
+# the fraction with 1 keeps a leading zero from reading as octal.
 now() {
   read -r uptime _ </proc/uptime
-  echo "${uptime%.*}${uptime#*.}"
+  echo $((${uptime%.*} * 100 + 1${uptime#*.} - 100))
 }
 
 # The flags an image builder uses for a reproducible root.
