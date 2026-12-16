@@ -9,7 +9,7 @@
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown",
++        target_vendor = "lowland",
 +    ),
  ))]
  mod consts {
@@ -22,7 +22,7 @@
 +    target_arch = "wasm32",
 +    target_os = "linux",
 +    target_env = "musl",
-+    target_vendor = "unknown",
++    target_vendor = "lowland",
 +)))]
  pub(crate) use statx_flags::*;
 +// The custom wasm32 libc port also exposes STATX_*, so a glob import from
@@ -33,7 +33,7 @@
 +    target_arch = "wasm32",
 +    target_os = "linux",
 +    target_env = "musl",
-+    target_vendor = "unknown",
++    target_vendor = "lowland",
 +    linux_like,
 +    linux_raw_dep
 +))]

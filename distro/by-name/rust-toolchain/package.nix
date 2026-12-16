@@ -1,13 +1,15 @@
-# The Rust toolchain for wasm32-unknown-linux-musl: rustc-wasm-linux, which
+# The Rust toolchain for wasm32-lowland-linux-musl: rustc-wasm-linux, which
 # knows the target in-tree, with a from-source std sysroot for the wasm target.
 # Nightly is a hard requirement for now: std is built with -Zbuild-std.
 # Everything unstable is confined to this file; `buildRustPackage` consumers
-# run plain `cargo build --target wasm32-unknown-linux-musl`.
+# run plain `cargo build --target wasm32-lowland-linux-musl`.
 #
 # libc 0.2.189 is patched locally because upstream's wasm32+musl support is
 # WALI's b64 ABI with syscalls as host imports, while ours is ILP32 through
 # musl. The std patches are small enough to live in patches/.
 {
+  callPackage,
+  fetchCrateSource,
   lib,
   pkgs,
   platform,
@@ -17,64 +19,9 @@
 }:
 
 let
-  inherit (platform) targetTriple;
+  targetTriple = platform.system.rust.rustcTargetSpec;
 
-  libcReleases = {
-    "0.2.177" = {
-      hash = "sha256-KHSir0eiMlwgAabm+tmxalO4AhArUoFjiFFxz5KxWXY=";
-      patches = [ ./libc-0.2.177-compat.patch ];
-    };
-    "0.2.180" = {
-      hash = "sha256-vMNaOFRKiRpffIZaylSKmCzLO4ZQpbBtD9M6ECg8Vvw=";
-      patches = [ ./libc-0.2.180-compat.patch ];
-    };
-    "0.2.182" = {
-      hash = "sha256-aAC622yyCC/9e2pn5hJbs58YeC95NSDK7oy4hGvgYRI=";
-      patches = [ ./libc-0.2.182-compat.patch ];
-    };
-    "0.2.186" = {
-      hash = "sha256-aKuRAX/hbGIkhoQOTIPJo3r+/5eL0jm1KT1h7OWH3mY=";
-      patches = [ ./libc-0.2.186-compat.patch ];
-    };
-    "0.2.189" = {
-      hash = "sha256-Pq8+3j/ubbGkwu4JG/iotNzNxtF/ZW+weJbucoZ2EvI=";
-      patches = [ ./libc-0.2.189-compat.patch ];
-    };
-  };
-
-  # Patch every libc release already locked by the acceptance graphs. Cargo
-  # can then substitute an exact version without rewriting consumer locks.
-  mkLibcSrc =
-    version:
-    {
-      hash,
-      patches,
-    }:
-    let
-      archive = pkgs.fetchurl {
-        url = "https://static.crates.io/crates/libc/libc-${version}.crate";
-        inherit hash;
-      };
-    in
-    pkgs.runCommand "libc-${version}-wasm32-linux"
-      {
-        nativeBuildInputs = [
-          pkgs.gnutar
-          pkgs.gzip
-          pkgs.patch
-        ];
-      }
-      ''
-        mkdir $out
-        tar -xzf ${archive} --strip-components=1 -C $out
-        chmod -R u+w $out
-        ${lib.concatMapStrings (patch: ''
-          patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${patch}
-        '') patches}
-        patch --fuzz=0 --no-backup-if-mismatch -p1 -d $out < ${./libc-wasm32-linux.patch}
-      '';
-
-  libcSrcs = lib.mapAttrs mkLibcSrc libcReleases;
+  libcSrcs = import ./libc { inherit fetchCrateSource lib pkgs; };
   libcSrc = libcSrcs."0.2.189";
 
   toolchain = rustc-wasm-linux;
@@ -87,8 +34,8 @@ let
   '';
 
   patches = [
-    ./patches/0001-core-gate-wali-c_long-on-vendor.patch
-    ./patches/0002-std-args-gate-wali-on-vendor.patch
+    ./patches/0001-core-use-ilp32-c-long.patch
+    ./patches/0002-std-use-unix-args-on-wasm32-linux.patch
     ./patches/0003-std-no-stack-overflow-handler-on-wasm32.patch
     ./patches/0004-std-fd-dup-on-wasm-linux.patch
     ./patches/0005-std-process-use-posix-spawn-on-wasm-linux.patch
@@ -103,7 +50,7 @@ let
   #   libc=$(nix build --print-out-paths .#rust-toolchain.libcSrc)
   #   chmod -R u+w lib && cd lib
   #   sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = '$libc' }|" Cargo.toml
-  #   cargo update -p libc && cp Cargo.lock ../distro/rust-toolchain/Cargo.lock
+  #   cargo update -p libc && cp Cargo.lock ../distro/by-name/rust-toolchain/Cargo.lock
   vendoredDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
 
   mkRustcWrapper =
@@ -223,4 +170,5 @@ lib.addMetaAttrs { badPlatforms = [ lib.systems.inspect.patterns.isWasm ]; } std
     cargo
     ;
   inherit libcSrc libcSrcs;
+  tests.libc = callPackage ./libc/check.nix { };
 }

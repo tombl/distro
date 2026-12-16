@@ -1,15 +1,19 @@
-diff --git a/src/lib.rs b/src/lib.rs
-index 4563271..674ae95 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -40,7 +40,10 @@
+@@ -40,7 +40,16 @@
  //!
  //! The available features are described in the [`features`] module.
 
 -#[cfg(all(target_family = "wasm", not(target_os = "wasi")))]
 +#[cfg(all(
 +    target_family = "wasm",
-+    not(any(target_os = "wasi", target_os = "linux"))
++    not(target_os = "wasi"),
++    not(all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland",
++    )),
 +))]
  compile_error!("This wasm target is unsupported by mio. If using Tokio, disable the net feature.");
 

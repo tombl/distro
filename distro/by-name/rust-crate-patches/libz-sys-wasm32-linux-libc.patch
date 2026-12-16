@@ -1,14 +1,13 @@
 diff --git a/build.rs b/build.rs
-index 74655c4..bcd52cc 100644
 --- a/build.rs
 +++ b/build.rs
-@@ -118,7 +118,7 @@ fn build_zlib(cfg: &mut cc::Build, target: &str) {
+@@ -108,7 +108,8 @@
          .file("src/zlib/uncompr.c")
          .file("src/zlib/zutil.c");
 
 -    if !cfg!(feature = "libc") || target.starts_with("wasm32") {
-+    if !cfg!(feature = "libc") || (target.starts_with("wasm32") && target != "wasm32-unknown-linux-musl") {
++    let wasm_without_libc = target.starts_with("wasm32") && target != "wasm32-lowland-linux-musl";
++    if !cfg!(feature = "libc") || wasm_without_libc {
          cfg.define("Z_SOLO", None);
      } else {
          cfg.file("src/zlib/gzclose.c")
-# Lowland wasm32 Linux compatibility patch for the exact crate release.
