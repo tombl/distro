@@ -7,8 +7,8 @@
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "busybox";
-    rev = "7a7adb6ed098b58e52256902d2de54c03d9fa962";
-    hash = "sha256-HVSPS36NuiBbfGIYoZSvRNJIMftxnK6B7DrmvSI00Ek=";
+    rev = "a82eb7c382e40c2c1ebcc70100413321d214ecff";
+    hash = "sha256-TYiyHAicxtCUcjpegthbquFEhVwqM4NyndHmqG4Tk+Q=";
   },
   vm-test,
 }:
@@ -131,5 +131,6 @@ stdenv.mkDerivation (finalAttrs: {
       networking = check "networking" ./network-test.sh;
       shell = check "shell" ./shell-test.sh;
       interactive = check "interactive" ./interactive-test.sh;
+      spawn = check "spawn" ./spawn-test.sh;
     };
 })
