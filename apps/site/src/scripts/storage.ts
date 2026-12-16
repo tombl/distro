@@ -2,8 +2,6 @@
 
 import { workerDevice, type Device } from "lowland/machine";
 
-const diskMiB = 256;
-
 export type Session =
   | { mode: "live"; reason: "recovery" | "unavailable" | "busy" | "offline" }
   | { mode: "installed" | "install"; disk: Device; boot: FileSystemDirectoryHandle };
@@ -16,11 +14,7 @@ async function diskDevice(
     type: "module",
   });
   const devicePromise = workerDevice(worker);
-  worker.postMessage(
-    target
-      ? { handle, serial: "install", target, capacity: diskMiB * 1024 * 1024 }
-      : { handle, serial: "root" },
-  );
+  worker.postMessage(target ? { handle, serial: "install", target } : { handle, serial: "root" });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("The disk did not respond.")), 8000);

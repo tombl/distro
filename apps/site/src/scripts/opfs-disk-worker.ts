@@ -2,6 +2,9 @@
 
 import { blockDevice, serveDevice, serveDeviceError, type BlockStorage } from "lowland/machine";
 
+const installCapacity = 1024 ** 3;
+const previousInstallCapacity = 256 * 1024 ** 2;
+
 type Configuration = {
   handle: FileSystemFileHandle;
   capacity?: number;
@@ -55,12 +58,15 @@ async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage
   // Check both files under the exclusive disk handle. A second tab may
   // have completed an installation between page load and acquiring it.
   const size = access.getSize();
-  const capacity = configuration.capacity ?? size;
+  let capacity = configuration.capacity ?? size;
   const boot = configuration.target;
   if (boot) {
-    const entries = new Set<string>();
-    for await (const name of boot.keys()) entries.add(name);
-    const retry = entries.has(".installing");
+    const entries = new Map<string, FileSystemHandleKind>();
+    for await (const entry of boot.values()) entries.set(entry.name, entry.kind);
+    const retry = entries.get(".installing") === "directory";
+    // The marker can predate the first write. Keep an allocated disk from
+    // the previous installer at its original size, but start empty ones fresh.
+    capacity = retry && size === previousInstallCapacity ? size : installCapacity;
     if (
       (!retry && entries.size > 0) ||
       size > capacity ||
