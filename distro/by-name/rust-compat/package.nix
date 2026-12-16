@@ -78,6 +78,7 @@ let
     version:
     pkgs.runCommand "linux-raw-sys-${version}-wasm32-linux"
       {
+        inherit (linuxRawSysUpstream.${version}) passthru;
         nativeBuildInputs = [
           generator
           # Linux headers_install builds host helpers; use the build-platform
@@ -126,7 +127,7 @@ let
             '    target_arch = "wasm32",' \
             '    target_os = "linux",' \
             '    target_env = "musl",' \
-            '    target_vendor = "unknown",' \
+            '    target_vendor = "lowland",' \
             '))]' \
             "#[path = \"wasm32/$module.rs\"]" \
             "pub mod $module;" \
@@ -140,6 +141,7 @@ let
     version:
     pkgs.runCommand "rustix-${version}-wasm32-linux"
       {
+        inherit (rustixUpstream.${version}) passthru;
         nativeBuildInputs = [ pkgs.patch ];
       }
       ''
@@ -154,6 +156,7 @@ let
     version:
     pkgs.runCommand "mio-${version}-wasm32-linux"
       {
+        inherit (mioUpstream.${version}) passthru;
         nativeBuildInputs = [ pkgs.patch ];
       }
       ''
@@ -175,42 +178,4 @@ lib.addMetaAttrs { hydraPlatforms = [ ]; } linuxRawSys."0.12.1"
     mio
     rustix
     ;
-
-  entries = [
-    {
-      alias = "linux_raw_sys_0_11";
-      package = "linux-raw-sys";
-      path = linuxRawSys."0.11.0";
-    }
-    {
-      alias = "linux_raw_sys_0_12";
-      package = "linux-raw-sys";
-      path = linuxRawSys."0.12.1";
-    }
-    {
-      alias = "rustix_1_1_2";
-      package = "rustix";
-      path = rustix."1.1.2";
-    }
-    {
-      alias = "rustix_1_1_3";
-      package = "rustix";
-      path = rustix."1.1.3";
-    }
-    {
-      alias = "rustix_1_1_4";
-      package = "rustix";
-      path = rustix."1.1.4";
-    }
-    {
-      alias = "mio_1_1_1";
-      package = "mio";
-      path = mio."1.1.1";
-    }
-    {
-      alias = "mio_1_2_0";
-      package = "mio";
-      path = mio."1.2.0";
-    }
-  ];
 }
