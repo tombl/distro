@@ -83,7 +83,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   passthru.apk.depends = [ "busybox" ];
 
-  passthru.checks =
+  passthru.tests =
     let
       # A wasm test binary needs a stack larger than the toolchain's tiny
       # default: setupterm() overflows it loading the bigger terminfo entries

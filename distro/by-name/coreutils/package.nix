@@ -59,7 +59,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   passthru.apk.replaces = [ "busybox" ];
 
-  passthru.checks =
+  passthru.tests =
     let
       check =
         name: init:

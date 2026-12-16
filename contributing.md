@@ -34,16 +34,32 @@
   guest test harness), `rust` (`rustPlatform`), and `node` (the pnpm workspace
   and Playwright runtime for JavaScript recipes). `apk` and `image` keep
   their tests in `tests/`.
-- `packages/*`: the JavaScript packages, built and tested with pnpm. Each
-  package's Nix recipe is its `package.nix`, and the native artifacts it owns
-  sit beside it: `packages/linux-guest/agent/` is the guest agent and
+- `packages/*`: the JavaScript packages, built and tested with pnpm, and the
+  scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
+  the native artifacts it owns sit beside it: `packages/linux-guest/agent/` is
+  the guest agent (`jsPackages.linux-guest.agent`) and
   `packages/linux-guest/tests/fixtures/` holds the guest programs its tests
   run.
-- `apps/*`: deployables, each with its recipe and the artifacts it owns.
-  `apps/site` is low.land, including its root filesystem, the `lowland-boot`
-  package and the deployment configuration. `apps/bridge-site` is the
-  `*.localhost.low.land` bridge.
-- `flake.nix`: pins nixpkgs and instantiates the scope.
+- `apps/*`: deployables, the scope's `apps`, each with its recipe and the
+  artifacts it owns. `apps/site` is low.land, including its root filesystem,
+  the `lowland-boot` package, the repository it publishes, and the deployment
+  configuration. `apps/bridge-site` is the `*.localhost.low.land` bridge.
+- `flake.nix`: pins nixpkgs and instantiates the scope. Its `packages` output
+  flattens the scope, `jsPackages`, and `apps` into one namespace, so
+  `nix build .#kernel` and `nix build .#site` work as before.
+
+## Publishing packages
+
+The APK repository publishes every by-name package by default. Opt out with
+metadata, not a list:
+
+- Tools that run on the build machine, such as compilers, set
+  `meta.badPlatforms = [ lib.systems.inspect.patterns.isWasm ];`.
+- Guest programs that are not for users, such as test suites, smoke tests, and
+  libraries the stdenv links, set `meta.hydraPlatforms = [ ];`.
+
+A package's own tests are `passthru.tests`. CI builds each one as the flake
+check `<package>-check-<test>`.
 
 ## Package outputs
 

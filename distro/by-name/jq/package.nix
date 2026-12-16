@@ -22,7 +22,7 @@ stdenv.mkDerivation (finalAttrs: {
     "--with-oniguruma=builtin"
   ];
 
-  passthru.checks =
+  passthru.tests =
     let
       check =
         name: init:

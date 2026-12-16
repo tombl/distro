@@ -26,7 +26,7 @@ stdenv.mkDerivation (finalAttrs: {
     "-DBTOP_LTO=OFF"
   ];
 
-  passthru.checks = {
+  passthru.tests = {
     functionality = vm-test.installedTest {
       name = "btop-functionality";
       init = ./functionality-test.sh;

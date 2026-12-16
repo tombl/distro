@@ -33,7 +33,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   patches = [ ./wasm-sigmask.patch ];
 
-  passthru.checks = {
+  passthru.tests = {
     roundtrip = vm-test.installedTest {
       name = "xz-roundtrip";
       init = ./roundtrip-test.sh;

@@ -46,7 +46,7 @@ stdenv.mkDerivation (finalAttrs: {
     replaces = [ "busybox" ];
   };
 
-  passthru.checks = {
+  passthru.tests = {
     functionality = vm-test.installedTest {
       name = "gawk-functionality";
       init = ./functionality-test.sh;

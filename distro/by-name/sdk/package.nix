@@ -83,13 +83,13 @@ let
             ];
           };
 
-          checks = {
+          tests = {
             run = vm-test.installedTest {
               name = "sdk-run";
               init = ./tests/run-test.sh;
               contents = [
                 busybox
-                sdk.checks.build
+                sdk.tests.build
               ];
             };
 
@@ -230,4 +230,5 @@ let
         EOF
       '';
 in
-sdk
+# A build-machine tool, so never published to the guest's repository.
+lib.addMetaAttrs { badPlatforms = [ lib.systems.inspect.patterns.isWasm ]; } sdk

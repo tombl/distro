@@ -164,7 +164,7 @@ let
       # supplied by the typed ncurses APK runtime dependency above.
     '';
 
-    passthru.checks = {
+    passthru.tests = {
       interpreter = vm-test.installedTest {
         name = "python-interpreter";
         # A larger stack than the toolchain default is unnecessary here; the

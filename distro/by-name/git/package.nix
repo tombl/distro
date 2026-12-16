@@ -161,7 +161,7 @@ stdenv.mkDerivation (finalAttrs: {
     "ca-certificates"
   ];
 
-  passthru.checks =
+  passthru.tests =
     let
       check =
         name: init:

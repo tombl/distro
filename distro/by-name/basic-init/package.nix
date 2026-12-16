@@ -1,16 +1,27 @@
 {
+  lib,
   pkgs,
   stdenv,
   vm-test,
 }:
 
 let
+  # Only what the compiler reads, so editing this recipe or a test script
+  # does not rebuild every test program.
+  src = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.unions [
+      ./init.c
+      ./tests
+    ];
+  };
+
   buildInitWith =
     name: source: extraFlags:
     stdenv.mkDerivation {
       pname = name;
       version = "0.0.0";
-      src = ./.;
+      inherit src;
 
       buildPhase = ''
         runHook preBuild
@@ -169,7 +180,7 @@ in
 (buildInitWith "basic-init" "init.c" "").overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
     inherit posixSpawnStressDisk remoteMemoryDisk schedulerHandoffDisk;
-    checks = {
+    tests = {
       auxv = installedCheck { name = "auxv"; };
       boot = installedCheck { name = "boot"; };
       brk = installedCheck { name = "brk"; };

@@ -59,7 +59,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   passthru.apk.depends = [ "busybox" ];
 
-  passthru.checks =
+  passthru.tests =
     let
       tcpSpawn = stdenv.mkDerivation {
         name = "dropbear-tcp-spawn";

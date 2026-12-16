@@ -28,7 +28,7 @@ let
     tar -xzf ${kernel}/package.tgz --strip-components=1 -C $out/node_modules/@lowland/kernel
     tar -xzf ${linux-guest}/package.tgz \
       --strip-components=1 -C $out/node_modules/@lowland/guest
-    cp ${linux-guest.checks.tests.assets}/rootfs.erofs \
+    cp ${linux-guest.testAssets}/rootfs.erofs \
       $out/node_modules/@lowland/guest/rootfs.erofs
   '';
 
@@ -43,7 +43,7 @@ assert playwright.assertCompatible ./package.json;
 pkgs.runCommand "bridge-site"
   {
     passthru = {
-      checks = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (lib.genAttrs projects check);
+      tests = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (lib.genAttrs projects check);
       client = ./client.js;
     };
   }

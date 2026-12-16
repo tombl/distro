@@ -94,7 +94,7 @@ stdenv.mkDerivation (finalAttrs: {
   # path for HTTPS repositories.
   passthru.apk.depends = [ "ca-certificates" ];
 
-  passthru.checks =
+  passthru.tests =
     let
       # A C program linked against the installed libssl.a/libcrypto.a that runs
       # a full TLS handshake in memory (see handshake.c). Proves the libraries

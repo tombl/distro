@@ -48,7 +48,7 @@ let
 
     env.NIX_CFLAGS_COMPILE = "-DSQLITE_OMIT_WAL=1 -DSQLITE_MAX_MMAP_SIZE=0";
 
-    passthru.checks = {
+    passthru.tests = {
       shell = vm-test.installedTest {
         name = "sqlite3-shell";
         init = ./sqlite3-test.sh;

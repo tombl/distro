@@ -54,7 +54,7 @@ const server = createServer(async (request, response) => {
     try {
       if (relative === "rootfs.erofs") {
         const directory =
-          process.env.LINUX_GUEST_TEST_ASSETS ?? (await build("linux-guest.checks.tests.assets"));
+          process.env.LINUX_GUEST_TEST_ASSETS ?? (await build("linux-guest.testAssets"));
         path = join(directory, relative);
       } else if (relative === "boot.cpio") {
         path = await build("vm-test.bootInitramfs");

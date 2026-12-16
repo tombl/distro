@@ -55,7 +55,7 @@ pkgs.stdenvNoCC.mkDerivation {
 
     # In CI, make the store path depend on the recipe as well as the hash.
     # An old cached output could otherwise hide a change to the UAPI.
-    checks.headers = pkgs.testers.invalidateFetcherByDrvHash pkgs.stdenvNoCC.mkDerivation headerAttrs;
+    tests.headers = pkgs.testers.invalidateFetcherByDrvHash pkgs.stdenvNoCC.mkDerivation headerAttrs;
   };
 
   # The output is wasm: nixpkgs' fixup would strip nothing.
@@ -104,4 +104,7 @@ pkgs.stdenvNoCC.mkDerivation {
   '';
 
   installPhase = "runHook preInstall; runHook postInstall";
+
+  # Delivered as vmlinux.wasm by @lowland/kernel and the site, not as an APK.
+  meta.hydraPlatforms = [ ];
 }

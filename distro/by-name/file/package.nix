@@ -35,7 +35,7 @@ stdenv.mkDerivation (finalAttrs: {
     "--disable-libseccomp"
   ];
 
-  passthru.checks =
+  passthru.tests =
     let
       # Sample files of known types for the detection test.
       fixtures = pkgs.runCommand "file-test-fixtures" { } ''

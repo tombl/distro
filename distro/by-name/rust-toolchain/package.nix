@@ -211,8 +211,9 @@ let
 
   inherit (rustc-wasm-linux) cargo;
 in
-# `nix build .#rust-toolchain` builds the substantial artifact.
-stdSysroot
+# `nix build .#rust-toolchain` builds the substantial artifact. It is for the
+# build machine's rustc, so it is never published to the guest's repository.
+lib.addMetaAttrs { badPlatforms = [ lib.systems.inspect.patterns.isWasm ]; } stdSysroot
 // {
   inherit
     toolchain

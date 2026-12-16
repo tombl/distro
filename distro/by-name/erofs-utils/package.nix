@@ -54,7 +54,7 @@ stdenv.mkDerivation (finalAttrs: {
     rm "$out/share/man/man8/mount.erofs.8"*
   '';
 
-  passthru.checks = {
+  passthru.tests = {
     image = vm-test.installedTest {
       name = "erofs-utils-image";
       init = ./image-test.sh;

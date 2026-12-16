@@ -26,7 +26,7 @@ let
 in
 package
 // {
-  checks.mount = vm-test.installedTest {
+  tests.mount = vm-test.installedTest {
     name = "runner-rootfs";
     init = ./rootfs-smoke-test.sh;
     contents = [

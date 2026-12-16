@@ -4,6 +4,7 @@
 # and the sleep/park_timeout assertions catch time64 timespec mismatches,
 # which corrupt timeouts silently rather than failing loudly.
 {
+  lib,
   rustPlatform,
   busybox,
   vm-test,
@@ -13,10 +14,20 @@ let
   rust-smoke = rustPlatform.buildRustPackage {
     pname = "rust-smoke";
     version = "0.0.0";
-    src = ./.;
+    # Only what cargo reads, so editing this recipe does not rebuild it.
+    src = lib.fileset.toSource {
+      root = ./.;
+      fileset = lib.fileset.unions [
+        ./Cargo.lock
+        ./Cargo.toml
+        ./src
+      ];
+    };
     cargoLock.lockFile = ./Cargo.lock;
+    # The Rust toolchain's canary, not a program for users.
+    meta.hydraPlatforms = [ ];
 
-    passthru.checks.threads = vm-test.installedTest {
+    passthru.tests.threads = vm-test.installedTest {
       name = "rust-smoke-threads";
       cpus = 2;
       init = ./threads-test.sh;

@@ -34,7 +34,7 @@ stdenv.mkDerivation (finalAttrs: {
     "bash_cv_wcwidth_broken=no"
   ];
 
-  passthru.checks =
+  passthru.tests =
     let
       # rl_initialize() -> tgetent() overflows the toolchain's tiny default
       # stack (see PLATFORM ISSUES), so the test binary asks for a larger one.

@@ -166,7 +166,8 @@ let
 in
 # `nix build .#rust-compat` builds the generated linux-raw-sys; the rest of the
 # catalog hangs off it.
-linuxRawSys."0.12.1"
+# Crate sources for rustPlatform, so never published.
+lib.addMetaAttrs { hydraPlatforms = [ ]; } linuxRawSys."0.12.1"
 // {
   inherit
     generator

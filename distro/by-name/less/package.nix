@@ -38,7 +38,7 @@ stdenv.mkDerivation (finalAttrs: {
     replaces = [ "busybox" ];
   };
 
-  passthru.checks = {
+  passthru.tests = {
     functionality = vm-test.installedTest {
       name = "less-functionality";
       init = ./functionality-test.sh;

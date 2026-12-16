@@ -41,7 +41,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.checks =
+  passthru.tests =
     let
       check =
         name: init:

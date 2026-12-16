@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { blockDevice } from "@lowland/kernel";
 
-const ATTRIBUTE = "linux-guest.checks.tests.assets";
+const ATTRIBUTE = "linux-guest.testAssets";
 const exec_file = promisify(execFile);
 
 async function build() {

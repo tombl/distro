@@ -68,7 +68,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.checks = {
+  passthru.tests = {
     language = vm-test.installedTest {
       name = "quickjs-language";
       init = ./language-test.sh;

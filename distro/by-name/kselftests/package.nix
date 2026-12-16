@@ -83,7 +83,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.checks = lib.mapAttrs (
+  passthru.tests = lib.mapAttrs (
     name: suite:
     let
       # Explicit per-binary copies avoid accidentally adding helper binaries to
@@ -102,4 +102,7 @@ stdenv.mkDerivation (finalAttrs: {
       ];
     }
   ) checkedSuites;
+
+  # A test suite for the kernel, run by its tests; not for users.
+  meta.hydraPlatforms = [ ];
 })

@@ -21,7 +21,7 @@ let
   '';
 
   runner = runnerBase // {
-    checks.protocol =
+    tests.protocol =
       pkgs.runCommand "vm-test-protocol-check"
         {
           nativeBuildInputs = [ pkgs.nodejs ];

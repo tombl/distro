@@ -1,9 +1,12 @@
 # The low.land deployment: the live site's static files plus its immutable
 # root filesystem. The installed site's files ship separately as the
-# lowland-boot APK.
+# lowland-boot APK, published with the distro's packages in the site's
+# repository.
 {
   callPackage,
+  mkRepository,
   pkgs,
+  repository,
 }:
 
 let
@@ -19,6 +22,16 @@ let
   };
   rootfs = callPackage ./rootfs.nix { };
   bootFiles = callPackage ./boot-files.nix { inherit installedFiles; };
+
+  # What assets.low.land/apk serves: every published package, plus the boot
+  # files installed systems upgrade with `apk upgrade`.
+  siteRepository = mkRepository {
+    name = "repository";
+    description = "tombl site demo repository";
+    packages = repository.packageSet // {
+      lowland-boot = bootFiles;
+    };
+  };
 in
 pkgs.stdenvNoCC.mkDerivation {
   pname = "site";
@@ -58,5 +71,6 @@ pkgs.stdenvNoCC.mkDerivation {
       opfsDiskWorker
       rootfs
       ;
+    repository = siteRepository;
   };
 }

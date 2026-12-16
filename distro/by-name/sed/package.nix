@@ -27,7 +27,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   passthru.apk.replaces = [ "busybox" ];
 
-  passthru.checks = {
+  passthru.tests = {
     functionality = vm-test.installedTest {
       name = "sed-functionality";
       init = ./functionality-test.sh;

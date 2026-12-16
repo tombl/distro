@@ -49,7 +49,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.checks = {
+  passthru.tests = {
     roundtrip = vm-test.installedTest {
       name = "bzip2-roundtrip";
       init = ./roundtrip-test.sh;

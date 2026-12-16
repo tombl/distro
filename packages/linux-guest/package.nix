@@ -10,7 +10,10 @@
 }:
 
 let
-  agentDisk = callPackage ./agent-disk.nix { };
+  # The guest half of the protocol, built for the guest and booted from its
+  # own disk.
+  agent = callPackage ./agent/package.nix { };
+  agentDisk = callPackage ./agent-disk.nix { inherit agent; };
   rootfs = callPackage ./rootfs.nix { };
   ext4Root = callPackage ./rootfs.nix {
     format = "ext4";
@@ -144,9 +147,13 @@ let
 in
 package
 // {
-  inherit agentDisk;
-  checks.tests = {
-    assets = test-assets;
-    inherit integration;
+  inherit agent agentDisk;
+  testAssets = test-assets;
+  tests = {
+    tests = {
+      assets = test-assets;
+      inherit integration;
+    };
+    agent = agent.tests;
   };
 }

@@ -1,6 +1,6 @@
 {
+  agent,
   busybox,
-  guest-agent,
   mkImage,
   pkgs,
 }:
@@ -11,14 +11,14 @@ let
     label = "LOWLAND_AGENT";
     packages = [
       busybox
-      guest-agent
+      agent
     ];
     files = {
       "/init" = {
         source = ./agent/init.sh;
         mode = "0755";
       };
-      "/bin/linux-guest-agent" = "${guest-agent}/bin/linux-guest-agent";
+      "/bin/linux-guest-agent" = "${agent}/bin/linux-guest-agent";
       # The agent image is EROFS, so mount points needed before pivot_root
       # must exist in the built image rather than being created during boot.
       "/lower/.mountpoint" = pkgs.emptyFile;

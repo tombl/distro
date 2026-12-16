@@ -166,4 +166,7 @@ stdenv.mkDerivation {
     # Nightly cargo from the same fenix pin, without stage0's bare rustc.
     inherit (fenix.complete) cargo;
   };
+
+  # A build-machine tool, so never published to the guest's repository.
+  meta.badPlatforms = [ lib.systems.inspect.patterns.isWasm ];
 }

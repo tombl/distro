@@ -94,7 +94,7 @@ stdenv.mkDerivation (finalAttrs: {
     "ca-certificates"
   ];
 
-  passthru.checks = {
+  passthru.tests = {
     transfers = vm-test.installedTest {
       name = "curl-transfers";
       init = ./tests/transfers-test.sh;

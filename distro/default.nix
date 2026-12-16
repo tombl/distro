@@ -30,17 +30,23 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
   let
     inherit (self) callPackage;
     # The APK package, repository, and system-install machinery. It is private:
-    # images go through mkImage, and only the published repository and its
-    # checks index packages directly.
+    # images go through mkImage, and only the repositories and their tests
+    # index packages directly.
     apk = callPackage ./build-support/apk {
       tools = self.apk-tools-host;
     };
 
     packages = lib.mapAttrs (_: file: callPackage file { }) byName;
 
+    isPublished =
+      package:
+      lib.isDerivation package
+      && lib.meta.availableOn self.platform.system package
+      && (package.meta.hydraPlatforms or null) != [ ];
+
     # Everything that is not a package: the stdenv, the functions packages
-    # call, and the JavaScript packages and applications built from this
-    # repository's own source.
+    # call, the repository, and the JavaScript packages and applications built
+    # from this repository's own source.
     scope = {
       inherit debug sourceVersion;
       platform = callPackage ./stdenv/platform.nix { };
@@ -77,7 +83,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
 
       # Early platform tests boot without the guest agent so a broken SDK
       # cannot hide whether the kernel and libc reached userspace correctly.
-      vm-test = callPackage ./build-support/vm-test { };
+      vm-test = callPackage ./build-support/vm-test { inherit (self.jsPackages) kernel; };
 
       # The image constructor; see build-support/image/default.nix for its
       # arguments. It resolves package dependencies by name against this
@@ -87,39 +93,55 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         scope = self;
       };
 
-      apk-checks = callPackage ./build-support/apk/tests {
-        inherit apk;
-        publisher = ../apps/site/scripts/publish-apk-repo.sh;
-      };
-      image-checks = callPackage ./build-support/image/tests { };
+      # The distro's APK repository: every by-name package that runs on the
+      # guest, unless its metadata opts out. Build-machine tools are not
+      # available on the guest platform (`meta.badPlatforms`); test suites,
+      # libraries the stdenv links, and sources set `meta.hydraPlatforms = [ ]`.
+      # The site publishes it with its own boot files added.
       repository =
-        (callPackage ./repository.nix {
-          inherit apk;
-          bootFiles = self.site.bootFiles;
-        })
+        apk.mkRepository {
+          name = "repository";
+          description = "Lowland packages";
+          packages = lib.filterAttrs (_: isPublished) (lib.mapAttrs (name: _: self.${name}) byName);
+        }
         // {
-          checks = {
-            inherit (self.apk-checks)
+          tests = {
+            inherit
+              (callPackage ./build-support/apk/tests {
+                inherit apk;
+                publisher = ../apps/site/scripts/publish-apk-repo.sh;
+              })
               install
               publish
               store-references
               userland
               ;
-            image-resolver = self.image-checks.resolver;
+            image-resolver = (callPackage ./build-support/image/tests { }).resolver;
           };
         };
 
       node-workspace = callPackage ./build-support/node/workspace.nix { };
       playwright = callPackage ./build-support/node/playwright.nix { };
-      bytes = callPackage ../packages/bytes/package.nix { };
-      kernel = callPackage ../packages/kernel/package.nix { };
-      # The private guest protocol and its JavaScript SDK ship together.
-      guest-agent = callPackage ../packages/linux-guest/agent/package.nix { };
-      linux-guest = callPackage ../packages/linux-guest/package.nix { };
-      runner = callPackage ../packages/runner/package.nix { };
-      browser-tests = callPackage ../packages/browser-tests/package.nix { };
-      site = callPackage ../apps/site/package.nix { };
-      bridge-site = callPackage ../apps/bridge-site/package.nix { };
+
+      # The npm namespace: packages/<name>, built from this repository's own
+      # source. Recipes here see these names first, then the scope.
+      jsPackages = lib.makeScope self.newScope (js: {
+        bytes = js.callPackage ../packages/bytes/package.nix { };
+        kernel = js.callPackage ../packages/kernel/package.nix { };
+        linux-guest = js.callPackage ../packages/linux-guest/package.nix { };
+        runner = js.callPackage ../packages/runner/package.nix { };
+        browser-tests = js.callPackage ../packages/browser-tests/package.nix {
+          inherit (self.apps) site;
+        };
+      });
+
+      # Deployables: apps/<name>, which see the JavaScript packages too.
+      apps = lib.makeScope self.jsPackages.newScope (apps: {
+        site = apps.callPackage ../apps/site/package.nix {
+          inherit (apk) mkRepository;
+        };
+        bridge-site = apps.callPackage ../apps/bridge-site/package.nix { };
+      });
     };
 
     # One name means one thing: a by-name directory is never redefined here.

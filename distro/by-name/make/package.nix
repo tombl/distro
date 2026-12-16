@@ -41,7 +41,7 @@ stdenv.mkDerivation (finalAttrs: {
     "make_cv_synchronous_posix_spawn=yes"
   ];
 
-  passthru.checks = {
+  passthru.tests = {
     functionality = vm-test.installedTest {
       name = "make-functionality";
       init = ./functionality-test.sh;

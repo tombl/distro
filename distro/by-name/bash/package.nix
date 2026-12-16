@@ -176,7 +176,7 @@ stdenv.mkDerivation (finalAttrs: {
     ];
   };
 
-  passthru.checks = {
+  passthru.tests = {
     smoke = vm-test.installedTest {
       name = "bash-smoke";
       init = ./smoke-test.sh;

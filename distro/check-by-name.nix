@@ -25,17 +25,31 @@ let
   );
 
   isWrapper =
-    name:
+    value:
     let
-      result = builtins.tryEval (
-        let
-          value = wasmpkgs.${name};
-        in
-        builtins.isAttrs value && !lib.isDerivation value && value ? package
-      );
+      result = builtins.tryEval (builtins.isAttrs value && !lib.isDerivation value && value ? package);
     in
     result.success && result.value;
-  wrappers = builtins.filter isWrapper (builtins.attrNames wasmpkgs);
+  wrappers =
+    lib.concatMap
+      (
+        { prefix, set }:
+        map (name: prefix + name) (builtins.attrNames (lib.filterAttrs (_: isWrapper) set))
+      )
+      [
+        {
+          prefix = "";
+          set = wasmpkgs;
+        }
+        {
+          prefix = "jsPackages.";
+          set = wasmpkgs.jsPackages;
+        }
+        {
+          prefix = "apps.";
+          set = wasmpkgs.apps;
+        }
+      ];
 
   takesPkgs = builtins.filter (
     name:

@@ -140,8 +140,8 @@ in
 package
 // {
   inherit rootfs;
-  checks = {
+  tests = {
     tests = integration;
-    rootfs = rootfs.checks;
+    rootfs = rootfs.tests;
   };
 }

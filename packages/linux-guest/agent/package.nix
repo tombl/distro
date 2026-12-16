@@ -65,5 +65,5 @@ let
 in
 package
 // {
-  checks.abi = abi;
+  tests.abi = abi;
 }

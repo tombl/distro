@@ -59,7 +59,7 @@ stdenv.mkDerivation (finalAttrs: {
   # SYSTEM and SHELL addresses run /bin/sh, which BusyBox provides.
   passthru.apk.depends = [ "busybox" ];
 
-  passthru.checks = {
+  passthru.tests = {
     addresses = vm-test.installedTest {
       name = "socat-addresses";
       init = ./tests/addresses-test.sh;

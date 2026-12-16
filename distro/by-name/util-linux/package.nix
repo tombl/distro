@@ -202,7 +202,7 @@ stdenv.mkDerivation (finalAttrs: {
     ];
   };
 
-  passthru.checks =
+  passthru.tests =
     let
       check =
         name: init:

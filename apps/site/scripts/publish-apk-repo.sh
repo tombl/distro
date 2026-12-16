@@ -4,7 +4,7 @@
 # Nix store. The offline publication check passes a small fixture repository.
 set -euo pipefail
 
-repo=${1:-$(nix build --no-link --print-out-paths .#repository)}
+repo=${1:-$(nix build --no-link --print-out-paths .#site.repository)}
 remote="r2:${R2_BUCKET:?set R2_BUCKET to the R2 bucket name}/apk/wasm32"
 
 work=$(mktemp -d)

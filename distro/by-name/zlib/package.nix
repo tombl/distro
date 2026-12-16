@@ -22,7 +22,7 @@ stdenv.mkDerivation (finalAttrs: {
   dontDisableStatic = true;
   configureFlags = [ "--static" ];
 
-  passthru.checks =
+  passthru.tests =
     let
       roundtrip = stdenv.mkDerivation {
         pname = "zlib-roundtrip-test";

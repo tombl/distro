@@ -45,4 +45,7 @@ pkgs.stdenvNoCC.mkDerivation {
     make -j$NIX_BUILD_CORES install-libs install-headers
     runHook postInstall
   '';
+
+  # Linked into packages by the stdenv's sysroot; not installable on its own yet.
+  meta.hydraPlatforms = [ ];
 }

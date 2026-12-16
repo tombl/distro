@@ -170,7 +170,7 @@ stdenv.mkDerivation (finalAttrs: {
     replaces = [ "busybox" ];
   };
 
-  passthru.checks = {
+  passthru.tests = {
     editing = vm-test.installedTest {
       name = "vim-editing";
       init = ./editing-test.sh;

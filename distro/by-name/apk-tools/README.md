@@ -21,17 +21,19 @@ stdenv.mkDerivation {
 }
 ```
 
-The single published `repository` contains every user-installable package and
-the site boot payload; a booted guest installs from it. Internal guest programs
-(the guest agent, test suites, smoke tests) are not published: images receive
-them as derivations. Images are built with `mkImage` (documented in
-`distro/build-support/image/default.nix`), which installs a package selection the same way at
-build time: it resolves `depends` by name against the package scope, indexes
-exactly that closure, runs the host apk implementation under fakeroot into a
-root tree (including the native installed database), layers product `files` and
-`links` on top, and encodes the tree as EROFS or ext4. The package, repository,
-and system-install helpers in `distro/build-support/apk` are private to the
-scope.
+`repository` contains every by-name package that runs on the guest, unless its
+metadata opts out: build-machine tools set `meta.badPlatforms` to exclude wasm,
+and internal guest programs (test suites, smoke tests, libraries the stdenv
+links) set `meta.hydraPlatforms = [ ]`. Images receive those as derivations. The
+site publishes `site.repository`, which is `repository` plus its `lowland-boot`
+payload, and a booted guest installs from it. Images are built with `mkImage`
+(documented in `distro/build-support/image/default.nix`), which installs a
+package selection the same way at build time: it resolves `depends` by name
+against the package scope, indexes exactly that closure, runs the host apk
+implementation under fakeroot into a root tree (including the native installed
+database), layers product `files` and `links` on top, and encodes the tree as
+EROFS or ext4. The package, repository, and system-install helpers in
+`distro/build-support/apk` are private to the scope.
 
 All guest checks use `vm-test.installedTest` or `vm-test.installedDisk`, thin
 wrappers over `mkImage`. They boot APK-installed systems through one generic
@@ -62,10 +64,11 @@ to get the latest index. To roll back, publish the previous package set with
 the current publisher. The old `rclone sync` workflow would delete packages
 still referenced by installed machines.
 
-Build the complete repository with:
+Build the distro's repository, or the one the site publishes, with:
 
 ```console
-nix build .#legacyPackages.x86_64-linux.repository
+nix build .#repository
+nix build .#site.repository
 ```
 
 The repository checks boot package-installed ext4 systems. One invokes target

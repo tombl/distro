@@ -1,6 +1,7 @@
 # clang/lld for the build platform, from the tombl/llvm-project fork whose
 # wasm-linux branch carries the wasm32-unknown-linux-musl target.
 {
+  lib,
   pkgs,
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
@@ -93,4 +94,7 @@ llvmPackages.stdenv.mkDerivation {
     ln -sf ld.lld $out/bin/ld
     runHook postInstall
   '';
+
+  # A build-machine tool, so never published to the guest's repository.
+  meta.badPlatforms = [ lib.systems.inspect.patterns.isWasm ];
 }

@@ -17,12 +17,15 @@ let
         builtins.attrNames value
       )
     else
-      throw "${nameFromPath packagePath}.checks.${nameFromPath checkPath} is not a derivation";
+      throw "${nameFromPath packagePath}.tests.${nameFromPath checkPath} is not a derivation";
 
   collectPackage =
     path: value:
-    if lib.isDerivation value then
-      collectChecks path [ ] (value.checks or { })
+    # A stdenv's own tests are nixpkgs', not this distro's.
+    if lib.isDerivation value && value ? mkDerivation then
+      [ ]
+    else if lib.isDerivation value then
+      collectChecks path [ ] (value.tests or { })
     else if builtins.isAttrs value && (value.recurseForDerivations or false) then
       lib.concatMap (name: collectPackage (path ++ [ name ]) value.${name}) (
         builtins.attrNames (removeAttrs value [ "recurseForDerivations" ])

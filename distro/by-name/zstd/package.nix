@@ -40,7 +40,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.checks = {
+  passthru.tests = {
     roundtrip = vm-test.installedTest {
       name = "zstd-roundtrip";
       init = ./roundtrip-test.sh;

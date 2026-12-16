@@ -30,6 +30,25 @@
               formatter = self.formatter.${system};
             }
           );
+
+      # The scope with its namespaces flattened, for the CLI and CI: the
+      # distro's packages, the JavaScript packages, and the apps, each by its
+      # own name. A name may only mean one thing.
+      flatten =
+        wasmpkgs:
+        let
+          sets = [
+            wasmpkgs
+            wasmpkgs.jsPackages
+            wasmpkgs.apps
+          ];
+          names = lib.concatMap (set: builtins.attrNames (lib.filterAttrs (_: lib.isDerivation) set)) sets;
+          duplicates = lib.filter (name: lib.count (other: other == name) names > 1) (lib.unique names);
+        in
+        assert lib.assertMsg (
+          duplicates == [ ]
+        ) "wasmpkgs, jsPackages and apps all define ${lib.concatStringsSep ", " duplicates}";
+        lib.foldl' (flat: set: flat // set) { } sets;
     in
     {
       # The package scope is the product. It contains non-derivation helpers
@@ -43,10 +62,10 @@
         }
       );
 
-      # The scope's derivations. Artifacts a package owns hang off it as
-      # passthru, so `nix build .#site` builds the site and
+      # The flattened scope's derivations. Artifacts a package owns hang off
+      # it as passthru, so `nix build .#site` builds the site and
       # `nix build .#site.rootfs` its image.
-      packages = eachSystem ({ wasmpkgs, ... }: lib.filterAttrs (_: lib.isDerivation) wasmpkgs);
+      packages = eachSystem ({ wasmpkgs, ... }: lib.filterAttrs (_: lib.isDerivation) (flatten wasmpkgs));
 
       checks = eachSystem (
         {
@@ -54,7 +73,7 @@
           wasmpkgs,
           formatter,
         }:
-        import ./checks.nix { inherit lib; } wasmpkgs
+        import ./checks.nix { inherit lib; } (flatten wasmpkgs)
         // {
           by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
@@ -134,7 +153,7 @@
             cd "$root"
             chmod -R u+w deploy 2>/dev/null || true
             rm -rf deploy
-            cp -rL ${wasmpkgs.site} deploy
+            cp -rL ${wasmpkgs.apps.site} deploy
             chmod -R u+w deploy
             exec ${pkgs.wrangler}/bin/wrangler \
               "$@" --config apps/site/wrangler.toml
@@ -152,7 +171,7 @@
                     echo "artifacts must be materialized from the repository root" >&2
                     exit 1
                   fi
-                  test_assets=${wasmpkgs.linux-guest.checks.tests.assets}
+                  test_assets=${wasmpkgs.jsPackages.linux-guest.testAssets}
                   install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/kernel/vmlinux.wasm
                   for asset in "$test_assets"/*; do
                     install -Dm0644 "$asset" "packages/linux-guest/$(basename "$asset")"
@@ -164,7 +183,7 @@
 
           runner = {
             type = "app";
-            program = lib.getExe wasmpkgs.runner;
+            program = lib.getExe wasmpkgs.jsPackages.runner;
           };
 
           wrangler-deploy = {

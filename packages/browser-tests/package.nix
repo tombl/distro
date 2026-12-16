@@ -6,7 +6,6 @@
   linux-guest,
   pkgs,
   playwright,
-  repository,
   site,
   vm-test,
 }:
@@ -35,7 +34,7 @@ let
     cp ${basic-init.remoteMemoryDisk} $out/remote-vm.erofs
     cp ${basic-init.posixSpawnStressDisk} $out/posix-spawn-stress.erofs
     cp ${source}/server.js $out/server.js
-    cp ${linux-guest.checks.tests.assets}/rootfs.erofs $out/rootfs.erofs
+    cp ${linux-guest.testAssets}/rootfs.erofs $out/rootfs.erofs
     mkdir $out/tests
     cp ${source}/tests/boot.spec.js $out/tests/
     cp ${source}/tests/exec-reservations.spec.js $out/tests/
@@ -51,7 +50,7 @@ let
   '';
 
   suite = baseSuite // {
-    checks = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
+    tests = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
       (lib.genAttrs projects check)
       // {
         site-live = siteCheck;
@@ -84,7 +83,7 @@ let
       # Production and previews fetch the independently published repository.
       # The integration test vendors the exact candidate repository so it can
       # validate an install before those packages have reached production.
-      cp -rL ${repository} $out/apk
+      cp -rL ${site.repository} $out/apk
       # After installation the service worker controls the page, so Playwright's
       # page-level route cannot intercept guest fetches. Route only this test
       # artifact's package requests to the vendored candidate repository; the
