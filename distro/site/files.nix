@@ -13,6 +13,7 @@ pkgs.runCommand "site-files-${bootMode}" { } ''
   cp -rL ${assets}/. $out/static/${assetDirectory}/
   cp -r ${../../apps/site/vendor} $out/vendor
   cp ${../../apps/site/index.html} $out/index.html
+  cp ${../../apps/site/webmcp.js} $out/webmcp.js
   substituteInPlace $out/index.html \
     --replace-fail __ASSET_DIRECTORY__ ${assetDirectory} \
     --replace-fail __BOOT_MODE__ ${bootMode}

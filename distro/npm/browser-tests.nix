@@ -74,6 +74,7 @@ let
       cp ${source}/playwright.config.js $out/playwright.config.js
       cp ${source}/server.js $out/server.js
       cp ${source}/tests/site-live.spec.js $out/tests/site-live.spec.js
+      cp ${source}/tests/site-webmcp.spec.js $out/tests/site-webmcp.spec.js
       cp -rL ${site.package}/. $out/
       # Production and previews fetch the independently published repository.
       # The integration test vendors the exact candidate repository so it can

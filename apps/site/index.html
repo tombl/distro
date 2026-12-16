@@ -29,6 +29,50 @@
           user-select: none;
         }
       }
+      #machine-tools {
+        font-size: 0.9rem;
+        margin-top: 0;
+        form {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 0.5rem;
+          align-items: center;
+          margin: 0.5rem 0;
+        }
+        output {
+          display: block;
+          flex-basis: 100%;
+          white-space: pre-wrap;
+          font-family: monospace;
+          max-height: 12rem;
+          overflow: auto;
+        }
+      }
+      #agent-activity {
+        position: fixed;
+        right: 0.5rem;
+        bottom: 0.5rem;
+        z-index: 10;
+        max-width: min(40rem, 90vw);
+        margin: 0;
+        padding: 0.5rem 0.75rem;
+        font: 0.8rem monospace;
+        list-style: none;
+        background: color-mix(in srgb, Canvas 90%, transparent);
+        border: 1px solid GrayText;
+        border-radius: 0.25rem;
+        &:empty {
+          display: none;
+        }
+        li {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        [data-phase="error"] {
+          color: #d33;
+        }
+      }
     </style>
   </head>
   <body>
@@ -55,6 +99,41 @@
         this site).
       </p>
     </details>
+    <!--
+      Agents that drive this page through ordinary browser control can use
+      these forms; agents with WebMCP get the same operations as site tools.
+      They are enabled once the guest agent is ready.
+    -->
+    <details id="machine-tools">
+      <summary>agent tools</summary>
+      <p id="machine-tools-status" role="status">Waiting for the machine to boot…</p>
+      <form data-machine-tool="run" aria-label="Run a shell command on this machine">
+        <label>command <input name="command" size="40" required disabled /></label>
+        <label>cwd <input name="cwd" placeholder="/tmp" size="10" disabled /></label>
+        <label
+          >timeout (s) <input name="timeout_seconds" type="number" min="1" max="600" disabled
+        /></label>
+        <button disabled>run</button>
+        <output aria-live="polite"></output>
+      </form>
+      <form data-machine-tool="read_file" aria-label="Read a file on this machine">
+        <label>path <input name="path" size="40" required disabled /></label>
+        <button disabled>read file</button>
+        <output aria-live="polite"></output>
+      </form>
+      <form data-machine-tool="write_file" aria-label="Write a file on this machine">
+        <label>path <input name="path" size="40" required disabled /></label>
+        <label>content <textarea name="content" rows="3" cols="40" disabled></textarea></label>
+        <button disabled>write file</button>
+        <output aria-live="polite"></output>
+      </form>
+      <form data-machine-tool="list_directory" aria-label="List a directory on this machine">
+        <label>path <input name="path" size="40" required disabled /></label>
+        <button disabled>list directory</button>
+        <output aria-live="polite"></output>
+      </form>
+    </details>
+    <ol id="agent-activity" aria-label="agent activity" aria-live="polite"></ol>
     <script>
       function reportError(error) {
         alert(`${error}`);
@@ -64,6 +143,11 @@
       addEventListener("unhandledrejection", (event) => reportError(event.reason));
 
       const details = document.querySelector("details");
+      const toolsDetails = document.querySelector("#machine-tools");
+      toolsDetails.open = localStorage.getItem("machineToolsOpen") === "true";
+      toolsDetails.addEventListener("toggle", () => {
+        localStorage.setItem("machineToolsOpen", toolsDetails.open.toString());
+      });
       if (localStorage.getItem("detailsOpen") !== null) {
         details.open = localStorage.getItem("detailsOpen") === "true";
       }
@@ -101,6 +185,7 @@
       } from "@lowland/kernel";
       import { BrowserFS } from "@lowland/guest/browser";
       import { serveGuest } from "./static/__ASSET_DIRECTORY__/bridge-client.js";
+      import { bindToolForms, createMachineTools, registerSiteTools } from "./webmcp.js";
 
       // Firefox cannot currently run service workers in the COOP+COEP process
       // used by our module workers, and controlling those workers prevents them
@@ -331,7 +416,7 @@
       plugins.push(bootMode === "live" ? blockDevice(disk) : disk);
       plugins.push(networkAttachment);
 
-      await bootMachine({
+      const machine = await bootMachine({
         cpus: navigator.hardwareConcurrency,
         args,
         plugins,
@@ -340,6 +425,54 @@
         await guest.fs.mkdir("/boot", { recursive: true });
         await guest.mount("boot", "/boot", { type: "virtiofs" });
       }
+
+      // Agent tools exist only while this machine runs: registered after the
+      // guest agent is ready, withdrawn when the machine closes or the page
+      // is hidden for good. Every call is echoed into the activity list.
+      const activity = document.querySelector("#agent-activity");
+      const toolsStatus = document.querySelector("#machine-tools-status");
+      const machineTools = createMachineTools({
+        guest,
+        info: () => ({
+          cpus: navigator.hardwareConcurrency,
+          boot_mode: bootMode,
+          page: location.origin,
+        }),
+        onActivity({ tool, summary, phase, detail }) {
+          const icon = { start: "▶", ok: "✓", error: "✗" }[phase];
+          const item = document.createElement("li");
+          item.dataset.phase = phase;
+          item.textContent = `${new Date().toLocaleTimeString()} ${icon} ${tool} ${summary}${detail ? ` — ${detail}` : ""}`;
+          item.title = item.textContent;
+          activity.append(item);
+          while (activity.children.length > 8) activity.firstElementChild.remove();
+          console.info(`[agent tool] ${item.textContent}`);
+        },
+      });
+      const toolsLifetime = new AbortController();
+      const endTools = (reason) => {
+        if (toolsLifetime.signal.aborted) return;
+        machineTools.close();
+        toolsLifetime.abort(reason);
+        toolsStatus.textContent = `Agent tools withdrawn: ${reason}.`;
+      };
+      machine.closed.then(
+        () => endTools("the machine shut down"),
+        (error) => endTools(`the machine failed (${error?.message ?? error})`),
+      );
+      addEventListener("pagehide", (event) => {
+        if (!event.persisted) endTools("the page closed");
+      });
+      bindToolForms(document, machineTools.tools, { signal: toolsLifetime.signal });
+      const { api, registered } = await registerSiteTools(machineTools.tools, {
+        signal: toolsLifetime.signal,
+      });
+      toolsStatus.textContent = api
+        ? `Ready. WebMCP site tools registered via ${api}: ${registered.join(", ")}.`
+        : "Ready. This browser has no WebMCP; the forms below act on this machine.";
+      window.machineTools = { ...machineTools, api, registered, signal: toolsLifetime.signal };
+      // The browser tests close the machine to check the tools are withdrawn.
+      window.machine = machine;
 
       // Service-worker and BroadcastChannel state is partitioned by site, so
       // only production low.land can provide its sibling guest-origin family.
