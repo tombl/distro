@@ -2,8 +2,12 @@
 
 import { blockDevice, serveDevice, serveDeviceError, type BlockStorage } from "lowland/machine";
 
-const installCapacity = 1024 ** 3;
-const previousInstallCapacity = 256 * 1024 ** 2;
+const MiB = 1024 ** 2;
+// A fresh system uses 7 MiB on ext4, or 23 MiB with curl, jq and sqlite3.
+const installCapacity = 128 * MiB;
+const minimumCapacity = 64 * MiB;
+// The installed page and kernel live in /boot, outside the ext4 file (~13 MiB).
+const bootAllowance = 16 * MiB;
 
 type Configuration = {
   handle: FileSystemFileHandle;
@@ -54,23 +58,25 @@ function isEmpty(access: FileSystemSyncAccessHandle, size: number) {
   return true;
 }
 
-async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage> {
+async function diskDevice(access: FileSystemSyncAccessHandle) {
   // Check both files under the exclusive disk handle. A second tab may
   // have completed an installation between page load and acquiring it.
   const size = access.getSize();
   let capacity = configuration.capacity ?? size;
+  let blank = size === 0;
   const boot = configuration.target;
   if (boot) {
     const entries = new Map<string, FileSystemHandleKind>();
     for await (const entry of boot.values()) entries.set(entry.name, entry.kind);
     const retry = entries.get(".installing") === "directory";
-    // The marker can predate the first write. Keep an allocated disk from
-    // the previous installer at its original size, but start empty ones fresh.
-    capacity = retry && size === previousInstallCapacity ? size : installCapacity;
+    // Interrupted installs keep their chosen capacity, including disks from
+    // older installers. The marker may also predate the first allocation.
+    blank = !retry || size === 0;
+    capacity = blank ? installCapacity : size;
     if (
-      (!retry && entries.size > 0) ||
-      size > capacity ||
-      (!(retry && size === capacity) && !isEmpty(access, size))
+      capacity < minimumCapacity ||
+      capacity % MiB !== 0 ||
+      (!retry && (entries.size > 0 || !isEmpty(access, size)))
     ) {
       throw new DOMException("A local disk already exists.", "InvalidStateError");
     }
@@ -85,8 +91,7 @@ async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage
 
   // The live system can probe a blank block device without allocating it.
   // Only the first write by the installer needs the backing file.
-  let blank = size < capacity;
-  return {
+  const backend: BlockStorage = {
     capacity,
     read(offset, target) {
       if (blank) {
@@ -103,6 +108,7 @@ async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage
     },
     write(offset, data) {
       if (blank) {
+        const capacity = backend.capacity;
         access.truncate(capacity);
         // Chromium in incognito mode can return normally without growing
         // the file when over quota. Don't let later writes leave a partial disk.
@@ -133,12 +139,48 @@ async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage
       }
     },
   };
+  const disk = blockDevice(backend, { serial: configuration.serial });
+
+  async function prepare(requested: string) {
+    let requestedCapacity = backend.capacity;
+    if (requested !== "default") {
+      const match = /^(\d+)([MG])$/i.exec(requested);
+      requestedCapacity = match
+        ? Number(match[1]) * (match[2]!.toUpperCase() === "G" ? 1024 : 1) * MiB
+        : 0;
+      if (!Number.isSafeInteger(requestedCapacity) || requestedCapacity < minimumCapacity) {
+        return "use a size of at least 64 MiB, e.g. --size 256M or --size 2G";
+      }
+    }
+
+    // Estimates are advisory. Missing or rejected estimates still leave the
+    // actual allocation and size check on first write as the final authority.
+    const estimate = await navigator.storage.estimate?.().catch(() => undefined);
+    if (!blank && requestedCapacity !== backend.capacity) return "cannot resize an allocated disk";
+    if (blank && estimate?.quota !== undefined) {
+      const available = Math.max(0, estimate.quota - (estimate.usage ?? 0));
+      if (requestedCapacity - size + bootAllowance > available) {
+        return `requested ${requestedCapacity / MiB} MiB disk exceeds browser storage quota (${Math.floor(available / MiB)} MiB available, ${bootAllowance / MiB} MiB needed for /boot)`;
+      }
+    }
+    backend.capacity = requestedCapacity;
+    disk.refreshCapacity();
+    return String(requestedCapacity / MiB);
+  }
+
+  if (boot) {
+    addEventListener("message", async (event: MessageEvent) => {
+      if (event.data.type !== "prepare") return;
+      event.ports[0]!.postMessage(await prepare(event.data.size));
+    });
+  }
+  return disk;
 }
 
 let access: FileSystemSyncAccessHandle | undefined;
 try {
   access = await openAccessHandle(configuration.handle);
-  serveDevice(self, blockDevice(await storage(access), { serial: configuration.serial }));
+  serveDevice(self, await diskDevice(access));
 } catch (error) {
   access?.close();
   serveDeviceError(self, error);

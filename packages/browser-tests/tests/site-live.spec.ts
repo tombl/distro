@@ -130,7 +130,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   await run(input, "install-lowland");
   await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
 
-  expect(await diskSize(page)).toBe(1024 ** 3);
+  expect(await diskSize(page)).toBe(128 * 1024 ** 2);
   const liveRootfsRequests = rootfsRequests.length;
   await page.reload();
   const installedInput = await waitForGuest(page);
@@ -195,9 +195,7 @@ async function diskSize(page: Page) {
   });
 }
 
-test("installs from the live session and keeps the disk across a recovery boot", async ({
-  page,
-}) => {
+test("keeps a custom disk size across retry, reboot and recovery", async ({ page }) => {
   test.setTimeout(300_000);
   await page.goto("/?webgl=0");
   const input = await waitForGuest(page);
@@ -205,7 +203,7 @@ test("installs from the live session and keeps the disk across a recovery boot",
 
   // An untrusted index must fail inside the actual installer. A partly
   // populated /boot on the next navigation must still select the live image.
-  await run(input, "install-lowland || printf 'install-%s\\n' rejected");
+  await run(input, "install-lowland --size 192M || printf 'install-%s\\n' rejected");
   await expectOutput(page, /UNTRUSTED signature/, { timeout: 90_000 });
   await expectOutput(page, /^install-rejected$/m);
   await run(input, "printf broken > /boot/index.html; printf 'incomplete-%s\\n' boot");
@@ -220,7 +218,7 @@ test("installs from the live session and keeps the disk across a recovery boot",
   await expectOutput(page, /Installation complete. Run reboot to start from disk/, {
     timeout: 120_000,
   });
-  expect(await diskSize(page)).toBe(1024 ** 3);
+  expect(await diskSize(page)).toBe(192 * 1024 ** 2);
   await Promise.all([
     page.waitForEvent("framenavigated", {
       predicate: (frame) => frame === page.mainFrame(),
@@ -231,6 +229,9 @@ test("installs from the live session and keeps the disk across a recovery boot",
   const installed = await waitForGuest(page);
   await expectOutput(page, /boot +local disk/);
   expect(await terminalText(page)).not.toContain("install-lowland");
+  expect(await diskSize(page)).toBe(192 * 1024 ** 2);
+  await run(installed, 'echo "$(( $(cat /sys/class/block/vda/size) / 2048 )) MiB"');
+  await expectOutput(page, /^192 MiB$/m);
   await checkBusyDisk(page);
   await run(installed, "test ! -e /temporary && echo saved >/my-file && printf 'fresh-%s\\n' disk");
   await expectOutput(page, /^fresh-disk$/m);
@@ -285,7 +286,7 @@ for (const sizeMiB of [0, 256]) {
     await page.reload();
     await waitForGuest(page);
     await expectOutput(page, /boot +local disk/);
-    expect(await diskSize(page)).toBe((sizeMiB || 1024) * 1024 ** 2);
+    expect(await diskSize(page)).toBe((sizeMiB || 128) * 1024 ** 2);
   });
 }
 
@@ -336,6 +337,35 @@ async function liveDisk(page: Page) {
   return { input, disk };
 }
 
+test("rejects an oversized disk and accepts a smaller one in the same session", async ({
+  page,
+}) => {
+  const { input, disk } = await liveDisk(page);
+  await disk.evaluate(() => {
+    navigator.storage.estimate = async () => ({ quota: 2100 * 1024 ** 2, usage: 2000 * 1024 ** 2 });
+    const Handle = Reflect.get(globalThis, "FileSystemSyncAccessHandle");
+    const truncate = Handle.prototype.truncate;
+    Handle.prototype.truncate = function (size: number) {
+      if (size !== 64 * 1024 ** 2) throw new Error("Tried to allocate an oversized disk");
+      return truncate.call(this, size);
+    };
+  });
+  await run(input, "install-lowland --size 2G || printf 'size-%s\\n' rejected");
+  await expectOutput(
+    page,
+    /requested 2048 MiB disk exceeds browser storage quota \(100 MiB available/,
+  );
+  await expectOutput(page, /^size-rejected$/m);
+  await run(input, "test ! -e /boot/.installing && printf 'disk-%s\\n' unmarked");
+  await expectOutput(page, /^disk-unmarked$/m);
+  expect(await diskSize(page)).toBe(0);
+
+  await trustCandidate(input);
+  await run(input, "install-lowland --size 64M");
+  await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
+  expect(await diskSize(page)).toBe(64 * 1024 ** 2);
+});
+
 test("a disk allocation failure reaches the terminal", async ({ page }) => {
   const { input, disk } = await liveDisk(page);
   // Fail the first allocation in the running worker, after its handle is open.
@@ -355,6 +385,7 @@ test("a silent allocation failure stops installation before the first write", as
   const { input, disk } = await liveDisk(page);
   await disk.evaluate(() => {
     const Handle = Reflect.get(globalThis, "FileSystemSyncAccessHandle");
+    Object.defineProperty(navigator.storage, "estimate", { value: undefined });
     Handle.prototype.truncate = () => {};
     Handle.prototype.write = () => {
       throw new Error("Wrote to an unallocated disk");

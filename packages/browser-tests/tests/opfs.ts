@@ -1,7 +1,7 @@
 import { test as base } from "@playwright/test";
 
 // WebKit disables OPFS in ephemeral contexts. Chromium backs it with RAM
-// and a randomized quota that can be smaller than the site's 1 GiB disk.
+// and a randomized quota that can be smaller than the site's larger custom disks.
 export const test = base.extend<{ largeDisk: boolean }>({
   largeDisk: false,
   context: async ({ browserName, context, playwright, baseURL, largeDisk }, use) => {
