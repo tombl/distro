@@ -49,6 +49,7 @@ let
     pname = "lowland-machine";
     paths = [
       "packages/lowland/tsconfig.json"
+      "packages/lowland/scripts/bundle-worker.ts"
       "packages/lowland/src/bytes"
       "packages/lowland/src/machine"
     ];
@@ -59,6 +60,7 @@ let
       echo '{ "extends": "./tsconfig.json", "compilerOptions": { "types": [] }, "include": ["src/machine/**/*.ts"] }' \
         >tsconfig.machine.json
       pnpm exec tsc -p tsconfig.machine.json
+      node scripts/bundle-worker.ts
 
       runHook postBuild
     '';
@@ -79,6 +81,7 @@ let
   dist = workspaceBuild {
     pname = "lowland-dist";
     paths = [
+      "packages/lowland/scripts/bundle-worker.ts"
       "packages/lowland/src"
       "packages/lowland/tsconfig.json"
       "packages/lowland/tsconfig.web.json"
