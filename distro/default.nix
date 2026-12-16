@@ -25,13 +25,13 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     # The APK package, repository, and system-install machinery. It is private:
     # images go through mkImage, and only the published repository and its
     # checks index packages directly.
-    apk = callPackage ./apk {
+    apk = callPackage ./build-support/apk {
       tools = self.apk-tools-host;
     };
   in
   {
     inherit debug sourceVersion;
-    platform = callPackage ./platform.nix { };
+    platform = callPackage ./stdenv/platform.nix { };
     apk-tools-src = callPackage ./apk-tools/source.nix { };
     apk-tools-host = pkgs.apk-tools.overrideAttrs (_old: {
       version = "3.0.5";
@@ -41,16 +41,15 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     # The toolchain bootstrap. These build with the build platform's stdenv and
     # explicit flags because they exist to produce the wasm stdenv below; they
     # must not consume it.
-    llvm-toolchain-unwrapped = callPackage ./llvm-toolchain/unwrapped.nix {
-    };
+    llvm-toolchain-unwrapped = callPackage ./llvm-toolchain-unwrapped/package.nix { };
     llvm-runtimes = callPackage ./llvm-runtimes/package.nix { };
-    llvm-toolchain = callPackage ./llvm-toolchain/package.nix { };
+    llvm-toolchain = callPackage ./stdenv/llvm-toolchain.nix { };
     linux = callPackage ./linux/package.nix { };
     bytes = callPackage ../packages/bytes/package.nix { };
     kernel = callPackage ../packages/kernel/package.nix { };
     musl = callPackage ./musl/package.nix { };
-    sysroot-base = callPackage ./sysroot-base/package.nix { };
-    sysroot = callPackage ./sysroot/package.nix { };
+    sysroot-base = callPackage ./stdenv/sysroot-base.nix { };
+    sysroot = callPackage ./stdenv/sysroot.nix { };
 
     # The wasm stdenv: nixpkgs' generic stdenv with a cc-wrapped fork toolchain
     # and wasm32-unknown-linux-musl as the host platform. Everything below here
@@ -58,7 +57,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     stdenv = if debug then self.stdenvDebug else self.stdenvRelease;
     # Imported rather than callPackaged: callPackage's makeOverridable would
     # shadow the stdenv's own `.override`, which the debug adapter needs.
-    stdenvRelease = import ./stdenv.nix {
+    stdenvRelease = import ./stdenv {
       inherit pkgs;
       inherit (self) platform llvm-toolchain sysroot;
     };
@@ -74,7 +73,8 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     rust-toolchain = callPackage ./rust-toolchain/package.nix { };
     rust-compat = callPackage ./rust-compat/package.nix { };
     rust-crate-patches = callPackage ./rust-crate-patches/package.nix { };
-    rustPlatform = callPackage ./rust-platform/package.nix { };
+    rustPlatform = callPackage ./build-support/rust { };
+    fetchCrateSource = import ./build-support/rust/fetch-crate-source.nix { inherit pkgs; };
     rust-cli-matrix = callPackage ./rust-cli-matrix/package.nix { };
 
     # userland:
@@ -121,11 +121,12 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
 
     # Early platform tests boot without the guest agent so a broken SDK cannot
     # hide whether the kernel and libc reached userspace correctly.
-    vm-test = callPackage ./vm-test/package.nix { };
+    vm-test = callPackage ./build-support/vm-test { };
 
-    # The image constructor; see image/default.nix for its arguments. It
-    # resolves package dependencies by name against this (final) scope.
-    mkImage = callPackage ./image {
+    # The image constructor; see build-support/image/default.nix for its
+    # arguments. It resolves package dependencies by name against this (final)
+    # scope.
+    mkImage = callPackage ./build-support/image {
       inherit apk;
       scope = self;
     };
@@ -133,8 +134,11 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     site = callPackage ../apps/site/package.nix { };
     bridge-site = callPackage ../apps/bridge-site/package.nix { };
 
-    apk-checks = callPackage ./apk/checks.nix { inherit apk; };
-    image-checks = callPackage ./image/checks.nix { };
+    apk-checks = callPackage ./build-support/apk/tests {
+      inherit apk;
+      publisher = ../apps/site/scripts/publish-apk-repo.sh;
+    };
+    image-checks = callPackage ./build-support/image/tests { };
     repository =
       (callPackage ./repository.nix {
         inherit apk;

@@ -2,6 +2,7 @@
 # as ordinary Linux and Unix. Cargo consumes this catalog globally through its
 # configuration; package expressions never select transitive patches.
 {
+  fetchCrateSource,
   lib,
   pkgs,
   rust-toolchain,
@@ -9,8 +10,6 @@
 }:
 
 let
-  fetchCrateSource = import ../rust-crate-source.nix { inherit pkgs; };
-
   mkPatchedCrate =
     {
       name,

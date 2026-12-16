@@ -2,6 +2,7 @@
 # remains on its libc backend; linux-raw-sys supplies UAPI types and numbers,
 # never a WebAssembly raw-syscall implementation.
 {
+  fetchCrateSource,
   lib,
   pkgs,
   linux,
@@ -9,8 +10,6 @@
 }:
 
 let
-  fetchCrateSource = import ../rust-crate-source.nix { inherit pkgs; };
-
   generatorSource = pkgs.fetchFromGitHub {
     owner = "sunfishcode";
     repo = "linux-raw-sys";

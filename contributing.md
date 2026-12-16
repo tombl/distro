@@ -19,10 +19,15 @@
 - `distro/*/package.nix`: package definitions, written like nixpkgs packages
   against the scope's wasm `stdenv`. Upstream source pins generally live
   alongside them; some packages reuse nixpkgs' source.
-- `distro/stdenv.nix`: the wasm stdenv — nixpkgs' generic stdenv with our
-  fork toolchain behind its cc-wrapper.
-- `distro/build-support/node/`: the pnpm workspace dependencies and Playwright
-  runtime that JavaScript recipes build and test with.
+- `distro/stdenv/`: how guest code is compiled. `default.nix` is the wasm
+  stdenv — nixpkgs' generic stdenv with our fork toolchain behind its
+  cc-wrapper; `platform.nix` and `config.site` hold the target's flags and
+  autoconf answers; the toolchain assembly and sysroot sit beside them.
+- `distro/build-support/`: functions packages call rather than packages:
+  `apk` (APK packages and repositories), `image` (`mkImage`), `vm-test` (the
+  guest test harness), `rust` (`rustPlatform`), and `node` (the pnpm workspace
+  and Playwright runtime for JavaScript recipes). `apk` and `image` keep
+  their tests in `tests/`.
 - `packages/*`: the JavaScript packages, built and tested with pnpm. Each
   package's Nix recipe is its `package.nix`, and the native artifacts it owns
   sit beside it: `packages/linux-guest/agent/` is the guest agent and
