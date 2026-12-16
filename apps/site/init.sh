@@ -1,7 +1,11 @@
 #!/bin/busybox sh
 
 PATH=/bin:/sbin:/usr/bin:/usr/sbin
-export PATH
+# The kernel starts init with TERM=linux and no HOME. The site terminal is
+# xterm.js, and root's shell should start in its home rather than in /.
+HOME=/root
+TERM=xterm-256color
+export PATH HOME TERM
 
 # A name for the machine so the motd reads like a real host.
 [ "$(hostname)" = "(none)" ] && hostname lowland
@@ -33,4 +37,8 @@ if [ ! -e /etc/lowland-installed ] && grep -qw 'lowland.install=1' /proc/cmdline
   echo
 fi
 
+# The root filesystem is writable in both boot modes: an overlay when live,
+# ext4 once installed.
+[ -d "$HOME" ] || mkdir -m 700 "$HOME"
+cd "$HOME" || cd /
 exec setsid cttyhack sh

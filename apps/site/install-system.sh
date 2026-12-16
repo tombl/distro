@@ -39,6 +39,7 @@ cp /sbin/site-init "$target/init"
 mkdir -p "$target/etc/apk/keys"
 cp /etc/apk/keys/site.rsa.pub "$target/etc/apk/keys/site.rsa.pub"
 cp /etc/apk/repositories "$target/etc/apk/repositories"
+cp /etc/os-release "$target/etc/os-release"
 cp /etc/resolv.conf "$target/etc/resolv.conf"
 touch "$target/etc/lowland-installed"
 sync

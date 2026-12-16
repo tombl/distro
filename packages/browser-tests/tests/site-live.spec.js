@@ -74,6 +74,12 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
 
   await run(input, "mount | grep ' on / type overlay'");
   await expectOutput(page, /^\S+ on \/ type overlay /m);
+  await run(
+    input,
+    'printf \'console-%s-%s-%s\\n\' "$TERM" "$HOME" "$PWD"; . /etc/os-release; printf \'os-%s\\n\' "$ID"',
+  );
+  await expectOutput(page, /^console-xterm-256color-\/root-\/root$/m);
+  await expectOutput(page, /^os-lowland$/m);
 
   await run(
     input,
@@ -93,6 +99,11 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   );
   await expectOutput(page, /^\S+ on \/ type ext4 \(rw/m, { timeout: 15_000 });
   await expectOutput(page, /^installed-root-ready$/m);
+  await run(
+    installedInput,
+    'test "$PWD" = /root && test "$TERM" = xterm-256color && grep -qx ID=lowland /etc/os-release && printf \'installed-env-%s\\n\' ok',
+  );
+  await expectOutput(page, /^installed-env-ok$/m);
 
   await run(
     installedInput,

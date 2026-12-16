@@ -29,6 +29,13 @@ mkImage {
       mode = "0755";
     };
     "/etc/apk/keys/site.rsa.pub" = ./keys/site.rsa.pub;
+    "/etc/os-release" = pkgs.writeText "site-os-release" ''
+      NAME="Lowland"
+      ID=lowland
+      PRETTY_NAME="Lowland"
+      HOME_URL="https://low.land/"
+      BUG_REPORT_URL="https://github.com/tombl/distro/issues"
+    '';
     "/etc/apk/repositories" = pkgs.writeText "site-apk-repositories" ''
       http://assets.low.land/apk/wasm32/Packages.adb
     '';
