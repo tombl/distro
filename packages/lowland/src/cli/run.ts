@@ -9,7 +9,7 @@ import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import type { ReadStream, WriteStream } from "node:tty";
 import { parseArgs } from "node:util";
-import { Linux, type LinuxOptions } from "../linux.ts";
+import { bootLinux, type Linux, type LinuxOptions } from "../linux.ts";
 import { EXIT_FAILURE, UsageError } from "./usage.ts";
 
 export const runUsage = `Usage: lowland run [options] [--] [command...]
@@ -449,7 +449,7 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 export interface ExecuteOptions {
   /** Runs the command on a guest terminal attached to this host terminal. */
   terminal?: HostTerminal;
-  /** Creates the machine. Defaults to `Linux.create`. */
+  /** Creates the machine. Defaults to `bootLinux`. */
   create?: (options: LinuxOptions) => Promise<Linux>;
 }
 
@@ -460,7 +460,7 @@ export interface ExecuteOptions {
 export async function execute(
   parsed: RunArguments,
   argv: string[],
-  { terminal, create = Linux.create }: ExecuteOptions = {},
+  { terminal, create = bootLinux }: ExecuteOptions = {},
 ): Promise<number> {
   const network = parsed.network === "nat" ? createNetwork(nodeNetwork()) : undefined;
   let spawning = true;

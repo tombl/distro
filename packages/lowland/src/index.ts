@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-export { Linux, type LinuxOptions } from "./linux.ts";
+export { bootLinux, type Linux, type LinuxOptions } from "./linux.ts";
 export {
   type ChildProcess,
   type CommandStatus,
@@ -19,7 +19,7 @@ export {
 export {
   type Machine,
   type MachineExit,
-  type MachinePluginInput,
+  type MachinePlugin,
   type Network,
   type NetworkAttachment,
   SystemError,

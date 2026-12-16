@@ -11,7 +11,7 @@ export const referenceSections = [
       {
         title: "Create a machine",
         description: "Boot a machine with an image, a mount table, and a network.",
-        symbols: ["Linux", "LinuxOptions"],
+        symbols: ["bootLinux", "Linux", "LinuxOptions"],
       },
     ],
   },
@@ -92,9 +92,6 @@ export const referenceSections = [
         description: "Contribute devices, kernel arguments, and lifecycle hooks to a machine.",
         symbols: [
           "MachinePlugin",
-          "MachinePluginInput",
-          "MachinePluginProvider",
-          "machinePlugin",
           "MachineSetup",
           "KernelArguments",
           "MachineDevices",

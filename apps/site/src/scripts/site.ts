@@ -9,7 +9,7 @@ import {
   entropyDevice,
   guestFetchHandler,
   hostFetchNetwork,
-  type MachinePluginInput,
+  type MachinePlugin,
 } from "lowland/machine";
 import { guestAgent, MountFlags, type GuestBoot } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
@@ -260,7 +260,7 @@ if (session.mode === "installed") {
 }
 if (cmdline) args.push(cmdline);
 
-const plugins: MachinePluginInput[] = [guest, ttyConsole, entropyDevice()];
+const plugins: MachinePlugin[] = [guest, ttyConsole, entropyDevice()];
 if (session.mode !== "live") plugins.push(session.disk);
 plugins.push(networkAttachment);
 

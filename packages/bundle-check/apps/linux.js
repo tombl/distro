@@ -1,4 +1,4 @@
 // The default application boots the bundled image.
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 
-export const linux = await Linux.create();
+export const linux = await bootLinux();

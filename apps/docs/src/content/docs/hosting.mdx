@@ -20,7 +20,7 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-Check with `crossOriginIsolated` in the page's console. If it is `false`, `Linux.create()` fails
+Check with `crossOriginIsolated` in the page's console. If it is `false`, `bootLinux()` fails
 when it creates shared memory. Look at the document's response headers in the network panel.
 
 The headers have a cost beyond Lowland. The page can no longer load cross-origin resources,
@@ -85,11 +85,11 @@ module, and a cross-origin worker fails with a `SecurityError` at boot.
 
 ## Downloads
 
-The first `Linux.create()` on a page fetches the kernel, guest agent and bundled root image.
-With `Linux.create({ image: "/runner.erofs" })` it fetches `runner.erofs` as the root. Machines
+The first `bootLinux()` on a page fetches the kernel, guest agent and bundled root image.
+With `bootLinux({ image: "/runner.erofs" })` it fetches `runner.erofs` as the root. Machines
 on the same page share these downloads. Ordinary HTTP caching applies to later visits.
 
-A custom image is a URL relative to the page. If it does not serve an image, `Linux.create()`
+A custom image is a URL relative to the page. If it does not serve an image, `bootLinux()`
 rejects and names the source. A dev server that answers a mistyped path with its HTML page
 gives:
 
