@@ -1,21 +1,34 @@
 {
+  age,
   apk-tools-host,
   basic-init,
   busybox,
+  caddy,
+  fzf,
   lib,
   lowland,
+  mkImage,
   pkgs,
   repository,
+  restic,
   runner,
+  sdk,
+  shfmt,
   site,
   stdenv,
   vm-test,
+  yq,
 }:
 
 # The fixed layout behind $LOWLAND_TEST_ASSETS (scripts/test-assets.ts). The
 # whole set is `nix build .#test-assets`, which is what tests build for
 # themselves outside Nix. Each check instead gets `select [ ... ]`, a link farm
 # of only the names it reads, so it reruns only when those assets change.
+#
+# The VM test suites in scripts/test-suites.json read the same layout. Each
+# suite's assets are `suites.<name>`, built by scripts/test-vm.ts or copied
+# out of Nix once and then used without it. Their images exist only for those
+# suites, so they stay out of the default set.
 
 let
   test-program =
@@ -101,6 +114,40 @@ let
     "site-test.rsa.pub" = "${siteRepository}/site-test.rsa.pub";
   };
 
-  select = names: pkgs.linkFarm "lowland-test-assets" (lib.getAttrs names assets);
+  # Prebuilt roots the suites boot. The tests own every assertion; these
+  # images only install what they run.
+  suiteAssets = lowland.imageFixtures // {
+    "go-programs.erofs" = mkImage {
+      name = "go-programs-test";
+      packages = [
+        busybox
+        age
+        caddy
+        fzf
+        restic
+        shfmt
+        yq
+      ];
+    };
+    "sdk-programs.erofs" = mkImage {
+      name = "sdk-programs-test";
+      packages = [
+        busybox
+        sdk.checks.build
+        sdk.checks.cargo-ports
+        sdk.checks.zig-build
+      ];
+    };
+    "basic-init-boot.erofs" = basic-init.bootDisk;
+  };
+
+  allAssets = assets // suiteAssets;
+  select = names: pkgs.linkFarm "lowland-test-assets" (lib.getAttrs names allAssets);
+  manifest = builtins.fromJSON (builtins.readFile ../../scripts/test-suites.json);
+  suites = builtins.mapAttrs (_name: suite: select suite.assets) manifest;
 in
-select (builtins.attrNames assets) // { inherit select; }
+select (builtins.attrNames assets)
+// {
+  inherit select suites;
+  assets = allAssets;
+}

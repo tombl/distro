@@ -1,41 +1,74 @@
-{ lib }:
+{
+  lib,
+  pkgs,
+  products,
+  wasmpkgs,
+}:
 
 let
-  nameFromPath = path: lib.concatStringsSep "-" path;
-
-  collectChecks =
-    packagePath: checkPath: value:
+  # Follow only package sets that opt into recursion. Within a package's
+  # checks, every leaf must be a derivation.
+  collect =
+    inChecks: path: value:
+    let
+      name = lib.concatStringsSep "-" path;
+    in
     if lib.isDerivation value then
-      [
-        {
-          name = nameFromPath (packagePath ++ [ "check" ] ++ checkPath);
-          inherit value;
-        }
-      ]
-    else if builtins.isAttrs value then
-      lib.concatMap (name: collectChecks packagePath (checkPath ++ [ name ]) value.${name}) (
-        builtins.attrNames value
-      )
-    else
-      throw "${nameFromPath packagePath}.checks.${nameFromPath checkPath} is not a derivation";
-
-  collectPackage =
-    path: value:
-    if lib.isDerivation value then
-      collectChecks path [ ] (value.checks or { })
-    else if builtins.isAttrs value && (value.recurseForDerivations or false) then
-      lib.concatMap (name: collectPackage (path ++ [ name ]) value.${name}) (
-        builtins.attrNames (removeAttrs value [ "recurseForDerivations" ])
-      )
+      if inChecks then
+        [ (lib.nameValuePair name value) ]
+      else
+        collect true (path ++ [ "check" ]) (value.checks or { })
+    else if builtins.isAttrs value && (inChecks || (value.recurseForDerivations or false)) then
+      lib.concatMap (key: collect inChecks (path ++ [ key ]) value.${key}) (builtins.attrNames value)
+    else if inChecks then
+      throw "${name} is not a derivation"
     else
       [ ];
-in
-packages:
-let
-  checks = lib.concatMap (name: collectPackage [ name ] packages.${name}) (
-    builtins.attrNames packages
+
+  checks = lib.concatMap (name: collect false [ name ] products.${name}) (
+    builtins.attrNames products
   );
   names = map (check: check.name) checks;
+
+  # Exercise the same API a downstream flake gets. A toolchain replacement
+  # must reach discovered packages, and a new package must be available to
+  # both callPackage and the image dependency resolver.
+  custom = wasmpkgs.overrideScope (
+    final: prev: {
+      toolchains = prev.toolchains.overrideScope (
+        _: tools: {
+          musl = tools.musl.overrideAttrs (_: {
+            version = "scope-check";
+          });
+        }
+      );
+      example = pkgs.runCommand "example" { } "mkdir -p $out/share/example";
+      consumer = final.callPackage (
+        {
+          example,
+          vm-test ? null,
+        }:
+        assert vm-test == null;
+        pkgs.runCommand "consumer" {
+          passthru.apk.depends = [ example.name ];
+        } "mkdir -p $out/share/consumer"
+      ) { };
+    }
+  );
+  image = custom.mkImage {
+    name = "scope-check";
+    packages = [ custom.consumer ];
+  };
 in
-assert lib.length names == lib.length (lib.unique names) || throw "package check names collide";
+assert lib.assertMsg (lib.allUnique names) "package check names collide";
 builtins.listToAttrs checks
+// {
+  scope =
+    assert custom.busybox.drvPath != wasmpkgs.busybox.drvPath;
+    assert
+      map (package: package.name) image.packages == [
+        "consumer"
+        "example"
+      ];
+    image;
+}

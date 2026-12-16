@@ -7,7 +7,7 @@ import test from "node:test";
 import { bootMachine } from "../../src/machine/index.ts";
 import { guestAgent, type Mount } from "../../src/guest/index.ts";
 import { rootImage } from "../../src/image/index.ts";
-import { canonical_image, scratch_directory, writable_ext4_copy } from "./assets.ts";
+import { canonical_image, scratch_directory, ext4_root } from "../assets.ts";
 
 const decoder = new TextDecoder();
 const success = { success: true, code: 0, signal: null };
@@ -100,7 +100,7 @@ test("boots an image from bytes", async () => {
 
 test("never writes to the image", async () => {
   await using directory = await scratch_directory();
-  const path = await writable_ext4_copy(directory.path);
+  const path = await ext4_root(directory.path);
   const before = await readFile(path);
   {
     const { guest, machine } = await boot(rootImage(path));

@@ -1,0 +1,47 @@
+{
+  "image": {
+    "description": "Build and boot local packages and filesystem images offline",
+    "tests": ["packages/lowland/test/image/*.test.ts"],
+    "assets": [
+      "busybox.apk",
+      "jq.apk",
+      "resolver.apk",
+      "canonical.ext4",
+      "rootfs.squashfs",
+      "unsigned-repository"
+    ]
+  },
+  "go-programs": {
+    "description": "The packaged Go programs, each exercised in one shared guest",
+    "tests": ["distro/package-sets/go/guest.test.ts"],
+    "assets": ["go-programs.erofs"]
+  },
+  "sdk": {
+    "description": "Programs built with the porting SDK, run in one shared guest",
+    "tests": ["distro/sdk/programs.test.ts"],
+    "assets": ["sdk-programs.erofs"]
+  },
+  "basic-init": {
+    "description": "Raw boots without the guest agent, asserted from the console",
+    "tests": ["distro/packages/basic-init/tests/boot.test.ts"],
+    "assets": ["boot.cpio", "basic-init-boot.erofs", "scheduler-handoff.erofs"]
+  },
+  "cli": {
+    "description": "CLI, terminal and bootLinux composition",
+    "tests": ["packages/lowland/test/*.test.ts"],
+    "assets": ["busybox.apk", "canonical.ext4", "rootfs.squashfs"]
+  },
+  "guest": {
+    "description": "Guest agent, filesystems, processes, networking and lifecycle",
+    "tests": ["packages/lowland/test/guest/*.test.ts"],
+    "assets": [
+      "boot.cpio",
+      "getdents-inode",
+      "lifecycle.erofs",
+      "network-test",
+      "rootfs.erofs",
+      "rootfs.ext4",
+      "user-trap"
+    ]
+  }
+}

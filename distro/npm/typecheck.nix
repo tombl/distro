@@ -7,7 +7,10 @@ pkgs.stdenvNoCC.mkDerivation {
   src = node-workspace.source [
     "apps/docs"
     "apps/site"
+    "distro/package-sets/go/guest.test.ts"
     "distro/guest-agent/gen-abi-check.ts"
+    "distro/packages/basic-init/tests/boot.test.ts"
+    "distro/sdk/programs.test.ts"
     "distro/vm-test"
     "packages"
     "scripts"

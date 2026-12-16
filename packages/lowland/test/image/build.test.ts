@@ -25,7 +25,7 @@ import { bootMachine, createNetwork } from "../../src/machine/index.ts";
 import { guestAgent } from "../../src/guest/index.ts";
 import { build_image, buildImage, type BuildImageOptions } from "../../src/image/build.ts";
 import { rootImage } from "../../src/image/index.ts";
-import { busybox_package, jq_package, resolver_package, unsigned_repository } from "./assets.ts";
+import { busybox_package, jq_package, resolver_package, unsigned_repository } from "../assets.ts";
 
 // These tests never use the network. test/online covers the public
 // repository with `pnpm test:online`.

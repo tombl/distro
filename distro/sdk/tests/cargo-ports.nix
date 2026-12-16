@@ -8,7 +8,7 @@
 let
   vendor = pkgs.rustPlatform.importCargoLock {
     # Offer a newer registry version than the project's path patch.
-    lockFileContents = builtins.readFile ../../rust-smoke/Cargo.lock + ''
+    lockFileContents = builtins.readFile ../../tests/rust-smoke/Cargo.lock + ''
 
       [[package]]
       name = "cfg-if"

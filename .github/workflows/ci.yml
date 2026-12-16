@@ -255,14 +255,90 @@ jobs:
             nix-store --import >/dev/null
           nix build --no-link --print-build-logs "$DRV^*"
 
+  # The VM test suites (scripts/test-suites.json). Nix only builds their
+  # images, once, as cacheable inputs; the tests then run under plain Node
+  # against the downloaded fixtures and the lowland archive from build.
+  vm-test-fixtures:
+    name: Build VM test fixtures
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      suites: ${{ steps.export.outputs.suites }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - id: export
+        name: Export fixtures
+        run: |
+          node scripts/test-vm.ts export "$RUNNER_TEMP/vm-test-fixtures"
+          echo "suites=$(node scripts/test-vm.ts list)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vm-test-fixtures
+          path: ${{ runner.temp }}/vm-test-fixtures
+          if-no-files-found: error
+          # "Re-run failed jobs" reuses this run's fixtures.
+          retention-days: 30
+
+  vm-test:
+    name: VM tests / ${{ matrix.suite }}
+    needs:
+      - build
+      - vm-test-fixtures
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.vm-test-fixtures.outputs.suites) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: vm-test-fixtures
+          path: ${{ runner.temp }}/vm-test-fixtures
+      - name: Install the lowland archive
+        run: |
+          # Lowland has no runtime dependencies. The package tests import
+          # source files and resolve assets beside them. The distro suites
+          # import the compiled entry points by package name.
+          tar -xzf npm-packages/lowland.tgz -C packages/lowland --strip-components=1 package/dist package/assets
+          mkdir -p node_modules
+          ln -s ../packages/lowland node_modules/lowland
+      - name: Run ${{ matrix.suite }}
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: node scripts/test-vm.ts --fixtures "$RUNNER_TEMP/vm-test-fixtures" "$SUITE"
+
   deploy-site:
     name: Deploy site
     needs:
       - build
       - heavy-check
+      - vm-test
     # heavy-check is skipped when every heavy check is cached.
     if: >-
       !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
+      needs.vm-test.result == 'success' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
       github.event.pull_request.head.repo.full_name == 'tombl/distro')
     # Serialize index and site updates so the production head check stays valid.
@@ -351,9 +427,11 @@ jobs:
     needs:
       - build
       - heavy-check
+      - vm-test
     # heavy-check is skipped when every heavy check is cached.
     if: >-
       !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
+      needs.vm-test.result == 'success' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
       github.event.pull_request.head.repo.full_name == 'tombl/distro')
     runs-on: ubuntu-24.04
@@ -466,9 +544,11 @@ jobs:
     needs:
       - build
       - heavy-check
+      - vm-test
       - release-dry-run
     if: >-
       !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
+      needs.vm-test.result == 'success' &&
       needs.release-dry-run.result == 'success' &&
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tombl/distro'
     runs-on: ubuntu-24.04
