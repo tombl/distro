@@ -351,7 +351,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
             case "worker_exit": {
               // The worker closes itself after posting this message. Calling
               // terminate() here races that orderly shutdown and leaks the
-              // worker's address-space reservations in WebKit.
+              // worker's address-space reservations in WebKit. A worker still
+              // waiting for the workers it spawned to receive their setup has
+              // not posted it yet, so closing the machine terminates it.
               workers.delete(worker);
               break;
             }
@@ -385,6 +387,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         copy: false,
         spawn_wait: null,
         exec: null,
+        setup: null,
       });
       return 0;
     };
@@ -421,7 +424,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         terminate_machine: unavailable,
         run_on_main: unavailable,
         get_user_context: unavailable,
-        worker_exit: unavailable,
+        quit: unavailable,
       }),
       user: {
         compile_begin: unavailable,

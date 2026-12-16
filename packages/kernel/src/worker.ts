@@ -3,6 +3,13 @@
 import { listen_endpoint, post_endpoint } from "./endpoint.ts";
 import { platform } from "./platform.ts";
 import { assert } from "./util.ts";
+import {
+  create_setup_counter,
+  type SetupCounter,
+  setup_received,
+  setup_sent,
+  wait_for_setups,
+} from "./setup.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
   allocate_shared_memory,
@@ -61,6 +68,11 @@ export interface InitMessage {
   spawn_wait: number | null;
   /** Set when this worker succeeds an execing worker. */
   exec: ExecSuccessor | null;
+  /**
+   * The spawning worker's count of workers yet to receive their InitMessage,
+   * which this worker decrements on receipt. Null when the page spawned it.
+   */
+  setup: SetupCounter | null;
 }
 export interface ForwardedInitMessage {
   type: "forwarded_init";
@@ -90,8 +102,26 @@ const endpoint = platform.worker_endpoint();
 const postMessage = (message: WorkerMessage, transfer?: Transferable[]) =>
   post_endpoint(endpoint, message, transfer);
 
+/** This worker's spawned workers that have yet to receive their InitMessage. */
+let spawned_setups: SetupCounter | null = null;
+
+// A spawned worker normally receives its InitMessage within milliseconds.
+// One that a browser's worker limit holds back cannot start until some worker
+// exits, which may be this one, so bound the wait rather than hold this
+// worker, and its slot, open forever.
+const SETUP_TIMEOUT_MS = 30_000;
+
 /** Ends this worker. Kernel code must not run in it afterwards. */
 function quit(): void {
+  // Until this worker posts worker_exit, the page tracks it and terminates
+  // it if the machine closes meanwhile.
+  const pending = spawned_setups ? wait_for_setups(spawned_setups, SETUP_TIMEOUT_MS) : 0;
+  if (pending !== 0) {
+    console.warn(
+      `lowland: closing a worker after ${SETUP_TIMEOUT_MS} ms with ${pending} spawned ` +
+        "worker(s) yet to receive their InitMessage; their tasks may never run",
+    );
+  }
   // Messages posted after platform.quit() are not guaranteed to arrive.
   postMessage({ type: "worker_exit" });
   platform.quit();
@@ -616,7 +646,9 @@ function report_spawn(
 }
 
 function start(init: InitMessage) {
-  const { fn, arg, vmlinux, memory, exec, spawn_wait } = init;
+  const { fn, arg, vmlinux, memory, exec, spawn_wait, setup } = init;
+  // Lets the spawning worker close.
+  if (setup) setup_received(setup);
   // Refresh every WebAssembly.Memory received across a worker boundary
   // immediately, including any future additions to InitMessage. Chromium can
   // retain the fixed-length buffer wrapper captured before another isolate
@@ -700,6 +732,8 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
           },
           [direct.port1],
         );
+        spawned_setups ??= create_setup_counter();
+        setup_sent(spawned_setups);
         direct.port2.postMessage({
           type: "init",
           fn,
@@ -710,6 +744,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
           copy: user_memory === UserMemory.Copy,
           spawn_wait,
           exec,
+          setup: spawned_setups,
         } satisfies InitMessage);
 
         // Never wait here: the new worker may not start until another worker
@@ -733,9 +768,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
       get_user_context() {
         return user.context;
       },
-      worker_exit() {
-        postMessage({ type: "worker_exit" });
-      },
+      quit,
     }),
     virtio: {
       set_features: unavailable,

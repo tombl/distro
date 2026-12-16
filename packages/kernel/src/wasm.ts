@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import { platform } from "./platform.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
 
 export interface Instance extends WebAssembly.Instance {
@@ -304,7 +303,7 @@ export function kernel_imports({
   terminate_machine,
   run_on_main,
   get_user_context,
-  worker_exit,
+  quit,
 }: {
   is_worker: boolean;
   memory: WebAssembly.Memory;
@@ -322,8 +321,8 @@ export function kernel_imports({
   terminate_machine: (reason: MachineTerminationReason) => void;
   run_on_main: (fn: number, arg: number) => void;
   get_user_context: () => UserContext | null;
-  /** Reports that this worker's kernel thread halted and the worker is closing. */
-  worker_exit: () => void;
+  /** Reports that this worker's kernel thread halted and closes the worker. */
+  quit: () => void;
 }): Imports["kernel"] {
   return {
     breakpoint: () => {
@@ -331,9 +330,7 @@ export function kernel_imports({
     },
     halt_worker: () => {
       if (!is_worker) throw new Error("Halt called in main thread");
-      // Messages posted after platform.quit() are not guaranteed to arrive.
-      worker_exit();
-      platform.quit();
+      quit();
       throw HALT_KERNEL;
     },
     terminate_machine: (reason) => {
