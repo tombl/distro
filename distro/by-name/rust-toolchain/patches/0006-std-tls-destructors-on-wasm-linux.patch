@@ -1,6 +1,6 @@
 --- a/library/std/src/sys/thread_local/mod.rs
 +++ b/library/std/src/sys/thread_local/mod.rs
-@@ -93,9 +93,11 @@
+@@ -93,9 +93,16 @@
              pub(crate) use windows::enable;
          }
          any(
@@ -9,17 +9,27 @@
 -            )),
 +            all(target_family = "wasm", not(any(
 +                all(target_os = "wasi", target_env = "p1", target_feature = "atomics"),
-+                // tombl/linux runs pthread key destructors at thread exit.
-+                all(target_os = "linux", not(target_vendor = "wali")),
++                // wasm32-lowland-linux-musl runs pthread key destructors at thread exit.
++                all(
++                    target_arch = "wasm32",
++                    target_os = "linux",
++                    target_env = "musl",
++                    target_vendor = "lowland",
++                ),
 +            ))),
              target_os = "uefi",
              target_os = "zkvm",
              target_os = "trusty",
-@@ -151,6 +153,7 @@
+@@ -151,6 +158,12 @@
              all(not(target_thread_local), target_vendor = "apple"),
              target_os = "teeos",
              all(target_os = "wasi", target_env = "p1", target_feature = "atomics"),
-+            all(target_family = "wasm", target_os = "linux", not(target_vendor = "wali")),
++            all(
++                target_arch = "wasm32",
++                target_os = "linux",
++                target_env = "musl",
++                target_vendor = "lowland",
++            ),
          ) => {
              mod racy;
              mod unix;

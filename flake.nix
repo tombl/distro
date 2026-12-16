@@ -128,8 +128,7 @@
             };
           };
 
-          # The porting shell: CC, CXX, CONFIG_SITE, and CMake/Meson cross
-          # files target the guest, so ad-hoc builds need no wasm flags.
+          # Each language's normal build command targets the guest.
           sdk = wasmpkgs.sdk.devShell;
 
           # The deploy shell: sign the apk repository and publish the site to

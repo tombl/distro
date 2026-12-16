@@ -7,8 +7,8 @@
 -    all(target_arch = "wasm32", not(target_os = "emscripten")),
 +    all(
 +        target_arch = "wasm32",
-+        // tombl/linux wasm32 is a full Linux with fcntl and dup2
-+        not(any(target_os = "emscripten", all(target_os = "linux", not(target_vendor = "wali"))))
++        not(target_os = "emscripten"),
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
 +    ),
      target_env = "sgx",
      target_os = "hermit",
@@ -20,8 +20,8 @@
 -        all(target_arch = "wasm32", not(target_os = "emscripten")),
 +        all(
 +            target_arch = "wasm32",
-+            // tombl/linux wasm32 is a full Linux with fcntl and dup2
-+            not(any(target_os = "emscripten", all(target_os = "linux", not(target_vendor = "wali"))))
++            not(target_os = "emscripten"),
++            not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
 +        ),
          target_os = "hermit",
          target_os = "trusty",
@@ -33,8 +33,8 @@
 -        all(target_arch = "wasm32", not(target_os = "emscripten")),
 +        all(
 +            target_arch = "wasm32",
-+            // tombl/linux wasm32 is a full Linux with fcntl and dup2
-+            not(any(target_os = "emscripten", all(target_os = "linux", not(target_vendor = "wali"))))
++            not(target_os = "emscripten"),
++            not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
 +        ),
          target_os = "hermit",
          target_os = "trusty"
@@ -48,8 +48,8 @@
 -            all(target_arch = "wasm32", not(target_os = "emscripten")),
 +            all(
 +                target_arch = "wasm32",
-+                // tombl/linux wasm32 is a full Linux with fcntl and dup2
-+                not(any(target_os = "emscripten", all(target_os = "linux", not(target_vendor = "wali"))))
++                not(target_os = "emscripten"),
++                not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
 +            ),
              target_os = "hermit",
              target_os = "trusty",
