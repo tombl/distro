@@ -2,6 +2,7 @@
 
 import { listen_endpoint, post_endpoint } from "./endpoint.ts";
 import { platform } from "./platform.ts";
+import { next_spawn_id, now, set_trace, trace, TraceEvent, tracing } from "./trace.ts";
 import { assert } from "./util.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
@@ -20,6 +21,11 @@ import {
   type UserWord,
   user_word_number,
 } from "./wasm.ts";
+
+// When this worker's script began to run, for the trace.
+const evaluated_at = now();
+/** This worker's spawn id in the trace. */
+let trace_id = 0;
 
 /** A compiled user image whose memory is not allocated yet. */
 interface ExecImage {
@@ -61,6 +67,9 @@ export interface InitMessage {
   spawn_wait: number | null;
   /** Set when this worker succeeds an execing worker. */
   exec: ExecSuccessor | null;
+  /** With BootMachineOptions.trace: the trace buffer and this worker's id in it. */
+  trace?: SharedArrayBuffer | null;
+  trace_id?: number;
 }
 export interface ForwardedInitMessage {
   type: "forwarded_init";
@@ -71,6 +80,7 @@ export type WorkerMessage =
       type: "spawn_worker";
       name: string;
       port: MessagePort;
+      trace_id: number;
     }
   | { type: "boot_console_write"; message: ArrayBuffer }
   | { type: "boot_console_close" }
@@ -92,9 +102,25 @@ const postMessage = (message: WorkerMessage, transfer?: Transferable[]) =>
 
 /** Ends this worker. Kernel code must not run in it afterwards. */
 function quit(): void {
+  trace(TraceEvent.Halt, trace_id);
   // Messages posted after platform.quit() are not guaranteed to arrive.
   postMessage({ type: "worker_exit" });
   platform.quit();
+}
+
+// Wraps the kernel's syscall export to record when each syscall enters and
+// returns. One that does not return (exit, a successful execve) leaves only
+// its entry; the worker's Halt or ExecHandoff ends it.
+function traced_syscall(
+  syscall: Instance["exports"]["syscall"],
+): Instance["exports"]["syscall"] {
+  return (...args) => {
+    const nr = Number(args[0]);
+    trace(TraceEvent.Syscall, trace_id, nr, 0);
+    const result = syscall(...args);
+    trace(TraceEvent.Syscall, trace_id, nr, 1, Number(result));
+    return result;
+  };
 }
 
 function user_imports({
@@ -198,6 +224,24 @@ function user_imports({
     return true;
   }
 
+  // The image bytes are copied out of the kernel's buffer in pieces.
+  let compile_writes: [number, number, number] = [0, 0, 0];
+  function compile_write(buf: number, offset: number, size: number): number {
+    const source = buf >>> 0;
+    const destination = offset >>> 0;
+    const length = size >>> 0;
+    const kernel_buffer = kernel_memory.buffer;
+    if (
+      !pending_module_bytes ||
+      source > kernel_buffer.byteLength - length ||
+      destination > pending_module_bytes.length - length
+    ) {
+      return -22; // invalid argument
+    }
+    pending_module_bytes.set(new Uint8Array(kernel_buffer, source, length), destination);
+    return 0;
+  }
+
   function call_start(): void {
     assert(instance);
     const { _start } = instance.exports;
@@ -214,9 +258,12 @@ function user_imports({
     created = new WebAssembly.Instance(context.module, {
       env: { memory: context.memory },
       linux: {
-        // A direct wasm-to-wasm link with no JS frame. The kernel calls
-        // user.unwind when an exec in place replaced this instance.
-        syscall: kernel_instance.exports.syscall,
+        // A direct wasm-to-wasm link with no JS frame, unless traced. The
+        // kernel calls user.unwind when an exec in place replaced this
+        // instance.
+        syscall: tracing()
+          ? traced_syscall(kernel_instance.exports.syscall)
+          : kernel_instance.exports.syscall,
         get_thread_area: kernel_instance.exports.get_thread_area,
         copy_siginfo: (to: UserWord) => {
           const result = kernel_instance.exports.copy_siginfo(to);
@@ -283,6 +330,8 @@ function user_imports({
     imports: {
       // program management:
       compile_begin(size) {
+        trace(TraceEvent.CompileBegin, trace_id, size >>> 0);
+        compile_writes = [0, 0, 0];
         pending_module_bytes = null;
         pending_image = null;
         pending_context = null;
@@ -295,21 +344,17 @@ function user_imports({
         }
       },
       compile_write(buf, offset, size) {
-        const source = buf >>> 0;
-        const destination = offset >>> 0;
-        const length = size >>> 0;
-        const kernel_buffer = kernel_memory.buffer;
-        if (
-          !pending_module_bytes ||
-          source > kernel_buffer.byteLength - length ||
-          destination > pending_module_bytes.length - length
-        ) {
-          return -22; // invalid argument
+        const start = tracing() ? now() : 0;
+        const result = compile_write(buf, offset, size);
+        if (start) {
+          compile_writes[0]++;
+          compile_writes[1] += size >>> 0;
+          compile_writes[2] += now() - start;
         }
-        pending_module_bytes.set(new Uint8Array(kernel_buffer, source, length), destination);
-        return 0;
+        return result;
       },
       compile_end(maximum_memory_pages) {
+        trace(TraceEvent.CompileWrite, trace_id, ...compile_writes);
         const bytes = pending_module_bytes;
         pending_module_bytes = null;
         if (!bytes) return -22; // invalid argument
@@ -334,7 +379,9 @@ function user_imports({
             return -8; // exec format error
           }
 
+          trace(TraceEvent.Compile, trace_id, 0, bytes.length);
           module = new WebAssembly.Module(bytes);
+          trace(TraceEvent.Compile, trace_id, 1, bytes.length);
           if (!user_module_imports_supported(module, bytes, memory_import.type.address)) {
             return -8; // exec format error
           }
@@ -361,6 +408,7 @@ function user_imports({
         release_successor(HANDOFF_ABORT);
       },
       exec_handoff() {
+        trace(TraceEvent.ExecHandoff, trace_id);
         assert(successor, "exec handoff without a successor");
         release_successor(HANDOFF_RUN);
         // The successor now runs on the task's kernel stack.
@@ -368,6 +416,7 @@ function user_imports({
         throw HALT_KERNEL;
       },
       exec_prepare() {
+        trace(TraceEvent.ExecPrepare, trace_id, 0);
         const image = pending_image;
         pending_image = null;
         if (!image) return -22; // invalid argument
@@ -388,6 +437,7 @@ function user_imports({
           return -8; // exec format error
         }
         pending_context = next;
+        trace(TraceEvent.ExecPrepare, trace_id, 1);
         return 0;
       },
       exec_instantiate() {
@@ -407,6 +457,7 @@ function user_imports({
         throw HALT_USER;
       },
       call() {
+        trace(TraceEvent.UserCall, trace_id);
         try {
           call_entry();
         } catch (error) {
@@ -565,12 +616,15 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
   if (exec) {
     assert(!user && !copy, "exec successor with a user context");
     try {
+      trace(TraceEvent.UserContext, trace_id, 0, exec.minimum_pages * 0x10000);
       return {
         module: exec.module,
         ...allocate_shared_memory(exec.minimum_pages, exec.maximum_pages),
       };
     } catch {
       return undefined;
+    } finally {
+      trace(TraceEvent.UserContext, trace_id, 1, exec.minimum_pages * 0x10000);
     }
   }
   if (!user) {
@@ -587,10 +641,12 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
   try {
     const source = memory_bytes(user.memory, 0);
     if (!source) throw new RangeError("invalid source memory");
+    trace(TraceEvent.UserContext, trace_id, 0, source.byteLength);
     const copied = allocate_shared_memory(source.byteLength / 0x10000, user.maximum_pages);
     const destination = memory_bytes(copied.memory, 0, source.byteLength);
     if (!destination) throw new RangeError("invalid destination memory");
     destination.set(source);
+    trace(TraceEvent.UserContext, trace_id, 1, source.byteLength);
     return { module: user.module, ...copied };
   } catch {
     return undefined;
@@ -607,6 +663,7 @@ function report_spawn(
   status: number,
   instance?: Instance,
 ) {
+  trace(TraceEvent.Reported, trace_id, status);
   const words = new Int32Array(memory.buffer, wait >>> 0, 2);
   const irq = words[1]!;
   Atomics.store(words, 0, status);
@@ -617,6 +674,17 @@ function report_spawn(
 
 function start(init: InitMessage) {
   const { fn, arg, vmlinux, memory, exec, spawn_wait } = init;
+  if (init.trace) {
+    set_trace(init.trace);
+    trace_id = init.trace_id ?? 0;
+    trace(TraceEvent.WorkerOrigin, trace_id, 0, 0, 0, performance.timeOrigin);
+    trace(TraceEvent.WorkerEval, trace_id, 0, 0, 0, evaluated_at);
+    trace(
+      TraceEvent.InitReceived,
+      trace_id,
+      exec ? UserMemory.Exec : init.copy ? UserMemory.Copy : init.user ? UserMemory.Share : UserMemory.None,
+    );
+  }
   // Refresh every WebAssembly.Memory received across a worker boundary
   // immediately, including any future additions to InitMessage. Chromium can
   // retain the fixed-length buffer wrapper captured before another isolate
@@ -633,7 +701,9 @@ function start(init: InitMessage) {
   });
   let instance: Instance;
   try {
+    trace(TraceEvent.KernelInstance, trace_id, 0);
     instance = new WebAssembly.Instance(vmlinux, worker_imports(init, user)) as Instance;
+    trace(TraceEvent.KernelInstance, trace_id, 1);
   } catch (error) {
     if (spawn_wait === null) throw error;
     report_spawn(memory, spawn_wait, -12);
@@ -642,7 +712,9 @@ function start(init: InitMessage) {
   }
   try {
     if (context === undefined) throw new RangeError("user memory allocation failed");
+    trace(TraceEvent.UserInstance, trace_id, 0);
     user.prepare();
+    trace(TraceEvent.UserInstance, trace_id, 1);
   } catch (error) {
     if (spawn_wait === null) throw error;
     report_spawn(memory, spawn_wait, -12, instance);
@@ -655,15 +727,18 @@ function start(init: InitMessage) {
     // The execing worker still runs on the task's kernel stack. Wait in JS,
     // so this worker runs no kernel code until that worker has left.
     let handoff: number;
+    trace(TraceEvent.HandoffWait, trace_id, 0);
     while ((handoff = Atomics.load(exec.control, EXEC_HANDOFF)) === HANDOFF_WAIT) {
       Atomics.wait(exec.control, EXEC_HANDOFF, HANDOFF_WAIT);
     }
+    trace(TraceEvent.HandoffWait, trace_id, 1);
     if (handoff !== HANDOFF_RUN) {
       quit();
       return;
     }
   }
 
+  trace(TraceEvent.Run, trace_id);
   try {
     instance.exports.__indirect_function_table.get(fn >>> 0)!(arg);
   } catch (error) {
@@ -672,7 +747,8 @@ function start(init: InitMessage) {
   }
 }
 
-function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeof user_imports>) {
+function worker_imports(init: InitMessage, user: ReturnType<typeof user_imports>) {
+  const { vmlinux, memory } = init;
   return {
     env: { memory },
     boot: {
@@ -691,12 +767,15 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
           exec = { ...image, control: new Int32Array(new SharedArrayBuffer(4)) };
         }
 
+        const spawn_id = next_spawn_id();
+        trace(TraceEvent.SpawnRequest, spawn_id, user_memory, trace_id);
         const direct = new MessageChannel();
         postMessage(
           {
             type: "spawn_worker",
             name,
             port: direct.port1,
+            trace_id: spawn_id,
           },
           [direct.port1],
         );
@@ -710,6 +789,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
           copy: user_memory === UserMemory.Copy,
           spawn_wait,
           exec,
+          ...(tracing() ? { trace: init.trace, trace_id: spawn_id } : {}),
         } satisfies InitMessage);
 
         // Never wait here: the new worker may not start until another worker
@@ -734,6 +814,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
         return user.context;
       },
       worker_exit() {
+        trace(TraceEvent.Halt, trace_id);
         postMessage({ type: "worker_exit" });
       },
     }),

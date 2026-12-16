@@ -4,6 +4,7 @@ import { Struct, U32LE, U64LE } from "@lowland/bytes";
 import { assert } from "../util.ts";
 import { type Device, public_handle, VirtioDevice } from "./device.ts";
 import type { Virtqueue, VirtqueueChain } from "./queue.ts";
+import { trace, TraceEvent } from "../trace.ts";
 
 const BlockDeviceFeatures = {
   SEG_MAX: 1n << 2n,
@@ -71,6 +72,9 @@ export interface BlockStorage {
 }
 
 /** Merges segments that are adjacent in memory into single views. */
+/** Numbers block requests in the trace. */
+let block_requests = 0;
+
 function runs(segments: readonly Uint8Array[]) {
   const merged: Uint8Array[] = [];
   for (const segment of segments) {
@@ -169,6 +173,9 @@ class BlockDevice extends VirtioDevice {
     const valid = data.length <= SEG_MAX && start + BigInt(length) <= this.#capacity;
     const offset = Number(start);
     let result: number = BlockDeviceStatus.OK;
+    const sequence = ++block_requests;
+    const is_write = request.type === BlockDeviceRequestType.OUT ? 1 : 0;
+    trace(TraceEvent.Block, sequence, 0, length, is_write);
     let n = 0;
     switch (request.type) {
       case BlockDeviceRequestType.IN: {
@@ -239,6 +246,7 @@ class BlockDevice extends VirtioDevice {
     }
 
     status.array[0] = result;
+    trace(TraceEvent.Block, sequence, 1, length, is_write);
     chain.release(n);
   }
 
