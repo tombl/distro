@@ -68,7 +68,7 @@ const SEEN_KEYS = 64;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 const KEY_WORDS = 18; // struct wasm_exec_key is 72 bytes
-/** The file size in the key, after mnt_id, dev, ino and change_cookie. */
+/** The file size in the key, after sb_id, dev, ino and change_cookie. */
 const KEY_SIZE_LOW = 8;
 const KEY_SIZE_HIGH = 9;
 // Header words.
