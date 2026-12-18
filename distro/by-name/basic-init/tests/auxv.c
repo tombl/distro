@@ -9,14 +9,14 @@
 // terminator, where musl's generic __init_libc walks for one. Before the fix
 // that walk stepped into the argument string data: getauxval() returned
 // garbage, AT_PAGESZ was absent, and mallocng's startup dereference of a bogus
-// AT_RANDOM intermittently trapped, panicking PID 1.
+// AT_RANDOM intermittently trapped, killing the test.
 //
 // This test asserts the vector is real and correct in the current process, then
-// re-execs /init (still PID 1) with a range of argv/env sizes. Those sizes move
-// bprm->p's page offset around, which is exactly what made the old fake-auxv
-// walk land on trap-inducing bytes for some layouts and not others. A bad auxv
-// pointer traps the guest, killing init and panicking the kernel, so every
-// phase is a hard assertion: the suite only passes if all layouts start cleanly.
+// re-execs /init (still the same process) with a range of argv/env sizes.
+// Those sizes move bprm->p's page offset around, which is exactly what made the
+// old fake-auxv walk land on trap-inducing bytes for some layouts and not
+// others. A bad auxv pointer traps the guest and kills the test, so every phase
+// is a hard assertion: the suite only passes if all layouts start cleanly.
 
 // Pad sizes that step the argument/environment total across byte, word and
 // page-offset boundaries.

@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -101,6 +100,3 @@ lua /tmp/probe.lua >/tmp/probe.out 2>&1 ||
   fail "lua spawn script exited nonzero: $(cat /tmp/probe.out)"
 grep -qx '::lua::spawn-pass' /tmp/probe.out ||
   fail "lua spawn probes failed: $(cat /tmp/probe.out)"
-
-echo "::vm-test::pass"
-while :; do :; done

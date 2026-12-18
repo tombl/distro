@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -56,6 +55,3 @@ status=$?
 [ "$status" = "0" ] || fail "diff3 -m exit status: $status"
 echo "$out" | grep -q '^ONE' || fail "diff3 -m missing ONE: $out"
 echo "$out" | grep -q '^THREE' || fail "diff3 -m missing THREE: $out"
-
-echo "::vm-test::pass"
-while :; do :; done

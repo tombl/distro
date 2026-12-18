@@ -26,6 +26,7 @@ let
       $out/node_modules/@lowland/guest
     ${playwright.linkRuntime "$out"}
     cp ${source}/app.js $out/app.js
+    cp ${vm-test.runner}/protocol.js $out/vm-test-protocol.js
     cp ${source}/index.html $out/index.html
     cp ${source}/playwright.config.js $out/playwright.config.js
     cp ${site}/static/*/opfs-disk-worker.js $out/opfs-disk-worker.js
@@ -103,6 +104,7 @@ let
     cp ${source}/playwright.config.js $out/playwright.config.js
     cp ${source}/server.js $out/server.js
     cp ${source}/app.js $out/app.js
+    cp ${vm-test.runner}/protocol.js $out/vm-test-protocol.js
     cp ${source}/tests/service-worker.spec.js $out/tests/service-worker.spec.js
     cp ${source}/index.html $out/index.html
     cp ${../../apps/site/service-worker.js} $out/service-worker.js

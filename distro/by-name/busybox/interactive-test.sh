@@ -3,8 +3,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -69,6 +68,3 @@ wait_status=$(cat /tmp/wait-status) || fail "reading wait status failed"
 
 [ "$(cat /tmp/fg)" = foreground ] || fail "fg job did not finish"
 [ "$(cat /tmp/fg-status)" -eq 0 ] || fail "fg returned $(cat /tmp/fg-status)"
-
-echo "::vm-test::pass"
-while :; do :; done

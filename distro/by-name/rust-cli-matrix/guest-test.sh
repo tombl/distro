@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -103,6 +102,3 @@ grep -q changed /tmp/delta.out ||
 dust -d 1 /tmp/matrix >/tmp/dust.out 2>/tmp/dust.err ||
   fail "dust failed: $(cat /tmp/dust.err)"
 grep -q matrix /tmp/dust.out || fail "dust output was wrong: $(cat /tmp/dust.out)"
-
-echo "::vm-test::pass"
-while :; do :; done

@@ -3,14 +3,30 @@
 #include <errno.h>
 #include <sched.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+// The harness decides a test by its exit status. A failure in a child the
+// test started must still fail the test, so it kills the test's own process,
+// whose wait status then reports the signal.
+static pid_t test_main_pid;
+
+__attribute__((constructor)) static void test_record_main_pid(void)
+{
+	test_main_pid = getpid();
+}
 
 static _Noreturn void test_fail(const char *message)
 {
-	printf("::vm-test::fail: %s\n", message);
+	printf("test failed: %s\n", message);
 	fflush(stdout);
-	for (;;)
-		sched_yield();
+	if (test_main_pid != 0 && getpid() != test_main_pid)
+		// SIGKILL, without <signal.h>: tests that include the uapi
+		// signal headers cannot also include libc's.
+		syscall(SYS_kill, test_main_pid, 9);
+	_exit(1);
 }
 
 static _Noreturn void test_perror(const char *operation)
@@ -23,8 +39,6 @@ static _Noreturn void test_perror(const char *operation)
 
 static _Noreturn void test_pass(void)
 {
-	puts("::vm-test::pass");
-	fflush(stdout);
-	for (;;)
-		sched_yield();
+	fflush(NULL);
+	_exit(0);
 }

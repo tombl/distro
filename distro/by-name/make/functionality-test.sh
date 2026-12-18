@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -79,6 +78,3 @@ status=$?
 [ "$status" -ne 0 ] || fail "failing recipe did not stop the build (exit 0)"
 [ -f should-not-exist ] && fail "make continued past a failed recipe"
 grep -q before logf || fail "recipe before the failure did not run"
-
-echo "::vm-test::pass"
-while :; do :; done

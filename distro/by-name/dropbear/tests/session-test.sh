@@ -6,8 +6,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -164,6 +163,3 @@ if grep -q SHOULD_NOT_RUN /tmp/bad.out; then
   fail "wrong-key session ran the command: $(cat /tmp/bad.out)"
 fi
 echo "wrong-key auth rejected cleanly (rc=$badrc)"
-
-echo "::vm-test::pass"
-while :; do :; done

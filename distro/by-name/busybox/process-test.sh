@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -88,6 +87,3 @@ wait "$crond_pid" 2>/dev/null || :
 
 crontab -c /tmp/crontabs -r || fail "removing crontab failed"
 [ ! -e /tmp/crontabs/root ] || fail "crontab was not removed"
-
-echo "::vm-test::pass"
-while :; do :; done

@@ -3,8 +3,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail: $*"
-  while :; do :; done
+  exit 1
 }
 
 contains() {
@@ -403,5 +402,3 @@ contains "$(cat /tmp/replay.out)" "SCRIPT_MARKER" ||
   fail "scriptreplay output does not contain marker: $(cat /tmp/replay.out)"
 
 echo "script PTY capture and scriptreplay verified"
-echo "::vm-test::pass"
-while :; do :; done

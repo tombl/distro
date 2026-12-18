@@ -21,8 +21,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -52,6 +51,3 @@ run futex_wait_timeout 4
 # futex blocking, futex_wake, and the PI requeue validation path, and its
 # one-second settle tolerates this platform's web-worker thread-spawn latency.
 run futex_requeue_pi_mismatched_ops 1
-
-echo "::vm-test::pass"
-while :; do :; done

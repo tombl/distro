@@ -4,8 +4,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 contains() {
@@ -90,6 +89,3 @@ contains "$(env COREUTILS_TEST=ok env)" "COREUTILS_TEST=ok" ||
 date -u -d @0 >/tmp/date-out 2>/dev/null || fail "date -d @0 failed"
 contains "$(cat /tmp/date-out)" 1970 ||
   fail "date -d @0 did not resolve to the epoch"
-
-echo "::vm-test::pass"
-while :; do :; done

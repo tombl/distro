@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail: $*"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -275,6 +274,3 @@ tar --rsh-command /tmp/fake-rsh -zxf \
   fail "compressed remote extract"
 cmp /tmp/src/dir/three.txt /tmp/out-remote/src/dir/three.txt ||
   fail "compressed remote content"
-
-echo "::vm-test::pass"
-while :; do :; done

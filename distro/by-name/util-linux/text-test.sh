@@ -5,8 +5,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail: $*"
-  while :; do :; done
+  exit 1
 }
 
 contains() {
@@ -106,6 +105,3 @@ esac
 # --- prlimit: read RLIMIT_NOFILE via prlimit64 + smartcols ------------------
 prlimit_out=$(prlimit)
 contains "$prlimit_out" NOFILE || fail "prlimit: $prlimit_out"
-
-echo "::vm-test::pass"
-while :; do :; done

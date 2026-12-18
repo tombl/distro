@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -97,6 +96,3 @@ wget_rc=$?
 /bin/busybox time /nonexistent 2>/dev/null
 time_rc=$?
 [ "$time_rc" -eq 127 ] || fail "time of a missing program returned $time_rc instead of 127"
-
-echo "::vm-test::pass"
-while :; do :; done

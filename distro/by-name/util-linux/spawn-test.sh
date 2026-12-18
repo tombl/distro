@@ -6,8 +6,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail: $*"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -78,6 +77,3 @@ read -r spid sses </tmp/sid.stat
 [ -n "$sses" ] || fail "setsid: empty child session id"
 [ "$sses" != "$pses" ] || fail "setsid: child stayed in caller's session ($sses)"
 [ "$sses" = "$spid" ] || fail "setsid: child pid $spid differs from session id $sses"
-
-echo "::vm-test::pass"
-while :; do :; done

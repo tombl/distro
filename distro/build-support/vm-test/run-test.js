@@ -10,31 +10,61 @@ import {
   writeSync,
 } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { LineDecoder, parseResult } from "./protocol.js";
+import { EXIT_STATUS, LineDecoder, STATUS_PORT, decide, readStatus } from "./protocol.js";
+
+// Anything that escapes is the harness's own failure, never the test's.
+const harnessFailed = (error) => {
+  console.error(`vm test harness error: ${error?.stack ?? error}`);
+  process.exit(EXIT_STATUS.error);
+};
+process.on("uncaughtException", harnessFailed);
+process.on("unhandledRejection", harnessFailed);
 
 let cpus = 1;
+let timeoutSeconds = 300;
 const positional = [];
 const args = process.argv.slice(2);
 for (let index = 0; index < args.length; index++) {
   if (args[index] === "--cpus") {
     cpus = Number(args[++index]);
+  } else if (args[index] === "--timeout") {
+    timeoutSeconds = Number(args[++index]);
   } else {
     positional.push(args[index]);
   }
 }
 const [linuxPath, initramfsPath, ...diskPaths] = positional;
-if (!linuxPath || !initramfsPath || !Number.isSafeInteger(cpus) || cpus < 1) {
-  throw new Error("usage: run-test.js [--cpus <count>] <linux-module> <initramfs> [disk ...]");
+if (
+  !linuxPath ||
+  !initramfsPath ||
+  !Number.isSafeInteger(cpus) ||
+  cpus < 1 ||
+  !(timeoutSeconds > 0)
+) {
+  throw new Error(
+    "usage: run-test.js [--cpus <count>] [--timeout <seconds>] <linux-module> <initramfs> [disk ...]",
+  );
 }
 
-const { blockDevice, bootConsole, bootMachine, consoleDevice, entropyDevice, vsockDevice } =
-  await import(pathToFileURL(linuxPath).href);
+const {
+  MachinePanicError,
+  blockDevice,
+  bootConsole,
+  bootMachine,
+  consoleDevice,
+  entropyDevice,
+  vsockDevice,
+} = await import(pathToFileURL(linuxPath).href);
 
+// The outcome is settled once: by how the machine stopped (with the status
+// test-init reported, if any), by the timeout, or early by a host-side check
+// the test asked for, such as the kernel memory stages below.
 let resolveResult;
 const result = new Promise((resolve) => {
   resolveResult = resolve;
 });
 let settled = false;
+let testStatus;
 let machine;
 let initialMemoryBytes;
 let observingMemoryGrowth = false;
@@ -61,15 +91,25 @@ function finish(value) {
   resolveResult(value);
 }
 
+// A host-side assertion made on the test's behalf failed.
+function fail(reason) {
+  finish({ outcome: "fail", reason });
+}
+
+function harnessError(reason) {
+  finish({ outcome: "error", reason });
+}
+
+function stopped(stop) {
+  finish(decide(testStatus, stop));
+}
+
 function consumeLine(line) {
   if (line === "::kernel-memory::ready") {
     observingMemoryGrowth = true;
     console.log(`kernel memory after spawn: ${initialMemoryBytes} bytes`);
     if (initialMemoryBytes >= MAXIMUM_EXPECTED_INITIAL_MEMORY_BYTES) {
-      finish({
-        passed: false,
-        reason: `kernel memory started at ${initialMemoryBytes} bytes instead of growing on demand`,
-      });
+      fail(`kernel memory started at ${initialMemoryBytes} bytes instead of growing on demand`);
       return;
     }
     observeMemoryGrowth(0);
@@ -77,7 +117,7 @@ function consumeLine(line) {
   }
   if (line === "::kernel-memory::step") {
     if (memoryGrowthStage !== 1) {
-      finish({ passed: false, reason: "guest reported a step outside the sequential stage" });
+      fail("guest reported a step outside the sequential stage");
       return;
     }
     const current = machine.memory.buffer.byteLength;
@@ -89,10 +129,7 @@ function consumeLine(line) {
   if (line === "::kernel-memory::sequential") {
     console.log(`kernel memory grew in ${stepsWithGrowth} sequential steps`);
     if (stepsWithGrowth > MAXIMUM_STEPS_WITH_GROWTH) {
-      finish({
-        passed: false,
-        reason: `kernel memory grew in ${stepsWithGrowth} of 64 steps instead of a few large ones`,
-      });
+      fail(`kernel memory grew in ${stepsWithGrowth} of 64 steps instead of a few large ones`);
       return;
     }
     observeMemoryGrowth(1);
@@ -101,31 +138,23 @@ function consumeLine(line) {
   if (line.startsWith(VSOCK_CONNECT_MARKER)) {
     const port = Number(line.slice(VSOCK_CONNECT_MARKER.length));
     if (!Number.isSafeInteger(port) || port <= 0) {
-      finish({ passed: false, reason: `guest asked for a bad vsock port: ${line}` });
+      fail(`guest asked for a bad vsock port: ${line}`);
       return;
     }
     void serveGuestListener(port).catch((error) => {
-      finish({ passed: false, reason: `serving guest vsock port ${port} failed: ${error}` });
+      fail(`serving guest vsock port ${port} failed: ${error}`);
     });
     return;
-  }
-
-  const testResult = parseResult(line);
-  if (testResult) {
-    if (observingMemoryGrowth && testResult.passed) observeMemoryGrowth(2);
-    finish(testResult);
-  } else if (line.includes("Kernel panic - not syncing")) {
-    finish({ passed: false, reason: line });
   }
 }
 
 function observeMemoryGrowth(stage) {
   if (!machine) {
-    finish({ passed: false, reason: "guest reported before machine initialization completed" });
+    fail("guest reported before machine initialization completed");
     return;
   }
   if (stage !== memoryGrowthStage) {
-    finish({ passed: false, reason: `unexpected kernel memory stage ${stage}` });
+    fail(`unexpected kernel memory stage ${stage}`);
     return;
   }
 
@@ -136,21 +165,15 @@ function observeMemoryGrowth(stage) {
   // earlier doubling left; by the end of the concurrent stage, memory must
   // have grown past its size at the ready stage.
   if (stage === 1 && current < previousMemoryBytes) {
-    finish({
-      passed: false,
-      reason: `kernel memory shrank: ${previousMemoryBytes} -> ${current} bytes`,
-    });
+    fail(`kernel memory shrank: ${previousMemoryBytes} -> ${current} bytes`);
     return;
   }
   if (stage === 2 && current <= readyMemoryBytes) {
-    finish({
-      passed: false,
-      reason: `kernel memory did not grow: ${readyMemoryBytes} -> ${current} bytes`,
-    });
+    fail(`kernel memory did not grow: ${readyMemoryBytes} -> ${current} bytes`);
     return;
   }
   if (current >= KERNEL_MEMORY_MAXIMUM_BYTES) {
-    finish({ passed: false, reason: "kernel memory jumped to its maximum" });
+    fail("kernel memory jumped to its maximum");
     return;
   }
 
@@ -160,7 +183,7 @@ function observeMemoryGrowth(stage) {
   if (stage < 2) void inputWriter.write(new Uint8Array([0x0a]));
 }
 
-function consoleOutput({ failWhenClosed }) {
+function consoleOutput() {
   const decoder = new LineDecoder();
   // The guest's terminal ends lines with CRLF, and a Nix build log takes the
   // carriage return as a return to the start of the line, which blanks every
@@ -180,16 +203,10 @@ function consoleOutput({ failWhenClosed }) {
     close() {
       if (carriageReturn) process.stdout.write("\r");
       for (const line of decoder.close()) consumeLine(line);
-      if (failWhenClosed) {
-        finish({
-          passed: false,
-          reason: "guest console closed before reporting a result",
-        });
-      }
     },
-    abort(error) {
-      finish({ passed: false, reason: `guest console failed: ${error}` });
-    },
+    // The machine aborts its console streams when it stops. A device that
+    // failed on its own rejects machine.closed instead.
+    abort() {},
   });
 }
 
@@ -206,6 +223,34 @@ async function echo(connection) {
 
 const vsock = vsockDevice();
 vsock.listen(VSOCK_ECHO_PORT, echo);
+
+async function* chunks(connection) {
+  for (;;) {
+    const chunk = await connection.read();
+    if (chunk.byteLength === 0) return;
+    yield chunk;
+  }
+}
+
+// test-init's report. Closing the connection is the acknowledgement it waits
+// for before powering off, so finish any host-side checks of the running
+// machine first.
+vsock.listen(STATUS_PORT, async (connection) => {
+  try {
+    const status = await readStatus(chunks(connection));
+    if (testStatus) {
+      harnessError("test-init reported a status twice");
+      return;
+    }
+    testStatus = status;
+    console.log(`vm test status: ${JSON.stringify(status)}`);
+    if (observingMemoryGrowth && status.exit === 0) observeMemoryGrowth(2);
+  } catch (error) {
+    harnessError(`reading the test status failed: ${error}`);
+  } finally {
+    connection.close();
+  }
+});
 
 // The other direction: a guest that wants to be connected to prints
 // "::vsock::connect <port>" and the runner dials that guest port and echoes
@@ -237,8 +282,8 @@ async function serveGuestListener(port) {
 const input = new TransformStream();
 const inputWriter = input.writable.getWriter();
 const devices = [
-  bootConsole(consoleOutput({ failWhenClosed: false })),
-  consoleDevice(input.readable, consoleOutput({ failWhenClosed: true })),
+  bootConsole(consoleOutput()),
+  consoleDevice(input.readable, consoleOutput()),
   entropyDevice(),
   vsock,
 ];
@@ -277,19 +322,25 @@ machine = await bootMachine({
   plugins: devices,
   initcpio: readFileSync(initramfsPath),
 }).catch((error) => {
-  finish({ passed: false, reason: `machine failed to boot: ${error}` });
+  harnessError(`machine failed to boot: ${error}`);
   return null;
 });
 
 if (machine) initialMemoryBytes = machine.memory.buffer.byteLength;
 
-void machine?.closed.catch((error) => {
-  finish({ passed: false, reason: `machine failed: ${error}` });
-});
+machine?.closed.then(
+  () => stopped("poweroff"),
+  (error) =>
+    stopped(error instanceof MachinePanicError ? "panic" : { error: `machine failed: ${error}` }),
+);
+const timeout = setTimeout(() => stopped("timeout"), timeoutSeconds * 1000);
 
 const outcome = await result;
+clearTimeout(timeout);
 machine?.close();
 for (const disk of disks) closeSync(disk);
 
-if (!outcome.passed) console.error(`vm test failed: ${outcome.reason}`);
-process.exitCode = outcome.passed ? 0 : 1;
+if (outcome.outcome === "timeout") outcome.reason += ` (${timeoutSeconds} seconds)`;
+if (outcome.outcome === "pass") console.log("vm test passed");
+else console.error(`vm test ${outcome.outcome}: ${outcome.reason}`);
+process.exitCode = EXIT_STATUS[outcome.outcome];

@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -54,5 +53,3 @@ status=$(cat /tmp/btop-status 2>/dev/null)
 for title in cpu mem net proc; do
   grep -q "$title" /tmp/typescript || fail "btop did not draw the $title box"
 done
-
-echo "::vm-test::pass"

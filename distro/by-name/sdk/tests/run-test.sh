@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -23,6 +22,3 @@ for program in hello-cxx hello-cxx-lto hello-cmake-cxx hello-meson-cxx; do
 done
 expect "Hello, world!" hello
 expect "hi" hello --greeting=hi
-
-echo "::vm-test::pass"
-while :; do :; done

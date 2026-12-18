@@ -17,8 +17,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -35,6 +34,3 @@ printf '%s\n' "$out"
 echo "$out" | grep -q '^1\.\.5$' || fail "pidfd_test reported an unexpected TAP plan"
 echo "$out" | grep -Eq '^not ok|# SKIP' && fail "pidfd_test reported a failure or skip"
 [ "$(echo "$out" | grep -c '^ok [0-9]')" -eq 5 ] || fail "pidfd_test did not pass all five tests"
-
-echo "::vm-test::pass"
-while :; do :; done

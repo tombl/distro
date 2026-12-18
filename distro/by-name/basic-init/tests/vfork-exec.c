@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -375,10 +376,16 @@ static void orphaned_exec(void)
 	pid_t pid;
 	int status;
 
-	/* A fork, so that the child's memory is not also init's. */
+	/*
+	 * The test runs under the harness's PID 1, so become the subreaper
+	 * that orphans are reparented to, as init would be.
+	 */
+	if (prctl(PR_SET_CHILD_SUBREAPER, 1) != 0)
+		test_perror("prctl(PR_SET_CHILD_SUBREAPER)");
+	/* A fork, so that the child's memory is not also this process's. */
 	pid = clone_child(orphan_parent, NULL, 0, 0);
 	expect_exit(pid, 0, "orphan parent");
-	/* The orphaned child is reparented to init. */
+	/* The orphaned child is reparented to this process. */
 	pid = wait(&status);
 	if (pid == -1)
 		test_perror("wait for the orphaned child");

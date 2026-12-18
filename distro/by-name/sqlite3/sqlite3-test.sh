@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -37,6 +36,3 @@ grep -q 'SQLite version 3.51.0' /tmp/interactive ||
   fail "interactive sqlite3 shell did not print its banner: $(cat /tmp/interactive)"
 grep -q 42 /tmp/interactive ||
   fail "interactive sqlite3 shell did not return 42: $(cat /tmp/interactive)"
-
-echo "::vm-test::pass"
-while :; do :; done

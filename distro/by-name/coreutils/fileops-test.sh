@@ -4,8 +4,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 contains() {
@@ -85,6 +84,3 @@ esac
 # Recursive remove.
 rm -r "$work/a" || fail "rm -r failed"
 [ ! -e "$work/a" ] || fail "rm -r left the tree behind"
-
-echo "::vm-test::pass"
-while :; do :; done

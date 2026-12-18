@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -57,6 +56,3 @@ grep -q 'cert.pem: OK' /tmp/verout || fail "verify did not report OK: $(cat /tmp
 # runs the full record/handshake state machine without any socket.
 handshake >/tmp/hsout 2>&1 || fail "tls handshake test failed: $(cat /tmp/hsout)"
 grep -q '^handshake ok$' /tmp/hsout || fail "handshake marker missing: $(cat /tmp/hsout)"
-
-echo "::vm-test::pass"
-while :; do :; done
