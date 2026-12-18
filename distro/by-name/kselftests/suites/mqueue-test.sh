@@ -11,8 +11,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -26,6 +25,3 @@ printf '%s\n' "$out"
 [ "$rc" -eq 0 ] || fail "mq_open_tests exited $rc"
 echo "$out" | grep -q 'FAIL' && fail "mq_open_tests reported a failure"
 echo "$out" | grep -q 'PASS' || fail "mq_open_tests reported no passing assertions"
-
-echo "::vm-test::pass"
-while :; do :; done

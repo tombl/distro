@@ -6,8 +6,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail: $*"
-  while :; do :; done
+  exit 1
 }
 
 contains() {
@@ -840,6 +839,3 @@ lowfd_rc=$?
   fail "readprofile low-fd exited $lowfd_rc: $(cat /tmp/readprofile-lowfd.err)"
 [ "$(cat /tmp/readprofile-lowfd.err)" = "readprofile: write error" ] ||
   fail "readprofile low-fd failed before final output: $(cat /tmp/readprofile-lowfd.err)"
-
-echo "::vm-test::pass"
-while :; do :; done

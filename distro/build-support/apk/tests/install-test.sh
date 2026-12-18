@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -32,6 +31,3 @@ apk query --installed --fields name jq lua apk-script-test >/tmp/installed ||
   fail "querying installed database"
 grep -q 'jq' /tmp/installed || fail "jq missing from installed database"
 grep -q 'lua' /tmp/installed || fail "lua missing from installed database"
-
-echo "::vm-test::pass"
-while :; do :; done

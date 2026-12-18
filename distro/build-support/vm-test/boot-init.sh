@@ -34,4 +34,10 @@ chmod 01777 /newroot/tmp
 # booted by the product agent, so do not leak the loader's /dev mount across
 # switch_root.
 umount /dev || exec sh
-exec /bin/busybox switch_root /newroot /init
+# Test disks (vm-test.testDisk) boot test-init, which runs /init as the test
+# and reports its exit status to the host.
+init=/init
+if [ -x /newroot/vm-test-init ]; then
+  init=/vm-test-init
+fi
+exec /bin/busybox switch_root /newroot "$init"

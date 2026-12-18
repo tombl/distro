@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -92,6 +91,3 @@ case $errout in
 *division*by*zero*) : ;;
 *) fail "fatal error did not print a diagnostic: $errout" ;;
 esac
-
-echo "::vm-test::pass"
-while :; do :; done

@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -66,6 +65,3 @@ c=$(git rev-list --count HEAD) || fail "rev-list --count"
 [ "$c" -eq 24 ] || fail "expected 24 commits, got $c"
 git rev-parse HEAD | grep -qE '^[0-9a-f]{40}$' || fail "rev-parse HEAD not a sha1"
 git cat-file -p HEAD:file0.txt | grep -q 'file 0 header' || fail "read blob from pack"
-
-echo "::vm-test::pass"
-while :; do :; done

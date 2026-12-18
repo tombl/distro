@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -60,6 +59,3 @@ curl -sS http://127.0.0.1:8080/data -o /tmp/hout 2>/tmp/curlerr ||
 cmp /tmp/data /tmp/hout || fail "HTTP round trip content mismatch"
 kill "$httpd_pid" 2>/dev/null || :
 wait "$httpd_pid" 2>/dev/null || :
-
-echo "::vm-test::pass"
-while :; do :; done

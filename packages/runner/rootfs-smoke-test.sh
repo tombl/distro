@@ -1,8 +1,8 @@
 #!/bin/busybox sh
 
 fail() {
-  echo "::vm-test::fail: $*"
-  while :; do :; done
+  printf 'test failed: %s\n' "$*"
+  exit 1
 }
 
 mount -t devtmpfs devtmpfs /dev || fail "mounting devtmpfs failed"
@@ -13,6 +13,3 @@ command -v apk >/dev/null || fail "rootfs is missing apk-tools"
 busybox true || fail "executing BusyBox failed"
 [ ! -e /bin/bash ] || fail "minimal rootfs unexpectedly contains Bash"
 [ ! -e /bin/vim ] || fail "minimal rootfs unexpectedly contains Vim"
-
-echo "::vm-test::pass"
-while :; do :; done

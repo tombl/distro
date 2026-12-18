@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -40,6 +39,3 @@ printf 'red\ngreen\nblue\n' >/tmp/colors
 sed -i 's/green/GREEN/' /tmp/colors || fail "sed -i exited nonzero"
 grep -q '^GREEN$' /tmp/colors || fail "sed -i did not edit the file"
 grep -q '^red$' /tmp/colors || fail "sed -i clobbered unrelated lines"
-
-echo "::vm-test::pass"
-while :; do :; done

@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  printf '%s\n' "::vm-test::fail: $*"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -93,6 +92,3 @@ fi
 if ! bash -c 'coproc child { read -r value; printf "reply:%s\n" "$value"; }; child_pid=$child_PID; printf "smoke\n" >&"${child[1]}"; read -r reply <&"${child[0]}"; wait "$child_pid" && test "$reply" = reply:smoke'; then
   fail "coprocess bidirectional I/O or PID variable failed"
 fi
-
-echo "::vm-test::pass"
-while :; do :; done

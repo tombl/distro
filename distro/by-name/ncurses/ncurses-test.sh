@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -17,6 +16,3 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 output=$(ncurses-test) || fail "ncurses-test exited nonzero: $output"
 echo "$output"
 printf '%s\n' "$output" | grep -q NCURSES-TEST-PASS || fail "ncurses capabilities check failed"
-
-echo "::vm-test::pass"
-while :; do :; done

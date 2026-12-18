@@ -8,8 +8,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 contains() {
@@ -82,6 +81,3 @@ install -s --strip-program="$work/mystrip" -m 0755 \
 [ -f "$work/strip-ran" ] || fail "install -s never spawned the strip program"
 mode=$(stat -c '%a' "$work/installed") || fail "stat on installed file failed"
 [ "$mode" = 755 ] || fail "install -s produced mode $mode instead of 755"
-
-echo "::vm-test::pass"
-while :; do :; done

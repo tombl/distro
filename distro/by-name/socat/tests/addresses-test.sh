@@ -9,8 +9,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -221,6 +220,3 @@ forkrc=$?
 grep -q 'address option "fork" is not supported on this platform' /tmp/fork.out ||
   fail "option fork gave no platform diagnostic: $(cat /tmp/fork.out)"
 echo "option fork rejected with a platform diagnostic (rc=$forkrc)"
-
-echo "::vm-test::pass"
-while :; do :; done

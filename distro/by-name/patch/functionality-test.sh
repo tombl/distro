@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -46,6 +45,3 @@ status=$?
 [ "$status" -ne 0 ] || fail "reject: patch reported success on mismatch"
 [ -f bad.txt.rej ] || fail "reject: no .rej file created"
 grep -q '^totally$' bad.txt || fail "reject: target unexpectedly modified"
-
-echo "::vm-test::pass"
-while :; do :; done

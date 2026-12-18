@@ -3,8 +3,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  printf '%s\n' "::vm-test::fail: $*"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -53,6 +52,3 @@ wait_status=$(cat /tmp/wait-status) || fail "reading wait status failed"
 
 grep -q 'Running.*sleep 100' /tmp/transcript ||
   fail "jobs -l did not report the running sleep: $(cat /tmp/transcript)"
-
-echo "::vm-test::pass"
-while :; do :; done

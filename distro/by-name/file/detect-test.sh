@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 [ -f /usr/share/misc/magic.mgc ] || fail "magic database is not installed at its FHS path"
@@ -25,6 +24,3 @@ case $wasm in
 *WebAssembly*) : ;;
 *) fail "wasm binary misdetected: $wasm" ;;
 esac
-
-echo "::vm-test::pass"
-while :; do :; done

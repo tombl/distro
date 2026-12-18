@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -27,6 +26,3 @@ head -c 32 /tmp/data.bz2 >/tmp/data.bad || fail "truncating the stream failed"
 if bzip2 -d -c /tmp/data.bad >/dev/null 2>&1; then
   fail "decompressing a corrupted stream succeeded"
 fi
-
-echo "::vm-test::pass"
-while :; do :; done

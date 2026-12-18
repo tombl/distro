@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -621,6 +620,3 @@ grep -qx MPOK /tmp/mpout ||
   fail "multiprocessing test did not reach MPOK out=$(tr '\n' '|' </tmp/mpout) err=$(tr '\n' '|' </tmp/mperr)"
 test ! -s /tmp/mperr ||
   fail "multiprocessing test emitted stderr: $(tr '\n' '|' </tmp/mperr)"
-
-echo "::vm-test::pass"
-while :; do :; done

@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -33,6 +32,3 @@ printf 'discarded\007\025survived\n' |
 tr -d '\r' </tmp/abort-typescript >/tmp/abort-clean
 grep -q 'READLINE-GOT\[survived\]' /tmp/abort-clean ||
   fail "readline did not accept a line after Ctrl-G: $(cat /tmp/abort-clean)"
-
-echo "::vm-test::pass"
-while :; do :; done

@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -48,6 +47,3 @@ printf 'hello\n' | grep -q hello || fail "exit status not 0 on match"
 if printf 'hello\n' | grep -q goodbye; then
   fail "exit status 0 on no match (expected 1)"
 fi
-
-echo "::vm-test::pass"
-while :; do :; done

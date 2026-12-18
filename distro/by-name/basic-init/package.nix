@@ -65,7 +65,7 @@ let
     };
 
   schedulerHandoffPackage = buildInit "basic-init-scheduler-handoff" "tests/scheduler-handoff.c";
-  schedulerHandoffDisk = vm-test.installedDisk {
+  schedulerHandoffDisk = vm-test.testDisk {
     name = "basic-init-scheduler-handoff";
     init = "${schedulerHandoffPackage}/bin/init";
     contents = [ schedulerHandoffPackage ];
@@ -77,7 +77,7 @@ let
   };
 
   remoteMemoryPackage = buildInit "basic-init-remote-memory" "tests/remote-memory.c";
-  remoteMemoryDisk = vm-test.installedDisk {
+  remoteMemoryDisk = vm-test.testDisk {
     name = "basic-init-remote-memory";
     init = "${remoteMemoryPackage}/bin/init";
     contents = [ remoteMemoryPackage ];
@@ -89,7 +89,7 @@ let
   };
 
   posixSpawnStressPackage = buildInit "basic-init-posix-spawn-stress" "tests/posix-spawn-stress.c";
-  posixSpawnStressDisk = vm-test.installedDisk {
+  posixSpawnStressDisk = vm-test.testDisk {
     name = "basic-init-posix-spawn-stress";
     init = "${posixSpawnStressPackage}/bin/init";
     contents = [ posixSpawnStressPackage ];
