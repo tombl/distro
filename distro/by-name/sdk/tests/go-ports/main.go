@@ -37,7 +37,7 @@ func main() {
 	}
 	var ports string
 	for _, setting := range info.Settings {
-		if setting.Key == "wasmports" {
+		if setting.Key == "modports" {
 			ports = setting.Value
 		}
 	}

@@ -1,8 +1,5 @@
 {
   "github.com/mattn/go-sqlite3"."v1.14.50" = "sha256-wdZvY25LLwUzLCx0d5XpXE+IZXq+GcGBM21mWlyDF/g=";
-  "github.com/mattn/go-isatty"."v0.0.24" = "sha256-T8/+wLrgrUr3v5biSXqBfYXeZK8Z/+Mdgr2jYhSCNLg=";
-  "github.com/Azure/azure-sdk-for-go/sdk/azcore"."v1.21.1" =
-    "sha256-vOdcP9EiHT0mUSfhZXBG00Ou1GjgBg/T7mHTPWPFSz0=";
   "go.etcd.io/bbolt"."v1.5.0" = "sha256-LDUMo2r7pwe5F1KagEmwAccZFcmcFS1eJgDtS6xvvDc=";
   "golang.org/x/sys" = {
     "v0.35.0" = "sha256-3DwgYRFoqqj9oNcZmb4aUiKgule8dnyXilkOQf8u3jU=";

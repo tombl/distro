@@ -87,7 +87,6 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
 
       tests = {
         recurseForDerivations = true;
-        go-smoke = callPackage ./build-support/go/tests/smoke { };
         go-ecosystem = callPackage ./build-support/go/tests/ecosystem { };
       };
 

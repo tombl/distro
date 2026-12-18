@@ -11,7 +11,10 @@ let
   # buildGoModule reads these attributes from its `go` argument. Adding them
   # to the derivation value does not rebuild the native compiler for the target.
   targetGo = nativeGo // {
-    inherit (platform.system.go) GOOS GOARCH;
+    inherit (platform.system.go) GOOS;
+    # nixpkgs maps wasm32 platforms to Go's 64-bit GOARCH=wasm; the port is
+    # the ILP32 GOARCH=wasm32.
+    GOARCH = "wasm32";
     CGO_ENABLED = 0;
     meta = nativeGo.meta // {
       platforms = [ platform.system.system ];
@@ -25,7 +28,7 @@ in
     inherit (targetGo) GOOS GOARCH;
     CGO_ENABLED = toString targetGo.CGO_ENABLED;
     GOTOOLCHAIN = "local";
-    GOWASMPORTS = "${go-compat}";
+    GOMODPORTS = "${go-compat}";
   };
 
   # Fetch the original modules into an offline proxy. cmd/go then verifies
@@ -37,7 +40,7 @@ in
     };
     extendDrvArgs = _: args: {
       proxyVendor = args.proxyVendor or (args.vendorHash != null);
-      GOWASMPORTS = args.GOWASMPORTS or go-compat;
+      GOMODPORTS = args.GOMODPORTS or go-compat;
       # Go's linker handles stripping. llvm-strip rejects Go's Wasm sections.
       dontStrip = args.dontStrip or "1";
     };

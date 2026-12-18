@@ -63,7 +63,7 @@ go build -o hello-go distro/by-name/sdk/tests/hello.go
 CGO_ENABLED=1 go build -o hello-cgo distro/by-name/sdk/tests/hello-cgo.go
 ```
 
-The SDK selects `GOOS=linux` and `GOARCH=wasm` and trims build paths so
+The SDK selects `GOOS=linux` and `GOARCH=wasm32` and trims build paths so
 programs can be packaged in an APK. Enable cgo for projects that link static
 C code. The shell supplies the guest compiler through `CC`.
 
@@ -110,7 +110,7 @@ go list -deps -f '{{if .Module}}{{.ImportPath}} {{.Dir}} {{.Module.Sum}}{{end}}'
 
 Go keeps the original downloads in its module cache. The binary's
 `runtime/debug.ReadBuildInfo` includes the prepared hashes in the
-`wasmports` setting. Workspace modules, directory replacements and vendored
+`modports` setting. Workspace modules, directory replacements and vendored
 sources stay under your control.
 
 If the SDK reports that a required port is missing, check which version the

@@ -59,10 +59,10 @@ done
 cd /tmp || fail "entering /tmp"
 
 printf 'smoking static cgo ABI\n'
-cgo-prototype >/tmp/static-cgo.out 2>&1 ||
-  fail "static cgo prototype failed: $(cat /tmp/static-cgo.out)"
+cgo-abi >/tmp/static-cgo.out 2>&1 ||
+  fail "static cgo ABI check failed: $(cat /tmp/static-cgo.out)"
 grep -q 'C-created pthread callbacks passed' /tmp/static-cgo.out ||
-  fail "static cgo prototype did not finish: $(cat /tmp/static-cgo.out)"
+  fail "static cgo ABI check did not finish: $(cat /tmp/static-cgo.out)"
 
 printf 'smoking cgo with a C library dependency\n'
 cgo-zlib >/tmp/cgo-zlib.out 2>&1 || fail "cgo zlib failed: $(cat /tmp/cgo-zlib.out)"
