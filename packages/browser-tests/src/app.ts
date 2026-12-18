@@ -356,6 +356,22 @@ const runRemoteMemoryLifecycleBatch = async (batch: string | number, iterations:
   return collectProcess(await lifecycleGuest.agent.spawn(["sh", "-c", script]));
 };
 
+// Kernel threads run in workers too, and Linux starts some of them lazily
+// (a workqueue worker when one is needed), so a test of reclaimed process
+// workers needs their number.
+const countRemoteMemoryLifecycleKernelThreads = async () => {
+  if (!lifecycleGuest) throw new Error("remote-memory lifecycle guest is not running");
+  const result = await collectProcess(
+    await lifecycleGuest.agent.spawn([
+      "sh",
+      "-c",
+      "grep -l '^PPid:[[:space:]]*2$' /proc/[0-9]*/status 2>/dev/null | wc -l",
+    ]),
+  );
+  // kthreadd's children, and kthreadd.
+  return Number(result.stdout.trim()) + 1;
+};
+
 const closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
@@ -822,6 +838,7 @@ export const hooks = {
   processReservations,
   remoteMemoryMetadata,
   startRemoteMemoryLifecycle,
+  countRemoteMemoryLifecycleKernelThreads,
   runRemoteMemoryLifecycleBatch,
   closeRemoteMemoryLifecycle,
   schedulerHandoffStress,
