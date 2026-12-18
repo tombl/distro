@@ -1,5 +1,3 @@
-//go:build linux && wasm
-
 package common
 
 const (
@@ -8,7 +6,6 @@ const (
 	MaxMapSize = 0x7fffffff
 
 	// MaxAllocSize is the maximum synthetic array size used by unsafe slice
-	// conversions. Go pointers are 64-bit on this port even though the kernel
-	// ABI is ILP32.
+	// conversions.
 	MaxAllocSize = 0x7fffffff
 )

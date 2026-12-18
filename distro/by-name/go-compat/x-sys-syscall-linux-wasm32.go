@@ -2,25 +2,22 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build wasm && linux
+//go:build wasm32 && linux
 
-// linux/wasm has 64-bit Go pointers and integers, but the wasm32 kernel is an
-// asm-generic 32-bit Linux. It takes i386-style 32-bit argument slots, so
-// zsyscall_linux_wasm.go is generated with mksyscall -l32, and its __NR3264_*
-// entries are the 32-bit variants (llseek, statfs64, ftruncate64, mmap2,
-// sync_file_range2). Timespec and Timeval follow musl's time64 layout, so
-// time-carrying calls use the *_time64 entries, and structures the kernel
-// only offers with 32-bit timevals or pointers are converted here.
+// The wasm32 kernel is an asm-generic 32-bit Linux. It takes i386-style
+// 32-bit argument slots, so zsyscall_linux_wasm32.go is generated with
+// mksyscall -l32, and its __NR3264_* entries are the 32-bit variants (llseek,
+// statfs64, ftruncate64, mmap2, sync_file_range2). Timespec and Timeval
+// follow musl's time64 layout, so time-carrying calls use the *_time64
+// entries, and structures the kernel only offers with 32-bit timevals are
+// converted here.
 //
 // The shared wrappers this file replaces are renamed to *Unmarshaled in
 // zsyscall_linux.go and syscall_linux.go when the package is generated.
 
 package unix
 
-import (
-	"runtime"
-	"unsafe"
-)
+import "unsafe"
 
 //sys	Fadvise(fd int, offset int64, length int64, advice int) (err error) = SYS_FADVISE64
 //sys	Fchown(fd int, uid int, gid int) (err error)
@@ -489,9 +486,6 @@ func setitimer(which int, newValue *Itimerval, oldValue *Itimerval) (err error) 
 	return nil
 }
 
-// Go pointers are 64 bits, while the kernel's pointer-carrying structures are
-// ILP32. Marshal them to the kernel layout at the syscall boundary.
-
 // ppoll's fifth argument is the size of the signal mask, which the shared
 // wrapper omits. The kernel's sigset_t is 64 bits.
 func ppoll(fds *PollFd, nfds int, timeout *Timespec, sigmask *Sigset_t) (n int, err error) {
@@ -506,158 +500,5 @@ func ppoll(fds *PollFd, nfds int, timeout *Timespec, sigmask *Sigset_t) (n int, 
 	return int(r0), nil
 }
 
-// pselect6's last argument points to a pair of a sigset pointer and its size.
-type wasmSigsetArgpack struct {
-	ss    uint32
-	ssLen uint32
-}
-
-func pselect6(nfd int, r *FdSet, w *FdSet, e *FdSet, timeout *Timespec, sigmask *sigset_argpack) (n int, err error) {
-	var wire *wasmSigsetArgpack
-	if sigmask != nil {
-		wire = &wasmSigsetArgpack{
-			ss:    uint32(uintptr(unsafe.Pointer(sigmask.ss))),
-			ssLen: uint32(sigmask.ssLen),
-		}
-	}
-	r0, _, e1 := Syscall6(SYS_PSELECT6_TIME64, uintptr(nfd), uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(e)), uintptr(unsafe.Pointer(timeout)), uintptr(unsafe.Pointer(wire)))
-	runtime.KeepAlive(sigmask)
-	if e1 != 0 {
-		return 0, errnoErr(e1)
-	}
-	return int(r0), nil
-}
-
-func SetsockoptSockFprog(fd, level, opt int, fprog *SockFprog) error {
-	wire := struct {
-		Len    uint16
-		_      uint16
-		Filter uint32
-	}{
-		Len:    fprog.Len,
-		Filter: uint32(uintptr(unsafe.Pointer(fprog.Filter))),
-	}
-	// Call the kernel directly: a Go call between taking the filter's
-	// address and the syscall could grow the stack and move the filter.
-	_, _, e1 := Syscall6(SYS_SETSOCKOPT, uintptr(fd), uintptr(level), uintptr(opt), uintptr(unsafe.Pointer(&wire)), unsafe.Sizeof(wire), 0)
-	runtime.KeepAlive(fprog)
-	if e1 != 0 {
-		return errnoErr(e1)
-	}
-	return nil
-}
-
-type wasmMsghdr struct {
-	Name       uint32
-	Namelen    uint32
-	Iov        uint32
-	Iovlen     int32
-	Control    uint32
-	Controllen uint32
-	Flags      int32
-}
-
-func wasmMsghdrFor(msg *Msghdr) (wasmMsghdr, []wasmIovec, error) {
-	if msg.Iovlen < 0 {
-		return wasmMsghdr{}, nil, EINVAL
-	}
-	var iovecs []wasmIovec
-	if msg.Iovlen != 0 {
-		if msg.Iov == nil {
-			return wasmMsghdr{}, nil, EFAULT
-		}
-		iovecs = wasmIovecs(nil, unsafe.Slice(msg.Iov, int(msg.Iovlen)))
-	}
-	return wasmMsghdr{
-		Name:       uint32(uintptr(unsafe.Pointer(msg.Name))),
-		Namelen:    msg.Namelen,
-		Iov:        uint32(uintptr(wasmIovecPointer(iovecs))),
-		Iovlen:     msg.Iovlen,
-		Control:    uint32(uintptr(unsafe.Pointer(msg.Control))),
-		Controllen: msg.Controllen,
-		Flags:      msg.Flags,
-	}, iovecs, nil
-}
-
-func recvmsg(s int, msg *Msghdr, flags int) (n int, err error) {
-	wire, iovecs, err := wasmMsghdrFor(msg)
-	if err != nil {
-		return 0, err
-	}
-	r0, _, e1 := Syscall(SYS_RECVMSG, uintptr(s), uintptr(unsafe.Pointer(&wire)), uintptr(flags))
-	runtime.KeepAlive(iovecs)
-	runtime.KeepAlive(msg)
-	if e1 != 0 {
-		return 0, errnoErr(e1)
-	}
-	msg.Namelen = wire.Namelen
-	msg.Controllen = wire.Controllen
-	msg.Flags = wire.Flags
-	return int(r0), nil
-}
-
-func sendmsg(s int, msg *Msghdr, flags int) (n int, err error) {
-	wire, iovecs, err := wasmMsghdrFor(msg)
-	if err != nil {
-		return 0, err
-	}
-	r0, _, e1 := Syscall(SYS_SENDMSG, uintptr(s), uintptr(unsafe.Pointer(&wire)), uintptr(flags))
-	runtime.KeepAlive(iovecs)
-	runtime.KeepAlive(msg)
-	if e1 != 0 {
-		return 0, errnoErr(e1)
-	}
-	return int(r0), nil
-}
-
-func Vmsplice(fd int, iovs []Iovec, flags int) (int, error) {
-	wire := wasmIovecs(nil, iovs)
-	n, _, e1 := Syscall6(SYS_VMSPLICE, uintptr(fd), uintptr(wasmIovecPointer(wire)), uintptr(len(wire)), uintptr(flags), 0, 0)
-	runtime.KeepAlive(iovs)
-	if e1 != 0 {
-		return 0, errnoErr(e1)
-	}
-	return int(n), nil
-}
-
-func keyctlIOV(cmd int, arg2 int, payload []Iovec, arg5 int) (err error) {
-	wire := wasmIovecs(nil, payload)
-	_, _, e1 := Syscall6(SYS_KEYCTL, uintptr(cmd), uintptr(arg2), uintptr(wasmIovecPointer(wire)), uintptr(len(wire)), uintptr(arg5), 0)
-	runtime.KeepAlive(payload)
-	if e1 != 0 {
-		return errnoErr(e1)
-	}
-	return nil
-}
-
-func wasmRemoteIovecs(iovecs []RemoteIovec) []wasmIovec {
-	wire := make([]wasmIovec, len(iovecs))
-	for i := range iovecs {
-		wire[i] = wasmIovec{base: uint32(iovecs[i].Base), len: uint32(iovecs[i].Len)}
-	}
-	return wire
-}
-
-// Convert the remote vectors first: their addresses are not Go pointers, and
-// allocating them after taking local addresses could grow the stack.
-func ProcessVMReadv(pid int, localIov []Iovec, remoteIov []RemoteIovec, flags uint) (n int, err error) {
-	remote := wasmRemoteIovecs(remoteIov)
-	local := wasmIovecs(nil, localIov)
-	r0, _, e1 := Syscall6(SYS_PROCESS_VM_READV, uintptr(pid), uintptr(wasmIovecPointer(local)), uintptr(len(local)), uintptr(wasmIovecPointer(remote)), uintptr(len(remote)), uintptr(flags))
-	runtime.KeepAlive(localIov)
-	if e1 != 0 {
-		return 0, errnoErr(e1)
-	}
-	return int(r0), nil
-}
-
-func ProcessVMWritev(pid int, localIov []Iovec, remoteIov []RemoteIovec, flags uint) (n int, err error) {
-	remote := wasmRemoteIovecs(remoteIov)
-	local := wasmIovecs(nil, localIov)
-	r0, _, e1 := Syscall6(SYS_PROCESS_VM_WRITEV, uintptr(pid), uintptr(wasmIovecPointer(local)), uintptr(len(local)), uintptr(wasmIovecPointer(remote)), uintptr(len(remote)), uintptr(flags))
-	runtime.KeepAlive(localIov)
-	if e1 != 0 {
-		return 0, errnoErr(e1)
-	}
-	return int(r0), nil
-}
+//sys	recvmsg(s int, msg *Msghdr, flags int) (n int, err error)
+//sys	sendmsg(s int, msg *Msghdr, flags int) (n int, err error)

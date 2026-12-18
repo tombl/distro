@@ -1,7 +1,6 @@
 {
   age,
   buildGoModule,
-  buildPackages,
   busybox,
   caddy,
   fzf,
@@ -92,11 +91,15 @@ let
     yq = programTests yq [ "pkg/yqlib" ];
   };
 
-  cgoPrototype = buildGoModule {
+  # The static cgo ABI on its own: pointer, aggregate and errno calls, C
+  # function pointers, C-to-Go callbacks from Go- and C-created pthreads, C
+  # thread-local storage, retired locked threads, and libc environment and
+  # credential calls. The library checks above do not reach most of these.
+  cgoAbi = buildGoModule {
     env.CGO_ENABLED = 1;
-    pname = "go-static-cgo-prototype";
+    pname = "go-cgo-abi";
     version = "0.0.0";
-    src = buildPackages.go-toolchain.src + "/misc/wasm/linux/cgo-prototype";
+    src = ./cgo-abi;
     vendorHash = null;
     subPackages = [ "." ];
   };
@@ -116,7 +119,7 @@ let
     libraryTests
     // applicationTests
     // {
-      cgo-prototype = cgoPrototype;
+      cgo-abi = cgoAbi;
       cgo-zlib = cgoZlib;
     };
 
