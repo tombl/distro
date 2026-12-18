@@ -62,7 +62,7 @@ go build -o hello-go distro/by-name/sdk/tests/hello.go
 CGO_ENABLED=1 go build -o hello-cgo distro/by-name/sdk/tests/hello-cgo.go
 ```
 
-The SDK selects `GOOS=linux` and `GOARCH=wasm` and trims build paths so
+The SDK selects `GOOS=linux` and `GOARCH=wasm32` and trims build paths so
 programs can be packaged in an APK. Enable cgo for projects that link static
 C code. The shell supplies the guest compiler through `CC`.
 
