@@ -90,6 +90,15 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
     }
     const machineBaseline = await settledWorkerCount();
     expect(machineBaseline).toBeGreaterThan(pageBaseline);
+    // A kernel thread Linux starts later, under load, holds a worker of its
+    // own, so count the workers beside the kernel's threads. Counting them
+    // runs processes, whose workers the poll waits out.
+    const workersBesideKernelThreads = async () => {
+      const threads = await page.evaluate(() => window.countRemoteMemoryLifecycleKernelThreads());
+      await settledWorkerCount();
+      return workerCount() - threads;
+    };
+    const baseline = await workersBesideKernelThreads();
 
     for (let batch = 0; batch < 3; batch++) {
       const result = await page.evaluate(
@@ -99,7 +108,7 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
       expect(result.stderr).toBe("");
       expect(result.status).toEqual({ code: 0, signal: null, success: true });
       expect(result.stdout).toBe(`batch=${batch} processes=8\n`);
-      await expect.poll(workerCount).toBe(machineBaseline);
+      await expect.poll(workersBesideKernelThreads).toBe(baseline);
       await memorySample(`batch-${batch}`);
     }
     expect(peakWorkers).toBeGreaterThan(machineBaseline);

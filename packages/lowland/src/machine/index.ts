@@ -108,6 +108,14 @@ export interface BootMachineOptions {
    * running a program again skips compiling it. `false` turns it off.
    */
   execCache?: ExecCacheOptions | false;
+  /**
+   * Web Workers to keep started ahead of the threads that need them, so that
+   * a clone or exec takes a worker that is ready instead of waiting for one
+   * to start. Each still runs one thread and ends with it. An idle worker
+   * costs an engine isolate, a few MB. The default is the number of CPUs
+   * plus two; 0 turns the pool off.
+   */
+  workerPool?: number;
 }
 
 /**
@@ -252,6 +260,11 @@ function boot_blob(memory: WebAssembly.Memory, blob: Uint8Array, name: string) {
  */
 export async function bootMachine(options: BootMachineOptions): Promise<Machine> {
   const inputs = [...(options.plugins ?? [])];
+  const pool_size = options.workerPool ?? options.cpus + 2;
+  if (!Number.isInteger(pool_size) || pool_size < 0) {
+    await close_failed_boot_devices(inputs);
+    throw new TypeError(`workerPool must be a whole number, not ${String(options.workerPool)}`);
+  }
   if (options.reboot !== undefined && options.reboot !== "restart" && options.reboot !== "exit") {
     await close_failed_boot_devices(inputs);
     throw new TypeError(`reboot must be "restart" or "exit", not ${String(options.reboot)}`);
@@ -446,8 +459,12 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // call back into, but they only run once exports.boot() starts the kernel.
     let booted_instance: Instance | undefined;
 
-    const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
-      if (!current()) return;
+    // Started workers waiting for a thread, newest last. They hold nothing
+    // of the machine's until they get one: WebKit's web process can crash
+    // when idle workers hold the kernel's shared memory.
+    const idle: WorkerHandle[] = [];
+
+    const create_worker = (name: string): WorkerHandle => {
       const pool = workers;
       const worker = platform.spawn_worker(name, {
         on_message(raw) {
@@ -517,7 +534,25 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         },
       });
       pool.add(worker);
+      return worker;
+    };
+
+    // Starts workers for the pool off the critical path: a spawn takes one
+    // that has already started, or starts its own if none is left.
+    let refilling = false;
+    const refill = () => {
+      refilling = false;
+      while (current() && idle.length < pool_size) idle.push(create_worker("lowland"));
+    };
+
+    const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
+      if (!current()) return;
+      const worker = idle.pop() ?? create_worker(name);
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
+      if (!refilling && idle.length < pool_size) {
+        refilling = true;
+        setTimeout(refill, 0);
+      }
     };
 
     const spawn_worker = (
@@ -603,6 +638,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     booted_instance = (await WebAssembly.instantiate(vmlinux, imports)) as Instance;
     if (!current()) return;
     wasm_memory = memory;
+    // The kernel's first threads can take these as they boot.
+    refill();
     booted_instance.exports.boot();
   };
 
