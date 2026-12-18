@@ -208,6 +208,16 @@ export interface Imports {
     run_on_main(fn: number, arg: number): void;
   };
   user: {
+    /**
+     * Looks the executable whose wasm_exec_key is at key up in the exec
+     * cache. Returns an ExecCacheResult or an errno.
+     */
+    compile_cached(
+      key: number,
+      key_len: number,
+      maximum_memory_pages: number,
+      flags: number,
+    ): number;
     compile_begin(size: number): number;
     compile_write(buf: number, offset: number, size: number): number;
     compile_end(maximum_memory_pages: number): number;

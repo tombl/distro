@@ -28,6 +28,11 @@ interface Metadata {
   mtime: FSTimestamp;
   mtimeOverride: boolean;
   ctime: FSTimestamp;
+  /**
+   * The file's lastModified when this adapter last looked or wrote, which
+   * tells it when something else wrote the file.
+   */
+  lastModified?: number;
 }
 
 function now(): FSTimestamp {
@@ -36,6 +41,21 @@ function now(): FSTimestamp {
     seconds: BigInt(Math.floor(milliseconds / 1000)),
     nanoseconds: (milliseconds % 1000) * 1_000_000,
   };
+}
+
+// A change time after `previous`, even within its millisecond.
+function after(previous: FSTimestamp): FSTimestamp {
+  const time = now();
+  const nanoseconds = previous.nanoseconds ?? 0;
+  if (
+    time.seconds > previous.seconds ||
+    (time.seconds === previous.seconds && time.nanoseconds! > nanoseconds)
+  ) {
+    return time;
+  }
+  return nanoseconds < 999_999_999
+    ? { seconds: previous.seconds, nanoseconds: nanoseconds + 1 }
+    : { seconds: previous.seconds + 1n, nanoseconds: 0 };
 }
 
 function valid_name(name: string) {
@@ -131,6 +151,12 @@ function default_metadata(kind: FileSystemHandle["kind"]): Metadata {
  * portable API has no atomic namespace rename. A regular file keeps its old
  * contents until the replacement stream closes successfully. A failed source
  * removal can leave both names. Directory copies can leave partial results.
+ *
+ * A write from outside this adapter, by the page or another adapter, shows
+ * only as a change of the file's lastModified, which moves its change time.
+ * WebKit keeps lastModified in whole seconds, so there a rewrite of the same
+ * size within the second of the previous write goes unseen, and the guest
+ * may keep running what it cached of the old contents.
  *
  * Browser handles cannot keep an unlinked file alive like a POSIX descriptor.
  * When this adapter observes removal, existing descriptors become stale and
@@ -280,7 +306,7 @@ export class BrowserFS implements FS<Node, Handle> {
     const current = this.#as_node(node);
     let size = 0n;
     if (current.handle.kind === "file") {
-      const file = await opfs_call((current.handle as FileSystemFileHandle).getFile());
+      const file = await this.#observe(current);
       size = BigInt(file.size);
       if (!current.metadata.mtimeOverride) {
         current.metadata.mtime = {
@@ -302,10 +328,30 @@ export class BrowserFS implements FS<Node, Handle> {
     };
   }
 
+  // Reads a file and notes whether the page or another adapter wrote it
+  // since this adapter last looked. If so, its time counts again over one
+  // the guest set, and the change time moves, as for a write here: the
+  // guest's caches of the file, such as its exec cache, go by stat.
+  async #observe(current: Node) {
+    const file = await opfs_call((current.handle as FileSystemFileHandle).getFile());
+    const seen = current.metadata.lastModified;
+    current.metadata.lastModified = file.lastModified;
+    if (seen !== undefined && seen !== file.lastModified) {
+      current.metadata.mtimeOverride = false;
+      current.metadata.ctime = after(current.metadata.ctime);
+    }
+    return file;
+  }
+
   async setattr(node: Node, changes: FSSetAttributes) {
     const current = this.#as_node(node);
     return await this.#mutate(current, async () => {
       this.#as_node(current);
+      // A write from outside that this adapter has not seen yet comes before
+      // these times, which must outlast it.
+      if (changes.mtime !== undefined && current.handle.kind === "file") {
+        await this.#observe(current);
+      }
       if (changes.size !== undefined) {
         if (current.handle.kind !== "file") {
           throw new SystemError("EISDIR");
@@ -323,6 +369,7 @@ export class BrowserFS implements FS<Node, Handle> {
         // Truncation changes the backing file, so its native timestamp becomes
         // authoritative unless this setattr also supplies an explicit mtime.
         current.metadata.mtimeOverride = false;
+        current.metadata.lastModified = undefined;
       }
       if (changes.mode !== undefined) {
         current.metadata.mode = (current.metadata.mode & 0o170000) | (changes.mode & 0o7777);
@@ -418,6 +465,7 @@ export class BrowserFS implements FS<Node, Handle> {
       current.metadata.mtime = now();
       current.metadata.mtimeOverride = false;
       current.metadata.ctime = current.metadata.mtime;
+      current.metadata.lastModified = undefined;
       return data.byteLength;
     });
   }
@@ -497,9 +545,18 @@ export class BrowserFS implements FS<Node, Handle> {
     this.#forget([...this.#as_node(parent).parts, name]);
   }
 
-  async #copy(source: FileSystemHandle, destination: FileSystemDirectoryHandle, name: string) {
+  // Copies `source` to `name` in `destination`. Records in `times` the
+  // lastModified of each file it copies, by its path below `source`.
+  async #copy(
+    source: FileSystemHandle,
+    destination: FileSystemDirectoryHandle,
+    name: string,
+    times: Map<string, number>,
+    path = "",
+  ) {
     if (source.kind === "file") {
       const input = await opfs_call((source as FileSystemFileHandle).getFile());
+      times.set(path, input.lastModified);
       const output = await opfs_call(destination.getFileHandle(name, { create: true }));
       const writable = await opfs_call(output.createWritable());
       // pipeTo closes the destination after success and aborts it if reading
@@ -509,7 +566,13 @@ export class BrowserFS implements FS<Node, Handle> {
     }
     const output = await opfs_call(destination.getDirectoryHandle(name, { create: true }));
     for await (const [child_name, child] of (source as FileSystemDirectoryHandle).entries()) {
-      await this.#copy(child, output, child_name);
+      await this.#copy(
+        child,
+        output,
+        child_name,
+        times,
+        path ? `${path}/${child_name}` : child_name,
+      );
     }
     return output;
   }
@@ -588,10 +651,11 @@ export class BrowserFS implements FS<Node, Handle> {
     const destination = this.#directory(new_parent);
     const replacing_file = existing?.handle.kind === "file";
     let copied: FileSystemHandle;
+    const source_times = new Map<string, number>();
     try {
       // createWritable stages the new bytes privately. Leave an existing
       // file in place until close commits them, even if we run out of space.
-      copied = await this.#copy(source_node.handle, destination, newName);
+      copied = await this.#copy(source_node.handle, destination, newName, source_times);
       if (replacing_file) this.#forget(new_parts);
       await opfs_call(
         this.#directory(old_parent).removeEntry(oldName, {
@@ -620,6 +684,17 @@ export class BrowserFS implements FS<Node, Handle> {
         handle = child;
       }
       node.handle = handle;
+      // The copy is a write of its own, which must not count as one from
+      // outside. One from outside that this adapter had not yet seen still
+      // does.
+      if (
+        handle.kind === "file" &&
+        node.metadata.lastModified !== undefined &&
+        node.metadata.lastModified === source_times.get(relative.join("/"))
+      ) {
+        const file = await opfs_call((handle as FileSystemFileHandle).getFile());
+        node.metadata.lastModified = file.lastModified;
+      }
       this.#nodes.delete(key);
       node.parts = [...new_parts, ...relative];
       this.#nodes.set(node.parts.join("/"), node);
