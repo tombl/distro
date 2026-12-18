@@ -133,6 +133,7 @@ let
         wat2wasm --enable-threads ${./tests/data-past-memory.wat} -o $out/bin/data-past-memory
         wat2wasm --enable-threads ${./tests/start-syscall.wat} -o $out/bin/start-syscall
         wat2wasm --enable-threads ${./tests/start-trap.wat} -o $out/bin/start-trap
+        wat2wasm --enable-threads ${./tests/start-trap-large.wat} -o $out/bin/start-trap-large
         chmod 0755 $out/bin/*
       '';
 
@@ -271,6 +272,10 @@ in
       };
       user-memory-growth = installedCheck { name = "user-memory-growth"; };
       user-memory-rlimit = installedCheck { name = "user-memory-rlimit"; };
+      copy-exec = installedCheck {
+        name = "copy-exec";
+        contents = [ vforkExecModules ];
+      };
       vfork-exec = vforkExecCheck "vfork-exec" 1;
       vfork-exec-smp = vforkExecCheck "vfork-exec-smp" 2;
       vsock = installedCheck { name = "vsock"; };
