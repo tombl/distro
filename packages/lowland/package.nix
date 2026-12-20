@@ -1,49 +1,169 @@
 {
-  bytes,
-  kernel,
-  linux-guest,
-  lowland-image,
+  apk-tools-host,
+  busybox,
+  callPackage,
+  jq,
+  lib,
+  linux,
+  mkImage,
   node-workspace,
   pkgs,
+  test-assets,
 }:
 
 let
-  # @lowland/image's test assets include a local BusyBox package, so the
-  # smoke test needs no network.
-  inherit (lowland-image.tests.tests) assets;
+  # The guest half of the protocol, built for the guest, and the initramfs
+  # that boots it as PID 1.
+  agent = callPackage ./agent/package.nix { };
+  agentInitramfs = callPackage ./agent.nix { inherit agent; };
+  # The canonical system image that lowland/image attaches.
+  rootfs = callPackage ./rootfs.nix { };
+  builderImage = callPackage ./builder.nix { };
+  # A writable copy of the canonical system for the image tests.
+  canonicalExt4 = callPackage ./rootfs.nix {
+    format = "ext4";
+    size = "64M";
+  };
 
-  # The workspace with every native artifact lowland's dependencies load
-  # package-relative.
-  materialize = ''
-    cp ${kernel}/vmlinux.wasm packages/kernel/vmlinux.wasm
-    cp -rT ${kernel}/dist packages/kernel/dist
-    cp -rT ${bytes}/dist packages/bytes/dist
-    cp ${linux-guest}/agent.cpio packages/linux-guest/agent.cpio
-    cp -rT ${linux-guest}/dist packages/linux-guest/dist
-    cp -rT ${lowland-image}/dist packages/image/dist
-    cp ${lowland-image.builderImage} packages/image/builder.erofs
-    cp ${lowland-image.rootfs} packages/image/rootfs.erofs
-  '';
+  # The files the package loads relative to its modules, from assets/, by
+  # role. Each name must match the `new URL("../../assets/…")` that loads it
+  # in packages/lowland/src, and nothing else names them.
+  assets = {
+    kernel = {
+      name = "vmlinux.wasm";
+      path = "${linux}/vmlinux.wasm";
+    };
+    agent = {
+      name = "agent.cpio";
+      path = agentInitramfs;
+    };
+    rootfs = {
+      name = "rootfs.erofs";
+      path = rootfs;
+    };
+    builder = {
+      name = "builder.erofs";
+      path = builderImage;
+    };
+  };
+
+  inherit ((builtins.fromJSON (builtins.readFile ./package.json))) version;
+
+  # Every step runs pnpm in the workspace the source paths give.
+  workspaceBuild =
+    {
+      pname,
+      paths,
+      buildPhase,
+      installPhase,
+      nativeBuildInputs ? [ ],
+      passthru ? { },
+    }:
+    pkgs.stdenvNoCC.mkDerivation {
+      inherit
+        pname
+        version
+        buildPhase
+        installPhase
+        passthru
+        ;
+      src = node-workspace.source ([ "tsconfig.base.json" ] ++ paths);
+      env.CI = "true";
+      pnpmDeps = node-workspace.deps;
+      nativeBuildInputs = [
+        pkgs.nodejs_26
+        pkgs.pnpmConfigHook
+        node-workspace.pnpm
+      ]
+      ++ nativeBuildInputs;
+    };
+
+  # The machine layer alone, compiled without Node's types and unit-tested.
+  # vm-test boots kernels through it, so those checks rerun only when the
+  # machine or the kernel changes, not the rest of the package.
+  machine = workspaceBuild {
+    pname = "lowland-machine";
+    nativeBuildInputs = [ pkgs.wasm-tools ];
+    paths = [
+      "packages/lowland/tsconfig.json"
+      "packages/lowland/src/bytes"
+      "packages/lowland/src/machine"
+      "packages/lowland/test/machine"
+    ];
+    buildPhase = ''
+      runHook preBuild
+
+      cd packages/lowland
+      echo '{ "extends": "./tsconfig.json", "compilerOptions": { "types": [] }, "include": ["src/machine/**/*.ts"] }' \
+        >tsconfig.machine.json
+      pnpm exec tsc -p tsconfig.machine.json
+      pnpm run test:machine
+
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+
+      mkdir -p $out/assets
+      cp -r dist $out/dist
+      echo '{ "type": "module" }' >$out/package.json
+      cp ${assets.kernel.path} $out/assets/${assets.kernel.name}
+
+      runHook postInstall
+    '';
+  };
+
+  # The compiled package without its assets. Tests are left to the checks, so
+  # a change to them rebuilds nothing that depends on the JavaScript.
+  dist = workspaceBuild {
+    pname = "lowland-dist";
+    paths = [
+      "packages/lowland/src"
+      "packages/lowland/tsconfig.json"
+      "packages/lowland/tsconfig.web.json"
+    ];
+    buildPhase = ''
+      runHook preBuild
+
+      cd packages/lowland
+      pnpm exec tsc --noEmit
+      pnpm exec tsc -p tsconfig.web.json
+      pnpm run build
+
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+
+      mkdir -p $out
+      cp -r dist $out/dist
+
+      runHook postInstall
+    '';
+  };
+
+  # The workspace with the compiled package and every asset in place.
+  materialize = node-workspace.installBuilt {
+    lowland = dist;
+    assets = lib.attrValues assets;
+  };
 
   package = pkgs.stdenvNoCC.mkDerivation {
     pname = "lowland";
-    inherit ((builtins.fromJSON (builtins.readFile ./package.json))) version;
-    src = ../..;
-    env.CI = "true";
-    pnpmDeps = node-workspace.deps;
-    nativeBuildInputs = [
-      pkgs.nodejs_26
-      pkgs.pnpmConfigHook
-      node-workspace.pnpm
+    inherit version;
+    src = node-workspace.source [
+      "packages/lowland/LICENSE"
+      "packages/lowland/README.md"
+      "scripts/pack-package.mjs"
+      "scripts/packages.mjs"
     ];
+    nativeBuildInputs = [ pkgs.nodejs_26 ];
 
     buildPhase = ''
       runHook preBuild
 
+      export HOME=$TMPDIR
       ${materialize}
-      pnpm --filter=lowland check
-      pnpm --filter=lowland test:unit
-      pnpm --filter=lowland build
 
       runHook postBuild
     '';
@@ -57,81 +177,223 @@ let
 
       runHook postInstall
     '';
+
   };
 
-  # Builds an image with the command line from a local package, so it needs
-  # no network, and checks that the result is an EROFS image.
-  smoke = pkgs.stdenvNoCC.mkDerivation {
-    pname = "lowland-smoke-test";
-    version = "0.0.0";
-    passthru.ci.heavy = true;
-    src = ../..;
-    env.CI = "true";
-    pnpmDeps = node-workspace.deps;
-    nativeBuildInputs = [
-      pkgs.nodejs_26
-      pkgs.pnpmConfigHook
-      node-workspace.pnpm
+  # The tests' type check and the unit tests that boot nothing.
+  unit = workspaceBuild {
+    pname = "lowland-unit-test";
+    paths = [
+      "packages/lowland/src"
+      "packages/lowland/test"
+      "packages/lowland/tsconfig.json"
+      "scripts/test-assets.ts"
     ];
-
     buildPhase = ''
       runHook preBuild
 
-      ${materialize}
-      cp -rT ${package}/dist packages/lowland/dist
-      echo hello >motd
-      timeout --kill-after=5 600 node packages/lowland/dist/cli.js build \
-        -p ${assets}/busybox.apk \
-        -f motd:/etc/motd:0644 \
-        -l /usr/bin/hi=/bin/busybox \
-        -o image.erofs
-      magic=$(od -An -tx4 -j1024 -N4 image.erofs | tr -d ' ')
-      if [[ $magic != e0f5e1e2 ]]; then
-        echo "lowland build wrote no EROFS image (magic $magic)" >&2
-        exit 1
-      fi
+      cd packages/lowland
+      pnpm exec tsc -p test
+      node --test test/cli.test.ts test/node/*.test.ts
 
       runHook postBuild
     '';
-
-    installPhase = ''
-      mkdir $out
-    '';
+    installPhase = "touch $out";
   };
 
-  # Boots machines through lowland run and the Linux API: commands, exit
-  # statuses, standard I/O, terminals, host directories, disks, and the
-  # ephemeral root. Python drives lowland run on a host pseudoterminal.
-  integration = pkgs.stdenvNoCC.mkDerivation {
-    pname = "lowland-integration-test";
-    version = "0.0.0";
-    passthru.ci.heavy = true;
-    src = ../..;
-    env.CI = "true";
-    pnpmDeps = node-workspace.deps;
-    nativeBuildInputs = [
-      pkgs.nodejs_26
-      pkgs.pnpmConfigHook
-      pkgs.python3
-      node-workspace.pnpm
-    ];
+  # A package that installs its own /etc/resolv.conf, which the build
+  # helper's default link has to replace.
+  resolver = pkgs.runCommand "lowland-test-resolver-0" { } ''
+    mkdir -p $out/etc
+    echo "nameserver 203.0.113.53" >$out/etc/resolv.conf
+  '';
 
-    buildPhase = ''
-      runHook preBuild
+  # mkImage's passthru carries the APKs it would install; reading them does
+  # not build the image itself.
+  testPackages = lib.listToAttrs (
+    map (package: lib.nameValuePair package.name package)
+      (mkImage {
+        name = "lowland-image-test-packages";
+        packages = [
+          busybox
+          jq
+          resolver
+        ];
+      }).packages
+  );
+  busyboxPackage = testPackages.busybox;
+  jqPackage = testPackages.jq;
+  resolverPackage = testPackages.lowland-test-resolver;
 
-      ${materialize}
-      LOWLAND_TEST_ASSETS=${assets} \
-        timeout --kill-after=5 900 pnpm --filter=lowland test
+  # A repository index that nothing signs, which the build helper must refuse
+  # even when local packages are installed without signature checks.
+  unsignedRepository =
+    pkgs.runCommand "lowland-image-unsigned-repository"
+      {
+        nativeBuildInputs = [ apk-tools-host ];
+      }
+      ''
+        mkdir -p $out/wasm32
+        cp ${jqPackage}/${jqPackage.filename} $out/wasm32/${jqPackage.filename}
+        apk --allow-untrusted mkndx --output $out/wasm32/Packages.adb $out/wasm32/*.apk
+      '';
 
-      runHook postBuild
-    '';
+  # The directory layout test/image/assets.ts and test/assets.ts consume, via
+  # LOWLAND_IMAGE_TEST_ASSETS and LOWLAND_TEST_ASSETS or by building this
+  # attribute themselves. A local package keeps the build helper tests
+  # hermetic in the network-less Nix sandbox.
+  imageAssets = pkgs.linkFarm "lowland-image-test-assets" {
+    "busybox.apk" = "${busyboxPackage}/${busyboxPackage.filename}";
+    "jq.apk" = "${jqPackage}/${jqPackage.filename}";
+    "resolver.apk" = "${resolverPackage}/${resolverPackage.filename}";
+    "rootfs.ext4" = canonicalExt4;
+    "unsigned-repository" = unsignedRepository;
+  };
 
-    installPhase = ''
-      mkdir $out
-    '';
+  tests = {
+    inherit unit;
+
+    # Bundles small applications against the packed package with Vite and
+    # esbuild, and checks that each output contains the assets of what it
+    # imports and no others (packages/bundle-check/check.ts). The table of
+    # results and sizes is the output.
+    bundle-assets = workspaceBuild {
+      pname = "lowland-bundle-check";
+      paths = [ "packages/bundle-check" ];
+      buildPhase = ''
+        runHook preBuild
+
+        rm packages/bundle-check/node_modules/lowland
+        ln -s ${package} packages/bundle-check/node_modules/lowland
+        pnpm --filter=@lowland/bundle-check check
+        if ! pnpm --silent --filter=@lowland/bundle-check test >bundles.md; then
+          cat bundles.md
+          exit 1
+        fi
+        cat bundles.md
+
+        runHook postBuild
+      '';
+      installPhase = ''
+        mkdir $out
+        cp bundles.md $out/
+      '';
+    };
+
+    guest.integration = node-workspace.mkTest {
+      name = "lowland-guest-integration-test";
+      paths = [
+        "packages/lowland/src/browser"
+        "packages/lowland/src/bytes"
+        "packages/lowland/src/guest"
+        "packages/lowland/src/machine"
+        "packages/lowland/src/node"
+        "packages/lowland/test/guest"
+      ];
+      built.assets = [
+        assets.kernel
+        assets.agent
+      ];
+      assets = test-assets.select [
+        "boot.cpio"
+        "getdents-inode"
+        "lifecycle.erofs"
+        "network-test"
+        "rootfs.erofs"
+        "rootfs.ext4"
+        "user-trap"
+      ];
+      command = ''
+        timeout --kill-after=5 300 pnpm --filter=lowland test:guest
+      '';
+    };
+
+    image = {
+      assets = imageAssets;
+      integration = node-workspace.mkTest {
+        name = "lowland-image-integration-test";
+        paths = [
+          "packages/lowland/src/bytes"
+          "packages/lowland/src/guest"
+          "packages/lowland/src/image"
+          "packages/lowland/src/machine"
+          "packages/lowland/src/node"
+          "packages/lowland/test/image"
+        ];
+        built.assets = lib.attrValues assets;
+        assets = imageAssets;
+        env.LOWLAND_IMAGE_TEST_ASSETS = imageAssets;
+        command = ''
+          timeout --kill-after=5 600 pnpm --filter=lowland test:image
+        '';
+      };
+    };
+
+    cli = {
+      # Builds an image with the published command line from a local
+      # package, so it needs no network, and checks that the result is an
+      # EROFS image.
+      smoke =
+        pkgs.runCommand "lowland-smoke-test"
+          {
+            nativeBuildInputs = [ pkgs.nodejs_26 ];
+            passthru.ci.heavy = true;
+          }
+          ''
+            echo hello >motd
+            timeout --kill-after=5 600 node ${package}/dist/cli/cli.js build \
+              -p ${imageAssets}/busybox.apk \
+              -f motd:/etc/motd:0644 \
+              -l /usr/bin/hi=/bin/busybox \
+              -o image.erofs
+            magic=$(od -An -tx4 -j1024 -N4 image.erofs | tr -d ' ')
+            if [[ $magic != e0f5e1e2 ]]; then
+              echo "lowland build wrote no EROFS image (magic $magic)" >&2
+              exit 1
+            fi
+            mkdir $out
+          '';
+
+      # Boots machines through lowland run and the Linux API: commands, exit
+      # statuses, standard I/O, terminals, host directories, disks, and the
+      # ephemeral root. Python drives lowland run on a host pseudoterminal.
+      integration = node-workspace.mkTest {
+        name = "lowland-integration-test";
+        paths = [
+          "packages/lowland/src"
+          "packages/lowland/test"
+        ];
+        built.assets = lib.attrValues assets;
+        assets = imageAssets;
+        nativeBuildInputs = [ pkgs.python3 ];
+        command = ''
+          timeout --kill-after=5 900 pnpm --filter=lowland test:cli
+        '';
+      };
+    };
   };
 in
 package
 // {
-  tests.tests = { inherit integration smoke; };
+  inherit
+    agent
+    agentInitramfs
+    assets
+    builderImage
+    dist
+    machine
+    rootfs
+    ;
+  # Root images for the guest tests; see
+  # distro/build-support/node/test-assets.nix.
+  testImages = {
+    rootfs = callPackage ./test-rootfs.nix { };
+    ext4Root = callPackage ./test-rootfs.nix {
+      format = "ext4";
+      size = "64M";
+    };
+  };
+  tests = tests // {
+    agent = agent.tests;
+  };
 }

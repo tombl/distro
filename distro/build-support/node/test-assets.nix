@@ -2,7 +2,7 @@
   basic-init,
   busybox,
   lib,
-  linux-guest,
+  lowland,
   pkgs,
   runner,
   site,
@@ -24,7 +24,7 @@ let
       dontUnpack = true;
       buildPhase = ''
         $CC -Wall -Wextra -Werror -Wno-error=unused-command-line-argument \
-          -Wl,--fatal-warnings -o ${name} ${../../../packages/linux-guest/tests/fixtures + "/${name}.c"}
+          -Wl,--fatal-warnings -o ${name} ${../../../packages/lowland/test/guest/fixtures + "/${name}.c"}
       '';
       installPhase = ''
         mkdir -p $out/bin
@@ -34,12 +34,12 @@ let
 
   assets = {
     # The guest image, kernel boot pieces and guest-side programs.
-    "rootfs.erofs" = linux-guest.rootfs;
-    "rootfs.ext4" = linux-guest.ext4Root;
+    "rootfs.erofs" = lowland.testImages.rootfs;
+    "rootfs.ext4" = lowland.testImages.ext4Root;
     "boot.cpio" = vm-test.bootInitramfs;
     "lifecycle.erofs" = vm-test.installedDisk {
       name = "linux-guest-lifecycle";
-      init = ../../../packages/linux-guest/tests/fixtures/lifecycle-init.sh;
+      init = ../../../packages/lowland/test/guest/fixtures/lifecycle-init.sh;
       contents = [ busybox ];
     };
     "network-test" = "${test-program "network-test"}/bin/network-test";
@@ -56,7 +56,7 @@ let
     "runner-lifecycle.ext4" = vm-test.installedDisk {
       name = "linux-runner-lifecycle";
       format = "ext4";
-      init = ../../../packages/linux-guest/tests/fixtures/lifecycle-init.sh;
+      init = ../../../packages/lowland/test/guest/fixtures/lifecycle-init.sh;
       contents = [ busybox ];
     };
 

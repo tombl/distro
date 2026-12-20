@@ -1,10 +1,6 @@
 {
-  bytes,
   lib,
-  kernel,
-  linux-guest,
   lowland,
-  lowland-image,
   pkgs,
   playwright,
   test-assets,
@@ -30,15 +26,13 @@ let
     project:
     check {
       inherit project;
+      # The specs boot /rootfs.erofs from the test assets themselves.
       built = {
-        inherit
-          bytes
-          kernel
-          linux-guest
-          lowland
-          ;
-        # lowland.spec.js imports the facade; it boots /rootfs.erofs itself.
-        inherit lowland-image;
+        lowland = lowland.dist;
+        assets = [
+          lowland.assets.kernel
+          lowland.assets.agent
+        ];
       };
       assets = [
         "boot.cpio"

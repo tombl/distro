@@ -1,8 +1,6 @@
 {
-  bytes,
   lib,
-  linux-guest,
-  kernel,
+  lowland,
   pkgs,
   playwright,
   test-assets,
@@ -15,7 +13,13 @@ let
       name = "bridge-site-${project}";
       package = "@lowland/bridge-site";
       directory = "apps/bridge-site";
-      built = { inherit bytes kernel linux-guest; };
+      built = {
+        lowland = lowland.dist;
+        assets = [
+          lowland.assets.kernel
+          lowland.assets.agent
+        ];
+      };
       assets = test-assets.select [ "rootfs.erofs" ];
       inherit project;
     };
