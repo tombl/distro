@@ -1,0 +1,46 @@
+--- a/build.rs
++++ b/build.rs
+@@ -23,2 +23,3 @@
+     "linux_time_bits64",
++    "lowland",
+     "musl_v1_2_3",
+@@ -89,2 +90,7 @@
+ 
++    let lowland = env::var("TARGET").as_deref() == Ok("wasm32-lowland-linux-musl");
++    if lowland {
++        set_cfg("lowland");
++    }
++
+     let musl_v1_2_3 = env::var("RUST_LIBC_UNSTABLE_MUSL_V1_2_3").is_ok();
+@@ -92,3 +98,3 @@
+     // loongarch64 and ohos have already updated
+-    if musl_v1_2_3 || target_arch == "loongarch64" || target_env == "ohos" {
++    if lowland || musl_v1_2_3 || target_arch == "loongarch64" || target_env == "ohos" {
+         // FIXME(musl): enable time64 api as well
+@@ -98,3 +104,3 @@
+     println!("cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_LINUX_TIME_BITS64");
+-    if linux_time_bits64 {
++    if lowland || linux_time_bits64 {
+         set_cfg("linux_time_bits64");
+--- a/src/unix/linux_like/linux/musl/mod.rs
++++ b/src/unix/linux_like/linux/musl/mod.rs
+@@ -3,6 +3,9 @@
+ 
+ pub type pthread_t = *mut c_void;
+ pub type clock_t = c_long;
++#[cfg(lowland)]
++pub type time_t = i64;
++#[cfg(not(lowland))]
+ #[cfg_attr(
+     not(feature = "rustc-dep-of-std"),
+     deprecated(
+@@ -13,6 +16,9 @@
+     )
+ )]
+ pub type time_t = c_long;
++#[cfg(lowland)]
++pub type suseconds_t = i64;
++#[cfg(not(lowland))]
+ pub type suseconds_t = c_long;
+ pub type ino_t = u64;
+ pub type off_t = i64;
