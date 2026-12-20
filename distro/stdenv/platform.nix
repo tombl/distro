@@ -13,9 +13,10 @@ let
     # in with -fexceptions. Spelled as the backend option rather than
     # -fwasm-exceptions, which assembler-only invocations report as unused.
     "-wasm-enable-eh"
-    # The legacy EH encoding, chosen over exnref in "Userspace" in
-    # docs/architecture.md. Spelled out so an LLVM default flip can't change it.
-    "-wasm-use-legacy-eh"
+    # The standardized exnref encoding (try_table/throw_ref), chosen over the
+    # legacy one in "Userspace" in docs/architecture.md. LLVM 22 still
+    # defaults to legacy; spelled out so a default flip can't change it.
+    "-wasm-use-legacy-eh=false"
   ];
 in
 rec {

@@ -25,6 +25,10 @@
 
 ### Changed
 
+- **Breaking:** guest binaries use the standardized exnref encoding of
+  WebAssembly exception handling instead of the legacy one, so browsers need
+  Chrome and Edge 137, Firefox 131 or Safari 18.4 or later, and Node needs
+  24.15 or later.
 - Updated the WebAssembly architecture port to Linux 7.1 and moved immutable
   system images from SquashFS to EROFS.
 - Published packages bundle their private binary-data helpers so applications

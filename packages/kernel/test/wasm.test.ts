@@ -45,12 +45,15 @@ const memory = new WebAssembly.Memory({
 test("guest exception handlers cannot catch exit or exec halts", () => {
   // (module (import "host" "stop" (func $stop))
   //   (func (export "caught") (result i32)
-  //     (try (result i32) (do (call $stop) (i32.const 0))
-  //       (catch_all (i32.const 1)))))
-  // Built with wat2wasm --enable-exceptions; catch_all models C++ catch (...).
+  //     (block $handler
+  //       (try_table (catch_all $handler) (call $stop))
+  //       (return (i32.const 0)))
+  //     (i32.const 1)))
+  // Built with wasm-tools parse and strip --all, in the exnref encoding the
+  // guest toolchain emits; catch_all models C++ catch (...).
   const hex =
     "0061736d010000000108026000006000017f020d0104686f73740473746f700000" +
-    "03020101070a010663617567687400010a0e010c00067f100041001941010b0b";
+    "03020101070a010663617567687400010a1401120002401f4001020010000b41000f0b41010b";
   const guest = new WebAssembly.Module(
     Uint8Array.from(hex.match(/../g)!, (byte) => Number.parseInt(byte, 16)),
   );
