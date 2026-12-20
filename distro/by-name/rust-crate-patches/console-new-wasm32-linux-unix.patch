@@ -1,8 +1,7 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index e7961bf..ae07d10 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -96,8 +96,8 @@ mod kb;
+@@ -96,8 +96,8 @@
  mod term;
 -#[cfg(all(unix, not(target_arch = "wasm32")))]
 +#[cfg(unix)]
@@ -14,10 +13,9 @@ index e7961bf..ae07d10 100644
  #[cfg(windows)]
  mod windows_term;
 diff --git a/src/term.rs b/src/term.rs
-index 2ab9a46..6329c12 100644
 --- a/src/term.rs
 +++ b/src/term.rs
-@@ -111,11 +111,11 @@ impl TermTarget {
+@@ -111,11 +111,11 @@
          {
              TermFamily::WindowsConsole
          }
@@ -31,7 +29,7 @@ index 2ab9a46..6329c12 100644
          {
              TermFamily::Dummy
          }
-@@ -659,10 +659,10 @@ impl Read for &Term {
+@@ -659,10 +659,10 @@
          io::stdin().read(buf)
      }
  }
@@ -44,4 +42,3 @@ index 2ab9a46..6329c12 100644
  pub(crate) use crate::wasm_term::*;
  #[cfg(windows)]
  pub(crate) use crate::windows_term::*;
-# Lowland wasm32 Linux compatibility patch for the exact crate release.

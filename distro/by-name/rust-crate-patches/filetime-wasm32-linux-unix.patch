@@ -1,8 +1,7 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index b8ae665..c1e26ce 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -47,7 +47,10 @@ cfg_if::cfg_if! {
+@@ -47,7 +47,10 @@
      } else if #[cfg(windows)] {
          #[path = "windows.rs"]
          mod imp;
@@ -14,4 +13,3 @@ index b8ae665..c1e26ce 100644
          #[path = "wasm.rs"]
          mod imp;
      } else {
-# Lowland wasm32 Linux compatibility patch for the exact crate release.
