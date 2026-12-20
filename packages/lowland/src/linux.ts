@@ -12,11 +12,12 @@ import type { MachinePlugin, MachinePluginInput } from "./machine/plugin.ts";
 import {
   guestAgent,
   type ChildProcess,
-  type ExecOptions,
   type FileSystem,
   type GuestAgent,
   type Mount,
+  type RunOptions,
   type RunResult,
+  type SpawnOptions,
 } from "./guest/index.ts";
 import { image_mount, type ImageSource } from "./image/source.ts";
 
@@ -223,8 +224,8 @@ export class Linux implements AsyncDisposable {
    * `/` unless `options.cwd` says otherwise. With `options.terminal`, it
    * runs on a guest terminal and its standard error is part of `stdout`.
    */
-  run(argv: readonly string[], options?: ExecOptions): Promise<RunResult> {
-    return this.#guest.run(argv, { ...options, cwd: options?.cwd ?? "/" });
+  run(argv: readonly string[], options?: RunOptions): Promise<RunResult> {
+    return this.#guest.run(argv, options);
   }
 
   /**
@@ -249,8 +250,8 @@ export class Linux implements AsyncDisposable {
    * await shell.status;
    * ```
    */
-  async spawn(argv: readonly string[], options?: ExecOptions): Promise<ChildProcess> {
-    const child = await this.#guest.exec(argv, { ...options, cwd: options?.cwd ?? "/" });
+  async spawn(argv: readonly string[], options?: SpawnOptions): Promise<ChildProcess> {
+    const child = await this.#guest.spawn(argv, options);
     this.#children.add(child);
     void child.status.finally(() => this.#children.delete(child)).catch(() => {});
     return child;

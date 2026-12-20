@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import {
-  SystemError,
-  type ChildProcess,
-  type CommandStatus,
-  type TerminalSize,
-} from "../guest/index.ts";
+import { SystemError, type ChildProcess, exitCode, type TerminalSize } from "../guest/index.ts";
 import { rootImage } from "../image/index.ts";
 import { createNetwork, type Network } from "../machine/index.ts";
 import { NodeFS, nodeNetwork } from "../node/index.ts";
@@ -66,16 +61,6 @@ const VALUE_OPTIONS = new Set([
 ]);
 
 const NETWORKS = ["none", "nat"] as const;
-
-const SIGNALS: Record<string, number> = {
-  SIGHUP: 1,
-  SIGINT: 2,
-  SIGQUIT: 3,
-  SIGKILL: 9,
-  SIGUSR1: 10,
-  SIGUSR2: 12,
-  SIGTERM: 15,
-};
 
 /** A `--disk` or `--mount` value: a host path and where it goes in the guest. */
 export interface Attachment {
@@ -210,13 +195,6 @@ export async function machineOptions(run: RunArguments, network?: Network): Prom
     cpus: run.cpus,
     network,
   };
-}
-
-/** The exit status a shell would report for a guest command. */
-export function exitCode(status: CommandStatus): number {
-  if (status.signal === null) return status.code;
-  const number = typeof status.signal === "number" ? status.signal : SIGNALS[status.signal];
-  return 128 + (number ?? 0);
 }
 
 /** The host terminal a guest terminal follows. */
@@ -379,8 +357,16 @@ async function attach(child: ChildProcess, terminal: HostTerminal | undefined) {
   const signals = terminal
     ? (["SIGINT", "SIGTERM", "SIGHUP"] as const)
     : (["SIGINT", "SIGTERM"] as const);
+  // Not once the command has been reaped: its pid may belong to another
+  // process by then, while a descendant still holds the output open.
+  let reaped = false;
+  void child.status.then(
+    () => (reaped = true),
+    () => (reaped = true),
+  );
   const forwards = signals.map(
-    (signal) => [signal, () => void child.kill(signal).catch(() => {})] as const,
+    (signal) =>
+      [signal, () => void (reaped ? undefined : child.kill(signal).catch(() => {}))] as const,
   );
   const on_resize = () => void child.resize(window_size(terminal!)).catch(() => {});
   const input = terminal?.input ?? process.stdin;
@@ -414,7 +400,7 @@ async function attach(child: ChildProcess, terminal: HostTerminal | undefined) {
         // A pipe passes a reader that went away on to the writer as EPIPE,
         // but a terminal stays open for its input, so its writer would block
         // instead. Hang it up, as closing a terminal emulator would.
-        if (broken && terminal) void child.close().catch(() => {});
+        if (broken && terminal) void child[Symbol.asyncDispose]().catch(() => {});
       }),
       terminal ? undefined : forward_output(child.stderr, process.stderr, child.status),
     ]);

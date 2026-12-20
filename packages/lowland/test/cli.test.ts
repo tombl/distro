@@ -10,8 +10,9 @@ import { SystemError } from "../src/guest/index.ts";
 import type { Linux } from "../src/linux.ts";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import type { ExecOptions, TerminalSize } from "../src/guest/index.ts";
-import { execute, exitCode, parseRunArgs, type HostTerminal } from "../src/cli/run.ts";
+import type { SpawnOptions, TerminalSize } from "../src/guest/index.ts";
+import { execute, parseRunArgs, type HostTerminal } from "../src/cli/run.ts";
+import { exitCode } from "../src/guest/index.ts";
 import { UsageError } from "../src/cli/usage.ts";
 
 const cli = fileURLToPath(new URL("../src/cli/cli.ts", import.meta.url));
@@ -248,8 +249,8 @@ describe("lowland run arguments", () => {
   it("maps statuses to shell exit codes", () => {
     assert.equal(exitCode({ success: true, code: 0, signal: null }), 0);
     assert.equal(exitCode({ success: false, code: 7, signal: null }), 7);
-    assert.equal(exitCode({ success: false, code: 0, signal: "SIGKILL" }), 137);
-    assert.equal(exitCode({ success: false, code: 0, signal: 6 }), 134);
+    assert.equal(exitCode({ success: false, code: null, signal: "SIGKILL" }), 137);
+    assert.equal(exitCode({ success: false, code: null, signal: 6 }), 134);
   });
 });
 
@@ -284,6 +285,38 @@ describe("lowland run failures", () => {
   });
 });
 
+describe("lowland run signals", () => {
+  it("forwards no signal once the command has been reaped", async () => {
+    const kills: string[] = [];
+    // The command exits, but a descendant holds its output open.
+    const output = new TransformStream<Uint8Array, Uint8Array>();
+    const status = Promise.withResolvers<{ success: boolean; code: number; signal: null }>();
+    const child = {
+      stdin: new WritableStream<Uint8Array>(),
+      stdout: output.readable,
+      stderr: new ReadableStream<Uint8Array>({ start: (controller) => controller.close() }),
+      status: status.promise,
+      kill: async (signal: string) => void kills.push(signal),
+      resize: async () => {},
+      [Symbol.asyncDispose]: async () => {},
+    };
+    const create = async () =>
+      ({
+        spawn: async () => child,
+        [Symbol.asyncDispose]: async () => {},
+      }) as unknown as Linux;
+    const code = execute(parseRunArgs(["true"], {})!, ["true"], { create });
+    await new Promise(setImmediate);
+    process.emit("SIGINT");
+    status.resolve({ success: true, code: 0, signal: null });
+    await new Promise(setImmediate);
+    process.emit("SIGINT");
+    await output.writable.close();
+    assert.equal(await code, 0);
+    assert.deepEqual(kills, ["SIGINT"]);
+  });
+});
+
 describe("lowland run terminals", () => {
   // A stand-in host terminal and a machine whose command, on a guest
   // terminal, fails once the test lets it.
@@ -299,10 +332,10 @@ describe("lowland run terminals", () => {
     const terminal = { input, output } as unknown as HostTerminal;
     const failure = Promise.withResolvers<never>();
     const resizes: TerminalSize[] = [];
-    let spawned: ExecOptions | undefined;
+    let spawned: SpawnOptions | undefined;
     const create = async () =>
       ({
-        async spawn(_: string[], options: ExecOptions) {
+        async spawn(_: string[], options: SpawnOptions) {
           spawned = options;
           // The window changes size while the guest terminal is created.
           output.rows = 35;

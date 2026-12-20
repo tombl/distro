@@ -33,7 +33,7 @@
   working directory (`-w`), CPUs and host networking, and giving interactive
   commands a guest terminal (`-t`). `npx lowland build` takes the same options
   as `buildImage()`.
-- `guest.exec(argv, { terminal })` runs a process on a guest pseudoterminal as
+- `guest.spawn(argv, { terminal })` runs a process on a guest pseudoterminal as
   a session leader with job control, and `resize()` changes the terminal's
   size. `{ stdio }` connects its standard input, output and error to pipes,
   `/dev/null`, standard output (`2>&1`), or guest files.
@@ -46,7 +46,10 @@
   reverse plugin order, before teardown. The guest agent uses it to sync
   guest filesystems, so writes to a writable disk survive the close.
   `guest.sync()` syncs on demand.
-- Guest syscalls and shared filesystems throw one `SystemError`.
+- `guest.run(argv, { input })` feeds a command its input. Commands run in `/`
+  by default, `CommandStatus.code` is `null` for a signal, and `exitCode()`
+  gives a shell's exit status. Guest syscalls and shared filesystems throw one
+  `SystemError`.
 - The vsock device accepts guest-initiated connections: `listen(port,
   handler)` serves a host port for as long as the handler runs.
 - The kernel mounts EROFS images compressed with deflate, LZMA or LZ4, and
