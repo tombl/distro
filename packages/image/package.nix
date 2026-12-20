@@ -1,8 +1,13 @@
 {
+  apk-tools-host,
   bytes,
+  busybox,
   callPackage,
+  jq,
   kernel,
+  lib,
   linux-guest,
+  mkImage,
   node-workspace,
   pkgs,
 }:
@@ -15,10 +20,43 @@ let
     size = "64M";
   };
   builderImage = callPackage ./builder.nix { };
+
+  # mkImage's passthru carries the APKs it would install; reading them does
+  # not build the image itself.
+  testPackages = lib.listToAttrs (
+    map (package: lib.nameValuePair package.name package)
+      (mkImage {
+        name = "lowland-image-test-packages";
+        packages = [
+          busybox
+          jq
+        ];
+      }).packages
+  );
+  busyboxPackage = testPackages.busybox;
+  jqPackage = testPackages.jq;
+
+  # A repository index that nothing signs, which the build helper must refuse
+  # even when local packages are installed without signature checks.
+  unsignedRepository =
+    pkgs.runCommand "lowland-image-unsigned-repository"
+      {
+        nativeBuildInputs = [ apk-tools-host ];
+      }
+      ''
+        mkdir -p $out/wasm32
+        cp ${jqPackage}/${jqPackage.filename} $out/wasm32/${jqPackage.filename}
+        apk --allow-untrusted mkndx --output $out/wasm32/Packages.adb $out/wasm32/*.apk
+      '';
+
   # The directory layout test/assets.ts consumes, via LOWLAND_IMAGE_TEST_ASSETS
-  # or by building this attribute itself.
+  # or by building this attribute itself. A local package keeps the build
+  # helper test hermetic in the network-less Nix sandbox.
   test-assets = pkgs.linkFarm "lowland-image-test-assets" {
+    "busybox.apk" = "${busyboxPackage}/${busyboxPackage.filename}";
+    "jq.apk" = "${jqPackage}/${jqPackage.filename}";
     "rootfs.ext4" = ext4Root;
+    "unsigned-repository" = unsignedRepository;
   };
 
   # The workspace with every native artifact @lowland/image and its tests load
