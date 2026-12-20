@@ -44,6 +44,9 @@ type MaybePromise<T> = T | Promise<T>;
  * The arrays passed to storage are the guest's own memory. Use them only
  * until the returned promise settles: a guest reset waits for that, then
  * reuses the memory.
+ *
+ * A call that throws or rejects, or moves fewer bytes than asked, fails only
+ * its request: the guest sees an I/O error (EIO) and the device carries on.
  */
 export interface BlockStorage {
   /** Reads into `target` at `offset`, returning the bytes read. */
@@ -116,6 +119,18 @@ async function transfer(
   return moved;
 }
 
+/**
+ * Resolves to null if storage failed. A storage failure fails only its
+ * request, which the guest sees as EIO: it is not the machine's failure.
+ */
+async function settle<T>(operation: () => MaybePromise<T>): Promise<T | null> {
+  try {
+    return await operation();
+  } catch {
+    return null;
+  }
+}
+
 class BlockDevice extends VirtioDevice {
   readonly #storage: BlockStorage;
   /** Writes in flight, which a flush must wait for. */
@@ -181,11 +196,13 @@ class BlockDevice extends VirtioDevice {
           break;
         }
         if (length === 0) break;
-        const read = await transfer(
-          offset,
-          segments,
-          (at, target) => storage.read(at, target),
-          storage.readv && ((at, targets) => storage.readv!(at, targets)),
+        const read = await settle(() =>
+          transfer(
+            offset,
+            segments,
+            (at, target) => storage.read(at, target),
+            storage.readv && ((at, targets) => storage.readv!(at, targets)),
+          ),
         );
         if (read !== length) result = BlockDeviceStatus.IOERR;
         else n = length;
@@ -216,19 +233,22 @@ class BlockDevice extends VirtioDevice {
         );
         this.#writes.add(written);
         try {
-          if ((await written) !== length) result = BlockDeviceStatus.IOERR;
+          if ((await settle(() => written)) !== length) result = BlockDeviceStatus.IOERR;
         } finally {
           this.#writes.delete(written);
         }
         break;
       }
       case BlockDeviceRequestType.FLUSH: {
-        if (!storage.flush) {
+        const flush = storage.flush;
+        if (!flush) {
           result = BlockDeviceStatus.UNSUPP;
           break;
         }
         await Promise.allSettled(this.#writes);
-        await storage.flush();
+        if ((await settle(() => flush.call(storage))) === null) {
+          result = BlockDeviceStatus.IOERR;
+        }
         break;
       }
       case BlockDeviceRequestType.GET_ID:
