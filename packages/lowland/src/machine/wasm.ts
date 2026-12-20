@@ -229,10 +229,13 @@ export interface Imports {
     exec_handoff(): void;
     /**
      * For an exec in place: allocates and instantiates the compiled image in
-     * this worker, then replaces this worker's image with it.
+     * this worker, then replaces this worker's image with it. A worker that
+     * hosts its COPY clone's own snapshot instead reuses that memory, past
+     * the point of no return, or returns WASM_EXEC_PREPARE_SUCCESSOR from
+     * exec_prepare() to have the image run in a successor.
      */
     exec_prepare(): number;
-    exec_instantiate(): void;
+    exec_instantiate(): number;
     /** Abandons the user stack after an exec in place replaced the instance. */
     unwind(): never;
     /** Returns 1 when unwind() ended the call, so the kernel enters the new image. */

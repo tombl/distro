@@ -366,6 +366,22 @@ const runRemoteMemoryLifecycleBatch = async (batch: string | number, iterations:
   return collectProcess(await lifecycleGuest.agent.spawn(["sh", "-c", script]));
 };
 
+// Kernel threads run in workers too, and Linux starts some of them lazily
+// (a workqueue worker when one is needed), so a test of reclaimed process
+// workers needs their number.
+const countRemoteMemoryLifecycleKernelThreads = async () => {
+  if (!lifecycleGuest) throw new Error("remote-memory lifecycle guest is not running");
+  const result = await collectProcess(
+    await lifecycleGuest.agent.spawn([
+      "sh",
+      "-c",
+      "grep -l '^PPid:[[:space:]]*2$' /proc/[0-9]*/status 2>/dev/null | wc -l",
+    ]),
+  );
+  // kthreadd's children, and kthreadd.
+  return Number(result.stdout.trim()) + 1;
+};
+
 const closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
@@ -703,7 +719,10 @@ const execCacheOpfs = async () => {
       if (!result.status.success) throw new Error(`${script}: ${result.stderr}`);
       return result.stdout;
     };
-    const banner = async () => (await sh("/s/busybox --help 2>&1 | head -n 1")).slice(0, 10);
+    // The shell execs BusyBox rather than forking a child for a pipeline: a
+    // forked child's exec runs in place, where compiling it again can cost
+    // less than the successor a hit needs, so it would not hit.
+    const banner = async () => (await sh("exec /s/busybox --help 2>&1")).slice(0, 10);
     const hits = () => exec_cache_stats(machine)?.hits ?? 0;
 
     // BusyBox, and a copy of the same size with another version digit.
@@ -841,6 +860,7 @@ export const hooks = {
   processReservations,
   remoteMemoryMetadata,
   startRemoteMemoryLifecycle,
+  countRemoteMemoryLifecycleKernelThreads,
   runRemoteMemoryLifecycleBatch,
   closeRemoteMemoryLifecycle,
   schedulerHandoffStress,

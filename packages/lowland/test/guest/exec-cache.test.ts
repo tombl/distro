@@ -60,9 +60,14 @@ async function variants(guest: GuestAgent) {
   return { a: banner(a), b: banner(b), bytes: { a, b } };
 }
 
-/** The banner the program at `path` (named busybox) prints. */
+/**
+ * The banner the program at `path` (named busybox) prints. The shell execs
+ * it rather than forking a child for a pipeline: a forked child's exec runs
+ * in place, where compiling BusyBox again can cost less than the successor a
+ * hit needs, so it would not hit.
+ */
 async function which(guest: GuestAgent, path: string): Promise<string> {
-  const out = await sh(guest, `"${path}" --help 2>&1 | head -n 1`);
+  const out = await sh(guest, `exec "${path}" --help 2>&1`);
   return out.slice(0, 10);
 }
 
@@ -193,6 +198,10 @@ test("a file the host changes on an uncached shared filesystem runs the new cont
   const times = await stat(file);
   await guest.fs.mkdir("/s");
   await guest.mount("shared", "/s", { type: "virtiofs" });
+  // The device numbers inodes by its node ids, and a file the guest forgets
+  // comes back with a new one, so a program no process holds runs under a
+  // new key each time. Hold it, as a running copy would.
+  const holder = await guest.spawn(["sh", "-c", "exec 3</s/busybox; exec sleep 600"]);
   assert.equal(await cache(guest, machine, "/s/busybox"), v.a);
   // Same size and mtime, written behind the guest's back.
   await writeFile(file, v.bytes.b);
@@ -209,6 +218,8 @@ test("a file the host changes on an uncached shared filesystem runs the new cont
   await utimes(file, times.atime, times.mtime);
   assert.equal(await which(guest, "/om/busybox"), v.a);
   await sh(guest, "umount /om");
+  await holder.kill("SIGKILL");
+  await holder.status;
   await guest.unmount("/s");
 });
 
