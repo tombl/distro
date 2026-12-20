@@ -4,10 +4,11 @@
 
 - Flake-enabled [Nix](https://nixos.org/download) on any Linux distribution.
   Nix bootstraps every other dependency, including the toolchains.
-- On macOS, every package is a Linux derivation. Run nixpkgs'
-  [Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder)
-  and select a Linux system explicitly, e.g.
-  `nix build --system aarch64-linux .#busybox`.
+- On macOS, we recommend setting up the nixpkgs
+  [Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder).
+  Select the builder's system with each build, for example
+  `nix build --system aarch64-linux .#busybox`. Native builds on Apple
+  silicon are best effort.
 - Clone this repository and enter `nix develop` (or
   `echo 'use flake' > .envrc && direnv allow`, if you use direnv) to get the
   pinned environment.

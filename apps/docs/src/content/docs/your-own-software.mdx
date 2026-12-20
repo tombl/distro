@@ -99,23 +99,54 @@ services in the background and waits works.
 
 ## Compiling your own
 
-The SDK cross-compiles C and C++ for the guest. It is a Nix package set, so you need
+The SDK cross-compiles C, C++, Rust and Go for the guest. It is a Nix package set, so you need
 [Nix](https://nixos.org/download) with flakes. On macOS, guest programs build on a Linux
 builder such as the
 [nixpkgs Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder).
 
 ### With the porting template
 
+Start with a C program that asks the running kernel for its name and architecture. Build
+it once and run it in two places.
+
 ```sh
 mkdir hello && cd hello
 nix flake init -t github:tombl/distro#port
-nix build .#image
+nix build .#image -o public/hello.erofs
 npm install
-node boot.mjs result
+npm run boot
+npm run dev
 ```
 
-That prints `Hello from Linux on wasm!`, as does `npx lowland run --image result hello`. The template has a C program, a `package.nix` that
-builds it, a `flake.nix` that builds an image with `mkImage`, and `boot.mjs`, which boots it.
+`npm run boot` prints `Hello from Linux on wasm!` in Node. Open the local URL printed by
+`npm run dev` to see the same greeting in a browser. Edit the message in `hello.c`, repeat
+the `nix build` command and reload the page. The browser runs the new binary locally.
+
+Both entry points call this function.
+
+```js title="hello.mjs"
+import { Linux } from "lowland";
+
+export async function hello(image) {
+  const linux = await Linux.create({ image });
+  try {
+    return await linux.run(["hello"]);
+  } finally {
+    await linux.shutdown();
+  }
+}
+```
+
+Node passes the file path `public/hello.erofs`. The page passes `hello.erofs`, a URL
+relative to the page. Vite serves the files under `public/` and sets the
+[isolation headers](/hosting/#the-headers) in development and preview. For deployment,
+run `npm run build` and serve `dist/` with the same headers.
+
+The program also runs without either entry point.
+
+```sh
+npx lowland run --image public/hello.erofs hello
+```
 
 `package.nix` is an ordinary `stdenv.mkDerivation` whose `stdenv` cross-compiles for the guest.
 The prefix is `/` and `DESTDIR` is the output, so `make install` puts the program at
@@ -123,8 +154,8 @@ The prefix is `/` and `DESTDIR` is the output, so `make install` puts the progra
 convention. To port something else, point `src` at its source and add dependencies from the
 package set to `buildInputs`.
 
-`mkImage` takes the same `files`, `links` and `format` as `buildImage()`, but installs Nix
-packages, not packages from the public repository:
+`mkImage` takes the same `files`, `links` and `format` as `buildImage()` and installs Nix
+packages. To include `jq` alongside your program, change the image in `flake.nix`.
 
 ```nix
 image = wasmpkgs.mkImage {
@@ -134,25 +165,147 @@ image = wasmpkgs.mkImage {
 };
 ```
 
-### With the SDK shell
+### Share a package
 
-To build by hand:
+To let another application choose what goes into its image, give it the APK. The template
+defines `apk = wasmpkgs.mkApk hello;` in `flake.nix`. This uses the same packaging step as
+`mkImage`. Build just the archive with Nix.
+
+```sh
+nix build .#apk
+```
+
+The output directory contains `hello-1.0-r0.apk`. An embedder with the file and the
+`lowland` npm package can build and run an image offline.
+
+```sh
+npx lowland build -p ./result/hello-1.0-r0.apk -o standalone.erofs
+npx lowland run --image standalone.erofs hello
+```
+
+This works without a shell because `hello` is a static executable. If a program needs other
+packages, include them in the image too. Local APKs are unsigned, so only install archives
+you trust.
+
+By default `mkApk` takes the package name and version from the derivation. You can declare
+runtime dependencies in `passthru.apk.depends` and refer to the exact archive path from
+Nix with `"${apk}/${apk.filename}"`.
+
+### Try a program without packaging it
+
+In the template directory, enter the SDK shell on Linux. All four compilers are in
+the same shell. They build for the guest by default.
 
 ```sh
 nix develop github:tombl/distro#sdk
 ```
 
-`CC`, `CXX`, `AR` and the rest name the guest toolchain, so `./configure` and CMake work without
-flags. Meson takes `--cross-file wasm32-unknown-linux-musl`. Install into a staging directory
-and put the result in an image with `lowland build`:
+Pick one of these examples. Each one puts a single executable at `/bin/hello` in the
+image the template loads. The program can run without a shell or an APK database.
+
+#### C and C++
 
 ```sh
-./configure --prefix=/usr && make && make install DESTDIR=$PWD/stage
-npx lowland build -p busybox -f ./stage/usr/bin/hello:/usr/bin/hello -o hello.erofs
+clang hello.c -o hello
+npx lowland build -f ./hello:/bin/hello -o public/hello.erofs
 ```
 
-Use `--prefix=/usr`. Programs started by the guest agent search
-`PATH=/bin:/usr/bin:/sbin:/usr/sbin`, which leaves out `/usr/local/bin`.
+Use `clang++` for a C++ program, including the final link. Both drivers target
+`wasm32-unknown-linux-musl`.
+
+#### Rust
+
+```sh
+cargo new --bin hello-rust
+cd hello-rust
+cargo build --release
+cd ..
+npx lowland build -f ./hello-rust/target/wasm32-lowland-linux-musl/release/hello-rust:/bin/hello -o public/hello.erofs
+```
+
+The SDK's Rust target is `wasm32-lowland-linux-musl`. The vendor distinguishes
+Lowland from WALI, which also reports `wasm32`, `linux` and `musl` but uses a
+64-bit C `long`. Lowland uses a 32-bit C `long`. To isolate a change to this target,
+use a condition like this one.
+
+```rust
+#[cfg(all(
+    target_arch = "wasm32",
+    target_os = "linux",
+    target_env = "musl",
+    target_vendor = "lowland",
+))]
+const _: () = assert!(size_of::<std::ffi::c_long>() == 4);
+```
+
+#### Go
+
+```sh
+cat > hello.go <<'EOF'
+package main
+
+import "fmt"
+
+func main() { fmt.Println("Hello from Go!") }
+EOF
+go build -o hello-go hello.go
+npx lowland build -f ./hello-go:/bin/hello -o public/hello.erofs
+```
+
+The shell sets `GOOS=linux` and `GOARCH=wasm`. For a project that calls C code,
+use `CGO_ENABLED=1 go build`. The SDK supplies the guest C compiler.
+
+#### Run the result
+
+```sh
+npm run boot
+npm run dev
+```
+
+The greeting in Node and on the page comes from the program you just compiled.
+After an edit, repeat the compiler and image commands and reload the page.
+
+### Working with dependencies
+
+Start with the versions your project already uses. Cargo and Go resolve dependencies
+as usual. For libraries that need a port, the SDK looks up a prepared source tree by
+version and upstream checksum. You can see which sources the build uses.
+
+```sh
+# In a Cargo project with a lockfile
+cargo build --locked
+cargo tree --locked
+
+# In a Go module
+go build -mod=readonly .
+go list -deps -f '{{if .Module}}{{.ImportPath}} {{.Dir}}{{end}}' .
+```
+
+When a host build script and a guest library share a crate, Cargo builds each from
+the same source tree. Target conditions select the guest code. An explicit host build
+such as `cargo build --target host-tuple` uses the original sources.
+
+If the SDK reports a missing port, look up the selected version with
+`cargo tree -i libc` or `go list -m golang.org/x/sys`, for example. You can provide
+your own port with a Cargo `[patch.crates-io]` entry or a local Go `replace` directive.
+The SDK leaves workspace sources, local dependencies and Go vendor directories alone.
+
+### Cross-compiling an existing C project
+
+`CC`, `CXX`, `AR` and the rest name the guest toolchain. The shell configures Autoconf and
+CMake. Meson takes `--cross-file wasm32-unknown-linux-musl`. For an Autotools project
+that installs a program called `hello`, stage the files and put them in an image with
+`lowland build`.
+
+```sh
+./configure --prefix=/usr/local && make && make install DESTDIR=$PWD/stage
+npx lowland build -f ./stage/usr/local/bin/hello:/usr/local/bin/hello:0755 -o hello.erofs
+npx lowland run --image hello.erofs hello
+```
+
+The guest agent searches `/usr/local/sbin` and `/usr/local/bin` first, so you can run the
+installed program by name. See [Run a program](/running-programs/#run-a-program) for the full
+search path.
 
 Most programs build unchanged. The ones that don't usually fork, map memory, or spin.
 [What runs, and what doesn't](/what-runs/) covers each case and what to change.

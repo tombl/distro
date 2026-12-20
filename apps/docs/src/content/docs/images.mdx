@@ -163,7 +163,7 @@ the image in it, and writes it to `output`. It runs only in Node.js. Its options
 
 | Option     | Default          | Description                                                                                                                                                                                    |
 | ---------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages` | required         | Packages to install. A name such as `"jq"` is installed from the public repository, with its dependencies and a signature check. A value that ends in `.apk` or contains `/` is a local file, installed without a signature check. At least one package is required. |
+| `packages` | `[]`             | Packages to install. A name such as `"jq"` is installed from the public repository, with its dependencies and a signature check. A value that ends in `.apk` or contains `/` is a local file, installed without a signature check.                                   |
 | `files`    | `{}`             | Host files to copy, keyed by absolute guest path. A value is a host path, or `{ source, mode }` with an octal mode string such as `"0755"`. Without a mode, a file keeps its host mode. A directory is copied whole, and its guest path must not already exist in the image. |
 | `links`    | `{}`             | Symbolic links to create, keyed by absolute guest path, with the link target as the value.                                                                                                    |
 | `format`   | `"erofs"`        | `"erofs"` or `"ext4"`.                                                                                                                                                                         |
@@ -171,6 +171,13 @@ the image in it, and writes it to `output`. It runs only in Node.js. Its options
 | `label`    | none             | The filesystem label, 1 to 15 letters, digits, dots, underscores, or hyphens.                                                                                                                  |
 | `size`     | `"256M"`         | The image size, in bytes or with a `K`, `M`, or `G` suffix. An EROFS image is only as large as its contents, so for EROFS this is the largest size allowed.                                    |
 | `output`   | required         | The path to write the image to.                                                                                                                                                                |
+
+Supply at least one package, file or link. A standalone executable can go straight into
+the image, without a package database or a shell.
+
+```js
+await buildImage({ files: { "/bin/hello": "./hello" }, output: "hello.erofs" });
+```
 
 The machine that runs the build uses the host's network only when a package is given by name.
 Files and links are applied after the packages are installed. Like `mkImage`, `buildImage()`
@@ -209,13 +216,14 @@ wasmpkgs.mkImage {
 ```
 
 `mkImage` is a function in the Nix package set of `github:tombl/distro`, which the porting
-template calls `wasmpkgs`. Its result is the image file, named `${name}.${format}`. Its
-arguments are:
+template calls `wasmpkgs`. Its result is the image file, named `${name}.${format}`. Like
+`buildImage()`, it needs at least one package, file or link. An image built solely from
+files and links needs no APK repository.
 
 | Argument   | Default          | Description                                                                                                                                                                                  |
 | ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`     | required         | The name of the result.                                                                                                                                                                      |
-| `packages` | required         | Guest packages to install: packages from the package set, such as `wasmpkgs.busybox`, and packages you build with its `stdenv`. At least one package is required.                           |
+| `packages` | `[ ]`            | Guest packages to install: packages from the package set, such as `wasmpkgs.busybox`, and packages you build with its `stdenv`.                                                             |
 | `files`    | `{ }`            | Files to add, keyed by absolute guest path. A value is a path, or `{ source; mode; }` with an octal mode string such as `"0755"`. Without a mode, a file is `0755` if it is executable and `0644` otherwise. |
 | `links`    | `{ }`            | Symbolic links to create, keyed by absolute guest path, with the link target as the value.                                                                                                   |
 | `format`   | `"erofs"`        | `"erofs"` or `"ext4"`.                                                                                                                                                                       |

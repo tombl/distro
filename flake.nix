@@ -116,7 +116,7 @@
       templates = {
         port = {
           path = ./templates/port;
-          description = "A program ported to Linux on WebAssembly, with an image and a Node boot script";
+          description = "Build a Linux program for WebAssembly and run it in Node and the browser";
         };
         default = self.templates.port;
       };

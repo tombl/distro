@@ -31,6 +31,10 @@
         in
         {
           inherit hello;
+          apk = wasmpkgs.mkApk hello;
+          # Use the runtime from the same revision as the SDK when testing a
+          # change to Lowland before its next npm release.
+          lowland = lowland.packages.${system}.lowland;
           image = wasmpkgs.mkImage {
             name = "hello";
             packages = [

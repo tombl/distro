@@ -190,9 +190,16 @@ npx lowland build --package busybox --package curl \
   --output app.erofs
 ```
 
-`lowland build` builds a system image from apk packages and host files. It
-takes the same options as `buildImage()` from `lowland/image/build`, as
-flags:
+For a standalone guest executable, you can omit the packages entirely.
+These commands work offline once you have installed `lowland`.
+
+```sh
+npx lowland build -f ./hello:/bin/hello -o hello.erofs
+npx lowland run --image hello.erofs hello
+```
+
+`lowland build` accepts the same options as `buildImage()` from
+`lowland/image/build`. Supply at least one package, file or link.
 
 - `-p`, `--package <name|path>` installs a package by name, or from a local
   `.apk` file. Repeat it for each package.

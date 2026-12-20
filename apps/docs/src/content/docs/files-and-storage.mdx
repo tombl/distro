@@ -139,8 +139,9 @@ Some behavior to know before you rely on it:
   shows. File contents the guest has read can still be cached.
 - **`BrowserFS` emulates POSIX.** The browser file system API has no permissions, ownership or
   atomic rename. `BrowserFS` keeps modes, owners and timestamps in memory, so they reset when
-  you create a new `BrowserFS`. Rename copies and then deletes, so one that fails partway can
-  lose the old destination, leave a partial new one, or leave both names. The
+  you create a new `BrowserFS`. Rename copies and then deletes. A regular file keeps its old
+  contents until the replacement write succeeds. A failed delete can leave both names, and
+  a directory copy can leave a partial tree. The
   [reference](/reference/guest/#BrowserFS) has the details.
 - **`NodeFS` confines paths, within limits.** It keeps the guest inside the shared directory,
   but cannot guarantee that while another host process moves things around in it. Share a
@@ -255,12 +256,16 @@ Serials beginning with `m` and a number are taken by the mount table's own disks
 The guest kernel caches recent writes. `linux.shutdown()` and `await using` on a `Linux`
 instance ask PID 1 to sync and unmount the filesystems. If you use `bootMachine()` with
 the agent, call `guest.shutdown()` before disposing the machine. Disposing a raw machine,
-calling `kill()` or closing a tab can lose buffered writes. Call `linux.fs.sync()` after
+calling `kill()` or closing a tab can lose buffered writes. Call `await linux.fs.sync()` after
 writes that matter.
 
-A browser tab can close at any moment, so sync after writes that matter, or mount with
-`options: "sync"` and accept slower writes. Ask for durable storage with
-`navigator.storage.persist()`, or the browser may evict the file under storage pressure.
+The installed system at low.land sets the dirty page expiry and writeback intervals to
+half a second and mounts ext4 with `commit=1`. This shortens the usual delay without making
+every write synchronous. A reload can still lose recent changes. The library leaves the
+kernel defaults alone.
+
+Browser storage eviction is a separate risk. Use `navigator.storage.persist()` to request
+persistent storage for your origin.
 
 An ext4 disk that was not unmounted cleanly needs its journal recovered. It still mounts in mode
 `"rw"`, which recovers it, but mode `"ro"` or `"overlay"` fails, because read-only storage cannot

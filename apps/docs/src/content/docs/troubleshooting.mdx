@@ -76,8 +76,10 @@ They do not exist in the guest. See [What runs, and what doesn't](/what-runs/).
 
 ## A program installed to `/usr/local/bin` is "not found"
 
-The guest agent's `PATH` is `/bin:/usr/bin:/sbin:/usr/sbin`. Configure with `--prefix=/usr`, or
-run it by full path.
+Try the full path, for example `linux.run(["/usr/local/bin/hello"])`. If that works, check
+whether you set `env.PATH`. It replaces the [default search path](/running-programs/#run-a-program),
+which includes `/usr/local/bin`. If the full path also fails, check the path in the image and,
+for a script, the interpreter named on its first line.
 
 ## `wget https://...` fails in the browser
 
@@ -103,9 +105,9 @@ fewer processes, or slow the rate.
 
 ## Files written to a disk are missing after reload
 
-The guest kernel had not written them yet when the machine was killed or the tab closed. Shut
-the machine down instead of killing it, call `linux.fs.sync()` after writes that matter, and mount
-with `options: "sync"` if the tab may close at any time. See
+The guest kernel can still have buffered writes when a machine is killed or a tab closes.
+Call `await linux.fs.sync()` after writes that matter and use `await linux.shutdown()` for
+an orderly shutdown. See
 [Files and storage](/files-and-storage/#dont-lose-writes).
 
 ## `NoModificationAllowedError` when attaching an OPFS disk
