@@ -11,14 +11,11 @@ let
   # The guest half of the protocol, built for the guest and booted from its
   # own disk.
   agent = callPackage ./agent/package.nix { };
-  agentDisk = callPackage ./agent-disk.nix { inherit agent; };
+  agentInitramfs = callPackage ./agent-initramfs.nix { inherit agent; };
   rootfs = callPackage ./rootfs.nix { };
   ext4Root = callPackage ./rootfs.nix {
     format = "ext4";
     size = "64M";
-  };
-  wrongRoot = callPackage ./rootfs.nix {
-    label = "WRONG_ROOT";
   };
 
   package = pkgs.stdenvNoCC.mkDerivation {
@@ -49,7 +46,7 @@ let
       runHook preBuild
 
       ${node-workspace.installBuilt { inherit bytes kernel; }}
-      cp ${agentDisk} packages/linux-guest/agent.img
+      cp ${agentInitramfs} packages/linux-guest/agent.cpio
       pnpm --filter=@lowland/guest build
 
       runHook postBuild
@@ -71,7 +68,6 @@ let
     paths = [ "packages/linux-guest" ];
     built = { inherit bytes kernel; };
     assets = test-assets.select [
-      "agent.img"
       "boot.cpio"
       "getdents-inode"
       "lifecycle.erofs"
@@ -79,10 +75,9 @@ let
       "rootfs.erofs"
       "rootfs.ext4"
       "user-trap"
-      "wrong-root.erofs"
     ];
     command = ''
-      cp ${agentDisk} packages/linux-guest/agent.img
+      cp ${agentInitramfs} packages/linux-guest/agent.cpio
       pnpm --filter=@lowland/guest check
       timeout --kill-after=5 300 pnpm --filter=@lowland/guest test
     '';
@@ -94,10 +89,9 @@ package
   # distro/build-support/node/test-assets.nix.
   inherit
     agent
-    agentDisk
+    agentInitramfs
     ext4Root
     rootfs
-    wrongRoot
     ;
   tests = {
     tests.integration = integration;
