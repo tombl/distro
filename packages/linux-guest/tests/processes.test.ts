@@ -4,7 +4,7 @@ import type { MachinePlugin } from "@lowland/kernel/plugin";
 import { test } from "node:test";
 import { O } from "../src/abi.ts";
 import { GuestSession } from "../src/conn.ts";
-import { guestAgent, SystemError, type GuestAgent } from "../src/index.ts";
+import { guestAgent, SeekMode, SystemError, type GuestAgent } from "../src/index.ts";
 import { spawn_stdio, spawn_terminal } from "../src/process.ts";
 import {
   type FileAction,
@@ -22,6 +22,22 @@ import {
 import { agent_initramfs, busybox_initramfs, root_mount } from "./assets.ts";
 import { guest_test } from "./fixture.ts";
 import { collect, console_output, pattern_bytes } from "./helpers.ts";
+
+const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const succeeded = { success: true, code: 0, signal: null };
+
+// Fails rather than hangs if `promise` does not settle in time.
+async function within<T>(ms: number, promise: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`still pending after ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([promise, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 async function assert_missing_program(guest: GuestAgent) {
   const missing = (error: unknown) => error instanceof SystemError && error.code === "ENOENT";
@@ -185,6 +201,108 @@ guest_test("processes", async (t, fixture) => {
         code: 0,
         signal: null,
       });
+    });
+
+    await t.test("connects standard descriptors to /dev/null", async () => {
+      const child = await guest.exec(["sleep", "30"], { stdio: ["null", "null", "pipe"] });
+      try {
+        assert.equal(await guest.fs.readLink(`/proc/${child.pid}/fd/0`), "/dev/null");
+        assert.equal(await guest.fs.readLink(`/proc/${child.pid}/fd/1`), "/dev/null");
+        assert.equal((await collect(child.stdout)).byteLength, 0);
+        await assert.rejects(child.stdin.getWriter().write(new Uint8Array(1)), TypeError);
+      } finally {
+        await child.close();
+      }
+      // Input ends at once and output is discarded. run() closes stdin, which
+      // is fine with no pipe behind it.
+      const result = await guest.run(["sh", "-c", "cat; echo lost; echo kept >&2"], {
+        stdio: ["null", "null", "pipe"],
+      });
+      assert.deepEqual(result.status, succeeded);
+      assert.equal(result.stdout.byteLength, 0);
+      assert.equal(decode(result.stderr), "kept\n");
+    });
+
+    await t.test("sends standard error to standard output", async () => {
+      const result = await guest.run(["sh", "-c", "echo out; echo err >&2; echo out"], {
+        stdio: ["pipe", "pipe", "stdout"],
+      });
+      assert.deepEqual(result.status, succeeded);
+      assert.equal(decode(result.stdout), "out\nerr\nout\n");
+      assert.equal(result.stderr.byteLength, 0);
+    });
+
+    await t.test("reads standard input from a guest file", async () => {
+      const path = `${directory}/input.txt`;
+      await guest.fs.writeTextFile(path, "one\ntwo\n");
+      await using input = await guest.fs.open(path);
+      const result = await guest.run(["cat"], { stdio: [input, "pipe", "pipe"] });
+      assert.deepEqual(result.status, succeeded);
+      assert.equal(decode(result.stdout), "one\ntwo\n");
+      // The process shared the file's offset.
+      assert.equal(await input.seek(0, SeekMode.Current), 8);
+    });
+
+    await t.test("writes standard output to a guest file", async () => {
+      const path = `${directory}/output.txt`;
+      {
+        await using output = await guest.fs.open(path, { write: true, create: true });
+        const result = await guest.run(["sh", "-c", "echo out; echo err >&2"], {
+          stdio: ["null", output, "stdout"],
+        });
+        assert.deepEqual(result, {
+          status: succeeded,
+          stdout: new Uint8Array(),
+          stderr: new Uint8Array(),
+        });
+      }
+      assert.equal(await guest.fs.readTextFile(path), "out\nerr\n");
+    });
+
+    await t.test("spawns concurrently on crossed guest files", async () => {
+      // Each spawn holds its files only until the agent replies, whatever
+      // their order, so crossing them cannot deadlock either the spawns or
+      // the files' close.
+      const a = await guest.fs.open(`${directory}/a.txt`, { write: true, create: true });
+      const b = await guest.fs.open(`${directory}/b.txt`, { write: true, create: true });
+      const results = await within(
+        10_000,
+        Promise.all([
+          guest.run(["sh", "-c", "echo 1; echo 2 >&2"], { stdio: ["null", a, b] }),
+          guest.run(["sh", "-c", "echo 3; echo 4 >&2"], { stdio: ["null", b, a] }),
+        ]),
+      );
+      await within(10_000, Promise.all([a.close(), b.close()]));
+      assert.deepEqual(
+        results.map((result) => result.status),
+        [succeeded, succeeded],
+      );
+      const lines = async (path: string) => (await guest.fs.readTextFile(path)).split("\n").sort();
+      assert.deepEqual(await lines(`${directory}/a.txt`), ["", "1", "4"]);
+      assert.deepEqual(await lines(`${directory}/b.txt`), ["", "2", "3"]);
+    });
+
+    await t.test("passes a process only its standard descriptors", async () => {
+      // Open files, pipes, and lanes are all close-on-exec on the agent's
+      // side, so ls sees fds 0-2 and the directory it opened.
+      await using held = await guest.fs.open(`${directory}/large.bin`);
+      const result = await guest.run(["ls", "/proc/self/fd"], { stdio: [held, "pipe", "pipe"] });
+      assert.equal(decode(result.stdout), "0\n1\n2\n3\n");
+    });
+
+    await t.test("rejects invalid stdio before spawning", async () => {
+      const closed = await guest.fs.open(`${directory}/large.bin`);
+      await closed.close();
+      for (const options of [
+        { terminal: true, stdio: ["pipe", "pipe", "pipe"] },
+        { stdio: ["stdout", "pipe", "pipe"] },
+        { stdio: ["pipe", "pipe"] },
+        { stdio: ["pipe", "pipe", "file"] },
+        { stdio: [closed, "pipe", "pipe"] },
+      ]) {
+        await assert.rejects(guest.exec(["true"], options as never), TypeError);
+      }
+      assert.deepEqual((await guest.run(["true"])).status, succeeded);
     });
 
     await t.test("reaps adopted orphan processes", async () => {
