@@ -2,7 +2,11 @@
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
 import { platform, type WorkerHandle } from "./platform.ts";
-import { configure_machine, run_machine_booted } from "./plugin-internal.ts";
+import {
+  close_failed_boot_devices,
+  configure_machine,
+  run_machine_booted,
+} from "./plugin-internal.ts";
 import type { MachinePluginInput } from "./plugin.ts";
 import { assert, unreachable } from "./util.ts";
 import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
@@ -94,15 +98,23 @@ export interface BootMachineOptions {
    * devices passed here from the start of the call, even if boot fails.
    */
   plugins?: readonly MachinePluginInput[];
+  /**
+   * What a reboot does. `"restart"`, the default, boots a fresh kernel on the
+   * same devices, as QEMU does: the devices are reset rather than configured
+   * again, and every plugin's `booted` hook runs again. `"exit"` ends the
+   * machine with the exit reason `"reboot"`, like QEMU's `-no-reboot`.
+   */
+  reboot?: "restart" | "exit";
 }
 
 /**
- * How a machine ended. `"poweroff"` covers a halt too. `"crash"` is a kernel
- * panic, as a {@link MachinePanicError}, or a failure on the host, such as a
- * device's.
+ * How a machine ended. `"poweroff"` covers a halt too. `"reboot"` happens
+ * only with `reboot: "exit"`. `"crash"` is a kernel panic, as a
+ * {@link MachinePanicError}, or a failure on the host, such as a device's.
  */
 export type MachineExit =
   | { readonly reason: "poweroff" | "kill" }
+  | { readonly reason: "reboot" }
   | { readonly reason: "crash"; readonly error: unknown };
 
 /**
@@ -115,13 +127,20 @@ export type MachineExit =
  * ```
  */
 export interface Machine extends AsyncDisposable {
-  /** The machine's physical memory. */
+  /** The machine's physical memory. A reboot replaces it. */
   readonly memory: WebAssembly.Memory;
   /**
    * Settles once the machine has ended, however it ended: the guest powered
    * off, it was killed, or it crashed. It never rejects.
    */
   readonly exited: Promise<MachineExit>;
+  /**
+   * Resolves after the next guest-initiated reboot and all its `booted` hooks.
+   * Read this before triggering a reboot. It rejects if the machine ends first.
+   */
+  readonly nextBoot: Promise<void>;
+  /** True from the guest's restart request through the new boot's hooks. */
+  readonly rebooting: boolean;
   /**
    * Pulls the plug: stops the machine at once. Writes that the guest has not
    * flushed are lost.
@@ -229,6 +248,11 @@ function boot_blob(memory: WebAssembly.Memory, blob: Uint8Array, name: string) {
  * ```
  */
 export async function bootMachine(options: BootMachineOptions): Promise<Machine> {
+  const inputs = [...(options.plugins ?? [])];
+  if (options.reboot !== undefined && options.reboot !== "restart" && options.reboot !== "exit") {
+    await close_failed_boot_devices(inputs);
+    throw new TypeError(`reboot must be "restart" or "exit", not ${String(options.reboot)}`);
+  }
   let boot_console_controller!: ReadableStreamDefaultController<Uint8Array>;
   let boot_console_closed = false;
   const boot_console = new ReadableStream<Uint8Array>({
@@ -247,7 +271,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   };
   let configured;
   try {
-    configured = await configure_machine(options.args ?? [], options.plugins ?? [], boot_console);
+    configured = await configure_machine(options.args ?? [], inputs, boot_console);
   } catch (error) {
     // Close the stream so a bootConsole() pipe ends and releases its output.
     boot_console_close();
@@ -255,12 +279,19 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   }
   const { plugins } = configured;
   const bus = new VirtioBus(configured.devices);
+  // Each boot is a generation. A restarted machine ignores whatever the
+  // previous kernel's workers still post.
+  let generation = 0;
   let workers = new Set<WorkerHandle>();
   let wasm_memory!: WebAssembly.Memory;
   let machine!: Machine;
 
   let exit: MachineExit | undefined;
   const exited = Promise.withResolvers<MachineExit>();
+  let restarting = false;
+  // Set when the new kernel reboots while its booted hooks still run.
+  let reboot_again = false;
+  let next_boot = Promise.withResolvers<void>();
 
   const boot_console_write = (message: ArrayBuffer) => {
     // Boot output is diagnostic and synchronous from the kernel's point of
@@ -290,7 +321,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       return;
     }
     exit = result = outcome;
-    const orderly = outcome.reason === "poweroff";
+    generation++;
+    const orderly = outcome.reason === "poweroff" || outcome.reason === "reboot";
     if (!orderly) kill_requested.resolve();
     void (async () => {
       try {
@@ -315,20 +347,62 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       const ended = result!;
       result = undefined;
       boot_console_close();
+      next_boot.reject(new Error(`the machine ended instead of rebooting: ${ended.reason}`));
       exited.resolve(ended);
     })();
   };
+  void next_boot.promise.catch(() => {});
   const fail = (error: unknown) => end({ reason: "crash", error });
   const kill = () => end({ reason: "kill" });
 
+  // The same devices, reset, under a fresh kernel and memory, and every
+  // booted hook again.
+  const restart = () => {
+    if (exit) return;
+    // Messages from the kernel being replaced are dropped by generation, so
+    // a reboot reported while restarting comes from the new kernel, which
+    // is already halting. Boot again once its hooks have finished.
+    if (restarting) {
+      reboot_again = true;
+      return;
+    }
+    generation++;
+    restarting = true;
+    void (async () => {
+      await terminate_workers();
+      await bus.detach();
+      if (exit) return;
+      await boot_kernel();
+      await run_machine_booted(plugins, machine);
+    })().then(
+      () => {
+        if (exit) return;
+        restarting = false;
+        if (reboot_again) {
+          reboot_again = false;
+          restart();
+          return;
+        }
+        const booted = next_boot;
+        next_boot = Promise.withResolvers();
+        void next_boot.promise.catch(() => {});
+        booted.resolve();
+      },
+      (error) => {
+        if (!exit) fail(error);
+      },
+    );
+  };
+
   const boot_kernel = async () => {
     const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
+    const boot_generation = generation;
     const pages = kernel_initial_pages(memory_type);
     const allocated = allocate_shared_memory(pages, KERNEL_MEMORY_MAXIMUM_PAGES);
     const { maximum_pages } = allocated;
     const memory = allocated.memory;
     assert(memory.buffer.byteLength === pages * PAGE_SIZE);
-    const current = () => !exit;
+    const current = () => !exit && boot_generation === generation;
 
     const devicetree: DeviceTreeNode = {
       "#address-cells": 1,
@@ -381,7 +455,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
               boot_console_write(message.message);
               break;
             case "boot_console_close":
-              boot_console_close();
+              // The kernel's console has taken over. The stream stays open
+              // for the early output of the boots after a reboot.
               break;
             case "terminate_machine":
               switch (message.reason) {
@@ -390,6 +465,10 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                   break;
                 case MachineTerminationReason.Panic:
                   fail(new MachinePanicError());
+                  break;
+                case MachineTerminationReason.Reboot:
+                  if (options.reboot === "exit") end({ reason: "reboot" });
+                  else restart();
                   break;
                 default:
                   fail(new Error(`unknown machine termination reason: ${message.reason}`));
@@ -464,7 +543,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         memory,
         spawn_worker,
         boot_console_write,
-        boot_console_close,
+        boot_console_close() {},
         terminate_machine: unavailable,
         run_on_main: unavailable,
         get_user_context: unavailable,
@@ -514,6 +593,12 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     },
     exited: exited.promise,
     kill,
+    get rebooting() {
+      return restarting && !exit;
+    },
+    get nextBoot() {
+      return next_boot.promise;
+    },
     async [Symbol.asyncDispose]() {
       kill();
       await exited.promise;

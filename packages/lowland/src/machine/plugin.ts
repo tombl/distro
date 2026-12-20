@@ -57,7 +57,11 @@ export interface MachineSetup {
 export interface MachinePlugin {
   /** Contributes configuration before the machine is booted. */
   configure(setup: MachineSetup): void | Promise<void>;
-  /** Runs after boot; `bootMachine()` does not resolve until this hook does. */
+  /**
+   * Runs after every boot, reboots included. `bootMachine()` does not
+   * resolve until this hook does. On a reboot, `machine.nextBoot` waits for it too.
+   * Return before awaiting the next boot or asking the agent to change power state.
+   */
   booted?(machine: Machine): void | Promise<void>;
 }
 

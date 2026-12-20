@@ -18,6 +18,8 @@ function machine_stub(): Machine {
   return {
     memory: {} as WebAssembly.Memory,
     exited,
+    rebooting: false,
+    nextBoot: Promise.resolve(),
     kill() {},
     [Symbol.asyncDispose]: async () => {},
   };
@@ -189,6 +191,21 @@ test("a failure closes later devices without configuring later plugins", async (
   assert.equal(configured, false);
   assert.equal(closes, 1);
   await assert.rejects(device.closed, /cleanup failed/);
+});
+
+test("an invalid boot option releases supplied devices", async () => {
+  let closes = 0;
+  const device = new TestDevice({
+    close() {
+      closes++;
+    },
+  }).handle;
+  await assert.rejects(
+    bootMachine({ cpus: 1, plugins: [device], reboot: "bad" as "exit" }),
+    /reboot must be/,
+  );
+  assert.equal(closes, 1);
+  await device.closed;
 });
 
 test("initramfs archives concatenate in plugin order on 4-byte boundaries", async () => {

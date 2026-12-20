@@ -51,8 +51,10 @@
   read-only storage in the kernel's own words.
 - `Linux` and `GuestAgent` provide `shutdown()`. PID 1 stops processes,
   syncs and unmounts filesystems before shutting down. A raw `Machine`
-  exposes `kill()` and `exited`. Disposing `Linux` requests a clean shutdown.
-  Disposing a raw machine calls `kill()`.
+  exposes `kill()`, `exited` and `nextBoot`. Disposing `Linux` requests a
+  clean shutdown. Disposing a raw machine calls `kill()`. A guest reboot
+  normally starts a new kernel on the same devices and runs the `booted`
+  hooks again. Set `reboot: "exit"` to end the machine instead.
 - `guest.run(argv, { input })` feeds a command its input. Commands run in `/`
   by default, `CommandStatus.code` is `null` for a signal, and `exitCode()`
   gives a shell's exit status. Guest syscalls and shared filesystems throw one
