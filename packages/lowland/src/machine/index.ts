@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
+import { ExecCache, type ExecCacheOptions, register_exec_cache_stats } from "./exec-cache.ts";
 import { platform } from "./platform.ts";
 import { spawner, type WorkerHandle } from "./spawn.ts";
 import {
@@ -103,6 +104,11 @@ export interface BootMachineOptions {
    * machine with the exit reason `"reboot"`, like QEMU's `-no-reboot`.
    */
   reboot?: "restart" | "exit";
+  /**
+   * Bounds of the cache of compiled executables, which a boot keeps so that
+   * running a program again skips compiling it. `false` turns it off.
+   */
+  execCache?: ExecCacheOptions | false;
   /**
    * Web Workers to keep started ahead of the threads that need them, so that
    * a clone or exec takes a worker that is ready instead of waiting for one
@@ -294,6 +300,13 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   // previous kernel's workers still post.
   let generation = 0;
   let workers = new Set<WorkerHandle>();
+  // Each boot has its own: the kernel's keys hold only within a boot.
+  let exec_cache: ExecCache | undefined;
+  const new_exec_cache = () => {
+    exec_cache?.clear();
+    exec_cache = new ExecCache(options.execCache === false ? { maxEntries: 0 } : options.execCache);
+    return exec_cache;
+  };
   let wasm_memory!: WebAssembly.Memory;
   let machine!: Machine;
 
@@ -315,6 +328,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const terminate_workers = async () => {
     const current = workers;
     workers = new Set();
+    exec_cache?.clear();
     await Promise.all(Array.from(current, (worker) => worker.terminate()));
   };
 
@@ -409,6 +423,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const boot_kernel = async () => {
     const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
     const boot_generation = generation;
+    const cache = new_exec_cache();
     const pages = kernel_initial_pages(memory_type);
     const allocated = allocate_shared_memory(pages, KERNEL_MEMORY_MAXIMUM_PAGES);
     const { maximum_pages } = allocated;
@@ -462,10 +477,14 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                 start_worker(message.name, {
                   type: "forwarded_init",
                   port: message.port,
+                  ...(message.exec_cached ? { exec_module: cache.take(message.exec_cached) } : {}),
                 });
               } catch (error) {
                 fail(error);
               }
+              break;
+            case "exec_cache_insert":
+              cache.insert(message);
               break;
             case "boot_console_write":
               boot_console_write(message.message);
@@ -553,6 +572,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         arg,
         vmlinux,
         memory,
+        exec_cache: cache.table.words.buffer,
         user,
         copy: false,
         spawn_wait: null,
@@ -584,6 +604,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         worker_exit: unavailable,
       }),
       user: {
+        compile_cached: unavailable,
         compile_begin: unavailable,
         compile_write: unavailable,
         compile_end: unavailable,
@@ -641,6 +662,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     },
   };
 
+  register_exec_cache_stats(machine, () => exec_cache!.stats());
   try {
     await boot_kernel();
     await run_machine_booted(inputs, machine);
