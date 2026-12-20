@@ -77,6 +77,7 @@ let
       "network-test"
       "rootfs.erofs"
       "rootfs.ext4"
+      "spawn-exit"
       "user-trap"
       "wrong-root.erofs"
     ];
