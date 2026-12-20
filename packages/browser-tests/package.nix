@@ -23,6 +23,12 @@ let
       inherit project browser built;
     };
 
+  siteLiveAssets = [
+    "apk"
+    "site"
+    "site-test.rsa.pub"
+  ];
+
   engine =
     project:
     check {
@@ -61,18 +67,12 @@ pkgs.runCommand "browser-tests" { } "mkdir $out"
       site-live = check {
         project = "site-live";
         browser = "chromium";
-        assets = [
-          "apk"
-          "site"
-        ];
+        assets = siteLiveAssets;
       };
       site-live-firefox = check {
         project = "site-live-firefox";
         browser = "firefox";
-        assets = [
-          "apk"
-          "site"
-        ];
+        assets = siteLiveAssets;
       };
     }
   );
