@@ -3,17 +3,6 @@
 import type { Machine } from "./index.ts";
 import type { Device } from "./virtio/device.ts";
 
-/** Returns the machine plugin represented by a higher-level object. */
-export const machinePlugin: unique symbol = Symbol("machinePlugin");
-
-/** An object that can contribute to a machine without exposing its plugin hooks directly. */
-export interface MachinePluginProvider {
-  [machinePlugin](): MachinePlugin;
-}
-
-/** A machine plugin or an object that provides one. */
-export type MachinePluginInput = MachinePlugin | MachinePluginProvider;
-
 /** Kernel command-line arguments accumulated while configuring a machine. */
 export interface KernelArguments {
   /** Appends arguments in the order the kernel should receive them. */
@@ -43,6 +32,8 @@ export interface MachineInitramfs {
 
 /** Configuration available to machine plugins before boot. */
 export interface MachineSetup {
+  /** Aborted on configuration failure or final exit. Stays live across reboots. */
+  readonly signal: AbortSignal;
   readonly args: KernelArguments;
   readonly devices: MachineDevices;
   readonly initramfs: MachineInitramfs;

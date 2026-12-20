@@ -18,7 +18,7 @@
 - `lowland/image` provides the canonical system image as the root of a mount
   table with `rootImage()`: a read-only EROFS root with BusyBox, apk-tools and
   CA certificates beneath a writable overlay, set up for the published apk
-  repository. `rootImage(source)` and `Linux.create({ image: source })` accept
+  repository. `rootImage(source)` and `bootLinux({ image: source })` accept
   the same disk and shared filesystem sources. The guest kernel identifies
   custom disk filesystems at boot.
 - `diskStorage(source, { writable })` from `lowland/machine` opens a path, URL,
@@ -99,7 +99,7 @@
   is `lowland/guest`, with `NodeFS` in `lowland/node` and `BrowserFS` in
   `lowland/browser`. `@lowland/image` is `lowland/image` and
   `lowland/image/build`. The binary-data helpers are internal source.
-  `Linux.create()` boots the bundled image by default. Pass `image` to boot
+  `bootLinux()` boots the bundled image by default. Pass `image` to boot
   your own, or compose `lowland/machine` and `lowland/guest` directly to
   omit the bundled image from the build.
 - **Breaking:** networks are virtual hardware in `lowland/machine`.
@@ -120,8 +120,8 @@
   `DeviceTreeNode` and `MachineSetup.deviceTree` are removed. Devices are typed
   as the opaque `Device`, and `VsockDevice.close()` is removed because the
   machine owns device lifetime. `BlockDeviceStorage` is renamed `BlockStorage`.
-- **Breaking:** the plugin provider key `getMachinePlugin` is renamed
-  `machinePlugin`.
+- Plugins implement `configure(setup)` and optionally `booted(machine)` directly.
+  Use `setup.signal` to release listeners when a machine ends or setup fails.
 - Virtio-net no longer drops frames for a guest that has fallen behind. Past a
   small backlog, a unicast `EthernetPort.send()` waits until the guest accepts
   the frame, so awaiting senders are throttled to the guest's pace. Floods

@@ -23,9 +23,9 @@ const failing: MachinePlugin = {
 };
 
 /** Configures a machine with `attachment` and runs its booted hooks, as a boot does. */
-async function boot(attachment: Parameters<typeof configure_machine>[1][number]) {
+async function boot(attachment: MachinePlugin) {
   const configured = await configure_machine([], [attachment]);
-  await run_machine_booted(configured.plugins, {} as Machine);
+  await run_machine_booted([attachment], {} as Machine);
   return configured;
 }
 

@@ -62,7 +62,7 @@ string is a path, read from disk as the guest needs blocks. In a browser it is a
 the page, fetched once:
 
 ```js
-await using linux = await Linux.create({ image: "runner.erofs" });
+await using linux = await bootLinux({ image: "runner.erofs" });
 ```
 
 ```sh
@@ -72,7 +72,7 @@ npx lowland run --image runner.erofs run-tests
 With the lower-level guest API, use `rootImage("runner.erofs")` as the root mount.
 Both forms let the guest identify the filesystem at boot.
 
-The example service can now run Python snippets. Pass the image to `Linux.create()` and run
+The example service can now run Python snippets. Pass the image to `bootLinux()` and run
 `["python3", "-c", code]`.
 
 ### EROFS or ext4
@@ -87,7 +87,7 @@ shuts down, but not when it is killed. Attach a writable image to one machine at
 
 ### An init program
 
-`Linux.create({ image: "runner.erofs", init: ["/usr/bin/my-service"] })` starts a
+`bootLinux({ image: "runner.erofs", init: ["/usr/bin/my-service"] })` starts a
 program once the root filesystem is mounted, as the kernel starts `/init`, with the console as its standard streams. Use it for a
 service that lives as long as the machine. When it exits, the guest agent ends every other
 process, unmounts the filesystems and powers the machine off, and `linux.exited` resolves to
@@ -125,10 +125,10 @@ the `nix build` command and reload the page. The browser runs the new binary loc
 Both entry points call this function.
 
 ```js title="hello.mjs"
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 
 export async function hello(image) {
-  const linux = await Linux.create({ image });
+  const linux = await bootLinux({ image });
   try {
     return await linux.run(["hello"]);
   } finally {

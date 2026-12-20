@@ -7,7 +7,7 @@ order: 4
 
 # Networking
 
-`Linux.create()` starts with only the guest's loopback interface. Programs in the same
+`bootLinux()` starts with only the guest's loopback interface. Programs in the same
 guest can talk to each other at `127.0.0.1`. They cannot reach the host or the internet.
 
 To connect guests, give them a network. It's a JavaScript object in your process.
@@ -17,14 +17,14 @@ routes or firewall rules to configure.
 ## A switch in your process
 
 ```js
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 import { createNetwork } from "lowland/machine";
 
 using network = createNetwork({ connectTcp, resolveDns });
-await using linux = await Linux.create({ network });
+await using linux = await bootLinux({ network });
 ```
 
-`createNetwork()` from `lowland/machine` creates an Ethernet switch. `Linux.create()` attaches
+`createNetwork()` from `lowland/machine` creates an Ethernet switch. `bootLinux()` attaches
 the machine to it with a virtio network card, `eth0` in the guest, and `linux.network` is that
 attachment. The switch learns MAC addresses and floods broadcasts like a hardware one, so guests
 on the same network can use any protocol over Ethernet between themselves. All of them run in
@@ -183,8 +183,8 @@ Here the server starts BusyBox's HTTP daemon before the client requests a file.
 
 ```js
 using network = createNetwork();
-await using server = await Linux.create({ network });
-await using client = await Linux.create({ network });
+await using server = await bootLinux({ network });
+await using client = await bootLinux({ network });
 
 await server.fs.writeTextFile("/tmp/greeting", "Hello from the other guest\n");
 await server.run(["httpd", "-p", "8080", "-h", "/tmp"]);
@@ -204,7 +204,7 @@ fresh channel name for the session and share it with both tabs. Any page that
 can join the channel can read and inject frames, so use it only with trusted peers.
 
 ```js
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 import { ethernetDevice, ethernetNetwork } from "lowland/machine";
 
 async function withPeer(name, address, use) {
@@ -214,7 +214,7 @@ async function withPeer(name, address, use) {
   link.onmessage = ({ data }) => void port.send(data);
 
   try {
-    await using guest = await Linux.create({
+    await using guest = await bootLinux({
       plugins: [
         ethernetDevice(lan),
         { configure: ({ args }) => args.add(`ip=${address}:::255.255.255.0:peer:eth0:off`) },

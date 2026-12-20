@@ -7,7 +7,7 @@ import {
   configure_machine,
   run_machine_booted,
 } from "./plugin-internal.ts";
-import type { MachinePluginInput } from "./plugin.ts";
+import type { MachinePlugin } from "./plugin.ts";
 import { assert, unreachable } from "./util.ts";
 import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
 import { VirtioBus } from "./virtio/bus.ts";
@@ -27,10 +27,7 @@ export {
   type KernelArguments,
   type MachineDevices,
   type MachineInitramfs,
-  machinePlugin,
   type MachinePlugin,
-  type MachinePluginInput,
-  type MachinePluginProvider,
   type MachineSetup,
 } from "./plugin.ts";
 export type { Device } from "./virtio/device.ts";
@@ -102,7 +99,7 @@ export interface BootMachineOptions {
    * the devices, kernel arguments, and initramfs archives. The machine owns
    * devices passed here from the start of the call, even if boot fails.
    */
-  plugins?: readonly MachinePluginInput[];
+  plugins?: readonly MachinePlugin[];
   /**
    * What a reboot does. `"restart"`, the default, boots a fresh kernel on the
    * same devices, as QEMU does: the devices are reset rather than configured
@@ -282,7 +279,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     boot_console_close();
     throw error;
   }
-  const { plugins } = configured;
+  const { lifetime } = configured;
   const bus = new VirtioBus(configured.devices);
   // Each boot is a generation. A restarted machine ignores whatever the
   // previous kernel's workers still post.
@@ -326,6 +323,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       return;
     }
     exit = result = outcome;
+    lifetime.abort(outcome.reason === "crash" ? outcome.error : undefined);
     generation++;
     const orderly = outcome.reason === "poweroff" || outcome.reason === "reboot";
     if (!orderly) kill_requested.resolve();
@@ -378,7 +376,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       await bus.detach();
       if (exit) return;
       await boot_kernel();
-      await run_machine_booted(plugins, machine);
+      await run_machine_booted(inputs, machine);
     })().then(
       () => {
         if (exit) return;
@@ -612,7 +610,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
   try {
     await boot_kernel();
-    await run_machine_booted(plugins, machine);
+    await run_machine_booted(inputs, machine);
   } catch (error) {
     if (!exit) fail(error);
     await exited.promise;
