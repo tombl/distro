@@ -25,7 +25,7 @@ import {
   SPAWN,
   write,
 } from "../../src/guest/syscalls.ts";
-import { agent_initramfs, busybox_initramfs, root_mount } from "./assets.ts";
+import { agent_initramfs, busybox_initramfs, root_mount, secureexec } from "./assets.ts";
 import { guest_test } from "./fixture.ts";
 import { collect, console_output, pattern_bytes } from "./helpers.ts";
 
@@ -165,6 +165,28 @@ guest_test("processes", async (t, fixture) => {
         code: null,
         signal: 11,
       });
+    });
+
+    await t.test("reports AT_SECURE for a setuid exec by another user", async () => {
+      // `secureexec drop <copy>` becomes uid 65534 and runs the copy, which
+      // prints the AT_SECURE and AT_EUID the kernel gave it.
+      const plain = `${directory}/secureexec`;
+      const setuid = `${directory}/secureexec-setuid`;
+      for (const [path, mode] of [
+        [plain, 0o755],
+        [setuid, 0o4755],
+      ] as const) {
+        await guest.fs.writeFile(path, secureexec);
+        await guest.fs.chown(path, 0, 0);
+        await guest.fs.chmod(path, mode);
+      }
+      const report = async (copy: string) => {
+        const result = await guest.run([plain, "drop", copy]);
+        assert.deepEqual(result.status, succeeded, decode(result.stderr));
+        return decode(result.stdout);
+      };
+      assert.equal(await report(setuid), "1 0\n");
+      assert.equal(await report(plain), "0 65534\n");
     });
 
     await t.test("isolates user module traps to the offending process", async () => {

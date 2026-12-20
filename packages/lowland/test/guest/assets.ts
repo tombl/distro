@@ -38,6 +38,9 @@ export const user_trap = await asset("user-trap");
 /** A static guest executable that compares raw getdents64 and held-directory inode numbers. */
 export const getdents_inode = await asset("getdents-inode");
 
+/** A static guest executable that reports AT_SECURE and AT_EUID from /proc/self/auxv. */
+export const secureexec = await asset("secureexec");
+
 const lifecycle_rootfs = await asset("lifecycle.erofs");
 const boot_initramfs = await asset("boot.cpio");
 

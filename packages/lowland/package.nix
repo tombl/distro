@@ -293,6 +293,7 @@ let
         "network-test"
         "rootfs.erofs"
         "rootfs.ext4"
+        "secureexec"
         "user-trap"
       ];
       command = ''

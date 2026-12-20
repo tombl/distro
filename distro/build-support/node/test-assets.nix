@@ -70,6 +70,7 @@ let
     "network-test" = "${test-program "network-test"}/bin/network-test";
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";
     "getdents-inode" = "${test-program "getdents-inode"}/bin/getdents-inode";
+    "secureexec" = "${test-program "secureexec"}/bin/secureexec";
 
     # The runner's own disks.
     "runner-rootfs.erofs" = runner.rootfs;
