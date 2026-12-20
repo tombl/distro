@@ -9,7 +9,7 @@
     }
   },
   "scripts": {
-    "check": "playwright test --list",
+    "check": "tsc -p . && tsc -p tsconfig.page.json && tsc -p tsconfig.sw.json && node --test worker.test.ts && playwright test --list",
     "test": "playwright test"
   },
   "dependencies": {
