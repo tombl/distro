@@ -74,6 +74,14 @@
           formatter,
         }:
         import ./checks.nix { inherit lib; } (flatten wasmpkgs)
+        // import ./templates/checks.nix {
+          inherit
+            self
+            lib
+            pkgs
+            wasmpkgs
+            ;
+        }
         // {
           by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
@@ -105,6 +113,14 @@
 
       formatter = eachSystem ({ pkgs, ... }: import ./formatter.nix { inherit pkgs; });
 
+      templates = {
+        port = {
+          path = ./templates/port;
+          description = "A program ported to Linux on WebAssembly, with an image and a Node boot script";
+        };
+        default = self.templates.port;
+      };
+
       devShells = eachSystem (
         {
           pkgs,
@@ -118,7 +134,7 @@
               wasmpkgs.llvm-toolchain
               pkgs.cmake
               pkgs.ninja
-              pkgs.nodejs
+              pkgs.nodejs_26
               pkgs.pnpm_11
               pkgs.wasm-tools
             ];
@@ -158,6 +174,17 @@
             exec ${pkgs.wrangler}/bin/wrangler \
               "$@" --config apps/site/wrangler.toml
           '';
+          docsDeploy = pkgs.writeShellScript "docs-deploy" ''
+            set -euo pipefail
+            root="$(git rev-parse --show-toplevel)"
+            cd "$root"
+            chmod -R u+w docs-deploy 2>/dev/null || true
+            rm -rf docs-deploy
+            cp -rL ${wasmpkgs.apps.docs} docs-deploy
+            chmod -R u+w docs-deploy
+            exec ${pkgs.wrangler}/bin/wrangler \
+              "$@" --config apps/docs/wrangler.toml
+          '';
         in
         {
           artifacts = {
@@ -171,11 +198,10 @@
                     echo "artifacts must be materialized from the repository root" >&2
                     exit 1
                   fi
-                  test_assets=${wasmpkgs.jsPackages.linux-guest.testAssets}
                   install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/kernel/vmlinux.wasm
-                  for asset in "$test_assets"/*; do
-                    install -Dm0644 "$asset" "packages/linux-guest/$(basename "$asset")"
-                  done
+                  install -Dm0644 ${wasmpkgs.jsPackages.lowland-image.rootfs} packages/image/rootfs.erofs
+                  install -Dm0644 ${wasmpkgs.jsPackages.lowland-image.builderImage} packages/image/builder.erofs
+                  install -Dm0644 ${wasmpkgs.jsPackages.linux-guest.agentDisk} packages/linux-guest/agent.img
                 '';
               }
             );
@@ -197,6 +223,20 @@
             type = "app";
             program = "${pkgs.writeShellScript "wrangler-preview" ''
               exec ${siteDeploy} versions upload "$@"
+            ''}";
+          };
+
+          docs-wrangler-deploy = {
+            type = "app";
+            program = "${pkgs.writeShellScript "docs-wrangler-deploy" ''
+              exec ${docsDeploy} deploy "$@"
+            ''}";
+          };
+
+          docs-wrangler-preview = {
+            type = "app";
+            program = "${pkgs.writeShellScript "docs-wrangler-preview" ''
+              exec ${docsDeploy} versions upload "$@"
             ''}";
           };
 

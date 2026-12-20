@@ -180,6 +180,7 @@ export type MachinePluginInput = MachinePlugin | MachinePluginProvider;
 export interface MachinePlugin {
   configure(setup: MachineSetup): void | Promise<void>;
   booted?(machine: Machine): void | Promise<void>;
+  closing?(): void | Promise<void>;
 }
 
 export interface MachineSetup {
@@ -243,11 +244,14 @@ virtio device order, a kernel argument, or information returned by
 `devices.add()` to choose a disk. `LOWLAND_AGENT` identifies the private boot
 disk and cannot be mistaken for the system image.
 
-An ext4 filesystem is persistent and mounts read-write directly. An EROFS
-filesystem is immutable, so the agent always mounts it read-only beneath a
-temporary OverlayFS upper layer. The system then behaves like a normal
-writable root for one boot without claiming persistence. There is no option
-to disable the overlay.
+Read-only roots get an overlay. EROFS is always read-only, and an ext4
+filesystem is read-only when its block device is. The agent mounts a read-only
+root beneath a temporary OverlayFS upper layer, so the system behaves like a
+normal writable root for one boot without claiming persistence. An ext4
+filesystem on a writable block device is persistent and mounts read-write
+directly. There is no option to disable the overlay. A read-only ext4 root is
+mounted without replaying its journal, so it shows the filesystem as of its last
+checkpoint.
 
 The canonical live site attaches one `LOWLAND_ROOT` EROFS image, which the
 agent mounts beneath the temporary overlay. It also attaches an unformatted
@@ -336,11 +340,11 @@ There is one explicit bridge from Nix into the JavaScript workspace:
 pnpm artifacts
 ```
 
-It builds and copies all required native artifacts as regular ignored files to
-their owning packages: the kernel wasm, guest-agent EROFS, canonical image,
-and test images. It does not create store symlinks, provenance sidecars, or an
-alternative downloader. JavaScript commands fail early with this exact remedy
-when an artifact is absent.
+It builds and copies the native artifacts the packages ship as regular ignored
+files to their owning packages: the kernel wasm and the guest-agent EROFS. It
+does not create store symlinks, provenance sidecars, or an alternative
+downloader. Test images are not artifacts: tests read them from
+`$LOWLAND_TEST_ASSETS`, and build `.#test-assets` themselves when it is unset.
 
 Normal iteration is then conventional:
 
@@ -366,10 +370,12 @@ ordinary URLs. Early platform tests still boot a tiny test-specific EROFS image
 and inspect console assertions without the guest agent, so a guest regression
 cannot conceal a kernel or libc failure.
 
-Nix builds individual test assets and aggregates them into one link farm for
-`pnpm artifacts`; the simple command may materialize all assets. Nix checks run
-the same Node suites in reproducible environments rather than maintaining a
-parallel VM-test protocol.
+Nix builds individual test assets into one fixed layout, `.#test-assets`
+(`distro/build-support/node/test-assets.nix`), and `scripts/test-assets.ts` is the only code
+that finds them. Each Nix check gets a link farm of just the assets it reads,
+and runs the package's own `pnpm check` and `pnpm test` against the source
+tree, Playwright suites included, rather than maintaining a parallel VM-test
+protocol.
 
 GitHub Actions remains split into jobs appropriate to caching and deployment,
 but each YAML job delegates its behavior to a locally runnable Nix app, for

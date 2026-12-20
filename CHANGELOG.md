@@ -10,6 +10,9 @@
 - `@lowland/guest` provides a bootable guest SDK with process execution and
   streaming I/O, filesystem and mount operations, labeled EROFS or ext4 root
   disks, and optional temporary writable overlays.
+- `@lowland/kernel`'s `diskStorage(source, { writable })` opens a path, URL,
+  `FileHandle`, bytes, `Blob`, `Response` or `BlockStorage` as block storage,
+  rejecting only HTML error pages and partial sectors.
 - Node and browser virtio-fs adapters share host directories with guests,
   including backend-enforced read-only mounts and support for OPFS and the
   browser File System Access API.

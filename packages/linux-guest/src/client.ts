@@ -21,7 +21,9 @@ import {
   readlinkat,
   renameat,
   spawn,
+  spawn_terminal,
   symlinkat,
+  sync,
   unlinkat,
   umount2,
   write,
@@ -36,7 +38,7 @@ import {
   statToInfo,
   type WriteFileOptions,
 } from "./file.ts";
-import { ChildProcess } from "./process.ts";
+import { ChildProcess, type TerminalSize } from "./process.ts";
 
 /** Data that can be written to a guest file: bytes, a `Blob`, or a stream of bytes. */
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
@@ -66,15 +68,32 @@ export interface ExecOptions {
    * ```
    */
   signal?: AbortSignal;
+  /**
+   * Runs the process on a new guest pseudoterminal of this size, or 24 rows
+   * by 80 columns for `true`, instead of on pipes. The process leads a new
+   * session with the terminal as its controlling terminal, so shells enable
+   * job control, `isatty` holds, and control characters written to `stdin`
+   * reach the line discipline: `\x03` interrupts the foreground job and
+   * `\x1a` suspends it. `ChildProcess.resize` changes the size later.
+   *
+   * @example Run an interactive shell
+   * ```ts
+   * const shell = await guest.exec(["sh"], { terminal: { rows: 24, columns: 80 } });
+   * void shell.stdout.pipeTo(output);
+   * const input = shell.stdin.getWriter();
+   * await input.write(new TextEncoder().encode("tty\n"));
+   * ```
+   */
+  terminal?: boolean | TerminalSize;
 }
 
 /**
  * File operations in the guest, available as `guest.fs`.
  *
  * Paths are guest paths. The packaged root image mounts writable space at
- * `/tmp`; the system directories are read-only. A failed
- * operation rejects with a `SystemError` carrying the errno code — for
- * example `"ENOENT"` when a path does not exist.
+ * `/tmp`. The system directories are read-only. A failed
+ * operation rejects with a `SystemError` carrying the errno code. For
+ * example, a missing path returns `"ENOENT"`.
  */
 export interface FileSystem {
   /** Reads the whole file into memory. */
@@ -83,8 +102,8 @@ export interface FileSystem {
   readTextFile(path: string, options?: { signal?: AbortSignal }): Promise<string>;
   /**
    * Writes data to a file, creating or truncating it by default. Accepts
-   * bytes, a `Blob`, or a `ReadableStream` — streaming is the way to move
-   * large data into the guest without buffering it all on the host.
+   * bytes, a `Blob`, or a `ReadableStream`. Use a stream to move large data
+   * into the guest without buffering all of it on the host.
    *
    * @example Copy a download straight into the guest
    * ```ts
@@ -158,6 +177,12 @@ export interface FileSystem {
   /** Truncates a file to `length` bytes, defaulting to empty. */
   truncate(path: string, length?: number): Promise<void>;
   /**
+   * Writes every filesystem's cached data to its device, like `sync(1)`.
+   * It needs no process, so it works even while commands hold every
+   * process slot.
+   */
+  sync(): Promise<void>;
+  /**
    * Opens a file for incremental or random-access I/O. The whole-file
    * methods above are simpler when you do not need either.
    *
@@ -184,12 +209,12 @@ export interface FileSystem {
  * Takes an argv array rather than a command string: the array is the argv
  * the program receives, exactly as `execve` would see it, with no shell in
  * between to quote, split, or expand. An argument containing spaces is one
- * element. The first element is looked up on the guest's `PATH`; if the
+ * element. The first element is looked up on the guest's `PATH`. If the
  * program does not exist, the promise rejects with a `SystemError` whose
  * code is `"ENOENT"`.
  *
- * A guest runs a bounded number of processes at once — currently eight —
- * and further calls wait for a slot rather than failing.
+ * A guest currently runs up to eight processes at once. Further calls wait
+ * for a slot rather than failing.
  *
  * @example Run a command and collect its output
  * ```ts
@@ -234,6 +259,8 @@ export type Unmount = (target: string, options?: { flags?: number }) => Promise<
 
 export interface GuestClientCapabilities {
   ping(timeoutMs?: number): Promise<void>;
+  /** Writes every dirty guest filesystem back to its storage. */
+  sync(): Promise<void>;
   readonly fs: FileSystem;
   readonly exec: Exec;
   readonly mount: Mount;
@@ -310,6 +337,10 @@ class GuestClient {
 
   async ping(timeoutMs = 5000) {
     await getpid(await this.#connect(timeoutMs));
+  }
+
+  async sync() {
+    await sync(await this.#connect());
   }
 
   async mount(source: string | null, target: string, options: MountOptions = {}) {
@@ -569,7 +600,11 @@ class GuestClient {
     const env = Object.entries(environment).map(([key, value]) => `${key}=${value}`);
     const release = await this.#acquire_process_slot();
     try {
-      const spawned = await spawn(session, argv, options.cwd ?? "/tmp", env);
+      const cwd = options.cwd ?? "/tmp";
+      const terminal = options.terminal === true ? { rows: 24, columns: 80 } : options.terminal;
+      const spawned = terminal
+        ? await spawn_terminal(session, argv, cwd, env, terminal)
+        : await spawn(session, argv, cwd, env);
       return new ChildProcess({
         session,
         ...spawned,
@@ -587,6 +622,7 @@ export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities
   const client = new GuestClient(vsock);
   return {
     ping: client.ping.bind(client),
+    sync: client.sync.bind(client),
     fs: {
       readFile: client.readFile.bind(client),
       readTextFile: client.readTextFile.bind(client),
@@ -605,6 +641,7 @@ export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities
       chmod: client.chmod.bind(client),
       chown: client.chown.bind(client),
       truncate: client.truncate.bind(client),
+      sync: client.sync.bind(client),
       open: client.open.bind(client),
     },
     exec: client.exec.bind(client),
