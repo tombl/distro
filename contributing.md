@@ -120,9 +120,9 @@ Use `buildTestBinaries = true;` to compile upstream tests for a guest.
   you can poke it locally with browser devtools.
 - `nix build .#<pkg>` builds one package; `nix flake check` builds every VM and
   formatting check.
-- `nix develop .#sdk` is a shell for porting outside Nix: `$CC`, `$CXX`,
-  `./configure`, CMake, and `meson setup --cross-file wasm32-unknown-linux-musl`
-  all target the guest with no extra flags.
+- `nix develop .#sdk` opens the [porting shell](distro/by-name/sdk/README.md).
+  `clang`, `clang++`, `cargo build` and `go build` all target the guest.
+  The SDK also configures Autoconf, CMake and Meson.
 
 ## Formatting
 
