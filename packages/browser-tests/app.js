@@ -347,8 +347,13 @@ async function runInstalledSystem(path, cpus) {
 
   const machine = await bootMachine({
     cpus,
-    plugins: [bootConsole(outputStream()), root, consoleDevice(input, outputStream()), vsock],
-    initcpio,
+    plugins: [
+      bootConsole(outputStream()),
+      { configure: (setup) => setup.initramfs.add(initcpio) },
+      root,
+      consoleDevice(input, outputStream()),
+      vsock,
+    ],
   });
   const stop = await machine.closed.then(
     () => "poweroff",
