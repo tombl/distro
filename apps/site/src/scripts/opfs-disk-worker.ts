@@ -2,6 +2,13 @@
 
 import { blockDevice, serveDevice, serveDeviceError, type BlockStorage } from "lowland/machine";
 
+const MiB = 1024 ** 2;
+// A fresh system uses 7 MiB on ext4, or 23 MiB with curl, jq and sqlite3.
+const installCapacity = 128 * MiB;
+const minimumCapacity = 64 * MiB;
+// The installed page and kernel live in /boot, outside the ext4 file (~13 MiB).
+const bootAllowance = 16 * MiB;
+
 type Configuration = {
   handle: FileSystemFileHandle;
   capacity?: number;
@@ -51,20 +58,25 @@ function isEmpty(access: FileSystemSyncAccessHandle, size: number) {
   return true;
 }
 
-async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage> {
+async function diskDevice(access: FileSystemSyncAccessHandle) {
   // Check both files under the exclusive disk handle. A second tab may
   // have completed an installation between page load and acquiring it.
   const size = access.getSize();
-  const capacity = configuration.capacity ?? size;
+  let capacity = configuration.capacity ?? size;
+  let blank = size === 0;
   const boot = configuration.target;
   if (boot) {
-    const entries = new Set<string>();
-    for await (const name of boot.keys()) entries.add(name);
-    const retry = entries.has(".installing");
+    const entries = new Map<string, FileSystemHandleKind>();
+    for await (const entry of boot.values()) entries.set(entry.name, entry.kind);
+    const retry = entries.get(".installing") === "directory";
+    // Interrupted installs keep their chosen capacity, including disks from
+    // older installers. The marker may also predate the first allocation.
+    blank = !retry || size === 0;
+    capacity = blank ? installCapacity : size;
     if (
-      (!retry && entries.size > 0) ||
-      size > capacity ||
-      (!(retry && size === capacity) && !isEmpty(access, size))
+      capacity < minimumCapacity ||
+      capacity % MiB !== 0 ||
+      (!retry && (entries.size > 0 || !isEmpty(access, size)))
     ) {
       throw new DOMException("A local disk already exists.", "InvalidStateError");
     }
@@ -79,8 +91,7 @@ async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage
 
   // The live system can probe a blank block device without allocating it.
   // Only the first write by the installer needs the backing file.
-  let blank = size < capacity;
-  return {
+  const backend: BlockStorage = {
     capacity,
     read(offset, target) {
       if (blank) {
@@ -97,7 +108,16 @@ async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage
     },
     write(offset, data) {
       if (blank) {
+        const capacity = backend.capacity;
         access.truncate(capacity);
+        // Chromium in incognito mode can return normally without growing
+        // the file when over quota. Don't let later writes leave a partial disk.
+        if (access.getSize() !== capacity) {
+          throw new DOMException(
+            "Could not allocate the local disk. Check available browser storage.",
+            "QuotaExceededError",
+          );
+        }
         blank = false;
       }
       let written = 0;
@@ -119,12 +139,75 @@ async function storage(access: FileSystemSyncAccessHandle): Promise<BlockStorage
       }
     },
   };
+  const disk = blockDevice(backend, { serial: configuration.serial });
+
+  async function prepare(requested: string) {
+    let requestedCapacity = backend.capacity;
+    if (requested !== "default") {
+      const match = /^(\d+)([MG])$/i.exec(requested);
+      requestedCapacity = match
+        ? Number(match[1]) * (match[2]!.toUpperCase() === "G" ? 1024 : 1) * MiB
+        : 0;
+      if (!Number.isSafeInteger(requestedCapacity) || requestedCapacity < minimumCapacity) {
+        return "use a size of at least 64 MiB, e.g. --size 256M or --size 2G";
+      }
+    }
+
+    // Estimates are advisory. Firefox and WebKit report the enforced quota,
+    // and a failed over-quota allocation in WebKit shrinks its quota for the
+    // rest of the session, so reject what is clearly too large up front.
+    // Chromium reports usage + 10 GiB however little it will really allow.
+    const estimate = await navigator.storage.estimate?.().catch(() => undefined);
+    if (!blank && requestedCapacity !== backend.capacity) return "cannot resize an allocated disk";
+    if (blank && estimate?.quota !== undefined) {
+      const available = Math.max(0, estimate.quota - (estimate.usage ?? 0));
+      if (requestedCapacity - size + bootAllowance > available) {
+        return `requested ${requestedCapacity / MiB} MiB disk exceeds browser storage quota (${Math.floor(available / MiB)} MiB available, ${bootAllowance / MiB} MiB needed for /boot)`;
+      }
+    }
+    if (blank) {
+      // The allocation itself is the real check. Try it with room for /boot,
+      // then give the space back so the disk stays blank until the first
+      // write. Chromium incognito reports an over-quota truncate as success
+      // and leaves the size unchanged, so compare sizes as well.
+      const current = access.getSize();
+      const trial = requestedCapacity + bootAllowance;
+      let failure: string | undefined;
+      try {
+        access.truncate(trial);
+        if (access.getSize() !== trial) failure = "not enough browser storage";
+      } catch (error) {
+        failure = error instanceof Error ? error.message || error.name : String(error);
+      } finally {
+        access.truncate(current);
+      }
+      if (failure) {
+        return `cannot allocate a ${requestedCapacity / MiB} MiB disk with ${bootAllowance / MiB} MiB for /boot: ${failure}`;
+      }
+    }
+    backend.capacity = requestedCapacity;
+    disk.refreshCapacity();
+    return String(requestedCapacity / MiB);
+  }
+
+  if (boot) {
+    addEventListener("message", async (event: MessageEvent) => {
+      if (event.data.type !== "prepare") return;
+      // Always answer: the installer waits for this reply.
+      const reply = await prepare(event.data.size).catch(
+        (error: unknown) =>
+          `cannot prepare the disk: ${error instanceof Error ? error.message : error}`,
+      );
+      event.ports[0]!.postMessage(reply);
+    });
+  }
+  return disk;
 }
 
 let access: FileSystemSyncAccessHandle | undefined;
 try {
   access = await openAccessHandle(configuration.handle);
-  serveDevice(self, blockDevice(await storage(access), { serial: configuration.serial }));
+  serveDevice(self, await diskDevice(access));
 } catch (error) {
   access?.close();
   serveDeviceError(self, error);

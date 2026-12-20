@@ -14,7 +14,7 @@ import {
 import { guestAgent, MountFlags, type GuestBoot } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
 import { serveGuest } from "@lowland/bridge-site/client";
-import { openSession } from "./storage.ts";
+import { guestFetch, openSession } from "./storage.ts";
 
 const terminalElement = document.querySelector<HTMLElement>("[data-terminal]");
 const placeholderElement = document.querySelector<HTMLElement>("[data-terminal-placeholder]");
@@ -235,7 +235,9 @@ async function bootInstalled(guest: GuestBoot) {
   await guest.switchRoot();
 }
 
-const network = createNetwork(hostFetchNetwork({ fetch: (request) => fetch(request) }));
+const network = createNetwork(
+  hostFetchNetwork({ fetch: (request) => guestFetch(session, request) }),
+);
 // Mount /boot before /init so the guest can inspect it as it starts.
 const bootMounts =
   session.mode === "live" ? [] : [{ path: "/boot", source: new BrowserFS(session.boot) }];
