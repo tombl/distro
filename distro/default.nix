@@ -130,6 +130,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         bytes = js.callPackage ../packages/bytes/package.nix { };
         kernel = js.callPackage ../packages/kernel/package.nix { };
         linux-guest = js.callPackage ../packages/linux-guest/package.nix { };
+        lowland-image = js.callPackage ../packages/image/package.nix { };
         runner = js.callPackage ../packages/runner/package.nix { };
         browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
         # The fixed layout of test assets that scripts/test-assets.ts reads.
