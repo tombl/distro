@@ -1189,12 +1189,7 @@ test(
   { timeout: 5_000 },
   async () => {
     const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
-    const device = blockDevice({
-      capacity: 4096,
-      read() {
-        throw new Error("disk failed");
-      },
-    });
+    const device = blockDevice({ capacity: 4096, read: (_offset, target) => target.byteLength });
     // Like a machine, report the failure by shutting down and returning that.
     let closing: Promise<void> | undefined;
     const imports = attach_devices({
@@ -1206,6 +1201,9 @@ test(
       },
     });
     block_ring(memory).request(0, 0, [{ length: 512 }]);
+    // A malformed request, unlike a storage failure, is the machine's failure:
+    // shorten the header descriptor.
+    new DataView(memory.buffer).setUint32(8, 8, true);
     imports.enable_vring(0, 0, 16, 0, 1);
     imports.notify(0, 0);
     for (let i = 0; i < 100 && !closing; i++) await turns(1);
@@ -1214,6 +1212,39 @@ test(
     await closing;
   },
 );
+
+test("virtio block fails only the request whose storage call throws", async () => {
+  const { memory, device, imports, ring } = block_machine({
+    capacity: 4096,
+    read(offset, target) {
+      // Such as a block failing its content check.
+      if (offset === 0) throw new Error("bad block");
+      target.fill(2);
+      return target.byteLength;
+    },
+    async write() {
+      throw new Error("disk full");
+    },
+    flush() {
+      throw new Error("flush failed");
+    },
+  });
+  const bad = ring.request(0, 0, [{ length: 512 }]);
+  const good = ring.request(0, 1, [{ length: 512 }]);
+  const write = ring.request(1, 1, [{ length: 512 }]);
+  const flush = ring.request(4, 0, []);
+  imports.enable_vring(0, 0, 16, 0, 1);
+  imports.notify(0, 0);
+  await turns();
+
+  // The guest sees EIO for each failed request, and the device carries on.
+  assert.equal(bad.status(), 1);
+  assert.equal(good.status(), 0);
+  assert.equal(new Uint8Array(memory.buffer, good.addresses[0]!, 1)[0], 2);
+  assert.equal(write.status(), 1);
+  assert.equal(flush.status(), 1);
+  await close_device(device);
+});
 
 test("virtio block rejects storage it cannot address exactly", () => {
   assert.throws(() => blockDevice({ capacity: 2 ** 62, read: () => 0 }), /safe integer/);

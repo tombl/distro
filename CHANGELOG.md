@@ -65,3 +65,5 @@
   process and virtio handoffs.
 - Preserved console input supplied during early boot and made console ownership
   transfers and resets reliable.
+- A block storage call that throws or rejects fails only its request, which
+  the guest sees as EIO, instead of stopping the machine.
