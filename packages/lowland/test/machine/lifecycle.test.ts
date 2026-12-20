@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bootMachine, MachinePanicError } from "../../src/machine/index.ts";
 import type { MachinePlugin } from "../../src/machine/plugin.ts";
-import { platform, type WorkerHandlers } from "../../src/machine/platform.ts";
+import { platform } from "../../src/machine/platform.ts";
+import { spawner, type WorkerHandlers } from "../../src/machine/spawn.ts";
 import { type Device, public_handle, VirtioDevice } from "../../src/machine/virtio/device.ts";
 import { serveDevice, workerDevice } from "../../src/machine/virtio/remote.ts";
 import { MachineTerminationReason } from "../../src/machine/wasm.ts";
@@ -70,7 +71,7 @@ interface Kernel {
 let kernels: Kernel[] = [];
 // Every mocked worker, idle or not.
 let spawned: Kernel[] = [];
-platform.spawn_worker = (_name, handlers) => {
+spawner.spawn_worker = (_name, handlers) => {
   const kernel: Kernel = { handlers, terminated: false };
   spawned.push(kernel);
   return {

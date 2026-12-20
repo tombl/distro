@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
-import { platform, type WorkerHandle } from "./platform.ts";
+import { platform } from "./platform.ts";
+import { spawner, type WorkerHandle } from "./spawn.ts";
 import {
   close_failed_boot_devices,
   configure_machine,
@@ -451,7 +452,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
     const create_worker = (name: string): WorkerHandle => {
       const pool = workers;
-      const worker = platform.spawn_worker(name, {
+      const worker = spawner.spawn_worker(name, {
         on_message(raw) {
           if (!current()) return;
           const message = raw as WorkerMessage;
