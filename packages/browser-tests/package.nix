@@ -21,7 +21,7 @@ let
       package = "@lowland/browser-tests";
       directory = "packages/browser-tests";
       paths = [
-        "apps/site/service-worker.js"
+        "apps/site/src/scripts/service-worker.js"
         "distro/build-support/vm-test/protocol.js"
       ];
       assets = test-assets.select assets;

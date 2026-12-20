@@ -13,7 +13,7 @@ pkgs.stdenvNoCC.mkDerivation {
   installPhase = ''
     mkdir -p node_modules/@lowland $out
     ln -s ${bytes} node_modules/@lowland/bytes
-    esbuild ${./opfs-disk-worker.js} \
+    esbuild ${./src/scripts/opfs-disk-worker.js} \
       --bundle \
       --format=esm \
       --minify \

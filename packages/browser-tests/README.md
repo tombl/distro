@@ -22,7 +22,7 @@ The server reads images from `$LOWLAND_TEST_ASSETS`, or builds
 projects with their own served roots:
 
 - `service-worker` exercises the site's service worker, served from
-  `apps/site/service-worker.js`.
+  `apps/site/src/scripts/service-worker.js`.
 - `site-live` runs against the built site (`node server.js --site`), installing
   from the candidate apk repository rather than production.
 

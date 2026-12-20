@@ -66,7 +66,8 @@ async function resolve(relative) {
       : join(directory, "site", relative);
   }
   if (assets.has(relative)) return testAsset(relative);
-  if (relative === "service-worker.js") return join(here, "../../apps/site/service-worker.js");
+  if (relative === "service-worker.js")
+    return join(here, "../../apps/site/src/scripts/service-worker.js");
   if (relative === "vm-test-protocol.js") {
     return join(here, "../../distro/build-support/vm-test/protocol.js");
   }
