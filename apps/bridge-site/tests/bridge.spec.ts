@@ -1,22 +1,22 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Each guest origin names a TCP port in its first label; nothing pre-declares
 // them. A distinct port per test keeps the per-context service workers apart.
-const origin = (hub, port) => {
+const origin = (hub: string, port: number) => {
   const url = new URL(hub);
   url.hostname = `${port}.bridge.localhost`;
   return url.origin;
 };
 
-const hubFor = (page) => page.evaluate(() => globalThis.bridgeOrigin);
+const hubFor = (page: Page) => page.evaluate(() => window.bridgeOrigin);
 
-function trace(page) {
+function trace(page: Page) {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 }
 
 // Poll a self-reloading guest page until its body reaches the served content.
-async function bodyReaches(page, url, needle) {
+async function bodyReaches(page: Page, url: string, needle: string) {
   await page.goto(url);
   await expect
     .poll(
@@ -93,7 +93,7 @@ test("returns to the connecting page when the VM vanishes", async ({ context, pa
 
   // Kill the VM page's end of the port: the worker's next relay times out (15s),
   // drops the presumed-dead port, and returns to the connecting page.
-  await page.evaluate(() => globalThis.closeBridge());
+  await page.evaluate(() => window.closeBridge());
   const response = await guest.goto(`${origin(hub, 38080)}/some/path`);
   expect(response?.status()).toBe(503);
   await expect(guest.locator("#bridge-code")).toHaveText("BRIDGE_CONNECTING");
@@ -119,9 +119,9 @@ test("close() tears down the provider iframe", async ({ page }) => {
   trace(page);
   await page.goto("/");
   // serveGuest embeds one hidden provider iframe once it wins the Web Lock.
-  await expect.poll(() => page.evaluate(() => globalThis.iframeCount())).toBe(1);
-  await page.evaluate(() => globalThis.closeBridge());
-  expect(await page.evaluate(() => globalThis.iframeCount())).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.iframeCount())).toBe(1);
+  await page.evaluate(() => window.closeBridge());
+  expect(await page.evaluate(() => window.iframeCount())).toBe(0);
 });
 
 // Skipped: a second VM tab is excluded by the provider Web Lock, so it never

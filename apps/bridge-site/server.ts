@@ -1,14 +1,15 @@
-#!/usr/bin/env node
 import { createReadStream, readFileSync, statSync } from "node:fs";
-import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripTypeScriptTypes } from "node:module";
 import { testAsset } from "../../scripts/test-assets.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "public");
 
-const types = {
+const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json",
@@ -18,9 +19,8 @@ const types = {
 // Bridge origin: the static files from public/. The frame documents need CORP
 // so the COEP main page can embed them; production hosts must set the same
 // headers described in readme.md.
-let hubOrigin;
 const bridge = createServer((request, response) => {
-  const pathname = decodeURIComponent(new URL(request.url, hubOrigin).pathname);
+  const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
   let relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
   let path = join(publicDir, relative);
   if (!path.startsWith(`${publicDir}/`)) return void response.writeHead(403).end();
@@ -32,7 +32,7 @@ const bridge = createServer((request, response) => {
     relative = "index.html";
     path = join(publicDir, relative);
   }
-  const headers = {
+  const headers: Record<string, string> = {
     "Content-Type": types[extname(path)] ?? "application/octet-stream",
   };
   if (
@@ -50,12 +50,15 @@ const bridge = createServer((request, response) => {
   createReadStream(path).pipe(response);
 });
 
-function listen(server) {
-  return new Promise((resolve, reject) => {
+function listen(server: Server) {
+  return new Promise<number>((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       server.off("error", reject);
-      resolve(server.address().port);
+      const address = server.address();
+      if (!address || typeof address === "string")
+        return reject(new Error("missing server address"));
+      resolve(address.port);
     });
   });
 }
@@ -63,63 +66,51 @@ function listen(server) {
 const bridgePort = await listen(bridge);
 // The rendezvous hub origin the VM page derives its guest family from. Guests
 // are this origin with the "hub" label swapped for a port.
-hubOrigin = `http://hub.bridge.localhost:${bridgePort}`;
+const hubOrigin = `http://hub.bridge.localhost:${bridgePort}`;
 console.log(`Bridge listening on ${hubOrigin}`);
 
 // Main origin: the cross-origin-isolated page that hosts the VM. It embeds the
-// bridge with a stub handler that echoes the request and streams its body back.
+// bridge with a stub handler, tests/pages/stub.ts.
 const clientJs = readFileSync(join(here, "client.js"));
+const importMap = JSON.stringify({ imports: { "@lowland/bridge-site/client": "/client.js" } });
 const mainPage = `<!doctype html>
 <meta charset="utf-8" />
 <title>bridge test</title>
-<script type="module">
-  import { serveGuest } from "/client.js";
-  // One VM page, every guest origin in the family bound lazily on first demand.
-  // The stub echoes the demanded port so tests can assert the origin->port map.
-  const bridge = serveGuest({
-    hub: ${JSON.stringify(hubOrigin)},
-    fetch: (port) => async (request) => {
-      const url = new URL(request.url);
-      // A magic path the guest-error test hits: throwing is how a real guest
-      // with nothing listening on its port surfaces.
-      if (url.pathname === "/boom") throw new Error("nothing listening on guest port " + port);
-      const info = JSON.stringify({
-        port,
-        path: url.pathname + url.search,
-        method: request.method,
-        body: new TextDecoder().decode(await request.arrayBuffer()),
-      });
-      const stream = new ReadableStream({
-        start(controller) {
-          const encoder = new TextEncoder();
-          controller.enqueue(encoder.encode(info));
-          controller.enqueue(encoder.encode("::chunk::"));
-          controller.close();
-        },
-      });
-      return new Response(stream, {
-        headers: { "content-type": "application/json", "x-bridge-stub": "yes" },
-      });
-    },
-  });
-  globalThis.closeBridge = () => bridge.close();
-  globalThis.bridgeOrigin = ${JSON.stringify(hubOrigin)};
-  globalThis.iframeCount = () => document.querySelectorAll("iframe").length;
-</script>
+<meta name="hub" content="${hubOrigin}" />
+<script type="importmap">${importMap}</script>
+<script type="module" src="/pages/stub.js"></script>
 `;
 
-// The guest.spec.js page: boots a real VM, so it also needs the built workspace
+// The guest.spec.ts page: boots a real VM, so it also needs the built workspace
 // packages and the guest root image from the test assets.
-const vmPage = readFileSync(join(here, "tests", "vm.html"), "utf8").replaceAll(
+const vmPage = readFileSync(join(here, "tests/pages/vm.html"), "utf8").replaceAll(
   "__HUB_ORIGIN__",
   hubOrigin,
 );
+
+// Serve the checked TypeScript pages as JavaScript without bundling.
+async function page(name: string) {
+  const path = join(here, "tests/pages", `${name}.ts`);
+  return stripTypeScriptTypes(await readFile(path, "utf8"));
+}
+
 const main = createServer(async (request, response) => {
   const headers = {
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Embedder-Policy": "require-corp",
   };
-  const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+  const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
+  const script = /^\/pages\/([\w-]+)\.js$/.exec(pathname);
+  if (script) {
+    let code;
+    try {
+      code = await page(script[1]!);
+    } catch {
+      return void response.writeHead(404).end();
+    }
+    response.writeHead(200, { ...headers, "Content-Type": types[".js"] }).end(code);
+    return;
+  }
   if (pathname === "/client.js") {
     response.writeHead(200, { ...headers, "Content-Type": types[".js"] }).end(clientJs);
     return;
@@ -133,7 +124,10 @@ const main = createServer(async (request, response) => {
     try {
       path = await testAsset("rootfs.erofs");
     } catch (error) {
-      console.error("failed to build rootfs.erofs:", error.stderr ?? error);
+      console.error(
+        "failed to build rootfs.erofs:",
+        error instanceof Error && "stderr" in error ? error.stderr : error,
+      );
       return void response.writeHead(500).end();
     }
     try {

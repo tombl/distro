@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-function trace(page) {
+function trace(page: Page) {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 }
@@ -8,17 +8,17 @@ function trace(page) {
 test("serves a page from busybox httpd inside a real guest", async ({ context, page }) => {
   test.setTimeout(180_000);
   trace(page);
-  // vm.html declares no origins; the guest boots lazily on the first demand.
+  // The VM page boots the guest and binds each port on first demand.
   await page.goto("/vm.html");
   const guestOrigin = await page.evaluate(() => {
-    const url = new URL(globalThis.bridgeOrigin);
+    const url = new URL(window.bridgeOrigin);
     url.hostname = "8080.bridge.localhost";
     return url.origin;
   });
 
   const guest = await context.newPage();
   trace(guest);
-  // The cold navigation installs the worker, demands a VM, and boots the guest.
+  // The cold navigation installs the worker and asks the VM page to serve this port.
   // The page self-reloads once bound, so poll on the served content.
   await guest.goto(`${guestOrigin}/`);
   await expect
