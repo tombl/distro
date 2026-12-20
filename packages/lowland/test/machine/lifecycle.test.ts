@@ -149,6 +149,24 @@ test("workerPool 0 starts each worker as its thread needs it", { timeout: 5000 }
   await machine.exited;
 });
 
+test("a spawn takes the worker that started first", { timeout: 5000 }, async () => {
+  reset();
+  const machine = await bootMachine({ cpus: 1, workerPool: 3 });
+  // The pool refills from a timer, which a setImmediate tick can beat.
+  while (spawned.length < 4) await new Promise((resolve) => setTimeout(resolve, 1));
+  // The boot thread took the first worker, and the pool now holds the next
+  // two and the one started to replace it.
+  assert.equal(current(), spawned[0]);
+  assert.equal(spawned.length, 4);
+  const { port1, port2 } = new MessageChannel();
+  current().handlers.on_message({ type: "spawn_worker", name: "child", port: port1 });
+  assert.equal(current(), spawned[1]);
+  port1.close();
+  port2.close();
+  terminate(current(), MachineTerminationReason.Clean);
+  await machine.exited;
+});
+
 test("workerPool must be a whole number", async () => {
   for (const workerPool of [-1, 1.5, Number.NaN]) {
     await assert.rejects(bootMachine({ cpus: 1, workerPool }), TypeError);

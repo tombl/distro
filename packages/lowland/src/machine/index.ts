@@ -444,7 +444,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // call back into, but they only run once exports.boot() starts the kernel.
     let booted_instance: Instance | undefined;
 
-    // Started workers waiting for a thread, newest last. They hold nothing
+    // Started workers waiting for a thread, oldest first. They hold nothing
     // of the machine's until they get one: WebKit's web process can crash
     // when idle workers hold the kernel's shared memory.
     const idle: WorkerHandle[] = [];
@@ -528,7 +528,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
       if (!current()) return;
-      const worker = idle.pop() ?? create_worker(name);
+      // The oldest worker has had the longest to start. One just created
+      // can take several ms to run its module, and the spawn waits on it.
+      const worker = idle.shift() ?? create_worker(name);
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
       if (!refilling && idle.length < pool_size) {
         refilling = true;
