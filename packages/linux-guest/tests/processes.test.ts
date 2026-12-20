@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
-import { bootMachine, vsockDevice } from "@lowland/kernel";
+import { bootConsole, bootMachine, vsockDevice } from "@lowland/kernel";
+import { test } from "node:test";
 import { O } from "../src/abi.ts";
 import { GuestSession } from "../src/conn.ts";
-import { SystemError } from "../src/index.ts";
-import { getpid, kill, openat, read, reap, spawn } from "../src/syscalls.ts";
+import { guestAgent, SystemError, type GuestAgent } from "../src/index.ts";
+import { getpid, kill, openat, read, reap, spawn, spawn_terminal } from "../src/syscalls.ts";
 import { agent_device, root_device } from "./assets.ts";
 import { guest_test } from "./fixture.ts";
-import { collect, pattern_bytes } from "./helpers.ts";
+import { collect, console_output, pattern_bytes } from "./helpers.ts";
+
+async function assert_missing_program(guest: GuestAgent) {
+  const missing = (error: unknown) => error instanceof SystemError && error.code === "ENOENT";
+  await assert.rejects(guest.exec(["no-such-program"]), missing);
+  await assert.rejects(guest.run(["no-such-program"]), missing);
+}
 
 guest_test("processes", async (t, fixture) => {
   const guest = await fixture.spawn();
@@ -131,6 +138,8 @@ guest_test("processes", async (t, fixture) => {
       assert.equal(new TextDecoder().decode(await output), `custom-bin:${directory}`);
     });
 
+    await t.test("rejects missing programs", () => assert_missing_program(guest));
+
     await t.test("aborts processes", async () => {
       const abort_controller = new AbortController();
       const aborted = await guest.exec(["sleep", "30"], {
@@ -195,6 +204,42 @@ guest_test("processes", async (t, fixture) => {
   }
 });
 
+// Without a console the kernel starts the agent with no stdio descriptors, so
+// child stdio pipes must not be allocated in their place.
+test("guest without a console", async (t) => {
+  const guest = guestAgent();
+  const machine = await bootMachine({
+    cpus: 1,
+    plugins: [bootConsole(console_output()), root_device(), guest],
+  });
+  try {
+    await t.test("streams stdin, stdout, and stderr separately", async () => {
+      const child = await guest.exec(["sh", "-c", "cat; printf error >&2"]);
+      const output = collect(child.stdout);
+      const error = collect(child.stderr);
+      const stdin = child.stdin.getWriter();
+      await stdin.write(new TextEncoder().encode("input"));
+      await stdin.close();
+      const [stdout, stderr, status] = await Promise.all([output, error, child.status]);
+      assert.equal(new TextDecoder().decode(stdout), "input");
+      assert.equal(new TextDecoder().decode(stderr), "error");
+      assert.deepEqual(status, { success: true, code: 0, signal: null });
+    });
+
+    await t.test("collects successful runs", async () => {
+      const result = await guest.run(["sh", "-c", "printf output; printf error >&2"]);
+      assert.deepEqual(result.status, { success: true, code: 0, signal: null });
+      assert.equal(new TextDecoder().decode(result.stdout), "output");
+      assert.equal(new TextDecoder().decode(result.stderr), "error");
+    });
+
+    await t.test("rejects missing programs", () => assert_missing_program(guest));
+  } finally {
+    machine.close();
+    await machine.closed;
+  }
+});
+
 guest_test("session teardown", async (t) => {
   await t.test("cleans resources before accepting a fresh session", async () => {
     const vsock = vsockDevice();
@@ -235,6 +280,26 @@ guest_test("session teardown", async (t) => {
       await reap(first, child.pid);
       await Promise.all([child.stdout.close(), child.stderr.close()]);
 
+      // Processes outside the session's process group: one that started its
+      // own session, and a terminal process, which always leads one.
+      const escaping = await spawn(
+        first,
+        ["sh", "-c", "setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $!"],
+        "/tmp",
+        ["PATH=/bin:/usr/bin:/sbin:/usr/sbin"],
+      );
+      await escaping.stdin.close();
+      const escapedPid = Number(new TextDecoder().decode(await read(escaping.stdout, 64)).trim());
+      await reap(first, escaping.pid);
+      await Promise.all([escaping.stdout.close(), escaping.stderr.close()]);
+      const terminal = await spawn_terminal(
+        first,
+        ["sleep", "30"],
+        "/tmp",
+        ["PATH=/bin:/usr/bin:/sbin:/usr/sbin"],
+        { rows: 24, columns: 80 },
+      );
+
       const blocked = openat(first, fifoPath, O.RDONLY, 0);
       await new Promise((resolve) => setTimeout(resolve, 50));
       assert.ok((await getpid(first)) > 1);
@@ -249,9 +314,11 @@ guest_test("session teardown", async (t) => {
         // abandoned session-owned file was closed.
         assert.ok(replacement.fd <= abandoned.fd);
         await replacement.close();
-        await assert.rejects(kill(second, orphanPid, 0), (error) => {
-          return error instanceof SystemError && error.code === "ESRCH";
-        });
+        for (const pid of [orphanPid, escapedPid, terminal.pid]) {
+          await assert.rejects(kill(second, pid, 0), (error) => {
+            return error instanceof SystemError && error.code === "ESRCH";
+          });
+        }
       } finally {
         second.close();
       }
@@ -260,4 +327,28 @@ guest_test("session teardown", async (t) => {
       await machine.closed;
     }
   });
+});
+
+// Without a console device the agent starts with no standard descriptors.
+// Pipes must not take their numbers, or spawn errors are misreported.
+test("reports failed spawns in a machine without a console", async () => {
+  const agent = guestAgent();
+  const machine = await bootMachine({ cpus: 1, plugins: [root_device(), agent] });
+  try {
+    for (const [argv, code] of [
+      [["/no/such"], "ENOENT"],
+      [["no-such-command"], "ENOENT"],
+      [["/etc"], "EACCES"],
+    ] as const) {
+      await assert.rejects(
+        agent.exec(argv),
+        (error) => error instanceof SystemError && error.code === code,
+      );
+      const result = await agent.run(["true"]);
+      assert.deepEqual(result.status, { success: true, code: 0, signal: null });
+    }
+  } finally {
+    machine.close();
+    await machine.closed;
+  }
 });

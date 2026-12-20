@@ -1,5 +1,5 @@
 export { MountFlags, ProtocolError, SystemError, UnmountFlags } from "./abi.ts";
-export { guestAgent, type GuestAgent, type RunResult } from "./agent.ts";
+export { guestAgent, type GuestAgent, type GuestAgentOptions, type RunResult } from "./agent.ts";
 export {
   type Exec,
   type ExecOptions,
@@ -32,4 +32,4 @@ export {
   type UdpConnection,
   type UdpConnectOptions,
 } from "./network.ts";
-export { ChildProcess, type CommandStatus, type Signal } from "./process.ts";
+export { ChildProcess, type CommandStatus, type Signal, type TerminalSize } from "./process.ts";
