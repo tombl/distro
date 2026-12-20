@@ -265,7 +265,7 @@ test("virtio-net preserves pending frames but drops receive chains on reset", as
   queue_receive(0, 64);
   imports.enable_vring(0, 0, 1, 0, 1);
   imports.notify(0, 0);
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   imports.disable_vring(0, 0);
 
   const frame = Uint8Array.from([0x02, 0, 0, 0, 0, 1, 0x02, 0, 0, 0, 0, 2, 0x08, 0x00]);
@@ -376,7 +376,7 @@ test("console input is held until the guest opens its port", async () => {
   // Linux resets the device while probing it. The old descriptor must be
   // discarded, while input queued by the host survives for the replacement
   // queue that represents the opened console port.
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   imports.disable_vring(0, 0);
   const replacement_ring = 128;
   const replacement = new DataView(console_memory.buffer, replacement_ring, 16);
@@ -438,12 +438,12 @@ test("virtio-vsock drops guest buffers and connections on reset", async () => {
   descriptor.setUint16(14, (1 << 7) | (1 << 1), true);
   imports.enable_vring(0, 0, 1, 0, 1);
   imports.notify(0, 0);
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
 
   const connecting = device.connect(1024, { timeoutMs: 5000 });
   await Promise.resolve();
   assert.deepEqual([...new Uint8Array(vsock_memory.buffer, 64, 64)], Array(64).fill(0));
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   await assert.rejects(connecting, /vsock device reset while connecting/);
   await close_device(device);
 });
@@ -507,7 +507,7 @@ test("virtio reset invalidates stale chains and pending notifications", async ()
   imports.notify(0, 0);
   assert.equal(notifications, 1);
 
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   assert.equal(resets, 1);
   // Linux deletes each queue after resetting the device. This must remain
   // harmless even though reset already invalidated and detached the queue.
@@ -623,7 +623,7 @@ test("a remote virtio worker owns chains but the main thread publishes completio
   imports.enable_vring(0, 0, 1, 128, 6);
   imports.notify(0, 0);
   const stale = await stale_chain.promise;
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   stale.array[0] = 0xbb;
   stale.release(1);
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -985,7 +985,7 @@ test("a stalled recipient does not hold a NIC through reset or close", async () 
 
   // The old transmit waits on the stalled port; the replacement queue must
   // not wait behind it.
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   transmit(0xa00, 0xb00, 0x0b, 2);
   for (let i = 0; i < 100 && delivered.length === 0; i++) await tick();
   assert.deepEqual(delivered, [2]);
@@ -1101,13 +1101,16 @@ function block_ring(memory: WebAssembly.Memory) {
   };
 }
 
-function block_machine(storage: Parameters<typeof blockDevice>[0]) {
+function block_machine(
+  storage: Parameters<typeof blockDevice>[0],
+  trigger_irq = (_irq: number) => {},
+) {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   const device = blockDevice(storage);
   const imports = attach_devices({
     memory,
     devices: [device],
-    trigger_irq() {},
+    trigger_irq,
     on_error(error) {
       throw error;
     },
@@ -1525,13 +1528,14 @@ async function reset_during_slow_read(
   attach: (storage: Parameters<typeof blockDevice>[0]) => Promise<{
     memory: WebAssembly.Memory;
     imports: ReturnType<typeof attach_devices>;
+    interrupts: number[];
     close(): Promise<void>;
   }>,
   { close_while_waiting = false } = {},
 ) {
   const slow = Promise.withResolvers<void>();
   let finished_with_memory = false;
-  const { memory, imports, close } = await attach({
+  const { memory, imports, interrupts, close } = await attach({
     capacity: 4096,
     async read(_offset, target) {
       await slow.promise;
@@ -1550,15 +1554,18 @@ async function reset_during_slow_read(
 
     const done = 0x8000;
     const done_word = () => new Int32Array(memory.buffer, done, 1)[0];
-    imports.reset(0, done);
+    const reset_irq = 9;
+    imports.reset(0, done, reset_irq);
     imports.disable_vring(0, 0);
     const closing = close_while_waiting ? close() : undefined;
     await turns();
     assert.equal(done_word(), 0, "reset waits for the read that holds guest memory");
+    assert.ok(!interrupts.includes(reset_irq), "the reset irq waits for the read too");
 
     slow.resolve();
     for (let i = 0; i < 100 && done_word() === 0; i++) await turns(1);
     assert.equal(done_word(), 1);
+    assert.ok(interrupts.includes(reset_irq), "the reset irq wakes the guest");
     assert.equal(finished_with_memory, true, "storage finished before the reset was acknowledged");
 
     // The guest now reuses the buffer and the status byte. Nothing may write
@@ -1578,8 +1585,9 @@ async function reset_during_slow_read(
 }
 
 async function local_block(storage: Parameters<typeof blockDevice>[0]) {
-  const { memory, device, imports } = block_machine(storage);
-  return { memory, imports, close: () => close_device(device) };
+  const interrupts: number[] = [];
+  const { memory, device, imports } = block_machine(storage, (irq) => interrupts.push(irq));
+  return { memory, imports, interrupts, close: () => close_device(device) };
 }
 
 async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
@@ -1587,10 +1595,11 @@ async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
   const channel = new MessageChannel();
   serveDevice(channel.port1, blockDevice(storage));
   const device = await workerDevice(channel.port2);
+  const interrupts: number[] = [];
   const imports = attach_devices({
     memory,
     devices: [device],
-    trigger_irq() {},
+    trigger_irq: (irq) => interrupts.push(irq),
     on_error(error) {
       throw error;
     },
@@ -1598,6 +1607,7 @@ async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
   return {
     memory,
     imports,
+    interrupts,
     async close() {
       await close_device(device);
       channel.port1.close();
@@ -1795,7 +1805,7 @@ async function fs_reset_during_slow_read(attach: typeof local) {
 
     const done = 0x8000;
     const done_word = () => new Int32Array(memory.buffer, done, 1)[0];
-    imports.reset(0, done);
+    imports.reset(0, done, 9);
     imports.disable_vring(0, 1);
     await turns();
     assert.equal(done_word(), 0, "reset waits for the request that holds guest memory");

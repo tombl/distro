@@ -120,7 +120,7 @@ function guest(
   }
 
   function reset() {
-    imports.reset(0, 0);
+    imports.reset(0, 0, 0);
   }
 
   start();

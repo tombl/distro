@@ -137,3 +137,27 @@ test("rejects a system disk without a label", async () => {
     ),
   );
 });
+
+test("probes hundreds of block devices", async () => {
+  // Each virtio device takes an irq for config changes and one per queue.
+  const empty = new Uint8Array(4096);
+  const disks = Array.from({ length: 200 }, () =>
+    blockDevice({
+      capacity: empty.byteLength,
+      read(offset, target) {
+        const source = empty.subarray(offset, offset + target.byteLength);
+        target.set(source);
+        return source.byteLength;
+      },
+    }),
+  );
+  const { agent: guest, machine } = await boot(root_device(), disks);
+  try {
+    const result = await guest.run(["sh", "-c", "ls /sys/block | grep -c '^vd'"]);
+    // The disks, the system disk and the agent's.
+    assert.equal(new TextDecoder().decode(result.stdout).trim(), "202");
+  } finally {
+    machine.close();
+    await machine.closed;
+  }
+});
