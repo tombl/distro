@@ -1,58 +1,45 @@
 diff --git a/build.rs b/build.rs
 --- a/build.rs
 +++ b/build.rs
-@@ -125,6 +125,7 @@
-
-     let target = env::var("TARGET").unwrap();
-     let windows = target.contains("windows");
-+    let wasm32_linux = target == "wasm32-lowland-linux-musl";
-     let dst = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-     let include = dst.join("include");
-     let mut cfg = cc::Build::new();
-@@ -185,6 +186,13 @@
-     // "no symbols" warning on pcre_string_utils.c is because it is only used
-     // when when COMPILE_PCRE8 is not defined, which is the default.
-     add_c_files(&mut cfg, "libgit2/deps/pcre");
+@@ -4,4 +4,6 @@
+ use std::path::{Path, PathBuf};
+ use std::process::Command;
 +
-+    if wasm32_linux {
-+        // libgit2's NO_MMAP configuration uses pread/pwrite in the operations
-+        // which otherwise depend on mapped files.
-+        cfg.define("NO_MMAP", Some("1"));
-+        cfg.define("GIT_WASM32_LINUX", Some("1"));
-+    }
++const WASM32_LINUX_MUSL: &str = "wasm32-lowland-linux-musl";
 
+ /// Tries to use system libgit2 and emits necessary build script instructions.
+@@ -187,4 +189,10 @@
+     add_c_files(&mut cfg, "libgit2/deps/pcre");
+
++    if target == WASM32_LINUX_MUSL {
++        // File-backed mappings are unavailable. Use libgit2's pread fallback.
++        cfg.define("NO_MMAP", Some("1"));
++        cfg.define("GIT_WASM32_LOWLAND_LINUX_MUSL", Some("1"));
++    }
++
      cfg.file("libgit2/src/util/allocators/failalloc.c");
      cfg.file("libgit2/src/util/allocators/stdalloc.c");
-@@ -299,6 +307,20 @@
-         if e.file_type().unwrap().is_dir() {
+@@ -357,4 +365,11 @@
              // skip dirs for now
          } else if path.extension().and_then(|s| s.to_str()) == Some("c") {
-+            // The Unix process implementation is only used by SSH transports,
-+            // and this target has no fork. Do not compile it when the crate's
-+            // SSH feature is disabled.
-+            if env::var("TARGET").ok().as_deref() == Some("wasm32-lowland-linux-musl")
++            // This target has no fork. Only SSH transports need Unix process support.
++            if path.ends_with("unix/process.c")
++                && env::var("TARGET").as_deref() == Ok(WASM32_LINUX_MUSL)
 +                && env::var_os("CARGO_FEATURE_SSH").is_none()
-+                && path.file_name().and_then(|name| name.to_str()) == Some("process.c")
-+                && path
-+                    .parent()
-+                    .and_then(|parent| parent.file_name())
-+                    .and_then(|name| name.to_str())
-+                    == Some("unix")
 +            {
 +                continue;
 +            }
              build.file(&path);
          }
-     }
 diff --git a/libgit2/src/util/integer.h b/libgit2/src/util/integer.h
 --- a/libgit2/src/util/integer.h
 +++ b/libgit2/src/util/integer.h
-@@ -52,7 +52,12 @@
- #if (__has_builtin(__builtin_add_overflow) || \
+@@ -54,5 +54,11 @@
       (defined(__GNUC__) && (__GNUC__ >= 5)))
 
 -# if (SIZE_MAX == UINT_MAX)
-+# if defined(GIT_WASM32_LINUX)
++/* Here size_t is unsigned long, but SIZE_MAX also equals UINT_MAX. */
++# if defined(GIT_WASM32_LOWLAND_LINUX_MUSL)
 +#  define git__add_sizet_overflow(out, one, two) \
 +     __builtin_add_overflow(one, two, out)
 +#  define git__multiply_sizet_overflow(out, one, two) \
@@ -60,4 +47,3 @@ diff --git a/libgit2/src/util/integer.h b/libgit2/src/util/integer.h
 +# elif (SIZE_MAX == UINT_MAX)
  #  define git__add_sizet_overflow(out, one, two) \
       __builtin_uadd_overflow(one, two, out)
- #  define git__multiply_sizet_overflow(out, one, two) \

@@ -6,7 +6,7 @@ diff --git a/Cargo.toml b/Cargo.toml
  version = "0.8.7"
 
 -[target.'cfg(not(any(target_os = "unknown", target_arch = "wasm32")))'.dependencies.libc]
-+[target.'cfg(not(any(target_os = "unknown", all(target_arch = "wasm32", not(target_os = "linux")))))'.dependencies.libc]
++[target.'cfg(any(not(any(target_os = "unknown", target_arch = "wasm32")), all(target_arch = "wasm32", target_os = "linux", target_env = "musl", target_vendor = "lowland")))'.dependencies.libc]
  version = "^0.2.164"
 
  [target."cfg(windows)".dependencies.ntapi]

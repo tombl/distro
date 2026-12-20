@@ -1,44 +1,78 @@
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -96,8 +96,8 @@
+@@ -94,10 +94,21 @@
+ mod common_term;
+ mod kb;
  mod term;
 -#[cfg(all(unix, not(target_arch = "wasm32")))]
-+#[cfg(unix)]
++#[cfg(any(
++    all(unix, not(target_arch = "wasm32")),
++    all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland"
++    )
++))]
  mod unix_term;
  mod utils;
 -#[cfg(target_arch = "wasm32")]
-+#[cfg(all(target_arch = "wasm32", not(unix)))]
++#[cfg(all(
++    target_arch = "wasm32",
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
++))]
  mod wasm_term;
  #[cfg(windows)]
  mod windows_term;
 diff --git a/src/term.rs b/src/term.rs
 --- a/src/term.rs
 +++ b/src/term.rs
-@@ -111,11 +111,11 @@
+@@ -110,11 +110,22 @@
          {
              TermFamily::WindowsConsole
          }
 -        #[cfg(all(unix, not(target_arch = "wasm32")))]
-+        #[cfg(unix)]
++        #[cfg(any(
++            all(unix, not(target_arch = "wasm32")),
++            all(
++                target_arch = "wasm32",
++                target_os = "linux",
++                target_env = "musl",
++                target_vendor = "lowland"
++            )
++        ))]
          {
              TermFamily::UnixTerm
          }
 -        #[cfg(target_arch = "wasm32")]
-+        #[cfg(all(target_arch = "wasm32", not(unix)))]
++        #[cfg(all(
++            target_arch = "wasm32",
++            not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
++        ))]
          {
              TermFamily::Dummy
          }
-@@ -659,10 +659,10 @@
-         io::stdin().read(buf)
+@@ -659,9 +670,20 @@
      }
  }
 
 -#[cfg(all(unix, not(target_arch = "wasm32")))]
-+#[cfg(unix)]
++#[cfg(any(
++    all(unix, not(target_arch = "wasm32")),
++    all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland"
++    )
++))]
  pub(crate) use crate::unix_term::*;
 -#[cfg(target_arch = "wasm32")]
-+#[cfg(all(target_arch = "wasm32", not(unix)))]
++#[cfg(all(
++    target_arch = "wasm32",
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
++))]
  pub(crate) use crate::wasm_term::*;
  #[cfg(windows)]
  pub(crate) use crate::windows_term::*;
