@@ -60,9 +60,9 @@ pipes, with stdout and stderr kept separate.
 Save this as `hello.mjs` and run `node hello.mjs`.
 
 ```js
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 
-await using linux = await Linux.create();
+await using linux = await bootLinux();
 const result = await linux.run(["uname", "-a"]);
 console.log(new TextDecoder().decode(result.stdout));
 ```
@@ -74,10 +74,10 @@ root and starts without a network.
 Pass only the options you need. For example, to share a directory from Node:
 
 ```js
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 import { NodeFS } from "lowland/node";
 
-await using linux = await Linux.create({
+await using linux = await bootLinux({
   mounts: [{ path: "/work", source: new NodeFS("./src") }],
 });
 const result = await linux.run(["ls", "/work"]);
@@ -85,7 +85,7 @@ console.log(new TextDecoder().decode(result.stdout));
 ```
 
 - `image` defaults to the bundled system with BusyBox, apk-tools, and CA
-  certificates. `Linux.create({ image: "app.erofs" })` boots your own image. Pass a
+  certificates. `bootLinux({ image: "app.erofs" })` boots your own image. Pass a
   source: a file path in Node, a URL, a file handle, bytes, a blob, or a
   response. The root is mounted read-only beneath a writable layer in
   memory, unless `image` is a mount entry of your own at `/`.
@@ -131,7 +131,7 @@ described in [Hosting](https://docs.low.land/hosting/).
 
 | Import | Contents |
 | --- | --- |
-| `lowland` | `Linux`, a machine with the guest agent and an image |
+| `lowland` | `bootLinux()`, a machine with the guest agent and an image |
 | `lowland/machine` | `bootMachine()`, virtio devices, networks, and the plugin API: the virtual hardware |
 | `lowland/guest` | `guestAgent()`, processes, files, and mounts inside a machine |
 | `lowland/image` | `rootImage()`, which attaches the canonical image or your own |
@@ -163,7 +163,7 @@ source (a disk or a filesystem such as `NodeFS`), a type, a mode (`"rw"`,
 `"ro"`, or `"overlay"`), and options. With a root, it mounts a tmpfs at `/run`
 and `/tmp` unless the table has entries there.
 
-`Linux.create()` uses `rootImage()` by default. If you supply a custom image,
+`bootLinux()` uses `rootImage()` by default. If you supply a custom image,
 the browser fetches only your image, though a bundler can still emit the bundled
 one. To leave it out of the build as well, import `lowland/machine` and
 `lowland/guest` directly and supply a mount like

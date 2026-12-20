@@ -8,7 +8,7 @@ import {
   type Network,
   type NetworkAttachment,
 } from "./machine/index.ts";
-import type { MachinePluginInput } from "./machine/plugin.ts";
+import type { MachinePlugin } from "./machine/plugin.ts";
 import { close_failed_boot_devices } from "./machine/plugin-internal.ts";
 import { rootImage } from "./image/index.ts";
 import {
@@ -36,7 +36,7 @@ function is_mount(image: LinuxOptions["image"]): image is Mount {
   );
 }
 
-/** The configuration of a machine created by `Linux.create()`. */
+/** The configuration of a machine created by `bootLinux()`. */
 export interface LinuxOptions {
   /**
    * The root filesystem. Defaults to the bundled image from `rootImage()`
@@ -61,13 +61,32 @@ export interface LinuxOptions {
    * Further plugins, configured after the machine's own devices. Supplied
    * devices are closed even if validation or boot fails.
    */
-  plugins?: readonly MachinePluginInput[];
+  plugins?: readonly MachinePlugin[];
+}
+
+/** A booted guest and the machine and network attachment it uses. */
+export interface Linux extends AsyncDisposable {
+  readonly machine: Machine;
+  readonly guest: GuestAgent;
+  /** The caller owns the network. This attachment belongs to the machine. */
+  readonly network: NetworkAttachment | undefined;
+  readonly fs: FileSystem;
+  readonly exited: Promise<MachineExit>;
+  /** Start a command with streaming standard I/O. */
+  spawn(argv: readonly string[], options?: SpawnOptions): Promise<ChildProcess>;
+  /** Collect the command’s status and output. */
+  run(argv: readonly string[], options?: RunOptions): Promise<RunResult>;
+  /** Ask PID 1 to power off, killing the machine if the deadline expires. */
+  shutdown(options?: PowerOptions): Promise<MachineExit>;
+  /** Wait for a new boot, including all plugin hooks. */
+  reboot(options?: PowerOptions): Promise<void>;
+  /** Stop immediately. Buffered writes can be lost. */
+  kill(): void;
 }
 
 /**
- * A machine with the canonical kernel and the guest agent, booted into an
- * image: `bootMachine()` and `guestAgent()` from `lowland/machine` and
- * `lowland/guest`, composed.
+ * Boot the bundled Linux system or a custom image. This combines
+ * `bootMachine()` from `lowland/machine` with `guestAgent()` from `lowland/guest`.
  *
  * Each value owns one live machine. Shut it down with `await using` or
  * `shutdown()`: the guest ends its processes, then syncs and unmounts its
@@ -75,87 +94,44 @@ export interface LinuxOptions {
  *
  * @example Run a command
  * ```ts
- * import { Linux } from "lowland";
+ * import { bootLinux } from "lowland";
  *
- * await using linux = await Linux.create();
+ * await using linux = await bootLinux();
  * const result = await linux.run(["uname", "-a"]);
  * console.log(new TextDecoder().decode(result.stdout));
  * ```
  */
-export class Linux implements AsyncDisposable {
-  /** The machine, for its lifecycle and its devices. */
-  readonly machine: Machine;
-  /** The guest agent, for mounts, disks and the rest of its API. */
-  readonly guest: GuestAgent;
-  /** The machine's attachment to `options.network`, or `undefined` without one. */
-  readonly network: NetworkAttachment | undefined;
-
-  private constructor(machine: Machine, guest: GuestAgent, network: NetworkAttachment | undefined) {
-    this.machine = machine;
-    this.guest = guest;
-    this.network = network;
+export async function bootLinux(options: LinuxOptions = {}): Promise<Linux> {
+  const plugins = options.plugins ?? [];
+  let guest: GuestAgent;
+  let network: NetworkAttachment | undefined;
+  try {
+    const { image } = options;
+    const root = is_mount(image) ? image : rootImage(image);
+    if (root.path !== "/") throw new TypeError(`the image must be mounted at /, not ${root.path}`);
+    guest = guestAgent({ mounts: [root, ...(options.mounts ?? [])], init: options.init });
+    network = options.network?.attach();
+  } catch (error) {
+    await close_failed_boot_devices(plugins);
+    throw error;
   }
-
-  /** Boots a machine and its mount table. */
-  static async create(options: LinuxOptions = {}): Promise<Linux> {
-    const plugins = options.plugins ?? [];
-    let guest: GuestAgent;
-    let network: NetworkAttachment | undefined;
-    try {
-      const { image } = options;
-      const root = is_mount(image) ? image : rootImage(image);
-      if (root.path !== "/")
-        throw new TypeError(`the image must be mounted at /, not ${root.path}`);
-      guest = guestAgent({ mounts: [root, ...(options.mounts ?? [])], init: options.init });
-      network = options.network?.attach();
-    } catch (error) {
-      await close_failed_boot_devices(plugins);
-      throw error;
-    }
-    const machine = await bootMachine({
-      cpus: options.cpus ?? 1,
-      plugins: [guest, entropyDevice(), ...(network ? [network] : []), ...plugins],
-    });
-    return new Linux(machine, guest, network);
-  }
-
-  /** File operations in the guest. */
-  get fs(): FileSystem {
-    return this.guest.fs;
-  }
-
-  /** Settles once the machine has ended, and never rejects. */
-  get exited(): Promise<MachineExit> {
-    return this.machine.exited;
-  }
-
-  /** `guest.spawn()`: starts a command with streaming standard I/O, or on a terminal. */
-  spawn(argv: readonly string[], options?: SpawnOptions): Promise<ChildProcess> {
-    return this.guest.spawn(argv, options);
-  }
-
-  /** `guest.run()`: runs a command and collects its status, stdout and stderr. */
-  run(argv: readonly string[], options?: RunOptions): Promise<RunResult> {
-    return this.guest.run(argv, options);
-  }
-
-  /** `guest.shutdown()`: powers off, and kills after `timeoutMs` (30 000 ms). */
-  shutdown(options?: PowerOptions): Promise<MachineExit> {
-    return this.guest.shutdown(options);
-  }
-
-  /** `guest.reboot()`: resolves once the guest has booted again. */
-  reboot(options?: PowerOptions): Promise<void> {
-    return this.guest.reboot(options);
-  }
-
-  /** `machine.kill()`: stops at once. Writes the guest has not flushed are lost. */
-  kill(): void {
-    this.machine.kill();
-  }
-
-  /** `shutdown()`, with its default timeout. */
-  async [Symbol.asyncDispose](): Promise<void> {
-    await this.shutdown();
-  }
+  const machine = await bootMachine({
+    cpus: options.cpus ?? 1,
+    plugins: [guest, entropyDevice(), ...(network ? [network] : []), ...plugins],
+  });
+  return {
+    machine,
+    guest,
+    network,
+    fs: guest.fs,
+    exited: machine.exited,
+    run: guest.run,
+    spawn: guest.spawn,
+    shutdown: guest.shutdown,
+    reboot: guest.reboot,
+    kill: machine.kill,
+    async [Symbol.asyncDispose]() {
+      await guest.shutdown();
+    },
+  };
 }

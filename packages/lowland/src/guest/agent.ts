@@ -3,12 +3,7 @@ import { diskStorage, type DiskSource } from "../machine/disk.ts";
 import { fileSystemDevice, type FS } from "../machine/virtio/fs.ts";
 import { vsockDevice } from "../machine/virtio/vsock.ts";
 import type { Machine, MachineExit } from "../machine/index.ts";
-import {
-  machinePlugin,
-  type MachinePlugin,
-  type MachinePluginProvider,
-  type MachineSetup,
-} from "../machine/plugin.ts";
+import { type MachinePlugin, type MachineSetup } from "../machine/plugin.ts";
 import { E, MountFlags, SIG, SystemError, UnmountFlags } from "./abi.ts";
 import {
   create_guest_client,
@@ -90,8 +85,8 @@ async function collect(stream: ReadableStream<Uint8Array>) {
 /** The collected result of a guest command. Nonzero exit status does not reject `run()`. */
 export interface RunResult {
   readonly status: CommandStatus;
-  readonly stdout: Uint8Array;
-  readonly stderr: Uint8Array;
+  readonly stdout: Uint8Array<ArrayBuffer>;
+  readonly stderr: Uint8Array<ArrayBuffer>;
 }
 
 /** What a mount entry mounts: a disk, or a filesystem shared over virtio-fs. */
@@ -153,7 +148,7 @@ export interface PowerOptions {
  * private vsock connection. Pass this object to `bootMachine()` as a plugin,
  * then use its capabilities after `bootMachine()` resolves.
  */
-export interface GuestAgent extends MachinePluginProvider {
+export interface GuestAgent extends MachinePlugin {
   /**
    * Asks PID 1 to stop the guest, sync and unmount its filesystems and power off.
    * Resolves with the machine’s exit, including `"kill"` if the deadline expires.
@@ -1049,9 +1044,7 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
       });
       return with_deadline(machine, timeoutMs, rebooting);
     },
-    [machinePlugin]() {
-      return plugin;
-    },
+    ...plugin,
   };
   readiness.set(agent, wait);
   return agent;

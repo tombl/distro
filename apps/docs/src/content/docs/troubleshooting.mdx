@@ -7,7 +7,7 @@ order: 2
 
 # Troubleshooting
 
-## `Linux.create()` fails in the browser with an error about `SharedArrayBuffer` or shared memory
+## `bootLinux()` fails in the browser with an error about `SharedArrayBuffer` or shared memory
 
 The page is not cross-origin isolated. Evaluate `crossOriginIsolated` in its console. If it is
 `false`, the document was served without the headers in
@@ -27,7 +27,7 @@ output.
 
 ## `mounting m0 (...) at /: ...`
 
-`Linux.create()` rejected with a `GuestBootError`, because an entry of the mount table failed to
+`bootLinux()` rejected with a `GuestBootError`, because an entry of the mount table failed to
 mount. Its `kernelLog` is the end of the guest kernel's log, which usually says why. A source
 that is not a filesystem fails with `EINVAL` from every type the guest tried. An ext4 image that
 was not unmounted cleanly, because its machine was killed, fails in mode `"ro"` or `"overlay"`
@@ -36,7 +36,7 @@ in mode `"rw"` once to recover it.
 
 ## The guest starts with BusyBox but my program is missing
 
-`Linux.create()` boots the bundled image. Pass `{ image: "app.erofs" }` to boot your build.
+`bootLinux()` boots the bundled image. Pass `{ image: "app.erofs" }` to boot your build.
 A relative path starts at the current directory in Node.js and at the page URL in a browser.
 Check the executable with `await linux.fs.stat("/usr/local/bin/hello")`.
 

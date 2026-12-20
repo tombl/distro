@@ -449,7 +449,7 @@ async function runInstalledSystem(path: string, cpus: number) {
   if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
 }
 
-const schedulerHandoffStress = () => runInstalledSystem("/scheduler-handoff.erofs", 2);
+const schedulerHandoffStress = (cpus = 2) => runInstalledSystem("/scheduler-handoff.erofs", cpus);
 
 const remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
 
@@ -672,7 +672,7 @@ const opfsVirtioFileSystemGuest = async () => {
 // with an OPFS directory mounted. It is imported here rather than at the top
 // so a failure to load it fails only this scenario.
 const lowlandLinux = async () => {
-  const { Linux } = await import("lowland");
+  const { bootLinux } = await import("lowland");
   const storage = await navigator.storage.getDirectory();
   await storage.removeEntry("lowland-linux-test", { recursive: true }).catch(() => {});
   const directory = await storage.getDirectoryHandle("lowland-linux-test", { create: true });
@@ -681,7 +681,7 @@ const lowlandLinux = async () => {
   await writable.write("from the page\n");
   await writable.close();
 
-  const linux = await Linux.create({
+  const linux = await bootLinux({
     image: "/rootfs.erofs",
     mounts: [{ source: new BrowserFS(directory), path: "/work" }],
   });
@@ -713,7 +713,7 @@ const lowlandLinux = async () => {
 // Each side owns its switch, just as it would in a separate tab. The only
 // connection between them is a message carrying one Ethernet frame.
 async function ethernetPeers() {
-  const { Linux } = await import("lowland");
+  const { bootLinux } = await import("lowland");
   const name = crypto.randomUUID();
 
   async function withPeer(address: string, use: (peer: LinuxInstance) => Promise<string>) {
@@ -722,7 +722,7 @@ async function ethernetPeers() {
     const port = lan.addPort((frame) => link.postMessage(frame));
     link.onmessage = ({ data }) => void port.send(data);
     try {
-      const linux = await Linux.create({
+      const linux = await bootLinux({
         image: "/rootfs.erofs",
         plugins: [
           ethernetDevice(lan),

@@ -19,7 +19,7 @@ import type { Mount, MountSource } from "../guest/agent.ts";
  *
  * Custom sources are opened at boot. Linux tries the block filesystems
  * supported by the running kernel. To specify a type, pass an explicit
- * mount entry to the guest agent or to `Linux.create()`.
+ * mount entry to the guest agent or to `bootLinux()`.
  *
  * Node reads files on demand, so a machine only loads the blocks the guest
  * touches. Fetched images, including the canonical image in browsers, are

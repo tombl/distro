@@ -1,16 +1,16 @@
 ---
 title: The layers beneath
-description: The machine and the guest agent that Linux composes, plugins, custom boots, and machines without the agent.
+description: The machine and guest agent that bootLinux combines, plugins, custom boots, and machines without the agent.
 section: chapters
 order: 7
 ---
 
 # The layers beneath
 
-`Linux` is a small composition of two lower layers. `bootMachine()` from `lowland/machine` boots
+`bootLinux()` combines two lower layers. `bootMachine()` from `lowland/machine` boots
 a kernel with a set of plugins, which add its devices. `guestAgent()` from `lowland/guest` is one
 of those plugins: the agent that runs as PID 1, boots the mount table, and runs your programs.
-Start with `Linux.create()`. Its `linux.machine` and `linux.guest` are the actual machine and
+Start with `bootLinux()`. Its `linux.machine` and `linux.guest` are the actual machine and
 agent. For example, you can call `linux.guest.mount()` after boot without changing how you
 start the machine.
 
@@ -33,7 +33,7 @@ try {
 }
 ```
 
-The layer you dispose matters. `await using linux = await Linux.create()` asks the agent
+The layer you dispose matters. `await using linux = await bootLinux()` asks the agent
 to shut down cleanly. Disposing a raw `Machine` calls `kill()`. When you assemble the
 layers yourself, call `guest.shutdown()` first so PID 1 can flush and unmount disks.
 
@@ -53,7 +53,7 @@ import { fileSystemDevice } from "lowland/machine";
 import { NodeFS } from "lowland/node";
 
 const live = fileSystemDevice(new NodeFS("./live"), { tag: "live", cache: false });
-await using linux = await Linux.create({ plugins: [live] });
+await using linux = await bootLinux({ plugins: [live] });
 
 await linux.fs.mkdir("/live");
 await linux.guest.mount("live", "/live", { type: "virtiofs" });
@@ -64,7 +64,7 @@ and `linux.guest.disk("data")` resolves to its device node, as in
 [Files and storage](/files-and-storage/#format-and-mount-it). The mount table uses the tags and
 serials `m0`, `m1` and so on for its own devices.
 
-Pass each device to one machine. `Linux.create()` and `bootMachine()` take ownership of devices
+Pass each device to one machine. `bootLinux()` and `bootMachine()` take ownership of devices
 in `plugins` as soon as you call them, even if validation fails or an earlier plugin throws.
 The machine closes them before rejecting. For a retry, create fresh devices. A plugin that
 constructs a device hands it over when it calls `setup.devices.add()`.
@@ -109,12 +109,37 @@ them. Without a root, there is nothing to switch to, and the agent stays on its 
 
 ## Plugins
 
-Each plugin has a `configure` hook and an optional `booted` hook. Both run in plugin order.
+A plugin is an object. Keep a reference to it to call its methods or read its state.
+For example, count how many times this machine has booted.
+
+```js
+import { bootLinux } from "lowland";
+
+const counter = {
+  boots: 0,
+  configure(setup) {
+    setup.args.add("quiet");
+  },
+  booted() {
+    this.boots++;
+  },
+};
+
+await using linux = await bootLinux({ plugins: [counter] });
+await linux.reboot();
+console.log(counter.boots); // 2
+```
+
+The machine awaits each hook in plugin order. Throwing from a hook fails the boot.
+A plugin that needs the guest agent can use it in `booted` when the agent comes first
+in the list. `bootLinux()` always puts the agent first.
 
 - `configure(setup)` runs once, before the first boot. It adds devices with
   `setup.devices.add()`, kernel arguments with `setup.args.add()`, and initramfs archives in the
   newc format with `setup.initramfs.add()`, which the kernel unpacks in the order they were
   added. `setup.bootConsole` is a stream of the kernel's early messages.
+  Pass `{ signal: setup.signal }` to `addEventListener` to keep a listener across reboots
+  and remove it automatically on setup failure or final exit.
 - `booted(machine)` runs after every boot. The first call to `bootMachine()` and each
   `guest.reboot()` wait for all the hooks to finish. Return from the hook before
   awaiting a reboot or shutdown.

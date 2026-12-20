@@ -11,15 +11,15 @@ Try it at [low.land](https://low.land). Read the documentation at
 Install `lowland` with `npm install lowland`. Save this as `hello.mjs` and run `node hello.mjs`.
 
 ```js
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 
-await using linux = await Linux.create();
+await using linux = await bootLinux();
 const result = await linux.run(["uname", "-a"]);
 console.log(new TextDecoder().decode(result.stdout));
 ```
 
 Each machine starts with a fresh writable root. To run your own build, pass
-`{ image: "app.erofs" }` to `Linux.create()`. See the [quick start](https://docs.low.land/quick-start/)
+`{ image: "app.erofs" }` to `bootLinux()`. See the [quick start](https://docs.low.land/quick-start/)
 for browser setup and the [porting guide](https://docs.low.land/your-own-software/) for the SDK.
 
 The [porting template](templates/port) builds a C program into an image. Run

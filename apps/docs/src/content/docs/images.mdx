@@ -18,7 +18,7 @@ page describes what an image must contain, and the three ways to get one:
 
 ## Which to use
 
-Start with `Linux.create()` to try packages. In a running guest with a network attached,
+Start with `bootLinux()` to try packages. In a running guest with a network attached,
 `apk add` installs packages from the public repository. Those packages are lost when the
 machine ends.
 
@@ -30,7 +30,7 @@ Use `mkImage` when you build programs from source with Nix, as described in
 repository.
 
 `buildImage()` and `mkImage` both write an image file. Boot it with
-`Linux.create({ image: rootImage("app.erofs") })` or `lowland run --image app.erofs`, as shown in
+`bootLinux({ image: rootImage("app.erofs") })` or `lowland run --image app.erofs`, as shown in
 [Your own software](/your-own-software/#building-an-image).
 
 ## The image contract
@@ -45,7 +45,7 @@ repository.
 - Programs are WebAssembly binaries for 32-bit Linux, linked statically. Scripts with a `#!`
   line also run.
 
-When a mount fails, `Linux.create()` rejects with a `GuestBootError` from `lowland/guest`. Its
+When a mount fails, `bootLinux()` rejects with a `GuestBootError` from `lowland/guest`. Its
 message names the step and the error, and its `kernelLog` holds the end of the guest kernel's
 log, which usually says why.
 
@@ -65,7 +65,7 @@ be opened read-only until a writable mount has recovered its journal.
 
 ### An init program
 
-`Linux.create({ image: rootImage("app.erofs"), init: ["/usr/bin/my-service"] })` starts a
+`bootLinux({ image: rootImage("app.erofs"), init: ["/usr/bin/my-service"] })` starts a
 program once the root filesystem is mounted. Use it to start services that should run for the life of the machine. When it exits,
 the machine powers off.
 
@@ -76,10 +76,10 @@ OpenRC, does not run.
 ## `rootImage()`
 
 ```js
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 import { rootImage } from "lowland/image";
 
-await using linux = await Linux.create({ image: rootImage() });
+await using linux = await bootLinux({ image: rootImage() });
 ```
 
 `rootImage(source)` returns the mount entry `{ path: "/", source, type, mode: "overlay" }`: the
@@ -88,7 +88,7 @@ of machines. It also works as the root of `guestAgent({ mounts })` from `lowland
 
 ### The bundled image
 
-Without a source, `rootImage()` returns the same mount as `Linux.create()` uses by default.
+Without a source, `rootImage()` returns the same mount as `bootLinux()` uses by default.
 The bundled EROFS image contains the following files.
 
 - BusyBox, which provides `/bin/sh` and the standard commands.
@@ -113,7 +113,7 @@ and shared by every machine on the page.
 Pass a source to attach an image of your own:
 
 ```js
-await using linux = await Linux.create({ image: "app.erofs" });
+await using linux = await bootLinux({ image: "app.erofs" });
 ```
 
 | Source                                | Behavior                                                                                                                         |
@@ -127,13 +127,13 @@ await using linux = await Linux.create({ image: "app.erofs" });
 Files are read from disk as the guest needs them. A URL is fetched once and shared by every
 machine.
 
-`Linux.create({ image: source })` uses the same temporary overlay as `rootImage(source)`.
+`bootLinux({ image: source })` uses the same temporary overlay as `rootImage(source)`.
 Custom disks are opened at boot. Linux tries the block filesystems listed in
 `/proc/filesystems`, so you can boot a format the builder does not produce. To select one
 explicitly, use a mount entry.
 
 ```js
-await using linux = await Linux.create({
+await using linux = await bootLinux({
   image: { path: "/", source: "app.squashfs", type: "squashfs", mode: "overlay" },
 });
 ```
