@@ -1,5 +1,6 @@
 import {
   bootMachine,
+  type BootMachineOptions,
   consoleDevice,
   entropyDevice,
   type Machine,
@@ -37,7 +38,10 @@ export interface TestFixture {
    * until the session's signal aborts, like a host socket still flushing.
    */
   lingering: Set<number>;
-  spawn(devices?: readonly Device[]): Promise<TestGuest>;
+  spawn(
+    devices?: readonly Device[],
+    options?: Pick<BootMachineOptions, "memoryLimit">,
+  ): Promise<TestGuest>;
 }
 
 export interface TestGuest extends GuestAgent {
@@ -82,10 +86,14 @@ export function guest_test(
       resolveDns: resolve4,
     });
     const guests: TestGuest[] = [];
-    async function spawn(extra_devices: readonly Device[] = []) {
+    async function spawn(
+      extra_devices: readonly Device[] = [],
+      options: Pick<BootMachineOptions, "memoryLimit"> = {},
+    ) {
       const agent = guestAgent();
       const attachment = network.attach(agent);
       const machine = await bootMachine({
+        ...options,
         cpus: 1,
         // Put both a system disk and an agent-dependent plugin before the
         // agent deliberately. Neither device discovery nor readiness depends

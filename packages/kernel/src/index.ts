@@ -16,7 +16,7 @@ import {
   type UserContext,
   UserMemory,
 } from "./wasm.ts";
-import type { ForwardedInitMessage, InitMessage, WorkerMessage } from "./worker.ts";
+import type { ForwardedInitMessage, PageInitMessage, WorkerMessage } from "./worker.ts";
 
 export { bootConsole } from "./plugin.ts";
 export type { Device } from "./virtio/device.ts";
@@ -65,7 +65,20 @@ export interface BootMachineOptions {
   plugins?: readonly MachinePluginInput[];
   /** Initial ramdisk loaded into memory and passed to the kernel. */
   initcpio?: MaybePromise<ArrayBufferView>;
+  /**
+   * Bytes of memory the machine's processes may reserve in total. Default
+   * 16 GiB. Each process reserves its memory's maximum when it starts: the
+   * maximum its program declares, 256 MiB for most of the distribution's,
+   * capped by `RLIMIT_AS`. Near the limit a process gets only what is left,
+   * and once not even its initial memory fits, the fork or exec starting it
+   * fails with ENOMEM. A process's growth past what it reserved fails with
+   * ENOMEM too. `Infinity` turns the limit off. The kernel's own memory is
+   * separate.
+   */
+  memoryLimit?: number;
 }
+
+const DEFAULT_MEMORY_LIMIT = 16 * 1024 ** 3;
 
 /**
  * A booted Linux machine: one shared WebAssembly memory, one Web Worker per
@@ -166,6 +179,10 @@ function kernel_initial_pages(memory: WasmMemoryType, initcpio_size: number): nu
  * ```
  */
 export async function bootMachine(options: BootMachineOptions): Promise<Machine> {
+  const memory_limit = options.memoryLimit ?? DEFAULT_MEMORY_LIMIT;
+  if (!(memory_limit >= 0)) {
+    throw new TypeError(`memoryLimit must be a number of bytes, not ${String(memory_limit)}`);
+  }
   let boot_console_controller!: ReadableStreamDefaultController<Uint8Array>;
   let boot_console_closed = false;
   const boot_console = new ReadableStream<Uint8Array>({
@@ -304,7 +321,20 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // call back into, but they only run once exports.boot() starts the kernel.
     let instance: Instance | undefined;
 
-    const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
+    // Pages of the memory limit that no worker has reserved. Each worker may
+    // reserve what is left when it gets its thread, and reports what it did.
+    // A worker reports before it starts any other, so nested processes see
+    // each other's reservations; workers starting at once may overshoot by
+    // what they reserve before their reports arrive. A reservation is
+    // returned when its worker exits, even if a CLONE_VM thread of the same
+    // process still uses the memory.
+    let unreserved = Math.floor(memory_limit / PAGE_SIZE);
+    const reservations = new Map<WorkerHandle, number>();
+
+    const start_worker = (
+      name: string,
+      init: Omit<PageInitMessage, "budget"> | Omit<ForwardedInitMessage, "budget">,
+    ) => {
       if (closed) return;
       const worker = platform.spawn_worker(name, {
         on_message(raw) {
@@ -348,11 +378,17 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
               assert(instance);
               instance.exports.__indirect_function_table.get(message.fn >>> 0)!(message.arg);
               break;
+            case "memory_reserved":
+              unreserved -= message.pages;
+              reservations.set(worker, (reservations.get(worker) ?? 0) + message.pages);
+              break;
             case "worker_exit": {
               // The worker closes itself after posting this message. Calling
               // terminate() here races that orderly shutdown and leaks the
               // worker's address-space reservations in WebKit.
               workers.delete(worker);
+              unreserved += reservations.get(worker) ?? 0;
+              reservations.delete(worker);
               break;
             }
             default:
@@ -362,7 +398,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         on_error: fail,
       });
       workers.add(worker);
-      worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
+      const message = { ...init, budget: Math.max(0, unreserved) };
+      worker.post(message, message.type === "forwarded_init" ? [message.port] : undefined);
     };
 
     const spawn_worker = (

@@ -22,6 +22,9 @@
   read-write and read-only host directory shares.
 - Multi-process workloads support `posix_spawn()`, private user memory, and
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
+- `bootMachine({ memoryLimit })` caps the memory a machine's processes
+  reserve in total, 16 GiB by default. Processes past it fail to start with
+  ENOMEM instead of exhausting the host's memory.
 
 ### Changed
 

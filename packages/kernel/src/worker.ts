@@ -62,9 +62,15 @@ export interface InitMessage {
   /** Set when this worker succeeds an execing worker. */
   exec: ExecSuccessor | null;
 }
+/** An InitMessage the page sends itself, with the worker's memory budget. */
+export interface PageInitMessage extends InitMessage {
+  budget: number;
+}
 export interface ForwardedInitMessage {
   type: "forwarded_init";
   port: MessagePort;
+  /** The budget for the InitMessage that arrives over the port. */
+  budget: number;
 }
 export type WorkerMessage =
   | {
@@ -77,6 +83,8 @@ export type WorkerMessage =
   | { type: "terminate_machine"; reason: MachineTerminationReason }
   | { type: "run_on_main"; fn: number; arg: number }
   | { type: "trigger_irq"; irq: number }
+  /** This worker reserved user memory, which it holds until it exits. */
+  | { type: "memory_reserved"; pages: number }
   | { type: "worker_exit" };
 
 /** Thrown by user.unwind() to abandon the user stack, caught by user.call(). */
@@ -89,6 +97,26 @@ const unavailable = () => {
 const endpoint = platform.worker_endpoint();
 const postMessage = (message: WorkerMessage, transfer?: Transferable[]) =>
   post_endpoint(endpoint, message, transfer);
+
+/**
+ * Pages of user memory this worker may still reserve: what the machine's
+ * memory limit had left when the page handed the worker its thread.
+ */
+let memory_budget = 0;
+
+/**
+ * Allocates a user memory within the machine's memory limit: its maximum
+ * shrinks to what the budget has left, and the page is told what it reserved.
+ * Throws a RangeError, which fails the clone or exec with ENOMEM, when not
+ * even the initial pages fit.
+ */
+function allocate_user_memory(initial_pages: number, maximum_pages: number) {
+  if (initial_pages > memory_budget) throw new RangeError("machine memory limit reached");
+  const allocated = allocate_shared_memory(initial_pages, Math.min(maximum_pages, memory_budget));
+  memory_budget -= allocated.maximum_pages;
+  postMessage({ type: "memory_reserved", pages: allocated.maximum_pages });
+  return allocated;
+}
 
 /** Ends this worker. Kernel code must not run in it afterwards. */
 function quit(): void {
@@ -375,7 +403,7 @@ function user_imports({
         try {
           next = {
             module: image.module,
-            ...allocate_shared_memory(image.minimum_pages, image.maximum_pages),
+            ...allocate_user_memory(image.minimum_pages, image.maximum_pages),
           };
         } catch {
           return -12; // out of memory
@@ -567,7 +595,7 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
     try {
       return {
         module: exec.module,
-        ...allocate_shared_memory(exec.minimum_pages, exec.maximum_pages),
+        ...allocate_user_memory(exec.minimum_pages, exec.maximum_pages),
       };
     } catch {
       return undefined;
@@ -587,7 +615,7 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
   try {
     const source = memory_bytes(user.memory, 0);
     if (!source) throw new RangeError("invalid source memory");
-    const copied = allocate_shared_memory(source.byteLength / 0x10000, user.maximum_pages);
+    const copied = allocate_user_memory(source.byteLength / 0x10000, user.maximum_pages);
     const destination = memory_bytes(copied.memory, 0, source.byteLength);
     if (!destination) throw new RangeError("invalid destination memory");
     destination.set(source);
@@ -615,8 +643,9 @@ function report_spawn(
   else postMessage({ type: "trigger_irq", irq });
 }
 
-function start(init: InitMessage) {
+function start(init: InitMessage, budget: number) {
   const { fn, arg, vmlinux, memory, exec, spawn_wait } = init;
+  memory_budget = budget;
   // Refresh every WebAssembly.Memory received across a worker boundary
   // immediately, including any future additions to InitMessage. Chromium can
   // retain the fixed-length buffer wrapper captured before another isolate
@@ -750,7 +779,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
 
 listen_endpoint(endpoint, {
   message(raw) {
-    const message = raw as InitMessage | ForwardedInitMessage;
+    const message = raw as PageInitMessage | ForwardedInitMessage;
 
     // Initial workers receive InitMessage directly from the page. Workers
     // spawned by another worker receive their InitMessage over this port, which
@@ -761,13 +790,13 @@ listen_endpoint(endpoint, {
         message(data) {
           stop_listening();
           port.close();
-          start(data as InitMessage);
+          start(data as InitMessage, message.budget);
         },
       });
       port.start();
       return;
     }
 
-    start(message);
+    start(message, message.budget);
   },
 });
