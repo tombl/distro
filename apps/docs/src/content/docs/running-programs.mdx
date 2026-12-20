@@ -70,8 +70,9 @@ result.stdout; // Uint8Array
 
 The argv array goes to `execve()` as it is. There is no shell, so nothing is split, quoted or
 expanded, and the first element is looked up on `PATH`. Programs start in `/`, as root, with
-`PATH=/bin:/usr/bin:/sbin:/usr/sbin`, `HOME=/root` and `TMPDIR=/tmp`. The `cwd` and `env` options
-change that. Variables in `env` are added to those defaults.
+`PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`, `HOME=/root` and
+`TMPDIR=/tmp`. Set `cwd` to change the working directory. Variables in `env` add to or replace
+these defaults, so setting `env.PATH` replaces the whole search path.
 
 `input` is what the program reads on its standard input, as text or bytes. Without it, the
 program's input is empty:
@@ -117,7 +118,8 @@ has read all of them. Start reading the output before you close standard input. 
 program that fills its output pipe stops reading its input, and `close()` never resolves.
 
 Up to eight programs started by `run()` and `spawn()` can be running at a time. Further calls
-wait for a slot instead of failing.
+wait for a slot. If the call's `signal` aborts while it waits, the call rejects with the abort
+reason immediately and the program never starts.
 
 ## Redirect standard streams
 
@@ -143,8 +145,9 @@ nothing: the file stays open, and the program's input is unchanged.
 
 ## Time limits, and what they cannot stop
 
-Pass an `AbortSignal` to give a program a deadline. When it aborts, the program is killed and
-the call rejects with the abort reason:
+Pass an `AbortSignal` to give a program a deadline. If the signal aborts while the program is
+running, Lowland kills the program. The promise returned by `run()`, or the process's `status`
+if you used `spawn()`, rejects with the abort reason.
 
 ```js
 await linux.run(["sleep", "30"], { signal: AbortSignal.timeout(1000) });

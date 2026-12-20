@@ -513,13 +513,19 @@ test("powering off unmounts every filesystem, however many there are", async () 
   ]);
   try {
     const device = await guest.disk("data");
-    // The data disk comes last, after more mounts than a fixed-size table
-    // would hold.
+    // Mount more filesystems than a fixed-size table would hold. The agent
+    // can issue the syscalls directly, avoiding 600 short-lived processes.
+    await guest.fs.mkdir("/t");
+    for (let i = 1; i <= 300; i++) {
+      const path = `/t/${i}`;
+      await guest.fs.mkdir(path);
+      await guest.mount("t", path, { type: "tmpfs" });
+    }
+    // Mount the data disk last from inside the guest.
     const result = await guest.run([
       "sh",
       "-c",
-      `for i in $(seq 300); do mkdir -p /t/$i && mount -t tmpfs t /t/$i || exit 1; done
-       mkdir /data && mount -t ext4 ${device} /data && echo kept > /data/marker && grep -c . /proc/mounts`,
+      `mkdir /data && mount -t ext4 ${device} /data && echo kept > /data/marker && grep -c . /proc/mounts`,
     ]);
     assert.equal(result.status.success, true, new TextDecoder().decode(result.stderr));
     assert.ok(Number(new TextDecoder().decode(result.stdout)) > 300);

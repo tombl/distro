@@ -12,6 +12,7 @@ import {
 import { E, MountFlags, SIG, SystemError, UnmountFlags } from "./abi.ts";
 import {
   create_guest_client,
+  DEFAULT_PATH,
   type FileData,
   type RunOptions,
   type SpawnOptions,
@@ -317,11 +318,7 @@ export function wait_for_agent(agent: GuestAgent, machine: Machine): Promise<voi
 
 const MODES = ["rw", "ro", "overlay"] as const;
 
-const INIT_ENVIRONMENT = [
-  "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-  "HOME=/",
-  "TERM=linux",
-];
+const INIT_ENVIRONMENT = [`PATH=${DEFAULT_PATH}`, "HOME=/", "TERM=linux"];
 
 function normalized_path(path: string) {
   return (

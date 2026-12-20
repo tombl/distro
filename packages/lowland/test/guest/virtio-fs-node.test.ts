@@ -221,6 +221,7 @@ test("node virtio-fs adapter rejects Linux open modes it cannot implement", asyn
     filesystem.open!(node, linux_open.readonly | linux_open.path),
     (error) => error instanceof SystemError && error.errno === 95,
   );
+  await assert.rejects(filesystem.open!(node, 0x40000000), { code: "EINVAL" });
 });
 
 test("node virtio-fs adapter creates symbolic links", async () => {
