@@ -119,7 +119,7 @@
               wasmpkgs.llvm-toolchain
               pkgs.cmake
               pkgs.ninja
-              pkgs.nodejs
+              pkgs.nodejs_26
               pkgs.pnpm_11
               pkgs.wasm-tools
             ];
@@ -173,11 +173,8 @@
                     echo "artifacts must be materialized from the repository root" >&2
                     exit 1
                   fi
-                  test_assets=${wasmpkgs.jsPackages.linux-guest.testAssets}
                   install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/kernel/vmlinux.wasm
-                  for asset in "$test_assets"/*; do
-                    install -Dm0644 "$asset" "packages/linux-guest/$(basename "$asset")"
-                  done
+                  install -Dm0644 ${wasmpkgs.jsPackages.linux-guest.agentDisk} packages/linux-guest/agent.img
                 '';
               }
             );

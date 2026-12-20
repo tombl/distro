@@ -143,7 +143,9 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         kernel = js.callPackage ../packages/kernel/package.nix { };
         linux-guest = js.callPackage ../packages/linux-guest/package.nix { };
         runner = js.callPackage ../packages/runner/package.nix { };
-        browser-tests = js.callPackage ../packages/browser-tests/package.nix {
+        browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
+        # The fixed layout of test assets that scripts/test-assets.ts reads.
+        test-assets = js.callPackage ./build-support/node/test-assets.nix {
           inherit (self.apps) site;
         };
       });
