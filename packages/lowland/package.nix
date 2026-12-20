@@ -98,8 +98,38 @@ let
       mkdir $out
     '';
   };
+
+  # Boots machines through lowland run and the Linux API: commands, exit
+  # statuses, standard I/O, host directories, disks, and the ephemeral root.
+  integration = pkgs.stdenvNoCC.mkDerivation {
+    pname = "lowland-integration-test";
+    version = "0.0.0";
+    passthru.ci.heavy = true;
+    src = ../..;
+    env.CI = "true";
+    pnpmDeps = node-workspace.deps;
+    nativeBuildInputs = [
+      pkgs.nodejs_26
+      pkgs.pnpmConfigHook
+      node-workspace.pnpm
+    ];
+
+    buildPhase = ''
+      runHook preBuild
+
+      ${materialize}
+      LOWLAND_TEST_ASSETS=${assets} \
+        timeout --kill-after=5 900 pnpm --filter=lowland test
+
+      runHook postBuild
+    '';
+
+    installPhase = ''
+      mkdir $out
+    '';
+  };
 in
 package
 // {
-  tests.tests = { inherit smoke; };
+  tests.tests = { inherit integration smoke; };
 }
