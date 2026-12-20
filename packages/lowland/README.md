@@ -1,11 +1,57 @@
 # `lowland`
 
-`lowland` runs Linux machines from JavaScript in Node and browsers, and
-builds system images from the command line.
+`lowland` runs Linux machines from the command line in Node, or from
+JavaScript in Node and browsers.
+
+## Running commands
+
+```sh
+npx lowland run uname -a
+npx lowland run -v ./src:/work -w /work sh -c 'ls -l'
+npx lowland run --image app.erofs --disk data.ext4:/data --network host my-app
+```
+
+`lowland run` boots a fresh machine, runs one command, and exits with the
+command's status. With no command, it starts a shell. Standard input, output,
+and error are connected directly.
+
+When stdin is a terminal, the shell runs on a guest terminal of the same size,
+with job control: Ctrl-C and Ctrl-Z reach its foreground job, and resizing the
+window resizes the guest terminal. `-t`, `--tty` runs a given command on a
+terminal too, such as `npx lowland run -t vi`. Otherwise commands run over
+pipes, with stdout and stderr kept separate.
+
+- `--image <path>` boots another root image, such as one from `lowland build`.
+  The root is always read-only beneath a temporary overlay, so running an
+  image never changes it.
+- `--disk <path:guest[:ro]>` attaches an EROFS or ext4 image file and mounts it.
+  Writes to an ext4 disk persist in the file unless it is mounted `:ro`.
+- `-v`, `--mount <host:guest[:ro]>` shares a host directory.
+- `-w`, `--cwd <path>` sets the working directory, `/` by default.
+- `-e`, `--env <name[=value]>` sets an environment variable, or passes one
+  through from the host.
+- `--cpus <count>` boots more virtual CPUs than the default of one.
+- `--network host` connects the machine to the host's network: guest TCP
+  connections and DNS lookups go out through the host, and `192.0.2.1`
+  reaches the host's loopback. The default, `--network none`, has no network.
+- `-t`, `--tty` runs the command on a terminal. stdin must be a terminal.
+
+## Exit status
+
+`lowland` exits with one convention for every command:
+
+| Status | Meaning |
+| --- | --- |
+| 0 | success |
+| 125 | lowland itself failed, such as for an argument error, a failed build, or a machine that cannot run |
+| 126 | `lowland run`: the command cannot be executed |
+| 127 | `lowland run`: the command is not found |
+| 128 + *n* | `lowland run`: signal *n* killed the command |
+| anything else | `lowland run`: the command's own exit status |
 
 ## JavaScript
 
-`Linux` boots a machine and runs commands in it, in Node and in browsers:
+The same machines are available from JavaScript, in Node and in browsers:
 
 ```js
 import { Linux } from "lowland";
@@ -18,8 +64,8 @@ const result = await linux.run(["ls", "/work"]);
 console.log(new TextDecoder().decode(result.stdout));
 ```
 
-`Linux.create()` takes objects rather than paths, so the same code runs in a
-browser:
+`Linux.create()` takes the flags as objects rather than paths, so the same
+code runs in a browser:
 
 - `image` and each disk's `source` take any source `rootImage()` from
   `@lowland/image` accepts: a file path in Node, a URL, a file handle, bytes,
@@ -29,11 +75,13 @@ browser:
 - `network` takes a network from `createNetwork()` in `@lowland/guest`.
 - `cpus` and further `plugins` go to the machine.
 
-`run()` collects a command's output, and `spawn()` streams it. Both run
-commands in `/` unless their `cwd` option says otherwise.
+`run()` collects a command's output, and `spawn()` streams it. Like
+`lowland run`, both run commands in `/` unless their `cwd` option says
+otherwise.
 
-With the `terminal` option, a command runs on a guest terminal. In a page,
-connect it to a terminal emulator such as xterm.js:
+With the `terminal` option, a command runs on a guest terminal, as a shell
+does in `lowland run`. In a page, connect it to a terminal emulator such as
+xterm.js:
 
 ```js
 const shell = await linux.spawn(["sh"], {
@@ -69,8 +117,7 @@ flags:
 - `--size` sets the image size, such as `64M`. It defaults to `256M`.
 - `-o`, `--output <file>` is the image file to write.
 
-Run `npx lowland build --help` for a summary. `lowland` exits 125 when it
-fails, such as for an argument error or a failed build.
+Run `npx lowland build --help` for a summary.
 
 ## License
 

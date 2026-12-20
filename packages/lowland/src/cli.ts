@@ -3,11 +3,13 @@
 
 import { readFileSync } from "node:fs";
 import { build, buildUsage } from "./build.ts";
+import { run, runUsage } from "./run.ts";
 import { EXIT_FAILURE, UsageError } from "./usage.ts";
 
 const usage = `Usage: lowland <command> [options]
 
 Commands:
+  run    Run a command in a fresh Linux machine
   build  Build a system image from apk packages and host files
 
 Options:
@@ -16,11 +18,13 @@ Options:
 
 Run lowland <command> --help for the options of a command.
 
-lowland exits 125 when it fails, such as for an argument error.
+lowland exits 125 when it fails, such as for an argument error. lowland run
+otherwise exits with the command's status.
 `;
 
 const commands: Record<string, { usage: string; run: (args: string[]) => Promise<number | void> }> =
   {
+    run: { usage: runUsage, run },
     build: { usage: buildUsage, run: build },
   };
 
