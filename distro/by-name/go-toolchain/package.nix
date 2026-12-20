@@ -4,8 +4,11 @@
 # building Go itself with GOOS=linux GOARCH=wasm32 would incorrectly try to make
 # the host cmd/* tools into wasm executables.
 {
+  buildGoModule,
+  busybox,
   lib,
   pkgs,
+  vm-test,
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "go";
@@ -13,6 +16,33 @@
     hash = "sha256-M/NY+9ceGc15foxEpjfg+TTbJlzHa019ATew6bPMO6c=";
   },
 }:
+
+let
+  # The port's own integration suite: a plain `go test` binary covering the
+  # runtime surface most likely to regress across compiler, kernel and
+  # process-ABI changes, plus the programs its exec tests start.
+  integration = buildGoModule {
+    pname = "go-integration";
+    version = "0.0.0";
+    src = ./tests/integration;
+    vendorHash = null;
+
+    buildPhase = ''
+      runHook preBuild
+      go test -c -ldflags=-buildid= -o go-integration.test .
+      go build -ldflags=-buildid= -o child ./testdata/child.go
+      go build -ldflags=-buildid= -o grandchild ./testdata/grandchild.go
+      runHook postBuild
+    '';
+
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out/bin
+      install -m755 go-integration.test child grandchild $out/bin/
+      runHook postInstall
+    '';
+  };
+in
 
 pkgs.go_1_27.overrideAttrs (
   _finalAttrs: previousAttrs: {
@@ -40,9 +70,22 @@ pkgs.go_1_27.overrideAttrs (
         --replace-fail '${pkgs.tzdata}/share/zoneinfo/' '/usr/share/zoneinfo/'
     '';
 
-    # The native Go tests in nixpkgs use its own package scope.
+    # nixpkgs' native Go tests use its own package scope; these run the
+    # compiler's output in a Lowland guest.
     passthru = previousAttrs.passthru // {
-      tests = { };
+      tests.integration = vm-test.installedTest {
+        name = "go-integration";
+        cpus = 2;
+        init = "${integration}/bin/go-integration.test";
+        contents = [
+          busybox
+          integration
+        ];
+        files = {
+          "/child" = "${integration}/bin/child";
+          "/grandchild" = "${integration}/bin/grandchild";
+        };
+      };
     };
     meta = previousAttrs.meta // {
       badPlatforms = [ lib.systems.inspect.patterns.isWasm ];

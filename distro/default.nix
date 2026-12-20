@@ -82,6 +82,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       buildPackages = pkgs // {
         inherit (self) go-toolchain;
       };
+      inherit (callPackage ./build-support/go { }) buildGoModule goEnv;
 
       rustPlatform = callPackage ./build-support/rust { };
       fetchCrateSource = import ./build-support/rust/fetch-crate-source.nix { inherit pkgs; };
