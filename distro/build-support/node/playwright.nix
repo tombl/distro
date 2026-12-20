@@ -32,6 +32,7 @@ in
       built,
       assets,
       paths ? [ ],
+      setup ? "",
     }:
     node-workspace.mkTest {
       inherit name built assets;
@@ -58,6 +59,7 @@ in
           exit 1
         fi
 
+        ${setup}
         pnpm --filter=${package} check
         pnpm --filter=${package} test --project=${project} --reporter=line
       '';

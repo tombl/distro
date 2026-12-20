@@ -1,7 +1,6 @@
-import { Linux } from "lowland";
+import { hello } from "./hello.mjs";
 
-await using linux = await Linux.create({ image: process.argv[2] ?? "result" });
-const { status, stdout, stderr } = await linux.run(["hello"]);
+const { status, stdout, stderr } = await hello(process.argv[2] ?? "public/hello.erofs");
 process.stdout.write(stdout);
 process.stderr.write(stderr);
 process.exitCode = status.success ? 0 : 1;
