@@ -12,6 +12,7 @@ import {
   ExecCacheResult,
   ExecCacheTable,
 } from "./exec-cache.ts";
+import { copy_nonzero_pages } from "./nonzero-pages.ts";
 import { platform } from "./platform.ts";
 import { assert } from "./util.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
@@ -709,7 +710,10 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
     const copied = allocate_shared_memory(source.byteLength / 0x10000, user.maximum_pages);
     const destination = memory_bytes(copied.memory, 0, source.byteLength);
     if (!destination) throw new RangeError("invalid destination memory");
-    destination.set(source);
+    // The fresh memory reads as zero, and a process's memory is mostly zero
+    // (a shell's 17 MiB holds about 54 non-zero 4 KiB pages), so copy only
+    // the non-zero pages: the others never become resident in the child.
+    copy_nonzero_pages(user.memory, destination, source.byteLength);
     return { module: user.module, ...copied };
   } catch {
     return undefined;
