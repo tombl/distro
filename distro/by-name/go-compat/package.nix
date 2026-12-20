@@ -277,9 +277,76 @@ let
           zsysnum_linux_wasm.go
       '';
 
+  makeNet =
+    version: xNetUpstream:
+    pkgs.runCommand "golang-x-net-${version}-wasm-linux" { } ''
+      cp -r ${xNetUpstream} $out
+      chmod -R u+w $out
+      substituteInPlace $out/internal/socket/cmsghdr_linux_32bit.go \
+        --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
+      substituteInPlace $out/internal/socket/iovec_32bit.go \
+        --replace-fail 'ppc) && (darwin' 'ppc || (linux && wasm)) && (darwin'
+      substituteInPlace $out/internal/socket/msghdr_linux_32bit.go \
+        --replace-fail 'ppc) && linux' 'ppc || wasm) && linux'
+      substituteInPlace $out/internal/socket/rawconn_mmsg.go \
+        --replace-fail '//go:build linux' '//go:build linux && !wasm'
+      substituteInPlace $out/internal/socket/rawconn_nommsg.go \
+        --replace-fail '//go:build !linux' '//go:build !linux || wasm'
+      substituteInPlace $out/internal/socket/sys_linux.go \
+        --replace-fail '!s390x && !386' '!s390x && !386 && !wasm'
+      substituteInPlace $out/internal/socket/mmsghdr_unix.go \
+        --replace-fail 'aix || linux || netbsd' 'aix || (linux && !wasm) || netbsd'
+      install -m644 ${./x-net-zsys_linux_wasm.go} \
+        $out/internal/socket/zsys_linux_wasm.go
+      cp $out/ipv4/zsys_linux_arm.go $out/ipv4/zsys_linux_wasm.go
+      cp $out/ipv6/zsys_linux_arm.go $out/ipv6/zsys_linux_wasm.go
+    '';
+
   sys = portsFor "golang.org/x/sys" makeSys;
+  net = portsFor "golang.org/x/net" makeNet;
+  sqlite = portsFor "github.com/mattn/go-sqlite3" (
+    version: src:
+    pkgs.applyPatches {
+      name = "go-sqlite3-${version}-wasm-linux";
+      inherit src;
+      patches = [ ./go-sqlite3-wasm.patch ];
+    }
+  );
+  isatty = portsFor "github.com/mattn/go-isatty" (
+    version: src:
+    pkgs.runCommand "go-isatty-${version}-wasm-linux" { } ''
+      cp -r ${src} $out
+      chmod -R u+w $out
+      # Linux already has a working ioctl implementation.
+      substituteInPlace $out/isatty_others.go \
+        --replace-fail '|| wasm ||' '|| (wasm && !linux) ||' \
+        --replace-fail 'tinygo wasm wasip1' 'tinygo wasm,!linux wasip1'
+    ''
+  );
+  azcore = portsFor "github.com/Azure/azure-sdk-for-go/sdk/azcore" (
+    version: src:
+    pkgs.runCommand "azcore-${version}-wasm-linux" { } ''
+      cp -r ${src} $out
+      chmod -R u+w $out
+      substituteInPlace $out/runtime/transport_default_dialer_other.go \
+        --replace-fail '//go:build !wasm' '//go:build !wasm || linux'
+    ''
+  );
+  bbolt = portsFor "go.etcd.io/bbolt" (
+    version: src:
+    pkgs.runCommand "bbolt-${version}-wasm-linux" { } ''
+      cp -r ${src} $out
+      chmod -R u+w $out
+      install -m644 ${./bbolt_wasm.go} $out/internal/common/bolt_wasm.go
+    ''
+  );
   prepared = lib.concatMap builtins.attrValues [
     sys
+    net
+    sqlite
+    isatty
+    azcore
+    bbolt
   ];
 
   ports =
