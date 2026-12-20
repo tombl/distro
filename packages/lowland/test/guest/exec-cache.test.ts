@@ -185,6 +185,21 @@ test("a remounted filesystem does not reuse the old mount's images", async (t) =
   await sh(guest, "umount /t");
 });
 
+test("another mount of the same filesystem runs from its images", async (t) => {
+  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const v = await variants(guest);
+  await sh(guest, "mkdir -p /d /b && cp /x/a /d/busybox && mount --bind /d /b");
+  assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
+  // A bind mount, as a job's own mount namespace would have, is a new
+  // mount of the same filesystem: its key is the same.
+  const before = stats(machine);
+  assert.equal(await which(guest, "/b/busybox"), v.a);
+  const after = stats(machine);
+  assert.ok(after.hits > before.hits, "the bind mount's path hits");
+  assert.equal(after.inserts, before.inserts, "and inserts nothing");
+  await sh(guest, "umount /b");
+});
+
 test("a file the host changes on an uncached shared filesystem runs the new contents", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "lowland-exec-cache-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
