@@ -7,15 +7,15 @@ import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildImage } from "@lowland/image/build";
-import { createNetwork, GuestBootError } from "@lowland/guest";
-import { NodeFS } from "@lowland/guest/node";
+import { buildImage } from "../src/image/build.ts";
+import { createNetwork, GuestBootError } from "../src/guest/index.ts";
+import { NodeFS } from "../src/node/index.ts";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { Linux } from "../src/linux.ts";
 import { busybox_package, ext4_root, scratch_directory } from "./assets.ts";
 
-const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+const cli = fileURLToPath(new URL("../src/cli/cli.ts", import.meta.url));
 
 /** Runs the CLI with `input` on stdin and collects its output. */
 function lowland(args: string[], input = "") {

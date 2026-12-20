@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import { bootMachine, entropyDevice, type FS, type Machine } from "@lowland/kernel";
-import { machinePlugin, type MachinePlugin, type MachinePluginInput } from "@lowland/kernel/plugin";
+import { bootMachine, entropyDevice, type FS, type Machine } from "./machine/index.ts";
+import { machinePlugin, type MachinePlugin, type MachinePluginInput } from "./machine/plugin.ts";
 import {
   guestAgent,
   type ChildProcess,
@@ -12,8 +12,8 @@ import {
   type Network,
   type NetworkAttachment,
   type RunResult,
-} from "@lowland/guest";
-import { rootImage, type ImageSource } from "@lowland/image";
+} from "./guest/index.ts";
+import { rootImage, type ImageSource } from "./image/index.ts";
 
 /** A disk image attached to a machine and mounted at a guest path. */
 export interface DiskOptions {
@@ -36,9 +36,9 @@ export interface DiskOptions {
 /** A filesystem shared into a machine and mounted at a guest path. */
 export interface MountOptions {
   /**
-   * The filesystem to share, such as a `NodeFS` from `@lowland/guest/node`
-   * for a host directory, or a `BrowserFS` from `@lowland/guest/browser` for
-   * the origin private file system.
+   * The filesystem to share, such as a `NodeFS` from `lowland/node` for a
+   * host directory, or a `BrowserFS` from `lowland/browser` for the origin
+   * private file system.
    */
   source: FS<object, any>;
   /** The absolute guest path to mount the filesystem at. */
@@ -55,7 +55,7 @@ export interface MountOptions {
 export interface LinuxOptions {
   /**
    * The root image, as any source `rootImage()` accepts. Defaults to the
-   * canonical image from `@lowland/image`. The root is always read-only
+   * canonical image from `lowland/image`. The root is always read-only
    * beneath a temporary overlay, so the image never changes.
    */
   image?: ImageSource;

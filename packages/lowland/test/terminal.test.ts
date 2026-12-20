@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Linux } from "../src/linux.ts";
 import { closeTerminals, Terminal } from "./pty.ts";
 
-const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+const cli = fileURLToPath(new URL("../src/cli/cli.ts", import.meta.url));
 
 /** Runs `lowland run` with `args` on a host pseudoterminal. */
 function lowland_on_terminal(args: string[], size?: { rows: number; columns: number }) {

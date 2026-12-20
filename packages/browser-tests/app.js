@@ -7,9 +7,9 @@ import {
   fileSystemDevice,
   vsockDevice,
   workerDevice,
-} from "@lowland/kernel";
-import { guestAgent } from "@lowland/guest";
-import { BrowserFS } from "@lowland/guest/browser";
+} from "lowland/machine";
+import { guestAgent } from "lowland/guest";
+import { BrowserFS } from "lowland/browser";
 import { STATUS_PORT, decide, readStatus } from "/vm-test-protocol.js";
 
 async function collectProcess(child) {
