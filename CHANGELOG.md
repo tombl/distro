@@ -46,6 +46,7 @@
   reverse plugin order, before teardown. The guest agent uses it to sync
   guest filesystems, so writes to a writable disk survive the close.
   `guest.sync()` syncs on demand.
+- Guest syscalls and shared filesystems throw one `SystemError`.
 - The vsock device accepts guest-initiated connections: `listen(port,
   handler)` serves a host port for as long as the handler runs.
 - The kernel mounts EROFS images compressed with deflate, LZMA or LZ4, and
