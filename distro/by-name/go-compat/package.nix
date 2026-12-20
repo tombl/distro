@@ -254,9 +254,55 @@ let
           ztypes_linux_wasm32.go zsyscall_linux_wasm32.go zsysnum_linux_wasm32.go
       '';
 
+  makeNet =
+    version: xNetUpstream:
+    pkgs.runCommand "golang-x-net-${version}-wasm32-linux" { } ''
+      cp -r ${xNetUpstream} $out
+      chmod -R u+w $out
+      substituteInPlace $out/internal/socket/cmsghdr_linux_32bit.go \
+        --replace-fail 'ppc) && linux' 'ppc || wasm32) && linux'
+      substituteInPlace $out/internal/socket/iovec_32bit.go \
+        --replace-fail 'ppc) && (darwin' 'ppc || (linux && wasm32)) && (darwin'
+      substituteInPlace $out/internal/socket/msghdr_linux_32bit.go \
+        --replace-fail 'ppc) && linux' 'ppc || wasm32) && linux'
+      # recvmmsg and sendmmsg take a time32 timeout on wasm32.
+      substituteInPlace $out/internal/socket/rawconn_mmsg.go \
+        --replace-fail '//go:build linux' '//go:build linux && !wasm32'
+      substituteInPlace $out/internal/socket/rawconn_nommsg.go \
+        --replace-fail '//go:build !linux' '//go:build !linux || wasm32'
+      substituteInPlace $out/internal/socket/sys_linux.go \
+        --replace-fail '!s390x && !386' '!s390x && !386 && !wasm32'
+      substituteInPlace $out/internal/socket/mmsghdr_unix.go \
+        --replace-fail 'aix || linux || netbsd' 'aix || (linux && !wasm32) || netbsd'
+      # Generated socket structures have the same ILP32 layout as on arm.
+      for f in internal/socket/zsys_linux ipv4/zsys_linux ipv6/zsys_linux; do
+        cp $out/''${f}_arm.go $out/''${f}_wasm32.go
+      done
+    '';
+
   sys = portsFor "golang.org/x/sys" makeSys;
+  net = portsFor "golang.org/x/net" makeNet;
+  sqlite = portsFor "github.com/mattn/go-sqlite3" (
+    version: src:
+    pkgs.applyPatches {
+      name = "go-sqlite3-${version}-wasm32-linux";
+      inherit src;
+      patches = [ ./go-sqlite3-wasm.patch ];
+    }
+  );
+  bbolt = portsFor "go.etcd.io/bbolt" (
+    version: src:
+    pkgs.runCommand "bbolt-${version}-wasm32-linux" { } ''
+      cp -r ${src} $out
+      chmod -R u+w $out
+      install -m644 ${./bbolt_wasm32.go} $out/internal/common/bolt_wasm32.go
+    ''
+  );
   prepared = lib.concatMap builtins.attrValues [
     sys
+    net
+    sqlite
+    bbolt
   ];
 
   ports =
