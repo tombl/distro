@@ -14,6 +14,7 @@ let
     format = "ext4";
     size = "64M";
   };
+  builderImage = callPackage ./builder.nix { };
   # The directory layout test/assets.ts consumes, via LOWLAND_IMAGE_TEST_ASSETS
   # or by building this attribute itself.
   test-assets = pkgs.linkFarm "lowland-image-test-assets" {
@@ -29,6 +30,7 @@ let
     cp ${linux-guest}/agent.img packages/linux-guest/agent.img
     cp -rT ${linux-guest}/dist packages/linux-guest/dist
     cp ${rootfs} packages/image/rootfs.erofs
+    cp ${builderImage} packages/image/builder.erofs
   '';
 
   package = pkgs.stdenvNoCC.mkDerivation {
@@ -94,7 +96,7 @@ let
 in
 package
 // {
-  inherit rootfs;
+  inherit builderImage rootfs;
   tests.tests = {
     assets = test-assets;
     inherit integration;
