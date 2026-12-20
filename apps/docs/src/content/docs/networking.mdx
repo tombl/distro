@@ -7,9 +7,12 @@ order: 4
 
 # Networking
 
-A machine has no network unless you give it one. When you do, the network is a JavaScript
-object in your process, and every connection that leaves it goes through a function you wrote.
-That function is the whole policy. There are no routes or firewall rules to configure.
+`Linux.create()` starts with only the guest's loopback interface. Programs in the same
+guest can talk to each other at `127.0.0.1`. They cannot reach the host or the internet.
+
+To connect guests, give them a network. It's a JavaScript object in your process.
+Every connection that leaves it goes through a function you provide. There are no
+routes or firewall rules to configure.
 
 ## A switch in your process
 
