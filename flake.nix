@@ -74,6 +74,14 @@
           formatter,
         }:
         import ./checks.nix { inherit lib; } (flatten wasmpkgs)
+        // import ./templates/checks.nix {
+          inherit
+            self
+            lib
+            pkgs
+            wasmpkgs
+            ;
+        }
         // {
           by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
@@ -104,6 +112,14 @@
       );
 
       formatter = eachSystem ({ pkgs, ... }: import ./formatter.nix { inherit pkgs; });
+
+      templates = {
+        port = {
+          path = ./templates/port;
+          description = "A program ported to Linux on WebAssembly, with an image and a Node boot script";
+        };
+        default = self.templates.port;
+      };
 
       devShells = eachSystem (
         {
@@ -174,6 +190,8 @@
                     exit 1
                   fi
                   install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/kernel/vmlinux.wasm
+                  install -Dm0644 ${wasmpkgs.jsPackages.lowland-image.rootfs} packages/image/rootfs.erofs
+                  install -Dm0644 ${wasmpkgs.jsPackages.lowland-image.builderImage} packages/image/builder.erofs
                   install -Dm0644 ${wasmpkgs.jsPackages.linux-guest.agentDisk} packages/linux-guest/agent.img
                 '';
               }
