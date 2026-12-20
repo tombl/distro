@@ -31,9 +31,9 @@
   autoconf answers; the toolchain assembly and sysroot sit beside them.
 - `distro/build-support/`: functions packages call rather than packages:
   `apk` (APK packages and repositories), `image` (`mkImage`), `vm-test` (the
-  guest test harness), `rust` (`rustPlatform`), and `node` (the pnpm workspace
-  and Playwright runtime for JavaScript recipes). `apk` and `image` keep
-  their tests in `tests/`.
+  guest test harness), `rust` (`rustPlatform`), `go` (`buildGoModule`), and
+  `node` (the pnpm workspace and Playwright runtime for JavaScript recipes).
+  `apk`, `image`, and `go` keep their tests in `tests/`.
 - `packages/*`: the JavaScript packages, built and tested with pnpm, and the
   scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
   the native artifacts it owns sit beside it: `packages/linux-guest/agent/` is
@@ -75,6 +75,37 @@ include a package without separately knowing its transitive runtime needs.
 Runtime overlays must not contain conflicting paths. If two fragments need to
 provide the same path, resolve that ownership in the packages rather than
 depending on image composition order.
+
+## Go packages
+
+Use `buildGoModule` for pure Go and static cgo. For example, this builds
+a shell formatter from the same source as Nixpkgs.
+
+```nix
+{ buildGoModule, pkgs }:
+
+buildGoModule {
+  inherit (pkgs.shfmt) pname version src patches;
+  subPackages = [ "cmd/shfmt" ];
+  vendorHash = "sha256-6zWmcKrKs0MjsRk+D95AkEH6QztoVYICwHrEuwN3dQA=";
+}
+```
+
+For a new module, start with `vendorHash = lib.fakeHash;` and use the
+hash Nix reports. The builder defaults to `proxyVendor = true` for fetched
+dependencies. This hashes the complete offline module proxy, so a hash
+from a vendored build will differ. Use `vendorHash = null;` for projects
+without dependencies or with a checked-in vendor directory.
+
+The development shell and the builder both target `linux/wasm`. Go checks
+the selected modules against `go.sum`, then looks up prepared sources in
+[`go-compat`](distro/by-name/go-compat). Local replacements and checked-in vendor
+trees keep their own source. When adding a port, pin the upstream zip and
+apply the change there so SDK users get it too.
+
+Set `env.CGO_ENABLED = 1;` to link static C code. Put libraries such as
+`zlib` in `buildInputs`. Add a guest check for the installed program.
+Use `buildTestBinaries = true;` to compile upstream tests for a guest.
 
 ## Building and running
 
