@@ -1,4 +1,6 @@
 {
+  bytes,
+  kernel,
   node-workspace,
   pkgs,
 }:
@@ -18,6 +20,9 @@ pkgs.stdenvNoCC.mkDerivation {
   buildPhase = ''
     runHook preBuild
 
+    cp -r ${bytes}/dist packages/bytes/dist
+    cp -r ${kernel}/dist packages/kernel/dist
+    pnpm --filter=@lowland/guest build
     pnpm --filter=@lowland/docs check
     pnpm --filter=@lowland/docs build
 

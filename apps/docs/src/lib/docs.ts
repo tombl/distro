@@ -1,5 +1,7 @@
 import { getCollection } from "astro:content";
 
+import { referencePackages } from "./reference-packages";
+
 export function getPublishedDocs() {
   return getCollection("docs", ({ data }) => !data.draft);
 }
@@ -29,7 +31,19 @@ export async function getDocsSections(): Promise<{ heading: string; items: DocsI
 
   return [
     { heading: "Guide", items: section("chapters") },
-    { heading: "Reference", items: section("reference") },
+    {
+      heading: "Reference",
+      items: [
+        ...referencePackages.map((pkg) => ({
+          id: `reference:${pkg.slug}`,
+          href: `/reference/${pkg.slug}/`,
+          label: pkg.name,
+          description: pkg.description,
+          code: true,
+        })),
+        ...section("reference"),
+      ],
+    },
     { heading: "Questions", items: section("questions") },
   ].filter(({ items }) => items.length > 0);
 }
