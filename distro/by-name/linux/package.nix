@@ -12,8 +12,8 @@
     passthru.commitDate = "2026-12-20";
     owner = "tombl";
     repo = "linux";
-    rev = "4d51c74a7407a92119a2683bbbc95655ac162109";
-    hash = "sha256-RP0DBFjWyEpLiW4EI5dA4eDb4div1dGkPsaex2oNpvY=";
+    rev = "f7203d5e25dda9c432edcf0d8bce843fd0b608c3";
+    hash = "sha256-howvCM1OooNPoibk/BfXKWFnQ2DBiM4bVEStmuHRwjc=";
   },
 }:
 
