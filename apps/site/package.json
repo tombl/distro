@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.service-worker.json && astro build",
+    "dev": "tsc -p tsconfig.service-worker.json && astro dev",
+    "check": "astro check && tsc --noEmit -p tsconfig.workers.json && tsc --noEmit -p tsconfig.service-worker.json"
+  },
   "dependencies": {
     "@lowland/bridge-site": "workspace:*",
     "@lowland/guest": "workspace:*",
