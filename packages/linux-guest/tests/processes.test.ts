@@ -5,7 +5,9 @@ import { test } from "node:test";
 import { O } from "../src/abi.ts";
 import { GuestSession } from "../src/conn.ts";
 import { guestAgent, SystemError, type GuestAgent } from "../src/index.ts";
+import { spawn_stdio, spawn_terminal } from "../src/process.ts";
 import {
+  type FileAction,
   getpid,
   kill,
   mkdirat,
@@ -14,7 +16,8 @@ import {
   read,
   reap,
   spawn,
-  spawn_terminal,
+  SPAWN,
+  write,
 } from "../src/syscalls.ts";
 import { agent_initramfs, busybox_initramfs, root_mount } from "./assets.ts";
 import { guest_test } from "./fixture.ts";
@@ -286,45 +289,40 @@ guest_test("session teardown", async (t) => {
       await mkdirat(first, "/dev/pts", 0o755);
       await mount(first, "devpts", "/dev/pts", "devpts", 0, null);
 
+      const env = ["PATH=/bin:/usr/bin:/sbin:/usr/sbin"];
+      // Runs a command with its output on a pipe and no input, and returns
+      // its pid and output once it exits.
+      const run = async (argv: string[]) => {
+        const child = await spawn_stdio(first, argv, "/tmp", env, ["null", "pipe", "null"]);
+        const output = new TextDecoder().decode(await read(child.stdout!, 64));
+        const status = await reap(first, child.pid);
+        await child.stdout!.close();
+        return { status, output };
+      };
+
       const fifoPath = "/tmp/session-teardown-fifo";
-      const created = await spawn(first, ["mkfifo", fifoPath], "/tmp", [
-        "PATH=/bin:/usr/bin:/sbin:/usr/sbin",
-      ]);
-      await created.stdin.close();
-      assert.equal(await reap(first, created.pid), 0);
-      await Promise.all([created.stdout.close(), created.stderr.close()]);
+      assert.equal((await run(["mkfifo", fifoPath])).status, 0);
 
       const abandoned = await openat(first, "/tmp", O.RDONLY, 0);
-      const child = await spawn(
-        first,
-        ["sh", "-c", "sleep 30 </dev/null >/dev/null 2>&1 & echo $!"],
-        "/tmp",
-        ["PATH=/bin:/usr/bin:/sbin:/usr/sbin"],
-      );
-      await child.stdin.close();
-      const orphanPid = Number(new TextDecoder().decode(await read(child.stdout, 64)).trim());
-      await reap(first, child.pid);
-      await Promise.all([child.stdout.close(), child.stderr.close()]);
+      const { output: orphan } = await run([
+        "sh",
+        "-c",
+        "sleep 30 </dev/null >/dev/null 2>&1 & echo $!",
+      ]);
+      const orphanPid = Number(orphan.trim());
 
       // Processes outside the session's process group: one that started its
       // own session, and a terminal process, which always leads one.
-      const escaping = await spawn(
-        first,
-        ["sh", "-c", "setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $!"],
-        "/tmp",
-        ["PATH=/bin:/usr/bin:/sbin:/usr/sbin"],
-      );
-      await escaping.stdin.close();
-      const escapedPid = Number(new TextDecoder().decode(await read(escaping.stdout, 64)).trim());
-      await reap(first, escaping.pid);
-      await Promise.all([escaping.stdout.close(), escaping.stderr.close()]);
-      const terminal = await spawn_terminal(
-        first,
-        ["sleep", "30"],
-        "/tmp",
-        ["PATH=/bin:/usr/bin:/sbin:/usr/sbin"],
-        { rows: 24, columns: 80 },
-      );
+      const { output: escaped } = await run([
+        "sh",
+        "-c",
+        "setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $!",
+      ]);
+      const escapedPid = Number(escaped.trim());
+      const terminal = await spawn_terminal(first, ["sleep", "30"], "/tmp", env, {
+        rows: 24,
+        columns: 80,
+      });
 
       const blocked = openat(first, fifoPath, O.RDONLY, 0);
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -353,6 +351,158 @@ guest_test("session teardown", async (t) => {
       await machine.closed;
     }
   });
+});
+
+test("agent protocol", async (t) => {
+  const { vsock, machine, connect } = await boot_agent_alone();
+  try {
+    await t.test("echoes only its own protocol version", async () => {
+      const hello = (version: number) => {
+        const bytes = new Uint8Array(8);
+        const view = new DataView(bytes.buffer);
+        view.setUint32(0, 0x584e4c54, true);
+        view.setUint16(4, version, true);
+        return bytes;
+      };
+      // Connecting a session first waits until the agent listens.
+      (await connect()).close();
+      const old = await vsock.connect(1024);
+      try {
+        await old.write(hello(5));
+        assert.ok((await old.readExactly(8)).byteLength < 8, "the agent echoed version 5");
+      } finally {
+        old.close();
+      }
+      const current = await vsock.connect(1024);
+      try {
+        await current.write(hello(6));
+        assert.deepEqual(await current.readExactly(8), hello(6));
+      } finally {
+        current.close();
+      }
+    });
+
+    await t.test("validates file actions", async () => {
+      const session = await connect();
+      try {
+        const sh = (script: string, actions: FileAction[], flags: number = SPAWN.SETSIGDEF) =>
+          spawn(session, ["/bin/sh", "-c", script], "/", ["PATH=/bin"], flags, actions);
+        const fails = (code: string) => (error: unknown) =>
+          error instanceof SystemError && error.code === code;
+        const dev_null = (newfd: number): FileAction => ({
+          op: "open",
+          path: "/dev/null",
+          oflag: O.RDWR,
+          newfd,
+        });
+
+        // Descriptors that are not open, or cannot be.
+        await assert.rejects(sh(":", [{ op: "dup2", fd: 1000, newfd: 0 }]), fails("EBADF"));
+        await assert.rejects(sh(":", [{ op: "dup2", fd: -1, newfd: 0 }]), fails("EBADF"));
+        await assert.rejects(sh(":", [{ op: "close", fd: -1 }]), fails("EBADF"));
+        // Wherever it is in the list, as long as the list parses.
+        const bad: FileAction = { op: "dup2", fd: -1, newfd: 0 };
+        const fine: FileAction = { op: "close", fd: 9 };
+        await assert.rejects(sh(":", [bad, fine]), fails("EBADF"));
+        await assert.rejects(sh(":", [fine, bad, fine]), fails("EBADF"));
+        await assert.rejects(sh(":", [bad, { op: "chdir" } as never]), fails("EINVAL"));
+        // A path that does not exist reads like a missing program, also when
+        // PATH is searched, and paths the agent cannot parse.
+        const missing: FileAction = { op: "open", path: "/no/such", oflag: O.RDONLY, newfd: 0 };
+        await assert.rejects(sh(":", [missing]), fails("ENOENT"));
+        await assert.rejects(
+          spawn(session, ["true"], "/", ["PATH=/bin"], SPAWN.SETSIGDEF, [missing]),
+          fails("ENOENT"),
+        );
+        await assert.rejects(
+          sh(":", [{ op: "open", path: "/dev/\0null", oflag: O.RDONLY, newfd: 0 }]),
+          fails("EINVAL"),
+        );
+        await assert.rejects(
+          sh(":", [{ op: "open", path: "/".repeat(5000), oflag: O.RDONLY, newfd: 0 }]),
+          fails("EINVAL"),
+        );
+        // Malformed lists and flags.
+        await assert.rejects(sh(":", [{ op: "chdir" } as never]), fails("EINVAL"));
+        await assert.rejects(
+          sh(
+            ":",
+            Array.from({ length: 65 }, () => ({ op: "close", fd: 9 }) as const),
+          ),
+          fails("EINVAL"),
+        );
+        await assert.rejects(sh(":", [], 4), fails("EINVAL"));
+
+        // The lane survives every rejection, and the actions run in order:
+        // a closed stdin, and output in a file that stderr shares.
+        const pid = await sh("test -e /proc/$$/fd/0 || { echo out; echo err >&2; exit 9; }", [
+          { op: "close", fd: 0 },
+          {
+            op: "open",
+            path: "/tmp/actions",
+            oflag: O.WRONLY | O.CREAT | O.TRUNC,
+            mode: 0o644,
+            newfd: 1,
+          },
+          { op: "dup2", fd: 1, newfd: 2 },
+        ]);
+        assert.equal(await reap(session, pid), 9 << 8);
+        await using written = await openat(session, "/tmp/actions", O.RDONLY, 0);
+        assert.equal(new TextDecoder().decode(await read(written, 64)), "out\nerr\n");
+        assert.equal(await reap(session, await sh(":", [dev_null(0)])), 0);
+      } finally {
+        session.close();
+      }
+    });
+
+    await t.test("runs the file actions once, then searches PATH", async () => {
+      const session = await connect();
+      try {
+        const fails = (code: string) => (error: unknown) =>
+          error instanceof SystemError && error.code === code;
+        const run_true = async (path: string, actions: FileAction[] = []) => {
+          const pid = await spawn(
+            session,
+            ["true"],
+            "/",
+            [`PATH=${path}`],
+            SPAWN.SETSIGDEF,
+            actions,
+          );
+          return reap(session, pid);
+        };
+        const create = async (path: string, text: string, mode: number) => {
+          await using file = await openat(session, path, O.WRONLY | O.CREAT | O.TRUNC, mode);
+          await write(file, new TextEncoder().encode(text));
+        };
+
+        // An exclusive create fails if it runs again for /bin after /missing.
+        const exclusive: FileAction = {
+          op: "open",
+          path: "/tmp/exclusive",
+          oflag: O.WRONLY | O.CREAT | O.EXCL,
+          mode: 0o644,
+          newfd: 1,
+        };
+        assert.equal(await run_true("/missing:/bin", [exclusive]), 0);
+
+        // A script whose interpreter is missing fails with ENOENT, which
+        // moves on; one that cannot be executed is remembered as EACCES.
+        await mkdirat(session, "/tmp/broken", 0o755);
+        await create("/tmp/broken/true", "#!/no/such/interpreter\n", 0o755);
+        assert.equal(await run_true("/tmp/broken:/bin"), 0);
+        await mkdirat(session, "/tmp/unexecutable", 0o755);
+        await create("/tmp/unexecutable/true", "", 0o644);
+        await assert.rejects(run_true("/tmp/unexecutable:/missing"), fails("EACCES"));
+        await assert.rejects(run_true("/missing:/tmp/broken"), fails("ENOENT"));
+      } finally {
+        session.close();
+      }
+    });
+  } finally {
+    machine.close();
+    await machine.closed;
+  }
 });
 
 // Without a console device the agent starts with no standard descriptors.

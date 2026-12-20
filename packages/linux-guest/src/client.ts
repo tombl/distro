@@ -23,8 +23,6 @@ import {
   read_kernel_log,
   readlinkat,
   renameat,
-  spawn,
-  spawn_terminal,
   switch_root,
   symlinkat,
   sync,
@@ -42,7 +40,13 @@ import {
   statToInfo,
   type WriteFileOptions,
 } from "./file.ts";
-import { ChildProcess, type TerminalSize } from "./process.ts";
+import {
+  ChildProcess,
+  spawn_stdio,
+  spawn_terminal,
+  type Stdio,
+  type TerminalSize,
+} from "./process.ts";
 
 /** Data that can be written to a guest file: bytes, a `Blob`, or a stream of bytes. */
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
@@ -90,6 +94,8 @@ export interface ExecOptions {
    */
   terminal?: boolean | TerminalSize;
 }
+
+const PIPES: Stdio = ["pipe", "pipe", "pipe"];
 
 /**
  * File operations in the guest, available as `guest.fs`.
@@ -459,7 +465,7 @@ class GuestClient {
   async writeFile(path: string, data: FileData, options: WriteFileOptions = {}) {
     const session = await this.#connect();
     options.signal?.throwIfAborted();
-    let flags = O.WRONLY;
+    let flags = O.WRONLY | O.CLOEXEC;
     if (options.create ?? true) flags |= O.CREAT;
     if (options.createNew) flags |= O.CREAT | O.EXCL;
     if (options.append) flags |= O.APPEND;
@@ -596,8 +602,8 @@ class GuestClient {
     if (dst && dst.dev === src.dev && dst.ino === src.ino) {
       throw new SystemError(E.INVAL);
     }
-    await using src_fd = await openat(session, from, O.RDONLY, 0);
-    await using dst_fd = await openat(session, to, O.WRONLY | O.CREAT, 0o666);
+    await using src_fd = await openat(session, from, O.RDONLY | O.CLOEXEC, 0);
+    await using dst_fd = await openat(session, to, O.WRONLY | O.CREAT | O.CLOEXEC, 0o666);
     await ftruncate64(dst_fd, 0n);
     for (;;) {
       const data = await read(src_fd, CHUNK);
@@ -633,13 +639,14 @@ class GuestClient {
 
   async truncate(path: string, length = 0) {
     const session = await this.#connect();
-    await using fd = await openat(session, path, O.WRONLY, 0);
+    await using fd = await openat(session, path, O.WRONLY | O.CLOEXEC, 0);
     await ftruncate64(fd, BigInt(length));
   }
 
   async open(path: string, options: OpenOptions = {}) {
     const session = await this.#connect();
-    return new FsFile(await openat(session, path, openFlags(options), options.mode ?? 0o666));
+    const flags = openFlags(options) | O.CLOEXEC;
+    return new FsFile(await openat(session, path, flags, options.mode ?? 0o666));
   }
 
   #acquire_process_slot(): Promise<() => void> {
@@ -676,7 +683,7 @@ class GuestClient {
       const terminal = options.terminal === true ? { rows: 24, columns: 80 } : options.terminal;
       const spawned = terminal
         ? await spawn_terminal(session, argv, cwd, env, terminal)
-        : await spawn(session, argv, cwd, env);
+        : await spawn_stdio(session, argv, cwd, env, PIPES);
       return new ChildProcess({
         session,
         ...spawned,
