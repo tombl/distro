@@ -20,12 +20,14 @@
 
 let
   package = stdenv.mkDerivation (finalAttrs: {
-    pname = "python";
+    pname = "python3";
     version = "3.13.14";
     inherit src;
     # A general-purpose interpreter: the interpreter check alone peaks at
     # about 120 MiB, half the platform default maximum.
     maxMemory = 1024 * 1024 * 1024;
+    # Keep `apk add python` working.
+    passthru.apk.provides = [ "python=${finalAttrs.version}-r0" ];
     passthru.apk.depends = [
       "ncurses"
       "openssl"
@@ -166,10 +168,10 @@ let
 
     passthru.tests = {
       interpreter = vm-test.installedTest {
-        name = "python-interpreter";
+        name = "python3-interpreter";
         # A larger stack than the toolchain default is unnecessary here; the
         # 8 MiB platform default covers CPython's recursion in these tests.
-        init = ./python-test.sh;
+        init = ./python3-test.sh;
         # openssl CLI generates the ephemeral TLS test cert/key in-guest, so
         # its validity window tracks the guest clock (no build-vs-guest time
         # skew) and no PEM fixture has to be baked into the image.
