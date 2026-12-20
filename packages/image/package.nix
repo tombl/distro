@@ -9,6 +9,16 @@
 
 let
   rootfs = callPackage ./rootfs.nix { };
+  # A writable copy of the same system for the tests.
+  ext4Root = callPackage ./rootfs.nix {
+    format = "ext4";
+    size = "64M";
+  };
+  # The directory layout test/assets.ts consumes, via LOWLAND_IMAGE_TEST_ASSETS
+  # or by building this attribute itself.
+  test-assets = pkgs.linkFarm "lowland-image-test-assets" {
+    "rootfs.ext4" = ext4Root;
+  };
 
   # The workspace with every native artifact @lowland/image and its tests load
   # package-relative.
@@ -71,7 +81,8 @@ let
       runHook preBuild
 
       ${materialize}
-      timeout --kill-after=5 600 pnpm --filter=@lowland/image test
+      LOWLAND_IMAGE_TEST_ASSETS=${test-assets} \
+        timeout --kill-after=5 600 pnpm --filter=@lowland/image test
 
       runHook postBuild
     '';
@@ -85,6 +96,7 @@ package
 // {
   inherit rootfs;
   tests.tests = {
+    assets = test-assets;
     inherit integration;
   };
 }
