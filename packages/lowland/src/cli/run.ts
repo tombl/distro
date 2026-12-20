@@ -8,6 +8,7 @@ import {
   type Network,
   type TerminalSize,
 } from "../guest/index.ts";
+import { rootImage } from "../image/index.ts";
 import { NodeFS } from "../node/index.ts";
 import { spawnSync } from "node:child_process";
 import { resolve4 } from "node:dns/promises";
@@ -269,7 +270,9 @@ export async function machineOptions(run: RunArguments, network?: Network): Prom
     }),
   );
   return {
-    image: run.image,
+    // The command line is not bundled into applications, so it can default
+    // to the canonical image.
+    image: rootImage(run.image),
     disks: run.disks,
     mounts: run.mounts.map(({ source, path, readOnly }) => ({
       source: new NodeFS(source, { readOnly }),

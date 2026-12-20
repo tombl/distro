@@ -17,6 +17,10 @@
     "dist"
   ],
   "type": "module",
+  "sideEffects": [
+    "./dist/cli/cli.js",
+    "./dist/machine/worker.js"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -49,7 +53,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "check": "tsc --noEmit && tsc -p test",
+    "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
     "test": "node --test --test-concurrency=1 test/machine/*.test.ts test/guest/*.test.ts test/image/*.test.ts test/*.test.ts",
     "test:machine": "node --test test/machine/*.test.ts",
     "test:guest": "node --test --test-concurrency=1 test/guest/*.test.ts",

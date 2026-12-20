@@ -120,12 +120,14 @@ let
     paths = [
       "packages/lowland/src"
       "packages/lowland/tsconfig.json"
+      "packages/lowland/tsconfig.web.json"
     ];
     buildPhase = ''
       runHook preBuild
 
       cd packages/lowland
       pnpm exec tsc --noEmit
+      pnpm exec tsc -p tsconfig.web.json
       pnpm run build
 
       runHook postBuild
@@ -240,6 +242,33 @@ let
 
   tests = {
     inherit unit;
+
+    # Bundles small applications against the packed package with Vite and
+    # esbuild, and checks that each output contains the assets of what it
+    # imports and no others (packages/bundle-check/check.ts). The table of
+    # results and sizes is the output.
+    bundle-assets = workspaceBuild {
+      pname = "lowland-bundle-check";
+      paths = [ "packages/bundle-check" ];
+      buildPhase = ''
+        runHook preBuild
+
+        rm packages/bundle-check/node_modules/lowland
+        ln -s ${package} packages/bundle-check/node_modules/lowland
+        pnpm --filter=@lowland/bundle-check check
+        if ! pnpm --silent --filter=@lowland/bundle-check test >bundles.md; then
+          cat bundles.md
+          exit 1
+        fi
+        cat bundles.md
+
+        runHook postBuild
+      '';
+      installPhase = ''
+        mkdir $out
+        cp bundles.md $out/
+      '';
+    };
 
     guest.integration = node-workspace.mkTest {
       name = "lowland-guest-integration-test";
