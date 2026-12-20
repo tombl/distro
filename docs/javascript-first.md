@@ -287,15 +287,22 @@ export class Linux implements AsyncDisposable {
 
   static create(options?: LinuxOptions): Promise<Linux>;
 
-  readonly fs: GuestFileSystem;
+  readonly fs: FileSystem;
+  readonly network: NetworkAttachment | undefined;
+  readonly closed: Promise<void>;
 
-  run(args: readonly string[], options?: RunOptions): Promise<RunResult>;
-  spawn(args: readonly string[], options?: SpawnOptions): Promise<Process>;
+  run(argv: readonly string[], options?: ExecOptions): Promise<RunResult>;
+  spawn(argv: readonly string[], options?: ExecOptions): Promise<ChildProcess>;
   close(): void;
   [Symbol.asyncDispose](): Promise<void>;
 }
 
 export interface LinuxOptions {
+  image?: ImageSource;
+  disks?: readonly { source: ImageSource; path: string; readOnly?: boolean }[];
+  mounts?: readonly { source: FS; path: string; readOnly?: boolean }[];
+  network?: Network;
+  cpus?: number;
   plugins?: readonly MachinePluginInput[];
 }
 ```
@@ -303,8 +310,27 @@ export interface LinuxOptions {
 `run()` is the foreground convenience operation and returns collected status
 and output. `spawn()` returns a live process with streaming standard I/O. Both
 take a complete argv array; neither combines an `argv[0]` parameter with a
-second arguments array. The facade forwards extra plugins but does not expose
-a special image option.
+second arguments array. Both reuse the guest agent's `ExecOptions`, `RunResult`,
+and `ChildProcess` rather than defining parallel types. Their `terminal`
+option runs a command on a guest pseudoterminal, as `lowland run` does for a
+terminal, so a page can attach a shell to a terminal emulator such as xterm.js
+and forward its resizes with `ChildProcess.resize()`.
+
+The options are the `lowland run` flags in object form, but they take objects
+rather than host paths, so `Linux` runs unchanged in Node and in browsers. Only
+the CLI is Node-specific: it turns paths into these objects and checks them
+before boot. `image` accepts any source `rootImage()` accepts and is always
+attached read-only beneath a tmpfs overlay, so a `Linux` never writes to its
+root image. `disks` take the same sources, attach EROFS or ext4 images, and
+mount them at guest paths, persisting ext4 writes unless `readOnly` is set. The
+guest reads each disk's filesystem type from its superblock. `mounts` take any
+virtio-fs backend, such as `NodeFS` for a host directory or `BrowserFS` for
+the origin private file system. `network` takes a network from
+`createNetwork()`, which `Linux` attaches its guest agent to. Further plugins
+follow the facade's own devices. Commands run in `/` unless their `cwd` says
+otherwise. Disposing a `Linux` flushes and unmounts its disks before closing
+the machine, so their writes reach their sources; `close()` stops it
+immediately.
 
 ## CLI shape
 

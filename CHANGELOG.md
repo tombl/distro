@@ -13,6 +13,9 @@
 - `@lowland/kernel`'s `diskStorage(source, { writable })` opens a path, URL,
   `FileHandle`, bytes, `Blob`, `Response` or `BlockStorage` as block storage,
   rejecting only HTML error pages and partial sectors.
+- The `lowland` command line builds system images from apk packages and host
+  files with `npx lowland build`, which takes the same options as
+  `buildImage()` from `@lowland/image/build`.
 - Node and browser virtio-fs adapters share host directories with guests,
   including backend-enforced read-only mounts and support for OPFS and the
   browser File System Access API.
