@@ -1,4 +1,4 @@
-import { expect, test } from "./opfs.js";
+import { expect, test } from "./opfs.ts";
 
 test("persists a virtio block device through an OPFS worker", async ({ page }) => {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
@@ -10,9 +10,9 @@ test("persists a virtio block device through an OPFS worker", async ({ page }) =
     "browser does not expose OPFS",
   );
   await expect
-    .poll(() => page.evaluate(() => typeof globalThis.opfsWorkerDiskRoundTrip))
+    .poll(() => page.evaluate(() => typeof window.opfsWorkerDiskRoundTrip))
     .toBe("function");
-  const result = await page.evaluate(() => globalThis.opfsWorkerDiskRoundTrip());
+  const result = await page.evaluate(() => window.opfsWorkerDiskRoundTrip());
 
   expect(result.write.status).toEqual({ code: 0, signal: null, success: true });
   expect(result.write.stderr).toBe("");
@@ -30,10 +30,8 @@ test("reports an OPFS disk held by another worker as busy", async ({ page }) => 
     !(await page.evaluate(() => "storage" in navigator && "getDirectory" in navigator.storage)),
     "browser does not expose OPFS",
   );
-  await expect
-    .poll(() => page.evaluate(() => typeof globalThis.opfsWorkerDiskLocked))
-    .toBe("function");
-  const result = await page.evaluate(() => globalThis.opfsWorkerDiskLocked());
+  await expect.poll(() => page.evaluate(() => typeof window.opfsWorkerDiskLocked)).toBe("function");
+  const result = await page.evaluate(() => window.opfsWorkerDiskLocked());
 
   expect(result.rejected).toBe(true);
   expect(result.name).toBe("NoModificationAllowedError");

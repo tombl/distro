@@ -9,10 +9,14 @@ test("holds one memory reservation per spawned background process", async ({ pag
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 
   await page.goto("/");
-  await expect
-    .poll(() => page.evaluate(() => typeof globalThis.processReservations))
-    .toBe("function");
-  const result = await page.evaluate((count) => globalThis.processReservations(count), processes);
+  await expect.poll(() => page.evaluate(() => typeof window.processReservations)).toBe("function");
+  const result = await page.evaluate((count) => window.processReservations(count), processes);
+  expect(result.stderr).toBe("");
+  expect(result.status).toEqual({ code: 0, signal: null, success: true });
+  expect(result.stdout).toContain("ready\n");
+  if (result.idle === undefined || result.held === undefined) {
+    throw new Error("guest exited before both memory measurements");
+  }
   const perProcess = (result.idle - result.held) / processes;
   console.log(
     JSON.stringify({
@@ -24,9 +28,6 @@ test("holds one memory reservation per spawned background process", async ({ pag
     }),
   );
 
-  expect(result.stderr).toBe("");
-  expect(result.status).toEqual({ code: 0, signal: null, success: true });
-  expect(result.stdout).toContain("ready\n");
   expect(perProcess).toBeGreaterThan(0.5);
   expect(perProcess).toBeLessThan(1.5);
 });

@@ -5,9 +5,9 @@ test("exec releases the previous image's memory reservation", async ({ page }) =
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 
   await page.goto("/");
-  await expect.poll(() => page.evaluate(() => typeof globalThis.execReservations)).toBe("function");
+  await expect.poll(() => page.evaluate(() => typeof window.execReservations)).toBe("function");
   const depth = 12;
-  const result = await page.evaluate((depth) => globalThis.execReservations(depth), depth);
+  const result = await page.evaluate((depth) => window.execReservations(depth), depth);
   console.log(JSON.stringify({ test: "exec-reservations", ...result }));
 
   expect(result.stderr).toBe("");

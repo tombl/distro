@@ -11,7 +11,7 @@ let
     {
       project,
       browser ? project,
-      built ? { },
+      runtimeAssets ? [ ],
       assets ? [ ],
     }:
     playwright.mkCheck {
@@ -20,7 +20,13 @@ let
       directory = "packages/browser-tests";
       paths = [ "distro/build-support/vm-test/protocol.ts" ];
       assets = test-assets.select assets;
-      inherit project browser built;
+      inherit project browser;
+      # Typecheck the page and specs in every project. Only the engine
+      # scenarios boot the runtime from the workspace.
+      built = {
+        lowland = lowland.dist;
+        assets = runtimeAssets;
+      };
     };
 
   siteLiveAssets = [
@@ -34,13 +40,10 @@ let
     check {
       inherit project;
       # The specs boot /rootfs.erofs from the test assets themselves.
-      built = {
-        lowland = lowland.dist;
-        assets = [
-          lowland.assets.kernel
-          lowland.assets.agent
-        ];
-      };
+      runtimeAssets = [
+        lowland.assets.kernel
+        lowland.assets.agent
+      ];
       assets = [
         "boot.cpio"
         "opfs-disk-worker.js"
@@ -52,7 +55,7 @@ let
     };
 in
 # The suite runs from the source tree, so the package itself is only the
-# owner of its checks, one per project in playwright.config.js.
+# owner of its checks, one per project in playwright.config.ts.
 pkgs.runCommand "browser-tests" { } "mkdir $out"
 // {
   tests = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (

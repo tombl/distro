@@ -1,8 +1,8 @@
 import { defineConfig } from "@playwright/test";
 
-const site = ["site-live.spec.js"];
-const serviceWorker = ["service-worker.spec.js"];
-const port = ["port.spec.js"];
+const site = ["site-live.spec.ts"];
+const serviceWorker = ["service-worker.spec.ts"];
+const port = ["port.spec.ts"];
 
 export default defineConfig({
   testDir: "./tests",
@@ -11,15 +11,15 @@ export default defineConfig({
   workers: 1,
   webServer: [
     {
-      command: "node server.js",
+      command: "node server.ts",
       wait: {
         stdout: /Listening on (?<playwright_test_base_url>http:\/\/127\.0\.0\.1:\d+)/,
       },
       reuseExistingServer: false,
     },
     {
-      // The deployed site; site-live.spec.js reads its URL from SITE_BASE_URL.
-      command: "node server.js --site",
+      // The deployed site; site-live.spec.ts reads its URL from SITE_BASE_URL.
+      command: "node server.ts --site",
       wait: {
         stdout: /Listening on (?<site_base_url>http:\/\/127\.0\.0\.1:\d+)/,
       },
@@ -27,7 +27,7 @@ export default defineConfig({
     },
   ],
   projects: [
-    ...["chromium", "firefox", "webkit"].map((browserName) => ({
+    ...(["chromium", "firefox", "webkit"] as const).map((browserName) => ({
       name: browserName,
       use: { browserName },
       testIgnore: [...site, ...serviceWorker, ...port],

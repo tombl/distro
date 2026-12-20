@@ -64,8 +64,11 @@ lib.optionalAttrs (port.packages ? ${system}) {
     directory = "packages/browser-tests";
     project = "port";
     browser = "chromium";
-    paths = [ "templates/port" ];
-    built = { };
+    paths = [
+      "templates/port"
+      "distro/build-support/vm-test/protocol.ts"
+    ];
+    built.lowland = wasmpkgs.jsPackages.lowland.dist;
     assets = pkgs.linkFarm "port-assets" {
       "hello.erofs" = image;
       lowland = wasmpkgs.jsPackages.lowland;
