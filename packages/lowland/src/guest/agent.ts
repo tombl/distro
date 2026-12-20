@@ -141,7 +141,7 @@ export interface Mount {
   readonly options?: string;
 }
 
-/** Options for {@link GuestAgent.shutdown}. */
+/** Options for {@link GuestAgent.shutdown} and {@link GuestAgent.reboot}. */
 export interface PowerOptions {
   /** Time to finish before the machine is killed, in milliseconds. Defaults to 30 000. */
   timeoutMs?: number;
@@ -158,6 +158,12 @@ export interface GuestAgent extends MachinePluginProvider {
    * Resolves with the machine’s exit, including `"kill"` if the deadline expires.
    */
   shutdown(options?: PowerOptions): Promise<MachineExit>;
+  /**
+   * Asks PID 1 to reboot and waits for the new boot’s hooks to finish.
+   * Joins a reboot already in progress, including one started by the guest.
+   * Rejects if the request cannot be sent or the machine ends instead.
+   */
+  reboot(options?: PowerOptions): Promise<void>;
   /** Access files and directories in the current guest. */
   readonly fs: FileSystem;
   /**
@@ -729,7 +735,7 @@ async function delete_initramfs(guest: GuestOperations) {
  *
  * The agent is the guest's PID 1. On `guest.shutdown()` or a guest's
  * `poweroff`, it ends every process, syncs and unmounts the filesystems,
- * then powers off.
+ * then powers off; `reboot` does the same, then reboots.
  *
  * @example Boot the canonical image beneath a writable overlay
  * ```ts
@@ -764,7 +770,10 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
   const client = create_guest_client(vsock);
   let configured = false;
   let attached_machine: Machine | undefined;
-  let ready: Promise<void> | undefined;
+  // This boot's readiness. A reboot gives the machine a new memory, and the
+  // agent has to boot the guest again over a new session.
+  let ready: { memory: WebAssembly.Memory; promise: Promise<void> } | undefined;
+  let is_ready = false;
 
   const boot = async (machine: Machine) => {
     await wait_for_guest(client, machine);
@@ -822,11 +831,24 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
       return Promise.reject(new Error("guest agent is attached to a different machine"));
     }
     attached_machine = machine;
-    return (ready ??= boot(machine));
+    if (ready?.memory !== machine.memory) {
+      is_ready = false;
+      // The previous boot's session died with its kernel.
+      client.reset();
+      const current = {
+        memory: machine.memory,
+        promise: boot(machine).then(() => {
+          if (ready === current) is_ready = true;
+        }),
+      };
+      ready = current;
+    }
+    return ready.promise;
   };
 
   // PID 1 serves one session at a time. Use the existing connection so a
   // request never queues behind its own session.
+  let rebooting: Promise<void> | undefined;
   let shutting_down = false;
 
   const power_machine = () => {
@@ -835,8 +857,8 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
   };
 
   const with_deadline = async <T>(machine: Machine, timeout: number, done: Promise<T>) => {
-    // The deadline covers a stuck request and devices that are still
-    // flushing after the guest has powered off.
+    // The deadline covers a stuck request, the next boot's hooks and devices
+    // that are still flushing after the guest has powered off.
     const timer = setTimeout(machine.kill, timeout);
     try {
       return await done;
@@ -845,9 +867,30 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
     }
   };
 
-  const poweroff = async () => {
-    await ready;
-    await client.signal_init(SIG.USR2);
+  const poweroff = async (machine: Machine) => {
+    // If a requested reboot fails, shut down the current boot instead.
+    if (rebooting) await rebooting.catch(() => {});
+    await ready?.promise;
+    // The guest can also reboot itself, including just as we send SIGUSR2.
+    // Re-issue the request on each completed boot until the machine exits.
+    for (;;) {
+      const next = machine.nextBoot;
+      if (!machine.rebooting) void client.signal_init(SIG.USR2);
+      await next;
+    }
+  };
+
+  const reboot = async (machine: Machine) => {
+    const booted = machine.nextBoot;
+    if (machine.rebooting) return booted;
+    if (!is_ready) throw new Error("guest agent is not ready");
+    const request = async () => {
+      if (!(await client.signal_init(SIG.TERM)) && !machine.rebooting)
+        throw new Error("could not ask PID 1 to reboot");
+      await booted;
+    };
+    // Even a request stuck waiting for a reply ends with the machine.
+    await Promise.race([request(), booted]);
   };
 
   const plugin: MachinePlugin = {
@@ -997,9 +1040,17 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
         shutting_down = true;
         // A lost connection can mean PID 1 is already shutting down. Give
         // it the full deadline to finish before cutting power.
-        void poweroff().catch(() => {});
+        void poweroff(machine).catch(() => {});
       }
       return with_deadline(machine, timeoutMs, machine.exited);
+    },
+    async reboot({ timeoutMs = 30_000 } = {}) {
+      const machine = power_machine();
+      if (shutting_down) throw new Error("the guest is shutting down");
+      rebooting ??= reboot(machine).finally(() => {
+        rebooting = undefined;
+      });
+      return with_deadline(machine, timeoutMs, rebooting);
     },
     [machinePlugin]() {
       return plugin;

@@ -7,6 +7,7 @@ import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { GuestSession } from "../src/guest/conn.ts";
 import { buildImage } from "../src/image/build.ts";
 import { blockDevice, createNetwork, diskStorage } from "../src/machine/index.ts";
 import { NodeFS } from "../src/node/index.ts";
@@ -474,6 +475,52 @@ describe("Linux", () => {
       mounts: [{ path: "/data", source: data_disk, mode: "ro" }],
     });
     assert.equal(await reader.fs.readTextFile("/data/slots"), "flushed");
+  });
+
+  it("disposes during a guest-initiated reboot", { timeout: 40_000 }, async (t) => {
+    const linux = await Linux.create({ image: rootImage() });
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const connect = GuestSession.connect;
+    t.after(async () => {
+      resume.resolve();
+      GuestSession.connect = connect;
+      linux.kill();
+      await linux.exited;
+    });
+    // Hold the second boot before its agent connects. Disposal must still
+    // reach PID 1 on that boot, even though the guest started the reboot.
+    GuestSession.connect = async (...args) => {
+      started.resolve();
+      await resume.promise;
+      return connect(...args);
+    };
+    void linux.run(["reboot"]).catch(() => {});
+    await started.promise;
+    const disposed = linux[Symbol.asyncDispose]();
+    resume.resolve();
+    await disposed;
+    assert.deepEqual(await linux.exited, { reason: "poweroff" });
+  });
+
+  it("reboots, shuts down and is killed", async () => {
+    const linux = await Linux.create({
+      image: rootImage(),
+      mounts: [{ path: "/data", source: data_disk }],
+    });
+    await linux.fs.writeTextFile("/data/reboot", "kept");
+    const before = await linux.fs.readTextFile("/proc/sys/kernel/random/boot_id");
+    await linux.reboot();
+    assert.notEqual(await linux.fs.readTextFile("/proc/sys/kernel/random/boot_id"), before);
+    // The mount table is realized again.
+    assert.equal(await linux.fs.readTextFile("/data/reboot"), "kept");
+    assert.equal((await linux.run(["true"])).status.success, true);
+    assert.deepEqual(await linux.shutdown(), { reason: "poweroff" });
+    assert.deepEqual(await linux.exited, { reason: "poweroff" });
+
+    const killed = await Linux.create({ image: rootImage() });
+    killed.kill();
+    assert.deepEqual(await killed.exited, { reason: "kill" });
   });
 
   it("boots the bundled image with a fresh writable root for each machine", async () => {

@@ -315,6 +315,8 @@ export interface GuestClientCapabilities {
    * reply, and `false` if it could not be sent.
    */
   signal_init(signal: number): Promise<boolean>;
+  /** Forgets the session, as when the guest has rebooted. */
+  reset(): void;
   /**
    * Opens `path` as a directory with `root` as its `/`, creating missing
    * directories: symlinks, absolute or relative, and `..` never leave
@@ -377,9 +379,11 @@ class GuestClient {
     this.vsock = vsock;
   }
 
-  // Lazy, memoized connect; cleared on failure so the next call retries. This
-  // is what the agent's readiness loop depends on.
+  // Lazy, memoized connect; cleared on failure so the next call retries, and
+  // when the session dies, so a rebooted guest gets a new one. This is what
+  // the agent's readiness loop depends on.
   #connect(timeoutMs?: number): Promise<GuestSession> {
+    if (this.#connected?.dead) this.reset();
     if (!this.#session) {
       const attempt = GuestSession.connect(
         this.vsock,
@@ -399,9 +403,19 @@ class GuestClient {
     return this.#session;
   }
 
+  reset() {
+    const session = this.#session;
+    this.#session = null;
+    this.#connected = null;
+    void session?.then(
+      (session) => session.close(),
+      () => {},
+    );
+  }
+
   async signal_init(signal: number) {
-    // A request must go over the session that is already open, never a new
-    // connection to an agent that may still be starting.
+    // A request for this boot must never reconnect to a new kernel whose
+    // agent may still be setting up its root filesystem.
     const session = this.#connected;
     return session && !session.dead ? signal_init(session, signal) : false;
   }
@@ -755,6 +769,7 @@ export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities
     switch_root: client.switch_root.bind(client),
     kernel_log: client.kernel_log.bind(client),
     signal_init: client.signal_init.bind(client),
+    reset: client.reset.bind(client),
     open_directory_in: client.open_directory_in.bind(client),
     fs: {
       readFile: client.readFile.bind(client),

@@ -144,6 +144,11 @@ export class Linux implements AsyncDisposable {
     return this.guest.shutdown(options);
   }
 
+  /** `guest.reboot()`: resolves once the guest has booted again. */
+  reboot(options?: PowerOptions): Promise<void> {
+    return this.guest.reboot(options);
+  }
+
   /** `machine.kill()`: stops at once. Writes the guest has not flushed are lost. */
   kill(): void {
     this.machine.kill();
