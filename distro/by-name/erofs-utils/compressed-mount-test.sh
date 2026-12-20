@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -47,6 +46,3 @@ for image in lz4 lz4hc-tailpacking deflate lzma lz4-pcluster; do
   umount "/mnt/$image" || fail "unmounting the $image image failed"
   echo "$image image matches"
 done
-
-echo "::vm-test::pass"
-while :; do :; done

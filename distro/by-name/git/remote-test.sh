@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -91,6 +90,3 @@ git clone --quiet "$remote" fetched 2>/tmp/err || fail "HTTP clone failed: $(cat
 
 kill "$httpd_pid" 2>/dev/null || :
 wait "$httpd_pid" 2>/dev/null || :
-
-echo "::vm-test::pass"
-while :; do :; done

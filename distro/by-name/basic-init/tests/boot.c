@@ -7,8 +7,9 @@ int main(void)
 {
 	struct utsname system;
 
-	if (getpid() != 1)
-		test_fail("init is not pid 1");
+	// The harness's test-init is PID 1 and starts the test.
+	if (getppid() != 1)
+		test_fail("the test's parent is not pid 1");
 	if (uname(&system) == -1)
 		test_perror("uname");
 	if (strcmp(system.sysname, "Linux") != 0)

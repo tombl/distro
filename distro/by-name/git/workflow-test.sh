@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -113,6 +112,3 @@ git -c core.pager=cat --paginate log --oneline >/tmp/paged 2>/tmp/e ||
   fail "paged log: $(cat /tmp/e)"
 grep -q 'commit that runs the hook' /tmp/paged ||
   fail "pager (cat) produced no output"
-
-echo "::vm-test::pass"
-while :; do :; done

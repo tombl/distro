@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -42,6 +41,3 @@ assert_eq "$out" '60' "pipeline"
 printf '%s' '{"broken":' | jq '.' >/dev/null 2>&1
 status=$?
 [ "$status" -ne 0 ] || fail "invalid JSON was accepted (exit $status)"
-
-echo "::vm-test::pass"
-while :; do :; done

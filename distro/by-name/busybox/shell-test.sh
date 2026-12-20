@@ -5,8 +5,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -185,7 +184,6 @@ rand=$(sh -c 'a=$(echo $RANDOM) b=$(echo $RANDOM) c=$(echo $RANDOM); echo $a $b 
 read -r r1 r2 r3 <<EOF
 $rand
 EOF
-[ "$r1" = "$r2" ] && [ "$r2" = "$r3" ] && fail "\$RANDOM repeated in children: $rand"
-
-echo "::vm-test::pass"
-while :; do :; done
+if [ "$r1" = "$r2" ] && [ "$r2" = "$r3" ]; then
+  fail "\$RANDOM repeated in children: $rand"
+fi

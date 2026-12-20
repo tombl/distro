@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -43,6 +42,3 @@ apk --allow-untrusted \
   fix coreutils || fail "restoring coreutils files after removing util-linux"
 /bin/kill --version | grep -q 'GNU coreutils' || fail "coreutils /bin/kill was not restored"
 apk info --who-owns /bin/kill | grep -q 'owned by coreutils-' || fail "coreutils does not own restored /bin/kill"
-
-echo "::vm-test::pass"
-while :; do :; done

@@ -7,8 +7,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -57,5 +56,3 @@ while read -r test; do
 done </ltp-tests
 
 [ "$failed" -eq 0 ] || fail "one or more LTP tests failed"
-echo "::vm-test::pass"
-while :; do :; done

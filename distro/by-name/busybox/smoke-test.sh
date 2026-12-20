@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 word=world
@@ -31,6 +30,3 @@ status=$?
 
 printf '%s\n' timestamped | ts -s | grep -Eq '^[0-9][0-9]:[0-9][0-9]:[0-9][0-9] timestamped$' ||
   fail "ts did not timestamp its input"
-
-echo "::vm-test::pass"
-while :; do :; done

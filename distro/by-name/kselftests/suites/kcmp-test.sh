@@ -6,8 +6,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -18,6 +17,3 @@ mount -t proc proc /proc || fail "mounting proc failed"
 kcmp_test
 rc=$?
 [ "$rc" -eq 0 ] || fail "kcmp_test exited $rc"
-
-echo "::vm-test::pass"
-while :; do :; done

@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -91,6 +90,3 @@ xxd x.bin >x.hex || fail "xxd encode failed"
 grep -q 'RoundTrip' x.hex || fail "xxd output has no ascii column"
 xxd -r x.hex >x.out || fail "xxd -r decode failed"
 cmp -s x.bin x.out || fail "xxd round-trip mismatch"
-
-echo "::vm-test::pass"
-while :; do :; done

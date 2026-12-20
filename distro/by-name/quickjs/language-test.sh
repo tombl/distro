@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -206,6 +205,3 @@ test -s /tmp/hello.c ||
   fail "qjsc produced no output"
 grep -q 'uint' /tmp/hello.c ||
   fail "qjsc output is not a C bytecode array: $(cat /tmp/hello.c)"
-
-echo "::vm-test::pass"
-while :; do :; done

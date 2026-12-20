@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -74,6 +73,3 @@ out=$(locate 'one.txt') || fail "locate default database query failed"
 printf 'a\n' | xargs no-such-command-xyz 2>/dev/null
 status=$?
 [ "$status" = "127" ] || fail "xargs missing command exit: $status"
-
-echo "::vm-test::pass"
-while :; do :; done

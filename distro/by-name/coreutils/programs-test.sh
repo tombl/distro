@@ -4,8 +4,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -31,6 +30,3 @@ case "$version" in
 *"GNU coreutils"*) ;;
 *) fail "suite did not identify as GNU coreutils: $version" ;;
 esac
-
-echo "::vm-test::pass"
-while :; do :; done

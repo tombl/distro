@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -86,6 +85,3 @@ for algorithm in lzma deflate; do
   diff -r /tmp/tree "/tmp/$algorithm" || fail "the $algorithm image differs from the source tree"
   ls -l "/tmp/$algorithm.img"
 done
-
-echo "::vm-test::pass"
-while :; do :; done

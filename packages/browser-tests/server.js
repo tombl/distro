@@ -56,6 +56,11 @@ const server = createServer(async (request, response) => {
         const directory =
           process.env.LINUX_GUEST_TEST_ASSETS ?? (await build("linux-guest.testAssets"));
         path = join(directory, relative);
+      } else if (relative === "vm-test-protocol.js") {
+        path = resolve(
+          dirname(fileURLToPath(import.meta.url)),
+          "../../distro/build-support/vm-test/protocol.js",
+        );
       } else if (relative === "boot.cpio") {
         path = await build("vm-test.bootInitramfs");
       } else if (relative === "scheduler-handoff.erofs") {

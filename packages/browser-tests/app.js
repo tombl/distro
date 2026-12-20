@@ -1,13 +1,16 @@
 import {
+  MachinePanicError,
   blockDevice,
   bootConsole,
   bootMachine,
   consoleDevice,
   fileSystemDevice,
+  vsockDevice,
   workerDevice,
 } from "@lowland/kernel";
 import { guestAgent } from "@lowland/guest";
 import { BrowserFS } from "@lowland/guest/browser";
+import { STATUS_PORT, decide, readStatus } from "/vm-test-protocol.js";
 
 async function collectProcess(child) {
   const [status, stdout, stderr] = await Promise.all([
@@ -306,26 +309,17 @@ async function runInstalledSystem(path, cpus) {
     },
   });
 
-  let resolve;
-  let reject;
-  const completed = new Promise((resolve_, reject_) => {
-    resolve = resolve_;
-    reject = reject_;
-  });
+  // vm-test.testDisk: test-init runs the test and reports its exit status
+  // on STATUS_PORT before powering off, exactly as under run-test.js.
   let output = "";
   const decoder = new TextDecoder();
-  const consume = (chunk) => {
-    // Virtio console output may be a view into shared WebAssembly memory,
-    // which TextDecoder deliberately rejects in Chromium and Firefox.
-    output += decoder.decode(Uint8Array.from(chunk), { stream: true });
-    if (output.includes("::vm-test::pass")) resolve();
-    if (output.includes("::vm-test::fail") || output.includes("Kernel panic - not syncing")) {
-      reject(new Error(output));
-    }
-  };
   const outputStream = () =>
     new WritableStream({
-      write: consume,
+      write(chunk) {
+        // Virtio console output may be a view into shared WebAssembly memory,
+        // which TextDecoder deliberately rejects in Chromium and Firefox.
+        output += decoder.decode(Uint8Array.from(chunk), { stream: true });
+      },
     });
   const input = new ReadableStream({
     start(controller) {
@@ -333,22 +327,35 @@ async function runInstalledSystem(path, cpus) {
     },
   });
 
+  let status;
+  const vsock = vsockDevice();
+  vsock.listen(STATUS_PORT, async (connection) => {
+    try {
+      status = await readStatus(
+        (async function* () {
+          for (;;) {
+            const chunk = await connection.read();
+            if (chunk.byteLength === 0) return;
+            yield chunk;
+          }
+        })(),
+      );
+    } finally {
+      connection.close();
+    }
+  });
+
   const machine = await bootMachine({
     cpus,
-    plugins: [bootConsole(outputStream()), root, consoleDevice(input, outputStream())],
+    plugins: [bootConsole(outputStream()), root, consoleDevice(input, outputStream()), vsock],
     initcpio,
   });
-  void machine.closed.then(
-    () => reject(new Error("machine closed before scheduler handoff test completed")),
-    reject,
+  const stop = await machine.closed.then(
+    () => "poweroff",
+    (error) => (error instanceof MachinePanicError ? "panic" : { error }),
   );
-
-  try {
-    await completed;
-  } finally {
-    machine.close();
-    await machine.closed.catch(() => {});
-  }
+  const { outcome, reason } = decide(status, stop);
+  if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
 }
 
 globalThis.schedulerHandoffStress = () => runInstalledSystem("/scheduler-handoff.erofs", 2);

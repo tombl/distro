@@ -2,8 +2,7 @@
 
 fail() {
   printf 'vm test guest failure: %s\n' "$*"
-  echo "::vm-test::fail"
-  while :; do :; done
+  exit 1
 }
 
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -56,6 +55,3 @@ tr -d '\r' </tmp/typescript >/tmp/clean
 grep -q '100' /tmp/clean || fail "less did not page to end of file: $(cat /tmp/clean)"
 # The prompt at end-of-file shows (END).
 grep -q 'END' /tmp/clean || fail "less did not show the (END) prompt: $(cat /tmp/clean)"
-
-echo "::vm-test::pass"
-while :; do :; done
