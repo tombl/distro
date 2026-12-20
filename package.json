@@ -8,5 +8,9 @@
     "typecheck": "pnpm --filter=lowland build && pnpm --recursive check",
     "bundle-check": "pnpm --filter=lowland build && pnpm --filter=@lowland/bundle-check test"
   },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  },
   "packageManager": "pnpm@11.13.1"
 }

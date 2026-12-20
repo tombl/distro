@@ -1,0 +1,10 @@
+{
+  "name": "@lowland/vm-test",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "lowland": "workspace:*",
+    "typescript": "catalog:"
+  }
+}
