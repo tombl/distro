@@ -1,5 +1,4 @@
 {
-  lib,
   pkgs,
   stdenv,
   src ? pkgs.fetchzip {
@@ -17,8 +16,6 @@
   vm-test,
   busybox,
   ca-certificates,
-  mkImage,
-  apk-tools-host,
 }:
 
 let
