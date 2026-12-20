@@ -45,11 +45,11 @@ describe("lowland", () => {
   });
 
   it("reports run argument errors with status 125", () => {
-    const result = lowland("run", "--disk", "x");
+    const result = lowland("run", "-v", "x");
     assert.equal(result.status, 125);
     assert.match(
       result.stderr,
-      /^lowland run: --disk expects path:guest\[:ro\], got x\n\nUsage: lowland run/,
+      /^lowland run: --volume expects src:\/dst\[:ro\|:rw\|:O\], got x\n\nUsage: lowland run/,
     );
   });
 
@@ -159,13 +159,15 @@ describe("lowland run arguments", () => {
         [
           "--image",
           "app.erofs",
-          "--disk",
+          "-v",
           "C:/data.ext4:/data:ro",
-          "--mount",
+          "--volume",
           "./src:/work",
           "-v",
-          "/tmp:/scratch:ro",
-          "--cwd",
+          "/tmp:/scratch:O",
+          "-v",
+          "a:b:/rw:rw",
+          "--workdir",
           "/work",
           "--cpus",
           "2",
@@ -184,11 +186,12 @@ describe("lowland run arguments", () => {
         { HOME: "/home/me" },
       ),
       {
-        image: "app.erofs",
-        disks: [{ source: "C:/data.ext4", path: "/data", readOnly: true }],
-        mounts: [
-          { source: "./src", path: "/work", readOnly: false },
-          { source: "/tmp", path: "/scratch", readOnly: true },
+        volumes: [
+          { source: "app.erofs", path: "/", mode: "overlay" },
+          { source: "C:/data.ext4", path: "/data", mode: "ro" },
+          { source: "./src", path: "/work", mode: "rw" },
+          { source: "/tmp", path: "/scratch", mode: "overlay" },
+          { source: "a:b", path: "/rw", mode: "rw" },
         ],
         cpus: 2,
         network: "nat",
@@ -200,11 +203,9 @@ describe("lowland run arguments", () => {
     );
   });
 
-  it("defaults to / with no network and takes -w for --cwd", () => {
+  it("defaults to / with no network and takes -w for --workdir", () => {
     assert.deepEqual(parseRunArgs(["true"], {}), {
-      image: undefined,
-      disks: [],
-      mounts: [],
+      volumes: [],
       cpus: undefined,
       network: "none",
       command: ["true"],
@@ -230,8 +231,19 @@ describe("lowland run arguments", () => {
   });
 
   for (const [args, message] of [
-    [["--disk", "data.ext4"], /^--disk expects path:guest\[:ro\], got data\.ext4$/],
-    [["--mount", "./src"], /^--mount expects host:guest\[:ro\], got \.\/src$/],
+    [["-v", "data.ext4"], /^--volume expects src:\/dst\[:ro\|:rw\|:O\], got data\.ext4$/],
+    [["-v", ":/data"], /^--volume expects src:\/dst/],
+    [["-v", "./src:work"], /^--volume expects src:\/dst/],
+    [["-v", "./src:/work:rx"], /^--volume expects src:\/dst/],
+    [["-v", "a:/x", "-v", "b:/x"], /^two volumes at \/x$/],
+    [
+      ["--image", "a.erofs", "-v", "b.ext4:/"],
+      /^--image and a volume at \/ both replace the root$/,
+    ],
+    [["--image", ""], /^--image expects a path$/],
+    [["--disk", "a:/b"], /Unknown option '--disk'/],
+    [["--mount", "a:/b"], /Unknown option '--mount'/],
+    [["--cwd", "/b"], /Unknown option '--cwd'/],
     [["--env", "1A=b"], /^--env expects name\[=value\], got 1A=b$/],
     [["--cpus", "0"], /^--cpus expects a positive whole number, got 0$/],
     [["--cpus", "1.5"], /^--cpus expects a positive whole number, got 1\.5$/],

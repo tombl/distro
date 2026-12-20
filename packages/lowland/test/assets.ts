@@ -28,6 +28,9 @@ const directory = process.env.LOWLAND_TEST_ASSETS ?? (await build());
 /** A local BusyBox package with no dependencies. */
 export const busybox_package = join(directory, "busybox.apk");
 
+/** A read-only root in a format the image builder does not produce. */
+export const squashfs_root = join(directory, "rootfs.squashfs");
+
 /** Copies the writable ext4 test system into `scratch`. */
 export async function ext4_root(scratch: string) {
   const path = join(scratch, "root.ext4");

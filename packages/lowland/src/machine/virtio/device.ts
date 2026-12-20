@@ -13,8 +13,8 @@ import {
 const bus_device = Symbol("bus device");
 
 /**
- * A device for one machine. Passing it to `bootMachine()` hands it to that
- * machine, which closes it even if boot fails.
+ * A device for one machine. Passing it to `bootMachine()` or `Linux.create()`
+ * hands it to that machine, which closes it even if boot fails.
  */
 export interface Device extends MachinePluginProvider {
   /** Settles after the device has stopped and released its backend. */
