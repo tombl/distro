@@ -1,9 +1,12 @@
+import type { Linux as LinuxInstance } from "lowland";
 import {
   MachinePanicError,
   blockDevice,
   bootConsole,
   bootMachine,
   consoleDevice,
+  ethernetDevice,
+  ethernetNetwork,
   fileSystemDevice,
   vsockDevice,
   workerDevice,
@@ -707,6 +710,54 @@ const lowlandLinux = async () => {
   };
 };
 
+// Each side owns its switch, just as it would in a separate tab. The only
+// connection between them is a message carrying one Ethernet frame.
+async function ethernetPeers() {
+  const { Linux } = await import("lowland");
+  const name = crypto.randomUUID();
+
+  async function withPeer(address: string, use: (peer: LinuxInstance) => Promise<string>) {
+    const link = new BroadcastChannel(name);
+    const lan = ethernetNetwork();
+    const port = lan.addPort((frame) => link.postMessage(frame));
+    link.onmessage = ({ data }) => void port.send(data);
+    try {
+      const linux = await Linux.create({
+        image: "/rootfs.erofs",
+        plugins: [
+          ethernetDevice(lan),
+          { configure: ({ args }) => args.add(`ip=${address}:::255.255.255.0:peer:eth0:off`) },
+        ],
+      });
+      try {
+        return await use(linux);
+      } finally {
+        await linux.shutdown();
+      }
+    } finally {
+      link.close();
+      lan.close();
+    }
+  }
+
+  return withPeer("192.0.2.20", async (server) => {
+    await server.fs.writeTextFile("/tmp/greeting", "Hello from the other guest\n");
+    const httpd = await server.run(["httpd", "-p", "8080", "-h", "/tmp"]);
+    if (!httpd.status.success) throw new Error(new TextDecoder().decode(httpd.stderr));
+    return withPeer("192.0.2.21", async (client) => {
+      const result = await client.run([
+        "wget",
+        "-T",
+        "5",
+        "-qO-",
+        "http://192.0.2.20:8080/greeting",
+      ]);
+      if (!result.status.success) throw new Error(new TextDecoder().decode(result.stderr));
+      return new TextDecoder().decode(result.stdout);
+    });
+  });
+}
+
 export const hooks = {
   bootSmoke,
   opfsWorkerDiskRoundTrip,
@@ -724,5 +775,6 @@ export const hooks = {
   opfsVirtioFileSystem,
   opfsVirtioFileSystemGuest,
   lowlandLinux,
+  ethernetPeers,
 };
 Object.assign(window, hooks);

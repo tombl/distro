@@ -178,13 +178,92 @@ a starting point rather than a supported package.
 
 ## Several guests
 
-Give several machines the same network and they reach each other by address:
+Give several machines the same network and they can reach each other by address.
+Here the server starts BusyBox's HTTP daemon before the client requests a file.
 
 ```js
 using network = createNetwork();
-await using server = await Linux.create({ image, network });
-await using client = await Linux.create({ image, network });
+await using server = await Linux.create({ network });
+await using client = await Linux.create({ network });
 
-await server.spawn(["httpd", "-f", "-p", "8080", "-h", "/www"]);
-await client.run(["wget", "-qO-", `http://${server.network.address}:8080/`]);
+await server.fs.writeTextFile("/tmp/greeting", "Hello from the other guest\n");
+await server.run(["httpd", "-p", "8080", "-h", "/tmp"]);
+const url = `http://${server.network.address}:8080/greeting`;
+const { stdout } = await client.run(["wget", "-qO-", url]);
+console.log(new TextDecoder().decode(stdout));
+```
+
+## Connecting guests in separate tabs
+
+Give the guest in each tab its own switch and use a port on each switch to
+exchange Ethernet frames. The guest sees an ordinary
+network card, so ping, UDP and TCP can all use the same link.
+
+This example uses a `BroadcastChannel` between tabs of the same site. Choose a
+fresh channel name for the session and share it with both tabs. Any page that
+can join the channel can read and inject frames, so use it only with trusted peers.
+
+```js
+import { Linux } from "lowland";
+import { ethernetDevice, ethernetNetwork } from "lowland/machine";
+
+async function withPeer(name, address, use) {
+  const link = new BroadcastChannel(name);
+  const lan = ethernetNetwork();
+  const port = lan.addPort(frame => link.postMessage(frame));
+  link.onmessage = ({ data }) => void port.send(data);
+
+  try {
+    await using guest = await Linux.create({
+      plugins: [
+        ethernetDevice(lan),
+        { configure: ({ args }) => args.add(`ip=${address}:::255.255.255.0:peer:eth0:off`) },
+      ],
+    });
+    return await use(guest);
+  } finally {
+    link.close();
+    lan.close();
+  }
+}
+```
+
+Use different addresses in the same subnet. The kernel's `ip=` argument sets the
+address on `eth0` without adding a gateway. In the first tab, keep the server
+running until you stop it.
+
+```js
+await withPeer(name, "192.0.2.20", async server => {
+  await server.fs.writeTextFile("/tmp/greeting", "Hello from the other guest\n");
+  await server.run(["httpd", "-f", "-p", "8080", "-h", "/tmp"]);
+});
+```
+
+In the other tab, fetch the file.
+
+```js
+await withPeer(name, "192.0.2.21", async client => {
+  const { stdout } = await client.run(["wget", "-qO-", "http://192.0.2.20:8080/greeting"]);
+  console.log(new TextDecoder().decode(stdout));
+});
+```
+
+For peers on different machines, your app can supply an open WebRTC data
+channel. Exchange connection details and choose which peer to trust in your
+app. Replace the `BroadcastChannel` and its two handlers with the following,
+using a dedicated `RTCDataChannel` named `link`. Drop frames if the channel's
+send queue reaches 1 MiB.
+
+```js
+link.binaryType = "arraybuffer";
+const port = lan.addPort(frame => {
+  if (link.readyState === "open" && link.bufferedAmount < 1024 * 1024) {
+    link.send(frame);
+  }
+});
+link.onmessage = ({ data }) => {
+  if (data instanceof ArrayBuffer && data.byteLength >= 14 && data.byteLength <= 1514) {
+    void port.send(new Uint8Array(data));
+  }
+};
 ```
