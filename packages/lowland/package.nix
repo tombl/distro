@@ -247,6 +247,11 @@ let
     "jq.apk" = "${jqPackage}/${jqPackage.filename}";
     "resolver.apk" = "${resolverPackage}/${resolverPackage.filename}";
     "rootfs.ext4" = canonicalExt4;
+    "rootfs.squashfs" =
+      pkgs.runCommand "busybox.squashfs" { nativeBuildInputs = [ pkgs.squashfsTools ]; }
+        ''
+          mksquashfs ${busybox} "$out" -noappend -no-progress -all-root -processors 1 -comp gzip
+        '';
     "unsigned-repository" = unsignedRepository;
   };
 

@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { Mount } from "../guest/agent.ts";
-import { image_mount, type ImageSource } from "./source.ts";
-
-export type { ImageFileHandle, ImageSource } from "./source.ts";
+import type { Mount, MountSource } from "../guest/agent.ts";
 
 /**
  * The canonical Lowland system image, or your own, as the root of the guest
@@ -12,7 +9,7 @@ export type { ImageFileHandle, ImageSource } from "./source.ts";
  * Without a source this is the canonical image: an EROFS filesystem that
  * contains BusyBox, apk-tools, and CA certificates. apk in it installs signed
  * packages from the public Lowland repository once the machine has
- * networking. A source is your own EROFS or ext4 image.
+ * networking. Pass a disk or a shared filesystem to bring your own root.
  *
  * The image is opened read-only and mounted beneath a temporary writable
  * layer in guest memory, so the guest can write to its root, but the image
@@ -20,9 +17,10 @@ export type { ImageFileHandle, ImageSource } from "./source.ts";
  * writes to an ext4 image, use a mount entry of your own instead, such as
  * `{ path: "/", source: "app.ext4", type: "ext4" }`.
  *
- * Bytes, and a file path in Node, are checked for an EROFS or ext4
- * superblock now, which also decides the type. Other sources are fetched or
- * read when the machine boots, and the guest tries each filesystem type.
+ * Custom sources are opened at boot. Linux tries the block filesystems
+ * supported by the running kernel. To specify a type, pass an explicit
+ * mount entry to the guest agent or to `Linux.create()`.
+ *
  * Node reads files on demand, so a machine only loads the blocks the guest
  * touches. Fetched images, including the canonical image in browsers, are
  * downloaded once and shared between machines.
@@ -38,11 +36,9 @@ export type { ImageFileHandle, ImageSource } from "./source.ts";
  * const guest = guestAgent({ mounts: [rootImage("app.erofs")] });
  * ```
  */
-export function rootImage(source?: ImageSource): Mount {
+export function rootImage(source?: MountSource): Mount {
   if (source === undefined) {
-    // The only reference to the canonical image in the package, so a bundle
-    // contains it only when its application imports lowland/image. This
-    // package built it, so it is EROFS.
+    // Keep the URL here so machine and guest can be bundled without an image.
     return {
       path: "/",
       source: new URL("../../assets/rootfs.erofs", import.meta.url),
@@ -50,5 +46,5 @@ export function rootImage(source?: ImageSource): Mount {
       mode: "overlay",
     };
   }
-  return image_mount(source);
+  return { path: "/", source, mode: "overlay" };
 }

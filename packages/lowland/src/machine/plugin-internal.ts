@@ -8,7 +8,7 @@ import {
   type MachineSetup,
 } from "./plugin.ts";
 import { VirtioBus } from "./virtio/bus.ts";
-import type { Device } from "./virtio/device.ts";
+import { type Device, is_device } from "./virtio/device.ts";
 
 export interface ConfiguredMachine {
   readonly args: readonly string[];
@@ -46,6 +46,15 @@ function concatenate_archives(archives: readonly ArrayBufferView[]): Uint8Array 
 
 function machine_plugin(input: MachinePluginInput): MachinePlugin {
   return machinePlugin in input ? input[machinePlugin]() : input;
+}
+
+// A device can already hold an open disk or worker before its configure turn.
+// Never call an unvisited plugin just to discover resources. Close only direct
+// device inputs and the devices that plugins have handed to setup.devices.
+export async function close_failed_boot_devices(inputs: readonly MachinePluginInput[]) {
+  const devices = new Set(inputs.filter(is_device));
+  // Cleanup failures are available through device.closed. Preserve the boot error.
+  await new VirtioBus([...devices]).close().catch(() => {});
 }
 
 export async function configure_machine(
@@ -89,7 +98,7 @@ export async function configure_machine(
     }
     initramfs = concatenate_archives(await Promise.all(archives));
   } catch (error) {
-    await new VirtioBus(devices).close().catch(() => {});
+    await close_failed_boot_devices([...devices, ...inputs]);
     throw error;
   }
 
@@ -106,16 +115,4 @@ export async function run_machine_booted(
   machine: Machine,
 ): Promise<void> {
   for (const plugin of plugins) await plugin.booted?.(machine);
-}
-
-export async function run_machine_closing(plugins: readonly MachinePlugin[]): Promise<void> {
-  let failure: { error: unknown } | undefined;
-  for (const plugin of plugins.toReversed()) {
-    try {
-      await plugin.closing?.();
-    } catch (error) {
-      failure ??= { error };
-    }
-  }
-  if (failure) throw failure.error;
 }
