@@ -55,7 +55,24 @@ async function boot(t: TestContext, path: string, writable = false) {
   return guest;
 }
 
+test("rejects an empty build before creating its output", async () => {
+  for (const packages of [undefined, []]) {
+    await assert.rejects(
+      buildImage({ packages, files: {}, links: {}, output: "unused" }),
+      new TypeError("an image requires at least one package, file or link"),
+    );
+  }
+});
+
 for (const format of ["erofs", "ext4"] as const) {
+  test(`builds an ${format} image offline from just files and links`, async (t) => {
+    const output = await build(t, { format, links: { "/input": "/srv/input.json" } });
+    const guest = await boot(t, output, format === "ext4");
+    assert.equal(await guest.fs.readTextFile("/input"), '{"answer": 42}\n');
+    await assert.rejects(guest.fs.stat("/etc/apk"), { code: "ENOENT" });
+    await assert.rejects(guest.fs.stat("/bin/sh"), { code: "ENOENT" });
+  });
+
   test(`builds an ${format} image from a local package`, async (t) => {
     const output = await build(t, {
       packages: [jq_package],
