@@ -36,6 +36,7 @@ export { blockDevice, type BlockDeviceOptions, type BlockStorage } from "./virti
 export {
   type DiskFileHandle,
   type DiskSource,
+  contentStorage,
   diskStorage,
   type DiskStorageOptions,
 } from "./disk.ts";

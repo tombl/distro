@@ -2,7 +2,8 @@
 
 // Disk sources: where a block device's bytes come from. This knows nothing
 // about filesystems. Its only checks are ones that hold for any disk: an
-// error page is not a disk, and a disk is whole sectors.
+// error page is not a disk, and a disk is whole sectors. Content storage
+// opens the same sources without them, for bytes that are part of a disk.
 
 import type { BlockStorage } from "./virtio/block.ts";
 
@@ -62,8 +63,11 @@ export interface DiskStorageOptions {
 // final sector would truncate whatever the disk holds.
 const SECTOR_SIZE = 512;
 
+/** Throws if `size` bytes, served as `content_type`, cannot be opened as asked. */
+type Check = (subject: string, size: number, content_type?: string | null) => void;
+
 /** Throws if a disk of `size` bytes, served as `content_type`, is not a disk. */
-function check_disk(subject: string, size: number, content_type?: string | null) {
+const check_disk: Check = (subject, size, content_type) => {
   const type = content_type?.split(";")[0]?.trim().toLowerCase() || undefined;
   const got = type ? `${type}, ${size} bytes` : `${size} bytes`;
   // A dev server's HTML fallback, served in place of a missing asset.
@@ -73,7 +77,10 @@ function check_disk(subject: string, size: number, content_type?: string | null)
       `${subject} a disk image: got ${got}, which is not a multiple of ${SECTOR_SIZE}`,
     );
   }
-}
+};
+
+/** Content is any bytes at all. */
+const check_content: Check = () => {};
 
 function memory_storage(bytes: Uint8Array, writable: boolean): BlockStorage {
   const storage: BlockStorage = {
@@ -100,9 +107,10 @@ async function file_storage(
   name: string,
   handle: DiskFileHandle,
   writable: boolean,
+  check: Check,
 ): Promise<BlockStorage> {
   const { size } = await handle.stat();
-  check_disk(`${name} is not`, size);
+  check(`${name} is not`, size);
   const storage: BlockStorage = {
     capacity: size,
     async read(offset, target) {
@@ -151,43 +159,50 @@ function read_only_storage(storage: BlockStorage): BlockStorage {
   return view;
 }
 
-// Browsers fetch each disk once and serve every machine from that copy.
-const fetched = new Map<string, Promise<Uint8Array>>();
+/** Bytes read whole, with the type they were served as. */
+interface Loaded {
+  bytes: Uint8Array;
+  type: string | null;
+}
 
-function fetch_disk(url: URL): Promise<Uint8Array> {
-  let bytes = fetched.get(url.href);
-  if (!bytes) {
-    bytes = fetch(url).then(async (response) => {
+// Browsers fetch each disk once and serve every machine from that copy.
+const fetched = new Map<string, Promise<Loaded>>();
+
+async function fetch_disk(url: URL, check: Check): Promise<Uint8Array> {
+  let loaded = fetched.get(url.href);
+  if (!loaded) {
+    loaded = fetch(url).then(async (response) => {
       if (!response.ok) throw new Error(`failed to load ${url}: ${response.status}`);
       const bytes = new Uint8Array(await response.arrayBuffer());
-      check_disk(`${url} did not return`, bytes.byteLength, response.headers.get("content-type"));
-      return bytes;
+      return { bytes, type: response.headers.get("content-type") };
     });
-    fetched.set(url.href, bytes);
+    fetched.set(url.href, loaded);
     // A failed fetch must not poison later attempts.
-    bytes.catch(() => fetched.delete(url.href));
+    loaded.catch(() => fetched.delete(url.href));
   }
+  const { bytes, type } = await loaded;
+  check(`${url} did not return`, bytes.byteLength, type);
   return bytes;
 }
 
 // A blob or response is read once, and a response body cannot be read twice.
-const blobs = new WeakMap<Blob | Response, Promise<Uint8Array>>();
+const blobs = new WeakMap<Blob | Response, Promise<Loaded>>();
 
-function read_blob(blob: Blob | Response): Promise<Uint8Array> {
-  let bytes = blobs.get(blob);
-  if (!bytes) {
-    bytes = blob.arrayBuffer().then((buffer) => {
-      const bytes = new Uint8Array(buffer);
-      const type = blob instanceof Response ? blob.headers.get("content-type") : blob.type;
-      check_disk(
-        blob instanceof Response ? "the response is not" : "the blob is not",
-        bytes.byteLength,
-        type,
-      );
-      return bytes;
-    });
-    blobs.set(blob, bytes);
+async function read_blob(blob: Blob | Response, check: Check): Promise<Uint8Array> {
+  let loaded = blobs.get(blob);
+  if (!loaded) {
+    loaded = blob.arrayBuffer().then((buffer) => ({
+      bytes: new Uint8Array(buffer),
+      type: blob instanceof Response ? blob.headers.get("content-type") : blob.type,
+    }));
+    blobs.set(blob, loaded);
   }
+  const { bytes, type } = await loaded;
+  check(
+    blob instanceof Response ? "the response is not" : "the blob is not",
+    bytes.byteLength,
+    type,
+  );
   return bytes;
 }
 
@@ -204,12 +219,16 @@ const getBuiltinModule = (globalThis as { process?: { getBuiltinModule?: GetBuil
   .process?.getBuiltinModule;
 
 /** Opens a file path, which only Node can, as block storage that closes the file. */
-async function path_storage(path: string | URL, writable: boolean): Promise<BlockStorage> {
+async function path_storage(
+  path: string | URL,
+  writable: boolean,
+  check: Check,
+): Promise<BlockStorage> {
   if (!getBuiltinModule) throw new Error(`cannot open ${path}: files are only available in Node`);
   const handle = await getBuiltinModule("node:fs/promises").open(path, writable ? "r+" : "r");
   try {
     const name = path instanceof URL ? decodeURIComponent(path.pathname) : path;
-    const storage = await file_storage(name, handle, writable);
+    const storage = await file_storage(name, handle, writable, check);
     storage.close = () => handle.close();
     return storage;
   } catch (error) {
@@ -245,32 +264,59 @@ export async function diskStorage(
   source: DiskSource,
   options: DiskStorageOptions,
 ): Promise<BlockStorage> {
-  const { writable } = options;
+  return open_storage(source, options.writable, check_disk);
+}
+
+/**
+ * Opens a source as read-only block storage of exactly its bytes, for content
+ * that is part of a disk rather than a disk itself, such as a file to place in
+ * a disk built from several. It takes the same sources as `diskStorage()`,
+ * without its checks: the content can be any size and any type.
+ *
+ * A block device serves only whole sectors, so a partial final sector of
+ * storage used as a disk directly is out of the guest's reach.
+ *
+ * @example Read a file of any size
+ * ```ts
+ * const storage = await contentStorage("objects/3f2a");
+ * const head = new Uint8Array(Math.min(64, storage.capacity));
+ * await storage.read(0, head);
+ * ```
+ */
+export function contentStorage(source: DiskSource): Promise<BlockStorage> {
+  return open_storage(source, false, check_content);
+}
+
+async function open_storage(
+  source: DiskSource,
+  writable: boolean,
+  check: Check,
+): Promise<BlockStorage> {
   if (typeof source === "string") {
     if (!getBuiltinModule) source = new URL(source, globalThis.location?.href);
-    else return path_storage(source, writable);
+    else return path_storage(source, writable, check);
   }
   if (source instanceof URL) {
-    if (source.protocol === "file:") return path_storage(source, writable);
+    if (source.protocol === "file:") return path_storage(source, writable, check);
     if (writable) throw new TypeError(`a fetched disk cannot be writable: ${source}`);
-    return memory_storage(await fetch_disk(source), false);
+    return memory_storage(await fetch_disk(source, check), false);
   }
   if (source instanceof Uint8Array || source instanceof ArrayBuffer) {
     const bytes = source instanceof Uint8Array ? source : new Uint8Array(source);
-    check_disk("the bytes are not", bytes.byteLength);
+    check("the bytes are not", bytes.byteLength);
     return memory_storage(bytes, writable);
   }
   if (source instanceof Blob || source instanceof Response) {
     if (writable) throw new TypeError("a blob or response cannot be a writable disk");
-    return memory_storage(await read_blob(source), false);
+    return memory_storage(await read_blob(source, check), false);
   }
   if (is_block_storage(source)) {
-    check_disk("the block storage is not", source.capacity);
+    check("the block storage is not", source.capacity);
     if (!writable) return read_only_storage(source);
     if (!source.write) throw new TypeError("writable block storage must implement write()");
     return source;
   }
-  if (is_file_handle(source)) return file_storage("the file handle", source, writable);
+  if (is_file_handle(source)) return file_storage("the file handle", source, writable, check);
   throw new TypeError(
     "a disk source must be a path, URL, file handle, bytes, blob, response, or block storage",
   );

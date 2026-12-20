@@ -35,6 +35,7 @@ export const referenceSections = [
           "blockDevice",
           "BlockStorage",
           "diskStorage",
+          "contentStorage",
           "DiskSource",
           "DiskStorageOptions",
           "DiskFileHandle",

@@ -5,7 +5,12 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { diskStorage, type BlockStorage, type DiskFileHandle } from "../../src/machine/index.ts";
+import {
+  contentStorage,
+  diskStorage,
+  type BlockStorage,
+  type DiskFileHandle,
+} from "../../src/machine/index.ts";
 
 function disk(size = 4096) {
   const bytes = new Uint8Array(size);
@@ -188,4 +193,33 @@ test("rejects a path that is not whole sectors without leaking it", async (t) =>
     );
   }
   assert.equal(await open_files(), before);
+});
+
+test("opens content of any size and type read-only, without the disk checks", async (t) => {
+  const bytes = disk(4097);
+  bytes[4096] = 9;
+  const path = join(await scratch(t), "loose");
+  await writeFile(path, bytes);
+  mock_fetch(t, () => new Response(bytes, { headers: { "content-type": "text/html" } }));
+  const sources = [
+    path,
+    bytes,
+    file_handle(bytes),
+    new Blob([bytes], { type: "text/html" }),
+    new URL("https://example.com/page.html"),
+  ];
+  for (const source of sources) {
+    const storage = await contentStorage(source);
+    assert.equal(storage.capacity, 4097);
+    assert.equal(storage.write, undefined);
+    // The final partial sector reads like any other bytes.
+    assert.deepEqual(await read(storage, 4090, 7), bytes.subarray(4090));
+    await storage.close?.();
+  }
+  // The same sources are still not disks.
+  await assert.rejects(diskStorage(bytes, { writable: false }), /not a multiple of 512/);
+  await assert.rejects(
+    diskStorage(new URL("https://example.com/page.html"), { writable: false }),
+    /did not return a disk image: got text\/html/,
+  );
 });

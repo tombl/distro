@@ -24,6 +24,8 @@
 - `diskStorage(source, { writable })` from `lowland/machine` opens a path, URL,
   `FileHandle`, bytes, `Blob`, `Response` or `BlockStorage` as block storage,
   rejecting only HTML error pages and partial sectors.
+- `contentStorage(source)` opens the same sources as read-only storage of
+  exactly their bytes, of any size or type, for content that is part of a disk.
 - `buildImage()` from `lowland/image/build` builds custom images in Node from
   apk packages, host files and symlinks, in a builder machine shipped with the
   package. Images are compressed with deflate by default, and `compression`
