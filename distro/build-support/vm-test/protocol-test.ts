@@ -1,10 +1,20 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { EXIT_STATUS, LineDecoder, decide, parseStatus, readStatus } from "./protocol.js";
+import {
+  EXIT_STATUS,
+  LineDecoder,
+  decide,
+  parseStatus,
+  readStatus,
+  type Outcome,
+  type Status,
+  type Stop,
+} from "./protocol.ts";
 
 const encoder = new TextEncoder();
 
-async function* chunked(...parts) {
+async function* chunked(...parts: string[]) {
   for (const part of parts) yield encoder.encode(part);
 }
 
@@ -42,13 +52,17 @@ test("rejects malformed statuses", async () => {
   assert.equal(parseStatus("exit 256"), undefined);
   assert.equal(parseStatus("signal 0"), undefined);
   assert.equal(parseStatus("exit -1"), undefined);
-  assert.equal((await readStatus(chunked("exit 0\nexit 1\n"))).error.includes("2 status"), true);
-  assert.equal((await readStatus(chunked(""))).error.includes("0 status"), true);
-  assert.match((await readStatus(chunked("passed\n"))).error, /malformed status: passed/);
+  const error = async (...parts: string[]) => {
+    const status = await readStatus(chunked(...parts));
+    return "error" in status ? status.error : "";
+  };
+  assert.equal((await error("exit 0\nexit 1\n")).includes("2 status"), true);
+  assert.equal((await error("")).includes("0 status"), true);
+  assert.match(await error("passed\n"), /malformed status: passed/);
 });
 
 test("keeps a test failure, a panic, a timeout and a harness error apart", () => {
-  const outcome = (status, stop) => decide(status, stop).outcome;
+  const outcome = (status: Status | undefined, stop: Stop) => decide(status, stop).outcome;
 
   assert.equal(outcome({ exit: 1 }, "poweroff"), "fail");
   assert.equal(outcome(undefined, "panic"), "panic");
@@ -61,7 +75,29 @@ test("keeps a test failure, a panic, a timeout and a harness error apart", () =>
   assert.equal(outcome({ exit: 0 }, { error: "worker crashed" }), "error");
 
   const statuses = new Set(
-    ["pass", "fail", "panic", "timeout", "error"].map((name) => EXIT_STATUS[name]),
+    (["pass", "fail", "panic", "timeout", "error"] as Outcome[]).map((name) => EXIT_STATUS[name]),
   );
   assert.equal(statuses.size, 5);
 });
+
+// The runner decides from how the machine stopped, even when the console ends
+// first during teardown.
+for (const crash of [false, true]) {
+  test(`reports a ${crash ? "crash" : "poweroff"} without a test status as a harness error`, () => {
+    const child = spawnSync(
+      process.execPath,
+      ["run-test.ts", "--timeout", "10", "exiting-machine.ts", "protocol.ts"],
+      {
+        cwd: import.meta.dirname,
+        env: { ...process.env, GUEST_CRASH: crash ? "1" : "" },
+        encoding: "utf8",
+        timeout: 20_000,
+      },
+    );
+    assert.equal(child.status, EXIT_STATUS.error, child.stderr);
+    assert.match(
+      child.stderr,
+      crash ? /device teardown failed/ : /powered off without reporting a test status/,
+    );
+  });
+}

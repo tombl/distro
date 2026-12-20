@@ -6,7 +6,7 @@
 /** Must match STATUS_PORT in test-init.c. */
 export const STATUS_PORT = 7357;
 
-/** run-test.js's exit status for each outcome. 124 matches timeout(1). */
+/** run-test.ts's exit status for each outcome. 124 matches timeout(1). */
 export const EXIT_STATUS = Object.freeze({
   pass: 0,
   fail: 1,
@@ -15,22 +15,34 @@ export const EXIT_STATUS = Object.freeze({
   timeout: 124,
 });
 
+export type Outcome = keyof typeof EXIT_STATUS;
+
+/** What test-init reported. */
+export type Status = { exit: number } | { signal: number } | { error: string };
+
+/** How the machine stopped. */
+export type Stop = "poweroff" | "panic" | "timeout" | { error: unknown };
+
+export type Decision =
+  | { outcome: "pass"; reason?: undefined }
+  | { outcome: Outcome; reason: string };
+
 export class LineDecoder {
   #buffer = "";
   #decoder = new TextDecoder();
 
-  write(chunk) {
+  write(chunk: Uint8Array): string[] {
     this.#buffer += this.#decoder.decode(chunk, { stream: true });
     return this.#lines(false);
   }
 
-  close() {
+  close(): string[] {
     this.#buffer += this.#decoder.decode();
     return this.#lines(true);
   }
 
-  #lines(flush) {
-    const lines = [];
+  #lines(flush: boolean) {
+    const lines: string[] = [];
     for (;;) {
       const newline = this.#buffer.indexOf("\n");
       if (newline < 0) break;
@@ -50,7 +62,7 @@ export class LineDecoder {
  * "error <what> <errno>" when it could not run the test. Anything else is
  * undefined.
  */
-export function parseStatus(line) {
+export function parseStatus(line: string): Status | undefined {
   const match = /^(exit|signal) (\d+)$/.exec(line);
   if (match) {
     const value = Number(match[2]);
@@ -64,15 +76,15 @@ export function parseStatus(line) {
 }
 
 /** Reads one status line from a connection's chunks. */
-export async function readStatus(chunks) {
+export async function readStatus(chunks: AsyncIterable<Uint8Array>): Promise<Status> {
   const decoder = new LineDecoder();
-  const lines = [];
+  const lines: string[] = [];
   for await (const chunk of chunks) lines.push(...decoder.write(chunk));
   lines.push(...decoder.close());
   if (lines.length !== 1) {
     return { error: `test-init sent ${lines.length} status lines instead of one` };
   }
-  return parseStatus(lines[0]) ?? { error: `test-init sent a malformed status: ${lines[0]}` };
+  return parseStatus(lines[0]!) ?? { error: `test-init sent a malformed status: ${lines[0]}` };
 }
 
 /**
@@ -82,7 +94,7 @@ export async function readStatus(chunks) {
  * stopped: "poweroff", "panic", "timeout", or `{ error }` when the machine or
  * the harness itself failed.
  */
-export function decide(status, stop) {
+export function decide(status: Status | undefined, stop: Stop): Decision {
   if (stop === "panic") return { outcome: "panic", reason: "kernel panic" };
   if (stop === "timeout") {
     if (status) {
@@ -94,8 +106,8 @@ export function decide(status, stop) {
   if (!status) {
     return { outcome: "error", reason: "the machine powered off without reporting a test status" };
   }
-  if (status.error) return { outcome: "error", reason: status.error };
-  if (status.signal) {
+  if ("error" in status) return { outcome: "error", reason: status.error };
+  if ("signal" in status) {
     return { outcome: "fail", reason: `the test was killed by signal ${status.signal}` };
   }
   if (status.exit !== 0)

@@ -1,6 +1,7 @@
 import { createReadStream, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { stripTypeScriptTypes } from "node:module";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testAsset, testAssets } from "../../scripts/test-assets.ts";
@@ -73,7 +74,11 @@ async function resolve(relative) {
   if (assets.has(relative)) return testAsset(relative);
   if (relative === "service-worker.js") return testAsset("site/service-worker.js");
   if (relative === "vm-test-protocol.js") {
-    return join(here, "../../distro/build-support/vm-test/protocol.js");
+    const source = await readFile(
+      join(here, "../../distro/build-support/vm-test/protocol.ts"),
+      "utf8",
+    );
+    return { contents: stripTypeScriptTypes(source) };
   }
   return join(here, relative);
 }

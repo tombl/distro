@@ -18,7 +18,7 @@ let
       name = "browser-tests-${project}";
       package = "@lowland/browser-tests";
       directory = "packages/browser-tests";
-      paths = [ "distro/build-support/vm-test/protocol.js" ];
+      paths = [ "distro/build-support/vm-test/protocol.ts" ];
       assets = test-assets.select assets;
       inherit project browser built;
     };

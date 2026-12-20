@@ -10,11 +10,21 @@ import {
   writeSync,
 } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { EXIT_STATUS, LineDecoder, STATUS_PORT, decide, readStatus } from "./protocol.js";
+import type { Machine, MachinePluginInput, VsockConnection } from "lowland/machine";
+import {
+  EXIT_STATUS,
+  LineDecoder,
+  STATUS_PORT,
+  decide,
+  readStatus,
+  type Decision,
+  type Status,
+  type Stop,
+} from "./protocol.ts";
 
 // Anything that escapes is the harness's own failure, never the test's.
-const harnessFailed = (error) => {
-  console.error(`vm test harness error: ${error?.stack ?? error}`);
+const harnessFailed = (error: unknown) => {
+  console.error(`vm test harness error: ${(error as Error | undefined)?.stack ?? error}`);
   process.exit(EXIT_STATUS.error);
 };
 process.on("uncaughtException", harnessFailed);
@@ -22,7 +32,7 @@ process.on("unhandledRejection", harnessFailed);
 
 let cpus = 1;
 let timeoutSeconds = 300;
-const positional = [];
+const positional: string[] = [];
 const args = process.argv.slice(2);
 for (let index = 0; index < args.length; index++) {
   if (args[index] === "--cpus") {
@@ -30,7 +40,7 @@ for (let index = 0; index < args.length; index++) {
   } else if (args[index] === "--timeout") {
     timeoutSeconds = Number(args[++index]);
   } else {
-    positional.push(args[index]);
+    positional.push(args[index]!);
   }
 }
 const [linuxPath, initramfsPath, ...diskPaths] = positional;
@@ -42,10 +52,11 @@ if (
   !(timeoutSeconds > 0)
 ) {
   throw new Error(
-    "usage: run-test.js [--cpus <count>] [--timeout <seconds>] <linux-module> <initramfs> [disk ...]",
+    "usage: run-test.ts [--cpus <count>] [--timeout <seconds>] <linux-module> <initramfs> [disk ...]",
   );
 }
 
+// The check supplies the exact machine build it is exercising.
 const {
   MachinePanicError,
   blockDevice,
@@ -54,24 +65,21 @@ const {
   consoleDevice,
   entropyDevice,
   vsockDevice,
-} = await import(pathToFileURL(linuxPath).href);
+}: typeof import("lowland/machine") = await import(pathToFileURL(linuxPath).href);
 
 // The outcome is settled once: by how the machine stopped (with the status
 // test-init reported, if any), by the timeout, or early by a host-side check
 // the test asked for, such as the kernel memory stages below.
-let resolveResult;
-const result = new Promise((resolve) => {
-  resolveResult = resolve;
-});
+const { promise: result, resolve: resolveResult } = Promise.withResolvers<Decision>();
 let settled = false;
-let testStatus;
-let machine;
-let initialMemoryBytes;
+let testStatus: Status | undefined;
+let machine: Machine | null = null;
+let initialMemoryBytes = 0;
 let observingMemoryGrowth = false;
 let memoryGrowthStage = 0;
-let previousMemoryBytes;
-let readyMemoryBytes;
-let stepMemoryBytes;
+let previousMemoryBytes = 0;
+let readyMemoryBytes = 0;
+let stepMemoryBytes: number | undefined;
 let stepsWithGrowth = 0;
 
 const KERNEL_MEMORY_MAXIMUM_BYTES = 0xffff * 0x10000;
@@ -85,26 +93,26 @@ const VSOCK_CONNECT_MARKER = "::vsock::connect ";
 const VSOCK_DIAL_TIMEOUT_MS = 30_000;
 const VSOCK_DIAL_RETRY_MS = 10;
 
-function finish(value) {
+function finish(value: Decision) {
   if (settled) return;
   settled = true;
   resolveResult(value);
 }
 
 // A host-side assertion made on the test's behalf failed.
-function fail(reason) {
+function fail(reason: string) {
   finish({ outcome: "fail", reason });
 }
 
-function harnessError(reason) {
+function harnessError(reason: string) {
   finish({ outcome: "error", reason });
 }
 
-function stopped(stop) {
+function stopped(stop: Stop) {
   finish(decide(testStatus, stop));
 }
 
-function consumeLine(line) {
+function consumeLine(line: string) {
   if (line === "::kernel-memory::ready") {
     observingMemoryGrowth = true;
     console.log(`kernel memory after spawn: ${initialMemoryBytes} bytes`);
@@ -116,7 +124,7 @@ function consumeLine(line) {
     return;
   }
   if (line === "::kernel-memory::step") {
-    if (memoryGrowthStage !== 1) {
+    if (!machine || memoryGrowthStage !== 1) {
       fail("guest reported a step outside the sequential stage");
       return;
     }
@@ -148,7 +156,7 @@ function consumeLine(line) {
   }
 }
 
-function observeMemoryGrowth(stage) {
+function observeMemoryGrowth(stage: 0 | 1 | 2) {
   if (!machine) {
     fail("guest reported before machine initialization completed");
     return;
@@ -189,9 +197,9 @@ function consoleOutput() {
   // carriage return as a return to the start of the line, which blanks every
   // console line, failure reasons included. Echo LF line endings instead.
   let carriageReturn = false;
-  return new WritableStream({
+  return new WritableStream<Uint8Array>({
     write(chunk) {
-      const echoed = [];
+      const echoed: number[] = [];
       for (const byte of chunk) {
         if (carriageReturn && byte !== 0x0a) echoed.push(0x0d);
         carriageReturn = byte === 0x0d;
@@ -213,7 +221,7 @@ function consoleOutput() {
 // An echo service guests can reach at (VMADDR_CID_HOST, port 7), covering
 // guest-initiated vsock connections end to end. Reading zero bytes means the
 // guest half-closed, so the echo is drained before the connection goes away.
-async function echo(connection) {
+async function echo(connection: VsockConnection) {
   for (;;) {
     const chunk = await connection.read();
     if (chunk.byteLength === 0) return;
@@ -224,7 +232,7 @@ async function echo(connection) {
 const vsock = vsockDevice();
 vsock.listen(VSOCK_ECHO_PORT, echo);
 
-async function* chunks(connection) {
+async function* chunks(connection: VsockConnection) {
   for (;;) {
     const chunk = await connection.read();
     if (chunk.byteLength === 0) return;
@@ -244,7 +252,7 @@ vsock.listen(STATUS_PORT, async (connection) => {
     }
     testStatus = status;
     console.log(`vm test status: ${JSON.stringify(status)}`);
-    if (observingMemoryGrowth && status.exit === 0) observeMemoryGrowth(2);
+    if (observingMemoryGrowth && "exit" in status && status.exit === 0) observeMemoryGrowth(2);
   } catch (error) {
     harnessError(`reading the test status failed: ${error}`);
   } finally {
@@ -258,7 +266,7 @@ vsock.listen(STATUS_PORT, async (connection) => {
 // the listener to appear; the guest is free to print the marker before it
 // binds, and an unbound guest port resets rather than hangs, so this simply
 // redials until the listener answers.
-async function dialGuest(port) {
+async function dialGuest(port: number) {
   const deadline = Date.now() + VSOCK_DIAL_TIMEOUT_MS;
   for (;;) {
     try {
@@ -270,7 +278,7 @@ async function dialGuest(port) {
   }
 }
 
-async function serveGuestListener(port) {
+async function serveGuestListener(port: number) {
   const connection = await dialGuest(port);
   try {
     await echo(connection);
@@ -279,16 +287,16 @@ async function serveGuestListener(port) {
   }
 }
 
-const input = new TransformStream();
+const input = new TransformStream<Uint8Array, Uint8Array>();
 const inputWriter = input.writable.getWriter();
-const devices = [
+const devices: MachinePluginInput[] = [
   bootConsole(consoleOutput()),
   consoleDevice(input.readable, consoleOutput()),
   entropyDevice(),
   vsock,
 ];
 
-const disks = [];
+const disks: number[] = [];
 for (const diskPath of diskPaths) {
   const disk = openSync(diskPath, "r+");
   disks.push(disk);

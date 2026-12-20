@@ -18,8 +18,8 @@ let
 
   runnerBase = pkgs.runCommand "vm-test-runner" { } ''
     mkdir $out
-    cp ${./protocol.js} $out/protocol.js
-    cp ${./run-test.js} $out/run-test.js
+    cp ${./protocol.ts} $out/protocol.ts
+    cp ${./run-test.ts} $out/run-test.ts
   '';
 
   # PID 1 of every test machine: runs the test at /init and reports how it
@@ -48,15 +48,16 @@ let
           nativeBuildInputs = [ pkgs.nodejs_26 ];
         }
         ''
-          cp ${./protocol.js} protocol.js
-          cp ${./protocol-test.js} protocol-test.js
+          cp ${runnerBase}/*.ts .
+          cp ${./protocol-test.ts} protocol-test.ts
+          cp ${./exiting-machine.ts} exiting-machine.ts
 
-          node --test protocol-test.js
+          node --test protocol-test.ts
           mkdir $out
         '';
 
-    # Boots one machine per outcome and checks that run-test.js tells them
-    # apart by its exit status (see EXIT_STATUS in protocol.js).
+    # Boots one machine per outcome and checks that run-test.ts tells them
+    # apart by its exit status (see EXIT_STATUS in protocol.ts).
     tests.outcomes =
       let
         cases = {
@@ -108,14 +109,14 @@ let
               cp ${disk name case} ${name}.img
               chmod u+w ${name}.img
               set +e
-              node ${runnerBase}/run-test.js --timeout 20 \
+              node ${runnerBase}/run-test.ts --timeout 20 \
                 ${lowland.machine}/dist/machine/index.js ${bootInitramfs} ${name}.img >${name}.log 2>&1
               status=$?
               set -e
               tail -n 3 ${name}.log
               if [ "$status" -ne ${toString case.expect} ]; then
                 cat ${name}.log
-                echo "${name}: run-test.js exited $status, expected ${toString case.expect}" >&2
+                echo "${name}: run-test.ts exited $status, expected ${toString case.expect}" >&2
                 exit 1
               fi
               echo "${name}: exit status $status as expected"
@@ -155,9 +156,9 @@ let
           chmod u+w ${diskCopy.name}
         '') diskCopies}
         set +e
-        # run-test.js times the test out itself (status 124); timeout(1) only
+        # run-test.ts times the test out itself (status 124); timeout(1) only
         # backstops a runner that cannot stop.
-        timeout --signal=KILL 330 node ${runner}/run-test.js \
+        timeout --signal=KILL 330 node ${runner}/run-test.ts \
           --cpus ${toString cpus} \
           --timeout 300 \
           ${lowland.machine}/dist/machine/index.js \
@@ -166,7 +167,7 @@ let
           2>&1
         status=$?
         set -e
-        # run-test.js explains its own statuses (see protocol.js); only
+        # run-test.ts explains its own statuses (see protocol.ts); only
         # timeout(1)'s backstop needs a message here.
         if [ "$status" -eq 137 ]; then
           echo "vm test failed: the runner did not stop within 330 seconds" >&2
@@ -211,7 +212,7 @@ let
 
   # An installedDisk whose /init is the test. The boot initramfs starts
   # test-init (at /vm-test-init) as PID 1 instead, which runs /init as its
-  # child and reports its exit status to the host. run-test.js and the browser
+  # child and reports its exit status to the host. run-test.ts and the browser
   # tests decide a test by that status.
   testDisk =
     {
