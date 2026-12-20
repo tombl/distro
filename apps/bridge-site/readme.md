@@ -42,7 +42,7 @@ Chrome and Firefox (not Safari).
 
 ```
 pnpm artifacts && pnpm -r build   # once, from the repository root
-node server.js
+node server.ts
 ```
 
 The server prints its dynamically allocated main and bridge ports. Open the
@@ -77,7 +77,8 @@ The host must:
 - serve files from the derivation at every hostname in that family;
 - fall back to `index.html` for paths which are not real files; and
 - add these headers to `/_bridge/bridge.html`, `/_bridge/bridge.js`,
-  `/_bridge/provider.html`, and `/_bridge/requester.html`:
+  `/_bridge/provider.html`, `/_bridge/provider.js`,
+  `/_bridge/requester.html` and `/_bridge/requester.js`.
 
   ```text
   Cross-Origin-Resource-Policy: cross-origin

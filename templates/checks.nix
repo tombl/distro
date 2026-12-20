@@ -65,7 +65,7 @@ lib.optionalAttrs (port.packages ? ${system}) {
     project = "port";
     browser = "chromium";
     paths = [ "templates/port" ];
-    built = { };
+    built.lowland = wasmpkgs.jsPackages.lowland.dist;
     assets = pkgs.linkFarm "port-assets" {
       "hello.erofs" = image;
       lowland = wasmpkgs.jsPackages.lowland;
