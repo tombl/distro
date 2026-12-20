@@ -291,6 +291,7 @@ let
       ];
       assets = test-assets.select [
         "boot.cpio"
+        "exec-creds"
         "getdents-inode"
         "lifecycle.erofs"
         "network-test"
