@@ -2,15 +2,10 @@
 
 import { listen_endpoint, post_endpoint } from "./endpoint.ts";
 import {
-  EXEC_CACHE_IN_PLACE,
-  exec_cache_lookup,
-  exec_cache_note_compile,
-  exec_cache_note_successor,
-  exec_cache_release,
-  type ExecCacheInsert,
-  type ExecCacheRef,
-  ExecCacheResult,
-  ExecCacheTable,
+  EXEC_IMAGE_HANDLE,
+  EXEC_IMAGE_MAXIMUM_PAGES,
+  EXEC_IMAGE_MINIMUM_PAGES,
+  EXEC_IMAGE_WORDS,
 } from "./exec-cache.ts";
 import { for_nonzero_pages } from "./nonzero-pages.ts";
 import { platform } from "./platform.ts";
@@ -37,8 +32,8 @@ import {
 interface ExecImage {
   /** Null for an exec cache hit: the page sends the successor the Module. */
   module: WebAssembly.Module | null;
-  /** The pinned exec cache entry of a hit. */
-  cached: ExecCacheRef | null;
+  /** The page's handle for the image of a hit, which the kernel holds. */
+  cached: number | null;
   minimum_pages: number;
   maximum_pages: number;
 }
@@ -69,8 +64,6 @@ export interface InitMessage {
   arg: number;
   vmlinux: WebAssembly.Module;
   memory: WebAssembly.Memory;
-  /** The machine's exec cache table. */
-  exec_cache: SharedArrayBuffer;
   user: UserContext | null;
   /** Set for a COPY clone. */
   copy: boolean;
@@ -81,8 +74,6 @@ export interface InitMessage {
   spawn_wait: number | null;
   /** Set when this worker succeeds an execing worker. */
   exec: ExecSuccessor | null;
-  /** When the execing worker spawned this one, on the shared clock. */
-  spawned_at?: number;
 }
 export interface ForwardedInitMessage {
   type: "forwarded_init";
@@ -95,10 +86,12 @@ export type WorkerMessage =
       type: "spawn_worker";
       name: string;
       port: MessagePort;
-      /** For an exec successor of a cache hit: the entry to send it. */
-      exec_cached?: ExecCacheRef;
+      /** For an exec successor of a cache hit: the image to send it. */
+      exec_cached?: number;
     }
-  | ({ type: "exec_cache_insert" } & ExecCacheInsert)
+  /** A compiled image for the exec cache, and its struct wasm_exec_image. */
+  | { type: "exec_cache_put"; handle: number; module: WebAssembly.Module; image: number }
+  | { type: "exec_cache_drop"; handle: number }
   | { type: "boot_console_write"; message: ArrayBuffer }
   | { type: "boot_console_close" }
   | { type: "terminate_machine"; reason: MachineTerminationReason }
@@ -138,13 +131,11 @@ function scrub_memory(memory: WebAssembly.Memory): void {
 
 function user_imports({
   kernel_memory,
-  exec_cache,
   get_kernel_instance,
   context,
   copied,
 }: {
   kernel_memory: WebAssembly.Memory;
-  exec_cache: ExecCacheTable;
   get_kernel_instance: () => Instance;
   /**
    * The user image this worker hosts, if any. Exec replaces the worker,
@@ -168,17 +159,7 @@ function user_imports({
 
   let instance: WebAssembly.Instance | null = null;
   let pending_module_bytes: Uint8Array<ArrayBuffer> | null = null;
-  /** When compile_begin() started the image the kernel is reading. */
-  let compile_started = 0;
   let pending_image: ExecImage | null = null;
-  /** The exec cache slot a miss reserved for the image compile_end builds. */
-  let reservation: ExecCacheRef | null = null;
-  /**
-   * The cached image an exec in place compiles again, to time it, and how
-   * long compile_end() took for it.
-   */
-  let sample: ExecCacheRef | null = null;
-  let sample_compile_us = 0;
   /** The image exec_prepare() made ready for an exec in place. */
   let pending_context: UserContext | null = null;
   let pending_instance: WebAssembly.Instance | null = null;
@@ -187,7 +168,7 @@ function user_imports({
    * exec in place reuses, and the image exec_prepare() made ready for that.
    */
   let context_is_copy = copied;
-  let pending_reuse: { image: ExecImage; started: number } | null = null;
+  let pending_reuse: ExecImage | null = null;
   let successor: Int32Array<SharedArrayBuffer> | null = null;
   // One slot per nested SA_SIGINFO callback; null means its trampoline has
   // not requested the active signal payload yet.
@@ -292,18 +273,6 @@ function user_imports({
     return created;
   }
 
-  // Drops the compiled image and the exec cache entry held for it.
-  function drop_pending_image() {
-    if (pending_image?.cached) exec_cache.unpin(pending_image.cached);
-    pending_image = null;
-  }
-
-  function release_reservation() {
-    if (reservation) exec_cache_release(exec_cache, reservation);
-    reservation = null;
-    sample = null;
-  }
-
   function release_successor(state: number) {
     if (!successor) return;
     Atomics.store(successor, EXEC_HANDOFF, state);
@@ -336,71 +305,6 @@ function user_imports({
     return f;
   }
 
-  // Validates and compiles the image compile_write() assembled.
-  function compile(maximum_memory_pages: number): number {
-    const bytes = pending_module_bytes;
-    pending_module_bytes = null;
-    if (!bytes) return -22; // invalid argument
-
-    const rlimit_pages = maximum_memory_pages >>> 0;
-    let module: WebAssembly.Module;
-    let minimum: number;
-    let declared_maximum: number;
-    let maximum: number;
-    let compile_us: number;
-    try {
-      const memories = read_wasm_memories(bytes);
-      const memory_import = memories.imports[0];
-      if (
-        memories.definitions.length !== 0 ||
-        memories.imports.length !== 1 ||
-        !memory_import ||
-        memory_import.module !== "env" ||
-        memory_import.name !== "memory" ||
-        memory_import.type.address !== "i32" ||
-        !memory_import.type.shared ||
-        memory_import.type.maximum === undefined
-      ) {
-        return -8; // exec format error
-      }
-
-      module = new WebAssembly.Module(bytes);
-      // What an exec in place pays instead of a hit: the kernel's reads and
-      // the copies here as well as the compile. exec_prepare() adds the rest.
-      compile_us = Math.max(1, Math.round((performance.now() - compile_started) * 1000));
-      if (!user_module_imports_supported(module, bytes, memory_import.type.address)) {
-        return -8; // exec format error
-      }
-
-      minimum = Number(memory_import.type.minimum);
-      declared_maximum = Number(memory_import.type.maximum);
-      maximum = Math.min(declared_maximum, rlimit_pages);
-    } catch {
-      return -8; // exec format error
-    }
-
-    if (maximum < minimum) return -12; // out of memory
-
-    // The worker that uses the memory allocates it, so that it is the
-    // only one that ever references it: the successor, or this worker
-    // for an exec in place.
-    pending_image = { module, cached: null, minimum_pages: minimum, maximum_pages: maximum };
-    if (reservation) {
-      postMessage({
-        type: "exec_cache_insert",
-        reservation,
-        module,
-        size: bytes.byteLength,
-        minimum_pages: minimum,
-        maximum_pages: declared_maximum,
-        compile_us,
-      });
-      reservation = null;
-    }
-    sample_compile_us = compile_us;
-    return 0;
-  }
-
   return {
     get context() {
       return context;
@@ -409,7 +313,6 @@ function user_imports({
       if (context) instance = instantiate(context);
     },
     take_exec_image() {
-      // A cache hit's pin passes with it, to the page, which unpins it.
       const image = pending_image;
       pending_image = null;
       return image;
@@ -420,41 +323,9 @@ function user_imports({
     },
     imports: {
       // program management:
-      compile_cached(key, key_len, maximum_memory_pages, flags) {
-        drop_pending_image();
-        release_reservation();
-        const length = key_len >>> 0;
-        const key_bytes = memory_bytes(kernel_memory, key >>> 0, length);
-        if (!key_bytes) return -14; // bad address
-        const found = exec_cache_lookup(exec_cache, key_bytes, (flags & EXEC_CACHE_IN_PLACE) !== 0);
-        switch (found.result) {
-          case ExecCacheResult.Miss:
-            reservation = found.reservation;
-            sample = found.sample ?? null;
-            return ExecCacheResult.Miss;
-          case ExecCacheResult.Busy:
-            return ExecCacheResult.Busy;
-          case ExecCacheResult.Hit: {
-            // The same limit compile_end applies: this exec's RLIMIT_AS.
-            const maximum = Math.min(found.maximum_pages, maximum_memory_pages >>> 0);
-            if (maximum < found.minimum_pages) {
-              exec_cache.unpin(found.entry);
-              return -12; // out of memory
-            }
-            pending_image = {
-              module: null,
-              cached: found.entry,
-              minimum_pages: found.minimum_pages,
-              maximum_pages: maximum,
-            };
-            return ExecCacheResult.Hit;
-          }
-        }
-      },
       compile_begin(size) {
-        compile_started = performance.now();
         pending_module_bytes = null;
-        drop_pending_image();
+        pending_image = null;
         pending_context = null;
         pending_instance = null;
         pending_reuse = null;
@@ -480,16 +351,75 @@ function user_imports({
         pending_module_bytes.set(new Uint8Array(kernel_buffer, source, length), destination);
         return 0;
       },
-      compile_end(maximum_memory_pages) {
-        const result = compile(maximum_memory_pages);
-        // The image goes into the cache only once it has passed every check.
-        if (result !== 0) release_reservation();
-        return result;
+      compile_end(maximum_memory_pages, image) {
+        const bytes = pending_module_bytes;
+        pending_module_bytes = null;
+        if (!bytes) return -22; // invalid argument
+
+        const rlimit_pages = maximum_memory_pages >>> 0;
+        let module: WebAssembly.Module;
+        let minimum: number;
+        let declared_maximum: number;
+        let maximum: number;
+        try {
+          const memories = read_wasm_memories(bytes);
+          const memory_import = memories.imports[0];
+          if (
+            memories.definitions.length !== 0 ||
+            memories.imports.length !== 1 ||
+            !memory_import ||
+            memory_import.module !== "env" ||
+            memory_import.name !== "memory" ||
+            memory_import.type.address !== "i32" ||
+            !memory_import.type.shared ||
+            memory_import.type.maximum === undefined
+          ) {
+            return -8; // exec format error
+          }
+
+          module = new WebAssembly.Module(bytes);
+          if (!user_module_imports_supported(module, bytes, memory_import.type.address)) {
+            return -8; // exec format error
+          }
+
+          minimum = Number(memory_import.type.minimum);
+          declared_maximum = Number(memory_import.type.maximum);
+          maximum = Math.min(declared_maximum, rlimit_pages);
+        } catch {
+          return -8; // exec format error
+        }
+
+        if (maximum < minimum) return -12; // out of memory
+
+        // The worker that uses the memory allocates it, so that it is the
+        // only one that ever references it: the successor, or this worker
+        // for an exec in place.
+        pending_image = { module, cached: null, minimum_pages: minimum, maximum_pages: maximum };
+        // For the exec cache, which takes the image only once the page holds it.
+        if (image) {
+          const words = new Int32Array(kernel_memory.buffer, image >>> 0, EXEC_IMAGE_WORDS);
+          words[EXEC_IMAGE_MINIMUM_PAGES] = minimum;
+          words[EXEC_IMAGE_MAXIMUM_PAGES] = declared_maximum;
+          postMessage({
+            type: "exec_cache_put",
+            handle: words[EXEC_IMAGE_HANDLE]! >>> 0,
+            module,
+            image: image >>> 0,
+          } satisfies WorkerMessage);
+        }
+        return 0;
+      },
+      exec_cached(handle, minimum_pages, maximum_pages) {
+        pending_image = {
+          module: null,
+          cached: handle >>> 0,
+          minimum_pages: minimum_pages >>> 0,
+          maximum_pages: maximum_pages >>> 0,
+        };
       },
       compile_abort() {
         pending_module_bytes = null;
-        drop_pending_image();
-        release_reservation();
+        pending_image = null;
         pending_context = null;
         pending_instance = null;
         pending_reuse = null;
@@ -503,7 +433,6 @@ function user_imports({
         throw HALT_KERNEL;
       },
       exec_prepare() {
-        const started = performance.now();
         const image = pending_image;
         if (!image) return -22; // invalid argument
         // The kernel never runs a cache hit in place.
@@ -522,7 +451,7 @@ function user_imports({
           // fails: exec_instantiate() replaces it, past the point of no
           // return.
           pending_image = null;
-          pending_reuse = { image, started };
+          pending_reuse = image;
           return 0;
         }
         pending_image = null;
@@ -543,19 +472,12 @@ function user_imports({
           return -8; // exec format error
         }
         pending_context = next;
-        // A hit's successor allocates and instantiates too, and counts both
-        // in its own time, so the exec in place does as well.
-        if (sample) {
-          const prepare_us = Math.round((performance.now() - started) * 1000);
-          exec_cache_note_compile(exec_cache, sample, sample_compile_us + prepare_us);
-          sample = null;
-        }
         return 0;
       },
       exec_instantiate() {
         if (pending_reuse) {
           assert(context, "exec in place reuse without a context");
-          const { image, started } = pending_reuse;
+          const image = pending_reuse;
           pending_reuse = null;
           context_is_copy = false;
           const { memory, maximum_pages } = context;
@@ -573,12 +495,6 @@ function user_imports({
           } catch {
             // The kernel kills the task: the exec has committed.
             return -8; // exec format error
-          }
-          // What an exec in place costs, as exec_prepare() counts below.
-          if (sample) {
-            const prepare_us = Math.round((performance.now() - started) * 1000);
-            exec_cache_note_compile(exec_cache, sample, sample_compile_us + prepare_us);
-            sample = null;
           }
           return 0;
         }
@@ -819,10 +735,8 @@ function start(init: InitMessage) {
   // A failed copy or allocation fails the clone or execve with ENOMEM, before
   // execve's point of no return.
   const context = take_user_context(init);
-  const exec_cache = new ExecCacheTable(init.exec_cache);
   const user = user_imports({
     kernel_memory: memory,
-    exec_cache,
     get_kernel_instance: () => instance,
     context: context ?? null,
     copied: init.copy,
@@ -844,12 +758,6 @@ function start(init: InitMessage) {
     report_spawn(memory, spawn_wait, -12, instance);
     quit();
     return;
-  }
-  // What this successor cost, from its spawn to its instances, against which
-  // an exec in place weighs a hit.
-  if (exec && init.spawned_at !== undefined) {
-    const elapsed = performance.timeOrigin + performance.now() - init.spawned_at;
-    exec_cache_note_successor(exec_cache, Math.max(1, Math.round(elapsed * 1000)));
   }
   if (spawn_wait !== null) report_spawn(memory, spawn_wait, 1, instance);
 
@@ -874,10 +782,7 @@ function start(init: InitMessage) {
   }
 }
 
-function worker_imports(
-  { vmlinux, memory, exec_cache }: InitMessage,
-  user: ReturnType<typeof user_imports>,
-) {
+function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeof user_imports>) {
   return {
     env: { memory },
     boot: {
@@ -903,7 +808,7 @@ function worker_imports(
             type: "spawn_worker",
             name,
             port: direct.port1,
-            ...(exec?.cached ? { exec_cached: exec.cached } : {}),
+            ...(exec?.cached != null ? { exec_cached: exec.cached } : {}),
           },
           [direct.port1],
         );
@@ -913,12 +818,10 @@ function worker_imports(
           arg,
           vmlinux,
           memory,
-          exec_cache,
           user: context,
           copy: user_memory === UserMemory.Copy,
           spawn_wait,
           exec,
-          ...(exec ? { spawned_at: performance.timeOrigin + performance.now() } : {}),
         } satisfies InitMessage);
 
         // Never wait here: the new worker may not start until another worker
@@ -944,6 +847,9 @@ function worker_imports(
       },
       worker_exit() {
         postMessage({ type: "worker_exit" });
+      },
+      exec_cache_drop(handle) {
+        postMessage({ type: "exec_cache_drop", handle });
       },
     }),
     virtio: {

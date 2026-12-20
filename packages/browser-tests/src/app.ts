@@ -688,12 +688,6 @@ const opfsVirtioFileSystemGuest = async () => {
 // from the page with contents of the same size after the guest set its time,
 // as `touch -d` does: the guest must run the new contents.
 const execCacheOpfs = async () => {
-  // Not public API: the counters of the machine's exec cache, from the same
-  // module instance the machine uses.
-  const internal = "/node_modules/lowland/dist/machine/exec-cache.js";
-  const { exec_cache_stats } = (await import(/* @vite-ignore */ internal)) as {
-    exec_cache_stats(machine: Machine): { hits: number } | undefined;
-  };
   const storage = await navigator.storage.getDirectory();
   await storage.removeEntry("exec-cache-test", { recursive: true }).catch(() => {});
   const directory = await storage.getDirectoryHandle("exec-cache-test", { create: true });
@@ -723,7 +717,11 @@ const execCacheOpfs = async () => {
     // forked child's exec runs in place, where compiling it again can cost
     // less than the successor a hit needs, so it would not hit.
     const banner = async () => (await sh("exec /s/busybox --help 2>&1")).slice(0, 10);
-    const hits = () => exec_cache_stats(machine)?.hits ?? 0;
+    // The kernel's exec cache counters.
+    const hits = async () => {
+      const text = new TextDecoder().decode(await agent.fs.readFile("/proc/wasm_exec_cache"));
+      return Number(/^hits (\d+)$/m.exec(text)?.[1]);
+    };
 
     // BusyBox, and a copy of the same size with another version digit.
     const a = await agent.fs.readFile("/bin/busybox");
@@ -743,9 +741,9 @@ const execCacheOpfs = async () => {
         "touch -d '2001-09-09 01:46:40' /s/busybox",
     );
     const runs = [await banner(), await banner()];
-    const before = hits();
+    const before = await hits();
     runs.push(await banner());
-    const hit = hits() > before;
+    const hit = (await hits()) > before;
 
     // Within the guest's attribute timeout, so only the exec's own stat
     // sees the change.

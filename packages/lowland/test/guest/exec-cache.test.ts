@@ -3,7 +3,7 @@ import { mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { exec_cache_stats } from "../../src/machine/exec-cache.ts";
+import { exec_modules } from "../../src/machine/exec-cache.ts";
 import {
   bootMachine,
   fileSystemDevice,
@@ -71,10 +71,45 @@ async function which(guest: GuestAgent, path: string): Promise<string> {
   return out.slice(0, 10);
 }
 
-function stats(machine: Machine) {
-  const found = exec_cache_stats(machine);
-  assert.ok(found);
-  return found;
+/** The kernel's exec cache counters, and how many images the page holds. */
+async function stats(guest: GuestAgent, machine: Machine) {
+  const text = decode(await guest.fs.readFile("/proc/wasm_exec_cache"));
+  const counters = Object.fromEntries(
+    text
+      .trim()
+      .split("\n")
+      .map((line) => {
+        const [name, value] = line.split(" ");
+        return [name!, Number(value)];
+      }),
+  );
+  const modules = exec_modules(machine);
+  assert.ok(modules !== undefined);
+  return {
+    hits: counters.hits!,
+    misses: counters.misses!,
+    waits: counters.waits!,
+    inserts: counters.inserts!,
+    evictions: counters.evictions!,
+    entries: counters.entries!,
+    bytes: counters.bytes!,
+    /** Entries whose image an exec is compiling, or the page storing. */
+    compiling: counters.compiling!,
+    modules,
+  };
+}
+
+/**
+ * Waits for the page to drop the images the kernel let go of, which workers
+ * report asynchronously, and checks it holds one per entry.
+ */
+async function settled(guest: GuestAgent, machine: Machine) {
+  for (let tries = 0; ; tries++) {
+    const now = await stats(guest, machine);
+    if (now.modules === now.entries) return now;
+    assert.ok(tries < 50, `the page holds ${now.modules} images for ${now.entries} entries`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }
 
 /**
@@ -85,9 +120,9 @@ function stats(machine: Machine) {
 async function cache(guest: GuestAgent, machine: Machine, path: string): Promise<string> {
   const first = await which(guest, path);
   assert.equal(await which(guest, path), first);
-  const hits = stats(machine).hits;
+  const hits = (await stats(guest, machine)).hits;
   assert.equal(await which(guest, path), first);
-  assert.ok(stats(machine).hits > hits, `${path} is cached`);
+  assert.ok((await stats(guest, machine)).hits > hits, `${path} is cached`);
   return first;
 }
 
@@ -96,37 +131,41 @@ async function thrice(guest: GuestAgent, machine: Machine, argv: string[]) {
   const results = [];
   let hits = 0;
   for (let run = 0; run < 3; run++) {
-    hits = stats(machine).hits;
+    hits = (await stats(guest, machine)).hits;
     const { status, stdout, stderr } = await guest.run(argv);
     results.push({ code: status.code, stdout: decode(stdout), stderr: decode(stderr) });
   }
-  assert.ok(stats(machine).hits > hits, `${argv.join(" ")} ran from the cache`);
+  assert.ok((await stats(guest, machine)).hits > hits, `${argv.join(" ")} ran from the cache`);
   assert.deepEqual(results[1], results[0]);
   assert.deepEqual(results[2], results[0]);
   return results[0]!;
 }
 
-test("an executable under 256 KiB never calls compile_cached", async (t) => {
+test("an executable under 256 KiB skips the cache", async (t) => {
   const { guest, machine } = await boot(t, [ext4_root_mount()]);
   assert.ok(getdents_inode.byteLength < 256 * 1024);
   await guest.fs.writeFile("/small", getdents_inode, { mode: 0o755 });
-  const before = stats(machine);
+  const before = await stats(guest, machine);
   const { status, stderr } = await guest.run(["/small", "/", ".", "/"]);
   assert.equal(status.code, 0, decode(stderr));
-  assert.deepEqual(stats(machine), before);
+  assert.deepEqual(await stats(guest, machine), before);
 });
 
 test("a cached image runs again without compiling", async (t) => {
   const { guest, machine } = await boot(t, [ext4_root_mount()]);
   const v = await variants(guest);
   await sh(guest, "mkdir -p /d && cp /x/a /d/busybox");
-  const first = stats(machine);
+  const first = await stats(guest, machine);
   assert.equal(await which(guest, "/d/busybox"), v.a);
-  assert.equal(stats(machine).inserts, first.inserts, "a first run leaves no image behind");
+  assert.equal(
+    (await stats(guest, machine)).inserts,
+    first.inserts,
+    "a first run leaves no image behind",
+  );
   assert.equal(await which(guest, "/d/busybox"), v.a);
-  const before = stats(machine);
+  const before = await stats(guest, machine);
   assert.equal(await which(guest, "/d/busybox"), v.a);
-  const after = stats(machine);
+  const after = await stats(guest, machine);
   assert.ok(after.hits > before.hits, "the third run hits");
   assert.equal(after.inserts, before.inserts, "and inserts nothing new");
 });
@@ -192,9 +231,9 @@ test("another mount of the same filesystem runs from its images", async (t) => {
   assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
   // A bind mount, as a job's own mount namespace would have, is a new
   // mount of the same filesystem: its key is the same.
-  const before = stats(machine);
+  const before = await stats(guest, machine);
   assert.equal(await which(guest, "/b/busybox"), v.a);
-  const after = stats(machine);
+  const after = await stats(guest, machine);
   assert.ok(after.hits > before.hits, "the bind mount's path hits");
   assert.equal(after.inserts, before.inserts, "and inserts nothing");
   await sh(guest, "umount /b");
@@ -290,10 +329,12 @@ test("a reboot starts with an empty cache", async (t) => {
   const v = await variants(guest);
   await sh(guest, "mkdir -p /d && cp /x/a /d/busybox && touch -r /x/ref /d/busybox && sync");
   assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
-  assert.ok(stats(machine).entries > 0);
+  assert.ok((await stats(guest, machine)).entries > 0);
   // Mount ids and change cookies count again from the start after a reboot.
   await guest.reboot();
-  assert.equal(stats(machine).entries, 0);
+  const rebooted = await stats(guest, machine);
+  assert.equal(rebooted.entries, 0);
+  assert.equal(rebooted.modules, 0, "the page dropped the last boot's images");
   assert.equal(await which(guest, "/d/busybox"), v.a);
   await sh(guest, "cat /x/b > /d/busybox && touch -r /x/ref /d/busybox");
   assert.equal(await which(guest, "/d/busybox"), v.b);
@@ -313,7 +354,7 @@ test("the cache keeps to its bounds", async (t) => {
     assert.equal(await which(guest, "/e2/busybox"), v.a);
     assert.equal(await which(guest, "/e3/busybox"), v.b);
   }
-  const bounded = stats(machine);
+  const bounded = await settled(guest, machine);
   assert.ok(bounded.entries <= 2);
   assert.ok(bounded.evictions > 0);
 
@@ -327,15 +368,17 @@ test("the cache keeps to its bounds", async (t) => {
     assert.equal(await which(small.guest, "/e2/busybox"), v.b);
   }
   assert.equal(await which(small.guest, "/e1/busybox"), v.a);
-  assert.ok(stats(small.machine).evictions > 0);
-  const by_bytes = stats(small.machine);
+  assert.ok((await stats(small.guest, small.machine)).evictions > 0);
+  const by_bytes = await settled(small.guest, small.machine);
   assert.ok(by_bytes.bytes <= v.bytes.a.byteLength + 1);
   assert.equal(by_bytes.entries, 1);
 
   const off = await boot(t, [ext4_root_mount()], { execCache: false });
   await sh(off.guest, "true; true");
-  assert.equal(stats(off.machine).entries, 0);
-  assert.equal(stats(off.machine).hits, 0);
+  const off_stats = await stats(off.guest, off.machine);
+  assert.equal(off_stats.entries, 0);
+  assert.equal(off_stats.hits, 0);
+  assert.equal(off_stats.modules, 0);
 });
 
 test("a hit applies the exec's own memory limit", async (t) => {
@@ -355,9 +398,12 @@ test("a hit applies the exec's own memory limit", async (t) => {
   assert.notEqual(uncached.code, 0);
   // Cache it, unlimited.
   assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
-  const hits = stats(machine).hits;
+  const hits = (await stats(guest, machine)).hits;
   const cached = await limited();
-  assert.ok(stats(machine).hits > hits, "the limited exec looked up the cached image");
+  assert.ok(
+    (await stats(guest, machine)).hits > hits,
+    "the limited exec looked up the cached image",
+  );
   assert.deepEqual(cached, uncached);
   // And the image still runs with no limit.
   assert.equal(await which(guest, "/d/busybox"), v.a);
@@ -367,13 +413,13 @@ test("concurrent execs of one file compile it once", async (t) => {
   const { guest, machine } = await boot(t, [ext4_root_mount()], { cpus: 4 });
   await variants(guest);
   await sh(guest, "mkdir -p /c && cp /x/a /c/busybox");
-  const inserts = stats(machine).inserts;
+  const inserts = (await stats(guest, machine)).inserts;
   await sh(guest, "for i in 1 2 3 4 5 6; do /c/busybox true & done; wait");
   // Workers post inserts asynchronously; a hit proves the insert landed.
-  const hits = stats(machine).hits;
+  const hits = (await stats(guest, machine)).hits;
   await sh(guest, "/c/busybox true");
-  assert.ok(stats(machine).hits > hits);
-  assert.equal(stats(machine).inserts, inserts + 1);
+  assert.ok((await stats(guest, machine)).hits > hits);
+  assert.equal((await stats(guest, machine)).inserts, inserts + 1);
 });
 
 test("a hit clamps the image's memory to the exec's limit", async (t) => {
@@ -453,4 +499,174 @@ test("a failed compile leaves no reservation behind", async (t) => {
     assert.match(decode(stderr), /Exec format error/);
     assert.ok(performance.now() - started < 5_000, `run ${run + 1} waited on a compile`);
   }
+});
+
+/**
+ * A shared filesystem whose reads past the first MiB of a file each take
+ * 20 ms while it is slow: an exec of a large file then reserves its cache
+ * entry and compiles it for long enough that other execs wait for it. The
+ * device serves one request at a time, so a read must not wait for longer.
+ */
+class SlowFS extends NodeFS {
+  slow = false;
+
+  override async read(...args: Parameters<NodeFS["read"]>) {
+    if (args[2] >= 1024 * 1024 && this.slow) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    return super.read(...args);
+  }
+}
+
+/** Pads a wasm module to `size` bytes with a custom section. */
+function pad_module(module: Uint8Array, size: number): Uint8Array {
+  const leb = (value: number) => {
+    const bytes = [];
+    do {
+      bytes.push((value & 0x7f) | (value >= 0x80 ? 0x80 : 0));
+      value >>>= 7;
+    } while (value);
+    return bytes;
+  };
+  const name = [1, 0x70]; // "p"
+  // The section's size field takes 4 bytes at these sizes.
+  const content = size - module.length - 1 - 4;
+  const header = [0, ...leb(content)];
+  assert.equal(header.length, 5);
+  const padded = new Uint8Array(size);
+  padded.set(module);
+  padded.set([...header, ...name], module.length);
+  return padded;
+}
+
+/**
+ * Boots with a slow shared filesystem at /s, where `make` puts the program
+ * `name`, padded to 17 MiB so that the cache takes it on its first use.
+ */
+async function boot_slow(
+  t: TestContext,
+  name: string,
+  make: (guest: GuestAgent) => Promise<Uint8Array>,
+) {
+  const directory = await mkdtemp(join(tmpdir(), "lowland-exec-cache-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filesystem = new SlowFS(directory);
+  const { guest, machine } = await boot(t, [ext4_root_mount()], { cpus: 4 }, [
+    fileSystemDevice(filesystem, { tag: "slow", cache: false }),
+  ]);
+  await writeFile(join(directory, name), pad_module(await make(guest), 17 * 1024 * 1024), {
+    mode: 0o755,
+  });
+  await guest.fs.mkdir("/s");
+  await guest.mount("slow", "/s", { type: "virtiofs" });
+  // The device numbers inodes by its node ids, which last while a process
+  // holds the file: hold it, so that every exec gets one key. It ends with
+  // the machine.
+  await guest.spawn(["sh", "-c", `exec 3</s/${name}; exec sleep 600`]);
+  // The shell and env below come from the cache, so that only the program
+  // under test compiles or waits.
+  for (let run = 0; run < 3; run++) await sh(guest, "exec env true");
+  return { guest, machine, filesystem };
+}
+
+/** Starts `script` in a shell that is already running when this returns. */
+const start = (guest: GuestAgent, script: string) => guest.spawn(["sh", "-c", script]);
+
+/** Polls the cache's counters until `done` holds. */
+async function until(
+  guest: GuestAgent,
+  machine: Machine,
+  what: string,
+  done: (now: Awaited<ReturnType<typeof stats>>) => boolean,
+) {
+  for (let tries = 0; ; tries++) {
+    const now = await stats(guest, machine);
+    if (done(now)) return now;
+    assert.ok(tries < 500, `timed out waiting until ${what}: ${JSON.stringify(now)}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+test("parallel execs of one image compile it once, and the rest wait for it", async (t) => {
+  const { guest, machine, filesystem } = await boot_slow(t, "busybox", (guest) =>
+    guest.fs.readFile("/bin/busybox"),
+  );
+  const before = await stats(guest, machine);
+  filesystem.slow = true;
+  const compiler = await start(guest, "exec /s/busybox true");
+  await until(guest, machine, "an exec compiles it", (now) => now.compiling === 1);
+  const waiters = await Promise.all(
+    Array.from({ length: 5 }, () => start(guest, "exec /s/busybox true")),
+  );
+  const waiting = await until(
+    guest,
+    machine,
+    "the others wait",
+    (now) => now.waits === before.waits + waiters.length,
+  );
+  assert.equal(waiting.compiling, 1, "one compile");
+  filesystem.slow = false;
+  for (const child of [compiler, ...waiters]) assert.equal((await child.status).code, 0);
+  const after = await settled(guest, machine);
+  assert.equal(after.inserts, before.inserts + 1);
+  assert.equal(after.compiling, 0);
+});
+
+test("a failed compile wakes the execs waiting on it, which compile it themselves", async (t) => {
+  const bad = new Uint8Array(1024 * 1024).fill(0xff);
+  bad.set([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
+  const { guest, machine, filesystem } = await boot_slow(t, "bad", async () => bad);
+  const before = await stats(guest, machine);
+  filesystem.slow = true;
+  // env, unlike the shell, does not run a file that fails to exec as a script.
+  const compiler = await start(guest, "exec env /s/bad");
+  await until(guest, machine, "an exec compiles it", (now) => now.compiling === 1);
+  const waiters = await Promise.all(
+    Array.from({ length: 5 }, () => start(guest, "exec env /s/bad")),
+  );
+  await until(
+    guest,
+    machine,
+    "the others wait",
+    (now) => now.waits === before.waits + waiters.length,
+  );
+  filesystem.slow = false;
+  const waited = performance.now();
+  for (const child of [compiler, ...waiters]) assert.equal((await child.status).code, 126);
+  // Waiting out the 10 s bound instead would take longer.
+  assert.ok(performance.now() - waited < 5_000, "the waiters woke when the compile failed");
+  const after = await settled(guest, machine);
+  assert.equal(after.inserts, before.inserts);
+  assert.equal(after.compiling, 0);
+});
+
+test("a kill ends an exec's wait, and killing the compile wakes the rest", async (t) => {
+  const { guest, machine, filesystem } = await boot_slow(t, "busybox", (guest) =>
+    guest.fs.readFile("/bin/busybox"),
+  );
+  const before = await stats(guest, machine);
+  filesystem.slow = true;
+  const compiler = await start(guest, "exec /s/busybox true");
+  await until(guest, machine, "an exec compiles it", (now) => now.compiling === 1);
+  const waiter = await start(guest, "exec /s/busybox true");
+  await until(guest, machine, "it waits", (now) => now.waits === before.waits + 1);
+  const killed = performance.now();
+  await waiter.kill("SIGKILL");
+  assert.equal((await waiter.status).signal, "SIGKILL");
+  assert.ok(performance.now() - killed < 2_000, "the kill ended the wait at once");
+
+  // The compile, killed while it reads the file, fails its reservation: the
+  // exec waiting on it compiles the image itself.
+  const second = await start(guest, "exec /s/busybox true");
+  await until(guest, machine, "it waits", (now) => now.waits === before.waits + 2);
+  const compile_killed = performance.now();
+  await compiler.kill("SIGKILL");
+  assert.equal((await compiler.status).signal, "SIGKILL");
+  await until(guest, machine, "the reservation is gone", (now) => now.compiling === 0);
+  filesystem.slow = false;
+  assert.equal((await second.status).code, 0);
+  // Waiting out the 10 s bound instead would take longer.
+  assert.ok(performance.now() - compile_killed < 5_000, "the waiter woke when the compile died");
+  const after = await settled(guest, machine);
+  assert.equal(after.inserts, before.inserts, "the killed compile entered nothing");
 });
