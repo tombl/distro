@@ -14,7 +14,8 @@ a function that takes a shell snippet from a user, runs it, and returns its outp
 ## The machine
 
 ```js
-const machine = await bootMachine({ cpus: 2, plugins: [rootImage(), guest] });
+const guest = guestAgent({ mounts: [rootImage()] });
+const machine = await bootMachine({ cpus: 2, plugins: [guest] });
 ```
 
 `cpus` is not a thread count. Every kernel task, including each thread of each program, runs in
@@ -82,6 +83,28 @@ program that fills its output pipe stops reading its input, and `close()` never 
 Up to eight programs started by `run()` and `exec()` can be running at a time. Further calls
 wait for a slot instead of failing.
 
+## Redirect standard streams
+
+The `stdio` option connects a program's standard input, output, and error to something other
+than a pipe, as a shell's redirections would. Each entry is `"pipe"`, the default; `"null"` for
+`/dev/null`; `"stdout"`, for standard error only, like `2>&1`; or a guest file opened with
+`guest.fs.open()`, which the program reads or writes directly without the data passing through
+your process:
+
+```js
+await using log = await guest.fs.open("/tmp/build.log", {
+  write: true,
+  create: true,
+  truncate: true,
+});
+const result = await guest.run(["make"], { stdio: ["null", log, "stdout"] });
+```
+
+The program shares the file's offset with you, and keeps its own reference to the file, so
+closing the `FsFile` afterwards is fine. A stream that is not a pipe has nothing behind it:
+`stdout` and `stderr` are empty, and writes to `stdin` reject. Closing such a `stdin` does
+nothing: the file stays open, and the program's input is unchanged.
+
 ## Time limits, and what they cannot stop
 
 Pass an `AbortSignal` to give a program a deadline. When it aborts, the program is killed and
@@ -117,8 +140,8 @@ import { rootImage } from "@lowland/image";
 const image = rootImage();
 
 export async function runSnippet(code, { timeout = 5000 } = {}) {
-  const guest = guestAgent();
-  await using machine = await bootMachine({ cpus: 1, plugins: [image, guest] });
+  const guest = guestAgent({ mounts: [image] });
+  await using machine = await bootMachine({ cpus: 1, plugins: [guest] });
 
   const deadline = setTimeout(() => machine.close(), timeout);
   try {
@@ -138,7 +161,7 @@ export async function runSnippet(code, { timeout = 5000 } = {}) {
 console.log(await runSnippet("echo hello; uname -m"));
 ```
 
-One `rootImage()` plugin can be passed to any number of machines. In a browser the image is
+One `rootImage()` mount entry can be used by any number of machines. In a browser the image is
 downloaded once and shared, and in Node.js it is read from disk as each machine needs it. A
 guest agent belongs to exactly one machine, so each run creates a new one.
 
