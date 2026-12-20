@@ -3,7 +3,7 @@ import test from "node:test";
 import { Worker } from "node:worker_threads";
 import { bootMachine } from "@lowland/kernel";
 import { guestAgent } from "../src/index.ts";
-import { root_device } from "./assets.ts";
+import { root_mount } from "./assets.ts";
 import { collect } from "./helpers.ts";
 
 // Firefox can queue a new worker until another process exits. Delay the
@@ -17,8 +17,8 @@ for (const [operation, command] of [
     `${operation} releases the CPU while its worker is queued`,
     { timeout: 30_000 },
     async (t) => {
-      const agent = guestAgent();
-      const machine = await bootMachine({ cpus: 1, plugins: [root_device(), agent] });
+      const agent = guestAgent({ mounts: [root_mount()] });
+      const machine = await bootMachine({ cpus: 1, plugins: [agent] });
       t.after(async () => {
         machine.close();
         await machine.closed;

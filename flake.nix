@@ -203,7 +203,7 @@
                   install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/kernel/vmlinux.wasm
                   install -Dm0644 ${wasmpkgs.jsPackages.lowland-image.rootfs} packages/image/rootfs.erofs
                   install -Dm0644 ${wasmpkgs.jsPackages.lowland-image.builderImage} packages/image/builder.erofs
-                  install -Dm0644 ${wasmpkgs.jsPackages.linux-guest.agentDisk} packages/linux-guest/agent.img
+                  install -Dm0644 ${wasmpkgs.jsPackages.linux-guest.agentInitramfs} packages/linux-guest/agent.cpio
                 '';
               }
             );
