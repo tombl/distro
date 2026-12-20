@@ -157,6 +157,12 @@ export const referenceSections = [
         symbols: ["MountOptions", "Unmount", "MountFlags", "UnmountFlags"],
       },
       {
+        title: "Reach the host's network",
+        description:
+          "Give a network from lowland/machine the host's sockets and resolver. Import nodeNetwork from lowland/node.",
+        symbols: ["nodeNetwork"],
+      },
+      {
         title: "Share host directories",
         description:
           "Expose a host directory to the guest. Import NodeFS from lowland/node and BrowserFS from lowland/browser.",
