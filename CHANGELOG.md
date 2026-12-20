@@ -162,6 +162,8 @@
 
 ### Fixed
 
+- Report `ENOEXEC` in the CLI and `SystemError.code` when Linux rejects a
+  program's executable format.
 - Made machine shutdown, virtio reset, in-flight queue handling, and device
   cleanup safe and deterministic.
 - Fixed SMP synchronization and stale shared-memory views during cross-worker
