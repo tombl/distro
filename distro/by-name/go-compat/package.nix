@@ -262,6 +262,7 @@ let
           --replace-fail 'func Vmsplice(' 'func vmspliceUnmarshaled(' \
           --replace-fail 'func SetsockoptSockFprog(' 'func setsockoptSockFprogUnmarshaled('
         install -m644 ${./x-sys-vector-wasm.go} x_sys_vector_wasm.go
+        install -m644 ${./x-sys-abi-wasm_test.go} wasm_abi_linux_test.go
 
         # x/sys merges declarations shared across Linux architectures into
         # these files. Keep the upstream definitions for every other target.
@@ -276,6 +277,13 @@ let
           ztypes_linux_wasm.go zsyscall_linux_wasm.go x_sys_vector_wasm.go \
           zsysnum_linux_wasm.go
       '';
+
+  xTerm = pkgs.fetchFromGitHub {
+    owner = "golang";
+    repo = "term";
+    rev = "v0.45.0";
+    hash = "sha256-vPBeJkepEZ1D9k4oaV20IuQlVmfAFv15KQgnhl9MNgw=";
+  };
 
   makeNet =
     version: xNetUpstream:
@@ -378,10 +386,27 @@ let
           ''
         ) prepared}
       '';
+
+  goSqlite3 = sqlite."v1.14.50".tree;
+  xSys = sys."v0.47.0".tree;
+  xNet = net."v0.57.0".tree;
+  xCrypto = pkgs.fetchFromGitHub {
+    owner = "golang";
+    repo = "crypto";
+    rev = "v0.54.0";
+    hash = "sha256-7dZVbrJ4lVKThJWaOGc4bJTdzJBlRLAx/vSHeWFyor8=";
+  };
 in
 ports.overrideAttrs {
   meta.hydraPlatforms = [ ];
   passthru = {
-    inherit prepared;
+    inherit
+      prepared
+      goSqlite3
+      xCrypto
+      xNet
+      xSys
+      xTerm
+      ;
   };
 }
