@@ -78,6 +78,18 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       };
       stdenvDebug = pkgs.stdenvAdapters.keepDebugInfo self.stdenvRelease;
 
+      # The compiler runs on the build machine, even when targeting linux/wasm.
+      buildPackages = pkgs // {
+        inherit (self) go-toolchain;
+      };
+      inherit (callPackage ./build-support/go { }) buildGoModule goEnv;
+      buildGoProgram = callPackage ./build-support/go/program.nix { };
+
+      tests = {
+        recurseForDerivations = true;
+        go-ecosystem = callPackage ./build-support/go/tests/ecosystem { };
+      };
+
       rustPlatform = callPackage ./build-support/rust { };
       fetchCrateSource = import ./build-support/rust/fetch-crate-source.nix { inherit pkgs; };
 

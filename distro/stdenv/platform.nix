@@ -33,6 +33,15 @@ rec {
     lib.recursiveUpdate
       (lib.systems.elaborate {
         config = targetTriple;
+        # Rust's WALI target already uses vendor "unknown" with a different
+        # C ABI. Keep the Clang and Nix platform name independent of Rust.
+        rust.rustcTargetSpec = "wasm32-lowland-linux-musl";
+        rust.platform = {
+          arch = "wasm32";
+          vendor = "lowland";
+          os = "linux";
+          env = "musl";
+        };
         isStatic = true;
         hasSharedLibraries = false;
       })

@@ -1,43 +1,27 @@
 # The nixpkgs-compatible Rust platform for wasm32 Linux. Consumers use the
 # ordinary buildRustPackage interface; the Cargo wrapper supplies the target
-# and the complete exact-version crates.io overlay implicitly.
+# while Cargo selects checksum-matched sources after resolving upstream.
 {
   lib,
   pkgs,
   platform,
   stdenv,
   rust-toolchain,
+  rustc-wasm-linux,
   rust-crate-patches,
 }:
 
 let
-  inherit (platform) targetTriple;
+  targetTriple = platform.system.rust.rustcTargetSpec;
 
-  patchConfig = lib.concatMapStringsSep "\n" (
-    {
-      alias,
-      package,
-      path,
-    }:
-    ''${alias} = { package = "${package}", path = "${path}" }''
-  ) rust-crate-patches.entries;
-
-  commonCargoConfig = ''
-    [patch.crates-io]
-    ${patchConfig}
-
-    # Target crt objects are ordinary wasm objects rather than LLVM bitcode.
-    [profile.release]
-    lto = false
-  '';
-
-  nixCargoConfig = pkgs.writeText "wasm32-linux-nix-cargo-config.toml" commonCargoConfig;
+  frontend = import ./cargo.nix { inherit pkgs rustc-wasm-linux targetTriple; };
+  ports = rust-crate-patches;
 
   cargoConfig = pkgs.writeText "wasm32-linux-cargo-config.toml" ''
-    [build]
-    target = "${targetTriple}"
-
-    ${commonCargoConfig}
+    # Build scripts and procedural macros run on the build machine. The
+    # porting shell's CC is a cross compiler.
+    [target.${pkgs.stdenv.hostPlatform.rust.rustcTarget}]
+    linker = "${pkgs.stdenv.cc}/bin/cc"
 
     [target.${targetTriple}]
     linker = "${stdenv.cc}/bin/${stdenv.cc.targetPrefix}cc"
@@ -47,28 +31,25 @@ let
     ]
   '';
 
-  cargoConfigHook = pkgs.makeSetupHook {
-    name = "lowland-cargo-config-hook";
-    substitutions = { inherit nixCargoConfig; };
-  } ./cargo-config-hook.sh;
-
   cargo =
     (pkgs.writeShellScriptBin "cargo" ''
       # Keep the frontend and compiler paired when consumers install only this
       # wrapper from Nix; an explicit RUSTC remains an escape hatch.
       export RUSTC="''${RUSTC:-${rust-toolchain.rustc}/bin/rustc}"
-      exec ${rust-toolchain.cargo}/bin/cargo --config ${cargoConfig} "$@"
+      export LOWLAND_RUST_PORTS="''${LOWLAND_RUST_PORTS-${ports}}"
+      exec ${frontend}/bin/cargo --config ${cargoConfig} "$@"
     '').overrideAttrs
       (old: {
         passthru = (old.passthru or { }) // {
           inherit cargoConfig;
-          unwrapped = rust-toolchain.cargo;
+          unwrapped = frontend;
         };
       });
 
   base = pkgs.makeRustPlatform {
     inherit stdenv;
-    inherit (rust-toolchain) cargo rustc;
+    inherit (rust-toolchain) rustc;
+    cargo = frontend;
   };
 
   # makeRustPlatform is splice-aware. This platform lives in a repository
@@ -77,7 +58,8 @@ let
   # replace them with nixpkgs' native Rust toolchain.
   baseBuildRustPackage = base.buildRustPackage.override {
     inherit stdenv;
-    inherit (rust-toolchain) cargo rustc;
+    inherit (rust-toolchain) rustc;
+    cargo = frontend;
   };
 
   asList = value: if builtins.isList value then value else lib.optional (value != "") value;
@@ -89,7 +71,10 @@ let
     (baseBuildRustPackage (
       args
       // {
-        nativeBuildInputs = [ cargoConfigHook ] ++ (args.nativeBuildInputs or [ ]);
+        LOWLAND_RUST_PORTS = args.LOWLAND_RUST_PORTS or ports;
+        cargoBuildFlags = [ "--locked" ] ++ asList (args.cargoBuildFlags or [ ]);
+        # Target crt objects are Wasm objects rather than LLVM bitcode.
+        CARGO_PROFILE_RELEASE_LTO = "false";
         RUSTFLAGS = asList (args.RUSTFLAGS or [ ]) ++ [
           "-Ctarget-feature=+crt-static"
           "-Cforce-frame-pointers=yes"
@@ -97,7 +82,11 @@ let
           "rustix_use_libc"
           "--remap-path-prefix=/nix/store=/usr/src/nix"
         ];
-        cargoTestFlags = [ "--no-run" ] ++ (args.cargoTestFlags or [ ]);
+        cargoTestFlags = [
+          "--locked"
+          "--no-run"
+        ]
+        ++ asList (args.cargoTestFlags or [ ]);
         # Cross stdenv suppresses checkPhase because it assumes tests must be
         # executed. Invoke nixpkgs' own Cargo check hook after the build so its
         # normal feature/test flags still apply, with --no-run supplied above.
@@ -128,7 +117,6 @@ base
     buildRustPackage
     cargo
     cargoConfig
-    cargoConfigHook
     ;
   inherit (rust-toolchain) rustc;
 }
