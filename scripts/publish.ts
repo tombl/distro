@@ -2,7 +2,7 @@
 
 // Validates a release and publishes its archives, as the release job does:
 //
-//   node scripts/publish.mjs VERSION ARCHIVES [--dry-run]
+//   node scripts/publish.ts VERSION ARCHIVES [--dry-run]
 //
 // ARCHIVES is a copy of .#npm-packages. Every versioned manifest must be at
 // VERSION, ARCHIVES must hold exactly the published packages' archives, and
@@ -12,15 +12,21 @@
 // `npm publish --dry-run`, or `npm pack --dry-run` when already on npm.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { publishedPackages, versionedPackages, workspaceRoot } from "./packages.mjs";
+import {
+  type Manifest,
+  publishedPackages,
+  readManifest,
+  versionedPackages,
+  workspaceRoot,
+} from "./packages.ts";
 
 // npm documents no limit, but the registry has refused a 230 MB archive with
 // 413 Payload Too Large. Leave a wide margin.
 const maximumArchiveBytes = 100 * 1024 * 1024;
 
-function fail(message) {
+function fail(message: string): never {
   console.error(`publish: ${message}`);
   process.exit(1);
 }
@@ -28,15 +34,15 @@ function fail(message) {
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const [version, archiveArgument, ...rest] = args.filter((arg) => arg !== "--dry-run");
-if (!/^\d+\.\d+\.\d+$/.test(version ?? "") || !archiveArgument || rest.length) {
-  fail("usage: publish.mjs VERSION ARCHIVES [--dry-run]");
+if (!version || !/^\d+\.\d+\.\d+$/.test(version) || !archiveArgument || rest.length) {
+  fail("usage: publish.ts VERSION ARCHIVES [--dry-run]");
 }
 
 const root = workspaceRoot();
 const archives = resolve(archiveArgument);
 
 for (const { name, directory } of versionedPackages(root)) {
-  const manifest = JSON.parse(readFileSync(join(root, directory, "package.json"), "utf8"));
+  const manifest = readManifest(join(root, directory));
   if (manifest.version !== version) fail(`${name} is at ${manifest.version}, not ${version}`);
 }
 
@@ -49,10 +55,14 @@ if (JSON.stringify(actual) !== JSON.stringify(expected)) {
 
 for (const { name, tarball } of packages) {
   const archive = join(archives, tarball);
-  const manifest = JSON.parse(
-    execFileSync("tar", ["--extract", "--gzip", "--to-stdout", "--file", archive, "package/package.json"], {
-      encoding: "utf8",
-    }),
+  const manifest: Manifest = JSON.parse(
+    execFileSync(
+      "tar",
+      ["--extract", "--gzip", "--to-stdout", "--file", archive, "package/package.json"],
+      {
+        encoding: "utf8",
+      },
+    ),
   );
   if (manifest.name !== name || manifest.version !== version) {
     fail(`${tarball} contains ${manifest.name}@${manifest.version}, not ${name}@${version}`);
@@ -62,7 +72,7 @@ for (const { name, tarball } of packages) {
   console.log(`${name}@${version}: ${tarball}, ${(size / 1024 / 1024).toFixed(1)} MiB`);
 }
 
-function published(name) {
+function published(name: string) {
   const result = spawnSync("npm", ["view", `${name}@${version}`, "version"], { encoding: "utf8" });
   return result.status === 0 && result.stdout.trim() === version;
 }

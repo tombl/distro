@@ -5,13 +5,13 @@
 // [Unreleased] section instead, for a release that has not been cut yet.
 
 import { readFileSync } from "node:fs";
-import { publishedPackages, workspaceRoot } from "./packages.mjs";
+import { publishedPackages, workspaceRoot } from "./packages.ts";
 
 const args = process.argv.slice(2);
 const unreleased = args.includes("--unreleased");
 const [version, ...extra] = args.filter((arg) => arg !== "--unreleased");
-if (!/^\d+\.\d+\.\d+$/.test(version ?? "") || extra.length) {
-  console.error("usage: node scripts/release-notes.mjs VERSION [--unreleased]");
+if (!version || !/^\d+\.\d+\.\d+$/.test(version) || extra.length) {
+  console.error("usage: node scripts/release-notes.ts VERSION [--unreleased]");
   process.exit(1);
 }
 

@@ -86,6 +86,10 @@ depending on image composition order.
   without seeing the file you just added.
 - `nix run` builds and starts the system in your terminal. Run
   `nix run . -- --help` for debug flags and host integration options.
+- Run `pnpm install --frozen-lockfile` once, then `pnpm check` to check the
+  workspace and release scripts. This builds the Lowland declarations and
+  runs the packaging and bridge unit tests. To run the same checks in a clean
+  Linux build, use `nix build .#checks.x86_64-linux.typecheck`.
 - `nix build .#<pkg>` builds one package; `nix flake check` builds every VM and
   formatting check.
 - `nix develop .#sdk` is a shell for porting outside Nix: `$CC`, `$CXX`,
@@ -133,11 +137,11 @@ incremental state in your checkout.
 ## Releasing
 
 A workspace package is published to npm iff its `package.json` is not
-`"private": true`. `node scripts/packages.mjs` prints that set, and the archive
+`"private": true`. `node scripts/packages.ts` prints that set, and the archive
 build (`.#npm-packages`), the release job, its dry run and the trusted-publishing
 setup all read it. Publishing a new package takes three steps:
 
-1. Remove `"private": true` and fill in the npm metadata; `packages.mjs` lists
+1. Remove `"private": true` and fill in the npm metadata; `packages.ts` lists
    what's missing.
 2. Add the package's derivation to the map in `distro/build-support/node/npm-packages.nix`. The
    `npm-packages-check-published-set` check fails until the map matches.
