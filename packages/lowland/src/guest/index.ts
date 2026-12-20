@@ -7,6 +7,7 @@ export {
   GuestBootError,
   type Mount,
   type MountSource,
+  type PowerOptions,
   type RunResult,
 } from "./agent.ts";
 export {

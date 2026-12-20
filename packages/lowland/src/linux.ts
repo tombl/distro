@@ -5,6 +5,7 @@ import {
   entropyDevice,
   type FS,
   type Machine,
+  type MachineExit,
   type Network,
   type NetworkAttachment,
 } from "./machine/index.ts";
@@ -15,6 +16,7 @@ import {
   type FileSystem,
   type GuestAgent,
   type Mount,
+  type PowerOptions,
   type RunOptions,
   type RunResult,
   type SpawnOptions,
@@ -120,8 +122,9 @@ const DEFAULT_MOUNTS: readonly Mount[] = [
 /**
  * A Linux machine with the canonical kernel, guest agent, and an image.
  *
- * Each value owns one live machine. Close it with `await using`, or with
- * `close()` when its disks need no flushing.
+ * Each value owns one live machine. Shut it down with `await using` or
+ * `shutdown()`: the guest ends its processes, then syncs and unmounts its
+ * filesystems, so writes to disks reach their files.
  *
  * @example Run a command
  * ```ts
@@ -137,19 +140,11 @@ export class Linux implements AsyncDisposable {
   readonly #machine: Machine;
   readonly #guest: GuestAgent;
   readonly #network: NetworkAttachment | undefined;
-  readonly #disk_paths: readonly string[];
-  readonly #children = new Set<ChildProcess>();
 
-  private constructor(
-    machine: Machine,
-    guest: GuestAgent,
-    network: NetworkAttachment | undefined,
-    disk_paths: readonly string[],
-  ) {
+  private constructor(machine: Machine, guest: GuestAgent, network: NetworkAttachment | undefined) {
     this.#machine = machine;
     this.#guest = guest;
     this.#network = network;
-    this.#disk_paths = disk_paths;
   }
 
   /** Boots a machine and mounts its disks and filesystems. */
@@ -193,12 +188,7 @@ export class Linux implements AsyncDisposable {
       cpus: options.cpus ?? 1,
       plugins: [guest, entropyDevice(), ...(network ? [network] : []), ...(options.plugins ?? [])],
     });
-    return new Linux(
-      machine,
-      guest,
-      network,
-      disks.map((disk) => disk.path),
-    );
+    return new Linux(machine, guest, network);
   }
 
   /** File operations in the guest. */
@@ -214,9 +204,9 @@ export class Linux implements AsyncDisposable {
     return this.#network;
   }
 
-  /** Settles when the machine closes, rejecting if it failed unexpectedly. */
-  get closed(): Promise<void> {
-    return this.#machine.closed;
+  /** Settles once the machine has ended, and never rejects. */
+  get exited(): Promise<MachineExit> {
+    return this.#machine.exited;
   }
 
   /**
@@ -250,54 +240,22 @@ export class Linux implements AsyncDisposable {
    * await shell.status;
    * ```
    */
-  async spawn(argv: readonly string[], options?: SpawnOptions): Promise<ChildProcess> {
-    const child = await this.#guest.spawn(argv, options);
-    this.#children.add(child);
-    void child.status.finally(() => this.#children.delete(child)).catch(() => {});
-    return child;
+  spawn(argv: readonly string[], options?: SpawnOptions): Promise<ChildProcess> {
+    return this.#guest.spawn(argv, options);
   }
 
-  /**
-   * Shuts the machine down immediately, without waiting. Writes to disks
-   * that the guest has not flushed yet are lost, so prefer `await using`
-   * when disks are attached.
-   */
-  close(): void {
-    this.#machine.close();
+  /** `guest.shutdown()`: powers off, and kills after `timeoutMs` (30 000 ms). */
+  shutdown(options?: PowerOptions): Promise<MachineExit> {
+    return this.#guest.shutdown(options);
   }
 
-  /**
-   * Kills the commands started with `spawn()`, flushes and unmounts the
-   * disks so their writes reach the files, and waits for the machine to shut
-   * down. Rejects, after shutting down, if the disks could not be flushed.
-   */
+  /** `machine.kill()`: stops at once. Writes the guest has not flushed are lost. */
+  kill(): void {
+    this.#machine.kill();
+  }
+
+  /** `shutdown()`, with its default timeout. */
   async [Symbol.asyncDispose](): Promise<void> {
-    let flushed = true;
-    let failure: unknown;
-    try {
-      // Running commands keep disks busy, and the machine is going away.
-      await Promise.all(
-        [...this.#children].map(async (child) => {
-          await child.kill("SIGKILL").catch(() => {});
-          await child.status.catch(() => {});
-        }),
-      );
-      if (this.#disk_paths.length) {
-        // sync needs no process slot and flushes even through file handles
-        // that are still open, which would make the unmounts below fail.
-        try {
-          await this.#guest.fs.sync();
-        } catch (error) {
-          flushed = false;
-          failure = error;
-        }
-        for (const path of this.#disk_paths.toReversed()) {
-          await this.#guest.unmount(path).catch(() => {});
-        }
-      }
-    } finally {
-      await this.#machine[Symbol.asyncDispose]();
-    }
-    if (!flushed) throw new Error("could not flush the disks", { cause: failure });
+    await this.shutdown();
   }
 }

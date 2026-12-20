@@ -23,6 +23,7 @@ import {
   read_kernel_log,
   readlinkat,
   renameat,
+  signal_init,
   switch_root,
   symlinkat,
   sync,
@@ -309,6 +310,12 @@ export interface GuestClientCapabilities {
   /** The end of the kernel log, as text. */
   kernel_log(): Promise<string>;
   /**
+   * Sends `signal` to PID 1, over this client's session. Resolves `true`
+   * once the request has gone out, even if the session ends before the
+   * reply, and `false` if it could not be sent.
+   */
+  signal_init(signal: number): Promise<boolean>;
+  /**
    * Opens `path` as a directory with `root` as its `/`, creating missing
    * directories: symlinks, absolute or relative, and `..` never leave
    * `root`. The result is an `O_PATH` descriptor, which other calls on this
@@ -361,6 +368,7 @@ function* prefixes(path: string): Generator<string> {
 
 class GuestClient {
   #session: Promise<GuestSession> | null = null;
+  #connected: GuestSession | null = null;
   #processes = 0;
   #process_waiters: (() => void)[] = [];
   private readonly vsock: VsockDevice;
@@ -381,8 +389,21 @@ class GuestClient {
         throw error;
       });
       this.#session = attempt;
+      void attempt.then(
+        (session) => {
+          if (this.#session === attempt) this.#connected = session;
+        },
+        () => {},
+      );
     }
     return this.#session;
+  }
+
+  async signal_init(signal: number) {
+    // A request must go over the session that is already open, never a new
+    // connection to an agent that may still be starting.
+    const session = this.#connected;
+    return session && !session.dead ? signal_init(session, signal) : false;
   }
 
   async ping(timeoutMs = 5000) {
@@ -397,7 +418,10 @@ class GuestClient {
     const pending = this.#connect();
     const session = await pending;
     await switch_root(session, init && { ...init, cwd: "/" });
-    if (this.#session === pending) this.#session = null;
+    if (this.#session === pending) {
+      this.#session = null;
+      this.#connected = null;
+    }
     session.close();
   }
 
@@ -730,6 +754,7 @@ export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities
     sync: client.sync.bind(client),
     switch_root: client.switch_root.bind(client),
     kernel_log: client.kernel_log.bind(client),
+    signal_init: client.signal_init.bind(client),
     open_directory_in: client.open_directory_in.bind(client),
     fs: {
       readFile: client.readFile.bind(client),

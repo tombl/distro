@@ -42,10 +42,10 @@
   `cause`, and holds the end of the kernel log, instead of panicking the
   kernel. An ext4 image whose journal needs recovery fails to mount from
   read-only storage in the kernel's own words.
-- `machine.close()` runs the new optional `MachinePlugin.closing()` hooks, in
-  reverse plugin order, before teardown. The guest agent uses it to sync
-  guest filesystems, so writes to a writable disk survive the close.
-  `guest.sync()` syncs on demand.
+- `Linux` and `GuestAgent` provide `shutdown()`. PID 1 stops processes,
+  syncs and unmounts filesystems before shutting down. A raw `Machine`
+  exposes `kill()` and `exited`. Disposing `Linux` requests a clean shutdown.
+  Disposing a raw machine calls `kill()`.
 - `guest.run(argv, { input })` feeds a command its input. Commands run in `/`
   by default, `CommandStatus.code` is `null` for a signal, and `exitCode()`
   gives a shell's exit status. Guest syscalls and shared filesystems throw one

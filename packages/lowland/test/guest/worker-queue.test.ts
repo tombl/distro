@@ -20,8 +20,8 @@ for (const [operation, command] of [
       const agent = guestAgent({ mounts: [root_mount()] });
       const machine = await bootMachine({ cpus: 1, plugins: [agent] });
       t.after(async () => {
-        machine.close();
-        await machine.closed;
+        machine.kill();
+        await machine.exited;
       });
 
       // Open both sessions before intercepting a worker. The guest agent

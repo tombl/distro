@@ -52,15 +52,15 @@ async function opfsDiskDevice(handle, capacity) {
 // Scenarios return plain JSON so specs assert on the result directly.
 async function withGuest(scenario, options) {
   const agent = guestAgent({ mounts: [await rootMount()] });
-  const machine = await bootMachine({
+  await bootMachine({
     cpus: options?.cpus ?? 1,
     plugins: [agent, ...(options?.devices ?? [])],
   });
   try {
     return await scenario(agent);
   } finally {
-    machine.close();
-    await machine.closed;
+    const exit = await agent.shutdown({ timeoutMs: 10_000 });
+    if (exit.reason !== "poweroff") throw new Error(`machine did not power off: ${exit.reason}`);
   }
 }
 
@@ -279,8 +279,8 @@ globalThis.closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
   lifecycleGuest = undefined;
-  machine.close();
-  await machine.closed;
+  machine.kill();
+  await machine.exited;
 };
 
 async function fetchBytes(path) {
@@ -348,10 +348,12 @@ async function runInstalledSystem(path, cpus) {
       vsock,
     ],
   });
-  const stop = await machine.closed.then(
-    () => "poweroff",
-    (error) => (error instanceof MachinePanicError ? "panic" : { error }),
-  );
+  const stop = await machine.exited.then((exit) => {
+    if (exit.reason === "poweroff") return "poweroff";
+    if (exit.reason === "crash" && exit.error instanceof MachinePanicError) return "panic";
+    if (exit.reason === "crash") return { error: exit.error };
+    return { error: new Error(`machine ended (${exit.reason})`) };
+  });
   const { outcome, reason } = decide(status, stop);
   if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
 }

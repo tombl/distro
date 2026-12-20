@@ -2,14 +2,14 @@ import { blockDevice } from "../machine/virtio/block.ts";
 import { diskStorage, type DiskSource } from "../machine/disk.ts";
 import { fileSystemDevice, type FS } from "../machine/virtio/fs.ts";
 import { vsockDevice } from "../machine/virtio/vsock.ts";
-import type { Machine } from "../machine/index.ts";
+import type { Machine, MachineExit } from "../machine/index.ts";
 import {
   machinePlugin,
   type MachinePlugin,
   type MachinePluginProvider,
   type MachineSetup,
 } from "../machine/plugin.ts";
-import { E, MountFlags, SystemError, UnmountFlags } from "./abi.ts";
+import { E, MountFlags, SIG, SystemError, UnmountFlags } from "./abi.ts";
 import {
   create_guest_client,
   type FileData,
@@ -43,17 +43,18 @@ function load_agent_initramfs() {
 }
 
 async function wait_for_guest(client: GuestClientCapabilities, machine: Machine) {
-  let machine_ended = false;
-  const ended = machine.closed.then(
-    () => {
-      machine_ended = true;
-      throw new Error("machine closed before guest agent became ready");
-    },
-    (error) => {
-      machine_ended = true;
-      throw error;
-    },
-  );
+  // Once the machine has ended, its reason is the error, whatever the ping
+  // that noticed first says, such as a vsock device that closed under it.
+  let ended_error: { error: unknown } | undefined;
+  const ended = machine.exited.then((exit) => {
+    ended_error = {
+      error:
+        exit.reason === "crash"
+          ? exit.error
+          : new Error(`machine ended (${exit.reason}) before guest agent became ready`),
+    };
+    throw ended_error.error;
+  });
 
   const deadline = performance.now() + 30_000;
   let failure: unknown;
@@ -62,27 +63,12 @@ async function wait_for_guest(client: GuestClientCapabilities, machine: Machine)
       await Promise.race([client.ping(1000), ended]);
       return;
     } catch (error) {
-      if (machine_ended) throw error;
+      if (ended_error) throw ended_error.error;
       failure = error;
     }
     await Promise.race([new Promise((resolve) => setTimeout(resolve, 25)), ended]);
   } while (performance.now() < deadline);
   throw new Error("guest agent did not become ready", { cause: failure });
-}
-
-async function sync_before_close(client: GuestClientCapabilities, timeoutMs: number) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error("guest did not sync its filesystems before close")),
-      timeoutMs,
-    );
-  });
-  try {
-    await Promise.race([client.sync(), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 function byte_stream(data: FileData): ReadableStream<Uint8Array> {
@@ -155,12 +141,23 @@ export interface Mount {
   readonly options?: string;
 }
 
+/** Options for {@link GuestAgent.shutdown}. */
+export interface PowerOptions {
+  /** Time to finish before the machine is killed, in milliseconds. Defaults to 30 000. */
+  timeoutMs?: number;
+}
+
 /**
  * The Lowland guest-agent integration and the capabilities bound to its
  * private vsock connection. Pass this object to `bootMachine()` as a plugin,
  * then use its capabilities after `bootMachine()` resolves.
  */
 export interface GuestAgent extends MachinePluginProvider {
+  /**
+   * Asks PID 1 to stop the guest, sync and unmount its filesystems and power off.
+   * Resolves with the machine’s exit, including `"kill"` if the deadline expires.
+   */
+  shutdown(options?: PowerOptions): Promise<MachineExit>;
   /** Access files and directories in the current guest. */
   readonly fs: FileSystem;
   /**
@@ -227,10 +224,13 @@ export interface GuestAgent extends MachinePluginProvider {
 }
 
 /**
- * The guest agent while it boots: the same calls as a booted agent, plus the
- * step that makes `/sysroot` the root.
+ * File, mount and process operations of {@link GuestAgent}, plus the step
+ * that makes `/sysroot` the root. Power requests are available after boot.
  */
-export interface GuestBoot extends GuestAgent {
+export interface GuestBoot extends Pick<
+  GuestAgent,
+  "fs" | "mount" | "unmount" | "disk" | "spawn" | "run"
+> {
   /**
    * Makes `/sysroot` the root, as `switch_root` does. `/sysroot` must be a
    * mount point, and `/sysroot/dev`, `/sysroot/proc`, and `/sysroot/sys` must
@@ -242,6 +242,8 @@ export interface GuestBoot extends GuestAgent {
    */
   switchRoot(): Promise<void>;
 }
+
+type GuestOperations = Omit<GuestBoot, "switchRoot">;
 
 /** Options for {@link guestAgent}. */
 export interface GuestAgentOptions {
@@ -271,11 +273,6 @@ export interface GuestAgentOptions {
    * `boot` that calls `switchRoot()`.
    */
   init?: readonly string[];
-  /**
-   * How long `machine.close()` waits for the guest to sync its filesystems
-   * before forcing teardown. Defaults to 30 000 ms.
-   */
-  syncTimeoutMs?: number;
 }
 
 /**
@@ -433,7 +430,7 @@ async function kernel_log_tail(client: GuestClientCapabilities): Promise<string>
   }
 }
 
-async function make_directory(guest: GuestAgent, path: string) {
+async function make_directory(guest: GuestOperations, path: string) {
   let prefix = "";
   for (const part of path.split("/").filter(Boolean)) {
     prefix += `/${part}`;
@@ -451,7 +448,7 @@ async function make_directory(guest: GuestAgent, path: string) {
  * exactly: virtio-blk's sysfs attribute is the ID up to its first NUL, with
  * no newline, and printable spaces are part of it.
  */
-async function find_disks(guest: GuestAgent): Promise<Map<string, string[]>> {
+async function find_disks(guest: GuestOperations): Promise<Map<string, string[]>> {
   const disks = new Map<string, string[]>();
   for await (const entry of guest.fs.readDir("/sys/block")) {
     let serial: string;
@@ -480,7 +477,7 @@ function disk_with_serial(disks: Map<string, string[]>, serial: string): string 
 }
 
 /** The filesystems the guest kernel can mount from a block device, as BusyBox `mount` reads them. */
-async function block_filesystems(guest: GuestAgent): Promise<string[]> {
+async function block_filesystems(guest: GuestOperations): Promise<string[]> {
   const table = await guest.fs.readTextFile("/proc/filesystems");
   return table
     .split("\n")
@@ -504,7 +501,7 @@ interface MountRecord {
  * move.
  */
 async function mount_in(
-  guest: GuestAgent,
+  guest: GuestOperations,
   client: GuestClientCapabilities,
   mounted: MountRecord[],
   root: string,
@@ -533,7 +530,7 @@ async function mount_in(
  * comes back first. A move that cannot be undone is detached instead. Bounded, because it only tidies up after an error that is
  * reported anyway.
  */
-async function unwind_mounts(guest: GuestAgent, mounted: readonly MountRecord[]) {
+async function unwind_mounts(guest: GuestOperations, mounted: readonly MountRecord[]) {
   const unwind = async () => {
     for (const { path, from } of mounted.toReversed()) {
       if (from !== undefined) {
@@ -683,7 +680,7 @@ async function boot_mount_table(
  * into another filesystem: `/sysroot`, and anything mounted beneath the
  * initramfs, stay.
  */
-async function delete_initramfs(guest: GuestAgent) {
+async function delete_initramfs(guest: GuestOperations) {
   const initramfs = (await guest.fs.lstat("/")).dev;
   const remove = async (path: string): Promise<boolean> => {
     const info = await guest.fs.lstat(path);
@@ -711,15 +708,15 @@ async function delete_initramfs(guest: GuestAgent) {
  * the root, or it runs `options.boot`. `bootMachine()` resolves once the
  * guest has booted. A failed step rejects with a {@link GuestBootError}.
  *
- * `machine.close()` first syncs the guest's filesystems through a ready
- * agent, waiting at most `syncTimeoutMs`; if that fails, teardown is forced
- * and `machine.closed` rejects. Closing before the agent is ready skips the
- * sync.
+ * The agent is the guest's PID 1. On `guest.shutdown()` or a guest's
+ * `poweroff`, it ends every process, syncs and unmounts the filesystems,
+ * then powers off.
  *
  * @example Boot the canonical image beneath a writable overlay
  * ```ts
  * const guest = guestAgent({ mounts: [rootImage()] });
  * await using machine = await bootMachine({ cpus: 1, plugins: [guest] });
+ * await guest.shutdown();
  * ```
  *
  * @example Boot a writable ext4 root with a host directory at /src
@@ -744,19 +741,17 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
       throw new TypeError("init needs a mount at / or a boot that calls switchRoot()");
     }
   }
-  const sync_timeout = options.syncTimeoutMs ?? 30_000;
   const vsock = vsockDevice();
   const client = create_guest_client(vsock);
   let configured = false;
   let attached_machine: Machine | undefined;
   let ready: Promise<void> | undefined;
-  let is_ready = false;
 
   const boot = async (machine: Machine) => {
     await wait_for_guest(client, machine);
     let switched = false;
     const guest: GuestBoot = {
-      ...agent,
+      ...operations,
       async switchRoot() {
         if (switched) throw new Error("the guest has already switched root");
         const sysroot = await step(client, "switching root", () => agent.fs.stat("/sysroot"));
@@ -808,9 +803,32 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
       return Promise.reject(new Error("guest agent is attached to a different machine"));
     }
     attached_machine = machine;
-    return (ready ??= boot(machine).then(() => {
-      is_ready = true;
-    }));
+    return (ready ??= boot(machine));
+  };
+
+  // PID 1 serves one session at a time. Use the existing connection so a
+  // request never queues behind its own session.
+  let shutting_down = false;
+
+  const power_machine = () => {
+    if (!attached_machine) throw new Error("guest agent is not attached to a machine");
+    return attached_machine;
+  };
+
+  const with_deadline = async <T>(machine: Machine, timeout: number, done: Promise<T>) => {
+    // The deadline covers a stuck request and devices that are still
+    // flushing after the guest has powered off.
+    const timer = setTimeout(machine.kill, timeout);
+    try {
+      return await done;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const poweroff = async () => {
+    await ready;
+    await client.signal_init(SIG.USR2);
   };
 
   const plugin: MachinePlugin = {
@@ -845,14 +863,9 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
     async booted(machine) {
       await wait(machine);
     },
-    async closing() {
-      // Readiness has its own deadline; waiting for it here would leave close
-      // unbounded, and an agent that never answered has written nothing.
-      if (is_ready) await sync_before_close(client, sync_timeout);
-    },
   };
 
-  const agent: GuestAgent = {
+  const operations: GuestOperations = {
     fs: client.fs,
     spawn: client.spawn,
     mount: client.mount,
@@ -954,6 +967,20 @@ export function guestAgent(options: GuestAgentOptions = {}): GuestAgent {
     },
     async disk(serial) {
       return disk_with_serial(await find_disks(agent), serial);
+    },
+  };
+
+  const agent: GuestAgent = {
+    ...operations,
+    async shutdown({ timeoutMs = 30_000 } = {}) {
+      const machine = power_machine();
+      if (!shutting_down) {
+        shutting_down = true;
+        // A lost connection can mean PID 1 is already shutting down. Give
+        // it the full deadline to finish before cutting power.
+        void poweroff().catch(() => {});
+      }
+      return with_deadline(machine, timeoutMs, machine.exited);
     },
     [machinePlugin]() {
       return plugin;

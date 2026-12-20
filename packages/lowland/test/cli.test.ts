@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseBuildArgs } from "../src/cli/build.ts";
 import { SystemError } from "../src/guest/index.ts";
 import type { Linux } from "../src/linux.ts";
+import type { MachineExit } from "../src/machine/index.ts";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { SpawnOptions, TerminalSize } from "../src/guest/index.ts";
@@ -255,37 +256,96 @@ describe("lowland run arguments", () => {
 });
 
 describe("lowland run failures", () => {
-  // A stand-in machine whose command is missing and whose disposal fails.
-  function failing_machine(dispose: () => Promise<void>) {
-    return async () =>
+  // A stand-in machine whose command is missing and which ends as `exit`.
+  function failing_machine(exit: MachineExit) {
+    const timeouts: (number | undefined)[] = [];
+    const create = async () =>
       ({
         spawn: () => Promise.reject(new SystemError(2)),
-        [Symbol.asyncDispose]: dispose,
+        shutdown: async (options?: { timeoutMs?: number }) => {
+          timeouts.push(options?.timeoutMs);
+          return exit;
+        },
       }) as unknown as Linux;
+    return { create, timeouts };
   }
 
-  it("exits 125 when disposal fails, even after the command ran", async (t) => {
-    const stderr = t.mock.method(process.stderr, "write", () => true);
-    const code = await execute(parseRunArgs(["missing"], {})!, ["missing"], {
-      create: failing_machine(() => Promise.reject(new Error("could not flush the disks"))),
+  for (const [exit, message] of [
+    [{ reason: "kill" }, "the machine did not shut down within 10 s, and was killed"],
+    [{ reason: "crash", error: new Error("flush failed") }, "flush failed"],
+  ] as const) {
+    it(`exits 125 when the machine ends with ${exit.reason}, even after the command ran`, async (t) => {
+      const stderr = t.mock.method(process.stderr, "write", () => true);
+      const { create, timeouts } = failing_machine(exit);
+      const code = await execute(parseRunArgs(["missing"], {})!, ["missing"], { create });
+      assert.equal(code, 125);
+      assert.deepEqual(timeouts, [10_000]);
+      assert.deepEqual(
+        stderr.mock.calls.map((call) => call.arguments[0]),
+        ["lowland run: missing: command not found\n", `lowland run: ${message}\n`],
+      );
     });
-    assert.equal(code, 125);
-    assert.deepEqual(
-      stderr.mock.calls.map((call) => call.arguments[0]),
-      ["lowland run: missing: command not found\n", "lowland run: could not flush the disks\n"],
-    );
-  });
+  }
 
-  it("keeps the command's status when disposal succeeds", async (t) => {
+  it("keeps the command's status when the machine powers off", async (t) => {
     t.mock.method(process.stderr, "write", () => true);
-    const code = await execute(parseRunArgs(["missing"], {})!, ["missing"], {
-      create: failing_machine(() => Promise.resolve()),
-    });
+    const { create } = failing_machine({ reason: "poweroff" });
+    const code = await execute(parseRunArgs(["missing"], {})!, ["missing"], { create });
     assert.equal(code, 127);
   });
 });
 
 describe("lowland run signals", () => {
+  it("holds signals until the machine has shut down", async (t) => {
+    t.mock.method(process.stderr, "write", () => true);
+    const before = process.listenerCount("SIGINT");
+    let during = 0;
+    const create = async () =>
+      ({
+        spawn: () => Promise.reject(new SystemError(2)),
+        shutdown: async () => {
+          // A Ctrl-C now would otherwise end lowland before the disks flush.
+          during = process.listenerCount("SIGINT");
+          return { reason: "poweroff" };
+        },
+      }) as unknown as Linux;
+    assert.equal(await execute(parseRunArgs(["missing"], {})!, ["missing"], { create }), 127);
+    assert.ok(during > before);
+    assert.equal(process.listenerCount("SIGINT"), before);
+  });
+
+  it("forwards a signal that arrives while the command starts", async () => {
+    const kills: string[] = [];
+    const status = Promise.withResolvers<{ success: boolean; code: null; signal: "SIGINT" }>();
+    const child = {
+      stdin: new WritableStream<Uint8Array>(),
+      stdout: new ReadableStream<Uint8Array>({ start: (controller) => controller.close() }),
+      stderr: new ReadableStream<Uint8Array>({ start: (controller) => controller.close() }),
+      status: status.promise,
+      kill: async (signal: string) => {
+        kills.push(signal);
+        status.resolve({ success: false, code: null, signal: "SIGINT" });
+      },
+      resize: async () => {},
+      [Symbol.asyncDispose]: async () => {},
+    };
+    const spawned = Promise.withResolvers<void>();
+    const create = async () =>
+      ({
+        spawn: async () => {
+          process.emit("SIGINT");
+          await spawned.promise;
+          return child;
+        },
+        shutdown: async () => ({ reason: "poweroff" }),
+      }) as unknown as Linux;
+    const code = execute(parseRunArgs(["sleep", "60"], {})!, ["sleep", "60"], { create });
+    await new Promise(setImmediate);
+    spawned.resolve();
+    assert.equal(await code, 130);
+    assert.deepEqual(kills, ["SIGINT"]);
+  });
+
   it("forwards no signal once the command has been reaped", async () => {
     const kills: string[] = [];
     // The command exits, but a descendant holds its output open.
@@ -303,7 +363,7 @@ describe("lowland run signals", () => {
     const create = async () =>
       ({
         spawn: async () => child,
-        [Symbol.asyncDispose]: async () => {},
+        shutdown: async () => ({ reason: "poweroff" }),
       }) as unknown as Linux;
     const code = execute(parseRunArgs(["true"], {})!, ["true"], { create });
     await new Promise(setImmediate);
@@ -348,7 +408,7 @@ describe("lowland run terminals", () => {
             resize: async (size: TerminalSize) => void resizes.push(size),
           };
         },
-        [Symbol.asyncDispose]: async () => {},
+        shutdown: async () => ({ reason: "poweroff" }),
       }) as unknown as Linux;
     return { input, output, terminal, failure, resizes, create, spawned: () => spawned };
   }

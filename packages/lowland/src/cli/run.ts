@@ -424,6 +424,9 @@ function report(error: unknown) {
   process.stderr.write(`lowland run: ${error instanceof Error ? error.message : error}\n`);
 }
 
+/** How long the guest has to shut down once the command has finished. */
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+
 /** How `execute()` runs a command. */
 export interface ExecuteOptions {
   /** Runs the command on a guest terminal attached to this host terminal. */
@@ -442,6 +445,8 @@ export async function execute(
   { terminal, create = Linux.create }: ExecuteOptions = {},
 ): Promise<number> {
   const network = parsed.network === "nat" ? createNetwork(nodeNetwork()) : undefined;
+  let spawning = true;
+  let pending: "SIGINT" | "SIGTERM" | "SIGHUP" | undefined;
   try {
     let linux: Linux;
     try {
@@ -450,23 +455,56 @@ export async function execute(
       report(error);
       return EXIT_FAILURE;
     }
+    // A signal must not end lowland before the guest has shut down and
+    // flushed its disks. One that arrives while the command starts is kept
+    // for it. While the command runs, attach() forwards signals to it.
+    // Afterwards they are ignored, and the shutdown timeout bounds the wait.
+    const held = terminal
+      ? (["SIGINT", "SIGTERM", "SIGHUP"] as const)
+      : (["SIGINT", "SIGTERM"] as const);
+    const holds = held.map(
+      (signal) =>
+        [
+          signal,
+          () => {
+            if (spawning) pending ??= signal;
+          },
+        ] as const,
+    );
+    for (const [signal, hold] of holds) process.on(signal, hold);
+    try {
+      return await finish(linux);
+    } finally {
+      for (const [signal, hold] of holds) process.off(signal, hold);
+    }
+  } finally {
+    network?.close();
+  }
+
+  async function finish(linux: Linux) {
     let code: number;
     try {
       const child = await spawn(linux, parsed, argv, terminal);
+      spawning = false;
+      if (typeof child !== "number" && pending) void child.kill(pending).catch(() => {});
       code = typeof child === "number" ? child : await attach(child, terminal);
     } catch (error) {
       report(error);
       code = EXIT_FAILURE;
     }
-    try {
-      await linux[Symbol.asyncDispose]();
-    } catch (error) {
-      report(error);
+    // The guest ends its processes, then syncs and unmounts its disks.
+    const exit = await linux.shutdown({ timeoutMs: SHUTDOWN_TIMEOUT_MS });
+    if (exit.reason !== "poweroff") {
+      report(
+        exit.reason === "crash"
+          ? exit.error
+          : exit.reason === "kill"
+            ? `the machine did not shut down within ${SHUTDOWN_TIMEOUT_MS / 1000} s, and was killed`
+            : `the machine ended with ${exit.reason}`,
+      );
       return EXIT_FAILURE;
     }
     return code;
-  } finally {
-    network?.close();
   }
 }
 

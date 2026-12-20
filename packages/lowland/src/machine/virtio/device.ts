@@ -12,7 +12,10 @@ import {
 
 const bus_device = Symbol("bus device");
 
-/** A device that can be attached to a machine. */
+/**
+ * A device for one machine. Passing it to `bootMachine()` hands it to that
+ * machine, which closes it even if boot fails.
+ */
 export interface Device extends MachinePluginProvider {
   /** Settles after the device has stopped and released its backend. */
   readonly closed: Promise<void>;
@@ -75,6 +78,10 @@ export function public_handle<API extends object>(device: BusDevice, api: API): 
     [machinePlugin]: () => plugin,
   });
   return handle;
+}
+
+export function is_device(input: unknown): input is Device {
+  return typeof input === "object" && input !== null && bus_device in input;
 }
 
 export function device_of(handle: Device): BusDevice {
