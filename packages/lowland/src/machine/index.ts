@@ -473,6 +473,11 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // Started workers waiting for a thread, newest last. Each makes its
     // kernel instance while it waits.
     const idle: WorkerHandle[] = [];
+    // The handles of the exec cache images each worker holds. A worker gets
+    // the images with its thread, so that a cache hit can run in place, but
+    // cloning a Module into a worker costs a few µs: send each one once,
+    // and most of them to a pooled worker before its thread.
+    const held = new WeakMap<WorkerHandle, Set<number>>();
 
     const create_worker = (name: string): WorkerHandle => {
       const pool = workers;
@@ -489,6 +494,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                   ...(message.exec_cached !== undefined
                     ? { exec_module: cache.take(message.exec_cached) }
                     : {}),
+                  exec_modules: [],
+                  exec_handles: [],
+                  exec_in_place: message.exec_in_place,
                 });
               } catch (error) {
                 fail(error);
@@ -497,6 +505,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
             case "exec_cache_put": {
               // The kernel takes the image only once the page holds it.
               cache.put(message.handle, message.module);
+              held.get(worker)?.add(message.handle);
               const image = new Int32Array(memory.buffer, message.image >>> 0, EXEC_IMAGE_WORDS);
               Atomics.store(image, EXEC_IMAGE_PUBLISHED, 1);
               assert(booted_instance);
@@ -567,7 +576,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       refilling = false;
       while (current() && idle.length < pool_size) {
         const worker = create_worker("lowland");
-        worker.post({ type: "prewarm", vmlinux, memory } satisfies PrewarmMessage);
+        const exec_modules = cache.entries();
+        held.set(worker, new Set(exec_modules.map(([handle]) => handle)));
+        worker.post({ type: "prewarm", vmlinux, memory, exec_modules } satisfies PrewarmMessage);
         has_machine.add(worker);
         idle.push(worker);
       }
@@ -579,6 +590,15 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       if (!has_machine.has(worker)) {
         init.machine = { vmlinux, memory };
         has_machine.add(worker);
+      }
+      if (init.type === "forwarded_init") {
+        // The worker drops the images the cache no longer holds, or all of
+        // them for a thread that cannot use them.
+        if (init.exec_in_place) {
+          init.exec_modules = cache.entries(held.get(worker));
+          init.exec_handles = cache.handles();
+        }
+        held.set(worker, new Set(init.exec_handles));
       }
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
       if (!refilling && idle.length < pool_size) {

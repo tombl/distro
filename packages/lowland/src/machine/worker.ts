@@ -31,7 +31,10 @@ import {
 
 /** A compiled user image whose memory is not allocated yet. */
 interface ExecImage {
-  /** Null for an exec cache hit: the page sends the successor the Module. */
+  /**
+   * Null for an exec cache hit until it runs in place in this worker, which
+   * takes the Module from exec_modules, or the page sends its successor it.
+   */
   module: WebAssembly.Module | null;
   /** The page's handle for the image of a hit, which the kernel holds. */
   cached: number | null;
@@ -89,6 +92,8 @@ export interface PrewarmMessage {
   type: "prewarm";
   vmlinux: WebAssembly.Module;
   memory: WebAssembly.Memory;
+  /** The exec cache's images, by handle. */
+  exec_modules: [number, WebAssembly.Module][];
 }
 export interface ForwardedInitMessage {
   type: "forwarded_init";
@@ -97,12 +102,23 @@ export interface ForwardedInitMessage {
   machine?: Machine;
   /** The cached image of an exec successor, which its InitMessage lacks. */
   exec_module?: WebAssembly.Module;
+  /** The exec cache's images that the page has not sent this worker yet. */
+  exec_modules: [number, WebAssembly.Module][];
+  /** The handle of every image in the exec cache, which the worker keeps. */
+  exec_handles: number[];
+  /** Whether the thread can use them: see spawn_worker. */
+  exec_in_place: boolean;
 }
 export type WorkerMessage =
   | {
       type: "spawn_worker";
       name: string;
       port: MessagePort;
+      /**
+       * Whether the thread shares or copies a user context, whose first exec
+       * may run in place and so use the exec cache's images.
+       */
+      exec_in_place: boolean;
       /** For an exec successor of a cache hit: the image to send it. */
       exec_cached?: number;
     }
@@ -136,6 +152,25 @@ function quit(): void {
 
 /** exec_prepare()'s answer that the image must run in a successor. */
 const WASM_EXEC_PREPARE_SUCCESSOR = 1;
+
+/**
+ * The exec cache's images, by handle, as the page held them when this
+ * worker's thread started, and those this worker compiled since. A cache hit
+ * runs in place only in a worker that holds its image, and only as the first
+ * exec of a thread that shares or copies a user context: a worker lets go of
+ * the images once its thread can no longer use them, so that they do not
+ * outlive the cache's eviction of them for as long as the thread lives.
+ */
+const exec_modules = new Map<number, WebAssembly.Module>();
+
+/** Makes exec_modules the cache's images, adding those the page just sent. */
+function update_exec_modules(handles: number[], added: [number, WebAssembly.Module][]) {
+  const current = new Set(handles);
+  for (const handle of exec_modules.keys()) {
+    if (!current.has(handle)) exec_modules.delete(handle);
+  }
+  for (const [handle, module] of added) exec_modules.set(handle, module);
+}
 
 /**
  * Zeroes every 4 KiB page of memory that holds a non-zero byte, leaving the
@@ -483,9 +518,11 @@ function user_imports({
           const words = new Int32Array(kernel_memory.buffer, image >>> 0, EXEC_IMAGE_WORDS);
           words[EXEC_IMAGE_MINIMUM_PAGES] = minimum;
           words[EXEC_IMAGE_MAXIMUM_PAGES] = declared_maximum;
+          const handle = words[EXEC_IMAGE_HANDLE]! >>> 0;
+          exec_modules.set(handle, module);
           postMessage({
             type: "exec_cache_put",
-            handle: words[EXEC_IMAGE_HANDLE]! >>> 0,
+            handle,
             module,
             image: image >>> 0,
           } satisfies WorkerMessage);
@@ -518,8 +555,14 @@ function user_imports({
       exec_prepare() {
         const image = pending_image;
         if (!image) return -22; // invalid argument
-        // The kernel never runs a cache hit in place.
-        assert(image.module, "exec in place of a cached image");
+        if (!image.module) {
+          // A cache hit runs here if this worker holds its image. Otherwise
+          // the page sends it to a successor.
+          const module = exec_modules.get(image.cached!);
+          if (!module) return WASM_EXEC_PREPARE_SUCCESSOR;
+          image.module = module;
+          image.cached = null;
+        }
         if (context_is_copy) {
           assert(context, "COPY clone without a context");
           // The snapshot's reservation must be exactly what the image, with
@@ -558,6 +601,8 @@ function user_imports({
         return 0;
       },
       exec_instantiate() {
+        // The thread now owns its memory, so it execs in place no more.
+        exec_modules.clear();
         // The direct copies hold the memory being replaced.
         copies?.reset();
         if (pending_reuse) {
@@ -884,8 +929,12 @@ let prewarmed: Kernel | null = null;
  */
 let machine: Machine | null = null;
 
-function prewarm({ vmlinux, memory }: PrewarmMessage) {
+function prewarm({ vmlinux, memory, exec_modules: modules }: PrewarmMessage) {
   machine = { vmlinux, memory };
+  update_exec_modules(
+    modules.map(([handle]) => handle),
+    modules,
+  );
   memory.grow(0);
   try {
     prewarmed = create_kernel(vmlinux, memory);
@@ -896,6 +945,8 @@ function prewarm({ vmlinux, memory }: PrewarmMessage) {
 
 function start(init: InitMessage) {
   const { fn, arg, exec, spawn_wait } = init;
+  // Only a thread that shares or copies a user context execs in place.
+  if (!init.user) exec_modules.clear();
   let kernel = prewarmed;
   prewarmed = null;
   if (init.machine) machine = init.machine;
@@ -992,6 +1043,7 @@ function worker_imports(
             type: "spawn_worker",
             name,
             port: direct.port1,
+            exec_in_place: context !== null,
             ...(exec?.cached != null ? { exec_cached: exec.cached } : {}),
           },
           [direct.port1],
@@ -1060,6 +1112,7 @@ listen_endpoint(endpoint, {
     if (message.type === "forwarded_init") {
       const { port, exec_module } = message;
       if (message.machine) machine = message.machine;
+      update_exec_modules(message.exec_handles, message.exec_modules);
       const stop_listening = listen_endpoint(port, {
         message(data) {
           stop_listening();
