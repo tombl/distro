@@ -7,8 +7,8 @@ import {
   EXEC_IMAGE_MINIMUM_PAGES,
   EXEC_IMAGE_WORDS,
 } from "./exec-cache.ts";
-import { for_nonzero_pages } from "./nonzero-pages.ts";
 import { platform } from "./platform.ts";
+import { zero_memory } from "./scrub.ts";
 import { assert } from "./util.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
@@ -119,15 +119,6 @@ function quit(): void {
 
 /** exec_prepare()'s answer that the image must run in a successor. */
 const WASM_EXEC_PREPARE_SUCCESSOR = 1;
-
-/**
- * Zeroes every 4 KiB page of memory that holds a non-zero byte, leaving the
- * pages that were never written untouched, so they stay unmapped.
- */
-function scrub_memory(memory: WebAssembly.Memory): void {
-  const bytes = new Uint8Array(memory.buffer);
-  for_nonzero_pages(memory, bytes.length, (start, run) => bytes.fill(0, start, start + run));
-}
 
 function user_imports({
   kernel_memory,
@@ -488,7 +479,7 @@ function user_imports({
           try {
             // Like a fresh memory, the image's must read as zero, including
             // the once-flag of the start function that initializes its data.
-            scrub_memory(memory);
+            zero_memory(memory);
             const pages = memory.buffer.byteLength / 0x10000;
             if (pages < image.minimum_pages) memory.grow(image.minimum_pages - pages);
             instance = instantiate(context);
