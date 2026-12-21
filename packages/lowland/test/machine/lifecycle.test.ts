@@ -66,6 +66,8 @@ interface Kernel {
   terminated: boolean;
   /** Whether it was asked to make its kernel instance ahead of a thread. */
   prewarmed: boolean;
+  /** Whether the page told it to end instead of taking another thread. */
+  quit: boolean;
 }
 // One mocked worker per boot, in boot order: the worker the kernel's first
 // thread runs in, which is posted its init, not the idle ones the machine
@@ -74,12 +76,17 @@ let kernels: Kernel[] = [];
 // Every mocked worker, idle or not.
 let spawned: Kernel[] = [];
 spawner.spawn_worker = (_name, handlers) => {
-  const kernel: Kernel = { handlers, terminated: false, prewarmed: false };
+  const kernel: Kernel = { handlers, terminated: false, prewarmed: false, quit: false };
   spawned.push(kernel);
   return {
     post(message) {
-      if ((message as { type: string }).type === "prewarm") {
+      const { type } = message as { type: string };
+      if (type === "prewarm") {
         kernel.prewarmed = true;
+        return;
+      }
+      if (type === "quit") {
+        kernel.quit = true;
         return;
       }
       kernels.push(kernel);
@@ -156,6 +163,72 @@ test("workerPool 0 starts each worker as its thread needs it", { timeout: 5000 }
   assert.equal(spawned.length, 1);
   assert.equal(current().prewarmed, false);
   terminate(current(), MachineTerminationReason.Clean);
+  await machine.exited;
+});
+
+// What a worker posts when its thread ended, holding user memories.
+const idle = (kernel: Kernel, memories: number, bytes = 0) =>
+  kernel.handlers.on_message({ type: "worker_idle", memories, bytes, exec_handles: [] });
+// The current thread asks the page to start another, and the pool refills.
+async function spawn() {
+  current().handlers.on_message({
+    type: "spawn_worker",
+    name: "thread",
+    port: new MessageChannel().port1,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return current();
+}
+
+test("a worker whose thread ended takes the next thread", { timeout: 5000 }, async () => {
+  reset();
+  const machine = await bootMachine({ cpus: 1, workerPool: 1 });
+  const first = current();
+  await spawn();
+  idle(first, 1, 0x10000);
+  assert.equal(first.quit, false);
+  assert.equal(await spawn(), first);
+  terminate(current(), MachineTerminationReason.Clean);
+  await machine.exited;
+});
+
+test("idle workers hold a bounded total of user memories", { timeout: 5000 }, async () => {
+  reset();
+  const limit = platform.held_memory_limit;
+  platform.held_memory_limit = { memories: 2, bytes: 0x30000 };
+  try {
+    const machine = await bootMachine({ cpus: 1, workerPool: 4 });
+    const [a, b, c, d] = [current(), await spawn(), await spawn(), await spawn()];
+    idle(a, 2, 0x20000);
+    assert.equal(a.quit, false);
+    // Over the memories, then over the bytes, with what a holds.
+    idle(b, 1, 0x10000);
+    assert.equal(b.quit, true);
+    a.handlers.on_message({ type: "worker_held", memories: 1, bytes: 0x20000 });
+    idle(c, 1, 0x20000);
+    assert.equal(c.quit, true);
+    // What a worker held stops counting once it has ended, after taking
+    // another thread.
+    assert.equal(await spawn(), a);
+    a.handlers.on_message({ type: "worker_exit" });
+    idle(d, 2, 0x30000);
+    assert.equal(d.quit, false);
+    terminate(d, MachineTerminationReason.Clean);
+    await machine.exited;
+  } finally {
+    platform.held_memory_limit = limit;
+  }
+});
+
+test("reused workers may grow the idle pool to twice its size", { timeout: 5000 }, async () => {
+  reset();
+  const machine = await bootMachine({ cpus: 1, workerPool: 1 });
+  const [first, second] = [current(), await spawn()];
+  idle(first, 0);
+  idle(second, 0);
+  assert.equal(first.quit, false);
+  assert.equal(second.quit, true);
+  terminate(first, MachineTerminationReason.Clean);
   await machine.exited;
 });
 

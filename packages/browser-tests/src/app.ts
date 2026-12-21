@@ -64,11 +64,12 @@ async function opfsDiskDevice(handle: FileSystemFileHandle, capacity?: number) {
 // Scenarios return plain JSON so specs assert on the result directly.
 async function withGuest<T>(
   scenario: (guest: GuestAgent) => Promise<T>,
-  options?: { cpus?: number; devices?: Device[] },
+  options?: { cpus?: number; devices?: Device[]; workerPool?: number },
 ) {
   const agent = guestAgent({ mounts: [await rootMount()] });
   await bootMachine({
     cpus: options?.cpus ?? 1,
+    workerPool: options?.workerPool,
     plugins: [agent, ...(options?.devices ?? [])],
   });
   try {
@@ -199,34 +200,55 @@ async function memoryHeadroom() {
 }
 
 const execReservations = (depth: number) =>
-  withGuest(async (guest) => {
-    const before = await memoryHeadroom();
-    // Each image execs the next, and the last waits for its stdin to close.
-    const chain = 'n=$((n-1)); [ $n -gt 0 ] && exec sh -c "$S"; echo ready; read line || true';
-    const child = await guest.spawn(["env", `n=${depth}`, `S=${chain}`, "sh", "-c", chain]);
-    const stderr = new Response(child.stderr).text();
-    const reader = child.stdout.getReader();
-    const decoder = new TextDecoder();
-    let stdout = "";
-    const read = async () => {
-      const { done, value } = await reader.read();
-      if (!done) stdout += decoder.decode(Uint8Array.from(value), { stream: true });
-      return !done;
-    };
-    while (!stdout.includes("ready") && (await read()));
-    // Only the last image is live now. Exec used to leave every earlier
-    // image's memory reachable from the process's worker, which Chromium
-    // never collects, so the chain held one reservation per exec.
-    const during = await memoryHeadroom();
-    await child.stdin.close();
-    while (await read());
-    return { before, during, status: await child.status, stdout, stderr: await stderr };
-  });
+  withGuest(
+    async (guest) => {
+      const before = await memoryHeadroom();
+      // Each image execs the next, and the last waits for its stdin to close.
+      const chain = 'n=$((n-1)); [ $n -gt 0 ] && exec sh -c "$S"; echo ready; read line || true';
+      const child = await guest.spawn(["env", `n=${depth}`, `S=${chain}`, "sh", "-c", chain]);
+      const stderr = new Response(child.stderr).text();
+      const reader = child.stdout.getReader();
+      const decoder = new TextDecoder();
+      let stdout = "";
+      const read = async () => {
+        const { done, value } = await reader.read();
+        if (!done) stdout += decoder.decode(Uint8Array.from(value), { stream: true });
+        return !done;
+      };
+      while (!stdout.includes("ready") && (await read()));
+      // Only the last image is live now. Exec used to leave every earlier
+      // image's memory reachable from the process's worker, which Chromium
+      // never collects, so the chain held one reservation per exec.
+      const during = await memoryHeadroom();
+      await child.stdin.close();
+      while (await read());
+      return { before, during, status: await child.status, stdout, stderr: await stderr };
+    },
+    {
+      // Workers that the pool reuses hold memories of their past threads
+      // until they collect them, as many as reuseReservations allows, which
+      // would blur what the chain holds.
+      workerPool: 0,
+    },
+  );
 
 // WebKit returns a dropped reservation asynchronously, so give the probe's
 // memories (and any short-lived guest processes) time to come back before
 // the next step allocates.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 2000));
+
+// A burst of short-lived processes leaves workers for the pool to reuse,
+// each holding the memories of its past threads until it collects them:
+// the reservations the pool holds once the burst is over.
+const reuseReservations = (processes: number) =>
+  withGuest(async (guest) => {
+    await settle();
+    const before = await memoryHeadroom();
+    const script = `i=0; while [ $i -lt ${processes} ]; do ls / >/dev/null || exit 1; i=$((i+1)); done`;
+    const result = await collectProcess(await guest.spawn(["sh", "-c", script]));
+    await settle();
+    return { ...result, before, after: await memoryHeadroom() };
+  });
 
 const processReservations = (count: number) =>
   withGuest(async (guest) => {
@@ -854,6 +876,7 @@ export const hooks = {
   opfsWorkerDiskRoundTrip,
   opfsWorkerDiskLocked,
   spawnStress,
+  reuseReservations,
   execReservations,
   processReservations,
   remoteMemoryMetadata,

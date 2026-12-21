@@ -208,6 +208,12 @@ export class KernelCopies {
     this.reset();
   }
 
+  /** Lets go of the task's copies and the user memory of its direct copies. */
+  unbind(): void {
+    this.#js = null;
+    this.reset();
+  }
+
   #install(copies: UserCopies): void {
     this.#table.set(0, copies.read);
     this.#table.set(1, copies.write);

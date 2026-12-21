@@ -43,8 +43,8 @@ interface ExecImage {
 }
 
 /*
- * Exec runs the new image in a successor worker, so that every worker hosts
- * one user memory for its whole life and ending the worker releases it. A
+ * Exec runs the new image in a successor worker, so that every thread hosts
+ * one user memory for its whole life and dropping the thread releases it. A
  * CLONE_VM child's worker hosts its parent's memory, so its first exec swaps
  * in the new memory in place instead (exec_prepare). A COPY clone's first
  * exec runs in place too, reusing the clone's memory for the new image: see
@@ -130,6 +130,15 @@ export type WorkerMessage =
   | { type: "terminate_machine"; reason: MachineTerminationReason }
   | { type: "run_on_main"; fn: number; arg: number }
   | { type: "trigger_irq"; irq: number }
+  /**
+   * The worker's thread ended, and it offers itself and its kernel instance
+   * for another. It still holds the user memories the engine has not
+   * collected, including its last thread's, and the exec cache's images
+   * under exec_handles.
+   */
+  | ({ type: "worker_idle"; exec_handles: number[] } & Held)
+  /** An idle worker collected some of the user memories it held. */
+  | ({ type: "worker_held" } & Held)
   | { type: "worker_exit" };
 
 /** Thrown by user.unwind() to abandon the user stack, caught by user.call(). */
@@ -148,6 +157,91 @@ function quit(): void {
   // Messages posted after platform.quit() are not guaranteed to arrive.
   postMessage({ type: "worker_exit" });
   platform.quit();
+}
+
+/** The page's answer to worker_idle when it does not want the worker. */
+export interface QuitMessage {
+  type: "quit";
+}
+
+/*
+ * A worker whose thread ends offers itself to the page for another thread,
+ * keeping its kernel instance, rather than ending: starting a worker and
+ * instantiating the kernel cost more than the rest of a spawn. The thread
+ * ends when its task dies or an exec hands the task to a successor, inside
+ * the kernel, which then halts the worker by throwing HALT_KERNEL through
+ * its frames; start() catches it.
+ */
+let thread_ended = false;
+
+/*
+ * Only a garbage collection frees a user memory. A memory costs its engine
+ * little heap, so collections are rare in a worker that runs kernel code,
+ * and V8 may keep the dead memories of many past threads in a reused worker,
+ * with their pages and their reservations of address space. The page bounds
+ * what its workers hold. A worker tracks each user memory it has referenced,
+ * its threads' own and those borrowed from a parent, until the engine
+ * collects it, and reports what it holds as it goes idle and as it collects.
+ */
+const held = new Set<WeakRef<WebAssembly.Memory>>();
+const tracked = new WeakSet<WebAssembly.Memory>();
+let report_collections = false;
+let report_queued = false;
+const collection = new FinalizationRegistry<WeakRef<WebAssembly.Memory>>((ref) => {
+  held.delete(ref);
+  // Only an idle worker runs this callback, as a busy one is in the kernel.
+  // One report covers all a collection freed.
+  if (!report_collections || report_queued) return;
+  report_queued = true;
+  queueMicrotask(() => {
+    report_queued = false;
+    if (report_collections) postMessage({ type: "worker_held", ...holding() });
+  });
+});
+
+function track(memory: WebAssembly.Memory): void {
+  if (tracked.has(memory)) return;
+  tracked.add(memory);
+  const ref = new WeakRef(memory);
+  held.add(ref);
+  collection.register(memory, ref);
+}
+
+/** allocate_shared_memory() for a user memory, tracked until it is collected. */
+function allocate_user_memory(initial_pages: number, maximum_pages: number) {
+  const allocated_memory = allocate_shared_memory(initial_pages, maximum_pages);
+  track(allocated_memory.memory);
+  return allocated_memory;
+}
+
+/** The user memories this worker holds, and their size in bytes. */
+export interface Held {
+  memories: number;
+  bytes: number;
+}
+
+function holding(): Held {
+  let bytes = 0;
+  for (const ref of held) {
+    const memory = ref.deref();
+    if (!memory) {
+      held.delete(ref);
+      continue;
+    }
+    // Another worker may have grown it: refresh the buffer first.
+    memory.grow(0);
+    bytes += memory.buffer.byteLength;
+  }
+  return { memories: held.size, bytes };
+}
+
+/** Offers this worker and its kernel instance, now free of the ended thread. */
+function offer(kernel: Kernel): void {
+  thread_ended = false;
+  kernel.unbind();
+  prewarmed = kernel;
+  report_collections = true;
+  postMessage({ type: "worker_idle", ...holding(), exec_handles: [...exec_modules.keys()] });
 }
 
 /** exec_prepare()'s answer that the image must run in a successor. */
@@ -548,8 +642,9 @@ function user_imports({
       exec_handoff() {
         assert(successor, "exec handoff without a successor");
         release_successor(HANDOFF_RUN);
-        // The successor now runs on the task's kernel stack.
-        quit();
+        // The successor now runs on the task's kernel stack, and this
+        // worker's thread has ended.
+        thread_ended = true;
         throw HALT_KERNEL;
       },
       exec_prepare() {
@@ -585,7 +680,7 @@ function user_imports({
         try {
           next = {
             module: image.module,
-            ...allocate_shared_memory(image.minimum_pages, image.maximum_pages),
+            ...allocate_user_memory(image.minimum_pages, image.maximum_pages),
           };
         } catch {
           return -12; // out of memory
@@ -772,7 +867,7 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
     try {
       return {
         module: exec.module,
-        ...allocate_shared_memory(exec.minimum_pages, exec.maximum_pages),
+        ...allocate_user_memory(exec.minimum_pages, exec.maximum_pages),
       };
     } catch {
       return undefined;
@@ -783,6 +878,7 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
     return null;
   }
   user.memory.grow(0);
+  track(user.memory);
   if (!copy) return user;
 
   // fork.c permits COPY only for a single-user mm, and the parent sleeps in
@@ -792,7 +888,7 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
   try {
     const source = memory_bytes(user.memory, 0);
     if (!source) throw new RangeError("invalid source memory");
-    const copied = allocate_shared_memory(source.byteLength / 0x10000, user.maximum_pages);
+    const copied = allocate_user_memory(source.byteLength / 0x10000, user.maximum_pages);
     const destination = memory_bytes(copied.memory, 0, source.byteLength);
     if (!destination) throw new RangeError("invalid destination memory");
     destination.set(source);
@@ -882,6 +978,8 @@ interface Kernel {
   instance: Instance;
   copies: KernelCopies | null;
   bind(user: UserSide): void;
+  /** Lets go of the thread's user side, which references its memory. */
+  unbind(): void;
 }
 
 function create_kernel(vmlinux: WebAssembly.Module, memory: WebAssembly.Memory): Kernel {
@@ -917,6 +1015,11 @@ function create_kernel(vmlinux: WebAssembly.Module, memory: WebAssembly.Memory):
       for (const [name, cell] of cells) cell.f = next.imports[name];
       copies?.bind(next.imports);
     },
+    unbind() {
+      user = null;
+      for (const cell of cells.values()) cell.f = unbound;
+      copies?.unbind();
+    },
   };
 }
 
@@ -949,6 +1052,7 @@ function start(init: InitMessage) {
   if (!init.user) exec_modules.clear();
   let kernel = prewarmed;
   prewarmed = null;
+  report_collections = false;
   if (init.machine) machine = init.machine;
   assert(machine, "a thread without the kernel");
   const memory = kernel?.memory ?? machine.memory;
@@ -1007,8 +1111,9 @@ function start(init: InitMessage) {
   try {
     instance.exports.__indirect_function_table.get(fn >>> 0)!(arg);
   } catch (error) {
-    if (error === HALT_KERNEL) return;
-    throw error;
+    if (error !== HALT_KERNEL) throw error;
+    // The machine may have ended instead.
+    if (thread_ended) offer(kernel);
   }
 }
 
@@ -1079,8 +1184,8 @@ function worker_imports(
       get_user_context() {
         return current().context;
       },
-      worker_exit() {
-        postMessage({ type: "worker_exit" });
+      halt_worker() {
+        thread_ended = true;
       },
       exec_cache_drop(handle) {
         postMessage({ type: "exec_cache_drop", handle });
@@ -1099,7 +1204,12 @@ function worker_imports(
 
 listen_endpoint(endpoint, {
   message(raw) {
-    const message = raw as InitMessage | ForwardedInitMessage | PrewarmMessage;
+    const message = raw as InitMessage | ForwardedInitMessage | PrewarmMessage | QuitMessage;
+
+    if (message.type === "quit") {
+      quit();
+      return;
+    }
 
     if (message.type === "prewarm") {
       prewarm(message);

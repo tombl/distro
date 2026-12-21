@@ -323,7 +323,7 @@ export function kernel_imports({
   terminate_machine,
   run_on_main,
   get_user_context,
-  worker_exit,
+  halt_worker,
   exec_cache_drop,
 }: {
   is_worker: boolean;
@@ -342,8 +342,11 @@ export function kernel_imports({
   terminate_machine: (reason: MachineTerminationReason) => void;
   run_on_main: (fn: number, arg: number) => void;
   get_user_context: () => UserContext | null;
-  /** Reports that this worker's kernel thread halted and the worker is closing. */
-  worker_exit: () => void;
+  /**
+   * Ends this worker's thread: its task died, or never started. The kernel
+   * runs no code in this worker again until the worker gets another thread.
+   */
+  halt_worker: () => void;
   exec_cache_drop: (handle: number) => void;
 }): Imports["kernel"] {
   return {
@@ -352,9 +355,7 @@ export function kernel_imports({
     },
     halt_worker: () => {
       if (!is_worker) throw new Error("Halt called in main thread");
-      // Messages posted after platform.quit() are not guaranteed to arrive.
-      worker_exit();
-      platform.quit();
+      halt_worker();
       throw HALT_KERNEL;
     },
     terminate_machine: (reason) => {

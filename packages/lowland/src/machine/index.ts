@@ -30,7 +30,14 @@ import {
   type UserContext,
   UserMemory,
 } from "./wasm.ts";
-import type { ForwardedInitMessage, InitMessage, PrewarmMessage, WorkerMessage } from "./worker.ts";
+import type {
+  ForwardedInitMessage,
+  Held,
+  InitMessage,
+  PrewarmMessage,
+  QuitMessage,
+  WorkerMessage,
+} from "./worker.ts";
 
 export {
   bootConsole,
@@ -121,9 +128,11 @@ export interface BootMachineOptions {
    * Web Workers to keep started ahead of the threads that need them, so that
    * a clone or exec takes a worker that is ready instead of waiting for one
    * to start. An idle worker has also made its instance of the kernel, so
-   * the thread it gets starts at once. Each still runs one thread and ends
-   * with it. An idle worker costs an engine isolate and a kernel instance, a
-   * few MB. The default is the number of CPUs plus two; 0 turns the pool off.
+   * the thread it gets starts at once. A worker whose thread ended returns to
+   * the pool for another, within limits on the dead user memories the pool's
+   * workers hold until their engine collects them. An idle worker costs an
+   * engine isolate and a kernel instance, a few MB. The default is the
+   * number of CPUs plus two; 0 turns the pool off.
    */
   workerPool?: number;
 }
@@ -220,6 +229,13 @@ let resources: ReturnType<typeof read_resources> | undefined;
 const load_resources = () => (resources ??= read_resources());
 
 const PAGE_SIZE = 0x10000;
+
+/*
+ * Workers whose threads ended return to the idle pool, which they may grow
+ * to this many times its size: the pool refills as soon as a spawn takes a
+ * worker, before that worker's thread ends.
+ */
+const REUSE_LIMIT = 2;
 // Leave the final wasm32 page out so the physical-memory size fits in u32.
 const KERNEL_MEMORY_MAXIMUM_PAGES = 0xffff;
 
@@ -471,8 +487,20 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     let booted_instance: Instance | undefined;
 
     // Started workers waiting for a thread, newest last. Each makes its
-    // kernel instance while it waits.
+    // kernel instance while it waits, or kept the one of its last thread.
     const idle: WorkerHandle[] = [];
+    // What each reused worker holds, idle or not: see worker_idle below.
+    const holding = new Map<WorkerHandle, Held>();
+    // Whether the page may reuse a worker that holds this much.
+    const may_hold = (worker: WorkerHandle, { memories, bytes }: Held) => {
+      for (const [other, held] of holding) {
+        if (other === worker) continue;
+        memories += held.memories;
+        bytes += held.bytes;
+      }
+      const limit = platform.held_memory_limit;
+      return memories <= limit.memories && bytes <= limit.bytes;
+    };
     // The handles of the exec cache images each worker holds. A worker gets
     // the images with its thread, so that a cache hit can run in place, but
     // cloning a Module into a worker costs a few µs: send each one once,
@@ -548,11 +576,33 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
               assert(booted_instance);
               booted_instance.exports.__indirect_function_table.get(message.fn >>> 0)!(message.arg);
               break;
+            case "worker_idle":
+              // A worker whose thread ended keeps its kernel instance for
+              // another, which saves starting a worker and instantiating the
+              // kernel. But it holds the user memories of its past threads
+              // until it collects them, which may be never if its next
+              // thread lives on, so reused workers hold a bounded total.
+              if (current() && idle.length < REUSE_LIMIT * pool_size && may_hold(worker, message)) {
+                holding.set(worker, { memories: message.memories, bytes: message.bytes });
+                // The worker drops images when its thread cannot use them.
+                held.set(worker, new Set(message.exec_handles));
+                idle.push(worker);
+              } else {
+                holding.delete(worker);
+                worker.post({ type: "quit" } satisfies QuitMessage);
+              }
+              break;
+            case "worker_held":
+              if (holding.has(worker)) {
+                holding.set(worker, { memories: message.memories, bytes: message.bytes });
+              }
+              break;
             case "worker_exit": {
               // The worker closes itself after posting this message. Calling
               // terminate() here races that orderly shutdown and leaks the
               // worker's address-space reservations in WebKit.
               pool.delete(worker);
+              holding.delete(worker);
               break;
             }
             default:
@@ -649,7 +699,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         terminate_machine: unavailable,
         run_on_main: unavailable,
         get_user_context: unavailable,
-        worker_exit: unavailable,
+        halt_worker: unavailable,
         exec_cache_drop: (handle) => cache.drop(handle),
       }),
       user: {
