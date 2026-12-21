@@ -194,33 +194,52 @@ function user_imports({
     }
   }
 
-  function copy_bytes(
-    destination_memory: WebAssembly.Memory,
-    destination: number,
-    source_memory: WebAssembly.Memory,
-    source: number,
-    length: number,
-  ): number {
-    const to = memory_bytes(destination_memory, destination, length);
-    const from = memory_bytes(source_memory, source, length);
-    if (!to || !from) return length;
+  // Views of the whole kernel memory and of the user memory, kept between
+  // copies, which are the hottest imports: every syscall that passes a buffer
+  // or a struct makes one. Shared memories only grow, so a view that covers
+  // a range when it is made covers it for good. A range past a view's end
+  // reads memory.buffer again, which sees growth in other workers.
+  let kernel_view: Uint8Array = new Uint8Array(0);
+  let user_view_memory: WebAssembly.Memory | null = null;
+  let user_view: Uint8Array = new Uint8Array(0);
 
-    try {
-      to.set(from);
-      return 0;
-    } catch {
-      return length;
+  function kernel_bytes(end: number): Uint8Array {
+    if (end > kernel_view.length) kernel_view = new Uint8Array(kernel_memory.buffer);
+    return kernel_view;
+  }
+
+  function user_bytes(memory: WebAssembly.Memory, end: number): Uint8Array {
+    if (memory !== user_view_memory || end > user_view.length) {
+      user_view_memory = memory;
+      user_view = new Uint8Array(memory.buffer);
     }
+    return user_view;
   }
 
   // How many of the `length` bytes at `address` lie inside user memory. Like
   // a range that runs into an unmapped page, a range that runs off the end
   // of linear memory transfers up to the end: callers such as
   // generic_perform_write() rely on a short copy to make progress.
-  function user_extent(address: number, length: number): number {
-    assert(context);
-    const size = context.memory.buffer.byteLength;
-    return address < size ? Math.min(length, size - address) : 0;
+  function user_extent(user: Uint8Array, address: number, length: number): number {
+    return address < user.length ? Math.min(length, user.length - address) : 0;
+  }
+
+  // Most copies are a few bytes, such as a syscall's struct, for which a
+  // loop is faster than making the subarray that set() takes.
+  const SMALL_COPY = 64;
+
+  function copy_bytes(
+    to: Uint8Array,
+    destination: number,
+    from: Uint8Array,
+    source: number,
+    length: number,
+  ): void {
+    if (length <= SMALL_COPY) {
+      for (let i = 0; i < length; i++) to[destination + i] = from[source + i]!;
+    } else {
+      to.set(from.subarray(source, source + length), destination);
+    }
   }
 
   function user_atomic_word(uaddr: number): Int32Array | null {
@@ -587,40 +606,44 @@ function user_imports({
       },
 
       // memory:
+      // Each returns how many bytes it did not copy. A kernel range out of
+      // bounds copies nothing.
       read(to, from, n) {
         const length = n >>> 0;
         if (!context) return length;
+        const destination = to >>> 0;
         const source = from >>> 0;
-        const copied = user_extent(source, length);
-        return (
-          length - copied + copy_bytes(kernel_memory, to >>> 0, context.memory, source, copied)
-        );
+        const user = user_bytes(context.memory, source + length);
+        const copied = user_extent(user, source, length);
+        const kernel = kernel_bytes(destination + copied);
+        if (destination + copied > kernel.length) return length;
+        copy_bytes(kernel, destination, user, source, copied);
+        return length - copied;
       },
       write(to, from, n) {
         const length = n >>> 0;
         if (!context) return length;
         const destination = to >>> 0;
-        const copied = user_extent(destination, length);
-        return (
-          length -
-          copied +
-          copy_bytes(context.memory, destination, kernel_memory, from >>> 0, copied)
-        );
+        const source = from >>> 0;
+        const user = user_bytes(context.memory, destination + length);
+        const copied = user_extent(user, destination, length);
+        const kernel = kernel_bytes(source + copied);
+        if (source + copied > kernel.length) return length;
+        copy_bytes(user, destination, kernel, source, copied);
+        return length - copied;
       },
       write_zeroes(to, n) {
         const length = n >>> 0;
         if (!context) return length;
         const address = to >>> 0;
-        const cleared = user_extent(address, length);
-        const destination = memory_bytes(context.memory, address, cleared);
-        if (!destination) return length;
-
-        try {
-          destination.fill(0);
-          return length - cleared;
-        } catch {
-          return length;
+        const user = user_bytes(context.memory, address + length);
+        const cleared = user_extent(user, address, length);
+        if (cleared <= SMALL_COPY) {
+          for (let i = address, end = address + cleared; i < end; i++) user[i] = 0;
+        } else {
+          user.fill(0, address, address + cleared);
         }
+        return length - cleared;
       },
       futex_atomic_op(oldval, uaddr, op, oparg) {
         const word = user_atomic_word(uaddr);
