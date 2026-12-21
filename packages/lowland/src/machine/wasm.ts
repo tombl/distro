@@ -309,6 +309,11 @@ export function uncatchable(error: unknown): WebAssembly.RuntimeError {
   return trap;
 }
 
+// Fixed for the life of the realm. The kernel reads the clock often, for
+// scheduler accounting and timer deadlines, and reading the property costs a
+// call into the engine each time.
+const time_origin = performance.timeOrigin;
+
 export function kernel_imports({
   is_worker,
   memory,
@@ -382,7 +387,7 @@ export function kernel_imports({
         In server runtimes it has full nanosecond precision, but this code
         rounds to the same 5μs precision.
       */
-      return BigInt(Math.round((performance.now() + performance.timeOrigin) * 200)) * 5000n;
+      return BigInt(Math.round((performance.now() + time_origin) * 200)) * 5000n;
     },
 
     get_stacktrace: (buf, size) => {
