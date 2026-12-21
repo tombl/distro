@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import { KernelCopies, type UserCopies } from "./copy.ts";
 import { listen_endpoint, post_endpoint } from "./endpoint.ts";
 import {
   EXEC_IMAGE_HANDLE,
@@ -258,6 +259,54 @@ function user_imports({
     return true;
   }
 
+  // Each returns how many bytes it did not copy. A kernel range out of
+  // bounds copies nothing. The direct copies in copy.ts give the same results.
+  const js_copies: UserCopies = {
+    read(to, from, n) {
+      const length = n >>> 0;
+      if (!context) return length;
+      copies?.copied(context.memory);
+      const destination = to >>> 0;
+      const source = from >>> 0;
+      const user = user_bytes(context.memory, source + length);
+      const copied = user_extent(user, source, length);
+      const kernel = kernel_bytes(destination + copied);
+      if (destination + copied > kernel.length) return length;
+      copy_bytes(kernel, destination, user, source, copied);
+      return length - copied;
+    },
+    write(to, from, n) {
+      const length = n >>> 0;
+      if (!context) return length;
+      copies?.copied(context.memory);
+      const destination = to >>> 0;
+      const source = from >>> 0;
+      const user = user_bytes(context.memory, destination + length);
+      const copied = user_extent(user, destination, length);
+      const kernel = kernel_bytes(source + copied);
+      if (source + copied > kernel.length) return length;
+      copy_bytes(user, destination, kernel, source, copied);
+      return length - copied;
+    },
+    write_zeroes(to, n) {
+      const length = n >>> 0;
+      if (!context) return length;
+      copies?.copied(context.memory);
+      const address = to >>> 0;
+      const user = user_bytes(context.memory, address + length);
+      const cleared = user_extent(user, address, length);
+      if (cleared <= SMALL_COPY) {
+        for (let i = address, end = address + cleared; i < end; i++) user[i] = 0;
+      } else {
+        user.fill(0, address, address + cleared);
+      }
+      return length - cleared;
+    },
+  };
+  // Copies that skip JS once the user memory has made a few, where the
+  // engine supports it.
+  const copies = KernelCopies.create(kernel_memory, js_copies);
+
   function call_start(): void {
     assert(instance);
     const { _start } = instance.exports;
@@ -494,6 +543,8 @@ function user_imports({
         return 0;
       },
       exec_instantiate() {
+        // The direct copies hold the memory being replaced.
+        copies?.reset();
         if (pending_reuse) {
           assert(context, "exec in place reuse without a context");
           const image = pending_reuse;
@@ -606,45 +657,7 @@ function user_imports({
       },
 
       // memory:
-      // Each returns how many bytes it did not copy. A kernel range out of
-      // bounds copies nothing.
-      read(to, from, n) {
-        const length = n >>> 0;
-        if (!context) return length;
-        const destination = to >>> 0;
-        const source = from >>> 0;
-        const user = user_bytes(context.memory, source + length);
-        const copied = user_extent(user, source, length);
-        const kernel = kernel_bytes(destination + copied);
-        if (destination + copied > kernel.length) return length;
-        copy_bytes(kernel, destination, user, source, copied);
-        return length - copied;
-      },
-      write(to, from, n) {
-        const length = n >>> 0;
-        if (!context) return length;
-        const destination = to >>> 0;
-        const source = from >>> 0;
-        const user = user_bytes(context.memory, destination + length);
-        const copied = user_extent(user, destination, length);
-        const kernel = kernel_bytes(source + copied);
-        if (source + copied > kernel.length) return length;
-        copy_bytes(user, destination, kernel, source, copied);
-        return length - copied;
-      },
-      write_zeroes(to, n) {
-        const length = n >>> 0;
-        if (!context) return length;
-        const address = to >>> 0;
-        const user = user_bytes(context.memory, address + length);
-        const cleared = user_extent(user, address, length);
-        if (cleared <= SMALL_COPY) {
-          for (let i = address, end = address + cleared; i < end; i++) user[i] = 0;
-        } else {
-          user.fill(0, address, address + cleared);
-        }
-        return length - cleared;
-      },
+      ...(copies?.imports ?? js_copies),
       futex_atomic_op(oldval, uaddr, op, oparg) {
         const word = user_atomic_word(uaddr);
         if (!word) return -14; // bad address
