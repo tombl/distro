@@ -67,13 +67,29 @@ export interface Machine {
   vmlinux: WebAssembly.Module;
   memory: WebAssembly.Memory;
 }
+/**
+ * A thread's user context as its InitMessage carries it. Receiving a shared
+ * WebAssembly.Memory costs its engine up to a millisecond, which a worker
+ * spends only on a memory it does not hold already: the spawning worker
+ * posts the memory in a UserMemoryMessage after the InitMessage, and a
+ * worker that holds it closes the port before that message arrives.
+ */
+export interface ThreadUser {
+  module: WebAssembly.Module;
+  maximum_pages: number;
+  /** Names the memory among those of the machine's workers. */
+  memory_id: string;
+}
+export interface UserMemoryMessage {
+  memory: WebAssembly.Memory;
+}
 export interface InitMessage {
   type: "init";
   fn: number;
   arg: number;
   /** The kernel, unless the page sent this worker it already. */
   machine?: Machine;
-  user: UserContext | null;
+  user: ThreadUser | null;
   /** Set for a COPY clone. */
   copy: boolean;
   /**
@@ -856,11 +872,11 @@ function user_imports({
  * COPY clone or allocating it for an exec successor. Returns undefined if
  * that failed.
  */
-function take_user_context(init: InitMessage): UserContext | null | undefined {
-  // The event that delivered the message keeps it reachable for the worker's
-  // lifetime, so clear the references there.
-  const { user, copy, exec } = init;
-  init.user = null;
+function take_user_context(
+  init: InitMessage,
+  user: UserContext | null,
+): UserContext | null | undefined {
+  const { copy, exec } = init;
   if (exec) {
     assert(!user && !copy, "exec successor with a user context");
     assert(exec.module, "exec successor without its image");
@@ -1025,12 +1041,36 @@ function create_kernel(vmlinux: WebAssembly.Module, memory: WebAssembly.Memory):
 
 /** The kernel instance a pooled worker made, until a thread takes it. */
 let prewarmed: Kernel | null = null;
-/**
- * The kernel, from the page's first message to this worker. Receiving a
- * shared WebAssembly.Memory costs its engine up to a millisecond, which a
- * thread's init no longer spends.
- */
+
+/** The kernel, from the page's first message to this worker. */
 let machine: Machine | null = null;
+
+/*
+ * The user memory of this worker's last thread, by memory_id. A thread that
+ * spawns a series of children, such as a shell, spawns them with the same
+ * memory, often into the same reused workers. Only the last is kept, as it
+ * keeps a COPY clone's source alive for as long as the clone runs.
+ */
+let received: { id: string; memory: WebAssembly.Memory } | null = null;
+const memory_ids = new WeakMap<WebAssembly.Memory, string>();
+const memory_id_prefix = Array.from(crypto.getRandomValues(new Uint32Array(2)), (word) =>
+  word.toString(36),
+).join("");
+let next_memory_id = 0;
+
+function receive_memory(id: string, memory: WebAssembly.Memory): void {
+  memory_ids.set(memory, id);
+  received = { id, memory };
+}
+
+function memory_id(memory: WebAssembly.Memory): string {
+  let id = memory_ids.get(memory);
+  if (id === undefined) {
+    id = `${memory_id_prefix}:${next_memory_id++}`;
+    memory_ids.set(memory, id);
+  }
+  return id;
+}
 
 function prewarm({ vmlinux, memory, exec_modules: modules }: PrewarmMessage) {
   machine = { vmlinux, memory };
@@ -1046,15 +1086,19 @@ function prewarm({ vmlinux, memory, exec_modules: modules }: PrewarmMessage) {
   }
 }
 
-function start(init: InitMessage) {
+function start(init: InitMessage, user_context: UserContext | null) {
   const { fn, arg, exec, spawn_wait } = init;
-  // Only a thread that shares or copies a user context execs in place.
-  if (!init.user) exec_modules.clear();
+  if (!init.user) {
+    // Only a thread that shares or copies a user context execs in place, and
+    // a thread without one has no use for the last thread's memory.
+    exec_modules.clear();
+    received = null;
+  }
+  if (init.machine) machine = init.machine;
+  assert(machine, "a thread without the kernel");
   let kernel = prewarmed;
   prewarmed = null;
   report_collections = false;
-  if (init.machine) machine = init.machine;
-  assert(machine, "a thread without the kernel");
   const memory = kernel?.memory ?? machine.memory;
   // Refresh every WebAssembly.Memory received across a worker boundary
   // immediately, including any future additions to InitMessage. Chromium can
@@ -1064,7 +1108,7 @@ function start(init: InitMessage) {
 
   // A failed copy or allocation fails the clone or execve with ENOMEM, before
   // execve's point of no return.
-  const context = take_user_context(init);
+  const context = take_user_context(init, user_context);
   if (!kernel) {
     try {
       kernel = create_kernel(machine.vmlinux, memory);
@@ -1157,11 +1201,18 @@ function worker_imports(
           type: "init",
           fn,
           arg,
-          user: context,
+          user: context && {
+            module: context.module,
+            maximum_pages: context.maximum_pages,
+            memory_id: memory_id(context.memory),
+          },
           copy: user_memory === UserMemory.Copy,
           spawn_wait,
           exec,
         } satisfies InitMessage);
+        if (context) {
+          direct.port2.postMessage({ memory: context.memory } satisfies UserMemoryMessage);
+        }
 
         // Never wait here: the new worker may not start until another worker
         // exits. For COPY and EXEC the kernel sleeps on spawn_wait, which the
@@ -1223,19 +1274,34 @@ listen_endpoint(endpoint, {
       const { port, exec_module } = message;
       if (message.machine) machine = message.machine;
       update_exec_modules(message.exec_handles, message.exec_modules);
+      let init: InitMessage | null = null;
+      const begin = (user: UserContext | null) => {
+        stop_listening();
+        port.close();
+        start(init!, user);
+      };
       const stop_listening = listen_endpoint(port, {
         message(data) {
-          stop_listening();
-          port.close();
-          const init = data as InitMessage;
+          if (init) {
+            // The user memory, which this worker did not hold.
+            const { memory } = data as UserMemoryMessage;
+            receive_memory(init.user!.memory_id, memory);
+            begin({ ...init.user!, memory });
+            return;
+          }
+          init = data as InitMessage;
           if (init.exec && exec_module) init.exec.module = exec_module;
-          start(init);
+          const { user } = init;
+          if (!user) return begin(null);
+          if (received?.id !== user.memory_id) return;
+          begin({ ...user, memory: received.memory });
         },
       });
       port.start();
       return;
     }
 
-    start(message);
+    assert(message.user === null, "a user context from the page");
+    start(message, null);
   },
 });

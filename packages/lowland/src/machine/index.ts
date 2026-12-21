@@ -667,11 +667,13 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       // COPY and EXEC originate only from userspace in a worker; never block
       // the browser's main agent waiting for another worker's allocation.
       assert(user_memory === UserMemory.None || user_memory === UserMemory.Share);
+      // The page has no user context of its own to share.
+      assert(user === null, "a user context on the main thread");
       start_worker(name, {
         type: "init",
         fn,
         arg,
-        user,
+        user: null,
         copy: false,
         spawn_wait: null,
         exec: null,
