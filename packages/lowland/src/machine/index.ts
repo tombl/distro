@@ -31,6 +31,7 @@ import {
   UserMemory,
 } from "./wasm.ts";
 import type {
+  DropSpareMessage,
   ForwardedInitMessage,
   Held,
   InitMessage,
@@ -491,15 +492,20 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     const idle: WorkerHandle[] = [];
     // What each reused worker holds, idle or not: see worker_idle below.
     const holding = new Map<WorkerHandle, Held>();
-    // Whether the page may reuse a worker that holds this much.
-    const may_hold = (worker: WorkerHandle, { memories, bytes }: Held) => {
-      for (const [other, held] of holding) {
-        if (other === worker) continue;
-        memories += held.memories;
-        bytes += held.bytes;
+    // Whether the reused workers hold no more than the limit, with or
+    // without their spares. Workers share memories, as the children of a
+    // shell borrow its memory, and each counts once.
+    const within_limit = (spares: boolean) => {
+      const sizes = new Map<string, number>();
+      for (const { memories, spare } of holding.values()) {
+        for (const [id, bytes] of memories) {
+          if (spares || id !== spare) sizes.set(id, Math.max(bytes, sizes.get(id) ?? 0));
+        }
       }
+      let bytes = 0;
+      for (const size of sizes.values()) bytes += size;
       const limit = platform.held_memory_limit;
-      return memories <= limit.memories && bytes <= limit.bytes;
+      return sizes.size <= limit.memories && bytes <= limit.bytes;
     };
     // The handles of the exec cache images each worker holds. A worker gets
     // the images with its thread, so that a cache hit can run in place, but
@@ -582,19 +588,36 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
               // kernel. But it holds the user memories of its past threads
               // until it collects them, which may be never if its next
               // thread lives on, so reused workers hold a bounded total.
-              if (current() && idle.length < REUSE_LIMIT * pool_size && may_hold(worker, message)) {
-                holding.set(worker, { memories: message.memories, bytes: message.bytes });
+              // A spare, the dead memory a worker keeps for its next thread,
+              // gives way instead: the page keeps a worker if it would
+              // without its spare, then asks the longest idle workers to
+              // drop theirs until the spares fit too. The engines that bound
+              // the memories collect a dropped spare promptly.
+              holding.set(worker, { memories: message.memories, spare: message.spare });
+              if (current() && idle.length < REUSE_LIMIT * pool_size && within_limit(false)) {
                 // The worker drops images when its thread cannot use them.
                 held.set(worker, new Set(message.exec_handles));
                 idle.push(worker);
+                for (const other of idle) {
+                  if (within_limit(true)) break;
+                  const { memories, spare } = holding.get(other) ?? {};
+                  if (!memories || spare == null) continue;
+                  other.post({ type: "drop_spare" } satisfies DropSpareMessage);
+                  holding.set(other, {
+                    memories: memories.filter(([id]) => id !== spare),
+                    spare: null,
+                  });
+                }
               } else {
                 holding.delete(worker);
                 worker.post({ type: "quit" } satisfies QuitMessage);
               }
               break;
             case "worker_held":
+              // From an idle worker, which may have taken a thread since.
               if (holding.has(worker)) {
-                holding.set(worker, { memories: message.memories, bytes: message.bytes });
+                const spare = idle.includes(worker) ? message.spare : null;
+                holding.set(worker, { memories: message.memories, spare });
               }
               break;
             case "worker_exit": {
@@ -637,6 +660,17 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
       if (!current()) return;
       const worker = idle.pop() ?? create_worker(name);
+      // Its thread takes its spare or drops it, but a CLONE_VM child keeps
+      // it for an exec in place, as long as it lives: count it then.
+      const reused = holding.get(worker);
+      if (reused?.spare != null) {
+        const { memories, spare } = reused;
+        const keeps = init.type === "forwarded_init" && init.exec_in_place;
+        holding.set(worker, {
+          memories: keeps ? memories : memories.filter(([id]) => id !== spare),
+          spare: null,
+        });
+      }
       if (!has_machine.has(worker)) {
         init.machine = { vmlinux, memory };
         has_machine.add(worker);

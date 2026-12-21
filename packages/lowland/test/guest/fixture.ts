@@ -14,7 +14,7 @@ import { once } from "node:events";
 import { createConnection } from "node:net";
 import { Duplex } from "node:stream";
 import { test, type TestContext } from "node:test";
-import { network_test, root_mount, user_trap } from "./assets.ts";
+import { memory_zero, network_test, root_mount, user_trap } from "./assets.ts";
 import { closed_input, console_output } from "./helpers.ts";
 
 /** One `connectTcp` invocation, observed from the host. */
@@ -100,6 +100,8 @@ export function guest_test(
       await guest.fs.chmod("/tmp/network-test", 0o755);
       await guest.fs.writeFile("/tmp/user-trap", user_trap);
       await guest.fs.chmod("/tmp/user-trap", 0o755);
+      await guest.fs.writeFile("/tmp/memory-zero", memory_zero);
+      await guest.fs.chmod("/tmp/memory-zero", 0o755);
       return guest;
     }
 

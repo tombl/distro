@@ -35,6 +35,12 @@ export const network_test = await asset("network-test");
 /** A static guest executable whose entrypoint executes Wasm `unreachable`. */
 export const user_trap = await asset("user-trap");
 
+/**
+ * A static guest executable that fails unless the memory it has not written
+ * yet reads as zero, then dirties it for any process that reuses it.
+ */
+export const memory_zero = await asset("memory-zero");
+
 /** A static guest executable that execs from clone children with changed credentials and set-id images. */
 export const exec_creds = await asset("exec-creds");
 

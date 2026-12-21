@@ -16,10 +16,17 @@ interface Platform {
   quit(): void;
   /**
    * How many user memories, and how many bytes of them, the workers waiting
-   * for a thread may hold before the engine collects them. Each keeps its
-   * pages and its reservation of address space.
+   * for a thread may hold before the engine collects them, counting a memory
+   * that several hold once. Each keeps its pages and its reservation of
+   * address space.
    */
   held_memory_limit: { memories: number; bytes: number };
+  /**
+   * How long an idle worker keeps the zeroed memory of its last thread for
+   * its next one, in ms. Dropping it lets an engine that collects dead
+   * memories free its pages and its reservation of address space.
+   */
+  spare_memory_idle_ms: number;
 }
 
 const web: Platform = {
@@ -42,6 +49,8 @@ const web: Platform = {
   // collects dead memories promptly, so this caps the memories a reused
   // worker pins by taking a long-lived thread before it collects them.
   held_memory_limit: { memories: 8, bytes: 256 * 2 ** 20 },
+  // A burst of spawns reuses its spares within milliseconds.
+  spare_memory_idle_ms: 1000,
 };
 
 // Hand-written types for the slices of the node builtins we use, so that
@@ -83,6 +92,8 @@ function node(getBuiltinModule: GetBuiltinModule, process: NodeProcess): Platfor
     // Address space is plentiful outside a browser, but V8 seldom collects
     // an idle worker, so the memories' pages bound the reuse.
     held_memory_limit: { memories: 256, bytes: 512 * 2 ** 20 },
+    // Dropping a spare would free nothing until V8 collects it.
+    spare_memory_idle_ms: Infinity,
   };
 }
 

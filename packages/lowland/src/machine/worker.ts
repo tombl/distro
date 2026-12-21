@@ -44,7 +44,7 @@ interface ExecImage {
 
 /*
  * Exec runs the new image in a successor worker, so that every thread hosts
- * one user memory for its whole life and dropping the thread releases it. A
+ * one user memory for its whole life, which dies with the thread. A
  * CLONE_VM child's worker hosts its parent's memory, so its first exec swaps
  * in the new memory in place instead (exec_prepare). A COPY clone's first
  * exec runs in place too, reusing the clone's memory for the new image: see
@@ -180,6 +180,11 @@ export interface QuitMessage {
   type: "quit";
 }
 
+/** The page's answer to worker_idle when it wants the worker, not its spare. */
+export interface DropSpareMessage {
+  type: "drop_spare";
+}
+
 /*
  * A worker whose thread ends offers itself to the page for another thread,
  * keeping its kernel instance, rather than ending: starting a worker and
@@ -223,21 +228,90 @@ function track(memory: WebAssembly.Memory): void {
   collection.register(memory, ref);
 }
 
-/** allocate_shared_memory() for a user memory, tracked until it is collected. */
+/*
+ * A thread's user memory dies with it, unless the thread shared it with a
+ * CLONE_VM thread, which may outlive it. The worker keeps the last dead one,
+ * zeroed, for its next image or COPY clone. A new memory costs more than
+ * zeroing the pages the old image wrote: each page faults in on first touch,
+ * and the engine charges each memory to its heap, collecting for it. The
+ * worker zeroes the memory as its thread ends, before it offers itself for
+ * another, so the next spawn does not wait for it.
+ *
+ * The spare counts among the memories the worker holds, and an idle worker
+ * drops it after platform.spare_memory_idle_ms, or when the page asks, so
+ * that the page can keep other workers instead. A CLONE_VM child keeps it
+ * for an exec in place; one that is a thread of its parent never execs in
+ * place, so it keeps the spare for its whole life.
+ */
+
+/** The memories this worker allocated, which only its own threads write. */
+const allocated = new WeakSet<WebAssembly.Memory>();
+/** The memories this worker shared with a CLONE_VM thread. */
+const shared = new WeakSet<WebAssembly.Memory>();
+let spare: { memory: WebAssembly.Memory; maximum_pages: number } | null = null;
+let spare_timeout: ReturnType<typeof setTimeout> | undefined;
+/** Zeroing a memory reads all of it: past this size, a new one costs less. */
+const SPARE_MAXIMUM_BYTES = 32 * 2 ** 20;
+
+/** Keeps a thread's memory for the next, if it died with the thread. */
+function keep_spare(context: UserContext | null): void {
+  if (!context) return;
+  const { memory, maximum_pages } = context;
+  if (!allocated.has(memory) || shared.has(memory)) return;
+  if (memory.buffer.byteLength > SPARE_MAXIMUM_BYTES) return;
+  try {
+    // Like a new memory, the next image's must read as zero, including the
+    // once-flag of the start function that initializes its data.
+    zero_memory(memory);
+  } catch {
+    return;
+  }
+  spare = { memory, maximum_pages };
+}
+
+function drop_spare(): void {
+  clearTimeout(spare_timeout);
+  spare = null;
+}
+
+/**
+ * allocate_shared_memory() for a user memory, tracked until it is collected,
+ * or the spare, if it is no larger than initial_pages. Memories cannot
+ * shrink, and a new image starts at its module's minimum, as a new memory
+ * would: its allocator and brk() learn the size from memory.size, and a
+ * COPY clone goes on from its parent's state, which knows the parent's size.
+ */
 function allocate_user_memory(initial_pages: number, maximum_pages: number) {
+  const reused = spare;
+  spare = null;
+  const pages = reused ? reused.memory.buffer.byteLength / 0x10000 : 0;
+  // The reservation must be what this image, with its RLIMIT_AS, allows.
+  if (reused?.maximum_pages === maximum_pages && pages <= initial_pages) {
+    try {
+      if (pages < initial_pages) reused.memory.grow(initial_pages - pages);
+      return reused;
+    } catch {
+      // Allocate a new one, which may fail the same way.
+    }
+  }
   const allocated_memory = allocate_shared_memory(initial_pages, maximum_pages);
   track(allocated_memory.memory);
+  allocated.add(allocated_memory.memory);
   return allocated_memory;
 }
 
-/** The user memories this worker holds, and their size in bytes. */
+/**
+ * The user memories this worker holds, by memory_id, which names a memory
+ * the same in every worker that holds it, and their sizes in bytes.
+ */
 export interface Held {
-  memories: number;
-  bytes: number;
+  memories: [id: string, bytes: number][];
+  /** Which of them is the dead memory the worker keeps for its next thread. */
+  spare: string | null;
 }
 
 function holding(): Held {
-  let bytes = 0;
+  const memories: Held["memories"] = [];
   for (const ref of held) {
     const memory = ref.deref();
     if (!memory) {
@@ -246,9 +320,9 @@ function holding(): Held {
     }
     // Another worker may have grown it: refresh the buffer first.
     memory.grow(0);
-    bytes += memory.buffer.byteLength;
+    memories.push([memory_id(memory), memory.buffer.byteLength]);
   }
-  return { memories: held.size, bytes };
+  return { memories, spare: spare && memory_id(spare.memory) };
 }
 
 /** Offers this worker and its kernel instance, now free of the ended thread. */
@@ -1087,6 +1161,7 @@ function start(init: InitMessage, user_context: UserContext | null) {
   }
   if (init.machine) machine = init.machine;
   assert(machine, "a thread without the kernel");
+  clearTimeout(spare_timeout);
   let kernel = prewarmed;
   prewarmed = null;
   report_collections = false;
@@ -1100,6 +1175,9 @@ function start(init: InitMessage, user_context: UserContext | null) {
   // A failed copy or allocation fails the clone or execve with ENOMEM, before
   // execve's point of no return.
   const context = take_user_context(init, user_context);
+  // Of the threads that did not take the spare, only a CLONE_VM child may
+  // still use it, for an exec in place.
+  if (!init.user || init.copy) spare = null;
   if (!kernel) {
     try {
       kernel = create_kernel(machine.vmlinux, memory);
@@ -1148,7 +1226,14 @@ function start(init: InitMessage, user_context: UserContext | null) {
   } catch (error) {
     if (error !== HALT_KERNEL) throw error;
     // The machine may have ended instead.
-    if (thread_ended) offer(kernel);
+    if (thread_ended) {
+      keep_spare(user.context);
+      // Or the spare of a past thread, which a CLONE_VM child kept.
+      if (spare && Number.isFinite(platform.spare_memory_idle_ms)) {
+        spare_timeout = setTimeout(drop_spare, platform.spare_memory_idle_ms);
+      }
+      offer(kernel);
+    }
   }
 }
 
@@ -1176,6 +1261,8 @@ function worker_imports(
           if (!image) return -22; // invalid argument
           exec = { ...image, control: new Int32Array(new SharedArrayBuffer(4)) };
         }
+
+        if (context && user_memory === UserMemory.Share) shared.add(context.memory);
 
         const direct = new MessageChannel();
         postMessage(
@@ -1246,10 +1333,20 @@ function worker_imports(
 
 listen_endpoint(endpoint, {
   message(raw) {
-    const message = raw as InitMessage | ForwardedInitMessage | PrewarmMessage | QuitMessage;
+    const message = raw as
+      | InitMessage
+      | ForwardedInitMessage
+      | PrewarmMessage
+      | QuitMessage
+      | DropSpareMessage;
 
     if (message.type === "quit") {
       quit();
+      return;
+    }
+
+    if (message.type === "drop_spare") {
+      drop_spare();
       return;
     }
 

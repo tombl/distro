@@ -260,6 +260,22 @@ guest_test("processes", async (t, fixture) => {
       });
     });
 
+    await t.test("starts each process in memory that reads as zero", async () => {
+      // A worker may give a process the memory of one that ended. Each run
+      // checks that the memory it has not written reads as zero, then
+      // dirties it: directly from the agent, and through a shell's forks.
+      for (let i = 0; i < 6; i++) {
+        const result = await guest.run(["/tmp/memory-zero"]);
+        assert.deepEqual(result.status, succeeded, decode(result.stdout));
+      }
+      const forked = await guest.run([
+        "sh",
+        "-c",
+        "for i in 1 2 3 4 5 6; do /tmp/memory-zero || exit; done",
+      ]);
+      assert.deepEqual(forked.status, succeeded, decode(forked.stdout));
+    });
+
     await t.test("reports explicit exit statuses", async () => {
       const exited = await guest.spawn(["sh", "-c", "exit 37"]);
       assert.deepEqual(await exited.status, {

@@ -70,6 +70,7 @@ let
     "exec-creds" = "${test-program "exec-creds"}/bin/exec-creds";
     "network-test" = "${test-program "network-test"}/bin/network-test";
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";
+    "memory-zero" = "${test-program "memory-zero"}/bin/memory-zero";
     "getdents-inode" = "${test-program "getdents-inode"}/bin/getdents-inode";
 
     # The runner's own disks.
