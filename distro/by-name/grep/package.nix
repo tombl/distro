@@ -18,21 +18,18 @@ stdenv.mkDerivation (finalAttrs: {
     "--disable-nls"
   ];
 
-  # gnulib's libsigsegv treats every __linux__ target as able to catch SIGSEGV
-  # and recover from stack overflow, then compiles stackvma.c/sigsegv.c against
-  # mmap, munmap, and mincore to locate the faulting stack VMA. wasm has none of
-  # those, no memory protection, and never delivers SIGSEGV, so this machinery
-  # cannot exist here. Exclude __wasm__ from the three capability macros; grep's
-  # only use is a nice-to-have c_stack_action() diagnostic that becomes a no-op.
+  # LLVM's linear-memory stack grows down. The autoconf and gnulib
+  # probes cannot run target code when cross-compiling. Both cache the
+  # answer, and gnulib tests the message to decide whether to probe.
+  ac_cv_c_stack_direction = "-1";
+  sv_cv_stack_direction = "-1";
+  sv_cv_stack_direction_msg = "grows down";
+
+  # Keep gnulib's regular Linux VMA lookup. The engine call stack is
+  # separate and sigaltstack still returns ENOSYS on wasm.
   postPatch = ''
-    sed -i 's|^# define HAVE_SIGSEGV_RECOVERY 1|#if !defined __wasm__\n# define HAVE_SIGSEGV_RECOVERY 1\n#endif|' lib/sigsegv.in.h
-    sed -i 's|^# define HAVE_STACK_OVERFLOW_RECOVERY 1|#if !defined __wasm__\n# define HAVE_STACK_OVERFLOW_RECOVERY 1\n#endif|' lib/sigsegv.in.h
-    sed -i 's|^# define HAVE_STACKVMA 1|#if !defined __wasm__\n# define HAVE_STACKVMA 1\n#endif|' lib/stackvma.h
-    # stackvma.c selects its implementation directly on __linux__, ignoring the
-    # header macro above; steer wasm to the file's generic "no way" #else stub.
-    # && binds tighter than ||, so this reads (!wasm && linux) || android || ...,
-    # which is false on wasm (no other OS macro is set) and unchanged elsewhere.
-    sed -i 's~^#if defined __linux__ || defined __ANDROID__~#if !defined __wasm__ \&\& defined __linux__ || defined __ANDROID__~' lib/stackvma.c
+    substituteInPlace lib/sigsegv.in.h \
+      --replace-fail '# define HAVE_STACK_OVERFLOW_RECOVERY 1' '/* No alternate signal stack. */'
   '';
 
   postFixup = ''
