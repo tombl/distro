@@ -2,13 +2,19 @@
 
 #include <unistd.h>
 
+static void expect_rejected(char *path)
+{
+	char *const argv[] = { path, NULL };
+
+	execv(path, argv);
+	if (errno != ENOEXEC)
+		test_perror(path);
+}
+
 int main(void)
 {
-	char *const argv[] = { "/bin/module-defined-memory", NULL };
-
-	execv(argv[0], argv);
-	if (errno != ENOEXEC)
-		test_perror("exec module-defined-memory");
-
+	/* Neither executable may create a second memory or grow machine RAM. */
+	expect_rejected("/bin/module-defined-memory");
+	expect_rejected("/bin/memory-grow");
 	test_pass();
 }

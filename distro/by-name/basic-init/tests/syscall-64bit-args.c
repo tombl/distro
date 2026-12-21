@@ -3,6 +3,7 @@
 
 #include <fcntl.h>
 #include <stdint.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -16,23 +17,16 @@
 
 #define GIB (1LL << 30)
 
-enum {
-	page_size = 64 * 1024,
-};
-
-/*
- * Returns a buffer at or above 2 GiB, where a pointer has its sign bit set.
- * Nothing else allocates in the pages grown here.
- */
+/* Exercise sign extension without allocating the lower two GiB. */
 static char *high_buffer(void)
 {
-	size_t pages = (size_t)(2 * GIB / page_size) + 1;
-	size_t current = __builtin_wasm_memory_size(0);
+	char *p = mmap((void *)(uintptr_t)(2 * GIB), getpagesize(),
+		       PROT_READ | PROT_WRITE,
+		       MAP_FIXED_NOREPLACE | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 
-	if (current < pages &&
-	    __builtin_wasm_memory_grow(0, pages - current) == SIZE_MAX)
-		test_fail("growing linear memory past 2 GiB");
-	return (char *)(uintptr_t)((__builtin_wasm_memory_size(0) - 1) * page_size);
+	if (p == MAP_FAILED)
+		test_perror("mmap at 2 GiB");
+	return p;
 }
 
 static const char path[] = "/syscall-64bit-args.tmp";

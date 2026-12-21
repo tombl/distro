@@ -1,5 +1,4 @@
-;; Compiles, but its data segment lies past the memory's initial size, so
-;; instantiating it fails.
+;; The transformer must reject active data outside the initial mapping.
 (module
   (import "env" "memory" (memory 1 2 shared))
   (data (i32.const 0x20000) "past the end")

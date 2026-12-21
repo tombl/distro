@@ -5,18 +5,14 @@
 #include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
-/*
- * A user buffer that runs off the end of linear memory is valid up to the
- * end. Like a buffer that runs into an unmapped page on Linux, transfers
- * stop there: a write copies the valid prefix instead of spinning in the
- * kernel, and a read fills it.
- */
+/* A transfer into an inaccessible page must return the valid prefix. */
 enum { valid = 100, length = 200, stack_size = 64 * 1024 };
 
 static char *end;
@@ -43,10 +39,16 @@ int main(void)
 
 	if (!stack)
 		test_perror("malloc");
-	/* A page of our own at the end of memory, which malloc never hands out. */
-	if (__builtin_wasm_memory_grow(0, 1) == (size_t)-1)
-		test_fail("memory.grow failed");
-	end = (char *)(uintptr_t)(__builtin_wasm_memory_size(0) * 65536);
+	if (mkdir("/tmp", 01777) == -1 && errno != EEXIST)
+		test_perror("mkdir /tmp");
+	size_t page = getpagesize();
+	char *mapping = mmap(NULL, 2 * page, PROT_READ | PROT_WRITE,
+			     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (mapping == MAP_FAILED)
+		test_perror("mmap");
+	end = mapping + page;
+	if (mprotect(end, page, PROT_NONE) == -1)
+		test_perror("protect second page");
 	fd = open("/tmp/partial-copy", O_RDWR | O_CREAT | O_TRUNC, 0600);
 	if (fd == -1)
 		test_perror("open");
@@ -65,12 +67,12 @@ int main(void)
 		if (i == 49) {
 			kill(pid, SIGKILL);
 			waitpid(pid, &status, 0);
-			test_fail("write of a buffer ending past memory hung");
+			test_fail("write across PROT_NONE hung");
 		}
 		nanosleep(&pause, 0);
 	}
 	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
-		test_fail("write past the end of memory was not short");
+		test_fail("write across PROT_NONE was not short");
 
 	if (pread(fd, buffer, length, 0) != valid)
 		test_perror("pread written prefix");
@@ -84,7 +86,7 @@ int main(void)
 		test_perror("pwrite");
 	got = pread(fd, end - valid, length, 0);
 	if (got != valid)
-		test_fail("read past the end of memory was not short");
+		test_fail("read across PROT_NONE was not short");
 	for (int i = 0; i < valid; i++)
 		if (end[i - valid] != 'r')
 			test_fail("short read stored the wrong bytes");
@@ -98,11 +100,13 @@ int main(void)
 	memset(end - valid, 'r', valid);
 	got = read(zero, end - valid, length);
 	if (got != valid)
-		test_fail("zeroing past the end of memory was not short");
+		test_fail("zeroing across PROT_NONE was not short");
 	for (int i = 0; i < valid; i++)
 		if (end[i - valid] != 0)
 			test_fail("short zeroing left the wrong bytes");
 
+	if (munmap(mapping, 2 * page) == -1)
+		test_perror("munmap");
 	free(stack);
 	test_pass();
 }

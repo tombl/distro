@@ -12,9 +12,8 @@
 #include <unistd.h>
 
 /*
- * A CLONE_VM child runs on its parent's user memory, so its exec runs the new
- * image in the child's own worker rather than in a successor. Each case here
- * execs from a CLONE_VM child: the parent must be released at exec, keep its
+ * A CLONE_VM child shares the parent's mappings until exec. When it also
+ * uses CLONE_VFORK the parent must be released at exec, keep its
  * memory, and see the new image run; a failed exec must leave the child able
  * to exec again; and the exec'd image must be able to exec on, including from
  * signal handlers.
@@ -145,32 +144,33 @@ static void posix_spawn_loop(void)
 }
 
 /*
- * A failed exec leaves the child running on the parent's memory, including
- * one that fails after the new image's memory was allocated.
+ * Errors before begin_new_exec leave the borrowed mm intact.
  */
 static int failing_child(void *unused)
 {
-	enum { args = 60000 };
+	enum { args = 128 };
+	static char payload[65536];
 	static char *argv[args + 2];
 	char *bad_argv[] = { "/bin/data-past-memory", NULL };
 	char *envp[] = { NULL };
 	int i;
 
 	(void)unused;
+	memset(payload, 'x', sizeof(payload) - 1);
 	argv[0] = "/init";
 	for (i = 1; i <= args; i++)
-		argv[i] = "";
+		argv[i] = payload;
 	argv[args + 1] = NULL;
-	/* Fits the argument pages, but not the process arguments: E2BIG. */
+	/* Eight MiB of strings exceeds Linux's argument limit. */
 	execve("/init", argv, envp);
 	if (errno != E2BIG)
 		_exit(100);
-	execve("/nonexistent", argv + args, envp);
+	execve("/nonexistent", bad_argv, envp);
 	if (errno != ENOENT)
 		_exit(101);
-	/* Compiles and gets its memory, then fails to instantiate. */
+	/* Invalid active data must fail validation before committing exec. */
 	execve(bad_argv[0], bad_argv, envp);
-	if (errno != ENOEXEC && errno != ENOMEM)
+	if (errno != ENOEXEC)
 		_exit(103);
 	exec_self("exit", "0");
 	_exit(102);
@@ -185,9 +185,8 @@ static void failed_exec_then_exec(void)
 }
 
 /*
- * The new image's start function runs before the exec commits, on the
- * parent's side of it, so its syscalls and siginfo copies fail, including
- * when a SA_SIGINFO handler execs it. The image then exits with 5.
+ * The new image runs its start function after committing exec. It must
+ * be able to make syscalls and must not inherit the old handler's siginfo.
  */
 static void exec_start_syscall(void)
 {
@@ -223,13 +222,8 @@ static int start_syscall_child(void *from_handler)
 	_exit(124);
 }
 
-/*
- * A SA_SIGINFO handler whose exec fails in the new image's start function,
- * after that copied siginfo, returns normally.
- */
-static volatile int failed_exec_errno;
-
-static void failed_exec_handler(int sig, siginfo_t *info, void *context)
+/* A trap in the new image cannot return to the replaced handler. */
+static void trapping_exec_handler(int sig, siginfo_t *info, void *context)
 {
 	char *argv[] = { "/bin/start-trap", NULL };
 	char *envp[] = { NULL };
@@ -238,27 +232,27 @@ static void failed_exec_handler(int sig, siginfo_t *info, void *context)
 	(void)info;
 	(void)context;
 	execve(argv[0], argv, envp);
-	failed_exec_errno = errno;
+	_exit(127);
 }
 
-static int failed_exec_handler_child(void *unused)
+static int trapping_exec_handler_child(void *unused)
 {
 	struct sigaction action;
 
 	(void)unused;
 	memset(&action, 0, sizeof(action));
-	action.sa_sigaction = failed_exec_handler;
+	action.sa_sigaction = trapping_exec_handler;
 	action.sa_flags = SA_SIGINFO;
 	if (sigaction(SIGUSR2, &action, NULL) != 0)
 		_exit(125);
 	kill(getpid(), SIGUSR2);
-	_exit(failed_exec_errno == ENOEXEC ? 0 : 109);
+	_exit(109);
 }
 
 static void start_function_syscall(void)
 {
 	pid_t pid;
-	int i;
+	int i, status;
 
 	for (i = 0; i < 2; i++) {
 		pid = clone_child(start_syscall_child, i ? (void *)1 : NULL,
@@ -267,9 +261,12 @@ static void start_function_syscall(void)
 				       "image with a start function");
 		expect_parent_memory("start function");
 	}
-	pid = clone_child(failed_exec_handler_child, NULL,
+	pid = clone_child(trapping_exec_handler_child, NULL,
 			  CLONE_VM | CLONE_VFORK, 0);
-	expect_exit(pid, 0, "SA_SIGINFO handler after a failed exec");
+	if (waitpid(pid, &status, 0) != pid)
+		test_perror("waitpid trapping exec");
+	if (!WIFSIGNALED(status) || WTERMSIG(status) != SIGSEGV)
+		test_fail("trap in a committed image did not kill the new process");
 	expect_parent_memory("start function trap");
 }
 

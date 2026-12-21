@@ -6,23 +6,28 @@
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#include <sys/wait.h>
 
 static _Atomic int worker_ready;
 static _Atomic int worker_done;
+static _Atomic int value;
 
 static void *worker(void *unused)
 {
 	(void)unused;
+	atomic_store(&value, 17);
 	atomic_store(&worker_ready, 1);
 	while (!atomic_load(&worker_done))
 		sched_yield();
+	if (atomic_load(&value) != 17)
+		return "child changed a sibling's memory";
 	return NULL;
 }
 
 static int child(void *unused)
 {
 	(void)unused;
-	return 0;
+	return atomic_exchange(&value, 29) == 17 ? 0 : 1;
 }
 
 int main(void)
@@ -31,6 +36,8 @@ int main(void)
 	char *stack = malloc(stack_size);
 	pthread_t thread;
 	void *result;
+	pid_t pid;
+	int status;
 
 	if (!stack)
 		test_perror("malloc");
@@ -39,11 +46,13 @@ int main(void)
 	while (!atomic_load(&worker_ready))
 		sched_yield();
 
-	errno = 0;
-	if (clone(child, stack + stack_size, SIGCHLD, NULL) != -1)
-		test_fail("private clone from a multithreaded process succeeded");
-	if (errno != EOPNOTSUPP)
+	pid = clone(child, stack + stack_size, SIGCHLD, NULL);
+	if (pid == -1)
 		test_perror("private clone from a multithreaded process");
+	if (waitpid(pid, &status, 0) != pid)
+		test_perror("waitpid");
+	if (!WIFEXITED(status) || WEXITSTATUS(status))
+		test_fail("child did not inherit the sibling's write");
 
 	atomic_store(&worker_done, 1);
 	if (pthread_join(thread, &result) != 0)

@@ -6,25 +6,21 @@
 
 int main(void)
 {
-	char message[96];
 	char *start = sbrk(0);
-	char *end;
-	void *previous;
 
 	if (start == (void *)-1)
 		test_perror("sbrk");
-	previous = sbrk(1);
-	if (previous == (void *)-1)
-		test_perror("sbrk");
-	if (previous != start)
-		test_fail("sbrk did not return the previous break");
-	end = sbrk(0);
-	if (end != start + 1) {
-		snprintf(message, sizeof(message),
-			 "sbrk rounded the program break: got %p, want %p",
-			 end, start + 1);
-		test_fail(message);
-	}
+	/* musl reserves changes to the break for its own allocator. */
+	errno = 0;
+	if (sbrk(1) != (void *)-1 || errno != ENOMEM || sbrk(0) != start)
+		test_fail("sbrk changed musl's program break");
 
+	/* The Linux syscall still accepts an exact byte address. */
+	if ((char *)syscall(SYS_brk, start + 1) != start + 1 ||
+	    sbrk(0) != start + 1)
+		test_fail("kernel rounded the program break");
+	*(volatile char *)start = 42;
+	if ((char *)syscall(SYS_brk, start) != start || sbrk(0) != start)
+		test_fail("kernel did not shrink the program break");
 	test_pass();
 }

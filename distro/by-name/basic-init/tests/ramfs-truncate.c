@@ -25,7 +25,6 @@ int main(void)
 	char buffer[3];
 	int fd;
 
-	/* Without an MMU, tmpfs is ramfs. */
 	if (mkdir("/tmp", 01777) == -1 && errno != EEXIST)
 		test_perror("mkdir /tmp");
 	if (mount("tmpfs", "/tmp", "tmpfs", 0, NULL) == -1)
@@ -35,11 +34,7 @@ int main(void)
 	if (fd == -1)
 		test_perror("open /tmp/file");
 
-	/*
-	 * Truncating an empty file up allocated all of its pages contiguously,
-	 * for a shared mapping that wasm cannot make, so this failed with
-	 * EFBIG.
-	 */
+	/* The sparse file must not need a single contiguous allocation. */
 	if (ftruncate(fd, large) == -1)
 		test_perror("ftruncate an empty file past 64 MiB");
 	if (size_of(fd) != large)

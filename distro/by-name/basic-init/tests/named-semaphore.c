@@ -10,8 +10,11 @@
 #include <spawn.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <sys/mman.h>
+#include <sys/mount.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/vfs.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -223,8 +226,9 @@ static int child_permissions(const char *name)
 	sem = sem_open(name, 0);
 	if (sem != SEM_FAILED || errno != EACCES)
 		return 71;
+	/* sem_unlink is unlink() in the sticky /dev/shm. */
 	errno = 0;
-	if (sem_unlink(name) != -1 || errno != EACCES)
+	if (sem_unlink(name) != -1 || errno != EPERM)
 		return 72;
 	return 0;
 }
@@ -293,7 +297,7 @@ static int child_group_permissions(const char *name)
 	if (sem == SEM_FAILED || sem_close(sem) == -1)
 		return 111;
 	errno = 0;
-	if (sem_unlink(name) != -1 || errno != EACCES)
+	if (sem_unlink(name) != -1 || errno != EPERM)
 		return 112;
 	return 0;
 }
@@ -367,6 +371,12 @@ static void test_unnamed_thread_semaphores(void)
 struct cancel_waiter_args {
 	sem_t *sem;
 	int ready_fd;
+	int go_fd;
+};
+
+struct sleeping_cancel_waiter_args {
+	sem_t *sem;
+	int ready_fd;
 };
 
 struct cancel_disabled_waiter_args {
@@ -375,14 +385,62 @@ struct cancel_disabled_waiter_args {
 	int acquired_fd;
 };
 
+/* The cancel is made pending before the thread reaches sem_wait, so the wait
+ * acts on it without sleeping. */
 static void *cancel_waiter(void *opaque)
 {
 	struct cancel_waiter_args *args = opaque;
-	char ready = 'R';
+	char byte = 'R';
 
-	if (write_all(args->ready_fd, &ready, 1) == -1)
+	if (pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, NULL) != 0)
+		return (void *)1;
+	if (write_all(args->ready_fd, &byte, 1) == -1 ||
+	    read_all(args->go_fd, &byte, 1) == -1)
+		return (void *)2;
+	if (pthread_setcancelstate(PTHREAD_CANCEL_ENABLE, NULL) != 0)
+		return (void *)3;
+	return sem_wait(args->sem) == -1 ? (void *)4 : NULL;
+}
+
+/* Reports its tid, then sleeps in the futex until cancelled. */
+static void *sleeping_cancel_waiter(void *opaque)
+{
+	struct sleeping_cancel_waiter_args *args = opaque;
+	pid_t tid = gettid();
+
+	if (write_all(args->ready_fd, &tid, sizeof(tid)) == -1)
 		return (void *)1;
 	return sem_wait(args->sem) == -1 ? (void *)2 : NULL;
+}
+
+/* Waits until the thread is in interruptible sleep, which after reporting
+ * its tid it only enters in sem_wait's futex wait. */
+static void wait_until_sleeping(pid_t tid)
+{
+	long long deadline = monotonic_ms() + 10000;
+	char path[64];
+	char stat[256];
+
+	snprintf(path, sizeof(path), "/proc/self/task/%d/stat", (int)tid);
+	for (;;) {
+		int fd = open(path, O_RDONLY | O_CLOEXEC);
+		ssize_t length;
+		char *end;
+
+		if (fd == -1)
+			test_perror("open waiter stat");
+		length = read(fd, stat, sizeof(stat) - 1);
+		close(fd);
+		if (length <= 0)
+			test_perror("read waiter stat");
+		stat[length] = 0;
+		end = strrchr(stat, ')');
+		if (end && end[1] == ' ' && end[2] == 'S')
+			return;
+		if (monotonic_ms() > deadline)
+			test_fail("named semaphore waiter never slept");
+		sleep_ms(1);
+	}
 }
 
 static void *cancel_disabled_waiter(void *opaque)
@@ -409,29 +467,59 @@ static void test_named_wait_cancellation(void)
 {
 	const char *name = "/wasm-sem-cancel";
 	struct cancel_waiter_args args;
+	struct sleeping_cancel_waiter_args sleeping_args;
 	struct cancel_disabled_waiter_args disabled_args;
 	pthread_t thread;
 	void *result;
 	sem_t *sem;
 	int ready_pipe[2];
+	int go_pipe[2];
 	int acquired_pipe[2];
 	char byte;
+	pid_t tid;
 
 	sem_unlink(name);
 	sem = sem_open(name, O_CREAT | O_EXCL, 0600, 0);
-	if (sem == SEM_FAILED || pipe(ready_pipe) == -1)
+	if (sem == SEM_FAILED || pipe(ready_pipe) == -1 || pipe(go_pipe) == -1)
 		test_perror("prepare named semaphore cancellation");
 	args.sem = sem;
 	args.ready_fd = ready_pipe[1];
+	args.go_fd = go_pipe[0];
 	if (pthread_create(&thread, NULL, cancel_waiter, &args) != 0 ||
 	    read_all(ready_pipe[0], &byte, 1) == -1 || byte != 'R')
 		test_fail("start named semaphore cancellation waiter");
-	sleep_ms(20);
-	if (pthread_cancel(thread) != 0 || pthread_join(thread, &result) != 0 ||
-	    result != PTHREAD_CANCELED)
-		test_fail("blocked named semaphore wait was not cancellable");
+	byte = 'G';
+	if (pthread_cancel(thread) != 0 || write_all(go_pipe[1], &byte, 1) == -1 ||
+	    pthread_join(thread, &result) != 0 || result != PTHREAD_CANCELED)
+		test_fail("named semaphore wait was not a cancellation point");
 	if (sem_post(sem) == -1 || sem_trywait(sem) == -1)
 		test_fail("cancelled named waiter retained a handoff");
+	close(ready_pipe[0]);
+	close(ready_pipe[1]);
+	close(go_pipe[0]);
+	close(go_pipe[1]);
+
+	if (mkdir("/proc", 0555) == -1 && errno != EEXIST)
+		test_perror("mkdir /proc");
+	if (mount("proc", "/proc", "proc", 0, NULL) == -1 && errno != EBUSY)
+		test_perror("mount /proc");
+	if (pipe(ready_pipe) == -1)
+		test_perror("prepare sleeping named waiter");
+	sleeping_args.sem = sem;
+	sleeping_args.ready_fd = ready_pipe[1];
+	if (pthread_create(&thread, NULL, sleeping_cancel_waiter,
+			   &sleeping_args) != 0 ||
+	    read_all(ready_pipe[0], &tid, sizeof(tid)) == -1)
+		test_fail("start sleeping named semaphore waiter");
+	wait_until_sleeping(tid);
+	if (pthread_cancel(thread) != 0 || pthread_join(thread, &result) != 0 ||
+	    result != PTHREAD_CANCELED)
+		test_fail("sleeping named semaphore waiter was not cancellable");
+	if (sem_post(sem) == -1 || sem_trywait(sem) == -1)
+		test_fail("cancelled sleeping waiter retained a handoff");
+	errno = 0;
+	if (sem_trywait(sem) != -1 || errno != EAGAIN)
+		test_fail("cancelled sleeping waiter left a token");
 	close(ready_pipe[0]);
 	close(ready_pipe[1]);
 
@@ -930,9 +1018,12 @@ static void test_timedwait_and_interrupt(void)
 	deadline = realtime_after_ms(250);
 	started = monotonic_ms();
 	child = spawn_child(signal_argv);
-	errno = 0;
-	if (sem_timedwait(sem, &deadline) != -1 || errno != ETIMEDOUT ||
-	    signal_count != 2)
+	/* SA_RESTART never restarts sem_timedwait on Linux (signal(7)), so a
+	 * caller retries EINTR against the same absolute deadline. */
+	do
+		errno = 0;
+	while (sem_timedwait(sem, &deadline) == -1 && errno == EINTR);
+	if (errno != ETIMEDOUT || signal_count != 2)
 		test_fail("restarted sem_timedwait result");
 	elapsed = monotonic_ms() - started;
 	if (elapsed < 180 || elapsed > 2000)
@@ -1039,11 +1130,126 @@ static void test_descriptor_exhaustion(void)
 		test_perror("cleanup descriptor exhaustion test");
 }
 
+#define TMPFS_MAGIC 0x01021994
+
+/* Images mount /dev/shm; a bare test init has to do it itself. */
+static void prepare_dev_shm(void)
+{
+	struct statfs fs;
+
+	if (statfs("/dev/shm", &fs) == 0 && fs.f_type == TMPFS_MAGIC)
+		return;
+	if ((mkdir("/dev", 0755) == -1 && errno != EEXIST) ||
+	    (mkdir("/dev/shm", 01777) == -1 && errno != EEXIST) ||
+	    mount("tmpfs", "/dev/shm", "tmpfs", MS_NOSUID | MS_NODEV,
+		  "mode=1777") == -1)
+		test_perror("mount /dev/shm");
+}
+
+/* Named semaphores are ordinary MAP_SHARED mappings of /dev/shm files. */
+static void test_shm_backing(void)
+{
+	const char *name = "/wasm-sem-backing";
+	struct stat st;
+	sem_t *sem;
+	sem_t *alias;
+	int fd;
+	int value;
+
+	sem_unlink(name);
+	sem = sem_open(name, O_CREAT | O_EXCL, 0600, 5);
+	if (sem == SEM_FAILED)
+		test_perror("create shm-backed semaphore");
+	if (stat("/dev/shm/wasm-sem-backing", &st) == -1 ||
+	    !S_ISREG(st.st_mode) || st.st_size != sizeof(sem_t))
+		test_fail("named semaphore is not a /dev/shm file");
+	fd = open("/dev/shm/wasm-sem-backing", O_RDWR);
+	if (fd == -1)
+		test_perror("open semaphore backing file");
+	alias = mmap(NULL, sizeof(*alias), PROT_READ | PROT_WRITE,
+		     MAP_SHARED, fd, 0);
+	close(fd);
+	if (alias == MAP_FAILED)
+		test_perror("map semaphore backing file");
+	if (sem_wait(alias) == -1 || sem_getvalue(sem, &value) == -1 ||
+	    value != 4)
+		test_fail("independent mapping did not share semaphore state");
+	if (munmap(alias, sizeof(*alias)) == -1 || sem_close(sem) == -1 ||
+	    sem_unlink(name) == -1)
+		test_perror("cleanup shm-backed semaphore");
+	if (stat("/dev/shm/wasm-sem-backing", &st) != -1 || errno != ENOENT)
+		test_fail("sem_unlink left the backing file");
+}
+
+/* A child in its own address space (clone without CLONE_VM) shares the
+ * named mapping and an anonymous MAP_SHARED mapping with its parent. */
+static sem_t *fork_named;
+static sem_t *fork_anon;
+static int fork_private = 1;
+static char fork_stack[64 * 1024] __attribute__((aligned(16)));
+
+static int fork_child(void *unused)
+{
+	(void)unused;
+	/* The child sees a private copy of ordinary memory. */
+	fork_private = 2;
+	/* Wait for the parent first so both directions block. */
+	if (sem_wait(fork_anon) == -1)
+		return 1;
+	for (int i = 0; i < 3; i++)
+		if (sem_post(fork_named) == -1)
+			return 2;
+	if (sem_wait(fork_anon) == -1 || sem_post(fork_named) == -1)
+		return 3;
+	return 0;
+}
+
+static void test_fork_sharing(void)
+{
+	const char *name = "/wasm-sem-fork";
+	pid_t child;
+	int status;
+	int value;
+
+	sem_unlink(name);
+	fork_named = sem_open(name, O_CREAT | O_EXCL, 0600, 0);
+	fork_anon = mmap(NULL, sizeof(*fork_anon), PROT_READ | PROT_WRITE,
+			 MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	if (fork_named == SEM_FAILED || fork_anon == MAP_FAILED ||
+	    sem_init(fork_anon, 1, 0) == -1)
+		test_perror("prepare fork semaphores");
+	child = clone(fork_child, fork_stack + sizeof(fork_stack), SIGCHLD,
+		      NULL);
+	if (child == -1)
+		test_perror("clone separate address space");
+	sleep_ms(30);
+	if (sem_getvalue(fork_named, &value) == -1 || value != 0 ||
+	    sem_post(fork_anon) == -1)
+		test_fail("forked child ran before the parent posted");
+	for (int i = 0; i < 3; i++)
+		if (sem_wait(fork_named) == -1)
+			test_fail("parent wait on child-posted named semaphore");
+	if (sem_post(fork_anon) == -1 || sem_wait(fork_named) == -1)
+		test_fail("second fork semaphore handoff");
+	if (waitpid(child, &status, 0) == -1 || !WIFEXITED(status) ||
+	    WEXITSTATUS(status) != 0)
+		test_fail("fork semaphore child");
+	if (fork_private != 1)
+		test_fail("child without CLONE_VM shared private memory");
+	if (sem_destroy(fork_anon) == -1 ||
+	    munmap(fork_anon, sizeof(*fork_anon)) == -1 ||
+	    sem_close(fork_named) == -1 || sem_unlink(name) == -1)
+		test_perror("cleanup fork semaphores");
+}
+
 int main(int argc, char **argv)
 {
 	if (argc > 1)
 		return child_main(argc, argv);
 
+	prepare_dev_shm();
+	test_shm_backing();
+	test_fork_sharing();
 	test_unnamed_thread_semaphores();
 	test_named_wait_cancellation();
 	test_concurrent_open_identity();

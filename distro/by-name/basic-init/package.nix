@@ -46,16 +46,12 @@ let
       name,
       source ? "tests/${name}.c",
       extraFlags ? "",
-      # Raises the program's declared memory maximum above the platform's
-      # defaultMaxMemory.
-      maxMemory ? null,
       contents ? [ ],
       cpus ? 1,
       heavy ? true,
     }:
     let
-      package = buildInitWith "basic-init-${name}" source extraFlags;
-      initPackage = if maxMemory == null then package else package.overrideAttrs { inherit maxMemory; };
+      initPackage = buildInitWith "basic-init-${name}" source extraFlags;
     in
     vm-test.installedTest {
       name = "basic-init-${name}";
@@ -106,20 +102,25 @@ let
     cpus = 2;
   };
 
-  moduleDefinedMemory =
-    pkgs.runCommand "module-defined-memory.wasm"
+  invalidMemoryModules =
+    pkgs.runCommand "invalid-memory-modules"
       {
         nativeBuildInputs = [ pkgs.wabt ];
       }
       ''
         mkdir -p $out/bin
         wat2wasm ${./tests/module-defined-memory.wat} -o $out/bin/module-defined-memory
-        chmod 0755 $out/bin/module-defined-memory
+        wat2wasm --enable-threads - -o $out/bin/memory-grow <<'EOF'
+        (module
+          (import "env" "memory" (memory 1 2 shared))
+          (func (export "_start") i32.const 1 memory.grow drop))
+        EOF
+        chmod 0755 $out/bin/*
       '';
 
   memoryAbiCheck = installedCheck {
     name = "memory-abi";
-    contents = [ moduleDefinedMemory ];
+    contents = [ invalidMemoryModules ];
   };
 
   vforkExecModules =
@@ -226,6 +227,16 @@ in
       malloc-failure = installedCheck { name = "malloc-failure"; };
       malloc-thread = installedCheck { name = "malloc-thread"; };
       memory-abi = memoryAbiCheck;
+      publish = installedCheck {
+        name = "publish";
+        extraFlags = "-Wl,--growable-table";
+      };
+      mmap = installedCheck { name = "mmap"; };
+      mmu-remap = installedCheck {
+        name = "mmu-remap";
+        cpus = 4;
+      };
+      mmu-signal = installedCheck { name = "mmu-signal"; };
       named-semaphore = namedSemaphoreCheck;
       proc-self-mem = installedCheck { name = "proc-self-mem"; };
       posix-spawn-stress = posixSpawnStressCheck;
@@ -250,11 +261,7 @@ in
       pthread-no-tls = installedCheck { name = "pthread-no-tls"; };
       thread-local = installedCheck { name = "thread-local"; };
       threads = installedCheck { name = "threads"; };
-      syscall-64bit-args = installedCheck {
-        name = "syscall-64bit-args";
-        # The test grows its memory past 2 GiB for pointers with the sign bit set.
-        maxMemory = 3 * 1024 * 1024 * 1024;
-      };
+      syscall-64bit-args = installedCheck { name = "syscall-64bit-args"; };
       syscall-latency = installedCheck { name = "syscall-latency"; };
       timer = installedCheck { name = "timer"; };
       tls = installedCheck { name = "tls"; };

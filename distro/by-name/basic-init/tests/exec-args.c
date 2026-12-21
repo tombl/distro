@@ -1,27 +1,38 @@
 #include "test.h"
 
-#include <errno.h>
 #include <unistd.h>
 
-enum { argument_count = 45000 };
+enum { argument_count = 45000, too_many = 65536 };
 
-static char *argv[argument_count + 1];
+static char *args[too_many + 1];
 
-int main(void)
+int main(int argc, char **argv)
 {
 	char *envp[] = { NULL };
 
-	for (int i = 0; i < argument_count; i++)
-		argv[i] = "x";
+	if (argc == argument_count) {
+		for (int i = 0; i < argc; i++)
+			if (strcmp(argv[i], "x") != 0)
+				test_fail("argument changed across a page boundary");
+		if (argv[argc])
+			test_fail("missing argv terminator");
+		test_pass();
+	}
+
+	/* An oversized pointer table must fail before replacing this image. */
+	if (argc == too_many)
+		test_fail("exec accepted an oversized argument vector");
+	for (int i = 0; i < too_many; i++)
+		args[i] = "x";
+	execve(argv[0], args, envp);
+	if (errno != E2BIG)
+		test_perror("exec with oversized argument vector");
 
 	/*
-	 * The strings occupy only 90 KiB, but their pointer table pushes the
-	 * complete process blob beyond the wasm ABI's 256 KiB limit.
+	 * The pointer table and strings together exceed the old 256 KiB
+	 * argument blob. Strings now live on the Linux argument stack.
 	 */
-	errno = 0;
-	execve("/init", argv, envp);
-	if (errno != E2BIG)
-		test_perror("oversized argument blob did not fail with E2BIG");
-
-	test_pass();
+	args[argument_count] = NULL;
+	execve(argv[0], args, envp);
+	test_perror("exec with many short arguments");
 }

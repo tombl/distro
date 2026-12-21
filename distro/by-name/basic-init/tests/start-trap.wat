@@ -1,5 +1,4 @@
-;; Its start function copies siginfo, which fails, then traps, so exec fails
-;; after the image's memory was allocated.
+;; A trap in start happens after the process has committed its new image.
 (module
   (import "env" "memory" (memory 1 2 shared))
   (import "linux" "copy_siginfo" (func $copy_siginfo (param i32) (result i32)))

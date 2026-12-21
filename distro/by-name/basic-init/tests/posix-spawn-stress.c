@@ -30,9 +30,7 @@ static void *spawn_stress(void *argument)
 {
 	struct spawn_context *context = argument;
 
-	/* The InitMessage carrying this worker's memory is posted before the main
-	 * worker grows it. Waiting here also makes the old wrapper observable
-	 * before any high-memory pathname or environment pointer is consumed. */
+	/* Spawn using mappings created by another worker after thread startup. */
 	if (pthread_mutex_lock(&context->mutex))
 		test_fail("lock spawn readiness mutex");
 	while (!context->memory_ready)
@@ -61,10 +59,8 @@ static void *spawn_stress(void *argument)
 			posix_spawn_file_actions_destroy(&actions);
 		if (error) {
 			errno = error;
-			printf("posix-spawn-stress iteration=%d pages=%zu path=%p cwd=%p argv=%p envp=%p\n",
-			       i, (size_t)__builtin_wasm_memory_size(0),
-			       context->path, context->cwd, argv,
-			       context->environment);
+			printf("posix-spawn-stress iteration=%d path=%p cwd=%p argv=%p envp=%p\n",
+			       i, context->path, context->cwd, argv, context->environment);
 			test_perror("posix_spawn high-memory child");
 		}
 		if (waitpid(pid, &status, 0) == -1)
@@ -93,8 +89,7 @@ int main(int argc, char **argv)
 	if (pthread_create(&thread, NULL, spawn_stress, &context) != 0)
 		test_fail("create spawn stress thread");
 
-	/* Grow only after pthread_create has posted the child's InitMessage, then
-	 * allocate every execve pointer beyond the child's captured old end. */
+	/* Allocate the argument and environment storage after pthread_create. */
 	context.growth = malloc(growth_bytes);
 	if (!context.growth)
 		test_perror("allocate growth buffer");

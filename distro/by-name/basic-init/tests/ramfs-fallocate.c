@@ -5,6 +5,7 @@
 #include <linux/falloc.h>
 #include <signal.h>
 #include <sys/resource.h>
+#include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -38,7 +39,6 @@ int main(void)
 	char buffer[5];
 	int fd;
 
-	/* Without an MMU, tmpfs is ramfs. */
 	if (mkdir("/tmp", 01777) == -1 && errno != EEXIST)
 		test_perror("mkdir /tmp");
 	if (mount("tmpfs", "/tmp", "tmpfs", 0, NULL) == -1)
@@ -64,16 +64,20 @@ int main(void)
 		test_perror("fallocate with FALLOC_FL_KEEP_SIZE");
 	if (size_of(fd) != 4096)
 		test_fail("FALLOC_FL_KEEP_SIZE changed the size");
-	/* Pages beyond the size would be in the way of a shared mapping. */
-	errno = 0;
-	if (fallocate(fd, FALLOC_FL_KEEP_SIZE, 0, 8192) != -1 || errno != EOPNOTSUPP)
-		test_fail("FALLOC_FL_KEEP_SIZE beyond the size did not fail with EOPNOTSUPP");
+	if (fallocate(fd, FALLOC_FL_KEEP_SIZE, 0, 2 * getpagesize()) == -1)
+		test_perror("preallocate beyond EOF");
 	if (size_of(fd) != 4096)
-		test_fail("a failed FALLOC_FL_KEEP_SIZE changed the size");
-	errno = 0;
-	if (fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, 0, 16) != -1 ||
-	    errno != EOPNOTSUPP)
-		test_fail("punching a hole did not fail with EOPNOTSUPP");
+		test_fail("preallocation beyond EOF changed the size");
+	volatile char *alias = mmap(NULL, 4096, PROT_READ, MAP_SHARED, fd, 0);
+	if (alias == MAP_FAILED || alias[0] != 'h')
+		test_fail("shared mapping did not see file contents");
+	if (fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, 1, 3) == -1)
+		test_perror("punch hole");
+	if (pread(fd, buffer, 5, 0) != 5 || memcmp(buffer, "h\0\0\0o", 5) ||
+	    alias[0] != 'h' || alias[1] || alias[2] || alias[3] || alias[4] != 'o')
+		test_fail("punched hole not visible in both views");
+	if (munmap((void *)alias, 4096))
+		test_perror("munmap");
 	close(fd);
 
 	/* RLIMIT_FSIZE applies, as it does to a write. */
