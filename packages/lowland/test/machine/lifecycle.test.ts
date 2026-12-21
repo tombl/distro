@@ -64,6 +64,8 @@ platform.load_wasm = async () => ({ bytes, module });
 interface Kernel {
   handlers: WorkerHandlers;
   terminated: boolean;
+  /** Whether it was asked to make its kernel instance ahead of a thread. */
+  prewarmed: boolean;
 }
 // One mocked worker per boot, in boot order: the worker the kernel's first
 // thread runs in, which is posted its init, not the idle ones the machine
@@ -72,10 +74,14 @@ let kernels: Kernel[] = [];
 // Every mocked worker, idle or not.
 let spawned: Kernel[] = [];
 spawner.spawn_worker = (_name, handlers) => {
-  const kernel: Kernel = { handlers, terminated: false };
+  const kernel: Kernel = { handlers, terminated: false, prewarmed: false };
   spawned.push(kernel);
   return {
-    post() {
+    post(message) {
+      if ((message as { type: string }).type === "prewarm") {
+        kernel.prewarmed = true;
+        return;
+      }
       kernels.push(kernel);
     },
     async terminate() {
@@ -136,6 +142,8 @@ test("a machine starts its pool of workers before the kernel", { timeout: 5000 }
   assert.ok(spawned.includes(current()));
   await tick();
   assert.equal(spawned.length, 4);
+  // Each pooled worker makes its kernel instance while it waits.
+  assert.ok(spawned.every((worker) => worker.prewarmed));
   terminate(current(), MachineTerminationReason.Clean);
   await machine.exited;
   assert.ok(spawned.every((worker) => worker.terminated));
@@ -146,6 +154,7 @@ test("workerPool 0 starts each worker as its thread needs it", { timeout: 5000 }
   const machine = await bootMachine({ cpus: 1, workerPool: 0 });
   await tick();
   assert.equal(spawned.length, 1);
+  assert.equal(current().prewarmed, false);
   terminate(current(), MachineTerminationReason.Clean);
   await machine.exited;
 });

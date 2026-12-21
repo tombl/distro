@@ -178,28 +178,33 @@ export class KernelCopies {
   readonly #kernel_memory: WebAssembly.Memory;
   readonly #table: WebAssembly.Table;
   readonly #shim: UserCopies;
-  #js: UserCopies;
+  #js: UserCopies | null = null;
   #copies = 0;
 
-  /** Null where the engine lacks multi-memory. */
-  static create(kernel_memory: WebAssembly.Memory, js: UserCopies): KernelCopies | null {
-    return direct_module ? new KernelCopies(kernel_memory, js) : null;
+  /** Null where the engine lacks multi-memory. Copies start once bound. */
+  static create(kernel_memory: WebAssembly.Memory): KernelCopies | null {
+    return direct_module ? new KernelCopies(kernel_memory) : null;
   }
 
-  private constructor(kernel_memory: WebAssembly.Memory, js: UserCopies) {
+  private constructor(kernel_memory: WebAssembly.Memory) {
     this.#kernel_memory = kernel_memory;
-    this.#js = js;
     this.#table = new WebAssembly.Table({ initial: 3, element: "anyfunc" });
     this.imports = new WebAssembly.Instance(trampoline_module!, {
       copy: { table: this.#table },
     }).exports as unknown as UserCopies;
     this.#shim = new WebAssembly.Instance(shim_module!, {
       js: {
-        read: (to: number, from: number, n: number) => this.#js.read(to, from, n),
-        write: (to: number, from: number, n: number) => this.#js.write(to, from, n),
-        write_zeroes: (to: number, n: number) => this.#js.write_zeroes(to, n),
+        read: (to: number, from: number, n: number) => this.#js!.read(to, from, n),
+        write: (to: number, from: number, n: number) => this.#js!.write(to, from, n),
+        write_zeroes: (to: number, n: number) => this.#js!.write_zeroes(to, n),
       },
     }).exports as unknown as UserCopies;
+    this.reset();
+  }
+
+  /** Copies with a task's JS copies, from its user memory's first copy. */
+  bind(js: UserCopies): void {
+    this.#js = js;
     this.reset();
   }
 

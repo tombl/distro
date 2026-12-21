@@ -59,12 +59,17 @@ export interface ExecSuccessor extends ExecImage {
   control: Int32Array<SharedArrayBuffer>;
 }
 
+/** The kernel, which every thread of a machine runs. */
+export interface Machine {
+  vmlinux: WebAssembly.Module;
+  memory: WebAssembly.Memory;
+}
 export interface InitMessage {
   type: "init";
   fn: number;
   arg: number;
-  vmlinux: WebAssembly.Module;
-  memory: WebAssembly.Memory;
+  /** The kernel, unless the page sent this worker it already. */
+  machine?: Machine;
   user: UserContext | null;
   /** Set for a COPY clone. */
   copy: boolean;
@@ -76,9 +81,20 @@ export interface InitMessage {
   /** Set when this worker succeeds an execing worker. */
   exec: ExecSuccessor | null;
 }
+/**
+ * Sent to a pooled worker as soon as it starts, so that it makes its kernel
+ * instance while it waits for a thread rather than after it gets one.
+ */
+export interface PrewarmMessage {
+  type: "prewarm";
+  vmlinux: WebAssembly.Module;
+  memory: WebAssembly.Memory;
+}
 export interface ForwardedInitMessage {
   type: "forwarded_init";
   port: MessagePort;
+  /** The kernel, unless the page sent this worker it already. */
+  machine?: Machine;
   /** The cached image of an exec successor, which its InitMessage lacks. */
   exec_module?: WebAssembly.Module;
 }
@@ -133,11 +149,14 @@ function scrub_memory(memory: WebAssembly.Memory): void {
 function user_imports({
   kernel_memory,
   get_kernel_instance,
+  copies,
   context,
   copied,
 }: {
   kernel_memory: WebAssembly.Memory;
   get_kernel_instance: () => Instance;
+  /** The kernel instance's direct copies, which this task's copies hand over to. */
+  copies: KernelCopies | null;
   /**
    * The user image this worker hosts, if any. Exec replaces the worker,
    * except in a CLONE_VM child, whose worker hosts its parent's memory until
@@ -303,10 +322,6 @@ function user_imports({
       return length - cleared;
     },
   };
-  // Copies that skip JS once the user memory has made a few, where the
-  // engine supports it.
-  const copies = KernelCopies.create(kernel_memory, js_copies);
-
   function call_start(): void {
     assert(instance);
     const { _start } = instance.exports;
@@ -657,7 +672,7 @@ function user_imports({
       },
 
       // memory:
-      ...(copies?.imports ?? js_copies),
+      ...js_copies,
       futex_atomic_op(oldval, uaddr, op, oparg) {
         const word = user_atomic_word(uaddr);
         if (!word) return -14; // bad address
@@ -760,8 +775,132 @@ function report_spawn(
   else postMessage({ type: "trigger_irq", irq });
 }
 
+type UserSide = ReturnType<typeof user_imports>;
+type UserImports = Imports["user"];
+
+/** How many arguments each user import takes, which its forwarder passes on. */
+const USER_IMPORT_ARITY: { [name in keyof UserImports]: Parameters<UserImports[name]>["length"] } =
+  {
+    compile_begin: 1,
+    compile_write: 3,
+    compile_end: 2,
+    exec_cached: 3,
+    compile_abort: 0,
+    exec_handoff: 0,
+    exec_prepare: 0,
+    exec_instantiate: 0,
+    unwind: 0,
+    call: 0,
+    switch_entry: 2,
+    call_signal_handler: 2,
+    rethrow: 0,
+    call_siginfo_handler: 3,
+    read: 3,
+    write: 3,
+    write_zeroes: 2,
+    futex_atomic_op: 4,
+    futex_atomic_cmpxchg: 4,
+  };
+
+// The thread's import that a forwarder calls.
+type Cell = { f: Function };
+
+/*
+ * A forwarder that passes exactly its arguments: a rest parameter and a
+ * spread call cost tens of ns more, on every call.
+ */
+function forwarder(cell: Cell, arity: number) {
+  switch (arity) {
+    case 0:
+      return () => cell.f();
+    case 1:
+      return (a: unknown) => cell.f(a);
+    case 2:
+      return (a: unknown, b: unknown) => cell.f(a, b);
+    case 3:
+      return (a: unknown, b: unknown, c: unknown) => cell.f(a, b, c);
+    case 4:
+      return (a: unknown, b: unknown, c: unknown, d: unknown) => cell.f(a, b, c, d);
+    default:
+      throw new Error(`no forwarder for ${arity} arguments`);
+  }
+}
+
+/**
+ * A kernel instance and the thread it runs. A pooled worker makes its
+ * instance while it waits for a thread. The instance's imports are fixed
+ * when it is made, so its user imports forward to those of the thread that
+ * bind() gives it.
+ */
+interface Kernel {
+  memory: WebAssembly.Memory;
+  instance: Instance;
+  copies: KernelCopies | null;
+  bind(user: UserSide): void;
+}
+
+function create_kernel(vmlinux: WebAssembly.Module, memory: WebAssembly.Memory): Kernel {
+  let user: UserSide | null = null;
+  const current = () => {
+    assert(user, "kernel instance without a thread");
+    return user;
+  };
+  const copies = KernelCopies.create(memory);
+  const unbound = () => {
+    throw new Error("kernel instance without a thread");
+  };
+  const cells = new Map<keyof UserImports, Cell>();
+  const forwarded: Record<string, unknown> = {};
+  for (const [name, arity] of Object.entries(USER_IMPORT_ARITY)) {
+    const cell = { f: unbound };
+    cells.set(name as keyof UserImports, cell);
+    forwarded[name] = forwarder(cell, arity);
+  }
+  const instance = new WebAssembly.Instance(
+    vmlinux,
+    worker_imports(memory, current, {
+      ...(forwarded as UserImports),
+      ...copies?.imports,
+    }),
+  ) as Instance;
+  return {
+    memory,
+    instance,
+    copies,
+    bind(next) {
+      user = next;
+      for (const [name, cell] of cells) cell.f = next.imports[name];
+      copies?.bind(next.imports);
+    },
+  };
+}
+
+/** The kernel instance a pooled worker made, until a thread takes it. */
+let prewarmed: Kernel | null = null;
+/**
+ * The kernel, from the page's first message to this worker. Receiving a
+ * shared WebAssembly.Memory costs its engine up to a millisecond, which a
+ * thread's init no longer spends.
+ */
+let machine: Machine | null = null;
+
+function prewarm({ vmlinux, memory }: PrewarmMessage) {
+  machine = { vmlinux, memory };
+  memory.grow(0);
+  try {
+    prewarmed = create_kernel(vmlinux, memory);
+  } catch {
+    // The thread instantiates the kernel itself and reports any failure.
+  }
+}
+
 function start(init: InitMessage) {
-  const { fn, arg, vmlinux, memory, exec, spawn_wait } = init;
+  const { fn, arg, exec, spawn_wait } = init;
+  let kernel = prewarmed;
+  prewarmed = null;
+  if (init.machine) machine = init.machine;
+  assert(machine, "a thread without the kernel");
+  const memory = kernel?.memory ?? machine.memory;
   // Refresh every WebAssembly.Memory received across a worker boundary
   // immediately, including any future additions to InitMessage. Chromium can
   // retain the fixed-length buffer wrapper captured before another isolate
@@ -771,21 +910,25 @@ function start(init: InitMessage) {
   // A failed copy or allocation fails the clone or execve with ENOMEM, before
   // execve's point of no return.
   const context = take_user_context(init);
+  if (!kernel) {
+    try {
+      kernel = create_kernel(machine.vmlinux, memory);
+    } catch (error) {
+      if (spawn_wait === null) throw error;
+      report_spawn(memory, spawn_wait, -12);
+      quit();
+      return;
+    }
+  }
+  const { instance } = kernel;
   const user = user_imports({
     kernel_memory: memory,
     get_kernel_instance: () => instance,
+    copies: kernel.copies,
     context: context ?? null,
     copied: init.copy,
   });
-  let instance: Instance;
-  try {
-    instance = new WebAssembly.Instance(vmlinux, worker_imports(init, user)) as Instance;
-  } catch (error) {
-    if (spawn_wait === null) throw error;
-    report_spawn(memory, spawn_wait, -12);
-    quit();
-    return;
-  }
+  kernel.bind(user);
   try {
     if (context === undefined) throw new RangeError("user memory allocation failed");
     user.prepare();
@@ -818,7 +961,12 @@ function start(init: InitMessage) {
   }
 }
 
-function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeof user_imports>) {
+function worker_imports(
+  memory: WebAssembly.Memory,
+  /** The user side of the thread the instance runs. */
+  current: () => UserSide,
+  user: UserImports,
+) {
   return {
     env: { memory },
     boot: {
@@ -826,14 +974,14 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
       get_initramfs: unavailable,
       get_initrd: unavailable,
     },
-    user: user.imports,
+    user,
     kernel: kernel_imports({
       is_worker: true,
       memory,
       spawn_worker(fn, arg, name, user_memory, context, spawn_wait) {
         let exec: ExecSuccessor | null = null;
         if (user_memory === UserMemory.Exec) {
-          const image = user.take_exec_image();
+          const image = current().take_exec_image();
           if (!image) return -22; // invalid argument
           exec = { ...image, control: new Int32Array(new SharedArrayBuffer(4)) };
         }
@@ -852,8 +1000,6 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
           type: "init",
           fn,
           arg,
-          vmlinux,
-          memory,
           user: context,
           copy: user_memory === UserMemory.Copy,
           spawn_wait,
@@ -863,7 +1009,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
         // Never wait here: the new worker may not start until another worker
         // exits. For COPY and EXEC the kernel sleeps on spawn_wait, which the
         // new worker completes; an exec that fails later aborts the successor.
-        if (exec) user.set_successor(exec.control);
+        if (exec) current().set_successor(exec.control);
         return 0;
       },
       boot_console_write(message) {
@@ -879,7 +1025,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
         postMessage({ type: "run_on_main", fn, arg });
       },
       get_user_context() {
-        return user.context;
+        return current().context;
       },
       worker_exit() {
         postMessage({ type: "worker_exit" });
@@ -901,13 +1047,19 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
 
 listen_endpoint(endpoint, {
   message(raw) {
-    const message = raw as InitMessage | ForwardedInitMessage;
+    const message = raw as InitMessage | ForwardedInitMessage | PrewarmMessage;
+
+    if (message.type === "prewarm") {
+      prewarm(message);
+      return;
+    }
 
     // Initial workers receive InitMessage directly from the page. Workers
     // spawned by another worker receive their InitMessage over this port, which
     // works around a WebKit bug reclaiming shared Wasm memory across JS VMs.
     if (message.type === "forwarded_init") {
       const { port, exec_module } = message;
+      if (message.machine) machine = message.machine;
       const stop_listening = listen_endpoint(port, {
         message(data) {
           stop_listening();

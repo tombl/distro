@@ -113,7 +113,8 @@ test(
         return 0;
       },
     };
-    copies = KernelCopies.create(kernel, js)!;
+    copies = KernelCopies.create(kernel)!;
+    copies.bind(js);
     for (let i = 0; i < 16; i++) copies.imports.read(0, 0, 1);
     assert.equal(calls, 16);
     new Uint8Array(user.buffer)[8] = 42;

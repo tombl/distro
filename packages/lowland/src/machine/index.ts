@@ -30,7 +30,7 @@ import {
   type UserContext,
   UserMemory,
 } from "./wasm.ts";
-import type { ForwardedInitMessage, InitMessage, WorkerMessage } from "./worker.ts";
+import type { ForwardedInitMessage, InitMessage, PrewarmMessage, WorkerMessage } from "./worker.ts";
 
 export {
   bootConsole,
@@ -120,9 +120,10 @@ export interface BootMachineOptions {
   /**
    * Web Workers to keep started ahead of the threads that need them, so that
    * a clone or exec takes a worker that is ready instead of waiting for one
-   * to start. Each still runs one thread and ends with it. An idle worker
-   * costs an engine isolate, a few MB. The default is the number of CPUs
-   * plus two; 0 turns the pool off.
+   * to start. An idle worker has also made its instance of the kernel, so
+   * the thread it gets starts at once. Each still runs one thread and ends
+   * with it. An idle worker costs an engine isolate and a kernel instance, a
+   * few MB. The default is the number of CPUs plus two; 0 turns the pool off.
    */
   workerPool?: number;
 }
@@ -469,9 +470,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // call back into, but they only run once exports.boot() starts the kernel.
     let booted_instance: Instance | undefined;
 
-    // Started workers waiting for a thread, newest last. They hold nothing
-    // of the machine's until they get one: WebKit's web process can crash
-    // when idle workers hold the kernel's shared memory.
+    // Started workers waiting for a thread, newest last. Each makes its
+    // kernel instance while it waits.
     const idle: WorkerHandle[] = [];
 
     const create_worker = (name: string): WorkerHandle => {
@@ -560,15 +560,26 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
     // Starts workers for the pool off the critical path: a spawn takes one
     // that has already started, or starts its own if none is left.
+    // The workers the page has sent the kernel, which their threads run.
+    const has_machine = new WeakSet<WorkerHandle>();
     let refilling = false;
     const refill = () => {
       refilling = false;
-      while (current() && idle.length < pool_size) idle.push(create_worker("lowland"));
+      while (current() && idle.length < pool_size) {
+        const worker = create_worker("lowland");
+        worker.post({ type: "prewarm", vmlinux, memory } satisfies PrewarmMessage);
+        has_machine.add(worker);
+        idle.push(worker);
+      }
     };
 
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
       if (!current()) return;
       const worker = idle.pop() ?? create_worker(name);
+      if (!has_machine.has(worker)) {
+        init.machine = { vmlinux, memory };
+        has_machine.add(worker);
+      }
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
       if (!refilling && idle.length < pool_size) {
         refilling = true;
@@ -590,8 +601,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         type: "init",
         fn,
         arg,
-        vmlinux,
-        memory,
         user,
         copy: false,
         spawn_wait: null,
