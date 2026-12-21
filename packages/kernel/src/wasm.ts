@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import type { Image } from "./images.ts";
 import { platform } from "./platform.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
 
@@ -20,6 +21,10 @@ export interface Instance extends WebAssembly.Instance {
       arg4: UserWord,
       arg5: UserWord,
     ): UserWord;
+    fault(address: number, write: number): number;
+    user_pgd(): number;
+    user_tlb_v2(): number;
+    poll(): void;
     get_thread_area(): UserWord;
     copy_siginfo(to: UserWord): number;
     clear_siginfo(): void;
@@ -27,10 +32,9 @@ export interface Instance extends WebAssembly.Instance {
 }
 
 export interface UserContext {
-  module: WebAssembly.Module;
-  memory: WebAssembly.Memory;
-  // The JS API cannot recover a memory's maximum after construction.
-  maximum_pages: number;
+  image: Image;
+  recent: Image[];
+  bindings: { slot: number; module: WebAssembly.Module; symbol: string }[];
 }
 
 const supported_user_module_imports = new Set([
@@ -73,19 +77,22 @@ function user_module_function_types(width: UserWidth) {
  * width is instantiated. A binary built for another ABI fails here, so exec
  * reports ENOEXEC rather than failing to link after the point of no return.
  */
+export function user_module_imports_supported_bytes(bytes: Uint8Array, width: UserWidth = "i32") {
+  const types = user_module_function_types(width);
+  return read_wasm_function_imports(bytes).every(
+    ({ module, name, type }) => types.get(`${module}\0${name}`) === type,
+  );
+}
+
 export function user_module_imports_supported(
   module: WebAssembly.Module,
   bytes: Uint8Array,
   width: UserWidth,
 ): boolean {
-  const function_types = user_module_function_types(width);
   return (
     WebAssembly.Module.imports(module).every(({ module, name, kind }) =>
       supported_user_module_imports.has(`${module}\0${name}\0${kind}`),
-    ) &&
-    read_wasm_function_imports(bytes).every(
-      ({ module, name, type }) => function_types.get(`${module}\0${name}`) === type,
-    )
+    ) && user_module_imports_supported_bytes(bytes, width)
   );
 }
 
@@ -156,12 +163,8 @@ export function memory_bytes(
 export const UserMemory = {
   /** A kernel thread, with no user context. */
   None: 0,
-  /** A CLONE_VM thread, sharing the spawning worker's user context. */
+  /** Clone inherits the compiled module. Linux owns memory sharing. */
   Share: 1,
-  /** A fork, snapshotting the spawning worker's user context. */
-  Copy: 2,
-  /** The spawning worker's successor, running the image it is execing. */
-  Exec: 3,
 } as const;
 
 /** Values for the kernel.spawn_worker guest/host ABI. */
@@ -200,26 +203,16 @@ export interface Imports {
       comm: number,
       comm_len: number,
       user_memory: number,
-      /** A struct wasm_spawn_wait for COPY and EXEC, else 0. */
-      wait: number,
     ): number;
     run_on_main(fn: number, arg: number): void;
   };
   user: {
     compile_begin(size: number): number;
     compile_write(buf: number, offset: number, size: number): number;
-    compile_end(maximum_memory_pages: number): number;
+    compile_end(): number;
     compile_abort(): void;
-    /**
-     * Starts the successor spawned for the compiled image, then ends this
-     * worker without returning.
-     */
-    exec_handoff(): void;
-    /**
-     * For an exec in place: allocates and instantiates the compiled image in
-     * this worker, then replaces this worker's image with it.
-     */
-    exec_prepare(): number;
+    publish(symbol: number, length: number): number;
+    prepare_mmu(pgd: number): number;
     exec_instantiate(): void;
     /** Abandons the user stack after an exec in place replaced the instance. */
     unwind(): never;
@@ -235,16 +228,6 @@ export interface Imports {
     call_siginfo_handler(trampoline: UserWord, fn: UserWord, sig: number): number;
     /** Throws the exception a signal handler escaped with. */
     rethrow(): never;
-    read(to: number, from: number, n: number): number;
-    write(to: number, from: number, n: number): number;
-    write_zeroes(to: number, n: number): number;
-    futex_atomic_op(oldval: number, uaddr: number, op: number, oparg: number): number;
-    futex_atomic_cmpxchg(
-      oldval: number,
-      uaddr: number,
-      expected: number,
-      replacement: number,
-    ): number;
   };
   virtio: {
     set_features(dev: number, features: bigint): void;
@@ -308,15 +291,7 @@ export function kernel_imports({
 }: {
   is_worker: boolean;
   memory: WebAssembly.Memory;
-  spawn_worker: (
-    fn: number,
-    arg: number,
-    name: string,
-    user_memory: UserMemory,
-    user: UserContext | null,
-    /** Where a COPY clone or exec successor reports its result. */
-    spawn_wait: number | null,
-  ) => number;
+  spawn_worker: (fn: number, arg: number, name: string, user: UserContext | null) => number;
   boot_console_write: (message: ArrayBuffer) => void;
   boot_console_close: () => void;
   terminate_machine: (reason: MachineTerminationReason) => void;
@@ -382,7 +357,7 @@ export function kernel_imports({
       new Uint8Array(memory.buffer).set(trace.subarray(0, capacity), address);
     },
 
-    spawn_worker: (fn, arg, comm, comm_len, user_memory, wait) => {
+    spawn_worker: (fn, arg, comm, comm_len, user_memory) => {
       const comm_address = comm >>> 0;
       const comm_length = comm_len >>> 0;
       const name = new TextDecoder().decode(
@@ -390,19 +365,11 @@ export function kernel_imports({
       );
       switch (user_memory) {
         case UserMemory.None:
-          return spawn_worker(fn, arg, name, user_memory, null, null);
-        case UserMemory.Exec:
-          if (!wait) return -22; // invalid argument
-          return spawn_worker(fn, arg, name, user_memory, null, wait >>> 0);
-        case UserMemory.Share:
-        case UserMemory.Copy: {
+          return spawn_worker(fn, arg, name, null);
+        case UserMemory.Share: {
           const context = get_user_context();
-          if (!context) return -22; // invalid argument
-          if (user_memory === UserMemory.Share) {
-            return spawn_worker(fn, arg, name, user_memory, context, null);
-          }
-          if (!wait) return -22; // invalid argument
-          return spawn_worker(fn, arg, name, user_memory, context, wait >>> 0);
+          if (!context) return -22;
+          return spawn_worker(fn, arg, name, context);
         }
         default:
           return -22; // invalid argument

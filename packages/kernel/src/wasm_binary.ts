@@ -31,7 +31,7 @@ export class WasmParseError extends Error {
 
 const text_decoder = new TextDecoder("utf-8", { fatal: true });
 
-class Cursor {
+export class Cursor {
   readonly #bytes: Uint8Array;
   readonly #end: number;
   #offset: number;
@@ -56,7 +56,41 @@ class Cursor {
   }
 
   u32() {
-    return Number(this.#unsigned(32));
+    // The transformer reads every instruction. Keep common u32 immediates
+    // in the engine's integer fast path, including padded linker encodings.
+    let value = 0;
+    for (let shift = 0; shift <= 28; shift += 7) {
+      const byte = this.byte();
+      if (shift === 28 && byte >= 16) this.fail("u32 LEB128 overflows");
+      value |= (byte & 0x7f) << shift;
+      if (byte < 0x80) return value >>> 0;
+    }
+    this.fail("u32 LEB128 is too long");
+  }
+
+  i32() {
+    let value = 0;
+    for (let shift = 0; shift <= 28; shift += 7) {
+      const byte = this.byte();
+      if (shift === 28 && byte > 7 && byte < 0x78) this.fail("i32 LEB128 overflows");
+      value |= (byte & 0x7f) << shift;
+      if (byte < 0x80) {
+        if (shift < 28 && byte & 0x40) value |= -1 << (shift + 7);
+        return value;
+      }
+    }
+    this.fail("i32 LEB128 is too long");
+  }
+
+  skip(count: number) {
+    if (count > this.#end - this.#offset) this.fail("unexpected end of module");
+    this.#offset += count;
+  }
+
+  skip_leb() {
+    while (this.byte() & 0x80) {
+      // Used only for immediates in already validated modules.
+    }
   }
 
   u64() {
@@ -224,7 +258,7 @@ function read_definitions(bytes: Cursor, definitions: WasmMemoryType[]) {
   bytes.expect_done("memory section");
 }
 
-function read_header(module: Uint8Array) {
+export function read_header(module: Uint8Array) {
   const bytes = new Cursor(module);
   const header = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
   for (const expected of header) {

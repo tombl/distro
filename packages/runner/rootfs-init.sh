@@ -7,6 +7,8 @@
 /bin/busybox mount -t devtmpfs devtmpfs /dev
 /bin/busybox mkdir -p /dev/pts
 /bin/busybox mount -t devpts devpts /dev/pts
+/bin/busybox mkdir -p /dev/shm
+/bin/busybox mount -t tmpfs -o mode=1777 tmpfs /dev/shm
 /bin/busybox mount -t proc proc /proc
 /bin/busybox ln -snf /proc/self/fd /dev/fd
 /bin/busybox ln -snf /proc/self/fd/0 /dev/stdin

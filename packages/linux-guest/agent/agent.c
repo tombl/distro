@@ -878,6 +878,9 @@ static int prepare_system_root(void)
 	    mount_if_needed("devtmpfs", "/dev", "devtmpfs") ||
 	    make_directory("/dev/pts", 0755) ||
 	    mount_if_needed("devpts", "/dev/pts", "devpts") ||
+	    make_directory("/dev/shm", 01777) ||
+	    mount_if_needed("tmpfs", "/dev/shm", "tmpfs") ||
+	    chmod("/dev/shm", 01777) == -1 ||
 	    make_directory("/proc", 0555) ||
 	    mount_if_needed("proc", "/proc", "proc") ||
 	    make_directory("/sys", 0555) ||

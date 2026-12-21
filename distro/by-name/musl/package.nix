@@ -6,8 +6,8 @@
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "musl";
-    rev = "faecef080b0f0afb2280db25714b6ac0e25f2321";
-    hash = "sha256-nrYQ4WSrz0pOTBV2Ea9OkFZm+7yfGvKLbCLOK1kCGiM=";
+    rev = "54ed1dd3c0a7146a10ad716529492a5cacc26431";
+    hash = "sha256-59RCoRiMCQR6G88G19qBgRkmoqWWx9+YRxKBnTkbips=";
   },
 }:
 

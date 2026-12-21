@@ -14,7 +14,6 @@ import {
   kernel_imports,
   MachineTerminationReason,
   type UserContext,
-  UserMemory,
 } from "./wasm.ts";
 import type { ForwardedInitMessage, InitMessage, WorkerMessage } from "./worker.ts";
 
@@ -338,12 +337,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                   void fail(new Error(`unknown machine termination reason: ${message.reason}`));
               }
               break;
-            case "trigger_irq":
-              // A COPY clone or exec successor that has no kernel instance
-              // still has to wake the kernel sleeping on its spawn wait.
-              assert(instance);
-              instance.exports.trigger_irq(message.irq);
-              break;
             case "run_on_main":
               assert(instance);
               instance.exports.__indirect_function_table.get(message.fn >>> 0)!(message.arg);
@@ -365,16 +358,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
     };
 
-    const spawn_worker = (
-      fn: number,
-      arg: number,
-      name: string,
-      user_memory: UserMemory,
-      user: UserContext | null,
-    ) => {
-      // COPY and EXEC originate only from userspace in a worker; never block
-      // the browser's main agent waiting for another worker's allocation.
-      assert(user_memory === UserMemory.None || user_memory === UserMemory.Share);
+    const spawn_worker = (fn: number, arg: number, name: string, user: UserContext | null) => {
       start_worker(name, {
         type: "init",
         fn,
@@ -382,9 +366,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         vmlinux,
         memory: wasm_memory,
         user,
-        copy: false,
-        spawn_wait: null,
-        exec: null,
       });
       return 0;
     };
@@ -428,8 +409,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         compile_write: unavailable,
         compile_end: unavailable,
         compile_abort: unavailable,
-        exec_handoff: unavailable,
-        exec_prepare: unavailable,
+        publish: unavailable,
+        prepare_mmu: unavailable,
         exec_instantiate: unavailable,
         unwind: unavailable,
         call: unavailable,
@@ -437,11 +418,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         call_signal_handler: unavailable,
         rethrow: unavailable,
         call_siginfo_handler: unavailable,
-        read: unavailable,
-        write: unavailable,
-        write_zeroes: unavailable,
-        futex_atomic_op: unavailable,
-        futex_atomic_cmpxchg: unavailable,
       },
       virtio: bus.attach({
         memory: wasm_memory,

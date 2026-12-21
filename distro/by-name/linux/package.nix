@@ -7,12 +7,13 @@
   lib,
   debug,
   llvm-toolchain-unwrapped,
+  headerHash ? "sha256-1jn5sRivl8zgVlRsAG1FaHHl5mS+nJW6GzCKLfI+2q4=",
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-10-27";
+    passthru.commitDate = "2026-12-21";
     owner = "tombl";
     repo = "linux";
-    rev = "4e884b98f8c63a62a7760ee5a9a4eef2f975d39e";
-    hash = "sha256-0cWtJanNPwKoTjOihv0065ThzxpH667l+RS472d7prw=";
+    rev = "aae0603d10ca52e18745782a0cab437d14710da2";
+    hash = "sha256-YYbY7Jfi8KCZcydUaYV7nj0ZOjKyOwhlIDEPBZkbrlY=";
   },
 }:
 
@@ -25,7 +26,7 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-3N4tqkvk2stD5MOAOeMCBId0MPSr0jqwbKbn8+Marh0=";
+    outputHash = headerHash;
 
     dontFixup = true;
 
