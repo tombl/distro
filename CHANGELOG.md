@@ -56,6 +56,8 @@
   word the host sets once a device has finished with guest memory, and the
   kernel waits for it before reusing that memory. The kernel and
   `@lowland/kernel` must be updated together.
+- Programs no longer zero their `.bss` when they start, since exec already
+  gives each one zeroed memory. That saves about 70 µs per process spawn.
 
 ### Fixed
 
