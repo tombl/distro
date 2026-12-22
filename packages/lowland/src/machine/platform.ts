@@ -27,6 +27,20 @@ interface Platform {
    * memories free its pages and its reservation of address space.
    */
   spare_memory_idle_ms: number;
+  /** Whether the engine has the WebKit bug instances.ts works around. */
+  memories_must_outlive_instances: boolean;
+}
+
+/** Whether a browser is WebKit older than Safari 27.3, the first with the fix. */
+export function webkit_lacks_memory_fix(user_agent: string): boolean {
+  // Chromium names AppleWebKit too, but every browser on iOS is WebKit.
+  if (!user_agent.includes("AppleWebKit/") || /Chrom(e|ium)\//.test(user_agent)) return false;
+  // Some iOS browsers and web views leave out the version, so assume the bug.
+  const version = /\bVersion\/(\d+)(?:\.(\d+))?/.exec(user_agent);
+  if (!version) return true;
+  const major = Number(version[1]);
+  const minor = Number(version[2] ?? 0);
+  return major < 27 || (major === 27 && minor < 3);
 }
 
 const web: Platform = {
@@ -51,6 +65,7 @@ const web: Platform = {
   held_memory_limit: { memories: 8, bytes: 256 * 2 ** 20 },
   // A burst of spawns reuses its spares within milliseconds.
   spare_memory_idle_ms: 1000,
+  memories_must_outlive_instances: webkit_lacks_memory_fix(globalThis.navigator?.userAgent ?? ""),
 };
 
 // Hand-written types for the slices of the node builtins we use, so that
@@ -94,6 +109,7 @@ function node(getBuiltinModule: GetBuiltinModule, process: NodeProcess): Platfor
     held_memory_limit: { memories: 256, bytes: 512 * 2 ** 20 },
     // Dropping a spare would free nothing until V8 collects it.
     spare_memory_idle_ms: Infinity,
+    memories_must_outlive_instances: false,
   };
 }
 

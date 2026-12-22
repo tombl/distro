@@ -543,6 +543,8 @@ const remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
 
 const posixSpawnHandoffStress = () => runInstalledSystem("/posix-spawn-stress.erofs", 1);
 
+const growWhileThreadsEnd = () => runInstalledSystem("/grow-while-threads-end.erofs", 4);
+
 async function lookup(fs: BrowserFS, parent: BrowserFS["root"], name: string) {
   const node = await fs.lookup(parent, name);
   if (!node) throw new Error(`missing OPFS entry: ${name}`);
@@ -926,6 +928,7 @@ export const hooks = {
   schedulerHandoffStress,
   remoteMemoryProtocol,
   posixSpawnHandoffStress,
+  growWhileThreadsEnd,
   opfsVirtioFileSystem,
   opfsVirtioFileSystemGuest,
   execCacheOpfs,

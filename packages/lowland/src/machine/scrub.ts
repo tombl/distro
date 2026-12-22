@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import { outlive_instance } from "./instances.ts";
 import { for_nonzero_pages } from "./nonzero-pages.ts";
 
 /*
@@ -47,7 +48,9 @@ const SCRUB = new Uint8Array([
 
 /** Null where the engine lacks Wasm SIMD. */
 let scrub_module: WebAssembly.Module | null | undefined;
-const scrubs = new WeakMap<WebAssembly.Memory, () => void>();
+// Weak on both sides: outlive_instance() holds the memory for as long as the
+// instance lives, which the memory must not hold in turn.
+const scrubs = new WeakMap<WebAssembly.Memory, WeakRef<() => void>>();
 
 /**
  * Zeroes every 4 KiB page of a shared memory that holds a non-zero byte, so
@@ -60,11 +63,12 @@ export function zero_memory(memory: WebAssembly.Memory): void {
     scrub_module = WebAssembly.validate(SCRUB) ? new WebAssembly.Module(SCRUB) : null;
   }
   if (!scrub_module) return zero_memory_in_js(memory);
-  let scrub = scrubs.get(memory);
+  let scrub = scrubs.get(memory)?.deref();
   if (!scrub) {
     const instance = new WebAssembly.Instance(scrub_module, { user: { memory } });
+    outlive_instance(instance, memory);
     scrub = instance.exports.scrub as () => void;
-    scrubs.set(memory, scrub);
+    scrubs.set(memory, new WeakRef(scrub));
   }
   scrub();
 }

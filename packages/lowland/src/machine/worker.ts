@@ -8,6 +8,7 @@ import {
   EXEC_IMAGE_MINIMUM_PAGES,
   EXEC_IMAGE_WORDS,
 } from "./exec-cache.ts";
+import { after_instances, outlive_instance } from "./instances.ts";
 import { copy_nonzero_pages } from "./nonzero-pages.ts";
 import { platform } from "./platform.ts";
 import { zero_memory } from "./scrub.ts";
@@ -171,9 +172,14 @@ const postMessage = (message: WorkerMessage, transfer?: Transferable[]) =>
 
 /** Ends this worker. Kernel code must not run in it afterwards. */
 function quit(): void {
-  // Messages posted after platform.quit() are not guaranteed to arrive.
-  postMessage({ type: "worker_exit" });
-  platform.quit();
+  prewarmed = null;
+  received = null;
+  drop_spare();
+  after_instances(() => {
+    // Messages posted after platform.quit() are not guaranteed to arrive.
+    postMessage({ type: "worker_exit" });
+    platform.quit();
+  });
 }
 
 /** The page's answer to worker_idle when it does not want the worker. */
@@ -564,6 +570,7 @@ function user_imports({
         },
       },
     });
+    outlive_instance(created, context.memory);
     return created;
   }
 
@@ -1091,6 +1098,7 @@ function create_kernel(vmlinux: WebAssembly.Module, memory: WebAssembly.Memory):
       ...copies?.imports,
     }),
   ) as Instance;
+  outlive_instance(instance, memory);
   return {
     memory,
     instance,

@@ -15,6 +15,8 @@
  * only Wasm functions, or the direct copies for the current user memory.
  */
 
+import { outlive_instance } from "./instances.ts";
+
 type ReadWrite = (to: number, from: number, n: number) => number;
 type WriteZeroes = (to: number, n: number) => number;
 
@@ -158,10 +160,12 @@ export function direct_copies(
   user_memory: WebAssembly.Memory,
 ): UserCopies | null {
   if (!direct_module) return null;
-  return new WebAssembly.Instance(direct_module, {
+  const instance = new WebAssembly.Instance(direct_module, {
     kernel: { memory: kernel_memory },
     user: { memory: user_memory },
-  }).exports as unknown as UserCopies;
+  });
+  outlive_instance(instance, kernel_memory, user_memory);
+  return instance.exports as unknown as UserCopies;
 }
 
 /*
