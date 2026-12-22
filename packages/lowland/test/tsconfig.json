@@ -19,6 +19,8 @@
     "build/*.ts",
     "pkgs/*.ts",
     "browser/*.ts",
-    "node/*.ts"
+    "node/*.ts",
+    "../bench/fs/*.ts",
+    "../bench/virtio/*.ts"
   ]
 }
