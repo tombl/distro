@@ -13,6 +13,8 @@ Everything else here builds with Node. [rootfs.ts](rootfs.ts) describes the
 live system's image, and [packages.ts](packages.ts) the packages that a live
 and an installed system share. Lowland's own packages come from
 `https://cache.low.land/`, or are compiled here when it doesn't have them.
+The compiler comes from there too, unless `pnpm artifacts` has put it in
+`~/.cache/lowland/build`.
 
 ## Edit and reload
 

@@ -182,7 +182,10 @@
             program = lib.getExe (
               pkgs.writeShellApplication {
                 name = "materialize-artifacts";
-                runtimeInputs = [ pkgs.coreutils ];
+                runtimeInputs = [
+                  pkgs.coreutils
+                  pkgs.nodejs_26
+                ];
                 text = ''
                   if [[ ! -f package.json || ! -d packages/lowland ]]; then
                     echo "artifacts must be materialized from the repository root" >&2
@@ -191,6 +194,9 @@
                   ${wasmpkgs.node-workspace.installBuilt {
                     assets = lib.attrValues wasmpkgs.jsPackages.lowland.assets;
                   }}
+                  # Where recipe builds look before they download it.
+                  LOWLAND_FETCHED="''${XDG_CACHE_HOME:-$HOME/.cache}/lowland/build" \
+                    node packages/lowland/ci/packages.ts seed ${wasmpkgs.jsPackages.build-seed}
                 '';
               }
             );
