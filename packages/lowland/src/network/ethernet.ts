@@ -68,12 +68,12 @@ interface SwitchPort {
   readonly lifetime: AbortController;
 }
 
-export function mac_key(address: ArrayLike<number>) {
-  return Array.from(address, (byte) => byte.toString(16).padStart(2, "0")).join(":");
-}
-
-function is_multicast(address: readonly number[]) {
-  return (address[0]! & 1) !== 0;
+// A 48-bit address fits exactly in a number. Read it straight out of the
+// frame so forwarding doesn't have to allocate arrays or format strings.
+export function mac_key(bytes: ArrayLike<number>, offset = 0) {
+  let key = 0;
+  for (let i = 0; i < 6; i++) key = key * 256 + bytes[offset + i]!;
+  return key;
 }
 
 async function flood_copy(recipient: SwitchPort, frame: Uint8Array, source: AbortSignal) {
@@ -87,7 +87,7 @@ async function flood_copy(recipient: SwitchPort, frame: Uint8Array, source: Abor
 /** A small learning Ethernet switch. Unknown and multicast frames are flooded. */
 export function ethernetNetwork(): EthernetNetwork {
   const ports = new Set<SwitchPort>();
-  const learned = new Map<string, SwitchPort>();
+  const learned = new Map<number, SwitchPort>();
   let closed = false;
 
   function addPort(
@@ -105,12 +105,9 @@ export function ethernetNetwork(): EthernetNetwork {
         if (frame.byteLength < EthernetHeader.size) {
           throw new Error("Ethernet frame is shorter than its header");
         }
-        const header = new EthernetHeader(frame);
-        learned.set(mac_key(header.source), port);
-
-        const destination = is_multicast(header.destination)
-          ? undefined
-          : learned.get(mac_key(header.destination));
+        learned.set(mac_key(frame, 6), port);
+        const multicast = (frame[0]! & 1) !== 0;
+        const destination = multicast ? undefined : learned.get(mac_key(frame));
         if (destination) {
           if (destination === port || destination.lifetime.signal.aborted) return;
           await destination.receive(frame.slice(), source);

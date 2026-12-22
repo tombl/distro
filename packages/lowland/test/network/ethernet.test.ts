@@ -24,18 +24,21 @@ test("unknown destinations are flooded, then learned addresses are unicast", asy
   const b = network.addPort((f) => void seen.push(["b", f[14]!]));
   network.addPort((f) => void seen.push(["c", f[14]!]));
 
-  await a.send(frame(mac(2), mac(1), 1));
+  // Only the high bits differ. Truncating either key to 32 bits loses a port.
+  const first: MacAddress = [0xfe, 0, 0x80, 0, 0, 1];
+  const second: MacAddress = [0x02, 0, 0x80, 0, 0, 1];
+  await a.send(frame(second, first, 1));
   assert.deepEqual(seen.sort(), [
     ["b", 1],
     ["c", 1],
   ]);
 
   seen.length = 0;
-  await b.send(frame(mac(1), mac(2), 2));
+  await b.send(frame(first, second, 2));
   assert.deepEqual(seen, [["a", 2]]);
 
   seen.length = 0;
-  await a.send(frame(mac(2), mac(1), 3));
+  await a.send(frame(second, first, 3));
   assert.deepEqual(seen, [["b", 3]]);
 });
 
@@ -44,12 +47,12 @@ test("multicast is flooded even to a learned port, and nothing echoes back", asy
   const seen: string[] = [];
   const a = network.addPort(() => void seen.push("a"));
   const b = network.addPort(() => void seen.push("b"));
-  await b.send(frame(BROADCAST, mac(2)));
-  seen.length = 0;
-
+  network.addPort(() => void seen.push("c"));
   const multicast: MacAddress = [0x03, 0, 0, 0, 0, 2];
+  await b.send(frame(BROADCAST, multicast));
+  seen.length = 0;
   await a.send(frame(multicast, mac(1)));
-  assert.deepEqual(seen, ["b"]);
+  assert.deepEqual(seen, ["b", "c"]);
 
   // A frame for the sender's own address goes nowhere.
   seen.length = 0;

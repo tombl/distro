@@ -175,9 +175,9 @@ export function dhcpServer(
     ...dns,
   ]);
 
-  const leases = new Map<string, Lease>();
+  const leases = new Map<number, Lease>();
   const in_use = new Set<number>();
-  const waiters = new Map<string, Set<Waiter>>();
+  const waiters = new Map<number, Set<Waiter>>();
   let closed = false;
 
   function allocate(preferred?: number) {
@@ -189,7 +189,7 @@ export function dhcpServer(
     }
   }
 
-  function drop(key: string) {
+  function drop(key: number) {
     const lease = leases.get(key);
     if (!lease) return;
     leases.delete(key);
@@ -197,7 +197,7 @@ export function dhcpServer(
     lease.release();
   }
 
-  function lease_for(key: string, signal: AbortSignal, preferred?: number) {
+  function lease_for(key: number, signal: AbortSignal, preferred?: number) {
     const existing = leases.get(key);
     // The same client on a new Ethernet port keeps its address, but now lives
     // as long as the new port.
@@ -265,7 +265,7 @@ export function dhcpServer(
       });
   }
 
-  function acknowledge(key: string, lease: Lease) {
+  function acknowledge(key: number, lease: Lease) {
     lease.acknowledged = true;
     const pending = waiters.get(key);
     if (!pending) return;
