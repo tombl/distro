@@ -4,7 +4,8 @@
 // and then read from the store, and only builds are cached: every assertion
 // runs every time.
 
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
+import { dirname } from "node:path";
 import { workStore } from "../ci/store.ts";
 import { type Artifact, type BuildResult, build as build_artifact } from "../src/build/index.ts";
 import { extract } from "../src/cli/extract.ts";
@@ -33,6 +34,7 @@ export async function read(result: BuildResult, path?: string): Promise<Uint8Arr
 /** Builds an artifact and writes it to `path` on the host, replacing what was there. */
 export async function write(artifact: Artifact, path: string): Promise<void> {
   const result = await build(artifact);
+  await mkdir(dirname(path), { recursive: true });
   await rm(path, { recursive: true, force: true });
   await extract(result, path);
 }

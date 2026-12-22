@@ -5,8 +5,8 @@
 //   node scripts/build.ts MODULE PATH
 //
 // writes a module's default export to PATH.
-import { rm } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, rm } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Artifact, type BuildResult, build as buildArtifact } from "lowland/build";
 import { diskScratch } from "lowland/node";
@@ -30,6 +30,7 @@ export function build(artifact: Artifact): Promise<BuildResult> {
 /** Builds an artifact and writes it to `path`, replacing what was there. */
 export async function write(artifact: Artifact, path: string): Promise<void> {
   const result = await build(artifact);
+  await mkdir(dirname(path), { recursive: true });
   await rm(path, { recursive: true, force: true });
   // lowland/build's published types leave out what only the CLI uses.
   await extract(result as Parameters<typeof extract>[0], path);
