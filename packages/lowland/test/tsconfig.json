@@ -20,6 +20,7 @@
     "pkgs/*.ts",
     "browser/*.ts",
     "node/*.ts",
+    "../ci/*.ts",
     "../bench/fs/*.ts",
     "../bench/virtio/*.ts"
   ]

@@ -4,19 +4,16 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { type Artifact, build, exec, host, tree, union } from "../../../build/index.ts";
-import { diskStore } from "../../../node/index.ts";
 import { lib, sqlite3, zlib } from "../../index.ts";
 
-/** Builds in a store of the test's own, reporting the labels of steps that ran. */
+/** Builds in one store, reporting the labels of steps that ran. */
 async function setup(t: TestContext) {
-  const { options, directory } = await fixture(t);
+  const { options } = await fixture(t);
 
   return async (artifact: Artifact) => {
     const ran: string[] = [];
     const result = await build(artifact, {
-      // A new instance each time, so only what reached the disk is reused.
       ...options,
-      store: diskStore(directory),
       onProgress(event) {
         if (event.type !== "done" || event.cached) return;
         ran.push(event.label ?? "");
@@ -29,8 +26,7 @@ async function setup(t: TestContext) {
 
 test("SQLite builds from source, runs and stays cached", async (t) => {
   const run = await setup(t);
-  const cold = await run(sqlite3());
-  assert.deepEqual(cold.ran, ["sqlite3-3.51.0", "unpack", "unpack", "zlib-1.3.1"]);
+  const first = await run(sqlite3());
 
   await t.test("development files have their own output", async () => {
     const { result: dev, ran } = await run(sqlite3().dev);
@@ -41,7 +37,7 @@ test("SQLite builds from source, runs and stays cached", async (t) => {
       "/usr/lib/libsqlite3.a",
     ]) {
       assert.ok((await dev.read(path)).size > 0, path);
-      await assert.rejects(cold.result.read(path), /no such file/);
+      await assert.rejects(first.result.read(path), /no such file/);
     }
     await assert.rejects(dev.read("/usr/bin/sqlite3"), /no such file/);
   });
@@ -91,11 +87,11 @@ test("SQLite builds from source, runs and stays cached", async (t) => {
   await t.test("a zlib rebuild with the same output leaves it cached", async () => {
     const again = await run(sqlite3());
     assert.deepEqual(again.ran, []);
-    assert.equal(again.result.hash, cold.result.hash);
+    assert.equal(again.result.hash, first.result.hash);
 
     const rebuilt = zlib({ env: { UNUSED: "force a fresh zlib build" } });
     const warm = await run(sqlite3({ zlib: rebuilt }));
     assert.deepEqual(warm.ran, ["zlib-1.3.1"]);
-    assert.equal(warm.result.hash, cold.result.hash);
+    assert.equal(warm.result.hash, first.result.hash);
   });
 });

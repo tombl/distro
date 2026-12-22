@@ -200,6 +200,7 @@ let
       pkgs.wasm-tools
     ];
     paths = [
+      "packages/lowland/ci"
       "packages/lowland/src"
       "packages/lowland/test"
       "packages/lowland/tsconfig.json"
@@ -305,6 +306,7 @@ let
       node-workspace.mkTest {
         name = "lowland-pkgs-integration-test";
         paths = [
+          "packages/lowland/ci"
           "packages/lowland/src"
           "packages/lowland/test/pkgs/fixture.ts"
         ];
