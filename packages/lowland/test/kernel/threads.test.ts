@@ -63,3 +63,9 @@ test("a trap in any thread ends the whole process with SIGSEGV", async (t) => {
   await using machine = await bootMachine({ cpus: 1, ...thread_trap });
   await assertPassed(machine, thread_trap);
 });
+
+test("memory grows while threads that share it end", async (t) => {
+  const grow = await probe(t, "grow-while-threads-end");
+  await using machine = await bootMachine({ cpus: 4, ...grow });
+  await assertPassed(machine, grow);
+});
