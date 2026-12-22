@@ -1,0 +1,310 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Wed, 23 Dec 2026 01:10:18 +0800
+Subject: [PATCH 3/6] Run the proc macro client in its own process
+
+The macro's side of the bridge can run in a separate process, connected by
+a socket that carries the buffers both sides already exchange. A target
+without a dynamic loader has no other way to run macros.
+---
+ library/proc_macro/src/bridge/client.rs  |   2 +-
+ library/proc_macro/src/bridge/mod.rs     |   3 +
+ library/proc_macro/src/bridge/process.rs | 234 +++++++++++++++++++++++
+ library/proc_macro/src/bridge/server.rs  |   2 +-
+ library/proc_macro/src/lib.rs            |   2 +
+ 5 files changed, 241 insertions(+), 2 deletions(-)
+ create mode 100644 library/proc_macro/src/bridge/process.rs
+
+diff --git a/library/proc_macro/src/bridge/client.rs b/library/proc_macro/src/bridge/client.rs
+index 48e6245..cbd7f2a 100644
+--- a/library/proc_macro/src/bridge/client.rs
++++ b/library/proc_macro/src/bridge/client.rs
+@@ -222,7 +222,7 @@ pub struct Client {
+     pub(super) run: extern "C" fn(BridgeConfig<'_>) -> Buffer,
+ }
+ 
+-fn maybe_install_panic_hook(force_show_panics: bool) {
++pub(super) fn maybe_install_panic_hook(force_show_panics: bool) {
+     // Hide the default panic output within `proc_macro` expansions.
+     // NB. the server can't do this because it may use a different std.
+     static HIDE_PANICS_DURING_EXPANSION: Once = Once::new();
+diff --git a/library/proc_macro/src/bridge/mod.rs b/library/proc_macro/src/bridge/mod.rs
+index 8b60043..286a28d 100644
+--- a/library/proc_macro/src/bridge/mod.rs
++++ b/library/proc_macro/src/bridge/mod.rs
+@@ -101,6 +101,9 @@ mod handle;
+ mod rpc;
+ #[forbid(unsafe_code)]
+ mod panic_message;
++#[cfg(unix)]
++#[forbid(unsafe_code)]
++pub mod process;
+ #[allow(unsafe_code)]
+ mod selfless_reify;
+ #[forbid(unsafe_code)]
+diff --git a/library/proc_macro/src/bridge/process.rs b/library/proc_macro/src/bridge/process.rs
+new file mode 100644
+index 0000000..7aca468
+--- /dev/null
++++ b/library/proc_macro/src/bridge/process.rs
+@@ -0,0 +1,234 @@
++//! Running the client half of the bridge in its own process.
++//!
++//! A proc macro crate can be linked as an ordinary executable instead of a dynamic library. Its
++//! `main` calls [`serve`], and the compiler starts it with one end of a socket as standard input.
++//! Standard output and error are inherited, so a macro that prints behaves as it does in-process.
++//! The process lives until the compiler closes the socket and handles every expansion of its crate.
++//!
++//! The two sides exchange the same buffers they would pass through [`BridgeConfig::dispatch`],
++//! each prefixed with a tag and a length. Exactly one side is running at any time, so a read never
++//! sees more than one message.
++
++use std::cell::RefCell;
++use std::fs::File;
++use std::io::{self, Read, Write, stdin};
++use std::os::fd::{AsFd, OwnedFd};
++use std::os::unix::io::StdioExt;
++use std::os::unix::net::UnixStream;
++use std::path::PathBuf;
++use std::process::{Child, Command};
++use std::sync::{Arc, Once, ReentrantLock};
++use std::{panic, process, thread};
++
++use super::client::{self, Client};
++use super::server::{Dispatcher, ExecutionStrategy, Server};
++use super::{BridgeConfig, Buffer, Encode, PanicMessage};
++
++/// Compiler to macro: run the macro with this index on this input.
++const EXPAND: u8 = 0;
++/// Macro to compiler: a server method call.
++const REQUEST: u8 = 1;
++/// Compiler to macro: the result of a server method call.
++const RESPONSE: u8 = 2;
++/// Macro to compiler: the result of an expansion.
++const RESULT: u8 = 3;
++/// Macro to compiler: the result of an expansion that ends the process.
++const LAST_RESULT: u8 = 4;
++
++const HEADER: usize = 5;
++
++fn send(mut socket: &UnixStream, tag: u8, parts: &[&[u8]]) -> io::Result<()> {
++    let len: usize = parts.iter().map(|part| part.len()).sum();
++    let mut message = Vec::with_capacity(HEADER + len);
++    message.push(tag);
++    message.extend_from_slice(&u32::try_from(len).map_err(io::Error::other)?.to_le_bytes());
++    parts.iter().for_each(|part| message.extend_from_slice(part));
++    socket.write_all(&message)
++}
++
++fn receive(mut socket: &UnixStream) -> io::Result<(u8, Vec<u8>)> {
++    let mut message = vec![0; 4096];
++    let mut filled = 0;
++    let mut end = HEADER;
++    while filled < end {
++        match socket.read(&mut message[filled..]) {
++            Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
++            Ok(n) => filled += n,
++            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
++            Err(e) => return Err(e),
++        }
++        if end == HEADER && filled >= HEADER {
++            end += u32::from_le_bytes(message[1..HEADER].try_into().unwrap()) as usize;
++            message.resize(end.max(filled), 0);
++        }
++    }
++    message.truncate(end);
++    let tag = message[0];
++    message.drain(..HEADER);
++    Ok((tag, message))
++}
++
++fn encode_panic(message: PanicMessage) -> Buffer {
++    let mut buf = Buffer::new();
++    Err::<(), _>(message).encode(&mut buf, &mut ());
++    buf
++}
++
++struct Connection {
++    child: Child,
++    socket: UnixStream,
++}
++
++/// A proc macro crate linked as an executable. The process starts at the first expansion.
++pub struct MacroProcess {
++    path: PathBuf,
++    // An expansion can expand another macro of the same crate through `TokenStream::expand_expr`.
++    // That happens on the same thread, while other threads have to wait for the whole expansion.
++    connection: ReentrantLock<RefCell<Option<Arc<Connection>>>>,
++}
++
++impl MacroProcess {
++    pub fn new(path: PathBuf) -> Self {
++        MacroProcess { path, connection: ReentrantLock::new(RefCell::new(None)) }
++    }
++
++    fn connect(&self) -> io::Result<Connection> {
++        let (socket, theirs) = UnixStream::pair()?;
++        let child = Command::new(&self.path).stdin(OwnedFd::from(theirs)).spawn()?;
++        Ok(Connection { child, socket })
++    }
++}
++
++/// Runs one macro of a [`MacroProcess`].
++pub struct OutOfProcess<'a> {
++    pub process: &'a MacroProcess,
++    pub index: u32,
++}
++
++impl OutOfProcess<'_> {
++    /// The strategy ignores the client function, which only exists in the other process.
++    pub const CLIENT: Client = Client { run: no_client };
++}
++
++extern "C" fn no_client(_: BridgeConfig<'_>) -> Buffer {
++    unreachable!()
++}
++
++impl ExecutionStrategy for OutOfProcess<'_> {
++    fn run_bridge_and_client(
++        &self,
++        dispatcher: &mut Dispatcher<impl Server>,
++        input: Buffer,
++        _run_client: extern "C" fn(BridgeConfig<'_>) -> Buffer,
++        force_show_panics: bool,
++    ) -> Buffer {
++        let slot = self.process.connection.lock();
++        let running = slot.borrow().clone();
++        let connection = match running {
++            Some(connection) => connection,
++            None => match self.process.connect() {
++                Ok(connection) => slot.borrow_mut().insert(Arc::new(connection)).clone(),
++                Err(e) => {
++                    let path = self.process.path.display();
++                    return encode_panic(PanicMessage::String(format!("cannot run {path}: {e}")));
++                }
++            },
++        };
++        let socket = &connection.socket;
++
++        // Lets the next expansion start afresh, unless a nested one already has.
++        let forget =
++            || drop(slot.borrow_mut().take_if(|current| Arc::ptr_eq(current, &connection)));
++        let mut exchange = || {
++            let index = self.index.to_le_bytes();
++            send(socket, EXPAND, &[&index, &[force_show_panics as u8], &input])?;
++            loop {
++                match receive(socket)? {
++                    (REQUEST, call) => {
++                        send(socket, RESPONSE, &[&dispatcher.dispatch(call.into())])?
++                    }
++                    (tag, result) => {
++                        if tag == LAST_RESULT {
++                            forget();
++                        }
++                        return Ok::<Buffer, io::Error>(result.into());
++                    }
++                }
++            }
++        };
++        exchange().unwrap_or_else(|e| {
++            forget();
++            encode_panic(PanicMessage::String(format!("lost the proc macro process: {e}")))
++        })
++    }
++}
++
++impl Drop for Connection {
++    fn drop(&mut self) {
++        let _ = self.socket.shutdown(std::net::Shutdown::Both);
++        let _ = self.child.wait();
++    }
++}
++
++/// The body of `main` in a proc macro crate that is linked as an executable.
++pub fn serve(macros: &'static [Client]) {
++    let socket = stdin()
++        .as_fd()
++        .try_clone_to_owned()
++        .map(|fd| Arc::new(UnixStream::from(fd)))
++        .expect("a proc macro is started by the compiler");
++    if let Ok(null) = File::open("/dev/null") {
++        let _ = stdin().replace_fd(null);
++    }
++    while let Ok((EXPAND, message)) = receive(&socket) {
++        expand(&socket, macros, &message);
++    }
++}
++
++fn expand(socket: &Arc<UnixStream>, macros: &'static [Client], message: &[u8]) {
++    let (index, message) = message.split_first_chunk().unwrap();
++    let (&force_show_panics, input) = message.split_first().unwrap();
++    let force_show_panics = force_show_panics != 0;
++    if cfg!(panic = "abort") {
++        report_panics(socket.clone(), force_show_panics);
++    }
++
++    let mut dispatch = |call: Buffer| {
++        // The compiler going away is not an error of the macro.
++        send(socket, REQUEST, &[&call]).unwrap_or_else(|_| process::exit(0));
++        loop {
++            match receive(socket) {
++                Ok((RESPONSE, response)) => return response.into(),
++                // The client's thread-local state doesn't allow nesting.
++                Ok((_, nested)) => {
++                    thread::scope(|s| s.spawn(|| expand(socket, macros, &nested)).join().unwrap())
++                }
++                Err(_) => process::exit(0),
++            }
++        }
++    };
++    let result = (macros[u32::from_le_bytes(*index) as usize].run)(BridgeConfig {
++        input: input.to_vec().into(),
++        dispatch: (&mut dispatch).into(),
++        force_show_panics,
++    });
++    let _ = send(socket, RESULT, &[&result]);
++}
++
++/// Without unwinding a panic never reaches the end of the expansion, so report it from the hook.
++/// The process then aborts, and the compiler starts another one for the next expansion.
++fn report_panics(socket: Arc<UnixStream>, force_show_panics: bool) {
++    static REPORT_PANICS: Once = Once::new();
++    REPORT_PANICS.call_once(|| {
++        client::maybe_install_panic_hook(force_show_panics);
++        let previous = panic::take_hook();
++        panic::set_hook(Box::new(move |info| {
++            previous(info);
++            let message = match info.payload_as_str() {
++                Some(message) => PanicMessage::String(message.to_owned()),
++                None => PanicMessage::Unknown,
++            };
++            let _ = send(&socket, LAST_RESULT, &[&encode_panic(message)]);
++        }));
++    });
++}
+diff --git a/library/proc_macro/src/bridge/server.rs b/library/proc_macro/src/bridge/server.rs
+index ff525c6..6a75fa8 100644
+--- a/library/proc_macro/src/bridge/server.rs
++++ b/library/proc_macro/src/bridge/server.rs
+@@ -97,7 +97,7 @@ macro_rules! define_dispatcher {
+         $(fn $method:ident($($arg:ident: $arg_ty:ty),* $(,)?) $(-> $ret_ty:ty)?;)*
+     ) => {
+         impl<S: Server> Dispatcher<S> {
+-            fn dispatch(&mut self, mut buf: Buffer) -> Buffer {
++            pub(super) fn dispatch(&mut self, mut buf: Buffer) -> Buffer {
+                 let Dispatcher { handle_store, server } = self;
+ 
+                 let mut reader = &buf[..];
+diff --git a/library/proc_macro/src/lib.rs b/library/proc_macro/src/lib.rs
+index 2cba4b5..ec46580 100644
+--- a/library/proc_macro/src/lib.rs
++++ b/library/proc_macro/src/lib.rs
+@@ -24,6 +24,8 @@
+ #![feature(decl_macro)]
+ #![feature(negative_impls)]
+ #![feature(panic_can_unwind)]
++#![feature(reentrant_lock)]
++#![feature(stdio_swap)]
+ #![feature(restricted_std)]
+ #![feature(rustc_attrs)]
+ #![feature(extend_one)]

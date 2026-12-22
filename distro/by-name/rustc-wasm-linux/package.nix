@@ -1,7 +1,8 @@
 # rustc built from source against the fork LLVM, with in-tree
 # wasm32-unknown-linux-musl and wasm64-unknown-linux-musl targets. The source
 # is the nightly dist tarball for the commit the fenix pin ships, plus the
-# compiler patches in patches/, which apply to that tarball.
+# compiler patches in patches/, which apply to that tarball. The guest's own
+# compiler, by-name/rustc, is built from the same patched source.
 #
 # wasm64-linux-va-arg.patch gives wasm64 Linux 8-byte va_arg slots. It is not
 # applied: it only matches a caller once the LLVM pin includes the same layout
@@ -52,6 +53,17 @@ let
   patches = [
     ./patches/0001-Give-wasm32-wali-linux-musl-the-wali-vendor.patch
     ./patches/0002-Add-wasm32-and-wasm64-unknown-linux-musl-targets.patch
+  ]
+  ++ libraryPatches
+  ++ [
+    ./patches/0004-Run-proc-macros-as-processes-without-a-loader.patch
+    ./patches/0005-Let-rustc-be-one-static-executable.patch
+    ./patches/0006-Exit-with-1-on-a-fatal-error-without-unwinding.patch
+  ];
+
+  # Changes to library/, which rust-toolchain's standard library needs too.
+  libraryPatches = [
+    ./patches/0003-Run-the-proc-macro-client-in-its-own-process.patch
   ];
 
   config = (pkgs.formats.toml { }).generate "bootstrap.toml" {
@@ -162,7 +174,12 @@ stdenv.mkDerivation {
   '';
 
   passthru = {
-    inherit stage0 src patches;
+    inherit
+      stage0
+      src
+      patches
+      libraryPatches
+      ;
     # Nightly cargo from the same fenix pin, without stage0's bare rustc.
     inherit (fenix.complete) cargo;
   };

@@ -1,0 +1,116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Wed, 23 Dec 2026 01:46:57 +0800
+Subject: [PATCH 6/6] Exit with 1 on a fatal error without unwinding
+
+A fatal error unwinds to rustc's main, which prints the errors set aside so
+far and the closing lines. A compiler built with panic=abort printed the
+fatal error and then aborted. It now does the rest where the error is
+raised, and exits with 1.
+---
+ Cargo.lock                                |  1 +
+ compiler/rustc_interface/Cargo.toml       |  1 +
+ compiler/rustc_interface/src/callbacks.rs |  1 +
+ compiler/rustc_interface/src/interface.rs | 16 ++++++++++++++--
+ compiler/rustc_span/src/fatal_error.rs    | 10 ++++++++++
+ 5 files changed, 27 insertions(+), 2 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index d5a3a99..ccbe34d 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -4305,6 +4305,7 @@ dependencies = [
+  "rustc_trait_selection",
+  "rustc_traits",
+  "rustc_ty_utils",
++ "scoped-tls",
+  "tracing",
+ ]
+ 
+diff --git a/compiler/rustc_interface/Cargo.toml b/compiler/rustc_interface/Cargo.toml
+index 9c11573..6dd538d 100644
+--- a/compiler/rustc_interface/Cargo.toml
++++ b/compiler/rustc_interface/Cargo.toml
+@@ -45,6 +45,7 @@ rustc_thread_pool = { path = "../rustc_thread_pool" }
+ rustc_trait_selection = { path = "../rustc_trait_selection" }
+ rustc_traits = { path = "../rustc_traits" }
+ rustc_ty_utils = { path = "../rustc_ty_utils" }
++scoped-tls = "1.0"
+ tracing = "0.1"
+ # tidy-alphabetical-end
+ 
+diff --git a/compiler/rustc_interface/src/callbacks.rs b/compiler/rustc_interface/src/callbacks.rs
+index b2ad70b..71dfb41 100644
+--- a/compiler/rustc_interface/src/callbacks.rs
++++ b/compiler/rustc_interface/src/callbacks.rs
+@@ -87,6 +87,7 @@ fn def_id_debug(def_id: rustc_hir::def_id::DefId, f: &mut fmt::Formatter<'_>) ->
+ /// Sets up the callbacks in prior crates which we want to refer to the
+ /// TyCtxt in.
+ pub fn setup_callbacks() {
++    rustc_span::fatal_error::BEFORE_EXIT.swap(&(crate::interface::finish_diagnostics as fn()));
+     rustc_span::SPAN_TRACK.swap(&(track_span_parent as fn(_)));
+     rustc_hir::def_id::DEF_ID_DEBUG.swap(&(def_id_debug as fn(_, &mut fmt::Formatter<'_>) -> _));
+     rustc_errors::TRACK_DIAGNOSTIC.swap(&(track_diagnostic as _));
+diff --git a/compiler/rustc_interface/src/interface.rs b/compiler/rustc_interface/src/interface.rs
+index b0539b9..64317c4 100644
+--- a/compiler/rustc_interface/src/interface.rs
++++ b/compiler/rustc_interface/src/interface.rs
+@@ -365,6 +365,15 @@ pub struct Config {
+     pub using_internal_features: &'static std::sync::atomic::AtomicBool,
+ }
+ 
++scoped_tls::scoped_thread_local!(static SESSION: Session);
++
++/// Finishes the diagnostics of the compiler running on this thread, for `FatalError::raise`.
++pub(crate) fn finish_diagnostics() {
++    if SESSION.is_set() {
++        SESSION.with(|sess| sess.finish_diagnostics());
++    }
++}
++
+ // JUSTIFICATION: before session exists, only config
+ #[allow(rustc::bad_opt_access)]
+ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Send) -> R {
+@@ -482,8 +491,11 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
+             // - Normal exit.
+             // - Panic, e.g. triggered by `abort_if_errors` or a fatal error.
+             //
+-            // We must run `finish_diagnostics` in both cases.
+-            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&compiler)));
++            // We must run `finish_diagnostics` in both cases. A compiler that can't unwind exits
++            // where the panic would start, and runs it there.
++            let res = SESSION.set(&compiler.sess, || {
++                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&compiler)))
++            });
+ 
+             compiler.sess.finish_diagnostics();
+ 
+diff --git a/compiler/rustc_span/src/fatal_error.rs b/compiler/rustc_span/src/fatal_error.rs
+index 5e2d826..91fcf4f 100644
+--- a/compiler/rustc_span/src/fatal_error.rs
++++ b/compiler/rustc_span/src/fatal_error.rs
+@@ -5,14 +5,24 @@ pub struct FatalError;
+ 
+ use std::panic;
+ 
++use rustc_data_structures::AtomicRef;
+ pub use rustc_data_structures::FatalErrorMarker;
+ 
++/// What a fatal error still has to do in a compiler that can't unwind to where it is done.
++/// The hook is set by `rustc_interface`.
++pub static BEFORE_EXIT: AtomicRef<fn()> = AtomicRef::new(&((|| {}) as fn()));
++
+ // Don't implement Send on FatalError. This makes it impossible to `panic_any!(FatalError)`.
+ // We don't want to invoke the panic handler and print a backtrace for fatal errors.
+ impl !Send for FatalError {}
+ 
+ impl FatalError {
+     pub fn raise(self) -> ! {
++        // Nothing can catch this in a compiler that can't unwind, and the error is printed already.
++        if cfg!(panic = "abort") {
++            (*BEFORE_EXIT)();
++            std::process::exit(1);
++        }
+         std::panic::resume_unwind(Box::new(FatalErrorMarker))
+     }
+ }

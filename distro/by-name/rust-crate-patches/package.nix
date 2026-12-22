@@ -226,6 +226,33 @@ let
         patch = ./criterion-wasm32-linux-threads.patch;
       };
     };
+    is_executable_1_0_6 = {
+      package = "is_executable";
+      path = mkPatchedCrate {
+        name = "is_executable";
+        version = "1.0.6";
+        hash = "sha256-gstqn2ddqWjGO2IIxkG53KWPwBM65TN1c2sXZ7DKuL0=";
+        patch = ./is-executable-wasm32-linux-unix.patch;
+      };
+    };
+    object_0_36_7 = {
+      package = "object";
+      path = mkPatchedCrate {
+        name = "object";
+        version = "0.36.7";
+        hash = "sha256-YpSOFNkj6pXqLHyGxxATE4tmUluGvcCNLcwmK9tJe4c=";
+        patch = ./object-native-file-wasm32-linux.patch;
+      };
+    };
+    object_0_37_3 = {
+      package = "object";
+      path = mkPatchedCrate {
+        name = "object";
+        version = "0.37.3";
+        hash = "sha256-/3YgHwMdiGPDiqf5Beyk9Tq7+hX2CdtCd9RM2JOPM/4=";
+        patch = ./object-native-file-wasm32-linux.patch;
+      };
+    };
     dirs_6 = {
       package = "dirs";
       path = mkPatchedCrate {

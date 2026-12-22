@@ -63,4 +63,23 @@ index 984600b..10da1dd 100644
  #  define git__add_sizet_overflow(out, one, two) \
       __builtin_uadd_overflow(one, two, out)
  #  define git__multiply_sizet_overflow(out, one, two) \
+diff --git a/libgit2/src/util/unix/process.c b/libgit2/src/util/unix/process.c
+--- a/libgit2/src/util/unix/process.c
++++ b/libgit2/src/util/unix/process.c
+@@ -371,7 +371,14 @@
+ 		goto on_error;
+ 	}
+ 
+-	switch (pid = fork()) {
++#ifdef GIT_WASM32_LINUX
++	/* There is no fork(), so ssh remotes report this error. */
++	errno = ENOSYS;
++	pid = -1;
++#else
++	pid = fork();
++#endif
++	switch (pid) {
+ 	case -1:
+ 		git_error_set(GIT_ERROR_OS, "could not fork");
+ 		goto on_error;
 # Lowland wasm32 Linux compatibility patch for the exact crate release.

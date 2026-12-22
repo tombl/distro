@@ -1,0 +1,520 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Wed, 23 Dec 2026 01:10:19 +0800
+Subject: [PATCH 4/6] Run proc macros as processes without a loader
+
+-Zproc-macro-execution-strategy=process links a proc macro crate as an
+executable. The compiler starts it at the first expansion and keeps it.
+This is the default on wasm Linux, which has no dynamic loader.
+---
+ compiler/rustc_builtin_macros/src/lib.rs      |   9 +-
+ .../src/proc_macro_harness.rs                 |  40 ++++++-
+ compiler/rustc_codegen_ssa/src/back/link.rs   |   5 +-
+ compiler/rustc_expand/src/proc_macro.rs       | 104 ++++++++++++------
+ compiler/rustc_interface/src/passes.rs        |   5 +-
+ compiler/rustc_metadata/src/creader.rs        |  11 +-
+ compiler/rustc_metadata/src/rmeta/decoder.rs  |   7 +-
+ compiler/rustc_passes/src/entry.rs            |   2 +-
+ compiler/rustc_session/src/config.rs          |   3 +
+ compiler/rustc_session/src/options.rs         |   1 +
+ compiler/rustc_session/src/output.rs          |   3 +
+ compiler/rustc_session/src/session.rs         |  24 +++-
+ 12 files changed, 166 insertions(+), 48 deletions(-)
+
+diff --git a/compiler/rustc_builtin_macros/src/lib.rs b/compiler/rustc_builtin_macros/src/lib.rs
+index 78bf7d9..b68c21f 100644
+--- a/compiler/rustc_builtin_macros/src/lib.rs
++++ b/compiler/rustc_builtin_macros/src/lib.rs
+@@ -15,7 +15,7 @@
+ use std::sync::Arc;
+ 
+ use rustc_expand::base::{MacroExpanderFn, ResolverExpand, SyntaxExtensionKind};
+-use rustc_expand::proc_macro::BangProcMacro;
++use rustc_expand::proc_macro::{BangProcMacro, ProcMacroClient};
+ use rustc_span::sym;
+ 
+ use crate::deriving::*;
+@@ -144,7 +144,12 @@ pub fn register_builtin_macros(resolver: &mut dyn ResolverExpand) {
+     }
+ 
+     let client = rustc_proc_macro::bridge::client::Client::expand1(rustc_proc_macro::quote);
+-    register(sym::quote, SyntaxExtensionKind::Bang(Arc::new(BangProcMacro { client })));
++    register(
++        sym::quote,
++        SyntaxExtensionKind::Bang(Arc::new(BangProcMacro {
++            client: ProcMacroClient::Linked(client),
++        })),
++    );
+     let requires = SyntaxExtensionKind::Attr(Arc::new(contracts::ExpandRequires));
+     register(sym::contracts_requires, requires);
+     let ensures = SyntaxExtensionKind::Attr(Arc::new(contracts::ExpandEnsures));
+diff --git a/compiler/rustc_builtin_macros/src/proc_macro_harness.rs b/compiler/rustc_builtin_macros/src/proc_macro_harness.rs
+index 32865f2..8852033 100644
+--- a/compiler/rustc_builtin_macros/src/proc_macro_harness.rs
++++ b/compiler/rustc_builtin_macros/src/proc_macro_harness.rs
+@@ -10,6 +10,7 @@ use rustc_expand::expand::{AstFragment, ExpansionConfig};
+ use rustc_feature::Features;
+ use rustc_hir::attrs::AttributeKind;
+ use rustc_session::Session;
++use rustc_session::config::CrateType;
+ use rustc_span::hygiene::AstPass;
+ use rustc_span::source_map::SourceMap;
+ use rustc_span::{DUMMY_SP, Ident, Span, kw, sym};
+@@ -82,7 +83,8 @@ pub fn inject(
+         return;
+     }
+ 
+-    let decls = mk_decls(&mut cx, &macros);
++    let is_executable = sess.links_executable(CrateType::ProcMacro);
++    let decls = mk_decls(&mut cx, &macros, is_executable);
+     krate.items.push(decls);
+ }
+ 
+@@ -269,8 +271,14 @@ impl<'a> Visitor<'a> for CollectProcMacros<'a> {
+ //              ProcMacro::custom_derive($name_trait2, &["attribute_name"], ::$name2);
+ //              // ...
+ //          ];
++//
++//          // Only for a proc macro that runs in its own process
++//          #[rustc_main]
++//          fn main() {
++//              proc_macro::bridge::process::serve(DECLS)
++//          }
+ //      }
+-fn mk_decls(cx: &mut ExtCtxt<'_>, macros: &[ProcMacro]) -> Box<ast::Item> {
++fn mk_decls(cx: &mut ExtCtxt<'_>, macros: &[ProcMacro], is_executable: bool) -> Box<ast::Item> {
+     let expn_id = cx.resolver.expansion_for_ast_pass(
+         DUMMY_SP,
+         AstPass::ProcMacroHarness,
+@@ -361,9 +369,31 @@ fn mk_decls(cx: &mut ExtCtxt<'_>, macros: &[ProcMacro]) -> Box<ast::Item> {
+         cx.attr_nested_word(sym::allow, sym::deprecated, span),
+     ]);
+ 
+-    let block = ast::ConstItemRhsKind::new_body(cx.expr_block(
+-        cx.block(span, thin_vec![cx.stmt_item(span, krate), cx.stmt_item(span, decls_static)]),
+-    ));
++    let mut stmts = thin_vec![cx.stmt_item(span, krate), cx.stmt_item(span, decls_static)];
++    if is_executable {
++        let serve = ["process", "serve"].map(|name| Ident::from_str_and_span(name, span));
++        let serve = cx.path(span, vec![proc_macro, bridge, serve[0], serve[1]]);
++        let decls = cx.expr_ident(span, Ident::new(sym::_DECLS, span));
++        let call = cx.expr_call(span, cx.expr_path(serve), thin_vec![decls]);
++        let sig = ast::FnSig {
++            decl: cx.fn_decl(ThinVec::new(), ast::FnRetTy::Default(span)),
++            header: ast::FnHeader::default(),
++            span,
++        };
++        let main = ast::ItemKind::Fn(Box::new(ast::Fn {
++            defaultness: ast::Defaultness::Implicit,
++            sig,
++            ident: Ident::new(sym::main, span),
++            generics: ast::Generics::default(),
++            contract: None,
++            body: Some(cx.block_expr(call)),
++            define_opaque: None,
++            eii_impls: ThinVec::new(),
++        }));
++        let main_attr = cx.attr_word(sym::rustc_main, span);
++        stmts.push(cx.stmt_item(span, cx.item(span, thin_vec![main_attr], main)));
++    }
++    let block = ast::ConstItemRhsKind::new_body(cx.expr_block(cx.block(span, stmts)));
+ 
+     let anon_constant = cx.item_const(
+         span,
+diff --git a/compiler/rustc_codegen_ssa/src/back/link.rs b/compiler/rustc_codegen_ssa/src/back/link.rs
+index 105093e..0ca6745 100644
+--- a/compiler/rustc_codegen_ssa/src/back/link.rs
++++ b/compiler/rustc_codegen_ssa/src/back/link.rs
+@@ -2074,7 +2074,10 @@ fn exec_linker(
+     }
+ }
+ 
+-fn link_output_kind(sess: &Session, crate_type: CrateType) -> LinkOutputKind {
++fn link_output_kind(sess: &Session, mut crate_type: CrateType) -> LinkOutputKind {
++    if sess.links_executable(crate_type) {
++        crate_type = CrateType::Executable;
++    }
+     let kind = match (crate_type, sess.crt_static(Some(crate_type)), sess.relocation_model()) {
+         (CrateType::Executable, _, _) if sess.is_wasi_reactor() => LinkOutputKind::WasiReactorExe,
+         (CrateType::Executable, false, RelocModel::Pic | RelocModel::Pie) => {
+diff --git a/compiler/rustc_expand/src/proc_macro.rs b/compiler/rustc_expand/src/proc_macro.rs
+index 105d2d7..056b034 100644
+--- a/compiler/rustc_expand/src/proc_macro.rs
++++ b/compiler/rustc_expand/src/proc_macro.rs
+@@ -1,10 +1,15 @@
++use std::path::Path;
++
+ use rustc_ast as ast;
+ use rustc_ast::tokenstream::TokenStream;
++use rustc_data_structures::marker::IntoDynSyncSend;
+ use rustc_data_structures::profiling::TimingGuard;
+ use rustc_errors::ErrorGuaranteed;
+ use rustc_middle::ty::{self, TyCtxt};
+ use rustc_parse::parser::{AllowConstBlockItems, ForceCollect, Parser};
+ use rustc_proc_macro as pm;
++use rustc_proc_macro::bridge::PanicMessage;
++use rustc_proc_macro::bridge::process::{MacroProcess, OutOfProcess};
+ use rustc_session::Session;
+ use rustc_session::config::ProcMacroExecutionStrategy;
+ use rustc_span::profiling::SpannedEventArgRecorder;
+@@ -13,6 +18,57 @@ use rustc_span::{LocalExpnId, Span};
+ use crate::base::{self, *};
+ use crate::{diagnostics, proc_macro_server};
+ 
++/// The code of one proc macro.
++#[derive(Copy, Clone)]
++pub enum ProcMacroClient {
++    /// It is part of this process, usually from a dynamic library.
++    Linked(pm::bridge::client::Client),
++    /// It is an executable that runs in its own process.
++    Process { process: &'static IntoDynSyncSend<MacroProcess>, index: u32 },
++}
++
++impl ProcMacroClient {
++    /// The macros of a crate that was linked as an executable. As with a dynamic library, the
++    /// compiler never unloads them.
++    pub fn process(path: &Path, count: usize) -> &'static [Self] {
++        let process = Box::leak(Box::new(IntoDynSyncSend(MacroProcess::new(path.to_owned()))));
++        (0..count as u32).map(|index| Self::Process { process, index }).collect::<Vec<_>>().leak()
++    }
++
++    fn run1(self, ecx: &mut ExtCtxt<'_>, input: TokenStream) -> Result<TokenStream, PanicMessage> {
++        let (sess, show_panics) = (ecx.sess, ecx.ecfg.proc_macro_backtrace);
++        let server = proc_macro_server::Rustc::new(ecx);
++        match self {
++            Self::Linked(client) => client.run1(&exec_strategy(sess), server, input, show_panics),
++            Self::Process { process, index } => OutOfProcess::CLIENT.run1(
++                &OutOfProcess { process, index },
++                server,
++                input,
++                show_panics,
++            ),
++        }
++    }
++
++    fn run2(
++        self,
++        ecx: &mut ExtCtxt<'_>,
++        input: TokenStream,
++        input2: TokenStream,
++    ) -> Result<TokenStream, PanicMessage> {
++        let (sess, show_panics) = (ecx.sess, ecx.ecfg.proc_macro_backtrace);
++        let server = proc_macro_server::Rustc::new(ecx);
++        match self {
++            Self::Linked(client) => {
++                client.run2(&exec_strategy(sess), server, input, input2, show_panics)
++            }
++            Self::Process { process, index } => {
++                let strategy = OutOfProcess { process, index };
++                OutOfProcess::CLIENT.run2(&strategy, server, input, input2, show_panics)
++            }
++        }
++    }
++}
++
+ fn exec_strategy(sess: &Session) -> impl pm::bridge::server::ExecutionStrategy + 'static {
+     pm::bridge::server::MaybeCrossThread {
+         cross_thread: sess.opts.unstable_opts.proc_macro_execution_strategy
+@@ -31,7 +87,7 @@ fn record_expand_proc_macro<'a>(
+ }
+ 
+ pub struct BangProcMacro {
+-    pub client: pm::bridge::client::Client,
++    pub client: ProcMacroClient,
+ }
+ 
+ impl base::BangProcMacro for BangProcMacro {
+@@ -43,10 +99,7 @@ impl base::BangProcMacro for BangProcMacro {
+     ) -> Result<TokenStream, ErrorGuaranteed> {
+         let _timer = record_expand_proc_macro(ecx, "expand_proc_macro", span);
+ 
+-        let proc_macro_backtrace = ecx.ecfg.proc_macro_backtrace;
+-        let strategy = exec_strategy(ecx.sess);
+-        let server = proc_macro_server::Rustc::new(ecx);
+-        self.client.run1(&strategy, server, input, proc_macro_backtrace).map_err(|e| {
++        self.client.run1(ecx, input).map_err(|e| {
+             ecx.dcx().emit_err(diagnostics::ProcMacroPanicked {
+                 span,
+                 message: e
+@@ -58,7 +111,7 @@ impl base::BangProcMacro for BangProcMacro {
+ }
+ 
+ pub struct AttrProcMacro {
+-    pub client: pm::bridge::client::Client,
++    pub client: ProcMacroClient,
+ }
+ 
+ impl base::AttrProcMacro for AttrProcMacro {
+@@ -71,24 +124,19 @@ impl base::AttrProcMacro for AttrProcMacro {
+     ) -> Result<TokenStream, ErrorGuaranteed> {
+         let _timer = record_expand_proc_macro(ecx, "expand_proc_macro", span);
+ 
+-        let proc_macro_backtrace = ecx.ecfg.proc_macro_backtrace;
+-        let strategy = exec_strategy(ecx.sess);
+-        let server = proc_macro_server::Rustc::new(ecx);
+-        self.client.run2(&strategy, server, annotation, annotated, proc_macro_backtrace).map_err(
+-            |e| {
+-                ecx.dcx().emit_err(diagnostics::CustomAttributePanicked {
+-                    span,
+-                    message: e
+-                        .into_string()
+-                        .map(|message| diagnostics::CustomAttributePanickedHelp { message }),
+-                })
+-            },
+-        )
++        self.client.run2(ecx, annotation, annotated).map_err(|e| {
++            ecx.dcx().emit_err(diagnostics::CustomAttributePanicked {
++                span,
++                message: e
++                    .into_string()
++                    .map(|message| diagnostics::CustomAttributePanickedHelp { message }),
++            })
++        })
+     }
+ }
+ 
+ pub struct DeriveProcMacro {
+-    pub client: DeriveClient,
++    pub client: ProcMacroClient,
+ }
+ 
+ impl MultiItemModifier for DeriveProcMacro {
+@@ -178,13 +226,11 @@ pub(super) fn provide_derive_macro_expansion<'tcx>(
+     })
+ }
+ 
+-type DeriveClient = pm::bridge::client::Client;
+-
+ fn expand_derive_macro(
+     invoc_id: LocalExpnId,
+     input: TokenStream,
+     ecx: &mut ExtCtxt<'_>,
+-    client: DeriveClient,
++    client: ProcMacroClient,
+ ) -> Result<TokenStream, ()> {
+     let _timer =
+         ecx.sess.prof.generic_activity_with_arg_recorder("expand_proc_macro", |recorder| {
+@@ -194,11 +240,7 @@ fn expand_derive_macro(
+             recorder.record_arg_with_span(ecx.sess.source_map(), event_arg, span);
+         });
+ 
+-    let proc_macro_backtrace = ecx.ecfg.proc_macro_backtrace;
+-    let strategy = exec_strategy(ecx.sess);
+-    let server = proc_macro_server::Rustc::new(ecx);
+-
+-    match client.run1(&strategy, server, input, proc_macro_backtrace) {
++    match client.run1(ecx, input) {
+         Ok(stream) => Ok(stream),
+         Err(e) => {
+             let invoc_expn_data = invoc_id.expn_data();
+@@ -220,13 +262,13 @@ fn expand_derive_macro(
+ struct QueryDeriveExpandCtx {
+     /// Type-erased version of `&mut ExtCtxt`
+     expansion_ctx: *mut (),
+-    client: DeriveClient,
++    client: ProcMacroClient,
+ }
+ 
+ impl QueryDeriveExpandCtx {
+     /// Store the extension context and the client into the thread local value.
+     /// It will be accessible via the `with` method while `f` is active.
+-    fn enter<F, R>(ecx: &mut ExtCtxt<'_>, client: DeriveClient, f: F) -> R
++    fn enter<F, R>(ecx: &mut ExtCtxt<'_>, client: ProcMacroClient, f: F) -> R
+     where
+         F: FnOnce() -> R,
+     {
+@@ -239,7 +281,7 @@ impl QueryDeriveExpandCtx {
+     /// Must be called while the `enter` function is active.
+     fn with<F, R>(f: F) -> R
+     where
+-        F: for<'a, 'b> FnOnce(&'b mut ExtCtxt<'a>, DeriveClient) -> R,
++        F: for<'a, 'b> FnOnce(&'b mut ExtCtxt<'a>, ProcMacroClient) -> R,
+     {
+         DERIVE_EXPAND_CTX.with(|ctx| {
+             let ectx = {
+diff --git a/compiler/rustc_interface/src/passes.rs b/compiler/rustc_interface/src/passes.rs
+index f17f75d..be2cf96 100644
+--- a/compiler/rustc_interface/src/passes.rs
++++ b/compiler/rustc_interface/src/passes.rs
+@@ -280,7 +280,10 @@ fn configure_and_expand(
+         feature_err(sess, sym::export_stable, DUMMY_SP, "`sdylib` crate type is unstable").emit();
+     }
+ 
+-    if is_proc_macro_crate && !sess.panic_strategy().unwinds() {
++    if is_proc_macro_crate
++        && !sess.panic_strategy().unwinds()
++        && !sess.links_executable(CrateType::ProcMacro)
++    {
+         sess.dcx().emit_warn(diagnostics::ProcMacroCratePanicAbort);
+     }
+ 
+diff --git a/compiler/rustc_metadata/src/creader.rs b/compiler/rustc_metadata/src/creader.rs
+index bb91d85..fa7278e 100644
+--- a/compiler/rustc_metadata/src/creader.rs
++++ b/compiler/rustc_metadata/src/creader.rs
+@@ -13,6 +13,7 @@ use rustc_data_structures::svh::Svh;
+ use rustc_data_structures::sync::{self, FreezeReadGuard, FreezeWriteGuard};
+ use rustc_data_structures::unord::UnordMap;
+ use rustc_expand::base::SyntaxExtension;
++use rustc_expand::proc_macro::ProcMacroClient;
+ use rustc_hir as hir;
+ use rustc_hir::def_id::{CrateNum, LOCAL_CRATE, LocalDefId, StableCrateId};
+ use rustc_hir::definitions::Definitions;
+@@ -20,7 +21,6 @@ use rustc_index::IndexVec;
+ use rustc_middle::bug;
+ use rustc_middle::ty::data_structures::IndexSet;
+ use rustc_middle::ty::{TyCtxt, TyCtxtFeed};
+-use rustc_proc_macro::bridge::client::Client as ProcMacroClient;
+ use rustc_session::config::mitigation_coverage::DeniedPartialMitigationLevel;
+ use rustc_session::config::{
+     CrateType, ExtendedTargetModifierInfo, ExternLocation, Externs, OptionsTargetModifiers,
+@@ -652,7 +652,11 @@ impl CStore {
+                 None => (&source, &crate_root),
+             };
+             let dlsym_dylib = dlsym_source.dylib.as_ref().expect("no dylib for a proc-macro crate");
+-            Some(self.dlsym_proc_macros(dlsym_dylib, dlsym_root.stable_crate_id())?)
++            Some(if tcx.sess.runs_proc_macro_process() {
++                ProcMacroClient::process(dlsym_dylib, dlsym_root.proc_macro_count())
++            } else {
++                self.dlsym_proc_macros(dlsym_dylib, dlsym_root.stable_crate_id())?
++            })
+         } else {
+             None
+         };
+@@ -950,7 +954,8 @@ impl CStore {
+         path: &Path,
+         stable_crate_id: StableCrateId,
+     ) -> Result<&'static [ProcMacroClient], CrateError> {
+-        Ok(crate::host_dylib::dlsym_proc_macros(path, stable_crate_id)?)
++        let clients = crate::host_dylib::dlsym_proc_macros(path, stable_crate_id)?;
++        Ok(clients.iter().map(|&client| ProcMacroClient::Linked(client)).collect::<Vec<_>>().leak())
+     }
+ 
+     fn inject_panic_runtime(&mut self, tcx: TyCtxt<'_>, krate: &ast::Crate) {
+diff --git a/compiler/rustc_metadata/src/rmeta/decoder.rs b/compiler/rustc_metadata/src/rmeta/decoder.rs
+index 91252ae..19455fd 100644
+--- a/compiler/rustc_metadata/src/rmeta/decoder.rs
++++ b/compiler/rustc_metadata/src/rmeta/decoder.rs
+@@ -14,7 +14,7 @@ use rustc_data_structures::owned_slice::OwnedSlice;
+ use rustc_data_structures::sync::Lock;
+ use rustc_data_structures::unhash::UnhashMap;
+ use rustc_expand::base::{SyntaxExtension, SyntaxExtensionKind};
+-use rustc_expand::proc_macro::{AttrProcMacro, BangProcMacro, DeriveProcMacro};
++use rustc_expand::proc_macro::{AttrProcMacro, BangProcMacro, DeriveProcMacro, ProcMacroClient};
+ use rustc_hir::def::Res;
+ use rustc_hir::def_id::{CRATE_DEF_INDEX, LOCAL_CRATE};
+ use rustc_hir::definitions::{DefPath, DefPathData};
+@@ -26,7 +26,6 @@ use rustc_middle::mir::interpret::{AllocDecodingSession, AllocDecodingState};
+ use rustc_middle::ty::Visibility;
+ use rustc_middle::ty::codec::TyDecoder;
+ use rustc_middle::{bug, implement_ty_decoder};
+-use rustc_proc_macro::bridge::client::Client as ProcMacroClient;
+ use rustc_serialize::opaque::MemDecoder;
+ use rustc_serialize::{Decodable, Decoder};
+ use rustc_session::config::TargetModifier;
+@@ -970,6 +969,10 @@ impl CrateRoot {
+         self.proc_macro_data.is_some()
+     }
+ 
++    pub(crate) fn proc_macro_count(&self) -> usize {
++        self.proc_macro_data.as_ref().map_or(0, |data| data.macros.num_elems)
++    }
++
+     pub(crate) fn name(&self) -> Symbol {
+         self.header.name
+     }
+diff --git a/compiler/rustc_passes/src/entry.rs b/compiler/rustc_passes/src/entry.rs
+index 80cfe10..306987e 100644
+--- a/compiler/rustc_passes/src/entry.rs
++++ b/compiler/rustc_passes/src/entry.rs
+@@ -21,7 +21,7 @@ struct EntryContext<'tcx> {
+ }
+ 
+ fn entry_fn(tcx: TyCtxt<'_>, (): ()) -> Option<(DefId, EntryFnType)> {
+-    let any_exe = tcx.crate_types().contains(&CrateType::Executable);
++    let any_exe = tcx.crate_types().iter().any(|&ty| tcx.sess.links_executable(ty));
+     if !any_exe {
+         // No need to find a main function.
+         return None;
+diff --git a/compiler/rustc_session/src/config.rs b/compiler/rustc_session/src/config.rs
+index 37488eb..e4ac394 100644
+--- a/compiler/rustc_session/src/config.rs
++++ b/compiler/rustc_session/src/config.rs
+@@ -3366,6 +3366,9 @@ pub enum ProcMacroExecutionStrategy {
+ 
+     /// Run the proc-macro code on a different thread.
+     CrossThread,
++
++    /// Link proc-macro crates as executables and run each in its own process.
++    Process,
+ }
+ 
+ /// Which format to use for `-Z dump-mono-stats`
+diff --git a/compiler/rustc_session/src/options.rs b/compiler/rustc_session/src/options.rs
+index 5b71c04..1d115a2 100644
+--- a/compiler/rustc_session/src/options.rs
++++ b/compiler/rustc_session/src/options.rs
+@@ -2070,6 +2070,7 @@ pub mod parse {
+         *slot = match v {
+             Some("same-thread") => ProcMacroExecutionStrategy::SameThread,
+             Some("cross-thread") => ProcMacroExecutionStrategy::CrossThread,
++            Some("process") => ProcMacroExecutionStrategy::Process,
+             _ => return false,
+         };
+         true
+diff --git a/compiler/rustc_session/src/output.rs b/compiler/rustc_session/src/output.rs
+index e2eb46c..613ede5 100644
+--- a/compiler/rustc_session/src/output.rs
++++ b/compiler/rustc_session/src/output.rs
+@@ -129,6 +129,9 @@ pub fn filename_for_input(
+ 
+ /// Checks if target supports crate_type as output
+ pub fn invalid_output_for_target(sess: &Session, crate_type: CrateType) -> bool {
++    if sess.links_executable(crate_type) {
++        return !sess.target.executables;
++    }
+     if let CrateType::Cdylib | CrateType::Dylib | CrateType::ProcMacro = crate_type {
+         if !sess.target.dynamic_linking {
+             return true;
+diff --git a/compiler/rustc_session/src/session.rs b/compiler/rustc_session/src/session.rs
+index 0cf75fe..fce5528 100644
+--- a/compiler/rustc_session/src/session.rs
++++ b/compiler/rustc_session/src/session.rs
+@@ -622,6 +622,25 @@ impl Session {
+         self.opts.unstable_opts.split_lto_unit == Some(true)
+     }
+ 
++    /// Whether proc macros for `target` are executables that run in their own process. Targets
++    /// without a dynamic loader have no other way to run them.
++    fn proc_macro_process(&self, target: &Target) -> bool {
++        self.opts.unstable_opts.proc_macro_execution_strategy
++            == config::ProcMacroExecutionStrategy::Process
++            || target.is_like_wasm && target.os == Os::Linux
++    }
++
++    /// Whether this session loads proc macros as separate processes.
++    pub fn runs_proc_macro_process(&self) -> bool {
++        self.proc_macro_process(&self.host)
++    }
++
++    /// Whether this session links this crate type as an executable.
++    pub fn links_executable(&self, crate_type: CrateType) -> bool {
++        crate_type == CrateType::Executable
++            || crate_type == CrateType::ProcMacro && self.proc_macro_process(&self.target)
++    }
++
+     /// Check whether this compile session and crate type use static crt.
+     pub fn crt_static(&self, crate_type: Option<CrateType>) -> bool {
+         if !self.target.crt_static_respected {
+@@ -637,8 +656,9 @@ impl Session {
+         #[allow(rustc::bad_opt_access)]
+         if found_positive || found_negative {
+             found_positive
+-        } else if crate_type == Some(CrateType::ProcMacro)
+-            || crate_type == None && self.opts.crate_types.contains(&CrateType::ProcMacro)
++        } else if (crate_type == Some(CrateType::ProcMacro)
++            || crate_type == None && self.opts.crate_types.contains(&CrateType::ProcMacro))
++            && !self.links_executable(CrateType::ProcMacro)
+         {
+             // FIXME: When crate_type is not available,
+             // we use compiler options to determine the crate_type.

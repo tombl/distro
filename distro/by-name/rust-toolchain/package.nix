@@ -80,13 +80,13 @@ let
   toolchain = rustc-wasm-linux;
 
   # The standard library sources from the same tarball the compiler was built
-  # from; the compiler patches do not touch library/.
+  # from.
   rustSrc = pkgs.runCommand "rust-library-src" { } ''
     mkdir $out
     tar -xJf ${rustc-wasm-linux.src} -C $out --strip-components=1 rustc-nightly-src/library
   '';
 
-  patches = [
+  patches = rustc-wasm-linux.libraryPatches ++ [
     ./patches/0001-core-gate-wali-c_long-on-vendor.patch
     ./patches/0002-std-args-gate-wali-on-vendor.patch
     ./patches/0003-std-no-stack-overflow-handler-on-wasm32.patch
