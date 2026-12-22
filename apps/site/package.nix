@@ -57,6 +57,7 @@ pkgs.stdenvNoCC.mkDerivation {
     runHook postInstall
   '';
   passthru = {
+    display = callPackage ./src/display/build.nix { };
     inherit
       bootFiles
       installedFiles
