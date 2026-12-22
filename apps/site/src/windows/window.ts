@@ -239,12 +239,18 @@ export function session(present?: Presenter) {
       let on_close: (() => void) | null = null;
       let on_drag: ((event: Drag) => void) | undefined;
       let enter: (() => void) | undefined;
-      // WebKit may activate only the document. Let the first real gesture
-      // put the caret in the app, while preserving ordinary Tab navigation.
+      // WebKit refuses to focus a control in an app nobody has used yet, so
+      // the first key arrives on the body. Focus the control and hand it that
+      // key, while preserving ordinary Tab navigation.
       addEventListener(
         "keydown",
         (event) => {
-          if (event.target === document.body && event.key !== "Tab") enter?.();
+          if (event.target !== document.body || event.key === "Tab" || !enter) return;
+          enter();
+          const control = document.activeElement;
+          if (!control || control === document.body) return;
+          event.stopImmediatePropagation();
+          if (!control.dispatchEvent(new KeyboardEvent("keydown", event))) event.preventDefault();
         },
         true,
       );

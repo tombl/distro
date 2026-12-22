@@ -164,3 +164,28 @@ test("a focused title shows its ring and moves its pane", async ({ page }) => {
   await expect(nested(desk, "note.md").locator(".cm-content")).toBeFocused();
   await expect(note).toHaveCSS("outline-width", "1px");
 });
+
+test("the first key in a new app reaches its control", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const opened = desk.locator("article.active:visible iframe").contentFrame();
+  const line = opened.locator(".xterm-rows > div").first();
+  await shell_command(page, nested(desk, "Terminal"), "cd /tmp; echo recalled");
+  await expect(tabs(desk)).toHaveText("tmp");
+  await page.keyboard.press("Control+Shift+Enter");
+  await expect(line).toHaveText("/tmp #");
+  await page.keyboard.press("ArrowUp");
+  await expect(line).toHaveText("/tmp # cd /tmp; echo recalled");
+
+  // Typed text arrives once.
+  await page.keyboard.press("Control+Shift+Enter");
+  await expect(line).toHaveText("/tmp #");
+  await page.keyboard.type("processes &");
+  await expect(line).toHaveText("/tmp # processes &");
+  await page.keyboard.press("Enter");
+  const tasks = nested(desk, "Processes").locator("tbody button");
+  await expect(tasks.first()).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(tasks.first()).toBeFocused();
+});

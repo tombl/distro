@@ -76,17 +76,19 @@ async function start() {
     ],
   });
   saved = editor.state.doc;
-  app.onFocus(() => {
+  function enter() {
     if (footer.hidden) return;
     editor.focus();
     // Firefox can reset the DOM caret while CodeMirror still holds the correct range.
-    if (editor.hasFocus) {
+    // WebKit refuses focus() until someone uses the app, but takes a caret.
+    if (document.hasFocus()) {
       const range = editor.state.selection.main;
       const a = editor.domAtPos(range.anchor);
       const b = editor.domAtPos(range.head);
       getSelection()?.setBaseAndExtent(a.node, a.offset, b.node, b.offset);
     }
-  });
+  }
+  app.onFocus(enter);
 
   function cursor() {
     const offset = editor.state.selection.main.head;
@@ -254,7 +256,7 @@ async function start() {
   find.disabled = false;
   cursor();
   sync();
-  editor.focus();
+  enter();
 }
 
 void start().catch(failure);
