@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, symlink as make_symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -664,6 +667,33 @@ test("a fetch is identified by its hash and taken from the store first", async (
   const result = await build(b.fetch("https://example.invalid/a.tar", b.integrity(hash)));
   assert.deepEqual([result.kind, result.hash], ["file", hash]);
   assert.equal(fetched.mock.callCount(), 0);
+});
+
+test("a fetch downloads from servers that refuse requests from web pages", async (t) => {
+  const requests: unknown[] = [];
+  const server = createServer((request, response) => {
+    const mode = request.headers["sec-fetch-mode"];
+    requests.push([request.url, mode]);
+    if (request.url === "/moved") response.writeHead(302, { location: "/plain" }).end();
+    else if (request.url === "/gitlab" && mode === "cors") response.writeHead(406).end();
+    else response.end("bytes");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const integrity = b.integrity(createHash("sha256").update("bytes").digest("hex"));
+  for (const path of ["/gitlab", "/moved"]) {
+    const result = await b.build(b.fetch(`http://127.0.0.1:${port}${path}`, integrity), {
+      store: b.memoryStore(),
+    });
+    assert.equal(await (await result.read()).text(), "bytes");
+  }
+  assert.deepEqual(requests, [
+    ["/gitlab", "cors"],
+    ["/gitlab", "same-origin"],
+    ["/moved", "cors"],
+    ["/plain", "cors"],
+  ]);
 });
 
 test("a remote exec hit needs the seed's tree hash but never downloads its pack", async () => {

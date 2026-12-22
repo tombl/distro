@@ -32,7 +32,10 @@ export interface Platform {
 }
 
 async function fetch_blob(url: URL, signal?: AbortSignal): Promise<Blob> {
-  const response = await fetch(url, { signal });
+  return response_blob(url, await fetch(url, { signal }));
+}
+
+async function response_blob(url: URL, response: Response): Promise<Blob> {
   if (!response.ok) {
     await response.body?.cancel();
     throw new Error(`GET ${url.href}: ${response.status} ${response.statusText}`);
@@ -113,7 +116,17 @@ function node(process: Required<Pick<NodeProcess, "getBuiltinModule">> & NodePro
       return hash.digest("hex");
     },
     async read(url, signal) {
-      if (url.protocol !== "file:") return fetch_blob(url, signal);
+      if (url.protocol !== "file:") {
+        let response = await fetch(url, { signal });
+        // Node labels requests Sec-Fetch-Mode: cors, as if a web page made
+        // them, and GitLab won't serve its archives to other sites' pages. It
+        // accepts same-origin, a mode that can't follow redirects.
+        if (response.status === 406) {
+          await response.body?.cancel();
+          response = await fetch(url, { signal, mode: "same-origin" });
+        }
+        return response_blob(url, response);
+      }
       const blob = await openAsBlob(url);
       Object.defineProperty(blob, "path", { value: url });
       return blob;
