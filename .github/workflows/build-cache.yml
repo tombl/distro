@@ -1,0 +1,40 @@
+name: Build cache cleanup
+
+on:
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  collect-garbage:
+    name: Delete unused builds
+    if: github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Tags say which commits are releases.
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - name: Delete unused builds
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{secrets.BUILD_CACHE_ACCESS_KEY_ID}}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{secrets.BUILD_CACHE_SECRET_ACCESS_KEY}}
+          RCLONE_CONFIG_R2_ENDPOINT: "https://7d87194d9d4af2959fb81de343dd63d9.r2.cloudflarestorage.com"
+        run: |
+          if [ -z "$RCLONE_CONFIG_R2_ACCESS_KEY_ID" ]; then
+            echo "::notice::BUILD_CACHE_ACCESS_KEY_ID is not set, so nothing was deleted"
+            exit 0
+          fi
+          nix shell --inputs-from . nixpkgs#rclone --command \
+            .github/scripts/collect-cache-garbage.sh r2:lowland-build-cache https://cache.low.land/

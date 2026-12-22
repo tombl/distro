@@ -195,6 +195,7 @@ let
       pkgs.wasm-tools
     ];
     paths = [
+      "packages/lowland/ci"
       "packages/lowland/src"
       "packages/lowland/test"
       "packages/lowland/tsconfig.json"
