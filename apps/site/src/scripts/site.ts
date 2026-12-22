@@ -188,7 +188,12 @@ async function start() {
     devices,
     bootConsole: consoleOutput(),
   });
+  // Ctrl+W is delete-word in a shell. Closing the page cuts power, so ask
+  // first for as long as Linux is running.
+  const running = new AbortController();
+  addEventListener("beforeunload", (event) => event.preventDefault(), { signal: running.signal });
   void machine.exited.then((exit) => {
+    running.abort();
     http.close();
     dns.close();
     dhcp.close();

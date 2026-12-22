@@ -97,6 +97,26 @@ test("the live guest only accepts the candidate index with its test key", async 
   await expectOutput(page, /^candidate-verified$/m, { timeout: 30_000 });
 });
 
+test("closing the page asks first while Linux runs, and a reboot does not", async ({ page }) => {
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await page.goto("/?webgl=0&live=1");
+  const input = await waitForShell(page);
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => dialogs).toEqual(["beforeunload"]);
+  await run(input, "printf 'still-%s\\n' running");
+  await expectOutput(page, /^still-running$/m);
+
+  const reloaded = page.waitForEvent("load");
+  await run(input, "reboot");
+  await reloaded;
+  await waitForShell(page);
+  expect(dialogs).toEqual(["beforeunload"]);
+});
+
 test("boots and formats a blank persistent disk into the canonical system", async ({ page }) => {
   test.setTimeout(300_000);
   const rootfsRequests: Record<string, string>[] = [];
