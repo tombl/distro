@@ -2,6 +2,7 @@
 
 /** Lowland packages and the helpers for defining your own recipes. */
 export * as lib from "./lib/index.ts";
+export { default as busybox } from "./busybox/recipe.ts";
 export { default as caCertificates } from "./ca-certificates/recipe.ts";
 export { default as ccache } from "./ccache/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
