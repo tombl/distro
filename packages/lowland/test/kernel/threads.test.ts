@@ -57,3 +57,9 @@ test("threads that keep yielding share two CPUs", async (t) => {
   await using machine = await bootMachine({ cpus: 2, ...scheduler_handoff });
   await assertPassed(machine, scheduler_handoff);
 });
+
+test("a trap in any thread ends the whole process with SIGSEGV", async (t) => {
+  const thread_trap = await probe(t, "thread-trap");
+  await using machine = await bootMachine({ cpus: 1, ...thread_trap });
+  await assertPassed(machine, thread_trap);
+});
