@@ -12,6 +12,7 @@ unit, npm-packages                                   │      ├─► kernel-p
                                                      │      ├─► guest-tests    ├─► deploy-site
            (skipped if nothing has changed) ─────────┘      ├─► package-tests  │   publish-release
                                                             ├─► packed-package │
+                                                            ├─► site-tests     │
                                                             └─► browser-tests ─┘
 ```
 
@@ -71,7 +72,8 @@ https://cache.low.land/ --dry-run` with an rclone remote.
    `collect-garbage` use them, and only on main.
 4. Update the three `nix build` attributes in `bootstrap` if they have moved.
    Where a test asset has become a recipe, remove Nix from its test job.
-   `npm-packages` and `deploy-site` still build with Nix too.
+   `npm-packages` still builds with Nix too. `publish-cache`, `unit` and
+   `deploy-site` only get tools from nixpkgs.
 5. `git mv .github/next/*.yml .github/workflows/`, delete this directory's
    README, and move what is still useful to `contributing.md`. Keep the name
    `ci.yml`: npm trusts that workflow to publish.
