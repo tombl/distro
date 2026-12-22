@@ -5,7 +5,8 @@ import { exec, file, host, tree } from "../../src/build/index.ts";
 import { mountImage } from "../../src/erofs/index.ts";
 import { bootMachine } from "../../src/machine/index.ts";
 import { lib } from "../../src/pkgs/index.ts";
-import { assertPassed, build, probe } from "./probe.ts";
+import { build } from "../build.ts";
+import { assertPassed, probe } from "./probe.ts";
 
 test("the clock starts at the host's time", async (t) => {
   const wallclock = await probe(t, "wallclock");

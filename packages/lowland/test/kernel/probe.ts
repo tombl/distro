@@ -2,24 +2,11 @@
 
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
-import {
-  type Artifact,
-  type BuildResult,
-  build as build_artifact,
-  exec,
-  host,
-  select,
-  tree,
-} from "../../src/build/index.ts";
+import { type Artifact, exec, host, select, tree } from "../../src/build/index.ts";
 import { type ConsoleDevice, consoleDevice } from "../../src/devices/index.ts";
 import { type Machine, MachinePanicError } from "../../src/machine/index.ts";
-import { diskStore } from "../../src/node/index.ts";
 import { lib } from "../../src/pkgs/index.ts";
-
-/** Builds through the default store, so that only changed sources compile again. */
-export function build(artifact: Artifact): Promise<BuildResult> {
-  return build_artifact(artifact, { store: diskStore() });
-}
+import { build, read } from "../build.ts";
 
 /**
  * Every program in probes/. They compile in one step because a machine takes
@@ -35,8 +22,7 @@ export const programs = exec({
 
 /** Packs an initramfs for `bootMachine`. */
 export async function pack(contents: Artifact): Promise<Uint8Array> {
-  const archive = await build(lib.cpio(contents));
-  return new Uint8Array(await (await archive.read()).arrayBuffer());
+  return read(await build(lib.cpio(contents)));
 }
 
 let packed: Promise<Uint8Array> | undefined;

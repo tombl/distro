@@ -5,11 +5,12 @@
 
 import { copyFile, link, mkdir, readdir, rm } from "node:fs/promises";
 import { delimiter, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { decodeIndex, decodeResult } from "../src/build/records.ts";
 import type { Store } from "../src/build/store.ts";
 import { type Hash, MissingObject, type TreeEntry, decodeTree } from "../src/build/tree.ts";
 import { httpStore } from "../src/build/index.ts";
-import { optionalStore } from "../src/cli/cache.ts";
+import { optionalStore, PUBLISHED_CACHE } from "../src/cli/cache.ts";
 import { type DiskStore, diskStore } from "../src/node/disk-store.ts";
 
 export interface Places {
@@ -130,6 +131,20 @@ export function ciStore(places: Places): CiStore {
       await built.putRef(key, record);
     },
   };
+}
+
+/**
+ * The store for this repository's scripts and tests. In a checkout that is
+ * the default one, and then the published cache. CI names its own places,
+ * with $LOWLAND_BUILT and what placesFromEnv() reads.
+ */
+export function workStore(env = process.env): CiStore {
+  return ciStore(
+    placesFromEnv(env.LOWLAND_BUILT || fileURLToPath(diskStore().directory), {
+      ...env,
+      LOWLAND_CACHE: env.LOWLAND_CACHE ?? PUBLISHED_CACHE.href,
+    }),
+  );
 }
 
 /**
