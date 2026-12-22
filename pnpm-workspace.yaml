@@ -2,6 +2,7 @@ packages:
   - apps/bridge-site
   - packages/bytes
   - packages/kernel
+  - packages/image
   - packages/browser-tests
   - packages/linux-guest
   - packages/runner
