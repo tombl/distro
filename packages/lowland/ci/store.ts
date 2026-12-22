@@ -9,6 +9,7 @@ import { decodeIndex, decodeResult } from "../src/build/records.ts";
 import type { Store } from "../src/build/store.ts";
 import { type Hash, MissingObject, type TreeEntry, decodeTree } from "../src/build/tree.ts";
 import { httpStore } from "../src/build/index.ts";
+import { optionalStore } from "../src/cli/cache.ts";
 import { type DiskStore, diskStore } from "../src/node/disk-store.ts";
 
 export interface Places {
@@ -56,28 +57,15 @@ export function ciStore(places: Places): CiStore {
   const built = diskStore(places.built);
   const fetched = places.fetched === places.built ? built : diskStore(places.fetched);
   const finished = (places.finished ?? []).map((directory) => diskStore(directory));
-  let cache = places.cache ? httpStore(places.cache) : undefined;
+  // Losing the cache costs time, never the build.
+  const cache =
+    places.cache &&
+    optionalStore(httpStore(places.cache), (error) =>
+      console.warn(`::warning::Continuing without the published build cache: ${error}`),
+    );
   const locals = [...new Set([built, fetched, ...finished])];
   const used = new Map<Hash, { record: Hash; published: boolean }>();
   const fetching = new Map<Hash, Promise<Blob | undefined>>();
-
-  // Losing the cache costs time, never the build. Give up on all of it at
-  // once: a result whose files can't be read is no use.
-  const ask = async <T>(request: (cache: Store) => Promise<T>): Promise<T | undefined> => {
-    for (const delay of [500, 2000, undefined]) {
-      if (!cache) return undefined;
-      try {
-        return await request(cache);
-      } catch (error) {
-        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-        else if (cache) {
-          cache = undefined;
-          console.warn(`::warning::Continuing without the published build cache: ${error}`);
-        }
-      }
-    }
-    return undefined;
-  };
 
   const file = async (hash: Hash) => {
     for (const store of locals) {
@@ -97,7 +85,7 @@ export function ciStore(places: Places): CiStore {
     let pending = fetching.get(hash);
     if (!pending) {
       pending = (async () => {
-        const blob = await ask((cache) => cache.get(hash));
+        const blob = await cache.get(hash);
         if (!blob) return undefined;
         await fetched.put(blob, hash);
         return fetched.get(hash);
@@ -124,7 +112,7 @@ export function ciStore(places: Places): CiStore {
     async getRef(key) {
       const sources = [
         () => built.getRef(key),
-        () => ask((cache) => cache.getRef(key)),
+        async () => (cache ? cache.getRef(key) : undefined),
         ...finished.map((store) => () => store.getRef(key)),
       ];
       for (const [i, source] of sources.entries()) {

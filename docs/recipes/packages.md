@@ -116,3 +116,7 @@ await build(app, { store, scratch: diskScratch() });
 Stores are tried in order, and new results go to the first writable one. Use only
 stores whose publisher you trust, because they decide which result a build gets.
 From the command line, use `--cache URL`.
+
+`lowland build` also looks in `https://cache.low.land/`, where Lowland's own
+builds are published. It sends the hash of each command and its inputs, and goes
+on without the cache if it can't be reached. `--no-cache` turns this off.
