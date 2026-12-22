@@ -16,6 +16,7 @@ test("hyperfine times commands and compares them", async (t) => {
   const { results } = JSON.parse(await guest.fs.readTextFile("/tmp/times.json"));
   const [short, long] = results;
   assert.deepEqual([short.command, short.times.length], ["sleep 0.1", 2]);
-  assert.ok(short.mean >= 0.1 && long.mean >= 0.3 && short.mean < long.mean);
+  // It takes off the time a shell needs to start, which varies a little.
+  assert.ok(short.mean > 0.09 && long.mean > 0.29 && short.mean < long.mean);
   assert.match(await guest.fs.readTextFile("/tmp/report"), /sleep 0\.1 ran\n.* times faster than/);
 });
