@@ -10,6 +10,10 @@ interface Options {
   descending?: number[];
   select?: (range?: RecordLines) => void;
   keywords?: (row: string[]) => string;
+  /** Read a numeric cell that carries a unit. */
+  measure?: (cell: string) => number;
+  /** What an empty table means, when that isn't obvious. */
+  empty?: () => string | undefined;
   decorate?: (tr: HTMLTableRowElement, row: string[], first: boolean) => void;
 }
 
@@ -20,6 +24,7 @@ export function data_table(root: HTMLElement, options: Options = {}) {
   const count = root.querySelector("output");
   const head = root.querySelector("thead")!;
   const body = root.querySelector("tbody")!;
+  const measure = options.measure ?? parseFloat;
   const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   let rows: string[][] = [];
   let direction = 1;
@@ -42,7 +47,7 @@ export function data_table(root: HTMLElement, options: Options = {}) {
         const right = b[column] ?? "";
         if (numeric[column] && (left === "—" || right === "—"))
           return Number(left === "—") - Number(right === "—");
-        const difference = numeric[column] ? parseFloat(left) - parseFloat(right) : 0;
+        const difference = numeric[column] ? measure(left) - measure(right) : 0;
         return direction * (difference || compare.compare(left, right));
       });
     head.querySelectorAll("th[data-column]").forEach((cell, index) => {
@@ -109,7 +114,7 @@ export function data_table(root: HTMLElement, options: Options = {}) {
       const cell = empty.insertCell();
       cell.className = "empty";
       cell.colSpan = head.rows[0]!.cells.length;
-      cell.textContent = query ? "No matching rows" : "No rows";
+      cell.textContent = options.empty?.() ?? (query ? "No matching rows" : "No rows");
       cells.append(empty);
     }
     body.replaceChildren(cells);

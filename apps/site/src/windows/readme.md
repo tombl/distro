@@ -35,6 +35,7 @@ last command. Neither JavaScript nor launcher registration is required.
 | [preview](preview) | `preview [-t extension] [file]` | Read a file or a pipe, with optional rendering |
 | [edit](edit) | `edit file` | Edit one document and save it back to Linux |
 | [processes](processes) | `processes` | Find a busy program, inspect it or request that it stop |
+| [packages](packages) | `packages [name]` | Browse, install, update and remove packages with `apk` |
 
 [open](open) dispatches a directory to Files and a file or pipe to Preview.
 Use `view` directly to present a live URL. [packages.nix](packages.nix)

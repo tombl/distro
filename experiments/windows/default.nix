@@ -9,6 +9,7 @@ let
   inherit (p.apps.site) display;
   bare = (import ../../apps/site/src/display/check.nix { inherit distro system; }).image;
   guest = p.apps.site.windows;
+  repository = import ./packages.nix { inherit p pkgs; };
   www = pkgs.runCommand "windows-www" { } ''
     cp -r ${./guest/www} $out
     chmod u+w $out $out/cgi-bin
@@ -44,8 +45,10 @@ let
         guest.pick
         guest.plot
         guest.open
-      ];
-      files = {
+        guest.packages
+      ]
+      ++ repository.installed;
+      files = repository.files // {
         "/init" = {
           source = ./guest/init.sh;
           mode = "0755";

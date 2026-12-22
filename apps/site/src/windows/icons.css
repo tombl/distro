@@ -73,6 +73,9 @@ i[data-icon] {
 [data-icon="system"] {
   --glyph: url("@phosphor-icons/core/regular/pulse.svg");
 }
+[data-icon="package"] {
+  --glyph: url("@phosphor-icons/core/regular/package.svg");
+}
 [data-icon="tiles"] {
   --glyph: url("@phosphor-icons/core/regular/squares-four.svg");
 }

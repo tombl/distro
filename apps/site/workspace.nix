@@ -40,6 +40,7 @@ pkgs.stdenvNoCC.mkDerivation {
     "preview"
     "files"
     "processes"
+    "packages"
     "pick"
     "plot"
   ];

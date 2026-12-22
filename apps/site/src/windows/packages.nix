@@ -101,5 +101,9 @@ in
     install -Dm755 ${./workspace/workspace} $out/usr/bin/workspace
     cp -r --no-preserve=mode ${web}/workspace $out/www/
   '';
+  packages = application "packages" [
+    "apk-tools"
+    "desktop-entries"
+  ] (desktop "packages/land.low.Packages.desktop");
   processes = application "processes" [ ] (desktop "processes/land.low.Processes.desktop");
 }

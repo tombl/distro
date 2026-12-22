@@ -18,6 +18,7 @@ Start any of these from a terminal, or from the **Applications** menu.
 | `pick [-0] [file]` | Choose one line and print it |
 | `plot [file]` | Chart columns of numbers, live |
 | `processes` | Find a busy program and ask it to stop |
+| `packages [name]` | Find, install, update and remove software |
 | `open path` | Open a directory in Files or a file in its default app |
 | `view url` | Show a web page served from inside Linux |
 

@@ -76,6 +76,7 @@ for (const app of [
   "edit",
   "files",
   "installer",
+  "packages",
   "pick",
   "plot",
   "preview",
