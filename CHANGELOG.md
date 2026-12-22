@@ -192,6 +192,8 @@
   transfers and resets reliable.
 - A block storage call that throws or rejects fails only its request, which
   the guest sees as EIO, instead of stopping the machine.
+- Fixed an I/O error on the first open of a file in a shared directory that an
+  NFS client had just written, when the NFS server itself runs the machine.
 - Fixed `ADB integrity error`s when an apk package was rebuilt: the
   repository publishes content-addressed package files.
 - Fixed processes without a console receiving each other's standard

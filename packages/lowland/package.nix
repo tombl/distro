@@ -365,6 +365,8 @@ let
         "user-trap"
         "virtio-bench"
       ];
+      # A test holds a file lease, which Node cannot take.
+      nativeBuildInputs = [ pkgs.python3 ];
       command = ''
         timeout --kill-after=5 900 pnpm --filter=lowland test:guest
       '';
