@@ -127,9 +127,15 @@ importers:
       '@lowland/guest':
         specifier: workspace:*
         version: link:../linux-guest
+      '@lowland/image':
+        specifier: workspace:*
+        version: link:../image
       '@lowland/kernel':
         specifier: workspace:*
         version: link:../kernel
+      lowland:
+        specifier: workspace:*
+        version: link:../lowland
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
@@ -184,6 +190,25 @@ importers:
         version: 26.1.2
       typescript:
         specifier: 'catalog:'
+        version: 7.0.2
+
+  packages/lowland:
+    dependencies:
+      '@lowland/guest':
+        specifier: workspace:^
+        version: link:../linux-guest
+      '@lowland/image':
+        specifier: workspace:^
+        version: link:../image
+      '@lowland/kernel':
+        specifier: workspace:^
+        version: link:../kernel
+    devDependencies:
+      '@types/node':
+        specifier: ^24
+        version: 24.13.3
+      typescript:
+        specifier: ^7.0.2
         version: 7.0.2
 
   packages/runner:

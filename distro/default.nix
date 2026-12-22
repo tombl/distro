@@ -131,6 +131,9 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         kernel = js.callPackage ../packages/kernel/package.nix { };
         linux-guest = js.callPackage ../packages/linux-guest/package.nix { };
         lowland-image = js.callPackage ../packages/image/package.nix { };
+        lowland = js.callPackage ../packages/lowland/package.nix { };
+        # The archives a release publishes to npm, one per published package.
+        npm-packages = js.callPackage ./build-support/node/npm-packages.nix { };
         runner = js.callPackage ../packages/runner/package.nix { };
         browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
         # The fixed layout of test assets that scripts/test-assets.ts reads.
