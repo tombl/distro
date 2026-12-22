@@ -870,7 +870,8 @@ init(machine: Machine): Promise<Guest>;
 
 Connect on a fresh boot, mount proc, sysfs and devpts, and link each disk
 that has a serial at `/dev/disk/by-id/virtio-<serial>`. Rejects if two
-disks have the same serial. Call once per boot.
+disks have the same serial. Also links `/dev/fd`, `/dev/stdin`,
+`/dev/stdout` and `/dev/stderr`. Call once per boot.
 
 ## MkdirOptions
 

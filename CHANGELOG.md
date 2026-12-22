@@ -24,6 +24,8 @@
 - The guest agent links each disk that has a `serial` at
   `/dev/disk/by-id/virtio-<serial>`, so its name in the guest no longer depends
   on the order of `devices`. A machine whose disks share a serial does not boot.
+- The guest agent links `/dev/fd`, `/dev/stdin`, `/dev/stdout` and
+  `/dev/stderr`, which some programs open by name.
 - `lowland/image` provides the canonical system image as the root of a mount
   table with `rootImage()`: a read-only EROFS root with BusyBox, apk-tools and
   CA certificates beneath a writable overlay, set up for the published apk

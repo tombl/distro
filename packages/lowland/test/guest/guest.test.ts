@@ -332,6 +332,16 @@ test("disks are named by serial, whatever order they are attached in", async (t)
   }
 });
 
+test("programs can open their own standard files by name", async (t) => {
+  const { guest } = await boot(t, [rootDevice()]);
+  await mountRoot(guest);
+  const script = "cat /dev/stdin /dev/fd/0; echo out > /dev/stdout; echo err > /dev/stderr";
+  const result = await guest.run(["sh", "-ec", script], { input: "in\n" });
+  assert.equal(decode(result.stdout), "in\nout\n");
+  assert.equal(decode(result.stderr), "err\n");
+  assert.equal(result.status.success, true);
+});
+
 test("refuses disks that share a serial", async (t) => {
   const disk = new Uint8Array(4096);
   await assert.rejects(boot(t, [read_only(disk), read_only(disk)]), /have the same serial, data/);

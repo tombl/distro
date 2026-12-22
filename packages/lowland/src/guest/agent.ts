@@ -66,7 +66,8 @@ export interface GuestAgent extends VirtioDevice {
   /**
    * Connect on a fresh boot, mount proc, sysfs and devpts, and link each disk
    * that has a serial at `/dev/disk/by-id/virtio-<serial>`. Rejects if two
-   * disks have the same serial. Call once per boot.
+   * disks have the same serial. Also links `/dev/fd`, `/dev/stdin`,
+   * `/dev/stdout` and `/dev/stderr`. Call once per boot.
    */
   init(machine: Machine): Promise<Guest>;
 }
@@ -137,6 +138,14 @@ export interface Guest {
   readonly unmount: Unmount;
 }
 
+/** Names shells and scripts use for a process's own files, which devtmpfs lacks. */
+const STANDARD_FILES = [
+  ["/dev/fd", "/proc/self/fd"],
+  ["/dev/stdin", "/proc/self/fd/0"],
+  ["/dev/stdout", "/proc/self/fd/1"],
+  ["/dev/stderr", "/proc/self/fd/2"],
+] as const;
+
 async function connect_session(vsock: VsockDevice, exited: AbortSignal) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(new Error("guest agent did not become ready")), 30_000);
@@ -206,6 +215,7 @@ export function guestAgent(vsock = vsockDevice()): GuestAgent {
           mounted.push(path);
         }
         await link_disks(guest.fs);
+        for (const [path, target] of STANDARD_FILES) await guest.fs.symlink(target, path);
         return guest;
       } catch (error) {
         for (const path of mounted.reverse()) await guest.unmount(path).catch(() => {});
