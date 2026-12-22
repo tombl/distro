@@ -52,8 +52,10 @@ let
       repositoryArgs = lib.concatMapStringsSep " " (
         repository: "--repository ${lib.escapeShellArg "${repository}/${repository.arch}/Packages.adb"}"
       ) repositories;
+      # apk records these in /etc/apk/world. A version there would pin the
+      # package, so that a booted guest could never upgrade it.
       packageArgs = lib.concatMapStringsSep " " (
-        apkPackage: lib.escapeShellArg "${apkPackage.name}=${apkPackage.version}"
+        apkPackage: lib.escapeShellArg apkPackage.name
       ) apkPackages;
       installPackages = lib.optionalString (apkPackages != [ ]) ''
         # Build-time repositories are unsigned: signing happens only at

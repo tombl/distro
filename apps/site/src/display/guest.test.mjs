@@ -23,7 +23,7 @@ async function boot(t, file, devices = []) {
 
 test("the view APK uses the inherited display and waits for closure", { timeout: 30000 }, async t => {
   const { guest, vsock } = await boot(t, process.env.DISPLAY_IMAGE);
-  assert.match(await guest.fs.readTextFile("/etc/apk/world"), /^view=/m);
+  assert.match(await guest.fs.readTextFile("/etc/apk/world"), /^view$/m);
 
   const argv = ["/usr/bin/view", "http://localhost:8765/hello?via=apk"];
   const missing = await guest.run(argv);

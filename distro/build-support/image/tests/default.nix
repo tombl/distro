@@ -188,6 +188,8 @@ assert lib.assertMsg (fails [
         test "$(debugfs -R 'cat /etc/site.pub' ${ext4} 2>/dev/null)" = "example public key"
         test "$(readlink erofs/etc/alias)" = merged
         test "$(readlink erofs/etc/current)" = site.pub
+        # A version here would keep apk from ever upgrading the package.
+        test "$(cat erofs/etc/apk/world)" = busybox
         fsck.erofs --extract=files-only ${filesOnly}
         test "$(cat files-only/data/current)" = offline
         test ! -e files-only/etc/apk

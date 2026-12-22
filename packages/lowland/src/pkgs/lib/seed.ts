@@ -12,8 +12,8 @@ import { type Artifact, BUILD_CPUS, fetch, image } from "../../build/value.ts";
  */
 export const seed: Artifact = image(
   fetch(
-    "https://assets.low.land/build/seed/3cf2598af20f53fc476109f8b4c4f5c4af0dd37da8f119e8b764b216c1e039c8.erofs",
-    "sha256-PPJZivIPU/xHYQn4tMT1xK8N032o8Rnot2SyFsHgOcg=",
+    "https://assets.low.land/build/seed/2bd657bd497bc50c112c9cedd7c994b6f53336542ffaaef969700344fc4ad0c7.erofs",
+    "sha256-K9ZXvUl7xQwRLJzt18mUtvUzNlQv+q75aXADRPxK0Mc=",
   ),
 );
 
