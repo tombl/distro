@@ -6,7 +6,7 @@
     "npm-packages": "nix build .#npm-packages --out-link result-packages",
     "release": "node scripts/release.ts",
     "check": "pnpm --filter=lowland build && tsc -p scripts && node --test scripts/*.test.ts && pnpm --recursive check",
-    "bundle-check": "pnpm --filter=lowland build && pnpm --filter=@lowland/bundle-check test"
+    "bundle-check": "pnpm --filter=lowland build && pnpm --filter=lowland build:images && pnpm --filter=@lowland/bundle-check test"
   },
   "devDependencies": {
     "@types/node": "catalog:",
