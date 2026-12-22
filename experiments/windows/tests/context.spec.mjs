@@ -156,3 +156,33 @@ test("a held secondary press can slide into a command when the menu opens on pre
   await page.mouse.up({ button: "right" });
   await expect(desk.getByRole("textbox")).toBeFocused();
 });
+
+test("a menu and a rename stay open while an app loads", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  const menu = desk.getByRole("menu");
+  await shell_command(page, term, "clear; sleep 2; files &");
+  await desk.locator(".caption").first().click({ button: "right", position: { x: 60, y: 12 } });
+  await expect(nested(desk, "Files").locator("body")).toBeAttached();
+  await page.waitForTimeout(600);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  // The app still gets the first click.
+  await term.locator(".xterm-screen").click({ force: true });
+  await expect(menu).toHaveCount(0);
+
+  await shell_command(page, term, "clear; sleep 3; processes &");
+  await desk.locator(".label").first().click({ button: "right" });
+  await menu.getByText("Rename").click();
+  const name = desk.getByRole("textbox", { name: "Workspace name" });
+  await name.fill("Half");
+  await expect(nested(desk, "Processes").locator("body")).toBeAttached();
+  await page.waitForTimeout(600);
+  await page.keyboard.type(" done");
+  await expect(name).toHaveValue("Half done");
+  await name.press("Enter");
+  await expect(desk.locator(".label").first()).toHaveText("Half done");
+});

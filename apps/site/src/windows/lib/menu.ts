@@ -8,20 +8,81 @@ export function closeMenu() {
   open?.();
 }
 
-// Firefox can move focus into a child frame without firing blur or focusin.
-// Watch only while the transient control is visible. The owner (a row, for
-// example) can disappear independently during a refresh.
-export function watch_frame_focus(
-  control: HTMLElement,
-  leave: () => void,
-  owner: Element = control,
-) {
-  function check() {
-    if (!control.isConnected) return;
-    if (!owner.isConnected || document.activeElement instanceof HTMLIFrameElement) return leave();
-    requestAnimationFrame(check);
+// Keep a transient control open until the user leaves it. The owner (a row,
+// for example) can disappear independently during a refresh. A click inside a
+// child frame reaches this document only as lost focus, and an app can also
+// take focus by itself as it loads. Its view says which it was.
+export function hold_focus(control: HTMLElement, leave: () => void, owner: Element = control) {
+  const watching = new AbortController();
+  const { signal } = watching;
+  const active = document.activeElement;
+  let field = active instanceof HTMLElement && control.contains(active) ? active : control;
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  let uninvited: Element | undefined;
+  let tabbed = false;
+  function stop() {
+    watching.abort();
+    clearTimeout(waiting);
   }
-  requestAnimationFrame(check);
+  function lost() {
+    stop();
+    if (control.isConnected) leave();
+  }
+  function reclaim() {
+    clearTimeout(waiting);
+    waiting = undefined;
+    // Firefox can ignore the field while a frame still has focus, and can
+    // take a few tries to make this document the active one.
+    if (document.activeElement instanceof HTMLIFrameElement) document.activeElement.blur();
+    window.focus();
+    field.focus({ preventScroll: true });
+  }
+  function check() {
+    const now = document.activeElement;
+    if (uninvited && control.contains(now)) {
+      if (document.hasFocus()) uninvited = undefined;
+      else reclaim();
+    }
+    if (!(now instanceof HTMLIFrameElement)) return;
+    if (tabbed) lost();
+    else if (now === uninvited) reclaim();
+    // An ordinary web page has no way to say.
+    else waiting ??= setTimeout(lost, 200);
+  }
+  document.addEventListener(
+    "viewfocus",
+    (event) => {
+      if (!control.isConnected) return stop();
+      if (!(event as CustomEvent<boolean>).detail || tabbed) return lost();
+      uninvited = event.target as Element;
+      check();
+    },
+    { signal },
+  );
+  control.addEventListener("keydown", (event) => (tabbed = event.key === "Tab"), {
+    signal,
+    capture: true,
+  });
+  control.addEventListener(
+    "focusin",
+    (event) => {
+      field = event.target as HTMLElement;
+      tabbed = false;
+    },
+    { signal },
+  );
+  // Wait for the browser to say where focus went.
+  const blurred = () => {
+    if (!uninvited && !document.hasFocus() && control.contains(document.activeElement)) lost();
+  };
+  window.addEventListener("blur", () => setTimeout(blurred), { signal });
+  // Firefox can move focus into a child frame without firing blur or focusin.
+  requestAnimationFrame(function watch() {
+    if (!control.isConnected) return stop();
+    if (!owner.isConnected) return lost();
+    check();
+    if (!signal.aborted) requestAnimationFrame(watch);
+  });
 }
 
 // An explicit, local projection of commands. Never inspect a child document
@@ -131,6 +192,8 @@ export function showMenu(
   }
   place();
   const outside = (event: Event) => {
+    // Focus in a frame may not be the user's doing.
+    if (event.type === "focusin" && event.target instanceof HTMLIFrameElement) return;
     if (!menu.contains(event.target as Node)) close();
   };
   document.addEventListener(
@@ -143,7 +206,7 @@ export function showMenu(
     },
     { signal, capture: true },
   );
-  watch_frame_focus(menu, close, target);
+  hold_focus(menu, close, target);
   document.addEventListener("focusin", outside, { signal });
   if (at && at.buttons & 2) {
     // A deliberate drag into a command selects it on release. Ignore hand jitter.
@@ -162,7 +225,6 @@ export function showMenu(
     );
   }
   document.addEventListener("scroll", outside, { signal, capture: true });
-  window.addEventListener("blur", close, { signal });
   window.addEventListener("resize", place, { signal });
   let prefix = "",
     last = 0;

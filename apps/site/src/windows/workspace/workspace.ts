@@ -291,8 +291,8 @@ function layout(
   for (const [id, p] of panes)
     if (lifted !== id && !visible.has(id) && !p.el.classList.contains("mini")) hide(p);
 }
-// A pane that opens or closes leaves the keyboard with an open command menu.
-const choosing = () => !!document.querySelector(".palette");
+// A pane that opens or closes leaves the keyboard with an open menu or rename.
+const choosing = () => !!document.querySelector(".palette, .popup, .inline-name");
 function select(s: Workspace, id = s.focus, focus = true) {
   cancelDrag?.();
   dismiss(preview === s);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { watch_frame_focus } from "./menu.js";
+import { hold_focus } from "./menu.js";
 
 // Replace a label in place. A blur never commits a partial name.
 export function edit_name(
@@ -36,8 +36,13 @@ export function edit_name(
   function cancel() {
     if (!pending) finish(true);
   }
-  input.onblur = cancel;
-  watch_frame_focus(input, cancel);
+  // A frame, or another window, may have taken focus. hold_focus decides those.
+  input.onblur = () =>
+    setTimeout(() => {
+      const now = document.activeElement;
+      if (input.isConnected && now !== input && !(now instanceof HTMLIFrameElement)) cancel();
+    });
+  hold_focus(input, cancel);
   input.onpointerdown = input.onclick = (event) => event.stopPropagation();
   input.onkeydown = async (event) => {
     event.stopPropagation();
