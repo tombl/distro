@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bootMachine } from "../../src/machine/index.ts";
+import { vsockDevice } from "../../src/devices/index.ts";
 import { type Guest, guestAgent } from "../../src/guest/index.ts";
 import { mountRoot, rootDevice } from "./system.ts";
 
@@ -60,3 +61,36 @@ test(
     assert.ok(waited < 2000, `the calls ended ${waited} ms after the machine`);
   },
 );
+
+// The kernel cannot interrupt a program that makes no system calls. Only the
+// CPU it runs on may wait for it: a connection from the host must reach another.
+test("a program computing on one CPU does not hold up vsock", { timeout: 120_000 }, async () => {
+  const vsock = vsockDevice();
+  const agent = guestAgent(vsock);
+  await using machine = await bootMachine({ cpus: 2, devices: [rootDevice(), agent] });
+  const guest = await agent.init(machine);
+  await mountRoot(guest);
+
+  // The worst CPU to compute on is the one the receive queue interrupts.
+  const irq = `awk '/-rx$/ { sub(":", "", $1); print $1 }' /proc/interrupts`;
+  const { stdout } = await guest.run(["sh", "-ec", `cat /proc/irq/$(${irq})/smp_affinity_list`]);
+  const cpu = new TextDecoder().decode(stdout).trim();
+  assert.match(cpu, /^\d+$/);
+  // The program starts after a second, so that it cannot hold up spawn()'s own
+  // reply, which may wait for the same CPU.
+  const compute = `sleep 1; exec taskset -c ${cpu} awk 'BEGIN { while (i < 4000000) i++ }'`;
+  const program = await guest.spawn(["sh", "-c", compute]);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+
+  const start = performance.now();
+  const connection = await vsock.connect(1025, { timeoutMs: 60_000 });
+  const connected = performance.now();
+  connection.close();
+  assert.equal((await program.status).success, true);
+  const waited = connected - start;
+  const remaining = performance.now() - connected;
+  assert.ok(
+    waited < remaining,
+    `connecting took ${waited} ms, and the program ended ${remaining} ms later`,
+  );
+});
