@@ -52,10 +52,14 @@ test("an APK needs a description and a license", () => {
   assert.throws(() => lib.apk(unlicensed()), /^TypeError: app needs a license to be packed/);
 });
 
-test("every package here can be packed, with its other outputs", () => {
+test("every package here can be packed, with a description worth listing", () => {
   const { lib: _, Package, ...recipes } = pkgs;
   for (const recipe of Object.values(recipes)) {
     const pkg: pkgs.lib.Package = recipe();
+    // Lists show it after the name.
+    const { name, description = "" } = pkg;
+    assert.ok(!description.toLowerCase().startsWith(name), `${name}: ${description}`);
+    assert.doesNotMatch(description, /\.$/, name);
     for (const output of [pkg, ...Object.values(pkg)])
       if (output instanceof Package) lib.apk(output);
   }

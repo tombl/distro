@@ -12,7 +12,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   name: "perl",
   version: pin.version,
-  description: "Perl programming language",
+  description: "General-purpose scripting language",
   license: "Artistic-1.0-Perl OR GPL-1.0-or-later",
   src: lib.source(pin, { patches: [host(new URL("./patches/fork.patch", import.meta.url))] }),
   // system(), backticks and pipes run /bin/sh.

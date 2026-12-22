@@ -18,7 +18,10 @@ export interface ApkOptions {
 interface Metadata {
   readonly name: string;
   readonly version: string;
-  /** What it is, in a few words. An APK needs one. */
+  /**
+   * What it is for: a short phrase, without its name or a full stop. An APK
+   * needs one.
+   */
   readonly description?: string;
   /** SPDX license identifier or expression. An APK needs one. */
   readonly license?: string;
