@@ -55,7 +55,7 @@ The same machines are available from JavaScript, in Node and in browsers:
 
 ```js
 import { Linux } from "lowland";
-import { NodeFS } from "@lowland/guest/node";
+import { NodeFS } from "lowland/node";
 
 await using linux = await Linux.create({
   mounts: [{ source: new NodeFS("./src"), path: "/work" }],
@@ -68,11 +68,11 @@ console.log(new TextDecoder().decode(result.stdout));
 code runs in a browser:
 
 - `image` and each disk's `source` take any source `rootImage()` from
-  `@lowland/image` accepts: a file path in Node, a URL, a file handle, bytes,
+  `lowland/image` accepts: a file path in Node, a URL, a file handle, bytes,
   a blob, or a response.
 - `mounts` take a filesystem: a `NodeFS` for a host directory, or a
-  `BrowserFS` from `@lowland/guest/browser` for the origin private file system.
-- `network` takes a network from `createNetwork()` in `@lowland/guest`.
+  `BrowserFS` from `lowland/browser` for the origin private file system.
+- `network` takes a network from `createNetwork()` in `lowland/guest`.
 - `cpus` and further `plugins` go to the machine.
 
 `run()` collects a command's output, and `spawn()` streams it. Like
@@ -102,7 +102,7 @@ npx lowland build --package busybox --package curl \
 ```
 
 `lowland build` builds a system image from apk packages and host files. It
-takes the same options as `buildImage()` from `@lowland/image/build`, as
+takes the same options as `buildImage()` from `lowland/image/build`, as
 flags:
 
 - `-p`, `--package <name|path>` installs a package by name, or from a local
@@ -113,7 +113,7 @@ flags:
 - `--format` is `erofs` (the default) or `ext4`.
 - `--compression` is `deflate` (the default), `lzma`, or `none`, and applies
   to EROFS only.
-- `--label` sets the filesystem label, `LOWLAND_ROOT` by default.
+- `--label` sets the filesystem label. There is none by default.
 - `--size` sets the image size, such as `64M`. It defaults to `256M`.
 - `-o`, `--output <file>` is the image file to write.
 
@@ -121,4 +121,12 @@ Run `npx lowland build --help` for a summary.
 
 ## License
 
-MIT
+The TypeScript and JavaScript sources are available under the MIT license. The
+package also contains:
+
+- `vmlinux.wasm`, the Linux kernel, under `GPL-2.0-only WITH Linux-syscall-note`;
+- the guest agent's initramfs, statically linked with MIT-licensed musl;
+- the canonical and builder images, with GPL-2.0-only BusyBox and apk-tools,
+  MIT-licensed musl, and the MPL-2.0 Mozilla CA certificate bundle. The
+  builder image also contains GPL-2.0-only e2fsprogs and GPL-2.0-or-later
+  erofs-utils.

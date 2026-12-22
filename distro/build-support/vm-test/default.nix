@@ -5,7 +5,7 @@
   busybox,
   pkgs,
   lib,
-  kernel,
+  lowland,
   mkImage,
   stdenv,
 }:
@@ -109,7 +109,7 @@ let
               chmod u+w ${name}.img
               set +e
               node ${runnerBase}/run-test.js --timeout 20 \
-                ${kernel}/dist/index.js ${bootInitramfs} ${name}.img >${name}.log 2>&1
+                ${lowland.machine}/dist/machine/index.js ${bootInitramfs} ${name}.img >${name}.log 2>&1
               status=$?
               set -e
               tail -n 3 ${name}.log
@@ -160,7 +160,7 @@ let
         timeout --signal=KILL 330 node ${runner}/run-test.js \
           --cpus ${toString cpus} \
           --timeout 300 \
-          ${kernel}/dist/index.js \
+          ${lowland.machine}/dist/machine/index.js \
           ${initramfs} \
           ${lib.concatMapStringsSep " " (diskCopy: diskCopy.name) diskCopies} \
           2>&1

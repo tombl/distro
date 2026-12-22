@@ -7,9 +7,9 @@ import {
   fileSystemDevice,
   vsockDevice,
   workerDevice,
-} from "@lowland/kernel";
-import { guestAgent } from "@lowland/guest";
-import { BrowserFS } from "@lowland/guest/browser";
+} from "lowland/machine";
+import { guestAgent } from "lowland/guest";
+import { BrowserFS } from "lowland/browser";
 import { STATUS_PORT, decide, readStatus } from "/vm-test-protocol.js";
 
 async function collectProcess(child) {
@@ -26,16 +26,9 @@ const rootfs = fetch("/rootfs.erofs").then(async (response) => {
   return new Uint8Array(await response.arrayBuffer());
 });
 
-async function rootDevice() {
-  const bytes = await rootfs;
-  return blockDevice({
-    capacity: bytes.byteLength,
-    read(offset, target) {
-      const source = bytes.subarray(offset, offset + target.byteLength);
-      target.set(source);
-      return source.byteLength;
-    },
-  });
+// The test system beneath an overlay: the root of every guest's mount table.
+async function rootMount() {
+  return { path: "/", source: await rootfs, type: "erofs", mode: "overlay" };
 }
 
 async function opfsDiskDevice(handle, capacity) {
@@ -58,10 +51,10 @@ async function opfsDiskDevice(handle, capacity) {
 // Boots a guest, runs the scenario, and always shuts the machine down.
 // Scenarios return plain JSON so specs assert on the result directly.
 async function withGuest(scenario, options) {
-  const agent = guestAgent();
+  const agent = guestAgent({ mounts: [await rootMount()] });
   const machine = await bootMachine({
     cpus: options?.cpus ?? 1,
-    plugins: [agent, ...(options?.devices ?? []), await rootDevice()],
+    plugins: [agent, ...(options?.devices ?? [])],
   });
   try {
     return await scenario(agent);
@@ -246,8 +239,8 @@ let lifecycleGuest;
 
 globalThis.startRemoteMemoryLifecycle = async () => {
   if (lifecycleGuest) throw new Error("remote-memory lifecycle guest is already running");
-  const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent, await rootDevice()] });
+  const agent = guestAgent({ mounts: [await rootMount()] });
+  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
   lifecycleGuest = { agent, machine };
 };
 
@@ -347,8 +340,13 @@ async function runInstalledSystem(path, cpus) {
 
   const machine = await bootMachine({
     cpus,
-    plugins: [bootConsole(outputStream()), root, consoleDevice(input, outputStream()), vsock],
-    initcpio,
+    plugins: [
+      bootConsole(outputStream()),
+      { configure: (setup) => setup.initramfs.add(initcpio) },
+      root,
+      consoleDevice(input, outputStream()),
+      vsock,
+    ],
   });
   const stop = await machine.closed.then(
     () => "poweroff",

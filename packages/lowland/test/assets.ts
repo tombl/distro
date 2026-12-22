@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // The only Nix-aware part of the test suite. The Nix check points
-// LOWLAND_TEST_ASSETS at @lowland/image's test assets, and outside Nix the
+// LOWLAND_TEST_ASSETS at lowland/image's test assets, and outside Nix the
 // tests build them.
 import { execFile } from "node:child_process";
 import { chmod, copyFile, mkdtemp, rm } from "node:fs/promises";
@@ -10,7 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-const ATTRIBUTE = "lowland-image.tests.tests.assets";
+const ATTRIBUTE = "lowland.checks.image.assets";
 
 async function build() {
   const repository_root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -28,7 +28,7 @@ const directory = process.env.LOWLAND_TEST_ASSETS ?? (await build());
 /** A local BusyBox package with no dependencies. */
 export const busybox_package = join(directory, "busybox.apk");
 
-/** Copies the writable ext4 system labeled LOWLAND_ROOT into `scratch`. */
+/** Copies the writable ext4 test system into `scratch`. */
 export async function ext4_root(scratch: string) {
   const path = join(scratch, "root.ext4");
   await copyFile(join(directory, "rootfs.ext4"), path);

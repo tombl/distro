@@ -1,7 +1,8 @@
 # The kernel is a build-platform artifact: a wasm blob and headers. The
-# JavaScript host library lives in the repository's @lowland/kernel workspace
-# package. This derivation uses explicit tools because kbuild drives its own
-# cross setup rather than the wasm stdenv.
+# JavaScript host library is the machine layer of the repository's lowland
+# workspace package, packages/lowland/src/machine. This derivation uses
+# explicit tools because kbuild drives its own cross setup rather than the
+# wasm stdenv.
 {
   pkgs,
   lib,
@@ -11,8 +12,8 @@
     passthru.commitDate = "2026-10-27";
     owner = "tombl";
     repo = "linux";
-    rev = "4e884b98f8c63a62a7760ee5a9a4eef2f975d39e";
-    hash = "sha256-0cWtJanNPwKoTjOihv0065ThzxpH667l+RS472d7prw=";
+    rev = "762aa6f92a77eff2f6f46bfd26c1b53161f6ad1b";
+    hash = "sha256-BWfYigYZZuWjaTOQkv6Q1SlfrZTLT2nJ6/N/e8Spusc=";
   },
 }:
 
