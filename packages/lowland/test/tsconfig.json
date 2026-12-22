@@ -19,6 +19,7 @@
     "erofs/*.ts",
     "build/*.ts",
     "pkgs/*.ts",
+    "pkgs/online/*.ts",
     "browser/*.ts",
     "node/*.ts",
     "../ci/*.ts",

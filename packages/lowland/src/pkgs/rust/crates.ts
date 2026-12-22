@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: MIT
+
+import { type Artifact, host } from "../../build/value.ts";
+
+/** A crate on crates.io. */
+export interface Crate {
+  readonly name: string;
+  readonly version: string;
+  /** Its archive's SHA-256 in hex, as Cargo.lock has it. */
+  readonly checksum: string;
+}
+
+interface Port extends Crate {
+  /** The names of patches beside this file, in order. */
+  readonly patches: readonly string[];
+}
+
+// Crates that need changes on this platform, by the versions their patches
+// were checked against. Most took `target_arch = "wasm32"` to mean a web
+// page. The gix crates read files here instead of mapping them, and libc has
+// this platform's types.
+const PORTS: readonly Port[] = [
+  {
+    name: "chrono",
+    version: "0.4.31",
+    checksum: "7f2c685bad3eb3d45a01354cedb7d5faa66194d1d58ba6e267a8de788f79db38",
+    patches: ["chrono"],
+  },
+  {
+    name: "console",
+    version: "0.15.7",
+    checksum: "c926e00cc70edefdc64d3a5ff31cc65bb97a3460097762bd23afb4d8145fccf8",
+    patches: ["console-0.15.7"],
+  },
+  {
+    name: "console",
+    version: "0.15.11",
+    checksum: "054ccb5b10f9f2cbf51eb355ca1d05c2d279ce1804688d0db74b4733a5aeafd8",
+    patches: ["console-0.15.11"],
+  },
+  {
+    name: "criterion",
+    version: "0.8.2",
+    checksum: "950046b2aa2492f9a536f5f4f9a3de7b9e2476e575e05bd6c333371add4d98f3",
+    patches: ["criterion"],
+  },
+  {
+    name: "dirs",
+    version: "6.0.0",
+    checksum: "c3e8aa94d75141228480295a7d0e7feb620b1a5ad9f12bc40be62411e38cce4e",
+    patches: ["dirs"],
+  },
+  {
+    name: "filetime",
+    version: "0.2.29",
+    checksum: "5c287a33c7f0a620c38e641e7f60827713987b3c0f26e8ddc9462cc69cf75759",
+    patches: ["filetime"],
+  },
+  {
+    name: "gix-commitgraph",
+    version: "0.37.1",
+    checksum: "7f675d0df484a7f6a47e64bd6f311af489d947c0323b0564f36d14f3d7762abb",
+    patches: ["gix-commitgraph"],
+  },
+  {
+    name: "gix-index",
+    version: "0.53.0",
+    checksum: "36d45f82ec5a4d7542ea595e9ad16e03e26c8cb4f221e5bc9fcdcf469f63a681",
+    patches: ["gix-index"],
+  },
+  {
+    name: "gix-odb",
+    version: "0.82.0",
+    checksum: "7fadc59f6fa0f9dd445eceee61060a2b59ca557f48da9fc677f567db535b782a",
+    patches: ["gix-odb"],
+  },
+  {
+    name: "gix-pack",
+    version: "0.72.0",
+    checksum: "ca3e7f1726cd2c0cd1cf1fc20be8a8e623f0b163f1f8d6fc836cfb9bc8cd758b",
+    patches: ["gix-pack"],
+  },
+  {
+    name: "gix-ref",
+    version: "0.65.0",
+    checksum: "9bbfbce1dfd7d7f8469ddef6d3518376aff664348f153cbe0fc3e58ef993d24e",
+    patches: ["gix-ref"],
+  },
+  {
+    name: "instant",
+    version: "0.1.13",
+    checksum: "e0242819d153cba4b4b05a5a8f2a7e9bbf97b6055b2a002b395c96b5ff3c0222",
+    patches: ["instant"],
+  },
+  {
+    name: "is_executable",
+    version: "1.0.6",
+    checksum: "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd",
+    patches: ["is_executable"],
+  },
+  {
+    name: "libc",
+    version: "0.2.177",
+    checksum: "2874a2af47a2325c2001a6e6fad9b16a53b802102b528163885171cf92b15976",
+    patches: ["libc-0.2.177", "libc"],
+  },
+  {
+    name: "libc",
+    version: "0.2.180",
+    checksum: "bcc35a38544a891a5f7c865aca548a982ccb3b8650a5b06d0fd33a10283c56fc",
+    patches: ["libc-0.2.180", "libc"],
+  },
+  {
+    name: "libc",
+    version: "0.2.182",
+    checksum: "6800badb6cb2082ffd7b6a67e6125bb39f18782f793520caee8cb8846be06112",
+    patches: ["libc-0.2.182", "libc"],
+  },
+  {
+    name: "libc",
+    version: "0.2.186",
+    checksum: "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66",
+    patches: ["libc-0.2.186", "libc"],
+  },
+  {
+    name: "libc",
+    version: "0.2.189",
+    checksum: "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2",
+    patches: ["libc-0.2.189", "libc"],
+  },
+  {
+    name: "libc",
+    version: "0.2.192",
+    checksum: "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308",
+    patches: ["libc-0.2.192", "libc"],
+  },
+  {
+    name: "libgit2-sys",
+    version: "0.18.0+1.9.0",
+    checksum: "e1a117465e7e1597e8febea8bb0c410f1c7fb93b1e1cddf34363f8390367ffec",
+    patches: ["libgit2-sys"],
+  },
+  {
+    name: "libgit2-sys",
+    version: "0.18.5+1.9.4",
+    checksum: "005d6ae6eac1912906073e069f7db60b1fa98e052a68227824afe3e3a1c59ca2",
+    patches: ["libgit2-sys"],
+  },
+  {
+    name: "libz-sys",
+    version: "1.1.12",
+    checksum: "d97137b25e321a73eef1418d1d5d2eda4d77e12813f8e6dead84bc52c5870a7b",
+    patches: ["libz-sys"],
+  },
+  {
+    name: "libz-sys",
+    version: "1.1.23",
+    checksum: "15d118bbf3771060e7311cc7bb0545b01d08a8b4a7de949198dec1fa0ca1c0f7",
+    patches: ["libz-sys"],
+  },
+  // The bindings for 32-bit RISC-V have the same types and values as this
+  // platform's, for everything the rustix crate uses.
+  {
+    name: "linux-raw-sys",
+    version: "0.11.0",
+    checksum: "df1d3c3b53da64cf5760482273a98e575c651a67eec7f77df96b5b642de8f039",
+    patches: ["linux-raw-sys"],
+  },
+  {
+    name: "linux-raw-sys",
+    version: "0.12.1",
+    checksum: "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53",
+    patches: ["linux-raw-sys"],
+  },
+  {
+    name: "mio",
+    version: "1.1.1",
+    checksum: "a69bcab0ad47271a0234d9422b131806bf3968021e5dc9328caf2d4cd58557fc",
+    patches: ["mio"],
+  },
+  {
+    name: "mio",
+    version: "1.2.0",
+    checksum: "50b7e5b27aa02a74bac8c3f23f448f8d87ff11f92d3aac1a6ed369ee08cc56c1",
+    patches: ["mio"],
+  },
+  {
+    name: "mio",
+    version: "1.2.6",
+    checksum: "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b",
+    patches: ["mio-1.2.6"],
+  },
+  {
+    name: "object",
+    version: "0.36.7",
+    checksum: "62948e14d923ea95ea2c7c86c71013138b66525b86bdc08d2dcc262bdb497b87",
+    patches: ["object"],
+  },
+  {
+    name: "object",
+    version: "0.37.3",
+    checksum: "ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe",
+    patches: ["object"],
+  },
+  {
+    name: "page_size",
+    version: "0.6.0",
+    checksum: "30d5b2194ed13191c1999ae0704b7839fb18384fa22e49b57eeaa97d79ce40da",
+    patches: ["page_size"],
+  },
+  {
+    name: "rand_os",
+    version: "0.1.3",
+    checksum: "7b75f676a1e053fc562eafbb47838d67c84801e38fc1ba459e8f180deabd5071",
+    patches: ["rand_os"],
+  },
+  {
+    name: "rustix",
+    version: "1.1.2",
+    checksum: "cd15f8a2c5551a84d56efdc1cd049089e409ac19a3072d5037a17fd70719ff3e",
+    patches: ["rustix"],
+  },
+  {
+    name: "rustix",
+    version: "1.1.3",
+    checksum: "146c9e247ccc180c1f61615433868c99f3de3ae256a30a43b49f67c2d9171f34",
+    patches: ["rustix"],
+  },
+  {
+    name: "rustix",
+    version: "1.1.4",
+    checksum: "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190",
+    patches: ["rustix"],
+  },
+  {
+    name: "rustix",
+    version: "1.1.7",
+    checksum: "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51",
+    patches: ["rustix-1.1.7"],
+  },
+  {
+    name: "sysinfo",
+    version: "0.29.11",
+    checksum: "cd727fc423c2060f6c92d9534cef765c65a6ed3f428a03d7def74a8c4348e666",
+    patches: ["sysinfo-0.29"],
+  },
+  {
+    name: "sysinfo",
+    version: "0.33.1",
+    checksum: "4fc858248ea01b66f19d8e8a6d55f41deaf91e9d495246fd01368d99935c6c01",
+    patches: ["sysinfo-0.33"],
+  },
+  {
+    name: "sysinfo",
+    version: "0.37.2",
+    checksum: "16607d5caffd1c07ce073528f9ed972d88db15dd44023fa57142963be3feb11f",
+    patches: ["sysinfo-0.39"],
+  },
+  {
+    name: "sysinfo",
+    version: "0.39.6",
+    checksum: "d2071df9448915b71c4fe6d25deaf1c22f12bd234f01540b77312bb8e41361e6",
+    patches: ["sysinfo-0.39"],
+  },
+  {
+    name: "tar",
+    version: "0.4.46",
+    checksum: "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840",
+    patches: ["tar"],
+  },
+];
+
+/** The patches a crate from crates.io needs here, in order. */
+export function crate_patches({ name, version }: Crate): Artifact[] {
+  const ports = PORTS.filter((port) => port.name === name);
+  const port = ports.find((port) => port.version === version);
+  // It would compile, with the wrong types for this platform.
+  if (name === "libc" && !port)
+    throw new Error(
+      `libc ${version} has no port for this platform. Change Cargo.lock to one of ` +
+        ports.map(({ version }) => version).join(", "),
+    );
+  return (port?.patches ?? []).map((patch) =>
+    host(new URL(`./patches/${patch}.patch`, import.meta.url)),
+  );
+}
+
+/**
+ * The crates cargo changes in a project of the user's. Without a Cargo.lock
+ * it prefers these versions to newer ones, so leave out those whose newer
+ * versions need no changes.
+ */
+export const ported_crates: readonly Crate[] = /* @__PURE__ */ PORTS.filter(
+  ({ name }) => !["chrono", "console", "tar"].includes(name),
+);

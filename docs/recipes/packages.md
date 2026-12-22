@@ -78,6 +78,45 @@ bytes.
 | `pkg.output` | The package alone |
 | `pkg.dev` | Its development files and what they need |
 
+## Package a Rust program
+
+`lib.cargo()` gives a recipe its `src`, `root` and `build`:
+
+```ts
+export default pkgs.lib.pkg(() => ({
+  name: "example",
+  version: pin.version,
+  description: "Print an example",
+  license: "MIT",
+  ...pkgs.lib.cargo(pkgs.lib.source(pin)),
+}));
+```
+
+The source's `Cargo.lock` names every crate and its hash, so there is no second
+list to keep. All of them have to come from crates.io. For a package in a
+workspace, pass its `path`, and `flags` for `cargo install`. Fields after the
+spread work as in any recipe:
+
+```ts
+...pkgs.lib.cargo(source, { path: "crates/cli", flags: ["--features", "full"] }),
+buildDeps: [pkgs.pkgconf(), pkgs.openssl().dev],
+maxMemory: 1024 ** 3,
+```
+
+Some crates take any WebAssembly target for a web page, or map files into memory. The
+ones known here are patched as they are unpacked, by exact version. If a build
+needs a different version, patch the source's `Cargo.lock`.
+
+`lib.rustenv()` is a system with rustc, cargo and Clang. In a machine with
+`pkgs.caCertificates()` and a [network](networking.md), `cargo build` downloads
+crates, and prefers versions with a patch here if there is no `Cargo.lock`.
+
+- A panic ends the program, so `catch_unwind()` can't recover from one. `cargo
+  test` runs each test in a process of its own.
+- Procedural macros run as programs. There is no `dlopen()`.
+- tokio refuses its `net`, `fs`, `process`, `signal` and `rt-multi-thread`
+  features on WebAssembly.
+
 ## Find out why a build fails
 
 ```sh

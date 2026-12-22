@@ -1,0 +1,12 @@
+--- a/build.rs
++++ b/build.rs
+@@ -273,7 +273,8 @@
+ 
+     // Targets that only exist with recent musl. 32-bit targets not in this list need
+     // `_REDIR_TIME64` for 64-bit `time_t`.
+-    let only_v1_2_on_musl = target_arch == "loongarch64"
++    let only_v1_2_on_musl = target_arch == "wasm32"
++        || target_arch == "loongarch64"
+         || target_arch == "hexagon"
+         || target_arch == "riscv32"
+         || target_env == "ohos"

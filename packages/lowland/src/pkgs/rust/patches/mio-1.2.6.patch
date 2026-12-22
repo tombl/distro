@@ -1,0 +1,11 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -42,7 +42,7 @@
+ 
+ #[cfg(all(
+     target_family = "wasm",
+-    not(any(target_os = "wasi", target_os = "emscripten"))
++    not(any(target_os = "wasi", target_os = "emscripten", target_os = "linux"))
+ ))]
+ compile_error!("This wasm target is unsupported by mio (only the WASI and Emscripten wasm targets are supported). If using Tokio, disable the net feature.");
+ 
