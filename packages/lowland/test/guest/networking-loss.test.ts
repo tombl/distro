@@ -214,6 +214,47 @@ network_test_case(
       assert.equal((await server_error).byteLength, 0);
     });
 
+    await t.test("never withdraws the window it offered an accepted connection", async () => {
+      const port = 12016;
+      const length = 256 * 1024;
+      gate.reset();
+      const from_host = (frame: TcpFrame) => frame.sourcePort === port;
+      const received = Promise.withResolvers<number>();
+      using _listener = fixture.router.listenTcp(port, async ({ readable, writable }) => {
+        try {
+          const reader = readable.getReader();
+          let total = (await reader.read()).value!.byteLength;
+          // Idle until too little of the window is left for a full segment.
+          await wait_for_frames((frame) => from_host(frame) && frame.window < 1460, 1);
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+          }
+          await writable.close();
+          received.resolve(total);
+        } catch (error) {
+          received.reject(error);
+        }
+      });
+      const sender = await guest.run([
+        "/bin/sh",
+        "-c",
+        `head -c ${length} /dev/zero | nc ${fixture.router.address} ${port}`,
+      ]);
+      assert.deepEqual(sender.status, { success: true, code: 0, signal: null });
+      assert.equal(await received.promise, length);
+      // Pulling the right edge back would drop segments already in flight.
+      const frames = gate.frames.filter(from_host);
+      const start = frames[0]!.acknowledgement;
+      let edge = 0;
+      for (const frame of frames) {
+        const next = ((frame.acknowledgement - start) >>> 0) + frame.window;
+        assert.ok(next >= edge, `the window moved back from ${edge} to ${next}`);
+        edge = next;
+      }
+    });
+
     await t.test("answers a repeated SYN-ACK after the handshake ACK is dropped", async () => {
       const port = 12012;
       const server = await guest.spawn(["/tmp/network-test", "listen", "tcp", String(port)]);

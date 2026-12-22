@@ -452,3 +452,121 @@ test("keeps data and a FIN that follow the SYN-ACK before the handshake settles"
   );
   flow.abort();
 });
+
+/** An accepted flow after its handshake, with one byte read and none buffered. */
+async function accepted_flow() {
+  const link = lossy(() => false);
+  const flow = guest_flow(link.send);
+  const { readable, writable } = flow.connection();
+  const reader = readable.getReader();
+  const first = reader.read();
+  await flush();
+  flow.onPacket(segment(501, 1001, ACK));
+  flow.onPacket(segment(501, 1001, ACK, Uint8Array.of(1)));
+  assert.deepEqual((await first).value, Uint8Array.of(1));
+  await flush();
+  return { flow, link, reader, writer: writable.getWriter() };
+}
+
+test("an accepted flow's reply offers a window while its handler is not reading", async () => {
+  const { flow, link, writer } = await accepted_flow();
+  // The handler awaits this write before it reads again. The peer can only
+  // carry the ACK on its next request if the window lets it send one.
+  const written = writer.write(Uint8Array.of(2));
+  await flush();
+  assert.deepEqual(link.sent.at(-1), segment(1001, 502, ACK | 0x08, Uint8Array.of(2)));
+  flow.onPacket(segment(502, 1002, ACK, Uint8Array.of(3)));
+  await written;
+  assert.equal(link.sent.at(-1)!.acknowledgement, 503);
+  assert.equal(link.sent.at(-1)!.window, 65534);
+  flow.abort();
+});
+
+test("an accepted flow offers a window before its handler first reads", async () => {
+  const link = lossy(() => false);
+  const flow = guest_flow(link.send);
+  const { readable, writable } = flow.connection();
+  await flush();
+  assert.equal(link.sent.length, 0);
+  const written = writable.getWriter().write(Uint8Array.of(1));
+  await flush();
+  assert.deepEqual(link.sent, [segment(1000, 501, SYN | ACK)]);
+  flow.onPacket(segment(501, 1001, ACK));
+  await flush();
+  flow.onPacket(segment(501, 1002, ACK, Uint8Array.of(2)));
+  await written;
+  assert.deepEqual((await readable.getReader().read()).value, Uint8Array.of(2));
+  flow.abort();
+});
+
+test("an accepted flow buffers one window for an idle reader, then reopens it once", async () => {
+  const { flow, link, reader } = await accepted_flow();
+  const start = link.sent.length;
+  const payload = Uint8Array.from({ length: 65535 }, (_, index) => index % 251);
+  const edge = 502 + payload.byteLength;
+  // The whole window was in flight at once: none of it may be dropped.
+  for (let offset = 0; offset < payload.byteLength; offset += 1460) {
+    flow.onPacket(segment(502 + offset, 1001, ACK, payload.slice(offset, offset + 1460)));
+    const { acknowledgement, window } = link.sent.at(-1)!;
+    assert.equal(acknowledgement, Math.min(edge, 502 + offset + 1460));
+    assert.equal(acknowledgement + window, edge);
+  }
+  assert.equal(link.sent.at(-1)!.window, 0);
+
+  // Data past the window is refused, and a window probe gets an answer.
+  flow.onPacket(segment(edge, 1001, ACK, Uint8Array.of(9)));
+  assert.deepEqual(link.sent.at(-1), { ...segment(1001, edge, ACK), window: 0 });
+  flow.onPacket(segment(edge - 1, 1001, ACK));
+  assert.deepEqual(link.sent.at(-1), { ...segment(1001, edge, ACK), window: 0 });
+  await flush();
+  const full = link.sent.length;
+  assert.equal(full, start + 45 + 2);
+
+  const received: number[] = [];
+  while (received.length < payload.byteLength) received.push(...(await reader.read()).value!);
+  assert.deepEqual(Uint8Array.from(received), payload);
+  const waiting = reader.read();
+  await flush();
+  assert.deepEqual(link.sent.slice(full), [segment(1001, edge, ACK)]);
+
+  flow.onPacket(segment(edge, 1001, ACK, Uint8Array.of(9)));
+  assert.deepEqual((await waiting).value, Uint8Array.of(9));
+  flow.abort();
+});
+
+test("a reader that keeps up sends no window updates", async () => {
+  const { flow, link, reader } = await accepted_flow();
+  const start = link.sent.length;
+  for (let index = 0; index < 100; index++) {
+    // Each segment arrives between reads, so it is briefly buffered.
+    flow.onPacket(segment(502 + index * 1000, 1001, ACK, new Uint8Array(1000)));
+    assert.equal((await reader.read()).value!.byteLength, 1000);
+    await flush();
+  }
+  assert.equal(link.sent.length, start + 100);
+  flow.abort();
+});
+
+test("a connected flow reopens a closed window at half the buffer", async () => {
+  const link = lossy(() => false);
+  const { flow } = host_flow(link.send);
+  const connected = flow.startConnect("handshake timed out");
+  flow.onPacket(segment(500, 101, SYN | ACK));
+  const reader = (await connected).readable.getReader();
+  for (let offset = 0; offset < 65535; offset += 1285) {
+    flow.onPacket(segment(501 + offset, 101, ACK, new Uint8Array(1285)));
+  }
+  assert.equal(link.sent.at(-1)!.window, 0);
+  await flush();
+  const full = link.sent.length;
+  for (let index = 0; index < 25; index++) await reader.read();
+  await flush();
+  assert.equal(link.sent.length, full);
+  await reader.read();
+  await flush();
+  assert.deepEqual(link.sent.slice(full), [{ ...segment(101, 501 + 65535, ACK), window: 33410 }]);
+  for (let index = 26; index < 51; index++) await reader.read();
+  await flush();
+  assert.equal(link.sent.length, full + 1);
+  flow.abort();
+});

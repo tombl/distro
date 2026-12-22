@@ -75,7 +75,6 @@ export class TcpFlow {
   private local_ended = false;
   private remote_ended = false;
   private fin_queued = false;
-  private receive_demand = false;
   private readable?: ReadableStreamDefaultController<Uint8Array>;
   private writable?: WritableStreamDefaultController;
   private connection_value?: TcpConnection;
@@ -97,10 +96,20 @@ export class TcpFlow {
     return this.phase === "closed";
   }
 
+  // Reserve space for data already in flight even between reads. Advertising
+  // zero while a handler awaits a write prevents the peer from carrying its
+  // ACK on the next request and stalls the handler until the delayed ACK.
   private receiveWindow() {
     if (!this.readable) return TCP_RECEIVE_WINDOW;
-    if (this.activation) return this.receive_demand ? TCP_RECEIVE_WINDOW : 0;
-    return Math.max(0, Math.min(TCP_RECEIVE_WINDOW, Math.floor(this.readable.desiredSize ?? 0)));
+    const available =
+      TCP_RECEIVE_WINDOW - this.readHighWaterMark() + (this.readable.desiredSize ?? 0);
+    return Math.max(0, Math.min(TCP_RECEIVE_WINDOW, available));
+  }
+
+  // A zero high water mark prevents an automatic pull from answering the
+  // SYN before the handler can refuse the connection.
+  private readHighWaterMark() {
+    return this.options.activeOpen ? TCP_RECEIVE_WINDOW : 0;
   }
 
   private transmit(
@@ -403,7 +412,6 @@ export class TcpFlow {
     }
     if (segment.payload.byteLength > 0) {
       this.readable?.enqueue(segment.payload.slice());
-      this.receive_demand = false;
       this.receive_sequence = sequence_add(this.receive_sequence, segment.payload.byteLength);
     }
     if (segment.flags & TcpFlag.FIN) {
@@ -420,13 +428,13 @@ export class TcpFlow {
   }
 
   private onReadDemand() {
-    this.receive_demand = true;
     const activate = this.options.activeOpen ? Promise.resolve() : this.activate();
     return activate.then(() => {
+      // Regular ACKs already carry the current window. Batch standalone
+      // updates so a slow reader doesn't send an extra ACK on every read.
       if (
-        !this.closed &&
         this.phase === "established" &&
-        this.receiveWindow() > this.advertised_window
+        this.receiveWindow() - this.advertised_window >= TCP_RECEIVE_WINDOW / 2
       ) {
         this.sendControl(TcpFlag.ACK);
       }
@@ -444,7 +452,7 @@ export class TcpFlow {
         cancel: (reason) => this.abort(reason),
       },
       {
-        highWaterMark: this.options.activeOpen ? TCP_RECEIVE_WINDOW : 0,
+        highWaterMark: this.readHighWaterMark(),
         size(chunk) {
           return chunk.byteLength;
         },
