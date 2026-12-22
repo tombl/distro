@@ -25,6 +25,7 @@ rustPlatform.buildRustPackage {
   '';
   sourceRoot = "rustc-nightly-src/src/tools/cargo";
   cargoVendorDir = "../../../vendor";
+  patches = [ ./ports.patch ];
 
   # A registry index and a large dependency graph need more than the default.
   maxMemory = 1024 * 1024 * 1024;
