@@ -7,5 +7,6 @@
     "rootDir": "./src",
     "outDir": "./dist"
   },
+  "exclude": ["src/pkgs/*/tests/**"],
   "include": ["src/**/*.ts"]
 }

@@ -6,7 +6,9 @@
     "rootDir": "../../..",
     "types": ["node"]
   },
+  "exclude": [],
   "include": [
+    "../src/pkgs/*/tests/*.ts",
     "*.ts",
     "machine/*.ts",
     "network/*.ts",

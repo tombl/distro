@@ -49,6 +49,22 @@
   flattens the scope, `jsPackages`, and `apps` into one namespace, so
   `nix build .#kernel` and `nix build .#site` work as before.
 
+## Adding a JavaScript recipe
+
+The npm package exposes the [recipe collection](packages/lowland/src/pkgs)
+as `lowland/pkgs`. Put `recipe.ts`, the source pin, patches and guest tests
+together in a directory named after the package. Export the recipe from
+[index.ts](packages/lowland/src/pkgs/index.ts). See
+[Building packages and composing trees](docs/js-build.md) for the API.
+
+Run `nix build .#checks.x86_64-linux.lowland-check-pkgs-integration` to
+compile and test the recipes offline. Add any new archive pins to the
+check's input list in [package.nix](packages/lowland/package.nix).
+For a single test, run `node --test src/pkgs/zlib/tests/zlib.test.ts` in
+`packages/lowland` with the machine assets installed. Set
+`LOWLAND_BUILD_INPUTS` to the local seed and source archive paths separated
+like `PATH` to exercise the same offline build.
+
 ## Publishing packages
 
 The APK repository publishes every by-name package by default. Opt out with

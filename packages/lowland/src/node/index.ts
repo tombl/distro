@@ -2,6 +2,8 @@
 
 // lowland/node: host adapters that need Node.
 
+export { diskScratch } from "./disk-scratch.ts";
+export { type DiskStore, diskStore } from "./disk-store.ts";
 export { NodeFS, type NodeFSOptions } from "./fs.ts";
 export { nodeTcpProxy, nodeUdpProxy, type NodeProxyOptions } from "./network.ts";
 export { fileStorage } from "./storage.ts";

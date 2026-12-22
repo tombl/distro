@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+
+import * as fs from "node:fs/promises";
+import { resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { type BuildResult, type Built, store_trees } from "../build/build.ts";
+import { files } from "../build/materialize.ts";
+import { ROOT_MODE, type TreeEntry } from "../build/tree.ts";
+
+/** Write a CLI result to a new path, preserving links and ordinary permissions. */
+export async function extract(
+  result: BuildResult,
+  destination: string | URL,
+  signal?: AbortSignal,
+) {
+  const { built, store } = result;
+  const trees = store_trees(store);
+  const path = typeof destination === "string" ? resolve(destination) : fileURLToPath(destination);
+  const read = files(store, built.packs, signal);
+  // Create every path exclusively, including the root. A link in the host
+  // or the archive is never used as a parent. Drop set-id bits on the host,
+  // but keep a directory's sticky bit: without it, /tmp is open to all.
+  let created = false;
+  const modes: [string, number][] = [];
+  const write = async (at: string, entry: Built | TreeEntry) => {
+    signal?.throwIfAborted();
+    if (entry.kind === "symlink") return fs.symlink(entry.target, at);
+    if (entry.kind === "file") {
+      const data = await read(entry.hash, entry.size);
+      await using handle = await fs.open(at, "wx", 0o600);
+      created = true;
+      await handle.writeFile(data.stream());
+      await handle.chmod(entry.mode & 0o777);
+      return;
+    }
+    await fs.mkdir(at, { mode: 0o700 });
+    created = true;
+    for (const child of await trees.read(entry.hash, signal)) {
+      if (sep === "\\" && /[\\:]/.test(child.name))
+        throw new Error(`invalid Windows filename: ${child.name}`);
+      await write(resolve(at, child.name), child);
+    }
+    modes.push([at, entry.kind === "tree" ? ROOT_MODE : entry.mode & 0o1777]);
+  };
+  // Leave directories private and writable until the last file succeeds,
+  // then apply permissions from the leaves up.
+  try {
+    await write(path, built);
+    for (const [at, mode] of modes) await fs.chmod(at, mode);
+  } catch (error) {
+    if (created) await fs.rm(path, { recursive: true, force: true });
+    throw error;
+  }
+}

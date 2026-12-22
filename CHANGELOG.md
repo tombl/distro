@@ -38,6 +38,10 @@
   working directory (`-w`), CPUs and host networking, and giving interactive
   commands a guest terminal (`-t`). `npx lowland image` assembles a root
   from APKs and files with `buildImage()`.
+- `npx lowland build ./system.ts` builds an artifact exported by a module.
+  Select a named export with a second argument and write the result with
+  `-o`. The command shares its executor and content cache format with
+  `lowland/build`. Use `--shell on-error` to inspect a failed build in place.
 - With a root, the guest agent's default boot mounts a tmpfs at `/run` and
   `/tmp` unless the mount table has entries there.
 - `guest.spawn(argv, { terminal })` runs a process on a guest pseudoterminal as

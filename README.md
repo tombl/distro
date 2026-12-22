@@ -50,8 +50,8 @@ use on their own:
 | `lowland/node`        | Host files, directories and socket adapters. |
 | `lowland/browser`     | `BrowserFS`, the origin private file system for the guest.   |
 
-It also provides the `lowland` command line. See
-[networking](docs/recipes/networking.md).
+It also provides the `lowland` command line, [networking](docs/recipes/networking.md)
+and [package builds](docs/js-build.md).
 
 ## Building from source
 

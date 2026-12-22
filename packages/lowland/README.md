@@ -100,9 +100,11 @@ Import the parts you need.
 | `lowland/guest` | `guestAgent()`, processes, files, and mounts inside a machine |
 | `lowland/image` | `rootImage()`, the bundled system image as read-only storage |
 | `lowland/image/build` | `buildImage()`, which builds images in Node |
+| `lowland/build` | `build()`, file and tree operations, commands and content-addressed stores |
+| `lowland/pkgs` | Package recipes and `lib` helpers for defining your own |
 | `lowland/erofs` | `readImage()`, `packTree()`, `mountImage()`, and `mergeImages()`: EROFS images read, written, and merged in JavaScript |
 | `lowland/network` | Ethernet, IPv4, DHCP, DNS, TCP, UDP and Fetch adapters |
-| `lowland/node` | `NodeFS`, `fileStorage()` and socket proxies |
+| `lowland/node` | `NodeFS`, `fileStorage()`, socket proxies and `diskStore()` |
 | `lowland/browser` | `BrowserFS`, the origin private file system for the guest |
 
 For a custom image, use `fileStorage(path)` from `lowland/node` or
@@ -156,6 +158,57 @@ npx lowland run --image hello.erofs hello
 
 Run `npx lowland image --help` for a summary.
 
+## Building from recipes
+
+Save this as `./system.ts` in a project that depends on `lowland`.
+
+```ts
+import { file, tree } from "lowland/build";
+
+export const message = file("Hello from Lowland\n");
+export default tree({ "/etc/motd": message });
+```
+
+```sh
+npx lowland build ./system.ts
+npx lowland build ./system.ts -o root
+npx lowland build ./system.ts message -o -
+```
+
+The first command builds and caches the tree. The second creates
+`root/etc/motd`. The third prints the named file's bytes. The CLI resolves
+modules from the current directory and runs them on the host. Import only
+code you trust. Use `--store DIR` to keep a store across weekly cache
+rotation or share it with `diskStore(DIR)`.
+
+### Using the JavaScript API
+
+`lowland/build` describes files and trees in JavaScript, and builds them into a
+content-addressed store. Creating a description does no I/O. `build()` does the
+work, and reuses what the store already has.
+
+```js
+import { build, file, host, tree, union } from "lowland/build";
+import { diskStore } from "lowland/node";
+
+const app = tree({ "/usr/bin/app": host(new URL("./app", import.meta.url)) });
+const config = tree({ "/etc/motd": file("Hello from Lowland\n") });
+
+const result = await build(union(app, config), { store: diskStore() });
+const motd = await result.read("/etc/motd");
+console.log(await motd.text());
+```
+
+`diskStore()` keeps results in `~/.cache/lowland/build` by default.
+`memoryStore()` from `lowland/build` keeps them in memory. Pass
+`await result.disk()` to `blockDevice` to attach a tree to a machine as a
+read-only EROFS disk, without writing an image file.
+
+The recipes in `lowland/pkgs`, such as `sqlite3()`, compile packages from source
+in Lowland machines. They are trees too, so `union` can combine them with your
+files. See [Building packages and composing trees](https://github.com/tombl/distro/blob/main/docs/js-build.md)
+to write your own.
+
 ## Documentation
 
 See [docs.low.land](https://docs.low.land) for guides and the
@@ -163,7 +216,8 @@ See [docs.low.land](https://docs.low.land) for guides and the
 
 ## License
 
-The TypeScript and JavaScript sources are available under the MIT license. The
+The TypeScript and JavaScript sources are available under the MIT license,
+except for the ccache patch under GPL-3.0-or-later. The
 package also contains:
 
 - `vmlinux.wasm`, the Linux kernel, under `GPL-2.0-only WITH Linux-syscall-note`.

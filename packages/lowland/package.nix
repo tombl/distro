@@ -1,5 +1,6 @@
 {
   apk-tools-host,
+  build-seed,
   busybox,
   callPackage,
   jq,
@@ -282,10 +283,49 @@ let
       '';
     };
 
+    # Supply the same pinned archives the recipes fetch, so each machine
+    # test can run with the build engine offline.
+    pkgs.integration =
+      let
+        archive =
+          pin:
+          let
+            source = lib.importJSON pin;
+          in
+          pkgs.fetchurl {
+            inherit (source) url;
+            hash = source.integrity;
+          };
+      in
+      node-workspace.mkTest {
+        name = "lowland-pkgs-integration-test";
+        paths = [
+          "packages/lowland/src"
+          "packages/lowland/test/pkgs/fixture.ts"
+        ];
+        built.assets = [
+          assets.kernel
+          assets.agent
+        ];
+        assets = test-assets.select [ ];
+        env.LOWLAND_BUILD_INPUTS = lib.concatStringsSep ":" (
+          map toString [
+            build-seed
+            (archive ./src/pkgs/ccache/source.json)
+            (archive ./src/pkgs/sqlite3/source.json)
+            (archive ./src/pkgs/zlib/source.json)
+          ]
+        );
+        command = ''
+          timeout --kill-after=5 600 pnpm --filter=lowland test:pkgs
+        '';
+      };
+
     guest.integration = node-workspace.mkTest {
       name = "lowland-guest-integration-test";
       paths = [
         "packages/lowland/src/browser"
+        "packages/lowland/src/build"
         "packages/lowland/src/bytes"
         "packages/lowland/src/erofs"
         "packages/lowland/src/guest"
@@ -321,6 +361,7 @@ let
       integration = node-workspace.mkTest {
         name = "lowland-image-integration-test";
         paths = [
+          "packages/lowland/src/build"
           "packages/lowland/src/bytes"
           "packages/lowland/src/guest"
           "packages/lowland/src/image"
@@ -350,7 +391,15 @@ let
             lowland() {
               timeout --kill-after=5 600 node ${package}/dist/cli/cli.js "$@"
             }
-            echo hello >motd
+            mkdir node_modules
+            ln -s ${package} node_modules/lowland
+            cat >recipe.ts <<'TS'
+            import { file } from "lowland/build";
+            const greeting: string = "hello";
+            export const motd = file(greeting);
+            TS
+            lowland build ./recipe.ts motd --offline --store ./cache -o motd
+            test "$(cat motd)" = hello
             lowland image \
               -p ${imageAssets}/busybox.apk \
               -f motd:/etc/motd:0644 \

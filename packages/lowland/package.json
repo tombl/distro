@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "description": "Linux machines in Node and browsers: the Linux API, the machine, guest and image layers beneath it, and the lowland command line.",
   "homepage": "https://docs.low.land/",
-  "license": "MIT AND GPL-2.0-only AND GPL-2.0-or-later AND MPL-2.0 AND (GPL-2.0-only WITH Linux-syscall-note)",
+  "license": "MIT AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND MPL-2.0 AND (GPL-2.0-only WITH Linux-syscall-note)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/tombl/distro.git",
@@ -46,6 +46,14 @@
       "types": "./dist/image/build.d.ts",
       "default": "./dist/image/build.js"
     },
+    "./build": {
+      "types": "./dist/build/index.d.ts",
+      "default": "./dist/build/index.js"
+    },
+    "./pkgs": {
+      "types": "./dist/pkgs/index.d.ts",
+      "default": "./dist/pkgs/index.js"
+    },
     "./node": {
       "types": "./dist/node/index.d.ts",
       "default": "./dist/node/index.js"
@@ -62,15 +70,16 @@
   "scripts": {
     "build": "tsc && node scripts/bundle-worker.ts",
     "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
-    "test": "node --test --test-concurrency=1 test/machine/*.test.ts test/network/*.test.ts test/node/*.test.ts test/browser/*.test.ts test/guest/*.test.ts test/image/*.test.ts test/erofs/*.test.ts test/*.test.ts",
+    "test": "node --test --test-concurrency=1 test/machine/*.test.ts test/network/*.test.ts test/node/*.test.ts test/browser/*.test.ts test/guest/*.test.ts test/image/*.test.ts test/erofs/*.test.ts test/build/*.test.ts test/pkgs/*.test.ts test/*.test.ts",
     "test:machine": "node --test test/machine/*.test.ts",
     "test:network": "node --test test/network/*.test.ts",
     "test:guest": "node --test --test-concurrency=1 test/guest/*.test.ts",
     "test:image": "node --test --test-concurrency=1 test/image/*.test.ts",
     "test:image:online": "node --test --test-concurrency=1 test/image/online/*.test.ts",
+    "test:pkgs": "node --test --test-concurrency=2 src/pkgs/*/tests/*.test.ts",
     "test:cli": "node --test --test-concurrency=1 test/*.test.ts",
     "test:erofs": "node --test test/erofs/*.test.ts",
-    "test:unit": "node --test test/machine/*.test.ts test/network/*.test.ts test/node/*.test.ts test/browser/*.test.ts test/erofs/*.test.ts test/cli.test.ts"
+    "test:unit": "node --test test/machine/*.test.ts test/network/*.test.ts test/node/*.test.ts test/browser/*.test.ts test/erofs/*.test.ts test/build/*.test.ts test/pkgs/*.test.ts test/cli.test.ts test/cli-*.test.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",
