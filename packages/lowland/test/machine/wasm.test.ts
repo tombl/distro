@@ -1105,6 +1105,33 @@ test("a stalled recipient does not hold a NIC through reset or close", async () 
   network.close();
 });
 
+test("a failed Ethernet port drops only its own copy of a flood", async () => {
+  const network = ethernetNetwork();
+  const sender = network.addPort(() => {});
+  const failed = network.addPort(() => {
+    throw new Error("bridge closed");
+  });
+  network.addPort(async () => {
+    throw new Error("bridge rejected");
+  });
+  const received: Uint8Array[] = [];
+  network.addPort((frame) => {
+    received.push(frame);
+  });
+  const broadcast = Uint8Array.from([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 2, 0, 0, 0, 0, 2, 8, 0]);
+  await sender.send(broadcast);
+  assert.deepEqual(received, [broadcast]);
+
+  // Known unicast still reports the one recipient's failure to its sender.
+  const announcement = broadcast.slice();
+  announcement[11] = 3;
+  await failed.send(announcement);
+  const unicast = broadcast.slice();
+  unicast.set(announcement.subarray(6, 12));
+  await assert.rejects(sender.send(unicast), /bridge closed/);
+  network.close();
+});
+
 test("virtio-net floods without waiting for a stalled guest", async () => {
   const network = ethernetNetwork();
   const device = ethernetDevice(network);
