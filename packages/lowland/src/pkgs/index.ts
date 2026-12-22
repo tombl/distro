@@ -17,6 +17,7 @@ export { default as patch } from "./patch/recipe.ts";
 export { default as perl } from "./perl/recipe.ts";
 export { default as pkgconf } from "./pkgconf/recipe.ts";
 export { default as readline } from "./readline/recipe.ts";
+export { default as sed } from "./sed/recipe.ts";
 export { default as sqlite3 } from "./sqlite3/recipe.ts";
 export { default as xz } from "./xz/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
