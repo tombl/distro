@@ -42,6 +42,21 @@ console.log(new TextDecoder().decode(result.stdout));
 collects its status, stdout, and stderr and is convenient for bounded commands.
 Both methods accept an argv array without shell parsing.
 
+With the `terminal` option, `exec()` runs the process on a guest
+pseudoterminal instead of pipes. The process leads its own session with that
+terminal as its controlling terminal, so an interactive shell gets job
+control, and Ctrl-C (`\x03`) or Ctrl-Z (`\x1a`) written to `stdin` signals
+its foreground job. Standard error shares `stdout`, as it does on a real
+terminal. `resize()` changes the window size and delivers `SIGWINCH`:
+
+```js
+const shell = await guest.exec(["sh"], { terminal: { rows: 24, columns: 80 } });
+void shell.stdout.pipeTo(display);
+void keyboard.pipeTo(shell.stdin);
+await shell.resize({ rows: 40, columns: 120 });
+console.log(await shell.status);
+```
+
 The plugin boots its private EROFS using the GPT partition label
 `LOWLAND_AGENT`, so its position among block-device plugins is irrelevant. The
 agent then requires exactly one attached EROFS or ext4 filesystem labeled
@@ -49,9 +64,18 @@ agent then requires exactly one attached EROFS or ext4 filesystem labeled
 Missing and duplicate system roots fail `bootMachine()` through the plugin
 readiness hook.
 
-An EROFS system image is always mounted read-only beneath a temporary writable
-OverlayFS, so the system root is writable for the lifetime of the boot. An ext4
-system disk is mounted read-write directly.
+Read-only roots get an overlay: an EROFS image, or an ext4 image on a block
+device without a `write` callback, is mounted read-only beneath a temporary
+writable OverlayFS, so the system root is writable for the lifetime of the boot
+and its changes are discarded at close. A writable ext4 system disk is mounted
+read-write directly and persists.
+
+A machine closes without unmounting its system disk, so an ext4 image that was
+booted writable still has an unreplayed journal. Replaying it needs write
+access, so a read-only ext4 root is mounted without journal recovery: it shows
+the filesystem as of its last checkpoint, and changes that only reached the
+journal are not visible. Run `sync` in the guest before closing a writable
+machine to write its changes back to the disk.
 
 ## Networking
 
