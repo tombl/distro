@@ -31,6 +31,9 @@ as `git commit` and `git log` open panes too.
 - **Move a pane** by dragging its title onto another pane's edge.
 - **Narrow screens** show one pane at a time. The count in the tab lists the
   others.
+- **Move between panes** with **Ctrl+Shift+[** and **]**, and between
+  workspaces with **Ctrl+Shift+Page Up** and **Page Down**.
+  **Ctrl+Shift+Enter** opens a terminal beside the focused pane.
 - **Search commands** with **Ctrl+Shift+P** (**⌘⇧P** on Mac), or
   **Ctrl+Shift+Space** if the browser takes that shortcut. You get the focused
   pane's commands plus the workspace's own, such as **Install Lowland to

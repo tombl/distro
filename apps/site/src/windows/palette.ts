@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { Entry } from "./commands.js";
+import type { Entry, From } from "./commands.js";
 import { watch_frame_focus } from "./lib/menu.js";
 import { option_row } from "./lib/listbox.js";
 
@@ -13,7 +13,7 @@ function abbreviated(word: string, term: string) {
   return true;
 }
 
-// Stable ties keep the nearest scope first. Prefer verbs over coincidental
+// Ties keep the order of the path. Prefer verbs over coincidental
 // matches in a filename, while allowing "sac", "sv" and "save one.txt".
 function rank({ label, source }: Entry, query: string) {
   if (!query) return 0;
@@ -35,7 +35,12 @@ function rank({ label, source }: Entry, query: string) {
 }
 
 // Only the outer presenter creates UI. Keep focus in one field while filtering.
-export function palette(items: Entry[], more?: Promise<Entry[]>) {
+// Resolves to the chosen entry. `latest` replaces the entries once it is known.
+export function palette<E extends Entry>(
+  items: E[],
+  from: From = "inside",
+  latest?: Promise<E[] | undefined>,
+) {
   const panel = document.createElement("div");
   panel.className = "palette";
   panel.popover = "auto";
@@ -52,12 +57,12 @@ export function palette(items: Entry[], more?: Promise<Entry[]>) {
   const input = panel.querySelector("input")!;
   const list = panel.querySelector<HTMLElement>("#choices")!;
   const close = panel.querySelector("button")!;
-  const result = Promise.withResolvers<number | null | undefined>();
-  function finish(index?: number | null) {
+  const result = Promise.withResolvers<E | null | undefined>();
+  function finish(choice?: E | null) {
     window.removeEventListener("blur", leave);
     panel.ontoggle = null;
     panel.remove();
-    result.resolve(index);
+    result.resolve(choice);
   }
   close.onclick = () => finish();
   // A click inside a child frame never reaches popover light dismissal.
@@ -68,9 +73,9 @@ export function palette(items: Entry[], more?: Promise<Entry[]>) {
   panel.ontoggle = (event) => {
     if (event.newState === "closed") leave();
   };
-  let options: { row: HTMLElement; item: Entry }[] = [];
+  let options: { row: HTMLElement; item: E }[] = [];
   let selected = -1;
-  let chosen: Entry | undefined;
+  let chosen: E | undefined;
   function select(index: number, scroll = true) {
     const option = options[index];
     if (!option || selected === index) return;
@@ -82,7 +87,7 @@ export function palette(items: Entry[], more?: Promise<Entry[]>) {
     input.setAttribute("aria-activedescendant", row.id);
     if (scroll) row.scrollIntoView({ block: "nearest" });
   }
-  function filter(keep?: Entry) {
+  function filter(keep?: E) {
     selected = -1;
     options = [];
     input.removeAttribute("aria-activedescendant");
@@ -90,26 +95,33 @@ export function palette(items: Entry[], more?: Promise<Entry[]>) {
     const results = items
       .map((item, index) => ({ item, index, score: rank(item, query) }))
       .filter((result) => Number.isFinite(result.score))
-      .sort((a, b) => a.score - b.score);
+      .sort(
+        (a, b) =>
+          a.score - b.score ||
+          (from === "outside" ? b.item.scope - a.item.scope : a.item.scope - b.item.scope) ||
+          a.index - b.index,
+      );
     const rows = document.createDocumentFragment();
     let group: HTMLElement | undefined;
-    for (const {
-      item: { label, source, shortcut, icon },
-      index,
-    } of results) {
-      if (!group || group.ariaLabel !== source) {
+    let step: number | undefined;
+    for (const { item } of results) {
+      const { label, source, scope, shortcut, icon } = item;
+      if (!group || step !== scope) {
+        // Elements in one document share its name. Show it once.
+        const repeated = group?.ariaLabel === source;
+        step = scope;
         group = document.createElement("div");
         group.role = "group";
         group.ariaLabel = source;
         const owner = document.createElement("small");
-        owner.textContent = owner.title = source;
+        if (!repeated) owner.textContent = owner.title = source;
         owner.setAttribute("aria-hidden", "true");
         group.append(owner, document.createElement("div"));
         rows.append(group);
       }
       const position = options.length;
       const row = option_row(list, position, label);
-      options.push({ row, item: items[index]! });
+      options.push({ row, item });
       const title = document.createElement("span");
       title.textContent = label;
       if (icon) {
@@ -128,14 +140,15 @@ export function palette(items: Entry[], more?: Promise<Entry[]>) {
         if (e.pointerType === "mouse" && (e.movementX || e.movementY)) select(position, false);
       };
       row.onmousedown = (e) => e.preventDefault();
-      row.onclick = () => finish(index);
+      row.onclick = () => finish(item);
       group.lastElementChild!.append(row);
     }
     list.replaceChildren(rows);
     if (!keep) list.scrollTop = 0;
-    select(keep ? results.findIndex(({ item }) => item === keep) : 0, !!keep);
     // Late launchers may improve the default match, never override navigation.
-    chosen = keep;
+    const kept = results.findIndex(({ item }) => item === keep);
+    select(Math.max(kept, 0), kept >= 0);
+    chosen = kept < 0 ? undefined : keep;
   }
   panel.onkeydown = (e) => {
     e.stopPropagation();
@@ -184,9 +197,9 @@ export function palette(items: Entry[], more?: Promise<Entry[]>) {
       });
     }
   };
-  more?.then((extra) => {
-    if (!panel.isConnected || !extra.length) return;
-    items = items.concat(extra);
+  latest?.then((entries) => {
+    if (!panel.isConnected || !entries) return;
+    items = entries;
     if (pressed) pending = true;
     else filter(chosen);
   });

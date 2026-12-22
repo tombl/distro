@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-const baseURL = "http://localhost:5590";
+const baseURL = `http://localhost:${process.env.PORT ?? 5590}`;
 export default defineConfig({
   testDir: "./tests",
   workers: 1,

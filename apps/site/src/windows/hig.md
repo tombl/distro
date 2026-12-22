@@ -132,6 +132,33 @@ temporary input such as Find or Go to Line directly above the command
 that opened it. On a save prompt, separate Discard from Cancel and Save.
 Give Cancel initial focus and keep Save on the right.
 
+Show the path the palette follows. From the keyboard it reads outwards from
+the focused element, through every document that embeds it, to the workspace
+and its applications. The menu button belongs to the workspace, so it reads
+the same path inwards. Commands on one element keep the order the app gave
+them, and applications are alphabetical. Typing ranks by match, with ties in
+path order.
+
+### Who owns a key
+
+| Keys | Owner |
+| --- | --- |
+| Plain keys, **Ctrl**, **Alt** and **⌘** | The focused app. A terminal passes them to its program. |
+| **Ctrl+Shift** and a listed key | The workspace, whatever has focus |
+| Any other **Ctrl+Shift** chord | The focused app, such as copy and paste in a terminal |
+| Plain keys while a pane title has the focus ring | The workspace |
+
+The workspace claims few chords, so that they always mean the same thing.
+**Ctrl+Shift+.** moves the ring to the pane title. From there the arrows
+choose a pane, Page Up and Page Down a workspace, Space maximises, Delete
+closes, and Enter or Escape goes back to work. Give a common action its own
+chord and leave the rest to the title and the palette.
+
+An installed window also delivers the chords a browser tab keeps for itself:
+**Ctrl+Shift+T**, **Ctrl+Shift+W** and **Ctrl+Tab**. Never make one of those
+the only route. A plain page that doesn’t use [window.ts](window.ts) can’t
+pass a chord on. Tab out to its title instead.
+
 ## Context menus
 
 A context menu answers “what can I do to this?” The palette answers “what

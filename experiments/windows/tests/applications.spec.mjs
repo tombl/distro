@@ -12,7 +12,7 @@ test("a package can add and remove a launcher without reloading the workspace", 
   const search = desk.getByRole("combobox");
   await page.keyboard.press("Control+Shift+Space");
   await expect(search).toBeFocused();
-  await expect(apps.getByRole("option")).toHaveText(["Terminal", "Edit", "Files", "Preview", "Processes"]);
+  await expect(apps.getByRole("option")).toHaveText(["Edit", "Files", "Preview", "Processes", "Terminal"]);
   await search.press("Escape");
   await expect(term.locator(".xterm-helper-textarea")).toBeFocused();
 
@@ -26,6 +26,7 @@ test("a package can add and remove a launcher without reloading the workspace", 
   );
   await expect(term.locator(".xterm-rows")).toContainText("ready-10");
   await button(desk, "Commands").click();
+  await expect(apps.getByRole("option")).toHaveText(["Edit", "Files", "Monitor", "Preview", "Processes", "Terminal"]);
   await search.fill("monitor");
   await expect(apps.getByRole("option", { selected: true })).toHaveText("Monitor");
   await search.press("Enter");
@@ -35,7 +36,7 @@ test("a package can add and remove a launcher without reloading the workspace", 
   await shell_command(page, term, "rm " + file + " && echo gone-$((5+6))");
   await expect(term.locator(".xterm-rows")).toContainText("gone-11");
   await button(desk, "Commands").click();
-  await expect(apps.getByRole("option")).toHaveText(["Terminal", "Edit", "Files", "Preview", "Processes"]);
+  await expect(apps.getByRole("option")).toHaveText(["Edit", "Files", "Preview", "Processes", "Terminal"]);
 });
 
 test("xdg-open honours a hidden file handler and passes a literal path", async ({ page }) => {

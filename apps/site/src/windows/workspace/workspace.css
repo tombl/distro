@@ -170,11 +170,11 @@ article {
   color: var(--ink);
   background: var(--tab);
 }
-article:has(> .caption:focus-visible) {
+article:has(> .caption:is(:focus-visible, .ringed)) {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-article:has(> .caption:focus-visible) .caption {
+article:has(> .caption:is(:focus-visible, .ringed)) .caption {
   color: var(--accent);
 }
 .caption button {

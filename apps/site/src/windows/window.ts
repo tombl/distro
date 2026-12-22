@@ -2,11 +2,16 @@
 import { serve, type DisplayHost, type LowlandView } from "../display/display.js";
 
 import {
+  claimed_keys,
   command_frames,
   command_hosts,
   commands,
+  forwardKeys,
+  listenKeys,
   receiveCommands,
   respond,
+  runKey,
+  type From,
   type Presenter,
 } from "./commands.js";
 export { command, paletteKey } from "./commands.js";
@@ -133,13 +138,17 @@ export function connectView(
       else if (data.port instanceof MessagePort) {
         if (data.type === "show-commands" && Array.isArray(data.items) && document.hasFocus()) {
           receive({ type: "focus" });
-          receiveCommands(host, frame, data.items, data.port);
+          receiveCommands(host, frame, data.items, data.port, data.from);
         }
         if (data.type === "display") host.listen(data.port);
         if (data.type === "destination") {
           data.port.postMessage(await destination());
           data.port.close();
         }
+      } else if (data.type === "key") {
+        // Only the frame with focus can speak for the keyboard.
+        if (document.activeElement === frame && claimed_keys().includes(data.key))
+          runKey(host, frame, data.key);
       } else if (data.type === "commands-ready") {
         command_frames.set(frame, port1);
       } else if (data.type === "handle-close") {
@@ -148,9 +157,11 @@ export function connectView(
       } else if (data.type === "close") view.close();
       else if (data.type === "title" || data.type === "focus") receive(data);
     };
-    frame.contentWindow?.postMessage({ protocol, commands: command_hosts.has(host) }, origin, [
-      port2,
-    ]);
+    frame.contentWindow?.postMessage(
+      { protocol, commands: command_hosts.has(host), keys: claimed_keys() },
+      origin,
+      [port2],
+    );
   }
   frame.referrerPolicy = "origin";
   frame.addEventListener("load", connect);
@@ -168,7 +179,7 @@ export function connectView(
 }
 
 export interface Session extends DisplayHost {
-  showCommands(target?: Element): void;
+  showCommands(target?: Element, from?: From): void;
   destination(): Promise<string | undefined>;
   title(title: string, icon?: string, resource?: string): void;
   drag(event: Drag): void;
@@ -231,7 +242,7 @@ export function session(present?: Presenter) {
         }
       };
       const app: Session = {
-        showCommands,
+        showCommands: (target, from) => showCommands(target, undefined, from),
         destination: () =>
           new Promise((reply) => {
             const { port1, port2 } = new MessageChannel();
@@ -260,6 +271,8 @@ export function session(present?: Presenter) {
         },
         close: () => port.postMessage({ type: "close" }),
       };
+      if (Array.isArray(data.keys)) forwardKeys(app, port, data.keys);
+      listenKeys(app);
       if (data.commands || present) command_hosts.set(app, showCommands);
       if (data.commands) port.postMessage({ type: "commands-ready" });
       resolve(app);

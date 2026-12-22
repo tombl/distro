@@ -185,15 +185,17 @@ test("late application results cannot replace a pressed command", async ({ page 
   const gate = await desk.locator("body").evaluateHandle(async () => {
     const { palette } = await import("/palette.js");
     const more = Promise.withResolvers();
-    const choice = palette([{ source: "Table", label: "Clear sort" }], more.promise);
-    return { resolve: more.resolve, choice };
+    const items = [{ source: "Table", label: "Clear sort", scope: 0 }];
+    const choice = palette(items, "inside", more.promise);
+    const resolve = (app) => more.resolve([app, ...items]);
+    return { resolve, choice };
   });
   await desk.getByRole("option", { name: "Clear sort" }).hover();
   await page.mouse.down();
-  await gate.evaluate(({ resolve }) => resolve([{ source: "Applications", label: "Files" }]));
+  await gate.evaluate(({ resolve }) => resolve({ source: "Applications", label: "Files", scope: 0 }));
   await page.mouse.up();
   await expect(desk.locator(".palette")).toHaveCount(0);
-  expect(await gate.evaluate(({ choice }) => choice)).toBe(0);
+  expect(await gate.evaluate(({ choice }) => choice)).toMatchObject({ label: "Clear sort" });
 });
 
 test("clicking back into a pane dismisses commands without reclaiming focus", async ({ page }) => {

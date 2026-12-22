@@ -348,7 +348,7 @@ test("closing the final shell offers a new terminal", async ({ page }) => {
   await shell_command(page, nested(desk, "Terminal"), "exit");
   await expect(desk.locator("article")).toHaveCount(0);
   await expect(desk.getByRole("combobox", { name: "Search commands" })).toBeFocused();
-  await expect(desk.getByRole("option", { selected: true })).toContainText("Terminal");
+  await expect(desk.getByRole("option", { selected: true })).toHaveText("New terminal");
   await page.keyboard.press("Enter");
   await expect(nested(desk, "Terminal").locator(".xterm-rows")).toContainText("#");
   await page.keyboard.type("echo fresh-$((2*7))");

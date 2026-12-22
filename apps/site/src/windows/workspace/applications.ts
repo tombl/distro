@@ -25,37 +25,43 @@ export function shell(address: string, directory?: string) {
   return start(terminal, address, directory);
 }
 
+type Application = Entry & { id: string };
+// Remember the last list so the menu opens complete and doesn't shift.
+let known: Application[] = [];
 async function installed() {
   const response = await fetch(endpoint, { cache: "no-store" });
   if (!response.ok) throw new Error("Cannot list applications");
-  const apps = [];
+  const apps: Application[] = [];
   for (const line of (await response.text()).split("\n")) {
     const [id, label, icon] = line.split("\t");
-    if (!id || !label || id === terminal) continue;
-    apps.push({ id, label, icon, source: "Applications" });
+    // Applications are the outermost step on every path.
+    if (id && label) apps.push({ id, label, icon, source: "Applications", scope: Infinity });
   }
-  return apps.sort((a, b) => a.label.localeCompare(b.label));
+  return (known = apps.sort((a, b) => a.label.localeCompare(b.label)));
 }
+void installed().catch(console.warn);
 
 // Only the presenting workspace lists installed apps. A nested workspace
 // contributes its regular view commands through the same session as any app.
 export function menu(address: () => string): Presenter {
-  return async (items: Entry[]) => {
-    const entries = [...items, { source: "Applications", label: "Terminal", icon: "terminal" }];
-    const ids = [terminal];
-    const more = installed()
+  return async (items, from) => {
+    const before = known;
+    const latest = installed()
       .then((apps) => {
-        for (const app of apps) ids.push(app.id);
-        return apps;
+        // Keep the entries already on screen, so the selection stays put.
+        const same = (app: Application) =>
+          before.find(
+            ({ id, label, icon }) => id === app.id && label === app.label && icon === app.icon,
+          );
+        return [...items, ...(known = apps.map((app) => same(app) ?? app))];
       })
       .catch((error) => {
         console.warn(error);
-        return [];
+        return undefined;
       });
-    const selected = await palette(entries, more);
-    if (selected == null || selected < items.length) return selected;
-    const id = ids[selected - items.length]!;
-    void start(id, address());
+    const choice = await palette<Entry | Application>([...items, ...before], from, latest);
+    if (!choice || !("id" in choice)) return choice;
+    void start(choice.id, address());
     return undefined;
   };
 }

@@ -899,19 +899,27 @@ function neighbour(s: Workspace, id: number, key: string) {
   }
   return best;
 }
+// The browser decides whether focus deserves a ring from the last input to
+// this document. A chord arrives from a frame, so ask for the ring outright.
+function focus_title(id: number) {
+  const { caption } = pane(id);
+  caption.classList.add("ringed");
+  caption.focus();
+}
 function handles(id: number) {
   const p = pane(id);
   p.caption.tabIndex = 0;
   p.caption.setAttribute("role", "group");
   p.caption.setAttribute(
     "aria-keyshortcuts",
-    "Enter Space Delete ArrowUp ArrowDown ArrowLeft ArrowRight PageUp PageDown",
+    "Enter Escape Space Delete ArrowUp ArrowDown ArrowLeft ArrowRight PageUp PageDown",
   );
   p.caption.setAttribute("aria-labelledby", "title-" + id);
   p.caption.onfocus = () => {
     const s = owner(id);
     if (s && s === active && s.focus !== id && !cancelDrag) select(s, id, false);
   };
+  p.caption.onblur = () => p.caption.classList.remove("ringed");
   p.caption.onkeydown = (event) => {
     if (event.key === ":" && event.target === p.caption && !cancelDrag) {
       event.preventDefault();
@@ -928,7 +936,7 @@ function handles(id: number) {
     )
       return;
     const s = owner(id)!;
-    if (event.key === "Enter") {
+    if (event.key === "Enter" || event.key === "Escape") {
       if (!event.repeat) focusView(p.view);
     } else if (event.key === " ") {
       if (!event.repeat && !p.zoom.hidden) {
@@ -940,7 +948,7 @@ function handles(id: number) {
       const step = event.key === "PageUp" ? -1 : 1;
       const next = spaces[(spaces.indexOf(s) + step + spaces.length) % spaces.length]!;
       select(next, next.focus, false);
-      pane(next.focus).caption.focus();
+      focus_title(next.focus);
     } else if (event.key.startsWith("Arrow")) {
       if (!single(s)) neighbour(s, id, event.key)?.caption.focus();
     } else return;
@@ -959,6 +967,24 @@ function handles(id: number) {
     if (!p.zoom.hidden) p.zoom.click();
   };
   middle(p.caption, () => requestClose(p.view));
+}
+// Browsers keep a few chords, such as Ctrl+Shift+W, for their own tabs. They
+// only reach the page in an installed window, so only offer them there.
+const app_window = matchMedia("(display-mode: standalone), (display-mode: fullscreen)");
+function step_pane(step: number) {
+  const all = ids(active!);
+  select(active!, all[(all.indexOf(active!.focus) + step + all.length) % all.length]!);
+}
+function step_workspace(step: number) {
+  select(spaces[(spaces.indexOf(active!) + step + spaces.length) % spaces.length]!);
+}
+async function split_terminal() {
+  const from = active?.focus;
+  const display = await serve(host, (view) => {
+    display.close();
+    open(view, from);
+  });
+  await start_shell(display.address, from ? pane(from)?.directory : undefined);
 }
 function open(view: LowlandView, from?: number, welcome = false) {
   cancelDrag?.();
@@ -1005,7 +1031,13 @@ function open(view: LowlandView, from?: number, welcome = false) {
       enabled: () => typeof owner(id)?.root === "object",
       run: () => detach(id),
     },
-    { label: "Close pane", menuLabel: "Close", run: () => requestClose(view) },
+    {
+      label: "Close pane",
+      menuLabel: "Close",
+      shortcut: app_window.matches ? "Ctrl+Shift+W" : undefined,
+      keys: ["Ctrl+Shift+W"],
+      run: () => requestClose(view),
+    },
   ];
   for (const action of actions) command(el, action);
   contextMenu(caption, () => actions);
@@ -1095,14 +1127,69 @@ const display = await serve(host, (view) => open(view));
 const shell = () => start_shell(display.address, active && pane(active.focus).directory);
 const add = document.querySelector<HTMLButtonElement>("#add")!;
 add.onclick = shell;
-for (const action of workspace_actions(() => active)) command(document, action);
+for (const action of [
+  {
+    label: "New terminal here",
+    shortcut: "Ctrl+Shift+Enter",
+    keys: ["Ctrl+Shift+Enter"],
+    enabled: () => !!active,
+    run: () => void split_terminal(),
+  },
+  {
+    // With nothing open there is no "here", so both chords land on this one.
+    get label() {
+      return active ? "New terminal workspace" : "New terminal";
+    },
+    shortcut: app_window.matches ? "Ctrl+Shift+T" : undefined,
+    keys: ["Ctrl+Shift+T", "Ctrl+Shift+Enter"],
+    run: () => void shell(),
+  },
+  {
+    label: "Focus pane title",
+    shortcut: "Ctrl+Shift+.",
+    keys: ["Ctrl+Shift+Period"],
+    enabled: () => !!active,
+    run: () => focus_title(active!.focus),
+  },
+  {
+    label: "Previous pane",
+    shortcut: "Ctrl+Shift+[",
+    keys: ["Ctrl+Shift+BracketLeft"],
+    enabled: () => typeof active?.root === "object",
+    run: () => step_pane(-1),
+  },
+  {
+    label: "Next pane",
+    shortcut: "Ctrl+Shift+]",
+    keys: ["Ctrl+Shift+BracketRight"],
+    enabled: () => typeof active?.root === "object",
+    run: () => step_pane(1),
+  },
+  {
+    label: "Previous workspace",
+    shortcut: "Ctrl+Shift+PageUp",
+    keys: ["Ctrl+Shift+PageUp", "Ctrl+Shift+Tab"],
+    enabled: () => spaces.length > 1,
+    run: () => step_workspace(-1),
+  },
+  {
+    label: "Next workspace",
+    shortcut: "Ctrl+Shift+PageDown",
+    keys: ["Ctrl+Shift+PageDown", "Ctrl+Tab"],
+    enabled: () => spaces.length > 1,
+    run: () => step_workspace(1),
+  },
+  ...workspace_actions(() => active),
+])
+  command(document, action);
 const launcher = document.querySelector<HTMLButtonElement>("#commands")!;
 launcher.title =
   "Commands (" +
   (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘⇧P" : "Ctrl+Shift+P") +
   " or Ctrl+Shift+Space)";
 launcher.onmousedown = (e) => e.preventDefault();
-launcher.onclick = () => host.showCommands(active && pane(active.focus).view.frame);
+// The button belongs to the workspace, so read its path from the outside in.
+launcher.onclick = () => host.showCommands(active && pane(active.focus).view.frame, "outside");
 new ResizeObserver(() => {
   cancelDrag?.();
   dismiss();
