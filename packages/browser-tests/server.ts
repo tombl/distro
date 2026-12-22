@@ -6,6 +6,9 @@ import { extname, join, normalize } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { testAsset, testAssets } from "../../scripts/test-assets.ts";
+import { build, read } from "../lowland/test/build.ts";
+import { busybox_image } from "../lowland/test/images.ts";
+import { probes } from "../lowland/test/kernel/probe.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const types: Record<string, string> = {
@@ -24,20 +27,19 @@ const types: Record<string, string> = {
 };
 
 // `node server.ts` serves this package: the scenario page, the workspace
-// packages it imports, and the Nix-built images it boots. `node server.ts
-// --site` serves the deployed site from the test assets instead.
+// packages it imports, and the images it boots, which it builds before it
+// starts to listen. `node server.ts --site` serves the deployed site from the
+// test assets instead.
 const site = process.argv.includes("--site");
 
-const assets = new Set([
-  "boot.cpio",
-  "grow-while-threads-end.erofs",
-  "opfs-disk-worker.js",
-  "posix-spawn-stress.erofs",
-  "remote-vm.erofs",
-  "rootfs.erofs",
-  "scheduler-handoff.erofs",
-  "thread-trap.erofs",
-]);
+const images = new Map(
+  site
+    ? []
+    : [
+        ["probes.cpio", await probes()],
+        ["rootfs.erofs", await read(await build(busybox_image))],
+      ],
+);
 
 // Production and previews fetch the independently published repository. The
 // site test serves the exact candidate repository so it can validate an
@@ -67,6 +69,11 @@ async function siteServiceWorker() {
   return patched;
 }
 
+/** A module from the checkout, as JavaScript. */
+async function script(path: string) {
+  return stripTypeScriptTypes(await readFile(join(here, path), "utf8"));
+}
+
 // Resolves a request path to a file, or to generated contents.
 async function resolve(relative: string) {
   if (site) {
@@ -77,19 +84,13 @@ async function resolve(relative: string) {
       : join(directory, "site", relative);
   }
   if (relative.startsWith("lowland/dist/")) return join(here, "node_modules", relative);
-  if (relative === "app.js") {
-    const source = await readFile(join(here, "src/app.ts"), "utf8");
-    return { contents: stripTypeScriptTypes(source) };
-  }
-  if (assets.has(relative)) return testAsset(relative);
+  if (relative === "app.js") return { contents: await script("src/app.ts") };
+  // The disk worker imports the same machine modules as the page.
+  if (relative === "opfs-disk-worker.js")
+    return { contents: await script("../../apps/site/src/scripts/opfs-disk-worker.ts") };
+  const image = images.get(relative);
+  if (image) return { contents: image };
   if (relative === "service-worker.js") return testAsset("site/service-worker.js");
-  if (relative === "vm-test-protocol.js") {
-    const source = await readFile(
-      join(here, "../../distro/build-support/vm-test/protocol.ts"),
-      "utf8",
-    );
-    return { contents: stripTypeScriptTypes(source) };
-  }
   return join(here, relative);
 }
 

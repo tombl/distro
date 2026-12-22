@@ -1,7 +1,7 @@
-// The one way tests find Nix-built assets: a directory with a fixed layout,
-// named by $LOWLAND_TEST_ASSETS. Nix checks set it to a link farm holding only
-// what the check needs; outside Nix, the first use builds `.#test-assets`,
-// which holds everything. distro/build-support/node/test-assets.nix lists the layout.
+// How the site's browser tests find what Nix builds for them: the site, its
+// APK repository and that repository's key. They are in the directory
+// $LOWLAND_TEST_ASSETS names, or the first use builds `.#test-assets`. The
+// other tests build what they boot, with packages/lowland/test/build.ts.
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -11,7 +11,9 @@ export default defineConfig({
   workers: 1,
   webServer: [
     {
+      // The first run builds the images, and may have to build BusyBox for them.
       command: "node server.ts",
+      timeout: 30 * 60_000,
       wait: {
         stdout: /Listening on (?<playwright_test_base_url>http:\/\/127\.0\.0\.1:\d+)/,
       },

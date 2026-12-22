@@ -3,8 +3,8 @@
 This package boots the packaged `lowland` runtime in Playwright's
 Chromium, Firefox, and WebKit builds. The server supplies the COOP and COEP
 headers required by shared WebAssembly memory. The `lowland` package comes
-from its `dist/` build and `assets/`, and the images the scenarios boot come from the
-test assets; the tests do not fetch anything else at runtime.
+from its `dist/` build and `assets/`. The scenarios boot BusyBox, or one of the
+kernel probes in `packages/lowland/test/kernel`.
 
 ## Running
 
@@ -16,8 +16,9 @@ pnpm --filter=@lowland/browser-tests check
 pnpm --filter=@lowland/browser-tests test --project=chromium
 ```
 
-The server reads images from `$LOWLAND_TEST_ASSETS`, or builds
-`.#test-assets` on first use when it is unset.
+The server builds the images from recipes before it starts to listen. They are
+kept in `~/.cache/lowland/build`, so only the first run takes long. The site's
+projects still build `.#test-assets` with Nix, or read `$LOWLAND_TEST_ASSETS`.
 
 `playwright.config.ts` has one project per engine, plus projects with their
 own served roots:
