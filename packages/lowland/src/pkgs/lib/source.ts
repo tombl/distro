@@ -25,11 +25,15 @@ if [ $# -eq 1 ] && [ -d "$1" ]; then mv "$1" /out; else mv /tmp/unpack /out; fi`
   });
 }
 
-/** Applies patches with GNU `patch -p1`, in order. No patches is the source itself. */
+/**
+ * Applies patches with GNU `patch`, in order. No patches is the source itself.
+ * `strip` is how many leading directories to drop from the names in them, 1 by
+ * default.
+ */
 export function patch(
   src: Artifact,
   patches: readonly Artifact[],
-  options: { readonly root?: Artifact } = {},
+  options: { readonly root?: Artifact; readonly strip?: number } = {},
 ): Artifact {
   if (patches.length === 0) return src;
   const files: Record<string, Artifact> = {};
@@ -42,7 +46,7 @@ export function patch(
     argv: [
       "sh",
       "-ec",
-      `for p in /patches/*; do echo "applying \${p##*/}"; patch -p1 --no-backup-if-mismatch < "$p"; done`,
+      `for p in /patches/*; do echo "applying \${p##*/}"; patch -p${options.strip ?? 1} --no-backup-if-mismatch < "$p"; done`,
     ],
   });
 }
