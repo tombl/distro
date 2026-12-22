@@ -20,6 +20,7 @@ export default /* @__PURE__ */ lib.pkg(
   ({ perl = pkgs.perl(), caCertificates = pkgs.caCertificates() }) => ({
     name: "openssl",
     version: pin.version,
+    description: "TLS and cryptography library and command",
     license: "Apache-2.0",
     src: lib.source(pin, {
       patches: [host(new URL("./patches/speed-no-mlock-on-wasm.patch", import.meta.url))],

@@ -23,12 +23,14 @@ const tools = () => union(shell, apk_tools().output);
 
 /** Pack only this output. apk installs its dependencies separately. */
 function pack(pkg: Package, { root = tools() }: ApkBuildOptions = {}): Artifact {
+  for (const key of ["description", "license"] as const)
+    if (!pkg[key]) throw new TypeError(`${pkg.name} needs a ${key} to be packed as an APK`);
   const depends = [...new Set(pkg.runtimeDeps.map((dep) => dep.name))];
   const info = {
     arch,
     depends: depends.join(" "),
-    description: pkg.apk?.description ?? pkg.name,
-    license: pkg.license ?? "unknown",
+    description: pkg.description,
+    license: pkg.license,
     name: pkg.name,
     origin: pkg.name,
     provides: pkg.apk?.provides?.join(" "),

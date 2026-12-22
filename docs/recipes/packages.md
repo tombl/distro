@@ -44,6 +44,8 @@ import pin from "./source.json" with { type: "json" };
 export default pkgs.lib.pkg(({ zlib = pkgs.zlib() }) => ({
   name: "example",
   version: pin.version,
+  description: "Print an example",
+  license: "MIT",
   src: pkgs.lib.source(pin, {
     patches: [host(new URL("./port.patch", import.meta.url))],
   }),
@@ -126,7 +128,8 @@ import * as pkgs from "lowland/pkgs";
 export default pkgs.lib.apk.repository([pkgs.sqlite3(), pkgs.zlib()]);
 ```
 
-The packages and index are not signed.
+Each package needs a `description` and a `license`, as an [SPDX
+expression](https://spdx.org/licenses/). The packages and index are not signed.
 
 ## Use a shared cache
 

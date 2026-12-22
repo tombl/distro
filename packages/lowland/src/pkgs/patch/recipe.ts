@@ -8,6 +8,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ pkg(() => ({
   name: "patch",
   version: pin.version,
+  description: "Apply diffs to files",
   license: "GPL-3.0-or-later",
   apk: { replaces: ["busybox"] },
   src: source(pin),

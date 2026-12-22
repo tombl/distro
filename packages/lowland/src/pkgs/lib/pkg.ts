@@ -7,7 +7,6 @@ import { CONFIG_SITE, config_site, stdenv, with_max_memory } from "./stdenv.ts";
 /** Packaging metadata. Build commands never see these fields. */
 export interface ApkOptions {
   readonly revision?: number;
-  readonly description?: string;
   readonly provides?: readonly string[];
   /**
    * Packages whose files this one's replace, such as BusyBox's for GNU sed.
@@ -19,7 +18,9 @@ export interface ApkOptions {
 interface Metadata {
   readonly name: string;
   readonly version: string;
-  /** SPDX license identifier or expression. */
+  /** What it is, in a few words. An APK needs one. */
+  readonly description?: string;
+  /** SPDX license identifier or expression. An APK needs one. */
   readonly license?: string;
   readonly apk?: ApkOptions;
   readonly runtimeDeps?: readonly Package[];
@@ -34,6 +35,7 @@ interface Metadata {
 export class Package extends Artifact {
   readonly name: string;
   readonly version: string;
+  readonly description?: string;
   readonly license?: string;
   readonly apk?: ApkOptions;
   /** What this package's build installed, without its dependencies. */
@@ -52,6 +54,7 @@ export class Package extends Artifact {
     super(combine([{ name: metadata.name, apk: metadata.apk, output, runtimeDeps: deps }]).source);
     this.name = metadata.name;
     this.version = metadata.version;
+    this.description = metadata.description;
     this.license = metadata.license;
     const { apk } = metadata;
     if (apk)
@@ -198,7 +201,7 @@ interface BuildRecipe extends Metadata {
   readonly root?: Artifact;
 }
 
-const METADATA = ["name", "version", "license", "apk", "runtimeDeps"];
+const METADATA = ["name", "version", "description", "license", "apk", "runtimeDeps"];
 const OPTIONS = new Set([
   ...METADATA,
   "src",
@@ -211,8 +214,13 @@ const OPTIONS = new Set([
   "root",
 ]);
 const TREE_OPTIONS = new Set([...METADATA, "output"]);
-const APK_OPTIONS = new Set(["revision", "description", "provides", "replaces"]);
+const APK_OPTIONS = new Set(["revision", "provides", "replaces"]);
 const OUTPUT_OPTIONS = new Set(["runtimeDeps"]);
+/** What the usual outputs hold, for their descriptions. */
+const OUTPUT_CONTENTS: Record<string, string> = {
+  dev: "development files",
+  doc: "documentation",
+};
 const OUTPUT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function check_keys(value: object, allowed: Set<string>, what: string) {
@@ -314,12 +322,18 @@ function make_package(options: PackageOptions): Package {
     ],
     caches: cache?.caches,
   });
+  const { description, license } = options;
   const extra = outputs.map(
     ([key, deps]) =>
       [
         key,
         new Package(
-          { name: `${name}-${key}`, version, license: options.license },
+          {
+            name: `${name}-${key}`,
+            version,
+            description: description && `${description} (${OUTPUT_CONTENTS[key] ?? key})`,
+            license,
+          },
           select(built, `/${key}`),
           deps,
         ),

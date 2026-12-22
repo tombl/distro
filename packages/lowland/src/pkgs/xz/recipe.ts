@@ -7,7 +7,9 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "xz",
   version: pin.version,
-  license: "GPL-2.0-or-later AND LGPL-2.1-or-later AND 0BSD",
+  description: "Compress and decompress .xz and .lzma files",
+  // Only the scripts, which are left out, are under the GPL.
+  license: "0BSD",
   apk: { replaces: ["busybox"] },
   src: lib.source(pin, {
     patches: [host(new URL("./patches/wasm-sigmask.patch", import.meta.url))],

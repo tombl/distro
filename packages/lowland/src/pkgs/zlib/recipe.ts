@@ -8,6 +8,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(({ env = {} }: { env?: Record<string, string> }) => ({
   name: "zlib",
   version: pin.version,
+  description: "DEFLATE compression library",
   license: "Zlib",
   env,
   src: lib.source(pin),

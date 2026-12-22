@@ -57,7 +57,9 @@ export default /* @__PURE__ */ lib.pkg(
   ({ lz4, xz = pkgs.xz(), zlib = pkgs.zlib() }: Overrides) => ({
     name: "erofs-utils",
     version: pin.version,
-    license: "GPL-2.0-or-later AND MIT",
+    description: "Make, check and inspect EROFS filesystem images",
+    // Most of its library is under either, but hashmap.c only under the GPL.
+    license: "GPL-2.0-only AND MIT",
     src: tree({
       "/": lib.source(pin, {
         patches: [host(new URL("./patches/fragments-no-mmap.patch", import.meta.url))],

@@ -27,8 +27,8 @@ END { for (key in trusted) print roots[key] }
 export default /* @__PURE__ */ pkg(() => ({
   name: "ca-certificates",
   version: pin.version,
+  description: "Mozilla's list of trusted certificate authorities",
   license: "MPL-2.0",
-  apk: { description: "Mozilla CA certificate bundle" },
   root: seed,
   src: tree({
     "/certdata.txt": fetch(pin.url, pin.integrity),

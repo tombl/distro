@@ -11,6 +11,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ pkg(() => ({
   name: "ccache",
   version: pin.version,
+  description: "Compiler cache that makes repeated C and C++ builds fast",
   license: "GPL-3.0-or-later",
   src: source(pin, { patches: [file(PATCH)] }),
   // Only link compilers that exist: configure scripts take any gcc on PATH.

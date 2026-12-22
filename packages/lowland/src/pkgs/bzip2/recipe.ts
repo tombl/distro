@@ -8,6 +8,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "bzip2",
   version: pin.version,
+  description: "Compress and decompress .bz2 files",
   license: "bzip2-1.0.6",
   apk: { replaces: ["busybox"] },
   src: lib.source(pin),

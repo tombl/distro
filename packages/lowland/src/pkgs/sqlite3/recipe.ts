@@ -9,6 +9,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(({ zlib = pkgs.zlib() }) => ({
   name: "sqlite3",
   version: pin.version,
+  description: "SQL database engine and command-line shell",
   license: "blessing",
   src: lib.source(pin),
   outputs: { dev: true },

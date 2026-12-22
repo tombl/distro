@@ -9,7 +9,9 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(({ ncurses = pkgs.ncurses() }) => ({
   name: "readline",
   version: pin.version,
-  license: "GPL-3.0-or-later",
+  description: "Library for editing lines typed at a prompt",
+  // The Info manuals are under the GFDL.
+  license: "GPL-3.0-or-later AND GFDL-1.3-no-invariants-or-later",
   src: lib.source(pin),
   buildDeps: [ncurses.dev],
   runtimeDeps: [ncurses.dev],

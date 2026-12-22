@@ -9,7 +9,9 @@ import pin from "./source.json" with { type: "json" };
 export const make = /* @__PURE__ */ pkg(() => ({
   name: "make",
   version: pin.version,
-  license: "GPL-3.0-or-later",
+  description: "Build programs from rules in a makefile",
+  // The Info manual is under the GFDL, with cover texts.
+  license: "GPL-3.0-or-later AND GFDL-1.3-invariants-or-later",
   src: source(pin),
   // Everything else builds with this make, so it starts from the seed alone:
   // build.sh compiles it, and the result installs itself.

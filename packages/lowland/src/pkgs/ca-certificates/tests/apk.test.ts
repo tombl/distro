@@ -8,7 +8,13 @@ import { apkTools, busybox, caCertificates, lib } from "../../index.ts";
 
 test("apk installs the CA bundle through a package with only dependencies", async (t) => {
   const { options } = await fixture(t);
-  const base = lib.pkg(() => ({ name: "base", version: "1", runtimeDeps: [caCertificates()] }));
+  const base = lib.pkg(() => ({
+    name: "base",
+    version: "1",
+    description: "Needs the certificates",
+    license: "MIT",
+    runtimeDeps: [caCertificates()],
+  }));
   const repo = lib.apk.repository([base(), caCertificates()]);
   const bundle = select(caCertificates(), "/etc/ssl/cert.pem");
   const install = exec({

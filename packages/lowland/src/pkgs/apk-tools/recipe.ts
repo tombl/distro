@@ -55,6 +55,7 @@ export default /* @__PURE__ */ pkg(
   }) => ({
     name: "apk-tools",
     version: pin.version,
+    description: "Package manager",
     license: "GPL-2.0-only",
     src: tree({
       "/": source(pin, {

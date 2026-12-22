@@ -8,6 +8,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "lua",
   version: pin.version,
+  description: "Small scripting language, made to be embedded",
   license: "MIT",
   src: lib.source(pin),
   build: `

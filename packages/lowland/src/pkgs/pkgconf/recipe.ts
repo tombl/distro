@@ -8,8 +8,8 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "pkgconf",
   version: pin.version,
+  description: "Look up compiler and linker flags for libraries",
   license: "ISC",
-  apk: { description: "Look up compiler and linker flags for libraries" },
   src: lib.source(pin),
   build: `
     ./configure --prefix=/usr --disable-shared \
