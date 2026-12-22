@@ -16,6 +16,7 @@ import {
   required,
   tiles,
   splitAt,
+  swap,
   type Box,
   type Tree,
   type Split,
@@ -899,6 +900,43 @@ function neighbour(s: Workspace, id: number, key: string) {
   }
   return best;
 }
+// Trade places with the neighbour on that side. With none, run the length of
+// that edge, as a drop there would.
+function move_pane(s: Workspace, id: number, key: string) {
+  if (single(s) || typeof s.root === "number") return;
+  const axis = key === "ArrowLeft" || key === "ArrowRight" ? "x" : "y";
+  const first = key === "ArrowLeft" || key === "ArrowUp";
+  const beside = neighbour(s, id, key);
+  const other = beside && ids(s).find((i) => pane(i) === beside);
+  if (other) s.root = swap(s.root, id, other);
+  else {
+    const rest = remove(s.root, id)!;
+    const across = axis === "x" ? "h" : "w";
+    // It already has the whole edge.
+    if (pane(id).box[across] === bounds()[across]) return;
+    const root = insert(rest, rest, id, axis, first);
+    if (folded(root, bounds())) return;
+    s.root = root;
+  }
+  select(s, id, false);
+}
+// Join the next workspace beside its focused pane, or start one past the end.
+function send_pane(s: Workspace, id: number, step: number) {
+  const index = spaces.indexOf(s) + step;
+  const next = spaces[index];
+  if (next) {
+    const box = tiles(next.root, bounds()).get(next.focus)!;
+    const axis = !folded(next.root, bounds()) && axisFor(box);
+    if (!axis) return;
+    extract(s, id);
+    next.root = insert(next.root, next.focus, id, axis);
+    next.zoom = false;
+    select(next, id, false);
+  } else if (typeof s.root === "object") {
+    extract(s, id);
+    select(workspace(id, undefined, Math.max(index, 0)), id, false);
+  }
+}
 // The browser decides whether focus deserves a ring from the last input to
 // this document. A chord arrives from a frame, so ask for the ring outright.
 function focus_title(id: number) {
@@ -912,7 +950,8 @@ function handles(id: number) {
   p.caption.setAttribute("role", "group");
   p.caption.setAttribute(
     "aria-keyshortcuts",
-    "Enter Escape Space Delete ArrowUp ArrowDown ArrowLeft ArrowRight PageUp PageDown",
+    "Enter Escape Space Delete ArrowUp ArrowDown ArrowLeft ArrowRight PageUp PageDown " +
+      "Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+PageUp Shift+PageDown",
   );
   p.caption.setAttribute("aria-labelledby", "title-" + id);
   p.caption.onfocus = () => {
@@ -926,17 +965,16 @@ function handles(id: number) {
       host.showCommands(p.caption);
       return;
     }
-    if (
-      event.target !== p.caption ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey ||
-      event.shiftKey ||
-      cancelDrag
-    )
+    if (event.target !== p.caption || event.ctrlKey || event.metaKey || event.altKey || cancelDrag)
       return;
     const s = owner(id)!;
-    if (event.key === "Enter" || event.key === "Escape") {
+    if (event.shiftKey) {
+      if (event.key.startsWith("Arrow")) move_pane(s, id, event.key);
+      else if (event.key === "PageUp" || event.key === "PageDown")
+        send_pane(s, id, event.key === "PageUp" ? -1 : 1);
+      else return;
+      focus_title(id);
+    } else if (event.key === "Enter" || event.key === "Escape") {
       if (!event.repeat) focusView(p.view);
     } else if (event.key === " ") {
       if (!event.repeat && !p.zoom.hidden) {
@@ -950,7 +988,8 @@ function handles(id: number) {
       select(next, next.focus, false);
       focus_title(next.focus);
     } else if (event.key.startsWith("Arrow")) {
-      if (!single(s)) neighbour(s, id, event.key)?.caption.focus();
+      const next = !single(s) && neighbour(s, id, event.key);
+      if (next) focus_title(ids(s).find((i) => pane(i) === next)!);
     } else return;
     event.preventDefault();
   };

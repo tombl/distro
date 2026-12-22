@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrange, folded, gap, insert, remove, splitAt, tiles } from "./layout.ts";
+import { arrange, folded, gap, insert, remove, splitAt, swap, tiles } from "./layout.ts";
 
 const stage = { x: 0, y: 0, w: 1200, h: 640 };
 
@@ -52,4 +52,13 @@ test("one edge offers a pane, its column and the workspace, in that order", () =
   assert.equal(joined.a.b, column);
   assert.equal(joined.b, 3);
   assert.equal(splitAt(tree, stage, 80, 125, "", incoming), undefined);
+});
+
+test("swapping two panes leaves every boundary where it was", () => {
+  const tree = { ...insert(insert(1, 1, 2, "x"), 2, 3, "y"), ratio: 0.3 };
+  const before = tiles(tree, stage);
+  const after = tiles(swap(tree, 1, 3), stage);
+  assert.deepEqual(after.get(3), before.get(1));
+  assert.deepEqual(after.get(1), before.get(3));
+  assert.deepEqual(after.get(2), before.get(2));
 });

@@ -28,7 +28,9 @@ as `git commit` and `git log` open panes too.
 
 ## Panes and tabs
 
-- **Move a pane** by dragging its title onto another pane's edge.
+- **Move a pane** by dragging its title onto another pane's edge. Or press
+  **Ctrl+Shift+.**, then **Shift** and an arrow. **Shift+Page Up** and
+  **Page Down** send it to another workspace.
 - **Narrow screens** show one pane at a time. The count in the tab lists the
   others.
 - **Move between panes** with **Ctrl+Shift+[** and **]**, and between

@@ -28,6 +28,10 @@ export function remove(tree: Tree, id: number): Tree | undefined {
   if (b === undefined) return a;
   return { ...tree, a, b };
 }
+export function swap(tree: Tree, one: number, two: number): Tree {
+  if (typeof tree === "number") return tree === one ? two : tree === two ? one : tree;
+  return { ...tree, a: swap(tree.a, one, two), b: swap(tree.b, one, two) };
+}
 export function required(tree: Tree): Size {
   if (typeof tree === "number") return minimum;
   const a = required(tree.a),

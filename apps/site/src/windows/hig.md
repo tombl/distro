@@ -150,7 +150,8 @@ path order.
 
 The workspace claims few chords, so that they always mean the same thing.
 **Ctrl+Shift+.** moves the ring to the pane title. From there the arrows
-choose a pane, Page Up and Page Down a workspace, Space maximises, Delete
+choose a pane and Page Up and Page Down a workspace. Hold Shift to take the
+pane along. Space maximises, Delete
 closes, and Enter or Escape goes back to work. Give a common action its own
 chord and leave the rest to the title and the palette.
 
