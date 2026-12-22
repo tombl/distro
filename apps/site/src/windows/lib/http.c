@@ -19,10 +19,11 @@ struct listener http_listen(void)
 {
 	signal(SIGPIPE, SIG_IGN);
 	int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-	struct sockaddr_in addr = { .sin_family = AF_INET };
+	struct sockaddr_in addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(APP_LISTEN) };
 	socklen_t n = sizeof(addr);
 	if (fd < 0 || bind(fd, (void *)&addr, n) || listen(fd, 4) ||
 	    getsockname(fd, (void *)&addr, &n)) err(1, "listen");
+	http_defer(fd);
 	return (struct listener){fd, ntohs(addr.sin_port)};
 }
 
@@ -109,6 +110,7 @@ int http_request(int fd, struct request *req, size_t limit)
 	int have_length = 0;
 	for (size_t i = 0; i < count; i++) {
 		struct phr_header h = headers[i];
+		if (http_foreign(h.name, h.name_len, h.value, h.value_len)) goto bad;
 		if (h.name_len == 17 && !strncasecmp(h.name, "Transfer-Encoding", 17)) goto bad;
 		if (h.name_len != 14 || strncasecmp(h.name, "Content-Length", 14)) continue;
 		if (have_length || !h.value_len) goto bad;

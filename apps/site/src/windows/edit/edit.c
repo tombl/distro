@@ -131,7 +131,7 @@ static void handle(int fd, int view, struct request *req)
 {
 	int get = !strcmp(req->method, "GET");
 	if (get && !strcmp(req->path, "/")) {
-		http_file(fd, view, "/usr/share/edit/index.html", "text/html; charset=utf-8");
+		http_file(fd, view, APP_SHARE "/edit/index.html", "text/html; charset=utf-8");
 		return;
 	}
 	if (!strcmp(req->method, "POST") && !strcmp(req->path, "/name")) {

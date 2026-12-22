@@ -33,7 +33,7 @@ int main(int argc, char **argv)
 		if (!http_request(fd, &req, 0)) {
 			if (strcmp(req.method, "GET")) http_text(fd, "405 Method Not Allowed", "Use GET");
 			else if (!strcmp(req.path, "/"))
-				http_file(fd, view, "/usr/share/plot/index.html", "text/html; charset=utf-8");
+				http_file(fd, view, APP_SHARE "/plot/index.html", "text/html; charset=utf-8");
 			else if (!strcmp(req.path, "/data") && input >= 0) {
 				dprintf(fd, "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
 					"Cache-Control: no-store\r\nConnection: close\r\n\r\n");

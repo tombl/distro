@@ -15,6 +15,7 @@
 #include <sys/wait.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include "http.h"
 #include <lowland/view.h>
 #include <openssl/sha.h>
 #include <openssl/evp.h>
@@ -36,7 +37,7 @@ static int write_all(int fd, const char *buf, size_t len)
 
 static void document(int fd)
 {
-	int file = open("/usr/share/terminal/index.html", O_RDONLY);
+	int file = open(APP_SHARE "/terminal/index.html", O_RDONLY);
 	if (file < 0) err(1, "terminal document");
 	char block[32768];
 	ssize_t n;
@@ -72,7 +73,7 @@ static int upgrade(int fd)
 	int websocket = 0, version = 0;
 	for (size_t i = 0; i < count; i++) {
 		struct phr_header h = headers[i];
-		if (!h.name) return 0;
+		if (!h.name || http_foreign(h.name, h.name_len, h.value, h.value_len)) return 0;
 		buf[h.name - buf + h.name_len] = 0;
 		buf[h.value - buf + h.value_len] = 0;
 		if (!strcasecmp(h.name, "Host")) host = h.value;
@@ -107,10 +108,11 @@ static int upgrade(int fd)
 static int present(int *socket_fd)
 {
 	int server = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-	struct sockaddr_in addr = { .sin_family = AF_INET };
+	struct sockaddr_in addr = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(APP_LISTEN) };
 	socklen_t len = sizeof(addr);
 	if (server < 0 || bind(server, (void *)&addr, len) || listen(server, 4) ||
 	    getsockname(server, (void *)&addr, &len)) err(1, "listen");
+	http_defer(server);
 	char url[64];
 	snprintf(url, sizeof(url), "http://localhost:%u/", ntohs(addr.sin_port));
 	int view = view_open(url, NULL);
@@ -213,7 +215,7 @@ static void message(wslay_event_context_ptr ctx,
 		return;
 	}
 	if (msg->opcode != WSLAY_TEXT_FRAME) return;
-	char line[96], display[32];
+	char line[192];
 	unsigned rows, cols, ack;
 	if (!msg->msg_length || msg->msg_length >= sizeof(line)) goto invalid;
 	memcpy(line, msg->msg, msg->msg_length);
@@ -222,8 +224,12 @@ static void message(wslay_event_context_ptr ctx,
 		t->outstanding -= ack;
 		return;
 	}
-	if (sscanf(line, "size %u %u %31s", &rows, &cols, display) != (t->child ? 2 : 3)
+	int end = 0;
+	union view_address parsed;
+	if (sscanf(line, "size %u %u %n", &rows, &cols, &end) != 2
 	    || !rows || !cols || rows > 65535 || cols > 65535) goto invalid;
+	const char *display = line + end;
+	if (t->child ? *display : !view_address(display, &parsed)) goto invalid;
 	struct winsize size = { .ws_row = rows, .ws_col = cols };
 	if (ioctl(t->master, TIOCSWINSZ, &size)) err(1, "resize");
 	if (!t->child) spawn(t, display);

@@ -84,9 +84,9 @@ int main(int argc, char **argv)
 				follow(fd, view, &req);
 			else if (strcmp(req.method, "GET")) http_text(fd, "405 Method Not Allowed", "Use GET");
 			else if (!strcmp(req.path, "/"))
-				http_file(fd, view, "/usr/share/preview/index.html", "text/html; charset=utf-8");
+				http_file(fd, view, APP_SHARE "/preview/index.html", "text/html; charset=utf-8");
 			else if (!strcmp(req.path, "/reader.js"))
-				http_file(fd, view, "/usr/share/preview/reader.js", "text/javascript");
+				http_file(fd, view, APP_SHARE "/preview/reader.js", "text/javascript");
 			else if (!strcmp(req.path, "/data") && input >= 0) {
 				send_input(fd, view, input, S_ISREG(st.st_mode));
 				input = -1; // Reader code can still be requested after EOF.

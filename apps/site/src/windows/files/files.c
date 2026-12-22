@@ -17,6 +17,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <lowland/view.h>
 
 static const char *inherited;
 
@@ -109,8 +110,8 @@ static void run(int fd, const char *command, char *body)
 	if (!name) goto invalid;
 	*name++ = 0;
 	const char *address = *body ? body : inherited;
-	if (!address || strncmp(address, "vsock:2:", 8) ||
-	    !address[8] || address[8 + strspn(address + 8, "0123456789")]) goto invalid;
+	union view_address parsed;
+	if (!view_address(address, &parsed)) goto invalid;
 	char path[NAME_MAX + 3];
 	char *args[] = { (char *)command, NULL, NULL };
 	if (strcmp(command, "terminal")) {
@@ -410,7 +411,7 @@ static void handle(int fd, int view, struct request *req)
 {
 	if (!strcmp(req->method, "GET")) {
 		if (!strcmp(req->path, "/"))
-			http_file(fd, view, "/usr/share/files/index.html", "text/html; charset=utf-8");
+			http_file(fd, view, APP_SHARE "/files/index.html", "text/html; charset=utf-8");
 		else if (!strcmp(req->path, "/list")) list(fd, ".");
 		else http_text(fd, "404 Not Found", "Unknown resource");
 	} else if (!strcmp(req->method, "POST") && !strncmp(req->path, "/drop/", 6)) {

@@ -48,7 +48,7 @@ int main(int argc, char **argv)
 		struct request req;
 		if (!http_request(fd, &req, 10)) {
 			if (!strcmp(req.method, "GET") && !strcmp(req.path, "/"))
-				http_file(fd, view, "/usr/share/pick/index.html", "text/html; charset=utf-8");
+				http_file(fd, view, APP_SHARE "/pick/index.html", "text/html; charset=utf-8");
 			else if (!strcmp(req.method, "GET") && !strcmp(req.path, "/data"))
 				http_reply(fd, "200 OK", "application/octet-stream", data, size);
 			else if (!strcmp(req.method, "POST") && !strcmp(req.path, "/select")) {

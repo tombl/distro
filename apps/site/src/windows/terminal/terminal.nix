@@ -19,7 +19,7 @@ stdenv.mkDerivation {
   dontUnpack = true;
   buildInputs = [ openssl ];
   buildPhase = ''
-    $CC -Os -Wall -ffile-prefix-map=${wslay}=wslay -ffile-prefix-map=${pico}=pico -I${view}/usr/include -I${pico} -I${wslay}/lib/includes \
+    $CC -Os -Wall -ffile-prefix-map=${wslay}=wslay -ffile-prefix-map=${pico}=pico -I${view}/usr/include -I${pico} -I${wslay}/lib/includes -I${../lib} \
       -DWSLAY_VERSION='"1.1.1"' -DHAVE_ARPA_INET_H -DHAVE_NETINET_IN_H \
       ${./terminal.c} ${pico}/picohttpparser.c ${wslay}/lib/wslay_*.c -lcrypto -o terminal
   '';

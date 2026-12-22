@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { VsockConnection, VsockDevice } from "lowland/devices";
+import type { VsockConnection } from "lowland/devices";
 import type { DisplayHost, DisplayMessage } from "./display.ts";
 
 interface Binding {
@@ -7,14 +7,26 @@ interface Binding {
   release?(): void;
 }
 
+type Connection = Pick<VsockConnection, "read" | "close">;
+
+/** The part of a vsock device that a display uses. */
+interface Transport {
+  listen(
+    port: number,
+    handler: (connection: Connection) => Promise<void>,
+  ): { readonly port: number; close(): void };
+}
+
 interface Options {
   acquire(port: number, url: URL): Binding | Promise<Binding>;
   firstPort?: number;
+  /** How a client reaches a listener. Defaults to vsock from the guest. */
+  address?(port: number): string;
   onError?(error: unknown): void;
 }
 
-// One guest-initiated vsock stream per view. HTTP follows its own path.
-async function readURL(socket: VsockConnection) {
+// One client-initiated stream per view. HTTP follows its own path.
+async function readURL(socket: Connection) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let line = "";
   let remaining = 8192;
@@ -43,8 +55,13 @@ async function readURL(socket: VsockConnection) {
 // acquire(port) supplies a browser origin, optionally leased until disconnect.
 // Create one host per VM. A session can transfer a listener port to this host.
 export function displayHost(
-  vsock: Pick<VsockDevice, "listen">,
-  { acquire, firstPort = 7000, onError = console.error }: Options,
+  vsock: Transport,
+  {
+    acquire,
+    firstPort = 7000,
+    address = (port) => "vsock:2:" + port,
+    onError = console.error,
+  }: Options,
 ): DisplayHost {
   let nextPort = firstPort;
   function listen(port: MessagePort) {
@@ -88,7 +105,7 @@ export function displayHost(
       port.postMessage({ ended: true } satisfies DisplayMessage);
       port.close();
     };
-    port.postMessage({ address: "vsock:2:" + listener.port } satisfies DisplayMessage);
+    port.postMessage({ address: address(listener.port) } satisfies DisplayMessage);
   }
   return { listen };
 }

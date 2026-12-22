@@ -1,5 +1,9 @@
 {
   "extends": "../../../tsconfig.node.json",
-  "compilerOptions": { "allowJs": true },
+  "compilerOptions": {
+    "allowJs": true,
+    "paths": { "@playwright/test": ["../../bridge-site/node_modules/@playwright/test/index.d.ts"] },
+    "lib": ["es2024", "esnext.disposable", "dom", "dom.iterable", "dom.asynciterable"]
+  },
   "include": ["*.ts"]
 }
