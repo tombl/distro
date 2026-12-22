@@ -12,6 +12,8 @@
     passthru.commitDate = "2026-12-22";
     owner = "tombl";
     repo = "linux";
+    # GitHub can fail to make an archive of a repository this large.
+    forceFetchGit = true;
     rev = "76fa4af868beed8142be39746c3db9245e5e7f47";
     hash = "sha256-4mgG4DSDp9MwYYYCrPhd4J7D70RaCuXkHVbZbKjEyZ0=";
   },
