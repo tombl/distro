@@ -2,6 +2,7 @@
 #include "test.h"
 
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -110,20 +111,28 @@ static void test_cancellation(void)
 	memfd = open_mem(pid);
 	read_byte(ready[0]);
 	/*
-	 * Waking this process through the pipe can make the child reschedule at
-	 * syscall exit. Let it return to userspace and enter the atomic wait
-	 * before publishing the remote request.
+	 * The child is still in the kernel for a while after its byte arrives,
+	 * and there it answers reads. The first read that fails has found it in
+	 * its atomic wait. If that wait ends first, no read was cancelled.
 	 */
-	if (usleep(250000) == -1)
-		test_perror("settle cancellation target");
+	for (;;) {
+		struct pollfd ended = { .fd = parked[0], .events = POLLIN };
 
-	before = monotonic_ns();
-	length = pread(memfd, result, sizeof(result),
-		       (off_t)(uintptr_t)probe);
-	error = errno;
-	elapsed = monotonic_ns() - before;
-	if (length != -1 || error != EIO)
-		test_fail("busy target remote read did not cancel");
+		before = monotonic_ns();
+		length = pread(memfd, result, sizeof(result),
+			       (off_t)(uintptr_t)probe);
+		error = errno;
+		elapsed = monotonic_ns() - before;
+		if (length == -1)
+			break;
+		if (length != sizeof(result) ||
+		    memcmp(result, probe, sizeof(result)) != 0)
+			test_fail("starting target remote read returned wrong data");
+		if (poll(&ended, 1, 0) != 0)
+			test_fail("busy target remote read did not cancel");
+	}
+	if (error != EIO)
+		test_fail("busy target remote read failed with the wrong error");
 	if (elapsed >= MAX_CANCEL_NS)
 		test_fail("busy target remote read exceeded its deadline");
 
