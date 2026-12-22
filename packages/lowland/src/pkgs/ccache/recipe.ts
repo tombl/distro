@@ -13,10 +13,9 @@ export default /* @__PURE__ */ pkg(() => ({
   version: pin.version,
   license: "GPL-3.0-or-later",
   src: source(pin, { patches: [file(PATCH)] }),
-  env: { CFLAGS: "-O2" },
   // Only link compilers that exist: configure scripts take any gcc on PATH.
   build: `
-    ./configure --prefix=/usr --with-bundled-zlib --build="$(cc -dumpmachine)"
+    ./configure --prefix=/usr --with-bundled-zlib
     make -j"$CORES" ccache
     install -Dm755 ccache "$out/usr/bin/ccache"
     mkdir -p "$out/usr/lib/ccache" "$out/usr/libexec"
