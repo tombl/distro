@@ -11,6 +11,7 @@ export { default as ccache } from "./ccache/recipe.ts";
 export { default as coreutils } from "./coreutils/recipe.ts";
 export { default as curl } from "./curl/recipe.ts";
 export { default as diffutils } from "./diffutils/recipe.ts";
+export { default as dropbear } from "./dropbear/recipe.ts";
 export { default as erofsUtils } from "./erofs-utils/recipe.ts";
 export { default as file } from "./file/recipe.ts";
 export { default as findutils } from "./findutils/recipe.ts";
