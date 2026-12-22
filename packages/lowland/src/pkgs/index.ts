@@ -7,6 +7,7 @@ export { default as busybox } from "./busybox/recipe.ts";
 export { default as bzip2 } from "./bzip2/recipe.ts";
 export { default as caCertificates } from "./ca-certificates/recipe.ts";
 export { default as ccache } from "./ccache/recipe.ts";
+export { default as coreutils } from "./coreutils/recipe.ts";
 export { default as erofsUtils } from "./erofs-utils/recipe.ts";
 export { default as file } from "./file/recipe.ts";
 export { default as grep } from "./grep/recipe.ts";
