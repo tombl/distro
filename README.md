@@ -28,8 +28,8 @@ console.log(new TextDecoder().decode(result.stdout));
 
 This example mounts the bundled image read-only. To use a local EROFS file,
 replace `await rootImage()` with `await fileStorage("app.erofs")` from
-`lowland/node`. See the [quick start](docs/library/README.md)
-for browser setup and the [porting guide](docs/library/your-own-software.md) for the SDK.
+`lowland/node`. See [Get started](docs/recipes/start.md)
+for browser setup and the [software recipes](docs/recipes/software.md) for the SDK.
 
 The [porting template](templates/port) builds a C program into an image. Run
 `npm run boot` in the template to try it in Node and `npm run dev` to open it
@@ -52,7 +52,7 @@ use on their own:
 | `lowland/browser`     | `BrowserFS`, the origin private file system for the guest.   |
 
 It also provides the `lowland` command line, [networking](docs/recipes/networking.md)
-and [package builds](docs/js-build.md).
+and [package builds](docs/recipes/packages.md).
 
 ## Building from source
 

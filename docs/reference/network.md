@@ -8,7 +8,7 @@ Ethernet switches, IPv4 hosts, DHCP, DNS and HTTP adapters.
 import { … } from "lowland/network";
 ```
 
-[API reference](README.md) · [Library guide](../library/README.md)
+[API reference](README.md) · [Recipes](../recipes/README.md)
 
 ## Contents
 

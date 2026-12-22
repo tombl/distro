@@ -3,7 +3,7 @@
 Copy any of these into the terminal. Each one finishes when you close the
 pane it opens.
 
-[Home](../README.md) · [The workspace](README.md) · [Library recipes](../library/recipes.md)
+[Home](../README.md) · [The workspace](README.md) · [JavaScript recipes](../recipes/README.md)
 
 ## Choose a file and read it
 

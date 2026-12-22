@@ -55,7 +55,7 @@ The npm package exposes the [recipe collection](packages/lowland/src/pkgs)
 as `lowland/pkgs`. Put `recipe.ts`, the source pin, patches and guest tests
 together in a directory named after the package. Export the recipe from
 [index.ts](packages/lowland/src/pkgs/index.ts). See
-[Building packages and composing trees](docs/js-build.md) for the API.
+[Package recipes](docs/recipes/packages.md) for examples.
 
 Run `nix build .#checks.x86_64-linux.lowland-check-pkgs-integration` to
 compile and test the recipes offline. Add any new archive pins to the

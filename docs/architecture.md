@@ -53,7 +53,7 @@ through `posix_spawn()`. WebAssembly exposes linear memory to the host and keeps
 the active call stack private. This lets a single-threaded parent copy its
 memory into a child, while the libc `fork()` and `vfork()` interfaces would also
 require resuming the parent's call stack. For porting advice, see
-[What runs, and what doesn't](library/what-runs.md).
+[Limits and security](limits.md#programs).
 
 C++ exceptions and `setjmp`/`longjmp` both use WebAssembly exception handling in its standardized exnref encoding (`try_table`/`throw_ref`), not the legacy one (`try`/`catch`/`delegate`). Non-browser engines such as Wasmtime implement the standardized encoding, and engines are retiring the legacy one. exnref runs without flags on Node 24.15 and later, Chrome and Edge 137, Firefox 131 and Safari 18.4; older engines reject guest binaries at compile time. The Node 26, Chromium, Firefox and WebKit tests exercise both features. LLVM 22 still emits legacy by default, so `distro/stdenv/platform.nix` selects exnref explicitly. libc++abi, libunwind and every `setjmp` call site carry the encoding, so changing it means rebuilding the whole package set. musl's `longjmp` only uses `throw`, which both encodings share, and the kernel contains no exception handling. Guest handlers, including `catch (...)` and the cleanups that run destructors, cannot intercept the kernel ending a process image on `exit()` or `execve()`, because those halts are traps.
 

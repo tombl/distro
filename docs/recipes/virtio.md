@@ -1,5 +1,7 @@
 # Write a virtio device
 
+[Recipes](README.md) · [`virtioDevice()`](../reference/machine.md#virtiodevice)
+
 Give `virtioDevice` a function that returns the device ID and queue count the
 Linux driver expects, and a `kick` that handles its queues. Every device in
 `lowland/devices` is built this way. This example is a virtio entropy device,

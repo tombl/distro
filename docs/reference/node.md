@@ -8,7 +8,7 @@ Node.js storage and networking: host directories, files and sockets.
 import { … } from "lowland/node";
 ```
 
-[API reference](README.md) · [Library guide](../library/README.md)
+[API reference](README.md) · [Recipes](../recipes/README.md)
 
 ## Contents
 

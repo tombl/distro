@@ -8,7 +8,7 @@ The kernel, its workers, and virtio for writing your own devices.
 import { … } from "lowland/machine";
 ```
 
-[API reference](README.md) · [Library guide](../library/README.md)
+[API reference](README.md) · [Recipes](../recipes/README.md)
 
 ## Contents
 

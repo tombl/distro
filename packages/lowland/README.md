@@ -83,7 +83,7 @@ before running programs. The agent runs as PID 1 from its own initramfs.
 `guest.spawn(argv)` gives you streams, a status promise and an optional
 terminal. Use `guest.fs` to work with guest files. To make /tmp writable,
 mount tmpfs with `await guest.mount("tmpfs", "/tmp", { type: "tmpfs" })`.
-For a writable view of the whole image see [Files and storage](https://github.com/tombl/distro/blob/main/docs/library/files-and-storage.md).
+For a writable view of the whole image see [Get started](https://github.com/tombl/distro/blob/main/docs/recipes/start.md#make-the-whole-root-writable).
 
 Call `await guest.shutdown()` to flush persistent disks. Disposing the machine
 stops its workers immediately. `machine.exited` reports poweroff, reboot, kill
@@ -207,12 +207,12 @@ read-only EROFS disk, without writing an image file.
 
 The recipes in `lowland/pkgs`, such as `sqlite3()`, compile packages from source
 in Lowland machines. They are trees too, so `union` can combine them with your
-files. See [Building packages and composing trees](https://github.com/tombl/distro/blob/main/docs/js-build.md)
+files. See [Package recipes](https://github.com/tombl/distro/blob/main/docs/recipes/packages.md)
 to write your own.
 
 ## Documentation
 
-See [the manual](https://github.com/tombl/distro/blob/main/docs/README.md) for guides and the
+See [the manual](https://github.com/tombl/distro/blob/main/docs/README.md) for recipes, limits and the
 [API reference](https://github.com/tombl/distro/blob/main/docs/reference/README.md).
 
 ## License

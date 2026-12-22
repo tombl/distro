@@ -554,10 +554,11 @@ test("live workspace opens linked documentation and installs to disk from the pa
   const preview = desk.frameLocator("article iframe").nth(1);
   const markdown = preview.frameLocator('iframe[title="Markdown"]');
   await expect(markdown.getByRole("heading", { name: "Lowland", exact: true })).toBeVisible();
-  await markdown.getByRole("link", { name: "The library", exact: true }).click();
+  await markdown.getByRole("link", { name: "Recipes", exact: true }).click();
   await markdown.getByRole("link", { name: "Networking", exact: true }).click();
   await expect(markdown.getByRole("heading", { name: "Networking", exact: true })).toBeVisible();
-  await markdown.getByRole("link", { name: "Manual", exact: true }).click();
+  await markdown.getByRole("link", { name: "Recipes", exact: true }).click();
+  await markdown.getByRole("link", { name: "Home", exact: true }).click();
   await markdown.getByRole("link", { name: "install Lowland to disk" }).first().click();
   await preview.getByRole("button", { name: "Back", exact: true }).click();
   await expect(markdown.getByRole("heading", { name: "Lowland", exact: true })).toBeVisible();
@@ -579,7 +580,7 @@ test("live workspace opens linked documentation and installs to disk from the pa
   await expect(workspace(page).locator("article")).toHaveCount(1);
   await run(
     installed,
-    "test -f /usr/share/doc/lowland/library/networking.md && test -f /boot/boot.json && printf 'workspace-%s\\n' installed",
+    "test -f /usr/share/doc/lowland/recipes/networking.md && test -f /boot/boot.json && printf 'workspace-%s\\n' installed",
   );
   await expectOutput(page, /^workspace-installed$/m);
 });

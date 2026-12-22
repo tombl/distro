@@ -25,11 +25,11 @@ After editing the source, recompile and repeat the same command. To ship a
 standalone image, put the executable in the guest filesystem.
 
 ```sh
-npx lowland build -f ./build/hello-cxx:/bin/hello -o hello.erofs
+npx lowland image -f ./build/hello-cxx:/bin/hello -o hello.erofs
 npx lowland run --image hello.erofs hello
 ```
 
-The [porting guide](https://github.com/tombl/distro/blob/main/docs/library/your-own-software.md) shows how to
+The [software recipes](https://github.com/tombl/distro/blob/main/docs/recipes/software.md) show how to
 use the same image in Node and a browser.
 
 For an existing project, start with a clean build directory.

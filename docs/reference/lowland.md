@@ -8,7 +8,7 @@ Re-exports of the machine, device and guest APIs.
 import { … } from "lowland";
 ```
 
-[API reference](README.md) · [Library guide](../library/README.md)
+[API reference](README.md) · [Recipes](../recipes/README.md)
 
 ## Also exported
 

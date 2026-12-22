@@ -5,7 +5,7 @@
 Every export of the `lowland` package, generated from its source. Use
 [`bootMachine()`](machine.md#bootmachine) to start a kernel.
 
-[Documentation home](../README.md) · [Library guide](../library/README.md)
+[Documentation home](../README.md) · [Recipes](../recipes/README.md)
 
 | Import | Contains |
 | --- | --- |

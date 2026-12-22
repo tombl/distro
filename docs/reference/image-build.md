@@ -8,7 +8,7 @@ Build EROFS or ext4 images from apk packages and host files.
 import { … } from "lowland/image/build";
 ```
 
-[API reference](README.md) · [Library guide](../library/README.md)
+[API reference](README.md) · [Recipes](../recipes/README.md)
 
 ## Contents
 

@@ -8,7 +8,7 @@ Browser storage: the origin private file system and file handles.
 import { … } from "lowland/browser";
 ```
 
-[API reference](README.md) · [Library guide](../library/README.md)
+[API reference](README.md) · [Recipes](../recipes/README.md)
 
 ## Contents
 

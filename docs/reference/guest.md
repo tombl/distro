@@ -8,7 +8,7 @@ The guest agent: processes, files and mounts inside a running machine.
 import { … } from "lowland/guest";
 ```
 
-[API reference](README.md) · [Library guide](../library/README.md)
+[API reference](README.md) · [Recipes](../recipes/README.md)
 
 ## Contents
 

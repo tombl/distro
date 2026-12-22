@@ -8,7 +8,7 @@ Disks, consoles, networks, shared filesystems, vsock and entropy.
 import { … } from "lowland/devices";
 ```
 
-[API reference](README.md) · [Library guide](../library/README.md)
+[API reference](README.md) · [Recipes](../recipes/README.md)
 
 ## Contents
 

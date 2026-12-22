@@ -1,136 +1,151 @@
-# Give a machine a network
+# Networking
 
-Start with a switch. A machine with no NIC can still use loopback. Two NICs
-on the same switch can exchange Ethernet frames, even with no JavaScript IP
-stack. Add an IPv4 host when you want JavaScript to participate.
+A machine has no network until you attach a card to one. Cards on the same
+switch can reach each other.
 
-## Try two hosts without Linux
+[Recipes](README.md) · [`lowland/network`](../reference/network.md) · [`lowland/node`](../reference/node.md)
+
+## Reach the internet from Node.js
 
 ```js
-import { ethernetNetwork, ipv4Host } from "lowland/network"
+import { networkDevice } from "lowland/devices";
+import { natNetwork } from "lowland/node";
 
-using lan = ethernetNetwork()
-using server = ipv4Host(lan, "192.0.2.1/24")
-using client = ipv4Host(lan, "192.0.2.2/24")
-
-using tcp = server.listenTcp(7000, session => session.readable.pipeTo(session.writable))
-using udp = server.bindUdp(7000, packet => packet.reply(packet.data))
-const bytes = new TextEncoder().encode("hello")
-
-const stream = await client.connect(server.address, { port: 7000 })
-const writer = stream.writable.getWriter()
-await writer.write(bytes)
-await writer.close()
-console.log(await new Response(stream.readable).text())
-
-const socket = await client.connect(server.address, { port: 7000, transport: "udp" })
-await socket.writable.getWriter().write(bytes)
-const { value } = await socket.readable.getReader().read()
-console.log(new TextDecoder().decode(value))
-socket.close()
+using network = natNetwork();
+const nic = networkDevice(network, { dhcp: true });
+// Boot with `nic` in devices.
 ```
 
-Closing the TCP writer sends FIN and leaves the reader open. Each UDP chunk
-is one datagram, including an empty one. A full receive queue drops datagrams.
-`connect` takes a numeric address on the same subnet and resolves it with ARP.
+The guest gets an address, DNS, TCP and UDP through your process. In the guest,
+`127.0.0.1` is the guest itself. To reach a server on your host, use one of the
+host's other addresses and make sure the server listens on it.
 
-## Boot Linux with host networking in Node
+## Reach the web from a browser
 
-Here `initramfs` is a bootable archive containing your own `/init`. Keep the
-switch and services alive for as long as machines need them.
+A page cannot open TCP connections, so this turns the guest's HTTP requests
+into `fetch()` calls.
 
 ```js
-import { resolve } from "node:dns/promises"
-import { networkDevice } from "lowland/devices"
-import { bootMachine } from "lowland/machine"
-import { dhcpServer, dnsServer, ethernetNetwork, ipv4Host } from "lowland/network"
-import { nodeTcpProxy, nodeUdpProxy } from "lowland/node"
+import { networkDevice } from "lowland/devices";
+import { dhcpServer, dnsServer, ethernetNetwork, httpToFetch, ipv4Host } from "lowland/network";
 
-// Translate Node's results into DNS records.
+using lan = ethernetNetwork();
+using router = ipv4Host(lan, "192.0.2.1/24");
+using dhcp = dhcpServer(router, { dns: [router.address] });
+using dns = dnsServer(router, () => [{ type: "A", data: router.address }]);
+using http = router.listenTcp(80, httpToFetch((request) => fetch(request)));
+
+const nic = networkDevice(lan, { dhcp: true });
+// Boot with `nic` in devices.
+```
+
+Use `http://` URLs in the guest. The page requests them over HTTPS, and the
+browser's cross-origin rules apply.
+
+## Fetch from a server in the guest
+
+This continues from a `router`, `dhcp` and `nic` like the ones above, after a
+server in the guest starts listening on port 8080.
+
+```js
+import { fetchToHttp } from "lowland/network";
+
+const address = await dhcp.addressOf(nic, { signal: AbortSignal.timeout(10_000) });
+const handle = fetchToHttp(({ signal }) => router.connect(address, { port: 8080, signal }));
+const response = await handle(new Request("http://app.test/status"));
+console.log(await response.text());
+```
+
+For other protocols, `router.connect(address, { port })` returns a TCP stream
+with `readable` and `writable`. Add `transport: "udp"` for datagrams.
+
+## Restrict outgoing connections
+
+Build the router yourself and check each connection. `allowed` is a set of
+numeric addresses. This leaves UDP off.
+
+```js
+import { resolve } from "node:dns/promises";
+import { dhcpServer, dnsServer, ethernetNetwork, ipv4Host } from "lowland/network";
+import { nodeTcpProxy } from "lowland/node";
+
 async function hostDns(name, type) {
   try {
-    return (await resolve(name, type)).map(data => ({ type, data }))
+    return (await resolve(name, type)).map((data) => ({ type, data }));
   } catch (error) {
-    if (error.code === "ENOTFOUND") return undefined
-    if (error.code === "ENODATA") return []
-    throw error
+    if (error.code === "ENOTFOUND") return undefined;
+    if (error.code === "ENODATA") return [];
+    throw error;
   }
 }
 
-using lan = ethernetNetwork()
-using router = ipv4Host(lan, "192.0.2.1/24")
-using dhcp = dhcpServer(router, { gateway: router.address, dns: [router.address] })
-using dns = dnsServer(router, hostDns)
-using tcp = router.forwardTcp(nodeTcpProxy())
-using udp = router.forwardUdp(nodeUdpProxy())
+using lan = ethernetNetwork();
+using router = ipv4Host(lan, "192.0.2.1/24");
+using dhcp = dhcpServer(router, { gateway: router.address, dns: [router.address] });
+using dns = dnsServer(router, hostDns);
 
-const nic = networkDevice(lan, { dhcp: true })
-await using machine = await bootMachine({ cpus: 1, devices: [nic], initramfs: [initramfs] })
-const address = await dhcp.addressOf(nic, { signal: AbortSignal.timeout(10_000) })
-console.log(address)
-await machine.exited
+const proxy = nodeTcpProxy();
+using tcp = router.forwardTcp((session) => {
+  if (!allowed.has(session.target.hostname) || session.target.port !== 443) {
+    throw new Error("blocked");
+  }
+  return proxy(session);
+});
 ```
 
-The router is one host with four independent services. The Node proxies give
-clients access to destinations the Node process can reach. In the guest,
-`127.0.0.1` is the guest itself. To reach a server on the host, use one of the
-host's other addresses and make sure the server listens on it.
-
-For a private LAN, use `dhcpServer(router)` alone and omit DNS and both
-forwarders. To join more guests, create one NIC per machine on the same LAN.
-Give static hosts addresses outside the DHCP pool, for example by setting
-`pool: ["192.0.2.100", "192.0.2.199"]`.
-
-The DNS server only knows what your function tells it. Return a list of
-records, an empty list if the name exists without any, or `undefined` if it
-does not exist. An error tells the guest to try again. Records of another type
-than the guest asked for are left out. To name a guest and look up everything
-else on the host:
+To give a name to a guest, answer for it first:
 
 ```js
 using dns = dnsServer(router, (name, type) =>
-  name === "app.test" ? [{ type: "A", data: address }] : hostDns(name, type))
+  name === "app.test" ? [{ type: "A", data: address }] : hostDns(name, type));
 ```
 
-`dhcp: true` contributes the machine-wide Linux argument `ip=dhcp`. Linux waits
-for a reply before running init and configures one responding interface. For
-several NICs, omit that option and select one with
-`args: ["ip=:::::eth1:dhcp"]`, or configure interfaces in userspace. Omit the
-option for offline boots. Linux writes the DNS settings to `/proc/net/pnp`.
-
-The machine owns its NIC from the call to `bootMachine`. Closing the NIC
-releases its lease and ends peer sessions. Create a fresh NIC for the next
-boot. A DHCP acknowledgement gives you the IP address. Wait for the
-application's own readiness signal before connecting to a service.
-
-## Serve HTTP through Fetch in a browser
-
-With the same `lan` and `router`, replace the four Node services with these
-three bindings. DNS sends every A query to the router, so no default route is
-needed. Only DNS and HTTP are open.
+## Connect two machines
 
 ```js
-import { httpToFetch } from "lowland/network"
+import { networkDevice } from "lowland/devices";
+import { dhcpServer, ethernetNetwork, ipv4Host } from "lowland/network";
 
-using dhcp = dhcpServer(router, { dns: [router.address] })
-using dns = dnsServer(router, () => [{ type: "A", data: router.address }])
-using http = router.listenTcp(80, httpToFetch(request => fetch(request)))
+using lan = ethernetNetwork();
+using router = ipv4Host(lan, "192.0.2.1/24");
+using dhcp = dhcpServer(router);
+
+const first = networkDevice(lan, { dhcp: true });
+const second = networkDevice(lan, { dhcp: true });
+// Boot one machine with `first` and another with `second`.
 ```
 
-Use `http://` in the guest. The handler reads one plaintext HTTP request per
-connection and calls your function with an HTTPS Request derived from the
-Host header. Browser cross-origin rules apply. This does not tunnel TLS.
+Guests on one switch reach each other directly, past any check on the router.
+Use separate switches to keep them apart.
 
-## Fetch from a guest
+## Connect machines in different tabs
 
-After the guest starts listening on port 8080, pass its lease address to
-`connect`. Each request opens one TCP connection. Aborting the request resets
-that connection.
+Give each tab its own switch and link the switches. Give each guest a static
+address with a boot argument, such as
+`args: ["ip=192.0.2.20:::255.255.255.0:peer:eth0:off"]`.
 
 ```js
-import { fetchToHttp } from "lowland/network"
-
-const handle = fetchToHttp(({ signal }) => router.connect(address, { port: 8080, signal }))
-const response = await handle(new Request("http://app.test/status"))
-console.log(await response.text())
+const link = new BroadcastChannel(name);
+const port = lan.addPort((frame) => link.postMessage(frame));
+link.onmessage = ({ data }) => void port.send(data);
 ```
+
+Any page that knows the channel name can read and send frames. Between
+computers, use an open WebRTC data channel as `link`:
+
+```js
+link.binaryType = "arraybuffer";
+const port = lan.addPort((frame) => {
+  if (link.readyState === "open" && link.bufferedAmount < 1024 * 1024) link.send(frame);
+});
+link.onmessage = ({ data }) => {
+  if (data instanceof ArrayBuffer && data.byteLength >= 14 && data.byteLength <= 1514) {
+    void port.send(new Uint8Array(data));
+  }
+};
+```
+
+## Use several network cards
+
+`dhcp: true` configures the one card that answers. With several, leave it out
+and choose one with `args: ["ip=:::::eth1:dhcp"]`.

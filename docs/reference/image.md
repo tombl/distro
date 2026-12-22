@@ -8,7 +8,7 @@ The bundled root image and helpers for using your own.
 import { … } from "lowland/image";
 ```
 
-[API reference](README.md) · [Library guide](../library/README.md)
+[API reference](README.md) · [Recipes](../recipes/README.md)
 
 ## Contents
 
