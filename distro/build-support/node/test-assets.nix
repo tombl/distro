@@ -18,14 +18,16 @@
 
 let
   test-program =
-    name:
+    name: test-program-from name (../../../packages/lowland/test/guest/fixtures + "/${name}.c");
+  test-program-from =
+    name: source:
     stdenv.mkDerivation {
       pname = "linux-guest-${name}";
       version = "0.0.0";
       dontUnpack = true;
       buildPhase = ''
         $CC -Wall -Wextra -Werror -Wno-error=unused-command-line-argument \
-          -Wl,--fatal-warnings -o ${name} ${../../../packages/lowland/test/guest/fixtures + "/${name}.c"}
+          -Wl,--fatal-warnings -o ${name} ${source}
       '';
       installPhase = ''
         mkdir -p $out/bin
@@ -74,6 +76,8 @@ let
     "getdents-inode" = "${test-program "getdents-inode"}/bin/getdents-inode";
     "secureexec" = "${test-program "secureexec"}/bin/secureexec";
     "spawn-exit" = "${test-program "spawn-exit"}/bin/spawn-exit";
+    "virtio-bench" =
+      "${test-program-from "virtio-bench" ../../../packages/lowland/bench/virtio/guest.c}/bin/virtio-bench";
 
     # The runner's own disks.
     "runner-rootfs.erofs" = runner.rootfs;

@@ -116,11 +116,13 @@ static void bench_wake(uint64_t ms) {
 	exit(0);
 }
 
+static pthread_barrier_t block_ready;
+
 struct block_job {
 	pthread_t thread;
 	int fd, write, readahead, index, threads;
 	size_t length;
-	uint64_t size, end;
+	uint64_t size, duration, start, finish;
 	struct samples samples;
 };
 
@@ -135,8 +137,11 @@ static void *block_thread(void *arg) {
 	char *buffer = aligned(job->length);
 	uint64_t blocks = job->size / job->length;
 	uint64_t first = blocks / job->threads * job->index, i = 0;
-	uint64_t t = now();
-	while (t < job->end) {
+	/* Starting the workers can take longer than the whole sample. */
+	pthread_barrier_wait(&block_ready);
+	job->start = now();
+	uint64_t t = job->start;
+	while (t - job->start < job->duration) {
 		/* A stride defeats readahead's guesses, and the page allocator's. */
 		uint64_t block = first + (job->readahead ? i : i * 7) % (blocks / job->threads);
 		off_t offset = (off_t)block * job->length;
@@ -162,6 +167,7 @@ static void *block_thread(void *arg) {
 		sample(&job->samples, next - t, n);
 		t = next;
 	}
+	job->finish = t;
 	return NULL;
 }
 
@@ -181,11 +187,12 @@ static void bench_block(char **argv) {
 	if (ioctl(fd, BLKGETSIZE64, &size)) die("BLKGETSIZE64");
 	posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
 	if (!readahead) posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);
-	uint64_t start = now(), end = start + strtoull(argv[5], NULL, 10) * 1000000;
+	uint64_t duration = strtoull(argv[5], NULL, 10) * 1000000;
+	if (pthread_barrier_init(&block_ready, NULL, threads)) die("pthread_barrier_init");
 	for (int i = 0; i < threads; i++) {
 		jobs[i] = (struct block_job){ .fd = fd, .write = write, .readahead = readahead,
 			.index = i, .threads = threads, .length = strtoul(argv[3], NULL, 10),
-			.size = size, .end = end };
+			.size = size, .duration = duration };
 		samples_init(&jobs[i].samples);
 		if (pthread_create(&jobs[i].thread, NULL, block_thread, &jobs[i]))
 			die("pthread_create");
@@ -193,15 +200,18 @@ static void bench_block(char **argv) {
 	struct samples all = { 0 };
 	all.ns = malloc((size_t)threads * MAX_SAMPLES * sizeof *all.ns);
 	if (!all.ns) die("malloc");
+	uint64_t start = UINT64_MAX, finish = 0;
 	for (int i = 0; i < threads; i++) {
 		struct samples *s = &jobs[i].samples;
 		pthread_join(jobs[i].thread, NULL);
+		if (jobs[i].start < start) start = jobs[i].start;
+		if (jobs[i].finish > finish) finish = jobs[i].finish;
 		memcpy(all.ns + all.count, s->ns, s->count * sizeof *s->ns);
 		all.count += s->count;
 		all.ops += s->ops;
 		all.bytes += s->bytes;
 	}
-	report(&all, now() - start);
+	report(&all, finish - start);
 }
 
 /* flush DEVICE MS: write one page and make it durable */

@@ -46,3 +46,4 @@ export const lifecycle_assets = {
   root: () => blockDevice(memoryStorage(lifecycle_rootfs)),
 };
 export const spawn_exit = await asset("spawn-exit");
+export const virtio_bench = await asset("virtio-bench");

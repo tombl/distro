@@ -35,8 +35,10 @@ the machine is busy and the other rows cannot be compared.
   guest per operation.
 - `service_us` is the time from a kick reaching the device to the next
   interrupt, so queueing counts when requests overlap.
-- `main_busy` is the share of the interval the main thread's event loop was
-  running. Near 1, the main thread is the bottleneck.
+- `main_busy` is the share of the guest command's wall time the main thread's
+  event loop was running, including worker startup.
+- Block threads wait until all buffers are ready, then each runs for the
+  requested duration. Throughput spans the first start to the last completion.
 - The guest clock ticks in 5 us steps. Use `mean_us` for short operations, and
   the percentiles only for long ones.
 - `O_DIRECT` fails with `EFAULT` from user memory, so block I/O goes through the
