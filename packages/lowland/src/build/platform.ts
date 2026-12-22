@@ -31,16 +31,36 @@ export interface Platform {
   walk(url: URL): AsyncIterable<HostEntry>;
 }
 
-async function fetch_blob(url: URL, signal?: AbortSignal): Promise<Blob> {
-  return response_blob(url, await fetch(url, { signal }));
-}
+/** Milliseconds before each new attempt at a download. */
+const RETRY_DELAYS = [500, 3000];
 
-async function response_blob(url: URL, response: Response): Promise<Blob> {
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error(`GET ${url.href}: ${response.status} ${response.statusText}`);
+const BUSY = new Set([408, 429, 500, 502, 503, 504]);
+
+/**
+ * Downloads a URL, trying again if the connection fails or the server is busy.
+ * A server can also cut a response off, so this reads the whole body.
+ */
+async function download(url: URL, signal?: AbortSignal, request = fetch): Promise<Blob> {
+  for (let attempt = 0; ; attempt++) {
+    let reason: string;
+    let busy = true;
+    try {
+      const response = await request(url, { signal });
+      if (response.ok) return await response.blob();
+      await response.body?.cancel();
+      reason = `${response.status} ${response.statusText}`;
+      busy = BUSY.has(response.status);
+    } catch (error) {
+      signal?.throwIfAborted();
+      // Node says only "fetch failed" or "terminated", and why in the cause.
+      const { cause, message } = error as Error;
+      reason = cause instanceof Error ? cause.message || message : message;
+    }
+    const delay = RETRY_DELAYS[attempt];
+    if (!busy || delay === undefined) throw new Error(`GET ${url.href}: ${reason}`);
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    signal?.throwIfAborted();
   }
-  return response.blob();
 }
 
 const web: Platform = {
@@ -52,7 +72,7 @@ const web: Platform = {
   async sha256Blob(blob) {
     return to_hex(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())));
   },
-  read: fetch_blob,
+  read: (url, signal) => download(url, signal),
   // eslint-disable-next-line require-yield
   async *walk(url) {
     throw new TypeError(`reading the host path ${url.href} needs Node`);
@@ -117,15 +137,15 @@ function node(process: Required<Pick<NodeProcess, "getBuiltinModule">> & NodePro
     },
     async read(url, signal) {
       if (url.protocol !== "file:") {
-        let response = await fetch(url, { signal });
-        // Node labels requests Sec-Fetch-Mode: cors, as if a web page made
-        // them, and GitLab won't serve its archives to other sites' pages. It
-        // accepts same-origin, a mode that can't follow redirects.
-        if (response.status === 406) {
+        return download(url, signal, async (input, init) => {
+          const response = await fetch(input, init);
+          if (response.status !== 406) return response;
+          // Node labels requests Sec-Fetch-Mode: cors, as if a web page made
+          // them, and GitLab won't serve its archives to other sites' pages. It
+          // accepts same-origin, a mode that can't follow redirects.
           await response.body?.cancel();
-          response = await fetch(url, { signal, mode: "same-origin" });
-        }
-        return response_blob(url, response);
+          return fetch(input, { ...init, mode: "same-origin" });
+        });
       }
       const blob = await openAsBlob(url);
       Object.defineProperty(blob, "path", { value: url });

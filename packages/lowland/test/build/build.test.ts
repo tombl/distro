@@ -696,6 +696,33 @@ test("a fetch downloads from servers that refuse requests from web pages", async
   ]);
 });
 
+test("a download that breaks is tried again, and one that keeps failing says why", async (t) => {
+  const requests: Record<string, number> = {};
+  const server = createServer((request, response) => {
+    const path = request.url!;
+    const attempt = (requests[path] = (requests[path] ?? 0) + 1);
+    if (path === "/missing") response.writeHead(404).end();
+    else if (path === "/broken" || (path === "/cut" && attempt === 1)) {
+      response.writeHead(200, { "content-length": "5" });
+      response.write("by", () => response.destroy());
+    } else if (path === "/busy" && attempt === 1) response.writeHead(503).end();
+    else response.end("bytes");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const integrity = b.integrity(createHash("sha256").update("bytes").digest("hex"));
+  const get = (path: string) =>
+    b.build(b.fetch(`http://127.0.0.1:${port}${path}`, integrity), { store: b.memoryStore() });
+  await Promise.all([
+    get("/cut"),
+    get("/busy"),
+    assert.rejects(get("/missing"), /GET http.*\/missing: 404 Not Found/),
+    assert.rejects(get("/broken"), /GET http.*\/broken: other side closed/),
+  ]);
+  assert.deepEqual(requests, { "/cut": 2, "/busy": 2, "/missing": 1, "/broken": 3 });
+});
+
 test("a remote exec hit needs the seed's tree hash but never downloads its pack", async () => {
   const remote = b.memoryStore();
   const hash = await remote.put(packTree({ type: "directory", entries: {} }));
