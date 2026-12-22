@@ -175,6 +175,12 @@ export function progress(
   }
 
   return {
+    warn(message: string) {
+      if (options.quiet) return;
+      clear();
+      out.write(`lowland build: ${message}\n`);
+      draw();
+    },
     onStep(step: Exec, key: string) {
       keys.set(step, key);
       if (!steps.has(key)) steps.set(key, step);
