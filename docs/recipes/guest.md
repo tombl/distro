@@ -8,7 +8,8 @@ This boots the packaged system read-only and gives programs a writable
 temporary directory.
 
 ```js
-import { blockDevice, bootMachine } from "lowland/machine"
+import { blockDevice } from "lowland/devices"
+import { bootMachine } from "lowland/machine"
 import { guestAgent, MountFlags } from "lowland/guest"
 import { rootImage } from "lowland/image"
 

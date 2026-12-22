@@ -18,18 +18,19 @@ import type { TcpHandler, TcpSession } from "./types.ts";
 const INVALID_HOST_RE = /[/\\?#@\s\u0000-\u001f\u007f]/;
 const encoder = new TextEncoder();
 const CONTINUE = encoder.encode("HTTP/1.1 100 Continue\r\n\r\n");
-const BAD_REQUEST = response_bytes("HTTP/1.1 400 Bad Request", "Bad Request\n");
-const EXPECTATION_FAILED = response_bytes(
-  "HTTP/1.1 417 Expectation Failed",
-  "Expectation Failed\n",
-);
-const NOT_IMPLEMENTED = response_bytes("HTTP/1.1 501 Not Implemented", "Not Implemented\n");
-const BAD_GATEWAY = response_bytes("HTTP/1.1 502 Bad Gateway", "Bad Gateway\n");
 
-function response_bytes(status: string, text: string) {
+type ErrorReply = readonly [status: string, text: string];
+const BAD_REQUEST: ErrorReply = ["400 Bad Request", "Bad Request\n"];
+const EXPECTATION_FAILED: ErrorReply = ["417 Expectation Failed", "Expectation Failed\n"];
+const NOT_IMPLEMENTED: ErrorReply = ["501 Not Implemented", "Not Implemented\n"];
+const BAD_GATEWAY: ErrorReply = ["502 Bad Gateway", "Bad Gateway\n"];
+
+// Encoded when sent: Node loads its whole fetch implementation, which takes
+// longer than the rest of this package, for the first `Headers`.
+function response_bytes([status, text]: ErrorReply) {
   const body = encoder.encode(text);
   const head = serialize_head(
-    status,
+    `HTTP/1.1 ${status}`,
     new Headers({
       "content-type": "text/plain; charset=utf-8",
       "content-length": String(body.byteLength),
@@ -66,9 +67,9 @@ async function exchange(
   if (session.signal.aborted) stop();
   let final_output_started = false;
   let response_reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  async function error_response(response: Uint8Array) {
+  async function error_response(reply: ErrorReply) {
     final_output_started = true;
-    await writer.write(response);
+    await writer.write(response_bytes(reply));
     await writer.close();
   }
   try {

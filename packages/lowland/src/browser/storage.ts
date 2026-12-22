@@ -2,8 +2,8 @@
 
 // Block storage over a file in the origin private file system.
 
-import { check_sectors, type StorageOptions } from "../machine/disk.ts";
-import type { BlockStorage } from "../machine/virtio/block.ts";
+import { check_sectors } from "../internal/sectors.ts";
+import type { BlockStorage, StorageOptions } from "../devices/index.ts";
 
 /**
  * Serves a disk from an OPFS file's sync access handle, which only a

@@ -6,7 +6,8 @@ import test from "node:test";
 import { mergeImages, mountImage, packTree, type ReadAt } from "../../src/erofs/index.ts";
 import { concatStorage } from "../../src/erofs/storage.ts";
 import { guestAgent, MountFlags, SystemError } from "../../src/guest/index.ts";
-import { blockDevice, bootMachine } from "../../src/machine/index.ts";
+import { blockDevice } from "../../src/devices/index.ts";
+import { bootMachine } from "../../src/machine/index.ts";
 import { rootDevice } from "./system.ts";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);

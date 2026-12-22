@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { bootMachine, consoleDevice, entropyDevice, workerDevice } from "lowland/machine";
+import { consoleDevice, entropyDevice } from "lowland/devices";
+import { bootMachine, workerDevice } from "lowland/machine";
 import { availableParallelism } from "node:os";
 import { Readable, Writable } from "node:stream";
 import { parseArgs } from "node:util";

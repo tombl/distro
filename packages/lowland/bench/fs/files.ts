@@ -24,13 +24,8 @@ import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 import { guestAgent, MountFlags } from "../../src/guest/index.ts";
-import {
-  blockDevice,
-  bootMachine,
-  entropyDevice,
-  fileSystemDevice,
-  type FS,
-} from "../../src/machine/index.ts";
+import { blockDevice, entropyDevice, fileSystemDevice, type FS } from "../../src/devices/index.ts";
+import { bootMachine } from "../../src/machine/index.ts";
 import { fileStorage, NodeFS } from "../../src/node/index.ts";
 import { memoryFS } from "./memory.ts";
 

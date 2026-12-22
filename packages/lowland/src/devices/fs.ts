@@ -5,19 +5,14 @@
 // `include/uapi/linux/fuse.h` from the kernel this ships with. Fields are
 // little-endian and every fixed-layout struct is padded to a 64-bit boundary.
 
+import { Bytes, FixedArray, Reader, Struct, U16LE, U32LE, U64LE, I32LE } from "../bytes/index.ts";
+import { SystemError } from "../internal/error.ts";
 import {
-  Bytes,
-  FixedArray,
-  Reader,
-  Struct,
-  U16LE,
-  U32LE,
-  U64LE,
-  I32LE,
-} from "../../bytes/index.ts";
-import { SystemError } from "../error.ts";
-import { LocalDevice, type VirtioDevice } from "./device.ts";
-import type { Virtqueue, VirtqueueBuffer } from "./queue.ts";
+  virtioDevice,
+  type VirtioDevice,
+  type Virtqueue,
+  type VirtqueueBuffer,
+} from "../virtio/index.ts";
 
 type MaybePromise<T> = T | PromiseLike<T>;
 
@@ -1271,40 +1266,16 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
     }
   }
 
-  return { virtio: new FileSystemDevice(config, notify, end_session, finalize) };
-}
-
-class FileSystemDevice extends LocalDevice {
-  readonly #notify: (queue: Virtqueue) => Promise<void>;
-  readonly #end_session: () => Promise<void>;
-  readonly #finalize: () => Promise<void>;
-
-  constructor(
-    config: Uint8Array,
-    notify: (queue: Virtqueue) => Promise<void>,
-    end_session: () => Promise<void>,
-    finalize: () => Promise<void>,
-  ) {
-    // 26 is the virtio-fs device ID: a high-priority queue and one request queue.
-    // Replies are scattered straight into guest memory; a guest reset waits
-    // for the request in flight. Requests are still copied out before the
-    // filesystem sees them, so it never holds guest memory.
-    super({ id: 26, queues: 2, config, views: true });
-    this.#notify = notify;
-    this.#end_session = end_session;
-    this.#finalize = finalize;
-  }
-
-  protected kick(_vq: number, queue: Virtqueue) {
-    return this.#notify(queue);
-  }
-
-  // A driver reset can end the session without a DESTROY.
-  protected reset() {
-    return this.#end_session();
-  }
-
-  protected close_backend() {
-    return this.#finalize();
-  }
+  return virtioDevice(() => ({
+    // The virtio-fs device ID, with a high-priority queue and one request queue.
+    id: 26,
+    queues: 2,
+    config,
+    // Requests are copied out before the filesystem sees them, so it never
+    // holds guest memory. Replies are scattered straight into it.
+    kick: (_index, queue) => notify(queue),
+    // A driver reset can end the session without a DESTROY.
+    reset: end_session,
+    close: finalize,
+  }));
 }

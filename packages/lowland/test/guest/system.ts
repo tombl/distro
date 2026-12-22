@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import { blockDevice, memoryStorage } from "../../src/machine/index.ts";
-import { MountFlags, type Guest } from "../../src/guest/index.ts";
+import { blockDevice, memoryStorage } from "../../src/devices/index.ts";
+import { type Guest, MountFlags } from "../../src/guest/index.ts";
 import { rootfs } from "./assets.ts";
 
 /** The test system is always the first disk. */

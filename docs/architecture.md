@@ -4,7 +4,7 @@ This repository builds the userspace and opinionated SDK for WebAssembly Linux. 
 
 ## Package boundary
 
-`lowland/machine`, the machine layer of the `lowland` package published from this repository, owns the raw kernel-to-JavaScript ABI, Web Worker lifecycle, virtio transport, and core devices. The compiled kernel remains sourced from the Linux repository. The layer remains useful without this distro and exposes devices as the extension point.
+`lowland/machine`, the machine layer of the `lowland` package published from this repository, owns the raw kernel-to-JavaScript ABI, Web Worker lifecycle, and virtio transport. `lowland/devices` holds the devices Lowland ships, each built on the same `virtioDevice()` an application can use. The compiled kernel remains sourced from the Linux repository. The layer remains useful without this distro and exposes devices as the extension point.
 
 The guest layer, `lowland/guest`, owns PID 1 and its host client.
 `guestAgent()` contributes the agent initramfs and vsock transport to
@@ -15,6 +15,14 @@ and starts one kernel. The caller decides when the system is ready.
 The caller mounts disks and shared directories through `guest.mount()`,
 then calls `guest.enterRoot()` before launching programs. A reboot ends
 the machine. Its owner can start another one with fresh devices.
+
+Within the package, a layer imports another through its entry file, so what
+one layer needs of another is listed in one place. Names there marked
+`@internal` are shared inside the package and left out of its types. Helpers
+that belong to no layer live in `src/internal`. The virtio transport,
+`src/virtio`, is a layer of its own beneath the machine and the devices. A
+bundle with only a device in it then holds no kernel. `lowland/machine`
+publishes it.
 
 ## Userspace
 
@@ -50,7 +58,7 @@ C++ exceptions and `setjmp`/`longjmp` both use WebAssembly exception handling in
 ## Networking
 
 The learning switch in `lowland/network` exchanges Ethernet frames through
-`addPort`. The virtio NIC in `lowland/machine` and the JavaScript IPv4 host
+`addPort`. The virtio NIC in `lowland/devices` and the JavaScript IPv4 host
 use that same interface. Each sender supplies a port lifetime signal, so
 closing a port ends its peer sessions and releases its DHCP leases. The
 caller owns the switch and services. Each machine owns its NICs.

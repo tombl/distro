@@ -6,14 +6,15 @@ and each one rejects a disk that is not whole 512-byte sectors.
 
 | Bytes                    | Adapter                    | Import            | Writable | Closing the storage                     |
 | ------------------------ | -------------------------- | ----------------- | -------- | --------------------------------------- |
-| A `Uint8Array`           | `memoryStorage(bytes)`     | `lowland/machine` | yes      | writes stay in `bytes`    |
-| A `Blob` or `File`       | `blobStorage(blob)`        | `lowland/machine` | no       | does nothing                            |
+| A `Uint8Array`           | `memoryStorage(bytes)`     | `lowland/devices` | yes      | writes stay in `bytes`    |
+| A `Blob` or `File`       | `blobStorage(blob)`        | `lowland/devices` | no       | does nothing                            |
 | A file path or `file:` URL | `await fileStorage(path)` | `lowland/node`    | yes      | closes the file it opened               |
 | A Node `FileHandle`      | `await fileStorage(handle)` | `lowland/node`   | yes      | leaves the handle open for you to close |
 | An OPFS sync access handle | `opfsStorage(access)`    | `lowland/browser` | yes      | flushes and closes the handle           |
 
 ```js
-import { blockDevice, bootMachine, memoryStorage } from "lowland/machine"
+import { blockDevice, memoryStorage } from "lowland/devices"
+import { bootMachine } from "lowland/machine"
 
 await using machine = await bootMachine({
   cpus: 1,
@@ -30,7 +31,7 @@ The machine closes each device's storage when it exits.
 file does not matter. A guest flush calls `datasync()`.
 
 ```js
-import { blockDevice } from "lowland/machine"
+import { blockDevice } from "lowland/devices"
 import { fileStorage } from "lowland/node"
 
 const disk = blockDevice(await fileStorage("data.ext4", { writable: true }), { serial: "data" })
@@ -52,7 +53,7 @@ Check the response yourself: a dev server answers a missing file with its
 HTML page and status 200.
 
 ```js
-import { blobStorage } from "lowland/machine"
+import { blobStorage } from "lowland/devices"
 
 const response = await fetch("/disks/app.img")
 if (!response.ok) throw new Error(`failed to load app.img: ${response.status}`)

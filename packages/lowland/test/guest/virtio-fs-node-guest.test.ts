@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileSystemDevice } from "../../src/machine/index.ts";
+import { fileSystemDevice } from "../../src/devices/index.ts";
 import type { FileSystem } from "../../src/guest/index.ts";
 import { NodeFS } from "../../src/node/index.ts";
 import { guest_test } from "./fixture.ts";

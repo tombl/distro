@@ -178,7 +178,8 @@ async resize(size: TerminalSize): Promise<void>;
 
 Resizes the process's terminal. The guest kernel sends `SIGWINCH` to
 the terminal's foreground process group, so full-screen programs
-redraw. Does nothing once the process is closed.
+redraw. Overlapping calls apply in order. Does nothing once the process
+is closed.
 
 **Example** · Follow the host terminal's size
 

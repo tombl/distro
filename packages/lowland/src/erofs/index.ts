@@ -34,3 +34,5 @@ export {
   type TreeWhiteout,
 } from "./write.ts";
 export { mergeImages, type MergeImagesOptions } from "./merge.ts";
+/** @internal */
+export { concatStorage } from "./storage.ts";

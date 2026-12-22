@@ -13,10 +13,10 @@ import {
 import { platform } from "./platform.ts";
 import { spawner, type WorkerHandle } from "./spawn.ts";
 import { boot_inputs } from "./config.ts";
-import type { Device, InitramfsArchive } from "./virtio/device.ts";
-import { assert, unreachable } from "./util.ts";
+import type { Device, InitramfsArchive } from "../virtio/index.ts";
+import { assert, unreachable } from "../internal/assert.ts";
 import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
-import { VirtioBus } from "./virtio/bus.ts";
+import { VirtioBus } from "./bus.ts";
 import {
   allocate_shared_memory,
   type Imports,
@@ -38,43 +38,23 @@ import type {
 
 export {
   type Device,
+  type Endpoint,
   type InitramfsArchive,
+  RxQueue,
+  serveDevice,
+  serveDeviceError,
+  type VirtioContext,
   type VirtioDevice,
   type VirtioDriver,
   type VirtioTransport,
   virtioDevice,
-} from "./virtio/device.ts";
-export type { Virtqueue, VirtqueueBuffer, VirtqueueChain } from "./virtio/queue.ts";
+  type Virtqueue,
+  type VirtqueueBuffer,
+  type VirtqueueChain,
+  workerDevice,
+} from "../virtio/index.ts";
 export type { ExecCacheOptions } from "./exec-cache.ts";
-export { type ErrnoCode, SystemError } from "./error.ts";
-export {
-  blockDevice,
-  type BlockDevice,
-  type BlockDeviceOptions,
-  type BlockStorage,
-} from "./virtio/block.ts";
-export { memoryStorage, blobStorage, type StorageOptions } from "./disk.ts";
-export { type Endpoint, serveDevice, serveDeviceError, workerDevice } from "./virtio/remote.ts";
-export { type ConsoleDevice, consoleDevice } from "./virtio/console.ts";
-export { entropyDevice } from "./virtio/entropy.ts";
-export {
-  type FS,
-  type FSAttributes,
-  type FSCreateContext,
-  type FSDirectoryEntry,
-  type FSDeviceOptions,
-  type FSSetAttributes,
-  type FSStat,
-  type FSTimestamp,
-  fileSystemDevice,
-} from "./virtio/fs.ts";
-export { networkDevice, type NetworkDevice, type NetworkDeviceOptions } from "./virtio/net.ts";
-export {
-  type VsockConnection,
-  type VsockDevice,
-  vsockDevice,
-  type VsockListener,
-} from "./virtio/vsock.ts";
+export { type ErrnoCode, SystemError } from "../internal/error.ts";
 
 /** The resources and boot configuration of a Linux machine. */
 export interface BootMachineOptions {

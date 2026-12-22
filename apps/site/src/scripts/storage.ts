@@ -53,7 +53,13 @@ async function diskDevice(handle: FileSystemFileHandle, target?: FileSystemDirec
     type: "module",
   });
   const devicePromise = workerDevice(worker);
-  worker.postMessage(target ? { handle, serial: "install", target } : { handle, serial: "root" });
+  const modules = {
+    devices: import.meta.resolve("lowland/devices"),
+    machine: import.meta.resolve("lowland/machine"),
+  };
+  worker.postMessage(
+    target ? { modules, handle, serial: "install", target } : { modules, handle, serial: "root" },
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("The disk did not respond.")), 8000);

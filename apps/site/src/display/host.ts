@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { VsockConnection, VsockDevice } from "lowland/machine";
+import type { VsockConnection, VsockDevice } from "lowland/devices";
 import type { DisplayHost, DisplayMessage } from "./display.ts";
 
 interface Binding {

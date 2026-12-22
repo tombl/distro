@@ -5,8 +5,14 @@
 ### Added
 
 - `lowland/machine` runs an SMP Linux kernel compiled to WebAssembly and
-  exposes extensible machine lifecycle and virtio block, console, filesystem,
-  network, vsock, and entropy device APIs.
+  exposes its lifecycle.
+- `lowland/devices` holds the block, console, filesystem, network, vsock and
+  entropy devices, and the storage behind disks. `lowland` still exports them.
+- `virtioDevice()` from `lowland/machine` builds a device from its queues, and
+  is what every device in `lowland/devices` is built on. Its buffers are the
+  guest's own memory. `RxQueue` holds the receive buffers a guest posts.
+- `natNetwork()` from `lowland/node` gives machines the host's network: DHCP,
+  DNS, and TCP and UDP through the host's sockets.
 - `lowland/guest` provides a bootable guest SDK with process execution and
   streaming I/O, and filesystem and mount operations. `guestAgent()` boots the
   agent as an initramfs and realizes a mount table, `mounts`, like fstab:
@@ -122,12 +128,15 @@
   `nodeNetwork()` from `lowland/node` reaches the host's network, and the
   canonical images' `/etc/resolv.conf` links to `/proc/net/pnp`.
   `lowland run --network host` is `--network nat`.
-- **Breaking:** `lowland/machine` no longer exposes its virtio layer. Custom
-  devices built on `VirtioController`, `VirtioDriver`, `VirtioDeviceOptions`,
-  `VirtqueueHandler`, and the `Virtqueue*` types are no longer supported, and
-  `DeviceTreeNode` and `MachineSetup.deviceTree` are removed. Devices are typed
-  as the opaque `Device`, and `VsockDevice.close()` is removed because the
-  machine owns device lifetime. `BlockDeviceStorage` is renamed `BlockStorage`.
+- **Breaking:** the devices and disk storage move from `lowland/machine` to
+  `lowland/devices`.
+- **Breaking:** custom devices built on `VirtioController`, `VirtioDeviceOptions`
+  and `VirtqueueHandler` move to `virtioDevice()`. `DeviceTreeNode` and
+  `MachineSetup.deviceTree` are removed, and so is `VsockDevice.close()`,
+  because the machine owns device lifetime. `BlockDeviceStorage` is renamed
+  `BlockStorage`.
+- **Breaking:** a block device's `serial` may hold only
+  `[0-9A-Za-z#+.:=@_-]`, at most 20 characters.
 - Plugins implement `configure(setup)` and optionally `booted(machine)` directly.
   Use `setup.signal` to release listeners when a machine ends or setup fails.
 - Virtio-net no longer drops frames for a guest that has fallen behind. Past a
@@ -155,8 +164,7 @@
 - Virtio-fs reads each directory once per handle, writes replies straight
   into guest memory, and forgets or renames only the affected subtree.
   `NodeFS` no longer syncs on every `close()`; `fsync()` still syncs.
-- Device-writable virtio buffers are allocated on first touch instead of
-  copied out of guest memory, which makes boot faster.
+- Virtio devices read and write guest memory in place, without copying.
 - Node kernel threads no longer load undici to receive their first message.
 - A missing system disk fails the boot at once instead of after 11 seconds of
   polling.

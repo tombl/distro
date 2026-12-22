@@ -224,7 +224,7 @@ it is still running.
 `run()` takes `terminal` too, and hangs up the terminal once the program has exited and its
 output has been read. A background job that the program left behind loses its terminal then.
 
-`consoleDevice(input, output)` from `lowland/machine` is the other way to get a terminal. Pass it
+`consoleDevice(input, output)` from `lowland/devices` is the other way to get a terminal. Pass it
 in `devices`. It adds a console that the guest sees as `/dev/hvc0`, which shows kernel messages
 and suits an `init` that starts a shell on it.
 

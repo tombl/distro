@@ -65,6 +65,7 @@ shared between them except read-only images.
 
 ## Can I write my own virtual devices?
 
-Not arbitrary virtio devices. You can supply the backends of the ones that exist: storage for a
-block device, streams for a console, and a filesystem implementation, the `FS` interface from
-`lowland/machine`, for a shared directory.
+Yes, if the kernel has a driver for it. `virtioDevice()` from `lowland/machine` is what the
+devices in `lowland/devices` are built on. See [Write a virtio device](../recipes/virtio.md). Often
+you only need to supply the backend of an existing one: storage for a block device, streams for a
+console, or an `FS` for a shared directory.

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { MacAddress } from "../../src/network/ethernet.ts";
+import type { MacAddress } from "../../src/internal/ethernet.ts";
 import { dhcpServer } from "../../src/network/dhcp.ts";
 import type { Binding, UdpDatagram } from "../../src/network/types.ts";
 

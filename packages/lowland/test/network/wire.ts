@@ -2,7 +2,7 @@
 
 // Raw frames for driving an IPv4 host from a port that is not one.
 
-import type { EthernetNetwork, MacAddress } from "../../src/network/ethernet.ts";
+import type { EthernetNetwork, MacAddress } from "../../src/internal/ethernet.ts";
 import { checksum, ipv4Number, ipv4String } from "../../src/network/inet.ts";
 
 export const BROADCAST: MacAddress = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff];

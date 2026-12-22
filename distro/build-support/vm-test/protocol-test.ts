@@ -86,7 +86,7 @@ for (const crash of [false, true]) {
   test(`reports a ${crash ? "crash" : "poweroff"} without a test status as a harness error`, () => {
     const child = spawnSync(
       process.execPath,
-      ["run-test.ts", "--timeout", "10", "exiting-machine.ts", "protocol.ts"],
+      ["--import", "./exiting-machine.ts", "run-test.ts", "--timeout", "10", "protocol.ts"],
       {
         cwd: import.meta.dirname,
         env: { ...process.env, GUEST_CRASH: crash ? "1" : "" },

@@ -5,9 +5,15 @@
 // I/O, and building one realizes its graph. An artifact names what to build,
 // never how it is stored: a built tree is a Merkle root (tree.ts), and how
 // its bytes are packed and mounted is the store's and executor's business.
+//
+// lowland/pkgs loads this file rather than the layer's index, so that a bundle
+// that only describes packages holds no executor, machine or kernel.
 
 import type { Scratch } from "./scratch.ts";
 import { type Hash, check_hash } from "./tree.ts";
+
+/** @internal */
+export { BUILD_CPUS } from "./config.ts";
 
 export interface FileOptions {
   /** Permission bits for the file wherever it is placed. Defaults to 0o644. */

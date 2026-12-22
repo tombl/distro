@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 /** In-memory Ethernet and IPv4 networking, usable with or without a VM. */
-export {
-  ethernetNetwork,
-  type EthernetNetwork,
-  type EthernetPort,
-  type MacAddress,
-} from "./ethernet.ts";
+export { ethernetNetwork } from "./ethernet.ts";
+export type { EthernetNetwork, EthernetPort, MacAddress } from "../internal/ethernet.ts";
 export { ipv4Host, type IPv4HostOptions } from "./ipv4.ts";
 export type {
   Binding,

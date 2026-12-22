@@ -5,13 +5,12 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
   blockDevice,
-  bootMachine,
+  type BlockStorage,
   fileSystemDevice,
   memoryStorage,
-  type BlockStorage,
-  type Device,
-} from "../../src/machine/index.ts";
-import { guestAgent, MountFlags, SystemError, type Guest } from "../../src/guest/index.ts";
+} from "../../src/devices/index.ts";
+import { bootMachine, type Device } from "../../src/machine/index.ts";
+import { type Guest, guestAgent, MountFlags, SystemError } from "../../src/guest/index.ts";
 import { NodeFS } from "../../src/node/index.ts";
 import { ext4_rootfs } from "./assets.ts";
 import { mountRoot, rootDevice } from "./system.ts";
@@ -304,9 +303,9 @@ test("shutdown unmounts every filesystem, however many there are", async (t) => 
 
 test("the guest reads each disk's serial as given", async (t) => {
   const { guest } = await boot(t, [
-    blockDevice(memoryStorage(new Uint8Array(4096)), { serial: "data disk " }),
+    blockDevice(memoryStorage(new Uint8Array(4096)), { serial: "data.disk-1" }),
   ]);
-  assert.equal(await guest.fs.readTextFile("/sys/block/vda/serial"), "data disk ");
+  assert.equal(await guest.fs.readTextFile("/sys/block/vda/serial"), "data.disk-1");
 });
 
 test("a machine stopped before the agent is ready does not wait for it", async () => {

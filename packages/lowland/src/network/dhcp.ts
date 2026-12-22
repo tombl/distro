@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 import { BROADCAST_MAC, ipv4Number, ipv4String } from "./inet.ts";
-import { mac_key, type MacAddress } from "./ethernet.ts";
+import { mac_key } from "./ethernet.ts";
+import type { MacAddress } from "../internal/ethernet.ts";
 import type { IPv4Host, UdpDatagram } from "./types.ts";
 
 const SERVER_PORT = 67;

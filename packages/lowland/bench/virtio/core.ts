@@ -6,13 +6,19 @@
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { Worker } from "node:worker_threads";
-import { consoleDevice } from "../../src/machine/virtio/console.ts";
-import type { ConnectedVirtioDevice, VirtioDevice } from "../../src/machine/virtio/device.ts";
-import { networkDevice } from "../../src/machine/virtio/net.ts";
-import { PackedVirtqueue, publish_virtqueue_completion } from "../../src/machine/virtio/queue.ts";
-import { workerDevice } from "../../src/machine/virtio/remote.ts";
-import { vsockDevice, type VsockConnection } from "../../src/machine/virtio/vsock.ts";
+import {
+  consoleDevice,
+  networkDevice,
+  vsockDevice,
+  type VsockConnection,
+} from "../../src/devices/index.ts";
 import { ethernetNetwork } from "../../src/network/index.ts";
+import {
+  type ConnectedVirtioDevice,
+  type VirtioDevice,
+  workerDevice,
+} from "../../src/virtio/index.ts";
+import { PackedVirtqueue, publish_virtqueue_completion } from "../../src/virtio/queue.ts";
 import { device, type DeviceName } from "./devices.ts";
 import { Arena, DriverRing, type Segment } from "./ring.ts";
 import { environment, median, quantile, table } from "./stats.ts";
@@ -109,12 +115,10 @@ function block_request(
 
 // Queue traversal alone.
 
-for (const [name, bytes, segments, views] of [
-  ["1 segment 64 B, copied", 64, 1, false],
-  ["block 4 KiB, copied", 4096, 1, false],
-  ["block 4 KiB, views", 4096, 1, true],
-  ["block 512 KiB in 128, copied", 524288, 128, false],
-  ["block 512 KiB in 128, views", 524288, 128, true],
+for (const [name, bytes, segments] of [
+  ["1 segment 64 B", 64, 1],
+  ["block 4 KiB", 4096, 1],
+  ["block 512 KiB in 128", 524288, 128],
 ] as const) {
   for (const depth of [1, 64]) {
     if (!wanted("queue", name)) continue;
@@ -124,13 +128,8 @@ for (const [name, bytes, segments, views] of [
       bytes === 64
         ? [segment(arena, 64, false)]
         : block_request(arena, { write: true, bytes, segments });
-    const queue = new PackedVirtqueue(
-      arena.memory,
-      ring.size,
-      ring.address,
-      (completion) => publish_virtqueue_completion(arena.memory, completion),
-      () => true,
-      views,
+    const queue = new PackedVirtqueue(arena.memory, ring.size, ring.address, (completion) =>
+      publish_virtqueue_completion(arena.memory, completion),
     );
     await measure("queue", name, { depth }, () => {
       for (let i = 0; i < depth; i++) ring.submit(chain);

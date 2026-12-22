@@ -2,9 +2,9 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { memoryStorage } from "../../src/machine/disk.ts";
+import { memoryStorage } from "../../src/devices/storage.ts";
 import { concatStorage } from "../../src/erofs/storage.ts";
-import type { BlockStorage } from "../../src/machine/virtio/block.ts";
+import type { BlockStorage } from "../../src/devices/block.ts";
 
 async function read(storage: BlockStorage, offset: number, length: number) {
   const target = new Uint8Array(length);

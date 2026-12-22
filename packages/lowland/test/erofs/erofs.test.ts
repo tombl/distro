@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile, chmod, link } from "node:fs/promises";
+import { chmod, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -22,7 +22,7 @@ import {
   readImage,
 } from "../../src/erofs/index.ts";
 import { concatStorage } from "../../src/erofs/storage.ts";
-import { type BlockStorage, memoryStorage } from "../../src/machine/index.ts";
+import { type BlockStorage, memoryStorage } from "../../src/devices/index.ts";
 
 /** Deterministic pseudo-random bytes. */
 function bytes(length: number, seed = length) {

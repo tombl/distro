@@ -12,12 +12,90 @@ import { … } from "lowland/node";
 
 ## Contents
 
+- [`diskScratch()`](#diskscratch) · Scratch directories for `build()` kept in a local directory, by default `$XDG_CACHE_HOME/lowland/scratch`.
+- [`diskStore()`](#diskstore) · A store in a local directory, by default `$XDG_CACHE_HOME/lowland/build`.
+- [`interface DiskStore`](#interface-diskstore) · A store kept in a directory: `objects/<hash>`, `refs/<key>` and `tmp/`.
 - [`fileStorage()`](#filestorage) · Serves a disk from a file, reading only the blocks the guest touches.
+- [`natNetwork()`](#natnetwork) · A private network whose only router proxies TCP and UDP through the host's sockets, answers DHCP, answers DNS from the host's resolver, and stands in for the host's loopback.
 - [`NodeFS`](#nodefs) · A virtio-fs backend rooted at a host `node:fs` directory.
 - [`NodeFSOptions`](#nodefsoptions)
 - [`NodeProxyOptions`](#nodeproxyoptions) · Options for [`nodeTcpProxy()`](#nodetcpproxy) and [`nodeUdpProxy()`](#nodeudpproxy).
 - [`nodeTcpProxy()`](#nodetcpproxy) · Proxies TCP sessions through the host's sockets, to the session's original destination.
 - [`nodeUdpProxy()`](#nodeudpproxy) · Proxies UDP sessions through the host's sockets.
+
+## diskScratch()
+
+```ts
+function diskScratch(
+  directory: string | URL = join(
+    process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
+    "lowland",
+    "scratch",
+  ),
+): Scratch;
+```
+
+Scratch directories for `build()` kept in a local directory, by default
+`$XDG_CACHE_HOME/lowland/scratch`. Each id gets its own subdirectory,
+which machines write to directly, so builds and processes sharing a
+directory share their caches as they run. Its files belong to the user
+running the build, so commands can't change their owner.
+
+Nothing is evicted beyond what the tools do themselves. Delete the
+directory while no build is using it to start afresh. Needs Node.
+
+## diskStore()
+
+```ts
+function diskStore(
+  directory: string | URL = join(
+    process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
+    "lowland",
+    "build",
+  ),
+): DiskStore;
+```
+
+A store in a local directory, by default `$XDG_CACHE_HOME/lowland/build`.
+Writes go through a temporary file and a link or rename, so readers never see a
+partial object and concurrent builds can share one store. Needs Node.
+
+## interface DiskStore
+
+```ts
+interface DiskStore extends Store { … }
+```
+
+A store kept in a directory: `objects/<hash>`, `refs/<key>` and `tmp/`.
+
+### DiskStore.directory
+
+```ts
+readonly directory: URL;
+```
+
+### DiskStore.file()
+
+```ts
+file(hash: Hash): Promise<URL | undefined>;
+```
+
+### DiskStore.adopt()
+
+```ts
+adopt(file: URL, hash?: Hash): Promise<Hash>;
+```
+
+Moves a file into the store, such as a build output the store's own
+`temporary()` named, and resolves to its hash.
+
+### DiskStore.temporary()
+
+```ts
+temporary(): URL;
+```
+
+A fresh path inside the store, on the same file system as its objects.
 
 ## fileStorage()
 
@@ -40,10 +118,27 @@ flush calls `datasync()`.
 **Example** · Serve a writable disk image
 
 ```ts
-import { blockDevice } from "lowland/machine"
+import { blockDevice } from "lowland/devices"
 import { fileStorage } from "lowland/node"
 
 blockDevice(await fileStorage("data.ext4", { writable: true }), { serial: "data" })
+```
+
+## natNetwork()
+
+```ts
+function natNetwork(): EthernetNetwork;
+```
+
+A private network whose only router proxies TCP and UDP through the host's
+sockets, answers DHCP, answers DNS from the host's resolver, and stands in
+for the host's loopback. Closing the network closes the router with it.
+
+**Example** · Give a machine the host's network
+
+```ts
+const network = natNetwork();
+const nic = networkDevice(network, { dhcp: true });
 ```
 
 ## NodeFS
@@ -61,6 +156,12 @@ rejected when the host directory is stable.
 Use an application-owned directory. This is not a sandbox against another
 host process concurrently restructuring the shared tree: standard Node APIs
 cannot resolve every operation beneath a trusted directory descriptor.
+
+Operations on names and metadata, and small reads and writes, block the
+event loop. Each takes a few microseconds on a local file system, which is
+less of the event loop's time than starting the same call asynchronously
+and collecting its result, and the guest waits for a fraction as long.
+Large reads and writes, and syncs, are asynchronous.
 
 ### new NodeFS()
 

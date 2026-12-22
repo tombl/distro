@@ -30,7 +30,13 @@ const ENTRIES: Entry[] = [
     specifier: "lowland/machine",
     file: "machine/index.ts",
     page: "machine.md",
-    summary: "The kernel, its workers, virtio devices and disks.",
+    summary: "The kernel, its workers, and virtio for writing your own devices.",
+  },
+  {
+    specifier: "lowland/devices",
+    file: "devices/index.ts",
+    page: "devices.md",
+    summary: "Disks, consoles, networks, shared filesystems, vsock and entropy.",
   },
   {
     specifier: "lowland/network",
@@ -72,7 +78,7 @@ const ENTRIES: Entry[] = [
     specifier: "lowland",
     file: "index.ts",
     page: "lowland.md",
-    summary: "Re-exports of the machine and guest APIs.",
+    summary: "Re-exports of the machine, device and guest APIs.",
   },
 ];
 
@@ -275,6 +281,18 @@ function describe(sym: Sym, owner?: string): Doc {
   };
 }
 
+// An `@internal` comment on an `export { … }` hides the names in it, as it does
+// from the package's published types.
+function isInternalExport(sym: Sym) {
+  return sym.declarations.some((handle) => {
+    let node: { kind: number; pos: number; parent?: unknown } | undefined = resolve(handle);
+    while (node && node.kind !== SyntaxKind.ExportDeclaration) node = node.parent as typeof node;
+    if (!node) return false;
+    const { text } = program.getSourceFile(resolve(handle)!.path)!;
+    return text.slice(node.pos, text.indexOf("export", node.pos)).includes("@internal");
+  });
+}
+
 const pages: Page[] = [];
 // Exported name → page and heading of its section.
 const homes = new Map<string, { page: string; heading: string }>();
@@ -286,6 +304,7 @@ for (const entry of ENTRIES) {
   const page: Page = { ...entry, docs: [], reexports: [] };
   const exported = checker
     .getExportsOfModule(module)
+    .filter((sym) => !isInternalExport(sym))
     .map((sym) => [sym.name, sym.flags & ALIAS ? checker.getAliasedSymbol(sym) : sym] as const)
     .sort(([a], [b]) => a.localeCompare(b));
   for (const [name, target] of exported) {

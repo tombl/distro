@@ -9,8 +9,14 @@ import {
   readSync,
   writeSync,
 } from "node:fs";
-import { pathToFileURL } from "node:url";
-import type { Machine, Device, VsockConnection } from "lowland/machine";
+import {
+  blockDevice,
+  consoleDevice,
+  entropyDevice,
+  type VsockConnection,
+  vsockDevice,
+} from "lowland/devices";
+import { bootMachine, type Device, type Machine, MachinePanicError } from "lowland/machine";
 import {
   EXIT_STATUS,
   LineDecoder,
@@ -43,28 +49,12 @@ for (let index = 0; index < args.length; index++) {
     positional.push(args[index]!);
   }
 }
-const [linuxPath, initramfsPath, ...diskPaths] = positional;
-if (
-  !linuxPath ||
-  !initramfsPath ||
-  !Number.isSafeInteger(cpus) ||
-  cpus < 1 ||
-  !(timeoutSeconds > 0)
-) {
+const [initramfsPath, ...diskPaths] = positional;
+if (!initramfsPath || !Number.isSafeInteger(cpus) || cpus < 1 || !(timeoutSeconds > 0)) {
   throw new Error(
-    "usage: run-test.ts [--cpus <count>] [--timeout <seconds>] <linux-module> <initramfs> [disk ...]",
+    "usage: run-test.ts [--cpus <count>] [--timeout <seconds>] <initramfs> [disk ...]",
   );
 }
-
-// The check supplies the exact machine build it is exercising.
-const {
-  MachinePanicError,
-  blockDevice,
-  bootMachine,
-  consoleDevice,
-  entropyDevice,
-  vsockDevice,
-}: typeof import("lowland/machine") = await import(pathToFileURL(linuxPath).href);
 
 // The outcome is settled once: by how the machine stopped (with the status
 // test-init reported, if any), by the timeout, or early by a host-side check

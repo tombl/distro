@@ -5,7 +5,7 @@ import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Scratch } from "../build/scratch.ts";
+import type { Scratch } from "../build/index.ts";
 import { NodeFS } from "./fs.ts";
 
 /**

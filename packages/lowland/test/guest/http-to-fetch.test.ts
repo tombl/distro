@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
-import { type AddressInfo } from "node:net";
-import { networkDevice } from "../../src/machine/index.ts";
+import type { AddressInfo } from "node:net";
+import { networkDevice } from "../../src/devices/index.ts";
 import {
   dhcpServer,
   dnsServer,

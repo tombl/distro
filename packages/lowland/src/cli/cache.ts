@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { diskStore } from "../node/disk-store.ts";
+import { diskStore } from "../node/index.ts";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 

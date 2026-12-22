@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ethernetNetwork, type MacAddress } from "../../src/network/ethernet.ts";
+import { ethernetNetwork } from "../../src/network/ethernet.ts";
+import type { MacAddress } from "../../src/internal/ethernet.ts";
 import { ipv4Host } from "../../src/network/ipv4.ts";
 import { BROADCAST, ethernet, ipv4, rawPort, settle, SYN, tcp, udp } from "./wire.ts";
 

@@ -30,6 +30,10 @@
       "types": "./dist/machine/index.d.ts",
       "default": "./dist/machine/index.js"
     },
+    "./devices": {
+      "types": "./dist/devices/index.d.ts",
+      "default": "./dist/devices/index.js"
+    },
     "./network": {
       "types": "./dist/network/index.d.ts",
       "default": "./dist/network/index.js"

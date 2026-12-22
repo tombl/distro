@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { MacAddress } from "./ethernet.ts";
+import type { MacAddress } from "../internal/ethernet.ts";
 
 /** An address on the virtual network. The hostname is a numeric IP address. */
 export interface NetworkAddress {

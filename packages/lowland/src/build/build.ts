@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-import { readImage } from "../erofs/read.ts";
+import { readImage } from "../erofs/index.ts";
 import type { Guest } from "../guest/index.ts";
-import type { BlockStorage } from "../machine/virtio/block.ts";
+import type { BlockStorage } from "../devices/index.ts";
 import { machineExecutor } from "./executor.ts";
 import { disk, files } from "./materialize.ts";
 import { platform } from "./platform.ts";

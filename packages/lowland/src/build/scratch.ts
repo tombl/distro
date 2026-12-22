@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { FS } from "../machine/index.ts";
+import type { FS } from "../devices/index.ts";
 
 /**
  * Where the directories in `ExecOptions.caches` live between builds, such

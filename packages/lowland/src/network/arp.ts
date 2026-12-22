@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
-import { EthernetHeader, Mac, type MacAddress } from "./ethernet.ts";
-import { BROADCAST_MAC, EthernetType, ipv4String, onAbort, type LinkPeer } from "./inet.ts";
+import { EthernetHeader, Mac } from "./ethernet.ts";
+import type { MacAddress } from "../internal/ethernet.ts";
+import { BROADCAST_MAC, EthernetType, ipv4String, type LinkPeer, onAbort } from "./inet.ts";
 
 class ArpPacket extends Struct({
   hardware_type: U16BE,

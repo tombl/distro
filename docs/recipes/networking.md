@@ -41,7 +41,8 @@ switch and services alive for as long as machines need them.
 
 ```js
 import { resolve4 } from "node:dns/promises"
-import { bootMachine, networkDevice } from "lowland/machine"
+import { networkDevice } from "lowland/devices"
+import { bootMachine } from "lowland/machine"
 import { dhcpServer, dnsServer, ethernetNetwork, ipv4Host } from "lowland/network"
 import { nodeTcpProxy, nodeUdpProxy } from "lowland/node"
 

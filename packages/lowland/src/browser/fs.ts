@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-import {
-  type FS,
-  type FSAttributes,
-  type FSCreateContext,
-  type FSDirectoryEntry,
-  type FSSetAttributes,
-  type FSTimestamp,
-} from "../machine/virtio/fs.ts";
-import { type ErrnoCode, SystemError } from "../machine/error.ts";
+import type {
+  FS,
+  FSAttributes,
+  FSCreateContext,
+  FSDirectoryEntry,
+  FSSetAttributes,
+  FSTimestamp,
+} from "../devices/index.ts";
+import { type ErrnoCode, SystemError } from "../internal/error.ts";
 
 const FileType = {
   directory: 0o040000,

@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: MIT
 
-import {
-  blockDevice,
-  bootMachine,
-  fileSystemDevice,
-  entropyDevice,
-  type Device,
-} from "../machine/index.ts";
+import { blockDevice, entropyDevice, fileSystemDevice, networkDevice } from "../devices/index.ts";
+import type { EthernetNetwork } from "../network/index.ts";
+import { bootMachine, type Device } from "../machine/index.ts";
 import { guestAgent, MountFlags } from "../guest/index.ts";
-import { mount_overlay } from "../guest/overlay.ts";
-import { nat_network } from "../node/nat.ts";
-import { NodeFS, fileStorage } from "../node/index.ts";
+import { mount_overlay } from "../internal/overlay.ts";
+import { fileStorage, natNetwork, NodeFS } from "../node/index.ts";
 import { randomUUID } from "node:crypto";
 import { chmod, cp, lstat, mkdtemp, open, readdir, realpath, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -148,12 +143,12 @@ async function erofs_size(handle: Awaited<ReturnType<typeof open>>) {
 /** @internal Where named packages come from: the public repository, or a test fixture. */
 export interface PackageRepository {
   url: string;
-  network(): { device: Device; close(): void };
+  network(): EthernetNetwork;
 }
 
 const PUBLIC_REPOSITORY: PackageRepository = {
   url: REPOSITORY,
-  network: nat_network,
+  network: natNetwork,
 };
 
 /**
@@ -300,7 +295,7 @@ export async function build_image(
           output,
           inputs,
           entropyDevice(),
-          ...(network ? [network.device] : []),
+          ...(network ? [networkDevice(network, { dhcp: true })] : []),
         ],
       });
       const guest = await agent.init(machine);

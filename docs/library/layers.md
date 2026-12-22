@@ -4,8 +4,8 @@
 
 The machine boots a kernel. The guest agent supplies an initramfs and a
 vsock device. An application chooses the disks, the mount sequence and when
-it considers the system ready. The root import re-exports both APIs. Use
-`lowland/machine` alone for a boot without the agent.
+it considers the system ready. The root import re-exports them all. Use
+`lowland/machine` and `lowland/devices` for a boot without the agent.
 
 ## Devices
 
@@ -75,7 +75,8 @@ In Node, attach the image as the first block device, `/dev/vda`, and pass the co
 output to the terminal.
 
 ```js
-import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
+import { blockDevice, consoleDevice } from "lowland/devices";
+import { bootMachine } from "lowland/machine";
 import { fileStorage } from "lowland/node";
 
 const input = new ReadableStream({ start(controller) { controller.close(); } });

@@ -16,18 +16,16 @@ import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 import { Worker } from "node:worker_threads";
 import { guestAgent, MountFlags, type Guest } from "../../src/guest/index.ts";
-import { mount_overlay } from "../../src/guest/overlay.ts";
+import { mount_overlay } from "../../src/internal/overlay.ts";
 import {
   blockDevice,
-  bootMachine,
   consoleDevice,
   entropyDevice,
   memoryStorage,
   networkDevice,
-  workerDevice,
-  type VirtioDevice,
-} from "../../src/machine/index.ts";
-import type { VsockConnection } from "../../src/machine/virtio/vsock.ts";
+  type VsockConnection,
+} from "../../src/devices/index.ts";
+import { bootMachine, type VirtioDevice, workerDevice } from "../../src/machine/index.ts";
 import { ethernetNetwork, ipv4Host, type EthernetNetwork } from "../../src/network/index.ts";
 import { fileStorage } from "../../src/node/index.ts";
 import { null_storage } from "./devices.ts";

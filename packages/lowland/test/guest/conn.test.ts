@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GuestSession } from "../../src/guest/conn.ts";
-import type { VsockConnection, VsockDevice } from "../../src/machine/virtio/vsock.ts";
+import type { VsockConnection, VsockDevice } from "../../src/devices/vsock.ts";
 
 // Echo the greeting, supply a session epoll descriptor and leave the session
 // open. Count actual lane connections independently of the pool.

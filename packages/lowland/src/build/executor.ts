@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { packTree, type PackNode, type PackDirectory, type TreeSymlink } from "../erofs/write.ts";
+import { type PackDirectory, type PackNode, packTree, type TreeSymlink } from "../erofs/index.ts";
 import type { FileSystem, Guest } from "../guest/index.ts";
 import type { Built, Executor, Step, StepContext } from "./build.ts";
 import { BUILD_CPUS } from "./config.ts";
@@ -119,7 +119,7 @@ export async function capture(
 // directories in the initramfs, out of reach after enterRoot().
 async function mount_root(guest: Guest, caches: readonly { path: string; tag?: string }[]) {
   const { MountFlags } = await import("../guest/index.ts");
-  const { mount_overlay } = await import("../guest/overlay.ts");
+  const { mount_overlay } = await import("../internal/overlay.ts");
   await guest.fs.mkdir("/lower");
   await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
   await mount_overlay(guest, "/system", ["/lower"], "/rw");
@@ -175,8 +175,8 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   const { store, scratch, trees, signal, shell } = context;
   const source = await disk(step.root, store, trees, signal);
   const { guestAgent } = await import("../guest/index.ts");
-  const { bootMachine, blockDevice, entropyDevice, fileSystemDevice } =
-    await import("../machine/index.ts");
+  const { bootMachine } = await import("../machine/index.ts");
+  const { blockDevice, entropyDevice, fileSystemDevice } = await import("../devices/index.ts");
   const agent = guestAgent();
   const devices = [agent, entropyDevice(), blockDevice(source)];
   // Two paths with one id are two mounts of one device. Machines share these

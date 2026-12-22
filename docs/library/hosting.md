@@ -70,6 +70,7 @@ import:
     "imports": {
       "lowland": "/node_modules/lowland/dist/index.js",
       "lowland/machine": "/node_modules/lowland/dist/machine/index.js",
+      "lowland/devices": "/node_modules/lowland/dist/devices/index.js",
       "lowland/guest": "/node_modules/lowland/dist/guest/index.js",
       "lowland/image": "/node_modules/lowland/dist/image/index.js"
     }
@@ -87,7 +88,7 @@ separate assets. For an application image, fetch the file where you host
 it and supply the resulting storage to `blockDevice`.
 
 ```js
-import { blobStorage, blockDevice } from "lowland/machine";
+import { blobStorage, blockDevice } from "lowland/devices";
 
 const response = await fetch("/runner.erofs");
 if (!response.ok) throw new Error(`Image download failed (${response.status})`);

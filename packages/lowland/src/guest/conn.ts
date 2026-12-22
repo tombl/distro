@@ -12,7 +12,7 @@
 // the lane listener and epoll fd, so closing it always ends the session even
 // if every lane is blocked.
 
-import type { VsockConnection, VsockDevice } from "../machine/virtio/vsock.ts";
+import type { VsockConnection, VsockDevice } from "../devices/index.ts";
 import { GuestPoller } from "./poller.ts";
 import { ProtocolError } from "./abi.ts";
 import { U32LE, U64LE } from "../bytes/index.ts";

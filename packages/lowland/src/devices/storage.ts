@@ -4,7 +4,8 @@
 // filesystems. Its only check is one that holds for any disk: a disk is whole
 // sectors. Files are in lowland/node and OPFS is in lowland/browser.
 
-import type { BlockStorage } from "./virtio/block.ts";
+import { check_sectors } from "../internal/sectors.ts";
+import type { BlockStorage } from "./block.ts";
 
 /** Options for storage that the guest may be allowed to write. */
 export interface StorageOptions {
@@ -14,24 +15,6 @@ export interface StorageOptions {
    * underlying bytes allow. Defaults to `false`.
    */
   readonly writable?: boolean;
-}
-
-// Block devices count their capacity in whole sectors, and dropping a partial
-// final sector would truncate whatever the disk holds.
-const SECTOR_SIZE = 512;
-
-/**
- * Throws if `size` bytes are not whole sectors. `subject` names the disk in
- * the error, such as "the blob".
- *
- * @internal
- */
-export function check_sectors(subject: string, size: number): void {
-  if (size % SECTOR_SIZE !== 0) {
-    throw new Error(
-      `${subject} is not a disk image: got ${size} bytes, which is not a multiple of ${SECTOR_SIZE}`,
-    );
-  }
 }
 
 /**

@@ -1,7 +1,7 @@
 // The worker side of core.ts: devices behind serveDevice, and the bare
 // message round trip that bounds them.
 import { parentPort, workerData } from "node:worker_threads";
-import { serveDevice } from "../../src/machine/virtio/remote.ts";
+import { serveDevice } from "../../src/virtio/index.ts";
 import { device, type DeviceName } from "./devices.ts";
 
 const { mode, name } = workerData as { mode: "echo" | "serve" | "park"; name?: DeviceName };

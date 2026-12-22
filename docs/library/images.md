@@ -38,7 +38,7 @@ Include BusyBox only if you want its tools.
 ## `rootImage()`
 
 ```js
-import { blockDevice } from "lowland/machine";
+import { blockDevice } from "lowland/devices";
 import { rootImage } from "lowland/image";
 
 const disk = blockDevice(await rootImage());
@@ -73,8 +73,8 @@ be passed to `blockDevice`.
 | --- | --- |
 | `fileStorage(path)` from `lowland/node` | Node file, a block at a time |
 | `opfsStorage(handle)` from `lowland/browser` | A browser sync access handle |
-| `blobStorage(blob)` from `lowland/machine` | A Blob, such as a fetched image |
-| `memoryStorage(bytes)` from `lowland/machine` | A byte array |
+| `blobStorage(blob)` from `lowland/devices` | A Blob, such as a fetched image |
+| `memoryStorage(bytes)` from `lowland/devices` | A byte array |
 
 With a custom reader, implement `BlockStorage`. Its capacity must be a whole
 number of 512-byte sectors. Pass `{ writable: true }` to file, OPFS or memory

@@ -79,17 +79,21 @@ let
       ++ nativeBuildInputs;
     };
 
-  # The machine layer alone, compiled without Node's types and unit-tested.
+  # The machine and its devices alone, compiled without Node's types and unit-tested.
   # vm-test boots kernels through it, so those checks rerun only when the
   # machine or the kernel changes, not the rest of the package.
   machine = workspaceBuild {
     pname = "lowland-machine";
     nativeBuildInputs = [ pkgs.wasm-tools ];
     paths = [
+      "packages/lowland/package.json"
       "packages/lowland/tsconfig.json"
       "packages/lowland/scripts/bundle-worker.ts"
       "packages/lowland/src/bytes"
+      "packages/lowland/src/devices"
+      "packages/lowland/src/internal"
       "packages/lowland/src/machine"
+      "packages/lowland/src/virtio"
       "packages/lowland/test/machine"
       "packages/lowland/src/network/ethernet.ts"
     ];
@@ -97,7 +101,7 @@ let
       runHook preBuild
 
       cd packages/lowland
-      echo '{ "extends": "./tsconfig.json", "compilerOptions": { "types": [] }, "include": ["src/machine/**/*.ts"] }' \
+      echo '{ "extends": "./tsconfig.json", "compilerOptions": { "types": [] }, "include": ["src/machine/**/*.ts", "src/devices/**/*.ts"] }' \
         >tsconfig.machine.json
       pnpm exec tsc -p tsconfig.machine.json
       node scripts/bundle-worker.ts
@@ -110,7 +114,8 @@ let
 
       mkdir -p $out/assets
       cp -r dist $out/dist
-      echo '{ "type": "module" }' >$out/package.json
+      # Entry points outside this part fail to resolve.
+      cp package.json $out/package.json
       cp ${assets.kernel.path} $out/assets/${assets.kernel.name}
 
       runHook postInstall
@@ -327,11 +332,14 @@ let
         "packages/lowland/src/browser"
         "packages/lowland/src/build"
         "packages/lowland/src/bytes"
+        "packages/lowland/src/devices"
         "packages/lowland/src/erofs"
         "packages/lowland/src/guest"
+        "packages/lowland/src/internal"
         "packages/lowland/src/machine"
         "packages/lowland/src/network"
         "packages/lowland/src/node"
+        "packages/lowland/src/virtio"
         "packages/lowland/test/guest"
       ];
       built.assets = [
@@ -363,11 +371,15 @@ let
         paths = [
           "packages/lowland/src/build"
           "packages/lowland/src/bytes"
+          "packages/lowland/src/devices"
+          "packages/lowland/src/erofs"
           "packages/lowland/src/guest"
           "packages/lowland/src/image"
+          "packages/lowland/src/internal"
           "packages/lowland/src/machine"
           "packages/lowland/src/network"
           "packages/lowland/src/node"
+          "packages/lowland/src/virtio"
           "packages/lowland/test/image"
         ];
         built.assets = lib.attrValues assets;

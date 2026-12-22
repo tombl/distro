@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 
-import { nat_network } from "../node/nat.ts";
+import { fileStorage, natNetwork, NodeFS } from "../node/index.ts";
 import {
   type ChildProcess,
+  disk_with_serial,
   exitCode,
+  find_disks,
   type Guest,
   guestAgent,
   MountFlags,
@@ -12,20 +14,16 @@ import {
   SystemError,
   type TerminalSize,
 } from "../guest/index.ts";
-import { disk_with_serial, find_disks } from "../guest/disks.ts";
-import { mount_overlay } from "../guest/overlay.ts";
+import { mount_overlay } from "../internal/overlay.ts";
 import { rootImage } from "../image/index.ts";
 import {
   blockDevice,
   type BlockStorage,
-  bootMachine,
-  type Device,
   entropyDevice,
   fileSystemDevice,
-  type Machine,
-  type MachineExit,
-} from "../machine/index.ts";
-import { fileStorage, NodeFS } from "../node/index.ts";
+  networkDevice,
+} from "../devices/index.ts";
+import { bootMachine, type Device, type Machine, type MachineExit } from "../machine/index.ts";
 import { spawnSync } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
@@ -404,13 +402,18 @@ export interface RunMachine {
  */
 export async function startMachine(run: RunArguments): Promise<RunMachine> {
   const opened = await open_devices(run);
-  const network = run.network === "nat" ? nat_network() : undefined;
+  const network = run.network === "nat" ? natNetwork() : undefined;
   const agent = guestAgent();
   let machine: Machine;
   try {
     machine = await bootMachine({
       cpus: run.cpus ?? 1,
-      devices: [agent, entropyDevice(), ...opened.devices, ...(network ? [network.device] : [])],
+      devices: [
+        agent,
+        entropyDevice(),
+        ...opened.devices,
+        ...(network ? [networkDevice(network, { dhcp: true })] : []),
+      ],
     });
   } catch (error) {
     network?.close();

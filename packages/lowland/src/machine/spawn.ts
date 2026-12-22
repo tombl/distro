@@ -5,7 +5,7 @@
 // follow new Worker(new URL(…, import.meta.url)), like Vite, would otherwise
 // find the worker's URL inside the bundled worker and emit it a second time.
 
-import { listen_endpoint, post_endpoint, type Endpoint } from "./endpoint.ts";
+import { listen_endpoint, post_endpoint, type Endpoint } from "../internal/endpoint.ts";
 import { getBuiltinModule } from "./platform.ts";
 
 export interface WorkerHandle {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { networkDevice } from "../../src/machine/index.ts";
+import { networkDevice } from "../../src/devices/index.ts";
 import {
   ethernetNetwork,
   ipv4Host,
@@ -12,7 +12,7 @@ import {
   type EthernetNetwork,
 } from "../../src/network/index.ts";
 import { nodeTcpProxy } from "../../src/node/network.ts";
-import { guest_test, type TestGuest, type TestFixture } from "./fixture.ts";
+import { guest_test, type TestFixture, type TestGuest } from "./fixture.ts";
 import { collect, connect_with_retry } from "./helpers.ts";
 
 const encoder = new TextEncoder();

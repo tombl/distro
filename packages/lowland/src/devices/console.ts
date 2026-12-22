@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: MIT
 
-import { Struct, U16LE } from "../../bytes/index.ts";
-import { assert } from "../util.ts";
-import { LocalDevice, type VirtioDevice } from "./device.ts";
-import type { Virtqueue } from "./queue.ts";
-import { RxQueue } from "./rx.ts";
+import { Struct, U16LE } from "../bytes/index.ts";
+import { finishes_before } from "../internal/abort.ts";
+import { assert } from "../internal/assert.ts";
+import {
+  RxQueue,
+  virtioDevice,
+  type VirtioContext,
+  type VirtioDevice,
+  type VirtioDriver,
+  type Virtqueue,
+} from "../virtio/index.ts";
 
 const Features = {
   SIZE: 1n << 0n,
@@ -24,10 +30,15 @@ export interface ConsoleDevice extends VirtioDevice {
   resize(columns: number, rows: number): void;
 }
 
-class VirtioConsole extends LocalDevice {
+class ConsoleDriver implements VirtioDriver {
+  readonly id = 3;
+  readonly queues = 2;
+  readonly features = Features.SIZE;
+  readonly config = new Uint8Array(ConsoleConfig.size);
+  readonly #context: VirtioContext;
   readonly #reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   readonly #writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
-  readonly #size: ConsoleConfig;
+  readonly #size = new ConsoleConfig(this.config);
   readonly #rx = new RxQueue();
   // Linux exposes the legacy console receive queue before hvc0 is ready to
   // consume it. Its first transmit kick proves that the console handoff has
@@ -37,10 +48,12 @@ class VirtioConsole extends LocalDevice {
   #reader_cancellation: Promise<void> | undefined;
   #writer_abortion: Promise<void> | undefined;
 
-  constructor(input: ReadableStream<Uint8Array> | null, output: WritableStream<Uint8Array> | null) {
-    const config = new Uint8Array(ConsoleConfig.size);
-    super({ id: 3, queues: 2, features: Features.SIZE, config });
-    this.#size = new ConsoleConfig(config);
+  constructor(
+    context: VirtioContext,
+    input: ReadableStream<Uint8Array> | null,
+    output: WritableStream<Uint8Array> | null,
+  ) {
+    this.#context = context;
     this.#size.columns = 80;
     this.#size.rows = 24;
     this.#reader = input?.getReader();
@@ -50,14 +63,20 @@ class VirtioConsole extends LocalDevice {
       this.#reader?.releaseLock();
       throw error;
     }
+    context.signal.addEventListener("abort", () => {
+      this.#rx.close();
+      this.#opened.resolve();
+      this.#reader_cancellation = this.#reader?.cancel();
+      this.#writer_abortion = this.#writer?.abort();
+    });
     if (this.#reader) this.#pump(this.#reader).catch(console.error);
   }
 
   async #receivable() {
-    while (!this.stopped && !(this.#guest_ready && this.#rx.available > 0)) {
+    while (!this.#context.signal.aborted && !(this.#guest_ready && this.#rx.available > 0)) {
       await (this.#guest_ready ? this.#rx.ready() : this.#opened.promise);
     }
-    return !this.stopped;
+    return !this.#context.signal.aborted;
   }
 
   // Input is read from the host stream only when the guest has a buffer for
@@ -86,15 +105,15 @@ class VirtioConsole extends LocalDevice {
     }
   }
 
-  protected kick(vq: number, queue: Virtqueue) {
-    if (vq === 0) {
-      if (this.#reader) this.#rx.post(queue);
+  kick(index: number, queue: Virtqueue, signal: AbortSignal) {
+    if (index === 0) {
+      if (this.#reader) this.#rx.post(queue, signal);
       return;
     }
-    return this.#transmit(queue);
+    return this.#transmit(queue, signal);
   }
 
-  async #transmit(queue: Virtqueue) {
+  async #transmit(queue: Virtqueue, signal: AbortSignal) {
     if (!this.#guest_ready) {
       this.#guest_ready = true;
       this.#opened.resolve();
@@ -103,31 +122,25 @@ class VirtioConsole extends LocalDevice {
       let n = 0;
       for (const { array, writable } of chain) {
         assert(!writable, "transmitter must be readable");
-        await this.#writer?.write(array);
+        // The output stream may keep the chunk, so it gets a copy. Waiting for
+        // it to be taken throttles the guest, but must not hold up a reset.
+        const written = this.#writer?.write(array.slice());
+        if (written && !(await finishes_before(signal, written))) return;
         n += array.byteLength;
       }
       chain.release(n);
     }
   }
 
-  protected reset() {
-    // Receive descriptors belong to the old queue, but host input belongs to
-    // the console and must survive the reset.
-    this.#rx.reset();
+  reset() {
+    // The console handoff starts over. Input still belongs to the console, so
+    // wake the pump to wait on the replacement.
     this.#guest_ready = false;
-    // Wake the pump so it waits on the replacement.
     this.#opened.resolve();
     this.#opened = Promise.withResolvers();
   }
 
-  protected stop() {
-    this.#rx.close();
-    this.#opened.resolve();
-    this.#reader_cancellation ??= this.#reader?.cancel();
-    this.#writer_abortion ??= this.#writer?.abort();
-  }
-
-  protected async close_backend() {
+  async close() {
     const results = await Promise.allSettled([this.#reader_cancellation, this.#writer_abortion]);
     this.#reader?.releaseLock();
     this.#writer?.releaseLock();
@@ -147,7 +160,7 @@ class VirtioConsole extends LocalDevice {
     if (this.#size.columns === columns && this.#size.rows === rows) return;
     this.#size.columns = columns;
     this.#size.rows = rows;
-    this.update_config();
+    this.#context.updateConfig();
   }
 }
 
@@ -165,9 +178,7 @@ export function consoleDevice(
   input: ReadableStream<Uint8Array> | null,
   output: WritableStream<Uint8Array> | null,
 ): ConsoleDevice {
-  const device = new VirtioConsole(input, output);
-  return {
-    virtio: device,
-    resize: (columns: number, rows: number) => device.resize(columns, rows),
-  };
+  let driver!: ConsoleDriver;
+  const device = virtioDevice((context) => (driver = new ConsoleDriver(context, input, output)));
+  return { ...device, resize: (columns, rows) => driver.resize(columns, rows) };
 }

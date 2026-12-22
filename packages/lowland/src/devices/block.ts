@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: MIT
 
-import { Struct, U32LE, U64LE } from "../../bytes/index.ts";
-import { assert } from "../util.ts";
-import { LocalDevice, type VirtioDevice } from "./device.ts";
-import type { Virtqueue, VirtqueueChain } from "./queue.ts";
+import { Struct, U32LE, U64LE } from "../bytes/index.ts";
+import { assert } from "../internal/assert.ts";
+import {
+  virtioDevice,
+  type VirtioContext,
+  type VirtioDevice,
+  type VirtioDriver,
+  type Virtqueue,
+  type VirtqueueChain,
+} from "../virtio/index.ts";
 
 const BlockDeviceFeatures = {
   SEG_MAX: 1n << 2n,
@@ -81,16 +87,16 @@ export interface BlockDeviceOptions {
   /**
    * The disk's serial number, which the guest reads from
    * `/sys/block/vdX/serial`. It identifies the disk regardless of the order
-   * the guest discovered its devices in. At most 20 printable ASCII
-   * characters. Defaults to empty.
+   * the guest discovered its devices in. At most 20 characters from
+   * `[0-9A-Za-z#+.:=@_-]`, so that it can name a file. Defaults to empty.
    */
   serial?: string;
 }
 
 function encode_serial(serial: string) {
   assert(
-    /^[\x20-\x7e]*$/.test(serial) && serial.length <= ID_BYTES,
-    "block device serial must be at most 20 printable ASCII characters",
+    /^[0-9A-Za-z#+.:=@_-]{0,20}$/.test(serial),
+    "block device serial must be at most 20 characters from [0-9A-Za-z#+.:=@_-]",
   );
   const id = new Uint8Array(ID_BYTES);
   id.set(new TextEncoder().encode(serial));
@@ -164,7 +170,12 @@ function sector_count(capacity: number) {
   return BigInt(Math.floor(capacity / 512));
 }
 
-class BlockTransport extends LocalDevice {
+class BlockDriver implements VirtioDriver {
+  readonly id = 2;
+  readonly queues = 1;
+  readonly features: bigint;
+  readonly config = new Uint8Array(BlockDeviceConfig.size);
+  readonly #context: VirtioContext;
   readonly #storage: BlockStorage;
   /** Writes in flight, which a flush must wait for. */
   readonly #writes = new Set<Promise<number>>();
@@ -172,17 +183,16 @@ class BlockTransport extends LocalDevice {
   #capacity: bigint;
   readonly #id: Uint8Array;
 
-  constructor(storage: BlockStorage, options: BlockDeviceOptions) {
-    const config = new Uint8Array(BlockDeviceConfig.size);
-    const fields = new BlockDeviceConfig(config);
+  constructor(context: VirtioContext, storage: BlockStorage, options: BlockDeviceOptions) {
+    const fields = new BlockDeviceConfig(this.config);
     const sectors = sector_count(storage.capacity);
     fields.capacity = sectors;
     fields.seg_max = SEG_MAX;
-    let features = BlockDeviceFeatures.SEG_MAX;
-    if (storage.flush) features |= BlockDeviceFeatures.FLUSH;
-    if (!storage.write) features |= BlockDeviceFeatures.RO;
-    // Storage works on guest memory directly; a guest reset waits for it.
-    super({ id: 2, queues: 1, features, config, views: true });
+    this.features =
+      BlockDeviceFeatures.SEG_MAX |
+      (storage.flush ? BlockDeviceFeatures.FLUSH : 0n) |
+      (storage.write ? 0n : BlockDeviceFeatures.RO);
+    this.#context = context;
     this.#storage = storage;
     this.#capacity = sectors * 512n;
     this.#id = encode_serial(options.serial ?? "");
@@ -193,13 +203,13 @@ class BlockTransport extends LocalDevice {
     if (sectors * 512n === this.#capacity) return;
     this.#capacity = sectors * 512n;
     new BlockDeviceConfig(this.config).capacity = sectors;
-    this.update_config();
+    this.#context.updateConfig();
   }
 
-  protected kick(_vq: number, queue: Virtqueue) {
+  kick(_index: number, queue: Virtqueue) {
     // Requests are independent: start each one now and let them complete in
     // any order, rather than holding later chains behind slow storage.
-    for (const chain of queue) this.spawn(this.#request(chain));
+    for (const chain of queue) this.#context.waitUntil(this.#request(chain));
   }
 
   async #request(chain: VirtqueueChain) {
@@ -334,7 +344,7 @@ class BlockTransport extends LocalDevice {
     chain.release(written);
   }
 
-  protected close_backend() {
+  close() {
     return this.#storage.close?.();
   }
 }
@@ -363,6 +373,7 @@ export interface BlockDevice extends VirtioDevice {
  * ```
  */
 export function blockDevice(storage: BlockStorage, options: BlockDeviceOptions = {}): BlockDevice {
-  const virtio = new BlockTransport(storage, options);
-  return { virtio, refreshCapacity: () => virtio.refreshCapacity() };
+  let driver!: BlockDriver;
+  const device = virtioDevice((context) => (driver = new BlockDriver(context, storage, options)));
+  return { ...device, refreshCapacity: () => driver.refreshCapacity() };
 }

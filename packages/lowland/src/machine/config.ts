@@ -2,7 +2,7 @@
 
 import { exec_cache_args } from "./exec-cache.ts";
 import type { BootMachineOptions } from "./index.ts";
-import type { InitramfsArchive } from "./virtio/device.ts";
+import type { InitramfsArchive } from "../virtio/index.ts";
 
 /** The largest initramfs a machine accepts: 1 GiB, a quarter of wasm32 memory. */
 const MAX_INITRAMFS = 2 ** 30;

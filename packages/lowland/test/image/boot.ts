@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 
 import type { TestContext } from "node:test";
-import { blockDevice, bootMachine, type BlockStorage } from "../../src/machine/index.ts";
+import { blockDevice, type BlockStorage } from "../../src/devices/index.ts";
+import { bootMachine } from "../../src/machine/index.ts";
 import { guestAgent, MountFlags } from "../../src/guest/index.ts";
-import { mount_overlay } from "../../src/guest/overlay.ts";
+import { mount_overlay } from "../../src/internal/overlay.ts";
 
 export interface ImageBootOptions {
   /** The image's filesystem. Defaults to `"erofs"`. */

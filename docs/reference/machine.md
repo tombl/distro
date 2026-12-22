@@ -2,7 +2,7 @@
 
 # lowland/machine
 
-The kernel, its workers, virtio devices and disks.
+The kernel, its workers, and virtio for writing your own devices.
 
 ```ts
 import { … } from "lowland/machine";
@@ -12,204 +12,29 @@ import { … } from "lowland/machine";
 
 ## Contents
 
-- [`blobStorage()`](#blobstorage) · Serves a read-only disk from a blob, reading only the ranges the guest asks for.
-- [`blockDevice()`](#blockdevice) · A virtio block device backed by a storage object.
-- [`interface BlockDevice`](#interface-blockdevice)
-- [`BlockDeviceOptions`](#blockdeviceoptions) · Options for [`blockDevice`](#blockdevice).
-- [`BlockStorage`](#blockstorage) · The storage behind a block device.
 - [`bootMachine()`](#bootmachine) · Start one kernel.
 - [`BootMachineOptions`](#bootmachineoptions) · The resources and boot configuration of a Linux machine.
-- [`consoleDevice()`](#consoledevice) · A virtio console: a byte pipe to a tty, visible in the guest as `/dev/hvc0`.
-- [`interface ConsoleDevice`](#interface-consoledevice) · A console device whose dimensions can be changed after boot.
 - [`Device`](#device) · Wiring for one machine.
 - [`Endpoint`](#endpoint) · A browser Worker, MessagePort, or Node worker used for bidirectional messages.
-- [`entropyDevice()`](#entropydevice) · Feed the guest randomness pool from `crypto.getRandomValues`.
 - [`ErrnoCode`](#errnocode) · The errno codes [`SystemError`](#systemerror) names, such as `"ENOENT"`.
 - [`ExecCacheOptions`](#execcacheoptions) · Bounds of a machine's exec cache.
-- [`fileSystemDevice()`](#filesystemdevice) · Creates a virtio-fs device backed by a JavaScript filesystem object.
-- [`FS`](#fs) · The host-side filesystem contract used by virtio-fs.
-- [`FSAttributes`](#fsattributes) · Unix metadata presented to the guest.
-- [`FSCreateContext`](#fscreatecontext)
-- [`FSDeviceOptions`](#fsdeviceoptions)
-- [`FSDirectoryEntry`](#fsdirectoryentry)
-- [`FSSetAttributes`](#fssetattributes)
-- [`FSStat`](#fsstat)
-- [`FSTimestamp`](#fstimestamp)
 - [`InitramfsArchive`](#initramfsarchive) · An uncompressed newc archive, or an archive that is still loading.
 - [`Machine`](#machine) · One execution of the kernel.
 - [`MachineExit`](#machineexit) · A reboot ends this machine.
 - [`MachinePanicError`](#machinepanicerror)
-- [`memoryStorage()`](#memorystorage) · Serves a disk held in memory.
-- [`networkDevice()`](#networkdevice) · A virtio-net NIC attached to an Ethernet network.
-- [`interface NetworkDevice`](#interface-networkdevice) · A virtio-net NIC attached to an Ethernet network.
-- [`NetworkDeviceOptions`](#networkdeviceoptions) · Configuration for a virtio-net NIC.
+- [`RxQueue`](#rxqueue) · Receive buffers the guest has posted, waiting for host data.
 - [`serveDevice()`](#servedevice) · Takes ownership of the virtio transport and serves it over `endpoint`.
 - [`serveDeviceError()`](#servedeviceerror) · Reports over `endpoint` that the device could not be set up, instead of serving it: [`workerDevice`](#workerdevice) rejects with an error carrying the same `name` and `message`.
-- [`StorageOptions`](#storageoptions) · Options for storage that the guest may be allowed to write.
 - [`SystemError`](#systemerror) · A system call failed with an errno: one the guest's kernel returned, or one a filesystem shared into the guest returns to it.
-- [`virtioDevice()`](#virtiodevice) · Build a device using copied descriptor buffers and packed virtqueues.
+- [`VirtioContext`](#virtiocontext) · What the transport gives a driver, for as long as the device exists.
+- [`virtioDevice()`](#virtiodevice) · Build a device on the common virtio transport: feature negotiation, packed virtqueues, interrupts and orderly reset.
 - [`interface VirtioDevice`](#interface-virtiodevice) · A device that contributes live hardware to the virtio bus.
 - [`VirtioDriver`](#virtiodriver) · Device-specific operations for [`virtioDevice`](#virtiodevice).
 - [`VirtioTransport`](#virtiotransport) · Live hardware, owned by the caller until handed to a machine or worker.
-- [`Virtqueue`](#virtqueue) · A virtqueue, as seen by a device handler: iterate it to take the chains the guest queued for this kick.
-- [`VirtqueueBuffer`](#virtqueuebuffer) · One descriptor's view into the machine's memory.
-- [`VirtqueueChain`](#virtqueuechain) · A chain of descriptors making up one request.
-- [`VsockConnection`](#vsockconnection) · A stream connection between this process and a guest, over vsock.
-- [`vsockDevice()`](#vsockdevice) · A virtio-vsock device.
-- [`interface VsockDevice`](#interface-vsockdevice) · A virtio-vsock device: stream sockets between the guest and this process, addressed by port.
-- [`VsockListener`](#vsocklistener) · A listener for guest-initiated vsock connections on one port.
+- [`Virtqueue`](#virtqueue) · The chains the guest has made available.
+- [`VirtqueueBuffer`](#virtqueuebuffer) · One buffer of a chain, in place in the guest's memory.
+- [`VirtqueueChain`](#virtqueuechain) · A request: the buffers the guest gives the device, until it is released.
 - [`workerDevice()`](#workerdevice) · Creates an attachable virtio device whose driver and queue traversal live in `endpoint`, normally a dedicated Worker serving a device with [`serveDevice`](#servedevice).
-
-## blobStorage()
-
-```ts
-function blobStorage(blob: Blob): BlockStorage;
-```
-
-Serves a read-only disk from a blob, reading only the ranges the guest
-asks for. The blob is not copied: a `File` from a file picker or Node's
-`openAsBlob()` is read on demand, whatever its size, and a fetched
-response's `blob()` is read from wherever the browser keeps it. The blob
-must be whole 512-byte sectors.
-
-**Example** · Serve a disk the user picked
-
-```ts
-const [handle] = await showOpenFilePicker();
-blockDevice(blobStorage(await handle.getFile()), { serial: "data" })
-```
-
-## blockDevice()
-
-```ts
-function blockDevice(storage: BlockStorage, options: BlockDeviceOptions = {}): BlockDevice;
-```
-
-A virtio block device backed by a storage object.
-
-**Example** · Serve a read-only root filesystem image
-
-```ts
-blockDevice(
-  {
-    capacity: rootfs.byteLength,
-    read(offset, target) {
-      const source = rootfs.subarray(offset, offset + target.byteLength);
-      target.set(source);
-      return source.byteLength;
-    },
-  },
-  { serial: "root" },
-)
-```
-
-## interface BlockDevice
-
-```ts
-interface BlockDevice extends VirtioDevice { … }
-```
-
-### BlockDevice.refreshCapacity()
-
-```ts
-refreshCapacity(): void;
-```
-
-After resizing the backing storage, publish its new capacity to the guest.
-
-## BlockDeviceOptions
-
-```ts
-interface BlockDeviceOptions { … }
-```
-
-Options for [`blockDevice`](#blockdevice).
-
-### BlockDeviceOptions.serial
-
-```ts
-serial?: string;
-```
-
-The disk's serial number, which the guest reads from
-`/sys/block/vdX/serial`. It identifies the disk regardless of the order
-the guest discovered its devices in. At most 20 printable ASCII
-characters. Defaults to empty.
-
-## BlockStorage
-
-```ts
-interface BlockStorage { … }
-```
-
-The storage behind a block device.
-
-The arrays passed to storage are the guest's own memory. Use them only
-until the returned promise settles: a guest reset waits for that, then
-reuses the memory.
-
-A call that throws or rejects, or moves fewer bytes than asked, fails only
-its request: the guest sees an I/O error (EIO) and the device carries on.
-
-### BlockStorage.read()
-
-```ts
-read(offset: number, target: Uint8Array): MaybePromise<number>;
-```
-
-Reads into `target` at `offset`, returning the bytes read.
-
-### BlockStorage.write()
-
-```ts
-write?(offset: number, data: Uint8Array): MaybePromise<number>;
-```
-
-Writes `data` at `offset`, returning the bytes written. Without it the device is read-only.
-
-### BlockStorage.readv()
-
-```ts
-readv?(offset: number, targets: readonly Uint8Array[]): MaybePromise<number>;
-```
-
-Reads consecutive bytes at `offset` into each of `targets` in turn,
-returning the bytes read. Optional: without it, a request split across
-guest memory takes one `read()` per contiguous piece.
-
-### BlockStorage.writev()
-
-```ts
-writev?(offset: number, sources: readonly Uint8Array[]): MaybePromise<number>;
-```
-
-Writes each of `sources` in turn at `offset`, returning the bytes written. Optional, like `readv`.
-
-### BlockStorage.flush()
-
-```ts
-flush?(): MaybePromise<void>;
-```
-
-Flushes completed writes. Its presence advertises the flush feature.
-Requests may be in flight concurrently, but a flush is only issued once
-every write requested before it has completed.
-
-### BlockStorage.close()
-
-```ts
-close?(): MaybePromise<void>;
-```
-
-Releases storage resources when the device closes.
-
-### BlockStorage.capacity
-
-```ts
-capacity: number;
-```
-
-Total size in bytes.
 
 ## bootMachine()
 
@@ -324,41 +149,6 @@ readonly runtime?: {
 
 Optional host runtime tuning.
 
-## consoleDevice()
-
-```ts
-function consoleDevice(
-  input: ReadableStream<Uint8Array> | null,
-  output: WritableStream<Uint8Array> | null,
-): ConsoleDevice;
-```
-
-A virtio console: a byte pipe to a tty, visible in the guest as
-`/dev/hvc0`.
-
-`input` is a `ReadableStream` of bytes sent to the tty, as from a keyboard.
-It is read only as fast as the guest consumes it. `output` is a
-`WritableStream` of bytes from the tty for a terminal to render. Either may
-be `null`: `consoleDevice(null, output)` is a read-only console, such as a
-boot log.
-
-## interface ConsoleDevice
-
-```ts
-interface ConsoleDevice extends VirtioDevice { … }
-```
-
-A console device whose dimensions can be changed after boot.
-
-### ConsoleDevice.resize()
-
-```ts
-resize(columns: number, rows: number): void;
-```
-
-Changes the console's dimensions. The console boots at 80×24. The guest
-sees the new size and delivers `SIGWINCH` to the foreground process.
-
 ## Device
 
 ```ts
@@ -393,14 +183,6 @@ type Endpoint = EventEndpoint | EmitterEndpoint;
 ```
 
 A browser Worker, MessagePort, or Node worker used for bidirectional messages.
-
-## entropyDevice()
-
-```ts
-function entropyDevice(): VirtioDevice;
-```
-
-Feed the guest randomness pool from `crypto.getRandomValues`.
 
 ## ErrnoCode
 
@@ -447,485 +229,6 @@ idleTimeoutMs?: number;
 How long an image stays unused before the cache drops it. Default 5
 minutes. `Infinity` turns the timeout off, leaving images until eviction
 or reboot.
-
-## fileSystemDevice()
-
-```ts
-function fileSystemDevice<TNode extends object, THandle, T extends FS<TNode, THandle>>(
-  filesystem: T & RequiresDurability<T>,
-  options: FSDeviceOptions,
-): VirtioDevice;
-```
-
-Creates a virtio-fs device backed by a JavaScript filesystem object.
-
-Cached devices use one-second metadata/name validity. `cache: false` uses
-zero validity. Both retain the guest data page cache. This transport does not
-advertise direct I/O: upstream virtio-fs extracts the caller's user pages,
-while wasm process memory is private to its owner worker and cannot be placed
-directly on the shared virtqueue. Supporting it would require a separate
-kernel bounce-buffer implementation.
-
-Neither policy enables DAX or a writeback cache.
-
-## FS
-
-```ts
-interface FS<TNode, THandle> { … }
-```
-
-The host-side filesystem contract used by virtio-fs.
-
-Names are single, valid UTF-8 path components. Methods which are absent are
-reported to the guest as unsupported. Sync methods may return promises.
-
-`TNode` and `THandle` are the backend's node and open-file types. The device
-never inspects them. A writable backend (one providing `write` or `create`)
-must also provide `flush` and `fsync`. Use no-op implementations for an
-already-durable or ephemeral store.
-
-### FS.TNode
-
-```ts
-TNode
-```
-
-### FS.THandle
-
-```ts
-THandle
-```
-
-### FS.root
-
-```ts
-readonly root: TNode;
-```
-
-### FS.lookup()
-
-```ts
-lookup(parent: TNode, name: string): MaybePromise<TNode | undefined>;
-```
-
-### FS.getattr()
-
-```ts
-getattr(node: TNode, handle?: THandle): MaybePromise<FSAttributes>;
-```
-
-### FS.setattr()
-
-```ts
-setattr?(node: TNode, attributes: FSSetAttributes, handle?: THandle): MaybePromise<FSAttributes>;
-```
-
-### FS.readlink()
-
-```ts
-readlink?(node: TNode): MaybePromise<string>;
-```
-
-### FS.symlink()
-
-```ts
-symlink?(
-  parent: TNode,
-  name: string,
-  target: string,
-  context: FSCreateContext,
-): MaybePromise<TNode>;
-```
-
-### FS.mkdir()
-
-```ts
-mkdir?(parent: TNode, name: string, context: FSCreateContext): MaybePromise<TNode>;
-```
-
-### FS.unlink()
-
-```ts
-unlink?(parent: TNode, name: string): MaybePromise<void>;
-```
-
-### FS.rmdir()
-
-```ts
-rmdir?(parent: TNode, name: string): MaybePromise<void>;
-```
-
-### FS.rename()
-
-```ts
-rename?(oldParent: TNode, oldName: string, newParent: TNode, newName: string): MaybePromise<void>;
-```
-
-### FS.open()
-
-```ts
-open?(node: TNode, flags: number): MaybePromise<THandle>;
-```
-
-### FS.create()
-
-```ts
-create?(
-  parent: TNode,
-  name: string,
-  flags: number,
-  context: FSCreateContext,
-): MaybePromise<{
-  node: TNode;
-  handle: THandle;
-}>;
-```
-
-### FS.read()
-
-```ts
-read?(node: TNode, handle: THandle, offset: bigint, length: number): MaybePromise<Uint8Array>;
-```
-
-### FS.write()
-
-```ts
-write?(node: TNode, handle: THandle, offset: bigint, data: Uint8Array): MaybePromise<number>;
-```
-
-### FS.flush()
-
-```ts
-flush?(node: TNode, handle: THandle): MaybePromise<void>;
-```
-
-### FS.fsync()
-
-```ts
-fsync?(node: TNode, handle: THandle, dataOnly: boolean): MaybePromise<void>;
-```
-
-### FS.release()
-
-```ts
-release?(node: TNode, handle: THandle): MaybePromise<void>;
-```
-
-### FS.opendir()
-
-```ts
-opendir?(node: TNode, flags: number): MaybePromise<THandle>;
-```
-
-### FS.readdir()
-
-```ts
-readdir?(
-  node: TNode,
-  handle: THandle,
-): MaybePromise<Iterable<FSDirectoryEntry<TNode>> | AsyncIterable<FSDirectoryEntry<TNode>>>;
-```
-
-### FS.releasedir()
-
-```ts
-releasedir?(node: TNode, handle: THandle): MaybePromise<void>;
-```
-
-### FS.access()
-
-```ts
-access?(node: TNode, mask: number): MaybePromise<void>;
-```
-
-### FS.statfs()
-
-```ts
-statfs?(node: TNode): MaybePromise<FSStat>;
-```
-
-### FS.destroy()
-
-```ts
-destroy?(): MaybePromise<void>;
-```
-
-## FSAttributes
-
-```ts
-interface FSAttributes { … }
-```
-
-Unix metadata presented to the guest. `mode` includes both the file type
-bits and permissions (for example `0o100644` for a regular file).
-
-### FSAttributes.mode
-
-```ts
-mode: number;
-```
-
-### FSAttributes.size
-
-```ts
-size: bigint;
-```
-
-### FSAttributes.atime
-
-```ts
-atime?: FSTimestamp;
-```
-
-### FSAttributes.mtime
-
-```ts
-mtime?: FSTimestamp;
-```
-
-### FSAttributes.ctime
-
-```ts
-ctime?: FSTimestamp;
-```
-
-### FSAttributes.blocks
-
-```ts
-blocks?: bigint;
-```
-
-### FSAttributes.nlink
-
-```ts
-nlink?: number;
-```
-
-### FSAttributes.uid
-
-```ts
-uid?: number;
-```
-
-### FSAttributes.gid
-
-```ts
-gid?: number;
-```
-
-### FSAttributes.rdev
-
-```ts
-rdev?: number;
-```
-
-### FSAttributes.blockSize
-
-```ts
-blockSize?: number;
-```
-
-## FSCreateContext
-
-```ts
-interface FSCreateContext { … }
-```
-
-### FSCreateContext.mode
-
-```ts
-mode: number;
-```
-
-### FSCreateContext.uid
-
-```ts
-uid: number;
-```
-
-### FSCreateContext.gid
-
-```ts
-gid: number;
-```
-
-## FSDeviceOptions
-
-```ts
-interface FSDeviceOptions { … }
-```
-
-### FSDeviceOptions.tag
-
-```ts
-tag: string;
-```
-
-Mount tag advertised to the guest.
-
-### FSDeviceOptions.cache
-
-```ts
-cache?: boolean;
-```
-
-Cache metadata and names in the guest for one second. Defaults to true.
-
-When false, FUSE entry and attribute validity are zero. This does not
-disable the guest data page cache and does not provide direct I/O.
-
-## FSDirectoryEntry
-
-```ts
-interface FSDirectoryEntry<TNode> { … }
-```
-
-### FSDirectoryEntry.TNode
-
-```ts
-TNode
-```
-
-### FSDirectoryEntry.name
-
-```ts
-name: string;
-```
-
-### FSDirectoryEntry.node
-
-```ts
-node: TNode;
-```
-
-### FSDirectoryEntry.mode
-
-```ts
-mode?: number;
-```
-
-The entry's mode, if the backend already knows it. Only the file type
-bits are used. Without it, READDIR calls getattr for the entry's type.
-
-## FSSetAttributes
-
-```ts
-interface FSSetAttributes { … }
-```
-
-### FSSetAttributes.mode
-
-```ts
-mode?: number;
-```
-
-### FSSetAttributes.size
-
-```ts
-size?: bigint;
-```
-
-### FSSetAttributes.uid
-
-```ts
-uid?: number;
-```
-
-### FSSetAttributes.gid
-
-```ts
-gid?: number;
-```
-
-### FSSetAttributes.atime
-
-```ts
-atime?: FSTimestamp | "now";
-```
-
-### FSSetAttributes.mtime
-
-```ts
-mtime?: FSTimestamp | "now";
-```
-
-### FSSetAttributes.ctime
-
-```ts
-ctime?: FSTimestamp;
-```
-
-## FSStat
-
-```ts
-interface FSStat { … }
-```
-
-### FSStat.blocks
-
-```ts
-blocks?: bigint;
-```
-
-### FSStat.blocksFree
-
-```ts
-blocksFree?: bigint;
-```
-
-### FSStat.blocksAvailable
-
-```ts
-blocksAvailable?: bigint;
-```
-
-### FSStat.files
-
-```ts
-files?: bigint;
-```
-
-### FSStat.filesFree
-
-```ts
-filesFree?: bigint;
-```
-
-### FSStat.blockSize
-
-```ts
-blockSize?: number;
-```
-
-### FSStat.fragmentSize
-
-```ts
-fragmentSize?: number;
-```
-
-### FSStat.nameLength
-
-```ts
-nameLength?: number;
-```
-
-## FSTimestamp
-
-```ts
-interface FSTimestamp { … }
-```
-
-### FSTimestamp.seconds
-
-```ts
-seconds: bigint;
-```
-
-### FSTimestamp.nanoseconds
-
-```ts
-nanoseconds?: number;
-```
 
 ## InitramfsArchive
 
@@ -985,78 +288,76 @@ constructor();
 
 ### MachinePanicError.prototype
 
-## memoryStorage()
+## RxQueue
 
 ```ts
-function memoryStorage(bytes: Uint8Array, options: StorageOptions = {}): BlockStorage;
+class RxQueue { … }
 ```
 
-Serves a disk held in memory. A writable disk is modified in place, so
-the caller sees the guest's writes in `bytes`, including after the machine
-exits. `bytes` must be whole 512-byte sectors.
+Receive buffers the guest has posted, waiting for host data. Host data and
+guest buffers arrive independently: a kick posts buffers here, and whatever
+produces the data waits on `ready()` until there is somewhere to put it.
+That wait is the device's backpressure.
 
-**Example** · Keep a writable disk across reboots
+**Example**
 
 ```ts
-blockDevice(memoryStorage(bytes, { writable: true }), { serial: "data" })
+const rx = new RxQueue();
+virtioDevice(({ signal }) => {
+  signal.addEventListener("abort", () => rx.close());
+  return { id, queues: 1, kick: (_index, queue, signal) => rx.post(queue, signal) };
+});
 ```
 
-## networkDevice()
+### RxQueue.post()
 
 ```ts
-function networkDevice(
-  network: EthernetNetwork,
-  options: NetworkDeviceOptions = {},
-): NetworkDevice;
+post(queue: Virtqueue, signal: AbortSignal);
 ```
 
-A virtio-net NIC attached to an Ethernet network. NICs on the same
-network exchange ordinary Ethernet frames without any host TCP/IP
-involvement. Frames for the guest are held until it posts receive buffers;
-past a small backlog, the NIC's port handler returns a promise, so unicast
-senders that await `EthernetPort.send` are throttled to the guest's pace.
+Takes the chains from a receive-queue kick. `signal` is the kick's own:
+the buffers are dropped when the guest takes the queue back.
 
-## interface NetworkDevice
+### RxQueue.available
 
 ```ts
-interface NetworkDevice extends VirtioDevice { … }
+get available();
 ```
 
-A virtio-net NIC attached to an Ethernet network.
+The number of posted chains. Zero means the device cannot receive.
 
-### NetworkDevice.macAddress
+### RxQueue.closed
 
 ```ts
-readonly macAddress: MacAddress;
+get closed();
 ```
 
-The NIC's MAC address.
-
-## NetworkDeviceOptions
+### RxQueue.ready()
 
 ```ts
-interface NetworkDeviceOptions { … }
+ready(): Promise<void>;
 ```
 
-Configuration for a virtio-net NIC.
+Resolves once a chain is posted, or the queue closes.
 
-### NetworkDeviceOptions.macAddress
+### RxQueue.deliver()
 
 ```ts
-macAddress?: MacAddress;
+deliver(fill: (chain: VirtqueueChain) => number): boolean;
 ```
 
-Defaults to a random locally-administered address.
+Fills the next posted chain and releases it with the byte count `fill`
+returns. Returns false, without calling `fill`, when no chain is posted.
 
-### NetworkDeviceOptions.dhcp
+### RxQueue.close()
 
 ```ts
-dhcp?: boolean;
+close();
 ```
 
-Adds `ip=dhcp`. Linux selects one responding interface across the
-machine and waits for DHCP before init. Omit this for an unconfigured
-NIC or when selecting an interface explicitly with kernel arguments.
+Drops the posted chains and wakes every waiter, permanently.
+
+### RxQueue.prototype
 
 ## serveDevice()
 
@@ -1099,24 +400,6 @@ try {
   serveDeviceError(self, error);
 }
 ```
-
-## StorageOptions
-
-```ts
-interface StorageOptions { … }
-```
-
-Options for storage that the guest may be allowed to write.
-
-### StorageOptions.writable
-
-```ts
-readonly writable?: boolean;
-```
-
-Lets the guest write to the disk. Without it the storage has no
-`write()` or `flush()`, so the block device is read-only, whatever the
-underlying bytes allow. Defaults to `false`.
 
 ## SystemError
 
@@ -1171,15 +454,55 @@ The errno's name, or `undefined` for a number this table does not name.
 
 ### SystemError.prototype
 
+## VirtioContext
+
+```ts
+interface VirtioContext { … }
+```
+
+What the transport gives a driver, for as long as the device exists.
+
+### VirtioContext.signal
+
+```ts
+readonly signal: AbortSignal;
+```
+
+Aborts when the device starts closing, for work that is not tied to a
+queue, such as reading a host stream. `close()` runs after it.
+
+### VirtioContext.waitUntil()
+
+```ts
+waitUntil(work: PromiseLike<unknown>): void;
+```
+
+Keeps guest memory in place for work that outlives its kick, such as a
+request handled alongside later ones. A reset and a close wait for it to
+settle. A rejection crashes the machine, like a failed kick.
+
+### VirtioContext.updateConfig()
+
+```ts
+updateConfig(): void;
+```
+
+Publishes the bytes now in the driver's `config` and interrupts the guest.
+
 ## virtioDevice()
 
 ```ts
-function virtioDevice(driver: VirtioDriver): VirtioDevice;
+function virtioDevice(setup: (context: VirtioContext) => VirtioDriver): VirtioDevice;
 ```
 
-Build a device using copied descriptor buffers and packed virtqueues.
-The kernel must include a driver for the supplied virtio ID and feature bits.
-Copying lets the guest reuse memory safely even when a kick outlives a reset.
+Build a device on the common virtio transport: feature negotiation, packed
+virtqueues, interrupts and orderly reset. The kernel must include a driver
+for the virtio ID and feature bits.
+
+Buffers are the guest's own memory. Use them only until the chain is
+released, or until the kick or `waitUntil` work holding them settles. Copy
+bytes to keep them, or to check them before acting on them, because the
+guest can change them at any time.
 
 ## interface VirtioDevice
 
@@ -1206,7 +529,7 @@ Device-specific operations for [`virtioDevice`](#virtiodevice).
 ### VirtioDriver.id
 
 ```ts
-id: number;
+readonly id: number;
 ```
 
 The virtio device ID, such as 1 for net or 3 for console.
@@ -1214,13 +537,13 @@ The virtio device ID, such as 1 for net or 3 for console.
 ### VirtioDriver.queues
 
 ```ts
-queues: number;
+readonly queues: number;
 ```
 
 ### VirtioDriver.features
 
 ```ts
-features?: bigint;
+readonly features?: bigint;
 ```
 
 Device-specific feature bits. The transport's are added automatically.
@@ -1228,20 +551,25 @@ Device-specific feature bits. The transport's are added automatically.
 ### VirtioDriver.config
 
 ```ts
-config?: Uint8Array;
+readonly config?: Uint8Array;
 ```
 
-The device's configuration space, at most 256 bytes.
+The device's configuration space, at most 256 bytes. Change the bytes in
+place, then call `updateConfig()`. Its size is fixed.
 
 ### VirtioDriver.kick()
 
 ```ts
-kick(index: number, queue: Virtqueue): void | PromiseLike<void>;
+kick(index: number, queue: Virtqueue, signal: AbortSignal): void | PromiseLike<void>;
 ```
 
 Drain available chains and release each with the byte count written.
-Kicks on the same queue are serialized and coalesced. Await host I/O here,
-never another kick on this queue. A thrown error crashes the machine.
+Kicks on the same queue are serialized and coalesced, so await host I/O
+here, never another kick on this queue. A thrown error crashes the machine.
+
+`signal` aborts when the guest takes the queue back, by a reset or because
+the device closes. The guest waits for the kick to settle, so stop waiting
+for anything that may never happen, such as a reader of the output.
 
 ### VirtioDriver.reset()
 
@@ -1249,7 +577,7 @@ never another kick on this queue. A thrown error crashes the machine.
 reset?(): void | PromiseLike<void>;
 ```
 
-Forget guest state on driver reset. The transport revokes queues first.
+Forget guest state after a driver reset. No kick or `waitUntil` work is in flight.
 
 ### VirtioDriver.close()
 
@@ -1257,7 +585,7 @@ Forget guest state on driver reset. The transport revokes queues first.
 close?(): void | PromiseLike<void>;
 ```
 
-Release the backend once, after the final outstanding kick settles.
+Release the backend, once, after the last kick and `waitUntil` work settles.
 
 ## VirtioTransport
 
@@ -1315,10 +643,7 @@ Release unused hardware before handing it off. Idempotent.
 interface Virtqueue extends Iterable<VirtqueueChain> { … }
 ```
 
-A virtqueue, as seen by a device handler: iterate it to take the chains
-the guest queued for this kick. Each kick needs a fresh iteration - an
-iterator is single-shot and stays exhausted once the ring is empty, so
-never hold one across an `await`.
+The chains the guest has made available. Iterating takes them.
 
 ## VirtqueueBuffer
 
@@ -1326,18 +651,18 @@ never hold one across an `await`.
 interface VirtqueueBuffer { … }
 ```
 
-One descriptor's view into the machine's memory.
+One buffer of a chain, in place in the guest's memory.
 
 ### VirtqueueBuffer.array
 
 ```ts
-readonly array: Uint8Array;
+readonly array: Uint8Array<SharedArrayBuffer>;
 ```
 
-The descriptor's bytes: a private copy. A writable copy starts zeroed,
-not with the guest's contents, and release writes back only the bytes it
-reports as written. On a queue created with views it is guest memory
-itself, which the device must stop touching once it releases the chain.
+The guest's own memory. Stop using it once the chain is released, or once
+the kick or `waitUntil` work holding it settles. The guest can change the
+bytes at any time, and APIs such as Web Crypto refuse shared memory: copy
+them with `slice()` first in both cases.
 
 ### VirtqueueBuffer.writable
 
@@ -1353,7 +678,7 @@ Whether the guest driver allows the device to write to this buffer.
 interface VirtqueueChain extends Iterable<VirtqueueBuffer> { … }
 ```
 
-A chain of descriptors making up one request.
+A request: the buffers the guest gives the device, until it is released.
 
 ### VirtqueueChain.release()
 
@@ -1361,117 +686,8 @@ A chain of descriptors making up one request.
 release(written: number): void;
 ```
 
-Completes the chain, reporting how many bytes the device wrote.
-
-## VsockConnection
-
-```ts
-interface VsockConnection { … }
-```
-
-A stream connection between this process and a guest, over vsock.
-
-### VsockConnection.read()
-
-```ts
-read(): Promise<Uint8Array>;
-```
-
-Reads the next chunk. An empty chunk means the peer closed.
-
-### VsockConnection.readExactly()
-
-```ts
-readExactly(length: number): Promise<Uint8Array>;
-```
-
-Reads `length` bytes, or fewer if the peer closes first.
-
-### VsockConnection.write()
-
-```ts
-write(data: Uint8Array): Promise<void>;
-```
-
-Writes data, waiting for credit when the peer's buffer is full.
-
-### VsockConnection.close()
-
-```ts
-close(): void;
-```
-
-Closes the connection.
-
-## vsockDevice()
-
-```ts
-function vsockDevice({ guestCid = 3n }: { guestCid?: bigint } = {}): VsockDevice;
-```
-
-A virtio-vsock device. `guestCid` is the context ID assigned to the
-guest, defaulting to 3.
-
-## interface VsockDevice
-
-```ts
-interface VsockDevice extends VirtioDevice { … }
-```
-
-A virtio-vsock device: stream sockets between the guest and this process,
-addressed by port.
-
-### VsockDevice.connect()
-
-```ts
-connect(port: number, options?: ConnectOptions): Promise<VsockConnection>;
-```
-
-Connects to a vsock listener on `port` in the guest.
-
-### VsockDevice.listen()
-
-```ts
-listen(port: number, handler: VsockHandler): VsockListener;
-```
-
-Listens for guest connections to `port`, invoking `handler` once per
-connection. The connection lives exactly as long as the handler: when
-the returned promise resolves the connection is closed, and when it
-rejects the connection is reset. Throws if `port` is already bound.
-Device shutdown resets open connections and waits for running handlers.
-
-## VsockListener
-
-```ts
-interface VsockListener { … }
-```
-
-A listener for guest-initiated vsock connections on one port.
-
-### VsockListener.port
-
-```ts
-readonly port: number;
-```
-
-The port this listener is bound to.
-
-### VsockListener.close()
-
-```ts
-close(): void;
-```
-
-Unbinds the port; new connection attempts are reset.
-
-### VsockListener.finished
-
-```ts
-readonly finished: Promise<void>;
-```
-
-Resolves once the listener is closed and every handler has settled.
+Hands the buffers back, reporting how many bytes the device wrote from the
+start of the writable ones. Does nothing if the guest has reset the queue.
 
 ## workerDevice()
 

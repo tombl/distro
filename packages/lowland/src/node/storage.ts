@@ -4,8 +4,8 @@
 
 import { type FileHandle, open } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { check_sectors, type StorageOptions } from "../machine/disk.ts";
-import type { BlockStorage } from "../machine/virtio/block.ts";
+import { check_sectors } from "../internal/sectors.ts";
+import type { BlockStorage, StorageOptions } from "../devices/index.ts";
 
 function handle_storage(
   handle: FileHandle,
@@ -62,7 +62,7 @@ function handle_storage(
  *
  * @example Serve a writable disk image
  * ```ts
- * import { blockDevice } from "lowland/machine"
+ * import { blockDevice } from "lowland/devices"
  * import { fileStorage } from "lowland/node"
  *
  * blockDevice(await fileStorage("data.ext4", { writable: true }), { serial: "data" })

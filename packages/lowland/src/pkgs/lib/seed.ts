@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { BUILD_CPUS } from "../../build/config.ts";
-import { type Artifact, fetch, image } from "../../build/value.ts";
+import { type Artifact, BUILD_CPUS, fetch, image } from "../../build/value.ts";
 
 /**
  * The bootstrap seed: BusyBox, the LLVM toolchain with a musl and libc++

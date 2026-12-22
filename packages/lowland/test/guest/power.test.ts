@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
-import { blockDevice, bootMachine, memoryStorage, type Device } from "../../src/machine/index.ts";
+import { blockDevice, memoryStorage } from "../../src/devices/index.ts";
+import { bootMachine, type Device } from "../../src/machine/index.ts";
 import { GuestSession, type Lane } from "../../src/guest/conn.ts";
 import { guestAgent } from "../../src/guest/index.ts";
 import { ext4_rootfs } from "./assets.ts";

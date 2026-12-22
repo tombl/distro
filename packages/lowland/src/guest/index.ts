@@ -32,3 +32,5 @@ export {
   type StdioSpec,
   type TerminalSize,
 } from "./process.ts";
+/** @internal */
+export { disk_with_serial, find_disks } from "./disks.ts";

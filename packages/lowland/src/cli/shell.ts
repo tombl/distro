@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: MIT
 
-import type { BuildOptions } from "../build/build.ts";
-import { CommandFailure } from "../build/executor.ts";
-import type { Shell } from "../build/shell.ts";
-import type { Artifact, Exec } from "../build/value.ts";
-import { Package } from "../pkgs/lib/pkg.ts";
+import {
+  type Artifact,
+  type BuildOptions,
+  CommandFailure,
+  type Exec,
+  type Shell,
+} from "../build/index.ts";
+import { Package } from "../pkgs/index.ts";
 import { attach, window_size } from "./run.ts";
 import { EXIT_FAILURE, UsageError } from "./usage.ts";
 
-export { ShellExit } from "../build/shell.ts";
+export { ShellExit } from "../build/index.ts";
 
 /** The one step that makes a command, a package or a selection from either. */
 function target_step(artifact: Artifact): Exec {

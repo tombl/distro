@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { BlockStorage } from "lowland/machine";
+import type { BlockStorage } from "lowland/devices";
 
 const MiB = 1024 ** 2;
 // A fresh system uses 7 MiB on ext4, or 23 MiB with curl, jq and sqlite3.
@@ -10,6 +10,8 @@ const minimumCapacity = 64 * MiB;
 const bootAllowance = 16 * MiB;
 
 type Configuration = {
+  // Workers have no import map, so the page resolves these for this one.
+  modules: { devices: string; machine: string };
   handle: FileSystemFileHandle;
   capacity?: number;
   serial?: string;
@@ -26,8 +28,12 @@ const configuration = await new Promise<Configuration>((resolve) =>
 
 // Firefox can stall before delivering the initial OPFS handles when the
 // worker statically imports the machine. Receive them before loading it.
-const { blockDevice, serveDevice, serveDeviceError } =
-  await import("../lowland/dist/machine/index.js");
+const { blockDevice }: typeof import("lowland/devices") = await import(
+  configuration.modules.devices
+);
+const { serveDevice, serveDeviceError }: typeof import("lowland/machine") = await import(
+  configuration.modules.machine
+);
 
 async function openAccessHandle(handle: FileSystemFileHandle): Promise<FileSystemSyncAccessHandle> {
   for (let attempt = 0; ; attempt++) {

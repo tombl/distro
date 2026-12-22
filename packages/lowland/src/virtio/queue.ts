@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import { Struct, U16LE, U32LE, U64LE } from "../../bytes/index.ts";
-import { assert } from "../util.ts";
+import { Struct, U16LE, U32LE, U64LE } from "../bytes/index.ts";
+import { assert } from "../internal/assert.ts";
 
 export const TransportFeatures = {
   VERSION_1: 1n << 32n,
@@ -31,120 +31,30 @@ interface Descriptor {
   flags: number;
 }
 
-/** One descriptor's view into the machine's memory. */
+/** One buffer of a chain, in place in the guest's memory. */
 export interface VirtqueueBuffer {
   /**
-   * The descriptor's bytes: a private copy. A writable copy starts zeroed,
-   * not with the guest's contents, and release writes back only the bytes it
-   * reports as written. On a queue created with views it is guest memory
-   * itself, which the device must stop touching once it releases the chain.
+   * The guest's own memory. Stop using it once the chain is released, or once
+   * the kick or `waitUntil` work holding it settles. The guest can change the
+   * bytes at any time, and APIs such as Web Crypto refuse shared memory: copy
+   * them with `slice()` first in both cases.
    */
-  readonly array: Uint8Array;
+  readonly array: Uint8Array<SharedArrayBuffer>;
   /** Whether the guest driver allows the device to write to this buffer. */
   readonly writable: boolean;
 }
 
-/** A chain of descriptors making up one request. */
+/** A request: the buffers the guest gives the device, until it is released. */
 export interface VirtqueueChain extends Iterable<VirtqueueBuffer> {
-  /** Completes the chain, reporting how many bytes the device wrote. */
+  /**
+   * Hands the buffers back, reporting how many bytes the device wrote from the
+   * start of the writable ones. Does nothing if the guest has reset the queue.
+   */
   release(written: number): void;
 }
 
-/**
- * A virtqueue, as seen by a device handler: iterate it to take the chains
- * the guest queued for this kick. Each kick needs a fresh iteration - an
- * iterator is single-shot and stays exhausted once the ring is empty, so
- * never hold one across an `await`.
- */
+/** The chains the guest has made available. Iterating takes them. */
 export interface Virtqueue extends Iterable<VirtqueueChain> {}
-
-class Chain implements VirtqueueChain {
-  #buffers: VirtqueueBuffer[];
-  #writable: { address: number; offset: number; length: number }[] = [];
-  #writable_length = 0;
-  #scratch: ArrayBuffer | undefined;
-  #release: (written: number, outputs: VirtqueueOutput[]) => void;
-
-  constructor(
-    memory: WebAssembly.Memory,
-    desc: Descriptor[],
-    views: boolean,
-    release: (written: number, outputs: VirtqueueOutput[]) => void,
-  ) {
-    // Readable copies share one allocation in chain order, as do writable
-    // ones, so adjacent descriptors are adjacent views a device can hand to
-    // storage in one call.
-    const readable = new ArrayBuffer(
-      views
-        ? 0
-        : desc.reduce(
-            (total, descriptor) =>
-              descriptor.flags & DescriptorFlags.WRITE ? total : total + descriptor.len,
-            0,
-          ),
-    );
-    let readable_offset = 0;
-    this.#buffers = desc.map((descriptor) => {
-      const address = Number(descriptor.addr);
-      const writable = (descriptor.flags & DescriptorFlags.WRITE) !== 0;
-      // A view is safe across awaits only because reset waits for the
-      // device to finish with it. Otherwise device work that outlives the
-      // queue generation works on a copy, written back only when release
-      // proves the chain is still valid.
-      if (views) {
-        return { array: new Uint8Array(memory.buffer, address, descriptor.len), writable };
-      }
-      if (writable) {
-        // The device never reads a writable buffer's guest contents, so its
-        // copy starts zeroed and is allocated only once the device touches
-        // it. A console posts 256 receive buffers of 64 KiB; copying them
-        // all in cost 16 MiB per kick.
-        const span = { address, offset: this.#writable_length, length: descriptor.len };
-        this.#writable.push(span);
-        this.#writable_length += descriptor.len;
-        let array: Uint8Array<ArrayBuffer> | undefined;
-        const chain = this;
-        return {
-          get array() {
-            return (array ??= new Uint8Array(chain.#allocate(), span.offset, span.length));
-          },
-          writable,
-        };
-      }
-      const copy = new Uint8Array(readable, readable_offset, descriptor.len);
-      readable_offset += descriptor.len;
-      copy.set(new Uint8Array(memory.buffer, address, descriptor.len));
-      return { array: copy, writable };
-    });
-    this.#release = release;
-  }
-
-  #allocate() {
-    return (this.#scratch ??= new ArrayBuffer(this.#writable_length));
-  }
-
-  release(written: number) {
-    // The device reports how many bytes it wrote from the start of the
-    // writable buffers, and the driver may not rely on anything past them,
-    // so only those are written back.
-    const outputs: VirtqueueOutput[] = [];
-    const scratch = this.#scratch;
-    if (scratch) {
-      for (const { address, offset, length } of this.#writable) {
-        if (offset >= written) break;
-        outputs.push({
-          address,
-          data: new Uint8Array(scratch, offset, Math.min(length, written - offset)),
-        });
-      }
-    }
-    this.#release(written, outputs);
-  }
-
-  *[Symbol.iterator]() {
-    yield* this.#buffers;
-  }
-}
 
 // The flags make a descriptor visible to the other side, so they are written
 // with a release store after the rest of it and read with an acquire load
@@ -156,27 +66,17 @@ const flags_index = (memory: WebAssembly.Memory, descriptor_address: number) => 
   return [flags, (descriptor_address + FLAGS_OFFSET) >>> 1] as const;
 };
 
-export interface VirtqueueOutput {
-  address: number;
-  data: Uint8Array;
-}
-
 export interface VirtqueueCompletion {
   descriptor_address: number;
   id: number;
   written: number;
   flags: number;
-  outputs: VirtqueueOutput[];
 }
 
 export function publish_virtqueue_completion(
   memory: WebAssembly.Memory,
   completion: VirtqueueCompletion,
 ) {
-  for (const { address, data } of completion.outputs) {
-    new Uint8Array(memory.buffer, address, data.byteLength).set(data);
-  }
-
   const descriptor = VirtqDescriptor.get(
     new DataView(memory.buffer),
     completion.descriptor_address,
@@ -192,7 +92,6 @@ export class PackedVirtqueue implements Virtqueue {
   #desc_addr: number;
   #publish: (completion: VirtqueueCompletion) => void;
   #is_current: () => boolean;
-  #views: boolean;
   #avail_wrap = true;
   #used_wrap = true;
   #used_idx = 0;
@@ -205,7 +104,6 @@ export class PackedVirtqueue implements Virtqueue {
     desc_addr: number,
     publish: (completion: VirtqueueCompletion) => void,
     is_current: () => boolean = () => true,
-    views = false,
   ) {
     assert(size !== 0);
     assert(desc_addr % VirtqDescriptor.size === 0, "packed ring must be 16-byte aligned");
@@ -214,7 +112,6 @@ export class PackedVirtqueue implements Virtqueue {
     this.#desc_addr = desc_addr;
     this.#publish = publish;
     this.#is_current = is_current;
-    this.#views = views;
   }
 
   invalidate() {
@@ -278,11 +175,16 @@ export class PackedVirtqueue implements Virtqueue {
       chain_desc = this.#indirect_descriptors(Number(desc.addr), count);
     }
 
-    const chain = new Chain(this.#memory, chain_desc, this.#views, (written, outputs) =>
-      this.#release(id, skip, written, outputs),
-    );
+    const buffers = chain_desc.map(({ addr, len, flags }): VirtqueueBuffer => ({
+      array: new Uint8Array(this.#memory.buffer as unknown as SharedArrayBuffer, Number(addr), len),
+      writable: (flags & DescriptorFlags.WRITE) !== 0,
+    }));
+    const chain: VirtqueueChain = {
+      release: (written) => this.#release(id, skip, written),
+      [Symbol.iterator]: () => buffers[Symbol.iterator](),
+    };
     // A remote reset can revoke this queue while its descriptors are being
-    // copied. Never expose a mixture of the old and replacement queue to the
+    // read. Never expose a mixture of the old and replacement queue to the
     // device; advancing the stale cursor is harmless because reset replaces it.
     return this.#is_current() ? chain : null;
   }
@@ -310,7 +212,7 @@ export class PackedVirtqueue implements Virtqueue {
     return index;
   }
 
-  #release(id: number, skip: number, written: number, outputs: VirtqueueOutput[]) {
+  #release(id: number, skip: number, written: number) {
     if (!this.#valid || !this.#is_current()) return;
 
     const desc = VirtqDescriptor.get(
@@ -332,7 +234,6 @@ export class PackedVirtqueue implements Virtqueue {
       id,
       written,
       flags,
-      outputs,
     };
 
     this.#used_idx += skip;

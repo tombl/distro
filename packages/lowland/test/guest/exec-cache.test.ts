@@ -4,16 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { exec_modules } from "../../src/machine/exec-cache.ts";
+import { blockDevice, fileSystemDevice, memoryStorage } from "../../src/devices/index.ts";
 import {
-  blockDevice,
   bootMachine,
-  fileSystemDevice,
-  memoryStorage,
   type BootMachineOptions,
   type Device,
   type Machine,
 } from "../../src/machine/index.ts";
-import { guestAgent, type Guest } from "../../src/guest/index.ts";
+import { type Guest, guestAgent } from "../../src/guest/index.ts";
 import { NodeFS } from "../../src/node/index.ts";
 import { ext4_rootfs } from "./assets.ts";
 

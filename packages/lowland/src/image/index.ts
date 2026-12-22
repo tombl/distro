@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import { platform } from "../guest/platform.ts";
-import { memoryStorage } from "../machine/disk.ts";
-import type { BlockStorage } from "../machine/virtio/block.ts";
+import { platform } from "../internal/asset.ts";
+import { type BlockStorage, memoryStorage } from "../devices/index.ts";
 
 /**
  * Read-only storage for the packaged EROFS image with BusyBox, apk and CA

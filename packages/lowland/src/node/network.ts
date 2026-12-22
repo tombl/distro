@@ -4,7 +4,7 @@ import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { createConnection, type Socket } from "node:net";
 import { Writable } from "node:stream";
-import type { TcpHandler, UdpHandler } from "../network/types.ts";
+import type { TcpHandler, UdpHandler } from "../network/index.ts";
 
 /**
  * @internal The bytes a socket receives, ending at the remote FIN while the

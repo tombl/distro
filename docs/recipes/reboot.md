@@ -10,7 +10,8 @@ Keep the writable disk bytes outside the loop. Here `diskBytes` is a
 `Uint8Array` containing the disk image, and `initramfs` mounts that disk.
 
 ```js
-import { blockDevice, bootMachine, memoryStorage } from "lowland/machine"
+import { blockDevice, memoryStorage } from "lowland/devices"
+import { bootMachine } from "lowland/machine"
 
 for (;;) {
   const storage = memoryStorage(diskBytes, { writable: true })

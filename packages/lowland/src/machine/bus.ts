@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-import type { DeviceTreeNode } from "../devicetree.ts";
-import { assert } from "../util.ts";
-import type { Imports } from "../wasm.ts";
-import { type ConnectedVirtioDevice, type Device, type VirtioTransport } from "./device.ts";
-
-// A second owner must never shut down a live transport, even while the
-// first owner is loading the kernel or waiting for a worker to connect.
-const owned = new WeakSet<VirtioTransport>();
-
-export function claim_transport(transport: VirtioTransport) {
-  if (owned.has(transport)) return false;
-  owned.add(transport);
-  return true;
-}
+import type { DeviceTreeNode } from "./devicetree.ts";
+import { assert } from "../internal/assert.ts";
+import type { Imports } from "./wasm.ts";
+import {
+  claim_transport,
+  type ConnectedVirtioDevice,
+  type Device,
+  type VirtioTransport,
+} from "../virtio/index.ts";
 
 /** A machine's virtio devices, in device-tree order. */
 export class VirtioBus {

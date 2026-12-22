@@ -4,18 +4,38 @@ import type { Virtqueue, VirtqueueChain } from "./queue.ts";
 
 /**
  * Receive buffers the guest has posted, waiting for host data. Host data and
- * guest buffers arrive independently; a kick posts buffers here, and host
- * producers wait on `ready()` until there is somewhere to put their data. That
- * wait is the device's backpressure signal.
+ * guest buffers arrive independently: a kick posts buffers here, and whatever
+ * produces the data waits on `ready()` until there is somewhere to put it.
+ * That wait is the device's backpressure.
+ *
+ * @example
+ * ```ts
+ * const rx = new RxQueue();
+ * virtioDevice(({ signal }) => {
+ *   signal.addEventListener("abort", () => rx.close());
+ *   return { id, queues: 1, kick: (_index, queue, signal) => rx.post(queue, signal) };
+ * });
+ * ```
  */
 export class RxQueue {
   #chains: VirtqueueChain[] = [];
   #waiters: (() => void)[] = [];
+  #queue: AbortSignal | undefined;
   #closed = false;
 
-  /** Takes the chains from a receive-queue kick. */
-  post(queue: Virtqueue) {
-    if (this.#closed) return;
+  /**
+   * Takes the chains from a receive-queue kick. `signal` is the kick's own:
+   * the buffers are dropped when the guest takes the queue back.
+   */
+  post(queue: Virtqueue, signal: AbortSignal) {
+    if (this.#closed || signal.aborted) return;
+    if (signal !== this.#queue) {
+      this.#queue = signal;
+      this.#chains.length = 0;
+      signal.addEventListener("abort", () => {
+        if (this.#queue === signal) this.#chains.length = 0;
+      });
+    }
     for (const chain of queue) this.#chains.push(chain);
     if (this.#chains.length > 0) this.#wake();
   }
@@ -44,11 +64,6 @@ export class RxQueue {
     if (!chain) return false;
     chain.release(fill(chain));
     return true;
-  }
-
-  /** Drops the posted chains, which belong to the guest's old queue. */
-  reset() {
-    this.#chains.length = 0;
   }
 
   /** Drops the posted chains and wakes every waiter, permanently. */

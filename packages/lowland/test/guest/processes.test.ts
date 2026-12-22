@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { bootMachine, vsockDevice } from "../../src/machine/index.ts";
+import { bootMachine } from "../../src/machine/index.ts";
+import { vsockDevice } from "../../src/devices/index.ts";
 import { test } from "node:test";
 import { CLD, O } from "../../src/guest/abi.ts";
 import { GuestSession } from "../../src/guest/conn.ts";
-import { exitCode, guestAgent, SeekMode, SystemError, type Guest } from "../../src/guest/index.ts";
+import { exitCode, type Guest, guestAgent, SeekMode, SystemError } from "../../src/guest/index.ts";
 import { spawn_stdio, spawn_terminal } from "../../src/guest/process.ts";
 import {
   type FileAction,

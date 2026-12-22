@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { KernelCopies, type UserCopies } from "./copy.ts";
-import { listen_endpoint, post_endpoint } from "./endpoint.ts";
+import { listen_endpoint, post_endpoint } from "../internal/endpoint.ts";
 import {
   EXEC_IMAGE_HANDLE,
   EXEC_IMAGE_MAXIMUM_PAGES,
@@ -11,7 +11,7 @@ import {
 import { copy_nonzero_pages } from "./nonzero-pages.ts";
 import { platform } from "./platform.ts";
 import { zero_memory } from "./scrub.ts";
-import { assert } from "./util.ts";
+import { assert } from "../internal/assert.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
   allocate_shared_memory,

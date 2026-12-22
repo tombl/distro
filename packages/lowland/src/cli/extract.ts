@@ -3,9 +3,14 @@
 import * as fs from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BuildResult, type Built, store_trees } from "../build/build.ts";
-import { files } from "../build/materialize.ts";
-import { ROOT_MODE, type TreeEntry } from "../build/tree.ts";
+import {
+  type BuildResult,
+  type Built,
+  files,
+  ROOT_MODE,
+  store_trees,
+  type TreeEntry,
+} from "../build/index.ts";
 
 /** Write a CLI result to a new path, preserving links and ordinary permissions. */
 export async function extract(

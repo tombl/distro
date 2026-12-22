@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { E } from "../../src/guest/abi.ts";
-import { SystemError } from "../../src/machine/error.ts";
+import { SystemError } from "../../src/internal/error.ts";
 
 test("SystemError names every errno the guest ABI checks", () => {
   for (const [name, errno] of Object.entries(E)) {

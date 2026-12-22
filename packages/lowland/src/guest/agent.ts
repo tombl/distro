@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-import { vsockDevice, type VsockDevice } from "../machine/virtio/vsock.ts";
+import { vsockDevice, type VsockDevice } from "../devices/index.ts";
 import type { Machine, MachineExit, VirtioDevice } from "../machine/index.ts";
-import { MountFlags, SIG, UnmountFlags, ProtocolError } from "./abi.ts";
+import { MountFlags, ProtocolError, SIG, UnmountFlags } from "./abi.ts";
 import { GuestSession } from "./conn.ts";
 import { chdir, pivot_root, signal_init } from "./syscalls.ts";
 import {
@@ -15,7 +15,7 @@ import {
   type Unmount,
 } from "./client.ts";
 import { check_agent_initramfs } from "./agent-initramfs.ts";
-import { platform } from "./platform.ts";
+import { platform } from "../internal/asset.ts";
 import type { ChildProcess, CommandStatus } from "./process.ts";
 
 let agent_initramfs: Promise<Uint8Array<ArrayBuffer>> | undefined;

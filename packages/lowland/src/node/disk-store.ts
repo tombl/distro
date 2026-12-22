@@ -6,9 +6,7 @@ import * as fs from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { platform } from "../build/platform.ts";
-import type { Store } from "../build/store.ts";
-import { type Hash, check_hash } from "../build/tree.ts";
+import { check_hash, type Hash, platform, type Store } from "../build/index.ts";
 
 function missing(error: unknown): undefined {
   if ((error as { code?: string }).code !== "ENOENT") throw error;

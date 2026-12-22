@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FS, fileSystemDevice } from "../../src/machine/virtio/fs.ts";
+import { type FS, fileSystemDevice } from "../../src/devices/index.ts";
 
 const FUSE_OPEN = 14;
 const FUSE_READ = 15;
@@ -17,29 +17,45 @@ interface Node {
   mode: number;
 }
 
+/** A guest that makes one request at a time, with reply buffers of its choosing. */
 function client(filesystem: FS<Node, object>) {
   const { virtio } = fileSystemDevice(filesystem, { tag: "test" });
-  const device = virtio as unknown as { kick(vq: number, queue: unknown): Promise<void> };
+  const memory = new WebAssembly.Memory({ initial: 4, maximum: 4, shared: true });
+  const connection = virtio.attach({
+    memory,
+    trigger_irq() {},
+    on_error(error) {
+      throw error;
+    },
+  });
   return async (opcode: number, body: ArrayBuffer, replies: readonly number[]) => {
-    const request = new Uint8Array(40 + body.byteLength);
-    const view = new DataView(request.buffer);
-    view.setUint32(0, request.length, true);
+    const ring = new DataView(memory.buffer, 0, 256);
+    let descriptors = 0;
+    let next = ring.byteLength;
+    const count = 2 + replies.length;
+    function buffer(length: number, writable: boolean) {
+      const array = new Uint8Array(memory.buffer, next, length).fill(0);
+      const at = descriptors++ * 16;
+      ring.setBigUint64(at, BigInt(next), true);
+      ring.setUint32(at + 8, length, true);
+      const more = descriptors < count ? 1 : 0;
+      ring.setUint16(at + 14, (1 << 7) | more | (writable ? 1 << 1 : 0), true);
+      next += length + 16;
+      return array;
+    }
+    // Linux puts the header and the arguments in separate descriptors.
+    const header = buffer(40, false);
+    const view = new DataView(memory.buffer, header.byteOffset, header.byteLength);
+    view.setUint32(0, 40 + body.byteLength, true);
     view.setUint32(4, opcode, true);
     view.setBigUint64(8, 7n, true);
     view.setBigUint64(16, 1n, true);
-    request.set(new Uint8Array(body), 40);
-    const writable = replies.map((size) => new Uint8Array(size));
-    let written = -1;
-    // Linux puts the header and the arguments in separate descriptors.
-    const chain = Object.assign(
-      [
-        { array: request.subarray(0, 40), writable: false },
-        { array: request.subarray(40), writable: false },
-        ...writable.map((array) => ({ array, writable: true })),
-      ],
-      { release: (length: number) => void (written = length) },
-    );
-    await device.kick(1, [chain]);
+    buffer(body.byteLength, false).set(new Uint8Array(body));
+    const writable = replies.map((size) => buffer(size, true));
+    connection.enable_queue(1, count, 0, 1);
+    connection.notify(1);
+    while (!(ring.getUint16(14, true) & (1 << 15))) await new Promise(setImmediate);
+    const written = ring.getUint32(8, true);
     const reply = Buffer.concat(writable).subarray(0, written);
     assert.equal(reply.readUInt32LE(0), written);
     assert.equal(reply.readBigUInt64LE(8), 7n);

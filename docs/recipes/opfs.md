@@ -9,7 +9,8 @@ and writes, so the block device runs in a worker and the machine talks to it.
 Save this as `disk-worker.js`.
 
 ```js
-import { blockDevice, serveDevice, serveDeviceError } from "lowland/machine"
+import { blockDevice } from "lowland/devices"
+import { serveDevice, serveDeviceError } from "lowland/machine"
 import { opfsStorage } from "lowland/browser"
 
 const DISK = "data.img"

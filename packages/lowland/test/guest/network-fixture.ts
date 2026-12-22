@@ -1,5 +1,5 @@
 // The network is just another set of test resources. Only the NIC is handed to Linux.
-import { networkDevice } from "../../src/machine/index.ts";
+import { networkDevice } from "../../src/devices/index.ts";
 import {
   dhcpServer,
   ethernetNetwork,

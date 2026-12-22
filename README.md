@@ -43,8 +43,9 @@ use on their own:
 
 | Entry point           | Description                                                  |
 | --------------------- | ------------------------------------------------------------ |
-| `lowland`             | The machine and guest APIs together.        |
+| `lowland`             | The machine, device and guest APIs together.                 |
 | `lowland/machine`     | Boots a Linux machine and attaches devices to it.            |
+| `lowland/devices`     | Disks, consoles, networks, shared filesystems and vsock.     |
 | `lowland/guest`       | Runs programs and works with files inside a booted machine.  |
 | `lowland/image`       | The canonical system image, and `lowland/image/build`.       |
 | `lowland/node`        | Host files, directories and socket adapters. |

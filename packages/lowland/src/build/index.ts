@@ -49,3 +49,17 @@ export type { Scratch } from "./scratch.ts";
 export { httpStore, memoryStore, overlayStore, type Store } from "./store.ts";
 export { type Extent, type PackRef } from "./records.ts";
 export { compareNames, decodeTree, encodeTree, type Hash, type TreeEntry } from "./tree.ts";
+export { CommandFailure } from "./executor.ts";
+
+/** @internal Shared with the CLI, the Node store and the packages, not published. */
+export { type Built, store_trees } from "./build.ts";
+/** @internal */
+export { files } from "./materialize.ts";
+/** @internal */
+export { platform } from "./platform.ts";
+/** @internal */
+export { type Shell, ShellExit } from "./shell.ts";
+/** @internal */
+export { check_hash, ROOT_MODE } from "./tree.ts";
+/** @internal */
+export type { Exec, Source } from "./value.ts";

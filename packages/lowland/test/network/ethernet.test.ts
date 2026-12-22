@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ethernetNetwork, type MacAddress } from "../../src/network/ethernet.ts";
+import { ethernetNetwork } from "../../src/network/ethernet.ts";
+import type { MacAddress } from "../../src/internal/ethernet.ts";
 
 const BROADCAST: MacAddress = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
 const mac = (last: number): MacAddress => [2, 0, 0, 0, 0, last];

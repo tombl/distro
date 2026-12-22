@@ -10,7 +10,7 @@ It has no IP address of its own.
 ## A switch in your process
 
 ```js
-import { networkDevice } from "lowland/machine";
+import { networkDevice } from "lowland/devices";
 import { ethernetNetwork } from "lowland/network";
 
 using lan = ethernetNetwork();
@@ -30,7 +30,8 @@ switch and run DHCP on it. Here `initramfs` is a bootable archive containing
 your own init program.
 
 ```js
-import { bootMachine, networkDevice } from "lowland/machine";
+import { networkDevice } from "lowland/devices";
+import { bootMachine } from "lowland/machine";
 import { dhcpServer, ethernetNetwork, ipv4Host } from "lowland/network";
 
 using lan = ethernetNetwork();
@@ -54,6 +55,20 @@ DNS server unless you specify one. To go further, replace the `dhcp` line
 above with one of the following setups **before** booting.
 
 ## In Node.js
+
+For the usual setup, `natNetwork()` replaces the switch, router and services
+above. The guest gets an address, DNS, and TCP and UDP through the host's
+sockets, and `192.0.2.1` reaches the host's loopback.
+
+```js
+import { networkDevice } from "lowland/devices";
+import { natNetwork } from "lowland/node";
+
+using network = natNetwork();
+const nic = networkDevice(network, { dhcp: true });
+```
+
+To choose the services yourself, forward each from your own router.
 
 ```js
 import { resolve4 } from "node:dns/promises";

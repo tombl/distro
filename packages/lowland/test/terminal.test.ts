@@ -5,7 +5,8 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { rootImage } from "../src/image/index.ts";
 import { guestAgent, MountFlags } from "../src/guest/index.ts";
-import { bootMachine, blockDevice } from "../src/machine/index.ts";
+import { bootMachine } from "../src/machine/index.ts";
+import { blockDevice } from "../src/devices/index.ts";
 import { closeTerminals, Terminal } from "./pty.ts";
 
 const cli = fileURLToPath(new URL("../src/cli/cli.ts", import.meta.url));

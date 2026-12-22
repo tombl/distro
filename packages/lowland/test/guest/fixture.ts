@@ -1,11 +1,6 @@
-import {
-  bootMachine,
-  consoleDevice,
-  entropyDevice,
-  type Machine,
-  type Device,
-} from "../../src/machine/index.ts";
-import { guestAgent, type Guest } from "../../src/guest/index.ts";
+import { bootMachine, type Device, type Machine } from "../../src/machine/index.ts";
+import { consoleDevice, entropyDevice } from "../../src/devices/index.ts";
+import { type Guest, guestAgent } from "../../src/guest/index.ts";
 import { test, type TestContext } from "node:test";
 import { mountRoot, rootDevice } from "./system.ts";
 import { memory_zero, network_test, user_trap } from "./assets.ts";

@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bootMachine } from "../../src/machine/index.ts";
-import { networkDevice, type NetworkDevice } from "../../src/machine/virtio/net.ts";
-import { ethernetNetwork, type MacAddress } from "../../src/network/ethernet.ts";
+import { networkDevice, type NetworkDevice } from "../../src/devices/net.ts";
+import { ethernetNetwork } from "../../src/network/ethernet.ts";
+import type { MacAddress } from "../../src/internal/ethernet.ts";
 import { attach_devices, close_device } from "./virtio-fixture.ts";
 
 const BROADCAST: MacAddress = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff];

@@ -12,7 +12,7 @@
 // check tables, and the error types that carry errnos to consumers live
 // here so their name table cannot drift from the checked numbers.
 
-import { I32LE, Struct, type Type, U8, U16LE, U32LE, U64LE, I64LE } from "../bytes/index.ts";
+import { I32LE, I64LE, Struct, type Type, U16LE, U32LE, U64LE, U8 } from "../bytes/index.ts";
 
 // ---------------------------------------------------------------------------
 // Check tables. gen-abi-check.ts walks these.
@@ -225,7 +225,7 @@ export const DT = dt.values;
 // include/uapi/asm-generic/errno-base.h and errno.h (the
 // guest musl <errno.h> forwards to them). Consumers branch on `E.*` for
 // control flow. SystemError names the codes from a table of its own in
-// machine/error.ts, which a unit test checks against this one.
+// internal/error.ts, which a unit test checks against this one.
 // ---------------------------------------------------------------------------
 
 const e = scalar_group("E", {
@@ -402,7 +402,7 @@ export const Winsize = winsize.Schema;
 // Errors.
 // ---------------------------------------------------------------------------
 
-export { SystemError } from "../machine/error.ts";
+export { SystemError } from "../internal/error.ts";
 
 /** The wire contract was violated (truncated reply, bad handshake echo, a
  *  malformed kernel structure). Always poisons the session: both endpoints

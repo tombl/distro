@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 import {
   blockDevice,
-  bootMachine,
   type BlockStorage,
   consoleDevice,
-  type Device,
   entropyDevice,
   fileSystemDevice,
   networkDevice,
-} from "lowland/machine";
+} from "lowland/devices";
+import { bootMachine, type Device } from "lowland/machine";
 import { guestAgent, MountFlags, type Guest } from "lowland/guest";
 import {
   dhcpServer,

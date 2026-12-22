@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import { type FS, type FSCreateContext, SystemError } from "../../src/machine/index.ts";
+import type { FS, FSCreateContext } from "../../src/devices/index.ts";
+import { SystemError } from "../../src/machine/index.ts";
 
 interface Node {
   mode: number;

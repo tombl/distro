@@ -16,9 +16,12 @@ const modules = "dist/modules";
 rmSync("dist", { recursive: true, force: true });
 cpSync("build/modules", modules, { recursive: true });
 cpSync("build/service-worker.js", "dist/service-worker.js");
-const sources = globSync("dist/{browser,bytes,guest,machine,network}/**/*.js", {
-  cwd: "node_modules/lowland",
-});
+const sources = globSync(
+  "dist/{browser,bytes,devices,guest,internal,machine,network,virtio}/**/*.js",
+  {
+    cwd: "node_modules/lowland",
+  },
+);
 for (const path of [...sources, "assets/agent.cpio", "assets/vmlinux.wasm"]) {
   cpSync("node_modules/lowland/" + path, modules + "/lowland/" + path);
 }

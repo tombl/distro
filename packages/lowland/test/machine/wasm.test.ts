@@ -5,15 +5,15 @@ import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
-import { blockDevice } from "../../src/machine/virtio/block.ts";
-import type { VirtioDevice } from "../../src/machine/virtio/device.ts";
-import { consoleDevice } from "../../src/machine/virtio/console.ts";
-import { fileSystemDevice } from "../../src/machine/virtio/fs.ts";
-import { networkDevice } from "../../src/machine/virtio/net.ts";
+import { blockDevice } from "../../src/devices/block.ts";
+import type { VirtioDevice } from "../../src/virtio/device.ts";
+import { consoleDevice } from "../../src/devices/console.ts";
+import { fileSystemDevice } from "../../src/devices/fs.ts";
+import { networkDevice } from "../../src/devices/net.ts";
 import { ethernetNetwork } from "../../src/network/ethernet.ts";
-import { vsockDevice } from "../../src/machine/virtio/vsock.ts";
-import { serveDevice, serveDeviceError, workerDevice } from "../../src/machine/virtio/remote.ts";
-import { attach_devices, close_device, TestDevice } from "./virtio-fixture.ts";
+import { vsockDevice } from "../../src/devices/vsock.ts";
+import { serveDevice, serveDeviceError, workerDevice } from "../../src/virtio/remote.ts";
+import { attach_devices, close_device, reset_device, test_device } from "./virtio-fixture.ts";
 import {
   allocate_shared_memory,
   create_halt_error,
@@ -249,7 +249,7 @@ test("virtio-net preserves pending frames but drops receive chains on reset", as
   queue_receive(0, 64);
   imports.enable_vring(0, 0, 1, 0, 1);
   imports.notify(0, 0);
-  imports.reset(0, 0, 0);
+  await reset_device(imports, net_memory, 1024);
   imports.disable_vring(0, 0);
 
   const frame = Uint8Array.from([0x02, 0, 0, 0, 0, 1, 0x02, 0, 0, 0, 0, 2, 0x08, 0x00]);
@@ -259,7 +259,7 @@ test("virtio-net preserves pending frames but drops receive chains on reset", as
   queue_receive(128, 256);
   imports.enable_vring(0, 0, 1, 128, 2);
   imports.notify(0, 0);
-  await Promise.resolve();
+  await new Promise(setImmediate);
   assert.deepEqual([...new Uint8Array(net_memory.buffer, 256 + 12, frame.byteLength)], [...frame]);
 
   sender.close();
@@ -437,6 +437,8 @@ test("virtio block rejects a serial the guest could not read back", () => {
   assert.throws(() => blockDevice(storage, { serial: "x".repeat(21) }));
   assert.throws(() => blockDevice(storage, { serial: "caf\u00e9" }));
   assert.throws(() => blockDevice(storage, { serial: "a\0b" }));
+  assert.throws(() => blockDevice(storage, { serial: "data disk " }));
+  assert.throws(() => blockDevice(storage, { serial: "../sda" }));
 });
 
 test("console input is held until the guest opens its port", async () => {
@@ -490,7 +492,7 @@ test("console input is held until the guest opens its port", async () => {
   // Linux resets the device while probing it. The old descriptor must be
   // discarded, while input queued by the host survives for the replacement
   // queue that represents the opened console port.
-  imports.reset(0, 0, 0);
+  await reset_device(imports, console_memory, 1024);
   imports.disable_vring(0, 0);
   const replacement_ring = 128;
   const replacement = new DataView(console_memory.buffer, replacement_ring, 16);
@@ -573,19 +575,16 @@ test("virtio reset invalidates stale chains and pending notifications", async ()
   let resets = 0;
   let interrupts = 0;
   let complete_stale_chain!: () => void;
-  const device = new TestDevice({
+  let revoked!: AbortSignal;
+  const device = test_device({
     queues: [
-      async (queue) => {
+      async (queue, signal) => {
         notifications += 1;
         const [chain] = queue;
         assert(chain);
         if (notifications === 1) {
-          const [buffer] = chain;
-          assert(buffer?.writable);
-          complete_stale_chain = () => {
-            buffer.array[0] = 0xaa;
-            chain.release(1);
-          };
+          revoked = signal;
+          complete_stale_chain = () => chain.release(1);
           await work.promise;
         } else {
           chain.release(1);
@@ -598,7 +597,7 @@ test("virtio reset invalidates stale chains and pending notifications", async ()
   });
   const imports = attach_devices({
     memory: reset_memory,
-    devices: [device.handle],
+    devices: [device],
     trigger_irq() {
       interrupts += 1;
     },
@@ -621,20 +620,25 @@ test("virtio reset invalidates stale chains and pending notifications", async ()
   imports.notify(0, 0);
   assert.equal(notifications, 1);
 
-  imports.reset(0, 0, 0);
-  assert.equal(resets, 1);
+  assert.equal(revoked.aborted, false);
+  const reset = reset_device(imports, reset_memory, 256);
+  assert.equal(revoked.aborted, true);
   // Linux deletes each queue after resetting the device. This must remain
   // harmless even though reset already invalidated and detached the queue.
   imports.disable_vring(0, 0);
   complete_stale_chain();
   await Promise.resolve();
-  assert.equal(new Uint8Array(reset_memory.buffer, 64, 1)[0], 0);
   assert.equal(stale_descriptor.getUint32(8, true), 1);
   assert.equal(stale_descriptor.getUint16(14, true), (1 << 7) | (1 << 1));
   assert.equal(interrupts, 0);
 
+  // The guest may not reuse its memory while the old kick can still hold it.
+  await new Promise(setImmediate);
+  assert.equal(new Int32Array(reset_memory.buffer, 256, 1)[0], 0);
+  assert.equal(resets, 0);
   work.resolve();
-  for (let i = 0; i < 10; i++) await Promise.resolve();
+  await reset;
+  assert.equal(resets, 1);
   assert.equal(notifications, 1, "reset discarded the coalesced old kick");
 
   const restored_descriptor = queue_descriptor(128, 192);
@@ -664,7 +668,7 @@ test("a remote virtio worker owns chains but the main thread publishes completio
   let notifications = 0;
   let resets = 0;
   let closes = 0;
-  const served = new TestDevice({
+  const served = test_device({
     id: 2,
     config: Uint8Array.of(7),
     queues: [
@@ -688,7 +692,7 @@ test("a remote virtio worker owns chains but the main thread publishes completio
     },
   });
   const channel = new MessageChannel();
-  serveDevice(channel.port1, served.handle);
+  serveDevice(channel.port1, served);
   const device = await workerDevice(channel.port2);
   const interrupts: number[] = [];
   const errors: unknown[] = [];
@@ -733,15 +737,14 @@ test("a remote virtio worker owns chains but the main thread publishes completio
   });
   assert.equal(new Uint8Array(remote_memory.buffer, config_address, 1)[0], 9);
 
-  queue_descriptor(128, 192);
+  const stale_descriptor = queue_descriptor(128, 192);
   imports.enable_vring(0, 0, 1, 128, 6);
   imports.notify(0, 0);
   const stale = await stale_chain.promise;
-  imports.reset(0, 0, 0);
-  stale.array[0] = 0xbb;
+  await reset_device(imports, remote_memory, 512);
   stale.release(1);
   await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(new Uint8Array(remote_memory.buffer, 192, 1)[0], 0);
+  assert.equal(stale_descriptor.getUint16(14, true), (1 << 7) | (1 << 1));
   assert.deepEqual(interrupts, [5, 3]);
   assert.equal(resets, 1);
   assert.deepEqual(errors, []);
@@ -835,7 +838,7 @@ test("virtio close drains active queue work before one-time cleanup", async () =
   const work = Promise.withResolvers<void>();
   let notifications = 0;
   let closes = 0;
-  const device = new TestDevice({
+  const device = test_device({
     queues: [
       async () => {
         notifications += 1;
@@ -853,7 +856,7 @@ test("virtio close drains active queue work before one-time cleanup", async () =
   });
   const imports = attach_devices({
     memory,
-    devices: [device.handle],
+    devices: [device],
     trigger_irq() {},
     on_error(error) {
       throw error;
@@ -868,8 +871,8 @@ test("virtio close drains active queue work before one-time cleanup", async () =
   imports.notify(0, 0);
 
   assert.equal(notifications, 1);
-  const closing = close_device(device.handle);
-  assert.strictEqual(close_device(device.handle), closing);
+  const closing = close_device(device);
+  assert.strictEqual(close_device(device), closing);
   let settled = false;
   void closing.then(() => {
     settled = true;
@@ -889,27 +892,27 @@ test("virtio close drains active queue work before one-time cleanup", async () =
 test("virtio close reports driver cleanup failure exactly once", async () => {
   const error = new Error("cleanup failed");
   let closes = 0;
-  const device = new TestDevice({
+  const device = test_device({
     close() {
       closes += 1;
       throw error;
     },
   });
 
-  const closing = close_device(device.handle);
+  const closing = close_device(device);
   await assert.rejects(closing, (thrown) => thrown === error);
-  await assert.rejects(close_device(device.handle), (thrown) => thrown === error);
+  await assert.rejects(close_device(device), (thrown) => thrown === error);
   assert.equal(closes, 1);
 });
 
 test("virtio tracks a handler before it can reentrantly close", async () => {
   const work = Promise.withResolvers<void>();
   let closes = 0;
-  let device!: TestDevice;
-  device = new TestDevice({
+  let device!: ReturnType<typeof test_device>;
+  device = test_device({
     queues: [
       () => {
-        void device.close();
+        void close_device(device);
         return work.promise;
       },
     ],
@@ -924,7 +927,7 @@ test("virtio tracks a handler before it can reentrantly close", async () => {
   });
   const imports = attach_devices({
     memory,
-    devices: [device.handle],
+    devices: [device],
     trigger_irq() {},
     on_error(error) {
       throw error;
@@ -938,7 +941,7 @@ test("virtio tracks a handler before it can reentrantly close", async () => {
   imports.enable_vring(0, 0, 1, 0, 1);
   imports.notify(0, 0);
 
-  const closing = close_device(device.handle);
+  const closing = close_device(device);
   await Promise.resolve();
   assert.equal(closes, 0);
   work.resolve();
@@ -949,7 +952,7 @@ test("virtio tracks a handler before it can reentrantly close", async () => {
 test("virtio stop can unblock a handler before final cleanup", async () => {
   const work = Promise.withResolvers<void>();
   const events: string[] = [];
-  const device = new TestDevice({
+  const device = test_device({
     queues: [
       async () => {
         events.push("notify");
@@ -971,7 +974,7 @@ test("virtio stop can unblock a handler before final cleanup", async () => {
   });
   const imports = attach_devices({
     memory,
-    devices: [device.handle],
+    devices: [device],
     trigger_irq() {},
     on_error(error) {
       throw error;
@@ -985,7 +988,7 @@ test("virtio stop can unblock a handler before final cleanup", async () => {
   imports.enable_vring(0, 0, 1, 0, 1);
   imports.notify(0, 0);
 
-  await close_device(device.handle);
+  await close_device(device);
   assert.deepEqual(events, ["notify", "stop", "close"]);
 });
 
@@ -1097,9 +1100,9 @@ test("a stalled recipient does not hold a NIC through reset or close", async () 
   transmit(0x800, 0x900, 0x0a, 1);
   await tick();
 
-  // The old transmit waits on the stalled port; the replacement queue must
-  // not wait behind it.
-  imports.reset(0, 0, 0);
+  // The old transmit waits on the stalled port. Neither the reset nor the
+  // replacement queue may wait behind it.
+  await reset_device(imports, memory, 0x700);
   transmit(0xa00, 0xb00, 0x0b, 2);
   for (let i = 0; i < 100 && delivered.length === 0; i++) await tick();
   assert.deepEqual(delivered, [2]);
@@ -1173,6 +1176,64 @@ test("console input is read only as the guest consumes it", async () => {
   assert.equal(new Uint8Array(console_memory.buffer, 0x1000 + 128, 1)[0], 0x32);
   assert.ok(pulls <= 3, `input was pulled ${pulls} times for two buffers`);
 
+  await close_device(device);
+});
+
+function transmit(imports: ReturnType<typeof attach_devices>, memory: WebAssembly.Memory) {
+  new Uint8Array(memory.buffer, 0x900, 2).set(new TextEncoder().encode("hi"));
+  const descriptor = new DataView(memory.buffer, 0x800, 16);
+  descriptor.setBigUint64(0, 0x900n, true);
+  descriptor.setUint32(8, 2, true);
+  descriptor.setUint16(14, 1 << 7, true);
+  imports.enable_vring(0, 1, 1, 0x800, 2);
+  imports.notify(0, 1);
+}
+
+test("console output the host never takes does not hold up reset or close", async () => {
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+  const chunks: string[] = [];
+  const device = consoleDevice(
+    null,
+    new WritableStream({
+      write(chunk) {
+        chunks.push(new TextDecoder().decode(chunk));
+        return new Promise(() => {});
+      },
+    }),
+  );
+  const imports = attach_devices({
+    memory,
+    devices: [device],
+    trigger_irq() {},
+    on_error(error) {
+      throw error;
+    },
+  });
+  transmit(imports, memory);
+  await reset_device(imports, memory, 0x700);
+  transmit(imports, memory);
+  assert.deepEqual(chunks, ["hi"]);
+  // The stream cannot finish aborting until its write settles, and it never
+  // does here, so this only starts the close.
+  void close_device(device);
+});
+
+test("a console's output chunks outlive the guest's buffers", async () => {
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const device = consoleDevice(null, writable);
+  const imports = attach_devices({
+    memory,
+    devices: [device],
+    trigger_irq() {},
+    on_error(error) {
+      throw error;
+    },
+  });
+  transmit(imports, memory);
+  const { value } = await readable.getReader().read();
+  new Uint8Array(memory.buffer, 0x900, 2).fill(0);
+  assert.equal(new TextDecoder().decode(value), "hi");
   await close_device(device);
 });
 
@@ -1542,11 +1603,10 @@ test(
   },
 );
 
-test("a device with views works on guest memory in place", async () => {
+test("a device works on guest memory in place", async () => {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   const seen = Promise.withResolvers<{ readable: Uint8Array; writable: Uint8Array }>();
-  const device = new TestDevice({
-    views: true,
+  const device = test_device({
     queues: [
       (queue) => {
         const [chain] = queue;
@@ -1559,7 +1619,7 @@ test("a device with views works on guest memory in place", async () => {
   });
   const imports = attach_devices({
     memory,
-    devices: [device.handle],
+    devices: [device],
     trigger_irq() {},
     on_error(error) {
       throw error;
@@ -1581,66 +1641,14 @@ test("a device with views works on guest memory in place", async () => {
   assert.equal(readable.byteOffset, 0x100);
   assert.equal(writable.buffer, memory.buffer);
   assert.equal(writable.byteOffset, 0x200);
-  await close_device(device.handle);
-});
-
-test("a copied chain writes back only the bytes the device reports", async () => {
-  const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
-  const seen = Promise.withResolvers<Uint8Array[]>();
-  const device = new TestDevice({
-    queues: [
-      (queue) => {
-        const [chain] = queue;
-        assert(chain);
-        const [readable, first, second] = chain;
-        assert(readable && !readable.writable && first?.writable && second?.writable);
-        assert.deepEqual([...readable.array], [1, 2, 3, 4]);
-        // The guest's contents of writable buffers are not copied in.
-        seen.resolve([first.array.slice(), second.array.slice()]);
-        first.array.fill(0x11);
-        second.array.fill(0x22);
-        chain.release(6);
-      },
-    ],
-  });
-  const imports = attach_devices({
-    memory,
-    devices: [device.handle],
-    trigger_irq() {},
-    on_error(error) {
-      throw error;
-    },
-  });
-  const descriptor = (index: number, address: number, flags: number) => {
-    const view = new DataView(memory.buffer, index * 16, 16);
-    view.setBigUint64(0, BigInt(address), true);
-    view.setUint32(8, 4, true);
-    view.setUint16(14, (1 << 7) | flags, true);
-  };
-  const guest = new Uint8Array(memory.buffer);
-  guest.set([1, 2, 3, 4], 0x100);
-  guest.fill(0xee, 0x200, 0x204);
-  guest.fill(0xee, 0x300, 0x304);
-  descriptor(0, 0x100, 1);
-  descriptor(1, 0x200, 1 | (1 << 1));
-  descriptor(2, 0x300, 1 << 1);
-  imports.enable_vring(0, 0, 4, 0, 1);
-  imports.notify(0, 0);
-
-  const [first, second] = await seen.promise;
-  assert.deepEqual([...first!], [0, 0, 0, 0]);
-  assert.deepEqual([...second!], [0, 0, 0, 0]);
-  assert.deepEqual([...guest.subarray(0x200, 0x204)], [0x11, 0x11, 0x11, 0x11]);
-  assert.deepEqual([...guest.subarray(0x300, 0x304)], [0x22, 0x22, 0xee, 0xee]);
-  assert.equal(new DataView(memory.buffer).getUint32(8, true), 6);
-  await close_device(device.handle);
+  await close_device(device);
 });
 
 test("a virtqueue rejects an indirect table longer than the queue", async () => {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   let kicked = false;
   const failure = Promise.withResolvers<unknown>();
-  const device = new TestDevice({
+  const device = test_device({
     queues: [
       (queue) => {
         kicked = true;
@@ -1650,7 +1658,7 @@ test("a virtqueue rejects an indirect table longer than the queue", async () => 
   });
   const imports = attach_devices({
     memory,
-    devices: [device.handle],
+    devices: [device],
     trigger_irq() {},
     on_error: failure.resolve,
   });
@@ -1663,7 +1671,7 @@ test("a virtqueue rejects an indirect table longer than the queue", async () => 
   imports.notify(0, 0);
   assert.match(String(await failure.promise), /malformed indirect buffer/);
   assert(kicked);
-  await close_device(device.handle).catch(() => {});
+  await close_device(device).catch(() => {});
 });
 
 // A reset of a device that works on guest memory in place must not let the

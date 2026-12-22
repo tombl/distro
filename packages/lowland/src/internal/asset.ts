@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: MIT
+
 // The seam between web APIs and Node builtins. Keeping the runtime probe here
-// prevents guest integrations from depending directly on either environment.
+// keeps the layers above from depending directly on either environment.
 
 /** @internal A packaged asset and the content type it was served with, if any. */
 export interface Asset {
@@ -15,7 +17,7 @@ interface Platform {
 export const web: Platform = {
   async load_asset(url) {
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`failed to load guest asset: ${response.status}`);
+    if (!response.ok) throw new Error(`failed to load asset: ${response.status}`);
     return {
       bytes: new Uint8Array(await response.arrayBuffer()),
       content_type: response.headers.get("content-type"),

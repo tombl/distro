@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 
-import { mountImage, type MountDirectory, type MountNode } from "../erofs/write.ts";
-import { concatStorage } from "../erofs/storage.ts";
+import { concatStorage, type MountDirectory, mountImage, type MountNode } from "../erofs/index.ts";
 import type { Built, Trees } from "./build.ts";
 import { platform } from "./platform.ts";
 import { decodeIndex, type PackRef } from "./records.ts";
 import type { Store } from "./store.ts";
-import { ROOT_MODE, type Hash } from "./tree.ts";
+import { type Hash, ROOT_MODE } from "./tree.ts";
 
 // Open each pack and decode its index at most once per traversal. The index
 // is a claim about the bytes of a file, so check it against the tree before

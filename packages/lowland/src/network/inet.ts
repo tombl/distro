@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { MacAddress } from "./ethernet.ts";
+import type { MacAddress } from "../internal/ethernet.ts";
 import type { Binding } from "./types.ts";
 
 export const EthernetType = { IPv4: 0x0800, ARP: 0x0806 } as const;

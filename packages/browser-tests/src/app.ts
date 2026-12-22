@@ -1,12 +1,14 @@
 import {
-  MachinePanicError,
   blockDevice,
-  bootMachine,
   consoleDevice,
   fileSystemDevice,
   memoryStorage,
   networkDevice,
   vsockDevice,
+} from "lowland/devices";
+import {
+  MachinePanicError,
+  bootMachine,
   workerDevice,
   type Device,
   type Machine,
@@ -98,10 +100,16 @@ async function shutdown(guest: Guest) {
   if (exit.reason !== "poweroff") throw new Error(`machine did not power off: ${exit.reason}`);
 }
 
+const disk_modules = {
+  devices: import.meta.resolve("lowland/devices"),
+  machine: import.meta.resolve("lowland/machine"),
+};
+
 async function opfsDiskDevice(handle: FileSystemFileHandle, capacity?: number) {
   const worker = new Worker("/opfs-disk-worker.js", { type: "module" });
   const devicePromise = workerDevice(worker);
   worker.postMessage({
+    modules: disk_modules,
     handle,
     capacity,
   });
@@ -185,10 +193,10 @@ const opfsWorkerDiskLocked = async () => {
   const challenger = new Worker("/opfs-disk-worker.js", { type: "module" });
   try {
     const held = workerDevice(holder);
-    holder.postMessage({ handle, capacity: 1024 * 1024 });
+    holder.postMessage({ modules: disk_modules, handle, capacity: 1024 * 1024 });
     await held;
     const challenged = workerDevice(challenger);
-    challenger.postMessage({ handle });
+    challenger.postMessage({ modules: disk_modules, handle });
     try {
       await challenged;
       return { rejected: false };

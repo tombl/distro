@@ -2,8 +2,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blobStorage, memoryStorage } from "../../src/machine/disk.ts";
-import type { BlockStorage } from "../../src/machine/virtio/block.ts";
+import { blobStorage, memoryStorage } from "../../src/devices/storage.ts";
+import type { BlockStorage } from "../../src/devices/block.ts";
 
 function disk(size = 4096) {
   const bytes = new Uint8Array(size);

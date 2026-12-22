@@ -2,12 +2,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  bootMachine,
-  consoleDevice,
-  networkDevice,
-  entropyDevice,
-} from "../../src/machine/index.ts";
+import { bootMachine } from "../../src/machine/index.ts";
+import { consoleDevice, entropyDevice, networkDevice } from "../../src/devices/index.ts";
 import { dhcpServer, ethernetNetwork, ipv4Host } from "../../src/network/index.ts";
 import { lifecycle_assets } from "./assets.ts";
 

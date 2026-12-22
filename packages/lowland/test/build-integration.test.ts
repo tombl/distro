@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { guestAgent, MountFlags } from "../src/guest/index.ts";
 import { rootImage } from "../src/image/index.ts";
-import { bootMachine, blockDevice } from "../src/machine/index.ts";
+import { bootMachine } from "../src/machine/index.ts";
+import { blockDevice } from "../src/devices/index.ts";
 import { diskScratch } from "../src/node/index.ts";
 import * as b from "../src/build/index.ts";
 

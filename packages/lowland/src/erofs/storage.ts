@@ -3,7 +3,7 @@
 // One read-only disk laid out from parts, such as an EROFS image's metadata
 // and the segments it points into. Portable: no Node or browser APIs.
 
-import type { BlockStorage } from "../machine/virtio/block.ts";
+import type { BlockStorage } from "../devices/index.ts";
 
 // Block devices count their capacity in whole sectors.
 const SECTOR_SIZE = 512;

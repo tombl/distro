@@ -6,13 +6,12 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bootMachine, MachinePanicError } from "../../src/machine/index.ts";
+import { bootMachine, MachinePanicError, virtioDevice } from "../../src/machine/index.ts";
 import { platform } from "../../src/machine/platform.ts";
 import { spawner, type WorkerHandlers } from "../../src/machine/spawn.ts";
-import { LocalDevice, type VirtioDevice } from "../../src/machine/virtio/device.ts";
-import { serveDevice, workerDevice } from "../../src/machine/virtio/remote.ts";
+import { serveDevice, workerDevice } from "../../src/virtio/remote.ts";
 import { MachineTerminationReason } from "../../src/machine/wasm.ts";
-import { virtioDevice, vsockDevice } from "../../src/machine/index.ts";
+import { vsockDevice } from "../../src/devices/index.ts";
 
 const uleb = (value: number) => {
   const bytes = [];
@@ -120,24 +119,15 @@ function reset() {
 // A regression hangs rather than fails, hence the test timeouts.
 const tick = () => new Promise(setImmediate);
 
-class RequestDevice extends LocalDevice {
-  readonly handle: VirtioDevice;
-  closes = 0;
-
-  constructor() {
-    super({ id: 2, queues: 0 });
-    this.handle = { virtio: this };
-  }
-
-  protected kick() {}
-
-  protected close_backend() {
-    this.closes += 1;
-  }
-
-  request(work: Promise<void>) {
-    this.spawn(work);
-  }
+/** A device with no queues that counts its closes and holds the work it is given. */
+function request_device() {
+  let request!: (work: Promise<void>) => void;
+  const device = virtioDevice(({ waitUntil }) => {
+    request = waitUntil;
+    return { id: 2, queues: 0, kick() {}, close: () => void result.closes++ };
+  });
+  const result = { ...device, closes: 0, request };
+  return result;
 }
 
 test("a guest power-off ends the machine", { timeout: 5000 }, async () => {
@@ -361,8 +351,8 @@ test("disposing a raw machine kills it without asking the guest", { timeout: 500
 
 test("kill does not wait for a request stuck in host storage", { timeout: 5000 }, async () => {
   reset();
-  const device = new RequestDevice();
-  const machine = await bootMachine({ cpus: 1, devices: [device.handle] });
+  const device = request_device();
+  const machine = await bootMachine({ cpus: 1, devices: [device] });
   const stuck = Promise.withResolvers<void>();
   device.request(stuck.promise);
   await machine[Symbol.asyncDispose]();
@@ -377,8 +367,8 @@ test("kill does not wait for a request stuck in host storage", { timeout: 5000 }
 
 test("a power-off waits for the devices to close", { timeout: 5000 }, async () => {
   reset();
-  const device = new RequestDevice();
-  const machine = await bootMachine({ cpus: 1, devices: [device.handle] });
+  const device = request_device();
+  const machine = await bootMachine({ cpus: 1, devices: [device] });
   const pending = Promise.withResolvers<void>();
   device.request(pending.promise);
   terminate(current(), MachineTerminationReason.Clean);
@@ -394,8 +384,8 @@ test("a power-off waits for the devices to close", { timeout: 5000 }, async () =
 
 test("a device failure while powering off is a crash", { timeout: 5000 }, async () => {
   reset();
-  const device = new RequestDevice();
-  const machine = await bootMachine({ cpus: 1, devices: [device.handle] });
+  const device = request_device();
+  const machine = await bootMachine({ cpus: 1, devices: [device] });
   const failure = new Error("flush failed");
   const pending = Promise.withResolvers<void>();
   device.request(pending.promise);
@@ -407,8 +397,8 @@ test("a device failure while powering off is a crash", { timeout: 5000 }, async 
 
 test("a reboot exits once, draining the same way as poweroff", { timeout: 5000 }, async () => {
   reset();
-  const device = new RequestDevice();
-  const machine = await bootMachine({ cpus: 1, devices: [device.handle] });
+  const device = request_device();
+  const machine = await bootMachine({ cpus: 1, devices: [device] });
   const work = Promise.withResolvers<void>();
   device.request(work.promise);
   terminate(current(), MachineTerminationReason.Reboot);
@@ -432,14 +422,14 @@ test(
     try {
       serveDevice(
         channel.port2,
-        virtioDevice({
+        virtioDevice(() => ({
           id: 4,
           queues: 1,
           kick() {},
           close() {
             closes++;
           },
-        }),
+        })),
       );
       const device = await workerDevice(channel.port1);
       const machine = await bootMachine({ cpus: 1, devices: [device] });
@@ -460,23 +450,23 @@ test(
   async () => {
     reset();
     const failure = new Error("flush failed");
-    const stuck = new RequestDevice();
+    const stuck = request_device();
     const work = Promise.withResolvers<void>();
     stuck.request(work.promise);
-    const device = virtioDevice({
+    const device = virtioDevice(() => ({
       id: 4,
       queues: 1,
       kick() {},
       close() {
         throw failure;
       },
-    });
-    const machine = await bootMachine({ cpus: 1, devices: [stuck.handle, device] });
+    }));
+    const machine = await bootMachine({ cpus: 1, devices: [stuck, device] });
     terminate(current(), MachineTerminationReason.Reboot);
     assert.deepEqual(await machine.exited, { reason: "crash", error: failure });
     await assert.rejects(device.virtio.closed, failure);
     work.resolve();
-    await stuck.closed;
+    await stuck.virtio.closed;
   },
 );
 
@@ -486,14 +476,14 @@ test(
   async () => {
     reset();
     const controller = new AbortController();
-    const device = new RequestDevice();
+    const device = request_device();
     const work = Promise.withResolvers<void>();
     device.request(work.promise);
     const archive = Promise.withResolvers<Uint8Array>();
     const output = new WritableStream<Uint8Array>();
     const boot = bootMachine({
       cpus: 1,
-      devices: [device.handle],
+      devices: [device],
       bootConsole: output,
       initramfs: [archive.promise],
       signal: controller.signal,
@@ -506,17 +496,16 @@ test(
     await tick();
     assert.equal(spawned.length, 0);
     work.resolve();
-    await device.closed;
+    await device.virtio.closed;
     assert.equal(device.closes, 1);
   },
 );
 
 test("abort before and after startup releases all hardware", async () => {
-  const first = new RequestDevice();
-  await assert.rejects(
-    bootMachine({ cpus: 1, signal: AbortSignal.abort(), devices: [first.handle] }),
-    { name: "AbortError" },
-  );
+  const first = request_device();
+  await assert.rejects(bootMachine({ cpus: 1, signal: AbortSignal.abort(), devices: [first] }), {
+    name: "AbortError",
+  });
   assert.equal(first.closes, 1);
   const controller = new AbortController();
   const machine = await bootMachine({ cpus: 1, signal: controller.signal });
@@ -531,8 +520,8 @@ test("an override is loaded separately and cannot poison the bundled kernel", as
     assert.equal(url, kernel);
     throw new Error("bad kernel");
   });
-  const device = new RequestDevice();
-  await assert.rejects(bootMachine({ cpus: 1, kernel, devices: [device.handle] }), /bad kernel/);
+  const device = request_device();
+  await assert.rejects(bootMachine({ cpus: 1, kernel, devices: [device] }), /bad kernel/);
   assert.equal(device.closes, 1);
   await using machine = await bootMachine({ cpus: 1 });
   assert.equal(load.mock.callCount(), 1);
@@ -567,9 +556,9 @@ test("worker errors during message handling crash the machine", async () => {
 test("copies of records cannot steal a live transport from a machine", async () => {
   const device = vsockDevice();
   await using machine = await bootMachine({ cpus: 1, devices: [device] });
-  const other = new RequestDevice();
+  const other = request_device();
   await assert.rejects(
-    bootMachine({ cpus: 1, devices: [{ ...device }, other.handle] }),
+    bootMachine({ cpus: 1, devices: [{ ...device }, other] }),
     /already belongs/,
   );
   assert.equal(other.closes, 1);
@@ -579,9 +568,9 @@ test("copies of records cannot steal a live transport from a machine", async () 
 test("a served device belongs to its endpoint before the client connects", async () => {
   const channel = new MessageChannel();
   try {
-    const disk = new RequestDevice();
-    serveDevice(channel.port1, disk.handle);
-    await assert.rejects(bootMachine({ cpus: 1, devices: [disk.handle] }), /already belongs/);
+    const disk = request_device();
+    serveDevice(channel.port1, disk);
+    await assert.rejects(bootMachine({ cpus: 1, devices: [disk] }), /already belongs/);
     assert.equal(disk.closes, 0);
     const remote = await workerDevice(channel.port2);
     await remote.virtio.close();

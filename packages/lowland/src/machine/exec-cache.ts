@@ -8,7 +8,7 @@
  * outlives every worker.
  */
 
-import { assert } from "./util.ts";
+import { assert } from "../internal/assert.ts";
 
 /** The words of struct wasm_exec_image in asm/wasm_imports.h. */
 export const EXEC_IMAGE_HANDLE = 0;

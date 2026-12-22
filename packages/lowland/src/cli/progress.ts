@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { stripVTControlCharacters } from "node:util";
-import type { BuildEvent } from "../build/build.ts";
-import type { Artifact, Exec, Source } from "../build/value.ts";
+import type { Artifact, BuildEvent, Exec, Source } from "../build/index.ts";
 
 interface Output {
   isTTY?: boolean;

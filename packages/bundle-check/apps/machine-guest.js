@@ -1,4 +1,5 @@
-import { blockDevice, bootMachine, blobStorage } from "lowland/machine";
+import { blockDevice, blobStorage } from "lowland/devices";
+import { bootMachine } from "lowland/machine";
 import { guestAgent } from "lowland/guest";
 
 const disk = blockDevice(blobStorage(await (await fetch("/app.erofs")).blob()));

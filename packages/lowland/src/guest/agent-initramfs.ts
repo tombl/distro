@@ -1,4 +1,4 @@
-import type { Asset } from "./platform.ts";
+import type { Asset } from "../internal/asset.ts";
 
 // The agent initramfs is an uncompressed newc archive, and every newc member
 // header starts with this magic. Checking for it turns an asset URL that a

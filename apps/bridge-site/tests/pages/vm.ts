@@ -1,11 +1,6 @@
 import { guestAgent, MountFlags } from "lowland/guest";
-import {
-  blockDevice,
-  bootMachine,
-  consoleDevice,
-  memoryStorage,
-  networkDevice,
-} from "lowland/machine";
+import { blockDevice, consoleDevice, memoryStorage, networkDevice } from "lowland/devices";
+import { bootMachine } from "lowland/machine";
 import { dhcpServer, ethernetNetwork, fetchToHttp, ipv4Host } from "lowland/network";
 import { serveGuest } from "@lowland/bridge-site/client";
 import { hubOrigin } from "./hub.js";

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 
-import { assert } from "../util.ts";
-import { claim_transport } from "./bus.ts";
-import { listen_endpoint, post_endpoint, type Endpoint } from "../endpoint.ts";
-export type { Endpoint } from "../endpoint.ts";
+import { assert } from "../internal/assert.ts";
+import { type Endpoint, listen_endpoint, post_endpoint } from "../internal/endpoint.ts";
+export type { Endpoint } from "../internal/endpoint.ts";
 import {
+  claim_transport,
   type VirtioTransport,
   type ConnectedVirtioDevice,
   type VirtioDevice,
@@ -17,9 +17,8 @@ import { publish_virtqueue_completion, type VirtqueueCompletion } from "./queue.
  * flow to the worker in MessagePort order. Completions flow back in the other
  * direction. Cross-direction queue coordination is the shared revocation array
  * used by reset, plus one acknowledgement per reset once the worker has
- * finished with guest memory. Copied descriptor payloads are transferred back,
- * then committed to guest memory by the main thread; a device with views
- * writes guest memory in place from the worker.
+ * finished with guest memory, which it reads and writes in place. Only the
+ * main thread publishes a completion, so none can pass a reset.
  */
 
 interface SerializedError {
@@ -397,20 +396,14 @@ export function serveDevice(endpoint: Endpoint, { virtio: device }: VirtioDevice
                 Atomics.load(control!, 1 + vq) !== queue_epochs[vq]
               )
                 return;
-              // A chain's outputs may share one buffer, which can be transferred once.
-              const transfer = [...new Set(completion.outputs.map(({ data }) => data.buffer))];
-              post_endpoint(
-                endpoint,
-                {
-                  type: "complete",
-                  vq,
-                  irq,
-                  device_epoch,
-                  queue_epoch: queue_epochs[vq]!,
-                  completion,
-                } satisfies WorkerMessage,
-                transfer,
-              );
+              post_endpoint(endpoint, {
+                type: "complete",
+                vq,
+                irq,
+                device_epoch,
+                queue_epoch: queue_epochs[vq]!,
+                completion,
+              } satisfies WorkerMessage);
             },
           });
           return;

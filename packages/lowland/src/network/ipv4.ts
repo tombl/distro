@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
-import { Arp } from "./arp.ts";
 import {
-  EthernetHeader,
-  deviceMac,
+  device_mac,
   type EthernetNetwork,
   type EthernetPort,
   type MacAddress,
-} from "./ethernet.ts";
+} from "../internal/ethernet.ts";
+import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
+import { Arp } from "./arp.ts";
+import { EthernetHeader } from "./ethernet.ts";
 import {
   BROADCAST_IP,
   BROADCAST_MAC,
@@ -134,7 +134,7 @@ export function ipv4Host(
   if (prefixLength < 31 && (address === network || address === directed_broadcast)) {
     throw new TypeError(`${cidr} names the network or its broadcast address, not a host`);
   }
-  const macAddress = deviceMac(options.macAddress);
+  const macAddress = device_mac(options.macAddress);
   const reassemblies = new Map<string, IpReassembly>();
   let identification = 0;
   let closed = false;

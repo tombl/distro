@@ -20,6 +20,9 @@ let
     mkdir $out
     cp ${./protocol.ts} $out/protocol.ts
     cp ${./run-test.ts} $out/run-test.ts
+    # The exact machine build under test.
+    mkdir $out/node_modules
+    ln -s ${lowland.machine} $out/node_modules/lowland
   '';
 
   # PID 1 of every test machine: runs the test at /init and reports how it
@@ -110,7 +113,7 @@ let
               chmod u+w ${name}.img
               set +e
               node ${runnerBase}/run-test.ts --timeout 20 \
-                ${lowland.machine}/dist/machine/index.js ${bootInitramfs} ${name}.img >${name}.log 2>&1
+                ${bootInitramfs} ${name}.img >${name}.log 2>&1
               status=$?
               set -e
               tail -n 3 ${name}.log
@@ -161,7 +164,6 @@ let
         timeout --signal=KILL 330 node ${runner}/run-test.ts \
           --cpus ${toString cpus} \
           --timeout 300 \
-          ${lowland.machine}/dist/machine/index.js \
           ${initramfs} \
           ${lib.concatMapStringsSep " " (diskCopy: diskCopy.name) diskCopies} \
           2>&1

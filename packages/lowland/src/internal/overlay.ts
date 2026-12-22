@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 
-import type { Guest } from "./agent.ts";
+import type { Guest } from "../guest/index.ts";
 
-/** Internal recipe for controlled staging paths. Layers arrive bottom first. */
+/**
+ * Mounts a writable overlay whose changes live in a tmpfs at `scratch`.
+ * `lowers` are topmost first, as in `lowerdir`, and must need no escaping.
+ */
 export async function mount_overlay(
   guest: Guest,
   target: string,
@@ -16,6 +19,6 @@ export async function mount_overlay(
   await guest.fs.mkdir(target, { recursive: true });
   await guest.mount("overlay", target, {
     type: "overlay",
-    data: `lowerdir=${lowers.toReversed().join(":")},upperdir=${scratch}/upper,workdir=${scratch}/work`,
+    data: `lowerdir=${lowers.join(":")},upperdir=${scratch}/upper,workdir=${scratch}/work`,
   });
 }

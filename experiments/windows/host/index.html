@@ -74,6 +74,16 @@
   <section>
     <pre role="log" aria-label="Lowland boot log"></pre>
   </section>
+  <script type="importmap">
+    {
+      "imports": {
+        "lowland/devices": "/lowland/dist/devices/index.js",
+        "lowland/guest": "/lowland/dist/guest/index.js",
+        "lowland/machine": "/lowland/dist/machine/index.js",
+        "lowland/network": "/lowland/dist/network/index.js"
+      }
+    }
+  </script>
   <script type="module">
     const screen = document.querySelector("section");
     const output = document.querySelector("pre");

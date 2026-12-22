@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import {
+  fileSystemDevice,
   type FS,
   type FSAttributes,
   type FSCreateContext,
   type FSDirectoryEntry,
-  SystemError,
   type FSSetAttributes,
-  fileSystemDevice,
-} from "../../src/machine/index.ts";
+} from "../../src/devices/index.ts";
+import { SystemError } from "../../src/machine/index.ts";
 import { SeekMode } from "../../src/guest/index.ts";
 import { getdents_inode } from "./assets.ts";
 import { guest_test } from "./fixture.ts";

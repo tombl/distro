@@ -17,8 +17,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { ethernetNetwork, ipv4Host, httpToFetch, dhcpServer } from "../../src/network/index.ts";
-import { networkDevice } from "../../src/machine/index.ts";
+import { dhcpServer, ethernetNetwork, httpToFetch, ipv4Host } from "../../src/network/index.ts";
 import { build_image, buildImage, type BuildImageOptions } from "../../src/image/build.ts";
 import { fileStorage } from "../../src/node/index.ts";
 import { busybox_package, jq_package, resolver_package, unsigned_repository } from "./assets.ts";
@@ -357,15 +356,13 @@ function serve_unsigned_repository() {
         }
       }),
     );
-    return {
-      device: networkDevice(lan, { dhcp: true }),
-      close() {
-        server.close();
-        dhcp.close();
-        host.close();
-        lan.close();
-      },
+    const close = () => {
+      server.close();
+      dhcp.close();
+      host.close();
+      lan.close();
     };
+    return { addPort: lan.addPort, close, [Symbol.dispose]: close };
   };
   const url = "http://192.0.2.1/wasm32/Packages.adb";
   return { requests, repository: { url, network } };

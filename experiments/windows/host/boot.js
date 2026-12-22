@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 import {
   blockDevice,
-  bootMachine,
   consoleDevice,
   entropyDevice,
   memoryStorage,
   networkDevice,
-} from "/lowland/dist/machine/index.js";
-import { guestAgent, MountFlags } from "/lowland/dist/guest/index.js";
-import { dhcpServer, ethernetNetwork, fetchToHttp, ipv4Host } from "/lowland/dist/network/index.js";
+} from "lowland/devices";
+import { guestAgent, MountFlags } from "lowland/guest";
+import { bootMachine } from "lowland/machine";
+import { dhcpServer, ethernetNetwork, fetchToHttp, ipv4Host } from "lowland/network";
 import { guestOrigins, siteHandler } from "./http.js";
 import { displayHost } from "./display-host.js";
 import { serve } from "./display/display.js";

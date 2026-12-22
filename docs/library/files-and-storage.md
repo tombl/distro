@@ -83,7 +83,7 @@ Attach a host directory with a tag, then mount the tag inside the guest.
 For a Node project, add this device to the machine's `devices` array.
 
 ```js
-import { fileSystemDevice } from "lowland/machine";
+import { fileSystemDevice } from "lowland/devices";
 import { NodeFS } from "lowland/node";
 
 const source = fileSystemDevice(new NodeFS("./src", { readOnly: true }), {
@@ -119,7 +119,8 @@ Open an existing, formatted disk in a dedicated worker.
 `disk-worker.js`
 
 ```js
-import { blockDevice, serveDevice, serveDeviceError } from "lowland/machine";
+import { blockDevice } from "lowland/devices";
+import { serveDevice, serveDeviceError } from "lowland/machine";
 import { opfsStorage } from "lowland/browser";
 
 try {

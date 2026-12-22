@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import net from "node:net";
-import { type Duplex } from "node:stream";
+import type { Duplex } from "node:stream";
 import { test } from "node:test";
 import { httpToFetch, type TcpSession } from "../../src/network/index.ts";
 import { build_request_corpus, type CorpusEntry } from "./fuzz.ts";

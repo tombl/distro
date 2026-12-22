@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
-import type { MacAddress } from "./ethernet.ts";
+import type { MacAddress } from "../internal/ethernet.ts";
 import {
   BROADCAST_MAC,
   IpProtocol,

@@ -30,7 +30,7 @@ Provide at least one entry. A standalone executable needs no packages.
 The build runs in a Lowland machine that boots a builder image shipped in
 this package. It formats the output, installs the packages, copies the
 files, creates the links, and adds the standard mount points. Attach the
-result with [`fileStorage`](node.md#filestorage) and [`blockDevice`](machine.md#blockdevice), then mount it with `lowland/guest`.
+result with [`fileStorage`](node.md#filestorage) and [`blockDevice`](devices.md#blockdevice), then mount it with `lowland/guest`.
 The machine uses the host network only when a package is named rather than
 given as a local file. Named packages must be signed by the public
 repository, while local package files are trusted as given. The output is

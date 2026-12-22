@@ -5,13 +5,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   bootMachine,
-  consoleDevice,
-  entropyDevice,
   MachinePanicError,
   serveDevice,
-  workerDevice,
   type VirtioDevice,
+  workerDevice,
 } from "../../src/machine/index.ts";
+import { consoleDevice, entropyDevice } from "../../src/devices/index.ts";
 import { lifecycle_assets } from "./assets.ts";
 
 async function run_machine(mode: string, root: VirtioDevice = lifecycle_assets.root()) {

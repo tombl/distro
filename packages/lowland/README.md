@@ -95,8 +95,9 @@ Import the parts you need.
 
 | Import | Contents |
 | --- | --- |
-| `lowland` | The machine and guest APIs together |
-| `lowland/machine` | `bootMachine()`, virtio devices and worker management |
+| `lowland` | The machine, device and guest APIs together |
+| `lowland/machine` | `bootMachine()`, and `virtioDevice()` for writing your own devices |
+| `lowland/devices` | Disks, consoles, networks, shared filesystems, vsock and entropy |
 | `lowland/guest` | `guestAgent()`, processes, files, and mounts inside a machine |
 | `lowland/image` | `rootImage()`, the bundled system image as read-only storage |
 | `lowland/image/build` | `buildImage()`, which builds images in Node |
@@ -104,13 +105,13 @@ Import the parts you need.
 | `lowland/pkgs` | Package recipes and `lib` helpers for defining your own |
 | `lowland/erofs` | `readImage()`, `packTree()`, `mountImage()`, and `mergeImages()`: EROFS images read, written, and merged in JavaScript |
 | `lowland/network` | Ethernet, IPv4, DHCP, DNS, TCP, UDP and Fetch adapters |
-| `lowland/node` | `NodeFS`, `fileStorage()`, socket proxies and `diskStore()` |
+| `lowland/node` | `NodeFS`, `fileStorage()`, `natNetwork()`, socket proxies and `diskStore()` |
 | `lowland/browser` | `BrowserFS`, the origin private file system for the guest |
 
 For a custom image, use `fileStorage(path)` from `lowland/node` or
-`blobStorage(blob)` from `lowland/machine`. Pass the storage to `blockDevice`.
+`blobStorage(blob)` from `lowland/devices`. Pass the storage to `blockDevice`.
 Only import `lowland/image` when you want the bundled root filesystem.
-For a custom initramfs without the guest agent, use `lowland/machine` alone.
+For a custom initramfs without the guest agent, use `lowland/machine` with `lowland/devices`.
 
 These files load relative to their modules, so they need no configuration in
 Node or browsers. Bundlers that emit `new URL(..., import.meta.url)` assets,

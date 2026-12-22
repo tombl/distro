@@ -4,8 +4,8 @@
 // Selected at runtime by the presence of process.getBuiltinModule, so bundlers
 // only ever see the web path and never try to resolve node builtins.
 
-import type { EmitterEndpoint, Endpoint } from "./endpoint.ts";
-import { assert } from "./util.ts";
+import type { EmitterEndpoint, Endpoint } from "../internal/endpoint.ts";
+import { assert } from "../internal/assert.ts";
 
 interface Platform {
   load_wasm(url: URL): Promise<{
