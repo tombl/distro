@@ -1,5 +1,5 @@
 {
   "version": "6.6",
-  "url": "https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz",
+  "url": "https://mirrors.kernel.org/gnu/ncurses/ncurses-6.6.tar.gz",
   "integrity": "sha256-NVtMu+2ICwOBoExGYXt2VuNiWF1S6c+Epn4gCbdJ/xE="
 }
