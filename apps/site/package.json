@@ -8,8 +8,11 @@
     "build:boot": "pnpm run compile && node scripts/build.ts",
     "build": "pnpm run build:boot && node scripts/image.ts assets/rootfs.erofs dist",
     "build:windows": "node scripts/windows.ts build/windows",
+    "build:docs": "rm -rf build/docs && cp -r ../../docs build/docs && node ../../scripts/guest-docs.ts build/docs && node ../../scripts/guest-docs-check.ts build/docs",
+    "build:guest": "pnpm run build:windows && pnpm run build:docs",
+    "build:rootfs": "pnpm run build:guest && lowland build ./rootfs.ts -o assets/rootfs.erofs",
     "dev": "pnpm --filter lowland build && pnpm run compile && node scripts/dev.ts",
-    "check": "tsc && tsc --noEmit -p tsconfig.workers.json && tsc --noEmit -p tsconfig.service-worker.json && tsc -p scripts && node --test src/scripts/disk-advice.test.mjs"
+    "check": "tsc && tsc -p tsconfig.build.json && tsc --noEmit -p tsconfig.workers.json && tsc --noEmit -p tsconfig.service-worker.json && tsc -p scripts && node --test src/scripts/disk-advice.test.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
