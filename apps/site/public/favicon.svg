@@ -1,14 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
-  <style>
-    text {
-      font: 700 14px ui-monospace, SFMono-Regular, Consolas, monospace;
-      fill: #24292f;
-    }
-    @media (prefers-color-scheme: dark) {
-      text {
-        fill: #c9d1d9;
-      }
-    }
-  </style>
-  <text x="8" y="13" text-anchor="middle">$</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="#252524"/>
+  <path d="m13 20 13 12-13 12" stroke="#f6f5f2" stroke-width="5" stroke-linejoin="round" fill="none"/>
+  <path d="M31 44h20" stroke="#f5d668" stroke-width="5"/>
 </svg>

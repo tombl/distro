@@ -2,7 +2,7 @@
   "name": "lowland",
   "version": "0.0.0",
   "description": "Linux machines in Node and browsers: the Linux API, the machine, guest and image layers beneath it, and the lowland command line.",
-  "homepage": "https://docs.low.land/",
+  "homepage": "https://low.land/",
   "license": "MIT AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND MPL-2.0 AND (GPL-2.0-only WITH Linux-syscall-note)",
   "repository": {
     "type": "git",

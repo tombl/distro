@@ -83,7 +83,7 @@ before running programs. The agent runs as PID 1 from its own initramfs.
 `guest.spawn(argv)` gives you streams, a status promise and an optional
 terminal. Use `guest.fs` to work with guest files. To make /tmp writable,
 mount tmpfs with `await guest.mount("tmpfs", "/tmp", { type: "tmpfs" })`.
-For a writable view of the whole image see [Files and storage](https://docs.low.land/files-and-storage/).
+For a writable view of the whole image see [Files and storage](https://github.com/tombl/distro/blob/main/docs/library/files-and-storage.md).
 
 Call `await guest.shutdown()` to flush persistent disks. Disposing the machine
 stops its workers immediately. `machine.exited` reports poweroff, reboot, kill
@@ -211,8 +211,8 @@ to write your own.
 
 ## Documentation
 
-See [docs.low.land](https://docs.low.land) for guides and the
-[API reference](https://docs.low.land/reference/lowland/).
+See [the manual](https://github.com/tombl/distro/blob/main/docs/README.md) for guides and the
+[API reference](https://github.com/tombl/distro/blob/main/docs/reference/README.md).
 
 ## License
 

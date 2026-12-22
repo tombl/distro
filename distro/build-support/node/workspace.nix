@@ -10,8 +10,6 @@ let
   manifests = lib.fileset.unions [
     (root + "/pnpm-lock.yaml")
     (root + "/pnpm-workspace.yaml")
-    # patchedDependencies in pnpm-workspace.yaml are applied at install.
-    (lib.fileset.maybeMissing (root + "/patches"))
     (lib.fileset.fileFilter (file: file.name == "package.json") root)
   ];
 in
@@ -105,6 +103,6 @@ rec {
     };
     inherit pnpm;
     fetcherVersion = 4;
-    hash = "sha256-Nx0HFdyyg96OzpTvpHqOlmfYFqtCxby9j7smt3B7eX0=";
+    hash = "sha256-xxoX2EK0JC0drPHsczxtsuRYLEmTEnjFvjKv5ZGCHJU=";
   };
 }

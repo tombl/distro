@@ -78,7 +78,7 @@
   of killing the tracer, and `<linux/ptrace.h>` builds in userspace.
 - musl defines syscall numbers 451–471 and provides `swapon()`, `swapoff()`,
   and `pthread_getattr_np()` on the main thread.
-- Documentation and runnable examples are published at https://docs.low.land.
+- The [manual](docs/README.md) opens beside the shell at https://low.land.
 - Node and browser virtio-fs adapters share host directories with guests,
   including backend-enforced read-only mounts and support for OPFS and the
   browser File System Access API.

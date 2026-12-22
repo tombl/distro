@@ -5,19 +5,14 @@ packages:
   - packages/lowland
   - packages/browser-tests
   - packages/runner
-  - apps/docs
   - apps/site
-  - packages/web-ui
 
 catalog:
   "@playwright/test": 1.64.1
-  "@types/node": ^26
-  typescript: ^7.0.2
+  "@types/node": ^26.6.12
+  typescript: ^7.1.2
 
 linkWorkspacePackages: true
 
 allowBuilds:
   esbuild: true
-
-patchedDependencies:
-  '@jsr/deno__doc@0.202.0': patches/@jsr__deno__doc@0.202.0.patch

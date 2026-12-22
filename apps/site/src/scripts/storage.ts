@@ -2,17 +2,54 @@
 
 import { workerDevice, type VirtioDevice } from "lowland/machine";
 
+type BootSettings = { cpus?: number; cmdline?: string[] };
+
+async function boot_file(boot: FileSystemDirectoryHandle) {
+  // apk may have written boot.json before the installer finished the disk.
+  let file: FileSystemFileHandle | undefined;
+  for await (const entry of boot.values()) {
+    if (entry.name === ".installing") return;
+    if (entry.name === "boot.json" && entry instanceof FileSystemFileHandle) file = entry;
+  }
+  return file;
+}
+
+async function read_settings(handle: FileSystemFileHandle): Promise<BootSettings> {
+  const text = await (await handle.getFile()).text();
+  let settings;
+  try {
+    settings = JSON.parse(text);
+  } catch {
+    throw new Error("Invalid JSON in /boot/boot.json.");
+  }
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    throw new Error("/boot/boot.json must contain an object.");
+  }
+  const { cpus, cmdline } = settings;
+  if (cpus !== undefined && (!Number.isInteger(cpus) || cpus < 1 || cpus > 4)) {
+    throw new Error("/boot/boot.json expects cpus between 1 and 4.");
+  }
+  if (
+    cmdline !== undefined &&
+    !(Array.isArray(cmdline) && cmdline.every((arg) => typeof arg === "string"))
+  ) {
+    throw new Error("/boot/boot.json expects cmdline to be an array of strings.");
+  }
+  return { cpus, cmdline };
+}
+
 export type Session =
   | { mode: "live"; reason: "recovery" | "unavailable" | "busy" | "offline" }
   | {
       mode: "installed" | "install";
+      settings: BootSettings;
       disk: VirtioDevice;
       worker: Worker;
       boot: FileSystemDirectoryHandle;
     };
 
 async function diskDevice(handle: FileSystemFileHandle, target?: FileSystemDirectoryHandle) {
-  const worker = new Worker(new URL("./opfs-disk-worker.ts", import.meta.url), {
+  const worker = new Worker(new URL("./opfs-disk-worker.js", import.meta.url), {
     type: "module",
   });
   const devicePromise = workerDevice(worker);
@@ -36,19 +73,23 @@ async function diskDevice(handle: FileSystemFileHandle, target?: FileSystemDirec
 export async function openSession(recovery: boolean): Promise<Session> {
   // A recovery boot never hands a guest the installed disk or its boot files.
   if (recovery) return { mode: "live", reason: "recovery" };
-  const installed = import.meta.env.PUBLIC_BOOT_MODE === "installed";
+  let installed = false;
   const unavailable = { mode: "live", reason: "unavailable" } as const;
   if (!("serviceWorker" in navigator)) return unavailable;
   try {
-    if (!installed || !navigator.serviceWorker.controller) {
-      await navigator.serviceWorker.register("/service-worker.js", { scope: "/" });
+    if (!navigator.serviceWorker.controller) {
+      await navigator.serviceWorker.register("/service-worker.js");
     }
     const root = await navigator.storage.getDirectory();
-    const boot = await root.getDirectoryHandle("boot", { create: !installed });
+    const boot = await root.getDirectoryHandle("boot", { create: true });
+    const file = await boot_file(boot);
+    installed = !!file;
+    const settings = file ? await read_settings(file) : {};
     const handle = await root.getFileHandle("root.ext4", { create: !installed });
     const { disk, worker } = await diskDevice(handle, installed ? undefined : boot);
     return {
       mode: installed ? "installed" : "install",
+      settings,
       disk,
       worker,
       boot,

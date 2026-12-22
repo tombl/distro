@@ -29,7 +29,7 @@ npx lowland build -f ./build/hello-cxx:/bin/hello -o hello.erofs
 npx lowland run --image hello.erofs hello
 ```
 
-The [porting guide](https://docs.low.land/your-own-software/) shows how to
+The [porting guide](https://github.com/tombl/distro/blob/main/docs/library/your-own-software.md) shows how to
 use the same image in Node and a browser.
 
 For an existing project, start with a clean build directory.

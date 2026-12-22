@@ -6,17 +6,37 @@ fail() {
   exit 1
 }
 
-usage="usage: install-lowland [--size SIZE | --retry]"
+usage="usage: install-lowland [--size SIZE | --retry | --check]"
 if [ "$#" -eq 1 ] && [ "$1" = --help ]; then
   echo "$usage"
   echo "Use whole MiB or GiB, e.g. --size 256M or --size 2G (default 128M, minimum 64M)."
   echo "Use --retry to restart an interrupted install at its allocated size."
+  echo "Use --check to print ready, retry, running, installed, booted or unavailable."
+  exit 0
+fi
+
+# Report what an install would do without taking the lock or touching the
+# disk. The graphical installer offers its controls from this answer.
+if [ "$#" -eq 1 ] && [ "$1" = --check ]; then
+  if grep -q ' / ext4 ' /proc/mounts; then
+    echo booted
+  elif [ ! -b /dev/vdb ] || ! grep -q ' /boot virtiofs ' /proc/mounts; then
+    echo unavailable
+  elif [ -d /run/lowland-install ]; then
+    echo running
+  elif [ -d /boot/.installing ]; then
+    echo retry
+  elif [ -e /boot/boot.json ]; then
+    echo installed
+  else
+    echo ready
+  fi
   exit 0
 fi
 
 # Only the live image gets a spare disk. Its boot share is exported from
 # this browser and must be mounted before any writes reach the disk.
-if [ -e /etc/lowland-installed ] ||
+if grep -q ' / ext4 ' /proc/mounts ||
   [ ! -b /dev/vdb ] || ! grep -q ' /boot virtiofs ' /proc/mounts; then
   fail "no installation disk available"
 fi
@@ -41,7 +61,7 @@ block=/sys/class/block/vdb
 if [ -d "$pending" ]; then
   [ "$#" -eq 1 ] && [ "$1" = --retry ] || fail "unfinished installation, use install-lowland --retry"
 else
-  [ ! -e /boot/index.html ] || fail "Lowland is already installed"
+  [ ! -e /boot/boot.json ] || fail "Lowland is already installed"
   if [ "$#" -eq 2 ] && [ "$1" = --size ]; then
     size=$2
     case "$size" in
@@ -58,6 +78,7 @@ else
   [ "$writes" = 0 ] || fail "disk written during this session, refusing to format /dev/vdb"
 fi
 
+echo "Preparing the installation disk."
 # The browser handles this request locally. Wait for Linux to process the
 # virtio capacity change before letting mke2fs inspect the block device.
 mib=$(wget -Y off -qO- --post-data='' --header "X-Lowland-Size: $size" \
@@ -91,6 +112,7 @@ chmod 1777 "$target/tmp"
 mount --bind /boot "$target/boot"
 cp /etc/apk/keys/site.rsa.pub "$target/etc/apk/keys/site.rsa.pub"
 cp /etc/apk/repositories "$target/etc/apk/repositories"
+echo "Installing packages."
 apk \
   --root "$target" \
   --arch wasm32 \
@@ -98,12 +120,14 @@ apk \
   apk-tools \
   busybox \
   e2fsprogs \
-  lowland-boot
+  lowland-boot \
+  lowland-workspace
 
+echo "Finishing the installation."
 cp /sbin/site-init "$target/init"
 cp /etc/os-release "$target/etc/os-release"
 cp -P /etc/resolv.conf "$target/etc/resolv.conf"
-touch "$target/etc/lowland-installed"
+test -s "$target/boot/boot.json"
 test -s "$target/boot/index.html"
 sync
 umount "$target/boot"

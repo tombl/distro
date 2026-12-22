@@ -1,2 +1,3 @@
-dist
-public/service-worker.js
+/assets/
+/build/
+/dist/

@@ -4,7 +4,7 @@ Lowland runs the Linux kernel, ported to WebAssembly, inside a browser tab or a 
 You can embed it in your own app as a sandbox for Linux programs.
 
 Try it at [low.land](https://low.land). Read the documentation at
-[docs.low.land](https://docs.low.land).
+[the manual](docs/README.md).
 
 ## Run a command
 
@@ -28,8 +28,8 @@ console.log(new TextDecoder().decode(result.stdout));
 
 This example mounts the bundled image read-only. To use a local EROFS file,
 replace `await rootImage()` with `await fileStorage("app.erofs")` from
-`lowland/node`. See the [quick start](https://docs.low.land/quick-start/)
-for browser setup and the [porting guide](https://docs.low.land/your-own-software/) for the SDK.
+`lowland/node`. See the [quick start](docs/library/README.md)
+for browser setup and the [porting guide](docs/library/your-own-software.md) for the SDK.
 
 The [porting template](templates/port) builds a C program into an image. Run
 `npm run boot` in the template to try it in Node and `npm run dev` to open it

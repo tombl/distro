@@ -6,6 +6,9 @@
   e2fsprogs,
   mkImage,
   pkgs,
+  sessionPackages,
+  installer,
+  view,
 }:
 
 mkImage {
@@ -14,7 +17,10 @@ mkImage {
     busybox
     apk-tools
     e2fsprogs
-  ];
+    view
+    installer
+  ]
+  ++ builtins.attrValues sessionPackages;
   files = {
     "/init" = {
       source = ./init.sh;

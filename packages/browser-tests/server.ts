@@ -14,6 +14,8 @@ const types: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".erofs": "application/octet-stream",
   ".json": "application/json",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
   ".svg": "image/svg+xml",
   ".wasm": "application/wasm",
   ".woff": "font/woff",
@@ -71,6 +73,7 @@ async function resolve(relative: string) {
       ? join(directory, relative)
       : join(directory, "site", relative);
   }
+  if (relative.startsWith("lowland/dist/")) return join(here, "node_modules", relative);
   if (relative === "app.js") {
     const source = await readFile(join(here, "src/app.ts"), "utf8");
     return { contents: stripTypeScriptTypes(source) };
@@ -100,9 +103,36 @@ const isolation = {
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 
+// Give each guest listener a distinct loopback origin and service worker.
+// Only the site project needs the relay. App slots are leased until close.
+async function relay() {
+  const server = createServer((request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    const file = join(here, "../../apps/bridge-site/public", path);
+    if (!path.startsWith("/_bridge") || !isFile(file)) return response.writeHead(404).end();
+    response.writeHead(200, {
+      ...isolation,
+      "Cross-Origin-Resource-Policy": "cross-origin",
+      "Content-Type": types[extname(path)] ?? "application/octet-stream",
+    });
+    createReadStream(file).pipe(response);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("missing relay address");
+  return "http://127.0.0.1:" + address.port;
+}
+
+const [workspace, ...dynamic] = site ? await Promise.all(Array.from({ length: 7 }, relay)) : [];
+
 const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
   const relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
+  if (site && relative === "origins.json") {
+    response.writeHead(200, { "Content-Type": "application/json", ...isolation });
+    response.end(JSON.stringify({ origins: { 8080: workspace }, dynamic }));
+    return;
+  }
   if (relative.startsWith("..") || relative.startsWith("/")) {
     response.writeHead(403).end();
     return;

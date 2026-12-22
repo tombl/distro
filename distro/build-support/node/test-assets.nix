@@ -93,9 +93,9 @@ let
     "scheduler-handoff.erofs" = basic-init.schedulerHandoffDisk;
     "remote-vm.erofs" = basic-init.remoteMemoryDisk;
     "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
-    # Astro names the bundled worker by content hash.
+    # The disk worker imports the same machine modules as the page.
     "opfs-disk-worker.js" = pkgs.runCommand "opfs-disk-worker.js" { } ''
-      cp ${site}/_astro/opfs-disk-worker-*.js $out
+      cp ${site}/assets/*/scripts/opfs-disk-worker.js $out
     '';
 
     # The deployed site, and the candidate repository it installs from.

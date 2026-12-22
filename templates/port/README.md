@@ -71,7 +71,7 @@ npm run preview
 ```
 
 Serve `dist/` over HTTPS. Lowland's workers share memory, so the page needs
-[cross-origin isolation](https://docs.low.land/hosting/). Vite sets the
+[cross-origin isolation](https://github.com/tombl/distro/blob/main/docs/library/hosting.md). Vite sets the
 headers for development and preview. The build copies `public/_headers`
 for hosts that support it. On other hosts, set these response headers.
 
@@ -91,5 +91,5 @@ Cross-Origin-Embedder-Policy: require-corp
 - `flake.nix` builds the EROFS image with `mkImage`. Add other packages
   alongside BusyBox and `hello` and change the command in `hello.mjs`.
 
-See the [porting guide](https://docs.low.land/your-own-software/) for
+See the [porting guide](https://github.com/tombl/distro/blob/main/docs/library/your-own-software.md) for
 building by hand and packaging an existing project.

@@ -18,7 +18,10 @@ let
       name = "browser-tests-${project}";
       package = "@lowland/browser-tests";
       directory = "packages/browser-tests";
-      paths = [ "distro/build-support/vm-test/protocol.ts" ];
+      paths = [
+        "distro/build-support/vm-test/protocol.ts"
+      ]
+      ++ lib.optional (lib.hasPrefix "site-live" project) "apps/bridge-site/public";
       assets = test-assets.select assets;
       inherit project browser;
       # Typecheck the page and specs in every project. Only the engine

@@ -1,9 +1,0 @@
-{
-  "name": "@lowland/web-ui",
-  "private": true,
-  "type": "module",
-  "exports": {
-    "./SiteHeader.astro": "./src/SiteHeader.astro",
-    "./base.css": "./src/base.css"
-  }
-}

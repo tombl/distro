@@ -175,17 +175,6 @@
             exec ${pkgs.wrangler}/bin/wrangler \
               "$@" --config apps/site/wrangler.toml
           '';
-          docsDeploy = pkgs.writeShellScript "docs-deploy" ''
-            set -euo pipefail
-            root="$(git rev-parse --show-toplevel)"
-            cd "$root"
-            chmod -R u+w docs-deploy 2>/dev/null || true
-            rm -rf docs-deploy
-            cp -rL ${wasmpkgs.apps.docs} docs-deploy
-            chmod -R u+w docs-deploy
-            exec ${pkgs.wrangler}/bin/wrangler \
-              "$@" --config apps/docs/wrangler.toml
-          '';
         in
         {
           artifacts = {
@@ -207,6 +196,26 @@
             );
           };
 
+          site-artifacts = {
+            type = "app";
+            program = lib.getExe (
+              pkgs.writeShellApplication {
+                name = "materialize-site-artifacts";
+                runtimeInputs = [ pkgs.coreutils ];
+                text = ''
+                  test -d apps/site && test -d packages/lowland || exit 1
+                  ${wasmpkgs.node-workspace.installBuilt {
+                    assets = with wasmpkgs.jsPackages.lowland.assets; [
+                      kernel
+                      agent
+                    ];
+                  }}
+                  install -Dm0644 ${wasmpkgs.apps.site.rootfs} apps/site/assets/rootfs.erofs
+                '';
+              }
+            );
+          };
+
           runner = {
             type = "app";
             program = lib.getExe wasmpkgs.jsPackages.runner;
@@ -223,20 +232,6 @@
             type = "app";
             program = "${pkgs.writeShellScript "wrangler-preview" ''
               exec ${siteDeploy} versions upload "$@"
-            ''}";
-          };
-
-          docs-wrangler-deploy = {
-            type = "app";
-            program = "${pkgs.writeShellScript "docs-wrangler-deploy" ''
-              exec ${docsDeploy} deploy "$@"
-            ''}";
-          };
-
-          docs-wrangler-preview = {
-            type = "app";
-            program = "${pkgs.writeShellScript "docs-wrangler-preview" ''
-              exec ${docsDeploy} versions upload "$@"
             ''}";
           };
 

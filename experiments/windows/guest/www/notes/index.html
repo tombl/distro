@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notes</title>
+    <link rel="stylesheet" href="/base.css" />
+    <style>
+      body {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        height: 100dvh;
+      }
+      header,
+      footer {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        padding: 10px var(--pad);
+        border-bottom: 1px solid var(--rule);
+      }
+      header code {
+        margin-right: auto;
+      }
+      #reload {
+        border: 0;
+      }
+      ::selection {
+        background: var(--selection);
+      }
+      textarea {
+        min-height: 0;
+        width: 100%;
+        border: 0;
+        background: transparent;
+        padding: var(--pad);
+        resize: none;
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+      }
+      textarea:focus {
+        outline: none;
+      }
+      footer {
+        border: 0;
+        border-top: 1px solid var(--rule);
+        justify-content: space-between;
+        padding: 8px var(--pad);
+        font: 12px/1.4 system-ui;
+        color: var(--muted);
+      }
+      output[data-failed] {
+        color: #ad422a;
+      }
+      @media (max-width: 350px) {
+        header,
+        footer {
+          padding-inline: 8px;
+        }
+        textarea {
+          padding: 13px;
+        }
+      }
+      @media (max-height: 160px) {
+        footer {
+          display: none;
+        }
+        header {
+          padding-block: 2px;
+        }
+        textarea {
+          padding-block: 4px;
+        }
+      }
+    </style>
+    <link rel="stylesheet" href="/demo.css" />
+  </head>
+  <body class="notes">
+    <header>
+      <code>~/notes.txt</code>
+      <button
+        id="reload"
+        data-icon="reload"
+        aria-label="Reload from disk"
+        title="Reload from disk"
+      ></button>
+      <button class="primary" id="save" disabled>Save</button>
+    </header>
+    <textarea aria-label="Note" spellcheck="false" readonly></textarea>
+    <footer><output aria-live="polite">Opening…</output><span id="count"></span></footer>
+    <script type="module">
+      import { session } from "/window.js";
+
+      const note = document.querySelector("textarea");
+      const save = document.querySelector("#save");
+      const reload = document.querySelector("#reload");
+      const status = document.querySelector("output");
+      const count = document.querySelector("#count");
+      const parentApp = session();
+      let saved;
+      let pending = false;
+
+      function update(error) {
+        const size = new TextEncoder().encode(note.value).length;
+        const dirty = saved !== undefined && saved !== note.value;
+        count.textContent = size + (size === 1 ? " byte" : " bytes");
+        save.disabled = pending || !dirty || size > 65536;
+        reload.disabled = pending || dirty;
+        const problem = error ?? (size > 65536 ? "Limit is 64 KiB" : "");
+        status.textContent =
+          problem || (pending ? "Working…" : dirty ? "Unsaved" : "Saved in this session");
+        status.toggleAttribute("data-failed", Boolean(problem));
+        parentApp.then((app) => app.title(dirty ? "Notes •" : "Notes", "notes"));
+      }
+
+      async function transfer(write) {
+        if (pending) return;
+        pending = true;
+        update();
+        note.readOnly = true;
+        let error;
+        try {
+          const options = write ? { method: "POST", body: note.value } : {};
+          const response = await fetch("/cgi-bin/note", options);
+          if (!response.ok) throw new Error("Guest returned " + response.status);
+          const text = await response.text();
+          if (write && text !== "saved\n") throw new Error("Write failed");
+          if (!write) note.value = text;
+          saved = note.value;
+        } catch (cause) {
+          error = cause.message;
+        } finally {
+          pending = false;
+          note.readOnly = saved === undefined;
+          update(error);
+        }
+      }
+
+      note.oninput = () => update();
+      save.onclick = () => transfer(true);
+      reload.onclick = () => transfer(false);
+      addEventListener("keydown", (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+          event.preventDefault();
+          if (!save.disabled) transfer(true);
+        }
+      });
+      transfer(false);
+    </script>
+  </body>
+</html>

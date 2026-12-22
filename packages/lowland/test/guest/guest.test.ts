@@ -61,6 +61,17 @@ test("guest", async (t) => {
   const { agent, machine, guest } = await boot(t, [rootDevice()]);
   await mountRoot(guest);
 
+  await t.test("vsock listeners share the guest device and release their port", async () => {
+    const listen = () => agent.vsock.listen(7000, () => {});
+    const first = listen();
+    assert.throws(listen, /already bound/);
+    first.close();
+    await first.finished;
+    const next = listen();
+    next.close();
+    await next.finished;
+  });
+
   await t.test("runs and collects a command", async () => {
     const result = await guest.run(["sh", "-c", "printf output; printf error >&2; exit 7"]);
     assert.deepEqual(result.status, { success: false, code: 7, signal: null });

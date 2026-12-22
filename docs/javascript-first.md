@@ -2,8 +2,8 @@
 
 This is a historical design record. The published package now uses a
 single device-based boot API. See [architecture](architecture.md) for the
-current boundaries, the [package README](../packages/lowland/README.md)
-for examples and [package builds](js-build.md) for the build engine.
+current boundaries, the [library guide](library/README.md)
+for examples.
 
 This document describes the intended package API, repository layout, artifact
 boundary, and development workflow. It is deliberately a design document, not
@@ -333,8 +333,8 @@ Disposing `linux.machine` calls `kill()`, which stops the machine immediately.
 ## CLI shape
 
 The `lowland` command has subcommands, so it can grow without overloading one
-set of flags. This section covers `run` and `image`. The design for `build`,
-which evaluates recipes, is in [Building packages and composing trees](js-build.md).
+set of flags. This section covers `run` and `image`. The build engine
+evaluates package recipes separately.
 
 ```text
 Usage: lowland <command> [options]

@@ -150,7 +150,6 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
           inherit (apk) mkRepository;
         };
         bridge-site = apps.callPackage ../apps/bridge-site/package.nix { };
-        docs = apps.callPackage ../apps/docs/package.nix { };
       });
     };
 

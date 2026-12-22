@@ -1,54 +1,48 @@
-import type { Terminal } from "@xterm/xterm";
 import type { Locator, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { testAsset } from "../../../scripts/test-assets.ts";
 import { expect, test } from "./opfs.ts";
 
-declare global {
-  interface Window {
-    terminal: Terminal;
-  }
-}
-
 // The deployed site, from the config's second web server.
 test.use({ baseURL: process.env.SITE_BASE_URL, largeDisk: true });
 
-// The whole terminal buffer, scrollback included, with rows that xterm wrapped
-// joined back up, so output that later boot messages scroll out of view
-// still counts.
-function terminalText(page: Page) {
-  return page.evaluate(() => {
-    const buffer = window.terminal.buffer.active;
-    let text = "";
-    for (let row = 0; row < buffer.length; row++) {
-      const line = buffer.getLine(row);
-      if (!line) throw new Error(`missing terminal row ${row}`);
-      if (row > 0 && !line.isWrapped) text += "\n";
-      text += line.translateToString(true);
-    }
-    return text;
-  });
+function workspace(page: Page) {
+  return page.frameLocator('iframe[title="Guest session"]');
+}
+
+// Exercise the guest terminal as a user would. No page-global xterm handle
+// or access to another origin's JavaScript objects is required.
+function terminal(page: Page) {
+  return workspace(page).frameLocator("article iframe").first();
+}
+async function terminalText(page: Page) {
+  const lines = await terminal(page).locator(".xterm-rows > div").allTextContents();
+  return lines.map((line) => line.replaceAll("\u00a0", " ").trimEnd()).join("\n");
 }
 
 // Commands print their markers through printf, so a pattern anchored to a
 // whole line matches the output and never the echoed command.
 function expectOutput(page: Page, pattern: RegExp, options?: { timeout: number }) {
-  return expect.poll(() => terminalText(page), options).toMatch(pattern);
+  if (pattern.multiline) return expect.poll(() => terminalText(page), options).toMatch(pattern);
+  // A status message can wrap at the pane edge, inside a word or at a space.
+  // Rows lose their trailing spaces, so a space at the wrap may be missing.
+  const wrapped = new RegExp(pattern.source.replaceAll(" ", " *"), pattern.flags);
+  return expect
+    .poll(async () => (await terminalText(page)).replaceAll("\n", ""), options)
+    .toMatch(wrapped);
 }
 
 async function run(input: Locator, command: string) {
-  await input.pressSequentially(command);
+  await input.focus();
+  await input.page().keyboard.insertText(command);
   await input.press("Enter");
 }
 
-// The motd banner can scroll away before anything looks for it, so readiness
-// is a round trip through the shell: retype a marker command until its output
-// comes back.
+// Check readiness with a round trip through the shell. Retype a marker
+// command until its output comes back.
 async function waitForShell(page: Page) {
-  await expect(page.locator("[data-terminal]")).toHaveAttribute("aria-busy", "false", {
-    timeout: 30_000,
-  });
-  const input = page.locator(".xterm-helper-textarea");
+  const input = terminal(page).locator(".xterm-helper-textarea");
+  await expect(input).toBeVisible({ timeout: 30_000 });
   const id = Math.random().toString(36).slice(2, 10);
   await expect(async () => {
     await run(input, `printf 'ready-%s\\n' ${id}`);
@@ -65,6 +59,14 @@ async function waitForGuest(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  page.on("requestfailed", (req) => {
+    if (req.resourceType() === "document")
+      console.warn("Document failed", req.url(), req.failure());
+  });
+  page.on("response", (response) => {
+    if (response.request().resourceType() === "document" && response.status() >= 400)
+      console.warn("Document failed", response.url(), response.status());
+  });
   await page.route("https://assets.low.land/apk/**", async (route) => {
     const requested = new URL(route.request().url());
     const local = new URL(requested.pathname + requested.search, page.url());
@@ -107,11 +109,11 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
 
   await page.goto("/?webgl=0");
   const input = await waitForGuest(page);
-  await expectOutput(page, /boot +live \(temporary\)/);
-  await expectOutput(page, /Install to disk with install-lowland\./);
+  await expect(page.locator("#boot")).toContainText("Booting live system");
+  await expect(workspace(page).locator('iframe[title="README.md"]')).toBeVisible();
   await run(input, "grep -q sysctl.vm.dirty /proc/cmdline || printf 'live-%s\\n' defaults");
   await expectOutput(page, /^live-defaults$/m);
-  await expect(page.locator(".xterm-rows")).not.toContainText("Linux version");
+  await expect(terminal(page).locator(".xterm-rows")).not.toContainText("Linux version");
   await run(input, "dmesg | grep 'Linux version'");
   await expectOutput(page, /Linux version [0-9]/);
   await run(input, "printf 'overlay-%s\\n' write-ok > /live-write-test; cat /live-write-test");
@@ -184,13 +186,11 @@ test("falls back to live-only mode when persistent storage is unavailable", asyn
     await dialog.dismiss();
   });
   await page.goto("/?webgl=0&handoff=slow&cmdline=lowland.test%3Da%2Bb");
-  await expect(page.locator("[data-terminal-placeholder]")).toContainText("Loading Lowland Linux");
-  await expect(page.locator("[data-terminal-placeholder]")).toHaveCount(0);
-  await expect(page.locator("[data-terminal]")).toBeVisible();
-
+  await expect(page.locator("#boot")).toContainText("Lowland Linux");
+  await expect(page.locator("#boot")).toBeHidden({ timeout: 30_000 });
   const input = await waitForShell(page);
   expect(await terminalText(page)).not.toContain("install-lowland");
-  await expectOutput(page, /Local storage unavailable\./);
+  await expect(page.locator("#boot")).toContainText("Local storage unavailable.");
 
   await run(
     input,
@@ -218,7 +218,10 @@ test("keeps a custom disk size across retry, reboot and recovery", async ({ page
   await run(input, "install-lowland --size 192M || printf 'install-%s\\n' rejected");
   await expectOutput(page, /UNTRUSTED signature/, { timeout: 90_000 });
   await expectOutput(page, /^install-rejected$/m);
-  await run(input, "printf broken > /boot/index.html; printf 'incomplete-%s\\n' boot");
+  await run(
+    input,
+    "printf broken > /boot/index.html; printf broken > /boot/boot.json; printf 'incomplete-%s\\n' boot",
+  );
   await expectOutput(page, /^incomplete-boot$/m);
   await page.reload();
   const retry = await waitForGuest(page);
@@ -239,7 +242,7 @@ test("keeps a custom disk size across retry, reboot and recovery", async ({ page
     run(retry, "reboot"),
   ]);
   const installed = await waitForGuest(page);
-  await expectOutput(page, /boot +local disk/);
+  await expect(page.locator("#boot")).toContainText("Booting from local disk");
   expect(await terminalText(page)).not.toContain("install-lowland");
   expect(await diskSize(page)).toBe(192 * 1024 ** 2);
   await run(installed, 'echo "$(( $(cat /sys/class/block/vda/size) / 2048 )) MiB"');
@@ -247,14 +250,15 @@ test("keeps a custom disk size across retry, reboot and recovery", async ({ page
   await checkBusyDisk(page);
   await run(installed, "test ! -e /temporary && echo saved >/my-file && printf 'fresh-%s\\n' disk");
   await expectOutput(page, /^fresh-disk$/m);
-  await run(installed, "poweroff");
-  await expect
-    .poll(() => page.evaluate(() => window.terminal.options.disableStdin), { timeout: 35_000 })
-    .toBe(true);
+  await run(
+    installed,
+    `echo '{"cpus":1,"cmdline":["lowland.config=local"]}' >/boot/boot.json && sync && poweroff`,
+  );
+  await expect(page.locator("#boot")).toContainText("Linux stopped", { timeout: 35_000 });
 
   await page.goto("/?live=1&webgl=0");
   const live = await waitForShell(page);
-  await expectOutput(page, /Local disk offline\./);
+  await expect(page.locator("#boot")).toContainText("Local disk offline.");
   await run(
     live,
     "test ! -b /dev/vdb && test ! -e /my-file && ! grep -q ' /boot ' /proc/mounts && printf 'disk-%s\\n' offline",
@@ -262,8 +266,11 @@ test("keeps a custom disk size across retry, reboot and recovery", async ({ page
   await expectOutput(page, /^disk-offline$/m);
   await page.goto("/?webgl=0");
   const back = await waitForGuest(page);
-  await expectOutput(page, /boot +local disk/);
-  await run(back, "cat /my-file");
+  await expect(page.locator("#boot")).toContainText("Booting from local disk");
+  await run(
+    back,
+    'grep -qw lowland.config=local /proc/cmdline && test "$(cat /sys/devices/system/cpu/online)" = 0 && cat /my-file',
+  );
   await expectOutput(page, /^saved$/m);
 });
 
@@ -297,7 +304,7 @@ for (const sizeMiB of [0, 256]) {
     await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
     await page.reload();
     await waitForGuest(page);
-    await expectOutput(page, /boot +local disk/);
+    await expect(page.locator("#boot")).toContainText("Booting from local disk");
     expect(await diskSize(page)).toBe((sizeMiB || 128) * 1024 ** 2);
   });
 }
@@ -307,7 +314,7 @@ async function checkBusyDisk(page: Page) {
   try {
     await other.goto("/?webgl=0");
     const input = await waitForShell(other);
-    await expectOutput(other, /Local disk in use in another tab\./);
+    await expect(other.locator("#boot")).toContainText("Local disk in use in another tab.");
     expect(await terminalText(other)).not.toContain("install-lowland");
     await run(
       input,
@@ -323,7 +330,7 @@ test("a second tab runs live without access to the first tab's disk", async ({ p
   await page.goto("/?webgl=0");
   await waitForGuest(page);
   await checkBusyDisk(page);
-  await expectOutput(page, /Install to disk with install-lowland\./);
+  await expect(workspace(page).locator('iframe[title="README.md"]')).toBeVisible();
 });
 
 test("a guest can supply its own boot page", async ({ page }) => {
@@ -344,7 +351,7 @@ test("a guest can supply its own boot page", async ({ page }) => {
 async function liveDisk(page: Page) {
   await page.goto("/?webgl=0");
   const input = await waitForGuest(page);
-  const disk = page.workers().find((worker) => worker.url().includes("opfs-disk-worker-"));
+  const disk = page.workers().find((worker) => worker.url().endsWith("/opfs-disk-worker.js"));
   if (!disk) throw new Error("missing OPFS disk worker");
   return { input, disk };
 }
@@ -433,6 +440,7 @@ test("a disk allocation failure fails the write", async ({ page }) => {
   });
   await run(input, "printf x | dd of=/dev/vdb conv=notrunc 2>/dev/null; sync");
   // A failed write fails only that request: the guest sees an I/O error.
+  await run(input, "dmesg | grep 'I/O error'");
   await expectOutput(page, /I\/O error, dev vdb/, { timeout: 60_000 });
   expect(await diskSize(page)).toBe(0);
 });
@@ -448,6 +456,7 @@ test("a silent allocation failure fails the write before writing", async ({ page
     };
   });
   await run(input, "printf x | dd of=/dev/vdb conv=notrunc 2>/dev/null; sync");
+  await run(input, "dmesg | grep 'I/O error'");
   await expectOutput(page, /I\/O error, dev vdb/, { timeout: 60_000 });
   expect(await disk.evaluate(() => Reflect.get(globalThis, "wroteUnallocated") ?? false)).toBe(
     false,
@@ -470,7 +479,7 @@ test("the installer leaves a disk written during the live session alone", async 
   await expectOutput(page, /^disk-preserved$/m);
   await page.reload();
   await waitForShell(page);
-  await expectOutput(page, /Existing disk kept offline\./);
+  await expect(page.locator("#boot")).toContainText("Existing disk kept offline.");
 });
 
 test("a nonempty disk without a boot tree is kept offline", async ({ page }) => {
@@ -486,7 +495,7 @@ test("a nonempty disk without a boot tree is kept offline", async ({ page }) => 
   });
   await page.goto("/?webgl=0");
   await waitForShell(page);
-  await expectOutput(page, /Existing disk kept offline\./);
+  await expect(page.locator("#boot")).toContainText("Existing disk kept offline.");
   expect(await terminalText(page)).not.toContain("install-lowland");
   expect(
     await page.evaluate(async () => {
@@ -495,4 +504,73 @@ test("a nonempty disk without a boot tree is kept offline", async ({ page }) => 
       return file.slice(1024 * 1024 + 1).text();
     }),
   ).toBe("keep me");
+});
+
+// Exercise the files through the active service worker on the second boot.
+// Both boot paths should launch into the same installed browser app.
+async function checkManifest(page: Page) {
+  const manifest = await page.evaluate(async () => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!;
+    const response = await fetch(link.href);
+    const { id, start_url, display, icons } = await response.json();
+    const sizes = await Promise.all(
+      icons.map(async ({ src }: { src: string }) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return [image.naturalWidth, image.naturalHeight];
+      }),
+    );
+    return { id, start_url, display, sizes };
+  });
+  expect(manifest).toEqual({
+    id: "/",
+    start_url: "/",
+    display: "standalone",
+    sizes: [
+      [192, 192],
+      [512, 512],
+    ],
+  });
+}
+
+test("live workspace opens linked documentation and installs to disk from the palette", async ({
+  page,
+}) => {
+  test.setTimeout(210_000);
+  await page.goto("/");
+  const input = await waitForGuest(page);
+  await checkManifest(page);
+  const desk = workspace(page);
+  const preview = desk.frameLocator("article iframe").nth(1);
+  const markdown = preview.frameLocator('iframe[title="Markdown"]');
+  await expect(markdown.getByRole("heading", { name: "Lowland", exact: true })).toBeVisible();
+  await markdown.getByRole("link", { name: "The library", exact: true }).click();
+  await markdown.getByRole("link", { name: "Networking", exact: true }).click();
+  await expect(markdown.getByRole("heading", { name: "Networking", exact: true })).toBeVisible();
+  await markdown.getByRole("link", { name: "Manual", exact: true }).click();
+  await markdown.getByRole("link", { name: "install Lowland to disk" }).first().click();
+  await preview.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(markdown.getByRole("heading", { name: "Lowland", exact: true })).toBeVisible();
+  await trustCandidate(input);
+  await desk.getByRole("button", { name: "Commands", exact: true }).click();
+  await desk.getByRole("option", { name: /Install Lowland to disk/ }).click();
+  const installer = desk.frameLocator('iframe[title="Installer"]');
+  await installer.getByLabel("Disk size").fill("144");
+  await installer.getByRole("button", { name: "Install", exact: true }).click();
+  const restart = installer.getByRole("button", { name: "Restart from disk" });
+  await expect(restart).toBeVisible({ timeout: 120_000 });
+  expect(await diskSize(page)).toBe(144 * 1024 ** 2);
+  await Promise.all([
+    page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame()),
+    restart.click(),
+  ]);
+  const installed = await waitForGuest(page);
+  await checkManifest(page);
+  await expect(workspace(page).locator("article")).toHaveCount(1);
+  await run(
+    installed,
+    "test -f /usr/share/doc/lowland/library/networking.md && test -f /boot/boot.json && printf 'workspace-%s\\n' installed",
+  );
+  await expectOutput(page, /^workspace-installed$/m);
 });
