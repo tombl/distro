@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-import { type Artifact, BUILD_CPUS, fetch, image } from "../../build/value.ts";
+import {
+  type Artifact,
+  BUILD_CPUS,
+  fetch,
+  image,
+  select,
+  symlink,
+  tree,
+} from "../../build/value.ts";
 import { VERSION } from "../../version.ts";
 
 /**
@@ -20,6 +28,22 @@ export const seed: Artifact = image(
     "sha256-K9ZXvUl7xQwRLJzt18mUtvUzNlQv+q75aXADRPxK0Mc=",
   ),
 );
+
+/**
+ * BusyBox alone, with the commands this library's own scripts run. A step on
+ * it starts sooner than one on the whole {@link seed}, and a new compiler
+ * leaves it cached.
+ */
+export const shell: Artifact = /* @__PURE__ */ tree({
+  "/bin/busybox": /* @__PURE__ */ select(seed, "/bin/busybox"),
+  .../* @__PURE__ */ Object.fromEntries(
+    [
+      ...["sh", "cp", "find", "mkdir", "mv", "rmdir", "sort"],
+      // tar starts the decompressor an archive needs.
+      ...["cpio", "tar", "bunzip2", "gunzip", "unlzma", "unxz"],
+    ].map((name) => [`/bin/${name}`, symlink("busybox")]),
+  ),
+});
 
 /** The environment every build in this library starts from. */
 export const BUILD_ENV: Readonly<Record<string, string>> = Object.freeze({

@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: MIT
 
-import { Artifact, exec, select, tree, union } from "../../build/value.ts";
-import { BUILD_ENV, seed } from "./seed.ts";
+import { Artifact, exec, merge, select, tree, union } from "../../build/value.ts";
+import { BUILD_ENV } from "./seed.ts";
+import { CONFIG_SITE, config_site, stdenv, with_max_memory } from "./stdenv.ts";
 
-/** APK-specific metadata. Build commands never see these fields. */
+/** Packaging metadata. Build commands never see these fields. */
 export interface ApkOptions {
   readonly revision?: number;
   readonly description?: string;
   readonly provides?: readonly string[];
+  /**
+   * Packages whose files this one's replace, such as BusyBox's for GNU sed.
+   * It applies to trees too: see {@link install}.
+   */
   readonly replaces?: readonly string[];
 }
 
@@ -21,11 +26,10 @@ interface Metadata {
 }
 
 /**
- * A package: the strict union of the tree its own build installed
- * ({@link Package.output}) and its {@link Package.runtimeDeps}, which are
- * packages and so include theirs. Files they disagree on are a build
- * error. Use it wherever an artifact goes, such as a machine's root or
- * another package's `buildDeps`.
+ * A package: the tree its own build installed ({@link Package.output}) with
+ * those of its {@link Package.runtimeDeps} and theirs, combined as
+ * {@link install} does. Use it wherever an artifact goes, such as a machine's
+ * root or another package's `buildDeps`.
  */
 export class Package extends Artifact {
   readonly name: string;
@@ -45,7 +49,7 @@ export class Package extends Artifact {
     outputs: readonly (readonly [name: string, output: Package])[] = [],
   ) {
     const deps = Object.freeze([...runtimeDeps]);
-    super(Object.freeze({ kind: "union", trees: Object.freeze([output, ...deps]) }));
+    super(combine([{ name: metadata.name, apk: metadata.apk, output, runtimeDeps: deps }]).source);
     this.name = metadata.name;
     this.version = metadata.version;
     this.license = metadata.license;
@@ -65,6 +69,52 @@ export class Package extends Artifact {
     }
     Object.freeze(this);
   }
+}
+
+type Installable = Pick<Package, "name" | "apk" | "output" | "runtimeDeps">;
+
+/** The outputs of packages and their runtime closure, replaced files first. */
+function combine(packages: readonly Installable[]): Artifact {
+  const closure = new Map<Artifact, Installable>();
+  const visit = (pkg: Installable) => {
+    if (closure.has(pkg.output)) return;
+    closure.set(pkg.output, pkg);
+    pkg.runtimeDeps.forEach(visit);
+  };
+  packages.forEach(visit);
+
+  // A package goes in the layer above every package it replaces.
+  const layers: Artifact[][] = [];
+  const depths = new Map<Installable, number>();
+  const depth = (pkg: Installable, above: readonly Installable[]): number => {
+    if (above.includes(pkg))
+      throw new Error(`packages replace each other: ${above.map(({ name }) => name).join(", ")}`);
+    let result = depths.get(pkg);
+    if (result === undefined) {
+      // An entry can carry a version constraint, such as busybox<2.
+      const names = (pkg.apk?.replaces ?? []).map((entry) => entry.split(/[<>=~]/, 1)[0]);
+      const replaced = [...closure.values()].filter(
+        (other) => other.name !== pkg.name && names.includes(other.name),
+      );
+      result = Math.max(0, ...replaced.map((other) => depth(other, [...above, pkg]) + 1));
+      depths.set(pkg, result);
+    }
+    return result;
+  };
+  for (const pkg of closure.values()) (layers[depth(pkg, [])] ??= []).push(pkg.output);
+  return layers.length > 1
+    ? merge(...layers.map((outputs) => union(...outputs)))
+    : union(...(layers[0] ?? []));
+}
+
+/**
+ * The files of these packages and everything they need at run time, as apk
+ * would install them. A package's files win over those of the packages it
+ * `replaces`. Any other file that two packages disagree on is a build error,
+ * as in {@link union}.
+ */
+export function install(...packages: Package[]): Artifact {
+  return combine(check_packages(packages, "install()'s arguments"));
 }
 
 /** What an extra output needs, beyond its own files. */
@@ -96,6 +146,7 @@ interface TreeRecipe extends Metadata {
   readonly outputs?: never;
   readonly env?: never;
   readonly cache?: never;
+  readonly maxMemory?: never;
   readonly root?: never;
   readonly buildDeps?: never;
 }
@@ -111,7 +162,10 @@ interface BuildRecipe extends Metadata {
   readonly output?: never;
   /** The source tree the build runs in, at /build, such as `source(pin)`. */
   readonly src: Artifact;
-  /** Packages in the build's root, with their runtime dependencies, and nowhere else. */
+  /**
+   * Packages in the build's root, with their runtime dependencies, and nowhere
+   * else. Their files replace those of {@link BuildRecipe.root}.
+   */
   readonly buildDeps?: readonly Package[];
   /**
    * Extra outputs, each a package named after this one and the output that
@@ -132,7 +186,15 @@ interface BuildRecipe extends Metadata {
   readonly build: string;
   /** Configure an incremental build tool, such as `cache: lib.ccache()`. */
   readonly cache?: Cache;
-  /** What everything builds on. Defaults to {@link seed}. */
+  /**
+   * The most memory each program this links can use, in bytes and a multiple
+   * of 64 KiB. Defaults to the platform's 256 MiB.
+   */
+  readonly maxMemory?: number;
+  /**
+   * What everything builds on. Defaults to {@link stdenv}: a compiler, a shell
+   * and make.
+   */
   readonly root?: Artifact;
 }
 
@@ -145,6 +207,7 @@ const OPTIONS = new Set([
   "env",
   "build",
   "cache",
+  "maxMemory",
   "root",
 ]);
 const TREE_OPTIONS = new Set([...METADATA, "output"]);
@@ -165,8 +228,8 @@ function check_packages(value: unknown, what: string): readonly Package[] {
   return value;
 }
 
-// The build's root is the seed, its build dependencies and the source at
-// /build. It installs into /out/out and /out/<output>, which become the
+// The build's root is the standard environment, overlaid with its build
+// dependencies and the source at /build. It installs into /out/out and /out/<output>, which become the
 // package and its extra outputs.
 function make_package(options: PackageOptions): Package {
   if (typeof options !== "object" || options === null)
@@ -205,7 +268,7 @@ function make_package(options: PackageOptions): Package {
     throw new TypeError(`${name}'s cache must be a cache helper`);
   }
   const cache = options.cache?.(name);
-  const env: Record<string, string> = { ...BUILD_ENV, out: "/out/out" };
+  const env: Record<string, string> = { ...BUILD_ENV, CONFIG_SITE, out: "/out/out" };
   for (const [key] of outputs) {
     if (Object.hasOwn(env, key) || Object.hasOwn(cache?.env ?? {}, key)) {
       throw new TypeError(`${name}: output ${key} conflicts with the build environment`);
@@ -218,19 +281,29 @@ function make_package(options: PackageOptions): Package {
   for (const key of Object.keys(options.env ?? {})) {
     if (
       Object.hasOwn(cache?.env ?? {}, key) ||
-      (Object.hasOwn(env, key) && !Object.hasOwn(BUILD_ENV, key))
+      (Object.hasOwn(env, key) && !Object.hasOwn(BUILD_ENV, key) && key !== "CONFIG_SITE")
     ) {
       throw new TypeError(`${name}'s env cannot set ${key}: the package library sets it`);
     }
   }
 
+  const { maxMemory } = options;
+  if (
+    maxMemory !== undefined &&
+    !(Number.isInteger(maxMemory / 65536) && maxMemory > 0 && maxMemory <= 2 ** 32)
+  ) {
+    throw new TypeError(`${name}'s maxMemory must be a multiple of 64 KiB, up to 4 GiB`);
+  }
+  const root = options.root ?? stdenv();
+  const buildDeps = check_packages(options.buildDeps, `${name}'s buildDeps`);
   const built = exec({
     label: `${name}-${version}`,
-    root: union(
-      options.root ?? seed,
-      ...(cache?.buildDeps ?? []),
-      ...check_packages(options.buildDeps, `${name}'s buildDeps`),
-      tree({ "/build": options.src }),
+    root: merge(
+      maxMemory === undefined ? root : with_max_memory(root, maxMemory),
+      union(
+        install(...(cache?.buildDeps ?? []), ...buildDeps),
+        tree({ [CONFIG_SITE]: config_site, "/build": options.src }),
+      ),
     ),
     cwd: "/build",
     env: { ...env, ...options.env },

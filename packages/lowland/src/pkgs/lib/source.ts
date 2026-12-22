@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: MIT
 
-import { type Artifact, exec, fetch, tree, union } from "../../build/value.ts";
-import { BUILD_ENV, seed } from "./seed.ts";
+import { type Artifact, exec, fetch, merge, tree, union } from "../../build/value.ts";
+import gnu_patch from "../patch/recipe.ts";
+import { BUILD_ENV, shell } from "./seed.ts";
 
 /**
  * Unpacks a source archive. An archive with one top-level directory unpacks
- * that directory's contents, as most release tarballs need.
+ * that directory's contents, as most release tarballs need. BusyBox reads tar
+ * archives compressed with gzip, bzip2, lzma or xz.
  */
 export function unpack(archive: Artifact, options: { readonly root?: Artifact } = {}): Artifact {
   return exec({
     label: "unpack",
-    root: union(options.root ?? seed, tree({ "/src.archive": archive })),
+    root: union(options.root ?? shell, tree({ "/src.archive": archive })),
     env: BUILD_ENV,
     argv: [
       "sh",
@@ -23,7 +25,7 @@ if [ $# -eq 1 ] && [ -d "$1" ]; then mv "$1" /out; else mv /tmp/unpack /out; fi`
   });
 }
 
-/** Applies patches with `patch -p1`, in order. No patches is the source itself. */
+/** Applies patches with GNU `patch -p1`, in order. No patches is the source itself. */
 export function patch(
   src: Artifact,
   patches: readonly Artifact[],
@@ -34,7 +36,7 @@ export function patch(
   for (const [i, file] of patches.entries()) files[`/patches/${String(i).padStart(3, "0")}`] = file;
   return exec({
     label: "patch",
-    root: union(options.root ?? seed, tree({ ...files, "/out": src })),
+    root: merge(options.root ?? merge(shell, gnu_patch()), tree({ ...files, "/out": src })),
     env: BUILD_ENV,
     cwd: "/out",
     argv: [
@@ -60,7 +62,7 @@ export interface Pin {
 export interface SourceOptions {
   /** Patches applied with `patch -p1`, in order. */
   readonly patches?: readonly Artifact[];
-  /** What unpacking and patching run on. Defaults to {@link seed}. */
+  /** What unpacking and patching run on. Defaults to the seed's BusyBox, and GNU patch. */
   readonly root?: Artifact;
 }
 

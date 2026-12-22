@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: MIT
+
+import { pkg } from "../lib/pkg.ts";
+import { seed } from "../lib/seed.ts";
+import { source } from "../lib/source.ts";
+import pin from "./source.json" with { type: "json" };
+
+/** GNU make without the shell it needs at run time, for `lib.stdenv()`. */
+export const make = /* @__PURE__ */ pkg(() => ({
+  name: "make",
+  version: pin.version,
+  license: "GPL-3.0-or-later",
+  src: source(pin),
+  // Everything else builds with this make, so it starts from the seed alone:
+  // build.sh compiles it, and the result installs itself.
+  root: seed,
+  // No dlopen(), which the load directive needs.
+  build: `
+    ./configure --prefix=/usr --disable-nls --without-guile --disable-load \\
+      --disable-dependency-tracking
+    sh ./build.sh
+    ./make DESTDIR="$out" install
+  `,
+}));
