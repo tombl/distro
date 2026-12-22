@@ -18,16 +18,23 @@
 let
   triple = platform.targetTriple;
 
+  # The platform's linker flags are defaults, and wasm-ld takes the last value
+  # of an option, so they go before the caller's. A clang config file cannot do
+  # that: it places `$-Wl,` options after the command line, and plain `-Wl,`
+  # ones count as inputs, so even `clang -v` would link.
+  wasmLd = pkgs.writeShellScriptBin "wasm-ld" ''
+    exec ${llvm-toolchain}/bin/wasm-ld ${lib.escapeShellArgs platform.linkerFlags} "$@"
+  '';
+
   # Both drivers use the same config. The wasm-linux driver finds libc++ in
   # the sysroot, and libc++abi already includes the wasm unwinder.
-  # `$`-prefixed options apply only when clang drives a link, matching the
-  # stdenv's NIX_CFLAGS_LINK, so compile-only probes under -Werror never see
-  # unused linker arguments.
+  # Clang takes wasm-ld from the `-B` directory, so the platform's linker flags
+  # come from there; see wasmLd.
   clangConfig = pkgs.writeText "${triple}.cfg" ''
     --target=${triple}
     --sysroot=${sysroot}
     ${toString platform.compilerFlags}
-    ${lib.concatMapStringsSep "\n" (flag: "$-Wl,${flag}") platform.linkerFlags}
+    -B${wasmLd}/bin
     # Keep store paths out of __FILE__ and debug info: binaries are destined
     # for a guest without /nix/store, and APK packaging rejects references.
     -ffile-prefix-map=${sysroot}=/usr
@@ -116,6 +123,29 @@ let
                 # in the linker. Both can link successfully and trap at runtime.
                 clang -flto=thin hello.c -o $out/usr/bin/hello-c-thinlto
                 clang++ -flto hello.cc -o $out/usr/bin/hello-cxx-lto
+
+                # The platform's memory limit is only a default: the caller's
+                # own flag wins whether or not the link also compiles.
+                expectMaxPages() {
+                  pages=$(${llvm-toolchain}/bin/obj2yaml "$1" | awk '/Memory:/ { m = 1 } m && /Maximum:/ { print $2; m = 0 }')
+                  if [ "$((pages))" != "$2" ]; then
+                    echo "$1: expected a maximum of $2 pages, got $((pages))" >&2
+                    exit 1
+                  fi
+                }
+                max=--max-memory=1073741824
+                for input in hello.c hello-c.o; do
+                  clang $input -o default
+                  expectMaxPages default ${toString (platform.defaultMaxMemory / 65536)}
+                  clang -fuse-ld=lld $input -o default-lld
+                  expectMaxPages default-lld ${toString (platform.defaultMaxMemory / 65536)}
+                  clang $input -Wl,$max -o wl
+                  expectMaxPages wl 16384
+                  clang -Xlinker $max $input -o xlinker
+                  expectMaxPages xlinker 16384
+                done
+                clang++ hello-cxx.o -Wl,$max -o cxx
+                expectMaxPages cxx 16384
 
                 cmake -S . -B cmake-build -G Ninja
                 cmake --build cmake-build
