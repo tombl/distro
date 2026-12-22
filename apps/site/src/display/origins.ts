@@ -8,19 +8,8 @@ export type Pool = { origins: Record<number, string>; dynamic: string[] };
 // transport boundary so a plain guest HTTP server needs no special headers.
 export function siteHandler(handle: HttpHandler): HttpHandler {
   return Object.assign(async (request: Parameters<HttpHandler>[0]) => {
-    // Synthetic fetch responses bypass the browser's HTTP content decoder.
-    // Negotiate gzip explicitly so the guest can serve precompressed assets.
-    const accepted = new Headers(request.headers);
-    if (!accepted.has("range")) accepted.set("Accept-Encoding", "gzip");
-    const { url, method, signal, body: input } = request;
-    const response = await handle({ url, method, signal, body: input, headers: accepted });
+    const response = await handle(request);
     const headers = new Headers(response.headers);
-    let body = response.body;
-    if (body && headers.get("Content-Encoding") === "gzip") {
-      headers.delete("Content-Encoding");
-      headers.delete("Content-Length");
-      body = body.pipeThrough(new DecompressionStream("gzip"));
-    }
     headers.set("Cross-Origin-Embedder-Policy", "require-corp");
     // Chromium treats two ports on an IP literal as different sites for CORP.
     headers.set(
@@ -28,7 +17,7 @@ export function siteHandler(handle: HttpHandler): HttpHandler {
       location.hostname === "127.0.0.1" ? "cross-origin" : "same-site",
     );
     headers.set("Cache-Control", "no-store");
-    return new Response(body, { status: response.status, headers });
+    return new Response(response.body, { status: response.status, headers });
   }, handle);
 }
 

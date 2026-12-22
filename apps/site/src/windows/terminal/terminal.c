@@ -34,16 +34,15 @@ static int write_all(int fd, const char *buf, size_t len)
 	return 0;
 }
 
-static void document(int fd, int gzip)
+static void document(int fd)
 {
-	int file = open(gzip ? "/usr/share/terminal/index.html.gz" : "/usr/share/terminal/index.html", O_RDONLY);
+	int file = open("/usr/share/terminal/index.html", O_RDONLY);
 	if (file < 0) err(1, "terminal document");
 	char block[32768];
 	ssize_t n;
 	int len = snprintf(block, sizeof(block),
 		"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
-		"%sCache-Control: no-store\r\nConnection: close\r\n\r\n",
-		gzip ? "Content-Encoding: gzip\r\n" : "");
+		"Cache-Control: no-store\r\nConnection: close\r\n\r\n");
 	if (write_all(fd, block, len) == 0)
 		while ((n = read(file, block, sizeof(block))) > 0)
 			if (write_all(fd, block, n)) break;
@@ -70,13 +69,12 @@ static int upgrade(int fd)
 	if (!root && (path_len != 4 || memcmp(path, "/pty", 4))) return 0;
 
 	const char *key = NULL, *host = NULL, *origin = NULL;
-	int websocket = 0, version = 0, gzip = 0;
+	int websocket = 0, version = 0;
 	for (size_t i = 0; i < count; i++) {
 		struct phr_header h = headers[i];
 		if (!h.name) return 0;
 		buf[h.name - buf + h.name_len] = 0;
 		buf[h.value - buf + h.value_len] = 0;
-		if (!strcasecmp(h.name, "Accept-Encoding")) gzip = !strcasecmp(h.value, "gzip");
 		if (!strcasecmp(h.name, "Host")) host = h.value;
 		if (!strcasecmp(h.name, "Origin")) origin = h.value;
 		if (!strcasecmp(h.name, "Upgrade")) websocket = !strcasecmp(h.value, "websocket");
@@ -84,7 +82,7 @@ static int upgrade(int fd)
 		if (!strcasecmp(h.name, "Sec-WebSocket-Key")) key = h.value;
 	}
 	if (root) {
-		document(fd, gzip);
+		document(fd);
 		return 0;
 	}
 	if (!websocket || !version || !key || strlen(key) != 24 || !origin || !host)

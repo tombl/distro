@@ -170,7 +170,6 @@ in
       "addon-fit.js" = "${terminalAssets}/addon-fit.js";
       "app.js" = "app.js";
     }}
-    ${pkgs.gzip}/bin/gzip -nk9 $out/usr/share/terminal/index.html
   '';
   installer = application "installer" [ "busybox" ] (
     frontend "installer"
