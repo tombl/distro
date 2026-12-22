@@ -5,11 +5,12 @@ import type { TestContext } from "node:test";
 import { type Artifact, build, type BuildOptions } from "../../src/build/index.ts";
 import { type Guest, guestAgent, MountFlags } from "../../src/guest/index.ts";
 import { mount_overlay } from "../../src/internal/overlay.ts";
-import { blockDevice, entropyDevice } from "../../src/devices/index.ts";
+import { blockDevice, entropyDevice, type VsockDevice } from "../../src/devices/index.ts";
 import { bootMachine, type Device, type Machine } from "../../src/machine/index.ts";
 
 export interface System extends Guest {
   readonly machine: Machine;
+  readonly vsock: VsockDevice;
   /** Runs a command, which must succeed and write no errors, and returns its output. */
   text(argv: readonly string[]): Promise<string>;
   /** Runs a `sh -e` script, which must succeed, and returns its output. */
@@ -56,6 +57,7 @@ export async function boot(
   };
   return Object.assign(guest, {
     machine,
+    vsock: agent.vsock,
     async text(argv: readonly string[]) {
       const { output, errors } = await run(argv, argv.join(" "));
       assert.equal(errors, "", argv.join(" "));
