@@ -41,3 +41,19 @@ export function for_nonzero_pages(
   }
   if (start >= 0) run(start, length - start);
 }
+
+/**
+ * Copies the first length bytes of source into destination, which must read
+ * as zero there, as a fresh memory does. Only the source's non-zero pages
+ * are copied, so the destination's other pages never become resident.
+ */
+export function copy_nonzero_pages(
+  source: WebAssembly.Memory,
+  destination: Uint8Array,
+  length: number,
+): void {
+  const from = new Uint8Array(source.buffer, 0, length);
+  for_nonzero_pages(source, length, (start, run) =>
+    destination.set(from.subarray(start, start + run), start),
+  );
+}

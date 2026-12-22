@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { for_nonzero_pages } from "../../src/machine/nonzero-pages.ts";
+import { copy_nonzero_pages, for_nonzero_pages } from "../../src/machine/nonzero-pages.ts";
 
 const PAGE = 4096;
 
@@ -61,4 +61,29 @@ test("matches a byte-by-byte scan of random sparse memory", () => {
   const random = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
   for (let i = 0; i < 300; i++) bytes[Math.floor(random() * bytes.length)] = 1 + (i % 255);
   assert.deepEqual(scan(memory, bytes.length), reference_runs(bytes, bytes.length));
+});
+
+test("copies only the non-zero pages into a fresh memory", () => {
+  const source = shared_memory(2);
+  const from = new Uint8Array(source.buffer);
+  for (let i = 0; i < from.length; i += 3 * PAGE + 17) from[i] = (i % 251) + 1;
+  from[from.length - 1] = 9;
+
+  const destination = shared_memory(2);
+  const to = new Uint8Array(destination.buffer);
+  // Mark the pages the copy must leave alone, to see that it does.
+  const skipped = new Set<number>();
+  for (let page = 0; page < from.length; page += PAGE) {
+    if (!from.subarray(page, page + PAGE).some((byte) => byte !== 0)) {
+      skipped.add(page);
+      to[page] = 0xee;
+    }
+  }
+  assert.ok(skipped.size > 0);
+
+  copy_nonzero_pages(source, to, from.length);
+  for (let page = 0; page < from.length; page += PAGE) {
+    if (skipped.has(page)) assert.equal(to[page], 0xee, `page ${page / PAGE} was written`);
+    else assert.deepEqual(to.subarray(page, page + PAGE), from.subarray(page, page + PAGE));
+  }
 });

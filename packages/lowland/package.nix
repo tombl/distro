@@ -294,9 +294,11 @@ let
         "exec-creds"
         "getdents-inode"
         "lifecycle.erofs"
+        "memory-zero"
         "network-test"
         "rootfs.erofs"
         "rootfs.ext4"
+        "spawn-exit"
         "user-trap"
       ];
       command = ''

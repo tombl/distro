@@ -86,6 +86,17 @@ export class ExecModules {
     return module;
   }
 
+  /** Every image, by handle, but those in `except`. */
+  entries(except?: ReadonlySet<number>): [number, WebAssembly.Module][] {
+    const entries: [number, WebAssembly.Module][] = [];
+    for (const entry of this.#modules) if (!except?.has(entry[0])) entries.push(entry);
+    return entries;
+  }
+
+  handles(): number[] {
+    return [...this.#modules.keys()];
+  }
+
   /** Drops an image that no exec will ask for again. */
   drop(handle: number): void {
     this.#modules.delete(handle);

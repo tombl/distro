@@ -64,6 +64,12 @@ platform.load_wasm = async () => ({ bytes, module });
 interface Kernel {
   handlers: WorkerHandlers;
   terminated: boolean;
+  /** Whether it was asked to make its kernel instance ahead of a thread. */
+  prewarmed: boolean;
+  /** Whether the page told it to end instead of taking another thread. */
+  quit: boolean;
+  /** Whether the page told it to drop the memory it kept for its next thread. */
+  dropped_spare: boolean;
 }
 // One mocked worker per boot, in boot order: the worker the kernel's first
 // thread runs in, which is posted its init, not the idle ones the machine
@@ -72,10 +78,29 @@ let kernels: Kernel[] = [];
 // Every mocked worker, idle or not.
 let spawned: Kernel[] = [];
 spawner.spawn_worker = (_name, handlers) => {
-  const kernel: Kernel = { handlers, terminated: false };
+  const kernel: Kernel = {
+    handlers,
+    terminated: false,
+    prewarmed: false,
+    quit: false,
+    dropped_spare: false,
+  };
   spawned.push(kernel);
   return {
-    post() {
+    post(message) {
+      const { type } = message as { type: string };
+      if (type === "prewarm") {
+        kernel.prewarmed = true;
+        return;
+      }
+      if (type === "quit") {
+        kernel.quit = true;
+        return;
+      }
+      if (type === "drop_spare") {
+        kernel.dropped_spare = true;
+        return;
+      }
       kernels.push(kernel);
     },
     async terminate() {
@@ -136,6 +161,8 @@ test("a machine starts its pool of workers before the kernel", { timeout: 5000 }
   assert.ok(spawned.includes(current()));
   await tick();
   assert.equal(spawned.length, 4);
+  // Each pooled worker makes its kernel instance while it waits.
+  assert.ok(spawned.every((worker) => worker.prewarmed));
   terminate(current(), MachineTerminationReason.Clean);
   await machine.exited;
   assert.ok(spawned.every((worker) => worker.terminated));
@@ -146,7 +173,163 @@ test("workerPool 0 starts each worker as its thread needs it", { timeout: 5000 }
   const machine = await bootMachine({ cpus: 1, workerPool: 0 });
   await tick();
   assert.equal(spawned.length, 1);
+  assert.equal(current().prewarmed, false);
   terminate(current(), MachineTerminationReason.Clean);
+  await machine.exited;
+});
+
+// What a worker posts when its thread ended, holding user memories by id.
+const idle = (kernel: Kernel, ...memories: [string, number][]) =>
+  kernel.handlers.on_message({ type: "worker_idle", memories, exec_handles: [], spare: null });
+// The same, keeping the first of them as its spare.
+const idle_with_spare = (kernel: Kernel, ...memories: [string, number][]) =>
+  kernel.handlers.on_message({
+    type: "worker_idle",
+    memories,
+    exec_handles: [],
+    spare: memories[0]![0],
+  });
+// The current thread asks the page to start another, and the pool refills.
+async function spawn(exec_in_place = false) {
+  current().handlers.on_message({
+    type: "spawn_worker",
+    name: "thread",
+    port: new MessageChannel().port1,
+    exec_in_place,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return current();
+}
+
+test("a worker whose thread ended takes the next thread", { timeout: 5000 }, async () => {
+  reset();
+  const machine = await bootMachine({ cpus: 1, workerPool: 1 });
+  const first = current();
+  await spawn();
+  idle(first, ["first", 0x10000]);
+  assert.equal(first.quit, false);
+  assert.equal(await spawn(), first);
+  terminate(current(), MachineTerminationReason.Clean);
+  await machine.exited;
+});
+
+test("idle workers hold a bounded total of user memories", { timeout: 5000 }, async () => {
+  reset();
+  const limit = platform.held_memory_limit;
+  platform.held_memory_limit = { memories: 2, bytes: 0x30000 };
+  try {
+    const machine = await bootMachine({ cpus: 1, workerPool: 4 });
+    const [a, b, c, d] = [current(), await spawn(), await spawn(), await spawn()];
+    idle(a, ["a1", 0x10000], ["a2", 0x10000]);
+    assert.equal(a.quit, false);
+    // Over the memories, then over the bytes, with what a holds.
+    idle(b, ["b", 0x10000]);
+    assert.equal(b.quit, true);
+    a.handlers.on_message({ type: "worker_held", memories: [["a1", 0x20000]], spare: null });
+    idle(c, ["c", 0x20000]);
+    assert.equal(c.quit, true);
+    // What a worker held stops counting once it has ended, after taking
+    // another thread.
+    assert.equal(await spawn(), a);
+    a.handlers.on_message({ type: "worker_exit" });
+    idle(d, ["d1", 0x10000], ["d2", 0x20000]);
+    assert.equal(d.quit, false);
+    terminate(d, MachineTerminationReason.Clean);
+    await machine.exited;
+  } finally {
+    platform.held_memory_limit = limit;
+  }
+});
+
+test("idle workers count a memory they share once", { timeout: 5000 }, async () => {
+  reset();
+  const limit = platform.held_memory_limit;
+  platform.held_memory_limit = { memories: 4, bytes: 0x40000 };
+  try {
+    const machine = await bootMachine({ cpus: 1, workerPool: 5 });
+    const [a, b, c, d, e] = [current(), await spawn(), await spawn(), await spawn(), await spawn()];
+    // The children of a shell borrow its memory, which grew in between.
+    idle(a, ["shell", 0x10000], ["a", 0x10000]);
+    idle(b, ["shell", 0x20000], ["b", 0x10000]);
+    idle(c, ["shell", 0x10000]);
+    assert.equal(a.quit, false);
+    assert.equal(b.quit, false);
+    assert.equal(c.quit, false);
+    // It counts at its largest size.
+    idle(d, ["d", 0x10000]);
+    assert.equal(d.quit, true);
+    // And while any worker holds it.
+    a.handlers.on_message({ type: "worker_held", memories: [["a", 0x10000]], spare: null });
+    c.handlers.on_message({ type: "worker_held", memories: [], spare: null });
+    idle(e, ["e1", 0], ["e2", 0]);
+    assert.equal(e.quit, true);
+    terminate(c, MachineTerminationReason.Clean);
+    await machine.exited;
+  } finally {
+    platform.held_memory_limit = limit;
+  }
+});
+
+test(
+  "idle workers drop their spares rather than the page refuse a worker",
+  { timeout: 5000 },
+  async () => {
+    reset();
+    const limit = platform.held_memory_limit;
+    platform.held_memory_limit = { memories: 2, bytes: 0x30000 };
+    try {
+      const machine = await bootMachine({ cpus: 1, workerPool: 4 });
+      const [a, b, c, d] = [current(), await spawn(), await spawn(), await spawn()];
+      idle_with_spare(a, ["a", 0x10000]);
+      idle_with_spare(b, ["b", 0x10000]);
+      assert.equal(a.dropped_spare, false);
+      assert.equal(b.dropped_spare, false);
+      // Spares do not count against a worker, and the longest idle drop theirs
+      // until they fit.
+      idle_with_spare(c, ["c", 0x10000], ["c1", 0x10000]);
+      assert.equal(c.quit, false);
+      assert.equal(a.dropped_spare, true);
+      assert.equal(b.dropped_spare, true);
+      assert.equal(c.dropped_spare, false);
+      // Without the spares, d holds too much.
+      idle(d, ["d1", 0x10000], ["d2", 0x10000]);
+      assert.equal(d.quit, true);
+      terminate(c, MachineTerminationReason.Clean);
+      await machine.exited;
+    } finally {
+      platform.held_memory_limit = limit;
+    }
+  },
+);
+
+test("a CLONE_VM child's spare counts while it lives", { timeout: 5000 }, async () => {
+  reset();
+  const limit = platform.held_memory_limit;
+  platform.held_memory_limit = { memories: 2, bytes: 0x30000 };
+  try {
+    const machine = await bootMachine({ cpus: 1, workerPool: 2 });
+    const [a, b] = [current(), await spawn()];
+    idle_with_spare(a, ["a", 0x10000]);
+    // The child may exec in place in the spare, or keep it.
+    assert.equal(await spawn(true), a);
+    idle(b, ["b1", 0x10000], ["b2", 0x10000]);
+    assert.equal(b.quit, true);
+    terminate(a, MachineTerminationReason.Clean);
+    await machine.exited;
+  } finally {
+    platform.held_memory_limit = limit;
+  }
+});
+
+test("reused workers may grow the idle pool to twice its size", { timeout: 5000 }, async () => {
+  reset();
+  const machine = await bootMachine({ cpus: 1, workerPool: 1 });
+  const [first, second] = [current(), await spawn()];
+  idle(first);
+  idle(second);
+  assert.equal(first.quit, false);
+  assert.equal(second.quit, true);
+  terminate(first, MachineTerminationReason.Clean);
   await machine.exited;
 });
 

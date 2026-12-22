@@ -13,7 +13,7 @@ import {
 import type { MachinePlugin } from "../../src/machine/plugin.ts";
 import { guestAgent, type GuestAgent, type Mount } from "../../src/guest/index.ts";
 import { NodeFS } from "../../src/node/index.ts";
-import { ext4_root_mount, getdents_inode } from "./assets.ts";
+import { ext4_root_mount } from "./assets.ts";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
@@ -141,14 +141,26 @@ async function thrice(guest: GuestAgent, machine: Machine, argv: string[]) {
   return results[0]!;
 }
 
-test("an executable under 256 KiB skips the cache", async (t) => {
+test("an executable under 4 KiB skips the cache", async (t) => {
   const { guest, machine } = await boot(t, [ext4_root_mount()]);
-  assert.ok(getdents_inode.byteLength < 256 * 1024);
-  await guest.fs.writeFile("/small", getdents_inode, { mode: 0o755 });
-  const before = await stats(guest, machine);
-  const { status, stderr } = await guest.run(["/small", "/", ".", "/"]);
-  assert.equal(status.code, 0, decode(stderr));
-  assert.deepEqual(await stats(guest, machine), before);
+  // No valid image: the exec fails after the cache has looked it up or not.
+  const image = (size: number) => {
+    const bytes = new Uint8Array(size).fill(0xff);
+    bytes.set([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
+    return bytes;
+  };
+  await guest.fs.writeFile("/small", image(4 * 1024 - 1), { mode: 0o755 });
+  await guest.fs.writeFile("/large", image(4 * 1024), { mode: 0o755 });
+  // Cache env itself, which runs each image.
+  for (let run = 0; run < 3; run++) await guest.run(["env", "true"]);
+  const misses = async (path: string) => {
+    const before = await stats(guest, machine);
+    const { status } = await guest.run(["env", path]);
+    assert.equal(status.code, 126);
+    return (await stats(guest, machine)).misses - before.misses;
+  };
+  assert.equal(await misses("/small"), 0);
+  assert.equal(await misses("/large"), 1);
 });
 
 test("a cached image runs again without compiling", async (t) => {

@@ -70,7 +70,9 @@ let
     "exec-creds" = "${test-program "exec-creds"}/bin/exec-creds";
     "network-test" = "${test-program "network-test"}/bin/network-test";
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";
+    "memory-zero" = "${test-program "memory-zero"}/bin/memory-zero";
     "getdents-inode" = "${test-program "getdents-inode"}/bin/getdents-inode";
+    "spawn-exit" = "${test-program "spawn-exit"}/bin/spawn-exit";
 
     # The runner's own disks.
     "runner-rootfs.erofs" = runner.rootfs;
