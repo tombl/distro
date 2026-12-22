@@ -98,6 +98,55 @@ jobs:
           # "Re-run failed jobs" reuses this run's plan for up to 30 days.
           retention-days: 30
 
+  # Builds every package in Lowland's own build system, starting from the
+  # results main published to https://cache.low.land. Main adds what is new.
+  # Without the cache, or credentials for it, this builds everything.
+  build-cache:
+    name: Build packages with Lowland
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      STORE: ${{ github.workspace }}/../store
+      LISTS: ${{ github.workspace }}/../lists
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+      - name: Build the kernel, guest agent and compiler seed
+        run: |
+          build() { nix build --no-link --print-out-paths --print-build-logs "$1"; }
+          install -Dm644 "$(build .#linux)/vmlinux.wasm" packages/lowland/assets/vmlinux.wasm
+          install -Dm644 "$(build .#lowland.agentInitramfs)" packages/lowland/assets/agent.cpio
+          seed="$(build .#build-seed)"
+          install -Dm644 "$seed" "$STORE/objects/$(sha256sum "$seed" | cut -d ' ' -f 1)"
+      - name: Build packages
+        run: node packages/lowland/ci/packages.ts "$STORE" https://cache.low.land/ "$LISTS"
+      - name: Publish new results
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{secrets.BUILD_CACHE_ACCESS_KEY_ID}}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{secrets.BUILD_CACHE_SECRET_ACCESS_KEY}}
+          RCLONE_CONFIG_R2_ENDPOINT: "https://7d87194d9d4af2959fb81de343dd63d9.r2.cloudflarestorage.com"
+        run: |
+          if [ -z "$RCLONE_CONFIG_R2_ACCESS_KEY_ID" ]; then
+            echo "::notice::BUILD_CACHE_ACCESS_KEY_ID is not set, so nothing was published"
+            exit 0
+          fi
+          nix shell --inputs-from . nixpkgs#rclone --command \
+            .github/scripts/publish-cache.sh "$STORE" "$LISTS" r2:lowland-build-cache
+
   build:
     name: Build packages and checks
     needs: plan

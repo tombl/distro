@@ -42,6 +42,8 @@
   Select a named export with a second argument and write the result with
   `-o`. The command shares its executor and content cache format with
   `lowland/build`. Use `--shell on-error` to inspect a failed build in place.
+  Finished builds of Lowland's own packages come from https://cache.low.land
+  unless you pass `--no-cache`.
 - With a root, the guest agent's default boot mounts a tmpfs at `/run` and
   `/tmp` unless the mount table has entries there.
 - `guest.spawn(argv, { terminal })` runs a process on a guest pseudoterminal as

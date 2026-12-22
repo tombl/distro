@@ -227,7 +227,10 @@ test("the command line keeps scratch directories unless told not to", async (t) 
   const count = async (...args: string[]) => {
     const { stdout } = await promisify(execFile)(
       process.execPath,
-      [cli, "build", "./count.ts", "-o", "-", "--store", `store-${stores++}`, ...args],
+      [
+        ...[cli, "build", "./count.ts", "-o", "-", "--no-cache"],
+        ...["--store", `store-${stores++}`, ...args],
+      ],
       { cwd: dir, env: { ...process.env, XDG_CACHE_HOME: join(dir, "xdg") } },
     );
     return Number(stdout);

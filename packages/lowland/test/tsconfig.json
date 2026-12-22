@@ -19,6 +19,7 @@
     "build/*.ts",
     "pkgs/*.ts",
     "browser/*.ts",
-    "node/*.ts"
+    "node/*.ts",
+    "../ci/*.ts"
   ]
 }

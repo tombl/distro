@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { build as buildArtifact, httpStore, overlayStore } from "../build/index.ts";
 import { CommandFailure } from "../build/executor.ts";
 import { diskScratch } from "../node/disk-scratch.ts";
-import { buildCache } from "./cache.ts";
+import { buildCache, optionalStore, PUBLISHED_CACHE } from "./cache.ts";
 import { extract } from "./extract.ts";
 import { loadArtifact } from "./load.ts";
 import { progress } from "./progress.ts";
@@ -29,6 +29,7 @@ Options:
       --shell <when>   Open a shell in the build machine: instead, on-error or after
       --store <dir>    Use a persistent store in place of the weekly CLI cache
       --cache <url>    Look in this HTTP store after the local one (repeatable)
+      --no-cache       Don't look for finished builds in https://cache.low.land
       --no-scratch     Start compiler caches empty instead of keeping them between builds
       --offline        Use no HTTP stores and download no sources
       --plain          Use text prefixes without live status (default in pipes)
@@ -49,6 +50,7 @@ export interface BuildArguments {
   shell?: (typeof SHELL)[number];
   store?: string;
   caches: URL[];
+  publishedCache: boolean;
   scratch: boolean;
   offline: boolean;
   plain: boolean;
@@ -78,6 +80,7 @@ export function parseBuildArgs(args: readonly string[]): BuildArguments | undefi
         shell: { type: "string" },
         store: { type: "string" },
         cache: { type: "string", multiple: true, default: [] },
+        "no-cache": { type: "boolean", default: false },
         "no-scratch": { type: "boolean", default: false },
         offline: { type: "boolean", default: false },
         plain: { type: "boolean", default: false },
@@ -125,6 +128,7 @@ export function parseBuildArgs(args: readonly string[]): BuildArguments | undefi
     shell,
     store: values.store,
     caches: values.cache.map(parse_cache),
+    publishedCache: !values["no-cache"],
     scratch: !values["no-scratch"],
     offline: values.offline,
     plain: values.plain,
@@ -132,6 +136,12 @@ export function parseBuildArgs(args: readonly string[]): BuildArguments | undefi
     verbose: values.verbose,
     json: values.json,
   };
+}
+
+/** Node says only "fetch failed", and why in the cause. */
+function reason(error: unknown): string {
+  const { cause, message } = error as Error;
+  return cause instanceof Error ? cause.message : message;
 }
 
 /** Turns the first signal into an abort, so a build stops its machines and closes its store. */
@@ -169,8 +179,14 @@ async function execute(options: BuildArguments): Promise<void> {
   try {
     const cache = await buildCache(options.store);
     try {
-      const remotes = options.offline ? [] : options.caches.map((url) => httpStore(url));
       const monitor = progress(options, target);
+      const remotes = options.offline ? [] : options.caches.map((url) => httpStore(url));
+      if (options.publishedCache && !options.offline)
+        remotes.push(
+          optionalStore(httpStore(PUBLISHED_CACHE), (error) =>
+            monitor.warn(`continuing without ${PUBLISHED_CACHE.host}: ${reason(error)}`),
+          ),
+        );
       let result;
       try {
         result = await buildArtifact(target, {

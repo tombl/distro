@@ -233,6 +233,7 @@ Usage: lowland build [OPTIONS] MODULE [EXPORT]
       --shell WHEN      Open a shell instead, on-error or after
       --store DIR       Use a persistent local store
       --cache URL       Consult an HTTP store after the local store (repeatable)
+      --no-cache        Don't look for finished builds in https://cache.low.land
       --no-scratch      Give build tools empty temporary cache directories
       --offline         Disable remote stores and source downloads by the engine
       --plain           Use text prefixes without live status (default in pipes)
@@ -249,6 +250,12 @@ Select one export by name, as in `lowland build lowland/pkgs sqlite3`.
 The CLI accepts an artifact or a recipe it can call with no arguments.
 Only import trusted modules. Their code runs on the host, even in
 `--offline` mode. That flag governs the build engine's network requests.
+
+Before running a command, the CLI looks for its result in the local store,
+then in each `--cache`, then in `https://cache.low.land/`, where Lowland's own
+builds are published. It sends the command's key, which is a hash. If the
+published cache can't be reached, the build goes on without it. Turn it off
+with `--no-cache`.
 
 Choose a new path for `-o`. The extension has no effect on the result.
 A tree becomes a directory even if the name ends in `.erofs`. A file
