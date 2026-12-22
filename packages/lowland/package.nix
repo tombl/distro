@@ -205,7 +205,6 @@ let
       "packages/lowland/src"
       "packages/lowland/test"
       "packages/lowland/tsconfig.json"
-      "scripts/test-assets.ts"
     ];
     buildPhase = ''
       runHook preBuild

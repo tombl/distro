@@ -17,8 +17,7 @@ pnpm --filter=@lowland/browser-tests test --project=chromium
 ```
 
 The server builds the images from recipes before it starts to listen. They are
-kept in `~/.cache/lowland/build`, so only the first run takes long. The site's
-projects still build `.#test-assets` with Nix, or read `$LOWLAND_TEST_ASSETS`.
+kept in `~/.cache/lowland/build`, so only the first run takes long.
 
 `playwright.config.ts` has one project per engine, plus projects with their
 own served roots:

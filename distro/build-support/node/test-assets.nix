@@ -11,9 +11,8 @@
   vm-test,
 }:
 
-# The fixed layout behind $LOWLAND_TEST_ASSETS (scripts/test-assets.ts). The
-# whole set is `nix build .#test-assets`, which is what tests build for
-# themselves outside Nix. Each check instead gets `select [ ... ]`, a link farm
+# The fixed layout behind $LOWLAND_TEST_ASSETS in the Nix checks. The whole set
+# is `nix build .#test-assets`. Each check instead gets `select [ ... ]`, a link farm
 # of only the names it reads, so it reruns only when those assets change.
 
 let

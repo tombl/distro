@@ -6,31 +6,19 @@
 //
 // writes a module's default export to PATH.
 import { rm } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Artifact, type BuildResult, build as buildArtifact } from "lowland/build";
 import { diskScratch } from "lowland/node";
-import { type CiStore, ciStore, placesFromEnv } from "../packages/lowland/ci/store.ts";
-import { PUBLISHED_CACHE } from "../packages/lowland/src/cli/cache.ts";
+import { type CiStore, workStore } from "../packages/lowland/ci/store.ts";
 import { extract } from "../packages/lowland/src/cli/extract.ts";
 
-let opened: CiStore | undefined;
-function store() {
-  const { env } = process;
-  const cache = env.XDG_CACHE_HOME || join(homedir(), ".cache");
-  return (opened ??= ciStore(
-    placesFromEnv(env.LOWLAND_BUILT || join(cache, "lowland/build"), {
-      ...env,
-      LOWLAND_CACHE: env.LOWLAND_CACHE ?? PUBLISHED_CACHE.href,
-    }),
-  ));
-}
+let store: CiStore | undefined;
 
 /** Builds an artifact, naming each step that has to run. */
 export function build(artifact: Artifact): Promise<BuildResult> {
   return buildArtifact(artifact, {
-    store: store(),
+    store: (store ??= workStore()),
     scratch: diskScratch(),
     jobs: Number(process.env.LOWLAND_JOBS || 2),
     onProgress(event) {
