@@ -1,0 +1,43 @@
+{
+  "version": "5.3",
+  "url": "https://ftp.gnu.org/gnu/bash/bash-5.3.tar.gz",
+  "integrity": "sha256-DVzYaWX4aaJs9k9Lcb57lvkKO6iz104n6OnZ1VUPMbo=",
+  "patches": [
+    {
+      "url": "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-001",
+      "integrity": "sha256-H2CENDZK+GubRciw6j+zsWX7gw0naX5s38esF97jKH8="
+    },
+    {
+      "url": "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-002",
+      "integrity": "sha256-44VUigATB2XseTilb73KUkR6tB+ryVol8ZreUn4oIAE="
+    },
+    {
+      "url": "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-003",
+      "integrity": "sha256-8kXZx9w/WiDYS1PSSTNHR5QJNvCdyX4dy4n8OrN9YO0="
+    },
+    {
+      "url": "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-004",
+      "integrity": "sha256-lZHSRQRVKfMvCBL5QYC52c6QI/WnZcA5uFLl38mXR9A="
+    },
+    {
+      "url": "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-005",
+      "integrity": "sha256-zKHvUtu/QzvJjjMmm2SyyBQCjv4lOL4eLJo3fakLyZ0="
+    },
+    {
+      "url": "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-006",
+      "integrity": "sha256-KRGa3e/tjv+Rrjf9UYIsMXgO4w1KKDdulgAnBsmV/xA="
+    },
+    {
+      "url": "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-007",
+      "integrity": "sha256-wJdrv/+hRTx8/dYgWPIGoxhWj/LWkPXU+gSHk/o+spk="
+    },
+    {
+      "url": "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-008",
+      "integrity": "sha256-CXzXI8v7iQdnSsMiFAY6P9hSgmV+xbTlRNLA9xllP7Q="
+    },
+    {
+      "url": "https://ftp.gnu.org/gnu/bash/bash-5.3-patches/bash53-009",
+      "integrity": "sha256-7uMP54pLDLL+IOAQ4AMIiZz8YT4HdOuzyFV6FVLyT4w="
+    }
+  ]
+}
