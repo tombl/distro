@@ -45,6 +45,10 @@ ac_cv_func_sigaltstack=no
 # Gnulib times strcasestr() and stops it with alarm(). musl's takes quadratic
 # time, and a signal waits for a system call, so the test runs for half an hour.
 gl_cv_func_strcasestr_linear=no
+
+# Gnulib compares the inode numbers readdir() and stat() give for the build
+# directory. An overlay takes them from two counters, so they rarely match.
+gl_cv_struct_dirent_d_ino=yes
 `);
 
 const CLANG_CONFIG = "/usr/bin/wasm32-unknown-linux-musl.cfg";
