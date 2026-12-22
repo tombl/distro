@@ -1,11 +1,13 @@
-// PID 1 of every probe's machine. It runs the probe at /test, reaps whatever
-// is reparented to it, prints how the probe ended, and powers off.
+// PID 1 of every probe's machine. It moves the probe named by PROBE on the
+// kernel command line to /test, runs it, reaps whatever is reparented to it,
+// prints how the probe ended, and powers off.
 //
 // The host reads that line from the console, so a probe that fails, a kernel
 // that panics and a machine that stops early are different results.
 #include <errno.h>
 #include <spawn.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/reboot.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -16,11 +18,18 @@ extern char **environ;
 int main(void)
 {
 	char *argv[] = { "/test", NULL };
+	const char *name = getenv("PROBE");
+	char path[256];
 	int status = 0;
+	int error = 0;
 	pid_t test;
 	pid_t pid;
-	int error = posix_spawn(&test, argv[0], NULL, NULL, argv, environ);
 
+	snprintf(path, sizeof(path), "/probes/%s", name ? name : "");
+	if (rename(path, argv[0]) == -1)
+		error = errno;
+	if (error == 0)
+		error = posix_spawn(&test, argv[0], NULL, NULL, argv, environ);
 	if (error == 0) {
 		do {
 			pid = waitpid(-1, &status, 0);

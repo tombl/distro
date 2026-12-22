@@ -23,6 +23,7 @@
     "node/*.ts",
     "../ci/*.ts",
     "../bench/fs/*.ts",
+    "../bench/kernel/*.ts",
     "../bench/virtio/*.ts"
   ]
 }

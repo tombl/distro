@@ -8,6 +8,7 @@ import {
   build as build_artifact,
   exec,
   host,
+  select,
   tree,
 } from "../../src/build/index.ts";
 import { type ConsoleDevice, consoleDevice } from "../../src/devices/index.ts";
@@ -15,39 +16,43 @@ import { type Machine, MachinePanicError } from "../../src/machine/index.ts";
 import { diskStore } from "../../src/node/index.ts";
 import { lib } from "../../src/pkgs/index.ts";
 
-/** Builds through the default store, so that only a changed source compiles again. */
-export function build(t: TestContext, artifact: Artifact): Promise<BuildResult> {
-  return build_artifact(artifact, { store: diskStore(), signal: t.signal });
+/** Builds through the default store, so that only changed sources compile again. */
+export function build(artifact: Artifact): Promise<BuildResult> {
+  return build_artifact(artifact, { store: diskStore() });
 }
 
-const source = (name: string) => host(new URL(name, import.meta.url));
-
-/** Compiles a C or C++ file from this directory for the guest. */
-export function compile(name: string, flags: readonly string[] = []): Artifact {
-  return exec({
-    label: name,
-    root: tree({
-      "/": lib.seed,
-      [`/src/${name}`]: source(name),
-      "/src/probes/test.h": source("probes/test.h"),
-    }),
-    env: lib.BUILD_ENV,
-    cwd: "/src",
-    argv: [
-      name.endsWith(".cpp") ? "c++" : "cc",
-      "-Wl,--fatal-warnings",
-      ...flags,
-      "-o",
-      "/out",
-      name,
-    ],
-  });
-}
+/**
+ * Every program in probes/. They compile in one step because a machine takes
+ * far longer to load the compiler than to compile one of them.
+ */
+export const programs = exec({
+  label: "kernel probes",
+  root: tree({ "/": lib.seed, "/src": host(new URL("probes", import.meta.url)) }),
+  env: lib.BUILD_ENV,
+  cwd: "/src",
+  argv: ["sh", "-ec", `mkdir /out; ls | grep '\\.c' | xargs -P "$CORES" -n 1 sh ./compile.sh`],
+});
 
 /** Packs an initramfs for `bootMachine`. */
-export async function pack(t: TestContext, contents: Artifact): Promise<Uint8Array> {
-  const archive = await build(t, lib.cpio(contents));
+export async function pack(contents: Artifact): Promise<Uint8Array> {
+  const archive = await build(lib.cpio(contents));
   return new Uint8Array(await (await archive.read()).arrayBuffer());
+}
+
+let packed: Promise<Uint8Array> | undefined;
+
+/** The initramfs every probe boots from: init.c and all the probes. */
+export function probes(): Promise<Uint8Array> {
+  const directory = tree({});
+  return (packed ??= pack(
+    tree({
+      "/dev": directory,
+      "/proc": directory,
+      "/tmp": directory,
+      "/init": select(programs, "/init"),
+      "/probes": programs,
+    }),
+  ));
 }
 
 /** The guest's console, which keeps everything printed. */
@@ -100,6 +105,7 @@ export class Console {
 
 /** Options for `bootMachine`, and the console to read the result from. */
 export interface Probe {
+  readonly args: readonly string[];
   readonly initramfs: readonly Uint8Array[];
   readonly devices: readonly [ConsoleDevice];
   readonly signal: AbortSignal;
@@ -107,37 +113,26 @@ export interface Probe {
 }
 
 /**
- * Builds a probe: a program that init.c runs as /test, which passes by exiting
- * with status 0. The machine is killed if it takes longer than `timeout`
- * milliseconds from here.
+ * Prepares to boot a program from probes/, which init.c runs as /test and
+ * which passes by exiting with status 0. The machine is killed two minutes
+ * from when this resolves.
  */
 export async function probe(
   t: TestContext,
   name: string,
   options: {
-    readonly flags?: readonly string[];
     /** More of the initramfs, by absolute path. */
     readonly files?: Readonly<Record<string, Artifact>>;
-    readonly timeout?: number;
   } = {},
 ): Promise<Probe> {
-  const directory = tree({});
-  const initramfs = await pack(
-    t,
-    tree({
-      "/dev": directory,
-      "/proc": directory,
-      "/tmp": directory,
-      "/init": compile("init.c"),
-      "/test": compile(`probes/${name}`, options.flags),
-      ...options.files,
-    }),
-  );
+  const initramfs = [await probes()];
+  if (options.files) initramfs.push(await pack(tree(options.files)));
   const console = new Console();
   return {
-    initramfs: [initramfs],
+    args: [`PROBE=${name}`],
+    initramfs,
     devices: [console.device],
-    signal: AbortSignal.any([t.signal, AbortSignal.timeout(options.timeout ?? 60_000)]),
+    signal: AbortSignal.any([t.signal, AbortSignal.timeout(120_000)]),
     console,
   };
 }

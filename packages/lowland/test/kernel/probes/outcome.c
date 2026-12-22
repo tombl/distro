@@ -1,4 +1,5 @@
-// Ends the way the test asks for, to show the host tells the ways apart.
+// Ends the way the test asks for in OUTCOME, to show the host tells the ways
+// apart.
 #include "test.h"
 
 #include <fcntl.h>
@@ -7,14 +8,7 @@
 #include <sys/reboot.h>
 #include <sys/utsname.h>
 
-static void panic(void)
-{
-	if (mount("proc", "/proc", "proc", 0, NULL) == -1)
-		test_perror("mount proc");
-	write(open("/proc/sysrq-trigger", O_WRONLY), "c", 1);
-}
-
-static void run_by_init(void)
+static void pass(void)
 {
 	struct utsname system;
 
@@ -27,11 +21,30 @@ static void run_by_init(void)
 	test_pass();
 }
 
+static void panic(void)
+{
+	if (mount("proc", "/proc", "proc", 0, NULL) == -1)
+		test_perror("mount proc");
+	write(open("/proc/sysrq-trigger", O_WRONLY), "c", 1);
+}
+
 int main(void)
 {
-	(void)panic;
-	(void)run_by_init;
-	printf("the last words");
+	const char *outcome = getenv("OUTCOME");
+
+	// The last line is unfinished, and init.c still has to start its own.
+	printf("ready\nthe last words");
 	fflush(stdout);
-	OUTCOME;
+	if (strcmp(outcome, "pass") == 0)
+		pass();
+	if (strcmp(outcome, "status") == 0)
+		_exit(3);
+	if (strcmp(outcome, "signal") == 0)
+		raise(SIGKILL);
+	if (strcmp(outcome, "panic") == 0)
+		panic();
+	if (strcmp(outcome, "poweroff") == 0)
+		reboot(RB_POWER_OFF);
+	for (;;)
+		pause();
 }

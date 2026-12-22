@@ -7,13 +7,13 @@ import { bootMachine } from "../../src/machine/index.ts";
 import { assertPassed, probe } from "./probe.ts";
 
 test("pseudoterminals carry data and become controlling terminals", async (t) => {
-  const pty = await probe(t, "pty.c");
+  const pty = await probe(t, "pty");
   await using machine = await bootMachine({ cpus: 1, ...pty });
   await assertPassed(machine, pty);
 });
 
 test("the console is a controlling terminal with job control", async (t) => {
-  const job_control = await probe(t, "clone-job-control.c");
+  const job_control = await probe(t, "clone-job-control");
   await using machine = await bootMachine({ cpus: 1, ...job_control });
   await assertPassed(machine, job_control);
   // The probe falls back to SIGSTOP, and only reports what the kernel did.
@@ -22,7 +22,7 @@ test("the console is a controlling terminal with job control", async (t) => {
 });
 
 test("guest connections to the host over vsock", async (t) => {
-  const vsock_probe = await probe(t, "vsock.c");
+  const vsock_probe = await probe(t, "vsock");
   const vsock = vsockDevice();
   // Zero bytes means the guest half-closed: finish the echo, then return,
   // which closes the connection.
