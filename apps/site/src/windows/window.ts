@@ -18,7 +18,7 @@ export { command, paletteKey } from "./commands.js";
 
 type Request =
   | { type: "title"; title: string; icon?: string; resource?: string }
-  | { type: "focus" };
+  | { type: "focus"; uninvited?: boolean };
 
 const protocol = "lowland.window/1";
 
@@ -36,6 +36,9 @@ export function focusControl(control: HTMLElement) {
   if (!document.hasFocus()) window.focus();
   control.focus();
 }
+
+// Focus moving straight into a nested view skips the documents around it.
+const parents = new WeakMap<DisplayHost, MessagePort>();
 
 // A cross-origin frame can take focus without restoring its editing surface.
 const view_ports = new WeakMap<LowlandView, MessagePort>();
@@ -155,7 +158,12 @@ export function connectView(
         if (data.enabled) close_handlers.set(view, port1);
         else close_handlers.delete(view);
       } else if (data.type === "close") view.close();
-      else if (data.type === "title" || data.type === "focus") receive(data);
+      else if (data.type === "focus") {
+        const detail = data.uninvited === true;
+        frame.dispatchEvent(new CustomEvent("viewfocus", { bubbles: true, detail }));
+        parents.get(host)?.postMessage({ type: "focus", uninvited: detail });
+        receive(data);
+      } else if (data.type === "title") receive(data);
     };
     frame.contentWindow?.postMessage(
       { protocol, commands: command_hosts.has(host), keys: claimed_keys() },
@@ -203,7 +211,16 @@ export function session(present?: Presenter) {
       removeEventListener("message", connect);
       const port = ports[0]!;
       // Switching directly between iframe contents can skip focus on the frame element.
-      addEventListener("focus", () => port.postMessage({ type: "focus" }));
+      // An app nobody has touched took focus by itself, or was given it. When it
+      // takes it, Firefox tells only the document, which a window hears first.
+      addEventListener(
+        "focus",
+        ({ target }) => {
+          if (target instanceof Element) return;
+          port.postMessage({ type: "focus", uninvited: !navigator.userActivation.hasBeenActive });
+        },
+        true,
+      );
       // Firefox may spend the first click after leaving the parent menu
       // activating the document. Let the native press still place the caret.
       addEventListener(
@@ -271,6 +288,7 @@ export function session(present?: Presenter) {
         },
         close: () => port.postMessage({ type: "close" }),
       };
+      parents.set(app, port);
       if (Array.isArray(data.keys)) forwardKeys(app, port, data.keys);
       listenKeys(app);
       if (data.commands || present) command_hosts.set(app, showCommands);

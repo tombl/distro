@@ -291,6 +291,8 @@ function layout(
   for (const [id, p] of panes)
     if (lifted !== id && !visible.has(id) && !p.el.classList.contains("mini")) hide(p);
 }
+// A pane that opens or closes leaves the keyboard with an open command menu.
+const choosing = () => !!document.querySelector(".palette");
 function select(s: Workspace, id = s.focus, focus = true) {
   cancelDrag?.();
   dismiss(preview === s);
@@ -301,7 +303,8 @@ function select(s: Workspace, id = s.focus, focus = true) {
   describe();
   layout();
   if (changed) s.tab.scrollIntoView({ block: "nearest", inline: "nearest" });
-  if (focus && document.activeElement !== pane(id).view.frame) focusView(pane(id).view);
+  if (focus && !choosing() && document.activeElement !== pane(id).view.frame)
+    focusView(pane(id).view);
 }
 function remove_workspace(s: Workspace) {
   const index = spaces.indexOf(s);
@@ -1147,7 +1150,7 @@ function open(view: LowlandView, from?: number, welcome = false) {
     layout();
   } else place(id, from);
   main.append(el);
-  if (!target) view.frame.focus();
+  if (!target && !choosing()) view.frame.focus();
   return id;
 }
 // Firefox can stop at the containing document on the way out of an iframe.

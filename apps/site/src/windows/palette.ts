@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import type { Entry, From } from "./commands.js";
-import { watch_frame_focus } from "./lib/menu.js";
 import { option_row } from "./lib/listbox.js";
 
 // Constrain loose matches to a word. "sv" should find Save without Close pane.
@@ -59,16 +58,43 @@ export function palette<E extends Entry>(
   const close = panel.querySelector("button")!;
   const result = Promise.withResolvers<E | null | undefined>();
   function finish(choice?: E | null) {
-    window.removeEventListener("blur", leave);
+    watching.abort();
+    clearTimeout(waiting);
     panel.ontoggle = null;
     panel.remove();
     result.resolve(choice);
   }
   close.onclick = () => finish();
-  // A click inside a child frame never reaches popover light dismissal.
   // Leave focus on the newly chosen control.
   function leave() {
     finish(null);
+  }
+  // A click inside a child frame never reaches popover light dismissal, and
+  // an app can take focus by itself as it loads. Its view says which it was.
+  const watching = new AbortController();
+  let waiting: ReturnType<typeof setTimeout> | undefined;
+  let uninvited: Element | undefined;
+  let tabbed = false;
+  function reclaim() {
+    clearTimeout(waiting);
+    waiting = undefined;
+    // Firefox can ignore the field while a frame still has focus, and can
+    // take a few tries to make this document the active one.
+    if (document.activeElement instanceof HTMLIFrameElement) document.activeElement.blur();
+    window.focus();
+    input.focus();
+  }
+  function check() {
+    const frame = document.activeElement;
+    if (uninvited && frame === input) {
+      if (document.hasFocus()) uninvited = undefined;
+      else reclaim();
+    }
+    if (!(frame instanceof HTMLIFrameElement)) return;
+    if (tabbed) leave();
+    else if (frame === uninvited) reclaim();
+    // An ordinary web page has no way to say.
+    else waiting ??= setTimeout(leave, 200);
   }
   panel.ontoggle = (event) => {
     if (event.newState === "closed") leave();
@@ -158,6 +184,7 @@ export function palette<E extends Entry>(
       finish();
       return;
     }
+    tabbed = e.key === "Tab";
     if (e.target !== input) return;
     const count = options.length;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -178,8 +205,31 @@ export function palette<E extends Entry>(
   if (document.activeElement instanceof HTMLIFrameElement) document.activeElement.blur();
   panel.showPopover();
   input.focus();
-  window.addEventListener("blur", leave);
-  watch_frame_focus(panel, leave);
+  const { signal } = watching;
+  document.addEventListener(
+    "viewfocus",
+    (event) => {
+      if (!(event as CustomEvent<boolean>).detail || tabbed) leave();
+      else {
+        uninvited = event.target as Element;
+        check();
+      }
+    },
+    { signal },
+  );
+  panel.addEventListener("focusin", () => (tabbed = false));
+  // Wait for the browser to say where focus went.
+  const blurred = () => {
+    if (uninvited || !panel.isConnected) return;
+    if (!document.hasFocus() && document.activeElement === input) leave();
+  };
+  window.addEventListener("blur", () => setTimeout(blurred), { signal });
+  // Firefox can move focus into a child frame without firing blur or focusin.
+  requestAnimationFrame(function watch() {
+    if (!panel.isConnected) return;
+    check();
+    requestAnimationFrame(watch);
+  });
   filter();
   // Open immediately. A slow guest should never hold up typing or Escape.
   // Replacing a row between pointerdown and click loses that click.
