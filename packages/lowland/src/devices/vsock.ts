@@ -46,6 +46,8 @@ const VsockShutdown = {
 
 const HOST_CID = 2n;
 const DEFAULT_VSOCK_BUF_ALLOC = 256 * 1024;
+/** How long a connect waits by default for a guest that has never answered. */
+const BOOT_TIMEOUT_MS = 5000;
 /**
  * Local ports for host-initiated connections come from [2**30, 2**31), so
  * they can never collide with listeners, which must bind below the range.
@@ -270,7 +272,11 @@ interface VsockListenerState {
 type VsockHandler = (connection: VsockConnection) => void | PromiseLike<void>;
 
 interface ConnectOptions {
-  /** Connection timeout in milliseconds. Defaults to 5000. */
+  /**
+   * Connection timeout in milliseconds. The default is 5000 until the guest
+   * first answers on this device, and none after that: a guest whose programs
+   * keep every CPU busy answers late, but it isn't gone.
+   */
   readonly timeoutMs?: number;
   /** Cancel a pending connection attempt. Established connections are unaffected. */
   readonly signal?: AbortSignal;
@@ -281,7 +287,10 @@ interface ConnectOptions {
  * addressed by port.
  */
 export interface VsockDevice extends VirtioDevice {
-  /** Connects to a vsock listener on `port` in the guest. */
+  /**
+   * Connects to a vsock listener on `port` in the guest. Rejects as soon as
+   * the guest refuses the connection or the machine ends.
+   */
   connect(port: number, options?: ConnectOptions): Promise<VsockConnection>;
   /**
    * Listens for guest connections to `port`, invoking `handler` once per
@@ -324,6 +333,8 @@ class VsockDriver implements VirtioDriver {
   // the device waits for them when it closes and not before.
   readonly #handlers = new Set<Promise<void>>();
   #local_port_last = 0;
+  // Whether the guest's driver has sent a packet since its last reset.
+  #answered = false;
 
   constructor({ signal }: VirtioContext, guest_cid: bigint) {
     new VsockConfig(this.config).guest_cid = guest_cid;
@@ -537,6 +548,7 @@ class VsockDriver implements VirtioDriver {
         break;
       case 1:
         for (const chain of queue) {
+          this.#answered = true;
           const { header, payload } = read_tx_packet(chain);
           this.#handle_tx_packet(header, payload);
           chain.release(0);
@@ -548,6 +560,7 @@ class VsockDriver implements VirtioDriver {
   }
 
   reset() {
+    this.#answered = false;
     this.#pending.length = 0;
     for (const state of this.#connections.values()) {
       if (!state.connected) {
@@ -563,7 +576,7 @@ class VsockDriver implements VirtioDriver {
     await Promise.all(this.#handlers);
   }
 
-  connect(port: number, { timeoutMs = 5000, signal }: ConnectOptions = {}) {
+  connect(port: number, { timeoutMs, signal }: ConnectOptions = {}) {
     if (this.#lifetime.aborted) return Promise.reject(new Error("vsock device is closed"));
     if (signal?.aborted) return Promise.reject(signal.reason);
     const { key, controller } = this.#connection(this.#allocate_port(), port);
@@ -602,9 +615,15 @@ class VsockDriver implements VirtioDriver {
       }
     };
     const abort = () => cancel(signal?.reason);
-    const timeout = setTimeout(() => {
-      cancel(new Error(`timed out connecting to guest vsock port ${port}`));
-    }, timeoutMs);
+    // The kernel cannot interrupt a computing program, so how late a guest that
+    // is up answers says nothing about whether it is alive.
+    const deadline = timeoutMs ?? (this.#answered ? undefined : BOOT_TIMEOUT_MS);
+    const timeout =
+      deadline === undefined
+        ? undefined
+        : setTimeout(() => {
+            cancel(new Error(`timed out connecting to guest vsock port ${port}`));
+          }, deadline);
     signal?.addEventListener("abort", abort, { once: true });
     return promise.finally(() => {
       clearTimeout(timeout);
