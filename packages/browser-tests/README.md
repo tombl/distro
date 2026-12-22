@@ -23,11 +23,11 @@ projects still build `.#test-assets` with Nix, or read `$LOWLAND_TEST_ASSETS`.
 `playwright.config.ts` has one project per engine, plus projects with their
 own served roots:
 
-- `service-worker` exercises the site's service worker, as the site build
-  emits it.
+- `service-worker` exercises the site's service worker.
 - `site-live` runs against the built site (`node server.ts --site`), installing
-  from the candidate apk repository rather than production. `site-live-firefox`
-  runs the same spec in Firefox.
+  from a repository of the site's own packages, signed with a test key, rather
+  than production. `site-live-firefox` runs the same spec in Firefox. The `site`
+  project builds both before either starts. Add `--no-deps` to use what is there.
 - `port` boots the porting template in Chromium using its Vite development and
   preview servers. `nix build .#checks.x86_64-linux.template-port-browser`
   prepares the template with this checkout's npm package and guest image.

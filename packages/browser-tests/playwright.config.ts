@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const site = ["site-live.spec.ts"];
+const setup = ["site.setup.ts"];
 const serviceWorker = ["service-worker.spec.ts"];
 const port = ["port.spec.ts"];
 
@@ -32,11 +33,22 @@ export default defineConfig({
     ...(["chromium", "firefox", "webkit"] as const).map((browserName) => ({
       name: browserName,
       use: { browserName },
-      testIgnore: [...site, ...serviceWorker, ...port],
+      testIgnore: [...site, ...setup, ...serviceWorker, ...port],
     })),
     { name: "service-worker", use: { browserName: "chromium" }, testMatch: serviceWorker },
-    { name: "site-live", use: { browserName: "chromium" }, testMatch: site },
-    { name: "site-live-firefox", use: { browserName: "firefox" }, testMatch: site },
+    { name: "site", testMatch: setup },
+    {
+      name: "site-live",
+      use: { browserName: "chromium" },
+      testMatch: site,
+      dependencies: ["site"],
+    },
+    {
+      name: "site-live-firefox",
+      use: { browserName: "firefox" },
+      testMatch: site,
+      dependencies: ["site"],
+    },
     { name: "port", use: { browserName: "chromium" }, testMatch: port },
   ],
 });

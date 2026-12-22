@@ -5,7 +5,6 @@ import { stripTypeScriptTypes } from "node:module";
 import { extname, join, normalize } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { testAsset, testAssets } from "../../scripts/test-assets.ts";
 import { build, read } from "../lowland/test/build.ts";
 import { busybox_image } from "../lowland/test/images.ts";
 import { probes } from "../lowland/test/kernel/probe.ts";
@@ -28,9 +27,10 @@ const types: Record<string, string> = {
 
 // `node server.ts` serves this package: the scenario page, the workspace
 // packages it imports, and the images it boots, which it builds before it
-// starts to listen. `node server.ts --site` serves the deployed site from the
-// test assets instead.
+// starts to listen. `node server.ts --site` serves what tests/site.setup.ts
+// built instead: the deployed site, and a signed repository of its packages.
 const site = process.argv.includes("--site");
+const dist = join(here, "../../apps/site/dist");
 
 const images = new Map(
   site
@@ -49,7 +49,7 @@ const images = new Map(
 // requests to the candidate repository, and still fetches other assets
 // from assets.low.land directly.
 async function siteServiceWorker() {
-  const source = await readFile(await testAsset("site/service-worker.js"), "utf8");
+  const source = await readFile(join(dist, "service-worker.js"), "utf8");
   const patched = source
     .replace("  const { request } = event;", "  let { request } = event;")
     .replace(
@@ -78,19 +78,19 @@ async function script(path: string) {
 async function resolve(relative: string) {
   if (site) {
     if (relative === "service-worker.js") return { contents: await siteServiceWorker() };
-    const directory = await testAssets();
     return relative.startsWith("apk/")
-      ? join(directory, relative)
-      : join(directory, "site", relative);
+      ? join(here, "build/packages", relative.slice("apk/".length))
+      : join(dist, relative);
   }
   if (relative.startsWith("lowland/dist/")) return join(here, "node_modules", relative);
   if (relative === "app.js") return { contents: await script("src/app.ts") };
+  if (relative === "service-worker.js")
+    return { contents: await script("../../apps/site/src/scripts/service-worker.ts") };
   // The disk worker imports the same machine modules as the page.
   if (relative === "opfs-disk-worker.js")
     return { contents: await script("../../apps/site/src/scripts/opfs-disk-worker.ts") };
   const image = images.get(relative);
   if (image) return { contents: image };
-  if (relative === "service-worker.js") return testAsset("site/service-worker.js");
   return join(here, relative);
 }
 
