@@ -1,0 +1,696 @@
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  # Manual runs only publish the trusted-publishing stubs (npm-trust-stub).
+  workflow_dispatch:
+
+# A new push to a pull request supersedes its older runs. Runs on main and
+# tags each get their own group, so they are never cancelled or queued.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # Finished builds from main. Reading it needs no credentials.
+  LOWLAND_CACHE: https://cache.low.land/
+  # A release compiles every package afresh, with no compiler cache. It only
+  # takes source archives from the published cache.
+  LOWLAND_REBUILD: ${{ startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  # What still comes from Nix, all of it in Cachix after the first build.
+  bootstrap:
+    name: Bootstrap
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+      - name: Build the seed, kernel and guest agent
+        run: |
+          mkdir bootstrap
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#build-seed)" bootstrap/seed.erofs
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#linux)/vmlinux.wasm" bootstrap/vmlinux.wasm
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#lowland.agentInitramfs)" bootstrap/agent.cpio
+      - name: Check the seed is the one packages build on
+        run: node packages/lowland/ci/packages.ts seed bootstrap/seed.erofs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bootstrap
+          path: bootstrap
+          if-no-files-found: error
+          compression-level: 1
+
+  plan:
+    name: Plan package builds
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          bootstrap: false
+      - &restore-pull-request-results
+        name: Restore this pull request's earlier results
+        id: results
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/pull-request
+          # Never an exact match, so the newest entry with the prefix wins.
+          key: store-pr-${{ github.event.pull_request.number }}-newest
+          restore-keys: store-pr-${{ github.event.pull_request.number }}-
+      - id: plan
+        env:
+          LOWLAND_FINISHED: ${{ runner.temp }}/pull-request
+        run: node packages/lowland/ci/packages.ts plan
+
+  build:
+    name: Build packages / ${{ matrix.shard }}
+    needs:
+      - bootstrap
+      - plan
+    if: needs.plan.outputs.shards != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+      - *restore-pull-request-results
+      # Compiler caches. GitHub never shows main an entry that a pull request
+      # saved, and the names keep the two apart as well.
+      - name: Restore the compiler cache from main
+        if: env.LOWLAND_REBUILD != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/scratch
+          key: scratch-main-${{ matrix.shard }}-newest
+          restore-keys: scratch-main-${{ matrix.shard }}-
+      - name: List what main supplied
+        if: github.event_name == 'pull_request'
+        env:
+          LOWLAND_SCRATCH: ${{ runner.temp }}/scratch
+        run: |
+          node packages/lowland/ci/packages.ts scratch "$RUNNER_TEMP/restored.json"
+          echo "LOWLAND_RESTORED=$RUNNER_TEMP/restored.json" >> "$GITHUB_ENV"
+      - name: Restore this pull request's compiler cache over it
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/scratch
+          key: scratch-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-newest
+          restore-keys: scratch-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-
+      - name: Build
+        id: build
+        env:
+          LOWLAND_FINISHED: ${{ runner.temp }}/pull-request
+          LOWLAND_OUT: ${{ runner.temp }}/results
+          LOWLAND_SCRATCH: ${{ env.LOWLAND_REBUILD != 'true' && format('{0}/scratch', runner.temp) || '' }}
+        run: node packages/lowland/ci/packages.ts build ${{ matrix.shard }}
+      # Keep what a failed shard finished, and what it compiled.
+      - name: Pack results
+        if: "!cancelled() && steps.build.outcome != 'skipped'"
+        run: tar --zstd -cf "$RUNNER_TEMP/results.tar.zst" -C "$RUNNER_TEMP/results" .
+      - if: "!cancelled() && steps.build.outcome != 'skipped'"
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Save the compiler cache
+        if: "!cancelled() && steps.build.outcome != 'skipped' && env.LOWLAND_REBUILD != 'true'"
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/scratch
+          key: scratch-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  collect:
+    name: Collect packages
+    needs:
+      - plan
+      - build
+    # build is skipped when nothing needs building, and may have failed.
+    if: "!cancelled() && needs.plan.result == 'success'"
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.collect.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          bootstrap: false
+      - *restore-pull-request-results
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: ${{ runner.temp }}/results
+      - name: Unpack results
+        run: |
+          shopt -s nullglob
+          mkdir -p "$RUNNER_TEMP/shards"
+          for archive in "$RUNNER_TEMP"/results/*/results.tar.zst; do
+            shard="$RUNNER_TEMP/shards/$(basename "$(dirname "$archive")")"
+            mkdir "$shard"
+            tar -xf "$archive" -C "$shard"
+          done
+      - id: collect
+        env:
+          LOWLAND_FINISHED: ${{ runner.temp }}/pull-request
+          LOWLAND_OUT: ${{ runner.temp }}/pull-request-next
+          LOWLAND_SHARDS: ${{ runner.temp }}/shards
+        run: |
+          node packages/lowland/ci/packages.ts collect
+          tar --zstd -cf "$RUNNER_TEMP/packages.tar.zst" -C "$LOWLAND_OUT" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: ${{ runner.temp }}/manifest.json
+          if-no-files-found: error
+      # An entry's path is part of its identity, so save from the one it is
+      # restored to.
+      - name: Replace the pull request's results
+        if: >-
+          github.event_name == 'pull_request' && steps.collect.outputs.results != '0' &&
+          !startsWith(steps.results.outputs.cache-matched-key, format('store-pr-{0}-{1}-', github.event.pull_request.number, steps.collect.outputs.digest))
+        id: replace
+        run: |
+          rm -rf "$RUNNER_TEMP/pull-request"
+          mv "$RUNNER_TEMP/pull-request-next" "$RUNNER_TEMP/pull-request"
+      - if: steps.replace.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/pull-request
+          key: store-pr-${{ github.event.pull_request.number }}-${{ steps.collect.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Check every package was built
+        if: steps.collect.outputs.complete != 'true'
+        run: |
+          echo "Some packages did not build. The build jobs above have the errors." >&2
+          exit 1
+
+  # The only job with credentials for the published cache. It runs nothing
+  # that a package or a pull request supplies.
+  publish-cache:
+    name: Publish build cache
+    needs:
+      - bootstrap
+      - collect
+    # Publish what did build, even if some packages failed.
+    if: >-
+      !cancelled() && needs.collect.outputs.digest != '' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+    runs-on: ubuntu-24.04
+    environment:
+      name: build-cache
+      deployment: false
+    # Shared with cache-maintenance.yml, which must not delete an object while
+    # this decides whether to upload it.
+    concurrency:
+      group: build-cache
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/artifacts
+          pattern: "{bootstrap,packages,manifest}"
+      - name: Upload
+        env:
+          BUCKET: lowland-build-cache
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{secrets.BUILD_CACHE_ACCESS_KEY_ID}}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{secrets.BUILD_CACHE_SECRET_ACCESS_KEY}}
+          RCLONE_CONFIG_R2_ENDPOINT: "https://7d87194d9d4af2959fb81de343dd63d9.r2.cloudflarestorage.com"
+        run: |
+          cd "$RUNNER_TEMP/artifacts"
+          mkdir store
+          tar -xf packages/packages.tar.zst -C store
+          nix shell --inputs-from "$GITHUB_WORKSPACE" nixpkgs#rclone --command \
+            "$GITHUB_WORKSPACE/.github/scripts/publish-cache.sh" \
+            store manifest/manifest.json bootstrap/seed.erofs "r2:$BUCKET"
+
+  unit:
+    name: Unit tests and types
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - run: npm install --global pnpm@11.13.1
+      - run: pnpm install --frozen-lockfile
+      - name: Check types and scripts
+        run: pnpm check
+      # The tests compare some output with these tools'.
+      - name: Test
+        run: |
+          nix shell --inputs-from . nixpkgs#erofs-utils nixpkgs#wasm-tools --command \
+            pnpm --filter=lowland test:unit
+      - name: Check formatting
+        if: "!cancelled()"
+        run: nix fmt -- --ci
+
+  # The tests below boot machines. Each reads finished packages and runs every
+  # assertion, whether or not anything was built. Their conditions are spelled
+  # out because the default one is false after a skipped job, even an indirect
+  # one, and build is skipped when nothing has changed.
+  kernel-probes:
+    name: Kernel probes / ${{ matrix.shard }}
+    needs:
+      - bootstrap
+      - collect
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect.result == 'success'"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          finished: true
+      - working-directory: packages/lowland
+        run: |
+          node --test --test-concurrency=1 --test-shard=${{ matrix.shard }}/4 \
+            "test/kernel/**/*.test.ts"
+
+  guest-tests:
+    name: Guest tests / ${{ matrix.suite }}
+    needs:
+      - bootstrap
+      - collect
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect.result == 'success'"
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [guest, image, cli]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          finished: true
+      # For the images scripts/test-assets.ts and test/assets.ts still build with Nix.
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          skipPush: true
+      - run: npm run --prefix packages/lowland test:${{ matrix.suite }}
+
+  package-tests:
+    name: Package tests / ${{ matrix.shard }}
+    needs:
+      - bootstrap
+      - collect
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect.result == 'success'"
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          finished: true
+      - working-directory: packages/lowland
+        run: |
+          node --test --test-concurrency=2 --test-shard=${{ matrix.shard }}/4 \
+            "src/pkgs/*/tests/*.test.ts"
+
+  browser-tests:
+    name: Browser tests / ${{ matrix.project }}
+    needs:
+      - bootstrap
+      - collect
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect.result == 'success'"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: chromium, browser: chromium }
+          - { project: firefox, browser: firefox }
+          - { project: webkit, browser: webkit }
+          - { project: service-worker, browser: chromium }
+          - { project: site-live, browser: chromium }
+          - { project: site-live-firefox, browser: firefox }
+          - { project: port, browser: chromium }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          finished: true
+      # For the images and the site scripts/test-assets.ts still builds with Nix.
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          skipPush: true
+      - run: npm install --global pnpm@11.13.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter=lowland build
+      - run: pnpm --filter=@lowland/browser-tests exec playwright install --with-deps ${{ matrix.browser }}
+      - run: pnpm --filter=@lowland/browser-tests test --project=${{ matrix.project }}
+
+  npm-packages:
+    name: Build npm packages
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+      - name: Build npm packages
+        # One archive per published package (scripts/packages.ts).
+        run: |
+          archives=$(nix build .#npm-packages --no-link --print-out-paths --print-build-logs)
+          cp -RL "$archives" npm-packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-packages/*.tgz
+          if-no-files-found: error
+
+  deploy-site:
+    name: Deploy site
+    needs:
+      - collect
+      - unit
+      - kernel-probes
+      - guest-tests
+      - package-tests
+      - browser-tests
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'skipped') &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
+      github.event.pull_request.head.repo.full_name == 'tombl/distro')
+    # Serialize index and site updates so the production head check stays valid.
+    # Queue every run so a late arrival cannot displace a newer pending one.
+    concurrency:
+      group: deploy-site-${{ github.ref }}
+      queue: max
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      deployments: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+      - name: Check the commit is still current
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          .github/scripts/is-current.sh \
+            "${{ github.event.pull_request.head.sha || github.sha }}" \
+            "${{ github.event.pull_request.number }}"
+      - name: Publish apk repository
+        if: steps.current.outputs.current == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        env:
+          APK_SIGNING_KEY: ${{secrets.APK_SIGNING_KEY}}
+          CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
+          R2_BUCKET: ${{secrets.R2_BUCKET}}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{secrets.R2_ACCESS_KEY_ID}}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{secrets.R2_SECRET_ACCESS_KEY}}
+          RCLONE_CONFIG_R2_ENDPOINT: "https://7d87194d9d4af2959fb81de343dd63d9.r2.cloudflarestorage.com"
+        run: |
+          apps/site/scripts/publish-apk-repo.sh
+      - name: Publish bridge site
+        if: steps.current.outputs.current == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        env:
+          RCLONE_CONFIG_GARAGE_TYPE: s3
+          RCLONE_CONFIG_GARAGE_PROVIDER: Other
+          RCLONE_CONFIG_GARAGE_REGION: garage
+          RCLONE_CONFIG_GARAGE_ENDPOINT: https://s3.tombl.net
+          RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID: ${{secrets.GARAGE_ACCESS_KEY_ID}}
+          RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY: ${{secrets.GARAGE_SECRET_ACCESS_KEY}}
+        run: |
+          apps/bridge-site/publish.sh
+      - name: Deploy production
+        if: steps.current.outputs.current == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          nix run .#wrangler-deploy
+          .github/scripts/record-deployment.sh site "https://low.land" "Site" production
+      - name: Deploy preview
+        if: steps.current.outputs.current == 'true' && github.event_name == 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          output=$(nix run .#wrangler-preview -- \
+            --preview-alias "pr-${{ github.event.pull_request.number }}" \
+            --message "PR #${{ github.event.pull_request.number }} at ${GITHUB_SHA}" 2>&1 | tee /dev/stderr)
+          preview_url=$(printf '%s\n' "$output" | grep -Eo \
+            'https://pr-${{ github.event.pull_request.number }}-linux\.[[:alnum:]-]+\.workers\.dev' | tail -1)
+          if [ -z "$preview_url" ]; then
+            echo "Wrangler did not return the expected site preview URL" >&2
+            exit 1
+          fi
+          {
+            echo "### Site preview"
+            printf '[Open the site preview](%s)\n' "$preview_url"
+          } >> "$GITHUB_STEP_SUMMARY"
+          .github/scripts/record-deployment.sh \
+            "preview-site-pr-${{ github.event.pull_request.number }}" "$preview_url" \
+            "Site preview" preview \
+            "${{ github.event.pull_request.head.sha }}"
+
+  # The release job's validation and publishing, run as a dry run on every
+  # push, so a tag finds no surprises in the archives or the release metadata.
+  release-dry-run:
+    name: Release dry run
+    needs: npm-packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-packages
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global npm@11.16.0
+      - name: Validate and publish (dry run)
+        run: |
+          set -euo pipefail
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            directory=$(node scripts/packages.ts | jq --raw-output '.[0].directory')
+            version=$(jq --raw-output .version "$directory/package.json")
+          fi
+
+          # Off a tag, preview the pending changes in [Unreleased]. With none
+          # (a release commit), show the version's own section.
+          if [[ $GITHUB_REF != refs/tags/v* ]] &&
+            node scripts/release-notes.ts "$version" --unreleased > release-notes.md 2>/dev/null; then
+            :
+          else
+            node scripts/release-notes.ts "$version" > release-notes.md
+          fi
+          node scripts/publish.ts "$version" npm-packages --dry-run
+
+          {
+            echo "### Release dry run for $version"
+            echo
+            echo "Would publish, in order: $(node scripts/packages.ts | jq --raw-output 'map(.name) | join(", ")')."
+            echo "Would attach to the GitHub release: $(cd npm-packages && echo *.tgz)."
+            echo
+            cat release-notes.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-release:
+    name: Publish npm packages and GitHub release
+    needs:
+      - bootstrap
+      - release-dry-run
+      - collect
+      - unit
+      - kernel-probes
+      - guest-tests
+      - package-tests
+      - browser-tests
+    if: >-
+      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'skipped') &&
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tombl/distro'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages
+          path: npm-packages
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global npm@11.16.0
+      - name: Release notes
+        run: node scripts/release-notes.ts "${GITHUB_REF_NAME#v}" > release-notes.md
+      - uses: actions/download-artifact@v4
+        with:
+          name: bootstrap
+          path: bootstrap
+      - name: Check the seed against its pin
+        id: seed
+        env:
+          EXPECTED: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/
+        run: |
+          node packages/lowland/ci/packages.ts seed bootstrap/seed.erofs | tee seed.txt
+          url=$(sed -n 's/^url=//p' seed.txt)
+          if [ "${url%/*}/" != "$EXPECTED" ]; then
+            echo "Packages would download the seed from $url, not $EXPECTED" >&2
+            exit 1
+          fi
+          mv bootstrap/seed.erofs "${url##*/}"
+          echo "asset=${url##*/}" >> "$GITHUB_OUTPUT"
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SEED: ${{ steps.seed.outputs.asset }}
+        run: |
+          # npm packages download the seed from here, so it has to be up first.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "$GITHUB_REF_NAME already has a GitHub release"
+            gh release upload "$GITHUB_REF_NAME" "$SEED" npm-packages/*.tgz --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --verify-tag \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md \
+              "$SEED" npm-packages/*.tgz
+          fi
+      - name: Publish packages
+        env:
+          NPM_CONFIG_PROVENANCE: true
+        run: node scripts/publish.ts "${GITHUB_REF_NAME#v}" npm-packages
+
+  # npm drops a trusted-publisher configuration that has not published within
+  # 48 hours of being created. Dispatching this workflow on main publishes a
+  # placeholder of each package under the trust dist-tag, leaving latest alone.
+  npm-trust-stub:
+    name: Publish trusted-publishing stubs
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm install --global npm@11.16.0
+      - name: Publish stubs
+        env:
+          VERSION: 0.0.0-trust.${{ github.run_number }}
+        run: |
+          set -uo pipefail
+          summary=()
+          failed=0
+
+          # mapfile can't see a failure in a process substitution.
+          names=$(node scripts/packages.ts | jq --raw-output '.[].name') || exit 1
+          [ -n "$names" ] || { echo "scripts/packages.ts lists no published packages"; exit 1; }
+          mapfile -t packages <<< "$names"
+          for package in "${packages[@]}"; do
+            if npm view "${package}@${VERSION}" version >/dev/null 2>&1; then
+              summary+=("${package}@${VERSION}: already published")
+              continue
+            fi
+
+            dir="$RUNNER_TEMP/stubs/${package//\//-}"
+            mkdir -p "$dir"
+            jq --null-input --arg name "$package" --arg version "$VERSION" '{
+              name: $name,
+              version: $version,
+              description: "Trusted-publishing placeholder; not a release.",
+              license: "MIT",
+              repository: {type: "git", url: "git+https://github.com/tombl/distro.git"}
+            }' > "$dir/package.json"
+            echo "Placeholder for npm trusted publishing; not a release." > "$dir/README.md"
+
+            if output=$(npm publish "$dir" --provenance --access public --tag trust 2>&1); then
+              printf '%s\n' "$output"
+              summary+=("${package}@${VERSION}: published")
+            else
+              printf '%s\n' "$output"
+              failed=1
+              if grep -Eq 'E40[34]|\b40[34]\b' <<< "$output"; then
+                summary+=("${package}: FAILED with 403/404, likely no trusted publisher for tombl/distro ci.yml")
+              else
+                summary+=("${package}: FAILED, see the log above")
+              fi
+            fi
+          done
+
+          {
+            echo "### npm trusted-publishing stubs"
+            printf -- '- %s\n' "${summary[@]}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$failed"

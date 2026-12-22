@@ -1,0 +1,47 @@
+name: Set up package builds
+description: >-
+  Installs Node, and puts the bootstrap and this run's finished packages where
+  packages/lowland/ci/store.ts and the package tests find them.
+inputs:
+  finished:
+    description: Download the results the collect job gathered
+    default: "false"
+  bootstrap:
+    description: Download the kernel, the guest agent and the build seed
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 26
+        package-manager-cache: false
+    - shell: bash
+      run: |
+        {
+          echo "LOWLAND_BUILT=$RUNNER_TEMP/built"
+          # The default store, so a test that uses that finds the seed too.
+          echo "LOWLAND_FETCHED=$HOME/.cache/lowland/build"
+        } >> "$GITHUB_ENV"
+    - if: inputs.bootstrap == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: bootstrap
+        path: ${{ runner.temp }}/bootstrap
+    - if: inputs.bootstrap == 'true'
+      shell: bash
+      run: |
+        install -Dm644 -t packages/lowland/assets \
+          "$RUNNER_TEMP/bootstrap/vmlinux.wasm" "$RUNNER_TEMP/bootstrap/agent.cpio"
+        node packages/lowland/ci/packages.ts seed "$RUNNER_TEMP/bootstrap/seed.erofs"
+    - if: inputs.finished == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: packages
+        path: ${{ runner.temp }}
+    - if: inputs.finished == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/finished"
+        tar -xf "$RUNNER_TEMP/packages.tar.zst" -C "$RUNNER_TEMP/finished"
+        echo "LOWLAND_FINISHED=$RUNNER_TEMP/finished" >> "$GITHUB_ENV"

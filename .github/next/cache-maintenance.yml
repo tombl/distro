@@ -1,0 +1,77 @@
+name: Cache maintenance
+
+on:
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  collect-garbage:
+    name: Collect garbage in the build cache
+    if: github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+    runs-on: ubuntu-24.04
+    environment:
+      name: build-cache
+      deployment: false
+    # Shared with publish-cache in ci.yml.
+    concurrency:
+      group: build-cache
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # Tags say which commits are releases.
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - name: Delete unused builds
+        env:
+          BUCKET: lowland-build-cache
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{secrets.BUILD_CACHE_ACCESS_KEY_ID}}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{secrets.BUILD_CACHE_SECRET_ACCESS_KEY}}
+          RCLONE_CONFIG_R2_ENDPOINT: "https://7d87194d9d4af2959fb81de343dd63d9.r2.cloudflarestorage.com"
+        run: |
+          nix shell --inputs-from . nixpkgs#rclone --command \
+            .github/scripts/collect-cache-garbage.sh "r2:$BUCKET" https://cache.low.land/
+
+  prune-actions-caches:
+    name: Prune Actions caches
+    if: github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/prune-actions-caches.sh
+
+  # GitHub drops an entry nobody has restored for seven days, and a shard's
+  # compiler cache is only restored when one of its packages changes.
+  keep-compiler-caches:
+    name: Keep compiler cache ${{ matrix.shard }}
+    if: github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+    needs: prune-actions-caches
+    strategy:
+      fail-fast: false
+      matrix:
+        # SHARDS in packages/lowland/ci/packages.ts
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/scratch
+          key: scratch-main-${{ matrix.shard }}-newest
+          restore-keys: scratch-main-${{ matrix.shard }}-
