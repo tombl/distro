@@ -19,11 +19,14 @@ async function busybox() {
   const agent = guestAgent();
   await using machine = await bootMachine({
     cpus: 1,
-    devices: [agent, blockDevice(await rootImage())],
+    devices: [agent, blockDevice(await rootImage(), { serial: "system" })],
   });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-system", "/system", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await guest.enterRoot("/system");
   return file(await guest.fs.readFile("/bin/busybox"), { mode: 0o755 });
 }

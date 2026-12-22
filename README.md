@@ -15,11 +15,11 @@ import { blockDevice, bootMachine, guestAgent, MountFlags } from "lowland";
 import { rootImage } from "lowland/image";
 
 const agent = guestAgent();
-const disk = blockDevice(await rootImage());
+const disk = blockDevice(await rootImage(), { serial: "system" });
 await using machine = await bootMachine({ cpus: 1, devices: [agent, disk] });
 const guest = await agent.init(machine);
 await guest.fs.mkdir("/system");
-await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+await guest.mount("/dev/disk/by-id/virtio-system", "/system", { type: "erofs", flags: MountFlags.RDONLY });
 await guest.enterRoot("/system");
 
 const result = await guest.run(["uname", "-a"]);

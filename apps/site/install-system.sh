@@ -6,6 +6,7 @@ fail() {
   exit 1
 }
 
+disk=/dev/disk/by-id/virtio-install
 usage="usage: install-lowland [--size SIZE | --retry | --check]"
 if [ "$#" -eq 1 ] && [ "$1" = --help ]; then
   echo "$usage"
@@ -20,7 +21,7 @@ fi
 if [ "$#" -eq 1 ] && [ "$1" = --check ]; then
   if grep -q ' / ext4 ' /proc/mounts; then
     echo booted
-  elif [ ! -b /dev/vdb ] || ! grep -q ' /boot virtiofs ' /proc/mounts; then
+  elif [ ! -b "$disk" ] || ! grep -q ' /boot virtiofs ' /proc/mounts; then
     echo unavailable
   elif [ -d /run/lowland-install ]; then
     echo running
@@ -37,7 +38,7 @@ fi
 # Only the live image gets a spare disk. Its boot share is exported from
 # this browser and must be mounted before any writes reach the disk.
 if grep -q ' / ext4 ' /proc/mounts ||
-  [ ! -b /dev/vdb ] || ! grep -q ' /boot virtiofs ' /proc/mounts; then
+  [ ! -b "$disk" ] || ! grep -q ' /boot virtiofs ' /proc/mounts; then
   fail "no installation disk available"
 fi
 
@@ -57,7 +58,7 @@ cleanup() {
 }
 trap cleanup EXIT
 size=default
-block=/sys/class/block/vdb
+block=/sys/class/block/$(basename "$(readlink "$disk")")
 if [ -d "$pending" ]; then
   [ "$#" -eq 1 ] && [ "$1" = --retry ] || fail "unfinished installation, use install-lowland --retry"
 else
@@ -75,7 +76,7 @@ else
   sync
   [ "$(cat "$block/queue/iostats")" = 1 ] || fail "cannot verify the installation disk"
   read -r _ _ _ _ writes _ <"$block/stat" || fail "cannot verify the installation disk"
-  [ "$writes" = 0 ] || fail "disk written during this session, refusing to format /dev/vdb"
+  [ "$writes" = 0 ] || fail "disk written during this session, refusing to format it"
 fi
 
 echo "Preparing the installation disk."
@@ -96,9 +97,9 @@ done
 [ -d "$pending" ] || mkdir "$pending"
 
 target=$(mktemp -d /tmp/lowland.XXXXXX)
-printf 'Creating an ext4 filesystem on /dev/vdb (%s MiB).\n' "$mib"
-mke2fs -q -t ext4 -F -L LOWLAND_ROOT -m 0 /dev/vdb
-mount -t ext4 /dev/vdb "$target"
+printf 'Creating an ext4 filesystem (%s MiB).\n' "$mib"
+mke2fs -q -t ext4 -F -L LOWLAND_ROOT -m 0 "$disk"
+mount -t ext4 "$disk" "$target"
 mkdir -p \
   "$target/boot" \
   "$target/dev" \

@@ -118,12 +118,17 @@ test("boots a root with merged EROFS layers and mounted segments", async () => {
   const agent = guestAgent();
   await using machine = await bootMachine({
     cpus: 1,
-    devices: [rootDevice(), blockDevice(merged_disk), blockDevice(mounted_disk), agent],
+    devices: [
+      rootDevice(),
+      blockDevice(merged_disk, { serial: "merged" }),
+      blockDevice(mounted_disk, { serial: "mounted" }),
+      agent,
+    ],
   });
   const guest = await agent.init(machine);
-  for (const disk of ["vda", "vdb", "vdc"]) {
+  for (const disk of ["root", "merged", "mounted"]) {
     await guest.fs.mkdir(`/layers/${disk}`, { recursive: true });
-    await guest.mount(`/dev/${disk}`, `/layers/${disk}`, {
+    await guest.mount(`/dev/disk/by-id/virtio-${disk}`, `/layers/${disk}`, {
       type: "erofs",
       flags: MountFlags.RDONLY,
     });
@@ -135,7 +140,7 @@ test("boots a root with merged EROFS layers and mounted segments", async () => {
   await guest.fs.mkdir("/system");
   await guest.mount("overlay", "/system", {
     type: "overlay",
-    data: "lowerdir=/layers/vdc:/layers/vdb:/layers/vda,upperdir=/rw/upper,workdir=/rw/work",
+    data: "lowerdir=/layers/mounted:/layers/merged:/layers/root,upperdir=/rw/upper,workdir=/rw/work",
   });
   await guest.enterRoot("/system");
   const { fs } = guest;

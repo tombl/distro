@@ -6,7 +6,7 @@ Give each machine its own writable view of an immutable disk. In the
 
 ```js
 await guest.fs.mkdir("/base")
-await guest.mount("/dev/vda", "/base", { type: "erofs", flags: MountFlags.RDONLY })
+await guest.mount("/dev/disk/by-id/virtio-system", "/base", { type: "erofs", flags: MountFlags.RDONLY })
 
 await guest.fs.mkdir("/rw")
 await guest.mount("tmpfs", "/rw", { type: "tmpfs" })

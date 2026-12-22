@@ -121,7 +121,10 @@ async function mount_root(guest: Guest, caches: readonly { path: string; tag?: s
   const { MountFlags } = await import("../guest/index.ts");
   const { mount_overlay } = await import("../internal/overlay.ts");
   await guest.fs.mkdir("/lower");
-  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-root", "/lower", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await mount_overlay(guest, "/system", ["/lower"], "/rw");
 
   // Resolve each mount point without following links out of the future root.
@@ -178,7 +181,7 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   const { bootMachine } = await import("../machine/index.ts");
   const { blockDevice, entropyDevice, fileSystemDevice } = await import("../devices/index.ts");
   const agent = guestAgent();
-  const devices = [agent, entropyDevice(), blockDevice(source)];
+  const devices = [agent, entropyDevice(), blockDevice(source, { serial: "root" })];
   // Two paths with one id are two mounts of one device. Machines share these
   // directories while they run, so they can't cache names or attributes.
   const tags = new Map<string, string>();

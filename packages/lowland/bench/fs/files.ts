@@ -78,7 +78,11 @@ function counted<T extends object>(filesystem: T, calls: Calls): T {
 
 async function boot(filesystem?: FS<object, unknown>) {
   const agent = guestAgent();
-  const devices = [agent, entropyDevice(), blockDevice(await fileStorage(seed))];
+  const devices = [
+    agent,
+    entropyDevice(),
+    blockDevice(await fileStorage(seed), { serial: "seed" }),
+  ];
   if (filesystem) {
     devices.push(
       fileSystemDevice(filesystem as FS<object, unknown> & { flush(): void; fsync(): void }, {
@@ -90,7 +94,10 @@ async function boot(filesystem?: FS<object, unknown>) {
   const machine = await bootMachine({ cpus: 1, devices });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-seed", "/system", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await guest.mount("tmpfs", "/system/tmp", { type: "tmpfs" });
   await guest.enterRoot("/system");
   await guest.fs.mkdir("/tmp/bench");

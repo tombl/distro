@@ -300,7 +300,10 @@ export async function build_image(
       });
       const guest = await agent.init(machine);
       await guest.fs.mkdir("/lower");
-      await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+      await guest.mount("/dev/disk/by-id/virtio-builder", "/lower", {
+        type: "erofs",
+        flags: MountFlags.RDONLY,
+      });
       await mount_overlay(guest, "/system", ["/lower"], "/rw");
       await guest.enterRoot("/system");
       await guest.mount("tmpfs", "/tmp", { type: "tmpfs", data: "mode=1777" });

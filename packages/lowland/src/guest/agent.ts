@@ -16,6 +16,7 @@ import {
 } from "./client.ts";
 import { check_agent_initramfs } from "./agent-initramfs.ts";
 import { platform } from "../internal/asset.ts";
+import { link_disks } from "./disks.ts";
 import type { ChildProcess, CommandStatus } from "./process.ts";
 
 let agent_initramfs: Promise<Uint8Array<ArrayBuffer>> | undefined;
@@ -62,7 +63,11 @@ export interface GuestAgent extends VirtioDevice {
    * After disconnecting, use this again to start a fresh session.
    */
   connect(machine: Machine): Promise<Guest>;
-  /** Connect on a fresh boot and mount proc, sysfs and devpts. Call once per boot. */
+  /**
+   * Connect on a fresh boot, mount proc, sysfs and devpts, and link each disk
+   * that has a serial at `/dev/disk/by-id/virtio-<serial>`. Rejects if two
+   * disks have the same serial. Call once per boot.
+   */
   init(machine: Machine): Promise<Guest>;
 }
 
@@ -200,6 +205,7 @@ export function guestAgent(vsock = vsockDevice()): GuestAgent {
           await guest.mount(type, path, { type });
           mounted.push(path);
         }
+        await link_disks(guest.fs);
         return guest;
       } catch (error) {
         for (const path of mounted.reverse()) await guest.unmount(path).catch(() => {});

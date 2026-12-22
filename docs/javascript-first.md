@@ -230,8 +230,8 @@ consumes. The agent mounts `devtmpfs` and listens on vsock, and the host does
 the rest with ordinary calls, as any initramfs would:
 
 1. Mount `proc`, `sysfs`, and `devpts`.
-2. Resolve each disk of the mount table by its virtio serial, `m<i>`, through
-   `/sys/block/*/serial`. A shared filesystem's virtio-fs tag is `m<i>` too.
+2. Link each disk at `/dev/disk/by-id/virtio-<serial>`, as udev would. A disk of
+   the mount table has the serial `m<i>`. A shared filesystem's virtio-fs tag is `m<i>` too.
 3. Mount the table beneath `/sysroot`, the root first. A missing type is tried
    from the non-`nodev` entries of `/proc/filesystems`. An overlay entry is a
    read-only lower layer with a tmpfs upper layer in the initramfs.

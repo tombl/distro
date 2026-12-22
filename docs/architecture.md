@@ -11,7 +11,9 @@ The guest layer, `lowland/guest`, owns PID 1 and its host client.
 the machine's devices. `bootMachine()` takes ownership of those devices
 and starts one kernel. The caller decides when the system is ready.
 
-`agent.init(machine)` opens a session and mounts proc, sysfs and devpts.
+`agent.init(machine)` opens a session and mounts proc, sysfs and devpts. It
+links each disk that has a serial at `/dev/disk/by-id/virtio-<serial>`, the
+name udev would use. There is no hotplug, so nothing runs afterwards.
 The caller mounts disks and shared directories through `guest.mount()`,
 then calls `guest.enterRoot()` before launching programs. A reboot ends
 the machine. Its owner can start another one with fresh devices.

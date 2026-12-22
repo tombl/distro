@@ -149,7 +149,7 @@ import { rootImage } from "lowland/image";
 
 export async function runSnippet(code, { timeout = 5000 } = {}) {
   const agent = guestAgent();
-  const disk = blockDevice(await rootImage());
+  const disk = blockDevice(await rootImage(), { serial: "system" });
   await using machine = await bootMachine({
     cpus: 1,
     devices: [agent, disk],
@@ -157,7 +157,7 @@ export async function runSnippet(code, { timeout = 5000 } = {}) {
   });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-system", "/system", { type: "erofs", flags: MountFlags.RDONLY });
   await guest.enterRoot("/system");
   await guest.mount("tmpfs", "/tmp", { type: "tmpfs", data: "mode=1777" });
   const { stdout, stderr, status } = await guest.run(["sh", "-c", code]);

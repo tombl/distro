@@ -1,37 +1,26 @@
 // SPDX-License-Identifier: MIT
 
-import type { Guest } from "./agent.ts";
-import { E, SystemError } from "./abi.ts";
+import type { FileSystem } from "./client.ts";
 
 /**
- * Every block device that has a serial, by serial. A serial is compared
- * exactly: virtio-blk's sysfs attribute is the ID up to its first NUL, with
- * no newline, and printable spaces are part of it.
+ * Names each disk that has a serial `/dev/disk/by-id/virtio-<serial>`, as
+ * udev's 60-persistent-storage.rules does. `/dev/vdX` depends on the order
+ * disks were attached in. Disks never come or go while a machine runs, so
+ * there is nothing to watch for afterwards.
  */
-export async function find_disks(guest: Guest): Promise<Map<string, string[]>> {
-  const disks = new Map<string, string[]>();
-  for await (const entry of guest.fs.readDir("/sys/block")) {
-    let serial: string;
-    try {
-      serial = await guest.fs.readTextFile(`/sys/block/${entry.name}/serial`);
-    } catch (error) {
-      // Only virtio block devices have a serial.
-      if (error instanceof SystemError && error.code === "ENOENT") continue;
-      throw error;
-    }
-    if (serial) disks.set(serial, [...(disks.get(serial) ?? []), `/dev/${entry.name}`]);
+export async function link_disks(fs: FileSystem): Promise<void> {
+  const links = new Map<string, string>();
+  for await (const { name } of fs.readDir("/sys/block")) {
+    if (!name.startsWith("vd")) continue;
+    const serial = await fs.readTextFile(`/sys/block/${name}/serial`);
+    if (!serial) continue;
+    const other = links.get(serial);
+    if (other) throw new Error(`disks ${other} and ${name} have the same serial, ${serial}`);
+    links.set(serial, name);
   }
-  return disks;
-}
-
-/** The one device with `serial` among `disks`. */
-export function disk_with_serial(disks: Map<string, string[]>, serial: string): string {
-  const devices = disks.get(serial) ?? [];
-  if (devices.length > 1) {
-    throw new Error(
-      `more than one disk has the serial ${JSON.stringify(serial)}: ${devices.join(", ")}`,
-    );
+  if (links.size === 0) return;
+  await fs.mkdir("/dev/disk/by-id", { recursive: true });
+  for (const [serial, name] of links) {
+    await fs.symlink(`../../${name}`, `/dev/disk/by-id/virtio-${serial}`);
   }
-  if (!devices[0]) throw new SystemError(E.NODEV);
-  return devices[0];
 }

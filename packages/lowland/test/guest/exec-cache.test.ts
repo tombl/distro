@@ -26,13 +26,14 @@ async function boot(
   options: Partial<BootMachineOptions> = {},
   devices: readonly Device[] = [],
 ) {
-  const root = blockDevice(memoryStorage(new Uint8Array(ext4_rootfs), { writable: true }));
+  const storage = memoryStorage(new Uint8Array(ext4_rootfs), { writable: true });
+  const root = blockDevice(storage, { serial: "root" });
   const agent = guestAgent();
   const machine = await bootMachine({ cpus: 2, ...options, devices: [root, ...devices, agent] });
   t.after(() => machine[Symbol.asyncDispose]());
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "ext4" });
+  await guest.mount("/dev/disk/by-id/virtio-root", "/system", { type: "ext4" });
   await guest.enterRoot("/system");
   return { guest, machine };
 }

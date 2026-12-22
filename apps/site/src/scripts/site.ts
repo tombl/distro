@@ -93,16 +93,12 @@ async function open_live_disk(): Promise<BlockStorage> {
   };
 }
 
-async function mount_live_system(guest: Guest, installing: boolean) {
-  // The installer formats /dev/vdb. Verify both identities before starting it.
-  if ((await guest.fs.readTextFile("/sys/block/vda/serial")) !== "live") {
-    throw new Error("Expected the live system on /dev/vda");
-  }
-  if (installing && (await guest.fs.readTextFile("/sys/block/vdb/serial")) !== "install") {
-    throw new Error("Expected the installation disk on /dev/vdb");
-  }
+async function mount_live_system(guest: Guest) {
   await guest.fs.mkdir("/lower");
-  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-live", "/lower", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await guest.fs.mkdir("/rw");
   await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
   await guest.fs.mkdir("/rw/upper");
@@ -205,9 +201,12 @@ async function start() {
     const guest = await agent.init(machine);
     await guest.fs.mkdir("/system");
     if (session.mode === "installed") {
-      await guest.mount("/dev/vda", "/system", { type: "ext4", data: "commit=1" });
+      await guest.mount("/dev/disk/by-id/virtio-root", "/system", {
+        type: "ext4",
+        data: "commit=1",
+      });
     } else {
-      await mount_live_system(guest, session.mode === "install");
+      await mount_live_system(guest);
     }
     await guest.enterRoot("/system");
     if (session.mode !== "live") {

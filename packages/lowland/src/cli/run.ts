@@ -3,9 +3,7 @@
 import { fileStorage, natNetwork, NodeFS } from "../node/index.ts";
 import {
   type ChildProcess,
-  disk_with_serial,
   exitCode,
-  find_disks,
   type Guest,
   guestAgent,
   MountFlags,
@@ -277,7 +275,7 @@ async function open_devices(run: RunArguments) {
 }
 
 /** Mounts a guest's disks and shares, finding a type for each disk without one. */
-function mounter(guest: Guest, disks: Map<string, string[]>) {
+function mounter(guest: Guest) {
   let filesystems: Promise<string[]> | undefined;
   const block_filesystems = async () => {
     const table = await guest.fs.readTextFile("/proc/filesystems");
@@ -290,7 +288,7 @@ function mounter(guest: Guest, disks: Map<string, string[]>) {
     if (volume.kind === "share") {
       return guest.mount(volume.name, target, { type: "virtiofs", flags });
     }
-    const device = disk_with_serial(disks, volume.name);
+    const device = `/dev/disk/by-id/virtio-${volume.name}`;
     if (volume.type) return guest.mount(device, target, { type: volume.type, flags });
     const attempts: [string, SystemError][] = [];
     for (const type of await (filesystems ??= block_filesystems())) {
@@ -331,7 +329,7 @@ async function mount_system(
   guest: Guest,
   { root, volumes }: Awaited<ReturnType<typeof open_devices>>,
 ) {
-  const mount = mounter(guest, await find_disks(guest));
+  const mount = mounter(guest);
   const flags = (mode: VolumeMode) => (mode === "rw" ? 0 : MountFlags.RDONLY);
 
   // Mounts a volume read-only beneath a writable layer in memory.

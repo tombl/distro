@@ -2,7 +2,7 @@
 
 Attach the agent once. It supplies an initramfs containing PID 1 and a vsock
 device. The machine starts the kernel, then the agent waits for its session
-port and mounts proc, sysfs and devpts. PID 1 already mounted devtmpfs.
+port, mounts proc, sysfs and devpts, and names the disks. PID 1 already mounted devtmpfs.
 
 This boots the packaged system read-only and gives programs a writable
 temporary directory.
@@ -19,7 +19,7 @@ await using machine = await bootMachine({ cpus: 1, devices: [agent, root] })
 const guest = await agent.init(machine)
 try {
   await guest.fs.mkdir("/system")
-  await guest.mount("/dev/vda", "/system", {
+  await guest.mount("/dev/disk/by-id/virtio-system", "/system", {
     type: "erofs",
     flags: MountFlags.RDONLY,
   })
@@ -33,21 +33,10 @@ try {
 }
 ```
 
-With one disk its guest path is `/dev/vda`. For several disks, look up the
-serial in sysfs. Spaces count. A matching serial must identify exactly one disk.
-
-```js
-async function diskPath(guest, serial) {
-  const matches = []
-  for await (const { name } of guest.fs.readDir("/sys/block")) {
-    if (!name.startsWith("vd")) continue
-    const id = await guest.fs.readTextFile(`/sys/block/${name}/serial`)
-    if (id === serial) matches.push(`/dev/${name}`)
-  }
-  if (matches.length !== 1) throw new Error(`Found ${matches.length} disks named ${serial}`)
-  return matches[0]
-}
-```
+`agent.init` links each disk at `/dev/disk/by-id/virtio-<serial>`, the name
+udev would give it, so scripts in the guest can use it too. It rejects if two
+disks have the same serial. A disk without a serial has only its kernel name,
+such as `/dev/vda`, which depends on the order of `devices`.
 
 For a shared directory, attach `fileSystemDevice(fs, { tag: "work" })` at boot.
 After entering the root, create the mount point on a writable filesystem and
@@ -75,7 +64,7 @@ uses guest ports 1024 and 1025. Include only the agent in the device list
 for this transport because Linux supports one vsock device.
 
 Use `agent.init(machine)` once on a fresh boot. For complete control over
-initial mounts, use `agent.connect(machine)` directly. Keep proc mounted at
+initial mounts, use `agent.connect(machine)` directly. It names no disks. Keep proc mounted at
 `/proc` for descriptor paths and graceful shutdown.
 
 ```js

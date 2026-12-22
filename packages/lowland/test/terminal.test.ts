@@ -172,11 +172,14 @@ describe("Linux terminals", () => {
     const agent = guestAgent();
     await using machine = await bootMachine({
       cpus: 1,
-      devices: [agent, blockDevice(await rootImage())],
+      devices: [agent, blockDevice(await rootImage(), { serial: "system" })],
     });
     const guest = await agent.init(machine);
     await guest.fs.mkdir("/system");
-    await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+    await guest.mount("/dev/disk/by-id/virtio-system", "/system", {
+      type: "erofs",
+      flags: MountFlags.RDONLY,
+    });
     await guest.enterRoot("/system");
     const result = await guest.run(["sh", "-c", "test -t 0 && stty size; echo error >&2"], {
       terminal: { rows: 30, columns: 100 },

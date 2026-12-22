@@ -24,7 +24,8 @@ const devices = {
       },
     })),
   "block-null": () => blockDevice(null_storage()),
-  "block-memory": () => blockDevice(memoryStorage(new Uint8Array(DISK), { writable: true })),
+  "block-memory": () =>
+    blockDevice(memoryStorage(new Uint8Array(DISK), { writable: true }), { serial: "bench" }),
   entropy: () => entropyDevice(),
 } satisfies Record<string, () => VirtioDevice>;
 

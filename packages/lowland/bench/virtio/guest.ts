@@ -65,11 +65,18 @@ async function program() {
   const agent = guestAgent();
   await using machine = await bootMachine({
     cpus: 2,
-    devices: [agent, entropyDevice(), blockDevice(await fileStorage(flags.seed))],
+    devices: [
+      agent,
+      entropyDevice(),
+      blockDevice(await fileStorage(flags.seed), { serial: "seed" }),
+    ],
   });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/lower");
-  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-seed", "/lower", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await mount_overlay(guest, "/system", ["/lower"], "/rw");
   for (const name of ["dev", "sys", "proc", "tmp"]) {
     await guest.fs.mkdir(`/system/${name}`, { recursive: true });
@@ -239,15 +246,17 @@ if (needs("baseline")) {
 
 const file = join(flags.cache, "disk");
 const disks: Record<string, () => Promise<{ device: VirtioDevice; done?(): Promise<unknown> }>> = {
-  null: async () => ({ device: blockDevice(null_storage()) }),
+  null: async () => ({ device: blockDevice(null_storage(), { serial: "bench" }) }),
   memory: async () => ({
-    device: blockDevice(memoryStorage(new Uint8Array(DISK), { writable: true })),
+    device: blockDevice(memoryStorage(new Uint8Array(DISK), { writable: true }), {
+      serial: "bench",
+    }),
   }),
   file: async () => {
     const handle = await open(file, "w");
     for (let i = 0; i < DISK; i += 2 ** 20) await handle.write(new Uint8Array(2 ** 20).fill(i));
     await handle.close();
-    const device = blockDevice(await fileStorage(file, { writable: true }));
+    const device = blockDevice(await fileStorage(file, { writable: true }), { serial: "bench" });
     return { device, done: () => rm(file) };
   },
   worker: async () => {
@@ -264,7 +273,7 @@ for (const [backend, make] of Object.entries(disks)) {
   const counters = new Counters();
   await with_guest([counted(device, counters)], async (guest) => {
     const block = (name: string, ...argv: string[]) =>
-      measure(guest, group, name, counters, ["block", "/dev/vda", ...argv, ms]);
+      measure(guest, group, name, counters, ["block", "/dev/disk/by-id/virtio-bench", ...argv, ms]);
     await block("read 64 KiB, 1 thread", "read", "random", "65536", "1");
     await block("read 64 KiB, 16 threads", "read", "random", "65536", "16");
     await block("write 4 KiB, 1 thread", "write", "random", "4096", "1");
@@ -273,7 +282,11 @@ for (const [backend, make] of Object.entries(disks)) {
     await block("read 1 MiB, 4 threads", "read", "random", "1048576", "4");
     await block("write 1 MiB, 1 thread", "write", "random", "1048576", "1");
     await block("read 64 KiB, readahead", "read", "sequential", "65536", "1");
-    await measure(guest, group, "write 4 KiB and fsync", counters, ["flush", "/dev/vda", ms]);
+    await measure(guest, group, "write 4 KiB and fsync", counters, [
+      "flush",
+      "/dev/disk/by-id/virtio-bench",
+      ms,
+    ]);
   });
   await done?.();
 }

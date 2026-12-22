@@ -11,12 +11,12 @@ import { displayHost } from "./host.ts";
 
 async function boot(t, file, devices = []) {
   const agent = guestAgent();
-  const disk = blockDevice(memoryStorage(await readFile(file)));
+  const disk = blockDevice(memoryStorage(await readFile(file)), { serial: "system" });
   const machine = await bootMachine({ cpus: 1, devices: [agent, disk, ...devices] });
   t.after(() => machine[Symbol.asyncDispose]());
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-system", "/system", { type: "erofs", flags: MountFlags.RDONLY });
   await guest.enterRoot("/system");
   return { guest, vsock: agent.vsock };
 }

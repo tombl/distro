@@ -4,7 +4,6 @@ import { blockDevice, memoryStorage } from "../../src/devices/index.ts";
 import { type Guest, MountFlags } from "../../src/guest/index.ts";
 import { rootfs } from "./assets.ts";
 
-/** The test system is always the first disk. */
 export function rootDevice() {
   return blockDevice(memoryStorage(rootfs), { serial: "root" });
 }
@@ -12,7 +11,10 @@ export function rootDevice() {
 /** Give each test a writable view of the same immutable image. */
 export async function mountRoot(guest: Guest) {
   await guest.fs.mkdir("/lower");
-  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-root", "/lower", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await guest.fs.mkdir("/rw");
   await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
   await guest.fs.mkdir("/rw/upper");

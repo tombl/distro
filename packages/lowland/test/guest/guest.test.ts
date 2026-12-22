@@ -28,25 +28,29 @@ async function boot(t: TestContext, devices: readonly Device[]) {
 
 /** A copy of the ext4 test system the guest may write. */
 const ext4_disk = () => new Uint8Array(ext4_rootfs);
-const writable = (disk: Uint8Array) => blockDevice(memoryStorage(disk, { writable: true }));
-const read_only = (disk: Uint8Array) => blockDevice(memoryStorage(disk));
+const writable = (disk: Uint8Array) =>
+  blockDevice(memoryStorage(disk, { writable: true }), { serial: "data" });
+const read_only = (disk: Uint8Array) => blockDevice(memoryStorage(disk), { serial: "data" });
 
 /** Whether an ext4 image's journal needs recovery: EXT4_FEATURE_INCOMPAT_RECOVER. */
 function needs_recovery(disk: Uint8Array) {
   return (new DataView(disk.buffer, disk.byteOffset + 1024).getUint32(0x60, true) & 0x4) !== 0;
 }
 
-/** Mounts the ext4 disk at /dev/vda as the root. */
+/** Mounts the ext4 disk as the root. */
 async function enter_ext4(guest: Guest) {
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "ext4" });
+  await guest.mount("/dev/disk/by-id/virtio-data", "/system", { type: "ext4" });
   await guest.enterRoot("/system");
 }
 
-/** Mounts the ext4 disk at /dev/vda read-only at /data, without leaving the initramfs. */
+/** Mounts the ext4 disk read-only at /data, without leaving the initramfs. */
 async function mount_data_read_only(guest: Guest) {
   await guest.fs.mkdir("/data");
-  await guest.mount("/dev/vda", "/data", { type: "ext4", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-data", "/data", {
+    type: "ext4",
+    flags: MountFlags.RDONLY,
+  });
 }
 
 /** Reads `path` back from a clean ext4 `disk`, which read-only storage requires. */
@@ -136,11 +140,14 @@ test("init leaves the guest on its initramfs", async (t) => {
 test("enters a read-only root with its own mounts", async (t) => {
   const { guest } = await boot(t, [rootDevice()]);
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-root", "/system", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await guest.mount("tmpfs", "/system/tmp", { type: "tmpfs" });
   await guest.enterRoot("/system");
   const mounts = await guest.fs.readTextFile("/proc/mounts");
-  assert.match(mounts, /^\/dev\/vda \/ erofs ro/m);
+  assert.match(mounts, /^\/dev\/disk\/by-id\/virtio-root \/ erofs ro/m);
   assert.match(mounts, /^tmpfs \/tmp tmpfs rw/m);
   const result = await guest.run(["sh", "-c", "echo entered > /tmp/custom && cat /tmp/custom"]);
   assert.equal(decode(result.stdout), "entered\n");
@@ -167,7 +174,7 @@ test("refuses to enter something that is not a root", async (t) => {
 test("moves /proc and /sys through symlinks inside the new root", async (t) => {
   const { guest } = await boot(t, [writable(ext4_disk())]);
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "ext4" });
+  await guest.mount("/dev/disk/by-id/virtio-data", "/system", { type: "ext4" });
   await guest.fs.mkdir("/system/kernel/proc", { recursive: true });
   await guest.fs.mkdir("/system/kernel/sys", { recursive: true });
   // An absolute symlink, and a relative one that climbs past the root.
@@ -193,7 +200,10 @@ test("shutdown syncs and unmounts a writable ext4 root", async (t) => {
   const { guest } = await boot(t, [writable(disk)]);
   await enter_ext4(guest);
   await guest.fs.writeTextFile("/persistent-write-test", "writable\n");
-  assert.match(await guest.fs.readTextFile("/proc/mounts"), /^\/dev\/vda \/ ext4 rw/m);
+  assert.match(
+    await guest.fs.readTextFile("/proc/mounts"),
+    /^\/dev\/disk\/by-id\/virtio-data \/ ext4 rw/m,
+  );
   assert.deepEqual(await guest.shutdown(), { reason: "poweroff" });
   assert.equal(needs_recovery(disk), false);
   assert.equal(await read_back(t, disk, "/persistent-write-test"), "writable\n");
@@ -204,7 +214,10 @@ test("read-only storage is never written, even beneath an overlay", async (t) =>
   const original = disk.slice();
   const { guest } = await boot(t, [read_only(disk)]);
   await mount_data_read_only(guest);
-  assert.match(await guest.fs.readTextFile("/proc/mounts"), /^\/dev\/vda \/data ext4 ro/m);
+  assert.match(
+    await guest.fs.readTextFile("/proc/mounts"),
+    /^\/dev\/disk\/by-id\/virtio-data \/data ext4 ro/m,
+  );
   await assert.rejects(guest.fs.writeTextFile("/data/read-only-write-test", "x"), errno("EROFS"));
 
   await guest.fs.mkdir("/rw");
@@ -258,7 +271,7 @@ test("a machine stopped without shutdown leaves a journal only writable storage 
   {
     const { machine, guest } = await boot(t, [writable(disk)]);
     await guest.fs.mkdir("/data");
-    await guest.mount("/dev/vda", "/data", { type: "ext4" });
+    await guest.mount("/dev/disk/by-id/virtio-data", "/data", { type: "ext4" });
     await guest.fs.writeTextFile("/data/unclean-write-test", "journaled\n");
     await guest.fs.sync();
     await machine[Symbol.asyncDispose]();
@@ -273,7 +286,7 @@ test("a machine stopped without shutdown leaves a journal only writable storage 
   assert.deepEqual(disk, dirty);
   const { guest } = await boot(t, [writable(disk)]);
   await guest.fs.mkdir("/data");
-  await guest.mount("/dev/vda", "/data", { type: "ext4" });
+  await guest.mount("/dev/disk/by-id/virtio-data", "/data", { type: "ext4" });
   assert.equal(await guest.fs.readTextFile("/data/unclean-write-test"), "journaled\n");
 });
 
@@ -291,7 +304,7 @@ test("shutdown unmounts every filesystem, however many there are", async (t) => 
   const result = await guest.run([
     "sh",
     "-c",
-    "mkdir /data && mount -t ext4 /dev/vdb /data && echo kept > /data/marker && grep -c . /proc/mounts",
+    "mkdir /data && mount -t ext4 /dev/disk/by-id/virtio-data /data && echo kept > /data/marker && grep -c . /proc/mounts",
   ]);
   assert.equal(result.status.success, true, decode(result.stderr));
   assert.ok(Number(decode(result.stdout)) > 300);
@@ -301,11 +314,38 @@ test("shutdown unmounts every filesystem, however many there are", async (t) => 
   assert.equal(await read_back(t, data, "/marker"), "kept\n");
 });
 
-test("the guest reads each disk's serial as given", async (t) => {
-  const { guest } = await boot(t, [
-    blockDevice(memoryStorage(new Uint8Array(4096)), { serial: "data.disk-1" }),
-  ]);
-  assert.equal(await guest.fs.readTextFile("/sys/block/vda/serial"), "data.disk-1");
+test("disks are named by serial, whatever order they are attached in", async (t) => {
+  for (const devices of [
+    [rootDevice(), writable(ext4_disk())],
+    [writable(ext4_disk()), rootDevice()],
+  ]) {
+    const { guest } = await boot(t, devices);
+    await mountRoot(guest);
+    // Programs in the guest use the same names, after entering the root.
+    const result = await guest.run([
+      "sh",
+      "-ec",
+      "mkdir /data; mount -t ext4 /dev/disk/by-id/virtio-data /data; test -x /data/bin/busybox; ls /dev/disk/by-id",
+    ]);
+    assert.equal(result.status.success, true, decode(result.stderr));
+    assert.equal(decode(result.stdout), "virtio-data\nvirtio-root\n");
+  }
+});
+
+test("refuses disks that share a serial", async (t) => {
+  const disk = new Uint8Array(4096);
+  await assert.rejects(boot(t, [read_only(disk), read_only(disk)]), /have the same serial, data/);
+});
+
+test("links a disk only if it has a serial, which may use any character allowed", async (t) => {
+  const storage = memoryStorage(new Uint8Array(4096));
+  const serial = "Disk_0#+.:=@-";
+  const { guest } = await boot(t, [blockDevice(storage), blockDevice(storage, { serial })]);
+  assert.equal(await guest.fs.readTextFile("/sys/block/vda/serial"), "");
+  const links: string[] = [];
+  for await (const { name } of guest.fs.readDir("/dev/disk/by-id")) links.push(name);
+  assert.deepEqual(links, [`virtio-${serial}`]);
+  assert.equal(await guest.fs.readLink(`/dev/disk/by-id/${links[0]}`), "../../vdb");
 });
 
 test("a machine stopped before the agent is ready does not wait for it", async () => {
@@ -327,7 +367,7 @@ test("a shutdown stuck in host storage ends in a kill", async (t) => {
       if (hang) return stuck.promise;
     },
   };
-  const { machine, guest } = await boot(t, [blockDevice(storage)]);
+  const { machine, guest } = await boot(t, [blockDevice(storage, { serial: "data" })]);
   await enter_ext4(guest);
   await guest.fs.writeTextFile("/close-sync-test", "stuck\n");
   hang = true;
@@ -346,7 +386,7 @@ test("probes hundreds of block devices", async (t) => {
   const empty = new Uint8Array(4096);
   const { guest } = await boot(
     t,
-    Array.from({ length: 200 }, () => read_only(empty)),
+    Array.from({ length: 200 }, () => blockDevice(memoryStorage(empty))),
   );
   let disks = 0;
   for await (const { name } of guest.fs.readDir("/sys/block")) {

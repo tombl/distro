@@ -26,10 +26,11 @@ async function boot_system(t: TestContext) {
 
 /** Boots `disk`, the ext4 test system, as a writable root. */
 async function boot_ext4(t: TestContext, disk: Uint8Array) {
-  const booted = await boot(t, [blockDevice(memoryStorage(disk, { writable: true }))]);
+  const storage = memoryStorage(disk, { writable: true });
+  const booted = await boot(t, [blockDevice(storage, { serial: "root" })]);
   const { guest } = booted;
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "ext4" });
+  await guest.mount("/dev/disk/by-id/virtio-root", "/system", { type: "ext4" });
   await guest.enterRoot("/system");
   return booted;
 }

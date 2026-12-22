@@ -42,12 +42,15 @@ async function bytes(path: string) {
   const agent = guestAgent();
   const machine = await bootMachine({
     cpus: 1,
-    devices: [blockDevice(memoryStorage(rootfs)), agent, boot_console, nic],
+    devices: [blockDevice(memoryStorage(rootfs), { serial: "root" }), agent, boot_console, nic],
   });
   const guest = await agent.init(machine);
   // The image is the root, beneath a writable layer in memory.
   await guest.fs.mkdir("/lower");
-  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-root", "/lower", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await guest.fs.mkdir("/rw");
   await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
   await guest.fs.mkdir("/rw/upper");

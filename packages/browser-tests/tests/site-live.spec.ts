@@ -130,7 +130,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
 
   await run(
     input,
-    "magic=$(dd if=/dev/vdb bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' \\n'); test -b /dev/vdb && test \"$magic\" != 53ef && printf 'install-disk-%s\\n' blank",
+    "magic=$(dd if=/dev/disk/by-id/virtio-install bs=1 skip=1080 count=2 2>/dev/null | od -An -tx1 | tr -d ' \\n'); test -b /dev/disk/by-id/virtio-install && test \"$magic\" != 53ef && printf 'install-disk-%s\\n' blank",
   );
   await expectOutput(page, /^install-disk-blank$/m);
 
@@ -194,7 +194,7 @@ test("falls back to live-only mode when persistent storage is unavailable", asyn
 
   await run(
     input,
-    "test ! -b /dev/vdb && grep -qw 'lowland.test=a+b' /proc/cmdline && ! grep -q ' /boot virtiofs ' /proc/mounts && printf 'live-only-%s\\n' ready",
+    "test ! -b /dev/disk/by-id/virtio-install && grep -qw 'lowland.test=a+b' /proc/cmdline && ! grep -q ' /boot virtiofs ' /proc/mounts && printf 'live-only-%s\\n' ready",
   );
   await expectOutput(page, /^live-only-ready$/m);
   expect(dialogs).toEqual([]);
@@ -245,7 +245,10 @@ test("keeps a custom disk size across retry, reboot and recovery", async ({ page
   await expect(page.locator("#boot")).toContainText("Booting from local disk");
   expect(await terminalText(page)).not.toContain("install-lowland");
   expect(await diskSize(page)).toBe(192 * 1024 ** 2);
-  await run(installed, 'echo "$(( $(cat /sys/class/block/vda/size) / 2048 )) MiB"');
+  await run(
+    installed,
+    'echo "$(( $(cat /sys/class/block/$(basename $(readlink /dev/disk/by-id/virtio-root))/size) / 2048 )) MiB"',
+  );
   await expectOutput(page, /^192 MiB$/m);
   await checkBusyDisk(page);
   await run(installed, "test ! -e /temporary && echo saved >/my-file && printf 'fresh-%s\\n' disk");
@@ -261,7 +264,7 @@ test("keeps a custom disk size across retry, reboot and recovery", async ({ page
   await expect(page.locator("#boot")).toContainText("Local disk offline.");
   await run(
     live,
-    "test ! -b /dev/vdb && test ! -e /my-file && ! grep -q ' /boot ' /proc/mounts && printf 'disk-%s\\n' offline",
+    "test ! -b /dev/disk/by-id/virtio-install && test ! -e /my-file && ! grep -q ' /boot ' /proc/mounts && printf 'disk-%s\\n' offline",
   );
   await expectOutput(page, /^disk-offline$/m);
   await page.goto("/?webgl=0");
@@ -318,7 +321,7 @@ async function checkBusyDisk(page: Page) {
     expect(await terminalText(other)).not.toContain("install-lowland");
     await run(
       input,
-      "test ! -b /dev/vdb && ! grep -q ' /boot ' /proc/mounts && printf 'other-%s\\n' live",
+      "test ! -b /dev/disk/by-id/virtio-install && ! grep -q ' /boot ' /proc/mounts && printf 'other-%s\\n' live",
     );
     await expectOutput(other, /^other-live$/m);
   } finally {
@@ -438,7 +441,10 @@ test("a disk allocation failure fails the write", async ({ page }) => {
       throw new DOMException("No space for the disk", "QuotaExceededError");
     };
   });
-  await run(input, "printf x | dd of=/dev/vdb conv=notrunc 2>/dev/null; sync");
+  await run(
+    input,
+    "printf x | dd of=/dev/disk/by-id/virtio-install conv=notrunc 2>/dev/null; sync",
+  );
   // A failed write fails only that request: the guest sees an I/O error.
   await run(input, "dmesg | grep 'I/O error'");
   await expectOutput(page, /I\/O error, dev vdb/, { timeout: 60_000 });
@@ -455,7 +461,10 @@ test("a silent allocation failure fails the write before writing", async ({ page
       throw new Error("Wrote to an unallocated disk");
     };
   });
-  await run(input, "printf x | dd of=/dev/vdb conv=notrunc 2>/dev/null; sync");
+  await run(
+    input,
+    "printf x | dd of=/dev/disk/by-id/virtio-install conv=notrunc 2>/dev/null; sync",
+  );
   await run(input, "dmesg | grep 'I/O error'");
   await expectOutput(page, /I\/O error, dev vdb/, { timeout: 60_000 });
   expect(await disk.evaluate(() => Reflect.get(globalThis, "wroteUnallocated") ?? false)).toBe(
@@ -469,12 +478,12 @@ test("the installer leaves a disk written during the live session alone", async 
   const input = await waitForGuest(page);
   await run(
     input,
-    "printf keepme | dd of=/dev/vdb bs=1 seek=1048577 conv=notrunc 2>/dev/null && install-lowland",
+    "printf keepme | dd of=/dev/disk/by-id/virtio-install bs=1 seek=1048577 conv=notrunc 2>/dev/null && install-lowland",
   );
-  await expectOutput(page, /refusing to format \/dev\/vdb/, { timeout: 30_000 });
+  await expectOutput(page, /refusing to format it/, { timeout: 30_000 });
   await run(
     input,
-    'test ! -e /boot/.installing && test "$(dd if=/dev/vdb bs=1 skip=1048577 count=6 2>/dev/null)" = keepme && printf "disk-%s\\n" preserved',
+    'test ! -e /boot/.installing && test "$(dd if=/dev/disk/by-id/virtio-install bs=1 skip=1048577 count=6 2>/dev/null)" = keepme && printf "disk-%s\\n" preserved',
   );
   await expectOutput(page, /^disk-preserved$/m);
   await page.reload();

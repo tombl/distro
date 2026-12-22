@@ -868,7 +868,9 @@ After disconnecting, use this again to start a fresh session.
 init(machine: Machine): Promise<Guest>;
 ```
 
-Connect on a fresh boot and mount proc, sysfs and devpts. Call once per boot.
+Connect on a fresh boot, mount proc, sysfs and devpts, and link each disk
+that has a serial at `/dev/disk/by-id/virtio-<serial>`. Rejects if two
+disks have the same serial. Call once per boot.
 
 ## MkdirOptions
 

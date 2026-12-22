@@ -24,7 +24,12 @@ export async function boot(image, output) {
   const dhcp = dhcpServer(router);
   const nic = networkDevice(lan, { dhcp: true });
   const agent = guestAgent();
-  const devices = [blockDevice(memoryStorage(image)), agent, nic, entropyDevice()];
+  const devices = [
+    blockDevice(memoryStorage(image), { serial: "root" }),
+    agent,
+    nic,
+    entropyDevice(),
+  ];
   if (output) devices.push(consoleDevice(null, output()));
   const machine = await bootMachine({ cpus: 1, devices, bootConsole: output?.() });
   machine.exited.then(() => {
@@ -34,7 +39,10 @@ export async function boot(image, output) {
   });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/lower");
-  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-root", "/lower", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await guest.fs.mkdir("/rw");
   await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
   await guest.fs.mkdir("/rw/upper");

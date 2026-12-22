@@ -112,7 +112,8 @@ serial?: string;
 
 The disk's serial number, which the guest reads from
 `/sys/block/vdX/serial`. It identifies the disk regardless of the order
-the guest discovered its devices in. At most 20 characters from
+the guest discovered its devices in: the guest agent links the disk at
+`/dev/disk/by-id/virtio-<serial>`. At most 20 characters from
 `[0-9A-Za-z#+.:=@_-]`, so that it can name a file. Defaults to empty.
 
 ## BlockStorage

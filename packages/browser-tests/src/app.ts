@@ -43,7 +43,10 @@ const rootfs = fetch("/rootfs.erofs").then(async (response) => {
 // beneath an overlay in guest memory, with fresh /run and /tmp.
 async function enterSystem(guest: Guest) {
   await guest.fs.mkdir("/lower");
-  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-root", "/lower", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await guest.fs.mkdir("/rw");
   await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
   await guest.fs.mkdir("/rw/upper");
@@ -77,7 +80,6 @@ async function bootGuest(options: BootOptions = {}) {
   const machine = await bootMachine({
     cpus: options.cpus ?? 1,
     runtime: { workerPool: options.workerPool },
-    // The test system is always the first disk, so others start at /dev/vdb.
     devices: [
       blockDevice(memoryStorage(await rootfs), { serial: "root" }),
       ...(options.devices ?? []),
@@ -112,6 +114,7 @@ async function opfsDiskDevice(handle: FileSystemFileHandle, capacity?: number) {
     modules: disk_modules,
     handle,
     capacity,
+    serial: "data",
   });
   try {
     const device = await devicePromise;
@@ -157,7 +160,7 @@ const opfsWorkerDiskRoundTrip = async () => {
           await guest.spawn([
             "sh",
             "-c",
-            `until [ -b /dev/vdb ]; do sleep 0.1; done; printf '%s\\n' '${marker}' | dd of=/dev/vdb bs=512 conv=fsync 2>/dev/null`,
+            `printf '%s\\n' '${marker}' | dd of=/dev/disk/by-id/virtio-data bs=512 conv=fsync 2>/dev/null`,
           ]),
         ),
       { devices: [first] },
@@ -170,7 +173,7 @@ const opfsWorkerDiskRoundTrip = async () => {
           await guest.spawn([
             "sh",
             "-c",
-            "until [ -b /dev/vdb ]; do sleep 0.1; done; dd if=/dev/vdb bs=512 count=1 2>/dev/null | head -n 1",
+            "dd if=/dev/disk/by-id/virtio-data bs=512 count=1 2>/dev/null | head -n 1",
           ]),
         ),
       { devices: [second] },

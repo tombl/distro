@@ -17,7 +17,10 @@ test("the application and agent share one vsock and choose when to enter the sys
   const guest = await agent.init(machine);
   await assert.rejects(agent.connect(machine), /already active/);
   await guest.fs.mkdir("/system");
-  await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-system", "/system", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   await guest.enterRoot("/system");
   const { run } = guest;
   const result = await run(["uname", "-s"]);

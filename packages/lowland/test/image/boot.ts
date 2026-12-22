@@ -17,7 +17,7 @@ export interface ImageBootOptions {
 }
 
 /**
- * Boots `storage` as the root of a one-CPU machine, the first disk, with
+ * Boots `storage` as the root of a one-CPU machine, with
  * tmpfs at `/run` and `/tmp`. The machine ends with the test.
  */
 export async function bootImage(
@@ -35,10 +35,10 @@ export async function bootImage(
   const guest = await agent.init(machine);
   if (writable) {
     await guest.fs.mkdir("/system");
-    await guest.mount("/dev/vda", "/system", { type });
+    await guest.mount("/dev/disk/by-id/virtio-root", "/system", { type });
   } else {
     await guest.fs.mkdir("/lower");
-    await guest.mount("/dev/vda", "/lower", { type, flags: MountFlags.RDONLY });
+    await guest.mount("/dev/disk/by-id/virtio-root", "/lower", { type, flags: MountFlags.RDONLY });
     await mount_overlay(guest, "/system", ["/lower"], "/rw");
   }
   await guest.enterRoot("/system");

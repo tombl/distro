@@ -23,11 +23,14 @@ before(async () => {
   const agent = guestAgent();
   await using machine = await bootMachine({
     cpus: 1,
-    devices: [agent, blockDevice(await rootImage())],
+    devices: [agent, blockDevice(await rootImage(), { serial: "system" })],
   });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/rootfs");
-  await guest.mount("/dev/vda", "/rootfs", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("/dev/disk/by-id/virtio-system", "/rootfs", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
+  });
   busybox = await guest.fs.readFile("/rootfs/bin/busybox");
   root = b.tree({
     "/bin/busybox": b.file(busybox, { mode: 0o755 }),

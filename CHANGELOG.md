@@ -21,6 +21,9 @@
   tried from the kernel's filesystems. `boot` replaces the default boot with
   your own calls, and `init` starts a program in the new root whose exit
   powers the machine off.
+- The guest agent links each disk that has a `serial` at
+  `/dev/disk/by-id/virtio-<serial>`, so its name in the guest no longer depends
+  on the order of `devices`. A machine whose disks share a serial does not boot.
 - `lowland/image` provides the canonical system image as the root of a mount
   table with `rootImage()`: a read-only EROFS root with BusyBox, apk-tools and
   CA certificates beneath a writable overlay, set up for the published apk

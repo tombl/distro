@@ -49,13 +49,7 @@ none) compression_flags= ;;
 *) fail "unsupported compression: $compression" ;;
 esac
 
-device=
-for disk in /sys/block/vd*; do
-  [ "$(cat "$disk/ro")" = 0 ] || continue
-  [ -z "$device" ] || fail "more than one writable block device"
-  device=/dev/${disk##*/}
-done
-[ -n "$device" ] || fail "no writable block device"
+device=/dev/disk/by-id/virtio-output
 
 # Each format prepares an empty root directory here and finishes it at the
 # end. ext4 is populated in place. EROFS is populated in tmpfs and encoded.

@@ -15,7 +15,7 @@ a fresh root for each run.
 
 ```js
 await guest.fs.mkdir("/lower");
-await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+await guest.mount("/dev/disk/by-id/virtio-system", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
 await guest.fs.mkdir("/rw");
 await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
 await guest.fs.mkdir("/rw/upper");
@@ -107,7 +107,7 @@ files. Share only directories those programs should access.
 
 ### In Node.js
 
-Add `blockDevice(await fileStorage("data.ext4", { writable: true }))`
+Add `blockDevice(await fileStorage("data.ext4", { writable: true }), { serial: "data" })`
 to the machine. Import `fileStorage` from `lowland/node`. Use one writer
 per disk. The machine closes the file on teardown.
 
@@ -127,7 +127,7 @@ try {
   const root = await navigator.storage.getDirectory();
   const file = await root.getFileHandle("data.ext4");
   const handle = await file.createSyncAccessHandle();
-  serveDevice(self, blockDevice(opfsStorage(handle, { writable: true })));
+  serveDevice(self, blockDevice(opfsStorage(handle, { writable: true }), { serial: "data" }));
 } catch (error) {
   serveDeviceError(self, error);
 }
@@ -148,16 +148,18 @@ void disk.virtio.closed.finally(() => worker.terminate());
 
 Use a disk containing a filesystem. A blank disk needs formatting first.
 Check its identity before formatting, since formatting erases the contents.
-With a root disk at `/dev/vda` and the data disk at `/dev/vdb`, mount the
-existing filesystem after entering the root.
+`agent.init()` links each disk that has a `serial` at
+`/dev/disk/by-id/virtio-<serial>`. Mount the existing filesystem by that name
+after entering the root.
 
 ```js
 await guest.fs.mkdir("/data", { recursive: true });
-await guest.mount("/dev/vdb", "/data", { type: "ext4" });
+await guest.mount("/dev/disk/by-id/virtio-data", "/data", { type: "ext4" });
 ```
 
-For several disks, pass a unique `serial` to each `blockDevice` and match
-it against the contents of `/sys/block/vdX/serial` to find the device node.
+Give each disk its own `serial`. Kernel names such as `/dev/vda` follow the
+order of the `devices` array, so they change when you add a disk before
+another one.
 
 ### Don't lose writes
 
