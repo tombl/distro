@@ -25,6 +25,7 @@ export { default as quickjs } from "./quickjs/recipe.ts";
 export { default as readline } from "./readline/recipe.ts";
 export { default as sed } from "./sed/recipe.ts";
 export { default as sqlite3 } from "./sqlite3/recipe.ts";
+export { default as tar } from "./tar/recipe.ts";
 export { default as view } from "./view/recipe.ts";
 export { default as xz } from "./xz/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
