@@ -107,6 +107,8 @@ license("marked", "marked/LICENSE.md", "preview");
 license("d3-dsv", "d3-dsv/LICENSE", "preview");
 license("xterm", "@xterm/xterm/LICENSE", "terminal");
 license("fit", "@xterm/addon-fit/LICENSE", "terminal");
+license("search", "@xterm/addon-search/LICENSE", "terminal");
+license("web-links", "@xterm/addon-web-links/LICENSE", "terminal");
 
 // Modules and styles that guest pages import from the workspace's origin.
 const www = out + "/www";

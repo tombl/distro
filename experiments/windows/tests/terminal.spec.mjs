@@ -81,3 +81,65 @@ test("terminal titles follow the prompt directory and running programs", async (
   await shell_command(page, term, "cd");
   await expect(caption).toContainText("Terminal");
 });
+
+test("terminal copies with Shift, interrupts without it and follows links", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  const rows = term.locator(".xterm-rows");
+  // xterm's selection layer covers its rows, so clicks are forced through it.
+  const line = (text) => rows.locator(":scope > div").filter({ hasText: text }).last();
+  await shell_command(page, term, "clear; echo copied-$((6*7)); echo http://localhost:39214/page");
+  await expect(line("copied-42")).toBeVisible();
+  await line("copied-42").dblclick({ position: { x: 20, y: 8 }, force: true });
+  await page.keyboard.press("Control+Shift+C");
+  await page.keyboard.type("echo pasted:");
+  await page.keyboard.press("Control+Shift+V");
+  await page.keyboard.press("Enter");
+  await expect(line(/^pasted:copied-42/)).toBeVisible();
+
+  await shell_command(page, term, "sleep 60");
+  await line("copied-42").dblclick({ position: { x: 20, y: 8 }, force: true });
+  await page.keyboard.press("Control+c");
+  await shell_command(page, term, "echo status-$?");
+  await expect(rows).toContainText("status-130");
+
+  const link = rows.locator(":scope > div").filter({ hasText: /^http:/ });
+  await link.click({ position: { x: 40, y: 8 }, force: true });
+  expect(context.pages()).toHaveLength(1);
+  const requested = context.waitForEvent("request", (request) => request.url().endsWith("/page"));
+  await link.click({ position: { x: 40, y: 8 }, force: true, modifiers: ["Control"] });
+  expect((await requested).url()).toContain("39214");
+  await expect.poll(() => context.pages().length).toBe(2);
+});
+
+test("terminal searches its scrollback from a bar like Edit's", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  const bar = term.getByRole("search");
+  await shell_command(page, term, "clear; seq 1 300 | sed 's/^/row-/'");
+  await expect(term.locator(".xterm-rows")).toContainText("row-300");
+  await expect(bar).toBeHidden();
+  await page.keyboard.press("Control+Shift+F");
+  const query = bar.getByRole("searchbox");
+  await expect(query).toBeFocused();
+  await page.keyboard.type("row-12");
+  await expect(bar.locator("output")).toHaveText(/ of 11$/);
+  await page.keyboard.type("5");
+  await expect(bar.locator("output")).toHaveText("1 of 1");
+  await expect(term.locator(".xterm-rows")).toContainText("row-125");
+  await page.keyboard.type("x");
+  await expect(bar.locator("output")).toHaveText("No matches");
+  await page.keyboard.press("Escape");
+  await expect(bar).toBeHidden();
+  await expect(term.locator(".xterm-helper-textarea")).toBeFocused();
+  await page.keyboard.type("echo back-$((4+5))");
+  await page.keyboard.press("Enter");
+  await expect(term.locator(".xterm-rows")).toContainText("back-9");
+});

@@ -37,6 +37,9 @@ i[data-icon] {
 [data-icon="forward"] {
   --glyph: url("@phosphor-icons/core/regular/caret-right.svg");
 }
+[data-icon="up"] {
+  --glyph: url("@phosphor-icons/core/regular/caret-up.svg");
+}
 [data-icon="down"] {
   --glyph: url("@phosphor-icons/core/regular/caret-down.svg");
 }

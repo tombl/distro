@@ -219,7 +219,7 @@ edit on the object itself, such as a filename in a row.
    Keep related actions together when the bar wraps.
 
 Use only the rows the task calls for. Terminal has neither a filter nor a
-command bar. In a narrow pane, let the status take a separate line before
+command bar, and shows a search bar only while searching. In a narrow pane, let the status take a separate line before
 removing essential information. Keep alternative views in the same place
 across switches. Measure against the pane, including a narrow desktop split.
 

@@ -7,6 +7,7 @@
     /* xterm.css */
     /* theme.css */
     /* return.css */
+    /* icons.css */
     body {
       margin: 0;
       padding: var(--pad);
@@ -19,6 +20,11 @@
     main {
       flex: 1;
       min-height: 0;
+    }
+    /* Reach the pane's edges, like the bar in every other app. */
+    #search:not([hidden]) {
+      display: flex;
+      margin: var(--pad) calc(-1 * var(--pad)) calc(-1 * var(--pad));
     }
     .xterm .xterm-viewport {
       background-color: var(--paper);
@@ -44,6 +50,23 @@
   </style>
   <body>
     <main></main>
+    <footer class="bar" id="search" role="search" hidden>
+      <input class="grow" type="search" aria-label="Find in terminal" placeholder="Find" />
+      <output></output>
+      <button
+        id="previous"
+        data-icon="up"
+        aria-label="Previous match"
+        title="Previous match (Shift+Enter)"
+      ></button>
+      <button
+        id="next"
+        data-icon="down"
+        aria-label="Next match"
+        title="Next match (Enter)"
+      ></button>
+      <button id="close" data-icon="close" aria-label="Close find" title="Close (Escape)"></button>
+    </footer>
     <script type="module">
       // app.js
     </script>

@@ -279,6 +279,10 @@ short extension list. Unknown files use `application/octet-stream`. Use
   carry PTY bytes. Text messages carry size changes and acknowledge parsed
   output. The command’s exit closes the view and returns its exit status.
   Closing the view hangs up the PTY.
+  Copy with Ctrl+Shift+C, paste with Ctrl+Shift+V and search the scrollback
+  with Ctrl+Shift+F, or use ⌘C, ⌘V and ⌘F on a Mac. Ctrl+C always reaches
+  the program. Ctrl/⌘-click a link to open a browser tab. A guest
+  `localhost` address opens at its public `PORT.localhost.low.land` name.
 - **Processes** reads Linux `/proc`. Filter by name or command line,
   sort by CPU, then select a row to see its parent, working directory and
   open files. CPU measures the change in user and system ticks between

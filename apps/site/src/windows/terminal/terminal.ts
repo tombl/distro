@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
+import { link_target } from "./links.js";
 import { palette } from "../palette.js";
 import { command, connectView, focusView, requestClose, session } from "../window.js";
 import { serve, type LowlandView } from "../../display/display.js";
@@ -30,7 +33,20 @@ function terminal_colors() {
         }),
   };
 }
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+// A plain click still places the cursor or reaches the running program.
+function follow(event: MouseEvent, link: string) {
+  if (mac ? event.metaKey : event.ctrlKey)
+    window.open(link_target(link, location), "_blank", "noopener");
+}
+const link_hint = {
+  hover: () => (term.element!.title = (mac ? "⌘" : "Ctrl+") + "click to open"),
+  leave: () => term.element!.removeAttribute("title"),
+};
 const term = new Terminal({
+  // Search marks every match with a decoration, which xterm calls proposed.
+  allowProposedApi: true,
+  linkHandler: { activate: follow, ...link_hint },
   fontSize: 15,
   lineHeight: 1.2,
   theme: terminal_colors(),
@@ -56,6 +72,9 @@ addEventListener("pageshow", () => settle_theme());
 document.addEventListener("visibilitychange", () => settle_theme());
 const fit = new FitAddon();
 term.loadAddon(fit);
+term.loadAddon(new WebLinksAddon(follow, link_hint));
+const search = new SearchAddon();
+term.loadAddon(search);
 // The prompt reports its working directory with OSC 7 before each command.
 // Programs may name the window with OSC 0 or 2 until the next prompt.
 const home = "/root";
@@ -95,6 +114,18 @@ const main = document.querySelector("main")!;
 let release_tab = false;
 term.attachCustomKeyEventHandler((event) => {
   if (event.type !== "keydown" || event.key === "Shift") return true;
+  // Control keys belong to the program, so the clipboard and Find take Shift
+  // too. macOS has a separate key, and the browser already copies and pastes.
+  if (mac ? event.metaKey : event.ctrlKey && event.shiftKey && !event.altKey) {
+    const key = event.key.toLowerCase();
+    if (key === "f") open_search();
+    // xterm answers the copy event with its own selection.
+    else if (key === "c" && !mac) document.execCommand("copy");
+    // Ctrl+Shift+V is already the browser's plain paste.
+    else return mac || key !== "v";
+    event.preventDefault();
+    return false;
+  }
   const release = release_tab && event.key === "Tab";
   release_tab = event.key === "Escape" && !event.isComposing;
   return !release;
@@ -102,10 +133,60 @@ term.attachCustomKeyEventHandler((event) => {
 addEventListener("blur", () => {
   release_tab = false;
 });
+// The bar appears only while searching, in the place Edit keeps its own.
+const bar = document.querySelector<HTMLElement>("#search")!;
+const query = bar.querySelector("input")!;
+const matches = bar.querySelector("output")!;
+function find(back = false, incremental = false) {
+  const options = {
+    incremental,
+    decorations: {
+      matchBackground: color("selection"),
+      matchOverviewRuler: color("selection"),
+      activeMatchBorder: color("accent"),
+      activeMatchColorOverviewRuler: color("accent"),
+    },
+  };
+  if (!query.value) {
+    search.clearDecorations();
+    term.clearSelection();
+    matches.textContent = "";
+  } else if (back) search.findPrevious(query.value, options);
+  else search.findNext(query.value, options);
+}
+search.onDidChangeResults(({ resultIndex, resultCount }) => {
+  if (!query.value) return;
+  matches.textContent = !resultCount
+    ? "No matches"
+    : resultIndex < 0
+      ? resultCount + " matches"
+      : resultIndex + 1 + " of " + resultCount;
+});
+function open_search() {
+  bar.hidden = false;
+  query.focus();
+  query.select();
+}
+function close_search() {
+  bar.hidden = true;
+  search.clearDecorations();
+  term.focus();
+}
+query.oninput = () => find(false, true);
+bar.onkeydown = (event) => {
+  if (event.isComposing) return;
+  if (event.key === "Escape") close_search();
+  else if (event.key === "Enter" && event.target === query) find(event.shiftKey);
+  else return;
+  event.preventDefault();
+};
+bar.querySelector<HTMLButtonElement>("#previous")!.onclick = () => find(true);
+bar.querySelector<HTMLButtonElement>("#next")!.onclick = () => find();
+bar.querySelector<HTMLButtonElement>("#close")!.onclick = close_search;
 const stack: LowlandView[] = [];
 function show_top() {
   const top = stack.at(-1);
-  main.inert = !!top;
+  main.inert = bar.inert = !!top;
   for (const view of stack) view.parentElement!.hidden = view !== top;
   if (top) focusView(top);
   else term.focus();
@@ -114,6 +195,7 @@ app.onFocus(() => {
   settle_theme();
   show_top();
 });
+command(main, { label: "Find", shortcut: mac ? "⌘F" : "Ctrl+Shift+F", run: open_search });
 command(main, { label: "Scroll to top", run: () => term.scrollToTop() });
 command(main, { label: "Scroll to bottom", run: () => term.scrollToBottom() });
 command(main, { label: "Select all terminal output", run: () => term.selectAll() });
