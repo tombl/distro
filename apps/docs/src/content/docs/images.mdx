@@ -18,9 +18,9 @@ page describes what an image must contain, and the three ways to get one:
 
 ## Which to use
 
-Use `rootImage()` to start, and to try packages. In a running guest with a network attached,
+Start with `Linux.create()` to try packages. In a running guest with a network attached,
 `apk add` installs packages from the public repository. Those packages are lost when the
-machine closes.
+machine ends.
 
 Use `buildImage()` when the image should already contain packages from the public repository,
 or programs and files from the host. It needs only Node.js.
@@ -29,12 +29,13 @@ Use `mkImage` when you build programs from source with Nix, as described in
 [Your own software](/your-own-software/#compiling-your-own). It installs Nix packages, not packages from the public
 repository.
 
-`buildImage()` and `mkImage` both write an image file. Attach it with `rootImage("app.erofs")`,
-as shown in [Your own software](/your-own-software/#building-an-image).
+`buildImage()` and `mkImage` both write an image file. Boot it with
+`Linux.create({ image: rootImage("app.erofs") })` or `lowland run --image app.erofs`, as shown in
+[Your own software](/your-own-software/#building-an-image).
 
 ## The image contract
 
-The guest agent from `lowland/guest` boots any image that meets these requirements:
+`Linux` and the guest agent boot any image that meets these requirements:
 
 - The image is a filesystem the guest kernel can mount, such as EROFS or ext4, at `/` in the
   agent's mount table.
@@ -44,7 +45,7 @@ The guest agent from `lowland/guest` boots any image that meets these requiremen
 - Programs are WebAssembly binaries for 32-bit Linux, linked statically. Scripts with a `#!`
   line also run.
 
-When a mount fails, `bootMachine()` rejects with a `GuestBootError` from `lowland/guest`. Its
+When a mount fails, `Linux.create()` rejects with a `GuestBootError` from `lowland/guest`. Its
 message names the step and the error, and its `kernelLog` holds the end of the guest kernel's
 log, which usually says why.
 
@@ -52,42 +53,43 @@ log, which usually says why.
 
 An image opened read-only, which is what `rootImage()` does, never changes. The guest puts a
 writable layer in memory on top of it, so programs can change any file, but the changes are
-discarded when the machine closes. One read-only image can be attached to any number of
+discarded when the machine ends. One read-only image can be attached to any number of
 machines.
 
-An ext4 image in a writable mount entry, `{ path: "/", source, type: "ext4" }`, is mounted
+An ext4 image at `/` in mode `"rw"`, `{ path: "/", source, mode: "rw" }`, is mounted
 read-write, and changes are written back to it, as shown in
-[Your own software](/your-own-software/#erofs-or-ext4). Run `sync` in the guest before
-closing the machine, or recent changes may be lost. Attach a writable image to only one machine
-at a time. An ext4 image that was not unmounted cleanly cannot be opened read-only until a
-writable mount has recovered its journal.
+[Your own software](/your-own-software/#erofs-or-ext4). The guest agent syncs and unmounts it
+when the machine shuts down, but a machine that is killed may lose recent changes. Attach a
+writable image to only one machine at a time. An ext4 image that was not unmounted cleanly cannot
+be opened read-only until a writable mount has recovered its journal.
 
 ### An init program
 
-`guestAgent({ init: ["/sbin/init"] })` starts a program once the root filesystem is mounted. Use
-it to start services that should run for the life of the machine. When it exits, the machine
-shuts down.
+`Linux.create({ image: rootImage("app.erofs"), init: ["/usr/bin/my-service"] })` starts a
+program once the root filesystem is mounted. Use it to start services that should run for the life of the machine. When it exits,
+the machine powers off.
 
 An init is optional. Without one, the guest runs only the programs you start from JavaScript.
+The guest agent stays PID 1 either way, so an image's own `/sbin/init`, such as systemd or
+OpenRC, does not run.
 
 ## `rootImage()`
 
 ```js
+import { Linux } from "lowland";
 import { rootImage } from "lowland/image";
 
-const guest = guestAgent({ mounts: [rootImage()] });
-await using machine = await bootMachine({ cpus: 1, plugins: [guest] });
+await using linux = await Linux.create({ image: rootImage() });
 ```
 
 `rootImage(source)` returns the mount entry `{ path: "/", source, type, mode: "overlay" }`: the
 image opened read-only beneath a writable layer in memory. One entry can be used by any number
-of machines.
+of machines. It also works as the root of `guestAgent({ mounts })` from `lowland/guest`.
 
 ### The bundled image
 
-Without a source, `rootImage()` attaches the image shipped inside the `lowland` package. Only
-`lowland/image` refers to it, so an application that imports `lowland/image` bundles it and
-other applications do not. The image is EROFS and contains:
+Without a source, `rootImage()` returns the same mount as `Linux.create()` uses by default.
+The bundled EROFS image contains the following files.
 
 - BusyBox, which provides `/bin/sh` and the standard commands.
 - apk-tools, configured to install signed packages from the public repository,
@@ -100,7 +102,7 @@ To install packages, attach a network as described in
 [Networking](/networking/), then run apk:
 
 ```js
-await guest.run(["apk", "add", "jq"]);
+await linux.run(["apk", "add", "jq"]);
 ```
 
 In Node.js, the image is read from disk as the guest needs it. In a browser, it is fetched once
@@ -111,24 +113,34 @@ and shared by every machine on the page.
 Pass a source to attach an image of your own:
 
 ```js
-const guest = guestAgent({ mounts: [rootImage("app.erofs")] });
+await using linux = await Linux.create({ image: "app.erofs" });
 ```
 
 | Source                                | Behavior                                                                                                                         |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | A string                              | In Node.js, a file path. In a browser, a URL relative to the page.                                                               |
 | A `URL`                               | A `file:` URL is a file path. Any other URL is fetched.                                                                          |
-| A `FileHandle` from `node:fs/promises` | Read in place. It stays open after the machine closes.                                                                           |
+| A `FileHandle` from `node:fs/promises` | Read in place. It stays open after the machine ends.                                                                             |
 | A `Uint8Array` or `ArrayBuffer`       | The whole image, in memory.                                                                                                      |
 | A `Blob` or `Response`                | The whole image. It is read into memory once.                                                                                    |
 
 Files are read from disk as the guest needs them. A URL is fetched once and shared by every
 machine.
 
-`rootImage()` reads the superblock of bytes, and of a path in Node.js, at once: it throws if
-there is no EROFS or ext4 filesystem, and otherwise knows the type. Other sources are read when
-the machine boots, and the guest tries each filesystem it supports. A source served as an HTML
-page, such as a development server's answer to a mistyped image URL, is rejected then:
+`Linux.create({ image: source })` uses the same temporary overlay as `rootImage(source)`.
+Custom disks are opened at boot. Linux tries the block filesystems listed in
+`/proc/filesystems`, so you can boot a format the builder does not produce. To select one
+explicitly, use a mount entry.
+
+```js
+await using linux = await Linux.create({
+  image: { path: "/", source: "app.squashfs", type: "squashfs", mode: "overlay" },
+});
+```
+
+The host rejects partial sectors and HTML responses before boot. If the disk is readable
+but no filesystem mounts, the error lists the types Linux tried. A mistyped URL that
+returns a development server's HTML page gives an error like this one.
 
 ```text
 http://localhost:5173/app.erofs did not return a disk image: got text/html, 116 bytes
@@ -151,7 +163,7 @@ the image in it, and writes it to `output`. It runs only in Node.js. Its options
 
 | Option     | Default          | Description                                                                                                                                                                                    |
 | ---------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages` | required         | Packages to install. A name such as `"jq"` is installed from the public repository, with its dependencies and a signature check. A value that ends in `.apk` or contains `/` is a local file, installed without a signature check. At least one package is required. |
+| `packages` | `[]`             | Packages to install. A name such as `"jq"` is installed from the public repository, with its dependencies and a signature check. A value that ends in `.apk` or contains `/` is a local file, installed without a signature check.                                   |
 | `files`    | `{}`             | Host files to copy, keyed by absolute guest path. A value is a host path, or `{ source, mode }` with an octal mode string such as `"0755"`. Without a mode, a file keeps its host mode. A directory is copied whole, and its guest path must not already exist in the image. |
 | `links`    | `{}`             | Symbolic links to create, keyed by absolute guest path, with the link target as the value.                                                                                                    |
 | `format`   | `"erofs"`        | `"erofs"` or `"ext4"`.                                                                                                                                                                         |
@@ -159,6 +171,13 @@ the image in it, and writes it to `output`. It runs only in Node.js. Its options
 | `label`    | none             | The filesystem label, 1 to 15 letters, digits, dots, underscores, or hyphens.                                                                                                                  |
 | `size`     | `"256M"`         | The image size, in bytes or with a `K`, `M`, or `G` suffix. An EROFS image is only as large as its contents, so for EROFS this is the largest size allowed.                                    |
 | `output`   | required         | The path to write the image to.                                                                                                                                                                |
+
+Supply at least one package, file or link. A standalone executable can go straight into
+the image, without a package database or a shell.
+
+```js
+await buildImage({ files: { "/bin/hello": "./hello" }, output: "hello.erofs" });
+```
 
 The machine that runs the build uses the host's network only when a package is given by name.
 Files and links are applied after the packages are installed. Like `mkImage`, `buildImage()`
@@ -197,13 +216,14 @@ wasmpkgs.mkImage {
 ```
 
 `mkImage` is a function in the Nix package set of `github:tombl/distro`, which the porting
-template calls `wasmpkgs`. Its result is the image file, named `${name}.${format}`. Its
-arguments are:
+template calls `wasmpkgs`. Its result is the image file, named `${name}.${format}`. Like
+`buildImage()`, it needs at least one package, file or link. An image built solely from
+files and links needs no APK repository.
 
 | Argument   | Default          | Description                                                                                                                                                                                  |
 | ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`     | required         | The name of the result.                                                                                                                                                                      |
-| `packages` | required         | Guest packages to install: packages from the package set, such as `wasmpkgs.busybox`, and packages you build with its `stdenv`. At least one package is required.                           |
+| `packages` | `[ ]`            | Guest packages to install: packages from the package set, such as `wasmpkgs.busybox`, and packages you build with its `stdenv`.                                                             |
 | `files`    | `{ }`            | Files to add, keyed by absolute guest path. A value is a path, or `{ source; mode; }` with an octal mode string such as `"0755"`. Without a mode, a file is `0755` if it is executable and `0644` otherwise. |
 | `links`    | `{ }`            | Symbolic links to create, keyed by absolute guest path, with the link target as the value.                                                                                                   |
 | `format`   | `"erofs"`        | `"erofs"` or `"ext4"`.                                                                                                                                                                       |

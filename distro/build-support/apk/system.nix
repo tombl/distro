@@ -55,6 +55,21 @@ let
       packageArgs = lib.concatMapStringsSep " " (
         apkPackage: lib.escapeShellArg "${apkPackage.name}=${apkPackage.version}"
       ) apkPackages;
+      installPackages = lib.optionalString (apkPackages != [ ]) ''
+        # Build-time repositories are unsigned: signing happens only at
+        # publication, outside Nix, so the key never enters the store.
+        apk \
+          --root "$root" \
+          --arch ${platform.apkArch} \
+          --allow-untrusted \
+          ${repositoryArgs} \
+          add --initdb ${packageArgs}
+
+        # apk records the build command, including the temporary Nix repository
+        # paths and a wall-clock timestamp. The log has no runtime purpose and
+        # would otherwise make filesystem images impure and non-relocatable.
+        rm "$root/var/log/apk.log"
+      '';
       paths = builtins.attrNames files ++ builtins.attrNames links;
       invalidPaths = builtins.filter (path: !validPath path) paths;
       duplicatePaths = lib.intersectLists (builtins.attrNames files) (builtins.attrNames links);
@@ -67,9 +82,10 @@ let
         mode != null && (!builtins.isString mode || builtins.match "0?[0-7]{3,4}" mode == null)
       ) (builtins.attrNames normalizedFiles);
     in
-    assert lib.assertMsg (repositories != [ ]) "apk.mkSystem requires at least one repository";
+    assert lib.assertMsg (
+      apkPackages == [ ] || repositories != [ ]
+    ) "apk.mkSystem requires a repository to install packages";
     assert lib.assertMsg (invalidRepositories == [ ]) "apk.mkSystem received a non-APK repository";
-    assert lib.assertMsg (apkPackages != [ ]) "apk.mkSystem requires at least one package";
     assert lib.assertMsg (
       invalidPaths == [ ]
     ) "APK system paths must be absolute and normalized: ${lib.concatStringsSep ", " invalidPaths}";
@@ -87,23 +103,10 @@ let
     {
       isApkSystem = true;
       inherit apkPackages repositories;
-      nativeBuildInputs = [ tools ];
+      nativeBuildInputs = lib.optional (apkPackages != [ ]) tools;
       install = ''
         mkdir -p "$root"
-        # Build-time repositories are unsigned: signing happens only at
-        # publication, outside Nix, so the key never enters the store.
-        apk \
-          --root "$root" \
-          --arch ${platform.apkArch} \
-          --allow-untrusted \
-          ${repositoryArgs} \
-          add --initdb ${packageArgs}
-
-        # apk records the build command, including the temporary Nix repository
-        # paths and a wall-clock timestamp. The log has no runtime purpose and
-        # would otherwise make filesystem images impure and non-relocatable.
-        rm "$root/var/log/apk.log"
-
+        ${installPackages}
         # Product configuration is layered on the installed packages after the
         # install; image encoding applies root ownership to the whole tree.
         # Sources come from the store without write permission, so copied

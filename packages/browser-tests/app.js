@@ -52,21 +52,21 @@ async function opfsDiskDevice(handle, capacity) {
 // Scenarios return plain JSON so specs assert on the result directly.
 async function withGuest(scenario, options) {
   const agent = guestAgent({ mounts: [await rootMount()] });
-  const machine = await bootMachine({
+  await bootMachine({
     cpus: options?.cpus ?? 1,
     plugins: [agent, ...(options?.devices ?? [])],
   });
   try {
     return await scenario(agent);
   } finally {
-    machine.close();
-    await machine.closed;
+    const exit = await agent.shutdown({ timeoutMs: 10_000 });
+    if (exit.reason !== "poweroff") throw new Error(`machine did not power off: ${exit.reason}`);
   }
 }
 
 globalThis.bootSmoke = () =>
   withGuest(async (guest) => {
-    const result = await collectProcess(await guest.exec(["uname", "-a"]));
+    const result = await collectProcess(await guest.spawn(["uname", "-a"]));
     return { ...result, machineClosed: true };
   });
 
@@ -84,7 +84,7 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
     const write = await withGuest(
       async (guest) =>
         collectProcess(
-          await guest.exec([
+          await guest.spawn([
             "sh",
             "-c",
             `until [ -b /dev/vdb ]; do sleep 0.1; done; printf '%s\\n' '${marker}' | dd of=/dev/vdb bs=512 conv=fsync 2>/dev/null`,
@@ -97,7 +97,7 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
     const read = await withGuest(
       async (guest) =>
         collectProcess(
-          await guest.exec([
+          await guest.spawn([
             "sh",
             "-c",
             "until [ -b /dev/vdb ]; do sleep 0.1; done; dd if=/dev/vdb bs=512 count=1 2>/dev/null | head -n 1",
@@ -158,16 +158,16 @@ globalThis.spawnStress = () =>
     // when spawns outpace its asynchronous reservation reclaim: paced
     // spawning passes everywhere, bursts are what break.
     const script = "i=0; while [ $i -lt 100 ]; do ls / >/dev/null || exit 1; i=$((i+1)); done";
-    return collectProcess(await guest.exec(["sh", "-c", script]));
+    return collectProcess(await guest.spawn(["sh", "-c", script]));
   });
 
-// Counts the 4 GiB shared memories a fresh worker can still reserve: the
-// renderer-wide budget Chromium checks when the guest allocates user memory.
+// Use the same maximum as the BusyBox processes we measure. In WebKit
+// headroom is a byte budget, so 4 GiB probes miss small reservations.
 async function memoryHeadroom() {
   const source = `const memories = [];
     try {
       while (memories.length < 1000)
-        memories.push(new WebAssembly.Memory({ initial: 1, maximum: 65536, shared: true }));
+        memories.push(new WebAssembly.Memory({ initial: 1, maximum: 256 * 1024 * 1024 / 65536, shared: true }));
     } catch {}
     postMessage(memories.length);`;
   const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
@@ -188,7 +188,7 @@ globalThis.execReservations = (depth) =>
     const before = await memoryHeadroom();
     // Each image execs the next, and the last waits for its stdin to close.
     const chain = 'n=$((n-1)); [ $n -gt 0 ] && exec sh -c "$S"; echo ready; read line || true';
-    const child = await guest.exec(["env", `n=${depth}`, `S=${chain}`, "sh", "-c", chain]);
+    const child = await guest.spawn(["env", `n=${depth}`, `S=${chain}`, "sh", "-c", chain]);
     const stderr = new Response(child.stderr).text();
     const reader = child.stdout.getReader();
     const decoder = new TextDecoder();
@@ -206,6 +206,82 @@ globalThis.execReservations = (depth) =>
     await child.stdin.close();
     while (await read());
     return { before, during, status: await child.status, stdout, stderr: await stderr };
+  });
+
+// WebKit returns a dropped reservation asynchronously, so give the probe's
+// memories (and any short-lived guest processes) time to come back before
+// the next step allocates.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 2000));
+
+globalThis.processReservations = (count) =>
+  withGuest(async (guest) => {
+    // Each background sleep is spawned by the shell and execs straight away, so it
+    // should hold exactly one reservation: its own program's memory. A
+    // spawn that copies the shell first holds a second one for the copy.
+    const script = [
+      "echo idle",
+      "read _ || exit 1",
+      "i=0",
+      "pids=",
+      `while [ $i -lt ${count} ]; do`,
+      "  sleep 120 &",
+      '  pids="$pids $!"',
+      "  i=$((i+1))",
+      "done",
+      "for pid in $pids; do",
+      "  attempt=0",
+      "  until [ \"$(tr '\\000' ' ' < /proc/$pid/cmdline)\" = 'sleep 120 ' ]; do",
+      "    attempt=$((attempt+1))",
+      "    [ $attempt -lt 500 ] || exit 2",
+      "    sleep 0.01",
+      "  done",
+      "done",
+      "echo ready",
+      "read _",
+      "kill $pids",
+      "wait",
+    ].join("\n");
+    const child = await guest.spawn(["sh", "-c", script]);
+    const stderr = new Response(child.stderr).text();
+    const reader = child.stdout.getReader();
+    const decoder = new TextDecoder();
+    let stdout = "";
+    // Reads stdout until marker appears, or to EOF without one.
+    const output = async (marker) => {
+      while (marker === undefined || !stdout.includes(marker)) {
+        const { done, value } = await reader.read();
+        if (done) return false;
+        stdout += decoder.decode(Uint8Array.from(value), { stream: true });
+      }
+      return true;
+    };
+    const stdin = child.stdin.getWriter();
+    const proceed = () => stdin.write(new TextEncoder().encode("\n"));
+
+    let idle;
+    let held;
+    if (await output("idle\n")) {
+      // Boot and the agent's exec of this shell also leave workers for
+      // WebKit to reclaim. Let both measurements start from a quiet guest.
+      await settle();
+      idle = await memoryHeadroom();
+      await settle();
+      await proceed().catch(() => {});
+      if (await output("ready\n")) {
+        await settle();
+        held = await memoryHeadroom();
+      }
+      await proceed().catch(() => {});
+    }
+    await stdin.close().catch(() => {});
+    await output();
+    return {
+      status: await child.status,
+      stdout,
+      stderr: await stderr,
+      idle,
+      held,
+    };
   });
 
 globalThis.remoteMemoryMetadata = () =>
@@ -230,7 +306,7 @@ globalThis.remoteMemoryMetadata = () =>
         "wait $pid 2>/dev/null || true",
         'printf \'cmdline=%s\\nenviron=%s\\nauxv=%s\\n\' "$cmdline" "$(printf \'%s\\n\' "$environ" | grep \'^MARKER=\')" "$auxv_size"',
       ].join("\n");
-      return collectProcess(await guest.exec(["sh", "-c", script]));
+      return collectProcess(await guest.spawn(["sh", "-c", script]));
     },
     { cpus: 1 },
   );
@@ -272,15 +348,15 @@ globalThis.runRemoteMemoryLifecycleBatch = async (batch, iterations) => {
     "done",
     "printf 'batch=%s processes=%s\\n' \"" + batch + '" "$i"',
   ].join("\n");
-  return collectProcess(await lifecycleGuest.agent.exec(["sh", "-c", script]));
+  return collectProcess(await lifecycleGuest.agent.spawn(["sh", "-c", script]));
 };
 
 globalThis.closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
   lifecycleGuest = undefined;
-  machine.close();
-  await machine.closed;
+  machine.kill();
+  await machine.exited;
 };
 
 async function fetchBytes(path) {
@@ -348,10 +424,12 @@ async function runInstalledSystem(path, cpus) {
       vsock,
     ],
   });
-  const stop = await machine.closed.then(
-    () => "poweroff",
-    (error) => (error instanceof MachinePanicError ? "panic" : { error }),
-  );
+  const stop = await machine.exited.then((exit) => {
+    if (exit.reason === "poweroff") return "poweroff";
+    if (exit.reason === "crash" && exit.error instanceof MachinePanicError) return "panic";
+    if (exit.reason === "crash") return { error: exit.error };
+    return { error: new Error(`machine ended (${exit.reason})`) };
+  });
   const { outcome, reason } = decide(status, stop);
   if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
 }
@@ -531,7 +609,7 @@ globalThis.opfsVirtioFileSystemGuest = async () => {
   const mounted = await withGuest(
     async (guest) => {
       const mount = await collectProcess(
-        await guest.exec([
+        await guest.spawn([
           "sh",
           "-c",
           "mkdir -p /tmp/shared && mount -t virtiofs browser-test /tmp/shared",

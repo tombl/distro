@@ -12,7 +12,8 @@ import { UsageError } from "./usage.ts";
 
 export const buildUsage = `Usage: lowland build [options] -o <file>
 
-Build a Lowland system image from apk packages and host files.
+Build a Lowland image from packages, host files or links.
+For a standalone program, use lowland build -f ./hello:/bin/hello -o hello.erofs.
 
 Options:
   -p, --package <name|path>       Install a package by name or from a local .apk (repeatable)

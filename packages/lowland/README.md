@@ -12,7 +12,7 @@ npm install lowland
 ```sh
 npx lowland run uname -a
 npx lowland run -v ./src:/work -w /work sh -c 'ls -l'
-npx lowland run --image app.erofs --disk data.ext4:/data --network nat my-app
+npx lowland run --image app.erofs -v data.ext4:/data --network nat my-app
 ```
 
 `lowland run` boots a fresh machine, runs one command, and exits with the
@@ -25,13 +25,15 @@ window resizes the guest terminal. `-t`, `--tty` runs a given command on a
 terminal too, such as `npx lowland run -t vi`. Otherwise commands run over
 pipes, with stdout and stderr kept separate.
 
+- `-v`, `--volume <src:dst[:rw|:ro|:O]>` mounts a host directory, which is
+  shared, or a disk image in any block filesystem the guest supports. `rw`,
+  the default, writes through to the source, `ro` mounts it read-only, and
+  `O` mounts it beneath a temporary overlay: the guest can write to it, but
+  the source never changes. A volume at `/` replaces the root image.
 - `--image <path>` boots another root image, such as one from `lowland build`,
-  instead of the canonical image. The root is always read-only beneath a
-  temporary overlay, so running an image never changes it.
-- `--disk <path:guest[:ro]>` attaches an EROFS or ext4 image file and mounts it.
-  Writes to an ext4 disk persist in the file unless it is mounted `:ro`.
-- `-v`, `--mount <host:guest[:ro]>` shares a host directory.
-- `-w`, `--cwd <path>` sets the working directory, `/` by default.
+  instead of the canonical image. It is `-v <path>:/:O`, so running an image
+  never changes it.
+- `-w`, `--workdir <dir>` sets the working directory, `/` by default.
 - `-e`, `--env <name[=value]>` sets an environment variable, or passes one
   through from the host.
 - `--cpus <count>` boots more virtual CPUs than the default of one.
@@ -55,37 +57,52 @@ pipes, with stdout and stderr kept separate.
 
 ## JavaScript
 
-The same machines are available from JavaScript, in Node and in browsers:
+Save this as `hello.mjs` and run `node hello.mjs`.
 
 ```js
 import { Linux } from "lowland";
-import { rootImage } from "lowland/image";
+
+await using linux = await Linux.create();
+const result = await linux.run(["uname", "-a"]);
+console.log(new TextDecoder().decode(result.stdout));
+```
+
+`await using` shuts the machine down at the end of the scope. You can also call
+`await linux.shutdown()` in a `finally` block. Each machine gets a fresh writable
+root and starts without a network.
+
+Pass only the options you need. For example, to share a directory from Node:
+
+```js
+import { Linux } from "lowland";
 import { NodeFS } from "lowland/node";
 
 await using linux = await Linux.create({
-  image: rootImage(),
-  mounts: [{ source: new NodeFS("./src"), path: "/work" }],
+  mounts: [{ path: "/work", source: new NodeFS("./src") }],
 });
 const result = await linux.run(["ls", "/work"]);
 console.log(new TextDecoder().decode(result.stdout));
 ```
 
-`Linux.create()` takes the flags as objects rather than paths, so the same
-code runs in a browser:
-
-- `image` is required. `rootImage()` from `lowland/image` is the canonical
-  image, with BusyBox, apk-tools, and CA certificates. Your own image, and
-  each disk's `source`, take any source `rootImage()` accepts: a file path in
-  Node, a URL, a file handle, bytes, a blob, or a response. The root is
-  mounted read-only beneath a writable layer in memory, unless `image` is a
-  mount entry of your own at `/`.
-- `mounts` take a filesystem: a `NodeFS` from `lowland/node` for a host
-  directory, or a `BrowserFS` from `lowland/browser` for the origin private
-  file system.
+- `image` defaults to the bundled system with BusyBox, apk-tools, and CA
+  certificates. `Linux.create({ image: "app.erofs" })` boots your own image. Pass a
+  source: a file path in Node, a URL, a file handle, bytes, a blob, or a
+  response. The root is mounted read-only beneath a writable layer in
+  memory, unless `image` is a mount entry of your own at `/`.
+- `mounts` are further entries of the guest agent's mount table (see
+  below). A disk's `source` takes the same sources as `image`, and a shared
+  filesystem's is a `NodeFS` from `lowland/node` for a host directory, or a
+  `BrowserFS` from `lowland/browser` for the origin private file system.
+- `init` is a program to start once the root has booted, whose exit powers
+  the machine off.
 - `network` takes a network from `createNetwork()` in `lowland/machine`, such
   as `createNetwork(nodeNetwork())` with `nodeNetwork` from `lowland/node` for
   the host's network, as `--network nat` uses.
 - `cpus` and further `plugins` go to the machine.
+
+`Linux` delegates `shutdown()` and `reboot()` to `linux.guest`, the agent
+running as PID 1. It gets `kill()` and `exited` from `linux.machine`. Use
+`await using` on `Linux` to give the guest time to sync and unmount disks.
 
 `run()` collects a command's output, and `spawn()` streams it. Like
 `lowland run`, both run commands in `/` unless their `cwd` option says
@@ -129,19 +146,28 @@ import { rootImage } from "lowland/image";
 
 const guest = guestAgent({ mounts: [rootImage()] });
 await using machine = await bootMachine({ cpus: 1, plugins: [guest] });
-const result = await guest.run(["uname", "-a"]);
+try {
+  const result = await guest.run(["uname", "-a"]);
+  console.log(new TextDecoder().decode(result.stdout));
+} finally {
+  await guest.shutdown();
+}
 ```
+
+Here `await using` owns the raw machine. Disposing it calls `kill()`.
+The explicit `guest.shutdown()` lets PID 1 flush disks first.
 
 The guest agent boots from an initramfs, mounts its mount table, which is
 like fstab, and makes the entry at `/` the root. Each entry is a path, a
 source (a disk or a filesystem such as `NodeFS`), a type, a mode (`"rw"`,
-`"ro"`, or `"overlay"`), and options.
+`"ro"`, or `"overlay"`), and options. With a root, it mounts a tmpfs at `/run`
+and `/tmp` unless the table has entries there.
 
-Each entry point loads only the files it needs. The kernel, `vmlinux.wasm`,
-comes with `lowland/machine` and what imports it, the guest agent's
-initramfs, `agent.cpio`, with `lowland/guest`, and the canonical images with
-`lowland/image`. An
-application that boots its own image never bundles the canonical one.
+`Linux.create()` uses `rootImage()` by default. If you supply a custom image,
+the browser fetches only your image, though a bundler can still emit the bundled
+one. To leave it out of the build as well, import `lowland/machine` and
+`lowland/guest` directly and supply a mount like
+`{ path: "/", source: "/app.erofs", mode: "overlay" }` in place of `rootImage()`.
 
 These files load relative to their modules, so they need no configuration in
 Node or browsers. Bundlers that emit `new URL(..., import.meta.url)` assets,
@@ -164,9 +190,16 @@ npx lowland build --package busybox --package curl \
   --output app.erofs
 ```
 
-`lowland build` builds a system image from apk packages and host files. It
-takes the same options as `buildImage()` from `lowland/image/build`, as
-flags:
+For a standalone guest executable, you can omit the packages entirely.
+These commands work offline once you have installed `lowland`.
+
+```sh
+npx lowland build -f ./hello:/bin/hello -o hello.erofs
+npx lowland run --image hello.erofs hello
+```
+
+`lowland build` accepts the same options as `buildImage()` from
+`lowland/image/build`. Supply at least one package, file or link.
 
 - `-p`, `--package <name|path>` installs a package by name, or from a local
   `.apk` file. Repeat it for each package.
@@ -192,9 +225,9 @@ See [docs.low.land](https://docs.low.land) for guides and the
 The TypeScript and JavaScript sources are available under the MIT license. The
 package also contains:
 
-- `vmlinux.wasm`, the Linux kernel, under `GPL-2.0-only WITH Linux-syscall-note`;
-- the guest agent's initramfs, statically linked with MIT-licensed musl;
-- the canonical and builder images, with GPL-2.0-only BusyBox and apk-tools,
+- `vmlinux.wasm`, the Linux kernel, under `GPL-2.0-only WITH Linux-syscall-note`.
+- The guest agent's initramfs, statically linked with MIT-licensed musl.
+- The canonical and builder images, with GPL-2.0-only BusyBox and apk-tools,
   MIT-licensed musl, and the MPL-2.0 Mozilla CA certificate bundle. The
   builder image also contains GPL-2.0-only e2fsprogs and GPL-2.0-or-later
   erofs-utils.

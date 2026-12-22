@@ -20,19 +20,19 @@ for (const [operation, command] of [
       const agent = guestAgent({ mounts: [root_mount()] });
       const machine = await bootMachine({ cpus: 1, plugins: [agent] });
       t.after(async () => {
-        machine.close();
-        await machine.closed;
+        machine.kill();
+        await machine.exited;
       });
 
       // Open both sessions before intercepting a worker. The guest agent
       // can itself start workers when a pipe is used for the first time.
       const ready = new TextEncoder().encode(".");
       const line = new TextEncoder().encode("\n");
-      const peer = await agent.exec(["cat"]);
+      const peer = await agent.spawn(["cat"]);
       const input = peer.stdin.getWriter();
       await input.write(ready);
       assert.deepEqual((await peer.stdout.getReader().read()).value, ready);
-      const child = await agent.exec([
+      const child = await agent.spawn([
         "sh",
         "-c",
         `read -r init; printf . >&2; read -r go; ${command}`,

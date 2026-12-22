@@ -5,10 +5,10 @@ import {
   type FSAttributes,
   type FSCreateContext,
   type FSDirectoryEntry,
-  FSError,
   type FSSetAttributes,
   type FSTimestamp,
 } from "../machine/virtio/fs.ts";
+import { type ErrnoCode, SystemError } from "../machine/error.ts";
 
 const FileType = {
   directory: 0o040000,
@@ -46,13 +46,13 @@ function valid_name(name: string) {
     name.includes("/") ||
     name.includes("\0")
   ) {
-    throw new FSError("EINVAL", "invalid path component");
+    throw new SystemError("EINVAL", "invalid path component");
   }
   return name;
 }
 
 function opfs_error(error: unknown): never {
-  if (error instanceof FSError) throw error;
+  if (error instanceof SystemError) throw error;
   const name = error instanceof DOMException ? error.name : "";
   const code =
     {
@@ -63,10 +63,7 @@ function opfs_error(error: unknown): never {
       QuotaExceededError: "ENOSPC",
       TypeMismatchError: "EINVAL",
     }[name] ?? "EIO";
-  throw new FSError(
-    code as ConstructorParameters<typeof FSError>[0],
-    error instanceof Error ? error.message : String(error),
-  );
+  throw new SystemError(code as ErrnoCode, error instanceof Error ? error.message : String(error));
 }
 
 async function opfs_call<T>(operation: Promise<T>): Promise<T> {
@@ -80,7 +77,7 @@ async function opfs_call<T>(operation: Promise<T>): Promise<T> {
 function checked_offset(value: bigint) {
   const result = Number(value);
   if (!Number.isSafeInteger(result) || result < 0) {
-    throw new FSError("EINVAL", "offset exceeds JavaScript's integer range");
+    throw new SystemError("EINVAL", "offset exceeds JavaScript's integer range");
   }
   return result;
 }
@@ -131,10 +128,9 @@ function default_metadata(kind: FileSystemHandle["kind"]): Metadata {
  * them and keeps chmod/chown/timestamp changes for the lifetime of this object.
  *
  * Rename copies to the destination and then removes the source because the
- * portable API has no atomic namespace rename. Replacing a destination first
- * removes it, as required by package managers and other normal Linux software.
- * Failure can therefore lose the old destination, leave a partial new one, or
- * leave both names if removing the source fails.
+ * portable API has no atomic namespace rename. A regular file keeps its old
+ * contents until the replacement stream closes successfully. A failed source
+ * removal can leave both names. Directory copies can leave partial results.
  *
  * Browser handles cannot keep an unlinked file alive like a POSIX descriptor.
  * When this adapter observes removal, existing descriptors become stale and
@@ -163,10 +159,10 @@ export class BrowserFS implements FS<Node, Handle> {
 
   #as_node(node: Node) {
     if (!(node instanceof Node)) {
-      throw new FSError("EINVAL", "node belongs to another filesystem");
+      throw new SystemError("EINVAL", "node belongs to another filesystem");
     }
     if (!node.attached) {
-      throw new FSError("ENOENT", "filesystem node is no longer attached");
+      throw new SystemError("ENOENT", "filesystem node is no longer attached");
     }
     return node;
   }
@@ -174,7 +170,7 @@ export class BrowserFS implements FS<Node, Handle> {
   #directory(node: Node) {
     const result = this.#as_node(node);
     if (result.handle.kind !== "directory") {
-      throw new FSError("ENOTDIR");
+      throw new SystemError("ENOTDIR");
     }
     return result.handle as FileSystemDirectoryHandle;
   }
@@ -204,7 +200,7 @@ export class BrowserFS implements FS<Node, Handle> {
   #open_handle(node: Node, handle: Handle) {
     const current = this.#as_node(node);
     if (!(handle instanceof Handle) || handle.node !== current) {
-      throw new FSError("EBADF");
+      throw new SystemError("EBADF");
     }
     return current;
   }
@@ -312,7 +308,7 @@ export class BrowserFS implements FS<Node, Handle> {
       this.#as_node(current);
       if (changes.size !== undefined) {
         if (current.handle.kind !== "file") {
-          throw new FSError("EISDIR");
+          throw new SystemError("EISDIR");
         }
         const writable = await opfs_call(
           (current.handle as FileSystemFileHandle).createWritable({
@@ -349,7 +345,7 @@ export class BrowserFS implements FS<Node, Handle> {
   async open(node: Node, flags: number) {
     const current = this.#as_node(node);
     if (current.handle.kind !== "file") {
-      throw new FSError("EISDIR");
+      throw new SystemError("EISDIR");
     }
     if (flags & OpenFlags.TRUNCATE) {
       await this.setattr(current, { size: 0n });
@@ -368,10 +364,10 @@ export class BrowserFS implements FS<Node, Handle> {
     const existing = await this.#child(directory, name);
     if (existing) {
       if (flags & OpenFlags.EXCLUSIVE) {
-        throw new FSError("EEXIST");
+        throw new SystemError("EEXIST");
       }
       if (existing.kind !== "file") {
-        throw new FSError("EISDIR");
+        throw new SystemError("EISDIR");
       }
     }
     const file = existing ?? (await opfs_call(directory.getFileHandle(name, { create: true })));
@@ -388,7 +384,7 @@ export class BrowserFS implements FS<Node, Handle> {
   async read(node: Node, handle: Handle, offset: bigint, length: number) {
     const current = this.#open_handle(node, handle);
     if (current.handle.kind !== "file") {
-      throw new FSError("EISDIR");
+      throw new SystemError("EISDIR");
     }
     const file = await opfs_call((current.handle as FileSystemFileHandle).getFile());
     current.metadata.atime = now();
@@ -404,7 +400,7 @@ export class BrowserFS implements FS<Node, Handle> {
     return await this.#mutate(current, async () => {
       this.#open_handle(node, handle);
       if (current.handle.kind !== "file") {
-        throw new FSError("EISDIR");
+        throw new SystemError("EISDIR");
       }
       const writable = await opfs_call(
         (current.handle as FileSystemFileHandle).createWritable({
@@ -459,7 +455,7 @@ export class BrowserFS implements FS<Node, Handle> {
     name = valid_name(name);
     const parent_node = this.#as_node(parent);
     if (await this.#child(this.#directory(parent), name)) {
-      throw new FSError("EEXIST");
+      throw new SystemError("EEXIST");
     }
     const handle = await opfs_call(
       this.#directory(parent).getDirectoryHandle(name, { create: true }),
@@ -478,9 +474,9 @@ export class BrowserFS implements FS<Node, Handle> {
   async #unlink(parent: Node, name: string) {
     name = valid_name(name);
     const child = await this.#lookup(parent, name);
-    if (!child) throw new FSError("ENOENT");
+    if (!child) throw new SystemError("ENOENT");
     if (this.#as_node(child).handle.kind !== "file") {
-      throw new FSError("EISDIR");
+      throw new SystemError("EISDIR");
     }
     await opfs_call(this.#directory(parent).removeEntry(name));
     this.#forget([...this.#as_node(parent).parts, name]);
@@ -493,19 +489,15 @@ export class BrowserFS implements FS<Node, Handle> {
   async #rmdir(parent: Node, name: string) {
     name = valid_name(name);
     const child = await this.#lookup(parent, name);
-    if (!child) throw new FSError("ENOENT");
+    if (!child) throw new SystemError("ENOENT");
     if (this.#as_node(child).handle.kind !== "directory") {
-      throw new FSError("ENOTDIR");
+      throw new SystemError("ENOTDIR");
     }
     await opfs_call(this.#directory(parent).removeEntry(name));
     this.#forget([...this.#as_node(parent).parts, name]);
   }
 
   async #copy(source: FileSystemHandle, destination: FileSystemDirectoryHandle, name: string) {
-    // Portable File System handles provide no atomic recursive rename or
-    // namespace transaction. Copy only into an absent destination and never
-    // delete unrelated destination data. A failed copy may still leave the
-    // partial destination created by this operation.
     if (source.kind === "file") {
       const input = await opfs_call((source as FileSystemFileHandle).getFile());
       const output = await opfs_call(destination.getFileHandle(name, { create: true }));
@@ -533,7 +525,7 @@ export class BrowserFS implements FS<Node, Handle> {
     const new_parent = this.#as_node(newParent);
     if (old_parent === new_parent && oldName === newName) return;
     const source = await this.#lookup(old_parent, oldName);
-    if (!source) throw new FSError("ENOENT");
+    if (!source) throw new SystemError("ENOENT");
     const source_node = this.#as_node(source);
     const old_parts = [...old_parent.parts, oldName];
     const new_parts = [...new_parent.parts, newName];
@@ -541,7 +533,7 @@ export class BrowserFS implements FS<Node, Handle> {
       source_node.handle.kind === "directory" &&
       new_parts.slice(0, old_parts.length).join("/") === old_parts.join("/")
     ) {
-      throw new FSError("EINVAL", "cannot move a directory into itself");
+      throw new SystemError("EINVAL", "cannot move a directory into itself");
     }
 
     // Rename copies the source and then removes it, so a write landing on the
@@ -555,10 +547,13 @@ export class BrowserFS implements FS<Node, Handle> {
     const moved = [...this.#nodes].filter(
       ([key]) => key === old_key || key.startsWith(`${old_key}/`),
     );
+    const existing = await this.#lookup(new_parent, newName);
     const releases: (() => void)[] = [];
     try {
       for (const [, node] of moved) releases.push(await this.#acquire(node));
-      await this.#move(old_parent, oldName, new_parent, newName, source_node, moved);
+      // A write to the old destination must not commit over its replacement.
+      if (existing) releases.push(await this.#acquire(existing));
+      await this.#move(old_parent, oldName, new_parent, newName, source_node, moved, existing);
     } finally {
       for (const release of releases) release();
     }
@@ -571,53 +566,46 @@ export class BrowserFS implements FS<Node, Handle> {
     newName: string,
     source_node: Node,
     moved: [string, Node][],
+    existing: Node | undefined,
   ) {
     const old_parts = [...old_parent.parts, oldName];
     const new_parts = [...new_parent.parts, newName];
-    const existing = await this.#lookup(new_parent, newName);
     if (existing) {
       const existing_node = this.#as_node(existing);
       if (source_node.handle.kind === "directory" && existing_node.handle.kind !== "directory") {
-        throw new FSError("ENOTDIR");
+        throw new SystemError("ENOTDIR");
       }
       if (source_node.handle.kind === "file" && existing_node.handle.kind !== "file") {
-        throw new FSError("EISDIR");
+        throw new SystemError("EISDIR");
       }
-      // Linux applications routinely publish updates by renaming a temporary
-      // file over its destination. The portable browser API cannot make that
-      // replacement atomic, but rejecting it prevents package installation and
-      // similarly fundamental workflows. Keep the source until its replacement
-      // has been copied so a failed operation still retains the new data.
-      await opfs_call(
-        this.#directory(new_parent).removeEntry(newName, {
-          recursive: false,
-        }),
-      );
-      this.#forget(new_parts);
+      if (existing_node.handle.kind === "directory") {
+        // Only an empty directory may be replaced.
+        await opfs_call(this.#directory(new_parent).removeEntry(newName));
+        this.#forget(new_parts);
+      }
     }
 
     const destination = this.#directory(new_parent);
-    const cleanup_destination = () =>
-      destination
-        .removeEntry(newName, {
-          recursive: source_node.handle.kind === "directory",
-        })
-        .catch(() => {});
+    const replacing_file = existing?.handle.kind === "file";
     let copied: FileSystemHandle;
     try {
+      // createWritable stages the new bytes privately. Leave an existing
+      // file in place until close commits them, even if we run out of space.
       copied = await this.#copy(source_node.handle, destination, newName);
-    } catch (error) {
-      await cleanup_destination();
-      throw error;
-    }
-    try {
+      if (replacing_file) this.#forget(new_parts);
       await opfs_call(
         this.#directory(old_parent).removeEntry(oldName, {
           recursive: source_node.handle.kind === "directory",
         }),
       );
     } catch (error) {
-      await cleanup_destination();
+      // Only roll back an entry we created. A replacement either still has
+      // the original data or has already committed the new contents.
+      if (!replacing_file) {
+        await destination
+          .removeEntry(newName, { recursive: source_node.handle.kind === "directory" })
+          .catch(() => {});
+      }
       throw error;
     }
 
@@ -626,9 +614,9 @@ export class BrowserFS implements FS<Node, Handle> {
       const relative = node.parts.slice(old_parts.length);
       let handle: FileSystemHandle = copied;
       for (const component of relative) {
-        if (handle.kind !== "directory") throw new FSError("EIO");
+        if (handle.kind !== "directory") throw new SystemError("EIO");
         const child = await this.#child(handle as FileSystemDirectoryHandle, component);
-        if (!child) throw new FSError("EIO");
+        if (!child) throw new SystemError("EIO");
         handle = child;
       }
       node.handle = handle;

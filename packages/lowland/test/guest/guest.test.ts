@@ -8,6 +8,7 @@ import {
   bootMachine,
   diskStorage,
   type BlockStorage,
+  type MachineExit,
 } from "../../src/machine/index.ts";
 import type { MachinePlugin } from "../../src/machine/plugin.ts";
 import {
@@ -15,6 +16,7 @@ import {
   GuestBootError,
   MountFlags,
   SystemError,
+  type GuestAgent,
   type GuestAgentOptions,
   type Mount,
 } from "../../src/guest/index.ts";
@@ -31,9 +33,8 @@ async function boot(options: GuestAgentOptions, plugins: readonly MachinePlugin[
   return { agent, machine };
 }
 
-async function close(machine: Awaited<ReturnType<typeof bootMachine>>) {
-  machine.close();
-  await machine.closed;
+async function close(guest: GuestAgent) {
+  await guest.shutdown({ timeoutMs: 10_000 });
 }
 
 /** A disk with nothing on it. */
@@ -57,15 +58,17 @@ function needs_recovery(disk: Uint8Array) {
   return (new DataView(disk.buffer, disk.byteOffset + 1024).getUint32(0x60, true) & 0x4) !== 0;
 }
 
-/** Boots a writable ext4 root, writes to it, and closes without unmounting. */
+/** Boots a writable ext4 root, writes to it, syncs, and kills the machine. */
 async function leave_journal_dirty(disk: Uint8Array) {
   const { agent: guest, machine } = await boot({ mounts: [ext4_root_mount(disk)] });
   try {
     await guest.fs.writeTextFile("/unclean-write-test", "journaled\n");
+    await guest.fs.sync();
   } finally {
-    await close(machine);
+    machine.kill();
+    await machine.exited;
   }
-  // The machine closes without unmounting, so the journal still needs
+  // The machine ends without unmounting, so the journal still needs
   // recovery: EXT4_FEATURE_INCOMPAT_RECOVER in s_feature_incompat.
   const superblock = new DataView(disk.buffer, disk.byteOffset + 1024);
   assert.ok(superblock.getUint32(0x60, true) & 0x4);
@@ -75,7 +78,7 @@ guest_test("guest", async (t, fixture) => {
   const guest = await fixture.spawn();
 
   await t.test("configures the network", async () => {
-    const network_configuration = await guest.exec(["sh", "-c", "ip address; ip route"]);
+    const network_configuration = await guest.spawn(["sh", "-c", "ip address; ip route"]);
     const [output, error, status] = await Promise.all([
       collect(network_configuration.stdout),
       collect(network_configuration.stderr),
@@ -122,7 +125,7 @@ guest_test("guest", async (t, fixture) => {
   });
 
   await t.test("mounts devpts", async () => {
-    const probe = await guest.exec([
+    const probe = await guest.spawn([
       "sh",
       "-c",
       "test -c /dev/ptmx && grep -q ' /dev/pts devpts ' /proc/mounts",
@@ -153,7 +156,7 @@ test("finds the mount table's disks whatever the device order", async () => {
     },
   });
   // Another plugin's disk is the machine's first block device.
-  const { agent: guest, machine } = await boot(
+  const { agent: guest } = await boot(
     { mounts: [{ path: "/data", source: data, type: "ext4" }, root_mount()] },
     [{ configure: (setup) => setup.devices.add(decoy) }],
   );
@@ -164,7 +167,7 @@ test("finds the mount table's disks whatever the device order", async () => {
     // The data disk is the ext4 test system.
     await guest.fs.stat("/data/bin/busybox");
   } finally {
-    await close(machine);
+    await close(guest);
   }
 });
 
@@ -196,39 +199,39 @@ test("checks the mount table when the agent is created", () => {
 });
 
 test("stays on its initramfs without a root", async () => {
-  const { agent: guest, machine } = await boot({
+  const { agent: guest } = await boot({
     mounts: [{ path: "/scratch", type: "tmpfs", options: "size=1m" }],
   });
   try {
     // The agent is still /init, and the initramfs has nothing else to run.
     assert.equal((await guest.fs.stat("/init")).isFile, true);
     await assert.rejects(
-      guest.exec(["sh"]),
+      guest.spawn(["sh"]),
       (error) => error instanceof SystemError && error.code === "ENOENT",
     );
     assert.match(await guest.fs.readTextFile("/proc/mounts"), /^tmpfs \/scratch tmpfs rw/m);
   } finally {
-    await close(machine);
+    await close(guest);
   }
 });
 
 test("keeps writes to a writable ext4 root", async () => {
   const disk = new Uint8Array(ext4_rootfs);
   {
-    const { agent: guest, machine } = await boot({ mounts: [ext4_root_mount(disk)] });
+    const { agent: guest } = await boot({ mounts: [ext4_root_mount(disk)] });
     try {
       await guest.fs.writeTextFile("/persistent-write-test", "writable\n");
       assert.match(await guest.fs.readTextFile("/proc/mounts"), /^\/dev\/vda \/ ext4 rw/m);
       await guest.fs.sync();
     } finally {
-      await close(machine);
+      await close(guest);
     }
   }
-  const { agent: guest, machine } = await boot({ mounts: [ext4_root_mount(disk)] });
+  const { agent: guest } = await boot({ mounts: [ext4_root_mount(disk)] });
   try {
     assert.equal(await guest.fs.readTextFile("/persistent-write-test"), "writable\n");
   } finally {
-    await close(machine);
+    await close(guest);
   }
 });
 
@@ -236,7 +239,7 @@ test("discards writes to an overlay root", async () => {
   const disk = new Uint8Array(ext4_rootfs);
   const original = disk.slice();
   for (let boots = 0; boots < 2; boots++) {
-    const { agent: guest, machine } = await boot({
+    const { agent: guest } = await boot({
       mounts: [ext4_root_mount(disk, "overlay")],
     });
     try {
@@ -248,7 +251,7 @@ test("discards writes to an overlay root", async () => {
       assert.match(await guest.fs.readTextFile("/proc/mounts"), /^overlay \/ overlay rw/m);
       await guest.fs.sync();
     } finally {
-      await close(machine);
+      await close(guest);
     }
   }
   assert.deepEqual(disk, original);
@@ -257,7 +260,7 @@ test("discards writes to an overlay root", async () => {
 test("mounts a read-only root read-only", async () => {
   const disk = new Uint8Array(ext4_rootfs);
   const original = disk.slice();
-  const { agent: guest, machine } = await boot({ mounts: [ext4_root_mount(disk, "ro")] });
+  const { agent: guest } = await boot({ mounts: [ext4_root_mount(disk, "ro")] });
   try {
     assert.match(await guest.fs.readTextFile("/proc/mounts"), /^\/dev\/vda \/ ext4 ro/m);
     await assert.rejects(
@@ -265,7 +268,7 @@ test("mounts a read-only root read-only", async () => {
       (error) => error instanceof SystemError && error.code === "EROFS",
     );
   } finally {
-    await close(machine);
+    await close(guest);
   }
   assert.deepEqual(disk, original);
 });
@@ -274,7 +277,7 @@ test("mounts a shared directory as an overlay's lower layer", async () => {
   const directory = await mkdtemp(join(tmpdir(), "guest-share-overlay-"));
   try {
     await writeFile(join(directory, "host.txt"), "from the host\n");
-    const { agent: guest, machine } = await boot({
+    const { agent: guest } = await boot({
       mounts: [root_mount(), { path: "/share", source: new NodeFS(directory), mode: "overlay" }],
     });
     try {
@@ -284,7 +287,7 @@ test("mounts a shared directory as an overlay's lower layer", async () => {
       assert.equal(await guest.fs.readTextFile("/share/host.txt"), "from the guest\n");
       assert.match(await guest.fs.readTextFile("/proc/mounts"), /^overlay \/share overlay rw/m);
     } finally {
-      await close(machine);
+      await close(guest);
     }
     assert.equal(await readFile(join(directory, "host.txt"), "utf8"), "from the host\n");
     await assert.rejects(readFile(join(directory, "guest.txt")), { code: "ENOENT" });
@@ -295,13 +298,13 @@ test("mounts a shared directory as an overlay's lower layer", async () => {
 
 test("tries each block filesystem for a disk without a type", async () => {
   const data = new Uint8Array(ext4_rootfs);
-  const { agent: guest, machine } = await boot({
+  const { agent: guest } = await boot({
     mounts: [root_mount(), { path: "/data", source: data, mode: "ro" }],
   });
   try {
     assert.match(await guest.fs.readTextFile("/proc/mounts"), /^\/dev\/vd[a-z] \/data ext4 ro/m);
   } finally {
-    await close(machine);
+    await close(guest);
   }
 });
 
@@ -339,18 +342,18 @@ test("fails to mount a dirty ext4 journal on read-only storage", async () => {
   // Read-only storage was never written, so the journal is still there.
   assert.deepEqual(disk, dirty);
   // A writable root replays it.
-  const { agent: guest, machine } = await boot({ mounts: [ext4_root_mount(disk)] });
+  const { agent: guest } = await boot({ mounts: [ext4_root_mount(disk)] });
   try {
     assert.equal(await guest.fs.readTextFile("/unclean-write-test"), "journaled\n");
   } finally {
-    await close(machine);
+    await close(guest);
   }
 });
 
 test("resolves mount points inside the root, whatever symlinks it holds", async () => {
   const disk = new Uint8Array(ext4_rootfs);
   {
-    const { agent: guest, machine } = await boot({ mounts: [ext4_root_mount(disk)] });
+    const { agent: guest } = await boot({ mounts: [ext4_root_mount(disk)] });
     try {
       // Absolute symlinks, at the top and beneath a directory, and a relative
       // one that climbs past the root. Resolved from the initramfs, each
@@ -362,10 +365,10 @@ test("resolves mount points inside the root, whatever symlinks it holds", async 
       await guest.fs.symlink("../../../../run", "/up");
       await guest.fs.sync();
     } finally {
-      await close(machine);
+      await close(guest);
     }
   }
-  const { agent: guest, machine } = await boot({
+  const { agent: guest } = await boot({
     mounts: [
       ext4_root_mount(disk),
       { path: "/alias", type: "tmpfs" },
@@ -374,16 +377,17 @@ test("resolves mount points inside the root, whatever symlinks it holds", async 
     ],
   });
   try {
-    // Each mount is in the new root, at the path its symlink names there.
+    // Each mount is in the new root, at the path its symlink names there,
+    // after the scratch /run and /tmp the boot mounts beneath a root.
     const mounts = await guest.fs.readTextFile("/proc/mounts");
     const tmpfs = mounts.split("\n").filter((line) => line.startsWith("tmpfs "));
     assert.deepEqual(
       tmpfs.map((line) => line.split(" ")[1]),
-      ["/run", "/run/made", "/run/climbed"],
+      ["/run", "/tmp", "/run", "/run/made", "/run/climbed"],
     );
     assert.equal((await guest.fs.lstat("/alias")).isSymlink, true);
   } finally {
-    await close(machine);
+    await close(guest);
   }
 });
 
@@ -397,11 +401,11 @@ test("a failed boot leaves the storage it mounted clean", async () => {
       error instanceof GuestBootError && error.step === "mounting m1 (1048576 bytes) at /data",
   );
   assert.equal(needs_recovery(disk), false);
-  const { agent: guest, machine } = await boot({ mounts: [ext4_root_mount(disk, "ro")] });
+  const { agent: guest } = await boot({ mounts: [ext4_root_mount(disk, "ro")] });
   try {
     assert.match(await guest.fs.readTextFile("/proc/mounts"), /^\/dev\/vda \/ ext4 ro/m);
   } finally {
-    await close(machine);
+    await close(guest);
   }
 });
 
@@ -412,7 +416,7 @@ test("a failed boot leaves the storage it mounted clean", async () => {
  */
 async function image_without_sys_directory() {
   const image = new Uint8Array(ext4_rootfs);
-  const { agent: guest, machine } = await boot({
+  const { agent: guest } = await boot({
     mounts: [root_mount(), { path: "/image", source: image, type: "ext4" }],
   });
   try {
@@ -420,7 +424,7 @@ async function image_without_sys_directory() {
     await guest.fs.writeTextFile("/image/sys", "not a directory\n");
     await guest.unmount("/image");
   } finally {
-    await close(machine);
+    await close(guest);
   }
   assert.equal(needs_recovery(image), false);
   return image;
@@ -442,13 +446,13 @@ async function fail_moving_sys(image: Uint8Array, data: Uint8Array) {
 
 /** Mounts `data` read-only, which a journal that needs recovery would refuse. */
 async function assert_mounts_read_only(data: Uint8Array) {
-  const { agent: reader, machine } = await boot({
+  const { agent: reader } = await boot({
     mounts: [root_mount(), { path: "/data", source: data, type: "ext4", mode: "ro" }],
   });
   try {
     assert.match(await reader.fs.readTextFile("/proc/mounts"), /^\/dev\/vd[a-z] \/data ext4 ro/m);
   } finally {
-    await close(machine);
+    await close(reader);
   }
 }
 
@@ -509,13 +513,19 @@ test("powering off unmounts every filesystem, however many there are", async () 
   ]);
   try {
     const device = await guest.disk("data");
-    // The data disk comes last, after more mounts than a fixed-size table
-    // would hold.
+    // Mount more filesystems than a fixed-size table would hold. The agent
+    // can issue the syscalls directly, avoiding 600 short-lived processes.
+    await guest.fs.mkdir("/t");
+    for (let i = 1; i <= 300; i++) {
+      const path = `/t/${i}`;
+      await guest.fs.mkdir(path);
+      await guest.mount("t", path, { type: "tmpfs" });
+    }
+    // Mount the data disk last from inside the guest.
     const result = await guest.run([
       "sh",
       "-c",
-      `for i in $(seq 300); do mkdir -p /t/$i && mount -t tmpfs t /t/$i || exit 1; done
-       mkdir /data && mount -t ext4 ${device} /data && echo kept > /data/marker && grep -c . /proc/mounts`,
+      `mkdir /data && mount -t ext4 ${device} /data && echo kept > /data/marker && grep -c . /proc/mounts`,
     ]);
     assert.equal(result.status.success, true, new TextDecoder().decode(result.stderr));
     assert.ok(Number(new TextDecoder().decode(result.stdout)) > 300);
@@ -523,24 +533,24 @@ test("powering off unmounts every filesystem, however many there are", async () 
     // BusyBox poweroff's signal. It ends this session, so the kill may not
     // get to report back.
     await guest.run(["kill", "-USR2", "1"]).catch(() => {});
-    await machine.closed;
+    assert.deepEqual(await machine.exited, { reason: "poweroff" });
   } catch (error) {
-    await close(machine);
+    await close(guest);
     throw error;
   }
   assert.equal(needs_recovery(data), false);
-  const { agent: reader, machine: second } = await boot({
+  const { agent: reader } = await boot({
     mounts: [root_mount(), { path: "/data", source: data, type: "ext4", mode: "ro" }],
   });
   try {
     assert.equal(await reader.fs.readTextFile("/data/marker"), "kept\n");
   } finally {
-    await close(second);
+    await close(reader);
   }
 });
 
 test("finds disks by their exact serials", async () => {
-  const { agent: guest, machine } = await boot({ mounts: [root_mount()] }, [
+  const { agent: guest } = await boot({ mounts: [root_mount()] }, [
     other_disks(
       { serial: "data disk" },
       { serial: "data disk " },
@@ -563,7 +573,7 @@ test("finds disks by their exact serials", async () => {
       (error) => error instanceof SystemError && error.code === "ENODEV",
     );
   } finally {
-    await close(machine);
+    await close(guest);
   }
 });
 
@@ -581,7 +591,7 @@ test("rejects a mount table disk whose serial another disk shares", async () => 
 
 test("runs a custom boot", async () => {
   const steps: string[] = [];
-  const { agent: guest, machine } = await boot({
+  const { agent: guest } = await boot({
     mounts: [{ path: "/", source: rootfs, mode: "ro" }],
     async boot(guest) {
       await guest.fs.mkdir("/proc");
@@ -608,7 +618,7 @@ test("runs a custom boot", async () => {
     const result = await guest.run(["sh", "-c", "echo booted > /tmp/custom && cat /tmp/custom"]);
     assert.equal(new TextDecoder().decode(result.stdout), "booted\n");
   } finally {
-    await close(machine);
+    await close(guest);
   }
 });
 
@@ -653,20 +663,20 @@ test("init runs as PID 1's child, and its exit powers off cleanly", async () => 
     // The init's exit is the machine's power-off, which also ends this
     // session, so the kill may not get to report back.
     await guest.run(["kill", pid]).catch(() => {});
-    await machine.closed;
+    assert.deepEqual(await machine.exited, { reason: "poweroff" });
   } catch (error) {
-    await close(machine);
+    await close(guest);
     throw error;
   }
   // The agent unmounted the root before powering off, so the journal is
   // clean and read-only storage mounts it.
   const superblock = new DataView(disk.buffer, disk.byteOffset + 1024);
   assert.equal(superblock.getUint32(0x60, true) & 0x4, 0);
-  const { agent: reader, machine: second } = await boot({ mounts: [ext4_root_mount(disk, "ro")] });
+  const { agent: reader } = await boot({ mounts: [ext4_root_mount(disk, "ro")] });
   try {
     await reader.fs.stat("/init-wrote");
   } finally {
-    await close(second);
+    await close(reader);
   }
 });
 
@@ -677,68 +687,41 @@ test("reports an init that cannot start", async () => {
   );
 });
 
-test("closing before the agent is ready does not wait for it", async () => {
-  let machine_closed: Promise<void> | undefined;
-  const closer: MachinePlugin = {
+test("a machine killed before the agent is ready does not wait for it", async () => {
+  let machine_exited: Promise<MachineExit> | undefined;
+  const killer: MachinePlugin = {
     configure() {},
     booted(machine) {
-      machine_closed = machine.closed;
-      setTimeout(() => machine.close(), 0);
+      machine_exited = machine.exited;
+      setTimeout(() => machine.kill(), 0);
     },
   };
   await assert.rejects(
-    bootMachine({ cpus: 1, plugins: [closer, guestAgent({ mounts: [ext4_root_mount()] })] }),
-    /machine closed before guest agent became ready/,
+    bootMachine({ cpus: 1, plugins: [killer, guestAgent({ mounts: [ext4_root_mount()] })] }),
+    /machine ended \(kill\) before guest agent became ready/,
   );
-  assert(machine_closed);
-  await machine_closed;
+  assert(machine_exited);
+  assert.deepEqual(await machine_exited, { reason: "kill" });
 });
 
 async function read_back(disk: Uint8Array<ArrayBuffer>) {
-  const { agent: guest, machine } = await boot({ mounts: [ext4_root_mount(disk)] });
+  const { agent: guest } = await boot({ mounts: [ext4_root_mount(disk)] });
   try {
     return await guest.fs.readTextFile("/close-sync-test");
   } finally {
-    await close(machine);
+    await close(guest);
   }
 }
 
-test("closing the machine keeps writes to an ext4 root", async (t) => {
-  await t.test("with close()", async () => {
-    const disk = new Uint8Array(ext4_rootfs);
-    const { agent: guest, machine } = await boot({ mounts: [ext4_root_mount(disk)] });
-    await guest.fs.writeTextFile("/close-sync-test", "closed\n");
-    await close(machine);
-    assert.equal(await read_back(disk), "closed\n");
-  });
-
-  await t.test("with await using", async () => {
-    const disk = new Uint8Array(ext4_rootfs);
-    {
-      const guest = guestAgent({ mounts: [ext4_root_mount(disk)] });
-      await using _machine = await bootMachine({ cpus: 1, plugins: [guest] });
-      await guest.fs.writeTextFile("/close-sync-test", "disposed\n");
-    }
-    assert.equal(await read_back(disk), "disposed\n");
-  });
-
-  await t.test("from a closing hook listed after the agent", async () => {
-    const disk = new Uint8Array(ext4_rootfs);
-    const guest = guestAgent({ mounts: [ext4_root_mount(disk)] });
-    const late_writer: MachinePlugin = {
-      configure() {},
-      async closing() {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        await guest.fs.writeTextFile("/close-sync-test", "late\n");
-      },
-    };
-    const machine = await bootMachine({ cpus: 1, plugins: [guest, late_writer] });
-    await close(machine);
-    assert.equal(await read_back(disk), "late\n");
-  });
+test("the agent syncs writes to an ext4 root before shutting down", async () => {
+  const disk = new Uint8Array(ext4_rootfs);
+  const { agent: guest } = await boot({ mounts: [ext4_root_mount(disk)] });
+  await guest.fs.writeTextFile("/close-sync-test", "closed\n");
+  assert.deepEqual(await guest.shutdown(), { reason: "poweroff" });
+  assert.equal(await read_back(disk), "closed\n");
 });
 
-test("a sync stuck in host storage forces teardown", async () => {
+test("a shutdown stuck in host storage ends in a kill", async () => {
   const disk = new Uint8Array(ext4_rootfs);
   const stuck = Promise.withResolvers<void>();
   let hang = false;
@@ -758,15 +741,16 @@ test("a sync stuck in host storage forces teardown", async () => {
     },
   };
   const root: Mount = { path: "/", source: storage, type: "ext4" };
-  const guest = guestAgent({ mounts: [root], syncTimeoutMs: 1000 });
+  const guest = guestAgent({ mounts: [root] });
   const machine = await bootMachine({ cpus: 1, plugins: [guest] });
   await guest.fs.writeTextFile("/close-sync-test", "stuck\n");
   hang = true;
-  machine.close();
-  await assert.rejects(machine.closed, /did not sync its filesystems/);
+  const started = performance.now();
+  assert.deepEqual(await guest.shutdown({ timeoutMs: 1000 }), { reason: "kill" });
+  assert.ok(performance.now() - started < 5000);
 
   // The abandoned flush failing later reaches the finished machine as a no-op.
   stuck.reject(new Error("late flush failure"));
   await new Promise((resolve) => setTimeout(resolve, 100));
-  await assert.rejects(machine.closed, /did not sync its filesystems/);
+  assert.deepEqual(await machine.exited, { reason: "kill" });
 });

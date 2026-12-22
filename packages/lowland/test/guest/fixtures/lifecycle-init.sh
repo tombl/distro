@@ -20,6 +20,10 @@ case "$cmdline" in
   echo "lifecycle: powering off"
   exec /sbin/poweroff -f
   ;;
+*" lifecycle=reboot "*)
+  echo "lifecycle: rebooting"
+  exec /sbin/reboot -f
+  ;;
 *" lifecycle=network "*)
   # The kernel configured the network from ip= before this ran.
   echo "lifecycle: network"

@@ -3,7 +3,7 @@
 // Bundles small applications that import different parts of lowland, with
 // Vite and with esbuild, and checks which of the package's assets each output
 // contains. An application must contain the assets of what it imports and
-// nothing else: in particular, the canonical images only with lowland/image.
+// nothing else. Composing the machine and guest directly needs no root image.
 //
 // Vite emits every `new URL("…", import.meta.url)` asset as a file and
 // rewrites the URL to it, so an asset is in its output when the file is
@@ -49,8 +49,8 @@ interface App {
 }
 
 const APPS: Record<string, App> = {
-  // The minimal application, without and with lowland/image.
-  linux: { entry: "linux.js", assets: ["kernel", "agent"] },
+  // Linux includes the default image, whether selected implicitly or explicitly.
+  linux: { entry: "linux.js", assets: ["kernel", "agent", "rootfs"] },
   "linux + image": { entry: "linux-image.js", assets: ["kernel", "agent", "rootfs"] },
   // Each layer on its own, and the layers beneath Linux together.
   machine: { entry: "machine.js", assets: ["kernel"] },
@@ -58,6 +58,7 @@ const APPS: Record<string, App> = {
   browser: { entry: "browser.js", assets: [] },
   image: { entry: "image.js", assets: ["rootfs"] },
   node: { entry: "node.js", assets: [], node: true },
+  "machine + guest": { entry: "machine-guest.js", assets: ["kernel", "agent"] },
   "machine + guest + image": {
     entry: "machine-guest-image.js",
     assets: ["kernel", "agent", "rootfs"],
