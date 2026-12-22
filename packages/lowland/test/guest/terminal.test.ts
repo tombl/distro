@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import type { ChildProcess } from "../../src/guest/index.ts";
+import { bash } from "./assets.ts";
 import { guest_test } from "./fixture.ts";
 import { collect } from "./helpers.ts";
 
@@ -263,4 +264,70 @@ guest_test("terminal processes", async (t, fixture) => {
     await child.status;
     await child[Symbol.asyncDispose]();
   });
+});
+
+// A shell can receive Ctrl-C while the command it is starting does not exist
+// yet, or does not have the terminal yet, and then has to pass it on.
+guest_test("Ctrl-C while a command starts", async (t, fixture) => {
+  const guest = await fixture.spawn();
+  await guest.fs.writeFile("/tmp/bash", bash);
+  await guest.fs.chmod("/tmp/bash", 0o755);
+  // Competition for the one CPU keeps each command starting for longer.
+  const busy = await Promise.all(
+    Array.from({ length: 3 }, () => guest.spawn(["sh", "-c", "while :; do :; done"])),
+  );
+
+  const shells = { sh: ["sh"], bash: ["/tmp/bash", "--noprofile", "--norc"] };
+  for (const [name, shell] of Object.entries(shells)) {
+    for (const command of ["sleep 1000", "sleep 1000 | sleep 1000"]) {
+      await t.test(`${name} interrupts ${command}`, async () => {
+        const screen = new Screen(
+          await guest.spawn([...shell, "-i"], {
+            terminal: true,
+            env: { PS1: "$ ", ENV: "/dev/null", TERM: "dumb" },
+          }),
+        );
+        try {
+          await screen.expect(/\$ $/);
+          for (let round = 0; round < 60; round++) {
+            await screen.type(`${command}\n`);
+            await screen.expect(/\n/);
+            await new Promise((resolve) => setTimeout(resolve, round % 30));
+            await screen.type("\x03");
+            await screen.expect(/\$ $/);
+          }
+          // Bash can give up on a command and leave it running.
+          const { stdout } = await guest.run(["sh", "-c", "pidof sleep; :"]);
+          assert.equal(new TextDecoder().decode(stdout), "");
+        } finally {
+          await screen.process[Symbol.asyncDispose]();
+        }
+      });
+    }
+
+    await t.test(`${name} interrupts a command of a script that traps SIGINT`, async () => {
+      let interrupted = 0;
+      for (let delay = 0; delay < 20; delay++) {
+        const screen = new Screen(
+          await guest.spawn([...shell, "-c", 'trap "exit 3" INT; echo go; sleep 1000'], {
+            terminal: true,
+          }),
+        );
+        try {
+          await screen.expect(/go/);
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          await screen.type("\x03");
+          const late = new Promise((resolve) => setTimeout(resolve, 2_000));
+          if (await Promise.race([screen.process.status, late])) interrupted++;
+        } finally {
+          await screen.process[Symbol.asyncDispose]();
+        }
+      }
+      // As in any shell, a trap set off just before the fork waits for the
+      // command to end, so allow for the odd one.
+      assert.ok(interrupted >= 17, `interrupted only ${interrupted} of 20`);
+    });
+  }
+
+  await Promise.all(busy.map((process) => process[Symbol.asyncDispose]()));
 });

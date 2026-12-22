@@ -14,6 +14,9 @@ export const ext4_rootfs = await asset("rootfs.ext4");
 /** A static guest executable that exercises the guest-side network stack. */
 export const network_test = await asset("network-test");
 
+/** Bash, which the test root file system does not include. */
+export const bash = await asset("bash");
+
 /** A static guest executable whose entrypoint executes Wasm `unreachable`. */
 export const user_trap = await asset("user-trap");
 

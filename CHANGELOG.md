@@ -201,6 +201,8 @@
   repeated SYN-ACKs and checks for lost receive window updates.
 - Fixed BrowserFS losing nodes when namespace operations overlap, and losing
   writes to a file that a rename was moving.
+- Fixed Ctrl-C being lost when it was pressed just as a shell started a
+  command: the command kept running, and Bash could also exit.
 - Fixed `copy_from_user()` and `copy_to_user()` copying nothing when a range
   ran off the end of process memory, which hung writes and failed reads that
   should have been short.

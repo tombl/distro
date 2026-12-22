@@ -1,5 +1,6 @@
 {
   apk-tools-host,
+  bash,
   basic-init,
   busybox,
   lib,
@@ -70,6 +71,7 @@ let
       contents = [ busybox ];
     };
     "clone-released-memory" = "${test-program "clone-released-memory"}/bin/clone-released-memory";
+    bash = "${bash}/bin/bash";
     "exec-creds" = "${test-program "exec-creds"}/bin/exec-creds";
     "network-test" = "${test-program "network-test"}/bin/network-test";
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";

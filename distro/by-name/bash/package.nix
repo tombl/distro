@@ -84,6 +84,7 @@ stdenv.mkDerivation (finalAttrs: {
     ./wasm-process-substitution-clone.patch
     ./wasm-coproc-clone.patch
     ./wasm-null-command-clone.patch
+    ./wasm-launch-sigint.patch
   ];
 
   depsBuildBuild = [ pkgs.stdenv.cc ];

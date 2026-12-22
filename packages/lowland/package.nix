@@ -347,6 +347,7 @@ let
         assets.agent
       ];
       assets = test-assets.select [
+        "bash"
         "boot.cpio"
         "clone-released-memory"
         "exec-creds"
