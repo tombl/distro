@@ -29,12 +29,18 @@ interface Platform {
   spare_memory_idle_ms: number;
   /** Whether the engine has the WebKit bug instances.ts works around. */
   memories_must_outlive_instances: boolean;
+  /** Whether threads that sleep can stop the engine's collector: see collection.ts. */
+  sleep_stops_collector: boolean;
+}
+
+export function is_webkit(user_agent: string): boolean {
+  // Chromium names AppleWebKit too, but every browser on iOS is WebKit.
+  return user_agent.includes("AppleWebKit/") && !/Chrom(e|ium)\//.test(user_agent);
 }
 
 /** Whether a browser is WebKit older than Safari 27.3, the first with the fix. */
 export function webkit_lacks_memory_fix(user_agent: string): boolean {
-  // Chromium names AppleWebKit too, but every browser on iOS is WebKit.
-  if (!user_agent.includes("AppleWebKit/") || /Chrom(e|ium)\//.test(user_agent)) return false;
+  if (!is_webkit(user_agent)) return false;
   // Some iOS browsers and web views leave out the version, so assume the bug.
   const version = /\bVersion\/(\d+)(?:\.(\d+))?/.exec(user_agent);
   if (!version) return true;
@@ -42,6 +48,8 @@ export function webkit_lacks_memory_fix(user_agent: string): boolean {
   const minor = Number(version[2] ?? 0);
   return major < 27 || (major === 27 && minor < 3);
 }
+
+const user_agent = globalThis.navigator?.userAgent ?? "";
 
 const web: Platform = {
   async load_wasm(url) {
@@ -65,7 +73,8 @@ const web: Platform = {
   held_memory_limit: { memories: 8, bytes: 256 * 2 ** 20 },
   // A burst of spawns reuses its spares within milliseconds.
   spare_memory_idle_ms: 1000,
-  memories_must_outlive_instances: webkit_lacks_memory_fix(globalThis.navigator?.userAgent ?? ""),
+  memories_must_outlive_instances: webkit_lacks_memory_fix(user_agent),
+  sleep_stops_collector: is_webkit(user_agent),
 };
 
 // Hand-written types for the slices of the node builtins we use, so that
@@ -110,6 +119,7 @@ function node(getBuiltinModule: GetBuiltinModule, process: NodeProcess): Platfor
     // Dropping a spare would free nothing until V8 collects it.
     spare_memory_idle_ms: Infinity,
     memories_must_outlive_instances: false,
+    sleep_stops_collector: false,
   };
 }
 
