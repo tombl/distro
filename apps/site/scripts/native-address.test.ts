@@ -8,7 +8,7 @@ import { createServer, type Socket } from "node:net";
 import { resolve } from "node:path";
 import { after, test } from "node:test";
 
-const packages = resolve(import.meta.dirname, "../../../distro/by-name");
+const packages = resolve(import.meta.dirname, "../../../packages/lowland/src/pkgs");
 const directory = mkdtempSync("/tmp/lowland-address-");
 after(() => rmSync(directory, { recursive: true }));
 

@@ -10,11 +10,12 @@ import { version } from "./version.ts";
 const { lib } = pkgs;
 const source = (path: string) => host(new URL(path, import.meta.url));
 
-export const lowland_workspace = lib.pkg(() => ({
+export const lowland_workspace = lib.pkg(({ revision = 0 }) => ({
   name: "lowland-workspace",
   version,
   description: "The desktop this window is part of",
   license: "MIT",
+  apk: { revision },
   runtimeDeps: [
     windows.workspace(),
     windows.open(),
@@ -35,8 +36,8 @@ export const lowland_workspace = lib.pkg(() => ({
 
 /** The site itself, which an installed system serves. Run `pnpm build:boot` first. */
 export const lowland_boot = lib.pkg(() => {
-  // Only the hosted site has these.
-  const hosted = ["_headers", "service-worker.js"];
+  // Only the hosted site has these, and the live system's image.
+  const hosted = /^(_headers|service-worker\.js|rootfs[-.].*)$/;
   const names = readdirSync(new URL("dist", import.meta.url));
   return {
     name: "lowland-boot",
@@ -47,7 +48,7 @@ export const lowland_boot = lib.pkg(() => {
     output: tree({
       ...Object.fromEntries(
         names
-          .filter((name) => !hosted.includes(name))
+          .filter((name) => !hosted.test(name))
           .map((name) => [`/boot/${name}`, source(`dist/${name}`)]),
       ),
       "/boot/boot.json": source("boot.json"),

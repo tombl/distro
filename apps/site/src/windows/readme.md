@@ -38,7 +38,7 @@ last command. Neither JavaScript nor launcher registration is required.
 | [packages](packages) | `packages [name]` | Browse, install, update and remove packages with `apk` |
 
 [open](open) dispatches a directory to Files and a file or pipe to Preview.
-Use `view` directly to present a live URL. [packages.nix](packages.nix)
+Use `view` directly to present a live URL. [packages.ts](packages.ts)
 builds the guest packages. Their pages come from [one script](../../scripts/windows.ts),
 which needs no Nix: `pnpm --filter @lowland/site build:windows` writes them
 to `apps/site/build/windows`. App directories contain their entry point,

@@ -3,16 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "artifacts": "cd ../.. && nix run .#site-artifacts",
     "compile": "tsc -b tsconfig.boot.json tsconfig.workers.json tsconfig.service-worker.json",
     "build:boot": "pnpm run compile && node scripts/build.ts",
-    "build": "pnpm run build:boot && node scripts/image.ts assets/rootfs.erofs dist",
+    "build": "pnpm run build:boot && pnpm run build:rootfs && node scripts/image.ts assets/rootfs.erofs dist",
     "build:windows": "node scripts/windows.ts build/windows",
     "build:docs": "rm -rf build/docs && cp -r ../../docs build/docs && node ../../scripts/guest-docs.ts build/docs && node ../../scripts/guest-docs-check.ts build/docs",
     "build:guest": "pnpm run build:windows && pnpm run build:docs",
-    "build:rootfs": "pnpm run build:guest && lowland build ./rootfs.ts -o assets/rootfs.erofs",
-    "dev": "pnpm --filter lowland build && pnpm run compile && node scripts/dev.ts",
-    "check": "tsc && tsc -p tsconfig.build.json && tsc --noEmit -p tsconfig.workers.json && tsc --noEmit -p tsconfig.service-worker.json && tsc -p scripts && node --test src/scripts/disk-advice.test.mjs"
+    "build:rootfs": "pnpm run build:guest && node ../../scripts/build.ts rootfs.ts assets/rootfs.erofs",
+    "dev": "pnpm --filter lowland build && pnpm run build:rootfs && pnpm run compile && node scripts/dev.ts",
+    "check": "tsc && tsc -p tsconfig.build.json && tsc --noEmit -p tsconfig.workers.json && tsc --noEmit -p tsconfig.service-worker.json && tsc -p scripts && node --test src/scripts/disk-advice.test.mjs",
+    "test": "node --test \"src/**/*.test.mjs\""
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

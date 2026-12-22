@@ -13,15 +13,9 @@ function link(source: string, path: string) {
 }
 
 const lowland = "node_modules/lowland";
-for (const path of [
-  "assets/rootfs.erofs",
-  `${lowland}/assets/agent.cpio`,
-  `${lowland}/assets/vmlinux.wasm`,
-]) {
-  if (!existsSync(path))
-    throw new Error(
-      `Missing ${path}. Run pnpm artifacts in apps/site or copy the three native files.`,
-    );
+for (const name of ["agent.cpio", "vmlinux.wasm"]) {
+  if (!existsSync(`${lowland}/assets/${name}`))
+    throw new Error(`Missing packages/lowland/assets/${name}. Run pnpm artifacts to get it.`);
 }
 
 rmSync(site, { recursive: true, force: true });
