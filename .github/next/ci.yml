@@ -340,13 +340,24 @@ jobs:
       - uses: ./.github/actions/packages
         with:
           finished: true
-      # For the images scripts/test-assets.ts and test/assets.ts still build with Nix.
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: cachix/cachix-action@v17
-        with:
-          name: linuxwasm
-          skipPush: true
       - run: npm run --prefix packages/lowland test:${{ matrix.suite }}
+
+  packed-package:
+    name: Packed package
+    needs:
+      - bootstrap
+      - collect
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          finished: true
+      - run: npm install --global pnpm@11.13.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm bundle-check
 
   package-tests:
     name: Package tests / ${{ matrix.shard }}
@@ -394,7 +405,7 @@ jobs:
       - uses: ./.github/actions/packages
         with:
           finished: true
-      # For the images and the site scripts/test-assets.ts still builds with Nix.
+      # For the site, which scripts/test-assets.ts still builds with Nix.
       - uses: nixbuild/nix-quick-install-action@v35
       - uses: cachix/cachix-action@v17
         with:
@@ -435,6 +446,7 @@ jobs:
       - unit
       - kernel-probes
       - guest-tests
+      - packed-package
       - package-tests
       - browser-tests
     if: >-
@@ -580,6 +592,7 @@ jobs:
       - unit
       - kernel-probes
       - guest-tests
+      - packed-package
       - package-tests
       - browser-tests
     if: >-

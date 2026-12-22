@@ -79,10 +79,9 @@ cover private LANs, Node forwarding and browser HTTP.
 
 ## Testing
 
-The VM suites use Node’s test runner. Nix builds the guest programs, APKs
-and disks. The JavaScript tests own the boot and assertions. A local run can
-reuse exported fixtures by setting `LOWLAND_TEST_ASSETS` to the directory
-produced by `nix build .#test-assets`. See [Building and running](https://github.com/tombl/distro/blob/main/contributing.md#building-and-running).
+The VM suites use Node’s test runner. The tests build the guest programs, APKs
+and disks they need from recipes, the first time they run, and keep them in
+`~/.cache/lowland/build`. See [Building and running](https://github.com/tombl/distro/blob/main/contributing.md#building-and-running).
 
 The SDK and packaged Go programs each share a guest across subtests. A fresh
 machine is appropriate when testing isolation, startup, failure or shutdown.

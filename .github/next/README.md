@@ -11,6 +11,7 @@ plan ──────┘                                         ├─► col
 unit, npm-packages                                   │      ├─► kernel-probes ─┐
                                                      │      ├─► guest-tests    ├─► deploy-site
            (skipped if nothing has changed) ─────────┘      ├─► package-tests  │   publish-release
+                                                            ├─► packed-package │
                                                             └─► browser-tests ─┘
 ```
 
