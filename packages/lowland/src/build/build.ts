@@ -21,6 +21,7 @@ import { type Shell, ShellExit, type StepShell } from "./shell.ts";
 import { read_record, type Store } from "./store.ts";
 import {
   type Hash,
+  MissingObject,
   ROOT_MODE,
   type TreeEntry,
   compareNames,
@@ -222,7 +223,7 @@ export function store_trees(store: Store, signal?: AbortSignal): Trees {
       if (!entries) {
         entries = (async () => {
           const blob = await store.get(hash, reading);
-          if (!blob) throw new Error(`the store has no tree object ${hash}`);
+          if (!blob) throw new MissingObject(`the store has no tree object ${hash}`);
           return decodeTree(new Uint8Array(await blob.arrayBuffer()));
         })();
         cache.set(hash, entries);
@@ -453,8 +454,50 @@ function describe(entry: TreeEntry | undefined): string {
  * stored, trees are merged, and exec steps run unless the store already has
  * their output. Each artifact is built once, however often it appears.
  * Build a whole graph in one call, then use the result.
+ *
+ * A cached result is trusted to be whole, so its files are only read when
+ * something needs them. If that finds one missing, the build starts over,
+ * checking every cached result and rebuilding those with files missing.
  */
 export async function build(artifact: Artifact, options: BuildOptions): Promise<BuildResult> {
+  try {
+    return await build_once(artifact, options, false);
+  } catch (error) {
+    if (options.shell || !lost_object(error)) throw error;
+    options.signal?.throwIfAborted();
+    return build_once(artifact, options, true);
+  }
+}
+
+/** Whether a build failed for want of an object, perhaps while running a step. */
+function lost_object(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause)
+    if (cause instanceof MissingObject) return true;
+  return false;
+}
+
+/** Whether the store has every directory and file of a cached result. */
+async function is_whole(store: Store, trees: Trees, built: Built, signal: AbortSignal) {
+  const read = files(store, built.packs, signal);
+  const visit = async (entry: TreeEntry): Promise<void> => {
+    if (entry.kind === "file") await read(entry.hash, entry.size);
+    if (entry.kind === "dir")
+      for (const child of await trees.read(entry.hash, signal)) await visit(child);
+  };
+  try {
+    await visit(to_entry("out", built));
+    return true;
+  } catch (error) {
+    if (error instanceof MissingObject) return false;
+    throw error;
+  }
+}
+
+async function build_once(
+  artifact: Artifact,
+  options: BuildOptions,
+  verify: boolean,
+): Promise<BuildResult> {
   const { store, scratch, executor = machineExecutor, onProgress, shell } = options;
   const failure = new AbortController();
   const signal = options.signal
@@ -644,7 +687,8 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
     if (record) {
       const { output, packs } = decodeResult(record);
       if (output.kind !== "dir") throw new TypeError(`cached image ${key} is not a tree`);
-      return from_entry(output, packs);
+      const root = from_entry(output, packs);
+      if (!verify || (await is_whole(store, active, root, signal))) return root;
     }
     if (!store.writable) throw new Error(`read-only store has no result for image ${key}`);
     // An image produced inside another pack must also be addressable as
@@ -742,8 +786,9 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
         const started = performance.now();
         const record = value === shell?.target ? undefined : await read_record(store, key, signal);
         signal.throwIfAborted();
-        if (record) {
-          const { output, packs } = decodeResult(record);
+        const cached = record && decodeResult(record);
+        const hit = cached && from_entry(cached.output, cached.packs);
+        if (hit && (!verify || (await is_whole(store, active, hit, signal)))) {
           onProgress?.({
             type: "done",
             key,
@@ -751,7 +796,7 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
             cached: true,
             ms: performance.now() - started,
           });
-          return from_entry(output, packs);
+          return hit;
         }
         if (!store.writable) throw new Error(`read-only store has no result for ${what} (${key})`);
         return limit(async () => {

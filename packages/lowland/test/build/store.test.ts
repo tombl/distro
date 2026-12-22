@@ -9,6 +9,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 import type { Executor } from "../../src/build/build.ts";
+import { disk } from "../../src/build/materialize.ts";
 import { diskStore } from "../../src/node/disk-store.ts";
 import * as b from "../../src/build/index.ts";
 import { packTree } from "../../src/erofs/index.ts";
@@ -163,6 +164,50 @@ test("dangling action refs fall through to later stores or rebuild, without publ
     await (await rebuilt.read("binary")).text(),
     await (await result.read("binary")).text(),
   );
+});
+
+test("a cached result with a missing directory, index or pack is rebuilt, and nothing else is", async () => {
+  const step = (label: string) =>
+    b.exec({ label, root: b.tree({ [`/${label}.c`]: b.file(label) }), argv: ["cc"] });
+  const [lib, other] = [step("lib"), step("other")];
+  const app = (argv: string) =>
+    b.exec({ label: "app", root: b.tree({ "/lib": lib, "/other": other }), argv: [argv] });
+  const objects = async (store: b.Store) => {
+    const { built } = await b.build(lib, { store, executor: compiler([]) });
+    assert.equal(built.kind, "tree");
+    return [built.hash, built.packs[0]!.index, built.packs[0]!.pack];
+  };
+  for (const [i, what] of ["directory", "index", "pack"].entries()) {
+    const kept = b.memoryStore();
+    const lost = new Set<string>();
+    const store: b.Store = {
+      ...kept,
+      get: async (hash) => (lost.has(hash) ? undefined : kept.get(hash)),
+      async put(blob, hash) {
+        const stored = await kept.put(blob, hash);
+        lost.delete(stored);
+        return stored;
+      },
+    };
+    const ran: string[] = [];
+    // Like a machine, this reads every file in a step's root.
+    const executor: Executor = {
+      identity: "compiler/1;cpus=4",
+      async run(step, context) {
+        await disk(step.root, context.store, context.trees);
+        ran.push(step.label!);
+        return compiler([]).run(step, context);
+      },
+    };
+    await b.build(app("one"), { store, executor });
+    assert.deepEqual(ran.splice(0).sort(), ["app", "lib", "other"]);
+    lost.add((await objects(kept))[i]!);
+    await b.build(app("two"), { store, executor });
+    assert.deepEqual(ran.splice(0), ["lib", "app"], what);
+    assert.equal(lost.size, 0);
+    await b.build(app("three"), { store, executor });
+    assert.deepEqual(ran, ["app"]);
+  }
 });
 
 test("HTTP substitution defers output bytes, distinguishes holes from corruption and supports read-only hits", async (t) => {
