@@ -3,13 +3,16 @@
 /** Lowland packages and the helpers for defining your own recipes. */
 export * as lib from "./lib/index.ts";
 export { default as busybox } from "./busybox/recipe.ts";
+export { default as bzip2 } from "./bzip2/recipe.ts";
 export { default as caCertificates } from "./ca-certificates/recipe.ts";
 export { default as ccache } from "./ccache/recipe.ts";
 export { default as erofsUtils } from "./erofs-utils/recipe.ts";
+export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
 export { default as sqlite3 } from "./sqlite3/recipe.ts";
 export { default as xz } from "./xz/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
+export { default as zstd } from "./zstd/recipe.ts";
 /** @internal */
 export { Package } from "./lib/pkg.ts";
