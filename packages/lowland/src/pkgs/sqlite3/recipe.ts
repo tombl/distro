@@ -13,6 +13,7 @@ export default /* @__PURE__ */ lib.pkg(({ zlib = pkgs.zlib() }) => ({
   src: lib.source(pin),
   outputs: { dev: true },
   buildDeps: [zlib],
+  cache: lib.ccache(),
   // No write-ahead log and no mmap: the platform has no shared memory
   // mappings.
   env: {
