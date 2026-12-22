@@ -3,10 +3,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
-import { build, exec, file, host, merge, symlink, tree } from "../../../build/index.ts";
-import { blobStorage, blockDevice, consoleDevice } from "../../../devices/index.ts";
+import {
+  type Artifact,
+  build,
+  exec,
+  file,
+  host,
+  merge,
+  symlink,
+  tree,
+} from "../../../build/index.ts";
+import { blobStorage, blockDevice, consoleDevice, memoryStorage } from "../../../devices/index.ts";
 import { bootMachine } from "../../../machine/index.ts";
-import { erofsUtils, lib } from "../../index.ts";
+import { e2fsprogs, erofsUtils, lib } from "../../index.ts";
 
 const contents = tree({
   "/tree/directory": exec({
@@ -21,7 +30,9 @@ const contents = tree({
   "/tree/program": file("#!/bin/sh\n", { mode: 0o4755 }),
 });
 
-test("the kernel unpacks a cpio archive and mounts an EROFS image of the same tree", async (t) => {
+const size = 4 * 1024 ** 2;
+
+test("the kernel unpacks a cpio archive and mounts EROFS and ext4 images of the same tree", async (t) => {
   const { options } = await fixture(t);
   const init = exec({
     label: "init",
@@ -37,6 +48,7 @@ test("the kernel unpacks a cpio archive and mounts an EROFS image of the same tr
     options,
   );
   const image = await build(lib.erofs(contents), options);
+  const disk = await build(lib.ext4(contents, { size }), options);
 
   let output = "";
   const decoder = new TextDecoder();
@@ -51,6 +63,9 @@ test("the kernel unpacks a cpio archive and mounts an EROFS image of the same tr
         new WritableStream({ write: (chunk) => void (output += decoder.decode(chunk)) }),
       ),
       blockDevice(blobStorage(await image.read())),
+      blockDevice(
+        memoryStorage(new Uint8Array(await (await disk.read()).arrayBuffer()), { writable: true }),
+      ),
     ],
   });
   assert.deepEqual(await machine.exited, { reason: "poweroff" });
@@ -69,14 +84,23 @@ test("the kernel unpacks a cpio archive and mounts an EROFS image of the same tr
   assert.deepEqual(output.replaceAll("\r", "").split("\n").slice(0, -1), [
     ...listing(""),
     ...listing("/mnt"),
+    ...listing("/mnt"),
   ]);
+  assert.equal((await disk.read()).size, size);
 
   // Packed again by a different root, the bytes are the same.
-  const root = merge(lib.seed, erofsUtils().output);
+  const root = merge(lib.seed, erofsUtils().output, e2fsprogs().output);
   const again = await Promise.all(
-    [lib.cpio, lib.erofs].map((pack) =>
-      Promise.all([build(pack(contents), options), build(pack(contents, { root }), options)]),
-    ),
+    [
+      (root?: Artifact) => lib.cpio(contents, { root }),
+      (root?: Artifact) => lib.erofs(contents, { root }),
+      (root?: Artifact) => lib.ext4(contents, { size, root }),
+    ].map((pack) => Promise.all([build(pack(), options), build(pack(root), options)])),
   );
   for (const [usual, other] of again) assert.equal(other.hash, usual.hash);
+});
+
+test("an ext4 image needs a size in whole blocks", () => {
+  for (const size of [0, 1000, NaN])
+    assert.throws(() => lib.ext4(contents, { size }), /^TypeError: an ext4 image's size/);
 });

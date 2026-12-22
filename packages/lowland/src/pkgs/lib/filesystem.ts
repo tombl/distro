@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 
 import { type Artifact, exec, tree } from "../../build/value.ts";
+import e2fsprogs from "../e2fsprogs/recipe.ts";
 import erofs_utils from "../erofs-utils/recipe.ts";
 import { BUILD_ENV, shell } from "./seed.ts";
 
 export interface FilesystemOptions {
-  /** A root with the packing tools on its PATH. Defaults to BusyBox or erofs-utils. */
+  /** A root with the packing tools on its PATH. Defaults to a package that has them. */
   readonly root?: Artifact;
 }
 
@@ -67,5 +68,35 @@ export function erofs(contents: Artifact, options: ErofsOptions = {}): Artifact 
     ...(compression ? COMPRESSION[compression] : []),
     "/out",
     ".",
+  ]);
+}
+
+export interface Ext4Options extends FilesystemOptions {
+  /** The disk's capacity in bytes, a multiple of 1024: `64 * 1024 ** 2`. */
+  readonly size: number;
+}
+
+/**
+ * An ext4 image holding a tree, for a disk a machine can write to: read it
+ * into `memoryStorage(bytes, { writable: true })`, or copy it to a file. The
+ * same tree gives the same bytes, with every file owned by root and dated
+ * 1970, and a zero filesystem UUID.
+ */
+export function ext4(contents: Artifact, { size, root }: Ext4Options): Artifact {
+  if (!Number.isSafeInteger(size) || size <= 0 || size % 1024)
+    throw new TypeError(`an ext4 image's size is a multiple of 1024 bytes, got ${size}`);
+  // mke2fs replaces a seed of zeros with a random one.
+  const seed = "6c6f776c-616e-6400-0000-000000000000";
+  return pack("ext4", root ?? e2fsprogs().output, contents, [
+    "mke2fs",
+    "-q",
+    ...["-t", "ext4"],
+    ...["-U", "00000000-0000-0000-0000-000000000000"],
+    ...["-E", `hash_seed=${seed}`],
+    // Reserve no blocks for root.
+    ...["-m", "0"],
+    ...["-d", "."],
+    "/out",
+    `${size / 1024}k`,
   ]);
 }

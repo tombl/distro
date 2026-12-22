@@ -1,5 +1,5 @@
 // The whole of userspace: lists what the kernel unpacked from the initramfs,
-// then what it mounted from the EROFS disk, and powers off.
+// then what it mounted from the EROFS and ext4 disks, and powers off.
 #include <dirent.h>
 #include <stdio.h>
 #include <string.h>
@@ -42,6 +42,9 @@ int main(void)
 	list("", "/tree");
 	if (mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) == -1 ||
 	    mount("/dev/vda", "/mnt", "erofs", MS_RDONLY, NULL) == -1)
+		perror("mount");
+	list("/mnt", "/tree");
+	if (umount("/mnt") == -1 || mount("/dev/vdb", "/mnt", "ext4", 0, NULL) == -1)
 		perror("mount");
 	list("/mnt", "/tree");
 	reboot(RB_POWER_OFF);

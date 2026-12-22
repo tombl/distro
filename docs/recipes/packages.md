@@ -114,13 +114,17 @@ const root = pkgs.lib.install(pkgs.busybox(), pkgs.xz(), pkgs.sqlite3());
 
 ```ts
 export const image = pkgs.lib.erofs(root);
+export const disk = pkgs.lib.ext4(root, { size: 256 * 1024 ** 2 });
 export const initramfs = pkgs.lib.cpio(tree({ "/init": init }));
 ```
 
 Each is a file. Equal trees give equal bytes, with every file owned by root and
 dated 1970.
 
-An image with `{ compression: "deflate" }` is smaller. `"lzma"` is smaller still
+An EROFS image is read-only and as big as its files. An ext4 one is a disk of
+the size you give, which a machine can write to.
+
+An EROFS image with `{ compression: "deflate" }` is smaller. `"lzma"` is smaller still
 and slower to read.
 
 `pkgs.lib.apk.install()` also records what it installed, so that `apk` can
