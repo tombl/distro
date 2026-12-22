@@ -348,6 +348,7 @@ let
       ];
       assets = test-assets.select [
         "boot.cpio"
+        "clone-released-memory"
         "exec-creds"
         "getdents-inode"
         "lifecycle.erofs"

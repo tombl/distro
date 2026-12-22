@@ -69,6 +69,7 @@ let
       init = ../../../packages/lowland/test/guest/fixtures/lifecycle-init.sh;
       contents = [ busybox ];
     };
+    "clone-released-memory" = "${test-program "clone-released-memory"}/bin/clone-released-memory";
     "exec-creds" = "${test-program "exec-creds"}/bin/exec-creds";
     "network-test" = "${test-program "network-test"}/bin/network-test";
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";

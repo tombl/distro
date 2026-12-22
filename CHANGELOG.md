@@ -211,6 +211,9 @@
   catching `exit()` and `exec()`.
 - Fixed `clone()` without `CLONE_VM` failing with `EOPNOTSUPP` while another
   process read the caller's `/proc` entries.
+- Fixed `clone()` without `CLONE_VM` sometimes failing with `EOPNOTSUPP` on
+  several CPUs straight after `pthread_join()`, or after a `CLONE_VFORK` child
+  exited or exec'd.
 - Fixed futexes in separate address spaces waking each other's waiters when
   they shared an address.
 - Fixed HTTPS `wget` exiting with status 139 after a successful download.
