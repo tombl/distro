@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { type Artifact, BUILD_CPUS, fetch, image } from "../../build/value.ts";
+import { VERSION } from "../../version.ts";
 
 /**
  * The bootstrap seed: BusyBox, the LLVM toolchain with a musl and libc++
@@ -12,7 +13,10 @@ import { type Artifact, BUILD_CPUS, fetch, image } from "../../build/value.ts";
  */
 export const seed: Artifact = image(
   fetch(
-    "https://assets.low.land/build/seed/2bd657bd497bc50c112c9cedd7c994b6f53336542ffaaef969700344fc4ad0c7.erofs",
+    // Every release carries the seed its packages build on. The name has the start of
+    // its hash, so a checkout with a newer pin than the last release finds
+    // nothing there instead of the wrong bytes.
+    `https://github.com/tombl/distro/releases/download/v${VERSION}/build-seed-2bd657bd497b.erofs`,
     "sha256-K9ZXvUl7xQwRLJzt18mUtvUzNlQv+q75aXADRPxK0Mc=",
   ),
 );
