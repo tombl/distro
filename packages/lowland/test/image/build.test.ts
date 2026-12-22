@@ -20,7 +20,7 @@ import test, { type TestContext } from "node:test";
 import { dhcpServer, ethernetNetwork, httpToFetch, ipv4Host } from "../../src/network/index.ts";
 import { build_image, buildImage, type BuildImageOptions } from "../../src/image/build.ts";
 import { fileStorage } from "../../src/node/index.ts";
-import { busybox_package, jq_package, resolver_package, unsigned_repository } from "./assets.ts";
+import { busybox_package, jq_package, resolver_package, unsigned_repository } from "../assets.ts";
 import { bootImage } from "./boot.ts";
 
 // These tests never use the network. test/online covers the public
@@ -89,7 +89,7 @@ for (const format of ["erofs", "ext4"] as const) {
   test(`builds an ${format} image from a local package`, async (t) => {
     const output = await build(t, {
       packages: [jq_package],
-      links: { "/usr/bin/query": "/bin/jq" },
+      links: { "/usr/bin/query": "/usr/bin/jq" },
       format,
     });
     const { size } = await stat(output);

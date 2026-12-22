@@ -5,7 +5,7 @@ import { readFile, stat } from "node:fs/promises";
 import test from "node:test";
 import { rootImage } from "../../src/image/index.ts";
 import { fileStorage } from "../../src/node/index.ts";
-import { canonical_image, scratch_directory, writable_ext4_copy } from "./assets.ts";
+import { canonical_image, scratch_directory, ext4_root } from "../assets.ts";
 import { bootImage } from "./boot.ts";
 
 const decoder = new TextDecoder();
@@ -53,7 +53,7 @@ test("is the canonical image, read-only", async () => {
 
 test("never writes to an image beneath the overlay", async (t) => {
   await using directory = await scratch_directory();
-  const path = await writable_ext4_copy(directory.path);
+  const path = await ext4_root(directory.path);
   const before = await readFile(path);
   await t.test("boots it", async (t) => {
     const { guest } = await bootImage(t, await fileStorage(path), { type: "ext4" });

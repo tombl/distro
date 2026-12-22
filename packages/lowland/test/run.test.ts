@@ -72,8 +72,9 @@ describe("lowland run", () => {
   });
 
   it("boots a kernel-supported image", async () => {
+    const image = await squashfs_root(scratch.path);
     const command = ["/bin/busybox", "echo", "squashfs"];
-    const result = await lowland(["run", "--image", squashfs_root, ...command]);
+    const result = await lowland(["run", "--image", image, ...command]);
     assert.deepEqual(result, { status: 0, stdout: "squashfs\n", stderr: "" });
   });
 
