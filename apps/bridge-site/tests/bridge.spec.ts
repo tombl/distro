@@ -56,16 +56,19 @@ test("echoes a posted request body", async ({ context, page }) => {
   trace(guest);
   await bodyReaches(guest, `${origin(hub, 28080)}/warmup`, "::chunk::");
 
-  const echoed = await guest.evaluate(
-    async (base) => {
-      const response = await fetch(`${base}/submit`, { method: "POST", body: "hello=world" });
+  for (const body of ["hello=world", "🌱", ""]) {
+    const echoed = await guest.evaluate(async (body) => {
+      const response = await fetch("/submit", { method: "POST", body });
       return response.text();
-    },
-    origin(hub, 28080),
-  );
-  expect(echoed).toContain("POST");
-  expect(echoed).toContain("/submit");
-  expect(echoed).toContain("hello=world");
+    }, body);
+    const request = JSON.parse(echoed.split("::chunk::")[0]!);
+    expect(request).toMatchObject({
+      method: "POST",
+      path: "/submit",
+      body,
+      length: String(new TextEncoder().encode(body).length),
+    });
+  }
 });
 
 test("rejects a non-port origin without a VM", async ({ context, page }) => {

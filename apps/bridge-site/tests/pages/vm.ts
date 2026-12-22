@@ -68,6 +68,16 @@ async function bytes(path: string) {
     fetchToHttp(({ signal }) => router.connect(address, { port, signal }));
   await guest.fs.mkdir("/tmp/www", { recursive: true });
   await guest.fs.writeTextFile("/tmp/www/index.html", "<h1>hello from the guest</h1>\n");
+  await guest.fs.mkdir("/tmp/www/cgi-bin");
+  await guest.fs.writeTextFile(
+    "/tmp/www/cgi-bin/echo",
+    `#!/bin/sh
+length=\${CONTENT_LENGTH:-0}
+printf 'Content-Type: text/plain\\r\\n\\r\\n%s:' "$length"
+head -c "$length"
+`,
+  );
+  await guest.fs.chmod("/tmp/www/cgi-bin/echo", 0o755);
   await guest.spawn(["httpd", "-f", "-p", "8080", "-h", "/tmp/www"]);
   const httpd = guestFetch(8080);
   for (;;) {
@@ -78,6 +88,42 @@ async function bytes(path: string) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
+
+  // tcpsvd hands each guest connection to a short HTTP/WS test peer.
+  // Echo four-byte messages from the test client, then initiate a clean close.
+  await guest.spawn([
+    "tcpsvd",
+    "-c",
+    "4",
+    "0.0.0.0",
+    "8081",
+    "sh",
+    "-c",
+    String.raw`
+cr=$(printf '\r')
+read -r method path version
+while read -r name value; do
+  [ "$name" = "$cr" ] && break
+  if [ "$name" = Sec-WebSocket-Key: ]; then key=$(printf %s "$value" | tr -d '\r'); fi
+done
+if [ "$path" != '/echo?test=1' ]; then
+  printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n'
+  printf '<!doctype html><link rel="icon" href="data:,"><script>window.firstSocket = WebSocket</script><h1>Ready</h1>'
+  exit
+fi
+accept=$(printf '%s%s' "$key" 258EAFA5-E914-47DA-95CA-C5AB0DC85B11 | sha1sum | cut -d' ' -f1 | xxd -r -p | base64)
+printf 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\nSec-WebSocket-Protocol: echo\r\n\r\n' "$accept"
+set -- $(dd bs=1 count=30 2>/dev/null | od -An -tu1 -v)
+for opcode in 130 130 129; do
+  [ "$1" = "$opcode" ] && [ "$2" = 132 ] || exit 1
+  shift 2
+  printf '%b' "$(printf '\\0%03o' "$opcode" 4 "$(($1 ^ $5))" "$(($2 ^ $6))" "$(($3 ^ $7))" "$(($4 ^ $8))")"
+  shift 8
+done
+printf '\210\005\003\350bye'
+head -c 11 >/dev/null
+`,
+  ]);
 
   serveGuest({
     hub: hubOrigin,

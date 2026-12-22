@@ -35,6 +35,29 @@ and reloads when `/_bridge/status` reports a live relay. A guest handler failure
 is returned as a plain-text 502. This deliberately keeps the bridge focused on
 transport instead of maintaining a second error-page application.
 
+## Guest WebSockets
+
+A page served by `fetchToHttp` can use `new WebSocket("/echo")` against the
+same guest listener as HTTP. The browser skips service workers for native
+WebSocket handshakes, so the bridge worker inserts a classic script from
+`/_bridge/websocket.js` before the first guest script in ordinary HTML.
+The shim delegates destinations outside the page's own origin to the native
+constructor. Applications and frames need no Lowland windowing API.
+
+The service worker transfers a MessagePort to the VM page once per socket.
+The VM page uses the handler's `webSocket` method to perform an HTTP/1.1
+upgrade over guest TCP. The public URL supplies the Host header, and the
+document origin supplies Origin. Like HTTP on an HTTPS bridge, a public
+`wss:` URL still reaches the guest over plain TCP. The bridge does not forward
+browser cookies or negotiate compression. Each open socket uses its own port
+until close, independent of service worker restarts.
+
+Injection is best effort. Encoded and partial responses are skipped, a
+restrictive script policy can block the shim, and worker globals keep their
+native WebSocket constructor. Code that needs the shim explicitly can load
+`<script src="/_bridge/websocket.js"></script>` on a controlled guest page.
+An HTTP-only custom handler receives no injection.
+
 ## Local testing
 
 No deploy needed: `*.bridge.localhost` resolves to 127.0.0.1 natively in
@@ -49,8 +72,8 @@ The server prints its dynamically allocated main and bridge ports. Open the
 printed `main.bridge.localhost` URL with `/vm.html` appended and, in another
 tab, replace `hub` in the printed bridge URL with a guest port. The VM page
 boots a real guest serving busybox httpd on 8080, so replacing `hub` with
-`8080` reaches it (boot log on the VM page). Other ports bind too, but nothing
-listens on them inside the guest. The main URL without `/vm.html` is the same
+`8080` reaches it (boot log on the VM page). Port 8081 runs a small WebSocket test peer.
+Other ports bind too, even without a guest listener. The main URL without `/vm.html` is the same
 wiring with a stub echo handler, keyed on the demanded port. `pnpm test` runs
 the whole flow headlessly. The guest root image comes from
 `$LOWLAND_TEST_ASSETS`, or from building `.#test-assets` when it is unset.
@@ -104,15 +127,15 @@ code. JavaScript responses must use a JavaScript MIME type.
 
 The VM page must remain same-site with the bridge family. Copy or bundle
 `apps/bridge-site/client.js` into that page and call `serveGuest` once its
-guest network attachment is ready:
+router has the guest’s DHCP address:
 
 ```js
-import { guestFetchHandler } from "lowland/machine";
+import { fetchToHttp } from "lowland/network";
 import { serveGuest } from "./bridge-client.js";
 
 serveGuest({
   hub: "https://hub.localhost.low.land",
-  fetch: (port) => guestFetchHandler(attachment, { port }),
+  fetch: (port) => fetchToHttp(({ signal }) => router.connect(address, { port, signal })),
 });
 ```
 

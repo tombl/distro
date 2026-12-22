@@ -25,4 +25,5 @@ export type {
 export { dhcpServer, type DhcpServer, type DhcpServerOptions } from "./dhcp.ts";
 export { dnsServer, type DnsServer, type DnsServerOptions } from "./dns.ts";
 export { httpToFetch } from "./http-to-fetch.ts";
-export { fetchToHttp } from "./fetch-to-http.ts";
+export type { GuestWebSocketEvent, GuestWebSocketOptions } from "./guest-websocket.ts";
+export { fetchToHttp, type HttpHandler } from "./fetch-to-http.ts";

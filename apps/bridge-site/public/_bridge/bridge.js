@@ -11,7 +11,17 @@ const registration = await navigator.serviceWorker.ready;
 /** @type {string | null} */
 let embedder = null;
 
-const announce = () => window.parent.postMessage({ type: "bridge:ready" }, embedder ?? "*");
+function announce() {
+  const worker = registration.active;
+  if (!worker) return;
+  if (worker.state === "activated") {
+    window.parent.postMessage({ type: "bridge:ready" }, embedder ?? "*");
+  } else {
+    worker.addEventListener("statechange", announce, { once: true });
+  }
+}
+
+navigator.serviceWorker.addEventListener("controllerchange", announce);
 
 navigator.serviceWorker.addEventListener("message", ({ data }) => {
   if (data?.type === "bridge:need-port") announce();

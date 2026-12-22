@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
@@ -25,9 +25,34 @@ test("a bridge:port message without a port neither connects nor replaces a live 
   listeners.emit("message", { data, ports: [] });
   await expectConnected(false);
 
-  const { port1 } = new MessageChannel();
+  const { port1, port2 } = new MessageChannel();
+  const bound = once(port2, "message");
   listeners.emit("message", { data, ports: [port1] });
+  assert.deepEqual(await bound, [{ type: "bound" }]);
+  port2.close();
   await expectConnected(true);
   listeners.emit("message", { data, ports: [] });
   await expectConnected(true);
+});
+
+test("HTML injection preserves a split doctype and the remaining bytes", async () => {
+  const worker = new URL("./public/_bridge_sw.js", import.meta.url);
+  const inject = runInNewContext(readFileSync(worker, "utf8") + "\ninject", {
+    self: { addEventListener() {} },
+    TextEncoder,
+    TextDecoder,
+    TransformStream,
+  });
+  const encoder = new TextEncoder();
+  const chunks = ["<!doc", "type html><script>start()</script>", "🌱"];
+  const body = new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+  assert.equal(
+    await new Response(inject(body)).text(),
+    '<!doctype html><script src="/_bridge/websocket.js"></script><script>start()</script>🌱',
+  );
 });

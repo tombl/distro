@@ -13,9 +13,24 @@ let onPort = null;
 sw.addEventListener("install", () => sw.skipWaiting());
 sw.addEventListener("activate", (event) => event.waitUntil(sw.clients.claim()));
 
-sw.addEventListener("message", ({ data, ports }) => {
+sw.addEventListener("message", (event) => {
+  const { data, ports } = event;
+  if (data?.type === "websocket" && ports[0]) {
+    const reply = ports[0];
+    event.waitUntil(
+      acquirePort().then((port) => {
+        if (port)
+          port.postMessage({ type: "websocket", url: data.url, protocols: data.protocols, reply }, [
+            reply,
+          ]);
+        else reply.postMessage({ type: "error" });
+      }),
+    );
+    return;
+  }
   if (data?.type !== "bridge:port" || !ports[0]) return;
   bridgePort = ports[0];
+  bridgePort.postMessage({ type: "bound" });
   onPort?.();
 });
 
@@ -101,10 +116,22 @@ async function proxy(request) {
       headers: { "Content-Type": "text/plain; charset=utf-8" },
     });
   }
-  return new Response(message.body, {
+  const headers = new Headers(message.headers);
+  let body_stream = message.body;
+  if (
+    message.websocket &&
+    body_stream &&
+    message.status !== 206 &&
+    /^text\/html(?:\s*;|$)/i.test(headers.get("content-type") ?? "") &&
+    !headers.has("content-encoding")
+  ) {
+    headers.delete("content-length");
+    body_stream = inject(body_stream);
+  }
+  return new Response(body_stream, {
     status: message.status,
     statusText: message.statusText,
-    headers: message.headers,
+    headers,
   });
 }
 
@@ -117,4 +144,39 @@ function receive(port) {
       resolve(data);
     };
   });
+}
+
+// Preserve a leading HTML doctype (including across chunk boundaries).
+// Only inspect a bounded prefix. Pass the remaining bytes through untouched.
+/** @param {ReadableStream<Uint8Array>} body */
+function inject(body) {
+  const script = new TextEncoder().encode('<script src="/_bridge/websocket.js"></script>');
+  const prefix = new Uint8Array(1024);
+  let used = 0;
+  let inserted = false;
+  /** @param {TransformStreamDefaultController<Uint8Array>} controller */
+  function insert(controller) {
+    const text = new TextDecoder("latin1").decode(prefix.subarray(0, used));
+    const bom = prefix[0] === 239 && prefix[1] === 187 && prefix[2] === 191 ? 3 : 0;
+    const offset = bom + (/^\s*<!doctype\s+html[^>]*>/i.exec(text.slice(bom))?.[0].length ?? 0);
+    if (offset) controller.enqueue(prefix.subarray(0, offset));
+    controller.enqueue(script);
+    if (offset < used) controller.enqueue(prefix.subarray(offset, used));
+    inserted = true;
+  }
+  return body.pipeThrough(
+    new TransformStream({
+      transform(chunk, controller) {
+        if (inserted) return controller.enqueue(chunk);
+        const n = Math.min(prefix.length - used, chunk.length);
+        prefix.set(chunk.subarray(0, n), used);
+        used += n;
+        if (used === prefix.length || chunk.includes(62)) insert(controller);
+        if (n < chunk.length) controller.enqueue(chunk.subarray(n));
+      },
+      flush(controller) {
+        if (!inserted) insert(controller);
+      },
+    }),
+  );
 }

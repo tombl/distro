@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 
 import {
+  guest_websocket,
+  type GuestWebSocketEvent,
+  type GuestWebSocketOptions,
+} from "./guest-websocket.ts";
+import {
   ByteReader,
   chunked_body,
   chunked_encoder,
@@ -14,6 +19,16 @@ import {
   strip_hop_by_hop,
 } from "./http.ts";
 import type { TcpConnection } from "./types.ts";
+
+// A browser Request filters Content-Length. Accept the fields separately
+// too, so a relay that buffered the upload can preserve its framing.
+type HttpRequest = Pick<Request, "url" | "method" | "headers" | "body" | "signal">;
+
+export interface HttpHandler {
+  (request: HttpRequest): Promise<Response>;
+  /** Upgrade a separate connection to the same listener. Iterate until close or abort. */
+  webSocket(url: URL, options: GuestWebSocketOptions): AsyncIterable<GuestWebSocketEvent>;
+}
 
 /**
  * Turns an HTTP/1.1 server reached over TCP into a fetch-like handler: each
@@ -35,8 +50,8 @@ import type { TcpConnection } from "./types.ts";
  */
 export function fetchToHttp(
   connect: (options: { signal: AbortSignal }) => Promise<TcpConnection>,
-): (request: Request) => Promise<Response> {
-  return async (request) => {
+): HttpHandler {
+  async function fetch(request: HttpRequest) {
     request.signal.throwIfAborted();
     const url = new URL(request.url);
     const headers = new Headers(request.headers);
@@ -118,7 +133,11 @@ export function fetchToHttp(
       if (request.signal.aborted) throw request.signal.reason;
       throw error;
     }
-  };
+  }
+
+  return Object.assign(fetch, {
+    webSocket: (url: URL, options: GuestWebSocketOptions) => guest_websocket(connect, url, options),
+  });
 }
 
 function response_body(

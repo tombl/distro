@@ -258,7 +258,9 @@ in
       posix-spawn-stress = posixSpawnStressCheck;
       ptrace = installedCheck { name = "ptrace"; };
       pty = installedCheck { name = "pty"; };
+      overlay-rename = installedCheck { name = "overlay-rename"; };
       ramfs-fallocate = installedCheck { name = "ramfs-fallocate"; };
+      ramfs-rename = installedCheck { name = "ramfs-rename"; };
       ramfs-truncate = installedCheck { name = "ramfs-truncate"; };
       remote-memory = remoteMemoryCheck;
       scheduler-handoff = schedulerHandoffCheck;

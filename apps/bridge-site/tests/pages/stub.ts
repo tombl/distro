@@ -16,7 +16,8 @@ const bridge = serveGuest({
       port,
       path: url.pathname + url.search,
       method: request.method,
-      body: new TextDecoder().decode(await request.arrayBuffer()),
+      length: request.headers.get("content-length"),
+      body: await new Response(request.body).text(),
     });
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
