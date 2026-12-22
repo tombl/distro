@@ -20,9 +20,6 @@ permissions:
 env:
   # Finished builds from main. Reading it needs no credentials.
   LOWLAND_CACHE: https://cache.low.land/
-  # A release compiles every package afresh, with no compiler cache. It only
-  # takes source archives from the published cache.
-  LOWLAND_REBUILD: ${{ startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   # What still comes from Nix, all of it in Cachix after the first build.
@@ -100,7 +97,6 @@ jobs:
       # Compiler caches. GitHub never shows main an entry that a pull request
       # saved, and the names keep the two apart as well.
       - name: Restore the compiler cache from main
-        if: env.LOWLAND_REBUILD != 'true'
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/scratch
@@ -125,7 +121,7 @@ jobs:
         env:
           LOWLAND_FINISHED: ${{ runner.temp }}/pull-request
           LOWLAND_OUT: ${{ runner.temp }}/results
-          LOWLAND_SCRATCH: ${{ env.LOWLAND_REBUILD != 'true' && format('{0}/scratch', runner.temp) || '' }}
+          LOWLAND_SCRATCH: ${{ runner.temp }}/scratch
         run: node packages/lowland/ci/packages.ts build ${{ matrix.shard }}
       # Keep what a failed shard finished, and what it compiled.
       - name: Pack results
@@ -139,8 +135,9 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      # Nothing but the same tag could restore what a release saves.
       - name: Save the compiler cache
-        if: "!cancelled() && steps.build.outcome != 'skipped' && env.LOWLAND_REBUILD != 'true'"
+        if: "!cancelled() && steps.build.outcome != 'skipped' && github.ref_type != 'tag'"
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/scratch

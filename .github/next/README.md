@@ -34,8 +34,10 @@ work the same way without secrets.
 
 A shard restores the compiler cache from main, then the pull request's own
 over it, and a pull request saves only the files that main didn't supply or
-that its build used. Each package keeps its 64 MB most recently used. A
-release uses no compiler cache and no results from R2.
+that its build used. Each package keeps its 64 MB most recently used.
+
+A release publishes the builds main already made and tested. It compiles only
+what main hasn't published yet.
 
 A cached build is never a passed test. Test jobs read finished packages, and
 the steps a test adds run every time, because those jobs save nothing.

@@ -20,13 +20,11 @@ export interface Places {
   finished?: readonly string[];
   /** The published cache. */
   cache?: string;
-  /** Take files from the published cache, but no results. */
-  rebuild?: boolean;
 }
 
 /**
  * Reads $LOWLAND_FETCHED, $LOWLAND_FINISHED (directories separated like
- * PATH), $LOWLAND_CACHE and $LOWLAND_REBUILD.
+ * PATH) and $LOWLAND_CACHE.
  */
 export function placesFromEnv(built: string, env = process.env): Places {
   return {
@@ -34,7 +32,6 @@ export function placesFromEnv(built: string, env = process.env): Places {
     fetched: env.LOWLAND_FETCHED || built,
     finished: env.LOWLAND_FINISHED?.split(delimiter).filter(Boolean),
     cache: env.LOWLAND_CACHE || undefined,
-    rebuild: env.LOWLAND_REBUILD === "true",
   };
 }
 
@@ -127,14 +124,14 @@ export function ciStore(places: Places): CiStore {
     async getRef(key) {
       const sources = [
         () => built.getRef(key),
-        ...(places.rebuild ? [] : [() => ask((cache) => cache.getRef(key))]),
+        () => ask((cache) => cache.getRef(key)),
         ...finished.map((store) => () => store.getRef(key)),
       ];
       for (const [i, source] of sources.entries()) {
         const record = await source();
         const blob = record && (await get(record));
         if (!blob) continue;
-        if (await is_result(blob)) used.set(key, { record, published: !places.rebuild && i === 1 });
+        if (await is_result(blob)) used.set(key, { record, published: i === 1 });
         return record;
       }
       return undefined;

@@ -163,21 +163,6 @@ test("a shared step runs once, and a failure stops only the packages that need i
   assert.deepEqual([...new Set(ran)].sort(), ["broken", "one", "shared", "two"]);
 });
 
-test("a release takes files but no results from the published cache", async (t) => {
-  const directory = await temporary(t);
-  const remote = join(directory, "remote");
-  const published = ciStore({ built: remote, fetched: remote });
-  await buildAll(collection(), { store: published, executor: fake([]) });
-  const { url: cache } = await serve(t, remote);
-  const hash = await published.built.put(new Blob(["archive"]));
-  const ran: string[] = [];
-  const built = join(directory, "built");
-  const store = ciStore({ built, fetched: built, cache, rebuild: true });
-  assert.equal(await (await store.get(hash))!.text(), "archive");
-  await buildAll(collection(), { store, executor: fake(ran) });
-  assert.deepEqual(ran.sort(), ["app", "lua", "zlib"]);
-});
-
 test("losing the published cache partway costs a rebuild, not the build", async (t) => {
   const directory = await temporary(t);
   const remote = join(directory, "remote");
