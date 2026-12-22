@@ -35,6 +35,7 @@ const assets = new Set([
   "remote-vm.erofs",
   "rootfs.erofs",
   "scheduler-handoff.erofs",
+  "thread-trap.erofs",
 ]);
 
 // Production and previews fetch the independently published repository. The

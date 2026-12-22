@@ -220,6 +220,9 @@
   `EUCLEAN` and "too much compressed data". Images already built are fine.
 - Fixed `times()`, `getrusage()` and `/proc/stat` counting all CPU time as
   system time, and `ITIMER_VIRTUAL` never expiring.
+- Fixed a process hanging when one of its threads crashed, such as by
+  overflowing the call stack, while others were waiting. A crash in any thread
+  now kills the whole process with `SIGSEGV`.
 - Fixed futexes in separate address spaces waking each other's waiters when
   they shared an address.
 - Fixed HTTPS `wget` exiting with status 139 after a successful download.

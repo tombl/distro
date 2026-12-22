@@ -107,6 +107,19 @@ let
     heavy = true;
   };
 
+  # Optimized, so that its recursion leaves the stack in linear memory alone.
+  threadTrapPackage = buildInitWith "basic-init-thread-trap" "tests/thread-trap.c" "-O2";
+  threadTrapDisk = vm-test.testDisk {
+    name = "basic-init-thread-trap";
+    init = "${threadTrapPackage}/bin/init";
+    contents = [ threadTrapPackage ];
+  };
+
+  threadTrapCheck = installedCheck {
+    name = "thread-trap";
+    extraFlags = "-O2";
+  };
+
   namedSemaphoreCheck = installedCheck {
     name = "named-semaphore";
     heavy = true;
@@ -218,6 +231,7 @@ in
       posixSpawnStressDisk
       remoteMemoryDisk
       schedulerHandoffDisk
+      threadTrapDisk
       ;
     tests = {
       auxv = installedCheck { name = "auxv"; };
@@ -291,6 +305,7 @@ in
       pthread-no-tls = installedCheck { name = "pthread-no-tls"; };
       thread-local = installedCheck { name = "thread-local"; };
       threads = installedCheck { name = "threads"; };
+      thread-trap = threadTrapCheck;
       syscall-64bit-args = installedCheck {
         name = "syscall-64bit-args";
         # The test grows its memory past 2 GiB for pointers with the sign bit set.

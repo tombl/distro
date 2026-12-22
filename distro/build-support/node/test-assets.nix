@@ -102,6 +102,7 @@ let
     "remote-vm.erofs" = basic-init.remoteMemoryDisk;
     "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
     "grow-while-threads-end.erofs" = basic-init.growWhileThreadsEndDisk;
+    "thread-trap.erofs" = basic-init.threadTrapDisk;
     # The disk worker imports the same machine modules as the page.
     "opfs-disk-worker.js" = pkgs.runCommand "opfs-disk-worker.js" { } ''
       cp ${site}/assets/*/scripts/opfs-disk-worker.js $out

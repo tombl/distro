@@ -55,6 +55,7 @@ let
         "remote-vm.erofs"
         "rootfs.erofs"
         "scheduler-handoff.erofs"
+        "thread-trap.erofs"
       ];
     };
 in
