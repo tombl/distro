@@ -40,7 +40,6 @@ const VsockShutdown = {
 
 const HOST_CID = 2n;
 const DEFAULT_VSOCK_BUF_ALLOC = 256 * 1024;
-const MAX_VSOCK_PAYLOAD = 2048;
 /**
  * Local ports for host-initiated connections come from [2**30, 2**31), so
  * they can never collide with listeners, which must bind below the range.
@@ -183,7 +182,7 @@ function create_vsock_connection(
         await new Promise<void>((resolve) => credit_waiters.push(resolve));
         continue;
       }
-      const n = Math.min(MAX_VSOCK_PAYLOAD, available, data.byteLength - offset);
+      const n = Math.min(available, data.byteLength - offset);
       ops.send(VsockOp.RW, 0, data.subarray(offset, offset + n), bytes_read);
       offset += n;
       bytes_written = (bytes_written + n) >>> 0;
@@ -191,7 +190,8 @@ function create_vsock_connection(
   }
 
   function write(data: Uint8Array): Promise<void> {
-    const bytes = data.slice();
+    // Delivery may outlive write(), and Buffer.slice() would alias the caller.
+    const bytes = new Uint8Array(data);
     const result = write_tail.then(() => write_serialized(bytes));
     write_tail = result.catch(() => {});
     return result;
@@ -230,6 +230,12 @@ function create_vsock_connection(
     end_writes_from_peer,
     close_from_peer,
   };
+}
+
+/** A packet for the guest. Its header's `len` is set when it is delivered. */
+interface VsockPacket {
+  readonly header: Uint8Array;
+  readonly payload: Uint8Array;
 }
 
 interface VsockConnectionState {
@@ -296,9 +302,9 @@ function read_tx_packet(chain: VirtqueueChain) {
 class VirtioVsock extends LocalDevice {
   readonly #guest_cid: bigint;
   readonly #rx = new RxQueue();
-  // Packets are small and bounded by the peer's credit, so they queue here
-  // until the guest posts buffers for them.
-  readonly #pending: Uint8Array[] = [];
+  // Payloads are bounded by the peer's credit, so packets queue here until
+  // the guest posts buffers for them.
+  readonly #pending: VsockPacket[] = [];
   // Keyed by local and peer port, so several guest sockets can share one
   // listening port.
   readonly #connections = new Map<string, VsockConnectionState>();
@@ -330,13 +336,22 @@ class VirtioVsock extends LocalDevice {
     while (
       this.#pending.length > 0 &&
       this.#rx.deliver((chain) => {
-        const packet = this.#pending.shift()!;
+        const packet = this.#pending[0]!;
         const [desc, next_desc] = chain;
         assert(desc && desc.writable, "vsock rx buffer must be writable");
         assert(!next_desc, "vsock rx buffer should be a single descriptor");
-        assert(desc.array.byteLength >= packet.byteLength, "vsock rx buffer too small");
-        desc.array.set(packet);
-        return packet.byteLength;
+        // Only the driver knows its buffer size, which varies between Linux
+        // versions, so a payload is split to fill the buffers it gets.
+        const { header, payload } = packet;
+        const capacity = desc.array.byteLength - VsockHeader.size;
+        assert(capacity >= Math.min(payload.byteLength, 1), "vsock rx buffer too small");
+        const length = Math.min(payload.byteLength, capacity);
+        desc.array.set(header);
+        new VsockHeader(desc.array).len = length;
+        desc.array.set(payload.subarray(0, length), VsockHeader.size);
+        if (length === payload.byteLength) this.#pending.shift();
+        else this.#pending[0] = { header, payload: payload.subarray(length) };
+        return VsockHeader.size + length;
       })
     );
   }
@@ -350,20 +365,19 @@ class VirtioVsock extends LocalDevice {
     fwd_cnt: number,
     type: number = VsockType.STREAM,
   ) {
-    const packet = new Uint8Array(VsockHeader.size + payload.byteLength);
-    const hdr = new VsockHeader(packet);
+    const header = new Uint8Array(VsockHeader.size);
+    const hdr = new VsockHeader(header);
     hdr.src_cid = HOST_CID;
     hdr.dst_cid = this.#guest_cid;
     hdr.src_port = local_port;
     hdr.dst_port = peer_port;
-    hdr.len = payload.byteLength;
     hdr.type = type;
     hdr.op = op;
     hdr.flags = flags;
     hdr.buf_alloc = DEFAULT_VSOCK_BUF_ALLOC;
     hdr.fwd_cnt = fwd_cnt;
-    packet.set(payload, VsockHeader.size);
 
+    const packet: VsockPacket = { header, payload };
     this.#pending.push(packet);
     this.#flush();
     return packet;
@@ -543,7 +557,7 @@ class VirtioVsock extends LocalDevice {
     const { promise, resolve, reject } = Promise.withResolvers<VsockConnection>();
     const state = { controller, connected: false, peer_shutdown: 0, resolve, reject };
     this.#connections.set(key, state);
-    let request: Uint8Array;
+    let request: VsockPacket;
     try {
       request = this.#send_packet(
         controller.local_port,
