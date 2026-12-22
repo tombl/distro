@@ -5,7 +5,7 @@ import type { Built, Trees } from "./build.ts";
 import { platform } from "./platform.ts";
 import { decodeIndex, type PackRef } from "./records.ts";
 import type { Store } from "./store.ts";
-import { type Hash, ROOT_MODE } from "./tree.ts";
+import { type Hash, MissingObject, ROOT_MODE } from "./tree.ts";
 
 // Open each pack and decode its index at most once per traversal. The index
 // is a claim about the bytes of a file, so check it against the tree before
@@ -52,7 +52,7 @@ export function files(store: Store, packs: readonly PackRef[], signal?: AbortSig
       return blob;
     }
     const blob = await store.get(hash, signal);
-    if (!blob) throw new Error(`the store has no file ${hash}`);
+    if (!blob) throw new MissingObject(`the store has no file ${hash}`);
     if (blob.size !== size) throw new Error(`file ${hash} has ${blob.size} bytes, not ${size}`);
     return blob;
   };
