@@ -27,7 +27,17 @@ let
   # guest's sysroot is its own root.
   clangConfig = pkgs.writeText "${platform.targetTriple}.cfg" ''
     ${toString platform.compilerFlags}
-    ${lib.concatMapStringsSep "\n" (flag: "$-Wl,${flag}") platform.linkerFlags}
+    -B/usr/libexec/clang
+  '';
+
+  # The platform's linker flags are defaults, and wasm-ld takes the last value
+  # of an option, so they go before the caller's. A clang config file cannot do
+  # that: it places `$-Wl,` options after the command line, and plain `-Wl,`
+  # ones count as inputs, so even `clang -v` would link. The `-B` above makes
+  # clang run this instead.
+  wasmLd = pkgs.writeText "wasm-ld" ''
+    #!/bin/sh
+    exec /usr/bin/wasm-ld ${lib.escapeShellArgs platform.linkerFlags} "$@"
   '';
 in
 
@@ -129,6 +139,7 @@ stdenv.mkDerivation (finalAttrs: {
     ln -s llvm-ar $usr/bin/ar
     ln -s llvm-ar $usr/bin/ranlib
     cp ${clangConfig} $usr/bin/${platform.targetTriple}.cfg
+    install -Dm755 ${wasmLd} $usr/libexec/clang/wasm-ld
 
     cp -r lib/clang/${llvmMajorVersion}/include $usr/lib/clang/${llvmMajorVersion}/
     for dir in ${platform.targetTriple} wasm32 wasm32-unknown; do
@@ -144,6 +155,9 @@ stdenv.mkDerivation (finalAttrs: {
     rm $usr/lib/musl-gcc.specs
     runHook postInstall
   '';
+
+  # /bin/sh runs the wasm-ld launcher.
+  passthru.apk.depends = [ "busybox" ];
 
   # Guest compiler benchmark fixtures; see bench/README.md.
   passthru.bench = callPackage ./bench { clang = finalAttrs.finalPackage; };
