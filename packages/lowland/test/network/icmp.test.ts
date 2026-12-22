@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { MacAddress } from "../../src/internal/ethernet.ts";
 import { ethernetNetwork } from "../../src/network/ethernet.ts";
-import { checksum } from "../../src/network/inet.ts";
+import { checksum } from "../../src/internal/checksum.ts";
 import { ipv4Host } from "../../src/network/ipv4.ts";
 import { BROADCAST, ethernet, icmp, ipv4, parse, settle } from "./wire.ts";
 

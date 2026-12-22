@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 
+import { checksum } from "../internal/checksum.ts";
 import {
   device_mac,
+  large_receivers,
   type EthernetNetwork,
   type EthernetPort,
   type MacAddress,
@@ -15,7 +17,6 @@ import {
   BROADCAST_MAC,
   EthernetType,
   IpProtocol,
-  checksum,
   ipv4Number,
   ipv4String,
   macEqual,
@@ -375,9 +376,12 @@ export function ipv4Host(
   // The switch may deliver a frame within the sender's own `send` call. A
   // turn of its own per frame keeps a reply from re-entering the sender's
   // stack mid-update, and the promise still holds back a unicast sender.
-  const port: EthernetPort = lan.addPort((frame, signal) =>
-    Promise.resolve().then(() => receive(frame, signal)),
-  );
+  const deliver = (frame: Uint8Array, signal: AbortSignal) =>
+    Promise.resolve().then(() => receive(frame, signal));
+  // Taking large frames whole costs a guest's bulk TCP one frame and one ACK
+  // per 64 KiB at best, not one per 1460 bytes.
+  large_receivers.add(deliver);
+  const port: EthernetPort = lan.addPort(deliver);
 
   function connect(destination: string, options: TcpConnectOptions): Promise<TcpConnection>;
   function connect(destination: string, options: UdpConnectOptions): Promise<UdpConnection>;

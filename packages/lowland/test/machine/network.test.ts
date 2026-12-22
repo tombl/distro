@@ -63,11 +63,10 @@ function guest(device: NetworkDevice) {
       const bytes = new Uint8Array(memory.buffer, RX_BUFFER + VIRTIO_NET_HEADER, length);
       return bytes.every((byte) => byte === 0) ? undefined : [...bytes];
     },
-    transmit(bytes: Uint8Array) {
-      new Uint8Array(memory.buffer, TX_BUFFER, VIRTIO_NET_HEADER + bytes.byteLength).set(
-        bytes,
-        VIRTIO_NET_HEADER,
-      );
+    transmit(bytes: Uint8Array, header: readonly number[] = []) {
+      const buffer = new Uint8Array(memory.buffer, TX_BUFFER, VIRTIO_NET_HEADER + bytes.byteLength);
+      buffer.set(header);
+      buffer.set(bytes, VIRTIO_NET_HEADER);
       descriptor(TX_RING, TX_BUFFER, VIRTIO_NET_HEADER + bytes.byteLength, AVAIL);
       imports.enable_vring(0, 1, 1, TX_RING, 2);
       imports.notify(0, 1);
@@ -201,4 +200,54 @@ test("a failed boot closes its NIC", async () => {
   const device = networkDevice(lan, { macAddress: [2, 0, 0, 0, 0, 1] });
   await assert.rejects(bootMachine({ cpus: 0, devices: [device] }), /cpus/);
   await device.virtio.closed;
+});
+
+test("a NIC finishes the checksum of a frame that needs one", async () => {
+  using lan = ethernetNetwork();
+  const nic: MacAddress = [2, 0, 0, 0, 0, 1];
+  const device = networkDevice(lan, { macAddress: nic });
+  const from_guest: Uint8Array[] = [];
+  lan.addPort((bytes) => void from_guest.push(bytes));
+  const side = guest(device);
+
+  // The sum starts at byte 14 and its field is 2 bytes further on.
+  const needs_checksum = [1, 0, 0, 0, 0, 0, 14, 0, 2, 0];
+  const covered = Uint8Array.from([0x12, 0x34, 0x00, 0x07, 0x56]);
+  side.transmit(Uint8Array.from([...BROADCAST, ...nic, 0x88, 0xb5, ...covered]), needs_checksum);
+  await until(() => from_guest.length === 1);
+  const sum = ~(0x1234 + 0x0007 + 0x5600) & 0xffff;
+  assert.deepEqual([...from_guest[0]!.subarray(14)], [0x12, 0x34, sum >>> 8, sum & 0xff, 0x56]);
+  await close_device(device);
+});
+
+test("a NIC cuts large frames itself on a network that cannot", async () => {
+  using lan = ethernetNetwork();
+  const nic: MacAddress = [2, 0, 0, 0, 0, 1];
+  // A network written before large frames, or a wrapper that only knows `send`.
+  const plain = {
+    ...lan,
+    addPort(receive: Parameters<typeof lan.addPort>[0]) {
+      const { send, close } = lan.addPort(receive);
+      return { send, close };
+    },
+  };
+  const device = networkDevice(plain, { macAddress: nic });
+  const from_guest: Uint8Array[] = [];
+  lan.addPort((bytes) => void from_guest.push(bytes));
+  const side = guest(device);
+
+  const ip = [0x45, 0, 0, 240, 0, 0, 0x40, 0, 64, 6, 0, 0, 192, 0, 2, 2, 192, 0, 2, 1];
+  const tcp = [0, 80, 15, 160, 0, 0, 0, 1, 0, 0, 0, 1, 0x50, 0x10, 255, 255, 0, 0, 0, 0];
+  const data = Array.from({ length: 200 }, (_, index) => index);
+  const segments_of_120 = [1, 1, 54, 0, 120, 0, 34, 0, 16, 0];
+  side.transmit(
+    Uint8Array.from([...BROADCAST, ...nic, 8, 0, ...ip, ...tcp, ...data]),
+    segments_of_120,
+  );
+  await until(() => from_guest.length === 2);
+  assert.deepEqual(
+    from_guest.flatMap((frame) => [...frame.subarray(54)]),
+    data,
+  );
+  await close_device(device);
 });

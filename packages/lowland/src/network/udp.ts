@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import { checksum } from "../internal/checksum.ts";
 import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
 import type { MacAddress } from "../internal/ethernet.ts";
 import {
@@ -7,7 +8,6 @@ import {
   IpProtocol,
   PortAllocator,
   binding,
-  checksum,
   ipv4Number,
   ipv4String,
   onAbort,

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 import { FixedArray, Struct, U16BE, U8 } from "../bytes/index.ts";
-import type { EthernetNetwork, EthernetPort } from "../internal/ethernet.ts";
+import { large_receivers, type EthernetNetwork, type EthernetPort } from "../internal/ethernet.ts";
+import { tcp_segments } from "../internal/offload.ts";
 
 export const Mac = FixedArray(U8, 6);
 
@@ -46,26 +47,36 @@ export function ethernetNetwork(): EthernetNetwork {
     const source = port.lifetime.signal;
     ports.add(port);
 
+    async function send(frame: Uint8Array, segment_size?: number) {
+      if (closed) return;
+      if (source.aborted) throw new Error("cannot send from a closed Ethernet port");
+      if (frame.byteLength < EthernetHeader.size) {
+        throw new Error("Ethernet frame is shorter than its header");
+      }
+      learned.set(mac_key(frame, 6), port);
+      const multicast = (frame[0]! & 1) !== 0;
+      const destination = multicast ? undefined : learned.get(mac_key(frame));
+      if (
+        segment_size !== undefined &&
+        !(destination && large_receivers.has(destination.receive))
+      ) {
+        for (const segment of tcp_segments(frame, segment_size)) await send(segment);
+        return;
+      }
+      if (destination) {
+        if (destination === port || destination.lifetime.signal.aborted) return;
+        await destination.receive(frame.slice(), source);
+        return;
+      }
+      // One stalled port must not hold up a flood to the others.
+      for (const recipient of [...ports]) {
+        if (recipient !== port) void flood_copy(recipient, frame, source);
+      }
+    }
+
     return {
-      async send(frame) {
-        if (closed) return;
-        if (source.aborted) throw new Error("cannot send from a closed Ethernet port");
-        if (frame.byteLength < EthernetHeader.size) {
-          throw new Error("Ethernet frame is shorter than its header");
-        }
-        learned.set(mac_key(frame, 6), port);
-        const multicast = (frame[0]! & 1) !== 0;
-        const destination = multicast ? undefined : learned.get(mac_key(frame));
-        if (destination) {
-          if (destination === port || destination.lifetime.signal.aborted) return;
-          await destination.receive(frame.slice(), source);
-          return;
-        }
-        // One stalled port must not hold up a flood to the others.
-        for (const recipient of [...ports]) {
-          if (recipient !== port) void flood_copy(recipient, frame, source);
-        }
-      },
+      send: (frame) => send(frame),
+      sendLarge: send,
       close() {
         if (source.aborted) return;
         ports.delete(port);

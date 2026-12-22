@@ -18,6 +18,13 @@ export interface EthernetPort {
    */
   send(frame: Uint8Array): Promise<void>;
   /**
+   * Like `send`, for a TCP/IPv4 frame of up to 64 KiB whose checksums may be
+   * unfinished. A recipient that did not ask for large frames gets ordinary
+   * ones with at most `segmentSize` bytes of data each.
+   * @internal
+   */
+  sendLarge?(frame: Uint8Array, segmentSize: number): Promise<void>;
+  /**
    * Removes the port from the switch. The signal its frames carried to other
    * ports aborts before this returns.
    */
@@ -39,6 +46,12 @@ export interface EthernetNetwork extends Disposable {
   /** Closes every port, aborting each port's signal. */
   close(): void;
 }
+
+/**
+ * Receivers that take the frames `sendLarge` describes as they are. A wrapper
+ * that passes its own receiver to `addPort` gets ordinary frames instead.
+ */
+export const large_receivers = new WeakSet<object>();
 
 /** Copies an explicit address or generates a locally administered unicast MAC. */
 export function device_mac(address?: MacAddress): MacAddress {

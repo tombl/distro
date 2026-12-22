@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
+import { checksum } from "../internal/checksum.ts";
 import { Struct, U16BE, U8 } from "../bytes/index.ts";
-import { IpProtocol, checksum, type IpLayer, type IpPacket } from "./inet.ts";
+import { IpProtocol, type IpLayer, type IpPacket } from "./inet.ts";
 
 class IcmpHeader extends Struct({
   type: U8,

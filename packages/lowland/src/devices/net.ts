@@ -3,12 +3,14 @@
 import { Bytes, Struct, U16LE, U8 } from "../bytes/index.ts";
 import { finishes_before } from "../internal/abort.ts";
 import { assert } from "../internal/assert.ts";
+import { checksum } from "../internal/checksum.ts";
 import {
   device_mac,
   type EthernetNetwork,
   type EthernetPort,
   type MacAddress,
 } from "../internal/ethernet.ts";
+import { tcp_segments } from "../internal/offload.ts";
 import {
   RxQueue,
   virtioDevice,
@@ -24,6 +26,17 @@ import {
 const RECEIVE_BACKLOG = 16;
 // Senders that do not wait, such as broadcast floods, are cut off here.
 const MAX_PENDING_FRAMES = 256;
+
+const NetFeatures = {
+  /** The guest may leave a TCP or UDP checksum for the device to finish. */
+  CSUM: 1n << 0n,
+  /** The guest takes its address from the configuration. */
+  MAC: 1n << 5n,
+  /** The guest may send TCP/IPv4 frames of up to 64 KiB. */
+  HOST_TSO4: 1n << 11n,
+} as const;
+const NEEDS_CHECKSUM = 1;
+const GSO_TCPV4 = 1;
 
 // Modern virtio-net always uses virtio_net_hdr_mrg_rxbuf, even when the
 // mergeable-buffer feature itself is not offered.
@@ -87,8 +100,7 @@ interface PendingFrame {
 class NetworkDriver implements VirtioDriver {
   readonly id = 1;
   readonly queues = 2;
-  // VIRTIO_NET_F_MAC: the guest takes its address from the configuration.
-  readonly features = 1n << 5n;
+  readonly features = NetFeatures.CSUM | NetFeatures.MAC | NetFeatures.HOST_TSO4;
   readonly config: Uint8Array;
   readonly #lifetime: AbortSignal;
   readonly #port: EthernetPort;
@@ -144,22 +156,34 @@ class NetworkDriver implements VirtioDriver {
         length += descriptor.array.byteLength;
       }
       assert(length >= VirtioNetHeader.size, "short virtio-net transmit header");
-      const frame = new Bytes(length - VirtioNetHeader.size);
-      let source_offset = VirtioNetHeader.size;
-      for (const chunk of chunks) {
-        if (source_offset >= chunk.byteLength) {
-          source_offset -= chunk.byteLength;
-          continue;
-        }
-        frame.append(chunk.subarray(source_offset));
-        source_offset = 0;
-      }
-      assert(frame.length === frame.capacity, "short virtio-net transmit frame");
+      const packet = new Bytes(length);
+      for (const chunk of chunks) packet.append(chunk);
       // Holding the chain until the network accepts the frame throttles the
       // guest, but a recipient that never does must not hold up a reset.
-      if (!(await finishes_before(signal, this.#port.send(frame.array)))) return;
+      if (!(await finishes_before(signal, this.#send(packet.array)))) return;
       chain.release(0);
     }
+  }
+
+  /** Sends one frame, finishing whatever work the guest left to the device. */
+  async #send(packet: Uint8Array) {
+    const header = new VirtioNetHeader(packet);
+    const frame = packet.subarray(VirtioNetHeader.size);
+    if (header.gso_type === GSO_TCPV4) {
+      const size = header.gso_size;
+      assert(size > 0, "virtio-net segmentation needs a segment size");
+      if (this.#port.sendLarge) return this.#port.sendLarge(frame, size);
+      for (const segment of tcp_segments(frame, size)) await this.#port.send(segment);
+      return;
+    }
+    if (header.flags & NEEDS_CHECKSUM) {
+      const start = header.checksum_start;
+      // The field already holds the pseudo-header's sum. A UDP checksum of
+      // zero means there is none, and all ones is its equal in either protocol.
+      const sum = checksum(frame.subarray(start)) || 0xffff;
+      new DataView(frame.buffer, frame.byteOffset).setUint16(start + header.checksum_offset, sum);
+    }
+    return this.#port.send(frame);
   }
 }
 

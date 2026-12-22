@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 
+import { checksum } from "../internal/checksum.ts";
 import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
 import {
   IpProtocol,
   PortAllocator,
   binding,
-  checksum,
   ipv4String,
   onAbort,
   validPort,
