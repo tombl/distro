@@ -32,10 +32,17 @@ in
       built,
       assets,
       paths ? [ ],
+      setup ? "",
     }:
     node-workspace.mkTest {
       inherit name built assets;
-      paths = [ directory ] ++ paths;
+      paths = [
+        directory
+        "tsconfig.node.json"
+        "tsconfig.page.json"
+        "tsconfig.spec.json"
+      ]
+      ++ paths;
       env = {
         __EGL_VENDOR_LIBRARY_FILENAMES = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
         FONTCONFIG_FILE = fontconfig;
@@ -58,6 +65,7 @@ in
           exit 1
         fi
 
+        ${setup}
         pnpm --filter=${package} check
         pnpm --filter=${package} test --project=${project} --reporter=line
       '';

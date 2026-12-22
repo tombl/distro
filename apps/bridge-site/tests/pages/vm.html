@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>guest bridge test</title>
+<meta name="hub" content="__HUB_ORIGIN__" />
+<script type="importmap">
+  {
+    "imports": {
+      "@lowland/bridge-site/client": "/client.js",
+      "lowland/guest": "/node_modules/lowland/dist/guest/index.js",
+      "lowland/machine": "/node_modules/lowland/dist/machine/index.js"
+    }
+  }
+</script>
+<p id="status">booting…</p>
+<pre id="log"></pre>
+<script type="module" src="/pages/vm.js"></script>

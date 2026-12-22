@@ -26,6 +26,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <mntent.h>
+#include <net/if.h>
 #include <poll.h>
 #include <pthread.h>
 #include <sched.h>
@@ -36,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/reboot.h>
@@ -1080,7 +1082,7 @@ static int reserve_standard_fds(void)
 	}
 }
 
-/* The only boot step in C: every other mount is the host's. */
+/* The only mount in C: every other mount is the host's. */
 static int mount_dev(void)
 {
 	if ((mkdir("/dev", 0755) == -1 && errno != EEXIST) ||
@@ -1088,6 +1090,27 @@ static int mount_dev(void)
 	     errno != EBUSY))
 		return -1;
 	return reserve_standard_fds();
+}
+
+/* The kernel brings up lo as part of ip= autoconfiguration. A guest
+ * without a network card still needs it for local clients and servers. */
+static int init_loopback(void)
+{
+	struct ifreq req = { .ifr_name = "lo" };
+	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	int rc, saved;
+
+	if (fd == -1)
+		return errno == EAFNOSUPPORT ? 0 : -1;
+	rc = ioctl(fd, SIOCGIFFLAGS, &req);
+	if (!rc && !(req.ifr_flags & IFF_UP)) {
+		req.ifr_flags |= IFF_UP;
+		rc = ioctl(fd, SIOCSIFFLAGS, &req);
+	}
+	saved = errno;
+	close(fd);
+	errno = saved;
+	return rc;
 }
 
 static int64_t monotonic_ms(void)
@@ -1339,6 +1362,10 @@ int main(void)
 	}
 	if (mount_dev()) {
 		perror("linux-guest-agent: mounting /dev");
+		return 1;
+	}
+	if (init_loopback()) {
+		perror("linux-guest-agent: bringing up loopback");
 		return 1;
 	}
 	session_listener = listener(session_port, 1);

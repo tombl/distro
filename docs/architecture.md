@@ -10,13 +10,35 @@ The guest layer, `lowland/guest`, owns the guest agent and its host client, the 
 
 ## Userspace
 
-Target packages are built for `wasm32-unknown-linux-musl`; host packages build the toolchain, images, SDK, tests, and applications which embed the machine. The package set should make this distinction explicit without leaking cross-compilation mechanics into each package.
+Clang builds guest programs for `wasm32-unknown-linux-musl`. Rust uses
+`wasm32-lowland-linux-musl` to distinguish Lowland from WALI. Both use the same
+musl headers and libraries. Go targets `linux/wasm` and adapts its types to the
+32-bit system call ABI. Compilers, build scripts and image tools run on the host.
 
-The wasm stdenv keeps the usual single-output derivations; Nix remains the build language and dependency solver for the build itself. It compiles FHS paths into target packages, stages installation under each Nix output, and strips wasm debug data during fixup. Packages become runtime artifacts at the repository boundary: each derivation is converted into a native v3 binary APK (metadata is optional and lives on the derivation's `passthru.apk`) without rewriting its payload. Instead, packaging fails on every remaining Nix store reference so the producing package or standard environment must be corrected. The published `repository` indexes those artifacts for booted guests. Images have one constructor, `mkImage`: it takes derivations, resolves their declared `passthru.apk.depends` by name against the package scope, and asks host apk to install that closure into a conventional FHS tree with a real package database, so build-time and runtime installs use the same packages and solver. Product configuration is layered on top as `files` and `links`, and the tree is encoded as an immutable labeled EROFS image by default; `format = "ext4"` remains available for the later persistent installation path. The APK, repository, and encoding steps behind it are private to the scope. Product disks remain owned by their consumers as `site.rootfs` and `runner.rootfs`, and are booted directly as block devices without a shared initramfs bundle. The guest SDK accepts a block device from its caller and does not publish a system root filesystem of its own.
+The Wasm stdenv compiles FHS paths into programs and stages their installation
+under the derivation output. `mkApk` turns that output into a v3 binary APK and
+rejects Nix store references. Declare package metadata in `passthru.apk`.
+The public repository indexes signed APKs for installation in a running guest.
 
-WebAssembly Linux has no `fork()`, `vfork()`, or `mmap()` family. Programs spawn children through an explicit `clone()` entry point followed by `execve()`, normally exposed as `posix_spawn()`. Ports should replace private allocation or file-reading uses of `mmap()` with the operation they require rather than provide an incomplete mmap emulation.
+`mkImage` resolves the requested packages and their `passthru.apk.depends` entries
+from the package scope. The host's apk installs them into the image, including
+the package database. Then `mkImage` adds any `files` and `links` and encodes the
+tree as EROFS by default, or ext4 on request. An image built from files or links
+alone skips the repository and package database.
 
-C++ exceptions and `setjmp`/`longjmp` both use WebAssembly exception handling in its standardized exnref encoding (`try_table`/`throw_ref`), not the legacy one (`try`/`catch`/`delegate`). Non-browser engines such as Wasmtime implement the standardized encoding, and engines are retiring the legacy one. exnref runs without flags on Node 24.15 and later, Chrome and Edge 137, Firefox 131 and Safari 18.4; older engines reject guest binaries at compile time. The Node 24, Chromium, Firefox and WebKit tests exercise both features. LLVM 22 still emits legacy by default, so `distro/stdenv/platform.nix` selects exnref explicitly. libc++abi, libunwind and every `setjmp` call site carry the encoding, so changing it means rebuilding the whole package set. musl's `longjmp` only uses `throw`, which both encodings share, and the kernel contains no exception handling. Guest handlers, including `catch (...)` and the cleanups that run destructors, cannot intercept the kernel ending a process image on `exit()` or `execve()`, because those halts are traps.
+`Linux.create()` composes `bootMachine()` with `guestAgent()`, an entropy device and
+the requested plugins. It mounts the bundled image under a temporary writable
+overlay. The image includes BusyBox, apk-tools and CA certificates. The agent
+lives in an initramfs, so a caller's own root image can contain just one program.
+
+A child can start in a function supplied to `clone()` or run a new executable
+through `posix_spawn()`. WebAssembly exposes linear memory to the host and keeps
+the active call stack private. This lets a single-threaded parent copy its
+memory into a child, while the libc `fork()` and `vfork()` interfaces would also
+require resuming the parent's call stack. For porting advice, see
+[What runs, and what doesn't](https://docs.low.land/what-runs/).
+
+C++ exceptions and `setjmp`/`longjmp` both use WebAssembly exception handling in its standardized exnref encoding (`try_table`/`throw_ref`), not the legacy one (`try`/`catch`/`delegate`). Non-browser engines such as Wasmtime implement the standardized encoding, and engines are retiring the legacy one. exnref runs without flags on Node 24.15 and later, Chrome and Edge 137, Firefox 131 and Safari 18.4; older engines reject guest binaries at compile time. The Node 26, Chromium, Firefox and WebKit tests exercise both features. LLVM 22 still emits legacy by default, so `distro/stdenv/platform.nix` selects exnref explicitly. libc++abi, libunwind and every `setjmp` call site carry the encoding, so changing it means rebuilding the whole package set. musl's `longjmp` only uses `throw`, which both encodings share, and the kernel contains no exception handling. Guest handlers, including `catch (...)` and the cleanups that run destructors, cannot intercept the kernel ending a process image on `exit()` or `execve()`, because those halts are traps.
 
 ## Networking
 
@@ -50,6 +72,6 @@ without a NIC; network creation and ownership remain with the caller.
 
 The distro owns integration tests because kernel smoke tests require the same libc, init, filesystem, and programs that users run.
 
-Every guest test boots an APK-installed system disk. A single generic boot initramfs mounts that disk and hands control to its installed `/init`; test programs and support tools arrive through APKs, so even early kernel/libc and browser stress tests exercise package construction and ownership. A test passes or fails by its exit status: on test disks the boot initramfs starts a small PID 1, `vm-test-init`, which runs `/init` as its child, sends its wait status to the host over vsock, and powers the machine off. A small Node runner turns that into distinct results for a test failure (non-zero exit or a fatal signal), a kernel panic, a timeout, and a harness error such as a power-off without a status. The package-manager checks additionally install conflicting userland packages by name from an embedded index, proving dependency and replacement metadata through the target apk implementation.
+The installed-disk tests boot a system disk assembled from APKs and test fixtures. A single generic boot initramfs mounts that disk and hands control to its installed `/init`; test programs and support tools arrive through APKs, so even early kernel/libc and browser stress tests exercise package construction and ownership. A test passes or fails by its exit status: on test disks the boot initramfs starts a small PID 1, `vm-test-init`, which runs `/init` as its child, sends its wait status to the host over vsock, and powers the machine off. A small Node runner turns that into distinct results for a test failure (non-zero exit or a fatal signal), a kernel panic, a timeout, and a harness error such as a power-off without a status. The package-manager checks additionally install conflicting userland packages by name from an embedded index, proving dependency and replacement metadata through the target apk implementation.
 
 Consumer tests boot the production root filesystem and exercise the packaged SDK and guest agent through `node:test`. They test the same command, file, device, and lifecycle APIs that applications use. The early boot oracle remains below them so a broken agent cannot hide whether the kernel booted at all.

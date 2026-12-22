@@ -35,7 +35,12 @@ export {
 } from "./plugin.ts";
 export type { Device } from "./virtio/device.ts";
 export { type ErrnoCode, SystemError } from "./error.ts";
-export { blockDevice, type BlockDeviceOptions, type BlockStorage } from "./virtio/block.ts";
+export {
+  blockDevice,
+  type BlockDevice,
+  type BlockDeviceOptions,
+  type BlockStorage,
+} from "./virtio/block.ts";
 export {
   type DiskFileHandle,
   type DiskSource,

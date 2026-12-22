@@ -96,12 +96,13 @@ process's worker, and gives the process a new memory. It then calls the module's
 function.
 
 A program imports only its memory and a few functions from the kernel, the most important of
-which makes system calls. It cannot import anything else, so every program is a single,
-statically linked `wasm32` module. Programs are built against musl for the
-`wasm32-unknown-linux-musl` target.
+which makes system calls. Each executable is a single statically linked `wasm32` module.
+The SDK targets `wasm32-unknown-linux-musl` in Clang, `wasm32-lowland-linux-musl` in Rust,
+and `GOOS=linux GOARCH=wasm` in Go. C, C++ and Rust share the musl ABI.
 
 ## What this means for programs
 
-No MMU means no `fork()` and no `mmap()`. Uninterruptible WebAssembly means signals arrive only
-at system calls. Compiling on exec means large programs start slowly.
+Programs can start a new process with `posix_spawn()`. They cannot resume a copy of the
+current WebAssembly call stack in a child with `fork()`, or map files with `mmap()`.
+Signals arrive at system calls. Compiling on exec means large programs start slowly.
 [What runs, and what doesn't](/what-runs/) turns each of these into what to change in a program.

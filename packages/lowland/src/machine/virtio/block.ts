@@ -155,18 +155,27 @@ async function settle<T>(operation: () => MaybePromise<T>): Promise<T | null> {
   }
 }
 
-class BlockDevice extends VirtioDevice {
+function sector_count(capacity: number) {
+  // Byte offsets up to the capacity must be exact JavaScript numbers.
+  assert(
+    capacity >= 0 && capacity <= Number.MAX_SAFE_INTEGER,
+    "block storage capacity must be a safe integer number of bytes",
+  );
+  return BigInt(Math.floor(capacity / 512));
+}
+
+class VirtioBlock extends VirtioDevice {
   readonly #storage: BlockStorage;
   /** Writes in flight, which a flush must wait for. */
   readonly #writes = new Set<Promise<number>>();
   /** The advertised capacity in bytes: whole sectors only. */
-  readonly #capacity: bigint;
+  #capacity: bigint;
   readonly #id: Uint8Array;
 
   constructor(storage: BlockStorage, options: BlockDeviceOptions) {
     const config = new Uint8Array(BlockDeviceConfig.size);
     const fields = new BlockDeviceConfig(config);
-    const sectors = BigInt(Math.floor(storage.capacity / 512));
+    const sectors = sector_count(storage.capacity);
     fields.capacity = sectors;
     fields.seg_max = SEG_MAX;
     let features = BlockDeviceFeatures.SEG_MAX;
@@ -177,6 +186,14 @@ class BlockDevice extends VirtioDevice {
     this.#storage = storage;
     this.#capacity = sectors * 512n;
     this.#id = encode_serial(options.serial ?? "");
+  }
+
+  refreshCapacity() {
+    const sectors = sector_count(this.#storage.capacity);
+    if (sectors * 512n === this.#capacity) return;
+    this.#capacity = sectors * 512n;
+    new BlockDeviceConfig(this.config).capacity = sectors;
+    this.update_config();
   }
 
   protected kick(_vq: number, queue: Virtqueue) {
@@ -322,6 +339,11 @@ class BlockDevice extends VirtioDevice {
   }
 }
 
+export interface BlockDevice extends Device {
+  /** After resizing the backing storage, publish its new capacity to the guest. */
+  refreshCapacity(): void;
+}
+
 /**
  * A virtio block device backed by a storage object.
  *
@@ -340,11 +362,7 @@ class BlockDevice extends VirtioDevice {
  * )
  * ```
  */
-export function blockDevice(storage: BlockStorage, options: BlockDeviceOptions = {}): Device {
-  // Byte offsets up to the capacity must be exact JavaScript numbers.
-  assert(
-    storage.capacity >= 0 && storage.capacity <= Number.MAX_SAFE_INTEGER,
-    "block storage capacity must be a safe integer number of bytes",
-  );
-  return public_handle(new BlockDevice(storage, options), {});
+export function blockDevice(storage: BlockStorage, options: BlockDeviceOptions = {}): BlockDevice {
+  const device = new VirtioBlock(storage, options);
+  return public_handle(device, { refreshCapacity: () => device.refreshCapacity() });
 }

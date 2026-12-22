@@ -13,9 +13,26 @@ Both drivers target `wasm32-unknown-linux-musl`. Use `clang++` for the final lin
 when a program contains C++. It links libc++ and libc++abi, including the
 unwinder for C++ exceptions.
 
-The C++ program catches a `std::out_of_range` exception and prints `hello from C++`.
+With Node and the [Lowland CLI](../../../packages/lowland/README.md) installed,
+mount the build directory read-only and run the program directly. It catches
+`std::out_of_range` and prints `hello from C++`.
 
-## Building an existing project
+```sh
+npx lowland run -v ./build:/work:ro /work/hello-cxx
+```
+
+After editing the source, recompile and repeat the same command. To ship a
+standalone image, put the executable in the guest filesystem.
+
+```sh
+npx lowland build -f ./build/hello-cxx:/bin/hello -o hello.erofs
+npx lowland run --image hello.erofs hello
+```
+
+The [porting guide](https://docs.low.land/your-own-software/) shows how to
+use the same image in Node and a browser.
+
+For an existing project, start with a clean build directory.
 
 - Makefiles can use `$CC`, `$CXX`, `$AR` and `$RANLIB`. For a code generator
   that must run during the build, use `$CC_FOR_BUILD` or `$CXX_FOR_BUILD`.

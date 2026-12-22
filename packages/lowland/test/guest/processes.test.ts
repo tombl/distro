@@ -58,6 +58,18 @@ guest_test("processes", async (t, fixture) => {
   try {
     const large = pattern_bytes(256 * 1024);
     await guest.fs.writeFile(`${directory}/large.bin`, large);
+    await t.test("reports ENOEXEC for a Wasm module that is not a Linux program", async () => {
+      const path = `${directory}/empty.wasm`;
+      const empty = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0);
+      assert.ok(WebAssembly.validate(empty));
+      await guest.fs.writeFile(path, empty, { mode: 0o755 });
+      await assert.rejects(
+        guest.spawn([path]),
+        (error: unknown) =>
+          error instanceof SystemError && error.errno === 8 && error.code === "ENOEXEC",
+      );
+    });
+
     await t.test("streams stdio and configures the environment", async () => {
       const child = await guest.spawn(
         ["sh", "-c", 'cat; printf \'%s:%s\' "$GREETING" "$PWD" >&2'],

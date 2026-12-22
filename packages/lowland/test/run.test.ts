@@ -105,6 +105,11 @@ describe("lowland run", () => {
     const unexecutable = await lowland(["run", "/etc"]);
     assert.equal(unexecutable.status, 126);
     assert.match(unexecutable.stderr, /^lowland run: \/etc: cannot execute/);
+
+    await writeFile(join(scratch.path, "app"), "missing a shebang\n", { mode: 0o755 });
+    const invalid = await lowland(["run", "-v", `${scratch.path}:/opt:ro`, "/opt/app"]);
+    assert.equal(invalid.status, 126);
+    assert.equal(invalid.stderr, "lowland run: /opt/app: cannot execute (ENOEXEC)\n");
   });
 
   it("exits 125 when the machine cannot boot", async () => {

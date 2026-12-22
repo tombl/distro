@@ -154,8 +154,8 @@ let
     src = node-workspace.source [
       "packages/lowland/LICENSE"
       "packages/lowland/README.md"
-      "scripts/pack-package.mjs"
-      "scripts/packages.mjs"
+      "scripts/pack-package.ts"
+      "scripts/packages.ts"
     ];
     nativeBuildInputs = [ pkgs.nodejs_26 ];
 
@@ -172,7 +172,7 @@ let
       runHook preInstall
 
       mkdir -p $out
-      node scripts/pack-package.mjs packages/lowland --out $out/package.tgz
+      node scripts/pack-package.ts packages/lowland --out $out/package.tgz
       tar -xzf $out/package.tgz --strip-components=1 -C $out
 
       runHook postInstall

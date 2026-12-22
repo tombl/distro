@@ -7,13 +7,13 @@
 
 let
   # Every published npm package, by name. A workspace package is published iff
-  # its package.json is not private (scripts/packages.mjs), and the
+  # its package.json is not private (scripts/packages.ts), and the
   # published-set check keeps this map equal to that set.
   published = {
     inherit lowland;
   };
 
-  # @scope/name → scope-name.tgz, as in scripts/packages.mjs.
+  # @scope/name → scope-name.tgz, as in scripts/packages.ts.
   tarball = name: "${lib.replaceStrings [ "@" "/" ] [ "" "-" ] name}.tgz";
   entries = lib.mapAttrsToList (name: package: {
     inherit name;
@@ -26,7 +26,7 @@ let
   publishedSet =
     pkgs.runCommand "npm-packages-published-set"
       {
-        src = node-workspace.source [ "scripts/packages.mjs" ];
+        src = node-workspace.source [ "scripts/packages.ts" ];
         nativeBuildInputs = [
           pkgs.jq
           pkgs.nodejs_26
@@ -36,8 +36,8 @@ let
       }
       ''
         cd $src
-        node scripts/packages.mjs >$TMPDIR/published.json
-        node scripts/packages.mjs --versioned >/dev/null
+        node scripts/packages.ts >$TMPDIR/published.json
+        node scripts/packages.ts --versioned >/dev/null
         if ! diff -u \
           <(jq --sort-keys 'map({name, tarball}) | sort_by(.name)' $TMPDIR/published.json) \
           <(jq --sort-keys 'sort_by(.name)' $expectedPath); then

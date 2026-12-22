@@ -286,6 +286,32 @@ test("virtio-net preserves pending frames but drops receive chains on reset", as
   network.close();
 });
 
+test("virtio block publishes changed capacity in whole sectors", async () => {
+  const storage = { capacity: 512, read: () => 0 };
+  const device = blockDevice(storage);
+  const interrupts: number[] = [];
+  const imports = attach_devices({
+    memory,
+    devices: [device],
+    trigger_irq: (irq) => interrupts.push(irq),
+    on_error(error) {
+      throw error;
+    },
+  });
+  imports.setup(0, 7, 0, 16);
+  const config = new DataView(memory.buffer);
+  assert.equal(config.getBigUint64(0, true), 1n);
+  storage.capacity = 1025;
+  device.refreshCapacity();
+  assert.equal(config.getBigUint64(0, true), 2n);
+  storage.capacity = 1024;
+  device.refreshCapacity();
+  assert.deepEqual(interrupts, [7]);
+  storage.capacity = 2 ** 62;
+  assert.throws(() => device.refreshCapacity(), /safe integer/);
+  await close_device(device);
+});
+
 test("virtio block reports a short caller-buffer read as IOERR", async () => {
   const block_memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   const device = blockDevice({

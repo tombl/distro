@@ -1,15 +1,87 @@
 #!/bin/busybox sh
-set -e
+set -eu
 
-target=/mnt
-repository=http://assets.low.land/apk/wasm32/Packages.adb
+fail() {
+  echo "install-lowland: $*" >&2
+  exit 1
+}
 
-mkdir -p "$target"
+usage="usage: install-lowland [--size SIZE | --retry]"
+if [ "$#" -eq 1 ] && [ "$1" = --help ]; then
+  echo "$usage"
+  echo "Use whole MiB or GiB, e.g. --size 256M or --size 2G (default 128M, minimum 64M)."
+  echo "Use --retry to restart an interrupted install at its allocated size."
+  exit 0
+fi
+
+# Only the live image gets a spare disk. Its boot share is exported from
+# this browser and must be mounted before any writes reach the disk.
+if [ -e /etc/lowland-installed ] ||
+  [ ! -b /dev/vdb ] || ! grep -q ' /boot virtiofs ' /proc/mounts; then
+  fail "no installation disk available"
+fi
+
+# The lock is per boot. The marker on the boot share survives a reload
+# or a failed apk.
+lock=/run/lowland-install
+pending=/boot/.installing
+mkdir "$lock" 2>/dev/null || fail "an installation is already running"
+target=
+cleanup() {
+  if [ -n "$target" ]; then
+    umount "$target/boot" 2>/dev/null || true
+    umount "$target" 2>/dev/null || true
+    rmdir "$target" 2>/dev/null || true
+  fi
+  rmdir "$lock"
+}
+trap cleanup EXIT
+size=default
+block=/sys/class/block/vdb
+if [ -d "$pending" ]; then
+  [ "$#" -eq 1 ] && [ "$1" = --retry ] || fail "unfinished installation, use install-lowland --retry"
+else
+  [ ! -e /boot/index.html ] || fail "Lowland is already installed"
+  if [ "$#" -eq 2 ] && [ "$1" = --size ]; then
+    size=$2
+    case "$size" in
+    "" | *[!0-9MmGg]*) fail "$usage" ;;
+    esac
+  elif [ "$#" -ne 0 ]; then
+    fail "$usage"
+  fi
+  # The browser checked the disk before attaching it. Flush any writes
+  # made in this shell before checking the kernel's completed write count.
+  sync
+  [ "$(cat "$block/queue/iostats")" = 1 ] || fail "cannot verify the installation disk"
+  read -r _ _ _ _ writes _ <"$block/stat" || fail "cannot verify the installation disk"
+  [ "$writes" = 0 ] || fail "disk written during this session, refusing to format /dev/vdb"
+fi
+
+# The browser handles this request locally. Wait for Linux to process the
+# virtio capacity change before letting mke2fs inspect the block device.
+mib=$(wget -Y off -qO- --post-data='' --header "X-Lowland-Size: $size" \
+  http://disk.lowland.invalid/prepare) || fail "cannot contact the local disk"
+case "$mib" in
+"") fail "no response from the local disk" ;;
+*[!0-9]*) fail "$mib" ;;
+esac
+tries=100
+until [ "$(cat "$block/size")" = "$((mib * 2048))" ]; do
+  [ "$tries" -gt 0 ] || fail "disk size did not change"
+  tries=$((tries - 1))
+  sleep 0.05
+done
+[ -d "$pending" ] || mkdir "$pending"
+
+target=$(mktemp -d /tmp/lowland.XXXXXX)
+printf 'Creating an ext4 filesystem on /dev/vdb (%s MiB).\n' "$mib"
 mke2fs -q -t ext4 -F -L LOWLAND_ROOT -m 0 /dev/vdb
 mount -t ext4 /dev/vdb "$target"
 mkdir -p \
   "$target/boot" \
   "$target/dev" \
+  "$target/etc/apk/keys" \
   "$target/mnt" \
   "$target/proc" \
   "$target/run" \
@@ -17,18 +89,11 @@ mkdir -p \
   "$target/tmp"
 chmod 1777 "$target/tmp"
 mount --bind /boot "$target/boot"
-
-cleanup() {
-  umount "$target/boot" 2>/dev/null || true
-  umount "$target" 2>/dev/null || true
-}
-trap cleanup EXIT
-
+cp /etc/apk/keys/site.rsa.pub "$target/etc/apk/keys/site.rsa.pub"
+cp /etc/apk/repositories "$target/etc/apk/repositories"
 apk \
   --root "$target" \
   --arch wasm32 \
-  --allow-untrusted \
-  --repository "$repository" \
   add --initdb \
   apk-tools \
   busybox \
@@ -36,14 +101,15 @@ apk \
   lowland-boot
 
 cp /sbin/site-init "$target/init"
-mkdir -p "$target/etc/apk/keys"
-cp /etc/apk/keys/site.rsa.pub "$target/etc/apk/keys/site.rsa.pub"
-cp /etc/apk/repositories "$target/etc/apk/repositories"
 cp /etc/os-release "$target/etc/os-release"
 cp -P /etc/resolv.conf "$target/etc/resolv.conf"
 touch "$target/etc/lowland-installed"
+test -s "$target/boot/index.html"
 sync
-cleanup
-trap - EXIT
+umount "$target/boot"
+umount "$target"
+rmdir "$target"
+target=
+rmdir "$pending"
 
-printf '\nInstallation complete. Reload the page to boot the installed system.\n'
+printf '\nInstallation complete. Run reboot to start from disk.\n'

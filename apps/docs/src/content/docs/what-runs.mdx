@@ -7,18 +7,13 @@ order: 6
 
 # What runs, and what doesn't
 
-Most programs compile for the guest and run unchanged. The ones that don't usually hit one of
-a few differences from Linux on real hardware. Each one follows from the platform: WebAssembly
-has no memory management unit, a program cannot be interrupted while it computes, and every
-program is one statically linked module. None of them is going to change, so the fixes below
-are changes to programs, not workarounds waiting for a release.
-
-The sections are named after what a program is trying to do.
+Start by building your program with the [SDK](/your-own-software/#compiling-your-own).
+If it needs an unsupported system call, look up what the program is trying to do below.
 
 ## Starting another program
 
-`fork()` and `vfork()` do not exist, and the C library does not declare them. A child process
-cannot get a copy of its parent's memory at the same addresses without an MMU.
+The C library does not declare `fork()` or `vfork()`. Lowland can copy a process's
+linear memory, but it cannot resume a copy of the active WebAssembly call stack in a child.
 
 Use `posix_spawn()`, or `system()` and `popen()`, which use it. Most programs that fork only to
 call `execve()` straight away can switch with a small patch, and many already have a

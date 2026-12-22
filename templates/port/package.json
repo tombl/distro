@@ -3,9 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "boot": "node boot.mjs"
+    "boot": "node boot.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
-    "lowland": "*"
+    "lowland": "^0.1.0"
+  },
+  "devDependencies": {
+    "vite": "^8.2.1"
   }
 }
