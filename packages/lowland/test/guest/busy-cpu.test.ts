@@ -64,7 +64,7 @@ test(
 
 // The kernel cannot interrupt a program that makes no system calls. Only the
 // CPU it runs on may wait for it: a connection from the host must reach another.
-test("a program computing on one CPU does not hold up vsock", { timeout: 120_000 }, async () => {
+async function connect_while_computing(other_cpu?: readonly string[]) {
   const vsock = vsockDevice();
   const agent = guestAgent(vsock);
   await using machine = await bootMachine({ cpus: 2, devices: [rootDevice(), agent] });
@@ -76,6 +76,7 @@ test("a program computing on one CPU does not hold up vsock", { timeout: 120_000
   const { stdout } = await guest.run(["sh", "-ec", `cat /proc/irq/$(${irq})/smp_affinity_list`]);
   const cpu = new TextDecoder().decode(stdout).trim();
   assert.match(cpu, /^\d+$/);
+  if (other_cpu) await guest.spawn(["taskset", "-c", `${1 - Number(cpu)}`, ...other_cpu]);
   // The program starts after a second, so that it cannot hold up spawn()'s own
   // reply, which may wait for the same CPU.
   const compute = `sleep 1; exec taskset -c ${cpu} awk 'BEGIN { while (i < 4000000) i++ }'`;
@@ -93,4 +94,14 @@ test("a program computing on one CPU does not hold up vsock", { timeout: 120_000
     waited < remaining,
     `connecting took ${waited} ms, and the program ended ${remaining} ms later`,
   );
-});
+}
+
+test("a program computing on one CPU does not hold up vsock", { timeout: 120_000 }, () =>
+  connect_while_computing(),
+);
+
+test(
+  "a program computing on one CPU does not hold up vsock when the other is never idle",
+  { timeout: 120_000 },
+  () => connect_while_computing(["dd", "if=/dev/zero", "of=/dev/null", "bs=1"]),
+);
