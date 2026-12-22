@@ -72,7 +72,7 @@
     }
   },
   "scripts": {
-    "build": "tsc && node scripts/bundle-worker.ts",
+    "build": "tsc && node scripts/bundle-worker.ts && node scripts/copy-patches.ts",
     "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
     "test": "node --test --test-concurrency=1 test/machine/*.test.ts test/network/*.test.ts test/node/*.test.ts test/browser/*.test.ts test/guest/*.test.ts test/image/*.test.ts test/erofs/*.test.ts test/build/*.test.ts test/pkgs/*.test.ts ci/*.test.ts test/*.test.ts",
     "test:machine": "node --test test/machine/*.test.ts",

@@ -128,6 +128,7 @@ let
     pname = "lowland-dist";
     paths = [
       "packages/lowland/scripts/bundle-worker.ts"
+      "packages/lowland/scripts/copy-patches.ts"
       "packages/lowland/src"
       "packages/lowland/tsconfig.json"
       "packages/lowland/tsconfig.web.json"
