@@ -109,6 +109,9 @@ depending on image composition order.
   workspace and release scripts. This builds the Lowland declarations and
   runs the packaging and bridge unit tests. To run the same checks in a clean
   Linux build, use `nix build .#checks.x86_64-linux.typecheck`.
+- `pnpm --filter=lowland build:images` builds the images the npm package ships
+  from [images.ts](packages/lowland/images.ts), without Nix. The package's
+  image and command-line tests run it first.
 - `nix build .#<pkg>` builds one package; `nix flake check` builds every VM and
   formatting check.
 - `nix develop .#sdk` is a shell for porting outside Nix: `$CC`, `$CXX`,
