@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { file, select, tree } from "../../src/build/index.ts";
-import { bootMachine } from "../../src/machine/index.ts";
+import { consoleDevice } from "../../src/devices/index.ts";
+import { bootMachine, MachinePanicError } from "../../src/machine/index.ts";
 import { assertPassed, Console, pack, probe, programs } from "./probe.ts";
 
 test("the kernel runs /init and powers off", async (t) => {
@@ -25,6 +26,65 @@ test("the kernel runs /init and powers off", async (t) => {
   assert.deepEqual(await machine.exited, { reason: "poweroff" }, log);
   assert.match(console.text, /^userspace is up$/m);
 });
+
+test("the guest reads console input that was queued and closed before it booted", async (t) => {
+  const outcome = await probe(t, "outcome");
+  const input = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("queued before boot\n"));
+      controller.close();
+    },
+  });
+  let output = "";
+  const decoder = new TextDecoder();
+  const console = consoleDevice(
+    input,
+    new WritableStream({
+      write: (chunk) => void (output += decoder.decode(chunk, { stream: true })),
+    }),
+  );
+  await using machine = await bootMachine({
+    cpus: 1,
+    ...outcome,
+    devices: [console],
+    args: [...outcome.args, "OUTCOME=input"],
+  });
+  assert.deepEqual(await machine.exited, { reason: "poweroff" }, output);
+  assert.match(output, /read: queued before boot/);
+});
+
+const panics = {
+  "PID 1 exits": { cpus: 1, args: ["PANIC=exit"], log: /Attempted to kill init!/ },
+  "every CPU is busy": { cpus: 4, args: ["PANIC=busy"], log: /sysrq triggered crash/ },
+  // The kernel would restart five seconds later. The host stops it at once.
+  "panic= asks for a delay": {
+    cpus: 1,
+    args: ["PANIC=trigger", "panic=5"],
+    log: /sysrq triggered crash/,
+  },
+};
+
+for (const [name, { cpus, args, log }] of Object.entries(panics)) {
+  test(`a panic stops the machine when ${name}`, async (t) => {
+    const initramfs = await pack(tree({ "/init": select(programs, "/panic"), "/proc": tree({}) }));
+    const console = new Console();
+    await using machine = await bootMachine({
+      cpus,
+      args,
+      initramfs: [initramfs],
+      devices: [console.device],
+      signal: AbortSignal.any([t.signal, AbortSignal.timeout(30_000)]),
+    });
+    await console.line("panicking");
+    const started = performance.now();
+    const exit = await machine.exited;
+    const took = performance.now() - started;
+    assert.ok(exit.reason === "crash" && exit.error instanceof MachinePanicError, console.text);
+    assert.match(console.text, /Kernel panic - not syncing/);
+    assert.match(console.text, log);
+    assert.ok(took < 4_000, `the machine stopped ${took} ms after the panic`);
+  });
+}
 
 test("a probe passes when it exits with status 0", async (t) => {
   const outcome = await probe(t, "outcome");

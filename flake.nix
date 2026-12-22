@@ -216,11 +216,6 @@
             );
           };
 
-          runner = {
-            type = "app";
-            program = lib.getExe wasmpkgs.jsPackages.runner;
-          };
-
           wrangler-deploy = {
             type = "app";
             program = "${pkgs.writeShellScript "wrangler-deploy" ''
@@ -235,7 +230,12 @@
             ''}";
           };
 
-          default = self.apps.${pkgs.stdenv.hostPlatform.system}.runner;
+          default = {
+            type = "app";
+            program = "${pkgs.writeShellScript "lowland" ''
+              exec ${lib.getExe pkgs.nodejs_26} ${wasmpkgs.jsPackages.lowland}/dist/cli/cli.js "$@"
+            ''}";
+          };
         }
       );
 

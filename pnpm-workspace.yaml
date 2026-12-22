@@ -4,7 +4,6 @@ packages:
   - packages/bundle-check
   - packages/lowland
   - packages/browser-tests
-  - packages/runner
   - apps/site
 
 catalog:

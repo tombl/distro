@@ -136,7 +136,6 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         build-seed = js.callPackage ../packages/lowland/seed.nix { };
         # The archives a release publishes to npm, one per published package.
         npm-packages = js.callPackage ./build-support/node/npm-packages.nix { };
-        runner = js.callPackage ../packages/runner/package.nix { };
         browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
         # The fixed layout of test assets that scripts/test-assets.ts reads.
         test-assets = js.callPackage ./build-support/node/test-assets.nix {

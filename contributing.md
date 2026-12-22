@@ -100,8 +100,8 @@ depending on image composition order.
   omits untracked files. Run `git add <new-file>` before `nix build`,
   `nix develop`, `nix fmt`, or `nix flake check`; otherwise a build can pass
   without seeing the file you just added.
-- `nix run` builds and starts the system in your terminal. Run
-  `nix run . -- --help` for debug flags and host integration options.
+- `nix run . -- run` builds the `lowland` command and opens a shell in a new
+  machine. Run `nix run . -- run --help` for its options.
 - Run `pnpm install --frozen-lockfile` once, then `pnpm check` to check the
   workspace and release scripts. This builds the Lowland declarations and
   runs the packaging and bridge unit tests. To run the same checks in a clean

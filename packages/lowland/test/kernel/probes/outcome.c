@@ -28,6 +28,16 @@ static void panic(void)
 	write(open("/proc/sysrq-trigger", O_WRONLY), "c", 1);
 }
 
+static void input(void)
+{
+	char line[64];
+
+	if (fgets(line, sizeof(line), stdin) == NULL)
+		test_fail("the console has no input");
+	printf("\nread: %s", line);
+	test_pass();
+}
+
 int main(void)
 {
 	const char *outcome = getenv("OUTCOME");
@@ -37,6 +47,8 @@ int main(void)
 	fflush(stdout);
 	if (strcmp(outcome, "pass") == 0)
 		pass();
+	if (strcmp(outcome, "input") == 0)
+		input();
 	if (strcmp(outcome, "status") == 0)
 		_exit(3);
 	if (strcmp(outcome, "signal") == 0)
