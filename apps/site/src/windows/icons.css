@@ -1,0 +1,78 @@
+/* Phosphor Regular. Unknown app names use the document glyph. */
+[data-icon]::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  background: currentColor;
+  mask: var(--glyph, url("./ph/file.svg")) center / contain no-repeat;
+  forced-color-adjust: none;
+}
+i[data-icon] {
+  flex: none;
+  pointer-events: none;
+}
+[data-icon="terminal"] {
+  --glyph: url("./ph/terminal-window.svg");
+}
+[data-icon="files"] {
+  --glyph: url("./ph/folder.svg");
+}
+[data-icon="edit"] {
+  --glyph: url("./ph/pencil-simple.svg");
+}
+[data-icon="preview"] {
+  --glyph: url("./ph/eye.svg");
+}
+[data-icon="parent"] {
+  --glyph: url("./ph/arrow-up.svg");
+}
+[data-icon="reload"] {
+  --glyph: url("./ph/arrow-clockwise.svg");
+}
+[data-icon="back"] {
+  --glyph: url("./ph/caret-left.svg");
+}
+[data-icon="forward"] {
+  --glyph: url("./ph/caret-right.svg");
+}
+[data-icon="down"] {
+  --glyph: url("./ph/caret-down.svg");
+}
+[data-icon="close"] {
+  --glyph: url("./ph/x.svg");
+}
+[data-icon="maximise"] {
+  --glyph: url("./ph/arrows-out-simple.svg");
+}
+[data-icon="restore"] {
+  --glyph: url("./ph/arrows-in-simple.svg");
+}
+[data-icon="menu"] {
+  --glyph: url("./ph/list.svg");
+}
+[data-icon="plus"] {
+  --glyph: url("./ph/plus.svg");
+}
+[data-icon="pick"] {
+  --glyph: url("./ph/funnel.svg");
+}
+[data-icon="plot"] {
+  --glyph: url("./ph/chart-line.svg");
+}
+[data-icon="notes"] {
+  --glyph: url("./ph/note.svg");
+}
+[data-icon="disk"] {
+  --glyph: url("./ph/hard-drive.svg");
+}
+[data-icon="system"] {
+  --glyph: url("./ph/pulse.svg");
+}
+[data-icon="tiles"] {
+  --glyph: url("./ph/squares-four.svg");
+}
+[data-icon="open"] {
+  --glyph: url("./ph/arrow-square-out.svg");
+}

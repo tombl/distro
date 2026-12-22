@@ -1,0 +1,15 @@
+.shell-view > button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: start;
+  margin: 4px;
+}
+.shell-view > button::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url("./ph/arrow-left.svg") center / contain no-repeat;
+  forced-color-adjust: none;
+}

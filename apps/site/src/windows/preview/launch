@@ -1,0 +1,9 @@
+#!/bin/sh
+# Desktop launch without a file opens the guest's documentation. The preview
+# command itself keeps reading standard input when it has no file argument.
+if [ "$#" -eq 0 ]; then
+  for readme in /usr/share/doc/lowland/README.md /root/README.md; do
+    [ -f "$readme" ] && exec preview -- "$readme"
+  done
+fi
+exec preview -- "$@"

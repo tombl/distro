@@ -1,0 +1,177 @@
+main .cm-editor {
+  height: 100%;
+  outline: none;
+}
+main .cm-editor .cm-scroller {
+  font: var(--code);
+}
+main .cm-editor .cm-content {
+  padding: var(--pad) 0;
+  caret-color: var(--ink);
+}
+main .cm-editor .cm-line {
+  padding: 0 var(--pad) 0 5px;
+}
+main .cm-editor .cm-gutters {
+  background: var(--paper);
+  color: var(--muted);
+  border: none;
+  font-variant-numeric: tabular-nums;
+}
+main .cm-editor :is(.cm-activeLine, .cm-activeLineGutter) {
+  background: var(--hover);
+}
+main .cm-editor :is(.record, .cm-selectionMatch, .cm-searchMatch) {
+  background: var(--pressed);
+}
+main .cm-editor .cm-searchMatch-selected {
+  background: var(--selection);
+}
+main .cm-editor .cm-cursor {
+  border-color: var(--ink);
+}
+main .cm-editor.cm-focused .cm-selectionBackground,
+main .cm-editor .cm-selectionBackground {
+  background: var(--selection);
+}
+main .cm-editor .cm-panels,
+main .cm-editor .cm-tooltip {
+  color: var(--ink);
+  background: var(--surface);
+  border: none;
+}
+main .cm-editor .cm-panels .cm-panel:is(.cm-goto-line, .cm-search) {
+  display: flex;
+  flex-wrap: wrap;
+  flex-wrap: balance;
+  align-items: center;
+  gap: 4px;
+  font: var(--ui);
+  padding: 5px 6px;
+  border-top: 1px solid var(--rule);
+}
+main .cm-editor .cm-goto-line :is(form, label) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font: inherit;
+  min-width: 0;
+}
+main .cm-editor .cm-goto-line form {
+  padding-inline-start: 7px;
+}
+main .cm-editor .cm-panels .cm-panel :is(input, button, label) {
+  margin: 0;
+  font: var(--ui);
+}
+main .cm-editor .cm-textfield {
+  width: 10em;
+  min-width: 0;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  padding-inline: 8px;
+  box-sizing: border-box;
+  height: var(--control);
+}
+main .cm-editor .cm-search br {
+  display: none;
+}
+main .cm-editor .cm-search .cm-textfield {
+  flex: 1 1 100%;
+}
+main .cm-editor .cm-search .cm-button {
+  white-space: nowrap;
+}
+@media (min-width: 480px) and (pointer: fine) {
+  main .cm-editor .cm-panels .cm-panel.cm-search {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(2, var(--control)) repeat(4, auto);
+  }
+  main .cm-editor .cm-search .cm-textfield {
+    width: 100%;
+  }
+  main .cm-editor .cm-search button:is([name="replace"], [name="replaceAll"]) {
+    grid-column: span 3;
+  }
+}
+main .cm-editor .cm-button,
+main .cm-editor .cm-panel.cm-search label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: var(--control);
+  padding: 0 8px;
+  color: var(--ink);
+  background: var(--key);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+}
+@media (pointer: coarse) {
+  main .cm-editor .cm-panel :is(.cm-button, label:has(input[type="checkbox"])) {
+    padding-inline: 12px;
+  }
+}
+main .cm-editor .cm-panel.cm-search label:has(:checked) {
+  background: var(--ink);
+  color: var(--paper);
+}
+main .cm-editor .cm-panel.cm-search label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+main .cm-editor .cm-panel.cm-search label input {
+  position: absolute;
+  clip-path: inset(50%);
+}
+/* Each panel has its own toggle in the status bar. */
+main .cm-editor .cm-panels .cm-panel :is(.cm-dialog-close, [name="close"]) {
+  display: none;
+}
+/* Keep CodeMirror's button names, focus and search key bindings. */
+main .cm-editor .cm-panels .cm-search button:is([name="next"], [name="prev"]) {
+  width: var(--control);
+  padding: 0;
+  font-size: 0;
+}
+main .cm-editor .cm-foldGutter span {
+  display: inline-block;
+  vertical-align: middle;
+  font-size: 0;
+  padding: 0;
+}
+#position::after,
+#find::before,
+.cm-foldGutter span::before,
+.cm-search button:is([name="next"], [name="prev"])::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  display: block;
+  background: currentColor;
+  mask: url("./ph/caret-down.svg") center / contain no-repeat;
+  forced-color-adjust: none;
+}
+#position[aria-pressed="false"]::after,
+.cm-foldGutter span::before {
+  color: var(--muted);
+}
+.cm-foldGutter span[title="Unfold line"]::before {
+  transform: rotate(-90deg);
+}
+.cm-search button:is([name="next"], [name="prev"])::before {
+  mask-image: url("./ph/arrow-down.svg");
+}
+.cm-search button[name="prev"]::before {
+  transform: rotate(180deg);
+}
+#find::before {
+  mask-image: url("./ph/magnifying-glass.svg");
+}
+main .cm-editor .cm-lineNumbers .cm-gutterElement {
+  padding-inline: var(--pad);
+}
+main .cm-editor .cm-activeLineGutter {
+  color: var(--ink);
+}

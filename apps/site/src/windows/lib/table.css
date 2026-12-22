@@ -1,0 +1,100 @@
+section:has(> .scroll) {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+table {
+  --heading: calc(var(--control) + 2px);
+  width: 100%;
+  border-spacing: 0;
+  white-space: pre;
+}
+th,
+td {
+  padding: 0;
+  text-align: start;
+}
+.number {
+  text-align: end;
+}
+th {
+  font: var(--ui);
+  color: var(--muted);
+  background: var(--paper);
+}
+thead th {
+  background: var(--surface);
+  box-shadow: inset 0 -1px var(--rule);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-weight: 600;
+}
+thead th + th {
+  background-image: linear-gradient(var(--rule), var(--rule));
+  background-repeat: no-repeat;
+  background-position: left center;
+  background-size: 1px 60%;
+}
+th button {
+  background: transparent;
+  border: 0;
+  display: block;
+  width: 100%;
+  border-radius: 0;
+  min-height: var(--row);
+  padding: 0 var(--pad);
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+}
+th[aria-sort] {
+  color: var(--ink);
+}
+thead button {
+  min-height: var(--heading);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+thead button::after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.number button {
+  justify-content: end;
+}
+.number button::after {
+  order: -1;
+}
+[aria-sort] button::after {
+  background: currentColor;
+  mask: url("./ph/caret-down.svg") center / contain no-repeat;
+  forced-color-adjust: none;
+}
+[aria-sort="ascending"] button::after {
+  transform: rotate(180deg);
+}
+th:not([data-column]) {
+  width: 1%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+thead th:not([data-column]) {
+  padding-inline: var(--pad);
+}
+tbody th {
+  background: transparent;
+}
+thead button:hover:enabled {
+  background: var(--hover);
+}
+tbody th:has([aria-pressed="true"]) {
+  color: var(--ink);
+  font-weight: 600;
+}
+tbody tr {
+  scroll-margin-top: var(--heading);
+}

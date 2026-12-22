@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Terminal</title>
+  <style>
+    /* xterm.css */
+    /* theme.css */
+    /* return.css */
+    body {
+      margin: 0;
+      padding: var(--pad);
+      height: 100dvh;
+      box-sizing: border-box;
+      background: var(--paper);
+      display: flex;
+      flex-direction: column;
+    }
+    main {
+      flex: 1;
+      min-height: 0;
+    }
+    .xterm .xterm-viewport {
+      background-color: var(--paper);
+    }
+    .shell-view {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      font: var(--ui);
+    }
+    lowland-view {
+      flex: 1;
+      min-height: 0;
+    }
+    lowland-view iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+  </style>
+  <body>
+    <main></main>
+    <script>
+      // xterm.js
+    </script>
+    <script>
+      // addon-fit.js
+    </script>
+    <script type="module">
+      // app.js
+    </script>
+  </body>
+</html>

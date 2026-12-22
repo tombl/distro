@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Files</title>
+  <style>
+    /* theme.css */
+    /* icons.css */
+    .bar input[type="text"] {
+      flex: 1;
+      min-width: 0;
+    }
+    main {
+      display: flex;
+    }
+    #browser,
+    aside {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    #browser {
+      container-type: inline-size;
+    }
+    .modified,
+    [role="option"] > small:last-child {
+      flex: none;
+      white-space: nowrap;
+    }
+    .modified {
+      margin-inline-end: 12px;
+    }
+    [role="option"] > small:last-child {
+      display: flex;
+      justify-content: end;
+      min-width: 64px;
+    }
+    @container (width < 720px) {
+      .modified {
+        display: none;
+      }
+    }
+    [data-drop] {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    #list [role="option"][data-drop] {
+      background: var(--selection);
+    }
+    [data-dragging] {
+      opacity: 0.55;
+      cursor: grabbing;
+    }
+    footer output {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #list [data-menu-target] {
+      outline: 1px solid var(--accent);
+      outline-offset: -1px;
+    }
+    [role="option"] i {
+      color: var(--muted);
+    }
+    [role="option"].folder > i {
+      color: var(--accent);
+    }
+    #name {
+      color: var(--ink);
+      font-weight: 550;
+      overflow: hidden;
+      white-space: pre;
+      text-overflow: ellipsis;
+      flex: 1;
+      min-width: 0;
+    }
+    aside {
+      border-inline-start: 1px solid var(--rule);
+    }
+    #preview {
+      flex: 1;
+      min-height: 0;
+    }
+    lowland-view,
+    iframe {
+      border: none;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #progress {
+      display: grid;
+      place-items: center;
+      flex: 1;
+      color: var(--muted);
+    }
+    @media (min-width: 480px) {
+      /* Keep rows in place between the two clicks of a double-click. */
+      main:has(#show-preview[aria-pressed="true"]) #browser {
+        flex: 0 0 clamp(222px, 40%, 430px);
+      }
+      main:has(#show-preview[aria-pressed="true"]):has(aside[hidden])::after {
+        content: "Select a file to preview";
+        flex: 1;
+        display: grid;
+        place-items: center;
+        font: var(--ui);
+        color: var(--muted);
+        border-inline-start: 1px solid var(--rule);
+      }
+    }
+    @media (max-width: 479px) {
+      main:has(aside:not([hidden])) #browser {
+        display: none;
+      }
+      aside {
+        border: 0;
+      }
+    }
+    .new-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-inline: var(--pad);
+      height: var(--row);
+      flex: none;
+    }
+    .new-item > span {
+      display: none;
+    }
+    [role="option"]:has(.inline-name) :is(.modified, small) {
+      display: none;
+    }
+  </style>
+  <body class="app">
+    <main>
+      <section id="browser">
+        <form class="bar" id="path">
+          <button
+            id="up"
+            data-icon="parent"
+            type="button"
+            title="Parent directory"
+            aria-label="Parent directory"
+          ></button>
+          <input
+            aria-label="Directory"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            autocapitalize="off"
+          />
+          <button
+            id="add"
+            data-icon="plus"
+            type="button"
+            title="Add"
+            aria-label="Add"
+            aria-haspopup="menu"
+            aria-expanded="false"
+          ></button>
+          <button
+            id="show-preview"
+            type="button"
+            data-icon="preview"
+            aria-label="Preview pane"
+            aria-pressed="false"
+            title="Preview pane"
+          ></button>
+          <button
+            id="shell"
+            data-icon="terminal"
+            type="button"
+            title="Shell here"
+            aria-label="Shell here"
+          ></button>
+        </form>
+        <div
+          class="scroll rows"
+          data-empty="Empty folder"
+          id="list"
+          tabindex="0"
+          role="listbox"
+          aria-label="Files"
+          aria-multiselectable="true"
+          aria-busy="true"
+        ></div>
+        <input id="import" type="file" multiple hidden />
+        <footer class="bar">
+          <output class="grow"></output>
+        </footer>
+      </section>
+      <aside hidden>
+        <header class="bar">
+          <button
+            id="back"
+            data-icon="back"
+            title="Back to files"
+            aria-label="Back to files"
+          ></button>
+          <span id="name"></span>
+          <button id="edit">Edit</button>
+          <button id="open" data-icon="open" title="Open" aria-label="Open"></button>
+        </header>
+        <div id="progress" role="status" hidden></div>
+        <div id="preview"></div>
+      </aside>
+    </main>
+    <script type="module">
+      // app.js
+    </script>
+  </body>
+</html>

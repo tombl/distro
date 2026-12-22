@@ -1,0 +1,128 @@
+/* The menu replaces its opener in place, including the hit target. */
+:root {
+  --menu-size: 32px;
+  --menu-inset: 8px;
+}
+@media (max-width: 635px), (pointer: coarse) {
+  :root {
+    --menu-size: 44px;
+  }
+}
+.palette[popover] {
+  --pad: var(--menu-inset);
+  --row: 26px;
+  --owner: 120px;
+  margin: var(--menu-inset) var(--menu-inset) auto auto;
+  width: min(444px, 100% - 2 * var(--menu-inset));
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  height: fit-content;
+  padding: 0;
+  border: 0;
+  outline: 1px solid var(--edge);
+  outline-offset: -1px;
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  overflow: hidden;
+  box-shadow: 0 3px 12px #0002;
+}
+.palette .query {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--menu-size);
+  align-items: center;
+  padding-left: 4px;
+  background: var(--surface);
+  box-shadow: inset 0 -1px var(--rule);
+}
+.palette[popover] .query input {
+  width: 100%;
+  margin: 0;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  padding: 0 7px;
+  min-height: 0;
+  height: 24px;
+  color: inherit;
+  font: var(--ui);
+  caret-color: var(--accent);
+  outline: 0;
+}
+.palette[popover] .query input:focus {
+  border-color: var(--accent);
+}
+.palette[popover] .query button {
+  display: grid;
+  place-items: center;
+  width: var(--menu-size);
+  height: var(--menu-size);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: auto;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+}
+.palette .query button::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url("./ph/x.svg") center/contain no-repeat;
+  forced-color-adjust: none;
+}
+.palette[popover] .query button:hover {
+  background: var(--hover);
+}
+.palette .rows {
+  max-height: min(16 * var(--row) + 27px, 100dvh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: 3px;
+}
+.palette [role="group"] {
+  display: grid;
+  grid-template-columns: var(--owner) minmax(0, 1fr);
+  align-items: start;
+  padding-block: 3px;
+}
+.palette [role="group"] + [role="group"] {
+  border-top: 1px solid var(--rule);
+}
+.palette .rows small {
+  position: sticky;
+  top: 0;
+  padding-inline: var(--pad);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: var(--row);
+}
+.palette .rows [role="option"] {
+  background: transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.palette .rows [aria-selected="true"] {
+  background: var(--selection);
+}
+.palette kbd {
+  color: var(--muted);
+  font: 12px system-ui;
+  white-space: nowrap;
+}
+@media (pointer: coarse), (max-width: 480px) {
+  .palette[popover] {
+    --row: 42px;
+    --owner: 114px;
+  }
+  .palette[popover] .query input {
+    height: 34px;
+    font-size: 16px;
+  }
+  .palette kbd {
+    display: none;
+  }
+}

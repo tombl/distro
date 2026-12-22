@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Install Lowland to disk</title>
+  <style>
+    /* theme.css */
+    main {
+      width: min(100%, 56ch);
+      box-sizing: border-box;
+      margin: clamp(16px, 12vh, 112px) auto 0;
+      padding: 0 20px 20px;
+      font: var(--ui);
+      line-height: 1.5;
+    }
+    h1 {
+      font-size: 19px;
+      font-weight: 600;
+      margin: 0 0 6px;
+    }
+    p {
+      margin: 0 0 12px;
+    }
+    form {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 20px 0 12px;
+    }
+    input[type="number"] {
+      font: var(--ui);
+      color: var(--ink);
+      background: var(--paper);
+      border: 1px solid var(--edge);
+      border-radius: var(--radius);
+      padding: 3px 6px;
+      min-height: var(--control);
+      box-sizing: border-box;
+      width: 10ch;
+      font-variant-numeric: tabular-nums;
+    }
+    code {
+      font: var(--code);
+      font-size: 13px;
+    }
+    .hint {
+      color: var(--muted);
+    }
+    #size {
+      margin-left: auto;
+    }
+    #status {
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    #status.error {
+      color: var(--error);
+    }
+    progress {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    details pre {
+      font: var(--code);
+      font-size: 12px;
+      max-height: 40vh;
+      overflow: auto;
+      white-space: pre-wrap;
+      background: var(--surface);
+      padding: 6px 8px;
+      border-radius: var(--radius);
+    }
+  </style>
+  <body class="app">
+    <main>
+      <h1>Install Lowland to disk</h1>
+      <p id="summary">Checking the installation disk…</p>
+      <form id="install" hidden>
+        <label for="size">Disk size</label>
+        <input id="size" type="number" min="64" max="1048576" step="1" value="128" required />
+        <span>MiB</span>
+        <button class="primary" id="start" type="submit">Install</button>
+      </form>
+      <form id="retry" hidden>
+        <button class="primary" type="submit">Retry installation</button>
+      </form>
+      <p class="hint">Add packages later with <code>apk add</code>.</p>
+      <progress hidden></progress>
+      <p role="status" id="status" aria-live="polite"></p>
+      <form id="restart" hidden>
+        <button class="primary" type="submit">Restart from disk</button>
+      </form>
+      <details hidden>
+        <summary>Output</summary>
+        <pre></pre>
+      </details>
+    </main>
+    <script type="module">
+      // app.js
+    </script>
+  </body>
+</html>
