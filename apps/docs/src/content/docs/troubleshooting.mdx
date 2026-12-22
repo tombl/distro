@@ -7,7 +7,7 @@ order: 2
 
 # Troubleshooting
 
-## `bootLinux()` fails in the browser with an error about `SharedArrayBuffer` or shared memory
+## `bootMachine()` fails in the browser with an error about `SharedArrayBuffer` or shared memory
 
 The page is not cross-origin isolated. Evaluate `crossOriginIsolated` in its console. If it is
 `false`, the document was served without the headers in
@@ -19,36 +19,28 @@ on its scripts.
 The kernel tried to start a worker from another origin. This happens when an import map points
 the packages at a CDN. Serve them from the page's origin.
 
-## `... did not return a disk image: got text/html`
+## The root disk fails to mount
 
-The image URL served a web page instead of an image, usually a dev server's fallback for a path
-that does not exist. Check the path relative to the page, and that the image is in the build
-output.
-
-## `mounting m0 (...) at /: ...`
-
-`bootLinux()` rejected with a `GuestBootError`, because an entry of the mount table failed to
-mount. Its `kernelLog` is the end of the guest kernel's log, which usually says why. A source
-that is not a filesystem fails with `EINVAL` from every type the guest tried. An ext4 image that
-was not unmounted cleanly, because its machine was killed, fails in mode `"ro"` or `"overlay"`
-with `EROFS`, because its journal needs recovery, which read-only storage cannot have. Mount it
-in mode `"rw"` once to recover it.
+Check the response status, size and content type of downloaded images.
+Some development servers answer missing files with HTML. Check that the
+filesystem type in `guest.mount()` matches the disk. An ext4 filesystem
+with an outstanding journal needs write access for recovery.
 
 ## The guest starts with BusyBox but my program is missing
 
-`bootLinux()` boots the bundled image. Pass `{ image: "app.erofs" }` to boot your build.
-A relative path starts at the current directory in Node.js and at the page URL in a browser.
-Check the executable with `await linux.fs.stat("/usr/local/bin/hello")`.
+Attach your own disk in place of `blockDevice(await rootImage())`.
+Check the executable after `guest.enterRoot()` with
+`await guest.fs.stat("/usr/local/bin/hello")`.
 
 ## The machine fails during boot and nothing explains why
 
-Add `bootConsole(output)` from `lowland/machine` to `plugins` to see the kernel's boot
-messages. A kernel panic resolves `linux.exited` to `{ reason: "crash", error }`, with a
+Pass `bootConsole: output` to `bootMachine()` to see the kernel's boot
+messages. A kernel panic resolves `machine.exited` to `{ reason: "crash", error }`, with a
 `MachinePanicError` as the error.
 
 ## The Node.js script never exits
 
-A running machine keeps the event loop alive. Call `linux.shutdown()`, or declare it with
+A running machine keeps the event loop alive. Call `guest.shutdown()`, or declare it with
 `await using`.
 
 ## `shutdown()` resolves to `{ reason: "kill" }`
@@ -56,7 +48,7 @@ A running machine keeps the event loop alive. Call `linux.shutdown()`, or declar
 The guest did not power off before the timeout, so the machine was killed, and writes it had not
 flushed are lost. A program stuck in a loop without system calls cannot be stopped, and holds
 up the shutdown. A stalled storage backend can also delay a flush. Check whether
-`await linux.fs.sync()` completes before shutdown.
+`await guest.fs.sync()` completes before shutdown.
 
 ## A timeout fired, but the program is still running
 
@@ -76,7 +68,7 @@ They do not exist in the guest. See [What runs, and what doesn't](/what-runs/).
 
 ## A program installed to `/usr/local/bin` is "not found"
 
-Try the full path, for example `linux.run(["/usr/local/bin/hello"])`. If that works, check
+Try the full path, for example `guest.run(["/usr/local/bin/hello"])`. If that works, check
 whether you set `env.PATH`. It replaces the [default search path](/running-programs/#run-a-program),
 which includes `/usr/local/bin`. If the full path also fails, check the path in the image and,
 for a script, the interpreter named on its first line.
@@ -88,19 +80,19 @@ Linux found the file but could not load it as a program. For a script, check the
 [SDK](/your-own-software/). A valid Wasm module can still import functions the
 guest cannot supply. For example, a WASI binary expects a WASI runtime.
 
-The CLI exits with status 126. In JavaScript, `linux.spawn()` and `linux.run()`
+The CLI exits with status 126. In JavaScript, `guest.spawn()` and `guest.run()`
 reject with a `SystemError` whose `code` is `"ENOEXEC"`.
 
 ## `wget https://...` fails in the browser
 
-`hostFetchNetwork()` reads plain HTTP requests to find their destination, and TLS from the guest
+`httpToFetch()` reads plain HTTP requests to find their destination, and TLS from the guest
 hides them. Use `http://` URLs in the guest. The browser's `fetch()` adds TLS on the way out.
 
 ## Requests from the guest fail in the browser, but work in Node.js
 
 The browser's cross-origin rules apply to the `fetch()` each request turns into. The site does
 not send CORS headers. Route the request through a proxy you run, in the `fetch` function you
-pass to `hostFetchNetwork()`.
+pass to `httpToFetch()`.
 
 ## Connecting to a guest server is refused right after starting it
 
@@ -116,7 +108,7 @@ fewer processes, or slow the rate.
 ## Files written to a disk are missing after reload
 
 The guest kernel can still have buffered writes when a machine is killed or a tab closes.
-Call `await linux.fs.sync()` after writes that matter and use `await linux.shutdown()` for
+Call `await guest.fs.sync()` after writes that matter and use `await guest.shutdown()` for
 an orderly shutdown. See
 [Files and storage](/files-and-storage/#dont-lose-writes).
 

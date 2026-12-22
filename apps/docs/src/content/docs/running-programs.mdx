@@ -13,57 +13,33 @@ function that takes a shell snippet from a user, runs it, and returns its output
 
 ## The machine
 
-```js
-await using linux = await bootLinux({ cpus: 2 });
-```
-
-`cpus` is not a thread count. Every kernel task, including each thread of each program, runs in
-a worker of its own. A virtual CPU is a token those workers pass around, and only a worker that
-holds one runs. `cpus` therefore caps how many tasks run at the same time. One, the default, is
-enough for most uses. Raise it when several programs compute at once.
+Use the [quick start](/quick-start/) to create `machine` and `guest`.
+Choose `cpus` explicitly. Each virtual CPU lets one guest task run at a time.
+The kernel schedules tasks across CPUs, so one CPU can still run many threads.
 
 ## How a machine ends
 
-A machine ends in one of four ways, and `linux.exited` resolves to which, once it has. It never
-rejects.
+`machine.exited` resolves once. Its `reason` is one of four values.
 
-- `{ reason: "poweroff" }`. The guest powered off. `linux.shutdown()` asks for this, and a
-  program in the guest can do it too, with `poweroff`.
-- `{ reason: "kill" }`. `linux.kill()` stopped the machine at once.
-- `{ reason: "crash", error }`. The kernel panicked, with a `MachinePanicError`, or something
-  failed on the host, such as a device.
-- `{ reason: "reboot" }`. The guest rebooted, and the machine was booted with `reboot: "exit"`.
-  Only the [lower layers](/layers/) offer that option. Otherwise a reboot boots the machine
-  again.
+- `poweroff` means Linux powered down. Use `await guest.shutdown()` to ask
+  PID 1 to stop processes, sync storage and unmount filesystems.
+- `reboot` means Linux requested another boot. Create a new machine and
+  fresh devices, reopening the same backing storage to retain disk state.
+- `kill` means the host stopped execution immediately. Disposing a machine,
+  aborting its signal or reaching a shutdown timeout can all cause this.
+- `crash` carries an `error` from the kernel or a device.
 
-`linux.shutdown()` asks the guest agent to power off and resolves once the machine ends. The
-guest agent, which is PID 1, sends `SIGTERM` to every process, waits up to three seconds, sends
-`SIGKILL` to the rest, then syncs and unmounts every filesystem before it powers off. Writes to
-disks therefore reach their storage. If the guest has not ended after `timeoutMs`, 30 seconds
-by default, the machine is killed, and the result is `{ reason: "kill" }`.
-
-`kill()` stops every program at once. Nothing in the guest gets a chance to shut down cleanly,
-so writes the guest kernel has not flushed are lost. The
-[Files and storage](/files-and-storage/#dont-lose-writes) chapter covers what that means for
-disks.
-
-`reboot()` restarts the guest the same way, on the same devices, and resolves once the guest
-agent has booted it again. Every program ends, the memory layer above the image starts empty,
-and connections into the guest close. Wait for the reboot before running commands or
-accessing files. A second `reboot()` joins the restart in progress. A `shutdown()`
-during a restart asks the new boot to power off, with the same deadline covering both steps.
-
-`await using` calls `shutdown()` on a `Linux` instance. When you use the
-[lower layers](/layers/), call `guest.shutdown()` explicitly to flush your disks.
-Disposing a raw `Machine` calls `kill()`.
+`await using` disposes the machine when the scope ends. If you have a
+writable disk, call `await guest.shutdown()` first to
+[flush writes](/files-and-storage/#dont-lose-writes).
 
 ## Run a program
 
-`linux.run()` starts a program, waits for it to exit, and returns its exit status and
+`guest.run()` starts a program, waits for it to exit, and returns its exit status and
 everything it wrote:
 
 ```js
-const result = await linux.run(["ls", "-l", "/"]);
+const result = await guest.run(["ls", "-l", "/"]);
 result.status; // { success: true, code: 0, signal: null }
 result.stdout; // Uint8Array
 ```
@@ -78,7 +54,7 @@ these defaults, so setting `env.PATH` replaces the whole search path.
 program's input is empty:
 
 ```js
-const sorted = await linux.run(["sort"], { input: "pear\napple\n" });
+const sorted = await guest.run(["sort"], { input: "pear\napple\n" });
 ```
 
 A nonzero exit does not reject. Check `status.success`. A program killed by a signal has a
@@ -97,11 +73,11 @@ or chatty, use `spawn()`.
 
 ## Stream with spawn
 
-`linux.spawn()` resolves once the program has started, with a process whose standard streams
+`guest.spawn()` resolves once the program has started, with a process whose standard streams
 are web streams:
 
 ```js
-const process = await linux.spawn(["tr", "a-z", "A-Z"]);
+const process = await guest.spawn(["tr", "a-z", "A-Z"]);
 
 const output = new Response(process.stdout).text();
 
@@ -126,16 +102,16 @@ reason immediately and the program never starts.
 The `stdio` option connects a program's standard input, output, and error to something other
 than a pipe, as a shell's redirections would. Each entry is `"pipe"`, the default. It can also be
 `"null"` for `/dev/null`, or `"stdout"`, for standard error only, like `2>&1`. Or it can be a
-guest file opened with `linux.fs.open()`, which the program reads or writes directly without the
+guest file opened with `guest.fs.open()`, which the program reads or writes directly without the
 data passing through your process:
 
 ```js
-await using log = await linux.fs.open("/tmp/build.log", {
+await using log = await guest.fs.open("/tmp/build.log", {
   write: true,
   create: true,
   truncate: true,
 });
-const result = await linux.run(["make"], { stdio: ["null", log, "stdout"] });
+const result = await guest.run(["make"], { stdio: ["null", log, "stdout"] });
 ```
 
 The program shares the file's offset with you, and keeps its own reference to the file, so
@@ -150,7 +126,7 @@ running, Lowland kills the program. The promise returned by `run()`, or the proc
 if you used `spawn()`, rejects with the abort reason.
 
 ```js
-await linux.run(["sleep", "30"], { signal: AbortSignal.timeout(1000) });
+await guest.run(["sleep", "30"], { signal: AbortSignal.timeout(1000) });
 // rejects with a TimeoutError
 ```
 
@@ -164,7 +140,7 @@ With `cpus: 1`, nothing else in the machine runs until it makes one. The pending
 reject either, because it waits for the program to be reaped first. `shutdown()` cannot stop
 such a program either, and ends in its timeout.
 
-If you run code you do not control, enforce the deadline with `kill()`. That always works.
+For a deadline on the entire machine, give `bootMachine` an abort signal.
 
 ## The example: run a snippet
 
@@ -173,35 +149,32 @@ that machine. Fresh machines mean one user's snippet cannot see another's files,
 is the boundary the [security model](/security-model/) relies on.
 
 ```js run
-import { bootLinux } from "lowland";
+import { blockDevice, bootMachine, guestAgent, MountFlags } from "lowland";
+import { rootImage } from "lowland/image";
 
 export async function runSnippet(code, { timeout = 5000 } = {}) {
-  await using linux = await bootLinux();
-
-  const deadline = setTimeout(() => linux.kill(), timeout);
-  try {
-    const process = await linux.spawn(["sh", "-c", code]);
-    await process.stdin.close();
-    const [stdout, stderr, status] = await Promise.all([
-      new Response(process.stdout).text(),
-      new Response(process.stderr).text(),
-      process.status,
-    ]);
-    return { stdout, stderr, status };
-  } finally {
-    clearTimeout(deadline);
-  }
+  const agent = guestAgent();
+  const disk = blockDevice(await rootImage());
+  await using machine = await bootMachine({
+    cpus: 1,
+    devices: [agent, disk],
+    signal: AbortSignal.timeout(timeout),
+  });
+  const guest = await agent.init(machine);
+  await guest.fs.mkdir("/system");
+  await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.enterRoot("/system");
+  await guest.mount("tmpfs", "/tmp", { type: "tmpfs", data: "mode=1777" });
+  const { stdout, stderr, status } = await guest.run(["sh", "-c", code]);
+  const decoder = new TextDecoder();
+  return { stdout: decoder.decode(stdout), stderr: decoder.decode(stderr), status };
 }
 
 console.log(await runSnippet("echo hello; uname -m"));
 ```
 
-Each machine gets its own writable layer. In a browser the base image is
-downloaded once and shared, and in Node.js it is read from disk as each machine needs it.
-
-If the deadline kills the machine, the pending calls reject with a `ProtocolError`, because the
-guest's connection closed mid-request. The service can catch that, and `await linux.exited`
-tells it the reason was `"kill"`.
+Each invocation has a private writable `/tmp`. Aborting the machine can reject
+a pending guest operation. The host can check `machine.exited` for the reason.
 
 ## Terminals
 
@@ -221,7 +194,7 @@ terminal.open(document.querySelector("#terminal")!);
 const encoder = new TextEncoder();
 
 for (;;) {
-  const shell = await linux.spawn(["sh"], {
+  const shell = await guest.spawn(["sh"], {
     terminal: { rows: terminal.rows, columns: terminal.cols },
     env: { TERM: "xterm-256color" },
   });
@@ -257,9 +230,8 @@ it is still running.
 output has been read. A background job that the program left behind loses its terminal then.
 
 `consoleDevice(input, output)` from `lowland/machine` is the other way to get a terminal. Pass it
-in `plugins`. It adds a console that the guest sees as `/dev/hvc0`, which shows kernel messages
+in `devices`. It adds a console that the guest sees as `/dev/hvc0`, which shows kernel messages
 and suits an `init` that starts a shell on it.
 
-Kernel messages from early boot go nowhere unless you add `bootConsole(output)` from
-`lowland/machine` to `plugins`. Add it when a machine fails before the guest agent is ready,
-which usually means the image is wrong.
+To see early kernel messages, pass a writable byte stream as `bootConsole`
+to `bootMachine`. This also works when the guest agent fails to start.

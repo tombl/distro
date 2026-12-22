@@ -11,15 +11,24 @@ Try it at [low.land](https://low.land). Read the documentation at
 Install `lowland` with `npm install lowland`. Save this as `hello.mjs` and run `node hello.mjs`.
 
 ```js
-import { bootLinux } from "lowland";
+import { blockDevice, bootMachine, guestAgent, MountFlags } from "lowland";
+import { rootImage } from "lowland/image";
 
-await using linux = await bootLinux();
-const result = await linux.run(["uname", "-a"]);
+const agent = guestAgent();
+const disk = blockDevice(await rootImage());
+await using machine = await bootMachine({ cpus: 1, devices: [agent, disk] });
+const guest = await agent.init(machine);
+await guest.fs.mkdir("/system");
+await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+await guest.enterRoot("/system");
+
+const result = await guest.run(["uname", "-a"]);
 console.log(new TextDecoder().decode(result.stdout));
 ```
 
-Each machine starts with a fresh writable root. To run your own build, pass
-`{ image: "app.erofs" }` to `bootLinux()`. See the [quick start](https://docs.low.land/quick-start/)
+This example mounts the bundled image read-only. To use a local EROFS file,
+replace `await rootImage()` with `await fileStorage("app.erofs")` from
+`lowland/node`. See the [quick start](https://docs.low.land/quick-start/)
 for browser setup and the [porting guide](https://docs.low.land/your-own-software/) for the SDK.
 
 The [porting template](templates/port) builds a C program into an image. Run
@@ -34,14 +43,15 @@ use on their own:
 
 | Entry point           | Description                                                  |
 | --------------------- | ------------------------------------------------------------ |
-| `lowland`             | `Linux`, a machine with the guest agent and an image.        |
+| `lowland`             | The machine and guest APIs together.        |
 | `lowland/machine`     | Boots a Linux machine and attaches devices to it.            |
 | `lowland/guest`       | Runs programs and works with files inside a booted machine.  |
 | `lowland/image`       | The canonical system image, and `lowland/image/build`.       |
-| `lowland/node`        | `NodeFS`, a host directory, and `nodeNetwork()`, the host network. |
+| `lowland/node`        | Host files, directories and socket adapters. |
 | `lowland/browser`     | `BrowserFS`, the origin private file system for the guest.   |
 
-It also provides the `lowland` command line.
+It also provides the `lowland` command line. See
+[networking](docs/recipes/networking.md).
 
 ## Building from source
 

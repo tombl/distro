@@ -120,7 +120,7 @@ function guest(
   }
 
   function reset() {
-    imports.reset(0, 0);
+    imports.reset(0, 0, 0);
   }
 
   start();
@@ -223,7 +223,7 @@ test("a guest receive shutdown ends host writes but not reads", async () => {
   await close_device(device);
 });
 
-test("a failed reset delivery does not stall vsock shutdown", async () => {
+test("vsock shutdown ends handlers without writing to a revoked guest queue", async () => {
   const device = vsockDevice();
   const vm = guest(device, { rx_buffers: [512, 8] });
   let settled = false;
@@ -234,6 +234,33 @@ test("a failed reset delivery does not stall vsock shutdown", async () => {
 
   vm.send(5000, 1234, Op.REQUEST);
   await tick();
-  await assert.rejects(close_device(device), /vsock rx buffer too small/);
+  await close_device(device);
+  assert.deepEqual(ops(vm.received()), [Op.RESPONSE]);
   assert.equal(settled, true);
+});
+
+test("cancelling an unsent connect removes the request before the driver probes", async () => {
+  const device = vsockDevice();
+  const controller = new AbortController();
+  const pending = device.connect(8080, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  const vm = guest(device);
+  assert.deepEqual(vm.received(), []);
+  await device.virtio.close();
+});
+
+test("cancelling a pending connect resets the peer and leaves the device usable", async () => {
+  const device = vsockDevice();
+  const vm = guest(device);
+  const controller = new AbortController();
+  const pending = device.connect(8080, { signal: controller.signal });
+  assert.deepEqual(ops(vm.received()), [Op.REQUEST]);
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.deepEqual(ops(vm.received()), [Op.RST]);
+  const next = device.connect(8081);
+  vm.reset();
+  await assert.rejects(next, /reset while connecting/);
+  await device.virtio.close();
 });

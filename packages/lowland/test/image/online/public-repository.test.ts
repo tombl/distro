@@ -9,11 +9,10 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { bootMachine } from "../../../src/machine/index.ts";
-import { guestAgent } from "../../../src/guest/index.ts";
 import { buildImage } from "../../../src/image/build.ts";
-import { rootImage } from "../../../src/image/index.ts";
+import { fileStorage } from "../../../src/node/index.ts";
 import { jq_package } from "../assets.ts";
+import { bootImage } from "../boot.ts";
 
 test("builds an image from the public repository and a local package", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "lowland-image-online-"));
@@ -35,9 +34,7 @@ test("builds an image from the public repository and a local package", async (t)
     output,
   });
 
-  const guest = guestAgent({ mounts: [rootImage(output)] });
-  const machine = await bootMachine({ cpus: 1, plugins: [guest] });
-  t.after(() => machine[Symbol.asyncDispose]());
+  const { guest } = await bootImage(t, await fileStorage(output));
   const result = await guest.run(["/usr/local/bin/answer"]);
   assert.deepEqual(result.status, { success: true, code: 0, signal: null });
   assert.equal(new TextDecoder().decode(result.stdout), "42\n");

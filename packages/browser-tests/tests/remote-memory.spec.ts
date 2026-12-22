@@ -99,6 +99,10 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
       return workerCount() - threads;
     };
     const baseline = await workersBesideKernelThreads();
+    // Workers whose threads ended wait in a pool of three (one CPU plus two),
+    // which they may grow to twice that. How many wait depends on timing, so
+    // up to three more is no leak, but one for each of a batch's processes is.
+    const poolGrowth = 3;
 
     for (let batch = 0; batch < 3; batch++) {
       const result = await page.evaluate(
@@ -109,7 +113,9 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
       expect(result.status).toEqual({ code: 0, signal: null, success: true });
       expect(result.stdout).toBe(`batch=${batch} processes=8\n`);
       // Fewer is no leak: a process alive at the baseline may end meanwhile.
-      await expect.poll(workersBesideKernelThreads).toBeLessThanOrEqual(baseline);
+      await expect
+        .poll(workersBesideKernelThreads, { timeout: 15_000 })
+        .toBeLessThanOrEqual(baseline + poolGrowth);
       await memorySample(`batch-${batch}`);
     }
     expect(peakWorkers).toBeGreaterThan(machineBaseline);

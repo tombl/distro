@@ -39,9 +39,9 @@ runtime=$(nix build --no-link --print-out-paths .#lowland)
 npm install --no-save "$runtime/package.tgz"
 ```
 
-Both hosts call `hello(image)` in `hello.mjs`. Node passes the path
-`public/hello.erofs`. The browser fetches `hello.erofs` from the same server
-as the page. The guest runs `/bin/hello`, and the host gets its exit status
+Both hosts call `hello(image)` in `hello.mjs`. Node opens
+`public/hello.erofs` with `fileStorage`. The browser fetches `hello.erofs`
+from the same server as the page and wraps it in `blobStorage`. The guest runs `/bin/hello`, and the host gets its exit status
 and output before shutting the machine down.
 
 ## Share the program as an APK
@@ -51,7 +51,7 @@ get the same package that goes into the image.
 
 ```sh
 nix build .#apk
-npx lowland build -p ./result/hello-1.0-r0.apk -o standalone.erofs
+npx lowland image -p ./result/hello-1.0-r0.apk -o standalone.erofs
 npx lowland run --image standalone.erofs hello
 ```
 

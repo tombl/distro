@@ -35,10 +35,18 @@ Run `npx lowland run --help` for the other options.
 Save this as `hello.mjs`. On this site, Run boots it in your browser instead.
 
 ```js run
-import { bootLinux } from "lowland";
+import { blockDevice, bootMachine, guestAgent, MountFlags } from "lowland";
+import { rootImage } from "lowland/image";
 
-await using linux = await bootLinux();
-const result = await linux.run(["uname", "-a"]);
+const agent = guestAgent();
+const disk = blockDevice(await rootImage());
+await using machine = await bootMachine({ cpus: 1, devices: [agent, disk] });
+const guest = await agent.init(machine);
+await guest.fs.mkdir("/system");
+await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+await guest.enterRoot("/system");
+
+const result = await guest.run(["uname", "-a"]);
 console.log(new TextDecoder().decode(result.stdout));
 ```
 
@@ -50,14 +58,15 @@ It prints a line that starts with `Linux` and ends with `wasm GNU/Linux`. `uname
 machine, and the machine shut down when `await using` went out of scope. Without that, a running
 machine keeps Node.js running.
 
-`bootLinux()` starts with BusyBox and the apk package manager. The guest writes to a private
-layer in memory. A second machine starts clean. To boot [your own software](/your-own-software/),
-pass `{ image: "app.erofs" }` instead. The rest of the code stays the same.
+The image provides BusyBox and apk. The example mounts it read-only.
+For a private writable root, follow [Files and storage](/files-and-storage/).
+To boot [your own software](/your-own-software/), replace `rootImage()`
+with storage for your own disk.
 
 ## In a web page
 
 The same code runs in a browser, except that Safari does not support `await using` yet. There,
-call `await linux.shutdown()` in a `finally` block. The page must be
+call `await machine[Symbol.asyncDispose]()` in a `finally` block. The page must be
 [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated),
 because the machine's workers share memory, and browsers only allow that on isolated pages.
 With Vite, add the headers to the dev server:
@@ -73,20 +82,18 @@ const headers = {
 export default defineConfig({ server: { headers }, preview: { headers } });
 ```
 
-Import `bootLinux` from a module script and use the same `bootLinux()` call. The browser downloads
+Use the same imports in a module script. The browser downloads
 the kernel, the guest agent and the selected root image on demand. [Hosting](/hosting/) covers
 production headers, other bundlers and pages without a bundler.
 
 ## What happened
 
-`bootLinux()` booted a Linux kernel with one virtual CPU. The kernel's first program, PID 1,
-is the guest agent, a small program that accepts requests from your process: start this
-program, read this file, mount that device. The agent mounted the image as the root filesystem
-and switched into it, then answered `run()`.
-
-`Linux` is a thin layer over two lower ones, which it exposes as `linux.machine` and
-`linux.guest`. [The layers beneath](/layers/) covers them, for when `Linux` does not
-fit.
+`bootMachine()` started a kernel with one CPU. Its devices are a virtual
+disk and the guest agent. The agent supplies an initramfs with a program
+that Linux runs as PID 1. `agent.init(machine)` waits for it to accept
+requests. The host then mounts the only disk at `/system`, makes that
+filesystem the new root and starts `uname`. [The layers beneath](/layers/)
+shows how to use your own init.
 
 The next chapter starts building the example that runs through this guide: a service that runs
 a code snippet from a user and returns what it printed.

@@ -1,23 +1,23 @@
-/* Guest agent (protocol v6): a dumb syscall executor, and PID 1.
+/* Guest agent: a dumb syscall executor, and PID 1.
  *
  * The kernel runs the agent as /init from its initramfs. The host opens one
- * connection to the session port plus up to `max_lanes` lanes on the lane
- * port. A lane carries strictly serial request/reply exchanges served by a
+ * connection to the session port plus any number of lanes on the lane port.
+ * A lane carries strictly serial request/reply exchanges served by a
  * dedicated thread created when the lane connects, so there is no request
  * queue, no reply multiplexing, and no shared write path: message sizes are
  * fully determined by the request, and the kernel does all the scheduling.
  *
- * The session connection carries no requests. Its only job is to be a death
- * signal that cannot be stuck behind a blocked syscall. Each session runs in
+ * The session connection carries readiness events to the host. Its closure
+ * cannot be stuck behind a blocked syscall. Each session runs in
  * its own process, so EOF tears down its threads and descriptors atomically;
  * that process's parent, a per-session keeper, then kills and reaps the
  * remaining descendants before PID 1 accepts the next session.
  *
- * The agent knows no filesystems. The host mounts everything with ordinary
- * syscalls, and a switch_root request has PID 1 enter /sysroot between two
- * sessions, then start and supervise the host's init.
+ * The agent knows no filesystems and tracks no processes. The host mounts
+ * everything and waits for its children with ordinary syscalls (signalfd,
+ * waitid, pidfd_open); the agent only spawns them.
  *
- * See packages/lowland/agent/protocol.md for the frozen contract.
+ * See packages/lowland/agent/protocol.md for the private wire format.
  */
 
 #define _GNU_SOURCE
@@ -37,6 +37,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/epoll.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
@@ -45,7 +46,6 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
-#include <dirent.h>
 #include <time.h>
 #include <linux/vm_sockets.h>
 #include <unistd.h>
@@ -53,27 +53,21 @@
 enum {
 	session_port = 1024,
 	lane_port = 1025,
-	protocol_magic = 0x584e4c54,
-	protocol_version = 6,
-	max_lanes = 64,
+	event_batch = 64,
+	event_size = 12,
+	lane_backlog = 64,
 	max_blob = 128 * 1024,
 	max_spawn_payload = 4 * 1024 * 1024,
 	max_file_actions = 64,
-	/* Fits an empty pipe on any page size, so handing it to PID 1 never
-	 * blocks. */
-	max_init_payload = 32 * 1024,
 	max_string = 4096,
 	max_arguments = 256,
 	max_environment = 256,
-	process_capacity = 16,
 	shutdown_grace_ms = 3000,
 };
 
 enum request_kind {
 	req_syscall = 1,
 	req_spawn = 2,
-	req_reap = 3,
-	req_switch_root = 5,
 };
 
 /* A spawn's flags: POSIX_SPAWN_SETSID, and POSIX_SPAWN_SETSIGDEF for every
@@ -89,10 +83,6 @@ enum file_action {
 	action_close = 3,
 };
 
-/* A session worker's exit status, passed on by its keeper: the host asked
- * PID 1 to enter /sysroot once the session has ended. */
-enum { session_exit_switch_root = 3 };
-
 enum arg_kind {
 	arg_scalar = 0,
 	arg_in_blob = 1,
@@ -100,38 +90,8 @@ enum arg_kind {
 	arg_out_ret = 3,
 };
 
-static struct {
-	pid_t pid;
-	bool used;
-	bool reaped;
-	int status;
-} children[process_capacity];
-static pthread_mutex_t children_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t children_changed = PTHREAD_COND_INITIALIZER;
-
-static struct {
-	pthread_mutex_t mutex;
-	pthread_cond_t changed;
-	int active_lanes;
-	/* Where a validated switch_root request sends its init to PID 1. */
-	int init_pipe;
-	bool switch_root_requested;
-} session = {
-	.mutex = PTHREAD_MUTEX_INITIALIZER,
-	.changed = PTHREAD_COND_INITIALIZER,
-	.init_pipe = -1,
-};
-
-/* PID 1's state. Sessions are clones of PID 1, so they see a copy as of the
- * moment their session started. */
-static bool root_switched;
-static pid_t init_pid;
+/* PID 1's signal mask from before it blocked the signals it handles. */
 static sigset_t original_mask;
-
-static uint16_t load_u16(const uint8_t *p)
-{
-	return (uint16_t)p[0] | (uint16_t)p[1] << 8;
-}
 
 static uint32_t load_u32(const uint8_t *p)
 {
@@ -260,7 +220,7 @@ static char *cursor_string(struct cursor *cursor)
 	return string;
 }
 
-/* A command to start: the head of a spawn payload, and a switch root's init. */
+/* A command to start: the head of a spawn payload. */
 struct command {
 	uint32_t argc, envc;
 	char **argv;
@@ -395,61 +355,6 @@ out:
 		free(outs[i]);
 	}
 	return rc;
-}
-
-static void close_fd(int *fd)
-{
-	if (*fd != -1) {
-		close(*fd);
-		*fd = -1;
-	}
-}
-
-/* The session worker owns every child, including descendants orphaned by
- * commands. Keep waitpid in exactly one thread so adopted children are
- * discarded without racing status delivery for children registered by the
- * host protocol. */
-static void *reap_children(void *unused)
-{
-	(void)unused;
-	for (;;) {
-		int status;
-		pid_t pid = waitpid(-1, &status, 0);
-		size_t i;
-
-		if (pid == -1) {
-			if (errno == EINTR)
-				continue;
-			if (errno == ECHILD) {
-				pthread_mutex_lock(&children_mutex);
-				while (true) {
-					for (i = 0; i < process_capacity; i++)
-						if (children[i].used &&
-						    children[i].pid > 0 &&
-						    !children[i].reaped)
-							break;
-					if (i != process_capacity)
-						break;
-					pthread_cond_wait(&children_changed,
-							  &children_mutex);
-				}
-				pthread_mutex_unlock(&children_mutex);
-				continue;
-			}
-			perror("waitpid");
-			abort();
-		}
-
-		pthread_mutex_lock(&children_mutex);
-		for (i = 0; i < process_capacity; i++)
-			if (children[i].used && children[i].pid == pid) {
-				children[i].status = status;
-				children[i].reaped = true;
-				break;
-			}
-		pthread_cond_broadcast(&children_changed);
-		pthread_mutex_unlock(&children_mutex);
-	}
 }
 
 static const char *environment_path(char *const envp[])
@@ -588,13 +493,12 @@ static int serve_spawn(int fd)
 {
 	uint8_t *payload;
 	struct cursor cur;
-	uint32_t len, flags, i;
+	uint32_t len, flags;
 	struct command command = { 0 };
 	posix_spawn_file_actions_t actions;
 	posix_spawnattr_t attributes;
-	sigset_t all;
+	sigset_t all, none;
 	bool have_actions = false, have_attributes = false;
-	int slot = -1;
 	int spawn_errno, error;
 	pid_t pid;
 	uint8_t body[4];
@@ -629,36 +533,19 @@ static int serve_spawn(int fd)
 	have_attributes = true;
 	/* The agent ignores SIGPIPE so a vanished host cannot kill it; with
 	 * default signals a command does not inherit that, or every pipeline in
-	 * a shell would report EPIPE. */
+	 * a shell would report EPIPE. The session blocks SIGCHLD so the host can
+	 * read it from a signalfd; a command starts with nothing blocked. */
 	sigfillset(&all);
+	sigemptyset(&none);
 	if ((spawn_errno = posix_spawnattr_setsigdefault(&attributes, &all)) ||
+	    (spawn_errno = posix_spawnattr_setsigmask(&attributes, &none)) ||
 	    (spawn_errno = posix_spawnattr_setflags(
 		     &attributes,
-		     (flags & spawn_setsid ? POSIX_SPAWN_SETSID : 0) |
+		     POSIX_SPAWN_SETSIGMASK |
+			     (flags & spawn_setsid ? POSIX_SPAWN_SETSID : 0) |
 			     (flags & spawn_default_signals ? POSIX_SPAWN_SETSIGDEF :
-							      0))))
-		goto spawn_failed;
-
-	/* Publish the pid before the sole reaper can classify a fast exit. */
-	pthread_mutex_lock(&children_mutex);
-	for (i = 0; i < process_capacity; i++)
-		if (!children[i].used) {
-			slot = (int)i;
-			break;
-		}
-	if (slot < 0) {
-		spawn_errno = EAGAIN;
-	} else {
-		spawn_errno = spawn_command(&pid, &actions, &attributes,
-					    &command);
-		if (!spawn_errno) {
-			children[slot] = (typeof(children[slot])){ .used = true,
-								   .pid = pid };
-			pthread_cond_broadcast(&children_changed);
-		}
-	}
-	pthread_mutex_unlock(&children_mutex);
-	if (spawn_errno)
+							      0))) ||
+	    (spawn_errno = spawn_command(&pid, &actions, &attributes, &command)))
 		goto spawn_failed;
 	store_u32(body, (uint32_t)pid);
 	rc = write_reply(fd, 0, 0) || write_all(fd, body, sizeof(body)) ? -1 : 0;
@@ -685,114 +572,15 @@ out:
 	return rc;
 }
 
-/* Reap request body: { pid u32 }. Blocks in waitpid until the child exits;
- * reply body on success is { status u32 } (raw wait status). */
-static int serve_reap(int fd)
-{
-	uint8_t pid_bytes[4];
-	uint8_t body[4];
-	uint32_t pid;
-	int status;
-	size_t i;
-
-	if (read_all(fd, pid_bytes, sizeof(pid_bytes)))
-		return -1;
-	pid = load_u32(pid_bytes);
-	pthread_mutex_lock(&children_mutex);
-	for (i = 0; i < process_capacity; i++)
-		if (children[i].used && children[i].pid == (pid_t)pid)
-			break;
-	if (i == process_capacity) {
-		pthread_mutex_unlock(&children_mutex);
-		return write_reply(fd, -1, ECHILD);
-	}
-	while (!children[i].reaped)
-		pthread_cond_wait(&children_changed, &children_mutex);
-	status = children[i].status;
-	children[i].used = false;
-	pthread_cond_broadcast(&children_changed);
-	pthread_mutex_unlock(&children_mutex);
-	if (write_reply(fd, 0, 0))
-		return -1;
-	store_u32(body, (uint32_t)status);
-	return write_all(fd, body, sizeof(body));
-}
-
-/* Checks that /sysroot can become the root: a directory on another
- * filesystem than / whose dev, proc and sys are mount points. Returns an
- * errno value. */
-static int check_sysroot(void)
-{
-	static const char *const required[] = { "/sysroot/dev", "/sysroot/proc",
-						"/sysroot/sys" };
-	struct stat root, sysroot, mount_point;
-	size_t i;
-
-	if (stat("/", &root) == -1 || stat("/sysroot", &sysroot) == -1)
-		return errno;
-	if (!S_ISDIR(sysroot.st_mode))
-		return ENOTDIR;
-	if (sysroot.st_dev == root.st_dev)
-		return EINVAL;
-	for (i = 0; i < sizeof(required) / sizeof(required[0]); i++) {
-		if (stat(required[i], &mount_point) == -1)
-			return errno;
-		if (mount_point.st_dev == sysroot.st_dev)
-			return EINVAL;
-	}
-	return 0;
-}
-
-/* Switch root request body: { len u32 } then, when len is nonzero, a command
- * naming the init that PID 1 starts in the new root. The session
- * validates /sysroot and hands the init to PID 1, which enters /sysroot once
- * the host has ended this session. PID 1 switches root once per boot. */
-static int serve_switch_root(int fd)
-{
-	uint8_t *payload;
-	uint8_t len_bytes[4];
-	struct command init = { 0 };
-	struct cursor cur;
-	uint32_t len;
-	int error = 0;
-
-	payload = read_payload(fd, max_init_payload, &len);
-	if (!payload)
-		return -1;
-	cur = (struct cursor){ payload, len, 0 };
-	if (len && (!parse_command(&cur, &init) || cur.offset != len))
-		error = EINVAL;
-	if (len)
-		free_command(&init);
-	if (!error && root_switched)
-		error = EBUSY;
-	if (!error)
-		error = check_sysroot();
-	if (!error) {
-		pthread_mutex_lock(&session.mutex);
-		store_u32(len_bytes, len);
-		if (session.switch_root_requested)
-			error = EBUSY;
-		else if (write_all(session.init_pipe, len_bytes, sizeof(len_bytes)) ||
-			 write_all(session.init_pipe, payload, len))
-			error = errno;
-		else
-			session.switch_root_requested = true;
-		pthread_mutex_unlock(&session.mutex);
-	}
-	free(payload);
-	return error ? write_reply(fd, -1, error) : write_reply(fd, 0, 0);
-}
-
-/* Handshake: 8 bytes { magic u32, version u16, reserved u16 }, echoed. */
+/* Identify the peer and acknowledge that the worker is ready. */
 static int handshake(int fd)
 {
-	uint8_t hs[8];
+	static const char hello[] = "lowland\n";
+	char buf[sizeof(hello) - 1];
 
-	if (read_all(fd, hs, sizeof(hs)) || load_u32(hs) != protocol_magic ||
-	    load_u16(hs + 4) != protocol_version)
+	if (read_all(fd, buf, sizeof(buf)) || memcmp(buf, hello, sizeof(buf)))
 		return -1;
-	return write_all(fd, hs, sizeof(hs));
+	return write_all(fd, buf, sizeof(buf));
 }
 
 static void serve_lane(int fd)
@@ -813,14 +601,6 @@ static void serve_lane(int fd)
 			if (serve_spawn(fd))
 				return;
 			break;
-		case req_reap:
-			if (serve_reap(fd))
-				return;
-			break;
-		case req_switch_root:
-			if (serve_switch_root(fd))
-				return;
-			break;
 		default:
 			return;
 		}
@@ -833,13 +613,11 @@ static void *worker(void *fd_arg)
 
 	serve_lane(fd);
 	close(fd);
-	pthread_mutex_lock(&session.mutex);
-	session.active_lanes--;
-	pthread_cond_broadcast(&session.changed);
-	pthread_mutex_unlock(&session.mutex);
 	return NULL;
 }
 
+/* A lane whose thread cannot be created is closed before its handshake, and
+ * the host may retry it later: thread pressure is not the session's end. */
 static int accept_lane(int listener, const pthread_attr_t *worker_attr)
 {
 	pthread_t thread;
@@ -847,56 +625,74 @@ static int accept_lane(int listener, const pthread_attr_t *worker_attr)
 
 	fd = accept4(listener, NULL, NULL, SOCK_CLOEXEC);
 	if (fd == -1)
-		return errno == EINTR ? 0 : -1;
-
-	pthread_mutex_lock(&session.mutex);
-	if (session.active_lanes == max_lanes) {
-		pthread_mutex_unlock(&session.mutex);
-		close(fd);
-		return 0;
-	}
-	session.active_lanes++;
-	pthread_mutex_unlock(&session.mutex);
-
-	rc = pthread_create(&thread, worker_attr, worker,
-			    (void *)(intptr_t)fd);
+		return errno == EINTR || errno == ECONNABORTED ? 0 : -1;
+	rc = pthread_create(&thread, worker_attr, worker, (void *)(intptr_t)fd);
 	if (rc) {
+		fprintf(stderr, "linux-guest-agent: lane thread: %s\n",
+			strerror(rc));
 		close(fd);
-		pthread_mutex_lock(&session.mutex);
-		session.active_lanes--;
-		pthread_cond_broadcast(&session.changed);
-		pthread_mutex_unlock(&session.mutex);
-		errno = rc;
-		return -1;
 	}
 	return 0;
 }
 
-static int serve_session(int fd, int lane_listener,
+/* One thread waits for the host to disconnect, lanes to arrive and guest
+ * fds to become ready. Keep at most one batch pending. Even a host that
+ * stops reading events must be able to open lanes or tear down the session. */
+static int serve_session(int fd, int lane_listener, int epoll,
 			 const pthread_attr_t *worker_attr)
 {
+	struct epoll_event events[event_batch];
+	uint8_t batch[event_batch * event_size];
+	size_t sent = 0, length = 0;
 	struct pollfd fds[] = {
-		{ .fd = fd, .events = POLLIN },
+		{ .fd = fd },
 		{ .fd = lane_listener, .events = POLLIN },
+		{ .events = POLLIN },
 	};
 
 	for (;;) {
-		int rc = poll(fds, sizeof(fds) / sizeof(fds[0]), -1);
-
-		if (rc == -1) {
+		fds[0].events = POLLIN | (length ? POLLOUT : 0);
+		fds[2].fd = length ? -1 : epoll;
+		if (poll(fds, 3, -1) == -1) {
 			if (errno == EINTR)
 				continue;
 			return -1;
 		}
-		/* Session death wins over a simultaneously arriving lane. */
-		if (fds[0].revents)
+		if (fds[0].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL))
 			return 0;
 		if (fds[1].revents & POLLIN) {
 			if (accept_lane(lane_listener, worker_attr))
 				return -1;
 		} else if (fds[1].revents) {
-			errno = EIO;
 			return -1;
+		}
+		if (fds[2].revents) {
+			int n = epoll_wait(epoll, events, event_batch, 0);
+
+			if (n == -1) {
+				if (errno == EINTR)
+					continue;
+				return -1;
+			}
+			for (int i = 0; i < n; i++) {
+				uint8_t *record = batch + i * event_size;
+
+				store_u32(record, events[i].events);
+				store_u64(record + 4, events[i].data.u64);
+			}
+			sent = 0;
+			length = n * event_size;
+		}
+		if (length && (!sent || (fds[0].revents & POLLOUT))) {
+			ssize_t n = send(fd, batch + sent, length - sent, MSG_DONTWAIT);
+
+			if (n < 0 && (errno == EINTR || errno == EAGAIN))
+				continue;
+			if (n <= 0)
+				return 0;
+			sent += n;
+			if (sent == length)
+				length = 0;
 		}
 	}
 }
@@ -924,98 +720,49 @@ static _Alignas(16) char session_stack[session_stack_size];
 struct session_worker_args {
 	int fd;
 	int session_listener;
-	/* The read and write ends of the pipe that carries a switch_root
-	 * request's init to PID 1. */
-	int init_pipe[2];
 };
 
 static int session_worker(void *opaque)
 {
 	struct session_worker_args *args = opaque;
 	pthread_attr_t worker_attr;
-	pthread_t reaper;
-	int lane_listener, rc;
+	sigset_t child;
+	int lane_listener, epoll;
+	uint8_t descriptor[4];
 
-	session.init_pipe = args->init_pipe[1];
-	/* Adopt descendants orphaned by commands so the session's reaper can
-	 * collect them while the session is still alive. */
+	/* Every thread inherits this mask, so SIGCHLD stays pending for the
+	 * host's signalfd rather than being discarded by its default action. */
+	sigemptyset(&child);
+	sigaddset(&child, SIGCHLD);
+	if (sigprocmask(SIG_BLOCK, &child, NULL) == -1)
+		_exit(1);
+	/* Adopt descendants orphaned by commands so the host can wait for them
+	 * while the session is still alive. */
 	if (prctl(PR_SET_CHILD_SUBREAPER, 1) == -1)
 		_exit(1);
-	lane_listener = listener(lane_port, max_lanes);
-	if (lane_listener == -1)
+	lane_listener = listener(lane_port, lane_backlog);
+	if (lane_listener == -1 || pthread_attr_init(&worker_attr) ||
+	    pthread_attr_setdetachstate(&worker_attr, PTHREAD_CREATE_DETACHED))
 		_exit(1);
-	rc = pthread_attr_init(&worker_attr);
-	if (!rc)
-		rc = pthread_attr_setdetachstate(&worker_attr,
-					      PTHREAD_CREATE_DETACHED);
-	if (!rc)
-		rc = pthread_create(&reaper, NULL, reap_children, NULL);
-	if (rc)
+	epoll = epoll_create1(EPOLL_CLOEXEC);
+	if (epoll == -1)
 		_exit(1);
-	if (handshake(args->fd))
+	store_u32(descriptor, epoll);
+	if (handshake(args->fd) || write_all(args->fd, descriptor, sizeof(descriptor)))
 		_exit(0);
-	rc = serve_session(args->fd, lane_listener, &worker_attr);
-	pthread_mutex_lock(&session.mutex);
-	if (!rc && session.switch_root_requested)
-		rc = session_exit_switch_root;
-	_exit(rc == -1 ? 1 : rc);
+	_exit(serve_session(args->fd, lane_listener, epoll, &worker_attr) ? 1 : 0);
 }
 
-static pid_t parent_pid(const char *pid)
-{
-	char path[32], stat[512], *end;
-	ssize_t length;
-	long ppid;
-	int fd;
-
-	if (snprintf(path, sizeof(path), "/proc/%s/stat", pid) >= (int)sizeof(path))
-		return -1;
-	fd = open(path, O_RDONLY | O_CLOEXEC);
-	if (fd == -1)
-		return -1;
-	length = read(fd, stat, sizeof(stat) - 1);
-	close(fd);
-	if (length <= 0)
-		return -1;
-	stat[length] = 0;
-	/* "pid (comm) state ppid ...", where comm may itself contain ')'. */
-	end = strrchr(stat, ')');
-	if (!end || sscanf(end + 1, " %*c %ld", &ppid) != 1)
-		return -1;
-	return (pid_t)ppid;
-}
-
-/* SIGKILLs every process this subreaper has adopted until none remain. A
- * killed process's own children are adopted here in turn, so the loop covers
- * the whole subtree whatever sessions and process groups commands created.
- *
- * Only one session runs at a time, so until PID 1 supervises an init every
- * process but PID 1 and this keeper descends from this session: kill(-1)
- * finds them all. That also covers a boot session, which moves /proc into
- * /sysroot before it ends. With an init, the session's own descendants are
- * found through /proc instead. */
+/* SIGKILLs every process until this subreaper has no children left. Only one
+ * session runs at a time, so every process but PID 1 and this keeper
+ * descends from it, whatever sessions and process groups commands created;
+ * a killed process's own children are adopted here in turn. */
 static int kill_descendants(void)
 {
-	pid_t self = getpid();
-
 	for (;;) {
 		pid_t waited;
 
-		if (!init_pid) {
-			kill(-1, SIGKILL);
-		} else {
-			DIR *proc = opendir("/proc");
-			struct dirent *entry;
-
-			if (!proc)
-				return -1;
-			while ((entry = readdir(proc)))
-				if (entry->d_name[0] >= '1' &&
-				    entry->d_name[0] <= '9' &&
-				    parent_pid(entry->d_name) == self)
-					kill((pid_t)atoi(entry->d_name), SIGKILL);
-			closedir(proc);
-		}
+		kill(-1, SIGKILL);
 		do
 			waited = waitpid(-1, NULL, 0);
 		while (waited == -1 && errno == EINTR);
@@ -1038,7 +785,7 @@ static int session_keeper(void *opaque)
 	int status;
 
 	/* PID 1's signal handling is its own: a session dies of SIGTERM like
-	 * any other process, and its commands start with nothing blocked. */
+	 * any other process. */
 	signal(SIGCHLD, SIG_DFL);
 	signal(SIGTERM, SIG_DFL);
 	signal(SIGUSR1, SIG_DFL);
@@ -1049,14 +796,11 @@ static int session_keeper(void *opaque)
 	if (setpgid(0, 0) == -1 || prctl(PR_SET_CHILD_SUBREAPER, 1) == -1)
 		_exit(1);
 	close(args->session_listener);
-	args->session_listener = -1;
-	close(args->init_pipe[0]);
 	worker = clone(session_worker, session_stack + session_stack_size,
 		       SIGCHLD, args);
 	if (worker == -1)
 		_exit(1);
 	close(args->fd);
-	close(args->init_pipe[1]);
 	do
 		waited = waitpid(worker, &status, 0);
 	while (waited == -1 && errno == EINTR);
@@ -1206,93 +950,6 @@ static void __attribute__((noreturn)) shut_down(int command)
 	abort();
 }
 
-/* Enters /sysroot: switch_root's step, with nothing left that saw the old
- * root, because that ended with the session that asked for it. */
-static int switch_root(void)
-{
-	if (chdir("/sysroot") == -1 ||
-	    mount(".", "/", NULL, MS_MOVE, NULL) == -1 || chroot(".") == -1 ||
-	    chdir("/") == -1)
-		return -1;
-	return 0;
-}
-
-/* Starts the host's init the way the kernel would: default signal
- * dispositions, nothing blocked, and PID 1's console. It stays in PID 1's
- * session without leading a process group, as the kernel's /init does, so
- * an init that runs setsid(1) does so itself rather than in a forked child,
- * whose parent's exit would power the machine off. Returns an errno value. */
-static int start_init(struct command *init)
-{
-	posix_spawn_file_actions_t actions;
-	posix_spawnattr_t attributes;
-	sigset_t all;
-	int error;
-
-	if ((error = posix_spawn_file_actions_init(&actions)))
-		return error;
-	if ((error = posix_spawnattr_init(&attributes))) {
-		posix_spawn_file_actions_destroy(&actions);
-		return error;
-	}
-	sigfillset(&all);
-	if (!(error = posix_spawn_file_actions_addchdir_np(&actions, init->cwd)) &&
-	    !(error = posix_spawnattr_setsigdefault(&attributes, &all)) &&
-	    !(error = posix_spawnattr_setsigmask(&attributes, &original_mask)) &&
-	    !(error = posix_spawnattr_setflags(
-		      &attributes, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK)))
-		error = spawn_command(&init_pid, &actions, &attributes, init);
-	posix_spawn_file_actions_destroy(&actions);
-	posix_spawnattr_destroy(&attributes);
-	return error;
-}
-
-/* Runs after the boot session that asked for it has ended. A failure here
- * cannot be replied to, so PID 1 says why on its console and powers off. */
-static void enter_system_root(int init_pipe)
-{
-	static uint8_t request[4 + max_init_payload];
-	struct command init;
-	struct cursor cur;
-	size_t length = 0;
-	uint32_t init_length;
-	int error;
-
-	for (;;) {
-		ssize_t n = read(init_pipe, request + length,
-				 sizeof(request) - length);
-
-		if (n > 0)
-			length += n;
-		else if (n == 0 || errno != EINTR)
-			break;
-	}
-	if (length < 4 || (init_length = load_u32(request)) != length - 4) {
-		fprintf(stderr, "linux-guest-agent: lost the init to start; powering off\n");
-		shut_down(RB_POWER_OFF);
-	}
-	if (switch_root()) {
-		fprintf(stderr, "linux-guest-agent: entering /sysroot: %s; powering off\n",
-			strerror(errno));
-		shut_down(RB_POWER_OFF);
-	}
-	root_switched = true;
-	if (!init_length)
-		return;
-	cur = (struct cursor){ request + 4, init_length, 0 };
-	if (!parse_command(&cur, &init) || cur.offset != init_length)
-		error = EINVAL;
-	else
-		error = start_init(&init);
-	if (error) {
-		fprintf(stderr, "linux-guest-agent: starting %s: %s; powering off\n",
-			init.argv && init.argv[0] ? init.argv[0] : "init",
-			strerror(error));
-		shut_down(RB_POWER_OFF);
-	}
-	free_command(&init);
-}
-
 static volatile sig_atomic_t power_request;
 
 /* BusyBox init's power signals, which its poweroff, reboot and halt
@@ -1307,9 +964,8 @@ static void child_exited(int signal)
 	(void)signal;
 }
 
-/* Collects PID 1's exited children: the session keeper, the init, and
- * orphans the init's processes left. Returns the keeper's status once it
- * has exited, or -1 while it runs. */
+/* Collects PID 1's exited children. Returns the keeper's status once it has
+ * exited, or -1 while it runs. */
 static int reap(pid_t keeper)
 {
 	int keeper_status = -1;
@@ -1320,12 +976,8 @@ static int reap(pid_t keeper)
 
 		if (pid <= 0)
 			return keeper_status;
-		if (pid == keeper) {
+		if (pid == keeper)
 			keeper_status = status;
-		} else if (pid == init_pid) {
-			fprintf(stderr, "linux-guest-agent: init exited; powering off\n");
-			shut_down(RB_POWER_OFF);
-		}
 	}
 }
 
@@ -1336,7 +988,6 @@ int main(void)
 	sigset_t handled;
 	int session_listener;
 	pid_t keeper = 0;
-	int init_pipe = -1;
 
 	/* A supervisor pthread would share PID 1's address space. The wasm
 	 * kernel refuses to snapshot an address space with another user, so that
@@ -1387,13 +1038,10 @@ int main(void)
 				/* Such as a kill(-1, SIGTERM) sent over a lane. */
 				fprintf(stderr, "linux-guest-agent: session killed by signal %d\n",
 					WTERMSIG(status));
-			} else if (WEXITSTATUS(status) == session_exit_switch_root) {
-				enter_system_root(init_pipe);
 			} else if (WEXITSTATUS(status)) {
 				fprintf(stderr, "session worker failed\n");
 				return 1;
 			}
-			close_fd(&init_pipe);
 		}
 		if (power_request)
 			shut_down(power_request);
@@ -1416,21 +1064,14 @@ int main(void)
 			.fd = fd,
 			.session_listener = session_listener,
 		};
-		if (pipe2(args.init_pipe, O_CLOEXEC) == -1) {
-			perror("linux-guest-agent: creating the init pipe");
-			close(fd);
-			continue;
-		}
 		/* The keeper's exit means the session's worker and every one of
 		 * its descendants are gone, so the next session starts clean. */
 		keeper = clone(session_keeper, keeper_stack + session_stack_size,
 			       SIGCHLD, &args);
 		close(fd);
-		close(args.init_pipe[1]);
 		if (keeper == -1) {
 			perror("clone session");
 			return 1;
 		}
-		init_pipe = args.init_pipe[0];
 	}
 }

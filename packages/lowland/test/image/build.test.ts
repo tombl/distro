@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
-import { once } from "node:events";
 import fs, {
   chmod,
   copyFile,
@@ -14,18 +13,16 @@ import fs, {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { createServer } from "node:http";
 import { syncBuiltinESMExports } from "node:module";
-import { createConnection, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { Duplex } from "node:stream";
 import test, { type TestContext } from "node:test";
-import { bootMachine, createNetwork } from "../../src/machine/index.ts";
-import { guestAgent } from "../../src/guest/index.ts";
+import { ethernetNetwork, ipv4Host, httpToFetch, dhcpServer } from "../../src/network/index.ts";
+import { networkDevice } from "../../src/machine/index.ts";
 import { build_image, buildImage, type BuildImageOptions } from "../../src/image/build.ts";
-import { rootImage } from "../../src/image/index.ts";
+import { fileStorage } from "../../src/node/index.ts";
 import { busybox_package, jq_package, resolver_package, unsigned_repository } from "./assets.ts";
+import { bootImage } from "./boot.ts";
 
 // These tests never use the network. test/online covers the public
 // repository with `pnpm test:online`.
@@ -48,10 +45,8 @@ async function build(t: TestContext, options: Omit<BuildImageOptions, "output">)
 }
 
 async function boot(t: TestContext, path: string, writable = false) {
-  const root = writable ? { path: "/", source: path, type: "ext4" } : rootImage(path);
-  const guest = guestAgent({ mounts: [root] });
-  const machine = await bootMachine({ cpus: 1, plugins: [guest] });
-  t.after(() => machine[Symbol.asyncDispose]());
+  const storage = await fileStorage(path, { writable });
+  const { guest } = await bootImage(t, storage, { type: writable ? "ext4" : "erofs", writable });
   return guest;
 }
 
@@ -343,43 +338,42 @@ test("cleans up the output even when removing the staged inputs fails", async (t
   assert.deepEqual(await readdir(directory), ["broken.apk"]);
 });
 
-// The fixture's address is never routed: every connection reaches the server.
-const FIXTURE = "http://203.0.113.1/wasm32/Packages.adb";
-
-async function serve_unsigned_repository(t: TestContext) {
+// Keep the unsigned fixture on a private Ethernet segment.
+function serve_unsigned_repository() {
   const requests: string[] = [];
-  const server = createServer(async (request, response) => {
-    requests.push(request.url ?? "");
-    try {
-      const body = await readFile(join(unsigned_repository, request.url ?? "/"));
-      response.writeHead(200, { "content-type": "application/octet-stream" }).end(body);
-    } catch {
-      response.writeHead(404).end();
-    }
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(() => server.close());
-  const { port } = server.address() as AddressInfo;
-  const network = () =>
-    createNetwork({
-      async connectTcp(session) {
-        const socket = createConnection({ host: "127.0.0.1", port, signal: session.signal });
-        await once(socket, "connect");
-        const streams = Duplex.toWeb(socket);
-        await Promise.all([
-          session.readable.pipeTo(streams.writable as WritableStream<Uint8Array>),
-          (streams.readable as ReadableStream<Uint8Array>).pipeTo(session.writable),
-        ]);
+  const network = () => {
+    const lan = ethernetNetwork();
+    const host = ipv4Host(lan, "192.0.2.1/24");
+    const dhcp = dhcpServer(host, { gateway: host.address });
+    const server = host.listenTcp(
+      80,
+      httpToFetch(async (request) => {
+        const path = new URL(request.url).pathname;
+        requests.push(path);
+        try {
+          return new Response(await readFile(join(unsigned_repository, path)));
+        } catch {
+          return new Response(null, { status: 404 });
+        }
+      }),
+    );
+    return {
+      device: networkDevice(lan, { dhcp: true }),
+      close() {
+        server.close();
+        dhcp.close();
+        host.close();
+        lan.close();
       },
-      resolveDns: () => Promise.reject(new Error("the fixture has no names")),
-    });
-  return { requests, repository: { url: FIXTURE, network } };
+    };
+  };
+  const url = "http://192.0.2.1/wasm32/Packages.adb";
+  return { requests, repository: { url, network } };
 }
 
 test("rejects an unsigned repository even with local packages", async (t) => {
   const directory = await scratch(t);
-  const { requests, repository } = await serve_unsigned_repository(t);
+  const { requests, repository } = serve_unsigned_repository();
   const output = join(directory, "image.erofs");
   await assert.rejects(
     build_image({ packages: ["jq", busybox_package], output }, repository),

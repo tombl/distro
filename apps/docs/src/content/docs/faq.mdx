@@ -52,7 +52,7 @@ and host directories.
 Current Chrome, Firefox and Safari, on pages served with the cross-origin isolation headers in
 [Hosting](/hosting/#the-headers).
 Safari does not support `await using` yet, so code that runs there calls
-`await linux.shutdown()` in a `finally` block.
+`await machine[Symbol.asyncDispose]()` in a `finally` block.
 
 ## Can guests reach the internet?
 

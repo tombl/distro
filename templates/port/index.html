@@ -5,11 +5,14 @@
   <title>Hello from Linux</title>
   <pre role="status">Booting Linux…</pre>
   <script type="module">
+    import { blobStorage } from "lowland/machine";
     import { hello } from "./hello.mjs";
 
     const output = document.querySelector("pre");
     try {
-      const { status, stdout, stderr } = await hello("hello.erofs");
+      const response = await fetch("hello.erofs");
+      if (!response.ok) throw new Error(`Could not load hello.erofs (${response.status})`);
+      const { status, stdout, stderr } = await hello(blobStorage(await response.blob()));
       const text = new TextDecoder();
       output.textContent = text.decode(stdout) + text.decode(stderr);
       if (!status.success) output.append(`hello failed (${status.signal ?? status.code})`);

@@ -16,7 +16,7 @@ import {
   I32LE,
 } from "../../bytes/index.ts";
 import { SystemError } from "../error.ts";
-import { type Device, public_handle, VirtioDevice } from "./device.ts";
+import { LocalDevice, type VirtioDevice } from "./device.ts";
 import type { Virtqueue, VirtqueueBuffer } from "./queue.ts";
 
 type MaybePromise<T> = T | PromiseLike<T>;
@@ -672,7 +672,7 @@ async function async_iterable<T>(source: Iterable<T> | AsyncIterable<T>): Promis
 export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNode, THandle>>(
   filesystem: T & RequiresDurability<T>,
   options: FSDeviceOptions,
-): Device {
+): VirtioDevice {
   const { tag, cache = true } = options;
   const validity = cache ? 1n : 0n;
   const encoded_tag = utf8_encoder.encode(tag);
@@ -779,9 +779,8 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
 
   // Ends the guest's FUSE session: releases every handle it left open and
   // forgets its lookups, since the next session starts again from INIT. The
-  // guest's DESTROY does this, and so does a reboot, which sends none.
-  // Session ends run one at a time: a kill can close the device while a
-  // reboot's end is still releasing handles.
+  // guest can send DESTROY or reset the device. Serialize cleanup if the
+  // machine closes while a session is still releasing handles.
   let session_ends: Promise<void> = Promise.resolve();
   function end_session() {
     const ending = session_ends.then(release_session);
@@ -1263,10 +1262,10 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
     }
   }
 
-  return public_handle(new FileSystemDevice(config, notify, end_session, finalize), {});
+  return { virtio: new FileSystemDevice(config, notify, end_session, finalize) };
 }
 
-class FileSystemDevice extends VirtioDevice {
+class FileSystemDevice extends LocalDevice {
   readonly #notify: (queue: Virtqueue) => Promise<void>;
   readonly #end_session: () => Promise<void>;
   readonly #finalize: () => Promise<void>;
@@ -1291,12 +1290,12 @@ class FileSystemDevice extends VirtioDevice {
     return this.#notify(queue);
   }
 
-  // A reboot ends the guest's session without a DESTROY.
-  protected restart() {
+  // A driver reset can end the session without a DESTROY.
+  protected reset() {
     return this.#end_session();
   }
 
-  protected close() {
+  protected close_backend() {
     return this.#finalize();
   }
 }

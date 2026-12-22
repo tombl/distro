@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { TcpRto } from "./tcp-rto.ts";
-import type { TcpConnection } from "./network.ts";
+import type { TcpConnection } from "./types.ts";
 
 const TCP_MSS = 1200;
 const TCP_RECEIVE_WINDOW = 0xffff;
@@ -46,13 +46,12 @@ interface PendingSegment {
 
 export interface TcpFlowOptions {
   key: string;
-  guest: object;
   localAddr: TcpConnection["localAddr"];
   remoteAddr: TcpConnection["remoteAddr"];
   initialSendSequence: number;
   initialReceiveSequence: number;
   peerWindow: number;
-  hostInitiated: boolean;
+  activeOpen: boolean;
   send(segment: TcpOutgoingSegment): Promise<void>;
   onClose(): void;
 }
@@ -60,7 +59,6 @@ export interface TcpFlowOptions {
 /** One owner for a TCP flow's mutable state. Event methods never await I/O. */
 export class TcpFlow {
   readonly key: string;
-  readonly guest: object;
   readonly signal: AbortSignal;
   private readonly options: TcpFlowOptions;
   private readonly abort_controller = new AbortController();
@@ -89,7 +87,6 @@ export class TcpFlow {
   constructor(options: TcpFlowOptions) {
     this.options = options;
     this.key = options.key;
-    this.guest = options.guest;
     this.send_sequence = options.initialSendSequence;
     this.receive_sequence = options.initialReceiveSequence;
     this.peer_window = options.peerWindow;
@@ -172,7 +169,7 @@ export class TcpFlow {
 
   private ackTimeout(pending: PendingSegment) {
     if (this.pending === pending)
-      this.abort(new Error("timed out waiting for guest TCP acknowledgement"));
+      this.abort(new Error("timed out waiting for TCP acknowledgement"));
   }
 
   private acknowledge(acknowledgement: number) {
@@ -198,13 +195,13 @@ export class TcpFlow {
     else this.maybeSend();
   }
 
-  // A window update carries no data, so the guest won't retransmit it.
+  // A window update carries no data, so the peer won't retransmit it.
   // As in Linux tcp_xmit_probe_skb, send an empty segment one byte behind
   // the next sequence. It elicits an ACK without consuming a queued byte.
   private probeWindow(delay: number) {
     const timer = setTimeout(() => {
       this.probe_timeout ??= setTimeout(
-        () => this.abort(new Error("timed out probing the guest TCP window")),
+        () => this.abort(new Error("timed out probing the peer TCP window")),
         TCP_TIMEOUT_MS,
       );
       void this.transmit(TcpFlag.ACK, undefined, sequence_add(this.send_sequence, -1)).then(
@@ -272,19 +269,22 @@ export class TcpFlow {
     this.handshake_timeout = setTimeout(() => this.abort(new Error(message)), TCP_TIMEOUT_MS);
   }
 
-  startHostConnect(message: string) {
+  startConnect(message: string) {
+    // The streams must exist before the SYN: data or a FIN can follow the
+    // SYN-ACK before the handshake promise's continuation runs.
+    this.connection();
     this.handshake = Promise.withResolvers<TcpConnection>();
     this.expireHandshake(message);
     this.startSegment(TcpFlag.SYN);
     return this.handshake.promise;
   }
 
-  startGuestConnect(message: string) {
+  startAccept(message: string) {
     this.expireHandshake(message);
   }
 
   activate() {
-    if (this.options.hostInitiated) return Promise.resolve();
+    if (this.options.activeOpen) return Promise.resolve();
     if (this.closed) return Promise.reject(new Error("TCP connection is closed"));
     if (this.activation) return this.activation.promise;
     this.activation = Promise.withResolvers<void>();
@@ -347,11 +347,11 @@ export class TcpFlow {
   onPacket(segment: TcpIncomingSegment) {
     if (this.closed) return;
     if (segment.flags & TcpFlag.RST) {
-      this.finish(new Error("guest reset TCP connection"));
+      this.finish(new Error("peer reset TCP connection"));
       return;
     }
     if (this.phase === "handshake") {
-      if (this.options.hostInitiated) {
+      if (this.options.activeOpen) {
         if (
           (segment.flags & (TcpFlag.SYN | TcpFlag.ACK)) !== (TcpFlag.SYN | TcpFlag.ACK) ||
           segment.acknowledgement !== this.send_sequence
@@ -421,7 +421,7 @@ export class TcpFlow {
 
   private onReadDemand() {
     this.receive_demand = true;
-    const activate = this.options.hostInitiated ? Promise.resolve() : this.activate();
+    const activate = this.options.activeOpen ? Promise.resolve() : this.activate();
     return activate.then(() => {
       if (
         !this.closed &&
@@ -444,7 +444,7 @@ export class TcpFlow {
         cancel: (reason) => this.abort(reason),
       },
       {
-        highWaterMark: this.options.hostInitiated ? TCP_RECEIVE_WINDOW : 0,
+        highWaterMark: this.options.activeOpen ? TCP_RECEIVE_WINDOW : 0,
         size(chunk) {
           return chunk.byteLength;
         },
@@ -455,11 +455,11 @@ export class TcpFlow {
         this.writable = controller;
       },
       write: async (chunk) => {
-        if (!this.options.hostInitiated) await this.activate();
+        if (!this.options.activeOpen) await this.activate();
         return this.write(chunk);
       },
       close: async () => {
-        if (!this.options.hostInitiated) await this.activate();
+        if (!this.options.activeOpen) await this.activate();
         return this.end();
       },
       abort: (reason) => this.abort(reason),
@@ -485,8 +485,8 @@ export class TcpFlow {
 
   /**
    * Resets the flow and aborts its session signal, even after a graceful
-   * close, so a `connectTcp` callback still flushing host resources is
-   * released when the guest detaches or the network closes.
+   * close, so a session handler still flushing resources is released when
+   * the peer leaves or the host closes.
    */
   detach(error: Error) {
     this.abort(error);
@@ -513,7 +513,7 @@ export class TcpFlow {
     this.handshake = undefined;
     if (error !== undefined) {
       // A graceful close leaves the session's signal alone: its streams have
-      // already ended, and aborting would destroy host resources mid-flush.
+      // already ended, and aborting would destroy resources mid-flush.
       this.abort_controller.abort(error);
       try {
         this.readable?.error(error);

@@ -10,7 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-const ATTRIBUTE = "lowland.checks.image.assets";
+const ATTRIBUTE = "jsPackages.lowland.tests.image.assets";
 
 async function build() {
   const repository_root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");

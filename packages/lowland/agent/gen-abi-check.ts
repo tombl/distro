@@ -25,15 +25,10 @@ interface StructCheck {
   sizeof: number | null;
   fields: FieldCheck[];
 }
-interface ExprCheck {
-  name: string;
-  expr: string;
-}
 interface AbiChecks {
   includes: string[];
   scalars: ScalarCheck[];
   structs: StructCheck[];
-  exprs: ExprCheck[];
 }
 
 function fail(message: string): never {
@@ -59,7 +54,7 @@ async function main() {
   const module = await import(url);
   const checks = module.abi_checks as AbiChecks | undefined;
   if (!checks || !Array.isArray(checks.scalars) || !Array.isArray(checks.includes)) {
-    fail(`${arg} does not export a valid \`abiChecks\``);
+    fail(`${arg} does not export a valid \`abi_checks\``);
   }
 
   const lines: string[] = [];
@@ -105,12 +100,6 @@ async function main() {
     }
     lines.push("");
   }
-
-  lines.push("/* Wait-status macro semantics. */");
-  for (const expr of checks.exprs) {
-    lines.push(assert(expr.expr, `abi: ${expr.name}`));
-  }
-  lines.push("");
 
   console.log(lines.join("\n"));
 }

@@ -21,5 +21,9 @@ async function exit() {
 }
 
 export async function bootMachine() {
-  return { memory: new WebAssembly.Memory({ initial: 1 }), exited: exit(), kill() {} };
+  return {
+    memory: new WebAssembly.Memory({ initial: 1 }),
+    exited: exit(),
+    async [Symbol.asyncDispose]() {},
+  };
 }

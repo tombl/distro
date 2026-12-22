@@ -1,4 +1,6 @@
-// The default application boots the bundled image.
-import { bootLinux } from "lowland";
+import { blockDevice, bootMachine, guestAgent, blobStorage } from "lowland";
 
-export const linux = await bootLinux();
+const disk = blockDevice(blobStorage(await (await fetch("/app.erofs")).blob()));
+const agent = guestAgent();
+export const machine = await bootMachine({ cpus: 1, devices: [agent, disk] });
+export const guest = await agent.init(machine);

@@ -3,7 +3,8 @@ import test, { type TestContext } from "node:test";
 import { MessageChannel, type MessagePort, Worker } from "node:worker_threads";
 import { bootMachine } from "../../src/machine/index.ts";
 import { guestAgent } from "../../src/guest/index.ts";
-import { root_mount, spawn_exit } from "./assets.ts";
+import { spawn_exit } from "./assets.ts";
+import { mountRoot, rootDevice } from "./system.ts";
 
 /**
  * Relays every worker-spawned worker's InitMessage through this thread the
@@ -51,6 +52,14 @@ function relay_setups(t: TestContext, hold_ms: number) {
   return relay;
 }
 
+async function boot() {
+  const agent = guestAgent();
+  const machine = await bootMachine({ cpus: 2, devices: [rootDevice(), agent] });
+  const guest = await agent.init(machine);
+  await mountRoot(guest);
+  return { guest, machine };
+}
+
 async function read_all(stream: ReadableStream<Uint8Array>) {
   let text = "";
   const decoder = new TextDecoder();
@@ -63,17 +72,13 @@ test(
   { timeout: 120_000 },
   async (t) => {
     const relay = relay_setups(t, 50);
-    const agent = guestAgent({ mounts: [root_mount()] });
-    const machine = await bootMachine({ cpus: 2, plugins: [agent] });
-    t.after(async () => {
-      machine.kill();
-      await machine.exited;
-    });
-    await agent.fs.writeFile("/tmp/spawn-exit", spawn_exit);
-    await agent.fs.chmod("/tmp/spawn-exit", 0o755);
+    const { guest, machine } = await boot();
+    t.after(() => machine[Symbol.asyncDispose]());
+    await guest.fs.writeFile("/tmp/spawn-exit", spawn_exit);
+    await guest.fs.chmod("/tmp/spawn-exit", 0o755);
 
     const finished = (async () => {
-      const child = await agent.spawn(["/tmp/spawn-exit"]);
+      const child = await guest.spawn(["/tmp/spawn-exit"]);
       await child.stdin.close();
       return Promise.all([read_all(child.stdout), child.status]);
     })();
@@ -95,23 +100,21 @@ test(
   { timeout: 60_000 },
   async (t) => {
     const relay = relay_setups(t, 0);
-    const agent = guestAgent({ mounts: [root_mount()] });
-    const machine = await bootMachine({ cpus: 2, plugins: [agent] });
-    await agent.fs.writeFile("/tmp/spawn-exit", spawn_exit);
-    await agent.fs.chmod("/tmp/spawn-exit", 0o755);
+    const { guest, machine } = await boot();
+    await guest.fs.writeFile("/tmp/spawn-exit", spawn_exit);
+    await guest.fs.chmod("/tmp/spawn-exit", 0o755);
 
     // Every outer thread now waits, as it exits, for an inner thread whose
     // worker never receives its setup.
     relay.drop_all = true;
-    void agent.spawn(["/tmp/spawn-exit"]).catch(() => {});
+    void guest.spawn(["/tmp/spawn-exit"]).catch(() => {});
     const deadline = Date.now() + 10_000;
     while (relay.dropped === 0 && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     assert.ok(relay.dropped > 0, "no setup was lost");
 
-    machine.kill();
-    await machine.exited;
+    await machine[Symbol.asyncDispose]();
     // Well within the time a waiting worker gives up on its own.
     const until = Date.now() + 5_000;
     while (relay.live.size > 0 && Date.now() < until) {

@@ -17,10 +17,10 @@ there, you need no compiler.
 
 ## Installing at runtime
 
-With a network attached, apk installs from the public repository:
+Use a [writable root](/files-and-storage/#the-root-filesystem) and a network to install packages with `apk add`.
 
 ```js
-await linux.run(["apk", "add", "python"]);
+await guest.run(["apk", "add", "python"]);
 ```
 
 ```sh
@@ -49,7 +49,7 @@ await buildImage({
 The same build from a shell:
 
 ```sh
-npx lowland build -p busybox -p python -f ./run-tests.sh:/usr/bin/run-tests:0755 -o runner.erofs
+npx lowland image -p busybox -p python -f ./run-tests.sh:/usr/bin/run-tests:0755 -o runner.erofs
 ```
 
 The image contains only what you list, so include `busybox` if anything needs a shell. Packages
@@ -57,45 +57,36 @@ named like `jq` come from the public repository, with dependencies and signature
 to local `.apk` files are installed without a signature check, and a build that uses only local
 files needs no network. The [Images reference](/images/) lists every option.
 
-Boot it by passing the file as the `image`, or with `--image` on the command line. In Node.js a
-string is a path, read from disk as the guest needs blocks. In a browser it is a URL relative to
-the page, fetched once:
-
-```js
-await using linux = await bootLinux({ image: "runner.erofs" });
-```
+Run a command with the finished image.
 
 ```sh
 npx lowland run --image runner.erofs run-tests
 ```
 
-With the lower-level guest API, use `rootImage("runner.erofs")` as the root mount.
-Both forms let the guest identify the filesystem at boot.
+In the [quick start](/quick-start/), replace the disk with a local file in Node.
 
-The example service can now run Python snippets. Pass the image to `bootLinux()` and run
-`["python3", "-c", code]`.
+```js
+import { fileStorage } from "lowland/node";
+
+const disk = blockDevice(await fileStorage("runner.erofs"));
+```
+
+The service can now call `guest.run(["python3", "-c", code])`. For a web
+application, see [loading an image in a browser](/hosting/#downloads).
 
 ### EROFS or ext4
 
-EROFS, the default, is read-only and compressed, and one file can back many machines at once.
-The guest puts a memory layer above it.
-
-Build ext4 with `--format ext4 --size 64M` when the guest should write back to the image, and
-make it a root in mode `"rw"`, `{ path: "/", source: "data.ext4", mode: "rw" }`, or
-`-v data.ext4:/` on the command line. The guest agent syncs and unmounts it when the machine
-shuts down, but not when it is killed. Attach a writable image to one machine at a time.
+EROFS, the default, is read-only and compressed. For a writable disk use
+`--format ext4 --size 64M`, writable storage and a mount with `type: "ext4"`.
+Use `-v data.ext4:/` on the command line. Attach a writable image to one
+machine at a time and call `await guest.shutdown()` before disposal.
 
 ### An init program
 
-`bootLinux({ image: "runner.erofs", init: ["/usr/bin/my-service"] })` starts a
-program once the root filesystem is mounted, as the kernel starts `/init`, with the console as its standard streams. Use it for a
-service that lives as long as the machine. When it exits, the guest agent ends every other
-process, unmounts the filesystems and powers the machine off, and `linux.exited` resolves to
-`{ reason: "poweroff" }`.
-
-The program is not PID 1. The guest agent stays PID 1, as `tini` does in a container, so an
-image that needs systemd or OpenRC as PID 1 is not supported. A shell script that starts your
-services in the background and waits works.
+After entering the root, start a service with `guest.spawn(["/usr/bin/my-service"])`.
+Wait for its `status` promise and call `guest.shutdown()` if the machine should
+end with that service. The agent stays PID 1. To supply your own PID 1,
+[boot without the agent](/layers/#machines-without-the-guest-agent).
 
 ## Compiling your own
 
@@ -125,19 +116,25 @@ the `nix build` command and reload the page. The browser runs the new binary loc
 Both entry points call this function.
 
 ```js title="hello.mjs"
-import { bootLinux } from "lowland";
+import { blockDevice, bootMachine, guestAgent, MountFlags } from "lowland";
 
 export async function hello(image) {
-  const linux = await bootLinux({ image });
+  const agent = guestAgent();
+  const machine = await bootMachine({ cpus: 1, devices: [agent, blockDevice(image)] });
   try {
-    return await linux.run(["hello"]);
+    const guest = await agent.init(machine);
+    await guest.fs.mkdir("/system");
+    await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+    await guest.enterRoot("/system");
+    return await guest.run(["hello"]);
   } finally {
-    await linux.shutdown();
+    await machine[Symbol.asyncDispose]();
   }
 }
 ```
 
-Node passes the file path `public/hello.erofs`. The page passes `hello.erofs`, a URL
+Node passes storage opened with `fileStorage`. The page passes
+`blobStorage` over the response from fetching `hello.erofs`, a URL
 relative to the page. Vite serves the files under `public/` and sets the
 [isolation headers](/hosting/#the-headers) in development and preview. For deployment,
 run `npm run build` and serve `dist/` with the same headers.
@@ -179,7 +176,7 @@ The output directory contains `hello-1.0-r0.apk`. An embedder with the file and 
 `lowland` npm package can build and run an image offline.
 
 ```sh
-npx lowland build -p ./result/hello-1.0-r0.apk -o standalone.erofs
+npx lowland image -p ./result/hello-1.0-r0.apk -o standalone.erofs
 npx lowland run --image standalone.erofs hello
 ```
 
@@ -207,7 +204,7 @@ image the template loads. The program can run without a shell or an APK database
 
 ```sh
 clang hello.c -o hello
-npx lowland build -f ./hello:/bin/hello -o public/hello.erofs
+npx lowland image -f ./hello:/bin/hello -o public/hello.erofs
 ```
 
 Use `clang++` for a C++ program, including the final link. Both drivers target
@@ -220,7 +217,7 @@ cargo new --bin hello-rust
 cd hello-rust
 cargo build --release
 cd ..
-npx lowland build -f ./hello-rust/target/wasm32-lowland-linux-musl/release/hello-rust:/bin/hello -o public/hello.erofs
+npx lowland image -f ./hello-rust/target/wasm32-lowland-linux-musl/release/hello-rust:/bin/hello -o public/hello.erofs
 ```
 
 The SDK's Rust target is `wasm32-lowland-linux-musl`. The vendor distinguishes
@@ -249,7 +246,7 @@ import "fmt"
 func main() { fmt.Println("Hello from Go!") }
 EOF
 go build -o hello-go hello.go
-npx lowland build -f ./hello-go:/bin/hello -o public/hello.erofs
+npx lowland image -f ./hello-go:/bin/hello -o public/hello.erofs
 ```
 
 The shell sets `GOOS=linux` and `GOARCH=wasm`. For a project that calls C code,
@@ -295,11 +292,11 @@ The SDK leaves workspace sources, local dependencies and Go vendor directories a
 `CC`, `CXX`, `AR` and the rest name the guest toolchain. The shell configures Autoconf and
 CMake. Meson takes `--cross-file wasm32-unknown-linux-musl`. For an Autotools project
 that installs a program called `hello`, stage the files and put them in an image with
-`lowland build`.
+`lowland image`.
 
 ```sh
 ./configure --prefix=/usr/local && make && make install DESTDIR=$PWD/stage
-npx lowland build -f ./stage/usr/local/bin/hello:/usr/local/bin/hello:0755 -o hello.erofs
+npx lowland image -f ./stage/usr/local/bin/hello:/usr/local/bin/hello:0755 -o hello.erofs
 npx lowland run --image hello.erofs hello
 ```
 

@@ -7,14 +7,9 @@ import { mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { GuestSession } from "../src/guest/conn.ts";
 import { buildImage } from "../src/image/build.ts";
-import { blockDevice, createNetwork, diskStorage } from "../src/machine/index.ts";
-import { NodeFS } from "../src/node/index.ts";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
-import { rootImage } from "../src/image/index.ts";
-import { bootLinux } from "../src/linux.ts";
 import { busybox_package, ext4_root, scratch_directory, squashfs_root } from "./assets.ts";
 
 const cli = fileURLToPath(new URL("../src/cli/cli.ts", import.meta.url));
@@ -73,21 +68,10 @@ describe("lowland run", () => {
     assert.deepEqual(result, { status: 0, stdout: "hello -n\n", stderr: "" });
   });
 
-  it("boots a kernel-supported image through the CLI and API", async () => {
+  it("boots a kernel-supported image", async () => {
     const command = ["/bin/busybox", "echo", "squashfs"];
     const result = await lowland(["run", "--image", squashfs_root, ...command]);
     assert.deepEqual(result, { status: 0, stdout: "squashfs\n", stderr: "" });
-
-    const bytes = await readFile(squashfs_root);
-    const disk = Object.assign(await diskStorage(bytes, { writable: false }), {
-      path: squashfs_root,
-    });
-    for (const image of [squashfs_root, rootImage(bytes), disk]) {
-      await using linux = await bootLinux({ image });
-      const { status, stdout } = await linux.run(command);
-      assert.equal(status.code, 0);
-      assert.equal(new TextDecoder().decode(stdout), "squashfs\n");
-    }
   });
 
   it("reports the command's exit status", async () => {
@@ -333,7 +317,7 @@ describe("lowland run", () => {
     await writeFile(empty, new Uint8Array(1024 * 1024));
     const result = await lowland(["run", "-v", `${empty}:/data`, "true"]);
     assert.equal(result.status, 125);
-    assert.match(result.stderr, /^lowland run: mounting m\d+ \(.*empty\.img\) at \/data: EINVAL/);
+    assert.match(result.stderr, /^lowland run: mounting .*empty\.img at \/data: EINVAL/);
   });
 
   it("never changes the root image", async () => {
@@ -361,6 +345,22 @@ describe("lowland run", () => {
     assert.deepEqual(result, { status: 0, stdout: "changed\nnew\n", stderr: "" });
     assert.equal(await readFile(join(shared, "in.txt"), "utf8"), "from the host\n");
     await assert.rejects(readFile(join(shared, "out.txt")), { code: "ENOENT" });
+  });
+
+  it("keeps overlay staging outside a read-only /run volume", async () => {
+    const run = join(scratch.path, "run");
+    await mkdir(run);
+    const result = await lowland([
+      "run",
+      "-v",
+      `${run}:/run:ro`,
+      "-v",
+      `${data_disk}:/data:O`,
+      "sh",
+      "-c",
+      "echo ok > /data/out && cat /data/out && test ! -e /run/lowland",
+    ]);
+    assert.deepEqual(result, { status: 0, stdout: "ok\n", stderr: "" });
   });
 
   it("overlays a disk without changing it", async () => {
@@ -406,256 +406,5 @@ describe("lowland run", () => {
     const shared = join(scratch.path, "tmp");
     await mkdir(shared);
     assert.equal((await lowland(["run", "-v", `${shared}:/tmp`, ...type])).stdout, "virtiofs\n");
-  });
-});
-
-describe("Linux", () => {
-  it("runs commands and exposes the guest filesystem", async () => {
-    await using linux = await bootLinux({ image: rootImage() });
-    await linux.fs.writeFile("/tmp/greeting", new TextEncoder().encode("hello"));
-    const result = await linux.run(["cat", "/tmp/greeting"]);
-    assert.equal(result.status.success, true);
-    assert.equal(new TextDecoder().decode(result.stdout), "hello");
-    const pwd = await linux.run(["pwd"]);
-    assert.equal(new TextDecoder().decode(pwd.stdout), "/\n");
-  });
-
-  it("bounds the stdin it buffers for a command that does not read", async () => {
-    await using linux = await bootLinux({ image: rootImage() });
-    const child = await linux.spawn(["sleep", "30"]);
-    const writer = child.stdin.getWriter();
-    const write = writer.write(new Uint8Array(4 * 1024 * 1024));
-    const settled = await Promise.race([
-      write.then(() => true),
-      new Promise((resolve) => setTimeout(resolve, 1000, false)),
-    ]);
-    assert.equal(settled, false);
-    // Aborting must not wait behind the blocked write: it kills the command.
-    const aborted = writer.abort();
-    write.catch(() => {});
-    const status = await Promise.race([
-      child.status.then(
-        () => "settled",
-        () => "settled",
-      ),
-      new Promise((resolve) => setTimeout(resolve, 10_000, "pending")),
-    ]);
-    assert.equal(status, "settled");
-    await aborted.catch(() => {});
-  });
-
-  it("unmounts a disk cleanly despite a file handle left open at disposal", async () => {
-    const linux = await bootLinux({
-      image: rootImage(),
-      mounts: [{ path: "/data", source: data_disk }],
-    });
-    const file = await linux.fs.open("/data/open-handle", { write: true, create: true });
-    await file.write(new TextEncoder().encode("still open"));
-    await linux[Symbol.asyncDispose]();
-    // The guest's shutdown ended the session that held the file, so the disk
-    // unmounted cleanly, and even read-only storage mounts it.
-    await using reader = await bootLinux({
-      image: rootImage(),
-      mounts: [{ path: "/data", source: data_disk, mode: "ro" }],
-    });
-    assert.equal(await reader.fs.readTextFile("/data/open-handle"), "still open");
-  });
-
-  it("flushes disks on disposal while commands hold every process slot", async () => {
-    const linux = await bootLinux({
-      image: rootImage(),
-      mounts: [{ path: "/data", source: data_disk }],
-    });
-    await linux.fs.writeFile("/data/slots", new TextEncoder().encode("flushed"));
-    for (let i = 0; i < 8; i++) await linux.spawn(["sleep", "1000"], { cwd: "/data" });
-    await linux[Symbol.asyncDispose]();
-    // Disposal waits for the machine itself to shut down.
-    const closed = await Promise.race([
-      linux.exited.then(() => true),
-      Promise.resolve().then(() => false),
-    ]);
-    assert.equal(closed, true);
-    await using reader = await bootLinux({
-      image: rootImage(),
-      mounts: [{ path: "/data", source: data_disk, mode: "ro" }],
-    });
-    assert.equal(await reader.fs.readTextFile("/data/slots"), "flushed");
-  });
-
-  it("disposes during a guest-initiated reboot", { timeout: 40_000 }, async (t) => {
-    const linux = await bootLinux({ image: rootImage() });
-    const started = Promise.withResolvers<void>();
-    const resume = Promise.withResolvers<void>();
-    const connect = GuestSession.connect;
-    t.after(async () => {
-      resume.resolve();
-      GuestSession.connect = connect;
-      linux.kill();
-      await linux.exited;
-    });
-    // Hold the second boot before its agent connects. Disposal must still
-    // reach PID 1 on that boot, even though the guest started the reboot.
-    GuestSession.connect = async (...args) => {
-      started.resolve();
-      await resume.promise;
-      return connect(...args);
-    };
-    void linux.run(["reboot"]).catch(() => {});
-    await started.promise;
-    const disposed = linux[Symbol.asyncDispose]();
-    resume.resolve();
-    await disposed;
-    assert.deepEqual(await linux.exited, { reason: "poweroff" });
-  });
-
-  it("reboots, shuts down and is killed", async () => {
-    const linux = await bootLinux({
-      image: rootImage(),
-      mounts: [{ path: "/data", source: data_disk }],
-    });
-    await linux.fs.writeTextFile("/data/reboot", "kept");
-    const before = await linux.fs.readTextFile("/proc/sys/kernel/random/boot_id");
-    await linux.reboot();
-    assert.notEqual(await linux.fs.readTextFile("/proc/sys/kernel/random/boot_id"), before);
-    // The mount table is realized again.
-    assert.equal(await linux.fs.readTextFile("/data/reboot"), "kept");
-    assert.equal((await linux.run(["true"])).status.success, true);
-    assert.deepEqual(await linux.shutdown(), { reason: "poweroff" });
-    assert.deepEqual(await linux.exited, { reason: "poweroff" });
-
-    const killed = await bootLinux({ image: rootImage() });
-    killed.kill();
-    assert.deepEqual(await killed.exited, { reason: "kill" });
-  });
-
-  it("boots the bundled image with a fresh writable root for each machine", async () => {
-    {
-      await using linux = await bootLinux();
-      const result = await linux.run(["uname", "-s"]);
-      assert.equal(new TextDecoder().decode(result.stdout), "Linux\n");
-      assert.equal(linux.network, undefined);
-      await linux.fs.writeTextFile("/private", "first boot");
-      assert.equal(await linux.guest.fs.readTextFile("/private"), "first boot");
-    }
-    await using next = await bootLinux({ cpus: 1 });
-    await assert.rejects(next.fs.stat("/private"), { code: "ENOENT" });
-  });
-
-  it("releases supplied disks on validation and configuration errors", async () => {
-    for (const [image, reason] of [
-      [{ ...rootImage(), path: "/data" }, /must be mounted at/],
-      [join(scratch.path, "missing.erofs"), /ENOENT/],
-    ] as const) {
-      let closes = 0;
-      const disk = blockDevice(
-        {
-          capacity: 512,
-          read: () => 0,
-          close() {
-            closes++;
-          },
-        },
-        { serial: "data" },
-      );
-      await assert.rejects(bootLinux({ image, plugins: [disk] }), reason);
-      assert.equal(closes, 1);
-      await disk.closed;
-    }
-  });
-
-  it("rejects an image mount away from the root", async () => {
-    await assert.rejects(
-      bootLinux({ image: { ...rootImage(), path: "/data" } }),
-      /the image must be mounted at \/, not \/data/,
-    );
-  });
-
-  it("rejects a relative guest path", async () => {
-    await assert.rejects(
-      bootLinux({ image: rootImage(), mounts: [{ source: new NodeFS("."), path: "work" }] }),
-      /must be absolute/,
-    );
-  });
-
-  it("attaches disks and filesystems from objects rather than paths", async () => {
-    const bytes = new Uint8Array(await readFile(data_disk));
-    const shared = join(scratch.path, "objects");
-    await mkdir(shared);
-    {
-      await using linux = await bootLinux({
-        image: rootImage(),
-        mounts: [
-          { path: "/data", source: bytes },
-          { path: "/work", source: new NodeFS(shared) },
-        ],
-      });
-      const result = await linux.run([
-        "sh",
-        "-c",
-        "echo disk > /data/object && echo mount > /work/object",
-      ]);
-      assert.equal(result.status.success, true, new TextDecoder().decode(result.stderr));
-    }
-    assert.equal(await readFile(join(shared, "object"), "utf8"), "mount\n");
-    await using reader = await bootLinux({
-      image: rootImage(),
-      mounts: [{ path: "/data", source: bytes, mode: "ro" }],
-    });
-    assert.equal(await reader.fs.readTextFile("/data/object"), "disk\n");
-  });
-
-  it("connects into a guest listener through linux.network", async () => {
-    // A network without adapters: nothing leaves it, but the host gets in.
-    using network = createNetwork();
-    await using linux = await bootLinux({ image: rootImage(), network });
-    assert.equal(linux.network?.address, "192.0.2.2");
-    // With its stdin at EOF, nc exits once the host closes.
-    const server = await linux.spawn(["sh", "-c", "nc -l -p 8080 </dev/null"]);
-    const received = new Response(server.stdout).text();
-    let connection;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        connection = await linux.network!.connect({ port: 8080 });
-        break;
-      } catch (error) {
-        if (attempt === 100) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-    }
-    const writer = connection.writable.getWriter();
-    await writer.write(new TextEncoder().encode("from the host\n"));
-    await writer.close();
-    assert.equal(await received, "from the host\n");
-  });
-
-  it("leaves the caller's network untouched when the machine cannot boot", async () => {
-    using network = createNetwork();
-    // Failing before the network's plugin configures, and after it.
-    const failing = { configure: () => Promise.reject(new Error("a later plugin failed")) };
-    for (let attempt = 0; attempt < 3; attempt++) {
-      await assert.rejects(
-        bootLinux({ image: join(scratch.path, "missing.erofs"), network }),
-        /ENOENT/,
-      );
-      await assert.rejects(
-        bootLinux({ image: rootImage(), network, plugins: [failing] }),
-        /a later plugin failed/,
-      );
-    }
-    await assert.rejects(
-      network.connect({ hostname: "192.0.2.2", port: 1, transport: "udp" }),
-      /not attached/,
-    );
-    await using linux = await bootLinux({ image: rootImage(), network });
-    assert.equal(linux.network?.address, "192.0.2.2");
-  });
-
-  it("mounts a disk without telling it apart from a root image", async () => {
-    const root = await readFile(await ext4_root(scratch.path));
-    await using linux = await bootLinux({
-      image: rootImage(),
-      mounts: [{ path: "/data", source: root }],
-    });
-    await linux.fs.stat("/data/bin/busybox");
   });
 });

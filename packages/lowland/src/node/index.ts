@@ -3,4 +3,5 @@
 // lowland/node: host adapters that need Node.
 
 export { NodeFS, type NodeFSOptions } from "./fs.ts";
-export { nodeNetwork } from "./network.ts";
+export { nodeTcpProxy, nodeUdpProxy, type NodeProxyOptions } from "./network.ts";
+export { fileStorage } from "./storage.ts";

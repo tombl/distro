@@ -112,6 +112,20 @@ guest_test("terminal processes", async (t, fixture) => {
     }
   });
 
+  await t.test("applies overlapping resizes in order", async () => {
+    const child = await guest.spawn(["cat"], { terminal: { rows: 1, columns: 1 } });
+    try {
+      for (let round = 1; round <= 20; round++) {
+        const sizes = Array.from({ length: 10 }, (_, i) => ({ rows: round * 10 + i, columns: 80 }));
+        await Promise.all(sizes.map((size) => child.resize(size)));
+        const { stdout } = await guest.run(["sh", "-c", `stty size </proc/${child.pid}/fd/0`]);
+        assert.equal(new TextDecoder().decode(stdout), `${round * 10 + 9} 80\n`);
+      }
+    } finally {
+      await child[Symbol.asyncDispose]();
+    }
+  });
+
   // The terminal's foreground process group, as /proc reports it for any
   // process on that terminal: the shell owns it while it reads a command.
   async function foreground_group(pid: number) {

@@ -26,6 +26,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.1.2
+      lowland:
+        specifier: workspace:*
+        version: link:packages/lowland
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

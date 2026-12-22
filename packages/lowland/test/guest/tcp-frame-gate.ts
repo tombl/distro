@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// The virtio-net module as the network module sees it in loss tests: every
-// export is the real one, except that `ethernetNetwork` returns a switch whose
-// ports pass through `gate`. `networking-loss.test.ts` resolves the network
-// module's import of virtio/net.ts here, so production code has no hook.
 import assert from "node:assert/strict";
-import {
-  ethernetNetwork as real_ethernet_network,
-  type EthernetNetwork,
-} from "../../src/machine/virtio/net.ts";
-
-export * from "../../src/machine/virtio/net.ts";
+import type { EthernetNetwork } from "../../src/network/index.ts";
 
 export interface TcpFrame {
   readonly sourcePort: number;
@@ -69,6 +60,7 @@ export class TcpFrameGate {
         };
       },
       close: () => ethernet.close(),
+      [Symbol.dispose]: () => ethernet.close(),
     };
   }
 
@@ -95,10 +87,4 @@ export class TcpFrameGate {
       return false;
     };
   }
-}
-
-export const gate = new TcpFrameGate();
-
-export function ethernetNetwork(): EthernetNetwork {
-  return gate.wrap(real_ethernet_network());
 }

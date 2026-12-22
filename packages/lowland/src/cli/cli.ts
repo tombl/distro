@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { readFileSync } from "node:fs";
-import { build, buildUsage } from "./build.ts";
+import { image, imageUsage } from "./image.ts";
 import { run, runUsage } from "./run.ts";
 import { EXIT_FAILURE, UsageError } from "./usage.ts";
 
@@ -10,7 +10,7 @@ const usage = `Usage: lowland <command> [options]
 
 Commands:
   run    Run a command in a fresh Linux machine
-  build  Build a system image from apk packages and host files
+  image  Assemble a system image from apk packages and host files
 
 Options:
   -h, --help     Show help
@@ -25,7 +25,7 @@ otherwise exits with the command's status.
 const commands: Record<string, { usage: string; run: (args: string[]) => Promise<number | void> }> =
   {
     run: { usage: runUsage, run },
-    build: { usage: buildUsage, run: build },
+    image: { usage: imageUsage, run: image },
   };
 
 const [name, ...args] = process.argv.slice(2);
@@ -56,13 +56,17 @@ try {
 } catch (error) {
   if (error instanceof UsageError) {
     process.stderr.write(`lowland ${name}: ${error.message}\n\n${command.usage}`);
-    process.exit(EXIT_FAILURE);
+  } else {
+    process.stderr.write(`lowland ${name}: ${error instanceof Error ? error.message : error}\n`);
   }
-  process.stderr.write(`lowland ${name}: ${error instanceof Error ? error.message : error}\n`);
-  process.exit(EXIT_FAILURE);
+  code = EXIT_FAILURE;
 }
 
 // A guest's stdin may keep the event loop alive, so exit explicitly once
 // output has been written.
-await new Promise((resolve) => process.stdout.write("", () => resolve(undefined)));
+await Promise.all(
+  [process.stdout, process.stderr].map(
+    (stream) => new Promise<void>((resolve) => stream.write("", () => resolve())),
+  ),
+);
 process.exit(code);

@@ -7,246 +7,148 @@ order: 4
 
 # Networking
 
-`bootLinux()` starts with only the guest's loopback interface. Programs in the same
-guest can talk to each other at `127.0.0.1`. They cannot reach the host or the internet.
-
-To connect guests, give them a network. It's a JavaScript object in your process.
-Every connection that leaves it goes through a function you provide. There are no
-routes or firewall rules to configure.
+A machine with no network card has loopback. To let two machines exchange
+frames, create one switch and give each machine a separate card. The switch
+learns MAC addresses and floods broadcasts, multicast and unknown destinations.
+It has no IP address of its own.
 
 ## A switch in your process
 
 ```js
-import { bootLinux } from "lowland";
-import { createNetwork } from "lowland/machine";
+import { networkDevice } from "lowland/machine";
+import { ethernetNetwork } from "lowland/network";
 
-using network = createNetwork({ connectTcp, resolveDns });
-await using linux = await bootLinux({ network });
+using lan = ethernetNetwork();
+const first = networkDevice(lan);
+const second = networkDevice(lan);
 ```
 
-`createNetwork()` from `lowland/machine` creates an Ethernet switch. `bootLinux()` attaches
-the machine to it with a virtio network card, `eth0` in the guest, and `linux.network` is that
-attachment. The switch learns MAC addresses and floods broadcasts like a hardware one, so guests
-on the same network can use any protocol over Ethernet between themselves. All of them run in
-the same process as the switch.
+Pass each card in the corresponding machine’s `devices` array. With this
+setup the guests configure their own interfaces. They can use any Ethernet
+protocol between themselves. JavaScript can also attach directly using
+`lan.addPort()`.
 
-A network is the subnet `192.0.2.0/24`, a range reserved for documentation, so it does not
-collide with real networks. A machine takes the lowest free address, `192.0.2.2`, `192.0.2.3`
-and so on, as it boots, and `linux.network.address` reports it. A machine that fails before it
-has booted gives its address back, but an address that a machine booted with is not reused.
+## Give Linux an IP address
 
-There is no DHCP. The attachment adds the kernel argument `ip=`, and the kernel itself configures
-`lo`, `eth0`, the default route and the hostname `lowland` before the first program runs. So the
-network needs no guest agent and nothing from the image. The kernel lists the nameserver in
-`/proc/net/pnp`, which `/etc/resolv.conf` links to in the bundled image and in images from
-`buildImage()`. An image of your own resolves names once it has the same link. A guest that
-wants to write its own `/etc/resolv.conf` has to remove the link first.
+To configure Linux before it runs `/init`, add a JavaScript host to the
+switch and run DHCP on it. Here `initramfs` is a bootable archive containing
+your own init program.
 
-A machine takes one network, because `ip=` configures one interface.
+```js
+import { bootMachine, networkDevice } from "lowland/machine";
+import { dhcpServer, ethernetNetwork, ipv4Host } from "lowland/network";
 
-`192.0.2.1` is the gateway. It is not a guest but a small TCP/IP stack inside the network
-object. It answers ARP, TCP and DNS, but not ICMP, so pinging it gets no reply while pinging
-another guest works.
+using lan = ethernetNetwork();
+using router = ipv4Host(lan, "192.0.2.1/24");
+using dhcp = dhcpServer(router);
 
-`network.close()`, or the end of the `using` block, closes every connection and detaches every
-guest. A reboot closes the connections of that one machine, and it keeps its address.
+const nic = networkDevice(lan, { dhcp: true });
+await using machine = await bootMachine({ cpus: 1, devices: [nic], initramfs: [initramfs] });
+const address = await dhcp.addressOf(nic, { signal: AbortSignal.timeout(10_000) });
+```
 
-## Leaving the network
+`dhcp: true` adds `ip=dhcp`. Linux waits for DHCP on one responding
+interface. With several NICs, omit the option and use a kernel argument
+such as `ip=:::::eth1:dhcp` to select an interface, or configure them in
+userspace. The machine owns its NIC. Closing it releases its lease. The
+switch and its services belong to you and can outlive any one machine.
 
-The gateway does not route packets anywhere. When a guest connects to an address outside the
-subnet, the gateway terminates the guest's TCP connection itself and calls your `connectTcp`
-once for it, with a `TcpSession`:
-
-- `session.target` is the address and port the guest connected to. It is always an IP address,
-  because the guest looked the name up first. Connections to `192.0.2.1` itself arrive as
-  `127.0.0.1`.
-- `session.readable` and `session.writable` carry the bytes in each direction.
-- `session.signal` aborts when the connection ends.
-
-The guest's connection is not accepted until your function first reads or writes. If it throws
-before then, the guest sees the connection refused, so you can check `session.target` before
-the guest learns anything.
-
-DNS queries to the gateway reach `resolveDns(hostname)`, which returns IPv4 addresses. Other UDP
-leaving the subnet is dropped. There is no hook for it.
-
-Both functions are optional, and a network refuses by default. Without `connectTcp`, every
-connection that leaves the subnet is refused at once. Without `resolveDns`, the gateway answers
-every query `REFUSED`. BusyBox `nslookup` reports that straight away, but musl's resolver
-ignores a refusal and waits for its five-second timeout, so a program such as `wget` fails with
-"bad address" after five seconds. To fail lookups at once, pass `resolveDns: async () => []`,
-which answers that the name has no addresses. `createNetwork()` with neither function is a
-network that only reaches inwards: you can still connect to the guest, and guests on it can
-still reach each other.
+For several guests, repeat the NIC and boot steps. Guests on this LAN can
+reach each other directly. This DHCP server advertises no default route or
+DNS server unless you specify one. To go further, replace the `dhcp` line
+above with one of the following setups **before** booting.
 
 ## In Node.js
 
-Node.js can open real sockets, so the guest gets real TCP, TLS included. `nodeNetwork()` from
-`lowland/node` connects through the host's sockets and resolves names with the host's resolver:
-
-```js
-import { createNetwork } from "lowland/machine";
-import { nodeNetwork } from "lowland/node";
-
-using network = createNetwork(nodeNetwork());
-```
-
-Connections to `192.0.2.1` reach the host's loopback. This is what `lowland run --network nat`
-uses. Each direction of a connection closes on its own, so a program that half-closes, such as an
-HTTP client that shuts down its write side and waits for the reply, works.
-
-`nodeNetwork()` returns the two functions, so you can replace one:
-`createNetwork({ ...nodeNetwork(), resolveDns })`.
-
-## In a browser
-
-A page cannot open sockets, so `hostFetchNetwork()` from `lowland/machine` turns guest HTTP into
-`fetch()` calls:
-
-```js
-import { createNetwork, hostFetchNetwork } from "lowland/machine";
-
-using network = createNetwork(hostFetchNetwork({ fetch: (request) => fetch(request) }));
-```
-
-Its `resolveDns` answers every name with the same placeholder address, because a page cannot
-do DNS lookups. Its `connectTcp` reads one HTTP request from each connection, takes the
-destination from the `Host` header, and sends it as an HTTPS `fetch()`. That has consequences:
-
-- Guest programs must use plain `http://` URLs. The browser adds TLS on the way out. A program
-  that speaks TLS itself, such as `wget https://...` or `apk` with an HTTPS repository, sends
-  bytes the gateway cannot read, and fails.
-- The page's cross-origin rules apply. Most sites don't send CORS headers, so the browser hides
-  their responses. Point the `fetch` function you pass at a proxy you run to reach them.
-- Each connection carries one request.
-
-The default image's apk repository uses `http://`, so `apk add` works through this.
-
-## The example: no network, or an allow-list
-
-The example service runs untrusted snippets, so by default it attaches no network at all. To let
-snippets fetch from one API and nothing else:
-
 ```js
 import { resolve4 } from "node:dns/promises";
-import { createNetwork } from "lowland/machine";
-import { nodeNetwork } from "lowland/node";
+import { dnsServer } from "lowland/network";
+import { nodeTcpProxy, nodeUdpProxy } from "lowland/node";
 
-const allowed = new Set(await resolve4("api.example.com"));
-const { connectTcp } = nodeNetwork();
+using dhcp = dhcpServer(router, { gateway: router.address, dns: [router.address] });
+using dns = dnsServer(router, { resolve4 });
+using tcp = router.forwardTcp(nodeTcpProxy({ loopback: router.address }));
+using udp = router.forwardUdp(nodeUdpProxy({ loopback: router.address }));
+```
 
-using network = createNetwork({
-  async connectTcp(session) {
-    if (!allowed.has(session.target.hostname) || session.target.port !== 443) {
-      throw new Error("blocked");
-    }
-    await connectTcp(session);
-  },
-  resolveDns: async (name) => (name === "api.example.com" ? [...allowed] : []),
+The guest can now reach destinations available to the Node process.
+`loopback` also maps the router’s address to `127.0.0.1` on the host. Local
+listeners on the router take precedence, so DNS still reaches the JavaScript
+DNS server. Linux writes nameservers to `/proc/net/pnp`. Lowland images link
+`/etc/resolv.conf` to that file.
+
+Select the services you need. For example, to restrict outgoing TCP by
+destination, replace the TCP handler with one that checks both the numeric
+address and the port. Leave UDP forwarding off if you only need DNS.
+
+```js
+const proxy = nodeTcpProxy();
+using tcp = router.forwardTcp(session => {
+  if (session.target.hostname !== allowedAddress || session.target.port !== 443) {
+    throw new Error("blocked");
+  }
+  return proxy(session);
 });
 ```
 
-Use one network per snippet. Guests on the same network can reach each other directly, without
-passing through `connectTcp`.
+Guests on one switch can bypass this handler when talking directly to each
+other. Give guests separate switches when they should have separate networks.
+
+## In a browser
+
+```js
+import { dnsServer, httpToFetch } from "lowland/network";
+
+using dhcp = dhcpServer(router, { dns: [router.address] });
+using dns = dnsServer(router, { resolve4: () => [router.address] });
+using http = router.listenTcp(80, httpToFetch(request => fetch(request)));
+```
+
+DNS returns the router’s real address for every A query. The guest sends
+plain HTTP to port 80. The handler takes the destination from the Host header
+and calls your function with an HTTPS Request. Each connection carries one
+request. Browser cross-origin rules apply. A guest program using an
+`https://` URL tries to speak TLS itself, which this handler cannot translate.
 
 ## Connecting into a guest
 
-`linux.network.connect({ port })` opens a TCP connection from JavaScript to a port in that
-guest, and `network.connect()` does the same by address. The guest sees an ordinary connection
-from `192.0.2.1`. The call resolves when the guest accepts and rejects if nothing is listening. A
-server started with `spawn()` may not be listening yet when `spawn()` resolves, so retry.
-
-For HTTP, `guestFetchHandler()` from `lowland/machine` wraps this in the shape of `fetch`, taking
-a `Request` and returning a `Response`:
+`addressOf` resolves when DHCP acknowledges a lease. Wait separately for
+the guest application to start listening. Open a TCP stream or exchange
+UDP datagrams using the same JavaScript host.
 
 ```js
-import { guestFetchHandler } from "lowland/machine";
-
-await linux.spawn(["httpd", "-f", "-p", "8080", "-h", "/www"]);
-const handler = guestFetchHandler(linux.network, { port: 8080 });
-
-const response = await handler(new Request("http://my-app.example/"));
+const stream = await router.connect(address, { port: 8080 });
+const socket = await router.connect(address, { port: 3000, transport: "udp" });
 ```
 
-Each call is one connection, with streamed bodies. The guest sees the `Host` from the request
-URL, so links it generates point where the user is. In Node.js, the handler plugs into any
-server framework that takes fetch-style handlers. In a browser, a service worker can forward
-navigations to the page that owns the machine. The low.land demo does this to show guest web
-servers in a tab. Its code is in
-[`apps/bridge-site`](https://github.com/tombl/distro/tree/main/apps/bridge-site), and is
-a starting point rather than a supported package.
-
-## Several guests
-
-Give several machines the same network and they can reach each other by address.
-Here the server starts BusyBox's HTTP daemon before the client requests a file.
+Both expose `readable`, `writable` and `close()`. Each UDP chunk represents
+one datagram. Closing a TCP writer ends just the sending direction.
+To call an HTTP server through a Fetch-style interface, use the reverse
+adapter. Each request opens its own connection.
 
 ```js
-using network = createNetwork();
-await using server = await bootLinux({ network });
-await using client = await bootLinux({ network });
+import { fetchToHttp } from "lowland/network";
 
-await server.fs.writeTextFile("/tmp/greeting", "Hello from the other guest\n");
-await server.run(["httpd", "-p", "8080", "-h", "/tmp"]);
-const url = `http://${server.network.address}:8080/greeting`;
-const { stdout } = await client.run(["wget", "-qO-", url]);
-console.log(new TextDecoder().decode(stdout));
+const handle = fetchToHttp(({ signal }) => router.connect(address, { port: 8080, signal }));
+const response = await handle(new Request("http://app.test/status"));
+console.log(await response.text());
 ```
 
 ## Connecting guests in separate tabs
 
-Give the guest in each tab its own switch and use a port on each switch to
-exchange Ethernet frames. The guest sees an ordinary
-network card, so ping, UDP and TCP can all use the same link.
-
-This example uses a `BroadcastChannel` between tabs of the same site. Choose a
-fresh channel name for the session and share it with both tabs. Any page that
-can join the channel can read and inject frames, so use it only with trusted peers.
+Give each tab its own switch. Attach a guest in each tab with a different
+static address on the same subnet, using a kernel argument such as
+`ip=192.0.2.20:::255.255.255.0:peer:eth0:off`. Connect the switches through
+a port in each tab. Choose a fresh channel name and share it only with
+trusted peers. Any page that joins the channel can read and inject frames.
 
 ```js
-import { bootLinux } from "lowland";
-import { ethernetDevice, ethernetNetwork } from "lowland/machine";
-
-async function withPeer(name, address, use) {
-  const link = new BroadcastChannel(name);
-  const lan = ethernetNetwork();
-  const port = lan.addPort(frame => link.postMessage(frame));
-  link.onmessage = ({ data }) => void port.send(data);
-
-  try {
-    await using guest = await bootLinux({
-      plugins: [
-        ethernetDevice(lan),
-        { configure: ({ args }) => args.add(`ip=${address}:::255.255.255.0:peer:eth0:off`) },
-      ],
-    });
-    return await use(guest);
-  } finally {
-    link.close();
-    lan.close();
-  }
-}
+const link = new BroadcastChannel(name);
+const port = lan.addPort(frame => link.postMessage(frame));
+link.onmessage = ({ data }) => void port.send(data);
 ```
 
-Use different addresses in the same subnet. The kernel's `ip=` argument sets the
-address on `eth0` without adding a gateway. In the first tab, keep the server
-running until you stop it.
-
-```js
-await withPeer(name, "192.0.2.20", async server => {
-  await server.fs.writeTextFile("/tmp/greeting", "Hello from the other guest\n");
-  await server.run(["httpd", "-f", "-p", "8080", "-h", "/tmp"]);
-});
-```
-
-In the other tab, fetch the file.
-
-```js
-await withPeer(name, "192.0.2.21", async client => {
-  const { stdout } = await client.run(["wget", "-qO-", "http://192.0.2.20:8080/greeting"]);
-  console.log(new TextDecoder().decode(stdout));
-});
-```
+Close the port and channel when you have finished with the link.
 
 For peers on different machines, your app can supply an open WebRTC data
 channel. Exchange connection details and choose which peer to trust in your

@@ -1,38 +1,35 @@
 // SPDX-License-Identifier: MIT
 
-// A virtio-fs device outlives the guest's FUSE sessions: a reboot or the
+// A virtio-fs device outlives the guest's FUSE sessions: a reset or the
 // guest's DESTROY releases what that session left open, and only the
 // device's close destroys the filesystem.
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { device_of } from "../../src/machine/virtio/device.ts";
 import { fileSystemDevice } from "../../src/machine/virtio/fs.ts";
 
 const FUSE_OPEN = 14;
 const FUSE_DESTROY = 38;
 
-test("a reboot or DESTROY ends the session, and close destroys", async () => {
+test("a reset or DESTROY ends the session, and close destroys", async () => {
   const counts = { opened: 0, released: 0, destroyed: 0 };
-  const device = device_of(
-    fileSystemDevice(
-      {
-        root: {},
-        lookup() {},
-        getattr: () => ({ mode: 0o100644, size: 0n }),
-        open() {
-          counts.opened++;
-          return {};
-        },
-        release() {
-          counts.released++;
-        },
-        destroy() {
-          counts.destroyed++;
-        },
+  const { virtio: device } = fileSystemDevice(
+    {
+      root: {},
+      lookup() {},
+      getattr: () => ({ mode: 0o100644, size: 0n }),
+      open() {
+        counts.opened++;
+        return {};
       },
-      { tag: "session" },
-    ),
+      release() {
+        counts.released++;
+      },
+      destroy() {
+        counts.destroyed++;
+      },
+    },
+    { tag: "session" },
   );
   const attach = () =>
     device.attach({
@@ -65,48 +62,44 @@ test("a reboot or DESTROY ends the session, and close destroys", async () => {
     assert.equal(new DataView(reply.buffer).getInt32(4, true), 0);
   };
 
-  // A forced reboot sends no DESTROY.
-  attach();
+  // A driver reset sends no DESTROY.
+  const connection = attach();
   await request(FUSE_OPEN);
-  await device.detach();
+  await connection.reset();
   assert.deepEqual(counts, { opened: 1, released: 1, destroyed: 0 });
 
-  // An unmount's DESTROY ends the session, but the next boot can mount again.
-  attach();
+  // An unmount ends the session. The guest can mount the device again.
   await request(FUSE_OPEN);
   await request(FUSE_DESTROY);
   assert.deepEqual(counts, { opened: 2, released: 2, destroyed: 0 });
-  await device.detach();
+  await connection.reset();
 
-  attach();
   await request(FUSE_OPEN);
-  await device.shutdown();
+  await device.close();
   assert.deepEqual(counts, { opened: 3, released: 3, destroyed: 1 });
 });
 
-test("a close while a reboot ends the session waits for it", async () => {
+test("a close while a reset ends the session waits for it", async () => {
   const release = Promise.withResolvers<void>();
   const events: string[] = [];
-  const device = device_of(
-    fileSystemDevice(
-      {
-        root: {},
-        lookup() {},
-        getattr: () => ({ mode: 0o100644, size: 0n }),
-        open: () => ({}),
-        async release() {
-          events.push("release");
-          await release.promise;
-          events.push("released");
-        },
-        destroy() {
-          events.push("destroy");
-        },
+  const { virtio: device } = fileSystemDevice(
+    {
+      root: {},
+      lookup() {},
+      getattr: () => ({ mode: 0o100644, size: 0n }),
+      open: () => ({}),
+      async release() {
+        events.push("release");
+        await release.promise;
+        events.push("released");
       },
-      { tag: "concurrent" },
-    ),
+      destroy() {
+        events.push("destroy");
+      },
+    },
+    { tag: "concurrent" },
   );
-  device.attach({
+  const connection = device.attach({
     memory: new WebAssembly.Memory({ initial: 1 }),
     trigger_irq() {},
     on_error(error) {
@@ -128,12 +121,12 @@ test("a close while a reboot ends the session waits for it", async () => {
   );
   await (device as unknown as { kick(vq: number, queue: unknown): Promise<void> }).kick(1, [chain]);
   // A reboot's session end is releasing the handle when the device closes.
-  const detached = device.detach();
+  const resetting = connection.reset();
   await new Promise(setImmediate);
-  const closed = device.shutdown();
+  const closed = device.close();
   await new Promise(setImmediate);
   assert.deepEqual(events, ["release"]);
   release.resolve();
-  await Promise.all([detached, closed]);
+  await Promise.all([resetting, closed]);
   assert.deepEqual(events, ["release", "released", "destroy"]);
 });

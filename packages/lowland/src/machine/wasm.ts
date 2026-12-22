@@ -193,8 +193,12 @@ export interface Imports {
     boot_console_write(msg: number, len: number): void;
     boot_console_close(): void;
     return_address(_level: number): number;
-    /** Unix time in nanoseconds, monotonically advancing during this session. */
-    get_now_nsec(): bigint;
+    /**
+     * Unix time in whole microseconds, monotonically advancing during this
+     * session. A number, not a bigint: creating a BigInt on every clock read is
+     * measurable, and a double holds whole microseconds exactly.
+     */
+    get_now_usec(): number;
     get_stacktrace(buf: number, size: number): void;
     spawn_worker(
       fn: number,
@@ -264,8 +268,11 @@ export interface Imports {
     set_features(dev: number, features: bigint): void;
 
     setup(dev: number, config_irq: number, config_addr: number, config_len: number): void;
-    /** `done` is a guest word set to 1 once the device has finished with guest memory. */
-    reset(dev: number, done: number): void;
+    /**
+     * `done` is a guest word set to 1 once the device has finished with guest
+     * memory, and `irq` is raised after it.
+     */
+    reset(dev: number, done: number, irq: number): void;
 
     enable_vring(dev: number, vq: number, size: number, desc_addr: number, irq: number): void;
     disable_vring(dev: number, vq: number): void;
@@ -308,6 +315,11 @@ export function uncatchable(error: unknown): WebAssembly.RuntimeError {
   trap.cause = error;
   return trap;
 }
+
+// Fixed for the life of the realm. The kernel reads the clock often, for
+// scheduler accounting and timer deadlines, and reading the property costs a
+// call into the engine each time.
+const time_origin = performance.timeOrigin;
 
 export function kernel_imports({
   is_worker,
@@ -373,17 +385,13 @@ export function kernel_imports({
       return 0;
     },
 
-    get_now_nsec: () => {
+    get_now_usec: () => {
       /*
-        The more straightforward way to do this is
-        `BigInt(Math.round(performance.now() * 1_000_000))`.
-        Below is semantically identical but has less floating point
-        inaccuracy.
         `performance.now()` has 5μs precision in the browser.
         In server runtimes it has full nanosecond precision, but this code
         rounds to the same 5μs precision.
       */
-      return BigInt(Math.round((performance.now() + performance.timeOrigin) * 200)) * 5000n;
+      return Math.round((performance.now() + time_origin) * 200) * 5;
     },
 
     get_stacktrace: (buf, size) => {

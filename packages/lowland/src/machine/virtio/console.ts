@@ -2,7 +2,7 @@
 
 import { Struct, U16LE } from "../../bytes/index.ts";
 import { assert } from "../util.ts";
-import { type Device, public_handle, VirtioDevice } from "./device.ts";
+import { LocalDevice, type VirtioDevice } from "./device.ts";
 import type { Virtqueue } from "./queue.ts";
 import { RxQueue } from "./rx.ts";
 
@@ -16,7 +16,7 @@ class ConsoleConfig extends Struct({
 }) {}
 
 /** A console device whose dimensions can be changed after boot. */
-export interface ConsoleDevice extends Device {
+export interface ConsoleDevice extends VirtioDevice {
   /**
    * Changes the console's dimensions. The console boots at 80×24. The guest
    * sees the new size and delivers `SIGWINCH` to the foreground process.
@@ -24,7 +24,7 @@ export interface ConsoleDevice extends Device {
   resize(columns: number, rows: number): void;
 }
 
-class VirtioConsole extends VirtioDevice {
+class VirtioConsole extends LocalDevice {
   readonly #reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   readonly #writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
   readonly #size: ConsoleConfig;
@@ -44,7 +44,12 @@ class VirtioConsole extends VirtioDevice {
     this.#size.columns = 80;
     this.#size.rows = 24;
     this.#reader = input?.getReader();
-    this.#writer = output?.getWriter();
+    try {
+      this.#writer = output?.getWriter();
+    } catch (error) {
+      this.#reader?.releaseLock();
+      throw error;
+    }
     if (this.#reader) this.#pump(this.#reader).catch(console.error);
   }
 
@@ -122,8 +127,10 @@ class VirtioConsole extends VirtioDevice {
     this.#writer_abortion ??= this.#writer?.abort();
   }
 
-  protected async close() {
+  protected async close_backend() {
     const results = await Promise.allSettled([this.#reader_cancellation, this.#writer_abortion]);
+    this.#reader?.releaseLock();
+    this.#writer?.releaseLock();
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
   }
@@ -159,7 +166,8 @@ export function consoleDevice(
   output: WritableStream<Uint8Array> | null,
 ): ConsoleDevice {
   const device = new VirtioConsole(input, output);
-  return public_handle(device, {
+  return {
+    virtio: device,
     resize: (columns: number, rows: number) => device.resize(columns, rows),
-  });
+  };
 }

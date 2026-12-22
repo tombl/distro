@@ -30,7 +30,7 @@ pipes, with stdout and stderr kept separate.
   the default, writes through to the source, `ro` mounts it read-only, and
   `O` mounts it beneath a temporary overlay: the guest can write to it, but
   the source never changes. A volume at `/` replaces the root image.
-- `--image <path>` boots another root image, such as one from `lowland build`,
+- `--image <path>` boots another root image, such as one from `lowland image`,
   instead of the canonical image. It is `-v <path>:/:O`, so running an image
   never changes it.
 - `-w`, `--workdir <dir>` sets the working directory, `/` by default.
@@ -38,7 +38,7 @@ pipes, with stdout and stderr kept separate.
   through from the host.
 - `--cpus <count>` boots more virtual CPUs than the default of one.
 - `--network nat` gives the guest egress through the host's sockets: its TCP
-  connections and DNS lookups go out as lowland's own, and `192.0.2.1`
+  connections, UDP datagrams and DNS lookups go out as lowland's own, and `192.0.2.1`
   reaches the host's loopback. The default, `--network none`, has no network.
 - `-t`, `--tty` runs the command on a terminal. stdin must be a terminal.
 
@@ -57,117 +57,57 @@ pipes, with stdout and stderr kept separate.
 
 ## JavaScript
 
-Save this as `hello.mjs` and run `node hello.mjs`.
+Run a program in Node or a browser with the bundled read-only root.
 
 ```js
-import { bootLinux } from "lowland";
+import { blockDevice, bootMachine, guestAgent, MountFlags } from "lowland";
+import { rootImage } from "lowland/image";
 
-await using linux = await bootLinux();
-const result = await linux.run(["uname", "-a"]);
+const agent = guestAgent();
+const disk = blockDevice(await rootImage());
+await using machine = await bootMachine({ cpus: 1, devices: [agent, disk] });
+const guest = await agent.init(machine);
+await guest.fs.mkdir("/system");
+await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+await guest.enterRoot("/system");
+
+const result = await guest.run(["uname", "-a"]);
 console.log(new TextDecoder().decode(result.stdout));
 ```
 
-`await using` shuts the machine down at the end of the scope. You can also call
-`await linux.shutdown()` in a `finally` block. Each machine gets a fresh writable
-root and starts without a network.
+The machine starts one kernel. `agent.init(machine)` waits for its guest
+session and mounts proc, sysfs and devpts. Mount the disk, then enter it
+before running programs. The agent runs as PID 1 from its own initramfs.
 
-Pass only the options you need. For example, to share a directory from Node:
+`guest.run(argv)` collects stdout, stderr and the exit status.
+`guest.spawn(argv)` gives you streams, a status promise and an optional
+terminal. Use `guest.fs` to work with guest files. To make /tmp writable,
+mount tmpfs with `await guest.mount("tmpfs", "/tmp", { type: "tmpfs" })`.
+For a writable view of the whole image see [Files and storage](https://docs.low.land/files-and-storage/).
 
-```js
-import { bootLinux } from "lowland";
-import { NodeFS } from "lowland/node";
-
-await using linux = await bootLinux({
-  mounts: [{ path: "/work", source: new NodeFS("./src") }],
-});
-const result = await linux.run(["ls", "/work"]);
-console.log(new TextDecoder().decode(result.stdout));
-```
-
-- `image` defaults to the bundled system with BusyBox, apk-tools, and CA
-  certificates. `bootLinux({ image: "app.erofs" })` boots your own image. Pass a
-  source: a file path in Node, a URL, a file handle, bytes, a blob, or a
-  response. The root is mounted read-only beneath a writable layer in
-  memory, unless `image` is a mount entry of your own at `/`.
-- `mounts` are further entries of the guest agent's mount table (see
-  below). A disk's `source` takes the same sources as `image`, and a shared
-  filesystem's is a `NodeFS` from `lowland/node` for a host directory, or a
-  `BrowserFS` from `lowland/browser` for the origin private file system.
-- `init` is a program to start once the root has booted, whose exit powers
-  the machine off.
-- `network` takes a network from `createNetwork()` in `lowland/machine`, such
-  as `createNetwork(nodeNetwork())` with `nodeNetwork` from `lowland/node` for
-  the host's network, as `--network nat` uses.
-- `cpus` and further `plugins` go to the machine.
-
-`Linux` delegates `shutdown()` and `reboot()` to `linux.guest`, the agent
-running as PID 1. It gets `kill()` and `exited` from `linux.machine`. Use
-`await using` on `Linux` to give the guest time to sync and unmount disks.
-
-`run()` collects a command's output, and `spawn()` streams it. Like
-`lowland run`, both run commands in `/` unless their `cwd` option says
-otherwise.
-
-With the `terminal` option, a command runs on a guest terminal, as a shell
-does in `lowland run`. In a page, connect it to a terminal emulator such as
-xterm.js:
-
-```js
-const shell = await linux.spawn(["sh"], {
-  terminal: { rows: term.rows, columns: term.cols },
-});
-void shell.stdout.pipeTo(new WritableStream({ write: (bytes) => term.write(bytes) }));
-const keys = shell.stdin.getWriter();
-term.onData((data) => void keys.write(new TextEncoder().encode(data)));
-term.onResize(({ rows, cols }) => void shell.resize({ rows, columns: cols }));
-```
-
-In a browser, the page must be served with the cross-origin isolation headers
-described in [Hosting](https://docs.low.land/hosting/).
+Call `await guest.shutdown()` to flush persistent disks. Disposing the machine
+stops its workers immediately. `machine.exited` reports poweroff, reboot, kill
+or crash. To reboot, construct fresh devices and start another machine.
 
 ## Entry points
 
-`Linux` is built from layers that you can also use directly:
+Import the parts you need.
 
 | Import | Contents |
 | --- | --- |
-| `lowland` | `bootLinux()`, a machine with the guest agent and an image |
-| `lowland/machine` | `bootMachine()`, virtio devices, networks, and the plugin API: the virtual hardware |
+| `lowland` | The machine and guest APIs together |
+| `lowland/machine` | `bootMachine()`, virtio devices and worker management |
 | `lowland/guest` | `guestAgent()`, processes, files, and mounts inside a machine |
-| `lowland/image` | `rootImage()`, which attaches the canonical image or your own |
+| `lowland/image` | `rootImage()`, the bundled system image as read-only storage |
 | `lowland/image/build` | `buildImage()`, which builds images in Node |
-| `lowland/node` | `NodeFS`, a host directory for the guest, and `nodeNetwork()`, the host's network |
+| `lowland/network` | Ethernet, IPv4, DHCP, DNS, TCP, UDP and Fetch adapters |
+| `lowland/node` | `NodeFS`, `fileStorage()` and socket proxies |
 | `lowland/browser` | `BrowserFS`, the origin private file system for the guest |
 
-```js
-import { bootMachine } from "lowland/machine";
-import { guestAgent } from "lowland/guest";
-import { rootImage } from "lowland/image";
-
-const guest = guestAgent({ mounts: [rootImage()] });
-await using machine = await bootMachine({ cpus: 1, plugins: [guest] });
-try {
-  const result = await guest.run(["uname", "-a"]);
-  console.log(new TextDecoder().decode(result.stdout));
-} finally {
-  await guest.shutdown();
-}
-```
-
-Here `await using` owns the raw machine. Disposing it calls `kill()`.
-The explicit `guest.shutdown()` lets PID 1 flush disks first.
-
-The guest agent boots from an initramfs, mounts its mount table, which is
-like fstab, and makes the entry at `/` the root. Each entry is a path, a
-source (a disk or a filesystem such as `NodeFS`), a type, a mode (`"rw"`,
-`"ro"`, or `"overlay"`), and options. With a root, it mounts a tmpfs at `/run`
-and `/tmp` unless the table has entries there.
-
-`bootLinux()` uses `rootImage()` by default. If you supply a custom image,
-the browser fetches only your image, though a bundler can still emit the bundled
-one. To leave it out of the build as well, import `lowland/machine` and
-`lowland/guest` directly and supply a mount like
-`{ path: "/", source: "/app.erofs", mode: "overlay" }` in place of `rootImage()`.
+For a custom image, use `fileStorage(path)` from `lowland/node` or
+`blobStorage(blob)` from `lowland/machine`. Pass the storage to `blockDevice`.
+Only import `lowland/image` when you want the bundled root filesystem.
+For a custom initramfs without the guest agent, use `lowland/machine` alone.
 
 These files load relative to their modules, so they need no configuration in
 Node or browsers. Bundlers that emit `new URL(..., import.meta.url)` assets,
@@ -185,7 +125,7 @@ export default {
 ## Building images
 
 ```sh
-npx lowland build --package busybox --package curl \
+npx lowland image --package busybox --package curl \
   --file ./build/app:/usr/local/bin/app:0755 \
   --output app.erofs
 ```
@@ -194,11 +134,11 @@ For a standalone guest executable, you can omit the packages entirely.
 These commands work offline once you have installed `lowland`.
 
 ```sh
-npx lowland build -f ./hello:/bin/hello -o hello.erofs
+npx lowland image -f ./hello:/bin/hello -o hello.erofs
 npx lowland run --image hello.erofs hello
 ```
 
-`lowland build` accepts the same options as `buildImage()` from
+`lowland image` accepts the same options as `buildImage()` from
 `lowland/image/build`. Supply at least one package, file or link.
 
 - `-p`, `--package <name|path>` installs a package by name, or from a local
@@ -213,7 +153,7 @@ npx lowland run --image hello.erofs hello
 - `--size` sets the image size, such as `64M`. It defaults to `256M`.
 - `-o`, `--output <file>` is the image file to write.
 
-Run `npx lowland build --help` for a summary.
+Run `npx lowland image --help` for a summary.
 
 ## Documentation
 

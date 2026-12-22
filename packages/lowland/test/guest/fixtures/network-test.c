@@ -160,11 +160,11 @@ static void echo_udp(unsigned short value)
 	close(fd);
 }
 
-static int connect_tcp(const char *hostname, unsigned short value)
+static int connect_socket(int type, const char *hostname, unsigned short value)
 {
 	struct addrinfo hints = {
 		.ai_family = AF_INET,
-		.ai_socktype = SOCK_STREAM,
+		.ai_socktype = type,
 	};
 	struct addrinfo *addresses;
 	char service[6];
@@ -184,11 +184,11 @@ static int connect_tcp(const char *hostname, unsigned short value)
 	return fd;
 }
 
-static void request(const char *hostname, unsigned short value,
+static void request(int type, const char *hostname, unsigned short value,
 		    const char *message)
 {
 	char buffer[4096];
-	int fd = connect_tcp(hostname, value);
+	int fd = connect_socket(type, hostname, value);
 	size_t length = strlen(message);
 	size_t received = 0;
 	if (write(fd, message, length) != (ssize_t)length)
@@ -221,13 +221,15 @@ int main(int argc, char **argv)
 		 strcmp(argv[2], "udp") == 0)
 		echo_udp(port(argv[3]));
 	else if (argc == 5 && strcmp(argv[1], "connect") == 0)
-		request(argv[2], port(argv[3]), argv[4]);
+		request(SOCK_STREAM, argv[2], port(argv[3]), argv[4]);
+	else if (argc == 5 && strcmp(argv[1], "connect-udp") == 0)
+		request(SOCK_DGRAM, argv[2], port(argv[3]), argv[4]);
 	else {
 		fprintf(stderr,
 			"usage: network-test listen tcp PORT [BYTES] | "
 			"receive tcp PORT BYTES DELAY_SECONDS|stdin | "
 			"listen udp PORT | "
-			"connect HOST PORT MESSAGE\n");
+			"connect|connect-udp HOST PORT MESSAGE\n");
 		return 2;
 	}
 	return 0;

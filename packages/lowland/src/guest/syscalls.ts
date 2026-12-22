@@ -1,6 +1,6 @@
-// The guest syscall table (protocol v6): what the bytes on a lane mean.
+// The guest syscall table: what the bytes on a lane mean.
 //
-// Each exported function is one syscall the veneer composes, defined once:
+// Each exported function is one syscall the host composes, defined once:
 // wire encoding, reply decoding, 64-bit argument splitting, and errno
 // conversion all live in the definition, so call sites read like strace
 // output. A failed syscall throws SystemError; callers that use an errno
@@ -17,15 +17,30 @@
 //   file action:     { op u32 = 1 (dup2), fd u32, newfd u32 }
 //                  | { op u32 = 2 (open), newfd u32, oflag u32, mode u32, string path }
 //                  | { op u32 = 3 (close), fd u32 }
-//   reap request:    { kind u8 = 3, pid u32 }
-//   switch root:     { kind u8 = 5, len u32 } then, when len is nonzero, the
-//                    command of the init PID 1 starts in the new root
 //   reply:           { ret i64, errno u32 } then, when ret != -1: each
 //                    out-blob (full: capacity bytes; ret-sized: min(capacity,
-//                    ret) bytes), or the spawn/reap reply body.
+//                    ret) bytes), or the spawn reply body { pid u32 }.
 
 import { Bytes, FixedArray, I64LE, Struct, U32LE, U64LE, U8 } from "../bytes/index.ts";
-import { AT, NR, OpenHow, Stat, stat_size, SystemError, TIOC, Winsize } from "./abi.ts";
+import {
+  AT,
+  E,
+  epoll_event,
+  F,
+  NR,
+  O,
+  OpenHow,
+  P,
+  SIG,
+  Siginfo,
+  siginfo_size,
+  Stat,
+  stat_size,
+  SystemError,
+  TIOC,
+  W,
+  Winsize,
+} from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 
 /** Host convention for bulk I/O: syscall data payloads are at most 32 KiB. */
@@ -38,8 +53,6 @@ const MAX_BLOB = 128 * 1024;
 
 const REQ_SYSCALL = 1;
 const REQ_SPAWN = 2;
-const REQ_REAP = 3;
-const REQ_SWITCH_ROOT = 5;
 
 const ARG_SCALAR = 0;
 const ARG_IN = 1;
@@ -153,8 +166,8 @@ async function syscall_with(
 }
 
 // --- the table -------------------------------------------------------------
-// Paths are always absolute in this library, so the dirfd of every *at
-// syscall is hardcoded to AT_FDCWD.
+// Paths normally start at the session root. openat2 also supports resolving
+// paths inside a future root via its directory descriptor.
 
 export async function openat(
   session: GuestSession,
@@ -188,11 +201,6 @@ export async function openat2(
     OpenHow.size,
   );
   return new GuestFd(session, Number(ret), path);
-}
-
-/** mkdirat(2) relative to an open directory rather than the working directory. */
-export async function mkdirat_in(dirfd: GuestFd, name: string, mode: number): Promise<void> {
-  await syscall(dirfd.session, NR.mkdirat, dirfd, c_string(name), mode);
 }
 
 /** Read up to `capacity` bytes; an empty result is EOF. Blocks (holding its
@@ -396,35 +404,100 @@ export async function terminal_number(fd: GuestFd): Promise<number> {
   return U32LE.get(new DataView(out[0]!.buffer, out[0]!.byteOffset), 0);
 }
 
-/** Hangs up a terminal: blocked reads of it return end of file, and every
- *  later read or write of it fails. */
-export async function hang_up(fd: GuestFd): Promise<void> {
-  await syscall(fd.session, NR.ioctl, fd, TIOC.VHANGUP);
-}
-
 export async function getpid(session: GuestSession): Promise<number> {
   const { ret } = await syscall(session, NR.getpid);
   return Number(ret);
 }
 
-const SYSLOG_ACTION_READ_ALL = 3;
-
-/** The last `capacity` bytes of the kernel log, without consuming them. */
-export async function read_kernel_log(
-  session: GuestSession,
-  capacity: number,
-): Promise<Uint8Array> {
-  const { out } = await syscall(
-    session,
-    NR.syslog,
-    SYSLOG_ACTION_READ_ALL,
-    { out: capacity, ret_sized: true },
-    capacity,
-  );
-  return out[0]!;
+export async function chdir(session: GuestSession, path: string): Promise<void> {
+  await syscall(session, NR.chdir, c_string(path));
 }
 
-// --- process lifecycle (the agent's only domain knowledge) -----------------
+export async function pivot_root(
+  session: GuestSession,
+  newRoot: string,
+  putOld: string,
+): Promise<void> {
+  await syscall(session, NR.pivot_root, c_string(newRoot), c_string(putOld));
+}
+
+/** Sets O_NONBLOCK on `fd`. The flag belongs to the open file description,
+ *  which a process shares through dup2, so use it on host ends only. */
+export async function nonblock(fd: GuestFd): Promise<void> {
+  const { ret } = await syscall(fd.session, NR.fcntl64, fd, F.GETFL);
+  await syscall(fd.session, NR.fcntl64, fd, F.SETFL, Number(ret) | O.NONBLOCK);
+}
+
+// --- readiness and children --------------------------------------------------
+
+/** Adds, modifies or removes `fd` in an epoll set; `token` comes back with
+ *  its events. */
+export async function epoll_ctl(
+  op: number,
+  fd: GuestFd,
+  events: number,
+  token: number,
+): Promise<void> {
+  const event = new Uint8Array(epoll_event.size);
+  const view = new DataView(event.buffer);
+  view.setUint32(epoll_event.events, events >>> 0, true);
+  view.setBigUint64(epoll_event.data, BigInt(token), true);
+  await syscall(fd.session, NR.epoll_ctl, fd.session.epoll, op, fd, { in: event });
+}
+
+/** A nonblocking signalfd that reads SIGCHLD, which the session keeps
+ *  blocked so every child's exit stays pending for it. */
+export async function child_signals(session: GuestSession): Promise<GuestFd> {
+  const mask = new Uint8Array(8);
+  new DataView(mask.buffer).setBigUint64(0, 1n << BigInt(SIG.CHLD - 1), true);
+  const { ret } = await syscall(
+    session,
+    NR.signalfd4,
+    -1,
+    { in: mask },
+    mask.byteLength,
+    O.NONBLOCK | O.CLOEXEC,
+  );
+  return new GuestFd(session, Number(ret), "signalfd");
+}
+
+/**
+ * waitid(2) for a child of the session. Without `pid`, peeks at any exited
+ * child without blocking or consuming it; with `pid`, blocks until that
+ * child exits and consumes it. `code` is its si_code (`CLD.*`) and `status`
+ * the raw si_status: an exit code, or the signal that ended it. Null when
+ * no child has exited yet, or there is no such child.
+ */
+export async function wait_child(
+  session: GuestSession,
+  pid?: number,
+): Promise<{ pid: number; status: number; code: number } | null> {
+  const [idtype, id, options] =
+    pid === undefined ? [P.ALL, 0, W.EXITED | W.NOHANG | W.NOWAIT] : [P.PID, pid, W.EXITED];
+  let out: Uint8Array[];
+  try {
+    ({ out } = await syscall(session, NR.waitid, idtype, id, { out: siginfo_size }, options, 0));
+  } catch (error) {
+    if (error instanceof SystemError && error.errno === E.CHILD) return null;
+    throw error;
+  }
+  const info = new Siginfo(out[0]!);
+  return info.si_pid === 0
+    ? null
+    : { pid: info.si_pid, status: info.si_status, code: info.si_code };
+}
+
+/** A pidfd for a child of the session, which stays valid after it exits. */
+export async function pidfd_open(session: GuestSession, pid: number): Promise<GuestFd> {
+  const { ret } = await syscall(session, NR.pidfd_open, pid, 0);
+  return new GuestFd(session, Number(ret), "pidfd");
+}
+
+export async function pidfd_send_signal(fd: GuestFd, signal: number): Promise<void> {
+  await syscall(fd.session, NR.pidfd_send_signal, fd, signal, 0, 0);
+}
+
+// --- spawn (the agent's only domain knowledge) -----------------------------
 
 /** A spawn's flags. */
 export const SPAWN = {
@@ -514,47 +587,6 @@ export async function spawn(
   });
   if (result.pid === undefined) throw new SystemError(result.errno);
   return result.pid;
-}
-
-/** Asks PID 1 to enter /sysroot once this session ends, then start `init`
- *  there, if given. The session validates /sysroot first, and PID 1 does
- *  the switch only after the host closes the session. */
-export async function switch_root(
-  session: GuestSession,
-  init?: { argv: readonly string[]; cwd: string; env: readonly string[] },
-): Promise<void> {
-  const payload = new Bytes();
-  if (init) command_payload(payload, init.argv, init.cwd, init.env);
-
-  const request = new Bytes();
-  request.alloc(U8).value = REQ_SWITCH_ROOT;
-  request.alloc(U32LE).value = payload.length;
-  request.append(payload.array);
-
-  const errno = await session.exchange(async (lane) => {
-    await lane.write(request.array);
-    const reply = new ReplyHead(await lane.read(ReplyHead.size));
-    return reply.ret === -1n ? reply.errno : 0;
-  });
-  if (errno) throw new SystemError(errno);
-}
-
-/** Blocking waitpid in the guest; returns the raw wait status. Every spawn
- *  must be reaped exactly once or the agent's process table leaks. */
-export async function reap(session: GuestSession, pid: number): Promise<number> {
-  const request = new Bytes();
-  request.alloc(U8).value = REQ_REAP;
-  request.alloc(U32LE).value = pid;
-
-  const result = await session.exchange(async (lane) => {
-    await lane.write(request.array);
-    const reply = new ReplyHead(await lane.read(ReplyHead.size));
-    if (reply.ret === -1n) return { errno: reply.errno };
-    const body = await lane.read(4);
-    return { status: U32LE.get(new DataView(body.buffer, body.byteOffset), 0) };
-  });
-  if (result.status === undefined) throw new SystemError(result.errno);
-  return result.status;
 }
 
 // A path argument: UTF-8 bytes plus a trailing NUL, passed as an in-blob.

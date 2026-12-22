@@ -2,19 +2,18 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TcpFlow, type TcpOutgoingSegment } from "../../src/machine/network/tcp-flow.ts";
+import { TcpFlow, type TcpOutgoingSegment } from "../../src/network/tcp-flow.ts";
 
 function host_flow(send: (segment: TcpOutgoingSegment) => Promise<void>) {
   let closed = 0;
   const flow = new TcpFlow({
     key: "test",
-    guest: {},
     localAddr: { transport: "tcp", hostname: "192.0.2.1", port: 2000 },
     remoteAddr: { transport: "tcp", hostname: "192.0.2.2", port: 3000 },
     initialSendSequence: 100,
     initialReceiveSequence: 0,
     peerWindow: 0,
-    hostInitiated: true,
+    activeOpen: true,
     send,
     onClose: () => closed++,
   });
@@ -31,7 +30,7 @@ test("one TCP flow serializes data and FIN, copying caller-owned bytes", async (
   const { flow } = host_flow(async (segment) => {
     sent.push(segment);
   });
-  const connected = flow.startHostConnect("handshake timed out");
+  const connected = flow.startConnect("handshake timed out");
   assert.equal(sent.length, 1);
   flow.onPacket({
     sequence: 500,
@@ -101,7 +100,7 @@ test("teardown rejects pending work and ignores a late transmit completion", asy
     sent.push(segment);
     return first_send;
   });
-  const connected = owner.flow.startHostConnect("handshake timed out");
+  const connected = owner.flow.startConnect("handshake timed out");
   owner.flow.abort(new Error("detached"));
   await assert.rejects(connected, /detached/);
   assert.equal(owner.closed, 1);
@@ -113,7 +112,7 @@ test("teardown rejects pending work and ignores a late transmit completion", asy
 
 test("teardown rejects both an outstanding write and its queued FIN", async () => {
   const owner = host_flow(async () => {});
-  const connected = owner.flow.startHostConnect("handshake timed out");
+  const connected = owner.flow.startConnect("handshake timed out");
   owner.flow.onPacket({
     sequence: 500,
     acknowledgement: 101,
@@ -146,7 +145,7 @@ test("a synchronous peer ACK cannot race ahead of pending send registration", as
     }
   });
   flow = owner.flow;
-  const connected = flow.startHostConnect("handshake timed out");
+  const connected = flow.startConnect("handshake timed out");
   flow.onPacket({
     sequence: 500,
     acknowledgement: 101,
@@ -199,7 +198,7 @@ test("a lost SYN is resent with its sequence after the RTO, and a clean exchange
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const link = lossy((_, attempt) => attempt === 0);
   const { flow } = host_flow(link.send);
-  const connected = flow.startHostConnect("handshake timed out");
+  const connected = flow.startConnect("handshake timed out");
   await flush();
   assert.equal(link.delivered.length, 0);
   t.mock.timers.tick(999);
@@ -245,7 +244,7 @@ test("an unanswered SYN backs off and the handshake times out after 30 seconds",
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const link = lossy(() => true);
   const owner = host_flow(link.send);
-  const connected = owner.flow.startHostConnect("timed out connecting to 192.0.2.2:3000");
+  const connected = owner.flow.startConnect("timed out connecting to 192.0.2.2:3000");
   const settled = connected.then(
     () => undefined,
     (error: Error) => error,
@@ -272,7 +271,7 @@ test("unacknowledged data is resent unchanged, then the flow resets after 30 sec
   let lose = false;
   const link = lossy(() => lose);
   const owner = host_flow(link.send);
-  const connected = owner.flow.startHostConnect("handshake timed out");
+  const connected = owner.flow.startConnect("handshake timed out");
   await flush();
   owner.flow.onPacket(segment(500, 101, SYN | ACK));
   const connection = await connected;
@@ -295,8 +294,8 @@ test("unacknowledged data is resent unchanged, then the flow resets after 30 sec
     assert.equal(resent.sequence, 101);
     assert.deepEqual(resent.payload, payload);
   }
-  assert.match(String(await write_error), /timed out waiting for guest TCP acknowledgement/);
-  await assert.rejects(readable.read(), /timed out waiting for guest TCP acknowledgement/);
+  assert.match(String(await write_error), /timed out waiting for TCP acknowledgement/);
+  await assert.rejects(readable.read(), /timed out waiting for TCP acknowledgement/);
   assert.equal(link.sent.at(-1)!.flags, RST | ACK);
   assert.equal(owner.closed, 1);
 });
@@ -304,17 +303,16 @@ test("unacknowledged data is resent unchanged, then the flow resets after 30 sec
 function guest_flow(send: (segment: TcpOutgoingSegment) => Promise<void>) {
   const flow = new TcpFlow({
     key: "guest",
-    guest: {},
     localAddr: { transport: "tcp", hostname: "192.0.2.1", port: 80 },
     remoteAddr: { transport: "tcp", hostname: "192.0.2.2", port: 40000 },
     initialSendSequence: 1000,
     initialReceiveSequence: 501,
     peerWindow: 65535,
-    hostInitiated: false,
+    activeOpen: false,
     send,
     onClose() {},
   });
-  flow.startGuestConnect("timed out connecting");
+  flow.startAccept("timed out connecting");
   return flow;
 }
 
@@ -377,15 +375,15 @@ test("a guest reset aborts the session signal and errors both streams", async ()
   flow.onPacket(segment(501, 1001, ACK));
   flow.onPacket(segment(501, 1001, RST));
   assert.equal(flow.signal.aborted, true);
-  await assert.rejects(read, /guest reset TCP connection/);
-  await assert.rejects(writer.closed, /guest reset TCP connection/);
+  await assert.rejects(read, /peer reset TCP connection/);
+  await assert.rejects(writer.closed, /peer reset TCP connection/);
 });
 
 test("probes a zero window only while a write waits and resumes without consuming a byte", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const link = lossy(() => false);
   const { flow } = host_flow(link.send);
-  const connected = flow.startHostConnect("handshake timed out");
+  const connected = flow.startConnect("handshake timed out");
   flow.onPacket({ ...segment(500, 101, SYN | ACK), window: 0 });
   await connected;
   await flush();
@@ -422,7 +420,7 @@ test("replies to the guest's window probe and stops probing on teardown", async 
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const link = lossy(() => false);
   const { flow } = host_flow(link.send);
-  const connected = flow.startHostConnect("handshake timed out");
+  const connected = flow.startConnect("handshake timed out");
   flow.onPacket(segment(0xffffffff, 101, SYN | ACK));
   await connected;
   const count = link.sent.length;
@@ -439,4 +437,18 @@ test("replies to the guest's window probe and stops probing on teardown", async 
   const sent = link.sent.length;
   t.mock.timers.tick(120_000);
   assert.equal(link.sent.length, sent);
+});
+
+test("keeps data and a FIN that follow the SYN-ACK before the handshake settles", async () => {
+  const { flow } = host_flow(async () => {});
+  const connected = flow.startConnect("handshake timed out");
+  flow.onPacket(segment(500, 101, SYN | ACK));
+  flow.onPacket(segment(501, 101, ACK, Uint8Array.of(1, 2, 3)));
+  flow.onPacket(segment(504, 101, FIN | ACK));
+  const connection = await connected;
+  assert.deepEqual(
+    new Uint8Array(await new Response(connection.readable).arrayBuffer()),
+    Uint8Array.of(1, 2, 3),
+  );
+  flow.abort();
 });

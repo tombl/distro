@@ -1,5 +1,7 @@
-// The minimal application with the canonical image.
-import { bootLinux } from "lowland";
+import { blockDevice, bootMachine, guestAgent } from "lowland";
 import { rootImage } from "lowland/image";
 
-export const linux = await bootLinux({ image: rootImage() });
+const disk = blockDevice(await rootImage());
+const agent = guestAgent();
+export const machine = await bootMachine({ cpus: 1, devices: [agent, disk] });
+export const guest = await agent.init(machine);

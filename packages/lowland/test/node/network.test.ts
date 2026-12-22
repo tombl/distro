@@ -13,8 +13,9 @@ import net, {
 } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, it } from "node:test";
-import type { TcpSession } from "../../src/machine/index.ts";
-import { nodeNetwork, socket_readable } from "../../src/node/network.ts";
+import { createSocket, type Socket as UdpSocket } from "node:dgram";
+import type { TcpSession, UdpSession } from "../../src/network/types.ts";
+import { nodeTcpProxy, nodeUdpProxy, socket_readable } from "../../src/node/network.ts";
 
 const encoder = new TextEncoder();
 
@@ -25,11 +26,11 @@ async function listen(server: Server) {
 }
 
 /** A session as the network hands it over, with the guest's ends to drive. */
-function session_to(port: number, signal = new AbortController().signal) {
+function session_to(port: number, signal = new AbortController().signal, hostname = "127.0.0.1") {
   const from_guest = new TransformStream<Uint8Array, Uint8Array>();
   const to_guest = new TransformStream<Uint8Array, Uint8Array>();
   const session: TcpSession = {
-    target: { hostname: "127.0.0.1", port },
+    target: { hostname, port },
     readable: from_guest.readable,
     writable: to_guest.writable,
     signal,
@@ -37,7 +38,7 @@ function session_to(port: number, signal = new AbortController().signal) {
   return { session, guest: { writable: from_guest.writable, readable: to_guest.readable } };
 }
 
-describe("nodeNetwork", () => {
+describe("nodeTcpProxy", () => {
   it("ends the guest's stream at the peer's FIN and keeps sending to the peer", async () => {
     // The server sends a line and half-closes, then waits for the guest's
     // reply until the guest half-closes too.
@@ -51,7 +52,7 @@ describe("nodeNetwork", () => {
     const port = await listen(server);
     try {
       const { session, guest } = session_to(port);
-      const connected = nodeNetwork().connectTcp(session);
+      const connected = nodeTcpProxy()(session);
       const writer = guest.writable.getWriter();
       // The guest's stream ends while the guest can still send.
       assert.equal(await new Response(guest.readable).text(), "ready\n");
@@ -74,7 +75,7 @@ describe("nodeNetwork", () => {
     const port = await listen(server);
     try {
       const { session, guest } = session_to(port);
-      const connected = nodeNetwork().connectTcp(session);
+      const connected = nodeTcpProxy()(session);
       const writer = guest.writable.getWriter();
       await writer.write(encoder.encode("request\n"));
       await writer.close();
@@ -94,7 +95,7 @@ describe("nodeNetwork", () => {
       const reason = new Error("the guest went away");
       abort.abort(reason);
       const { session } = session_to(port, abort.signal);
-      await assert.rejects(Promise.resolve(nodeNetwork().connectTcp(session)), reason);
+      await assert.rejects(Promise.resolve(nodeTcpProxy()(session)), reason);
       await new Promise((resolve) => setTimeout(resolve, 50));
       assert.equal(connections, 0);
     } finally {
@@ -112,9 +113,8 @@ describe("nodeNetwork", () => {
       accepted.resolve({ closed: once(socket, "close") });
     });
     const port = await listen(server);
-    // The session aborts as the connection completes, before nodeNetwork
-    // has seen it, and Node keeps the connection: only nodeNetwork can close
-    // it.
+    // The session aborts as the connection completes, before the proxy has
+    // seen it, and Node keeps the connection: only the proxy can close it.
     const abort = new AbortController();
     const reason = new Error("the guest went away");
     const create = net.createConnection;
@@ -128,7 +128,7 @@ describe("nodeNetwork", () => {
     try {
       const { session } = session_to(port, abort.signal);
       await assert.rejects(
-        Promise.resolve(nodeNetwork().connectTcp(session)),
+        Promise.resolve(nodeTcpProxy()(session)),
         (error: Error) => error.name === "AbortError" && error.cause === reason,
       );
       const connection = await Promise.race([
@@ -163,7 +163,7 @@ describe("nodeNetwork", () => {
     try {
       const abort = new AbortController();
       const { session, guest } = session_to(port, abort.signal);
-      const connected = Promise.resolve(nodeNetwork().connectTcp(session));
+      const connected = Promise.resolve(nodeTcpProxy()(session));
       void connected.catch(() => {});
       const { closed } = await accepted.promise;
       // Drain the peer's (empty) side to its FIN.
@@ -191,6 +191,40 @@ describe("nodeNetwork", () => {
     }
   });
 
+  it("maps the loopback address to the host's loopback", async () => {
+    const server = createServer((socket) => socket.end("hello from loopback"));
+    const port = await listen(server);
+    try {
+      const { session, guest } = session_to(port, undefined, "192.0.2.1");
+      const connected = nodeTcpProxy({ loopback: "192.0.2.1" })(session);
+      await guest.writable.close();
+      assert.equal(await new Response(guest.readable).text(), "hello from loopback");
+      await connected;
+    } finally {
+      server.close();
+    }
+  });
+
+  it("connects to the original destination without a loopback address", async (t) => {
+    const hosts: (string | undefined)[] = [];
+    const create = net.createConnection;
+    t.mock.method(net, "createConnection", (options: NetConnectOpts) => {
+      hosts.push((options as { host?: string }).host);
+      return create({ ...options, host: "127.0.0.1", port: 1 } as NetConnectOpts);
+    });
+    syncBuiltinESMExports();
+    try {
+      for (const proxy of [nodeTcpProxy(), nodeTcpProxy({ loopback: "192.0.2.1" })]) {
+        const { session } = session_to(9, undefined, "192.0.2.9");
+        await assert.rejects(Promise.resolve(proxy(session)));
+      }
+      assert.deepEqual(hosts, ["192.0.2.9", "192.0.2.9"]);
+    } finally {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    }
+  });
+
   it("ignores a socket's events once its stream is cancelled", async () => {
     const server = createServer((socket) => socket.on("error", () => {}).end("data"));
     const port = await listen(server);
@@ -207,5 +241,214 @@ describe("nodeNetwork", () => {
     } finally {
       server.close();
     }
+  });
+});
+
+async function bind_udp(handler: (socket: UdpSocket, message: Buffer, port: number) => void) {
+  const socket = createSocket("udp4");
+  socket.on("message", (message, remote) => handler(socket, message, remote.port));
+  socket.bind(0, "127.0.0.1");
+  await once(socket, "listening");
+  return { socket, port: socket.address().port };
+}
+
+/** A UDP session as the stack hands it over, with the client's ends to drive. */
+function udp_session_to(
+  port: number,
+  signal = new AbortController().signal,
+  hostname = "127.0.0.1",
+  queue = 1,
+) {
+  const from_client = new TransformStream<Uint8Array, Uint8Array>();
+  const to_client = new TransformStream<Uint8Array, Uint8Array>(
+    {},
+    new CountQueuingStrategy({ highWaterMark: queue }),
+  );
+  const session: UdpSession = {
+    target: { hostname, port },
+    readable: from_client.readable,
+    writable: to_client.writable,
+    signal,
+  };
+  return {
+    session,
+    client: { writable: from_client.writable, readable: to_client.readable },
+  };
+}
+
+function settled(promise: Promise<unknown>, ms = 2000) {
+  return Promise.race([
+    promise.then(
+      () => "resolved",
+      () => "rejected",
+    ),
+    delay(ms, "pending", { ref: false }),
+  ]);
+}
+
+describe("nodeUdpProxy", () => {
+  it("relays datagrams both ways with their boundaries, including empty ones", async () => {
+    const { socket: server, port } = await bind_udp((socket, message, from) =>
+      socket.send(Buffer.concat([Buffer.from("echo:"), message]), from, "127.0.0.1"),
+    );
+    try {
+      const abort = new AbortController();
+      const { session, client } = udp_session_to(port, abort.signal);
+      const proxied = Promise.resolve(nodeUdpProxy()(session));
+      const writer = client.writable.getWriter();
+      const reader = client.readable.getReader();
+      const decoder = new TextDecoder();
+      for (const datagram of ["one", "", "two three", "x".repeat(8000)]) {
+        await writer.write(encoder.encode(datagram));
+        const { value } = await reader.read();
+        assert.equal(decoder.decode(value), `echo:${datagram}`);
+      }
+      abort.abort(new Error("idle"));
+      assert.equal(await settled(proxied), "resolved");
+    } finally {
+      server.close();
+    }
+  });
+
+  it("delivers an empty datagram from the peer", async () => {
+    const { socket: server, port } = await bind_udp((socket, _message, from) =>
+      socket.send(new Uint8Array(0), from, "127.0.0.1"),
+    );
+    try {
+      const abort = new AbortController();
+      const { session, client } = udp_session_to(port, abort.signal);
+      const proxied = Promise.resolve(nodeUdpProxy()(session));
+      const writer = client.writable.getWriter();
+      const reader = client.readable.getReader();
+      await writer.write(encoder.encode("ping"));
+      const { value, done } = await reader.read();
+      assert.equal(done, false);
+      assert.equal(value!.byteLength, 0);
+      abort.abort(new Error("idle"));
+      assert.equal(await settled(proxied), "resolved");
+    } finally {
+      server.close();
+    }
+  });
+
+  it("maps the loopback address and replies only from the session's peer", async () => {
+    const { socket: server, port } = await bind_udp((socket, message, from) =>
+      socket.send(message, from, "127.0.0.1"),
+    );
+    // Another socket learns the proxy's port and sends to it too.
+    const proxy_port = Promise.withResolvers<number>();
+    const { socket: tap } = await bind_udp(() => {});
+    server.on("message", (_message, remote) => proxy_port.resolve(remote.port));
+    try {
+      const abort = new AbortController();
+      const { session, client } = udp_session_to(port, abort.signal, "192.0.2.1");
+      const proxied = Promise.resolve(nodeUdpProxy({ loopback: "192.0.2.1" })(session));
+      const writer = client.writable.getWriter();
+      const reader = client.readable.getReader();
+      await writer.write(encoder.encode("first"));
+      tap.send("intruder", await proxy_port.promise, "127.0.0.1");
+      await delay(50);
+      await writer.write(encoder.encode("second"));
+      const received: string[] = [];
+      for (let i = 0; i < 2; i++)
+        received.push(new TextDecoder().decode((await reader.read()).value));
+      assert.deepEqual(received, ["first", "second"]);
+      abort.abort(new Error("idle"));
+      assert.equal(await settled(proxied), "resolved");
+    } finally {
+      tap.close();
+      server.close();
+    }
+  });
+
+  it("drops the peer's datagrams while the client is not reading", async () => {
+    const total = 500;
+    const { socket: server, port } = await bind_udp((socket, _message, from) => {
+      for (let i = 0; i < total; i++) socket.send(String(i), from, "127.0.0.1");
+    });
+    try {
+      const abort = new AbortController();
+      const { session, client } = udp_session_to(port, abort.signal);
+      const proxied = Promise.resolve(nodeUdpProxy()(session));
+      const writer = client.writable.getWriter();
+      await writer.write(encoder.encode("flood me"));
+      await delay(300);
+      const reader = client.readable.getReader();
+      const received: number[] = [];
+      // The read that outlasts the queue stays pending for the next datagram.
+      let read = reader.read();
+      for (;;) {
+        const next = await Promise.race([read, delay(200, undefined, { ref: false })]);
+        if (!next || next.done) break;
+        received.push(Number(new TextDecoder().decode(next.value)));
+        read = reader.read();
+      }
+      assert.ok(received.length > 0, "nothing arrived");
+      assert.ok(received.length < total, `all ${total} datagrams were queued`);
+      assert.ok(received.length <= 64 + 4, `queued ${received.length} datagrams`);
+      // What arrives keeps its order.
+      assert.deepEqual(
+        received,
+        received.toSorted((a, b) => a - b),
+      );
+      // And the session still works afterwards.
+      server.removeAllListeners("message");
+      server.on("message", (message, from) => server.send(message, from.port, "127.0.0.1"));
+      await writer.write(encoder.encode("after"));
+      assert.equal(new TextDecoder().decode((await read).value), "after");
+      abort.abort(new Error("idle"));
+      assert.equal(await settled(proxied), "resolved");
+    } finally {
+      server.close();
+    }
+  });
+
+  it("closes its socket when the session aborts", async () => {
+    const proxy_port = Promise.withResolvers<number>();
+    const { socket: server, port } = await bind_udp((_socket, _message, from) =>
+      proxy_port.resolve(from),
+    );
+    try {
+      const abort = new AbortController();
+      const { session, client } = udp_session_to(port, abort.signal);
+      const proxied = Promise.resolve(nodeUdpProxy()(session));
+      const writer = client.writable.getWriter();
+      void writer.write(encoder.encode("hello")).catch(() => {});
+      const bound = await proxy_port.promise;
+      abort.abort(new Error("idle"));
+      assert.equal(await settled(proxied), "resolved");
+      // The proxy's port is free again: nothing is bound to it.
+      const probe = createSocket("udp4");
+      try {
+        probe.bind(bound, "0.0.0.0");
+        await once(probe, "listening");
+      } finally {
+        probe.close();
+      }
+    } finally {
+      server.close();
+    }
+  });
+
+  it("refuses a session that was aborted before it started", async () => {
+    const abort = new AbortController();
+    const reason = new Error("gone");
+    abort.abort(reason);
+    const { session } = udp_session_to(9, abort.signal);
+    await assert.rejects(Promise.resolve(nodeUdpProxy()(session)), reason);
+  });
+
+  it("releases the session when its socket fails", async () => {
+    // Nothing listens here, so the host reports the port unreachable.
+    const { socket: closed, port } = await bind_udp(() => {});
+    closed.close();
+    const { session, client } = udp_session_to(port);
+    const proxied = Promise.resolve(nodeUdpProxy()(session));
+    void proxied.catch(() => {});
+    const writer = client.writable.getWriter();
+    for (let i = 0; i < 3 && (await settled(proxied, 100)) === "pending"; i++) {
+      await writer.write(encoder.encode("anyone?")).catch(() => {});
+    }
+    assert.equal(await settled(proxied), "rejected");
   });
 });

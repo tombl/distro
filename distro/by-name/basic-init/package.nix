@@ -136,6 +136,32 @@ let
         chmod 0755 $out/bin/*
       '';
 
+  # A file with a user xattr, in an EROFS image the guest mounts from a file.
+  # The xattr comes from a pax header, since the build sandbox's filesystem
+  # need not support user xattrs.
+  erofsImage =
+    pkgs.runCommand "basic-init-erofs-image"
+      {
+        nativeBuildInputs = [
+          pkgs.buildPackages.erofs-utils
+          pkgs.buildPackages.python3
+        ];
+      }
+      ''
+        python3 - <<'PY'
+        import io, tarfile
+        data = b"hello from erofs\n"
+        info = tarfile.TarInfo("hello")
+        info.size = len(data)
+        info.mode = 0o644
+        info.pax_headers = {"SCHILY.xattr.user.origin": "basic-init"}
+        with tarfile.open("image.tar", "w", format=tarfile.PAX_FORMAT) as tar:
+            tar.addfile(info, io.BytesIO(data))
+        PY
+        mkdir -p $out/share/basic-init
+        mkfs.erofs --tar=f $out/share/basic-init/image.erofs image.tar
+      '';
+
   vforkExecCheck =
     name: cpus:
     installedCheck {
@@ -268,6 +294,10 @@ in
       };
       user-memory-growth = installedCheck { name = "user-memory-growth"; };
       user-memory-rlimit = installedCheck { name = "user-memory-rlimit"; };
+      executor-config = installedCheck {
+        name = "executor-config";
+        contents = [ erofsImage ];
+      };
       copy-exec = installedCheck {
         name = "copy-exec";
         contents = [ vforkExecModules ];

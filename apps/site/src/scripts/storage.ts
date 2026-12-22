@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 
-import { workerDevice, type Device } from "lowland/machine";
+import { workerDevice, type VirtioDevice } from "lowland/machine";
 
 export type Session =
   | { mode: "live"; reason: "recovery" | "unavailable" | "busy" | "offline" }
   | {
       mode: "installed" | "install";
-      disk: Device;
+      disk: VirtioDevice;
       worker: Worker;
       boot: FileSystemDirectoryHandle;
     };
@@ -23,7 +23,7 @@ async function diskDevice(handle: FileSystemFileHandle, target?: FileSystemDirec
   });
   try {
     const device = await Promise.race([devicePromise, deadline]);
-    void device.closed.finally(() => worker.terminate()).catch(() => {});
+    void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
     return { disk: device, worker };
   } catch (error) {
     worker.terminate();

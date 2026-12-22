@@ -2,16 +2,24 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import {
+  blockDevice,
   bootMachine,
   type BlockStorage,
   consoleDevice,
-  createNetwork,
+  type Device,
   entropyDevice,
-  guestFetchHandler,
-  hostFetchNetwork,
-  type MachinePlugin,
+  fileSystemDevice,
+  networkDevice,
 } from "lowland/machine";
-import { guestAgent, MountFlags, type GuestBoot } from "lowland/guest";
+import { guestAgent, MountFlags, type Guest } from "lowland/guest";
+import {
+  dhcpServer,
+  dnsServer,
+  ethernetNetwork,
+  fetchToHttp,
+  httpToFetch,
+  ipv4Host,
+} from "lowland/network";
 import { BrowserFS } from "lowland/browser";
 import { serveGuest } from "@lowland/bridge-site/client";
 import { guestFetch, openSession } from "./storage.ts";
@@ -122,8 +130,6 @@ if (parameters.webgl !== "0") {
 }
 if (!window.crossOriginIsolated) throw new Error("This page is not cross-origin isolated.");
 
-const session = await openSession(parameters.live === "1");
-
 const { cmdline = "" } = parameters;
 const stdin = new ReadableStream({
   start(controller) {
@@ -210,48 +216,58 @@ async function openLiveDisk(): Promise<BlockStorage> {
   };
 }
 
-/**
- * Boots the installed system, whose ext4 root lives in a worker that owns the
- * persistent file, so it is a device rather than a mount table source.
- */
-async function bootInstalled(guest: GuestBoot) {
-  for (const [type, path] of [
-    ["proc", "/proc"],
-    ["sysfs", "/sys"],
-    ["devpts", "/dev/pts"],
+async function mountLiveSystem(guest: Guest) {
+  // The installer formats /dev/vdb. Verify both identities before starting it.
+  if ((await guest.fs.readTextFile("/sys/block/vda/serial")) !== "live") {
+    throw new Error("Expected the live system on /dev/vda");
+  }
+  if (
+    session.mode === "install" &&
+    (await guest.fs.readTextFile("/sys/block/vdb/serial")) !== "install"
+  ) {
+    throw new Error("Expected the installation disk on /dev/vdb");
+  }
+  await guest.fs.mkdir("/lower");
+  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.fs.mkdir("/rw");
+  await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
+  await guest.fs.mkdir("/rw/upper");
+  await guest.fs.mkdir("/rw/work");
+  await guest.mount("overlay", "/system", {
+    type: "overlay",
+    data: "lowerdir=/lower,upperdir=/rw/upper,workdir=/rw/work",
+  });
+  for (const [path, mode] of [
+    ["/system/run", "0755"],
+    ["/system/tmp", "1777"],
   ]) {
     await guest.fs.mkdir(path, { recursive: true });
-    await guest.mount(type, path, { type });
+    await guest.mount("tmpfs", path, { type: "tmpfs", data: `mode=${mode}` });
   }
-  await guest.fs.mkdir("/sysroot");
-  await guest.mount(await guest.disk("root"), "/sysroot", { type: "ext4", data: "commit=1" });
-  // The first entry of the mount table is the shared boot directory.
-  await guest.mount("m0", "/sysroot/boot", { type: "virtiofs" });
-  for (const name of ["dev", "proc", "sys"]) {
-    await guest.mount(`/${name}`, `/sysroot/${name}`, {
-      flags: MountFlags.MOVE,
-    });
-  }
-  await guest.switchRoot();
 }
 
-const network = createNetwork(
-  hostFetchNetwork({ fetch: (request) => guestFetch(session, request) }),
+const session = await openSession(parameters.live === "1");
+let liveDisk: BlockStorage | undefined;
+if (session.mode !== "installed") {
+  try {
+    liveDisk = await openLiveDisk();
+  } catch (error) {
+    // Release the exclusive OPFS handle before reporting the failed boot.
+    if (session.mode === "install") await session.disk.virtio.close();
+    throw error;
+  }
+}
+
+const lan = ethernetNetwork();
+const router = ipv4Host(lan, "192.0.2.1/24");
+const dhcp = dhcpServer(router, { dns: [router.address] });
+const dns = dnsServer(router, { resolve4: () => [router.address] });
+const http = router.listenTcp(
+  80,
+  httpToFetch((request) => guestFetch(session, request)),
 );
-// Mount /boot before /init so the guest can inspect it as it starts.
-const bootMounts =
-  session.mode === "live" ? [] : [{ path: "/boot", source: new BrowserFS(session.boot) }];
-const guest =
-  session.mode === "installed"
-    ? guestAgent({ boot: bootInstalled, mounts: bootMounts, init: ["/init"] })
-    : guestAgent({
-        mounts: [
-          { path: "/", source: await openLiveDisk(), type: "erofs", mode: "overlay" },
-          ...bootMounts,
-        ],
-        init: ["/init"],
-      });
-const networkAttachment = network.attach();
+const nic = networkDevice(lan, { dhcp: true });
+const agent = guestAgent();
 
 const args: string[] = [];
 if (session.mode === "live") args.push(`lowland.disk=${session.reason}`);
@@ -262,31 +278,66 @@ if (session.mode === "installed") {
 }
 if (cmdline) args.push(cmdline);
 
-const plugins: MachinePlugin[] = [guest, ttyConsole, entropyDevice()];
-if (session.mode !== "live") plugins.push(session.disk);
-plugins.push(networkAttachment);
+const devices: Device[] = [agent, ttyConsole, entropyDevice(), nic];
+if (liveDisk) devices.push(blockDevice(liveDisk, { serial: "live" }));
+if (session.mode !== "live") {
+  devices.push(session.disk, fileSystemDevice(new BrowserFS(session.boot), { tag: "boot" }));
+}
 
-const machine = await bootMachine({
-  reboot: "exit",
-  cpus: cpuCount,
-  args,
-  plugins,
-});
-
+const machine = await bootMachine({ cpus: cpuCount, args, devices });
 void machine.exited.then((exit) => {
+  http.close();
+  dns.close();
+  dhcp.close();
+  router.close();
+  lan.close();
   term.options.disableStdin = true;
   term.options.cursorBlink = false;
   if (exit.reason === "crash") reportError(exit.error, "The machine stopped unexpectedly.");
   // Resolve the boot files again. Installation can change the boot medium.
   if (exit.reason === "reboot") location.reload();
 });
+try {
+  const guest = await agent.init(machine);
+  await guest.fs.mkdir("/system");
+  if (session.mode === "installed") {
+    await guest.mount("/dev/vda", "/system", { type: "ext4", data: "commit=1" });
+  } else {
+    await mountLiveSystem(guest);
+  }
+  await guest.enterRoot("/system");
+  if (session.mode !== "live") {
+    await guest.fs.mkdir("/boot", { recursive: true });
+    await guest.mount("boot", "/boot", { type: "virtiofs" });
+  }
+
+  // Give /init the console directly so cttyhack can start the login shell.
+  const tty = await guest.fs.open("/dev/console", { read: true, write: true });
+  const init = await guest
+    .spawn(["/init"], {
+      env: { HOME: "/", TERM: "linux" },
+      stdio: [tty, tty, tty],
+    })
+    .finally(() => tty.close());
+  // An explicit poweroff or reboot can tear down the session first.
+  void init.status
+    .then(
+      () => guest.shutdown(),
+      () => machine.exited,
+    )
+    .catch(reportError);
+} catch (error) {
+  await machine[Symbol.asyncDispose]();
+  throw error;
+}
 terminalElement.setAttribute("aria-busy", "false");
 termFit.fit();
 term.focus();
 
 if (location.origin === "https://low.land") {
+  const address = await dhcp.addressOf(nic, { signal: AbortSignal.timeout(10_000) });
   serveGuest({
     hub: "https://hub.localhost.low.land",
-    fetch: (port) => guestFetchHandler(networkAttachment, { port }),
+    fetch: (port) => fetchToHttp(({ signal }) => router.connect(address, { port, signal })),
   });
 }

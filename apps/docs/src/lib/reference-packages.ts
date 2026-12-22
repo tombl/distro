@@ -6,14 +6,8 @@ export const referenceSections = [
     name: "lowland",
     entrypoints: ["lowland"],
     readme: true,
-    description: "A Linux machine with the guest agent and an image, and the lowland command line.",
-    groups: [
-      {
-        title: "Create a machine",
-        description: "Boot a machine with an image, a mount table, and a network.",
-        symbols: ["bootLinux", "Linux", "LinuxOptions"],
-      },
-    ],
+    description: "The machine and guest APIs together and the lowland command line.",
+    groups: [],
   },
   {
     slug: "machine",
@@ -25,7 +19,14 @@ export const referenceSections = [
       {
         title: "Boot a machine",
         description: "Configure CPUs and boot assets, start Linux, and control its lifecycle.",
-        symbols: ["bootMachine", "BootMachineOptions", "Machine", "MachineExit", "bootConsole"],
+        symbols: [
+          "bootMachine",
+          "BootMachineOptions",
+          "Machine",
+          "MachineExit",
+          "InitramfsArchive",
+          "ExecCacheOptions",
+        ],
       },
       {
         title: "Attach devices",
@@ -34,10 +35,10 @@ export const referenceSections = [
           "Device",
           "blockDevice",
           "BlockStorage",
-          "diskStorage",
-          "DiskSource",
-          "DiskStorageOptions",
-          "DiskFileHandle",
+          "BlockDeviceOptions",
+          "memoryStorage",
+          "blobStorage",
+          "StorageOptions",
           "consoleDevice",
           "ConsoleDevice",
           "entropyDevice",
@@ -50,36 +51,13 @@ export const referenceSections = [
           "FSSetAttributes",
           "FSStat",
           "FSTimestamp",
-          "ethernetDevice",
-          "EthernetDevice",
-          "EthernetDeviceOptions",
-          "EthernetNetwork",
-          "ethernetNetwork",
-          "EthernetPort",
-          "MacAddress",
+          "networkDevice",
+          "NetworkDevice",
+          "NetworkDeviceOptions",
           "vsockDevice",
           "VsockConnection",
           "VsockDevice",
           "VsockListener",
-        ],
-      },
-      {
-        title: "Connect networks",
-        description:
-          "Put machines on a network that reaches each other, the host, or an HTTP fetch adapter. The kernel configures it from ip=, with no guest agent.",
-        symbols: [
-          "createNetwork",
-          "Network",
-          "NetworkAddress",
-          "NetworkAttachment",
-          "NetworkOptions",
-          "TcpConnection",
-          "TcpConnectOptions",
-          "TcpSession",
-          "UdpConnection",
-          "UdpConnectOptions",
-          "hostFetchNetwork",
-          "guestFetchHandler",
         ],
       },
       {
@@ -88,14 +66,16 @@ export const referenceSections = [
         symbols: ["Endpoint", "serveDevice", "serveDeviceError", "workerDevice"],
       },
       {
-        title: "Write plugins",
-        description: "Contribute devices, kernel arguments, and lifecycle hooks to a machine.",
+        title: "Implement a virtio device",
+        description: "Connect a driver and its queues to a machine.",
         symbols: [
-          "MachinePlugin",
-          "MachineSetup",
-          "KernelArguments",
-          "MachineDevices",
-          "MachineInitramfs",
+          "virtioDevice",
+          "VirtioDevice",
+          "VirtioTransport",
+          "VirtioDriver",
+          "Virtqueue",
+          "VirtqueueBuffer",
+          "VirtqueueChain",
         ],
       },
       {
@@ -103,6 +83,63 @@ export const referenceSections = [
         description:
           "The errno error of guest system calls and filesystem backends, and kernel panics.",
         symbols: ["SystemError", "ErrnoCode", "MachinePanicError"],
+      },
+    ],
+  },
+  {
+    slug: "network",
+    name: "lowland/network",
+    entrypoints: ["lowland/network", "lowland/node"],
+    readme: false,
+    description: "In-memory Ethernet and IPv4 hosts, network services and adapters.",
+    groups: [
+      {
+        title: "Exchange Ethernet frames",
+        description:
+          "Join ports to a learning switch. A machine's networkDevice takes the same switch.",
+        symbols: ["ethernetNetwork", "EthernetNetwork", "EthernetPort", "MacAddress"],
+      },
+      {
+        title: "Add an IPv4 host",
+        description: "Connect to peers, listen for traffic or forward it to a handler.",
+        symbols: [
+          "ipv4Host",
+          "IPv4Host",
+          "IPv4HostOptions",
+          "Binding",
+          "NetworkAddress",
+          "TcpConnection",
+          "TcpConnectOptions",
+          "TcpSession",
+          "TcpHandler",
+          "UdpConnection",
+          "UdpConnectOptions",
+          "UdpSession",
+          "UdpHandler",
+          "UdpDatagram",
+        ],
+      },
+      {
+        title: "Configure guests and resolve names",
+        description: "Run DHCP and DNS on the same IPv4 host or on different hosts.",
+        symbols: [
+          "dhcpServer",
+          "DhcpServer",
+          "DhcpServerOptions",
+          "dnsServer",
+          "DnsServer",
+          "DnsServerOptions",
+        ],
+      },
+      {
+        title: "Translate HTTP and Fetch",
+        description: "Handle HTTP requests with Fetch or send Fetch requests to a TCP server.",
+        symbols: ["httpToFetch", "fetchToHttp"],
+      },
+      {
+        title: "Forward through Node sockets",
+        description: "Import the TCP and UDP handlers from lowland/node.",
+        symbols: ["nodeTcpProxy", "nodeUdpProxy", "NodeProxyOptions"],
       },
     ],
   },
@@ -115,19 +152,8 @@ export const referenceSections = [
     groups: [
       {
         title: "Start a guest",
-        description:
-          "Create the guest plugin, give it a mount table to boot, and use its high-level API.",
-        symbols: [
-          "guestAgent",
-          "GuestAgent",
-          "GuestAgentOptions",
-          "PowerOptions",
-          "Mount",
-          "MountSource",
-          "GuestBoot",
-          "GuestBootError",
-          "RunResult",
-        ],
+        description: "Attach the agent and open a session after the kernel starts.",
+        symbols: ["guestAgent", "GuestAgent", "Guest", "PowerOptions", "Mount", "RunResult"],
       },
       {
         title: "Run processes",
@@ -164,10 +190,9 @@ export const referenceSections = [
         symbols: ["MountOptions", "Unmount", "MountFlags", "UnmountFlags"],
       },
       {
-        title: "Reach the host's network",
-        description:
-          "Give a network from lowland/machine the host's sockets and resolver. Import nodeNetwork from lowland/node.",
-        symbols: ["nodeNetwork"],
+        title: "Open disk storage",
+        description: "Attach files in Node and origin private files in a browser worker.",
+        symbols: ["fileStorage", "opfsStorage"],
       },
       {
         title: "Share host directories",
@@ -192,7 +217,7 @@ export const referenceSections = [
     groups: [
       {
         title: "Attach an image",
-        description: "Attach the canonical image, or your own, as a machine's root.",
+        description: "Open the bundled image as read-only block storage.",
         symbols: ["rootImage"],
       },
       {

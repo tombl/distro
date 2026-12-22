@@ -1,76 +1,65 @@
-import {
-  bootConsole,
-  bootMachine,
-  consoleDevice,
-  type MachineExit,
-  MachinePanicError,
-} from "../../src/machine/index.ts";
-import type { MachinePlugin } from "../../src/machine/plugin.ts";
+// SPDX-License-Identifier: MIT
+
+// These guests run their own /init, without an agent.
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  bootMachine,
+  consoleDevice,
+  entropyDevice,
+  MachinePanicError,
+  serveDevice,
+  workerDevice,
+  type VirtioDevice,
+} from "../../src/machine/index.ts";
 import { lifecycle_assets } from "./assets.ts";
-import { closed_input } from "./helpers.ts";
 
-function output_sink(output: { text: string }) {
+async function run_machine(mode: string, root: VirtioDevice = lifecycle_assets.root()) {
+  let text = "";
   const decoder = new TextDecoder();
-  return new WritableStream<Uint8Array>({
-    write(chunk) {
-      output.text += decoder.decode(chunk, { stream: true });
-    },
-    close() {
-      output.text += decoder.decode();
-    },
-  });
-}
-
-async function run_machine(mode: string) {
-  const output = { text: "" };
-  const machine = await bootMachine({
+  const output = () =>
+    new WritableStream<Uint8Array>({
+      write(chunk) {
+        text += decoder.decode(chunk, { stream: true });
+      },
+    });
+  await using machine = await bootMachine({
     args: [`lifecycle=${mode}`],
-    cpus: 1,
-    plugins: [
-      bootConsole(output_sink(output)),
-      lifecycle_assets.boot(),
-      lifecycle_assets.root(),
-      consoleDevice(closed_input(), output_sink(output)),
-    ],
+    cpus: 2,
+    bootConsole: output(),
+    devices: [lifecycle_assets.boot(), root, consoleDevice(null, output()), entropyDevice()],
+    signal: AbortSignal.timeout(20000),
   });
-  return { machine, output };
+  const exit = await machine.exited;
+  return { exit, text };
 }
 
-test("guest lifecycle terminates the host", async (t) => {
-  await t.test("resolves after poweroff", async () => {
-    const { machine } = await run_machine("poweroff");
-    assert.deepEqual(await machine.exited, { reason: "poweroff" });
-  });
-
-  await t.test("rejects after a panic with diagnostics visible", async () => {
-    const { machine, output } = await run_machine("panic");
-    const exit = await machine.exited;
-    assert.equal(exit.reason, "crash");
-    assert.ok(exit.reason === "crash" && exit.error instanceof MachinePanicError);
-    assert.match(output.text, /Kernel panic - not syncing/);
-  });
+test("guest poweroff ends one execution", async () => {
+  const { exit, text } = await run_machine("poweroff");
+  assert.deepEqual(exit, { reason: "poweroff" });
+  assert.match(text, /lifecycle: powering off/);
 });
 
-test("a booted hook failure ends the machine before bootMachine rejects", async () => {
-  const failure = new Error("booted hook failed");
-  let machine_exited: Promise<MachineExit> | undefined;
-  const plugin: MachinePlugin = {
-    configure() {},
-    booted(machine) {
-      machine_exited = machine.exited;
-      throw failure;
-    },
-  };
+test("a guest panic preserves its diagnostics", async () => {
+  const { exit, text } = await run_machine("panic");
+  assert.ok(exit.reason === "crash" && exit.error instanceof MachinePanicError);
+  assert.match(text, /Kernel panic - not syncing/);
+});
 
-  await assert.rejects(
-    bootMachine({
-      cpus: 1,
-      plugins: [lifecycle_assets.boot(), lifecycle_assets.root(), plugin],
-    }),
-    (error) => error === failure,
-  );
-  assert(machine_exited);
-  assert.deepEqual(await machine_exited, { reason: "crash", error: failure });
+test("the host decides what to boot after a reboot with a remote disk", async () => {
+  const channel = new MessageChannel();
+  try {
+    const disk = lifecycle_assets.root();
+    serveDevice(channel.port2, disk);
+    const root = await workerDevice(channel.port1);
+    const { exit, text } = await run_machine("reboot", root);
+    assert.deepEqual(exit, { reason: "reboot" });
+    assert.match(text, /lifecycle: rebooting/);
+    assert.equal(text.match(/Linux version/g)?.length, 1);
+    await disk.virtio.closed;
+    assert.deepEqual((await run_machine("poweroff")).exit, { reason: "poweroff" });
+  } finally {
+    channel.port1.close();
+    channel.port2.close();
+  }
 });

@@ -90,6 +90,7 @@ let
       "packages/lowland/src/bytes"
       "packages/lowland/src/machine"
       "packages/lowland/test/machine"
+      "packages/lowland/src/network/ethernet.ts"
     ];
     buildPhase = ''
       runHook preBuild
@@ -183,9 +184,15 @@ let
 
   };
 
-  # The tests' type check and the unit tests that boot nothing.
+  # The tests' type check and the unit tests that boot nothing. erofs-utils
+  # lets the EROFS tests cross-check their images with mkfs.erofs and
+  # fsck.erofs.
   unit = workspaceBuild {
     pname = "lowland-unit-test";
+    nativeBuildInputs = [
+      pkgs.erofs-utils
+      pkgs.wasm-tools
+    ];
     paths = [
       "packages/lowland/src"
       "packages/lowland/test"
@@ -197,7 +204,7 @@ let
 
       cd packages/lowland
       pnpm exec tsc -p test
-      node --test test/cli.test.ts test/node/*.test.ts
+      pnpm run test:unit
 
       runHook postBuild
     '';
@@ -282,6 +289,7 @@ let
         "packages/lowland/src/bytes"
         "packages/lowland/src/guest"
         "packages/lowland/src/machine"
+        "packages/lowland/src/network"
         "packages/lowland/src/node"
         "packages/lowland/test/guest"
       ];
@@ -298,11 +306,12 @@ let
         "network-test"
         "rootfs.erofs"
         "rootfs.ext4"
+        "secureexec"
         "spawn-exit"
         "user-trap"
       ];
       command = ''
-        timeout --kill-after=5 600 pnpm --filter=lowland test:guest
+        timeout --kill-after=5 900 pnpm --filter=lowland test:guest
       '';
     };
 
@@ -315,6 +324,7 @@ let
           "packages/lowland/src/guest"
           "packages/lowland/src/image"
           "packages/lowland/src/machine"
+          "packages/lowland/src/network"
           "packages/lowland/src/node"
           "packages/lowland/test/image"
         ];
@@ -340,17 +350,17 @@ let
               timeout --kill-after=5 600 node ${package}/dist/cli/cli.js "$@"
             }
             echo hello >motd
-            lowland build \
+            lowland image \
               -p ${imageAssets}/busybox.apk \
               -f motd:/etc/motd:0644 \
               -l /usr/bin/hi=/bin/busybox \
               -o image.erofs
             magic=$(od -An -tx4 -j1024 -N4 image.erofs | tr -d ' ')
             if [[ $magic != e0f5e1e2 ]]; then
-              echo "lowland build wrote no EROFS image (magic $magic)" >&2
+              echo "lowland image wrote no EROFS image (magic $magic)" >&2
               exit 1
             fi
-            lowland build -f ${jq}/bin/jq:/bin/jq -o standalone.erofs
+            lowland image -f ${jq}/bin/jq:/bin/jq -o standalone.erofs
             result=$(lowland run --image standalone.erofs jq -n '6 * 7')
             test "$result" = 42
             mkdir $out

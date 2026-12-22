@@ -40,7 +40,7 @@ calls into the kernel, for example with a system call.
 ## Memory
 
 The kernel's physical memory is one shared `WebAssembly.Memory`, available as
-`linux.machine.memory`. It holds all of the kernel's data, including the page cache and the virtio
+`machine.memory`. It holds all of the kernel's data, including the page cache and the virtio
 queues. The main thread and every worker use this same memory, and they coordinate with atomic
 operations on it.
 
@@ -50,10 +50,10 @@ between the two, the kernel copies it.
 
 ## Devices
 
-The kernel finds its devices in a device tree that the host builds. Every device is a
-virtio device implemented in JavaScript: block devices, the console, the entropy source,
-shared directories, network cards, and vsock. Plugins such as the guest agent add devices
-before boot.
+The kernel finds its devices in a device tree that the host builds. The host passes
+devices as records that can contribute a virtio transport, kernel arguments
+and initramfs archives. A disk contributes a transport. The guest agent
+contributes both a vsock transport and an archive.
 
 The virtio queues live in kernel memory. A device reads requests from that memory and writes
 its replies there, and then raises an interrupt. Devices run on the main thread, unless you
@@ -62,10 +62,9 @@ move one into a worker of your own with `workerDevice()`.
 ## The guest agent
 
 The guest agent is a small C program that the host gives the kernel as its initramfs, and the
-kernel runs it as PID 1. The host adds a device for each source in the mount table: a disk, or a
-shared directory. Your process then boots the guest through the agent: it mounts the table
-beneath `/sysroot`, and the agent switches into it as the new root. The agent stays PID 1 there,
-starts the `init` program if there is one, and reaps orphaned processes.
+kernel runs it as PID 1. The host opens a session, mounts filesystems through
+the agent and calls `guest.enterRoot()` to switch into the mounted system.
+The agent stays PID 1 there and reaps orphaned processes.
 
 The agent also adds a vsock device, which carries stream connections between the guest and
 your process. Your process opens these connections and the agent accepts them. One
@@ -77,16 +76,16 @@ and the agent hands them to `posix_spawn()` as the program starts.
 
 ## Power
 
-`linux.shutdown()` and `linux.reboot()` delegate to the guest agent. The host uses its
+`guest.shutdown()` and `guest.reboot()` delegate to the guest agent. The host uses its
 existing vsock session to send PID 1 a signal. `SIGUSR2` and `SIGUSR1` request power-off,
 and `SIGTERM` requests reboot. BusyBox’s `poweroff`, `halt` and `reboot` commands use the
 same signals. The agent stops processes, syncs and unmounts filesystems, then calls
 `reboot(2)`.
 
 The kernel reports a power-off, panic or reboot to the host. A power-off closes the devices
-and resolves `machine.exited`. A reboot normally starts a fresh kernel on the same devices.
-The host can call `machine.kill()` to stop the workers immediately, even when no agent
-is running.
+and resolves `machine.exited`. A reboot ends this machine
+with reason `"reboot"`. The host can start another boot using fresh devices.
+Aborting the machine's signal or disposing it stops the workers immediately.
 
 ## Running a program
 

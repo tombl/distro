@@ -9,8 +9,12 @@
   "include": [
     "src/index.ts",
     "src/machine/index.ts",
+    "src/network/index.ts",
     "src/guest/index.ts",
     "src/image/index.ts",
-    "src/browser/index.ts"
+    "src/erofs/index.ts",
+    "src/browser/index.ts",
+    "src/build/index.ts",
+    "src/pkgs/index.ts"
   ]
 }

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { TcpRto } from "../../src/machine/network/tcp-rto.ts";
+import { TcpRto } from "../../src/network/tcp-rto.ts";
 
 test("RTO backs off across segments until a new RTT sample arrives", () => {
   const rto = new TcpRto();

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 
 import { assert } from "../util.ts";
+import { claim_transport } from "./bus.ts";
 import { listen_endpoint, post_endpoint, type Endpoint } from "../endpoint.ts";
 export type { Endpoint } from "../endpoint.ts";
 import {
-  type BusDevice,
+  type VirtioTransport,
   type ConnectedVirtioDevice,
-  type Device,
-  device_of,
-  public_handle,
+  type VirtioDevice,
   type VirtioConnectionContext,
 } from "./device.ts";
 import { publish_virtqueue_completion, type VirtqueueCompletion } from "./queue.ts";
@@ -70,7 +69,6 @@ type DeviceMessage =
   | { type: "disable"; vq: number }
   | { type: "notify"; vq: number }
   | { type: "reset" }
-  | { type: "detach" }
   | { type: "close" };
 
 const serialize_error = (error: unknown): SerializedError => {
@@ -93,14 +91,14 @@ const deserialize_error = ({ name, message, stack }: SerializedError) => {
  * caller needs to initialize a worker with other data, or serve several
  * devices from one worker. Closing the device closes this protocol and its
  * driver. Ownership of the Worker or MessagePort remains with the caller. The
- * caller must keep that endpoint alive until `device.closed` settles.
+ * caller must keep that endpoint alive until `device.virtio.closed` settles.
  *
  * @example
  * ```ts
  * const device = await workerDevice(new Worker("./disk-worker.js", { type: "module" }));
  * ```
  */
-export function workerDevice(endpoint: Endpoint): Promise<Device> {
+export function workerDevice(endpoint: Endpoint): Promise<VirtioDevice> {
   endpoint.start?.();
 
   return new Promise((resolve, reject) => {
@@ -128,7 +126,7 @@ export function workerDevice(endpoint: Endpoint): Promise<Device> {
   });
 }
 
-function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): Device {
+function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): VirtioDevice {
   const config = ready.config.slice();
   const close_completion = Promise.withResolvers<void>();
   void close_completion.promise.catch(() => {});
@@ -156,13 +154,18 @@ function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): Device {
       } else {
         close_completion.resolve();
       }
+      connection = undefined;
       return;
     }
     if (message?.type === "error" && !connection) {
       fail(deserialize_error(message.error));
       return;
     }
-    connection?.receive(message);
+    try {
+      connection?.receive(message);
+    } catch (error) {
+      fail(error instanceof Error ? error : new Error(String(error)));
+    }
   };
   const endpoint_failure = (error: Error) => {
     cleanup();
@@ -173,38 +176,39 @@ function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): Device {
     error: endpoint_failure,
   });
 
-  const transport: BusDevice = {
+  const transport: VirtioTransport = {
     id: ready.device_id,
     features: ready.features,
     config,
     queues: ready.queues,
     closed: close_completion.promise,
     attach(context) {
+      assert(!close_started, "cannot attach a closed virtio device");
       assert(!connection, "remote virtio device is already attached");
       if (terminal_error) throw terminal_error;
       connection = connect_remote_device(endpoint, transport, context);
       return connection.device;
     },
-    async detach() {
-      const current = connection;
-      if (!current) return;
-      await current.detach();
-      if (connection === current) connection = undefined;
-    },
-    shutdown() {
-      if (close_started) return close_completion.promise;
-      close_started = true;
-      connection?.revoke();
-      post_endpoint(endpoint, { type: "close" } satisfies DeviceMessage);
+    close() {
+      if (!close_started) {
+        close_started = true;
+        connection?.revoke();
+        try {
+          post_endpoint(endpoint, { type: "close" } satisfies DeviceMessage);
+        } catch (error) {
+          cleanup();
+          close_completion.reject(error);
+        }
+      }
       return close_completion.promise;
     },
   };
-  return public_handle(transport, {});
+  return { virtio: transport };
 }
 
 function connect_remote_device(
   endpoint: Endpoint,
-  transport: BusDevice,
+  transport: VirtioTransport,
   context: VirtioConnectionContext,
 ) {
   // Slot zero revokes the whole device; the remaining slots revoke individual
@@ -218,6 +222,7 @@ function connect_remote_device(
   const enabled = new Uint8Array(transport.queues);
   let config_target: Uint8Array | undefined;
   let failed = false;
+  let revoked = false;
   // Resets the worker has not yet acknowledged, oldest first. Only the
   // worker can say it has finished with guest memory: a reset is released by
   // its acknowledgement or by the worker's report that its device has closed,
@@ -233,6 +238,7 @@ function connect_remote_device(
   };
 
   const receive = (message: WorkerMessage) => {
+    if (revoked && message.type !== "reset_done" && message.type !== "error") return;
     switch (message?.type) {
       case "complete": {
         if (
@@ -313,23 +319,13 @@ function connect_remote_device(
     },
   };
 
-  // The kernel has gone. The worker resets its device and forgets this
-  // binding, then acknowledges as it does a reset, so the next boot can
-  // bind it to a new memory.
-  const detach = () => {
-    Atomics.add(control, 0, 1);
-    enabled.fill(0);
-    const done = new Promise<void>((resolve) => resets.push(resolve));
-    post_endpoint(endpoint, { type: "detach" } satisfies DeviceMessage);
-    return done;
-  };
-
   return {
     device,
     receive,
     fail,
-    detach,
     revoke() {
+      revoked = true;
+      config_target = undefined;
       Atomics.add(control, 0, 1);
       enabled.fill(0);
     },
@@ -340,7 +336,8 @@ function connect_remote_device(
 }
 
 /**
- * Serves `device` over `endpoint` for `workerDevice` to attach to a machine.
+ * Takes ownership of the virtio transport and serves it over `endpoint`.
+ * Supply kernel arguments and archives on the machine side of the connection.
  * In a dedicated worker, the usual endpoint is `self`. A MessagePort is useful
  * when the worker needs other initialization or serves more than one device.
  *
@@ -349,8 +346,8 @@ function connect_remote_device(
  * serveDevice(self, blockDevice(storage));
  * ```
  */
-export function serveDevice(endpoint: Endpoint, handle: Device): void {
-  const device = device_of(handle);
+export function serveDevice(endpoint: Endpoint, { virtio: device }: VirtioDevice): void {
+  assert(claim_transport(device), "virtio device already belongs to a machine or worker");
   const description = {
     device_id: device.id,
     features: device.features,
@@ -441,25 +438,15 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
           return;
         case "reset":
           device_epoch = Atomics.load(control!, 0);
-          void (connected?.reset() ?? Promise.resolve()).then(() =>
-            post_endpoint(endpoint, { type: "reset_done" } satisfies WorkerMessage),
-          );
-          return;
-        case "detach": {
-          const bound = connected;
-          connected = undefined;
-          void (bound ? device.detach() : Promise.resolve()).then(
-            // The detached queues were invalidated, so their work in flight
-            // cannot complete into the next binding.
+          void (connected?.reset() ?? Promise.resolve()).then(
             () => post_endpoint(endpoint, { type: "reset_done" } satisfies WorkerMessage),
             send_error,
           );
           return;
-        }
         case "close":
           if (closing) return;
           closing = true;
-          void device.shutdown().then(
+          void device.close().then(
             () => {
               stop_listening();
               post_endpoint(endpoint, { type: "closed" } satisfies WorkerMessage);
@@ -479,14 +466,20 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
     }
   };
 
-  stop_listening = listen_endpoint(endpoint, { message: on_message });
-  endpoint.start?.();
-  const ready_config = description.config.slice();
-  post_endpoint(
-    endpoint,
-    { type: "ready", ...description, config: ready_config } satisfies WorkerMessage,
-    [ready_config.buffer],
-  );
+  try {
+    stop_listening = listen_endpoint(endpoint, { message: on_message });
+    endpoint.start?.();
+    const ready_config = description.config.slice();
+    post_endpoint(
+      endpoint,
+      { type: "ready", ...description, config: ready_config } satisfies WorkerMessage,
+      [ready_config.buffer],
+    );
+  } catch (error) {
+    stop_listening();
+    void device.close().catch(() => {});
+    throw error;
+  }
 }
 
 /**

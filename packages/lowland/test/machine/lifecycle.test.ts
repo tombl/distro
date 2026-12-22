@@ -7,13 +7,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bootMachine, MachinePanicError } from "../../src/machine/index.ts";
-import type { MachinePlugin } from "../../src/machine/plugin.ts";
 import { platform } from "../../src/machine/platform.ts";
 import { spawner, type WorkerHandlers } from "../../src/machine/spawn.ts";
-import { type Device, public_handle, VirtioDevice } from "../../src/machine/virtio/device.ts";
+import { LocalDevice, type VirtioDevice } from "../../src/machine/virtio/device.ts";
 import { serveDevice, workerDevice } from "../../src/machine/virtio/remote.ts";
 import { MachineTerminationReason } from "../../src/machine/wasm.ts";
-import { TestDevice } from "./virtio-fixture.ts";
+import { virtioDevice, vsockDevice } from "../../src/machine/index.ts";
 
 const uleb = (value: number) => {
   const bytes = [];
@@ -121,18 +120,18 @@ function reset() {
 // A regression hangs rather than fails, hence the test timeouts.
 const tick = () => new Promise(setImmediate);
 
-class RequestDevice extends VirtioDevice {
-  readonly handle: Device;
+class RequestDevice extends LocalDevice {
+  readonly handle: VirtioDevice;
   closes = 0;
 
   constructor() {
     super({ id: 2, queues: 0 });
-    this.handle = public_handle(this, {});
+    this.handle = { virtio: this };
   }
 
   protected kick() {}
 
-  protected close() {
+  protected close_backend() {
     this.closes += 1;
   }
 
@@ -147,14 +146,13 @@ test("a guest power-off ends the machine", { timeout: 5000 }, async () => {
   terminate(current(), MachineTerminationReason.Clean);
   assert.deepEqual(await machine.exited, { reason: "poweroff" });
   assert.equal(current().terminated, true);
-  await assert.rejects(machine.nextBoot, /ended instead of rebooting: poweroff/);
-  machine.kill();
+  await machine[Symbol.asyncDispose]();
   assert.deepEqual(await machine.exited, { reason: "poweroff" });
 });
 
 test("a machine starts its pool of workers before the kernel", { timeout: 5000 }, async () => {
   reset();
-  const machine = await bootMachine({ cpus: 2, workerPool: 3 });
+  const machine = await bootMachine({ cpus: 2, runtime: { workerPool: 3 } });
   // Three idle workers, and the one the boot thread was posted to, which the
   // machine took from the pool and then replaced.
   assert.equal(kernels.length, 1);
@@ -170,7 +168,7 @@ test("a machine starts its pool of workers before the kernel", { timeout: 5000 }
 
 test("workerPool 0 starts each worker as its thread needs it", { timeout: 5000 }, async () => {
   reset();
-  const machine = await bootMachine({ cpus: 1, workerPool: 0 });
+  const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 0 } });
   await tick();
   assert.equal(spawned.length, 1);
   assert.equal(current().prewarmed, false);
@@ -203,7 +201,7 @@ async function spawn(exec_in_place = false) {
 
 test("a worker whose thread ended takes the next thread", { timeout: 5000 }, async () => {
   reset();
-  const machine = await bootMachine({ cpus: 1, workerPool: 1 });
+  const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 1 } });
   const first = current();
   await spawn();
   idle(first, ["first", 0x10000]);
@@ -218,7 +216,7 @@ test("idle workers hold a bounded total of user memories", { timeout: 5000 }, as
   const limit = platform.held_memory_limit;
   platform.held_memory_limit = { memories: 2, bytes: 0x30000 };
   try {
-    const machine = await bootMachine({ cpus: 1, workerPool: 4 });
+    const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 4 } });
     const [a, b, c, d] = [current(), await spawn(), await spawn(), await spawn()];
     idle(a, ["a1", 0x10000], ["a2", 0x10000]);
     assert.equal(a.quit, false);
@@ -246,7 +244,7 @@ test("idle workers count a memory they share once", { timeout: 5000 }, async () 
   const limit = platform.held_memory_limit;
   platform.held_memory_limit = { memories: 4, bytes: 0x40000 };
   try {
-    const machine = await bootMachine({ cpus: 1, workerPool: 5 });
+    const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 5 } });
     const [a, b, c, d, e] = [current(), await spawn(), await spawn(), await spawn(), await spawn()];
     // The children of a shell borrow its memory, which grew in between.
     idle(a, ["shell", 0x10000], ["a", 0x10000]);
@@ -278,7 +276,7 @@ test(
     const limit = platform.held_memory_limit;
     platform.held_memory_limit = { memories: 2, bytes: 0x30000 };
     try {
-      const machine = await bootMachine({ cpus: 1, workerPool: 4 });
+      const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 4 } });
       const [a, b, c, d] = [current(), await spawn(), await spawn(), await spawn()];
       idle_with_spare(a, ["a", 0x10000]);
       idle_with_spare(b, ["b", 0x10000]);
@@ -307,7 +305,7 @@ test("a CLONE_VM child's spare counts while it lives", { timeout: 5000 }, async 
   const limit = platform.held_memory_limit;
   platform.held_memory_limit = { memories: 2, bytes: 0x30000 };
   try {
-    const machine = await bootMachine({ cpus: 1, workerPool: 2 });
+    const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 2 } });
     const [a, b] = [current(), await spawn()];
     idle_with_spare(a, ["a", 0x10000]);
     // The child may exec in place in the spare, or keep it.
@@ -323,7 +321,7 @@ test("a CLONE_VM child's spare counts while it lives", { timeout: 5000 }, async 
 
 test("reused workers may grow the idle pool to twice its size", { timeout: 5000 }, async () => {
   reset();
-  const machine = await bootMachine({ cpus: 1, workerPool: 1 });
+  const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 1 } });
   const [first, second] = [current(), await spawn()];
   idle(first);
   idle(second);
@@ -335,7 +333,7 @@ test("reused workers may grow the idle pool to twice its size", { timeout: 5000 
 
 test("workerPool must be a whole number", async () => {
   for (const workerPool of [-1, 1.5, Number.NaN]) {
-    await assert.rejects(bootMachine({ cpus: 1, workerPool }), TypeError);
+    await assert.rejects(bootMachine({ cpus: 1, runtime: { workerPool } }), TypeError);
   }
 });
 
@@ -364,10 +362,10 @@ test("disposing a raw machine kills it without asking the guest", { timeout: 500
 test("kill does not wait for a request stuck in host storage", { timeout: 5000 }, async () => {
   reset();
   const device = new RequestDevice();
-  const machine = await bootMachine({ cpus: 1, plugins: [device.handle] });
+  const machine = await bootMachine({ cpus: 1, devices: [device.handle] });
   const stuck = Promise.withResolvers<void>();
   device.request(stuck.promise);
-  machine.kill();
+  await machine[Symbol.asyncDispose]();
   assert.deepEqual(await machine.exited, { reason: "kill" });
   assert.equal(device.closes, 0);
   // A request that fails after the kill changes nothing.
@@ -380,7 +378,7 @@ test("kill does not wait for a request stuck in host storage", { timeout: 5000 }
 test("a power-off waits for the devices to close", { timeout: 5000 }, async () => {
   reset();
   const device = new RequestDevice();
-  const machine = await bootMachine({ cpus: 1, plugins: [device.handle] });
+  const machine = await bootMachine({ cpus: 1, devices: [device.handle] });
   const pending = Promise.withResolvers<void>();
   device.request(pending.promise);
   terminate(current(), MachineTerminationReason.Clean);
@@ -389,7 +387,7 @@ test("a power-off waits for the devices to close", { timeout: 5000 }, async () =
   await tick();
   assert.equal(ended, false);
   // A kill while the devices close stops waiting for them.
-  machine.kill();
+  await machine[Symbol.asyncDispose]();
   assert.deepEqual(await machine.exited, { reason: "kill" });
   pending.resolve();
 });
@@ -397,7 +395,7 @@ test("a power-off waits for the devices to close", { timeout: 5000 }, async () =
 test("a device failure while powering off is a crash", { timeout: 5000 }, async () => {
   reset();
   const device = new RequestDevice();
-  const machine = await bootMachine({ cpus: 1, plugins: [device.handle] });
+  const machine = await bootMachine({ cpus: 1, devices: [device.handle] });
   const failure = new Error("flush failed");
   const pending = Promise.withResolvers<void>();
   device.request(pending.promise);
@@ -407,156 +405,189 @@ test("a device failure while powering off is a crash", { timeout: 5000 }, async 
   assert.equal(exit.reason, "crash");
 });
 
-test("a reboot restarts the same devices", { timeout: 5000 }, async () => {
+test("a reboot exits once, draining the same way as poweroff", { timeout: 5000 }, async () => {
   reset();
-  const calls: string[] = [];
-  const device = new TestDevice({
-    reset: () => calls.push("reset"),
-    restart: () => calls.push("restart"),
-  });
-  let boots = 0;
-  const plugin: MachinePlugin = {
-    configure() {
-      calls.push("configure");
-    },
-    booted() {
-      boots += 1;
-    },
-  };
-  const machine = await bootMachine({ cpus: 1, plugins: [device.handle, plugin] });
-  const memory = machine.memory;
-  const first = current();
-  assert.equal(machine.rebooting, false);
-  const rebooted = machine.nextBoot;
+  const device = new RequestDevice();
+  const machine = await bootMachine({ cpus: 1, devices: [device.handle] });
+  const work = Promise.withResolvers<void>();
+  device.request(work.promise);
   terminate(current(), MachineTerminationReason.Reboot);
-  assert.equal(machine.rebooting, true);
-  await rebooted;
-  assert.equal(machine.rebooting, false);
-  assert.notEqual(machine.nextBoot, rebooted);
-  assert.equal(boots, 2);
-  assert.equal(kernels.length, 2);
-  assert.equal(first.terminated, true);
-  assert.notEqual(machine.memory, memory);
-  assert.deepEqual(calls, ["configure", "reset", "restart"]);
-
-  // The old kernel's workers are ignored.
-  terminate(first, MachineTerminationReason.Clean);
   await tick();
-  // Another guest-initiated reboot starts a third kernel.
-  const next = machine.nextBoot;
-  terminate(current(), MachineTerminationReason.Reboot);
-  await next;
-  assert.equal(boots, 3);
-  assert.equal(kernels.length, 3);
-  terminate(current(), MachineTerminationReason.Clean);
-  assert.deepEqual(await machine.exited, { reason: "poweroff" });
-});
-
-test("reboot: exit ends the machine on a reboot", { timeout: 5000 }, async () => {
-  reset();
-  const machine = await bootMachine({ cpus: 1, reboot: "exit" });
-  const next = machine.nextBoot;
-  terminate(current(), MachineTerminationReason.Reboot);
-  await assert.rejects(next, /ended instead of rebooting: reboot/);
+  assert.equal(current().terminated, true);
+  assert.equal(device.closes, 0);
+  terminate(current(), MachineTerminationReason.Panic);
+  work.resolve();
   assert.deepEqual(await machine.exited, { reason: "reboot" });
+  assert.equal(device.closes, 1);
+  assert.equal(kernels.length, 1);
 });
 
-test("a booted hook failure on a reboot is a crash", { timeout: 5000 }, async () => {
-  reset();
-  const failure = new Error("not again");
-  let boots = 0;
-  const machine = await bootMachine({
-    cpus: 1,
-    plugins: [
-      {
-        configure() {},
-        booted() {
-          if (boots++) throw failure;
-        },
+test(
+  "reboot waits for a remote transport, leaving its port to the caller",
+  { timeout: 5000 },
+  async () => {
+    reset();
+    let closes = 0;
+    const channel = new MessageChannel();
+    try {
+      serveDevice(
+        channel.port2,
+        virtioDevice({
+          id: 4,
+          queues: 1,
+          kick() {},
+          close() {
+            closes++;
+          },
+        }),
+      );
+      const device = await workerDevice(channel.port1);
+      const machine = await bootMachine({ cpus: 1, devices: [device] });
+      terminate(current(), MachineTerminationReason.Reboot);
+      assert.deepEqual(await machine.exited, { reason: "reboot" });
+      assert.equal(closes, 1);
+      await device.virtio.closed;
+    } finally {
+      channel.port1.close();
+      channel.port2.close();
+    }
+  },
+);
+
+test(
+  "a failed reboot flush is a crash, even with another device stuck",
+  { timeout: 5000 },
+  async () => {
+    reset();
+    const failure = new Error("flush failed");
+    const stuck = new RequestDevice();
+    const work = Promise.withResolvers<void>();
+    stuck.request(work.promise);
+    const device = virtioDevice({
+      id: 4,
+      queues: 1,
+      kick() {},
+      close() {
+        throw failure;
       },
-    ],
-  });
-  terminate(current(), MachineTerminationReason.Reboot);
-  assert.deepEqual(await machine.exited, { reason: "crash", error: failure });
-});
-
-test("the boot console carries every boot's early output", { timeout: 5000 }, async () => {
-  reset();
-  let reader!: ReadableStreamDefaultReader<Uint8Array>;
-  const machine = await bootMachine({
-    cpus: 1,
-    plugins: [{ configure: (setup) => void (reader = setup.bootConsole.getReader()) }],
-  });
-  const write = (text: string) =>
-    current().handlers.on_message({
-      type: "boot_console_write",
-      message: new TextEncoder().encode(text).buffer,
     });
-  write("first boot");
-  current().handlers.on_message({ type: "boot_console_close" });
-  const next = machine.nextBoot;
-  terminate(current(), MachineTerminationReason.Reboot);
-  await next;
-  write("second boot");
-  const decoder = new TextDecoder();
-  assert.equal(decoder.decode((await reader.read()).value), "first boot");
-  assert.equal(decoder.decode((await reader.read()).value), "second boot");
-  machine.kill();
-  assert.equal((await reader.read()).done, true);
-});
+    const machine = await bootMachine({ cpus: 1, devices: [stuck.handle, device] });
+    terminate(current(), MachineTerminationReason.Reboot);
+    assert.deepEqual(await machine.exited, { reason: "crash", error: failure });
+    await assert.rejects(device.virtio.closed, failure);
+    work.resolve();
+    await stuck.closed;
+  },
+);
 
-test("a reboot restarts a device served from a worker", { timeout: 5000 }, async () => {
-  reset();
-  const channel = new MessageChannel();
-  const calls: string[] = [];
-  serveDevice(
-    channel.port2,
-    new TestDevice({
-      reset: () => calls.push("reset"),
-      restart: () => calls.push("restart"),
-    }).handle,
+test(
+  "an abort interrupts startup even with a stalled archive and cleanup",
+  { timeout: 5000 },
+  async () => {
+    reset();
+    const controller = new AbortController();
+    const device = new RequestDevice();
+    const work = Promise.withResolvers<void>();
+    device.request(work.promise);
+    const archive = Promise.withResolvers<Uint8Array>();
+    const output = new WritableStream<Uint8Array>();
+    const boot = bootMachine({
+      cpus: 1,
+      devices: [device.handle],
+      bootConsole: output,
+      initramfs: [archive.promise],
+      signal: controller.signal,
+    });
+    const reason = new Error("cancelled");
+    controller.abort(reason);
+    await assert.rejects(boot, reason);
+    assert.equal(output.locked, false);
+    archive.resolve(new Uint8Array());
+    await tick();
+    assert.equal(spawned.length, 0);
+    work.resolve();
+    await device.closed;
+    assert.equal(device.closes, 1);
+  },
+);
+
+test("abort before and after startup releases all hardware", async () => {
+  const first = new RequestDevice();
+  await assert.rejects(
+    bootMachine({ cpus: 1, signal: AbortSignal.abort(), devices: [first.handle] }),
+    { name: "AbortError" },
   );
-  const device = await workerDevice(channel.port1);
-  let boots = 0;
-  const machine = await bootMachine({
-    cpus: 1,
-    plugins: [device, { configure() {}, booted: () => void boots++ }],
-  });
-  const rebooted = machine.nextBoot;
-  terminate(current(), MachineTerminationReason.Reboot);
-  await rebooted;
-  assert.equal(boots, 2);
-  assert.deepEqual(calls, ["reset", "restart"]);
-  machine.kill();
-  await machine.exited;
-  await device.closed;
-  channel.port1.close();
+  assert.equal(first.closes, 1);
+  const controller = new AbortController();
+  const machine = await bootMachine({ cpus: 1, signal: controller.signal });
+  controller.abort();
+  assert.deepEqual(await machine.exited, { reason: "kill" });
 });
 
-test("a reboot during a reboot's booted hooks boots again", { timeout: 5000 }, async () => {
-  reset();
-  let boots = 0;
-  const slow = Promise.withResolvers<void>();
-  const machine = await bootMachine({
-    cpus: 1,
-    plugins: [
-      {
-        configure() {},
-        async booted() {
-          if (++boots === 2) await slow.promise;
-        },
-      },
-    ],
+test("an override is loaded separately and cannot poison the bundled kernel", async (t) => {
+  await using bundled = await bootMachine({ cpus: 1 });
+  const kernel = new URL("file:///custom.wasm");
+  const load = t.mock.method(platform, "load_wasm", async (url: URL) => {
+    assert.equal(url, kernel);
+    throw new Error("bad kernel");
   });
-  const reboot = machine.nextBoot;
-  terminate(current(), MachineTerminationReason.Reboot);
-  while (boots < 2) await tick();
-  // The second kernel reboots while its booted hook still runs.
-  terminate(current(), MachineTerminationReason.Reboot);
-  slow.resolve();
-  await reboot;
-  assert.equal(kernels.length, 3);
-  assert.equal(boots, 3);
-  machine.kill();
-  await machine.exited;
+  const device = new RequestDevice();
+  await assert.rejects(bootMachine({ cpus: 1, kernel, devices: [device.handle] }), /bad kernel/);
+  assert.equal(device.closes, 1);
+  await using machine = await bootMachine({ cpus: 1 });
+  assert.equal(load.mock.callCount(), 1);
+});
+
+test("the boot console releases its writer without closing the output", async () => {
+  const chunks: Uint8Array[] = [];
+  const output = new WritableStream<Uint8Array>({
+    write(chunk) {
+      chunks.push(chunk);
+    },
+  });
+  await using machine = await bootMachine({ cpus: 1, bootConsole: output });
+  const write = () =>
+    current().handlers.on_message({ type: "boot_console_write", message: Uint8Array.of(1).buffer });
+  write();
+  current().handlers.on_message({ type: "boot_console_close" });
+  write();
+  assert.equal(output.locked, false);
+  const writer = output.getWriter();
+  await writer.write(Uint8Array.of(2));
+  assert.deepEqual(chunks, [Uint8Array.of(1), Uint8Array.of(2)]);
+});
+
+test("worker errors during message handling crash the machine", async () => {
+  const machine = await bootMachine({ cpus: 1 });
+  current().handlers.on_message({ type: "unknown" });
+  assert.equal((await machine.exited).reason, "crash");
+  assert.equal(current().terminated, true);
+});
+
+test("copies of records cannot steal a live transport from a machine", async () => {
+  const device = vsockDevice();
+  await using machine = await bootMachine({ cpus: 1, devices: [device] });
+  const other = new RequestDevice();
+  await assert.rejects(
+    bootMachine({ cpus: 1, devices: [{ ...device }, other.handle] }),
+    /already belongs/,
+  );
+  assert.equal(other.closes, 1);
+  device.listen(2000, () => {}).close();
+});
+
+test("a served device belongs to its endpoint before the client connects", async () => {
+  const channel = new MessageChannel();
+  try {
+    const disk = new RequestDevice();
+    serveDevice(channel.port1, disk.handle);
+    await assert.rejects(bootMachine({ cpus: 1, devices: [disk.handle] }), /already belongs/);
+    assert.equal(disk.closes, 0);
+    const remote = await workerDevice(channel.port2);
+    await remote.virtio.close();
+    assert.equal(disk.closes, 1);
+  } finally {
+    channel.port1.close();
+    channel.port2.close();
+  }
 });

@@ -7,15 +7,14 @@ This repository builds the userspace and opinionated SDK for WebAssembly Linux. 
 `lowland/machine`, the machine layer of the `lowland` package published from this repository, owns the raw kernel-to-JavaScript ABI, Web Worker lifecycle, virtio transport, and core devices. The compiled kernel remains sourced from the Linux repository. The layer remains useful without this distro and exposes devices as the extension point.
 
 The guest layer, `lowland/guest`, owns PID 1 and its host client.
-`guestAgent()` returns a plugin that also exposes the guest API. Its
-`configure(setup)` contributes the initramfs, vsock transport and mount
-devices. Virtio serials identify disks regardless of device order. Its
-`booted(machine)` waits for PID 1 and prepares the filesystem.
+`guestAgent()` contributes the agent initramfs and vsock transport to
+the machine's devices. `bootMachine()` takes ownership of those devices
+and starts one kernel. The caller decides when the system is ready.
 
-`bootMachine()` awaits the hooks in order before returning the machine.
-A rejected hook fails the boot. Configuration runs once, while `booted`
-runs after every restart. Plugins can pass `setup.signal` to
-`addEventListener` so observers survive reboots and detach on failure or exit.
+`agent.init(machine)` opens a session and mounts proc, sysfs and devpts.
+The caller mounts disks and shared directories through `guest.mount()`,
+then calls `guest.enterRoot()` before launching programs. A reboot ends
+the machine. Its owner can start another one with fresh devices.
 
 ## Userspace
 
@@ -35,10 +34,9 @@ the package database. Then `mkImage` adds any `files` and `links` and encodes th
 tree as EROFS by default, or ext4 on request. An image built from files or links
 alone skips the repository and package database.
 
-`bootLinux()` composes `bootMachine()` with `guestAgent()`, an entropy device and
-the requested plugins. It mounts the bundled image under a temporary writable
-overlay. The image includes BusyBox, apk-tools and CA certificates. The agent
-lives in an initramfs, so a caller's own root image can contain just one program.
+The CLI mounts a read-only image beneath a temporary writable overlay.
+The bundled image contains BusyBox, apk-tools and CA certificates. The
+agent lives in an initramfs, so an application's root can be minimal.
 
 A child can start in a function supplied to `clone()` or run a new executable
 through `posix_spawn()`. WebAssembly exposes linear memory to the host and keeps
@@ -51,31 +49,23 @@ C++ exceptions and `setjmp`/`longjmp` both use WebAssembly exception handling in
 
 ## Networking
 
-`lowland/machine` provides a virtio-net NIC and a small learning Ethernet switch.
-The switch is the primitive: NICs attached to the same switch exchange ordinary
-Ethernet frames without involving the guest agent or host TCP/IP endpoint.
+The learning switch in `lowland/network` exchanges Ethernet frames through
+`addPort`. The virtio NIC in `lowland/machine` and the JavaScript IPv4 host
+use that same interface. Each sender supplies a port lifetime signal, so
+closing a port ends its peer sessions and releases its DHCP leases. The
+caller owns the switch and services. Each machine owns its NICs.
 
-`createNetwork()`, also in `lowland/machine`, builds an opinionated IPv4
-network on that primitive. `network.attach()` returns a plugin which attaches a
-NIC with a static address in `192.0.2.0/24` and adds the kernel argument
-`ip=<address>::<gateway>:<netmask>:lowland:eth0:off:<gateway>`. The kernel
-(`CONFIG_IP_PNP`) configures `lo`, `eth0`, the default route, the hostname and
-`/proc/net/pnp` before it runs `/init`, so networking needs neither the guest
-agent nor anything from the image. `ip=` configures one interface, so a
-machine takes one attachment. The images link `/etc/resolv.conf` to
-`../proc/net/pnp`, where the kernel writes the nameserver. The JavaScript
-endpoint implements ARP, IPv4, TCP, UDP, and DNS. TCP connections to addresses
-outside the virtual subnet are proxied through the caller's `connectTcp`
-adapter, such as `nodeNetwork()` from `lowland/node`, which uses Node's
-sockets; without one they are refused, and without `resolveDns` the gateway
-answers DNS queries `REFUSED`. The gateway address maps to the host's loopback
-address. UDP proxying to arbitrary hosts is intentionally not part of the first
-cut.
+An IPv4 host has one address and resolves on-link peers with ARP. It can
+listen for TCP, bind UDP ports and open connections. DHCP and DNS are
+ordinary UDP services. Forwarders can proxy other traffic sent through the
+host, including unbound local ports. Node adapters use real TCP and UDP
+sockets. The HTTP adapters translate between HTTP/1 streams and Fetch in
+either direction.
 
-Each attachment exposes its assigned address and host connection API. Calling
-`attach()` on the same `createNetwork()` result for multiple machines joins
-their NICs to one switch. Omitting a network attachment starts the machine
-without a NIC; network creation and ownership remain with the caller.
+`networkDevice(lan, { dhcp: true })` adds `ip=dhcp`. Linux configures one
+responding interface and writes DNS information to `/proc/net/pnp` before
+`/init`. No guest agent is involved. The [networking recipes](recipes/networking.md)
+cover private LANs, Node forwarding and browser HTTP.
 
 ## Testing
 

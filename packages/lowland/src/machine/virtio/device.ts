@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import type { MachinePlugin, MachineSetup } from "../plugin.ts";
 import { assert } from "../util.ts";
 import {
   PackedVirtqueue,
@@ -10,17 +9,21 @@ import {
   type VirtqueueCompletion,
 } from "./queue.ts";
 
-const bus_device = Symbol("bus device");
+/** An uncompressed newc archive, or an archive that is still loading. */
+export type InitramfsArchive = Uint8Array | PromiseLike<Uint8Array>;
 
-/**
- * A device for one machine. Passing it to `bootMachine()` or `bootLinux()`
- * hands it to that machine, which closes it even if boot fails.
+/** Wiring for one machine. Records can be spread and combined freely.
+ * Each live transport belongs to a single machine, even across copies of the record.
  */
-export interface Device extends MachinePlugin {
-  /** Settles after the device has stopped and released its backend. */
-  readonly closed: Promise<void>;
-  /** @internal */
-  readonly [bus_device]: BusDevice;
+export interface Device {
+  readonly virtio?: VirtioTransport;
+  readonly args?: readonly string[];
+  readonly initramfs?: readonly InitramfsArchive[];
+}
+
+/** A device that contributes live hardware to the virtio bus. */
+export interface VirtioDevice extends Device {
+  readonly virtio: VirtioTransport;
 }
 
 /** One attachment of a device to a machine's virtio bus. */
@@ -48,52 +51,23 @@ export interface VirtioConnectionContext {
   publish_config?(irq: number, config: Uint8Array, interrupt: boolean): void;
 }
 
-/**
- * What the bus needs from a device. `VirtioDevice` implements it for devices
- * on this thread; `workerDevice` implements it for a device in a worker.
- */
-export interface BusDevice {
+/** Live hardware, owned by the caller until handed to a machine or worker. */
+export interface VirtioTransport {
   readonly id: number;
   /** Every offered feature, including the transport's. */
   readonly features: bigint;
   readonly config: Uint8Array;
   readonly queues: number;
+  /** Settles after outstanding work drains and the backend is released. */
   readonly closed: Promise<void>;
+  /** Release unused hardware before handing it off. Idempotent. */
+  close(): Promise<void>;
+  /** @internal */
   attach(context: VirtioConnectionContext): ConnectedVirtioDevice;
-  /**
-   * Resets the device and forgets the kernel it was attached to, which has
-   * gone, so that a rebooted kernel can attach it again. Host state, such
-   * as storage, survives.
-   */
-  detach(): Promise<void>;
-  /** Idempotently stops the device and releases its backend. */
-  shutdown(): Promise<void>;
 }
 
-/** Builds the public handle for a device, merging in its device-specific API. */
-export function public_handle<API extends object>(device: BusDevice, api: API): Device & API {
-  const handle: Device & API = Object.freeze({
-    ...api,
-    closed: device.closed,
-    [bus_device]: device,
-    configure(setup: MachineSetup) {
-      setup.devices.add(handle);
-    },
-  });
-  return handle;
-}
-
-export function is_device(input: unknown): input is Device {
-  return typeof input === "object" && input !== null && bus_device in input;
-}
-
-export function device_of(handle: Device): BusDevice {
-  const device = handle[bus_device];
-  assert(device, "not a device");
-  return device;
-}
-
-export interface VirtioDeviceOptions {
+/** Device-specific operations for {@link virtioDevice}. */
+export interface VirtioDriver {
   /** The virtio device ID, such as 1 for net or 3 for console. */
   id: number;
   queues: number;
@@ -101,6 +75,27 @@ export interface VirtioDeviceOptions {
   features?: bigint;
   /** The device's configuration space, at most 256 bytes. */
   config?: Uint8Array;
+  /**
+   * Drain available chains and release each with the byte count written.
+   * Kicks on the same queue are serialized and coalesced. Await host I/O here,
+   * never another kick on this queue. A thrown error crashes the machine.
+   */
+  kick(index: number, queue: Virtqueue): void | PromiseLike<void>;
+  /** Forget guest state on driver reset. The transport revokes queues first. */
+  reset?(): void | PromiseLike<void>;
+  /** Release the backend once, after the final outstanding kick settles. */
+  close?(): void | PromiseLike<void>;
+}
+
+/** Build a device using copied descriptor buffers and packed virtqueues.
+ * The kernel must include a driver for the supplied virtio ID and feature bits.
+ * Copying lets the guest reuse memory safely even when a kick outlives a reset.
+ */
+export function virtioDevice(driver: VirtioDriver): VirtioDevice {
+  return { virtio: new DriverDevice(driver) };
+}
+
+interface VirtioDeviceOptions extends Omit<VirtioDriver, "kick" | "reset" | "close"> {
   /**
    * Present descriptors as views of guest memory instead of copies. A guest
    * reset then waits for the device's kicks and spawned work in flight, so
@@ -117,7 +112,7 @@ interface QueueState {
 }
 
 /** The base of every device implemented on this side of the bus. */
-export abstract class VirtioDevice implements BusDevice {
+export abstract class LocalDevice implements VirtioTransport {
   readonly id: number;
   readonly features: bigint;
   /** Mutate in place, then call `update_config()`. Its size is fixed. */
@@ -132,7 +127,7 @@ export abstract class VirtioDevice implements BusDevice {
   #config_pending = false;
   #views: boolean;
   #on_error: (error: unknown) => void = () => {};
-  #connection: ConnectedVirtioDevice | undefined;
+  #revoke?: () => void;
 
   constructor({
     id,
@@ -141,6 +136,12 @@ export abstract class VirtioDevice implements BusDevice {
     config = new Uint8Array(),
     views = false,
   }: VirtioDeviceOptions) {
+    assert(Number.isInteger(id) && id > 0 && id <= 0xffffffff, "invalid virtio device ID");
+    assert(
+      Number.isInteger(queues) && queues >= 0 && queues <= 0xffff,
+      "invalid virtio queue count",
+    );
+    assert(config.byteLength <= 256, "virtio config exceeds 256 bytes");
     this.id = id;
     this.#views = views;
     this.queues = queues;
@@ -167,19 +168,13 @@ export abstract class VirtioDevice implements BusDevice {
   protected abstract kick(vq: number, queue: Virtqueue): void | PromiseLike<void>;
 
   /** The guest reset the device: drop guest-owned state, keep host state. */
-  protected reset(): void {}
-
-  /**
-   * The machine rebooted: the kernel the device was attached to has gone,
-   * after its reset. Drop whatever belongs to that boot.
-   */
-  protected restart(): void | PromiseLike<void> {}
+  protected reset(): void | PromiseLike<void> {}
 
   /** Synchronously starts whatever cancellation in-flight kicks need to settle. */
   protected stop(): void {}
 
   /** Releases the backend, after in-flight kicks have settled. Called once. */
-  protected close(): void | PromiseLike<void> {}
+  protected close_backend(): void | PromiseLike<void> {}
 
   /** Whether the device has started shutting down. */
   protected get stopped() {
@@ -199,7 +194,7 @@ export abstract class VirtioDevice implements BusDevice {
 
   /**
    * Runs work that outlives its kick, such as a request processed
-   * concurrently with later ones. Shutdown waits for it before `close()`, and
+   * concurrently with later ones. Shutdown waits for it before `close_backend()`, and
    * a failure is reported to the machine like a failed kick.
    */
   protected spawn(work: Promise<void>) {
@@ -213,9 +208,13 @@ export abstract class VirtioDevice implements BusDevice {
       });
   }
 
-  shutdown(): Promise<void> {
+  close(): Promise<void> {
     if (this.#stopped) return this.closed;
     this.#stopped = true;
+    this.#revoke?.();
+    this.#revoke = undefined;
+    this.#attached = undefined;
+    this.#on_error = () => {};
     void (async () => {
       let failure: PromiseRejectedResult | undefined;
       try {
@@ -229,7 +228,7 @@ export abstract class VirtioDevice implements BusDevice {
         failure ??= results.find((result) => result.status === "rejected");
       }
       try {
-        await this.close();
+        await this.close_backend();
       } catch (reason) {
         failure ??= { status: "rejected", reason };
       }
@@ -238,38 +237,28 @@ export abstract class VirtioDevice implements BusDevice {
     return this.closed;
   }
 
-  #dispatch(vq: number, queue: Virtqueue): Promise<void> | undefined {
-    if (this.#stopped) return;
-    assert(vq < this.queues, `virtio device has no queue ${vq}`);
+  // Register before calling into the driver. Both kick and reset can
+  // reentrantly start shutdown, which must wait for the call to finish.
+  #track(run: () => void | PromiseLike<void>): Promise<void> {
     const completion = Promise.withResolvers<void>();
-    // Track the kick before running it, so a kick that reentrantly shuts the
-    // device down is still awaited before close().
     this.#active.add(completion.promise);
     try {
-      Promise.resolve(this.kick(vq, queue)).then(completion.resolve, completion.reject);
+      completion.resolve(run());
     } catch (error) {
       completion.reject(error);
     }
-    void completion.promise.finally(() => this.#active.delete(completion.promise)).catch(() => {});
-    return completion.promise;
-  }
-
-  async detach(): Promise<void> {
-    const connection = this.#connection;
-    if (!connection) return;
-    this.#connection = undefined;
-    this.#attached = undefined;
-    await connection.reset();
-    if (!this.#stopped) await this.restart();
+    return completion.promise.finally(() => this.#active.delete(completion.promise));
   }
 
   attach(context: VirtioConnectionContext): ConnectedVirtioDevice {
     assert(!this.#stopped, "cannot attach a closed virtio device");
-    assert(!this.#connection, "virtio device is already attached");
+    assert(!this.#revoke, "virtio device is already attached");
     this.#on_error = context.on_error;
     const queues: QueueState[] = [];
-    const queue_state = (vq: number) =>
-      (queues[vq] ??= { queue: undefined, pending: false, notifying: false });
+    const queue_state = (vq: number) => {
+      assert(vq >= 0 && vq < this.queues, `virtio device has no queue ${vq}`);
+      return (queues[vq] ??= { queue: undefined, pending: false, notifying: false });
+    };
 
     const drain = async (vq: number) => {
       const state = queue_state(vq);
@@ -278,16 +267,27 @@ export abstract class VirtioDevice implements BusDevice {
       try {
         do {
           state.pending = false;
-          await this.#dispatch(vq, state.queue);
+          const queue = state.queue;
+          await this.#track(() => this.kick(vq, queue));
         } while (state.pending && state.queue);
       } catch (error) {
-        context.on_error(error);
+        if (state.queue) context.on_error(error);
       } finally {
         state.notifying = false;
       }
     };
 
-    return (this.#connection = {
+    const revoke = () => {
+      for (const state of queues) {
+        if (!state) continue;
+        state.queue?.invalidate();
+        state.queue = undefined;
+        state.pending = false;
+      }
+      queues.length = 0;
+    };
+    this.#revoke = revoke;
+    return {
       set_features: (features) => {
         assert(
           features === this.features,
@@ -314,6 +314,7 @@ export abstract class VirtioDevice implements BusDevice {
         }
       },
       enable_queue: (vq, size, descriptor_address, irq) => {
+        if (this.#stopped) return;
         const state = queue_state(vq);
         state.queue?.invalidate();
         let armed = false;
@@ -352,19 +353,42 @@ export abstract class VirtioDevice implements BusDevice {
         queue_state(vq).pending = true;
         void drain(vq);
       },
-      reset: () => {
-        for (const state of queues) {
-          if (!state) continue;
-          state.queue?.invalidate();
-          state.queue = undefined;
-          state.pending = false;
+      reset: async () => {
+        revoke();
+        // Direct views remain usable until all work holding them settles.
+        // A copied chain can only publish through the now revoked queue.
+        if (this.#views) {
+          while (this.#active.size) await Promise.allSettled(this.#active);
         }
-        if (!this.#stopped) this.reset();
-        // Copies keep stale work away from guest memory. Views do not, so
-        // the guest must wait for the work that holds them.
-        if (!this.#views) return Promise.resolve();
-        return Promise.allSettled(this.#active).then(() => {});
+        if (this.#stopped) return;
+        await this.#track(() => this.reset());
       },
+    };
+  }
+}
+
+class DriverDevice extends LocalDevice {
+  readonly #driver: VirtioDriver;
+
+  constructor(driver: VirtioDriver) {
+    super({
+      id: driver.id,
+      queues: driver.queues,
+      config: driver.config,
+      features: driver.features,
     });
+    this.#driver = driver;
+  }
+
+  protected kick(index: number, queue: Virtqueue) {
+    return this.#driver.kick(index, queue);
+  }
+
+  protected reset() {
+    return this.#driver.reset?.();
+  }
+
+  protected close_backend() {
+    return this.#driver.close?.();
   }
 }

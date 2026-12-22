@@ -3,13 +3,14 @@
 import {
   blockDevice,
   bootMachine,
-  type BlockStorage,
-  createNetwork,
+  fileSystemDevice,
   entropyDevice,
-  type Network,
+  type Device,
 } from "../machine/index.ts";
-import { guestAgent } from "../guest/index.ts";
-import { NodeFS, nodeNetwork } from "../node/index.ts";
+import { guestAgent, MountFlags } from "../guest/index.ts";
+import { mount_overlay } from "../guest/overlay.ts";
+import { nat_network } from "../node/nat.ts";
+import { NodeFS, fileStorage } from "../node/index.ts";
 import { randomUUID } from "node:crypto";
 import { chmod, cp, lstat, mkdtemp, open, readdir, realpath, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -135,40 +136,6 @@ async function attempt(errors: unknown[], step: () => unknown) {
   }
 }
 
-function output_storage(handle: Awaited<ReturnType<typeof open>>, capacity: number) {
-  return {
-    capacity,
-    async read(offset, target) {
-      let total = 0;
-      while (total < target.byteLength) {
-        const { bytesRead } = await handle.read(
-          target,
-          total,
-          target.byteLength - total,
-          offset + total,
-        );
-        if (bytesRead === 0) break;
-        total += bytesRead;
-      }
-      return total;
-    },
-    async write(offset, data) {
-      let total = 0;
-      while (total < data.byteLength) {
-        const { bytesWritten } = await handle.write(
-          data,
-          total,
-          data.byteLength - total,
-          offset + total,
-        );
-        total += bytesWritten;
-      }
-      return total;
-    },
-    flush: () => handle.datasync(),
-  } satisfies BlockStorage;
-}
-
 // The superblock at byte 1024 records the block size as a power of two and
 // the block count of the encoded image.
 async function erofs_size(handle: Awaited<ReturnType<typeof open>>) {
@@ -181,12 +148,12 @@ async function erofs_size(handle: Awaited<ReturnType<typeof open>>) {
 /** @internal Where named packages come from: the public repository, or a test fixture. */
 export interface PackageRepository {
   url: string;
-  network(): Network;
+  network(): { device: Device; close(): void };
 }
 
 const PUBLIC_REPOSITORY: PackageRepository = {
   url: REPOSITORY,
-  network: () => createNetwork(nodeNetwork()),
+  network: nat_network,
 };
 
 /**
@@ -195,8 +162,8 @@ const PUBLIC_REPOSITORY: PackageRepository = {
  *
  * The build runs in a Lowland machine that boots a builder image shipped in
  * this package. It formats the output, installs the packages, copies the
- * files, creates the links, and adds the standard mount points. Boot the
- * result with `rootImage()`, or mount it with `lowland/guest`.
+ * files, creates the links, and adds the standard mount points. Attach the
+ * result with `fileStorage` and `blockDevice`, then mount it with `lowland/guest`.
  * The machine uses the host network only when a package is named rather than
  * given as a local file. Named packages must be signed by the public
  * repository, while local package files are trusted as given. The output is
@@ -317,31 +284,33 @@ export async function build_image(
 
     handle = await open(temporary, "wx+");
     await handle.truncate(size);
-    const guest = guestAgent({
-      mounts: [
-        {
-          path: "/",
-          source: new URL("../../assets/builder.erofs", import.meta.url),
-          type: "erofs",
-          mode: "overlay",
-        },
-        // The build stages EROFS trees in memory, as the builder expects.
-        { path: "/tmp", type: "tmpfs", options: "mode=1777" },
-        { path: "/tmp/input", source: new NodeFS(input, { readOnly: true }), mode: "ro" },
-      ],
-    });
+    const agent = guestAgent();
     const network = remote ? repository.network() : undefined;
     try {
+      const output = blockDevice(await fileStorage(handle, { writable: true }), {
+        serial: "output",
+      });
+      const inputs = fileSystemDevice(new NodeFS(input, { readOnly: true }), { tag: "input" });
+      const builder = await fileStorage(new URL("../../assets/builder.erofs", import.meta.url));
       await using machine = await bootMachine({
         cpus: 1,
-        plugins: [
-          guest,
-          // The script writes to the machine's only writable block device.
-          blockDevice(output_storage(handle, size)),
+        devices: [
+          agent,
+          blockDevice(builder, { serial: "builder" }),
+          output,
+          inputs,
           entropyDevice(),
-          ...(network ? [network.attach()] : []),
+          ...(network ? [network.device] : []),
         ],
       });
+      const guest = await agent.init(machine);
+      await guest.fs.mkdir("/lower");
+      await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+      await mount_overlay(guest, "/system", ["/lower"], "/rw");
+      await guest.enterRoot("/system");
+      await guest.mount("tmpfs", "/tmp", { type: "tmpfs", data: "mode=1777" });
+      await guest.fs.mkdir("/tmp/input");
+      await guest.mount("input", "/tmp/input", { type: "virtiofs", flags: MountFlags.RDONLY });
       const result = await guest.run(args);
       if (!result.status.success) {
         const decoder = new TextDecoder();

@@ -1,76 +1,46 @@
 ---
 title: Files and storage
-description: The mount table, the root filesystem, moving files in and out, sharing host directories, and keeping data between runs.
+description: Attaching disks, choosing a root filesystem, moving files in and out, sharing host directories, and keeping data between runs.
 section: chapters
 order: 3
 ---
 
 # Files and storage
 
-A guest's files live in one of three places: the root image and the memory layer above it,
-host directories you share with the guest, or disks you attach. This chapter covers each of
-them, and how to get data from JavaScript into the guest and back.
-
-## The mount table
-
-Everything a guest mounts at boot comes from one list, the mount table, which works like
-`/etc/fstab`. `image` is its entry at `/`, and `mounts` holds the rest:
-
-```js
-await using linux = await bootLinux({
-  mounts: [
-    { path: "/data", source: "data.ext4", mode: "rw" },
-    { path: "/src", source: new NodeFS("./src"), mode: "ro" },
-    { path: "/scratch", type: "tmpfs" },
-  ],
-});
-```
-
-Each entry has a `path`, and these fields:
-
-- **`source`** is what to mount. A disk source becomes a block device: in Node.js a file path,
-  and anywhere a `URL`, a `FileHandle`, bytes, a `Blob`, a `Response`, or a `BlockStorage`
-  of your own. A filesystem backend such as `NodeFS` becomes a shared directory. Filesystems with
-  no device, such as `tmpfs`, have no source.
-- **`type`** is the filesystem type. Without one, the guest tries each type its kernel supports,
-  as BusyBox `mount` does, and a shared directory is `virtiofs`.
-- **`mode`** decides how the storage is opened and mounted. `"rw"`, the default, opens it
-  writable and mounts it read-write. `"ro"` opens and mounts it read-only. `"overlay"` opens it
-  read-only and mounts it beneath a writable layer in memory, so the guest can change its files,
-  but the storage never changes and the changes last only until the machine ends or reboots.
-- **`options`** is passed to the kernel as mount data, as `mount -o` would.
-
-The guest mounts the root first, then a tmpfs at `/run` and `/tmp`, unless the table has an
-entry there, then the other entries in order. Missing mount points are created. If a mount
-fails, `bootLinux()` rejects with a `GuestBootError` that names the entry, and whose
-`kernelLog` holds the end of the guest kernel's log, which usually says why.
-
-The `-v` option of `lowland run` is a mount entry on the command line. A host directory is
-shared and a regular file is attached as a disk. A trailing `:rw`, `:ro` or `:O` is the mode, `O`
-standing for `"overlay"`:
-
-```sh
-npx lowland run -v ./src:/src:ro -v data.ext4:/data sh
-```
+Attach storage to the machine before boot. Once the agent is ready, use
+`guest.mount(source, path, options)` to put each filesystem where programs
+expect it. The [quick start](/quick-start/) shows how to mount the bundled
+disk read-only.
 
 ## The root filesystem
 
-By default `bootLinux()` uses `rootImage()` from `lowland/image`. It returns the mount entry `{ path: "/", source, type: "erofs", mode: "overlay" }`.
-Programs can change any file, including in `/etc` and `/usr`, but every change is lost when the
-machine ends. Every boot starts from the same files.
+For a writable view of the bundled disk, use a temporary overlay in place
+of the quick start's mount and root switch. This is also how the CLI makes
+a fresh root for each run.
 
-That suits the example service. Each snippet starts from a clean system, and nothing it does
-outlives its machine. It also means that one image file can back any number of machines at
-once.
+```js
+await guest.fs.mkdir("/lower");
+await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+await guest.fs.mkdir("/rw");
+await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
+await guest.fs.mkdir("/rw/upper");
+await guest.fs.mkdir("/rw/work");
+await guest.fs.mkdir("/system");
+await guest.mount("overlay", "/system", {
+  type: "overlay",
+  data: "lowerdir=/lower,upperdir=/rw/upper,workdir=/rw/work",
+});
+await guest.enterRoot("/system");
+```
 
-To keep the root filesystem's changes, make the root an ext4 image in mode `"rw"`, such as
-`image: { path: "/", source: "app.ext4", mode: "rw" }`, or `-v app.ext4:/` on the command line.
-The [Your own software](/your-own-software/) chapter covers building one. A writable image
-belongs to one machine at a time.
+Linux reads unchanged files from EROFS. New and changed files go into the
+tmpfs upper directory and disappear on exit. Use this setup for the examples
+below, which create directories under `/`. Mount a separate tmpfs at `/tmp`
+if you want to hide temporary files baked into the image.
 
 ## Moving files in and out
 
-`linux.fs` reads and writes files in the guest from JavaScript. Its methods look like those of
+`guest.fs` reads and writes files in the guest from JavaScript. Its methods look like those of
 `node:fs/promises`, and they are carried out as system calls by the guest agent. They therefore
 see exactly what programs in the guest see, with no cache in between, and they act as root.
 
@@ -78,17 +48,17 @@ The example service now accepts a set of files with the snippet, and returns the
 snippet produced:
 
 ```js
-await linux.fs.mkdir("/work");
+await guest.fs.mkdir("/work");
 for (const [name, contents] of Object.entries(files)) {
-  await linux.fs.writeTextFile(`/work/${name}`, contents);
+  await guest.fs.writeTextFile(`/work/${name}`, contents);
 }
 
-const process = await linux.spawn(["sh", "-c", code], { cwd: "/work" });
+const process = await guest.spawn(["sh", "-c", code], { cwd: "/work" });
 // ...wait for it as before...
 
 const outputs = {};
-for await (const entry of linux.fs.readDir("/work")) {
-  if (entry.isFile) outputs[entry.name] = await linux.fs.readTextFile(`/work/${entry.name}`);
+for await (const entry of guest.fs.readDir("/work")) {
+  if (entry.isFile) outputs[entry.name] = await guest.fs.readTextFile(`/work/${entry.name}`);
 }
 ```
 
@@ -100,168 +70,103 @@ without being held in memory on the host:
 
 ```js
 const response = await fetch("https://example.com/data.tar.gz");
-await linux.fs.writeFile("/work/data.tar.gz", response.body);
+await guest.fs.writeFile("/work/data.tar.gz", response.body);
 ```
 
 Each call is at least one round trip to the guest. For a large tree of small files, send one
 archive and unpack it inside the guest instead:
 
 ```js
-await linux.run(["tar", "-xz", "-C", "/work"], { input: archive }); // the .tar.gz as bytes or a stream
+await guest.run(["tar", "-xz", "-C", "/work"], { input: archive }); // the .tar.gz as bytes or a stream
 ```
 
 The same works in reverse with `tar -c` and the result's `stdout`.
 
 ## Sharing a host directory
 
-A shared directory gives the guest live access to files on the host, with no copying. Its
-`source` is a filesystem backend: `NodeFS` from `lowland/node` in Node.js, or `BrowserFS` from
-`lowland/browser` in a browser.
+Attach a host directory with a tag, then mount the tag inside the guest.
+For a Node project, add this device to the machine's `devices` array.
 
 ```js
+import { fileSystemDevice } from "lowland/machine";
 import { NodeFS } from "lowland/node";
 
-const mounts = [{ path: "/project", source: new NodeFS("./project", { readOnly: true }), mode: "ro" }];
+const source = fileSystemDevice(new NodeFS("./src", { readOnly: true }), {
+  tag: "source",
+  cache: false,
+});
 ```
 
-In a browser, `new BrowserFS(handle)` serves a `FileSystemDirectoryHandle`, such as a folder the
-user picked with `showDirectoryPicker()` or the origin private file system.
+After entering the writable root, mount the directory.
 
-Some behavior to know before you rely on it:
+```js
+await guest.fs.mkdir("/src");
+await guest.mount("source", "/src", { type: "virtiofs", flags: MountFlags.RDONLY });
+```
 
-- **Read-only belongs to the backend.** Mode `"ro"` mounts the share read-only, but a guest
-  running as root can mount it again read-write. Pass `readOnly: true` to `NodeFS` as well, and
-  the host refuses writes with `EROFS`. `lowland run -v dir:/dst:ro` does both.
-- **The guest caches metadata.** File attributes and name lookups are cached for one second.
-  Directory listings are always read fresh. If other host programs change files while the guest
-  runs, attach the share yourself with `fileSystemDevice(fs, { tag, cache: false })` from
-  `lowland/machine`, as [The layers beneath](/layers/#devices-the-mount-table-does-not-cover)
-  shows. File contents the guest has read can still be cached.
-- **`BrowserFS` emulates POSIX.** The browser file system API has no permissions, ownership or
-  atomic rename. `BrowserFS` keeps modes, owners and timestamps in memory, so they reset when
-  you create a new `BrowserFS`. Rename copies and then deletes. A regular file keeps its old
-  contents until the replacement write succeeds. A failed delete can leave both names, and
-  a directory copy can leave a partial tree. The
-  [reference](/reference/guest/#BrowserFS) has the details.
-- **`NodeFS` confines paths, within limits.** It keeps the guest inside the shared directory,
-  but cannot guarantee that while another host process moves things around in it. Share a
-  directory that your application owns.
+In a browser, pass a directory handle to `new BrowserFS(handle)` from
+`lowland/browser`. A writable share lets guest programs change the host's
+files. Share only directories those programs should access.
 
 ## Keeping data between runs
 
-To keep data, attach a disk whose storage lives on the host, in mode `"rw"`. In Node.js the
-source can be a path to an image file. In a browser, it can be a file in the origin private file
-system (OPFS).
-
 ### In Node.js
 
-Make the disk an ext4 image, for example with `lowland build --format ext4`, and mount it:
-
-```js
-const mounts = [{ path: "/data", source: "data.ext4", mode: "rw" }];
-```
-
-The file is read and written in place, as the guest needs blocks.
+Add `blockDevice(await fileStorage("data.ext4", { writable: true }))`
+to the machine. Import `fileStorage` from `lowland/node`. Use one writer
+per disk. The machine closes the file on teardown.
 
 ### In a browser
 
-Fast access to an OPFS file is only available in a dedicated worker, through
-`createSyncAccessHandle()`. That makes it a device rather than a mount table source. The worker
-serves the disk with `serveDevice()`, and the page attaches it with `workerDevice()` as a plugin:
+An origin private file system (OPFS) disk needs a sync access handle.
+Open an existing, formatted disk in a dedicated worker.
 
-```ts title="disk-worker.ts"
-import { blockDevice, type BlockStorage, serveDevice, serveDeviceError } from "lowland/machine";
-
-const capacity = 256 * 1024 * 1024;
-
-async function openStorage(): Promise<BlockStorage> {
-  const directory = await navigator.storage.getDirectory();
-  const file = await directory.getFileHandle("disk.img", { create: true });
-  const access = await file.createSyncAccessHandle();
-  if (access.getSize() === 0) access.truncate(capacity);
-
-  return {
-    capacity: access.getSize(),
-    read(offset, target) {
-      let done = 0;
-      while (done < target.byteLength) {
-        const n = access.read(target.subarray(done), { at: offset + done });
-        if (n === 0) break;
-        done += n;
-      }
-      return done;
-    },
-    write(offset, data) {
-      let done = 0;
-      while (done < data.byteLength) {
-        const n = access.write(data.subarray(done), { at: offset + done });
-        if (n === 0) break;
-        done += n;
-      }
-      return done;
-    },
-    flush() {
-      access.flush();
-    },
-    close() {
-      access.flush();
-      access.close();
-    },
-  };
-}
+```js title="disk-worker.js"
+import { blockDevice, serveDevice, serveDeviceError } from "lowland/machine";
+import { opfsStorage } from "lowland/browser";
 
 try {
-  serveDevice(self, blockDevice(await openStorage(), { serial: "data" }));
+  const root = await navigator.storage.getDirectory();
+  const file = await root.getFileHandle("data.ext4");
+  const handle = await file.createSyncAccessHandle();
+  serveDevice(self, blockDevice(opfsStorage(handle, { writable: true })));
 } catch (error) {
   serveDeviceError(self, error);
 }
 ```
 
-```ts title="page.ts"
-const worker = new Worker(new URL("./disk-worker.ts", import.meta.url), { type: "module" });
+On the page, add the returned device to the machine. Keep the worker
+alive until its transport has closed.
+
+```js
+import { workerDevice } from "lowland/machine";
+
+const worker = new Worker(new URL("./disk-worker.js", import.meta.url), { type: "module" });
 const disk = await workerDevice(worker);
-disk.closed.finally(() => worker.terminate());
-
-await using linux = await bootLinux({ plugins: [disk] });
+void disk.virtio.closed.finally(() => worker.terminate());
 ```
-
-`read` and `write` receive views straight into guest memory, valid until the call returns, so
-data is never copied on the host. Loop until the whole view is done, because the guest treats a
-short transfer as an I/O error. If the worker calls `serveDeviceError()`, `workerDevice()`
-rejects with an `Error` of the same `name` and `message`.
-
-`truncate()` reserves the full capacity against the origin's storage quota at once, and a file
-that already exists keeps its size. Pick the capacity before the first run.
-
-At low.land, a new installation gets a 1 GiB disk. The live system waits until the first
-write to the installation disk to reserve that space. Existing installations keep their
-original disk size, including 256 MiB disks from earlier releases.
 
 ### Format and mount it
 
-A disk attached as a plugin is an ordinary block device in the guest, not yet mounted.
-`linux.guest.disk(serial)` finds its device node by the serial the worker gave it. A new disk
-contains only zeros, so make a filesystem on first use:
+Use a disk containing a filesystem. A blank disk needs formatting first.
+Check its identity before formatting, since formatting erases the contents.
+With a root disk at `/dev/vda` and the data disk at `/dev/vdb`, mount the
+existing filesystem after entering the root.
 
 ```js
-const device = await linux.guest.disk("data");
-const probe = await linux.run(["blkid", device]);
-if (probe.stdout.byteLength === 0) {
-  await linux.run(["mkfs.ext2", device]);
-}
-await linux.fs.mkdir("/data");
-await linux.guest.mount(device, "/data", { type: "ext2" });
+await guest.fs.mkdir("/data", { recursive: true });
+await guest.mount("/dev/vdb", "/data", { type: "ext4" });
 ```
 
-Serials beginning with `m` and a number are taken by the mount table's own disks.
+For several disks, pass a unique `serial` to each `blockDevice` and match
+it against the contents of `/sys/block/vdX/serial` to find the device node.
 
 ### Don't lose writes
 
-The guest kernel caches recent writes. `linux.shutdown()` and `await using` on a `Linux`
-instance ask PID 1 to sync and unmount the filesystems. If you use `bootMachine()` with
-the agent, call `guest.shutdown()` before disposing the machine. Disposing a raw machine,
-calling `kill()` or closing a tab can lose buffered writes. Call `await linux.fs.sync()` after
-writes that matter.
+The guest kernel caches recent writes. Call `await guest.fs.sync()` after
+writes that matter. Use `await guest.shutdown()` before disposing the
+machine so PID 1 can sync and unmount filesystems. A tab closing or machine
+disposal can interrupt pending writes.
 
 The installed system at low.land sets the dirty page expiry and writeback intervals to
 half a second and mounts ext4 with `commit=1`. This shortens the usual delay without making
@@ -271,9 +176,7 @@ kernel defaults alone.
 Browser storage eviction is a separate risk. Use `navigator.storage.persist()` to request
 persistent storage for your origin.
 
-An ext4 disk that was not unmounted cleanly needs its journal recovered. It still mounts in mode
-`"rw"`, which recovers it, but mode `"ro"` or `"overlay"` fails, because read-only storage cannot
-be recovered.
+An ext4 disk that was not unmounted cleanly needs its journal recovered. Allow writes to the backing storage when you mount it for recovery.
 
 ### One tab at a time
 

@@ -1,19 +1,18 @@
-import type { Linux as LinuxInstance } from "lowland";
 import {
   MachinePanicError,
   blockDevice,
-  bootConsole,
   bootMachine,
   consoleDevice,
-  ethernetDevice,
-  ethernetNetwork,
   fileSystemDevice,
+  memoryStorage,
+  networkDevice,
   vsockDevice,
   workerDevice,
   type Device,
   type Machine,
 } from "lowland/machine";
-import { guestAgent, type ChildProcess, type GuestAgent, type Mount } from "lowland/guest";
+import { ethernetNetwork } from "lowland/network";
+import { guestAgent, MountFlags, type ChildProcess, type Guest } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
 import type * as Protocol from "../../../distro/build-support/vm-test/protocol.ts";
 import type { Status, Stop } from "../../../distro/build-support/vm-test/protocol.ts";
@@ -38,9 +37,65 @@ const rootfs = fetch("/rootfs.erofs").then(async (response) => {
   return new Uint8Array(await response.arrayBuffer());
 });
 
-// The test system beneath an overlay: the root of every guest's mount table.
-async function rootMount(): Promise<Mount> {
-  return { path: "/", source: await rootfs, type: "erofs", mode: "overlay" };
+// Gives each guest a writable view of the same immutable image: the system
+// beneath an overlay in guest memory, with fresh /run and /tmp.
+async function enterSystem(guest: Guest) {
+  await guest.fs.mkdir("/lower");
+  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.fs.mkdir("/rw");
+  await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
+  await guest.fs.mkdir("/rw/upper");
+  await guest.fs.mkdir("/rw/work");
+  await guest.fs.mkdir("/system");
+  await guest.mount("overlay", "/system", {
+    type: "overlay",
+    data: "lowerdir=/lower,upperdir=/rw/upper,workdir=/rw/work",
+  });
+  await guest.enterRoot("/system");
+  for (const [path, mode] of [
+    ["/run", "0755"],
+    ["/tmp", "1777"],
+  ] as const) {
+    await guest.fs.mkdir(path, { recursive: true });
+    await guest.mount("tmpfs", path, { type: "tmpfs", data: `mode=${mode}` });
+  }
+}
+
+interface BootOptions {
+  cpus?: number;
+  /** Attached after the system disk. */
+  devices?: readonly Device[];
+  args?: readonly string[];
+  workerPool?: number;
+}
+
+// Boots a machine with the guest agent and enters its system.
+async function bootGuest(options: BootOptions = {}) {
+  const agent = guestAgent();
+  const machine = await bootMachine({
+    cpus: options.cpus ?? 1,
+    runtime: { workerPool: options.workerPool },
+    // The test system is always the first disk, so others start at /dev/vdb.
+    devices: [
+      blockDevice(memoryStorage(await rootfs), { serial: "root" }),
+      ...(options.devices ?? []),
+      agent,
+    ],
+    args: options.args,
+  });
+  try {
+    const guest = await agent.init(machine);
+    await enterSystem(guest);
+    return { machine, guest };
+  } catch (error) {
+    await machine[Symbol.asyncDispose]();
+    throw error;
+  }
+}
+
+async function shutdown(guest: Guest) {
+  const exit = await guest.shutdown({ timeoutMs: 10_000 });
+  if (exit.reason !== "poweroff") throw new Error(`machine did not power off: ${exit.reason}`);
 }
 
 async function opfsDiskDevice(handle: FileSystemFileHandle, capacity?: number) {
@@ -52,7 +107,7 @@ async function opfsDiskDevice(handle: FileSystemFileHandle, capacity?: number) {
   });
   try {
     const device = await devicePromise;
-    void device.closed.finally(() => worker.terminate()).catch(() => {});
+    void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
     return device;
   } catch (error) {
     worker.terminate();
@@ -62,21 +117,12 @@ async function opfsDiskDevice(handle: FileSystemFileHandle, capacity?: number) {
 
 // Boots a guest, runs the scenario, and always shuts the machine down.
 // Scenarios return plain JSON so specs assert on the result directly.
-async function withGuest<T>(
-  scenario: (guest: GuestAgent) => Promise<T>,
-  options?: { cpus?: number; devices?: Device[]; workerPool?: number },
-) {
-  const agent = guestAgent({ mounts: [await rootMount()] });
-  await bootMachine({
-    cpus: options?.cpus ?? 1,
-    workerPool: options?.workerPool,
-    plugins: [agent, ...(options?.devices ?? [])],
-  });
+async function withGuest<T>(scenario: (guest: Guest) => Promise<T>, options?: BootOptions) {
+  const { guest } = await bootGuest(options);
   try {
-    return await scenario(agent);
+    return await scenario(guest);
   } finally {
-    const exit = await agent.shutdown({ timeoutMs: 10_000 });
-    if (exit.reason !== "poweroff") throw new Error(`machine did not power off: ${exit.reason}`);
+    await shutdown(guest);
   }
 }
 
@@ -348,13 +394,11 @@ const remoteMemoryMetadata = () =>
     { cpus: 1 },
   );
 
-let lifecycleGuest: { agent: GuestAgent; machine: Machine } | undefined;
+let lifecycleGuest: { guest: Guest; machine: Machine } | undefined;
 
 const startRemoteMemoryLifecycle = async () => {
   if (lifecycleGuest) throw new Error("remote-memory lifecycle guest is already running");
-  const agent = guestAgent({ mounts: [await rootMount()] });
-  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
-  lifecycleGuest = { agent, machine };
+  lifecycleGuest = await bootGuest();
 };
 
 const runRemoteMemoryLifecycleBatch = async (batch: string | number, iterations: number) => {
@@ -385,7 +429,7 @@ const runRemoteMemoryLifecycleBatch = async (batch: string | number, iterations:
     "done",
     "printf 'batch=%s processes=%s\\n' \"" + batch + '" "$i"',
   ].join("\n");
-  return collectProcess(await lifecycleGuest.agent.spawn(["sh", "-c", script]));
+  return collectProcess(await lifecycleGuest.guest.spawn(["sh", "-c", script]));
 };
 
 // Kernel threads run in workers too, and Linux starts some of them lazily
@@ -394,7 +438,7 @@ const runRemoteMemoryLifecycleBatch = async (batch: string | number, iterations:
 const countRemoteMemoryLifecycleKernelThreads = async () => {
   if (!lifecycleGuest) throw new Error("remote-memory lifecycle guest is not running");
   const result = await collectProcess(
-    await lifecycleGuest.agent.spawn([
+    await lifecycleGuest.guest.spawn([
       "sh",
       "-c",
       "grep -l '^PPid:[[:space:]]*2$' /proc/[0-9]*/status 2>/dev/null | wc -l",
@@ -408,8 +452,7 @@ const closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
   lifecycleGuest = undefined;
-  machine.kill();
-  await machine.exited;
+  await machine[Symbol.asyncDispose]();
 };
 
 async function fetchBytes(path: string) {
@@ -469,13 +512,9 @@ async function runInstalledSystem(path: string, cpus: number) {
 
   const machine = await bootMachine({
     cpus,
-    plugins: [
-      bootConsole(outputStream()),
-      { configure: (setup) => setup.initramfs.add(initcpio) },
-      root,
-      consoleDevice(input, outputStream()),
-      vsock,
-    ],
+    bootConsole: outputStream(),
+    initramfs: [initcpio],
+    devices: [root, consoleDevice(input, outputStream()), vsock],
   });
   const stop = await machine.exited.then((exit): Stop => {
     if (exit.reason === "poweroff") return "poweroff";
@@ -720,18 +759,13 @@ const execCacheOpfs = async () => {
     await writable.close();
   };
 
-  const agent = guestAgent({ mounts: [await rootMount()] });
-  const machine = await bootMachine({
-    cpus: 1,
+  const { machine, guest } = await bootGuest({
     // Cached, so that the file keeps its inode number across runs.
-    plugins: [
-      agent,
-      fileSystemDevice(new BrowserFS(directory), { tag: "exec-cache", cache: true }),
-    ],
+    devices: [fileSystemDevice(new BrowserFS(directory), { tag: "exec-cache", cache: true })],
   });
   try {
     const sh = async (script: string) => {
-      const result = await collectProcess(await agent.spawn(["sh", "-c", script]));
+      const result = await collectProcess(await guest.spawn(["sh", "-c", script]));
       if (!result.status.success) throw new Error(`${script}: ${result.stderr}`);
       return result.stdout;
     };
@@ -741,12 +775,12 @@ const execCacheOpfs = async () => {
     const banner = async () => (await sh("exec /s/busybox --help 2>&1")).slice(0, 10);
     // The kernel's exec cache counters.
     const hits = async () => {
-      const text = new TextDecoder().decode(await agent.fs.readFile("/proc/wasm_exec_cache"));
+      const text = new TextDecoder().decode(await guest.fs.readFile("/proc/wasm_exec_cache"));
       return Number(/^hits (\d+)$/m.exec(text)?.[1]);
     };
 
     // BusyBox, and a copy of the same size with another version digit.
-    const a = await agent.fs.readFile("/bin/busybox");
+    const a = await guest.fs.readFile("/bin/busybox");
     const b = new Uint8Array(a);
     const text = new TextDecoder("latin1").decode(a);
     for (let at = text.indexOf("BusyBox v"); at >= 0; at = text.indexOf("BusyBox v", at + 1)) {
@@ -776,41 +810,39 @@ const execCacheOpfs = async () => {
     const seen = { modified, stat: await sh("stat -c '%s %Y %Z %i' /s/busybox") };
     return { runs, hit, rewritten, seen };
   } finally {
-    const exit = await agent.shutdown({ timeoutMs: 10_000 });
-    if (exit.reason !== "poweroff") throw new Error(`machine did not power off: ${exit.reason}`);
+    await shutdown(guest);
   }
 };
 
-// Boots the lowland Linux facade, which takes objects rather than host paths,
-// with an OPFS directory mounted. It is imported here rather than at the top
-// so a failure to load it fails only this scenario.
-const lowlandLinux = async () => {
-  const { bootLinux } = await import("lowland");
+// Shares an OPFS directory into the guest as an application would, and runs
+// a command on a pseudoterminal.
+const sharedDirectoryTerminal = async () => {
   const storage = await navigator.storage.getDirectory();
-  await storage.removeEntry("lowland-linux-test", { recursive: true }).catch(() => {});
-  const directory = await storage.getDirectoryHandle("lowland-linux-test", { create: true });
+  await storage.removeEntry("canonical-image-test", { recursive: true }).catch(() => {});
+  const directory = await storage.getDirectoryHandle("canonical-image-test", { create: true });
   const input = await directory.getFileHandle("input.txt", { create: true });
   const writable = await input.createWritable();
   await writable.write("from the page\n");
   await writable.close();
 
-  const linux = await bootLinux({
-    image: "/rootfs.erofs",
-    mounts: [{ source: new BrowserFS(directory), path: "/work" }],
+  const { guest } = await bootGuest({
+    devices: [fileSystemDevice(new BrowserFS(directory), { tag: "work" })],
   });
   let result;
   let terminal;
   try {
-    result = await linux.run([
+    await guest.fs.mkdir("/work");
+    await guest.mount("work", "/work", { type: "virtiofs" });
+    result = await guest.run([
       "sh",
       "-c",
       "uname -s; pwd; cat /work/input.txt; echo from the guest > /work/output.txt",
     ]);
-    terminal = await linux.run(["sh", "-c", "test -t 0 && stty size"], {
+    terminal = await guest.run(["sh", "-c", "test -t 0 && stty size"], {
       terminal: { rows: 30, columns: 100 },
     });
   } finally {
-    await linux[Symbol.asyncDispose]();
+    await shutdown(guest);
   }
   const output = await (await directory.getFileHandle("output.txt")).getFile();
   const decoder = new TextDecoder();
@@ -826,26 +858,22 @@ const lowlandLinux = async () => {
 // Each side owns its switch, just as it would in a separate tab. The only
 // connection between them is a message carrying one Ethernet frame.
 async function ethernetPeers() {
-  const { bootLinux } = await import("lowland");
   const name = crypto.randomUUID();
 
-  async function withPeer(address: string, use: (peer: LinuxInstance) => Promise<string>) {
+  async function withPeer(address: string, use: (peer: Guest) => Promise<string>) {
     const link = new BroadcastChannel(name);
     const lan = ethernetNetwork();
     const port = lan.addPort((frame) => link.postMessage(frame));
     link.onmessage = ({ data }) => void port.send(data);
     try {
-      const linux = await bootLinux({
-        image: "/rootfs.erofs",
-        plugins: [
-          ethernetDevice(lan),
-          { configure: ({ args }) => args.add(`ip=${address}:::255.255.255.0:peer:eth0:off`) },
-        ],
+      const { guest } = await bootGuest({
+        devices: [networkDevice(lan)],
+        args: [`ip=${address}:::255.255.255.0:peer:eth0:off`],
       });
       try {
-        return await use(linux);
+        return await use(guest);
       } finally {
-        await linux.shutdown();
+        await shutdown(guest);
       }
     } finally {
       link.close();
@@ -890,7 +918,7 @@ export const hooks = {
   opfsVirtioFileSystem,
   opfsVirtioFileSystemGuest,
   execCacheOpfs,
-  lowlandLinux,
+  sharedDirectoryTerminal,
   ethernetPeers,
 };
 Object.assign(window, hooks);

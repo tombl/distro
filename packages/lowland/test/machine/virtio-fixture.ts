@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { VirtioBus } from "../../src/machine/virtio/bus.ts";
-import {
-  type Device,
-  device_of,
-  public_handle,
-  VirtioDevice,
-} from "../../src/machine/virtio/device.ts";
+import { LocalDevice, type VirtioDevice } from "../../src/machine/virtio/device.ts";
 import type { Virtqueue } from "../../src/machine/virtio/queue.ts";
 
 export type TestQueueHandler = (queue: Virtqueue) => void | PromiseLike<void>;
@@ -17,15 +12,14 @@ export interface TestDeviceOptions {
   views?: boolean;
   queues?: readonly TestQueueHandler[];
   reset?(): void;
-  restart?(): void;
   stop?(): void;
   close?(): void | PromiseLike<void>;
 }
 
 /** A device whose behavior is supplied by the test. */
-export class TestDevice extends VirtioDevice {
+export class TestDevice extends LocalDevice {
   readonly #options: TestDeviceOptions;
-  readonly handle: Device;
+  readonly handle: VirtioDevice;
 
   constructor(options: TestDeviceOptions = {}) {
     super({
@@ -35,7 +29,7 @@ export class TestDevice extends VirtioDevice {
       views: options.views,
     });
     this.#options = options;
-    this.handle = public_handle(this, {});
+    this.handle = { virtio: this };
   }
 
   protected kick(vq: number, queue: Virtqueue) {
@@ -46,15 +40,11 @@ export class TestDevice extends VirtioDevice {
     this.#options.reset?.();
   }
 
-  protected restart() {
-    this.#options.restart?.();
-  }
-
   protected stop() {
     this.#options.stop?.();
   }
 
-  protected close() {
+  protected close_backend() {
     return this.#options.close?.();
   }
 
@@ -69,13 +59,13 @@ export function attach_devices({
   ...context
 }: {
   memory: WebAssembly.Memory;
-  devices: readonly Device[];
+  devices: readonly VirtioDevice[];
   trigger_irq: (irq: number) => void;
   on_error: (error: unknown) => void;
 }) {
   return new VirtioBus(devices).attach(context);
 }
 
-export function close_device(device: Device) {
-  return device_of(device).shutdown();
+export function close_device(device: VirtioDevice) {
+  return device.virtio.close();
 }

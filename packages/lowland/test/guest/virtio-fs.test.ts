@@ -339,7 +339,7 @@ guest_test("virtio-fs", async (_t, fixture) => {
     finishDestroy();
   }
   assert.deepEqual(await guest.machine.exited, { reason: "poweroff" });
-  guest.machine.kill();
+  await guest.machine[Symbol.asyncDispose]();
   assert.equal(backend.destroys, 1);
   void holdingMovedDirectory;
   void held;

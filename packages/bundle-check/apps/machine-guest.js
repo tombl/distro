@@ -1,8 +1,7 @@
-// A custom root with no reference to the bundled image.
-import { bootMachine, entropyDevice } from "lowland/machine";
+import { blockDevice, bootMachine, blobStorage } from "lowland/machine";
 import { guestAgent } from "lowland/guest";
 
-const guest = guestAgent({
-  mounts: [{ path: "/", source: "/app.erofs", mode: "overlay" }],
-});
-export const machine = await bootMachine({ cpus: 1, plugins: [guest, entropyDevice()] });
+const disk = blockDevice(blobStorage(await (await fetch("/app.erofs")).blob()));
+const agent = guestAgent();
+export const machine = await bootMachine({ cpus: 1, devices: [agent, disk] });
+export const guest = await agent.init(machine);

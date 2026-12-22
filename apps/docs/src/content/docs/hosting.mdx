@@ -20,7 +20,7 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
-Check with `crossOriginIsolated` in the page's console. If it is `false`, `bootLinux()` fails
+Check with `crossOriginIsolated` in the page's console. If it is `false`, `bootMachine()` fails
 when it creates shared memory. Look at the document's response headers in the network panel.
 
 The headers have a cost beyond Lowland. The page can no longer load cross-origin resources,
@@ -47,9 +47,9 @@ The package finds its assets with `new URL(..., import.meta.url)`: the kernel's
 `vmlinux.wasm` and worker script, the guest agent's `agent.cpio`, and the image's
 `rootfs.erofs`. Bundlers that understand that pattern emit them as assets. Each entry point
 refers only to its own: `lowland/machine` to the kernel, `lowland/guest` to the agent, and
-`lowland/image` to the image. `lowland` composes all three. A custom `image` prevents a download
-of the default image, but Vite can still emit the default file in the build. To omit it
-entirely, [compose the layers directly](/layers/) with your own root mount.
+`lowland/image` to the image. The root import combines machine and guest.
+A custom image needs no import from `lowland/image`, so the bundled root
+stays out of the application build.
 
 Vite 8 needs only the headers, as in the [Quick start](/quick-start/#in-a-web-page). Vite 7's
 dev server breaks these URLs when it pre-bundles dependencies, and the machine fails to boot.
@@ -85,17 +85,20 @@ module, and a cross-origin worker fails with a `SecurityError` at boot.
 
 ## Downloads
 
-The first `bootLinux()` on a page fetches the kernel, guest agent and bundled root image.
-With `bootLinux({ image: "/runner.erofs" })` it fetches `runner.erofs` as the root. Machines
-on the same page share these downloads. Ordinary HTTP caching applies to later visits.
+`bootMachine` loads the kernel. The agent and bundled root image have
+separate assets. For an application image, fetch the file where you host
+it and supply the resulting storage to `blockDevice`.
 
-A custom image is a URL relative to the page. If it does not serve an image, `bootLinux()`
-rejects and names the source. A dev server that answers a mistyped path with its HTML page
-gives:
+```js
+import { blobStorage, blockDevice } from "lowland/machine";
 
-```text
-http://localhost:5173/runner.erofs did not return a disk image: got text/html, 116 bytes
+const response = await fetch("/runner.erofs");
+if (!response.ok) throw new Error(`Image download failed (${response.status})`);
+const disk = blockDevice(blobStorage(await response.blob()));
 ```
+
+Check that a missing image returns an error. Some development servers
+return the application's HTML for unknown paths, which fails at mount time.
 
 ## Memory
 
@@ -110,7 +113,7 @@ The package needs Node.js 24.20 or a later 24 release, or Node.js 26.7 or later.
 releases mishandle a TCP connection that the guest closes in one direction only.
 
 There are no headers and nothing to copy. The packages read their assets from `node_modules`,
-and workers are `worker_threads`. In Node.js, `rootImage()` reads a path, a `file:` URL or an
+and workers are `worker_threads`. In Node.js, `fileStorage()` from `lowland/node` reads a path, a `file:` URL or an
 open `FileHandle` from disk as the guest needs blocks, so a large image is never in memory
 whole. It does not close a `FileHandle` you pass, so close it after the machine has ended.
 

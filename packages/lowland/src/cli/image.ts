@@ -10,10 +10,10 @@ import {
 import { parseArgs } from "node:util";
 import { UsageError } from "./usage.ts";
 
-export const buildUsage = `Usage: lowland build [options] -o <file>
+export const imageUsage = `Usage: lowland image [options] -o <file>
 
 Build a Lowland image from packages, host files or links.
-For a standalone program, use lowland build -f ./hello:/bin/hello -o hello.erofs.
+For a standalone program, use lowland image -f ./hello:/bin/hello -o hello.erofs.
 
 Options:
   -p, --package <name|path>       Install a package by name or from a local .apk (repeatable)
@@ -44,8 +44,8 @@ function parse_link(value: string): [string, string] {
   return [value.slice(0, separator), value.slice(separator + 1)];
 }
 
-/** Parses `lowland build` arguments into `buildImage()` options, or `undefined` for `--help`. */
-export function parseBuildArgs(args: readonly string[]): BuildImageOptions | undefined {
+/** Parses `lowland image` arguments into `buildImage()` options, or `undefined` for `--help`. */
+export function parseImageArgs(args: readonly string[]): BuildImageOptions | undefined {
   let parsed;
   try {
     parsed = parseArgs({
@@ -80,11 +80,11 @@ export function parseBuildArgs(args: readonly string[]): BuildImageOptions | und
   };
 }
 
-/** Runs `lowland build`. */
-export async function build(args: string[]): Promise<void> {
-  const options = parseBuildArgs(args);
+/** Runs `lowland image`. */
+export async function image(args: string[]): Promise<void> {
+  const options = parseImageArgs(args);
   if (!options) {
-    process.stdout.write(buildUsage);
+    process.stdout.write(imageUsage);
     return;
   }
   await buildImage(options);

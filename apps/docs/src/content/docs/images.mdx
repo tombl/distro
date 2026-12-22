@@ -10,15 +10,14 @@ order: 1
 A guest's root filesystem comes from an image attached to the machine as a block device. This
 page describes what an image must contain, and the three ways to get one:
 
-- `rootImage()` from `lowland/image` is the ready-made image that ships with the package, as
-  the root of the guest agent's mount table. It also boots images you build.
+- `rootImage()` from `lowland/image` returns read-only storage for the bundled system.
 - `buildImage()` from `lowland/image/build` builds an image file in Node.js. It is also
-  available as the `lowland build` command.
+  available as the `lowland image` command.
 - `mkImage` is a Nix function that builds an image file from Nix packages.
 
 ## Which to use
 
-Start with `bootLinux()` to try packages. In a running guest with a network attached,
+Start with `lowland run --network nat` to try packages. In a running guest with a network attached,
 `apk add` installs packages from the public repository. Those packages are lost when the
 machine ends.
 
@@ -30,65 +29,30 @@ Use `mkImage` when you build programs from source with Nix, as described in
 repository.
 
 `buildImage()` and `mkImage` both write an image file. Boot it with
-`bootLinux({ image: rootImage("app.erofs") })` or `lowland run --image app.erofs`, as shown in
+`lowland run --image app.erofs`, as shown in
 [Your own software](/your-own-software/#building-an-image).
 
 ## The image contract
 
-`Linux` and the guest agent boot any image that meets these requirements:
-
-- The image is a filesystem the guest kernel can mount, such as EROFS or ext4, at `/` in the
-  agent's mount table.
-- The image contains the directories `/dev`, `/proc`, and `/sys`, where the agent moves its own
-  filesystems, unless it is mounted beneath a writable layer, which can create them.
-  `buildImage()` and `mkImage` create them, and `/run` and `/tmp`.
-- Programs are WebAssembly binaries for 32-bit Linux, linked statically. Scripts with a `#!`
-  line also run.
-
-When a mount fails, `bootLinux()` rejects with a `GuestBootError` from `lowland/guest`. Its
-message names the step and the error, and its `kernelLog` holds the end of the guest kernel's
-log, which usually says why.
-
-### EROFS and ext4
-
-An image opened read-only, which is what `rootImage()` does, never changes. The guest puts a
-writable layer in memory on top of it, so programs can change any file, but the changes are
-discarded when the machine ends. One read-only image can be attached to any number of
-machines.
-
-An ext4 image at `/` in mode `"rw"`, `{ path: "/", source, mode: "rw" }`, is mounted
-read-write, and changes are written back to it, as shown in
-[Your own software](/your-own-software/#erofs-or-ext4). The guest agent syncs and unmounts it
-when the machine shuts down, but a machine that is killed may lose recent changes. Attach a
-writable image to only one machine at a time. An ext4 image that was not unmounted cleanly cannot
-be opened read-only until a writable mount has recovered its journal.
-
-### An init program
-
-`bootLinux({ image: rootImage("app.erofs"), init: ["/usr/bin/my-service"] })` starts a
-program once the root filesystem is mounted. Use it to start services that should run for the life of the machine. When it exits,
-the machine powers off.
-
-An init is optional. Without one, the guest runs only the programs you start from JavaScript.
-The guest agent stays PID 1 either way, so an image's own `/sbin/init`, such as systemd or
-OpenRC, does not run.
+Use a filesystem that the guest kernel supports. EROFS is a compressed,
+read-only choice for distribution. An ext4 disk can retain writes. Include
+the program, its dependencies and the directories `/dev`, `/sys` and
+`/proc` for the root switch. The guest agent comes in its own initramfs.
+Include BusyBox only if you want its tools.
 
 ## `rootImage()`
 
 ```js
-import { bootLinux } from "lowland";
+import { blockDevice } from "lowland/machine";
 import { rootImage } from "lowland/image";
 
-await using linux = await bootLinux({ image: rootImage() });
+const disk = blockDevice(await rootImage());
 ```
 
-`rootImage(source)` returns the mount entry `{ path: "/", source, type, mode: "overlay" }`: the
-image opened read-only beneath a writable layer in memory. One entry can be used by any number
-of machines. It also works as the root of `guestAgent({ mounts })` from `lowland/guest`.
+Attach the disk as shown in the [quick start](/quick-start/).
 
 ### The bundled image
 
-Without a source, `rootImage()` returns the same mount as `bootLinux()` uses by default.
 The bundled EROFS image contains the following files.
 
 - BusyBox, which provides `/bin/sh` and the standard commands.
@@ -98,53 +62,28 @@ The bundled EROFS image contains the following files.
 - An `/etc/resolv.conf` that links to `/proc/net/pnp`, where the kernel lists the nameserver of
   the machine's network. A machine without a network has no nameserver.
 
-To install packages, attach a network as described in
-[Networking](/networking/), then run apk:
+To install packages, attach a [network](/networking/) and use a
+[writable root](/files-and-storage/#the-root-filesystem).
 
 ```js
-await linux.run(["apk", "add", "jq"]);
+await guest.run(["apk", "add", "jq"]);
 ```
-
-In Node.js, the image is read from disk as the guest needs it. In a browser, it is fetched once
-and shared by every machine on the page.
 
 ### Sources
 
-Pass a source to attach an image of your own:
+Choose the storage when attaching your own image. Each of these can
+be passed to `blockDevice`.
 
-```js
-await using linux = await bootLinux({ image: "app.erofs" });
-```
+| Storage | Where it reads |
+| --- | --- |
+| `fileStorage(path)` from `lowland/node` | Node file, a block at a time |
+| `opfsStorage(handle)` from `lowland/browser` | A browser sync access handle |
+| `blobStorage(blob)` from `lowland/machine` | A Blob, such as a fetched image |
+| `memoryStorage(bytes)` from `lowland/machine` | A byte array |
 
-| Source                                | Behavior                                                                                                                         |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| A string                              | In Node.js, a file path. In a browser, a URL relative to the page.                                                               |
-| A `URL`                               | A `file:` URL is a file path. Any other URL is fetched.                                                                          |
-| A `FileHandle` from `node:fs/promises` | Read in place. It stays open after the machine ends.                                                                             |
-| A `Uint8Array` or `ArrayBuffer`       | The whole image, in memory.                                                                                                      |
-| A `Blob` or `Response`                | The whole image. It is read into memory once.                                                                                    |
-
-Files are read from disk as the guest needs them. A URL is fetched once and shared by every
-machine.
-
-`bootLinux({ image: source })` uses the same temporary overlay as `rootImage(source)`.
-Custom disks are opened at boot. Linux tries the block filesystems listed in
-`/proc/filesystems`, so you can boot a format the builder does not produce. To select one
-explicitly, use a mount entry.
-
-```js
-await using linux = await bootLinux({
-  image: { path: "/", source: "app.squashfs", type: "squashfs", mode: "overlay" },
-});
-```
-
-The host rejects partial sectors and HTML responses before boot. If the disk is readable
-but no filesystem mounts, the error lists the types Linux tried. A mistyped URL that
-returns a development server's HTML page gives an error like this one.
-
-```text
-http://localhost:5173/app.erofs did not return a disk image: got text/html, 116 bytes
-```
+With a custom reader, implement `BlockStorage`. Its capacity must be a whole
+number of 512-byte sectors. Pass `{ writable: true }` to file, OPFS or memory
+storage to persist writes in the underlying medium.
 
 ## `buildImage()`
 
@@ -183,13 +122,13 @@ The machine that runs the build uses the host's network only when a package is g
 Files and links are applied after the packages are installed. Like `mkImage`, `buildImage()`
 creates the directories that the image contract requires.
 
-### `lowland build`
+### `lowland image`
 
 ```sh
-npx lowland build -p busybox -p jq -f ./hello.sh:/usr/bin/hello:0755 -o app.erofs
+npx lowland image -p busybox -p jq -f ./hello.sh:/usr/bin/hello:0755 -o app.erofs
 ```
 
-The `lowland build` command comes from the `lowland` package. It takes the same options as
+The `lowland image` command comes from the `lowland` package. It takes the same options as
 `buildImage()`:
 
 | Flag                           | Option                                                           |

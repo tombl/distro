@@ -2,7 +2,7 @@
 
 import { Struct, U32LE, U64LE } from "../../bytes/index.ts";
 import { assert } from "../util.ts";
-import { type Device, public_handle, VirtioDevice } from "./device.ts";
+import { LocalDevice, type VirtioDevice } from "./device.ts";
 import type { Virtqueue, VirtqueueChain } from "./queue.ts";
 
 const BlockDeviceFeatures = {
@@ -164,7 +164,7 @@ function sector_count(capacity: number) {
   return BigInt(Math.floor(capacity / 512));
 }
 
-class VirtioBlock extends VirtioDevice {
+class BlockTransport extends LocalDevice {
   readonly #storage: BlockStorage;
   /** Writes in flight, which a flush must wait for. */
   readonly #writes = new Set<Promise<number>>();
@@ -334,12 +334,12 @@ class VirtioBlock extends VirtioDevice {
     chain.release(written);
   }
 
-  protected close() {
+  protected close_backend() {
     return this.#storage.close?.();
   }
 }
 
-export interface BlockDevice extends Device {
+export interface BlockDevice extends VirtioDevice {
   /** After resizing the backing storage, publish its new capacity to the guest. */
   refreshCapacity(): void;
 }
@@ -363,6 +363,6 @@ export interface BlockDevice extends Device {
  * ```
  */
 export function blockDevice(storage: BlockStorage, options: BlockDeviceOptions = {}): BlockDevice {
-  const device = new VirtioBlock(storage, options);
-  return public_handle(device, { refreshCapacity: () => device.refreshCapacity() });
+  const virtio = new BlockTransport(storage, options);
+  return { virtio, refreshCapacity: () => virtio.refreshCapacity() };
 }

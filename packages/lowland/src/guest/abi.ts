@@ -1,4 +1,4 @@
-// Guest ABI schema (protocol v6).
+// Guest ABI schema.
 //
 // Every fact here is a KERNEL ABI fact for the wasm32 guest. Injected
 // syscalls bypass libc entirely, so these are asm-generic values on a
@@ -38,13 +38,6 @@ export interface StructCheck {
   c: string;
   sizeof: number | null;
   fields: FieldCheck[];
-}
-
-/** A boolean C expression that must evaluate true at compile time. Used for
- *  the wait-status macros, which are asserted by evaluating on sample inputs. */
-export interface ExprCheck {
-  name: string;
-  expr: string;
 }
 
 function scalar_group<T extends Record<string, number>>(prefix: string, entries: T) {
@@ -109,8 +102,15 @@ const nr = scalar_group("__NR_", {
   ioctl: 29,
   kill: 129,
   getpid: 172,
-  syslog: 116,
   openat2: 437,
+  chdir: 49,
+  pivot_root: 41,
+  fcntl64: 25, // __NR3264_fcntl -> sys_fcntl64 on ILP32
+  epoll_ctl: 21,
+  signalfd4: 74,
+  waitid: 95,
+  pidfd_send_signal: 424,
+  pidfd_open: 434,
 });
 
 /** asm-generic syscall numbers, e.g. `NR.openat === 56`. */
@@ -149,6 +149,14 @@ const at = scalar_group("AT_", {
 /** *at() flags, e.g. `AT.FDCWD === -100`. */
 export const AT = at.values;
 
+const f = scalar_group("F_", {
+  GETFL: 3,
+  SETFL: 4,
+});
+
+/** fcntl commands, e.g. `F.GETFL`. */
+export const F = f.values;
+
 const mount_flags = scalar_group("MS_", {
   RDONLY: 1,
   REMOUNT: 32,
@@ -172,7 +180,7 @@ const open_how = define_struct(
 );
 export const OpenHow = open_how.Schema;
 
-/** Linux mount flags accepted by {@link GuestAgent.mount}. */
+/** Linux mount flags accepted by {@link Guest.mount}. */
 export const MountFlags = mount_flags.values;
 
 const unmount_flags = scalar_group("MNT_", {
@@ -180,7 +188,7 @@ const unmount_flags = scalar_group("MNT_", {
   DETACH: 2,
 });
 
-/** Linux unmount flags accepted by {@link GuestAgent.unmount}. */
+/** Linux unmount flags accepted by {@link Guest.unmount}. */
 export const UnmountFlags = unmount_flags.values;
 
 // ---------------------------------------------------------------------------
@@ -224,6 +232,7 @@ const e = scalar_group("E", {
   PERM: 1,
   NOENT: 2,
   SRCH: 3,
+  CHILD: 10,
   INTR: 4,
   IO: 5,
   "2BIG": 7,
@@ -257,7 +266,7 @@ export const E = e.values;
 // ---------------------------------------------------------------------------
 // Signal numbers.
 // include/uapi/asm-generic/signal.h (guest musl <signal.h>
-// forwards to them). Only the signals the public `Signal` type names.
+// forwards to them). The signals the public `Signal` type names, and SIGCHLD.
 // ---------------------------------------------------------------------------
 
 const sig = scalar_group("SIG", {
@@ -268,10 +277,103 @@ const sig = scalar_group("SIG", {
   USR1: 10,
   USR2: 12,
   TERM: 15,
+  CHLD: 17,
 });
 
 /** Signal numbers, e.g. `SIG.TERM === 15`. */
 export const SIG = sig.values;
+
+// ---------------------------------------------------------------------------
+// Child status.
+// waitid(2) idtypes and options: musl <sys/wait.h> (matching
+// include/uapi/linux/wait.h). si_code for SIGCHLD: musl <signal.h>
+// (matching include/uapi/asm-generic/siginfo.h). The kernel fills a
+// 128-byte siginfo; on ILP32 its SIGCHLD fields start right after the
+// three-int head.
+// ---------------------------------------------------------------------------
+
+const p = scalar_group("P_", {
+  ALL: 0,
+  PID: 1,
+});
+
+/** waitid idtypes, e.g. `P.PID`. */
+export const P = p.values;
+
+const w = scalar_group("W", {
+  NOHANG: 1,
+  EXITED: 4,
+  NOWAIT: 0x01000000,
+});
+
+/** waitid options, e.g. `W.EXITED`. */
+export const W = w.values;
+
+const cld = scalar_group("CLD_", {
+  EXITED: 1,
+  KILLED: 2,
+  DUMPED: 3,
+});
+
+/** A child's si_code: exited (si_status is its exit code), or killed or
+ *  dumped by a signal (si_status is the signal). */
+export const CLD = cld.values;
+
+const siginfo = define_struct<{
+  si_signo: number;
+  si_errno: number;
+  si_code: number;
+  si_pid: number;
+  si_uid: number;
+  si_status: number;
+}>("siginfo_t", {
+  si_signo: I32LE,
+  si_errno: I32LE,
+  si_code: I32LE,
+  si_pid: I32LE,
+  si_uid: U32LE,
+  si_status: I32LE,
+});
+
+/** The head of a `siginfo_t` as waitid fills it for a child. */
+export const Siginfo = siginfo.Schema;
+/** `sizeof(siginfo_t)`: the buffer waitid writes. */
+export const siginfo_size = 128;
+
+// ---------------------------------------------------------------------------
+// epoll.
+// include/uapi/linux/eventpoll.h. struct epoll_event is packed only on
+// x86-64; on wasm32 its u64 data is 8-byte aligned, after 4 bytes of padding.
+// ---------------------------------------------------------------------------
+
+const epoll_events = scalar_group("EPOLL", {
+  IN: 0x001,
+  OUT: 0x004,
+  ERR: 0x008,
+  HUP: 0x010,
+  ONESHOT: 1 << 30,
+});
+
+const epoll_ops = scalar_group("EPOLL_", {
+  CTL_ADD: 1,
+  CTL_DEL: 2,
+  CTL_MOD: 3,
+});
+
+/** epoll event bits and epoll_ctl operations, e.g. `EPOLL.IN`, `EPOLL.CTL_ADD`. */
+export const EPOLL = { ...epoll_events.values, ...epoll_ops.values };
+
+/** Byte layout of `struct epoll_event`. */
+export const epoll_event = { size: 16, events: 0, data: 8 } as const;
+
+const epoll_event_check: StructCheck = {
+  c: "struct epoll_event",
+  sizeof: epoll_event.size,
+  fields: [
+    { c: "events", offset: epoll_event.events, size: 4 },
+    { c: "data", offset: epoll_event.data, size: 8 },
+  ],
+};
 
 // ---------------------------------------------------------------------------
 // Terminal ioctls and struct winsize.
@@ -280,7 +382,6 @@ export const SIG = sig.values;
 
 const tioc = scalar_group("TIOC", {
   SWINSZ: 0x5414,
-  VHANGUP: 0x5437,
   SPTLCK: 0x40045431, // _IOW('T', 0x31, int)
   // _IOR('T', 0x30, unsigned int) is 0x80045430, which the check compares as
   // the guest's 32-bit long.
@@ -408,39 +509,6 @@ const dirent_name_offset = dirent.size;
 dirent.check.fields.push({ c: "d_name", offset: dirent_name_offset, size: null });
 
 // ---------------------------------------------------------------------------
-// Wait-status bit math.
-// Semantics from checkouts/musl/include/sys/wait.h:
-//   WEXITSTATUS(s) = (s & 0xff00) >> 8
-//   WTERMSIG(s)    = s & 0x7f
-//   WIFEXITED(s)   = !WTERMSIG(s)
-//   WIFSIGNALED(s) = ((s & 0xffff) - 1u) < 0xffu
-// ---------------------------------------------------------------------------
-
-export function WIFEXITED(status: number): boolean {
-  return (status & 0x7f) === 0;
-}
-export function WEXITSTATUS(status: number): number {
-  return (status & 0xff00) >>> 8;
-}
-export function WIFSIGNALED(status: number): boolean {
-  return ((status & 0xffff) - 1) >>> 0 < 0xff;
-}
-export function WTERMSIG(status: number): number {
-  return status & 0x7f;
-}
-
-// Sample-value checks: 0x2a00 = exited with code 42; 0x09 = killed by signal 9.
-// gen-abi-check.ts asserts each expression is true at compile time.
-const wait_checks: ExprCheck[] = [
-  { name: "WIFEXITED(exited)", expr: "WIFEXITED(0x2a00)" },
-  { name: "WEXITSTATUS(exited)", expr: "WEXITSTATUS(0x2a00) == 0x2a" },
-  { name: "!WIFSIGNALED(exited)", expr: "!WIFSIGNALED(0x2a00)" },
-  { name: "WIFSIGNALED(signaled)", expr: "WIFSIGNALED(0x09)" },
-  { name: "WTERMSIG(signaled)", expr: "WTERMSIG(0x09) == 9" },
-  { name: "!WIFEXITED(signaled)", expr: "!WIFEXITED(0x09)" },
-];
-
-// ---------------------------------------------------------------------------
 // Directory parsing helper.
 // ---------------------------------------------------------------------------
 
@@ -448,7 +516,7 @@ const wait_checks: ExprCheck[] = [
  *  "." and "..". Throws {@link ProtocolError} on a malformed record. */
 export function parse_dirents(buf: Uint8Array): { name: string; dtype: number }[] {
   const entries: { name: string; dtype: number }[] = [];
-  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   let offset = 0;
   while (offset + dirent_name_offset <= buf.byteLength) {
     const header = new Dirent(buf.subarray(offset));
@@ -473,13 +541,11 @@ export function parse_dirents(buf: Uint8Array): { name: string; dtype: number }[
 // ---------------------------------------------------------------------------
 
 /** The complete build-time check schema. gen-abi-check.ts emits one
- *  `_Static_assert` per scalar, per struct field, per struct sizeof, and per
- *  wait expression. */
+ *  `_Static_assert` per scalar, field offset and size. */
 export const abi_checks: {
   includes: string[];
   scalars: ScalarCheck[];
   structs: StructCheck[];
-  exprs: ExprCheck[];
 } = {
   includes: [
     "#include <stddef.h>", // offsetof
@@ -491,14 +557,16 @@ export const abi_checks: {
     "#include <dirent.h>", // struct dirent (== linux_dirent64 header), DT_*
     "#include <errno.h>", // E*
     "#include <signal.h>", // SIG*
-    "#include <sys/wait.h>", // WIF*/W* macros
+    "#include <sys/wait.h>", // waitid constants
     "#include <sys/ioctl.h>", // TIOC*, struct winsize
     "#include <linux/openat2.h>", // RESOLVE_*, struct open_how
+    "#include <linux/eventpoll.h>", // EPOLL*, struct epoll_event
   ],
   scalars: [
     ...nr.checks,
     ...o.checks,
     ...at.checks,
+    ...f.checks,
     ...mount_flags.checks,
     ...unmount_flags.checks,
     ...s_if.checks,
@@ -507,7 +575,19 @@ export const abi_checks: {
     ...sig.checks,
     ...tioc.checks,
     ...resolve_flags.checks,
+    ...p.checks,
+    ...w.checks,
+    ...cld.checks,
+    ...epoll_events.checks,
+    ...epoll_ops.checks,
+    { c: "sizeof(siginfo_t)", value: siginfo_size },
   ],
-  structs: [stat.check, dirent.check, winsize.check, open_how.check],
-  exprs: wait_checks,
+  structs: [
+    stat.check,
+    dirent.check,
+    winsize.check,
+    open_how.check,
+    siginfo.check,
+    epoll_event_check,
+  ],
 };

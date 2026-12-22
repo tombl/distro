@@ -72,6 +72,7 @@ let
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";
     "memory-zero" = "${test-program "memory-zero"}/bin/memory-zero";
     "getdents-inode" = "${test-program "getdents-inode"}/bin/getdents-inode";
+    "secureexec" = "${test-program "secureexec"}/bin/secureexec";
     "spawn-exit" = "${test-program "spawn-exit"}/bin/spawn-exit";
 
     # The runner's own disks.

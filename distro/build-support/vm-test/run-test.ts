@@ -10,7 +10,7 @@ import {
   writeSync,
 } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { Machine, MachinePlugin, VsockConnection } from "lowland/machine";
+import type { Machine, Device, VsockConnection } from "lowland/machine";
 import {
   EXIT_STATUS,
   LineDecoder,
@@ -60,7 +60,6 @@ if (
 const {
   MachinePanicError,
   blockDevice,
-  bootConsole,
   bootMachine,
   consoleDevice,
   entropyDevice,
@@ -289,12 +288,7 @@ async function serveGuestListener(port: number) {
 
 const input = new TransformStream<Uint8Array, Uint8Array>();
 const inputWriter = input.writable.getWriter();
-const devices: MachinePlugin[] = [
-  bootConsole(consoleOutput()),
-  consoleDevice(input.readable, consoleOutput()),
-  entropyDevice(),
-  vsock,
-];
+const devices: Device[] = [consoleDevice(input.readable, consoleOutput()), entropyDevice(), vsock];
 
 const disks: number[] = [];
 for (const diskPath of diskPaths) {
@@ -327,7 +321,9 @@ for (const diskPath of diskPaths) {
 
 machine = await bootMachine({
   cpus,
-  plugins: [{ configure: (setup) => setup.initramfs.add(readFileSync(initramfsPath)) }, ...devices],
+  bootConsole: consoleOutput(),
+  initramfs: [readFileSync(initramfsPath)],
+  devices,
 }).catch((error) => {
   harnessError(`machine failed to boot: ${error}`);
   return null;
@@ -346,7 +342,7 @@ const timeout = setTimeout(() => stopped("timeout"), timeoutSeconds * 1000);
 const outcome = await result;
 clearTimeout(timeout);
 // The test's result is in, so the machine has nothing left to flush.
-machine?.kill();
+await machine?.[Symbol.asyncDispose]();
 for (const disk of disks) closeSync(disk);
 
 if (outcome.outcome === "timeout") outcome.reason += ` (${timeoutSeconds} seconds)`;

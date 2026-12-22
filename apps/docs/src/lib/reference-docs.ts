@@ -23,6 +23,7 @@ const declarations = new Map(
     "lowland/image",
     "lowland/image/build",
     "lowland/machine",
+    "lowland/network",
     "lowland/node",
   ].map((specifier) => [specifier, declarationUrl(specifier)]),
 );

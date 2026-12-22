@@ -6,10 +6,11 @@ import { once } from "node:events";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
 import { blockDevice } from "../../src/machine/virtio/block.ts";
-import type { Device } from "../../src/machine/virtio/device.ts";
+import type { VirtioDevice } from "../../src/machine/virtio/device.ts";
 import { consoleDevice } from "../../src/machine/virtio/console.ts";
 import { fileSystemDevice } from "../../src/machine/virtio/fs.ts";
-import { ethernetDevice, ethernetNetwork } from "../../src/machine/virtio/net.ts";
+import { networkDevice } from "../../src/machine/virtio/net.ts";
+import { ethernetNetwork } from "../../src/network/ethernet.ts";
 import { vsockDevice } from "../../src/machine/virtio/vsock.ts";
 import { serveDevice, serveDeviceError, workerDevice } from "../../src/machine/virtio/remote.ts";
 import { attach_devices, close_device, TestDevice } from "./virtio-fixture.ts";
@@ -218,29 +219,9 @@ test("function import signatures are read through GC type groups", () => {
   ]);
 });
 
-test("closing an Ethernet network drops traffic from attached ports", async () => {
-  const network = ethernetNetwork();
-  let received = 0;
-  const sender = network.addPort(() => {});
-  network.addPort(() => {
-    received += 1;
-  });
-  const frame = Uint8Array.from([
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x08, 0x00,
-  ]);
-
-  await sender.send(frame);
-  assert.equal(received, 1);
-
-  network.close();
-  await sender.send(frame);
-  assert.equal(received, 1);
-  assert.throws(() => network.addPort(() => {}));
-});
-
 test("virtio-net preserves pending frames but drops receive chains on reset", async () => {
   const network = ethernetNetwork();
-  const device = ethernetDevice(network, {
+  const device = networkDevice(network, {
     macAddress: [0x02, 0, 0, 0, 0, 1],
   });
   const sender = network.addPort(() => {});
@@ -268,7 +249,7 @@ test("virtio-net preserves pending frames but drops receive chains on reset", as
   queue_receive(0, 64);
   imports.enable_vring(0, 0, 1, 0, 1);
   imports.notify(0, 0);
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   imports.disable_vring(0, 0);
 
   const frame = Uint8Array.from([0x02, 0, 0, 0, 0, 1, 0x02, 0, 0, 0, 0, 2, 0x08, 0x00]);
@@ -509,7 +490,7 @@ test("console input is held until the guest opens its port", async () => {
   // Linux resets the device while probing it. The old descriptor must be
   // discarded, while input queued by the host survives for the replacement
   // queue that represents the opened console port.
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   imports.disable_vring(0, 0);
   const replacement_ring = 128;
   const replacement = new DataView(console_memory.buffer, replacement_ring, 16);
@@ -571,12 +552,12 @@ test("virtio-vsock drops guest buffers and connections on reset", async () => {
   descriptor.setUint16(14, (1 << 7) | (1 << 1), true);
   imports.enable_vring(0, 0, 1, 0, 1);
   imports.notify(0, 0);
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
 
   const connecting = device.connect(1024, { timeoutMs: 5000 });
   await Promise.resolve();
   assert.deepEqual([...new Uint8Array(vsock_memory.buffer, 64, 64)], Array(64).fill(0));
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   await assert.rejects(connecting, /vsock device reset while connecting/);
   await close_device(device);
 });
@@ -640,7 +621,7 @@ test("virtio reset invalidates stale chains and pending notifications", async ()
   imports.notify(0, 0);
   assert.equal(notifications, 1);
 
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   assert.equal(resets, 1);
   // Linux deletes each queue after resetting the device. This must remain
   // harmless even though reset already invalidated and detached the queue.
@@ -756,7 +737,7 @@ test("a remote virtio worker owns chains but the main thread publishes completio
   imports.enable_vring(0, 0, 1, 128, 6);
   imports.notify(0, 0);
   const stale = await stale_chain.promise;
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   stale.array[0] = 0xbb;
   stale.release(1);
   await new Promise((resolve) => setTimeout(resolve, 10));
@@ -803,7 +784,7 @@ test("a worker-device failure after ready is observed before attachment", async 
     type: "error",
     error: { name: "Error", message: "worker failed after ready" },
   });
-  await assert.rejects(device.closed, /worker failed after ready/);
+  await assert.rejects(device.virtio.closed, /worker failed after ready/);
   await assert.rejects(close_device(device), /worker failed after ready/);
 
   await close_device(served);
@@ -928,7 +909,7 @@ test("virtio tracks a handler before it can reentrantly close", async () => {
   device = new TestDevice({
     queues: [
       () => {
-        void device.shutdown();
+        void device.close();
         return work.promise;
       },
     ],
@@ -1026,7 +1007,7 @@ const settled_soon = (promise: Promise<unknown>) =>
 
 test("virtio-net holds unicast senders until the guest takes their frames", async () => {
   const network = ethernetNetwork();
-  const device = ethernetDevice(network, { macAddress: [0x02, 0, 0, 0, 0, 1] });
+  const device = networkDevice(network, { macAddress: [0x02, 0, 0, 0, 0, 1] });
   const sender = network.addPort(() => {});
   const net_memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   const imports = attach_devices({
@@ -1081,7 +1062,7 @@ test("virtio-net holds unicast senders until the guest takes their frames", asyn
 
 test("a stalled recipient does not hold a NIC through reset or close", async () => {
   const network = ethernetNetwork();
-  const device = ethernetDevice(network, { macAddress: [2, 0, 0, 0, 0, 1] });
+  const device = networkDevice(network, { macAddress: [2, 0, 0, 0, 0, 1] });
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   const imports = attach_devices({
     memory,
@@ -1118,7 +1099,7 @@ test("a stalled recipient does not hold a NIC through reset or close", async () 
 
   // The old transmit waits on the stalled port; the replacement queue must
   // not wait behind it.
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   transmit(0xa00, 0xb00, 0x0b, 2);
   for (let i = 0; i < 100 && delivered.length === 0; i++) await tick();
   assert.deepEqual(delivered, [2]);
@@ -1131,36 +1112,9 @@ test("a stalled recipient does not hold a NIC through reset or close", async () 
   network.close();
 });
 
-test("a failed Ethernet port drops only its own copy of a flood", async () => {
-  const network = ethernetNetwork();
-  const sender = network.addPort(() => {});
-  const failed = network.addPort(() => {
-    throw new Error("bridge closed");
-  });
-  network.addPort(async () => {
-    throw new Error("bridge rejected");
-  });
-  const received: Uint8Array[] = [];
-  network.addPort((frame) => {
-    received.push(frame);
-  });
-  const broadcast = Uint8Array.from([0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 2, 0, 0, 0, 0, 2, 8, 0]);
-  await sender.send(broadcast);
-  assert.deepEqual(received, [broadcast]);
-
-  // Known unicast still reports the one recipient's failure to its sender.
-  const announcement = broadcast.slice();
-  announcement[11] = 3;
-  await failed.send(announcement);
-  const unicast = broadcast.slice();
-  unicast.set(announcement.subarray(6, 12));
-  await assert.rejects(sender.send(unicast), /bridge closed/);
-  network.close();
-});
-
 test("virtio-net floods without waiting for a stalled guest", async () => {
   const network = ethernetNetwork();
-  const device = ethernetDevice(network);
+  const device = networkDevice(network);
   const sender = network.addPort(() => {});
   let received = 0;
   network.addPort(() => {
@@ -1261,13 +1215,16 @@ function block_ring(memory: WebAssembly.Memory) {
   };
 }
 
-function block_machine(storage: Parameters<typeof blockDevice>[0]) {
+function block_machine(
+  storage: Parameters<typeof blockDevice>[0],
+  trigger_irq = (_irq: number) => {},
+) {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   const device = blockDevice(storage);
   const imports = attach_devices({
     memory,
     devices: [device],
-    trigger_irq() {},
+    trigger_irq,
     on_error(error) {
       throw error;
     },
@@ -1716,13 +1673,14 @@ async function reset_during_slow_read(
   attach: (storage: Parameters<typeof blockDevice>[0]) => Promise<{
     memory: WebAssembly.Memory;
     imports: ReturnType<typeof attach_devices>;
+    interrupts: number[];
     close(): Promise<void>;
   }>,
   { close_while_waiting = false } = {},
 ) {
   const slow = Promise.withResolvers<void>();
   let finished_with_memory = false;
-  const { memory, imports, close } = await attach({
+  const { memory, imports, interrupts, close } = await attach({
     capacity: 4096,
     async read(_offset, target) {
       await slow.promise;
@@ -1741,15 +1699,18 @@ async function reset_during_slow_read(
 
     const done = 0x8000;
     const done_word = () => new Int32Array(memory.buffer, done, 1)[0];
-    imports.reset(0, done);
+    const reset_irq = 9;
+    imports.reset(0, done, reset_irq);
     imports.disable_vring(0, 0);
     const closing = close_while_waiting ? close() : undefined;
     await turns();
     assert.equal(done_word(), 0, "reset waits for the read that holds guest memory");
+    assert.ok(!interrupts.includes(reset_irq), "the reset irq waits for the read too");
 
     slow.resolve();
     for (let i = 0; i < 100 && done_word() === 0; i++) await turns(1);
     assert.equal(done_word(), 1);
+    assert.ok(interrupts.includes(reset_irq), "the reset irq wakes the guest");
     assert.equal(finished_with_memory, true, "storage finished before the reset was acknowledged");
 
     // The guest now reuses the buffer and the status byte. Nothing may write
@@ -1769,8 +1730,9 @@ async function reset_during_slow_read(
 }
 
 async function local_block(storage: Parameters<typeof blockDevice>[0]) {
-  const { memory, device, imports } = block_machine(storage);
-  return { memory, imports, close: () => close_device(device) };
+  const interrupts: number[] = [];
+  const { memory, device, imports } = block_machine(storage, (irq) => interrupts.push(irq));
+  return { memory, imports, interrupts, close: () => close_device(device) };
 }
 
 async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
@@ -1778,10 +1740,11 @@ async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
   const channel = new MessageChannel();
   serveDevice(channel.port1, blockDevice(storage));
   const device = await workerDevice(channel.port2);
+  const interrupts: number[] = [];
   const imports = attach_devices({
     memory,
     devices: [device],
-    trigger_irq() {},
+    trigger_irq: (irq) => interrupts.push(irq),
     on_error(error) {
       throw error;
     },
@@ -1789,6 +1752,7 @@ async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
   return {
     memory,
     imports,
+    interrupts,
     async close() {
       await close_device(device);
       channel.port1.close();
@@ -1890,7 +1854,7 @@ function readable_file(read: (offset: number, length: number) => Promise<Uint8Ar
   );
 }
 
-async function remote(served: Device) {
+async function remote(served: VirtioDevice) {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   const channel = new MessageChannel();
   serveDevice(channel.port1, served);
@@ -1916,7 +1880,7 @@ async function remote(served: Device) {
   };
 }
 
-async function local(device: Device) {
+async function local(device: VirtioDevice) {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   const interrupts: number[] = [];
   const errors: unknown[] = [];
@@ -1986,7 +1950,7 @@ async function fs_reset_during_slow_read(attach: typeof local) {
 
     const done = 0x8000;
     const done_word = () => new Int32Array(memory.buffer, done, 1)[0];
-    imports.reset(0, done);
+    imports.reset(0, done, 9);
     imports.disable_vring(0, 1);
     await turns();
     assert.equal(done_word(), 0, "reset waits for the request that holds guest memory");

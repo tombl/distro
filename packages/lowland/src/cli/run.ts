@@ -1,42 +1,64 @@
 // SPDX-License-Identifier: MIT
 
-import { SystemError, type ChildProcess, exitCode, type TerminalSize } from "../guest/index.ts";
-import type { Mount } from "../guest/index.ts";
-import { createNetwork, type Network } from "../machine/index.ts";
-import { NodeFS, nodeNetwork } from "../node/index.ts";
+import { nat_network } from "../node/nat.ts";
+import {
+  type ChildProcess,
+  exitCode,
+  type Guest,
+  guestAgent,
+  MountFlags,
+  type PowerOptions,
+  type SpawnOptions,
+  SystemError,
+  type TerminalSize,
+} from "../guest/index.ts";
+import { disk_with_serial, find_disks } from "../guest/disks.ts";
+import { mount_overlay } from "../guest/overlay.ts";
+import { rootImage } from "../image/index.ts";
+import {
+  blockDevice,
+  type BlockStorage,
+  bootMachine,
+  type Device,
+  entropyDevice,
+  fileSystemDevice,
+  type Machine,
+  type MachineExit,
+} from "../machine/index.ts";
+import { fileStorage, NodeFS } from "../node/index.ts";
 import { spawnSync } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import type { ReadStream, WriteStream } from "node:tty";
 import { parseArgs } from "node:util";
-import { bootLinux, type Linux, type LinuxOptions } from "../linux.ts";
 import { EXIT_FAILURE, UsageError } from "./usage.ts";
 
-export const runUsage = `Usage: lowland run [options] [--] [command...]
+export const runUsage = `Usage: lowland run [OPTIONS] [--] [COMMAND...]
 
 Run a command in a fresh Linux machine. With no command, start a shell, on a
 terminal when stdin is one.
 
 Options:
-  -v, --volume <src:dst[:mode]>  Mount a host directory or disk image (repeatable)
-      --image <path>             Boot this root image instead of the canonical one
-  -w, --workdir <dir>            Set the command working directory (default: /)
-  -e, --env <name[=value]>       Set an environment variable, or pass one through (repeatable)
-      --cpus <count>             Boot this many virtual CPUs (default: 1)
-      --network <none|nat>       Give the machine a network (default: none)
-  -t, --tty                      Run the command on a terminal; stdin must be one
-  -h, --help                     Show help
+      --image PATH      Boot a complete root image (default: bundled image)
+  -v, --volume SPEC     Mount a directory or disk at SRC:DST[:rw|ro|O] (repeatable)
+  -w, --workdir DIR     Start in this directory (default: /)
+  -e, --env NAME[=VAL]  Pass through or set a variable (repeatable)
+      --cpus N          Set virtual CPUs (default: 1)
+      --network MODE    Select none (default) or nat
+  -t, --tty             Allocate a guest terminal; stdin must be one
+  -h, --help            Show help
 
 A volume's source is a host directory, which is shared into the machine, or
 a disk image file, which is attached as a disk. Its mode is rw (the default),
 ro, or O, an overlay: the guest can write to it, but its writes last only as
 long as the machine and the source never changes. A volume at / replaces the
-root image. --image <path> is -v <path>:/:O, so the root image is never
-modified. The machine has a tmpfs at /run and /tmp unless a volume is there.
+root image. --image PATH is -v PATH:/:O, so the root image is never modified.
+The machine has a tmpfs at /run and /tmp unless a volume is there.
 
 With --network nat, the guest has egress through the host's sockets: its TCP
-connections and DNS lookups go out as lowland's own, and 192.0.2.1 reaches
-the host's loopback. With none, the machine has no network card.
+connections, UDP datagrams and DNS lookups go out as lowland's own, and
+192.0.2.1 reaches the host's loopback. With none, the machine has no network
+card.
 
 When stdin is a terminal and no command is given, or with --tty, the command
 runs on a guest terminal the size of the host's, with job control, and keys
@@ -66,11 +88,14 @@ const NETWORKS = ["none", "nat"] as const;
 
 const MODES = { rw: "rw", ro: "ro", O: "overlay" } as const;
 
+/** How a volume is mounted: read-write, read-only, or beneath a temporary writable layer. */
+export type VolumeMode = (typeof MODES)[keyof typeof MODES];
+
 /** A `--volume` value: a host path, where it goes in the guest, and how. */
 export interface Volume {
   source: string;
   path: string;
-  mode: Mount["mode"] & {};
+  mode: VolumeMode;
 }
 
 /** Splits `src:dst[:mode]`, where the source may itself contain colons. */
@@ -186,33 +211,230 @@ export function parseRunArgs(
   };
 }
 
+/** A volume attached to the machine as a device. */
+interface AttachedVolume extends Volume {
+  /** A disk's serial or a shared filesystem's tag. */
+  readonly name: string;
+  readonly kind: "disk" | "share";
+  /** A filesystem type, when it is known rather than probed. */
+  readonly type?: string;
+}
+
+/** Checks a host path is a directory or a regular file, and says which. */
+async function check_source(source: string) {
+  const info = await stat(source).catch(() => undefined);
+  if (!info) throw new Error(`${source} does not exist`);
+  // Opening a FIFO blocks, and a device is no disk image.
+  if (!info.isDirectory() && !info.isFile()) {
+    throw new Error(`${source} is neither a directory nor a regular file`);
+  }
+  return info.isDirectory();
+}
+
 /**
- * The `Linux` options for parsed arguments. A directory becomes a share and
- * anything else a disk, so the sources are checked here, where a failure
- * stops lowland rather than surfacing later in the guest.
+ * The devices for parsed arguments: the root image and the volumes, each
+ * with the name it has in the guest. The sources are checked here, where a
+ * failure stops lowland rather than surfacing in the guest. Storage opened
+ * before a failure is closed again.
  */
-export async function machineOptions(run: RunArguments, network?: Network): Promise<LinuxOptions> {
-  const mounts = await Promise.all(
-    run.volumes.map(async ({ source, path, mode }): Promise<Mount> => {
-      const info = await stat(source).catch(() => undefined);
-      if (!info) throw new Error(`${source} does not exist`);
-      // Opening a FIFO blocks, and a device is no disk image.
-      if (!info.isDirectory() && !info.isFile()) {
-        throw new Error(`${source} is neither a directory nor a regular file`);
-      }
-      if (info.isDirectory()) {
-        return { path, source: new NodeFS(source, { readOnly: mode !== "rw" }), mode };
-      }
-      return { path, source, mode };
-    }),
-  );
-  const root = mounts.findIndex(({ path }) => path === "/");
-  return {
-    image: root === -1 ? undefined : mounts.splice(root, 1)[0],
-    mounts,
-    cpus: run.cpus,
-    network,
+async function open_devices(run: RunArguments) {
+  const devices: Device[] = [];
+  const storages: BlockStorage[] = [];
+  const disk = async (storage: Promise<BlockStorage>, serial: string) => {
+    const opened = await storage;
+    storages.push(opened);
+    devices.push(blockDevice(opened, { serial }));
   };
+  try {
+    const volumes: AttachedVolume[] = [];
+    for (const [index, volume] of run.volumes.entries()) {
+      const name = volume.path === "/" ? "root" : `v${index}`;
+      const directory = await check_source(volume.source);
+      if (directory) {
+        const fs = new NodeFS(volume.source, { readOnly: volume.mode !== "rw" });
+        devices.push(fileSystemDevice(fs, { tag: name }));
+      } else {
+        await disk(fileStorage(volume.source, { writable: volume.mode === "rw" }), name);
+      }
+      volumes.push({ ...volume, name, kind: directory ? "share" : "disk" });
+    }
+    const index = volumes.findIndex(({ path }) => path === "/");
+    if (index !== -1) {
+      const [root] = volumes.splice(index, 1);
+      return { devices, root: root!, volumes };
+    }
+    await disk(rootImage(), "root");
+    const root: AttachedVolume = {
+      source: "the root image",
+      path: "/",
+      mode: "overlay",
+      name: "root",
+      kind: "disk",
+      type: "erofs",
+    };
+    return { devices, root, volumes };
+  } catch (error) {
+    await Promise.allSettled(storages.map(async (storage) => storage.close?.()));
+    throw error;
+  }
+}
+
+/** Mounts a guest's disks and shares, finding a type for each disk without one. */
+function mounter(guest: Guest, disks: Map<string, string[]>) {
+  let filesystems: Promise<string[]> | undefined;
+  const block_filesystems = async () => {
+    const table = await guest.fs.readTextFile("/proc/filesystems");
+    return table
+      .split("\n")
+      .filter((line) => line && !line.startsWith("nodev"))
+      .map((line) => line.trim());
+  };
+  return async (volume: AttachedVolume, target: string, flags: number) => {
+    if (volume.kind === "share") {
+      return guest.mount(volume.name, target, { type: "virtiofs", flags });
+    }
+    const device = disk_with_serial(disks, volume.name);
+    if (volume.type) return guest.mount(device, target, { type: volume.type, flags });
+    const attempts: [string, SystemError][] = [];
+    for (const type of await (filesystems ??= block_filesystems())) {
+      try {
+        return await guest.mount(device, target, { type, flags });
+      } catch (error) {
+        if (!(error instanceof SystemError)) throw error;
+        attempts.push([type, error]);
+      }
+    }
+    // EINVAL means "not this filesystem", so any other error is the one that
+    // explains the failure, such as EROFS from ext4 on read-only storage.
+    const explaining = attempts.find(([, error]) => error.code !== "EINVAL") ?? attempts.at(-1);
+    if (!explaining) throw new Error("no filesystem type supports block devices");
+    const tried = attempts.map(([type, error]) => `${type}: ${error.code}`).join(", ");
+    throw new Error(`${explaining[1].message} (tried ${tried})`, { cause: explaining[1] });
+  };
+}
+
+/** Runs one mount step, naming what it mounted in its failure. */
+async function step(what: string, path: string, run: () => Promise<void>) {
+  try {
+    await run();
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`mounting ${what} at ${path}: ${reason}`, { cause: error });
+  }
+}
+
+/** Overlay backing mounts stay in the initramfs, outside the final root. */
+const STAGING = "/run/lowland";
+
+/**
+ * Mounts the root, makes it the guest's root, then mounts scratch tmpfs at
+ * /run and /tmp, unless a volume is there, and the volumes, outer first.
+ */
+async function mount_system(
+  guest: Guest,
+  { root, volumes }: Awaited<ReturnType<typeof open_devices>>,
+) {
+  const mount = mounter(guest, await find_disks(guest));
+  const flags = (mode: VolumeMode) => (mode === "rw" ? 0 : MountFlags.RDONLY);
+
+  // Mounts a volume read-only beneath a writable layer in memory.
+  const overlay = async (volume: AttachedVolume, target: string) => {
+    const staging = `${STAGING}/${volume.name}`;
+    await guest.fs.mkdir(`${staging}/lower`, { recursive: true });
+    await mount(volume, `${staging}/lower`, MountFlags.RDONLY);
+    await mount_overlay(guest, target, [`${staging}/lower`], `${staging}/rw`);
+  };
+
+  await step(root.source, "/", async () => {
+    if (root.mode === "overlay") return overlay(root, "/sysroot");
+    await guest.fs.mkdir("/sysroot", { recursive: true });
+    await mount(root, "/sysroot", flags(root.mode));
+  });
+  // A minimal image, such as one with only BusyBox, need not carry mount points.
+  if (root.mode === "overlay") {
+    for (const name of ["dev", "sys", "proc"]) {
+      await guest.fs.mkdir(`/sysroot/${name}`, { recursive: true });
+    }
+  }
+
+  // Carry only the merged mounts across the pivot on devtmpfs. The guest
+  // may supply its own /run, including a read-only or host-backed directory.
+  const staged = (volume: AttachedVolume) => `/dev/.lowland-${volume.name}`;
+  for (const volume of volumes) {
+    if (volume.mode !== "overlay") continue;
+    await step(volume.source, volume.path, () => overlay(volume, staged(volume)));
+  }
+  await guest.enterRoot("/sysroot");
+
+  for (const [path, mode] of [
+    ["/run", "0755"],
+    ["/tmp", "1777"],
+  ] as const) {
+    if (volumes.some((volume) => volume.path === path)) continue;
+    await step("tmpfs", path, async () => {
+      await guest.fs.mkdir(path, { recursive: true });
+      await guest.mount("tmpfs", path, { type: "tmpfs", data: `mode=${mode}` });
+    });
+  }
+
+  // A volume inside another goes on top of it.
+  const depth = (path: string) => path.split("/").filter(Boolean).length;
+  const ordered = volumes.toSorted((a, b) => depth(a.path) - depth(b.path));
+  for (const volume of ordered) {
+    await step(volume.source, volume.path, async () => {
+      await guest.fs.mkdir(volume.path, { recursive: true });
+      if (volume.mode !== "overlay") {
+        return mount(volume, volume.path, flags(volume.mode));
+      }
+      await guest.mount(staged(volume), volume.path, { flags: MountFlags.MOVE });
+      await guest.fs.remove(staged(volume));
+    });
+  }
+}
+
+/** The machine `execute()` runs a command in. */
+export interface RunMachine {
+  spawn(argv: readonly string[], options?: SpawnOptions): Promise<ChildProcess>;
+  shutdown(options?: PowerOptions): Promise<MachineExit>;
+}
+
+/**
+ * Boots a machine for parsed arguments, with its root and volumes mounted.
+ * The network, if any, is closed once the machine has ended.
+ */
+export async function startMachine(run: RunArguments): Promise<RunMachine> {
+  const opened = await open_devices(run);
+  const network = run.network === "nat" ? nat_network() : undefined;
+  const agent = guestAgent();
+  let machine: Machine;
+  try {
+    machine = await bootMachine({
+      cpus: run.cpus ?? 1,
+      devices: [agent, entropyDevice(), ...opened.devices, ...(network ? [network.device] : [])],
+    });
+  } catch (error) {
+    network?.close();
+    throw error;
+  }
+  void machine.exited.then(() => network?.close());
+  let guest: Guest;
+  try {
+    guest = await agent.init(machine);
+  } catch (error) {
+    await machine[Symbol.asyncDispose]();
+    throw error;
+  }
+  try {
+    await mount_system(guest, opened);
+  } catch (error) {
+    // The agent syncs and unmounts what was mounted, so a writable disk
+    // needs no journal recovery.
+    await guest
+      .shutdown({ timeoutMs: SHUTDOWN_TIMEOUT_MS })
+      .catch(() => machine[Symbol.asyncDispose]());
+    throw error;
+  }
+  return guest;
 }
 
 /** The host terminal a guest terminal follows. */
@@ -250,21 +472,21 @@ function disable_output_processing(input: ReadStream) {
   }
 }
 
-function window_size(terminal: HostTerminal): TerminalSize {
+export function window_size(terminal: HostTerminal): TerminalSize {
   const { rows = 24, columns = 80 } = terminal.output ?? {};
   return { rows, columns };
 }
 
 async function spawn(
-  linux: Linux,
+  machine: RunMachine,
   run: RunArguments,
   argv: string[],
   terminal: HostTerminal | undefined,
 ) {
   try {
-    if (!terminal) return await linux.spawn(argv, { cwd: run.cwd, env: run.env });
+    if (!terminal) return await machine.spawn(argv, { cwd: run.cwd, env: run.env });
     // Like docker run -t, which sets TERM for a terminal it allocates.
-    return await linux.spawn(argv, {
+    return await machine.spawn(argv, {
       cwd: run.cwd,
       env: { TERM: "xterm", ...run.env },
       terminal: window_size(terminal),
@@ -369,7 +591,7 @@ async function forward_output(
  * until the process exits, so keys like Ctrl-C reach the guest's line
  * discipline instead of signalling lowland.
  */
-async function attach(child: ChildProcess, terminal: HostTerminal | undefined) {
+export async function attach(child: ChildProcess, terminal: HostTerminal | undefined) {
   // On a terminal, a hangup of the host's goes to the guest's too, and its
   // session leader decides what to do, as with the other signals.
   const signals = terminal
@@ -449,8 +671,8 @@ const SHUTDOWN_TIMEOUT_MS = 10_000;
 export interface ExecuteOptions {
   /** Runs the command on a guest terminal attached to this host terminal. */
   terminal?: HostTerminal;
-  /** Creates the machine. Defaults to `bootLinux`. */
-  create?: (options: LinuxOptions) => Promise<Linux>;
+  /** Creates the machine. Defaults to `startMachine`. */
+  create?: (run: RunArguments) => Promise<RunMachine>;
 }
 
 /**
@@ -460,49 +682,44 @@ export interface ExecuteOptions {
 export async function execute(
   parsed: RunArguments,
   argv: string[],
-  { terminal, create = bootLinux }: ExecuteOptions = {},
+  { terminal, create = startMachine }: ExecuteOptions = {},
 ): Promise<number> {
-  const network = parsed.network === "nat" ? createNetwork(nodeNetwork()) : undefined;
   let spawning = true;
   let pending: "SIGINT" | "SIGTERM" | "SIGHUP" | undefined;
+  let machine: RunMachine;
   try {
-    let linux: Linux;
-    try {
-      linux = await create(await machineOptions(parsed, network));
-    } catch (error) {
-      report(error);
-      return EXIT_FAILURE;
-    }
-    // A signal must not end lowland before the guest has shut down and
-    // flushed its disks. One that arrives while the command starts is kept
-    // for it. While the command runs, attach() forwards signals to it.
-    // Afterwards they are ignored, and the shutdown timeout bounds the wait.
-    const held = terminal
-      ? (["SIGINT", "SIGTERM", "SIGHUP"] as const)
-      : (["SIGINT", "SIGTERM"] as const);
-    const holds = held.map(
-      (signal) =>
-        [
-          signal,
-          () => {
-            if (spawning) pending ??= signal;
-          },
-        ] as const,
-    );
-    for (const [signal, hold] of holds) process.on(signal, hold);
-    try {
-      return await finish(linux);
-    } finally {
-      for (const [signal, hold] of holds) process.off(signal, hold);
-    }
+    machine = await create(parsed);
+  } catch (error) {
+    report(error);
+    return EXIT_FAILURE;
+  }
+  // A signal must not end lowland before the guest has shut down and
+  // flushed its disks. One that arrives while the command starts is kept
+  // for it. While the command runs, attach() forwards signals to it.
+  // Afterwards they are ignored, and the shutdown timeout bounds the wait.
+  const held = terminal
+    ? (["SIGINT", "SIGTERM", "SIGHUP"] as const)
+    : (["SIGINT", "SIGTERM"] as const);
+  const holds = held.map(
+    (signal) =>
+      [
+        signal,
+        () => {
+          if (spawning) pending ??= signal;
+        },
+      ] as const,
+  );
+  for (const [signal, hold] of holds) process.on(signal, hold);
+  try {
+    return await finish(machine);
   } finally {
-    network?.close();
+    for (const [signal, hold] of holds) process.off(signal, hold);
   }
 
-  async function finish(linux: Linux) {
+  async function finish(machine: RunMachine) {
     let code: number;
     try {
-      const child = await spawn(linux, parsed, argv, terminal);
+      const child = await spawn(machine, parsed, argv, terminal);
       spawning = false;
       if (typeof child !== "number" && pending) void child.kill(pending).catch(() => {});
       code = typeof child === "number" ? child : await attach(child, terminal);
@@ -511,7 +728,7 @@ export async function execute(
       code = EXIT_FAILURE;
     }
     // The guest ends its processes, then syncs and unmounts its disks.
-    const exit = await linux.shutdown({ timeoutMs: SHUTDOWN_TIMEOUT_MS });
+    const exit = await machine.shutdown({ timeoutMs: SHUTDOWN_TIMEOUT_MS });
     if (exit.reason !== "poweroff") {
       report(
         exit.reason === "crash"

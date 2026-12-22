@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-import { Bytes, FixedArray, Struct, U16BE, U16LE, U8 } from "../../bytes/index.ts";
+import { Bytes, Struct, U16LE, U8 } from "../../bytes/index.ts";
+import {
+  deviceMac,
+  type EthernetNetwork,
+  type EthernetPort,
+  type MacAddress,
+} from "../../network/ethernet.ts";
 import { assert } from "../util.ts";
-import { type Device, public_handle, VirtioDevice } from "./device.ts";
+import { LocalDevice, type VirtioDevice } from "./device.ts";
 import type { Virtqueue, VirtqueueChain } from "./queue.ts";
 import { RxQueue } from "./rx.ts";
 
@@ -24,141 +30,22 @@ class VirtioNetHeader extends Struct({
   buffer_count: U16LE,
 }) {}
 
-const Mac = FixedArray(U8, 6);
-
-class EthernetHeader extends Struct({
-  destination: Mac,
-  source: Mac,
-  type: U16BE,
-}) {}
-
-/** A MAC address as six bytes. */
-export type MacAddress = readonly [number, number, number, number, number, number];
-
-/**
- * One port on an Ethernet switch. Frames addressed to the port arrive at
- * the handler given to `addPort`.
- */
-export interface EthernetPort {
-  /**
-   * Injects a frame into the switch. A frame for one known recipient settles
-   * once that recipient's handler accepts it, so awaiting `send` applies the
-   * recipient's backpressure. Flooded frames do not wait.
-   */
-  send(frame: Uint8Array): Promise<void>;
-  /** Removes the port from the switch. */
-  close(): void;
-}
-
-/** A learning Ethernet switch, created by `ethernetNetwork`. */
-export interface EthernetNetwork {
-  /**
-   * Adds a port. Frames addressed to it arrive at `receive`, which may return
-   * a promise to hold back unicast senders until it can take more.
-   */
-  addPort(receive: (frame: Uint8Array) => void | PromiseLike<void>): EthernetPort;
-  /** Closes every port. */
-  close(): void;
-}
-
-interface SwitchPort {
-  receive(frame: Uint8Array): void | PromiseLike<void>;
-  closed: boolean;
-}
-
-function mac_key(address: readonly number[]) {
-  return Array.from(address, (byte) => byte.toString(16).padStart(2, "0")).join(":");
-}
-
-function is_multicast(address: readonly number[]) {
-  return (address[0]! & 1) !== 0;
-}
-
-async function flood_copy(recipient: SwitchPort, frame: Uint8Array) {
-  try {
-    await recipient.receive(frame.slice());
-  } catch {
-    // A port can throw or reject. Only its own copy is lost.
-  }
-}
-
-/** A small learning Ethernet switch. Unknown and multicast frames are flooded. */
-export function ethernetNetwork(): EthernetNetwork {
-  const ports = new Set<SwitchPort>();
-  const learned = new Map<string, SwitchPort>();
-  let closed = false;
-
-  function addPort(receive: (frame: Uint8Array) => void | PromiseLike<void>): EthernetPort {
-    assert(!closed, "cannot add a port to a closed Ethernet network");
-    const port: SwitchPort = { receive, closed: false };
-    ports.add(port);
-
-    return {
-      async send(frame) {
-        if (closed) return;
-        assert(!port.closed, "cannot send from a closed Ethernet port");
-        assert(
-          frame.byteLength >= EthernetHeader.size,
-          "Ethernet frame is shorter than its header",
-        );
-        const header = new EthernetHeader(frame);
-        learned.set(mac_key(header.source), port);
-
-        const destination = learned.get(mac_key(header.destination));
-        const recipients =
-          destination && !is_multicast(header.destination)
-            ? destination === port || destination.closed
-              ? []
-              : [destination]
-            : Array.from(ports, (candidate) =>
-                candidate !== port && !candidate.closed ? candidate : undefined,
-              ).filter((candidate): candidate is SwitchPort => !!candidate);
-        if (destination && recipients.length === 1) {
-          await recipients[0]!.receive(frame.slice());
-          return;
-        }
-        // One stalled port must not hold up a flood to the others.
-        for (const recipient of recipients) void flood_copy(recipient, frame);
-      },
-      close() {
-        if (port.closed) return;
-        port.closed = true;
-        ports.delete(port);
-        for (const [mac, owner] of learned) {
-          if (owner === port) learned.delete(mac);
-        }
-      },
-    };
-  }
-
-  return {
-    addPort,
-    close() {
-      if (closed) return;
-      closed = true;
-      for (const port of ports) port.closed = true;
-      ports.clear();
-      learned.clear();
-    },
-  };
-}
-
 /** A virtio-net NIC attached to an Ethernet network. */
-export interface EthernetDevice extends Device {
+export interface NetworkDevice extends VirtioDevice {
   /** The NIC's MAC address. */
   readonly macAddress: MacAddress;
 }
 
 /** Configuration for a virtio-net NIC. */
-export interface EthernetDeviceOptions {
+export interface NetworkDeviceOptions {
   /** Defaults to a random locally-administered address. */
   macAddress?: MacAddress;
-}
-
-function random_mac(): MacAddress {
-  const address = crypto.getRandomValues(new Uint8Array(6));
-  address[0] = (address[0]! | 0x02) & 0xfe;
-  return Array.from(address) as unknown as MacAddress;
+  /**
+   * Adds `ip=dhcp`. Linux selects one responding interface across the
+   * machine and waits for DHCP before init. Omit this for an unconfigured
+   * NIC or when selecting an interface explicitly with kernel arguments.
+   */
+  dhcp?: boolean;
 }
 
 function write_frame(chain: VirtqueueChain, frame: Uint8Array) {
@@ -190,7 +77,7 @@ interface PendingFrame {
   delivered?: PromiseWithResolvers<void>;
 }
 
-class VirtioNic extends VirtioDevice {
+class VirtioNic extends LocalDevice {
   readonly #port: EthernetPort;
   readonly #rx = new RxQueue();
   readonly #pending: PendingFrame[] = [];
@@ -200,12 +87,10 @@ class VirtioNic extends VirtioDevice {
    * keeps the frame.
    */
   readonly #waiting = new Set<() => void>();
-  readonly #on_restart: (() => void) | undefined;
 
-  constructor(network: EthernetNetwork, macAddress: MacAddress, on_restart?: () => void) {
+  constructor(network: EthernetNetwork, macAddress: MacAddress) {
     super({ id: 1, queues: 2, features: 1n << 5n, config: Uint8Array.from(macAddress) });
     this.#port = network.addPort((frame) => this.#receive(frame));
-    this.#on_restart = on_restart;
   }
 
   #receive(frame: Uint8Array): void | Promise<void> {
@@ -276,12 +161,6 @@ class VirtioNic extends VirtioDevice {
     this.#abandon_transmits();
   }
 
-  protected restart() {
-    // Frames for the previous boot have no one left to read them.
-    for (const { delivered } of this.#pending.splice(0)) delivered?.resolve();
-    this.#on_restart?.();
-  }
-
   #abandon_transmits() {
     for (const abandon of this.#waiting) abandon();
     this.#waiting.clear();
@@ -302,26 +181,11 @@ class VirtioNic extends VirtioDevice {
  * past a small backlog, the NIC's port handler returns a promise, so unicast
  * senders that await `EthernetPort.send` are throttled to the guest's pace.
  */
-export function ethernetDevice(
+export function networkDevice(
   network: EthernetNetwork,
-  { macAddress = random_mac() }: EthernetDeviceOptions = {},
-): EthernetDevice {
-  assert(
-    macAddress.length === 6 &&
-      macAddress.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255),
-    "invalid MAC address",
-  );
-  return public_handle(new VirtioNic(network, macAddress), { macAddress });
-}
-
-/**
- * An `ethernetDevice` that calls `on_restart` when its machine reboots, for
- * a network that has to forget the previous boot's connections.
- */
-export function restartable_ethernet_device(
-  network: EthernetNetwork,
-  macAddress: MacAddress,
-  on_restart: () => void,
-): EthernetDevice {
-  return public_handle(new VirtioNic(network, macAddress, on_restart), { macAddress });
+  options: NetworkDeviceOptions = {},
+): NetworkDevice {
+  const macAddress = deviceMac(options.macAddress);
+  const virtio = new VirtioNic(network, macAddress);
+  return options.dhcp ? { virtio, macAddress, args: ["ip=dhcp"] } : { virtio, macAddress };
 }

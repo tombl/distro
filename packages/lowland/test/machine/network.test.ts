@@ -2,202 +2,202 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createNetwork } from "../../src/machine/network/network.ts";
-import type { Machine } from "../../src/machine/index.ts";
-import { configure_machine, run_machine_booted } from "../../src/machine/plugin-internal.ts";
-import type { MachinePlugin } from "../../src/machine/plugin.ts";
-import type { Device } from "../../src/machine/virtio/device.ts";
-import { device_of } from "../../src/machine/virtio/device.ts";
+import { bootMachine } from "../../src/machine/index.ts";
+import { networkDevice, type NetworkDevice } from "../../src/machine/virtio/net.ts";
+import { ethernetNetwork, type MacAddress } from "../../src/network/ethernet.ts";
 import { attach_devices, close_device } from "./virtio-fixture.ts";
 
-function nics(devices: readonly Device[]) {
-  return devices.filter((device) => "macAddress" in device);
+const BROADCAST: MacAddress = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+const VIRTIO_NET_HEADER = 12;
+const AVAIL = 1 << 7;
+const WRITE = 1 << 1;
+const TX_RING = 0x800;
+const TX_BUFFER = 0x900;
+const RX_RING = 0;
+const RX_BUFFER = 0x1000;
+
+function frame(destination: MacAddress, source: MacAddress, payload: number) {
+  return Uint8Array.from([...destination, ...source, 0x88, 0xb5, payload]);
 }
 
-const ip = (address: string) => `ip=${address}::192.0.2.1:255.255.255.0:lowland:eth0:off:192.0.2.1`;
-
-const failing: MachinePlugin = {
-  configure() {
-    throw new Error("a later plugin failed");
-  },
-};
-
-/** Configures a machine with `attachment` and runs its booted hooks, as a boot does. */
-async function boot(attachment: MachinePlugin) {
-  const configured = await configure_machine([], [attachment]);
-  await run_machine_booted([attachment], {} as Machine);
-  return configured;
+const tick = () => new Promise((resolve) => setTimeout(resolve, 1));
+async function until(condition: () => boolean) {
+  for (let i = 0; i < 100 && !condition(); i++) await tick();
+  assert.ok(condition(), "condition not reached");
 }
 
-test("an attachment adds the NIC and the kernel's ip= together", async () => {
-  using network = createNetwork();
-  const attachment = network.attach();
-  const configured = await configure_machine(["console=hvc0"], [attachment]);
-  assert.equal(attachment.address, "192.0.2.2");
-  assert.deepEqual(configured.args, ["console=hvc0", ip("192.0.2.2")]);
-  assert.equal(nics(configured.devices).length, 1);
-  assert.deepEqual(
-    (nics(configured.devices)[0] as unknown as { macAddress: readonly number[] }).macAddress,
-    [0x02, 0, 0, 0, 0, 2],
-  );
-  await Promise.all(configured.devices.map(close_device));
-});
-
-test("a machine without an attachment has neither a NIC nor ip=", async () => {
-  using network = createNetwork();
-  network.attach();
-  const configured = await configure_machine([], []);
-  assert.deepEqual(configured.args, []);
-  assert.deepEqual(nics(configured.devices), []);
-});
-
-test("a machine takes one network attachment", async () => {
-  using network = createNetwork();
-  using other = createNetwork();
-  for (const second of [network.attach(), other.attach()]) {
-    const first = network.attach();
-    await assert.rejects(
-      configure_machine([], [first, second]),
-      new Error(
-        "a machine takes one network attachment, because the kernel's ip= configures one interface",
-      ),
-    );
-    // The failed configuration closed the first NIC, which detached it.
-    await new Promise((resolve) => setImmediate(resolve));
-    await assert.rejects(
-      first.connect({ port: 1, transport: "udp" }),
-      new Error(`${first.address} is not attached to this network`),
-    );
-  }
-});
-
-test("an attachment belongs to one machine", async () => {
-  using network = createNetwork();
-  const attachment = network.attach();
-  const configured = await configure_machine([], [attachment]);
-  await assert.rejects(
-    configure_machine([], [attachment]),
-    new Error("network attachment 192.0.2.2 is already attached to a machine"),
-  );
-  await Promise.all(configured.devices.map(close_device));
-});
-
-test("an attachment joins the network only when a machine configures it", async () => {
-  using network = createNetwork();
-  const attachment = network.attach();
-  assert.throws(
-    () => attachment.address,
-    new Error("a network attachment has no address until a machine configures it"),
-  );
-  await assert.rejects(
-    attachment.connect({ port: 1, transport: "udp" }),
-    new Error("the attachment is not attached to this network"),
-  );
-  await assert.rejects(
-    network.connect({ hostname: "192.0.2.2", port: 1, transport: "udp" }),
-    new Error("192.0.2.2 is not attached to this network"),
-  );
-  const configured = await configure_machine([], [attachment]);
-  const channel = await attachment.connect({ port: 1, transport: "udp" });
-  channel.close();
-  await Promise.all(configured.devices.map(close_device));
-  await new Promise((resolve) => setImmediate(resolve));
-  await assert.rejects(
-    attachment.connect({ port: 1, transport: "udp" }),
-    new Error("192.0.2.2 is not attached to this network"),
-  );
-});
-
-test("a closed network attaches nothing", async () => {
-  const network = createNetwork();
-  const attachment = network.attach();
-  network.close();
-  assert.throws(() => network.attach(), new Error("network is closed"));
-  await assert.rejects(configure_machine([], [attachment]), new Error("network is closed"));
-});
-
-test("attachments that no machine configures take no addresses", async () => {
-  using network = createNetwork();
-  for (let i = 0; i < 300; i++) network.attach();
-  const attachment = network.attach();
-  const configured = await configure_machine([], [attachment]);
-  assert.equal(attachment.address, "192.0.2.2");
-  await Promise.all(configured.devices.map(close_device));
-});
-
-test("a machine that fails before it boots gives its address back", async () => {
-  using network = createNetwork();
-  for (let i = 0; i < 300; i++) {
-    const attachment = network.attach();
-    await assert.rejects(configure_machine([], [attachment, failing]), /a later plugin failed/);
-    assert.equal(attachment.address, "192.0.2.2");
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  const attachment = network.attach();
-  const configured = await boot(attachment);
-  assert.equal(attachment.address, "192.0.2.2");
-  await Promise.all(configured.devices.map(close_device));
-});
-
-test("an address that a machine booted with is not handed out again", async () => {
-  using network = createNetwork();
-  const first = network.attach();
-  const configured = await boot(first);
-  assert.equal(first.address, "192.0.2.2");
-  await Promise.all(configured.devices.map(close_device));
-  await new Promise((resolve) => setImmediate(resolve));
-  // The first machine is gone, but its address is not reused, so a stale
-  // caller cannot reach a different machine through it.
-  await assert.rejects(
-    first.connect({ port: 1, transport: "udp" }),
-    new Error("192.0.2.2 is not attached to this network"),
-  );
-  const second = network.attach();
-  const next = await configure_machine([], [second]);
-  assert.equal(second.address, "192.0.2.3");
-  await Promise.all(next.devices.map(close_device));
-});
-
-test("a network runs out after 253 booted machines", async () => {
-  using network = createNetwork();
-  for (let suffix = 2; suffix <= 254; suffix++) {
-    const attachment = network.attach();
-    const configured = await boot(attachment);
-    assert.equal(attachment.address, `192.0.2.${suffix}`);
-    await Promise.all(configured.devices.map(close_device));
-  }
-  await assert.rejects(
-    configure_machine([], [network.attach()]),
-    new Error("network has no guest addresses left"),
-  );
-});
-
-test("a reboot forgets the guest's connections and keeps its address", async () => {
-  using network = createNetwork();
-  const attachment = network.attach();
-  const configured = await boot(attachment);
-  const [nic] = nics(configured.devices);
-  assert.ok(nic);
-  attach_devices({
-    memory: new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }),
-    devices: [nic],
-    trigger_irq() {},
+/** Drives one NIC's virtqueues from the guest's side. */
+function guest(device: NetworkDevice) {
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+  let interrupts = 0;
+  const imports = attach_devices({
+    memory,
+    devices: [device],
+    trigger_irq() {
+      interrupts += 1;
+    },
     on_error(error) {
       throw error;
     },
   });
-  const channel = await attachment.connect({ port: 1, transport: "udp" });
-  const reader = channel.readable.getReader();
-  await device_of(nic).detach();
-  // The previous boot's flow ended, as its socket did.
-  assert.equal((await reader.read()).done, true);
-  await assert.rejects(
-    channel.writable.getWriter().write(new Uint8Array(1)),
-    /UDP connection is closed/,
-  );
-  // The address and the NIC stay, for the next boot.
-  assert.equal(attachment.address, "192.0.2.2");
-  const next = await attachment.connect({ port: 1, transport: "udp" });
-  next.close();
-  await Promise.all(configured.devices.map(close_device));
+  const descriptor = (ring: number, address: number, length: number, flags: number) => {
+    const view = new DataView(memory.buffer, ring, 16);
+    view.setBigUint64(0, BigInt(address), true);
+    view.setUint32(8, length, true);
+    view.setUint16(12, 0, true);
+    view.setUint16(14, flags, true);
+  };
+  return {
+    get interrupts() {
+      return interrupts;
+    },
+    /** Posts one receive buffer. */
+    listen() {
+      descriptor(RX_RING, RX_BUFFER, 128, AVAIL | WRITE);
+      imports.enable_vring(0, 0, 1, RX_RING, 1);
+      imports.notify(0, 0);
+    },
+    /** The frame in the receive buffer, if one arrived. */
+    received(length: number) {
+      const bytes = new Uint8Array(memory.buffer, RX_BUFFER + VIRTIO_NET_HEADER, length);
+      return bytes.every((byte) => byte === 0) ? undefined : [...bytes];
+    },
+    transmit(bytes: Uint8Array) {
+      new Uint8Array(memory.buffer, TX_BUFFER, VIRTIO_NET_HEADER + bytes.byteLength).set(
+        bytes,
+        VIRTIO_NET_HEADER,
+      );
+      descriptor(TX_RING, TX_BUFFER, VIRTIO_NET_HEADER + bytes.byteLength, AVAIL);
+      imports.enable_vring(0, 1, 1, TX_RING, 2);
+      imports.notify(0, 1);
+    },
+  };
+}
+
+test("a NIC exposes its MAC address as virtio-net config", async () => {
+  using lan = ethernetNetwork();
+  const device = networkDevice(lan, { macAddress: [0x02, 0xaa, 0, 0, 0, 7] });
+  assert.equal(device.virtio.id, 1);
+  assert.deepEqual(device.macAddress, [0x02, 0xaa, 0, 0, 0, 7]);
+  assert.equal("args" in device, false);
+  await close_device(device);
+});
+
+test("a random MAC address is unicast and locally administered", async () => {
+  using lan = ethernetNetwork();
+  for (let i = 0; i < 32; i++) {
+    const device = networkDevice(lan);
+    assert.equal(device.macAddress.length, 6);
+    assert.equal(device.macAddress[0]! & 0x03, 0x02);
+    await close_device(device);
+  }
+});
+
+test("only dhcp: true asks the kernel to configure the NIC", async () => {
+  using lan = ethernetNetwork();
+  const dhcp = networkDevice(lan, { dhcp: true });
+  const off = networkDevice(lan, { dhcp: false });
+  assert.deepEqual(dhcp.args, ["ip=dhcp"]);
+  assert.equal(off.args, undefined);
+  await close_device(dhcp);
+  await close_device(off);
+});
+
+test("invalid MAC addresses are rejected", () => {
+  using lan = ethernetNetwork();
+  for (const macAddress of [
+    [2, 0, 0, 0, 0],
+    [2, 0, 0, 0, 0, 256],
+    [2, 0, 0, 0, 0, -1],
+    [2, 0, 0, 0, 0, 1.5],
+  ]) {
+    assert.throws(
+      () => networkDevice(lan, { macAddress: macAddress as unknown as MacAddress }),
+      /invalid MAC address/,
+    );
+  }
+});
+
+test("raw Ethernet frames pass between a host port and a NIC unchanged", async () => {
+  using lan = ethernetNetwork();
+  const nic: MacAddress = [2, 0, 0, 0, 0, 1];
+  const host: MacAddress = [2, 0, 0, 0, 0, 0x10];
+  const device = networkDevice(lan, { macAddress: nic });
+  const from_guest: number[][] = [];
+  const port = lan.addPort((bytes) => void from_guest.push([...bytes]));
+  const side = guest(device);
+
+  const outbound = frame(BROADCAST, nic, 0x41);
+  side.transmit(outbound);
+  await until(() => from_guest.length === 1);
+  assert.deepEqual(from_guest[0], [...outbound]);
+
+  side.listen();
+  const inbound = frame(nic, host, 0x42);
+  await port.send(inbound);
+  assert.deepEqual(side.received(inbound.byteLength), [...inbound]);
+
+  port.close();
+  await close_device(device);
+});
+
+test("NICs on one network reach each other, and only their own network", async () => {
+  using lan = ethernetNetwork();
+  using other = ethernetNetwork();
+  const a_mac: MacAddress = [2, 0, 0, 0, 0, 1];
+  const b_mac: MacAddress = [2, 0, 0, 0, 0, 2];
+  const a = guest(networkDevice(lan, { macAddress: a_mac }));
+  const b_device = networkDevice(lan, { macAddress: b_mac });
+  const b = guest(b_device);
+  const c_device = networkDevice(other, { macAddress: [2, 0, 0, 0, 0, 3] });
+  const c = guest(c_device);
+  b.listen();
+  c.listen();
+
+  const hello = frame(BROADCAST, a_mac, 0x51);
+  a.transmit(hello);
+  await until(() => b.received(hello.byteLength) !== undefined);
+  assert.deepEqual(b.received(hello.byteLength), [...hello]);
+  await tick();
+  assert.equal(c.received(hello.byteLength), undefined);
+
+  // B's reply is unicast to the address the switch learned from A.
+  a.listen();
+  const reply = frame(a_mac, b_mac, 0x52);
+  b.transmit(reply);
+  await until(() => a.received(reply.byteLength) !== undefined);
+  assert.deepEqual(a.received(reply.byteLength), [...reply]);
+
+  await close_device(b_device);
+  await close_device(c_device);
+});
+
+test("an offline NIC transmits into an empty network without stalling", async () => {
+  using lan = ethernetNetwork();
+  const mac: MacAddress = [2, 0, 0, 0, 0, 1];
+  const device = networkDevice(lan, { macAddress: mac });
+  const side = guest(device);
+  side.transmit(frame(BROADCAST, mac, 1));
+  await until(() => side.interrupts > 0);
+  await close_device(device);
+});
+
+test("a NIC on a closed network stays usable and silent", async () => {
+  const lan = ethernetNetwork();
+  const mac: MacAddress = [2, 0, 0, 0, 0, 1];
+  const device = networkDevice(lan, { macAddress: mac });
+  lan.close();
+  const side = guest(device);
+  side.listen();
+  side.transmit(frame(BROADCAST, mac, 1));
+  await until(() => side.interrupts > 0);
+  assert.equal(side.received(15), undefined);
+  await close_device(device);
+});
+
+test("a failed boot closes its NIC", async () => {
+  using lan = ethernetNetwork();
+  const device = networkDevice(lan, { macAddress: [2, 0, 0, 0, 0, 1] });
+  await assert.rejects(bootMachine({ cpus: 0, devices: [device] }), /cpus/);
+  await device.virtio.closed;
 });

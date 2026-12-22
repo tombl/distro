@@ -1,40 +1,31 @@
-# Guest agent protocol, version 6
+# Guest agent protocol
 
-The guest agent is a dumb syscall executor. It knows nothing about paths,
-stat layouts, directories, or flags — every operation-specific decision
-lives in the host library (`packages/lowland/src/guest`), which composes injected
-syscalls. Process lifecycle (`spawn`/`reap`) is the only domain knowledge
-the agent owns, because it is the process's parent and must be, and as
-PID 1 it enters the root the host prepared (`switch_root`). It knows no
-filesystems: the host mounts everything with ordinary syscalls. It makes no
-descriptors for a process either: the host makes pipes and terminals with
-ordinary syscalls and names them in the spawn's file actions.
-
-This file is the frozen contract between `agent.c` and the host library.
-Both sides implement it exactly; neither side extends it unilaterally. All
-integers are little-endian; there is no alignment padding.
+The host library in `packages/lowland/src/guest` issues Linux syscalls and
+builds the file actions for `posix_spawn`. The guest agent implements those
+two requests, runs as PID 1, and cleans up when a session ends. This wire
+format is private to a release. The agent and host library ship together
+and must be updated together. Integers are little-endian without padding.
 
 ## Transport
 
-Two vsock ports, both handshaking with 8 bytes
-`{ magic u32 = 0x584e4c54, version u16 = 6, reserved u16 = 0 }` sent by the
-host and echoed verbatim by the agent (the echo doubles as the readiness
-signal).
+On both vsock ports the host sends the eight ASCII bytes `lowland\n`.
+The agent echoes them when ready. The greeting identifies the service.
+There is no version negotiation.
 
-- **Session, port 1024.** One connection, opened first and pinned for the
-  session's lifetime. It carries no requests: it exists because a session
-  needs a death signal that cannot be stuck behind a blocked syscall. The
-  agent parks the session process reading it; EOF — or any payload byte,
-  which means the two sides disagree — exits that process, atomically closing
-  every lane and session-owned fd. Its parent, the session's keeper, then
-  SIGKILLs and reaps every remaining descendant before PID 1 returns to
-  `accept()`, so a fresh host can attach during development without
-  inheriting resources from the abandoned session.
-- **Lanes, port 1025.** Up to 64 connections. The host opens them on demand
-  and pools them; the agent creates one worker thread as each lane connects.
-  A lane carries strictly serial request/reply exchanges: the host writes one
-  request and reads its complete reply before reusing the lane. Concurrency is
-  the number of lanes in flight; a blocking syscall occupies only its own lane.
+- **Session, port 1024.** Open this connection first. After the greeting
+  the agent sends its epoll descriptor as a u32. The host uses that
+  descriptor in `epoll_ctl` requests on the lanes. For each ready descriptor
+  the agent sends a 12-byte record `{ events u32, token u64 }` on the
+  session connection. Records may cross vsock packet boundaries.
+  The host sends no more data here. EOF or unexpected input ends the session
+  even when all syscall lanes are blocked.
+- **Lanes, port 1025.** Each connection gets one worker thread. If the agent
+  cannot start it, the lane closes before the greeting and the session stays
+  alive. The host writes one request and reads its full reply before reusing
+  a lane. It opens lanes on demand so a blocked syscall can always be
+  unblocked by another call. Each idle lane also keeps a JavaScript worker
+  alive. The host keeps one for serial work and caches up to seven more for
+  120 ms each to handle bursts.
 
 Because a lane is serial, there is no framing: no lengths (except spawn's,
 below), no request ids, no reply demultiplexing. Every message's size is
@@ -85,10 +76,10 @@ not end the search, and finding nothing is `EACCES` if any entry was, else
 `ENOENT`. A malformed action list is `EINVAL` wherever it goes wrong. A
 `dup2` or `close` of a negative descriptor fails the spawn with `EBADF`, and
 a bad descriptor or path at run time with the errno the action failed with,
-both indistinguishable from the `exec`'s own errors. The agent tracks the process in a fixed table (16 entries; `EAGAIN`
-when full — the host's process cap makes this unreachable). Success reply
-body: `{ pid u32 }`. From here stdio is plain injected `read`/`write`/`close`
-on the host's descriptors, and signals are plain injected `kill`.
+both indistinguishable from the `exec`'s own errors. The process starts with
+an empty signal mask. Success reply body: `{ pid u32 }`. From here stdio is
+plain injected `read`/`write`/`close` on the host's descriptors, and signals
+and waiting are plain injected syscalls (below).
 
 The host makes what the actions name:
 
@@ -104,26 +95,25 @@ The host makes what the actions name:
 - `/dev/null` with an `open` action, and a file it already holds open with
   `dup2`.
 
-**Reap (kind 3):** `{ pid u32 }`. Blocking `waitpid`; frees the table
-entry; success reply body `{ status u32 }` (raw wait status — the host owns
-the WIFEXITED bit math). The host reaps every spawn exactly once, including
-on the abort path. Reaping an untracked pid is `ECHILD` from the kernel.
+## Process I/O
 
-**Switch root (kind 5):** `{ len u32 }` then, when `len` is nonzero, a
-command (as in kind 2, `len` ≤ 32 KiB) naming the init that PID 1 starts in
-the new root. The session validates first and replies an errno on
-failure: `/sysroot` must be a directory on a different filesystem from `/`
-(`EINVAL`), `/sysroot/dev`, `/sysroot/proc`, and `/sysroot/sys` must exist
-and be mount points (`ENOENT`, `EINVAL`), an unparseable init is `EINVAL`,
-and a second request in the session or any request after PID 1 has switched
-root is `EBUSY`. On success the reply has no body, and the switch happens
-only once the host ends the session: PID 1 then runs `chdir("/sysroot")`,
-`mount(".", "/", NULL, MS_MOVE)`, `chroot(".")` and `chdir("/")`, starts the
-init if one was given, and accepts the next session, which sees the new
-root. Nothing that saw the old root survives, because the session's keeper
-ends every process the session started. If the switch or the init's start
-fails anyway, PID 1 cannot reply: it says why on its console and powers
-off.
+The host sets `O_NONBLOCK` on its pipe ends and PTY masters. A read or write
+that returns `EAGAIN` registers interest with `EPOLLONESHOT` and retries on
+readiness. Each event carries a registration token so a delayed event
+cannot wake a new file that happens to have the same descriptor number.
+A cancelled operation finishes before the host closes the descriptor.
+
+## Children
+
+The session process blocks `SIGCHLD` in every thread before it accepts a
+lane, so a child's exit stays pending instead of being discarded by the
+default action. The host reads it from a nonblocking `signalfd4` of
+`SIGCHLD`, which it may watch with `epoll`, and collects children with
+`waitid`: `P_ALL` with `WEXITED | WNOHANG | WNOWAIT` to find one that has
+exited without consuming it, then `P_PID` with `WEXITED` to consume it. The
+session is a subreaper, so descendants that commands orphan are its children
+too, and the host waits for those as well. `pidfd_open` and
+`pidfd_send_signal` name a child without racing pid reuse.
 
 ## Validation
 
@@ -131,8 +121,7 @@ The host validates nothing and the agent replies errno (usually `EINVAL`)
 to anything well-formed but unacceptable; both ends ship together, so there
 is exactly one validator. The agent ends a lane only when the byte stream
 itself cannot be trusted: unknown request kind, or a blob/payload length
-beyond its cap (128 KiB per blob, 4 MiB for spawn, 32 KiB for switch root)
-that it cannot cheaply
+beyond its cap (128 KiB per blob, 4 MiB for spawn) that it cannot cheaply
 skip. The host treats any lane violation — including a short reply — as
 fatal to the whole session.
 
@@ -140,8 +129,9 @@ fatal to the whole session.
 
 `packages/lowland/src/guest/abi.ts` is the single schema for every guest ABI
 fact the host uses: syscall numbers, `O_*`/`AT_*`/`S_IF*`/`DT_*`/errno/
-signal constants, wait-status bit math, and the byte layouts of
-`struct stat64` and `struct dirent64` for wasm32-musl. Each entry carries
+signal/`waitid`/`epoll` constants and the byte layouts of
+`struct stat64`, `struct dirent64`, `siginfo_t` and `struct epoll_event` for
+wasm32-musl. Each entry carries
 the C expression it mirrors so `packages/lowland/agent/gen-abi-check.ts` can
 emit a `_Static_assert` per entry; that file is compiled (never run) with
 the guest toolchain, turning any drift into a build failure. Per-syscall
@@ -159,26 +149,24 @@ listens on the session port. That is all the C does at boot: the host mounts
 
 PID 1 serves one session at a time. Each accepted session runs in a child
 subreaper which owns the lane listener, lane threads, spawned children, and
-every injected fd. While a session is connected, that process polls the silent
-session connection and lane listener, creating a detached worker for each
-accepted lane. Session death exits the entire process, so blocked lane threads
+every injected fd. The session thread polls the connection, lane listener
+and epoll descriptor together. It drains up to 64 events at a time with
+a zero-timeout `epoll_wait`. While a batch is waiting for vsock credit,
+the thread still accepts new lanes and watches for disconnects. It resumes
+draining epoll once the entire batch has been sent.
+
+Session death exits the entire process, so blocked lane threads
 cannot delay teardown. That process's parent is a per-session keeper, itself a
 subreaper, which inherits every surviving descendant whatever process group or
-session it moved to. The keeper SIGKILLs them until none remain, and PID 1
-accepts the next session once the keeper exits. Until PID 1 supervises an
-init, every process but PID 1 and the keeper belongs to the session, so the
-keeper kills with `kill(-1)`; with an init, it finds its own adopted children
-through `/proc`. A session killed by a signal is not PID 1's failure.
+session it moved to. Every process but PID 1 and the keeper belongs to the
+session, so the keeper SIGKILLs with `kill(-1)` until none remain, and PID 1
+accepts the next session once the keeper exits. A session killed by a signal
+is not PID 1's failure.
 
-PID 1 starts the init named by a switch root request as the kernel starts
-`/init`: default signal dispositions, an empty signal mask, PID 1's console as
-its standard descriptors, and PID 1's session, without leading a process
-group, so an init that runs `setsid` keeps its pid. PID 1 reaps it and any
-orphans it leaves. The init's exit powers the machine off. So do SIGUSR2 and SIGUSR1
-(BusyBox `poweroff` and `halt`), and SIGTERM (`reboot`) reboots. Each runs
-BusyBox init's shutdown sequence: SIGTERM to every process, up to 3 s for
-them to exit, SIGKILL, `sync`, unmount every mount in reverse
-`/proc/self/mounts` order (remounting read-only whatever stays busy, and
-always `/`), then `reboot(2)`. PID 1 stays single-threaded: it blocks the
-signals it handles and waits for them only inside `ppoll`, so none arrive
-between a check and a blocking call.
+SIGUSR2 and SIGUSR1 (BusyBox `poweroff` and `halt`) power the machine off,
+and SIGTERM (`reboot`) ends the machine with a reboot exit. Each runs BusyBox init's shutdown sequence:
+SIGTERM to every process, up to 3 s for them to exit, SIGKILL, `sync`,
+unmount every mount in reverse `/proc/self/mounts` order (remounting
+read-only whatever stays busy, and always `/`), then `reboot(2)`. PID 1
+stays single-threaded: it blocks the signals it handles and waits for them
+only inside `ppoll`, so none arrive between a check and a blocking call.

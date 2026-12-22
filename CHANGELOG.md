@@ -36,8 +36,8 @@
   directories and disk images read-write, read-only or beneath an overlay
   (`-v src:dst[:rw|:ro|:O]`, with `--image` for the root), setting the
   working directory (`-w`), CPUs and host networking, and giving interactive
-  commands a guest terminal (`-t`). `npx lowland build` takes the same options
-  as `buildImage()`.
+  commands a guest terminal (`-t`). `npx lowland image` assembles a root
+  from APKs and files with `buildImage()`.
 - With a root, the guest agent's default boot mounts a tmpfs at `/run` and
   `/tmp` unless the mount table has entries there.
 - `guest.spawn(argv, { terminal })` runs a process on a guest pseudoterminal as

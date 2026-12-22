@@ -5,14 +5,13 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { parseBuildArgs } from "../src/cli/build.ts";
+import { parseImageArgs } from "../src/cli/image.ts";
 import { SystemError } from "../src/guest/index.ts";
-import type { Linux } from "../src/linux.ts";
 import type { MachineExit } from "../src/machine/index.ts";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import type { SpawnOptions, TerminalSize } from "../src/guest/index.ts";
-import { execute, parseRunArgs, type HostTerminal } from "../src/cli/run.ts";
+import { execute, parseRunArgs, type HostTerminal, type RunMachine } from "../src/cli/run.ts";
 import { exitCode } from "../src/guest/index.ts";
 import { UsageError } from "../src/cli/usage.ts";
 
@@ -29,7 +28,7 @@ describe("lowland", () => {
     assert.equal(result.status, 0);
     assert.match(result.stdout, /^Usage: lowland <command>/);
     assert.match(result.stdout, /^ {2}run /m);
-    assert.match(result.stdout, /^ {2}build /m);
+    assert.match(result.stdout, /^ {2}image /m);
   });
 
   it("prints the version", () => {
@@ -60,9 +59,9 @@ describe("lowland", () => {
   });
 
   it("rejects unknown commands", () => {
-    const result = lowland("image");
+    const result = lowland("container");
     assert.equal(result.status, 125);
-    assert.match(result.stderr, /^lowland: unknown command image\n/);
+    assert.match(result.stderr, /^lowland: unknown command container\n/);
   });
 
   it("does not treat prototype keys as commands", () => {
@@ -70,31 +69,31 @@ describe("lowland", () => {
   });
 });
 
-describe("lowland build", () => {
+describe("lowland image", () => {
   it("prints usage with --help", () => {
-    const result = lowland("build", "--help");
+    const result = lowland("image", "--help");
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /^Usage: lowland build/);
+    assert.match(result.stdout, /^Usage: lowland image/);
   });
 
   it("reports argument errors with its usage and status 125", () => {
-    const result = lowland("build", "-p", "busybox");
+    const result = lowland("image", "-p", "busybox");
     assert.equal(result.status, 125);
-    assert.match(result.stderr, /^lowland build: missing --output\n\nUsage: lowland build/);
+    assert.match(result.stderr, /^lowland image: missing --output\n\nUsage: lowland image/);
   });
 
   it("reports build errors without usage and with status 125", () => {
-    const result = lowland("build", "-p", "busybox", "--format", "xfs", "-o", "out.img");
+    const result = lowland("image", "-p", "busybox", "--format", "xfs", "-o", "out.img");
     assert.equal(result.status, 125);
     assert.equal(
       result.stderr,
-      'lowland build: unsupported image format "xfs", expected one of: erofs, ext4\n',
+      'lowland image: unsupported image format "xfs", expected one of: erofs, ext4\n',
     );
   });
 
   it("maps flags to buildImage() options", () => {
     assert.deepEqual(
-      parseBuildArgs([
+      parseImageArgs([
         "-p",
         "busybox",
         "--package",
@@ -133,7 +132,7 @@ describe("lowland build", () => {
   });
 
   it("returns undefined for --help", () => {
-    assert.equal(parseBuildArgs(["--help"]), undefined);
+    assert.equal(parseImageArgs(["--help"]), undefined);
   });
 
   for (const [args, message] of [
@@ -145,7 +144,7 @@ describe("lowland build", () => {
   ] as const) {
     it(`rejects ${args.join(" ")}`, () => {
       assert.throws(
-        () => parseBuildArgs(args),
+        () => parseImageArgs(args),
         (error) => error instanceof UsageError && message.test(error.message),
       );
     });
@@ -241,6 +240,7 @@ describe("lowland run arguments", () => {
       /^--image and a volume at \/ both replace the root$/,
     ],
     [["--image", ""], /^--image expects a path$/],
+    [["--layer", "a.erofs"], /Unknown option '--layer'/],
     [["--disk", "a:/b"], /Unknown option '--disk'/],
     [["--mount", "a:/b"], /Unknown option '--mount'/],
     [["--cwd", "/b"], /Unknown option '--cwd'/],
@@ -278,7 +278,7 @@ describe("lowland run failures", () => {
           timeouts.push(options?.timeoutMs);
           return exit;
         },
-      }) as unknown as Linux;
+      }) as unknown as RunMachine;
     return { create, timeouts };
   }
 
@@ -320,7 +320,7 @@ describe("lowland run signals", () => {
           during = process.listenerCount("SIGINT");
           return { reason: "poweroff" };
         },
-      }) as unknown as Linux;
+      }) as unknown as RunMachine;
     assert.equal(await execute(parseRunArgs(["missing"], {})!, ["missing"], { create }), 127);
     assert.ok(during > before);
     assert.equal(process.listenerCount("SIGINT"), before);
@@ -350,7 +350,7 @@ describe("lowland run signals", () => {
           return child;
         },
         shutdown: async () => ({ reason: "poweroff" }),
-      }) as unknown as Linux;
+      }) as unknown as RunMachine;
     const code = execute(parseRunArgs(["sleep", "60"], {})!, ["sleep", "60"], { create });
     await new Promise(setImmediate);
     spawned.resolve();
@@ -376,7 +376,7 @@ describe("lowland run signals", () => {
       ({
         spawn: async () => child,
         shutdown: async () => ({ reason: "poweroff" }),
-      }) as unknown as Linux;
+      }) as unknown as RunMachine;
     const code = execute(parseRunArgs(["true"], {})!, ["true"], { create });
     await new Promise(setImmediate);
     process.emit("SIGINT");
@@ -421,7 +421,7 @@ describe("lowland run terminals", () => {
           };
         },
         shutdown: async () => ({ reason: "poweroff" }),
-      }) as unknown as Linux;
+      }) as unknown as RunMachine;
     return { input, output, terminal, failure, resizes, create, spawned: () => spawned };
   }
 

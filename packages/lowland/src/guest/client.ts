@@ -2,9 +2,8 @@
 // Every operation here reads like the C it replaces; errno-based control
 // flow catches SystemError, because exceptions are the errno channel.
 
-import type { VsockDevice } from "../machine/virtio/vsock.ts";
 import { AT, DT, E, O, parse_dirents, RESOLVE, SystemError } from "./abi.ts";
-import { GuestSession } from "./conn.ts";
+import type { GuestSession } from "./conn.ts";
 import {
   CHUNK,
   fchmodat,
@@ -12,19 +11,14 @@ import {
   fstatat64,
   ftruncate64,
   getdents64,
-  getpid,
   type GuestFd,
   mkdirat,
-  mkdirat_in,
   mount,
   openat,
   openat2,
   read,
-  read_kernel_log,
   readlinkat,
   renameat,
-  signal_init,
-  switch_root,
   symlinkat,
   sync,
   unlinkat,
@@ -65,10 +59,11 @@ export interface SpawnOptions {
    * `HOME=/root`, and `TMPDIR=/tmp`. Set only the variables you want to change.
    */
   env?: Readonly<Record<string, string>>;
+  /** @internal Pass precisely env, omitting even the guest defaults. */
+  clearEnv?: boolean;
   /**
-   * While the command is waiting for a process slot, aborting rejects
-   * `spawn()` with the abort reason without starting the command. Once
-   * running, aborting kills it and `status` rejects with the same reason.
+   * An already aborted signal prevents the spawn. Aborting a running
+   * command kills it and rejects `status` with the abort reason.
    *
    * @example Give a command a time budget
    * ```ts
@@ -168,10 +163,8 @@ function stdio_of(options: SpawnOptions): Stdio {
 /**
  * File operations in the guest, available as `guest.fs`.
  *
- * Paths are guest paths. The packaged root image mounts writable space at
- * `/tmp`. The system directories are read-only. A failed
- * operation rejects with a `SystemError` carrying the errno code. For
- * example, a missing path returns `"ENOENT"`.
+ * Paths are guest paths. Failed operations reject with a `SystemError`
+ * carrying the errno code, such as `"ENOENT"` for a missing path.
  */
 export interface FileSystem {
   /** Reads the whole file into memory. */
@@ -256,8 +249,7 @@ export interface FileSystem {
   truncate(path: string, length?: number): Promise<void>;
   /**
    * Writes every filesystem's cached data to its device, like `sync(1)`.
-   * It needs no process, so it works even while commands hold every
-   * process slot.
+   * This issues sync(2) directly.
    */
   sync(): Promise<void>;
   /**
@@ -298,46 +290,7 @@ export type Mount = (
 
 export type Unmount = (target: string, options?: { flags?: number }) => Promise<void>;
 
-export interface GuestClientCapabilities {
-  ping(timeoutMs?: number): Promise<void>;
-  /** Writes every dirty guest filesystem back to its storage. */
-  sync(): Promise<void>;
-  readonly fs: FileSystem;
-  spawn(argv: readonly string[], options?: SpawnOptions): Promise<ChildProcess>;
-  readonly mount: Mount;
-  readonly unmount: Unmount;
-  /**
-   * Asks PID 1 to enter /sysroot, then start `init` there if given, and
-   * ends the session: PID 1 switches between sessions, and the next call
-   * connects a new one.
-   */
-  switch_root(init?: { argv: readonly string[]; env: readonly string[] }): Promise<void>;
-  /** The end of the kernel log, as text. */
-  kernel_log(): Promise<string>;
-  /**
-   * Sends `signal` to PID 1, over this client's session. Resolves `true`
-   * once the request has gone out, even if the session ends before the
-   * reply, and `false` if it could not be sent.
-   */
-  signal_init(signal: number): Promise<boolean>;
-  /** Forgets the session, as when the guest has rebooted. */
-  reset(): void;
-  /**
-   * Opens `path` as a directory with `root` as its `/`, creating missing
-   * directories: symlinks, absolute or relative, and `..` never leave
-   * `root`. The result is an `O_PATH` descriptor, which other calls on this
-   * session name as `/proc/self/fd/N`.
-   */
-  open_directory_in(root: string, path: string): Promise<GuestFd>;
-}
-
-// A process may hold up to four blocked lanes (reap, stdout, stderr, one
-// stdin write), so this cap keeps worst-case process traffic to half the
-// 64-lane pool and everything else - notably the kill that unblocks a stuck
-// pipe read - can always get a lane.
-const MAX_PROCESSES = 8;
-
-function byte_stream(data: FileData): ReadableStream<Uint8Array> {
+export function byte_stream(data: FileData): ReadableStream<Uint8Array> {
   if (data instanceof ReadableStream) return data;
   if (data instanceof Blob) return data.stream();
   return new ReadableStream<Uint8Array>({
@@ -374,124 +327,27 @@ function* prefixes(path: string): Generator<string> {
 }
 
 class GuestClient {
-  #session: Promise<GuestSession> | null = null;
-  #connected: GuestSession | null = null;
-  #processes = 0;
-  #process_waiters: (() => void)[] = [];
-  private readonly vsock: VsockDevice;
+  readonly #session: GuestSession;
 
-  constructor(vsock: VsockDevice) {
-    this.vsock = vsock;
-  }
-
-  // Lazy, memoized connect; cleared on failure so the next call retries, and
-  // when the session dies, so a rebooted guest gets a new one. This is what
-  // the agent's readiness loop depends on.
-  #connect(timeoutMs?: number): Promise<GuestSession> {
-    if (this.#connected?.dead) this.reset();
-    if (!this.#session) {
-      const attempt = GuestSession.connect(
-        this.vsock,
-        timeoutMs !== undefined ? { timeoutMs } : undefined,
-      ).catch((error: unknown) => {
-        if (this.#session === attempt) this.#session = null;
-        throw error;
-      });
-      this.#session = attempt;
-      void attempt.then(
-        (session) => {
-          if (this.#session === attempt) this.#connected = session;
-        },
-        () => {},
-      );
-    }
-    return this.#session;
-  }
-
-  reset() {
-    const session = this.#session;
-    this.#session = null;
-    this.#connected = null;
-    void session?.then(
-      (session) => session.close(),
-      () => {},
-    );
-  }
-
-  async signal_init(signal: number) {
-    // A request for this boot must never reconnect to a new kernel whose
-    // agent may still be setting up its root filesystem.
-    const session = this.#connected;
-    return session && !session.dead ? signal_init(session, signal) : false;
-  }
-
-  async ping(timeoutMs = 5000) {
-    await getpid(await this.#connect(timeoutMs));
+  constructor(session: GuestSession) {
+    this.#session = session;
   }
 
   async sync() {
-    await sync(await this.#connect());
+    await sync(this.#session);
   }
 
-  async switch_root(init?: { argv: readonly string[]; env: readonly string[] }) {
-    const pending = this.#connect();
-    const session = await pending;
-    await switch_root(session, init && { ...init, cwd: "/" });
-    if (this.#session === pending) {
-      this.#session = null;
-      this.#connected = null;
-    }
-    session.close();
-  }
-
+  // A move into a new root must resolve symlinks as if already inside it.
   async open_directory_in(root: string, path: string) {
-    const session = await this.#connect();
+    const session = this.#session;
     const how = { flags: O.PATH | O.DIRECTORY | O.CLOEXEC, resolve: RESOLVE.IN_ROOT };
-    const parts = path.split("/").filter(Boolean);
-    await using root_fd = await openat(session, root, O.PATH | O.DIRECTORY | O.CLOEXEC, 0);
-    const open = (count: number) =>
-      openat2(session, root_fd, parts.slice(0, count).join("/") || ".", how);
-    try {
-      return await open(parts.length);
-    } catch (error) {
-      if (!(error instanceof SystemError && error.code === "ENOENT")) throw error;
-    }
-    // Something is missing: walk down, creating each missing directory in
-    // the directory its parent resolved to.
-    let parent = await open(0);
-    try {
-      for (let count = 1; count <= parts.length; count++) {
-        let next: GuestFd;
-        try {
-          next = await open(count);
-        } catch (error) {
-          if (!(error instanceof SystemError && error.code === "ENOENT")) throw error;
-          try {
-            await mkdirat_in(parent, parts[count - 1]!, 0o755);
-          } catch (error) {
-            // A dangling symlink: opening it again fails honestly below.
-            if (!(error instanceof SystemError && error.code === "EEXIST")) throw error;
-          }
-          next = await open(count);
-        }
-        await parent.close();
-        parent = next;
-      }
-      return parent;
-    } catch (error) {
-      await parent.close();
-      throw error;
-    }
-  }
-
-  async kernel_log() {
-    const log = await read_kernel_log(await this.#connect(), 4096);
-    return new TextDecoder().decode(log);
+    await using directory = await openat(session, root, O.PATH | O.DIRECTORY | O.CLOEXEC, 0);
+    return await openat2(session, directory, path, how);
   }
 
   async mount(source: string | null, target: string, options: MountOptions = {}) {
     await mount(
-      await this.#connect(),
+      this.#session,
       source,
       target,
       options.type ?? null,
@@ -501,11 +357,11 @@ class GuestClient {
   }
 
   async unmount(target: string, options: { flags?: number } = {}) {
-    await umount2(await this.#connect(), target, options.flags ?? 0);
+    await umount2(this.#session, target, options.flags ?? 0);
   }
 
   async readFile(path: string, options: { signal?: AbortSignal } = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     options.signal?.throwIfAborted();
     await using fd = await openat(session, path, O.RDONLY | O.CLOEXEC, 0);
     const chunks: Uint8Array[] = [];
@@ -531,7 +387,7 @@ class GuestClient {
   }
 
   async writeFile(path: string, data: FileData, options: WriteFileOptions = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     options.signal?.throwIfAborted();
     let flags = O.WRONLY | O.CLOEXEC;
     if (options.create ?? true) flags |= O.CREAT;
@@ -582,7 +438,7 @@ class GuestClient {
   }
 
   async *readDir(path: string): AsyncIterable<DirEntry> {
-    const session = await this.#connect();
+    const session = this.#session;
     await using fd = await openat(session, path, O.RDONLY | O.DIRECTORY | O.CLOEXEC, 0);
     for (;;) {
       const buffer = await getdents64(fd, CHUNK);
@@ -599,15 +455,15 @@ class GuestClient {
   }
 
   async stat(path: string) {
-    return statToInfo(await fstatat64(await this.#connect(), path, 0));
+    return statToInfo(await fstatat64(this.#session, path, 0));
   }
 
   async lstat(path: string) {
-    return statToInfo(await fstatat64(await this.#connect(), path, AT.SYMLINK_NOFOLLOW));
+    return statToInfo(await fstatat64(this.#session, path, AT.SYMLINK_NOFOLLOW));
   }
 
   async mkdir(path: string, options: MkdirOptions = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     const mode = options.mode ?? 0o777;
     if (!options.recursive) {
       await mkdirat(session, path, mode);
@@ -628,7 +484,7 @@ class GuestClient {
 
   async remove(path: string, options: { recursive?: boolean } = {}) {
     if (options.recursive) return this.#remove_recursive(path);
-    await this.#unlink(await this.#connect(), path);
+    await this.#unlink(this.#session, path);
   }
 
   async #unlink(session: GuestSession, path: string) {
@@ -643,7 +499,7 @@ class GuestClient {
 
   async #remove_recursive(path: string) {
     const info = await this.lstat(path);
-    const session = await this.#connect();
+    const session = this.#session;
     if (!info.isDirectory) {
       await this.#unlink(session, path);
       return;
@@ -655,11 +511,11 @@ class GuestClient {
   }
 
   async rename(from: string, to: string) {
-    await renameat(await this.#connect(), from, to);
+    await renameat(this.#session, from, to);
   }
 
   async copyFile(from: string, to: string) {
-    const session = await this.#connect();
+    const session = this.#session;
     const src = await this.stat(from);
     let dst: FileInfo | null = null;
     try {
@@ -681,69 +537,40 @@ class GuestClient {
   }
 
   async realPath(path: string) {
-    const session = await this.#connect();
+    const session = this.#session;
     await using fd = await openat(session, path, O.PATH | O.CLOEXEC, 0);
     const target = await readlinkat(session, `/proc/self/fd/${fd.fd}`, 4096);
-    return new TextDecoder("utf-8", { fatal: true }).decode(target);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target);
   }
 
   async readLink(path: string) {
-    const target = await readlinkat(await this.#connect(), path, 4096);
+    const target = await readlinkat(this.#session, path, 4096);
     if (target.byteLength === 4096) throw new SystemError(E.NAMETOOLONG);
-    return new TextDecoder("utf-8", { fatal: true }).decode(target);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target);
   }
 
   async symlink(target: string, path: string) {
-    await symlinkat(await this.#connect(), target, path);
+    await symlinkat(this.#session, target, path);
   }
 
   async chmod(path: string, mode: number) {
-    await fchmodat(await this.#connect(), path, mode);
+    await fchmodat(this.#session, path, mode);
   }
 
   async chown(path: string, uid: number, gid: number) {
-    await fchownat(await this.#connect(), path, uid, gid);
+    await fchownat(this.#session, path, uid, gid);
   }
 
   async truncate(path: string, length = 0) {
-    const session = await this.#connect();
+    const session = this.#session;
     await using fd = await openat(session, path, O.WRONLY | O.CLOEXEC, 0);
     await ftruncate64(fd, BigInt(length));
   }
 
   async open(path: string, options: OpenOptions = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     const flags = openFlags(options) | O.CLOEXEC;
     return new FsFile(await openat(session, path, flags, options.mode ?? 0o666));
-  }
-
-  #acquire_process_slot(signal?: AbortSignal): Promise<() => void> {
-    signal?.throwIfAborted();
-    let released = false;
-    const release = () => {
-      if (released) return;
-      released = true;
-      const waiter = this.#process_waiters.shift();
-      if (waiter) waiter();
-      else this.#processes--;
-    };
-    if (this.#processes < MAX_PROCESSES) {
-      this.#processes++;
-      return Promise.resolve(release);
-    }
-    return new Promise((resolve, reject) => {
-      const grant = () => {
-        signal?.removeEventListener("abort", abort);
-        resolve(release);
-      };
-      const abort = () => {
-        const index = this.#process_waiters.indexOf(grant);
-        if (index !== -1) this.#process_waiters.splice(index, 1);
-        reject(signal?.reason);
-      };
-      this.#process_waiters.push(grant);
-      signal?.addEventListener("abort", abort, { once: true });
-    });
   }
 
   async spawn(argv: readonly string[], options: SpawnOptions = {}) {
@@ -751,45 +578,23 @@ class GuestClient {
     const stdio = stdio_of(options);
     const { signal } = options;
     signal?.throwIfAborted();
-    const session = await this.#connect();
-    const environment = {
-      PATH: DEFAULT_PATH,
-      HOME: "/root",
-      TMPDIR: "/tmp",
-      ...options.env,
-    };
+    const session = this.#session;
+    const environment = options.clearEnv
+      ? (options.env ?? {})
+      : { PATH: DEFAULT_PATH, HOME: "/root", TMPDIR: "/tmp", ...options.env };
     const env = Object.entries(environment).map(([key, value]) => `${key}=${value}`);
-    const release = await this.#acquire_process_slot(signal);
-    try {
-      // The signal may have aborted between the grant and this continuation.
-      signal?.throwIfAborted();
-      const cwd = options.cwd ?? "/";
-      const terminal = options.terminal === true ? { rows: 24, columns: 80 } : options.terminal;
-      const spawned = terminal
-        ? await spawn_terminal(session, argv, cwd, env, terminal)
-        : await spawn_stdio(session, argv, cwd, env, stdio);
-      return new ChildProcess({
-        session,
-        ...spawned,
-        signal,
-        release,
-      });
-    } catch (error) {
-      release();
-      throw error;
-    }
+    const cwd = options.cwd ?? "/";
+    const terminal = options.terminal === true ? { rows: 24, columns: 80 } : options.terminal;
+    const spawned = terminal
+      ? await spawn_terminal(session, argv, cwd, env, terminal)
+      : await spawn_stdio(session, argv, cwd, env, stdio);
+    return new ChildProcess({ session, ...spawned, signal });
   }
 }
 
-export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities {
-  const client = new GuestClient(vsock);
+export function create_guest_client(session: GuestSession) {
+  const client = new GuestClient(session);
   return {
-    ping: client.ping.bind(client),
-    sync: client.sync.bind(client),
-    switch_root: client.switch_root.bind(client),
-    kernel_log: client.kernel_log.bind(client),
-    signal_init: client.signal_init.bind(client),
-    reset: client.reset.bind(client),
     open_directory_in: client.open_directory_in.bind(client),
     fs: {
       readFile: client.readFile.bind(client),

@@ -5,35 +5,42 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { exec_modules } from "../../src/machine/exec-cache.ts";
 import {
+  blockDevice,
   bootMachine,
   fileSystemDevice,
+  memoryStorage,
   type BootMachineOptions,
+  type Device,
   type Machine,
 } from "../../src/machine/index.ts";
-import type { MachinePlugin } from "../../src/machine/plugin.ts";
-import { guestAgent, type GuestAgent, type Mount } from "../../src/guest/index.ts";
+import { guestAgent, type Guest } from "../../src/guest/index.ts";
 import { NodeFS } from "../../src/node/index.ts";
-import { ext4_root_mount } from "./assets.ts";
+import { ext4_rootfs } from "./assets.ts";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
+/**
+ * Boots a writable copy of the ext4 test system as the root: a writable
+ * ext4 file's change cookie moves even when its times do not.
+ */
 async function boot(
   t: TestContext,
-  mounts: Mount[],
   options: Partial<BootMachineOptions> = {},
-  plugins: readonly MachinePlugin[] = [],
+  devices: readonly Device[] = [],
 ) {
-  const guest = guestAgent({ mounts });
-  const machine = await bootMachine({ cpus: 2, ...options, plugins: [...plugins, guest] });
-  t.after(async () => {
-    machine.kill();
-    await machine.exited;
-  });
+  const root = blockDevice(memoryStorage(new Uint8Array(ext4_rootfs), { writable: true }));
+  const agent = guestAgent();
+  const machine = await bootMachine({ cpus: 2, ...options, devices: [root, ...devices, agent] });
+  t.after(() => machine[Symbol.asyncDispose]());
+  const guest = await agent.init(machine);
+  await guest.fs.mkdir("/system");
+  await guest.mount("/dev/vda", "/system", { type: "ext4" });
+  await guest.enterRoot("/system");
   return { guest, machine };
 }
 
 /** Runs a shell script in the guest; fails the test if it fails. */
-async function sh(guest: GuestAgent, script: string): Promise<string> {
+async function sh(guest: Guest, script: string): Promise<string> {
   const { status, stdout, stderr } = await guest.run(["sh", "-c", script]);
   assert.equal(status.code, 0, `${script}\n${decode(stderr)}${decode(stdout)}`);
   return decode(stdout);
@@ -44,7 +51,7 @@ async function sh(guest: GuestAgent, script: string): Promise<string> {
  * BusyBox with another version digit in its banner. Each runs as
  * `<dir>/busybox`, and `which()` reads the banner back.
  */
-async function variants(guest: GuestAgent) {
+async function variants(guest: Guest) {
   const a = await guest.fs.readFile("/bin/busybox");
   const at = Buffer.from(a).indexOf("BusyBox v");
   assert.ok(at > 0);
@@ -66,13 +73,13 @@ async function variants(guest: GuestAgent) {
  * in place, where compiling BusyBox again can cost less than the successor a
  * hit needs, so it would not hit.
  */
-async function which(guest: GuestAgent, path: string): Promise<string> {
+async function which(guest: Guest, path: string): Promise<string> {
   const out = await sh(guest, `exec "${path}" --help 2>&1`);
   return out.slice(0, 10);
 }
 
 /** The kernel's exec cache counters, and how many images the page holds. */
-async function stats(guest: GuestAgent, machine: Machine) {
+async function stats(guest: Guest, machine: Machine) {
   const text = decode(await guest.fs.readFile("/proc/wasm_exec_cache"));
   const counters = Object.fromEntries(
     text
@@ -103,7 +110,7 @@ async function stats(guest: GuestAgent, machine: Machine) {
  * Waits for the page to drop the images the kernel let go of, which workers
  * report asynchronously, and checks it holds one per entry.
  */
-async function settled(guest: GuestAgent, machine: Machine) {
+async function settled(guest: Guest, machine: Machine) {
   for (let tries = 0; ; tries++) {
     const now = await stats(guest, machine);
     if (now.modules === now.entries) return now;
@@ -117,7 +124,7 @@ async function settled(guest: GuestAgent, machine: Machine) {
  * the size of BusyBox is its second run, and returns the banner the cached
  * image printed.
  */
-async function cache(guest: GuestAgent, machine: Machine, path: string): Promise<string> {
+async function cache(guest: Guest, machine: Machine, path: string): Promise<string> {
   const first = await which(guest, path);
   assert.equal(await which(guest, path), first);
   const hits = (await stats(guest, machine)).hits;
@@ -127,7 +134,7 @@ async function cache(guest: GuestAgent, machine: Machine, path: string): Promise
 }
 
 /** Runs a command three times, the last from the cache: the results must agree. */
-async function thrice(guest: GuestAgent, machine: Machine, argv: string[]) {
+async function thrice(guest: Guest, machine: Machine, argv: string[]) {
   const results = [];
   let hits = 0;
   for (let run = 0; run < 3; run++) {
@@ -142,7 +149,7 @@ async function thrice(guest: GuestAgent, machine: Machine, argv: string[]) {
 }
 
 test("an executable under 4 KiB skips the cache", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   // No valid image: the exec fails after the cache has looked it up or not.
   const image = (size: number) => {
     const bytes = new Uint8Array(size).fill(0xff);
@@ -164,7 +171,7 @@ test("an executable under 4 KiB skips the cache", async (t) => {
 });
 
 test("a cached image runs again without compiling", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   const v = await variants(guest);
   await sh(guest, "mkdir -p /d && cp /x/a /d/busybox");
   const first = await stats(guest, machine);
@@ -183,8 +190,7 @@ test("a cached image runs again without compiling", async (t) => {
 });
 
 test("rewriting a file in place, with its times restored, runs the new contents", async (t) => {
-  // ext4, writable: the change cookie moves even when the times do not.
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   const v = await variants(guest);
   await sh(guest, "mkdir -p /d && cp /x/a /d/busybox && touch -r /x/ref /d/busybox");
   assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
@@ -193,7 +199,7 @@ test("rewriting a file in place, with its times restored, runs the new contents"
 });
 
 test("rename over and unlink then recreate run the new file", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   const v = await variants(guest);
   await sh(guest, "mkdir -p /d && cp /x/a /d/busybox");
   assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
@@ -204,7 +210,7 @@ test("rename over and unlink then recreate run the new file", async (t) => {
 });
 
 test("an overlay copy-up runs the upper file", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   const v = await variants(guest);
   // A lower file of its own, in an overlay mounted here, so that copy-up
   // comes from a file the cache has seen.
@@ -220,7 +226,7 @@ test("an overlay copy-up runs the upper file", async (t) => {
 });
 
 test("a remounted filesystem does not reuse the old mount's images", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   const v = await variants(guest);
   // A fresh tmpfs can reuse the device number and inode numbers.
   await sh(
@@ -237,7 +243,7 @@ test("a remounted filesystem does not reuse the old mount's images", async (t) =
 });
 
 test("another mount of the same filesystem runs from its images", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   const v = await variants(guest);
   await sh(guest, "mkdir -p /d /b && cp /x/a /d/busybox && mount --bind /d /b");
   assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
@@ -255,7 +261,7 @@ test("a file the host changes on an uncached shared filesystem runs the new cont
   const directory = await mkdtemp(join(tmpdir(), "lowland-exec-cache-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filesystem = new NodeFS(directory);
-  const { guest, machine } = await boot(t, [ext4_root_mount()], {}, [
+  const { guest, machine } = await boot(t, {}, [
     fileSystemDevice(filesystem, { tag: "shared", cache: false }),
   ]);
   const v = await variants(guest);
@@ -294,7 +300,7 @@ test("a file the host changes within the attribute timeout runs the new contents
   t.after(() => rm(directory, { recursive: true, force: true }));
   // Cached: the guest keeps attributes for a second, and the kernel's key
   // must not come from them.
-  const { guest, machine } = await boot(t, [ext4_root_mount()], {}, [
+  const { guest, machine } = await boot(t, {}, [
     fileSystemDevice(new NodeFS(directory), { tag: "shared", cache: true }),
   ]);
   const v = await variants(guest);
@@ -336,25 +342,9 @@ test("a file the host changes within the attribute timeout runs the new contents
   await guest.unmount("/s");
 });
 
-test("a reboot starts with an empty cache", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
-  const v = await variants(guest);
-  await sh(guest, "mkdir -p /d && cp /x/a /d/busybox && touch -r /x/ref /d/busybox && sync");
-  assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
-  assert.ok((await stats(guest, machine)).entries > 0);
-  // Mount ids and change cookies count again from the start after a reboot.
-  await guest.reboot();
-  const rebooted = await stats(guest, machine);
-  assert.equal(rebooted.entries, 0);
-  assert.equal(rebooted.modules, 0, "the page dropped the last boot's images");
-  assert.equal(await which(guest, "/d/busybox"), v.a);
-  await sh(guest, "cat /x/b > /d/busybox && touch -r /x/ref /d/busybox");
-  assert.equal(await which(guest, "/d/busybox"), v.b);
-});
-
 test("the cache keeps to its bounds", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()], {
-    execCache: { maxEntries: 2 },
+  const { guest, machine } = await boot(t, {
+    runtime: { execCache: { maxEntries: 2 } },
   });
   const v = await variants(guest);
   await sh(
@@ -370,8 +360,8 @@ test("the cache keeps to its bounds", async (t) => {
   assert.ok(bounded.entries <= 2);
   assert.ok(bounded.evictions > 0);
 
-  const small = await boot(t, [ext4_root_mount()], {
-    execCache: { maxBytes: v.bytes.a.byteLength + 1 },
+  const small = await boot(t, {
+    runtime: { execCache: { maxBytes: v.bytes.a.byteLength + 1 } },
   });
   await variants(small.guest);
   await sh(small.guest, "mkdir -p /e1 /e2 && cp /x/a /e1/busybox && cp /x/b /e2/busybox");
@@ -385,7 +375,7 @@ test("the cache keeps to its bounds", async (t) => {
   assert.ok(by_bytes.bytes <= v.bytes.a.byteLength + 1);
   assert.equal(by_bytes.entries, 1);
 
-  const off = await boot(t, [ext4_root_mount()], { execCache: false });
+  const off = await boot(t, { runtime: { execCache: false } });
   await sh(off.guest, "true; true");
   const off_stats = await stats(off.guest, off.machine);
   assert.equal(off_stats.entries, 0);
@@ -394,7 +384,7 @@ test("the cache keeps to its bounds", async (t) => {
 });
 
 test("a hit applies the exec's own memory limit", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   const v = await variants(guest);
   await sh(guest, "mkdir -p /d && cp /x/a /d/busybox");
   // Uncached and over the limit: exec fails.
@@ -422,7 +412,7 @@ test("a hit applies the exec's own memory limit", async (t) => {
 });
 
 test("concurrent execs of one file compile it once", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()], { cpus: 4 });
+  const { guest, machine } = await boot(t, { cpus: 4 });
   await variants(guest);
   await sh(guest, "mkdir -p /c && cp /x/a /c/busybox");
   const inserts = (await stats(guest, machine)).inserts;
@@ -435,7 +425,7 @@ test("concurrent execs of one file compile it once", async (t) => {
 });
 
 test("a hit clamps the image's memory to the exec's limit", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   await variants(guest);
   await sh(guest, "mkdir -p /d && cp /x/a /d/busybox");
   // BusyBox needs 135 pages (8.4 MiB) and may grow to 4096 (256 MiB). With
@@ -452,7 +442,7 @@ test("a hit clamps the image's memory to the exec's limit", async (t) => {
 });
 
 test("a hit checks the file's permissions and the mount's flags as an exec would", async (t) => {
-  const { guest, machine } = await boot(t, [ext4_root_mount()]);
+  const { guest, machine } = await boot(t);
   const v = await variants(guest);
   await sh(
     guest,
@@ -496,7 +486,7 @@ test("a hit checks the file's permissions and the mount's flags as an exec would
 });
 
 test("a failed compile leaves no reservation behind", async (t) => {
-  const { guest } = await boot(t, [ext4_root_mount()]);
+  const { guest } = await boot(t);
   // Big enough for the cache to key it, and no valid image.
   const bad = new Uint8Array(512 * 1024).fill(0xff);
   bad.set([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
@@ -558,12 +548,12 @@ function pad_module(module: Uint8Array, size: number): Uint8Array {
 async function boot_slow(
   t: TestContext,
   name: string,
-  make: (guest: GuestAgent) => Promise<Uint8Array>,
+  make: (guest: Guest) => Promise<Uint8Array>,
 ) {
   const directory = await mkdtemp(join(tmpdir(), "lowland-exec-cache-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const filesystem = new SlowFS(directory);
-  const { guest, machine } = await boot(t, [ext4_root_mount()], { cpus: 4 }, [
+  const { guest, machine } = await boot(t, { cpus: 4 }, [
     fileSystemDevice(filesystem, { tag: "slow", cache: false }),
   ]);
   await writeFile(join(directory, name), pad_module(await make(guest), 17 * 1024 * 1024), {
@@ -582,11 +572,11 @@ async function boot_slow(
 }
 
 /** Starts `script` in a shell that is already running when this returns. */
-const start = (guest: GuestAgent, script: string) => guest.spawn(["sh", "-c", script]);
+const start = (guest: Guest, script: string) => guest.spawn(["sh", "-c", script]);
 
 /** Polls the cache's counters until `done` holds. */
 async function until(
-  guest: GuestAgent,
+  guest: Guest,
   machine: Machine,
   what: string,
   done: (now: Awaited<ReturnType<typeof stats>>) => boolean,

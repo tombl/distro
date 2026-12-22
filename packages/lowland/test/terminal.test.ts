@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { rootImage } from "../src/image/index.ts";
-import { bootLinux } from "../src/linux.ts";
+import { guestAgent, MountFlags } from "../src/guest/index.ts";
+import { bootMachine, blockDevice } from "../src/machine/index.ts";
 import { closeTerminals, Terminal } from "./pty.ts";
 
 const cli = fileURLToPath(new URL("../src/cli/cli.ts", import.meta.url));
@@ -167,15 +168,23 @@ describe("lowland run on a terminal", () => {
 
 describe("Linux terminals", () => {
   it("runs a command on a terminal and resizes it", async () => {
-    await using linux = await bootLinux({ image: rootImage() });
-    const result = await linux.run(["sh", "-c", "test -t 0 && stty size; echo error >&2"], {
+    const agent = guestAgent();
+    await using machine = await bootMachine({
+      cpus: 1,
+      devices: [agent, blockDevice(await rootImage())],
+    });
+    const guest = await agent.init(machine);
+    await guest.fs.mkdir("/system");
+    await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+    await guest.enterRoot("/system");
+    const result = await guest.run(["sh", "-c", "test -t 0 && stty size; echo error >&2"], {
       terminal: { rows: 30, columns: 100 },
     });
     assert.deepEqual(result.status, { success: true, code: 0, signal: null });
     assert.equal(new TextDecoder().decode(result.stdout), "30 100\r\nerror\r\n");
     assert.equal(result.stderr.byteLength, 0);
 
-    const shell = await linux.spawn(
+    const shell = await guest.spawn(
       ["sh", "-c", 'trap "stty size; exit 4" WINCH; echo ready; while :; do sleep 0.1; done'],
       { terminal: true },
     );

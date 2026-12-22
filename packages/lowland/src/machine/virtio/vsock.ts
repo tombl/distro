@@ -2,7 +2,7 @@
 
 import { Struct, U16LE, U32LE, U64LE } from "../../bytes/index.ts";
 import { assert } from "../util.ts";
-import { type Device, public_handle, VirtioDevice } from "./device.ts";
+import { LocalDevice, type VirtioDevice } from "./device.ts";
 import type { Virtqueue, VirtqueueChain } from "./queue.ts";
 import { RxQueue } from "./rx.ts";
 
@@ -257,19 +257,20 @@ interface VsockListenerState {
 
 type VsockHandler = (connection: VsockConnection) => void | PromiseLike<void>;
 
+interface ConnectOptions {
+  /** Connection timeout in milliseconds. Defaults to 5000. */
+  readonly timeoutMs?: number;
+  /** Cancel a pending connection attempt. Established connections are unaffected. */
+  readonly signal?: AbortSignal;
+}
+
 /**
  * A virtio-vsock device: stream sockets between the guest and this process,
  * addressed by port.
  */
-export interface VsockDevice extends Device {
+export interface VsockDevice extends VirtioDevice {
   /** Connects to a vsock listener on `port` in the guest. */
-  connect(
-    port: number,
-    options?: {
-      /** Connection timeout in milliseconds. Defaults to 5000. */
-      timeoutMs?: number;
-    },
-  ): Promise<VsockConnection>;
+  connect(port: number, options?: ConnectOptions): Promise<VsockConnection>;
   /**
    * Listens for guest connections to `port`, invoking `handler` once per
    * connection. The connection lives exactly as long as the handler: when
@@ -292,7 +293,7 @@ function read_tx_packet(chain: VirtqueueChain) {
   return { header, payload };
 }
 
-class VirtioVsock extends VirtioDevice {
+class VirtioVsock extends LocalDevice {
   readonly #guest_cid: bigint;
   readonly #rx = new RxQueue();
   // Packets are small and bounded by the peer's credit, so they queue here
@@ -365,6 +366,7 @@ class VirtioVsock extends VirtioDevice {
 
     this.#pending.push(packet);
     this.#flush();
+    return packet;
   }
 
   #send(
@@ -526,69 +528,61 @@ class VirtioVsock extends VirtioDevice {
     this.#local_ports.clear();
   }
 
-  // Handlers are tracked work, so shutdown waits for them. Unbind every
-  // listener and end every connection here, before that wait, so handlers
-  // blocked on reads or credit can settle.
-  // Cancellation comes first, so a failure delivering the resets cannot
-  // leave a handler blocked and shutdown waiting on it forever.
+  // No guest queues survive shutdown. End connections locally to unblock
+  // handlers before the transport waits for them to settle.
   protected stop() {
     for (const listener of [...this.#listeners.values()]) listener.close();
-    const states = [...this.#connections.values()];
-    this.#connections.clear();
-    this.#local_ports.clear();
-    for (const state of states) {
-      if (!state.connected) {
-        state.reject?.(new Error("vsock device closed while connecting"));
-      }
-      state.controller.close_from_peer();
-    }
-    let failure: { error: unknown } | undefined;
-    for (const { controller } of states) {
-      try {
-        this.#send(controller, VsockOp.RST, 0, new Uint8Array());
-      } catch (error) {
-        failure ??= { error };
-      }
-    }
-    if (failure) throw failure.error;
-  }
-
-  protected close() {
+    this.reset();
     this.#rx.close();
   }
 
-  connect(port: number, { timeoutMs = 5000 }: { timeoutMs?: number } = {}) {
-    if (this.stopped) {
-      return Promise.reject(new Error("vsock device is closed"));
-    }
+  connect(port: number, { timeoutMs = 5000, signal }: ConnectOptions = {}) {
+    if (this.stopped) return Promise.reject(new Error("vsock device is closed"));
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const { key, controller } = this.#connection(this.#allocate_port(), port);
-
-    const promise = new Promise<VsockConnection>((resolve, reject) => {
-      const timeout = setTimeout(() => {
-        this.#send(controller, VsockOp.RST, 0, new Uint8Array(), 0);
-        const state = this.#connections.get(key);
-        if (state) this.#remove(key, state);
-        controller.close_from_peer();
-        reject(new Error(`timed out connecting to guest vsock port ${port}`));
-      }, timeoutMs);
-
-      this.#connections.set(key, {
-        controller,
-        connected: false,
-        peer_shutdown: 0,
-        resolve(value) {
-          clearTimeout(timeout);
-          resolve(value);
-        },
-        reject(error) {
-          clearTimeout(timeout);
-          reject(error);
-        },
-      });
+    const { promise, resolve, reject } = Promise.withResolvers<VsockConnection>();
+    const state = { controller, connected: false, peer_shutdown: 0, resolve, reject };
+    this.#connections.set(key, state);
+    let request: Uint8Array;
+    try {
+      request = this.#send_packet(
+        controller.local_port,
+        port,
+        VsockOp.REQUEST,
+        0,
+        new Uint8Array(),
+        0,
+      );
+    } catch (error) {
+      this.#remove(key, state);
+      controller.close_from_peer();
+      return Promise.reject(error);
+    }
+    const cancel = (reason: unknown) => {
+      const state = this.#current(key, controller);
+      if (!state || state.connected) return;
+      this.#remove(key, state);
+      controller.close_from_peer();
+      // Cancel an unsent request locally. Once it reached the guest, reset
+      // the peer so a late response cannot leave a socket behind.
+      const index = this.#pending.indexOf(request);
+      try {
+        if (index >= 0) this.#pending.splice(index, 1);
+        else this.#send(controller, VsockOp.RST, 0, new Uint8Array(), 0);
+        reject(reason);
+      } catch (error) {
+        reject(error);
+      }
+    };
+    const abort = () => cancel(signal?.reason);
+    const timeout = setTimeout(() => {
+      cancel(new Error(`timed out connecting to guest vsock port ${port}`));
+    }, timeoutMs);
+    signal?.addEventListener("abort", abort, { once: true });
+    return promise.finally(() => {
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", abort);
     });
-
-    this.#send(controller, VsockOp.REQUEST, 0, new Uint8Array(), 0);
-    return promise;
   }
 
   listen(port: number, handler: VsockHandler): VsockListener {
@@ -645,8 +639,9 @@ class VirtioVsock extends VirtioDevice {
  */
 export function vsockDevice({ guestCid = 3n }: { guestCid?: bigint } = {}): VsockDevice {
   const device = new VirtioVsock(guestCid);
-  return public_handle(device, {
-    connect: (port: number, options?: { timeoutMs?: number }) => device.connect(port, options),
+  return {
+    virtio: device,
+    connect: (port, options) => device.connect(port, options),
     listen: (port: number, handler: VsockHandler) => device.listen(port, handler),
-  });
+  };
 }

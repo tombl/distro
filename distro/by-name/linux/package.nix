@@ -9,11 +9,11 @@
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-12-21";
+    passthru.commitDate = "2026-12-22";
     owner = "tombl";
     repo = "linux";
-    rev = "576781808182651a1b9c9aac2cc13da6f197e1e9";
-    hash = "sha256-QdKqjHy2pSa6RwH3NFmCZ27R5QBZ7sv/JcjlNlJoJsg=";
+    rev = "a728857396fae49a6ba1da44dc999e98f52a2745";
+    hash = "sha256-juFg/3+Fndnl6DxY08Uf+CXTrHkVrzcVWZQXByEGfgw=";
   },
 }:
 
@@ -91,6 +91,11 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir -p $out
 
     make defconfig ${lib.optionalString debug "debug.config"}
+
+    # Let the kernel take its address from the host's DHCP service with
+    # ip=dhcp. Kept here so the kernel tree's defconfig stays untouched.
+    bash scripts/config --enable IP_PNP_DHCP
+    make olddefconfig
 
     make vmlinux.wasm${
       # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio

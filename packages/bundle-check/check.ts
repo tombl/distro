@@ -39,6 +39,8 @@ interface App {
   assets: readonly Asset[];
   /** Node-only applications are bundled by esbuild for Node alone. */
   node?: boolean;
+  /** Recognizable strings that should disappear with unused recipes. */
+  exclude?: readonly string[];
   /**
    * A negative control: assets the application drags in although `assets`
    * leaves them out. The check must report each of them as included, which
@@ -49,10 +51,10 @@ interface App {
 }
 
 const APPS: Record<string, App> = {
-  // Linux includes the default image, whether selected implicitly or explicitly.
-  linux: { entry: "linux.js", assets: ["kernel", "agent", "rootfs"] },
+  // Exercise tree-shaking from the root entry point as well as subpaths.
+  linux: { entry: "linux.js", assets: ["kernel", "agent"] },
   "linux + image": { entry: "linux-image.js", assets: ["kernel", "agent", "rootfs"] },
-  // Each layer on its own, and the layers beneath Linux together.
+  // Each subpath alone and the common combinations.
   machine: { entry: "machine.js", assets: ["kernel"] },
   guest: { entry: "guest.js", assets: ["agent"] },
   browser: { entry: "browser.js", assets: [] },
@@ -85,11 +87,18 @@ interface Result {
   emitted: Partial<Record<Asset, number>>;
   referenced: Set<Asset>;
   javascript: number;
+  excluded: string[];
   workers: number;
 }
 
-async function inspect(directory: string): Promise<Result> {
-  const result: Result = { emitted: {}, referenced: new Set(), javascript: 0, workers: 0 };
+async function inspect(directory: string, exclude: readonly string[] = []): Promise<Result> {
+  const result: Result = {
+    emitted: {},
+    referenced: new Set(),
+    excluded: [],
+    javascript: 0,
+    workers: 0,
+  };
   let text = "";
   for (const file of await files(directory)) {
     if (/(^|\/)worker-[\w-]+\.js$/.test(file)) result.workers++;
@@ -108,6 +117,7 @@ async function inspect(directory: string): Promise<Result> {
   for (const [asset, name] of Object.entries(ASSETS) as [Asset, string][]) {
     if (pattern(name).test(text)) result.referenced.add(asset);
   }
+  result.excluded = exclude.filter((marker) => text.includes(marker));
   return result;
 }
 
@@ -148,9 +158,9 @@ for (const [name, app] of Object.entries(APPS)) {
     if (app.node && bundler !== "esbuild") continue;
     const outDir = join(output, `${bundler}-${app.entry.replace(/\.js$/, "")}`);
     await bundle(app, outDir);
-    const result = await inspect(outDir);
+    const result = await inspect(outDir, app.exclude);
     const missing: string[] = [];
-    const extra: string[] = [];
+    const extra = result.excluded.map((marker) => `unused recipe included (${marker})`);
     const included = new Set<Asset>();
     for (const asset of Object.keys(ASSETS) as Asset[]) {
       const expected = app.assets.includes(asset);

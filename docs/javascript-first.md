@@ -1,10 +1,9 @@
 # JavaScript-first repository design
 
-Status: accepted. Its four packages later became one, `lowland`, with an entry
-point per layer (`lowland/machine`, `lowland/guest`, `lowland/image`). See
-`packages/lowland/README.md`. The package sections below keep their original
-names. The API sections describe the current division of responsibilities
-between the machine and guest agent.
+This is a historical design record. The published package now uses a
+single device-based boot API. See [architecture](architecture.md) for the
+current boundaries, the [package README](../packages/lowland/README.md)
+for examples and [package builds](js-build.md) for the build engine.
 
 This document describes the intended package API, repository layout, artifact
 boundary, and development workflow. It is deliberately a design document, not
@@ -334,46 +333,47 @@ Disposing `linux.machine` calls `kill()`, which stops the machine immediately.
 ## CLI shape
 
 The `lowland` command has subcommands, so it can grow without overloading one
-set of flags. There are two:
+set of flags. This section covers `run` and `image`. The design for `build`,
+which evaluates recipes, is in [Building packages and composing trees](js-build.md).
 
 ```text
 Usage: lowland <command> [options]
 
 Commands:
   run    Run a command in a fresh Linux machine
-  build  Build a system image from apk packages and host files
+  build  Build a package, image or other artifact from a module
+  image  Assemble a system image from apk packages and host files
 ```
 
 `run` executes one command, or a shell when no command is given, in a fresh
 machine:
 
 ```text
-Usage: lowland run [options] [--] [command...]
+Usage: lowland run [OPTIONS] [--] [COMMAND...]
 
-Options:
-  -v, --volume <src:dst[:rw|:ro|:O]>  Mount a host directory or image file (repeatable)
-      --image <path>             Boot this root image instead of the canonical one
-  -w, --workdir <dir>            Set the command working directory (default: /)
-  -e, --env <name[=value]>       Set or pass through an environment variable (repeatable)
-      --cpus <count>             Boot this many virtual CPUs (default: 1)
-      --network <none|nat>       Give the machine a network (default: none)
-  -t, --tty                      Run the command on a terminal; stdin must be one
+      --image PATH      Boot a complete root image (default: bundled image)
+  -v, --volume SPEC     Mount a directory or disk at SRC:DST[:rw|ro|O] (repeatable)
+  -w, --workdir DIR     Start in this directory (default: /)
+  -e, --env NAME[=VAL]  Pass through or set a variable (repeatable)
+      --cpus N          Set virtual CPUs (default: 1)
+      --network MODE    Select none (default) or nat
+  -t, --tty             Allocate a guest terminal; stdin must be one
+  -h, --help            Show help
 ```
 
 The short flags follow `docker run`. A volume whose source is a directory is
 shared, and a regular file is attached as a disk. `rw`, the default, writes
 through, `ro` is read-only, and `O` puts a temporary overlay above the source.
-A volume at `/` replaces the root, and `--image <path>` is `-v <path>:/:O`. `--network nat` gives the guest egress
+A volume at `/` replaces the root, and `--image PATH` is `-v PATH:/:O`. `--network nat` gives the guest egress
 through the host's sockets: its TCP connections and DNS lookups go out as
 lowland's own, with the gateway address reaching the host's loopback. There is
 no network by default.
 
-`build` produces an image file that `run --image`, `rootImage(source)`, or any
+`image` produces an image file that `run --image`, `rootImage(source)`, or any
 block device can use. Its flags mirror `buildImage()` from `lowland/image/build`
 one-to-one: `--package`, `--file host:guest[:mode]`, `--link guest=target`,
 `--format`, `--label`, `--size`, `--compression`, and `--output`. The JavaScript
-options object and these flags are the only build inputs. There is no build
-file, no imperative build step, and no layer model: an image is declared as a
+options object and these flags are its only inputs: an image is declared as a
 set of packages, files, and links, like `mkImage`.
 
 Images are ordinary files named by path. There is no daemon, image store,

@@ -24,7 +24,7 @@ for (let i = 0; i < args.length; i++) {
 }
 const [kernelPath, initramfsPath, diskPath] = positional;
 
-const { blockDevice, bootConsole, bootMachine, consoleDevice, entropyDevice } = await import(
+const { blockDevice, bootMachine, consoleDevice, entropyDevice } = await import(
   pathToFileURL(kernelPath).href
 );
 
@@ -92,9 +92,9 @@ const disk = openSync(diskPath, "r+");
 const bootStart = now();
 const machine = await bootMachine({
   cpus,
-  plugins: [
-    { configure: (setup) => setup.initramfs.add(readFileSync(initramfsPath)) },
-    bootConsole(output()),
+  initramfs: [readFileSync(initramfsPath)],
+  bootConsole: output(),
+  devices: [
     consoleDevice(input.readable, output()),
     entropyDevice(),
     blockDevice({
@@ -128,7 +128,7 @@ void machine.exited.then((exit) =>
 
 const outcome = await done;
 clearInterval(sampler);
-machine.kill();
+await machine[Symbol.asyncDispose]();
 closeSync(disk);
 
 console.log("\n=== results ===");
