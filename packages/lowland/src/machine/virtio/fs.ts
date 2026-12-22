@@ -167,7 +167,8 @@ export interface FSCreateContext {
  * `TNode` and `THandle` are the backend's node and open-file types. The device
  * never inspects them. A writable backend (one providing `write` or `create`)
  * must also provide `flush` and `fsync`. Use no-op implementations for an
- * already-durable or ephemeral store.
+ * already-durable or ephemeral store. A `flush` that fails with `ENOSYS`
+ * succeeds in the guest, which then stops calling it when it closes files.
  */
 export interface FS<TNode, THandle> {
   readonly root: TNode;
@@ -469,12 +470,19 @@ interface NodeRecord<TNode> {
   children: number;
 }
 
+/** A directory's FUSE dirents, "." and ".." among them. */
+interface Listing {
+  dirents: Uint8Array;
+  /** Where each entry starts in `dirents`, and lastly where the entries end. */
+  offsets: number[];
+}
+
 interface HandleRecord<TNode, THandle> {
   node: NodeRecord<TNode>;
   handle: THandle;
   directory: boolean;
   /** A directory's entries, read by its first READDIR and resumed by `off`. */
-  entries?: { name: string; node: TNode; mode?: number }[];
+  listing?: Listing;
 }
 
 function mode_type(mode: number): keyof typeof DirentType {
@@ -506,7 +514,7 @@ function checked_number(value: bigint) {
   return number;
 }
 
-function validate_name(name: string) {
+function encode_name(name: string) {
   if (
     name.length === 0 ||
     name === "." ||
@@ -516,35 +524,53 @@ function validate_name(name: string) {
   ) {
     throw new SystemError("EINVAL", "invalid path component");
   }
-  if (utf8_encoder.encode(name).byteLength > 255) {
-    throw new SystemError("ENAMETOOLONG");
-  }
+  const encoded = utf8_encoder.encode(name);
+  if (encoded.byteLength > 255) throw new SystemError("ENAMETOOLONG");
+  return encoded;
+}
+
+function validate_name(name: string) {
+  encode_name(name);
   return name;
 }
 
-function concatenate(buffers: readonly VirtqueueBuffer[], writable: boolean) {
-  const selected = buffers.filter((buffer) => buffer.writable === writable);
-  const length = selected.reduce((total, buffer) => total + buffer.array.byteLength, 0);
+/** The request, copied out of the chain's readable buffers. */
+function read_request(buffers: readonly VirtqueueBuffer[]) {
+  let length = 0;
+  for (const { array, writable } of buffers) if (!writable) length += array.byteLength;
   const result = new Uint8Array(length);
   let offset = 0;
-  for (const buffer of selected) {
-    result.set(buffer.array, offset);
-    offset += buffer.array.byteLength;
+  for (const { array, writable } of buffers) {
+    if (writable) continue;
+    result.set(array, offset);
+    offset += array.byteLength;
   }
   return result;
 }
 
-function scatter(buffers: readonly VirtqueueBuffer[], data: Uint8Array) {
-  let offset = 0;
-  for (const buffer of buffers) {
-    if (!buffer.writable) continue;
-    const length = Math.min(buffer.array.byteLength, data.byteLength - offset);
-    if (length <= 0) break;
-    buffer.array.set(data.subarray(offset, offset + length));
-    offset += length;
-  }
-  if (offset !== data.byteLength) {
-    throw new Error("guest response buffers are too small");
+/** Writes `parts`, one after another, across the chain's writable buffers. */
+function scatter(buffers: readonly VirtqueueBuffer[], parts: readonly Uint8Array[]) {
+  let index = 0;
+  let used = 0;
+  for (const part of parts) {
+    for (let offset = 0; offset < part.byteLength;) {
+      const buffer = buffers[index];
+      if (!buffer) throw new Error("guest response buffers are too small");
+      const length = buffer.writable
+        ? Math.min(buffer.array.byteLength - used, part.byteLength - offset)
+        : 0;
+      if (length === 0) {
+        index += 1;
+        used = 0;
+        continue;
+      }
+      buffer.array.set(
+        length === part.byteLength ? part : part.subarray(offset, offset + length),
+        used,
+      );
+      offset += length;
+      used += length;
+    }
   }
 }
 
@@ -844,8 +870,37 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
     return record;
   }
 
+  async function list(handle: HandleRecord<TNode, THandle>): Promise<Listing> {
+    const dirents = new Bytes(4096);
+    const offsets = [0];
+    const add = (name: Uint8Array, record: NodeRecord<TNode>, mode: number) => {
+      dirents.alloc(FuseDirent).value = {
+        ino: record.id,
+        off: BigInt(offsets.length),
+        namelen: name.byteLength,
+        type: DirentType[mode_type(mode)],
+      };
+      dirents.append(name);
+      // FUSE dirents are padded to 8 bytes.
+      dirents.bump(-dirents.length & 7);
+      offsets.push(dirents.length);
+    };
+    const { node: directory } = handle;
+    const entries = await filesystem.readdir!(directory.node, handle.handle);
+    add(utf8_encoder.encode("."), directory, FileType.directory);
+    add(utf8_encoder.encode(".."), directory.parent, FileType.directory);
+    for (const { name, node, mode } of await async_iterable(entries)) {
+      const encoded = encode_name(name);
+      const known = mode ?? (await filesystem.getattr(node)).mode;
+      const record = record_for_node(node, directory);
+      add(encoded, record, known);
+      collect_record(record);
+    }
+    return { dirents: dirents.array, offsets };
+  }
+
   async function process(header: FuseInHeaderValue, body: Reader, capacity: number) {
-    const payload = new Bytes(Math.max(0, capacity - FuseOutHeader.size));
+    const payload = new Bytes(FuseEntryOut.size + FuseOpenOut.size);
     const node = header.nodeid === 0n ? undefined : node_record(header.nodeid);
 
     switch (header.opcode) {
@@ -1059,8 +1114,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         if (data.byteLength > request.size || data.byteLength > capacity - FuseOutHeader.size) {
           throw new SystemError("EIO", "filesystem returned too much data");
         }
-        payload.append(data);
-        break;
+        return data;
       }
       case FuseOpcode.WRITE: {
         if (!filesystem.write) throw new UnsupportedOperation();
@@ -1115,57 +1169,19 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         const offset = checked_number(request.offset);
         const handle = handle_record(request.fh, true, node!);
         // The guest resumes readdir by `off`, which is an index into the
-        // handle's entries: the caller's directory plus the "." and ".."
-        // entries this device injects. The directory is read once, by the
-        // handle's first READDIR (or one from the start, a rewinddir), and
-        // later requests resume in that listing, as a directory stream does:
-        // re-reading it per request cost the whole directory each time.
-        if (!handle.entries || offset === 0) {
-          handle.entries = [];
-          const directory_entries = await filesystem.readdir(handle.node.node, handle.handle);
-          for (const entry of await async_iterable(directory_entries)) {
-            handle.entries.push({
-              name: validate_name(entry.name),
-              node: entry.node,
-              mode: entry.mode,
-            });
-          }
-        }
-        const listed = handle.entries;
-        const entries = [
-          { name: ".", record: handle.node },
-          { name: "..", record: handle.node.parent },
-        ];
-        const transient: NodeRecord<TNode>[] = [];
+        // handle's listing. The directory is read once, by the handle's first
+        // READDIR (or one from the start, a rewinddir), and later requests
+        // resume in that listing, as a directory stream does. The guest asks
+        // for a page of entries whenever a program's buffer runs out, and uses
+        // only what fits in the next one, so the entries are encoded once too.
+        if (!handle.listing || offset === 0) handle.listing = await list(handle);
+        const { dirents, offsets } = handle.listing;
+        const start = offsets[offset];
+        if (start === undefined) break;
         const limit = Math.min(request.size, capacity - FuseOutHeader.size);
-        const entry_at = (index: number) => {
-          if (index < 2) return { ...entries[index]!, mode: undefined };
-          const { name, node, mode } = listed[index - 2]!;
-          const record = record_for_node(node, handle.node);
-          transient.push(record);
-          return { name, record, mode };
-        };
-        try {
-          for (let index = offset; index < listed.length + 2; index++) {
-            const entry = entry_at(index);
-            const name = utf8_encoder.encode(entry.name);
-            // FUSE dirents are padded to 8 bytes: 24-byte header + name.
-            const record_length = (24 + name.byteLength + 7) & ~7;
-            if (payload.length + record_length > limit) break;
-            const mode = entry.mode ?? (await filesystem.getattr(entry.record.node)).mode;
-            payload.alloc(FuseDirent).value = {
-              ino: entry.record.id,
-              off: BigInt(index + 1),
-              namelen: name.byteLength,
-              type: DirentType[mode_type(mode)],
-            };
-            payload.append(name);
-            payload.bump(-payload.length & 7);
-          }
-        } finally {
-          for (const record of transient) collect_record(record);
-        }
-        break;
+        let end = offset;
+        while (end + 1 < offsets.length && offsets[end + 1]! - start <= limit) end++;
+        return dirents.subarray(start, offsets[end]!);
       }
       case FuseOpcode.STATFS: {
         const stat = (await filesystem.statfs?.(node!.node)) ?? {};
@@ -1199,25 +1215,22 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
     if (payload.length > capacity - FuseOutHeader.size) {
       throw new SystemError("EIO", "response exceeds the guest's response buffer");
     }
-    return payload;
+    return payload.array;
   }
 
   async function notify(queue: Virtqueue) {
     for (const chain of queue) {
       const buffers = [...chain];
-      const request = concatenate(buffers, false);
-      const capacity = buffers
-        .filter((buffer) => buffer.writable)
-        .reduce((total, buffer) => total + buffer.array.byteLength, 0);
+      const request = read_request(buffers);
+      let capacity = 0;
+      let misplaced = false;
+      for (const { array, writable } of buffers) {
+        if (writable) capacity += array.byteLength;
+        else misplaced ||= capacity > 0;
+      }
       let unique = 0n;
       try {
-        let saw_writable = false;
-        for (const buffer of buffers) {
-          if (!buffer.writable && saw_writable) {
-            throw new SystemError("EINVAL", "readable descriptor follows response");
-          }
-          saw_writable ||= buffer.writable;
-        }
+        if (misplaced) throw new SystemError("EINVAL", "readable descriptor follows response");
         const body = new Reader(request);
         const header = body.struct(FuseInHeader);
         unique = header.unique;
@@ -1232,15 +1245,11 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
           chain.release(0);
           continue;
         }
-        const response = new Bytes(FuseOutHeader.size + payload.length);
-        response.alloc(FuseOutHeader).value = {
-          len: FuseOutHeader.size + payload.length,
-          error: 0,
-          unique,
-        };
-        response.append(payload.array);
-        scatter(buffers, response.array);
-        chain.release(response.array.byteLength);
+        const length = FuseOutHeader.size + payload.byteLength;
+        const response = new Bytes(FuseOutHeader.size);
+        response.alloc(FuseOutHeader).value = { len: length, error: 0, unique };
+        scatter(buffers, [response.array, payload]);
+        chain.release(length);
       } catch (error) {
         if (capacity < FuseOutHeader.size) {
           chain.release(0);
@@ -1256,7 +1265,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
           error: -errno,
           unique,
         };
-        scatter(buffers, response.array);
+        scatter(buffers, [response.array]);
         chain.release(FuseOutHeader.size);
       }
     }

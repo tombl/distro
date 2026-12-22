@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { constants } from "node:fs";
 import {
   lstat,
@@ -306,4 +307,39 @@ test("node virtio-fs adapter detaches the descendants of a replaced or removed n
     (error) => error instanceof SystemError && error.errno === 2,
   );
   assert.equal((await filesystem.getattr(kept)).mode & constants.S_IFMT, constants.S_IFDIR);
+});
+
+test("node virtio-fs adapter never waits for the other end of a FIFO", async () => {
+  execFileSync("mkfifo", [path.join(shared, "fifo")]);
+  const filesystem = new NodeFS(shared);
+  const node = await filesystem.lookup(filesystem.root, "fifo");
+  assert(node);
+  const handle = await filesystem.open(node, linux_open.readonly);
+  await filesystem.release(node, handle);
+  await assert.rejects(filesystem.open(node, linux_open.writeonly), SystemError);
+});
+
+test("node virtio-fs adapter closes a file once its reads and writes are done", async () => {
+  const filesystem = new NodeFS(shared);
+  const context = { mode: 0o100600, uid: process.getuid!(), gid: process.getgid!() };
+  const flags = linux_open.readwrite | linux_open.create;
+  const { node, handle } = await filesystem.create(filesystem.root, "bulk", flags, context);
+  const data = new Uint8Array(1024 * 1024).fill(7);
+  const writing = filesystem.write(node, handle, 0n, data);
+  const syncing = filesystem.fsync(node, handle, false);
+  const releasing = filesystem.release(node, handle);
+  // The descriptor's number belongs to nobody, or to another file, from here.
+  await assert.rejects(filesystem.write(node, handle, 0n, data), { code: "EBADF" });
+  await assert.rejects(filesystem.release(node, handle), { code: "EBADF" });
+  assert.equal(await writing, data.length);
+  await Promise.all([syncing, releasing]);
+
+  const opened = await filesystem.open(node, linux_open.readonly);
+  assert.deepEqual(await filesystem.read(node, opened, 0n, data.length + 10), data);
+  assert.deepEqual(await filesystem.read(node, opened, 1024n * 1024n - 3n, 4096), data.slice(0, 3));
+  await filesystem.release(node, opened);
+});
+
+test("node virtio-fs adapter needs a directory that exists", () => {
+  assert.throws(() => new NodeFS(path.join(shared, "nowhere")), { code: "ENOENT" });
 });

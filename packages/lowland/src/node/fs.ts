@@ -9,26 +9,48 @@ import {
   type FSStat,
 } from "../machine/virtio/fs.ts";
 import { type ErrnoCode, SystemError } from "../machine/error.ts";
-import { constants, type BigIntStats, type Dirent } from "node:fs";
 import {
-  access,
-  chmod,
-  lchown,
-  lstat,
-  lutimes,
-  mkdir,
-  open,
-  type FileHandle,
-  readdir,
-  readlink,
-  realpath,
-  rename,
-  rmdir,
-  statfs,
-  symlink,
-  unlink,
-} from "node:fs/promises";
+  accessSync,
+  type BigIntStats,
+  chmodSync,
+  closeSync,
+  constants,
+  type Dirent,
+  fchmodSync,
+  fchownSync,
+  fdatasync,
+  fstatSync,
+  fsync,
+  ftruncateSync,
+  futimesSync,
+  lchownSync,
+  lstatSync,
+  lutimesSync,
+  mkdirSync,
+  openSync,
+  read,
+  readdirSync,
+  readlinkSync,
+  readSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  statfsSync,
+  symlinkSync,
+  unlinkSync,
+  write,
+  writeSync,
+} from "node:fs";
 import path from "node:path";
+import { promisify } from "node:util";
+
+const read_async = promisify(read);
+const write_async = promisify(write);
+const fsync_async = promisify(fsync);
+const fdatasync_async = promisify(fdatasync);
+
+// Reads and writes up to this size are made synchronously. See NodeFS.
+const SYNC_IO = 64 * 1024;
 
 const known_errors = new Set([
   "EACCES",
@@ -58,9 +80,9 @@ function filesystem_error(error: unknown): never {
   throw new SystemError("EIO", error instanceof Error ? error.message : String(error));
 }
 
-async function node_call<T>(operation: Promise<T>): Promise<T> {
+function node_call<T>(operation: () => T): T {
   try {
-    return await operation;
+    return operation();
   } catch (error) {
     filesystem_error(error);
   }
@@ -193,6 +215,14 @@ function translate_open_flags(flags: number) {
   return result;
 }
 
+// Opening a FIFO waits for its other end, which would stop the event loop.
+// The guest never opens one here, but a compromised guest could ask to.
+const never_wait = constants.O_NONBLOCK ?? 0;
+
+function is_durable(flags: number) {
+  return (flags & (linux_open.sync | linux_open.dataSync | linux_open.direct)) !== 0;
+}
+
 function may_write(flags: number) {
   const access = flags & linux_open.access;
   return (
@@ -228,11 +258,32 @@ class Node {
 }
 
 class Handle {
-  readonly file: FileHandle | undefined;
+  /** The open file, or undefined for a directory or once released. */
+  fd: number | undefined;
+  /** Whether each write waits for the disk. */
+  readonly durable: boolean;
+  /** Settles once no asynchronous call uses the descriptor. */
+  idle: Promise<unknown> | undefined;
 
-  constructor(file?: FileHandle) {
-    this.file = file;
+  constructor(fd?: number, durable = false) {
+    this.fd = fd;
+    this.durable = durable;
   }
+
+  /** Runs an asynchronous call that `release` waits for before closing. */
+  async use<T>(operation: Promise<T>): Promise<T> {
+    this.idle = Promise.allSettled([this.idle, operation]);
+    try {
+      return await operation;
+    } catch (error) {
+      filesystem_error(error);
+    }
+  }
+}
+
+function open_file(handle: Handle) {
+  if (!(handle instanceof Handle) || handle.fd === undefined) throw new SystemError("EBADF");
+  return handle.fd;
 }
 
 export interface NodeFSOptions {
@@ -250,31 +301,29 @@ export interface NodeFSOptions {
  * Use an application-owned directory. This is not a sandbox against another
  * host process concurrently restructuring the shared tree: standard Node APIs
  * cannot resolve every operation beneath a trusted directory descriptor.
+ *
+ * Operations on names and metadata, and small reads and writes, block the
+ * event loop. Each takes a few microseconds on a local file system, which is
+ * less of the event loop's time than starting the same call asynchronously
+ * and collecting its result, and the guest waits for a fraction as long.
+ * Large reads and writes, and syncs, are asynchronous.
  */
 export class NodeFS implements FS<Node, Handle> {
   readonly root: Node;
   readonly readOnly: boolean;
-  readonly #root_path: Promise<string>;
+  readonly #root_path: string;
+  /** What the path of everything below the root starts with. */
+  readonly #prefix: string;
   readonly #nodes = new Map<string, Node>();
-  #path_tail = Promise.resolve();
 
   constructor(root: string, options: NodeFSOptions = {}) {
     this.root = new Node([]);
     this.readOnly = options.readOnly ?? false;
     this.#nodes.set("", this.root);
-    this.#root_path = node_call(realpath(path.resolve(root)));
-  }
-
-  // Keep validation and its later pathname syscall together relative to every
-  // other operation through this adapter. Host namespace changes remain the
-  // documented limitation above.
-  #path_operation<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.#path_tail.then(operation, operation);
-    this.#path_tail = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
+    this.#root_path = node_call(() => realpathSync.native(path.resolve(root)));
+    this.#prefix = this.#root_path.endsWith(path.sep)
+      ? this.#root_path
+      : this.#root_path + path.sep;
   }
 
   #writable() {
@@ -304,34 +353,28 @@ export class NodeFS implements FS<Node, Handle> {
     return node.parts;
   }
 
-  async #path(parts: readonly string[]) {
-    const root = await this.#root_path;
-    const result = path.resolve(root, ...parts);
-    const relative = path.relative(root, result);
-    if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-      throw new SystemError("EACCES", "path escapes the shared directory");
-    }
-    return result;
-  }
-
-  async #validated_path(parts: readonly string[]) {
+  // Validation and the pathname call after it must stay in one synchronous
+  // turn. Nothing in this process, such as another machine sharing the
+  // directory, can then replace an ancestor with a link in between. Host
+  // namespace changes remain the documented limitation above.
+  #validated_path(parts: readonly string[]) {
     // This proves containment only for the namespace observed now. The later
     // Node pathname syscall resolves ancestors again, so this cannot be a
     // security boundary against concurrent host mutation. Closing that race
     // requires descriptor-relative/openat2 operations Node does not expose.
-    const root = await this.#root_path;
-    const result = await this.#path(parts);
-    const parent = parts.length === 0 ? result : path.dirname(result);
-    const actual_parent = await node_call(realpath(parent));
-    const relative = path.relative(root, actual_parent);
-    if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    if (parts.length === 0) return this.#root_path;
+    // Every part is a single name, so joining them cannot leave the root.
+    const parent = this.#prefix + parts.slice(0, -1).join(path.sep);
+    const actual_parent = node_call(() => realpathSync.native(parent));
+    if (actual_parent !== this.#root_path && !actual_parent.startsWith(this.#prefix)) {
       throw new SystemError("EACCES", "path escapes through a symbolic link");
     }
-    return result;
+    return this.#prefix + parts.join(path.sep);
   }
 
-  async #stats(node: Node) {
-    return await node_call(lstat(await this.#validated_path(this.#parts(node)), { bigint: true }));
+  #stats(node: Node) {
+    const target = this.#validated_path(this.#parts(node));
+    return node_call(() => lstatSync(target, { bigint: true }));
   }
 
   #forget(parts: readonly string[]) {
@@ -348,79 +391,79 @@ export class NodeFS implements FS<Node, Handle> {
   }
 
   async lookup(parent: Node, name: string) {
-    return await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
-      const node = this.#node(parts);
-      try {
-        await this.#stats(node);
-        return node;
-      } catch (error) {
-        if (error instanceof SystemError && (error as { readonly errno: number }).errno === 2) {
-          this.#forget(parts);
-          return undefined;
-        }
-        throw error;
-      }
-    });
+    const parts = [...this.#parts(parent), valid_name(name)];
+    try {
+      const target = this.#validated_path(parts);
+      if (node_call(() => lstatSync(target, { throwIfNoEntry: false }))) return this.#node(parts);
+    } catch (error) {
+      if (!(error instanceof SystemError) || error.code !== "ENOENT") throw error;
+    }
+    this.#forget(parts);
+    return undefined;
   }
 
   async getattr(node: Node, handle?: Handle) {
-    if (handle instanceof Handle && handle.file) {
-      return attributes(await node_call(handle.file.stat({ bigint: true })));
+    if (handle instanceof Handle && handle.fd !== undefined) {
+      const { fd } = handle;
+      return attributes(node_call(() => fstatSync(fd, { bigint: true })));
     }
-    return await this.#path_operation(async () => attributes(await this.#stats(node)));
+    return attributes(this.#stats(node));
   }
 
   async readlink(node: Node) {
-    return await this.#path_operation(async () =>
-      node_call(readlink(await this.#validated_path(this.#parts(node)))),
-    );
+    const target = this.#validated_path(this.#parts(node));
+    return node_call(() => readlinkSync(target));
   }
 
   async symlink(parent: Node, name: string, target: string, _context: FSCreateContext) {
     this.#writable();
-    return await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
-      await node_call(symlink(target, await this.#validated_path(parts)));
-      return this.#node(parts);
-    });
+    const parts = [...this.#parts(parent), valid_name(name)];
+    const link = this.#validated_path(parts);
+    node_call(() => symlinkSync(target, link));
+    return this.#node(parts);
   }
 
-  async #setattr(node: Node, changes: FSSetAttributes, file?: FileHandle) {
-    const target = file ? undefined : await this.#validated_path(this.#parts(node));
-    const current = async () =>
-      file ? await node_call(file.stat({ bigint: true })) : await this.#stats(node);
-    try {
+  async setattr(node: Node, changes: FSSetAttributes, handle?: Handle) {
+    this.#writable();
+    const fd = handle instanceof Handle ? handle.fd : undefined;
+    const target = fd === undefined ? this.#validated_path(this.#parts(node)) : "";
+    const current = () =>
+      fd === undefined ? lstatSync(target, { bigint: true }) : fstatSync(fd, { bigint: true });
+    return node_call(() => {
       if (changes.mode !== undefined) {
-        if (file) await file.chmod(changes.mode & 0o7777);
+        const mode = changes.mode & 0o7777;
+        if (fd !== undefined) fchmodSync(fd, mode);
         else {
-          if ((await this.#stats(node)).isSymbolicLink()) {
+          if (current().isSymbolicLink()) {
             throw new SystemError("EOPNOTSUPP", "cannot change a symbolic link's mode");
           }
-          await chmod(target!, changes.mode & 0o7777);
+          chmodSync(target, mode);
         }
       }
       if (changes.uid !== undefined || changes.gid !== undefined) {
-        const existing = await current();
+        const existing = current();
         const uid = changes.uid ?? Number(existing.uid);
         const gid = changes.gid ?? Number(existing.gid);
-        if (file) await file.chown(uid, gid);
-        else await lchown(target!, uid, gid);
+        if (fd !== undefined) fchownSync(fd, uid, gid);
+        else lchownSync(target, uid, gid);
       }
       if (changes.size !== undefined) {
         const size = checked_offset(changes.size);
-        if (file) await file.truncate(size);
+        if (fd !== undefined) ftruncateSync(fd, size);
         else {
-          const temporary = await open(target!, constants.O_WRONLY | constants.O_NOFOLLOW);
+          const temporary = openSync(
+            target,
+            constants.O_WRONLY | constants.O_NOFOLLOW | never_wait,
+          );
           try {
-            await temporary.truncate(size);
+            ftruncateSync(temporary, size);
           } finally {
-            await temporary.close();
+            closeSync(temporary);
           }
         }
       }
       if (changes.atime !== undefined || changes.mtime !== undefined) {
-        const existing = await current();
+        const existing = current();
         const now = new Date();
         const to_date = (value: FSSetAttributes["atime"], fallback: bigint) => {
           if (value === undefined) return new Date(Number(fallback / 1_000_000n));
@@ -429,186 +472,151 @@ export class NodeFS implements FS<Node, Handle> {
         };
         const atime = to_date(changes.atime, existing.atimeNs);
         const mtime = to_date(changes.mtime, existing.mtimeNs);
-        if (file) await file.utimes(atime, mtime);
-        else await lutimes(target!, atime, mtime);
+        if (fd !== undefined) futimesSync(fd, atime, mtime);
+        else lutimesSync(target, atime, mtime);
       }
-      return attributes(await current());
-    } catch (error) {
-      filesystem_error(error);
-    }
-  }
-
-  async setattr(node: Node, changes: FSSetAttributes, handle?: Handle) {
-    this.#writable();
-    if (handle instanceof Handle && handle.file) {
-      return await this.#setattr(node, changes, handle.file);
-    }
-    return await this.#path_operation(async () => this.#setattr(node, changes));
+      return attributes(current());
+    });
   }
 
   async open(node: Node, flags: number) {
     if (this.readOnly && may_write(flags)) this.#writable();
-    const host_flags = translate_open_flags(flags) | constants.O_NOFOLLOW;
-    return await this.#path_operation(async () => {
-      const target = await this.#validated_path(this.#parts(node));
-      return new Handle(await node_call(open(target, host_flags)));
-    });
+    const host_flags = translate_open_flags(flags) | constants.O_NOFOLLOW | never_wait;
+    const target = this.#validated_path(this.#parts(node));
+    return new Handle(
+      node_call(() => openSync(target, host_flags)),
+      is_durable(flags),
+    );
   }
 
   async create(parent: Node, name: string, flags: number, context: FSCreateContext) {
     this.#writable();
     const host_flags =
-      translate_open_flags(flags | linux_open.create) | constants.O_CREAT | constants.O_NOFOLLOW;
-    return await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
-      const target = await this.#validated_path(parts);
-      const file = await node_call(open(target, host_flags, context.mode & 0o7777));
-      return { node: this.#node(parts), handle: new Handle(file) };
-    });
+      translate_open_flags(flags | linux_open.create) | constants.O_NOFOLLOW | never_wait;
+    const parts = [...this.#parts(parent), valid_name(name)];
+    const target = this.#validated_path(parts);
+    const fd = node_call(() => openSync(target, host_flags, context.mode & 0o7777));
+    return { node: this.#node(parts), handle: new Handle(fd, is_durable(flags)) };
   }
 
   async read(_node: Node, handle: Handle, offset: bigint, length: number) {
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new SystemError("EBADF");
-    }
-    const buffer = new Uint8Array(length);
-    const { bytesRead } = await node_call(
-      handle.file.read(buffer, 0, length, checked_offset(offset)),
-    );
-    return buffer.subarray(0, bytesRead);
+    const fd = open_file(handle);
+    const position = checked_offset(offset);
+    // Not zeroed: only the bytes read are returned.
+    const buffer = Buffer.allocUnsafeSlow(length);
+    const size =
+      length <= SYNC_IO
+        ? node_call(() => readSync(fd, buffer, 0, length, position))
+        : (await handle.use(read_async(fd, buffer, 0, length, position))).bytesRead;
+    return new Uint8Array(buffer.buffer, 0, size);
   }
 
   async write(_node: Node, handle: Handle, offset: bigint, data: Uint8Array) {
     this.#writable();
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new SystemError("EBADF");
+    const fd = open_file(handle);
+    const position = checked_offset(offset);
+    if (data.byteLength <= SYNC_IO && !handle.durable) {
+      return node_call(() => writeSync(fd, data, 0, data.byteLength, position));
     }
-    const { bytesWritten } = await node_call(
-      handle.file.write(data, 0, data.byteLength, checked_offset(offset)),
-    );
-    return bytesWritten;
+    const written = handle.use(write_async(fd, data, 0, data.byteLength, position));
+    return (await written).bytesWritten;
   }
 
   // FLUSH comes with every close() of a descriptor (each dup's too), which
   // doesn't make data durable on Linux either: fsync() does (FSYNC, below).
-  // virtiofsd's flush syncs nothing as well.
+  // virtiofsd's flush syncs nothing as well. ENOSYS tells the guest so, and
+  // its later closes succeed without asking.
   async flush(_node: Node, handle: Handle) {
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new SystemError("EBADF");
-    }
+    open_file(handle);
+    throw new SystemError("ENOSYS");
   }
 
   async fsync(_node: Node, handle: Handle, dataOnly: boolean) {
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new SystemError("EBADF");
-    }
-    await node_call(dataOnly ? handle.file.datasync() : handle.file.sync());
+    const fd = open_file(handle);
+    await handle.use(dataOnly ? fdatasync_async(fd) : fsync_async(fd));
   }
 
   async release(_node: Node, handle: Handle) {
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new SystemError("EBADF");
-    }
-    await node_call(handle.file.close());
+    const fd = open_file(handle);
+    // The host can reuse the descriptor's number as soon as it is closed.
+    handle.fd = undefined;
+    if (handle.idle) await handle.idle;
+    node_call(() => closeSync(fd));
   }
 
   async opendir(node: Node) {
-    return await this.#path_operation(async () => {
-      const stats = await this.#stats(node);
-      if (!stats.isDirectory()) throw new SystemError("ENOTDIR");
-      return new Handle();
-    });
+    if (!this.#stats(node).isDirectory()) throw new SystemError("ENOTDIR");
+    return new Handle();
   }
 
   async readdir(node: Node, _handle: Handle): Promise<FSDirectoryEntry<Node>[]> {
-    return await this.#path_operation(async () => {
-      const parts = this.#parts(node);
-      const target = await this.#validated_path(parts);
-      const result: FSDirectoryEntry<Node>[] = [];
-      for (const entry of await node_call(readdir(target, { withFileTypes: true }))) {
-        result.push({
-          name: entry.name,
-          node: this.#node([...parts, entry.name]),
-          mode: dirent_mode(entry),
-        });
-      }
-      return result;
-    });
+    const parts = this.#parts(node);
+    const target = this.#validated_path(parts);
+    return node_call(() => readdirSync(target, { withFileTypes: true })).map((entry) => ({
+      name: entry.name,
+      node: this.#node([...parts, entry.name]),
+      mode: dirent_mode(entry),
+    }));
   }
 
   async mkdir(parent: Node, name: string, context: FSCreateContext) {
     this.#writable();
-    return await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
-      await node_call(
-        mkdir(await this.#validated_path(parts), {
-          mode: context.mode & 0o7777,
-        }),
-      );
-      return this.#node(parts);
-    });
+    const parts = [...this.#parts(parent), valid_name(name)];
+    const target = this.#validated_path(parts);
+    node_call(() => mkdirSync(target, { mode: context.mode & 0o7777 }));
+    return this.#node(parts);
   }
 
   async unlink(parent: Node, name: string) {
     this.#writable();
-    await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
-      await this.#stats(this.#node(parts));
-      await node_call(unlink(await this.#validated_path(parts)));
-      this.#forget(parts);
-    });
+    const parts = [...this.#parts(parent), valid_name(name)];
+    const target = this.#validated_path(parts);
+    node_call(() => unlinkSync(target));
+    this.#forget(parts);
   }
 
   async rmdir(parent: Node, name: string) {
     this.#writable();
-    await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
-      await this.#stats(this.#node(parts));
-      await node_call(rmdir(await this.#validated_path(parts)));
-      this.#forget(parts);
-    });
+    const parts = [...this.#parts(parent), valid_name(name)];
+    const target = this.#validated_path(parts);
+    node_call(() => rmdirSync(target));
+    this.#forget(parts);
   }
 
   async rename(oldParent: Node, oldName: string, newParent: Node, newName: string) {
     this.#writable();
-    await this.#path_operation(async () => {
-      const old_parts = [...this.#parts(oldParent), valid_name(oldName)];
-      const new_parts = [...this.#parts(newParent), valid_name(newName)];
-      if (old_parts.join("/") === new_parts.join("/")) return;
-      const source = await this.#validated_path(old_parts);
-      await this.#stats(this.#node(old_parts));
-      const destination = await this.#validated_path(new_parts);
-      await node_call(rename(source, destination));
+    const old_parts = [...this.#parts(oldParent), valid_name(oldName)];
+    const new_parts = [...this.#parts(newParent), valid_name(newName)];
+    if (old_parts.join("/") === new_parts.join("/")) return;
+    const source = this.#validated_path(old_parts);
+    const destination = this.#validated_path(new_parts);
+    node_call(() => renameSync(source, destination));
 
-      this.#forget(new_parts);
-      const moved = this.#nodes.get(old_parts.join("/"));
-      if (moved) {
-        this.#nodes
-          .get(old_parts.slice(0, -1).join("/"))
-          ?.children.delete(old_parts[old_parts.length - 1]!);
-        const move = (n: Node, parts: string[]) => {
-          this.#nodes.delete(n.parts.join("/"));
-          n.parts = parts;
-          this.#nodes.set(parts.join("/"), n);
-          for (const [name, child] of n.children) move(child, [...parts, name]);
-        };
-        move(moved, new_parts);
-        this.#node(new_parts.slice(0, -1)).children.set(new_parts[new_parts.length - 1]!, moved);
-      }
-    });
+    this.#forget(new_parts);
+    const moved = this.#nodes.get(old_parts.join("/"));
+    if (moved) {
+      this.#nodes
+        .get(old_parts.slice(0, -1).join("/"))
+        ?.children.delete(old_parts[old_parts.length - 1]!);
+      const move = (n: Node, parts: string[]) => {
+        this.#nodes.delete(n.parts.join("/"));
+        n.parts = parts;
+        this.#nodes.set(parts.join("/"), n);
+        for (const [name, child] of n.children) move(child, [...parts, name]);
+      };
+      move(moved, new_parts);
+      this.#node(new_parts.slice(0, -1)).children.set(new_parts[new_parts.length - 1]!, moved);
+    }
   }
 
   async access(node: Node, mask: number) {
-    await this.#path_operation(async () => {
-      if ((await this.#stats(node)).isSymbolicLink()) {
-        throw new SystemError("ELOOP");
-      }
-      await node_call(access(await this.#validated_path(this.#parts(node)), mask));
-    });
+    if (this.#stats(node).isSymbolicLink()) throw new SystemError("ELOOP");
+    const target = this.#validated_path(this.#parts(node));
+    node_call(() => accessSync(target, mask));
   }
 
   async statfs(_node: Node): Promise<FSStat> {
-    const stats = await node_call(statfs(await this.#root_path, { bigint: true }));
+    const stats = node_call(() => statfsSync(this.#root_path, { bigint: true }));
     return {
       blocks: stats.blocks,
       blocksFree: stats.bfree,
