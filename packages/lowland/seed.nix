@@ -1,8 +1,9 @@
 # The build seed is the image lowland/pkgs takes from Nix: Clang with its musl
 # and libc++ sysroot, and one BusyBox for a shell. Recipes build every other
-# tool from it. After changing the seed, build it with
-# `nix build .#build-seed` and update the pin in
-# packages/lowland/src/pkgs/lib/seed.ts.
+# tool from it. After changing the seed, build it and pin the new one, which
+# rebuilds every package:
+#   nix build .#build-seed
+#   node packages/lowland/ci/packages.ts pin result
 {
   busybox,
   clang,

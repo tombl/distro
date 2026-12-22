@@ -6,6 +6,7 @@
 //   packages.ts plan              which shards have something to build
 //   packages.ts build SHARD       build one shard's packages
 //   packages.ts collect           gather the shards' results and check them
+//   packages.ts pin FILE          make a new seed image the one packages build on
 //   packages.ts seed FILE         check a seed image against its pin, and store it
 //   packages.ts scratch LISTING   list LOWLAND_SCRATCH in a file, for LOWLAND_RESTORED
 //
@@ -26,6 +27,7 @@ import { parseArgs } from "node:util";
 import type { BuildEvent, Executor } from "../src/build/build.ts";
 import { machineExecutor } from "../src/build/executor.ts";
 import { platform } from "../src/build/platform.ts";
+import { integrity } from "../src/build/value.ts";
 import { diskScratch, diskStore } from "../src/node/index.ts";
 import { buildAll, downloads, lookUp, packages, seedPin, shardOf } from "./build.ts";
 import { type ScratchFile, scratchFiles, trimScratch } from "./scratch.ts";
@@ -206,15 +208,25 @@ async function seed(path: string) {
   await output("url", url.href);
 }
 
+async function pin(path: string) {
+  const hash = await platform.sha256Blob(await openAsBlob(path));
+  const file = new URL("../src/pkgs/lib/seed.json", import.meta.url);
+  await writeFile(file, `${JSON.stringify({ integrity: integrity(hash) }, null, 2)}\n`);
+  console.log(`packages build on the seed ${hash}`);
+}
+
 const { positionals } = parseArgs({ allowPositionals: true });
 const [command, argument, ...extra] = positionals;
 if (command === "plan" && !argument) await plan();
 else if (command === "build" && argument && !extra.length) await buildShard(Number(argument));
 else if (command === "collect" && !argument) await collect();
+else if (command === "pin" && argument && !extra.length) await pin(argument);
 else if (command === "seed" && argument && !extra.length) await seed(argument);
 else if (command === "scratch" && argument && !extra.length)
   await writeFile(argument, JSON.stringify(await scratchFiles(required("LOWLAND_SCRATCH"))));
 else {
-  console.error("usage: packages.ts plan | build SHARD | collect | seed FILE | scratch LISTING");
+  console.error(
+    "usage: packages.ts plan | build SHARD | collect | pin FILE | seed FILE | scratch LISTING",
+  );
   process.exitCode = 1;
 }

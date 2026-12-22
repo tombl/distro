@@ -5,11 +5,13 @@ import {
   BUILD_CPUS,
   fetch,
   image,
+  integrityDigest,
   select,
   symlink,
   tree,
 } from "../../build/value.ts";
 import { VERSION } from "../../version.ts";
+import pin from "./seed.json" with { type: "json" };
 
 /**
  * The bootstrap seed: Clang with a musl and libc++ sysroot, and BusyBox, as
@@ -24,8 +26,8 @@ export const seed: Artifact = image(
     // Every release carries the seed its packages build on. The name has the start of
     // its hash, so a checkout with a newer pin than the last release finds
     // nothing there instead of the wrong bytes.
-    `https://github.com/tombl/distro/releases/download/v${VERSION}/build-seed-9cb1eb607abe.erofs`,
-    "sha256-nLHrYHq+9wJ+k1Av4BZcngLQyw+bNLS0Z6xu/3iF0z0=",
+    `https://github.com/tombl/distro/releases/download/v${VERSION}/build-seed-${integrityDigest(pin.integrity).slice(0, 12)}.erofs`,
+    pin.integrity,
   ),
 );
 
