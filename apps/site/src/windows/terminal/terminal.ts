@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: MIT
-
+import { FitAddon } from "@xterm/addon-fit";
+import { Terminal } from "@xterm/xterm";
 import { palette } from "../palette.js";
-
-declare const Terminal: new (
-  options: import("@xterm/xterm").ITerminalOptions,
-) => import("@xterm/xterm").Terminal;
-declare const FitAddon: typeof import("@xterm/addon-fit");
-
 import { command, connectView, focusView, requestClose, session } from "../window.js";
 import { serve, type LowlandView } from "../../display/display.js";
 const app = await session(palette);
@@ -59,7 +54,7 @@ function settle_theme(tries = 60) {
 dark.addEventListener("change", apply_theme);
 addEventListener("pageshow", () => settle_theme());
 document.addEventListener("visibilitychange", () => settle_theme());
-const fit = new FitAddon.FitAddon();
+const fit = new FitAddon();
 term.loadAddon(fit);
 // The prompt reports its working directory with OSC 7 before each command.
 // Programs may name the window with OSC 0 or 2 until the next prompt.

@@ -71,7 +71,7 @@ thead button::after {
 }
 [aria-sort] button::after {
   background: currentColor;
-  mask: url("./ph/caret-down.svg") center / contain no-repeat;
+  mask: url("@phosphor-icons/core/regular/caret-down.svg") center / contain no-repeat;
   forced-color-adjust: none;
 }
 [aria-sort="ascending"] button::after {

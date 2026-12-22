@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: MIT
+import { dsvFormat } from "d3-dsv";
+import { marked } from "marked";
 import { data_table, type RecordLines } from "../lib/table.js";
-
-declare const marked: { parse(input: string): string };
-declare const d3: {
-  dsvFormat(separator: string): {
-    parseRows(input: string, row: (cells: string[], index: number) => string[]): string[][];
-  };
-};
 
 function rows(text: string, separator: string) {
   let total = 0;
-  return d3.dsvFormat(separator).parseRows(text, (cells, i) => {
+  return dsvFormat(separator).parseRows(text, (cells, i) => {
     total += cells.length;
     if (i > 10000 || total > 50000) throw Error("Table exceeds 10,000 rows or 50,000 cells");
     return cells;
@@ -27,7 +22,7 @@ export function render(
   switch (extension) {
     case "md":
     case "markdown":
-      return document_view(marked.parse(text), "Markdown", shortcut, links);
+      return document_view(marked.parse(text, { async: false }), "Markdown", shortcut, links);
     case "html":
     case "htm":
       return document_view(text, "HTML", shortcut);

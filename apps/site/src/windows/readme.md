@@ -38,7 +38,9 @@ last command. Neither JavaScript nor launcher registration is required.
 
 [open](open) dispatches a directory to Files and a file or pipe to Preview.
 Use `view` directly to present a live URL. [packages.nix](packages.nix)
-builds the guest packages. App directories contain their entry point,
+builds the guest packages. Their pages come from [one script](../../scripts/windows.ts),
+which needs no Nix: `pnpm --filter @lowland/site build:windows` writes them
+to `apps/site/build/windows`. App directories contain their entry point,
 HTML and TypeScript. The small C programs use [lib/http.h](lib/http.h)
 for a port-zero listener, bounded requests and writes. Each process owns
 the routes it serves. [lib](lib) also holds the shared CodeMirror setup,
@@ -62,7 +64,7 @@ closes them. `--watch` rebuilds an app you have built when you save it, and star
 the command again in the same page. `--no-open` only prints the URL. A shell works as the
 command too, for running several apps in turn.
 
-The build needs `cc`, `esbuild`, `git`, `tar` and OpenSSL's headers, and
+The build needs `cc`, `esbuild`, `git` and OpenSSL's headers, and
 fetches the pinned sources it lacks into `build/native/src`. On NixOS, build
 Terminal inside `nix-shell -p openssl`. Installer only makes sense in a guest.
 

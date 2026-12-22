@@ -10,6 +10,6 @@
   width: 16px;
   height: 16px;
   background: currentColor;
-  mask: url("./ph/arrow-left.svg") center / contain no-repeat;
+  mask: url("@phosphor-icons/core/regular/arrow-left.svg") center / contain no-repeat;
   forced-color-adjust: none;
 }

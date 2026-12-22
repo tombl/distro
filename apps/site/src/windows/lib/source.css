@@ -150,7 +150,7 @@ main .cm-editor .cm-foldGutter span {
   height: 16px;
   display: block;
   background: currentColor;
-  mask: url("./ph/caret-down.svg") center / contain no-repeat;
+  mask: url("@phosphor-icons/core/regular/caret-down.svg") center / contain no-repeat;
   forced-color-adjust: none;
 }
 #position[aria-pressed="false"]::after,
@@ -161,13 +161,13 @@ main .cm-editor .cm-foldGutter span {
   transform: rotate(-90deg);
 }
 .cm-search button:is([name="next"], [name="prev"])::before {
-  mask-image: url("./ph/arrow-down.svg");
+  mask-image: url("@phosphor-icons/core/regular/arrow-down.svg");
 }
 .cm-search button[name="prev"]::before {
   transform: rotate(180deg);
 }
 #find::before {
-  mask-image: url("./ph/magnifying-glass.svg");
+  mask-image: url("@phosphor-icons/core/regular/magnifying-glass.svg");
 }
 main .cm-editor .cm-lineNumbers .cm-gutterElement {
   padding-inline: var(--pad);
