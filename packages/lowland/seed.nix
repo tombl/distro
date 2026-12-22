@@ -1,30 +1,34 @@
-# The build seed is the image lowland/pkgs takes from Nix. Packages
-# start with this tree, their dependencies and the source at /build.
-# After changing the seed, build it with `nix build .#build-seed` and
-# update the pin in packages/lowland/src/pkgs/lib/seed.ts.
+# The build seed is the image lowland/pkgs takes from Nix: Clang with its musl
+# and libc++ sysroot, and one BusyBox for a shell. Recipes build every other
+# tool from it. After changing the seed, build it with
+# `nix build .#build-seed` and update the pin in
+# packages/lowland/src/pkgs/lib/seed.ts.
 {
-  apk-tools,
   busybox,
   clang,
-  erofs-utils,
-  make,
   mkImage,
-  patch,
-  xz,
+  pkgs,
 }:
 
+let
+  # Files rather than packages: a new hash rebuilds everything, and apk's
+  # database would change it with any package's version or description.
+  tree = pkgs.runCommand "lowland-build-seed" { } ''
+    mkdir $out
+    for package in ${busybox} ${clang}; do
+      cp --recursive --no-dereference --no-preserve=ownership $package/. $out
+      chmod --recursive u+w $out
+    done
+    rm --recursive --force $out/nix-support
+  '';
+in
 mkImage {
   name = "lowland-build-seed";
-  # Uncompressed: the guest kernel fails to read the last cluster of
-  # clang's 99 MB binary from a deflate image ("too much compressed data").
+  # Every build step reads Clang from it.
   compression = "none";
-  packages = [
-    apk-tools
-    busybox
-    clang
-    erofs-utils
-    make
-    patch
-    xz
-  ];
+  files = {
+    "/bin" = "${tree}/bin";
+    "/sbin" = "${tree}/sbin";
+    "/usr" = "${tree}/usr";
+  };
 }

@@ -12,10 +12,10 @@ import {
 import { VERSION } from "../../version.ts";
 
 /**
- * The bootstrap seed: BusyBox, the LLVM toolchain with a musl and libc++
- * sysroot, apk, make, patch, xz and mkfs.erofs, as one EROFS image built once with
- * Nix. To supply it locally, run `nix build .#build-seed` in the repo
- * and put the resulting file in your store with
+ * The bootstrap seed: Clang with a musl and libc++ sysroot, and BusyBox, as
+ * one EROFS image built once with Nix. Every other tool is a recipe. To
+ * supply the seed locally, run `nix build .#build-seed` in the repo and put
+ * the resulting file in your store with
  * `await store.put(await openAsBlob("result"))` from Node's `node:fs`.
  * The file must match the pinned digest.
  */
@@ -24,8 +24,8 @@ export const seed: Artifact = image(
     // Every release carries the seed its packages build on. The name has the start of
     // its hash, so a checkout with a newer pin than the last release finds
     // nothing there instead of the wrong bytes.
-    `https://github.com/tombl/distro/releases/download/v${VERSION}/build-seed-2bd657bd497b.erofs`,
-    "sha256-K9ZXvUl7xQwRLJzt18mUtvUzNlQv+q75aXADRPxK0Mc=",
+    `https://github.com/tombl/distro/releases/download/v${VERSION}/build-seed-9cb1eb607abe.erofs`,
+    "sha256-nLHrYHq+9wJ+k1Av4BZcngLQyw+bNLS0Z6xu/3iF0z0=",
   ),
 );
 

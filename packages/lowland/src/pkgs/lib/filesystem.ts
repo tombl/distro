@@ -1,22 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-import { type Artifact, exec, select, symlink, tree } from "../../build/value.ts";
-import { BUILD_ENV, seed } from "./seed.ts";
+import { type Artifact, exec, tree } from "../../build/value.ts";
+import erofs_utils from "../erofs-utils/recipe.ts";
+import { BUILD_ENV, shell } from "./seed.ts";
 
 export interface FilesystemOptions {
-  /** A root with the packing tools on its PATH. Defaults to those in the seed. */
+  /** A root with the packing tools on its PATH. Defaults to BusyBox or erofs-utils. */
   readonly root?: Artifact;
 }
-
-// Only the tools each format needs, so that packing starts quickly and a
-// change to the rest of the seed, such as the compiler, repacks nothing.
-const busybox = tree({
-  "/bin/busybox": select(seed, "/bin/busybox"),
-  ...Object.fromEntries(
-    ["sh", "find", "sort", "cpio"].map((name) => [`/bin/${name}`, symlink("busybox")]),
-  ),
-});
-const erofs_utils = tree({ "/bin/mkfs.erofs": select(seed, "/bin/mkfs.erofs") });
 
 const pack = (label: string, root: Artifact, contents: Artifact, argv: readonly string[]) =>
   exec({
@@ -34,7 +25,7 @@ const pack = (label: string, root: Artifact, contents: Artifact, argv: readonly 
  */
 export function cpio(contents: Artifact, options: FilesystemOptions = {}): Artifact {
   // The kernel needs a directory before its entries, which sorting ensures.
-  return pack("cpio", options.root ?? busybox, contents, [
+  return pack("cpio", options.root ?? shell, contents, [
     "sh",
     "-o",
     "pipefail",
@@ -51,7 +42,7 @@ export function cpio(contents: Artifact, options: FilesystemOptions = {}): Artif
  * making an image file, attach its build result's `disk()` instead.
  */
 export function erofs(contents: Artifact, options: FilesystemOptions = {}): Artifact {
-  return pack("erofs", options.root ?? erofs_utils, contents, [
+  return pack("erofs", options.root ?? erofs_utils().output, contents, [
     "mkfs.erofs",
     "--quiet",
     "-T0",

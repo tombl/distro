@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
-import { build, exec, file, host, symlink, tree } from "../../../build/index.ts";
+import { build, exec, file, host, merge, symlink, tree } from "../../../build/index.ts";
 import { blobStorage, blockDevice, consoleDevice } from "../../../devices/index.ts";
 import { bootMachine } from "../../../machine/index.ts";
-import { lib } from "../../index.ts";
+import { erofsUtils, lib } from "../../index.ts";
 
 const contents = tree({
   "/tree/directory": exec({
@@ -72,12 +72,10 @@ test("the kernel unpacks a cpio archive and mounts an EROFS image of the same tr
   ]);
 
   // Packed again by a different root, the bytes are the same.
+  const root = merge(lib.seed, erofsUtils().output);
   const again = await Promise.all(
     [lib.cpio, lib.erofs].map((pack) =>
-      Promise.all([
-        build(pack(contents), options),
-        build(pack(contents, { root: lib.seed }), options),
-      ]),
+      Promise.all([build(pack(contents), options), build(pack(contents, { root }), options)]),
     ),
   );
   for (const [usual, other] of again) assert.equal(other.hash, usual.hash);
