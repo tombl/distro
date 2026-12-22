@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { type Artifact, build, type BuildOptions } from "../../src/build/index.ts";
 import { type Guest, guestAgent, MountFlags } from "../../src/guest/index.ts";
 import { mount_overlay } from "../../src/internal/overlay.ts";
@@ -15,6 +16,8 @@ export interface System extends Guest {
   text(argv: readonly string[]): Promise<string>;
   /** Runs a `sh -e` script, which must succeed, and returns its output. */
   sh(script: string): Promise<string>;
+  /** Waits for a server to listen on a TCP port. */
+  listening(port: number): Promise<void>;
 }
 
 /**
@@ -65,6 +68,17 @@ export async function boot(
     },
     async sh(script: string) {
       return (await run(["sh", "-ec", script], "script")).output;
+    },
+    async listening(port: number) {
+      const address = `:${port.toString(16).toUpperCase().padStart(4, "0")}`;
+      for (;;) {
+        // Each line has a number, the local and remote addresses, and the state.
+        const sockets = await guest.fs.readTextFile("/proc/net/tcp");
+        const fields = sockets.split("\n").map((line) => line.trim().split(/\s+/));
+        if (fields.some(([, local, , state]) => local?.endsWith(address) && state === "0A")) return;
+        t.signal.throwIfAborted();
+        await setTimeout(50);
+      }
     },
   });
 }
