@@ -62,6 +62,14 @@ export default pkgs.lib.pkg(({ zlib = pkgs.zlib() }) => ({
 result. `cache` keeps compiled objects between builds. Someone else can replace
 a dependency by calling the recipe with their own, as in `example({ zlib })`.
 
+The build starts with Clang, musl, libc++, BusyBox and GNU make. Files from
+`buildDeps` replace the standard ones, so a build that needs GNU sed gets it as
+`sed`. `configure` already knows the machine and what this platform lacks, so
+most packages need only `./configure --prefix=/usr`.
+
+A program can use 256 MiB of memory unless its recipe sets `maxMemory`, in
+bytes.
+
 | Expression | Contains |
 | --- | --- |
 | `pkg` | The package and its runtime dependencies |
@@ -92,6 +100,23 @@ const disk = blockDevice(await result.disk(), { serial: "system" });
 
 `union()` fails if two trees disagree about a file. `merge(base, changes)` lets
 the later one win, and `select(tree, "/usr/bin/sqlite3")` takes one file.
+
+Some packages replace others' files, as xz does BusyBox's. Combine those with
+`pkgs.lib.install()`, which decides as apk would:
+
+```ts
+const root = pkgs.lib.install(pkgs.busybox(), pkgs.xz(), pkgs.sqlite3());
+```
+
+## Make a disk image or an initramfs
+
+```ts
+export const image = pkgs.lib.erofs(root);
+export const initramfs = pkgs.lib.cpio(tree({ "/init": init }));
+```
+
+Each is a file. Equal trees give equal bytes, with every file owned by root and
+dated 1970.
 
 ## Make an APK repository
 

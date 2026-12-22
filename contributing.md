@@ -57,9 +57,12 @@ together in a directory named after the package. Export the recipe from
 [index.ts](packages/lowland/src/pkgs/index.ts). See
 [Package recipes](docs/recipes/packages.md) for examples.
 
+Tests can boot a machine with just the packages they need: see `boot` in
+[guest.ts](packages/lowland/test/pkgs/guest.ts).
+
 Run `nix build .#checks.x86_64-linux.lowland-check-pkgs-integration` to
-compile and test the recipes offline. Add any new archive pins to the
-check's input list in [package.nix](packages/lowland/package.nix).
+compile and test ccache, SQLite and zlib offline. Archives they come to need
+go in the check's input list in [package.nix](packages/lowland/package.nix).
 For a single test, run `node --test src/pkgs/zlib/tests/zlib.test.ts` in
 `packages/lowland` with the machine assets installed. Set
 `LOWLAND_BUILD_INPUTS` to the local seed and source archive paths separated

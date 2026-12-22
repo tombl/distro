@@ -290,7 +290,8 @@ let
     };
 
     # Supply the same pinned archives the recipes fetch, so each machine
-    # test can run with the build engine offline.
+    # test can run with the build engine offline. Each test file starts with an
+    # empty store, so this leaves out packages that take long to build.
     pkgs.integration =
       let
         archive =
@@ -319,12 +320,15 @@ let
           map toString [
             build-seed
             (archive ./src/pkgs/ccache/source.json)
+            (archive ./src/pkgs/make/source.json)
+            (archive ./src/pkgs/patch/source.json)
             (archive ./src/pkgs/sqlite3/source.json)
             (archive ./src/pkgs/zlib/source.json)
           ]
         );
         command = ''
-          timeout --kill-after=5 600 pnpm --filter=lowland test:pkgs
+          timeout --kill-after=5 600 pnpm --filter=lowland exec \
+            node --test --test-concurrency=2 "src/pkgs/{ccache,sqlite3,zlib}/tests/*.test.ts"
         '';
       };
 
