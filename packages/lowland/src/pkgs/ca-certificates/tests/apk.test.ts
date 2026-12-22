@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { build, exec, select, tree } from "../../../build/index.ts";
-import { caCertificates, lib } from "../../index.ts";
+import { apkTools, busybox, caCertificates, lib } from "../../index.ts";
 
 test("apk installs the CA bundle through a package with only dependencies", async (t) => {
   const { options } = await fixture(t);
@@ -12,7 +12,11 @@ test("apk installs the CA bundle through a package with only dependencies", asyn
   const repo = lib.apk.repository([base(), caCertificates()]);
   const bundle = select(caCertificates(), "/etc/ssl/cert.pem");
   const install = exec({
-    root: tree({ "/": lib.seed, "/repo": repo, "/bundle.pem": bundle }),
+    root: tree({
+      "/": lib.install(busybox(), apkTools()),
+      "/repo": repo,
+      "/bundle.pem": bundle,
+    }),
     env: lib.BUILD_ENV,
     argv: [
       "sh",

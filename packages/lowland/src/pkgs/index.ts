@@ -2,6 +2,7 @@
 
 /** Lowland packages and the helpers for defining your own recipes. */
 export * as lib from "./lib/index.ts";
+export { default as apkTools } from "./apk-tools/recipe.ts";
 export { default as busybox } from "./busybox/recipe.ts";
 export { default as bzip2 } from "./bzip2/recipe.ts";
 export { default as caCertificates } from "./ca-certificates/recipe.ts";

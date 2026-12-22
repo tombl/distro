@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-import { type Artifact, exec, tree } from "../../build/value.ts";
+import { type Artifact, exec, tree, union } from "../../build/value.ts";
+import apk_tools from "../apk-tools/recipe.ts";
 import type { Package } from "./pkg.ts";
-import { BUILD_ENV, seed } from "./seed.ts";
+import { BUILD_ENV, shell } from "./seed.ts";
 
 const arch = "wasm32";
 
 export interface ApkBuildOptions {
-  /** Tools for packaging. Defaults to the seed, which includes apk and BusyBox. */
+  /** Tools for packaging. Defaults to the seed's BusyBox and apk-tools. */
   readonly root?: Artifact;
 }
 
@@ -17,8 +18,11 @@ function version(pkg: Package) {
   return `${pkg.version}-r${revision}`;
 }
 
+// Only the program: the APKs are local, so the CA certificates aren't needed.
+const tools = () => union(shell, apk_tools().output);
+
 /** Pack only this output. apk installs its dependencies separately. */
-function pack(pkg: Package, { root = seed }: ApkBuildOptions = {}): Artifact {
+function pack(pkg: Package, { root = tools() }: ApkBuildOptions = {}): Artifact {
   const depends = [...new Set(pkg.runtimeDeps.map((dep) => dep.name))];
   const info = {
     arch,
@@ -89,7 +93,7 @@ export interface RepositoryOptions extends ApkBuildOptions {
 
 /** Build an unsigned repository of exactly the listed packages. */
 function repository(packages: readonly Package[], options: RepositoryOptions = {}): Artifact {
-  const { root = seed, description = "Lowland" } = options;
+  const { root = tools(), description = "Lowland" } = options;
   const files: Record<string, Artifact> = {};
   function add(name: string, file: Artifact) {
     if (!/^[A-Za-z0-9_+][A-Za-z0-9_.+~-]*\.apk$/.test(name))
