@@ -12,7 +12,7 @@ open="$(gh pr list --state open --limit 1000 --json number --jq 'map(.number)')"
 # A key ends in "-<run id>-<attempt>", and a pull request's results also have
 # a digest before that. What is left names the kind of entry.
 stale="$(jq --raw-output --argjson open "$open" '
-  map(select(.key | test("^(scratch|store)-")))
+  map(select(.key | test("^(scratch|store|partial)-")))
   | map(. + {
       kind: (.key
         | sub("-[0-9]+-[0-9]+$"; "")

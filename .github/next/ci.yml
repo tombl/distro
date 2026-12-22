@@ -94,6 +94,13 @@ jobs:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/packages
       - *restore-pull-request-results
+      - name: Restore what a cancelled run had built
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/unfinished
+          key: partial-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-newest
+          restore-keys: partial-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-
       # Compiler caches. GitHub never shows main an entry that a pull request
       # saved, and the names keep the two apart as well.
       - name: Restore the compiler cache from main
@@ -119,7 +126,7 @@ jobs:
       - name: Build
         id: build
         env:
-          LOWLAND_FINISHED: ${{ runner.temp }}/pull-request
+          LOWLAND_FINISHED: ${{ runner.temp }}/pull-request:${{ runner.temp }}/unfinished
           LOWLAND_OUT: ${{ runner.temp }}/results
           LOWLAND_SCRATCH: ${{ runner.temp }}/scratch
         run: node packages/lowland/ci/packages.ts build ${{ matrix.shard }}
@@ -135,9 +142,21 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      # A new push cancels this run, and most of its packages are the same.
+      - name: Gather what a cancelled build finished
+        id: unfinished
+        if: cancelled() && github.event_name == 'pull_request' && steps.build.outcome == 'cancelled'
+        run: |
+          mkdir -p "$RUNNER_TEMP/unfinished" "$LOWLAND_BUILT"/{objects,refs}
+          cp -r --link --update=none "$LOWLAND_BUILT"/{objects,refs} "$RUNNER_TEMP/unfinished"
+      - if: always() && steps.unfinished.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/unfinished
+          key: partial-pr-${{ github.event.pull_request.number }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
       # Nothing but the same tag could restore what a release saves.
       - name: Save the compiler cache
-        if: "!cancelled() && steps.build.outcome != 'skipped' && github.ref_type != 'tag'"
+        if: "always() && steps.build.outcome != 'skipped' && github.ref_type != 'tag'"
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/scratch
@@ -213,8 +232,8 @@ jobs:
           echo "Some packages did not build. The build jobs above have the errors." >&2
           exit 1
 
-  # The only job with credentials for the published cache. It runs nothing
-  # that a package or a pull request supplies.
+  # The only job here with credentials for the published cache. It runs on
+  # main alone, and runs nothing that a package supplies.
   publish-cache:
     name: Publish build cache
     needs:
@@ -225,9 +244,6 @@ jobs:
       !cancelled() && needs.collect.outputs.digest != '' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
     runs-on: ubuntu-24.04
-    environment:
-      name: build-cache
-      deployment: false
     # Shared with cache-maintenance.yml, which must not delete an object while
     # this decides whether to upload it.
     concurrency:

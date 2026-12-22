@@ -13,9 +13,6 @@ jobs:
     name: Collect garbage in the build cache
     if: github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
     runs-on: ubuntu-24.04
-    environment:
-      name: build-cache
-      deployment: false
     # Shared with publish-cache in ci.yml.
     concurrency:
       group: build-cache
