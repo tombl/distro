@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: MIT
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
-import { platform, type WorkerHandle } from "./platform.ts";
+import {
+  EXEC_IMAGE_IRQ,
+  EXEC_IMAGE_PUBLISHED,
+  EXEC_IMAGE_WORDS,
+  exec_cache_args,
+  type ExecCacheOptions,
+  ExecModules,
+  register_exec_modules,
+} from "./exec-cache.ts";
+import { platform } from "./platform.ts";
+import { spawner, type WorkerHandle } from "./spawn.ts";
 import {
   close_failed_boot_devices,
   configure_machine,
   run_machine_booted,
 } from "./plugin-internal.ts";
-import type { MachinePluginInput } from "./plugin.ts";
+import type { MachinePlugin } from "./plugin.ts";
 import { assert, unreachable } from "./util.ts";
 import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
 import { VirtioBus } from "./virtio/bus.ts";
@@ -27,10 +37,7 @@ export {
   type KernelArguments,
   type MachineDevices,
   type MachineInitramfs,
-  machinePlugin,
   type MachinePlugin,
-  type MachinePluginInput,
-  type MachinePluginProvider,
   type MachineSetup,
 } from "./plugin.ts";
 export type { Device } from "./virtio/device.ts";
@@ -102,7 +109,7 @@ export interface BootMachineOptions {
    * the devices, kernel arguments, and initramfs archives. The machine owns
    * devices passed here from the start of the call, even if boot fails.
    */
-  plugins?: readonly MachinePluginInput[];
+  plugins?: readonly MachinePlugin[];
   /**
    * What a reboot does. `"restart"`, the default, boots a fresh kernel on the
    * same devices, as QEMU does: the devices are reset rather than configured
@@ -110,6 +117,19 @@ export interface BootMachineOptions {
    * machine with the exit reason `"reboot"`, like QEMU's `-no-reboot`.
    */
   reboot?: "restart" | "exit";
+  /**
+   * Bounds of the cache of compiled executables, which a boot keeps so that
+   * running a program again skips compiling it. `false` turns it off.
+   */
+  execCache?: ExecCacheOptions | false;
+  /**
+   * Web Workers to keep started ahead of the threads that need them, so that
+   * a clone or exec takes a worker that is ready instead of waiting for one
+   * to start. Each still runs one thread and ends with it. An idle worker
+   * costs an engine isolate, a few MB. The default is the number of CPUs
+   * plus two; 0 turns the pool off.
+   */
+  workerPool?: number;
 }
 
 /**
@@ -254,6 +274,11 @@ function boot_blob(memory: WebAssembly.Memory, blob: Uint8Array, name: string) {
  */
 export async function bootMachine(options: BootMachineOptions): Promise<Machine> {
   const inputs = [...(options.plugins ?? [])];
+  const pool_size = options.workerPool ?? options.cpus + 2;
+  if (!Number.isInteger(pool_size) || pool_size < 0) {
+    await close_failed_boot_devices(inputs);
+    throw new TypeError(`workerPool must be a whole number, not ${String(options.workerPool)}`);
+  }
   if (options.reboot !== undefined && options.reboot !== "restart" && options.reboot !== "exit") {
     await close_failed_boot_devices(inputs);
     throw new TypeError(`reboot must be "restart" or "exit", not ${String(options.reboot)}`);
@@ -282,12 +307,20 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     boot_console_close();
     throw error;
   }
-  const { plugins } = configured;
+  const { lifetime } = configured;
   const bus = new VirtioBus(configured.devices);
   // Each boot is a generation. A restarted machine ignores whatever the
   // previous kernel's workers still post.
   let generation = 0;
   let workers = new Set<WorkerHandle>();
+  // Each boot has its own: the kernel's keys hold only within a boot.
+  let exec_modules: ExecModules | undefined;
+  const new_exec_modules = () => {
+    exec_modules?.clear();
+    exec_modules = new ExecModules();
+    return exec_modules;
+  };
+  const exec_cache_bootargs = exec_cache_args(options.execCache);
   let wasm_memory!: WebAssembly.Memory;
   let machine!: Machine;
 
@@ -309,6 +342,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const terminate_workers = async () => {
     const current = workers;
     workers = new Set();
+    exec_modules?.clear();
     await Promise.all(Array.from(current, (worker) => worker.terminate()));
   };
 
@@ -326,6 +360,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       return;
     }
     exit = result = outcome;
+    lifetime.abort(outcome.reason === "crash" ? outcome.error : undefined);
     generation++;
     const orderly = outcome.reason === "poweroff" || outcome.reason === "reboot";
     if (!orderly) kill_requested.resolve();
@@ -378,7 +413,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       await bus.detach();
       if (exit) return;
       await boot_kernel();
-      await run_machine_booted(plugins, machine);
+      await run_machine_booted(inputs, machine);
     })().then(
       () => {
         if (exit) return;
@@ -402,6 +437,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const boot_kernel = async () => {
     const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
     const boot_generation = generation;
+    const cache = new_exec_modules();
     const pages = kernel_initial_pages(memory_type);
     const allocated = allocate_shared_memory(pages, KERNEL_MEMORY_MAXIMUM_PAGES);
     const { maximum_pages } = allocated;
@@ -414,7 +450,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       "#size-cells": 1,
       chosen: {
         "rng-seed": crypto.getRandomValues(new Uint8Array(64)),
-        bootargs: `console=hvc0 ${configured.args.join(" ")}`,
+        bootargs: ["console=hvc0", ...exec_cache_bootargs, ...configured.args].join(" "),
         ncpus: options.cpus,
       },
       aliases: {},
@@ -438,10 +474,14 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // call back into, but they only run once exports.boot() starts the kernel.
     let booted_instance: Instance | undefined;
 
-    const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
-      if (!current()) return;
+    // Started workers waiting for a thread, newest last. They hold nothing
+    // of the machine's until they get one: WebKit's web process can crash
+    // when idle workers hold the kernel's shared memory.
+    const idle: WorkerHandle[] = [];
+
+    const create_worker = (name: string): WorkerHandle => {
       const pool = workers;
-      const worker = platform.spawn_worker(name, {
+      const worker = spawner.spawn_worker(name, {
         on_message(raw) {
           if (!current()) return;
           const message = raw as WorkerMessage;
@@ -451,10 +491,25 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                 start_worker(message.name, {
                   type: "forwarded_init",
                   port: message.port,
+                  ...(message.exec_cached !== undefined
+                    ? { exec_module: cache.take(message.exec_cached) }
+                    : {}),
                 });
               } catch (error) {
                 fail(error);
               }
+              break;
+            case "exec_cache_put": {
+              // The kernel takes the image only once the page holds it.
+              cache.put(message.handle, message.module);
+              const image = new Int32Array(memory.buffer, message.image >>> 0, EXEC_IMAGE_WORDS);
+              Atomics.store(image, EXEC_IMAGE_PUBLISHED, 1);
+              assert(booted_instance);
+              booted_instance.exports.trigger_irq(Atomics.load(image, EXEC_IMAGE_IRQ));
+              break;
+            }
+            case "exec_cache_drop":
+              cache.drop(message.handle);
               break;
             case "boot_console_write":
               boot_console_write(message.message);
@@ -505,7 +560,25 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         },
       });
       pool.add(worker);
+      return worker;
+    };
+
+    // Starts workers for the pool off the critical path: a spawn takes one
+    // that has already started, or starts its own if none is left.
+    let refilling = false;
+    const refill = () => {
+      refilling = false;
+      while (current() && idle.length < pool_size) idle.push(create_worker("lowland"));
+    };
+
+    const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
+      if (!current()) return;
+      const worker = idle.pop() ?? create_worker(name);
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
+      if (!refilling && idle.length < pool_size) {
+        refilling = true;
+        setTimeout(refill, 0);
+      }
     };
 
     const spawn_worker = (
@@ -553,11 +626,13 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         run_on_main: unavailable,
         get_user_context: unavailable,
         worker_exit: unavailable,
+        exec_cache_drop: (handle) => cache.drop(handle),
       }),
       user: {
         compile_begin: unavailable,
         compile_write: unavailable,
         compile_end: unavailable,
+        exec_cached: unavailable,
         compile_abort: unavailable,
         exec_handoff: unavailable,
         exec_prepare: unavailable,
@@ -589,6 +664,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     booted_instance = (await WebAssembly.instantiate(vmlinux, imports)) as Instance;
     if (!current()) return;
     wasm_memory = memory;
+    // The kernel's first threads can take these as they boot.
+    refill();
     booted_instance.exports.boot();
   };
 
@@ -610,9 +687,10 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     },
   };
 
+  register_exec_modules(machine, () => exec_modules?.size ?? 0);
   try {
     await boot_kernel();
-    await run_machine_booted(plugins, machine);
+    await run_machine_booted(inputs, machine);
   } catch (error) {
     if (!exit) fail(error);
     await exited.promise;

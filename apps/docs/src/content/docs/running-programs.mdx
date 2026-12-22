@@ -14,7 +14,7 @@ function that takes a shell snippet from a user, runs it, and returns its output
 ## The machine
 
 ```js
-await using linux = await Linux.create({ cpus: 2 });
+await using linux = await bootLinux({ cpus: 2 });
 ```
 
 `cpus` is not a thread count. Every kernel task, including each thread of each program, runs in
@@ -173,10 +173,10 @@ that machine. Fresh machines mean one user's snippet cannot see another's files,
 is the boundary the [security model](/security-model/) relies on.
 
 ```js run
-import { Linux } from "lowland";
+import { bootLinux } from "lowland";
 
 export async function runSnippet(code, { timeout = 5000 } = {}) {
-  await using linux = await Linux.create();
+  await using linux = await bootLinux();
 
   const deadline = setTimeout(() => linux.kill(), timeout);
   try {

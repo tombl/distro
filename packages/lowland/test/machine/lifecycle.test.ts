@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bootMachine, MachinePanicError } from "../../src/machine/index.ts";
 import type { MachinePlugin } from "../../src/machine/plugin.ts";
-import { platform, type WorkerHandlers } from "../../src/machine/platform.ts";
+import { platform } from "../../src/machine/platform.ts";
+import { spawner, type WorkerHandlers } from "../../src/machine/spawn.ts";
 import { type Device, public_handle, VirtioDevice } from "../../src/machine/virtio/device.ts";
 import { serveDevice, workerDevice } from "../../src/machine/virtio/remote.ts";
 import { MachineTerminationReason } from "../../src/machine/wasm.ts";
@@ -64,13 +65,19 @@ interface Kernel {
   handlers: WorkerHandlers;
   terminated: boolean;
 }
-// One mocked worker per boot, in boot order.
+// One mocked worker per boot, in boot order: the worker the kernel's first
+// thread runs in, which is posted its init, not the idle ones the machine
+// starts for its pool.
 let kernels: Kernel[] = [];
-platform.spawn_worker = (_name, handlers) => {
+// Every mocked worker, idle or not.
+let spawned: Kernel[] = [];
+spawner.spawn_worker = (_name, handlers) => {
   const kernel: Kernel = { handlers, terminated: false };
-  kernels.push(kernel);
+  spawned.push(kernel);
   return {
-    post() {},
+    post() {
+      kernels.push(kernel);
+    },
     async terminate() {
       kernel.terminated = true;
     },
@@ -83,6 +90,7 @@ const current = () => kernels.at(-1)!;
 
 function reset() {
   kernels = [];
+  spawned = [];
 }
 
 // A regression hangs rather than fails, hence the test timeouts.
@@ -117,6 +125,35 @@ test("a guest power-off ends the machine", { timeout: 5000 }, async () => {
   await assert.rejects(machine.nextBoot, /ended instead of rebooting: poweroff/);
   machine.kill();
   assert.deepEqual(await machine.exited, { reason: "poweroff" });
+});
+
+test("a machine starts its pool of workers before the kernel", { timeout: 5000 }, async () => {
+  reset();
+  const machine = await bootMachine({ cpus: 2, workerPool: 3 });
+  // Three idle workers, and the one the boot thread was posted to, which the
+  // machine took from the pool and then replaced.
+  assert.equal(kernels.length, 1);
+  assert.ok(spawned.includes(current()));
+  await tick();
+  assert.equal(spawned.length, 4);
+  terminate(current(), MachineTerminationReason.Clean);
+  await machine.exited;
+  assert.ok(spawned.every((worker) => worker.terminated));
+});
+
+test("workerPool 0 starts each worker as its thread needs it", { timeout: 5000 }, async () => {
+  reset();
+  const machine = await bootMachine({ cpus: 1, workerPool: 0 });
+  await tick();
+  assert.equal(spawned.length, 1);
+  terminate(current(), MachineTerminationReason.Clean);
+  await machine.exited;
+});
+
+test("workerPool must be a whole number", async () => {
+  for (const workerPool of [-1, 1.5, Number.NaN]) {
+    await assert.rejects(bootMachine({ cpus: 1, workerPool }), TypeError);
+  }
 });
 
 test("a panic is a crash", { timeout: 5000 }, async () => {

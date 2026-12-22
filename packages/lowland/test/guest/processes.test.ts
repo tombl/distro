@@ -25,7 +25,7 @@ import {
   SPAWN,
   write,
 } from "../../src/guest/syscalls.ts";
-import { agent_initramfs, busybox_initramfs, root_mount } from "./assets.ts";
+import { agent_initramfs, busybox_initramfs, exec_creds, root_mount } from "./assets.ts";
 import { guest_test } from "./fixture.ts";
 import { collect, console_output, pattern_bytes } from "./helpers.ts";
 
@@ -168,6 +168,71 @@ guest_test("processes", async (t, fixture) => {
         guest.run(["cat"], { input: "x", stdio: ["null", "pipe", "pipe"] }),
         TypeError,
       );
+    });
+
+    await t.test("gives an exec from a clone child the credentials execve() defines", async (t) => {
+      // Each case clones a caller as root or uid 1000, which clones a child
+      // that may become uid 1000 and then execs an image that checks its
+      // real and effective ids.
+      const image = `${directory}/exec-creds`;
+      const setuid = `${directory}/exec-creds-setuid-root`;
+      const setgid = `${directory}/exec-creds-setgid-user`;
+      for (const [path, gid, mode] of [
+        [image, 0, 0o755],
+        [setuid, 0, 0o4755],
+        [setgid, 1000, 0o2755],
+      ] as const) {
+        await guest.fs.writeFile(path, exec_creds);
+        await guest.fs.chown(path, 0, gid);
+        await guest.fs.chmod(path, mode);
+      }
+      const cases = [
+        { name: "execs as root", caller: 0, child: "-", path: image, want: [0, 0, 0, 0] },
+        {
+          name: "becomes a user, then execs",
+          caller: 0,
+          child: "1000",
+          path: image,
+          want: [1000, 1000, 1000, 1000],
+        },
+        {
+          name: "of root execs a setuid-root image",
+          caller: 0,
+          child: "-",
+          path: setuid,
+          want: [0, 0, 0, 0],
+        },
+        {
+          name: "of a user execs a setuid-root image",
+          caller: 1000,
+          child: "-",
+          path: setuid,
+          want: [1000, 0, 1000, 1000],
+        },
+        {
+          name: "of root execs a setgid image",
+          caller: 0,
+          child: "-",
+          path: setgid,
+          want: [0, 0, 0, 1000],
+        },
+      ];
+      for (const kind of ["vfork", "fork"]) {
+        for (const { name, caller, child, path, want } of cases) {
+          await t.test(`${kind} child ${name}`, async () => {
+            const result = await guest.run([
+              image,
+              "run",
+              kind,
+              String(caller),
+              child,
+              path,
+              ...want.map(String),
+            ]);
+            assert.deepEqual(result.status, succeeded, decode(result.stderr));
+          });
+        }
+      }
     });
 
     await t.test("reports fatal process signals", async () => {

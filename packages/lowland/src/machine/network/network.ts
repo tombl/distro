@@ -6,12 +6,7 @@ import {
   type MacAddress,
   restartable_ethernet_device,
 } from "../virtio/net.ts";
-import {
-  machinePlugin,
-  type MachinePlugin,
-  type MachinePluginProvider,
-  type MachineSetup,
-} from "../plugin.ts";
+import { type MachinePlugin, type MachineSetup } from "../plugin.ts";
 import { Bytes, FixedArray, Struct, U16BE, U32BE, U8 } from "../../bytes/index.ts";
 import { TcpFlag, TcpFlow } from "./tcp-flow.ts";
 
@@ -303,7 +298,7 @@ export interface Network extends Disposable {
  * One machine's place on a network, and the machine plugin that puts it
  * there. Pass it to `bootMachine()` with the machine's other plugins.
  */
-export interface NetworkAttachment extends MachinePluginProvider {
+export interface NetworkAttachment extends MachinePlugin {
   /**
    * The guest's address on the network, e.g. `"192.0.2.2"`. A machine
    * assigns it when it configures the attachment, so reading it before then
@@ -1241,9 +1236,7 @@ export function createNetwork({
         return attachment.address;
       },
       connect,
-      [machinePlugin]() {
-        return plugin;
-      },
+      ...plugin,
     };
   }
 

@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { Machine } from "./index.ts";
-import {
-  machinePlugin,
-  type MachinePlugin,
-  type MachinePluginInput,
-  type MachineSetup,
-} from "./plugin.ts";
+import type { MachinePlugin, MachineSetup } from "./plugin.ts";
 import { VirtioBus } from "./virtio/bus.ts";
 import { type Device, is_device } from "./virtio/device.ts";
 
@@ -15,7 +10,7 @@ export interface ConfiguredMachine {
   readonly devices: readonly Device[];
   /** The plugins' archives, concatenated; empty when none added one. */
   readonly initramfs: Uint8Array;
-  readonly plugins: readonly MachinePlugin[];
+  readonly lifetime: AbortController;
 }
 
 /** The largest initramfs a machine accepts: 1 GiB, a quarter of wasm32 memory. */
@@ -44,14 +39,10 @@ function concatenate_archives(archives: readonly ArrayBufferView[]): Uint8Array 
   return initramfs;
 }
 
-function machine_plugin(input: MachinePluginInput): MachinePlugin {
-  return machinePlugin in input ? input[machinePlugin]() : input;
-}
-
 // A device can already hold an open disk or worker before its configure turn.
 // Never call an unvisited plugin just to discover resources. Close only direct
 // device inputs and the devices that plugins have handed to setup.devices.
-export async function close_failed_boot_devices(inputs: readonly MachinePluginInput[]) {
+export async function close_failed_boot_devices(inputs: readonly MachinePlugin[]) {
   const devices = new Set(inputs.filter(is_device));
   // Cleanup failures are available through device.closed. Preserve the boot error.
   await new VirtioBus([...devices]).close().catch(() => {});
@@ -59,13 +50,15 @@ export async function close_failed_boot_devices(inputs: readonly MachinePluginIn
 
 export async function configure_machine(
   args: readonly string[],
-  inputs: readonly MachinePluginInput[],
+  inputs: readonly MachinePlugin[],
   bootConsole: ReadableStream<Uint8Array> = new ReadableStream(),
 ): Promise<ConfiguredMachine> {
   const configured_args = [...args];
   const devices: Device[] = [];
   const archives: PromiseLike<ArrayBufferView>[] = [];
+  const lifetime = new AbortController();
   const setup: MachineSetup = {
+    signal: lifetime.signal,
     bootConsole,
     args: {
       add(...next) {
@@ -88,16 +81,12 @@ export async function configure_machine(
     },
   };
 
-  const plugins: MachinePlugin[] = [];
   let initramfs: Uint8Array;
   try {
-    for (const input of inputs) {
-      const plugin = machine_plugin(input);
-      plugins.push(plugin);
-      await plugin.configure(setup);
-    }
+    for (const plugin of inputs) await plugin.configure(setup);
     initramfs = concatenate_archives(await Promise.all(archives));
   } catch (error) {
+    lifetime.abort(error);
     await close_failed_boot_devices([...devices, ...inputs]);
     throw error;
   }
@@ -106,7 +95,7 @@ export async function configure_machine(
     args: configured_args,
     devices,
     initramfs,
-    plugins,
+    lifetime,
   };
 }
 

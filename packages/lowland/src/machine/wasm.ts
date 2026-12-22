@@ -206,11 +206,20 @@ export interface Imports {
       wait: number,
     ): number;
     run_on_main(fn: number, arg: number): void;
+    /** Drops the exec cache's image under handle from the page. */
+    exec_cache_drop(handle: number): void;
   };
   user: {
     compile_begin(size: number): number;
     compile_write(buf: number, offset: number, size: number): number;
-    compile_end(maximum_memory_pages: number): number;
+    /**
+     * `image`, if not 0, is a struct wasm_exec_image: once the image passes
+     * every check, its bounds go there and the page stores it for the exec
+     * cache.
+     */
+    compile_end(maximum_memory_pages: number, image: number): number;
+    /** Makes the page's exec cache image under handle this worker's next. */
+    exec_cached(handle: number, minimum_pages: number, maximum_pages: number): void;
     compile_abort(): void;
     /**
      * Starts the successor spawned for the compiled image, then ends this
@@ -219,10 +228,13 @@ export interface Imports {
     exec_handoff(): void;
     /**
      * For an exec in place: allocates and instantiates the compiled image in
-     * this worker, then replaces this worker's image with it.
+     * this worker, then replaces this worker's image with it. A worker that
+     * hosts its COPY clone's own snapshot instead reuses that memory, past
+     * the point of no return, or returns WASM_EXEC_PREPARE_SUCCESSOR from
+     * exec_prepare() to have the image run in a successor.
      */
     exec_prepare(): number;
-    exec_instantiate(): void;
+    exec_instantiate(): number;
     /** Abandons the user stack after an exec in place replaced the instance. */
     unwind(): never;
     /** Returns 1 when unwind() ended the call, so the kernel enters the new image. */
@@ -307,6 +319,7 @@ export function kernel_imports({
   run_on_main,
   get_user_context,
   worker_exit,
+  exec_cache_drop,
 }: {
   is_worker: boolean;
   memory: WebAssembly.Memory;
@@ -326,6 +339,7 @@ export function kernel_imports({
   get_user_context: () => UserContext | null;
   /** Reports that this worker's kernel thread halted and the worker is closing. */
   worker_exit: () => void;
+  exec_cache_drop: (handle: number) => void;
 }): Imports["kernel"] {
   return {
     breakpoint: () => {
@@ -352,6 +366,7 @@ export function kernel_imports({
       boot_console_write(new Uint8Array(memory.buffer, address, length).slice().buffer);
     },
     boot_console_close,
+    exec_cache_drop: (handle) => exec_cache_drop(handle >>> 0),
 
     return_address: (_level) => {
       return 0;

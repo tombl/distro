@@ -4,12 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bootMachine, type Machine } from "../../src/machine/index.ts";
 import { configure_machine, run_machine_booted } from "../../src/machine/plugin-internal.ts";
-import {
-  bootConsole,
-  machinePlugin,
-  type MachinePlugin,
-  type MachinePluginProvider,
-} from "../../src/machine/plugin.ts";
+import { bootConsole, type MachinePlugin, type MachineSetup } from "../../src/machine/plugin.ts";
 import { public_handle } from "../../src/machine/virtio/device.ts";
 import { close_device, TestDevice } from "./virtio-fixture.ts";
 
@@ -36,21 +31,19 @@ test("plugins configure a machine in array order", async () => {
       setup.devices.add(first);
     },
   };
-  const provider: MachinePluginProvider = {
-    [machinePlugin]() {
-      calls.push("provider");
-      return {
-        configure(setup) {
-          calls.push("provided plugin");
-          setup.devices.add(second);
-        },
-      };
+  const custom = {
+    count: 0,
+    configure(setup: MachineSetup) {
+      this.count++;
+      calls.push("custom");
+      setup.devices.add(second);
     },
   };
 
-  const configured = await configure_machine(["caller=first"], [plugin, provider]);
+  const configured = await configure_machine(["caller=first"], [plugin, custom]);
 
-  assert.deepEqual(calls, ["plugin", "provider", "provided plugin"]);
+  assert.equal(custom.count, 1);
+  assert.deepEqual(calls, ["plugin", "custom"]);
   assert.deepEqual(configured.args, ["caller=first", "plugin=one", "plugin=two"]);
   assert.deepEqual(configured.devices, [first, second]);
 });
@@ -321,4 +314,36 @@ test("booted hooks finish in plugin order", async () => {
   first.resolve();
   await booted;
   assert.deepEqual(calls, ["first started", "first finished", "second"]);
+});
+
+test("failed setup aborts plugin work before rejecting with the original error", async () => {
+  const failure = new Error("setup failed");
+  const events = new EventTarget();
+  let calls = 0;
+  let reason: unknown;
+  await assert.rejects(
+    configure_machine(
+      [],
+      [
+        {
+          configure({ signal }) {
+            events.addEventListener("sample", () => calls++, { signal });
+            signal.addEventListener("abort", () => {
+              reason = signal.reason;
+            });
+            events.dispatchEvent(new Event("sample"));
+          },
+        },
+        {
+          configure() {
+            throw failure;
+          },
+        },
+      ],
+    ),
+    (error) => error === failure,
+  );
+  events.dispatchEvent(new Event("sample"));
+  assert.equal(calls, 1);
+  assert.equal(reason, failure);
 });

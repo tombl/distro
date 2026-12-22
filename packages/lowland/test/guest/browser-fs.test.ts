@@ -81,11 +81,15 @@ class FakeDirectory {
   }
 }
 
+// Distinct for every write, like the browser's millisecond times would be.
+let modified_clock = Date.now();
+
 class FakeFile {
   readonly kind = "file";
   readonly name: string;
   readonly parent: FakeDirectory;
   data = new Uint8Array();
+  lastModified = modified_clock;
   removed = false;
 
   constructor(name: string, parent: FakeDirectory) {
@@ -99,7 +103,7 @@ class FakeFile {
 
   async getFile() {
     if (this.removed) throw not_found();
-    return new Blob([this.data]);
+    return new File([this.data], this.name, { lastModified: this.lastModified });
   }
 
   createWritable(options?: { keepExistingData?: boolean }) {
@@ -123,6 +127,7 @@ class FakeWritable extends WritableStream<Uint8Array> {
         if (file.removed) throw not_found();
         if (file.parent.full) throw new DOMException("disk full", "QuotaExceededError");
         file.data = this.#buffer;
+        file.lastModified = ++modified_clock;
       },
     });
     this.#buffer = initial.slice();
@@ -321,4 +326,58 @@ test("a write during a directory rename reaches the renamed descendant", async (
   const e = await fs.lookup(g, "e");
   assert.ok(e);
   assert.equal(await contents(fs, e, "f"), "new");
+});
+
+for (const rename of ["file", "directory"]) {
+  test(`a ${rename} rename preserves the mtime the guest set on a file`, async () => {
+    const fs = browser_fs();
+    const dir = await fs.mkdir(fs.root, "d", context);
+    const { node, handle } = await fs.create(dir, "f.tmp", 0, context);
+    await fs.write(node, handle, 0n, text.encode("data"));
+    const mtime = { seconds: 1_000_000_000n, nanoseconds: 0 };
+    await fs.setattr(node, { mtime });
+    if (rename === "file") await fs.rename(dir, "f.tmp", dir, "f");
+    else await fs.rename(fs.root, "d", fs.root, "g");
+    assert.deepEqual((await fs.getattr(node)).mtime, mtime);
+  });
+}
+
+test("the guest can set the mtime after a page write it has not seen yet", async () => {
+  const root = new FakeDirectory();
+  const fs = browser_fs(root);
+  const { node } = await fs.create(fs.root, "f", 0, context);
+  await fs.getattr(node);
+  const file = root.children.get("f") as FakeFile;
+  const writable = await file.createWritable();
+  await writable.write(text.encode("data").buffer);
+  await writable.close();
+
+  const mtime = { seconds: 1_000_000_000n, nanoseconds: 0 };
+  assert.deepEqual((await fs.setattr(node, { mtime })).mtime, mtime);
+  assert.deepEqual((await fs.getattr(node)).mtime, mtime);
+});
+
+test("a rewrite from outside the adapter changes the change time, even after the guest set the times", async () => {
+  const root = new FakeDirectory();
+  const fs = browser_fs(root);
+  const { node, handle } = await fs.create(fs.root, "program", 0, context);
+  await fs.write(node, handle, 0n, new TextEncoder().encode("aaaa"));
+  // touch -d: the guest's own time now stands in for the file's.
+  const touched = { seconds: 1_000_000_000n, nanoseconds: 0 };
+  await fs.setattr(node, { mtime: touched });
+  const before = await fs.getattr(node);
+  assert.deepEqual(before.mtime, touched);
+  assert.deepEqual(await fs.getattr(node), before, "nothing changed, so stat does not");
+
+  // The page rewrites the file with contents of the same size.
+  const file = root.children.get("program") as FakeFile;
+  const writable = await file.createWritable();
+  await writable.write(new TextEncoder().encode("bbbb").buffer);
+  await writable.close();
+
+  const after = await fs.getattr(node);
+  assert.equal(after.size, before.size);
+  assert.notDeepEqual(after.ctime, before.ctime, "the change time moves");
+  assert.notDeepEqual(after.mtime, touched, "the file's own time counts again");
+  assert.deepEqual(await fs.getattr(node), after, "and stays put until the next change");
 });

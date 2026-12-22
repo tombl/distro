@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { machinePlugin, type MachinePlugin, type MachinePluginProvider } from "../plugin.ts";
+import type { MachinePlugin, MachineSetup } from "../plugin.ts";
 import { assert } from "../util.ts";
 import {
   PackedVirtqueue,
@@ -13,10 +13,10 @@ import {
 const bus_device = Symbol("bus device");
 
 /**
- * A device for one machine. Passing it to `bootMachine()` or `Linux.create()`
+ * A device for one machine. Passing it to `bootMachine()` or `bootLinux()`
  * hands it to that machine, which closes it even if boot fails.
  */
-export interface Device extends MachinePluginProvider {
+export interface Device extends MachinePlugin {
   /** Settles after the device has stopped and released its backend. */
   readonly closed: Promise<void>;
   /** @internal */
@@ -72,16 +72,13 @@ export interface BusDevice {
 
 /** Builds the public handle for a device, merging in its device-specific API. */
 export function public_handle<API extends object>(device: BusDevice, api: API): Device & API {
-  const plugin: MachinePlugin = {
-    configure(setup) {
-      setup.devices.add(handle);
-    },
-  };
   const handle: Device & API = Object.freeze({
     ...api,
     closed: device.closed,
     [bus_device]: device,
-    [machinePlugin]: () => plugin,
+    configure(setup: MachineSetup) {
+      setup.devices.add(handle);
+    },
   });
   return handle;
 }

@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 
 import { listen_endpoint, post_endpoint } from "./endpoint.ts";
+import {
+  EXEC_IMAGE_HANDLE,
+  EXEC_IMAGE_MAXIMUM_PAGES,
+  EXEC_IMAGE_MINIMUM_PAGES,
+  EXEC_IMAGE_WORDS,
+} from "./exec-cache.ts";
+import { for_nonzero_pages } from "./nonzero-pages.ts";
 import { platform } from "./platform.ts";
 import { assert } from "./util.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
@@ -23,7 +30,10 @@ import {
 
 /** A compiled user image whose memory is not allocated yet. */
 interface ExecImage {
-  module: WebAssembly.Module;
+  /** Null for an exec cache hit: the page sends the successor the Module. */
+  module: WebAssembly.Module | null;
+  /** The page's handle for the image of a hit, which the kernel holds. */
+  cached: number | null;
   minimum_pages: number;
   maximum_pages: number;
 }
@@ -32,8 +42,11 @@ interface ExecImage {
  * Exec runs the new image in a successor worker, so that every worker hosts
  * one user memory for its whole life and ending the worker releases it. A
  * CLONE_VM child's worker hosts its parent's memory, so its first exec swaps
- * in the new memory in place instead (exec_prepare). The two halves of a
- * handoff synchronize through the successor's control array:
+ * in the new memory in place instead (exec_prepare). A COPY clone's first
+ * exec runs in place too, reusing the clone's memory for the new image: see
+ * exec_in_place() in the kernel's binfmt_wasm.c for why it must not drop it.
+ * The two halves of a handoff synchronize through the successor's control
+ * array:
  */
 /** Whether the successor may enter the kernel: one of the HANDOFF_ values. */
 const EXEC_HANDOFF = 0;
@@ -65,13 +78,20 @@ export interface InitMessage {
 export interface ForwardedInitMessage {
   type: "forwarded_init";
   port: MessagePort;
+  /** The cached image of an exec successor, which its InitMessage lacks. */
+  exec_module?: WebAssembly.Module;
 }
 export type WorkerMessage =
   | {
       type: "spawn_worker";
       name: string;
       port: MessagePort;
+      /** For an exec successor of a cache hit: the image to send it. */
+      exec_cached?: number;
     }
+  /** A compiled image for the exec cache, and its struct wasm_exec_image. */
+  | { type: "exec_cache_put"; handle: number; module: WebAssembly.Module; image: number }
+  | { type: "exec_cache_drop"; handle: number }
   | { type: "boot_console_write"; message: ArrayBuffer }
   | { type: "boot_console_close" }
   | { type: "terminate_machine"; reason: MachineTerminationReason }
@@ -97,10 +117,23 @@ function quit(): void {
   platform.quit();
 }
 
+/** exec_prepare()'s answer that the image must run in a successor. */
+const WASM_EXEC_PREPARE_SUCCESSOR = 1;
+
+/**
+ * Zeroes every 4 KiB page of memory that holds a non-zero byte, leaving the
+ * pages that were never written untouched, so they stay unmapped.
+ */
+function scrub_memory(memory: WebAssembly.Memory): void {
+  const bytes = new Uint8Array(memory.buffer);
+  for_nonzero_pages(memory, bytes.length, (start, run) => bytes.fill(0, start, start + run));
+}
+
 function user_imports({
   kernel_memory,
   get_kernel_instance,
   context,
+  copied,
 }: {
   kernel_memory: WebAssembly.Memory;
   get_kernel_instance: () => Instance;
@@ -110,6 +143,8 @@ function user_imports({
    * it execs in place.
    */
   context: UserContext | null;
+  /** Whether context is this worker's own copy, made for a COPY clone. */
+  copied: boolean;
 }): {
   context: UserContext | null;
   prepare(): void;
@@ -128,6 +163,12 @@ function user_imports({
   /** The image exec_prepare() made ready for an exec in place. */
   let pending_context: UserContext | null = null;
   let pending_instance: WebAssembly.Instance | null = null;
+  /**
+   * Whether the context is still the COPY clone's snapshot, which its first
+   * exec in place reuses, and the image exec_prepare() made ready for that.
+   */
+  let context_is_copy = copied;
+  let pending_reuse: ExecImage | null = null;
   let successor: Int32Array<SharedArrayBuffer> | null = null;
   // One slot per nested SA_SIGINFO callback; null means its trampoline has
   // not requested the active signal payload yet.
@@ -287,6 +328,7 @@ function user_imports({
         pending_image = null;
         pending_context = null;
         pending_instance = null;
+        pending_reuse = null;
         try {
           pending_module_bytes = new Uint8Array(size >>> 0);
           return 0;
@@ -309,7 +351,7 @@ function user_imports({
         pending_module_bytes.set(new Uint8Array(kernel_buffer, source, length), destination);
         return 0;
       },
-      compile_end(maximum_memory_pages) {
+      compile_end(maximum_memory_pages, image) {
         const bytes = pending_module_bytes;
         pending_module_bytes = null;
         if (!bytes) return -22; // invalid argument
@@ -317,6 +359,7 @@ function user_imports({
         const rlimit_pages = maximum_memory_pages >>> 0;
         let module: WebAssembly.Module;
         let minimum: number;
+        let declared_maximum: number;
         let maximum: number;
         try {
           const memories = read_wasm_memories(bytes);
@@ -340,7 +383,8 @@ function user_imports({
           }
 
           minimum = Number(memory_import.type.minimum);
-          maximum = Math.min(Number(memory_import.type.maximum), rlimit_pages);
+          declared_maximum = Number(memory_import.type.maximum);
+          maximum = Math.min(declared_maximum, rlimit_pages);
         } catch {
           return -8; // exec format error
         }
@@ -350,14 +394,35 @@ function user_imports({
         // The worker that uses the memory allocates it, so that it is the
         // only one that ever references it: the successor, or this worker
         // for an exec in place.
-        pending_image = { module, minimum_pages: minimum, maximum_pages: maximum };
+        pending_image = { module, cached: null, minimum_pages: minimum, maximum_pages: maximum };
+        // For the exec cache, which takes the image only once the page holds it.
+        if (image) {
+          const words = new Int32Array(kernel_memory.buffer, image >>> 0, EXEC_IMAGE_WORDS);
+          words[EXEC_IMAGE_MINIMUM_PAGES] = minimum;
+          words[EXEC_IMAGE_MAXIMUM_PAGES] = declared_maximum;
+          postMessage({
+            type: "exec_cache_put",
+            handle: words[EXEC_IMAGE_HANDLE]! >>> 0,
+            module,
+            image: image >>> 0,
+          } satisfies WorkerMessage);
+        }
         return 0;
+      },
+      exec_cached(handle, minimum_pages, maximum_pages) {
+        pending_image = {
+          module: null,
+          cached: handle >>> 0,
+          minimum_pages: minimum_pages >>> 0,
+          maximum_pages: maximum_pages >>> 0,
+        };
       },
       compile_abort() {
         pending_module_bytes = null;
         pending_image = null;
         pending_context = null;
         pending_instance = null;
+        pending_reuse = null;
         release_successor(HANDOFF_ABORT);
       },
       exec_handoff() {
@@ -369,8 +434,27 @@ function user_imports({
       },
       exec_prepare() {
         const image = pending_image;
-        pending_image = null;
         if (!image) return -22; // invalid argument
+        // The kernel never runs a cache hit in place.
+        assert(image.module, "exec in place of a cached image");
+        if (context_is_copy) {
+          assert(context, "COPY clone without a context");
+          // The snapshot's reservation must be exactly what the image, with
+          // this exec's RLIMIT_AS, allows: a larger one exceeds the limit,
+          // and a smaller one caps the image below its own maximum, so a
+          // program that grows past the old image's reservation runs out of
+          // memory. Otherwise keep the image for a successor.
+          if (context.maximum_pages !== image.maximum_pages) {
+            return WASM_EXEC_PREPARE_SUCCESSOR;
+          }
+          // The memory still holds the old image, which runs on if the exec
+          // fails: exec_instantiate() replaces it, past the point of no
+          // return.
+          pending_image = null;
+          pending_reuse = image;
+          return 0;
+        }
+        pending_image = null;
         let next: UserContext;
         try {
           next = {
@@ -391,6 +475,29 @@ function user_imports({
         return 0;
       },
       exec_instantiate() {
+        if (pending_reuse) {
+          assert(context, "exec in place reuse without a context");
+          const image = pending_reuse;
+          pending_reuse = null;
+          context_is_copy = false;
+          const { memory, maximum_pages } = context;
+          context = { module: image.module!, memory, maximum_pages };
+          instance = null;
+          escape = null;
+          call_entry = call_start;
+          try {
+            // Like a fresh memory, the image's must read as zero, including
+            // the once-flag of the start function that initializes its data.
+            scrub_memory(memory);
+            const pages = memory.buffer.byteLength / 0x10000;
+            if (pages < image.minimum_pages) memory.grow(image.minimum_pages - pages);
+            instance = instantiate(context);
+          } catch {
+            // The kernel kills the task: the exec has committed.
+            return -8; // exec format error
+          }
+          return 0;
+        }
         assert(pending_context && pending_instance, "exec in place without a prepared image");
         // Drop the parent's memory; its own worker keeps it alive.
         context = pending_context;
@@ -400,6 +507,7 @@ function user_imports({
         // An escape from the replaced image has nowhere to go.
         escape = null;
         call_entry = call_start;
+        return 0;
       },
       unwind() {
         // The kernel's syscall export calls this once an exec in place has
@@ -564,6 +672,7 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
   init.user = null;
   if (exec) {
     assert(!user && !copy, "exec successor with a user context");
+    assert(exec.module, "exec successor without its image");
     try {
       return {
         module: exec.module,
@@ -630,6 +739,7 @@ function start(init: InitMessage) {
     kernel_memory: memory,
     get_kernel_instance: () => instance,
     context: context ?? null,
+    copied: init.copy,
   });
   let instance: Instance;
   try {
@@ -698,6 +808,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
             type: "spawn_worker",
             name,
             port: direct.port1,
+            ...(exec?.cached != null ? { exec_cached: exec.cached } : {}),
           },
           [direct.port1],
         );
@@ -737,6 +848,9 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
       worker_exit() {
         postMessage({ type: "worker_exit" });
       },
+      exec_cache_drop(handle) {
+        postMessage({ type: "exec_cache_drop", handle });
+      },
     }),
     virtio: {
       set_features: unavailable,
@@ -757,12 +871,14 @@ listen_endpoint(endpoint, {
     // spawned by another worker receive their InitMessage over this port, which
     // works around a WebKit bug reclaiming shared Wasm memory across JS VMs.
     if (message.type === "forwarded_init") {
-      const { port } = message;
+      const { port, exec_module } = message;
       const stop_listening = listen_endpoint(port, {
         message(data) {
           stop_listening();
           port.close();
-          start(data as InitMessage);
+          const init = data as InitMessage;
+          if (init.exec && exec_module) init.exec.module = exec_module;
+          start(init);
         },
       });
       port.start();

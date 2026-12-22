@@ -366,6 +366,22 @@ const runRemoteMemoryLifecycleBatch = async (batch: string | number, iterations:
   return collectProcess(await lifecycleGuest.agent.spawn(["sh", "-c", script]));
 };
 
+// Kernel threads run in workers too, and Linux starts some of them lazily
+// (a workqueue worker when one is needed), so a test of reclaimed process
+// workers needs their number.
+const countRemoteMemoryLifecycleKernelThreads = async () => {
+  if (!lifecycleGuest) throw new Error("remote-memory lifecycle guest is not running");
+  const result = await collectProcess(
+    await lifecycleGuest.agent.spawn([
+      "sh",
+      "-c",
+      "grep -l '^PPid:[[:space:]]*2$' /proc/[0-9]*/status 2>/dev/null | wc -l",
+    ]),
+  );
+  // kthreadd's children, and kthreadd.
+  return Number(result.stdout.trim()) + 1;
+};
+
 const closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
@@ -449,7 +465,7 @@ async function runInstalledSystem(path: string, cpus: number) {
   if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
 }
 
-const schedulerHandoffStress = () => runInstalledSystem("/scheduler-handoff.erofs", 2);
+const schedulerHandoffStress = (cpus = 2) => runInstalledSystem("/scheduler-handoff.erofs", cpus);
 
 const remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
 
@@ -668,11 +684,86 @@ const opfsVirtioFileSystemGuest = async () => {
   };
 };
 
+// Runs a program from OPFS until the exec cache holds it, then rewrites it
+// from the page with contents of the same size after the guest set its time,
+// as `touch -d` does: the guest must run the new contents.
+const execCacheOpfs = async () => {
+  const storage = await navigator.storage.getDirectory();
+  await storage.removeEntry("exec-cache-test", { recursive: true }).catch(() => {});
+  const directory = await storage.getDirectoryHandle("exec-cache-test", { create: true });
+  const file = await directory.getFileHandle("busybox", { create: true });
+  const write = async (bytes: Uint8Array<ArrayBuffer>) => {
+    const writable = await file.createWritable();
+    await writable.write(bytes);
+    await writable.close();
+  };
+
+  const agent = guestAgent({ mounts: [await rootMount()] });
+  const machine = await bootMachine({
+    cpus: 1,
+    // Cached, so that the file keeps its inode number across runs.
+    plugins: [
+      agent,
+      fileSystemDevice(new BrowserFS(directory), { tag: "exec-cache", cache: true }),
+    ],
+  });
+  try {
+    const sh = async (script: string) => {
+      const result = await collectProcess(await agent.spawn(["sh", "-c", script]));
+      if (!result.status.success) throw new Error(`${script}: ${result.stderr}`);
+      return result.stdout;
+    };
+    // The shell execs BusyBox rather than forking a child for a pipeline: a
+    // forked child's exec runs in place, where compiling it again can cost
+    // less than the successor a hit needs, so it would not hit.
+    const banner = async () => (await sh("exec /s/busybox --help 2>&1")).slice(0, 10);
+    // The kernel's exec cache counters.
+    const hits = async () => {
+      const text = new TextDecoder().decode(await agent.fs.readFile("/proc/wasm_exec_cache"));
+      return Number(/^hits (\d+)$/m.exec(text)?.[1]);
+    };
+
+    // BusyBox, and a copy of the same size with another version digit.
+    const a = await agent.fs.readFile("/bin/busybox");
+    const b = new Uint8Array(a);
+    const text = new TextDecoder("latin1").decode(a);
+    for (let at = text.indexOf("BusyBox v"); at >= 0; at = text.indexOf("BusyBox v", at + 1)) {
+      b[at + 9] = 0x37;
+    }
+    await write(new Uint8Array(a));
+    // WebKit keeps lastModified in whole seconds: rewrite in a later one.
+    const written = (await file.getFile()).lastModified;
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.floor(written / 1000) * 1000 + 1010 - Date.now()),
+    );
+    await sh(
+      "mkdir -p /s && mount -t virtiofs exec-cache /s && chmod 755 /s/busybox && " +
+        "touch -d '2001-09-09 01:46:40' /s/busybox",
+    );
+    const runs = [await banner(), await banner()];
+    const before = await hits();
+    runs.push(await banner());
+    const hit = (await hits()) > before;
+
+    // Within the guest's attribute timeout, so only the exec's own stat
+    // sees the change.
+    await write(b);
+    const modified = [written, (await file.getFile()).lastModified];
+    const rewritten = await banner();
+    // What the page and the guest's stat saw, for a failure to show.
+    const seen = { modified, stat: await sh("stat -c '%s %Y %Z %i' /s/busybox") };
+    return { runs, hit, rewritten, seen };
+  } finally {
+    const exit = await agent.shutdown({ timeoutMs: 10_000 });
+    if (exit.reason !== "poweroff") throw new Error(`machine did not power off: ${exit.reason}`);
+  }
+};
+
 // Boots the lowland Linux facade, which takes objects rather than host paths,
 // with an OPFS directory mounted. It is imported here rather than at the top
 // so a failure to load it fails only this scenario.
 const lowlandLinux = async () => {
-  const { Linux } = await import("lowland");
+  const { bootLinux } = await import("lowland");
   const storage = await navigator.storage.getDirectory();
   await storage.removeEntry("lowland-linux-test", { recursive: true }).catch(() => {});
   const directory = await storage.getDirectoryHandle("lowland-linux-test", { create: true });
@@ -681,7 +772,7 @@ const lowlandLinux = async () => {
   await writable.write("from the page\n");
   await writable.close();
 
-  const linux = await Linux.create({
+  const linux = await bootLinux({
     image: "/rootfs.erofs",
     mounts: [{ source: new BrowserFS(directory), path: "/work" }],
   });
@@ -713,7 +804,7 @@ const lowlandLinux = async () => {
 // Each side owns its switch, just as it would in a separate tab. The only
 // connection between them is a message carrying one Ethernet frame.
 async function ethernetPeers() {
-  const { Linux } = await import("lowland");
+  const { bootLinux } = await import("lowland");
   const name = crypto.randomUUID();
 
   async function withPeer(address: string, use: (peer: LinuxInstance) => Promise<string>) {
@@ -722,7 +813,7 @@ async function ethernetPeers() {
     const port = lan.addPort((frame) => link.postMessage(frame));
     link.onmessage = ({ data }) => void port.send(data);
     try {
-      const linux = await Linux.create({
+      const linux = await bootLinux({
         image: "/rootfs.erofs",
         plugins: [
           ethernetDevice(lan),
@@ -767,6 +858,7 @@ export const hooks = {
   processReservations,
   remoteMemoryMetadata,
   startRemoteMemoryLifecycle,
+  countRemoteMemoryLifecycleKernelThreads,
   runRemoteMemoryLifecycleBatch,
   closeRemoteMemoryLifecycle,
   schedulerHandoffStress,
@@ -774,6 +866,7 @@ export const hooks = {
   posixSpawnHandoffStress,
   opfsVirtioFileSystem,
   opfsVirtioFileSystemGuest,
+  execCacheOpfs,
   lowlandLinux,
   ethernetPeers,
 };

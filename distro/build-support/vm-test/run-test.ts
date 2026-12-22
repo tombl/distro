@@ -10,7 +10,7 @@ import {
   writeSync,
 } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { Machine, MachinePluginInput, VsockConnection } from "lowland/machine";
+import type { Machine, MachinePlugin, VsockConnection } from "lowland/machine";
 import {
   EXIT_STATUS,
   LineDecoder,
@@ -289,7 +289,7 @@ async function serveGuestListener(port: number) {
 
 const input = new TransformStream<Uint8Array, Uint8Array>();
 const inputWriter = input.writable.getWriter();
-const devices: MachinePluginInput[] = [
+const devices: MachinePlugin[] = [
   bootConsole(consoleOutput()),
   consoleDevice(input.readable, consoleOutput()),
   entropyDevice(),
