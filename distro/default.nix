@@ -134,6 +134,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         # The lowland npm package, its parts, and the assets it ships.
         lowland = js.callPackage ../packages/lowland/package.nix { };
         build-seed = js.callPackage ../packages/lowland/seed.nix { };
+        rust-seed = js.callPackage ../packages/lowland/rust-seed.nix { };
         # The archives a release publishes to npm, one per published package.
         npm-packages = js.callPackage ./build-support/node/npm-packages.nix { };
         browser-tests = js.callPackage ../packages/browser-tests/package.nix { };

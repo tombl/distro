@@ -11,7 +11,20 @@ import {
   tree,
 } from "../../build/value.ts";
 import { VERSION } from "../../version.ts";
+import rust_pin from "./rust-seed.json" with { type: "json" };
 import pin from "./seed.json" with { type: "json" };
+
+/**
+ * Every release carries the seeds its packages build on. The name has the start of
+ * the seed's hash, so a checkout with a newer pin than the last release finds
+ * nothing there instead of the wrong bytes.
+ */
+function release_seed(name: string, integrity: string): Artifact {
+  const file = `${name}-${integrityDigest(integrity).slice(0, 12)}.erofs`;
+  return image(
+    fetch(`https://github.com/tombl/distro/releases/download/v${VERSION}/${file}`, integrity),
+  );
+}
 
 /**
  * The bootstrap seed: Clang with a musl and libc++ sysroot, and BusyBox, as
@@ -21,15 +34,13 @@ import pin from "./seed.json" with { type: "json" };
  * `await store.put(await openAsBlob("result"))` from Node's `node:fs`.
  * The file must match the pinned digest.
  */
-export const seed: Artifact = image(
-  fetch(
-    // Every release carries the seed its packages build on. The name has the start of
-    // its hash, so a checkout with a newer pin than the last release finds
-    // nothing there instead of the wrong bytes.
-    `https://github.com/tombl/distro/releases/download/v${VERSION}/build-seed-${integrityDigest(pin.integrity).slice(0, 12)}.erofs`,
-    pin.integrity,
-  ),
-);
+export const seed: Artifact = release_seed("build-seed", pin.integrity);
+
+/**
+ * The Rust compiler, cargo and the standard library, as one EROFS image built
+ * with Nix (`nix build .#rust-seed`). It has no C tools: see {@link rustenv}.
+ */
+export const rustSeed: Artifact = release_seed("rust-seed", rust_pin.integrity);
 
 /**
  * BusyBox alone, with the commands this library's own scripts run. A step on

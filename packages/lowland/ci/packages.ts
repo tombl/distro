@@ -6,8 +6,8 @@
 //   packages.ts plan              which shards have something to build
 //   packages.ts build SHARD       build one shard's packages
 //   packages.ts collect           gather the shards' results and check them
-//   packages.ts pin FILE          make a new seed image the one packages build on
-//   packages.ts seed FILE         check a seed image against its pin, and store it
+//   packages.ts pin FILE [rust]   make a new seed image the one packages build on
+//   packages.ts seed FILE [rust]  check a seed image against its pin, and store it
 //   packages.ts scratch LISTING   list LOWLAND_SCRATCH in a file, for LOWLAND_RESTORED
 //
 // placesFromEnv() in store.ts lists where results come from. Also:
@@ -29,7 +29,16 @@ import { machineExecutor } from "../src/build/executor.ts";
 import { platform } from "../src/build/platform.ts";
 import { integrity } from "../src/build/value.ts";
 import { diskScratch, diskStore } from "../src/node/index.ts";
-import { buildAll, downloads, lookUp, packages, seedPin, shardOf } from "./build.ts";
+import {
+  SEEDS,
+  buildAll,
+  downloads,
+  lookUp,
+  packages,
+  seedHashes,
+  seedPin,
+  shardOf,
+} from "./build.ts";
 import { type ScratchFile, scratchFiles, trimScratch } from "./scratch.ts";
 import {
   type CiStore,
@@ -125,7 +134,7 @@ async function buildShard(shard: number) {
   // Keep what succeeded, so that fixing one package doesn't build the rest again.
   await exportResults(store, unpublished(store), out, {
     extra: await downloads(targets, store),
-    leave: [seedPin().hash],
+    leave: seedHashes(),
   });
   if (scratch) {
     const restored: ScratchFile[] = env.LOWLAND_RESTORED
@@ -177,7 +186,7 @@ async function collect() {
       if (blob) await store.put(blob, hash);
     }
   const results = unpublished(store);
-  await exportResults(store, results, out, { extra: archives, leave: [seedPin().hash] });
+  await exportResults(store, results, out, { extra: archives, leave: seedHashes() });
 
   const manifest: Manifest = {
     commit: env.GITHUB_SHA ?? "",
@@ -197,36 +206,40 @@ async function collect() {
   );
 }
 
-async function seed(path: string) {
+type SeedName = keyof typeof SEEDS;
+
+async function seed(path: string, name: SeedName) {
   const blob = await openAsBlob(path);
   const actual = await platform.sha256Blob(blob);
-  const { hash, url } = seedPin();
+  const { hash, url } = seedPin(name);
   if (actual !== hash)
-    throw new Error(`${path} has hash ${actual}, but packages build on the seed ${hash}`);
+    throw new Error(`${path} has hash ${actual}, but packages build on the ${name} seed ${hash}`);
   if (env.LOWLAND_FETCHED) await diskStore(env.LOWLAND_FETCHED).put(blob, hash);
   await output("hash", hash);
   await output("url", url.href);
 }
 
-async function pin(path: string) {
+async function pin(path: string, name: SeedName) {
   const hash = await platform.sha256Blob(await openAsBlob(path));
-  const file = new URL("../src/pkgs/lib/seed.json", import.meta.url);
+  const file = new URL(`../src/pkgs/lib/${SEEDS[name].pin}`, import.meta.url);
   await writeFile(file, `${JSON.stringify({ integrity: integrity(hash) }, null, 2)}\n`);
-  console.log(`packages build on the seed ${hash}`);
+  console.log(`packages build on the ${name} seed ${hash}`);
 }
 
 const { positionals } = parseArgs({ allowPositionals: true });
 const [command, argument, ...extra] = positionals;
+const [seedName = "build"] = extra;
+const named = extra.length < 2 && seedName in SEEDS ? (seedName as SeedName) : undefined;
 if (command === "plan" && !argument) await plan();
 else if (command === "build" && argument && !extra.length) await buildShard(Number(argument));
 else if (command === "collect" && !argument) await collect();
-else if (command === "pin" && argument && !extra.length) await pin(argument);
-else if (command === "seed" && argument && !extra.length) await seed(argument);
+else if (command === "pin" && argument && named) await pin(argument, named);
+else if (command === "seed" && argument && named) await seed(argument, named);
 else if (command === "scratch" && argument && !extra.length)
   await writeFile(argument, JSON.stringify(await scratchFiles(required("LOWLAND_SCRATCH"))));
 else {
   console.error(
-    "usage: packages.ts plan | build SHARD | collect | pin FILE | seed FILE | scratch LISTING",
+    "usage: packages.ts plan | build SHARD | collect | pin FILE [rust] | seed FILE [rust] | scratch LISTING",
   );
   process.exitCode = 1;
 }

@@ -208,6 +208,15 @@ let
         patch = ./chrono-wasm32-linux-unix.patch;
       };
     };
+    tar_0_4_46 = {
+      package = "tar";
+      path = mkPatchedCrate {
+        name = "tar";
+        version = "0.4.46";
+        hash = "sha256-P2Ih2aYAPHg5jjsjmWnzUleCWN9IyOsFHKra4AFbyEA=";
+        patch = ./tar-wasm32-linux-unix.patch;
+      };
+    };
     page_size_0_6 = {
       package = "page_size";
       path = mkPatchedCrate {
