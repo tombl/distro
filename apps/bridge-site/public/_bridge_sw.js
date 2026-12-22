@@ -48,11 +48,18 @@ sw.addEventListener("fetch", (event) => {
   event.respondWith(proxy(event.request));
 });
 
+// The page embedding a guest is cross-origin isolated. Without these headers
+// the browser replaces our own error document with a blank frame.
+const embeddable = {
+  "Cross-Origin-Embedder-Policy": "require-corp",
+  "Cross-Origin-Resource-Policy": "cross-origin",
+};
+
 async function unavailable() {
   const page = await fetch("/index.html", { cache: "no-store" });
   return new Response(page.body, {
     status: 503,
-    headers: { "Content-Type": "text/html; charset=utf-8" },
+    headers: { ...embeddable, "Content-Type": "text/html; charset=utf-8" },
   });
 }
 
@@ -113,7 +120,7 @@ async function proxy(request) {
   if (message.type === "error") {
     return new Response(`Guest request failed: ${message.message}`, {
       status: 502,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
+      headers: { ...embeddable, "Content-Type": "text/plain; charset=utf-8" },
     });
   }
   const headers = new Headers(message.headers);
