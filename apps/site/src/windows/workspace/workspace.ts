@@ -48,6 +48,7 @@ type Pane = {
   zoom: HTMLButtonElement;
   title: string;
   identity?: string;
+  directory?: string;
   glyph: string;
   box: Box;
   clipped?: Box;
@@ -1054,6 +1055,10 @@ function open(view: LowlandView, from?: number, welcome = false) {
           p.glyph = message.icon;
           caption.firstChild!.replaceWith(icon(p.glyph));
         }
+        // Files and Terminal report their folder. Other paths are relative.
+        const resource = message.resource;
+        p.directory =
+          typeof resource === "string" && /^\/[^\n]*$/.test(resource) ? resource : undefined;
         p.identity = p.title.replace(/\s*•$/, "");
         describe();
       }
@@ -1086,7 +1091,8 @@ document.addEventListener("focus", () => {
 });
 main.tabIndex = -1;
 const display = await serve(host, (view) => open(view));
-const shell = () => start_shell(display.address);
+// A new shell starts beside the focused pane's work.
+const shell = () => start_shell(display.address, active && pane(active.focus).directory);
 const add = document.querySelector<HTMLButtonElement>("#add")!;
 add.onclick = shell;
 for (const action of workspace_actions(() => active)) command(document, action);

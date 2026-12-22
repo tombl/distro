@@ -144,6 +144,8 @@ For example, after following a link from README.md, Preview sends
 `app.title("Pipes.md", "preview", "guide/Pipes.md")`. Files resolves the third
 argument from the directory where it started Preview. An empty string means
 the original selection. Parents that only need a title can ignore the path.
+Files and Terminal send the absolute path of their folder, and the
+workspace starts a new shell in the focused pane's folder.
 
 The workspace puts the title immediately after its iframe in DOM order.
 Tab from the last control reaches the title and Shift+Tab goes back, even

@@ -61,9 +61,10 @@ term.loadAddon(fit);
 const home = "/root";
 let shell_title = "Terminal";
 let program_title = "";
+let directory = home;
 function show_title() {
   const title = program_title || shell_title;
-  app.title(title, "terminal");
+  app.title(title, "terminal", directory);
   document.title = title;
 }
 function directory_title(path: string) {
@@ -78,6 +79,7 @@ term.parser.registerOscHandler(7, (text) => {
   try {
     path = decodeURIComponent(path);
   } catch {}
+  directory = path;
   shell_title = directory_title(path);
   program_title = "";
   show_title();

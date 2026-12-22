@@ -382,3 +382,32 @@ test("workspace rename and close-all stay in the strip", async ({ page }) => {
   await choice.getByText("Close all", { exact: true }).click();
   await expect(desk.locator("article")).toHaveCount(0);
 });
+
+test("a new shell starts in the focused pane's folder", async ({ page }) => {
+  await page.goto("/?image=workspace");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const prompt = (index) =>
+    desk.locator("article iframe").nth(index).contentFrame().locator(".xterm-rows > div").first();
+  const first = desk.locator("article iframe").first().contentFrame();
+  await shell_command(page, first, 'mkdir "/tmp/two words"; cd "/tmp/two words"');
+  await expect(desk.locator("nav .label")).toHaveText("two words");
+  await button(desk, "New workspace").click();
+  await expect(prompt(1)).toHaveText("/tmp/two words #");
+  // A folder that has gone must not stop the shell from opening.
+  const second = desk.locator("article iframe").nth(1).contentFrame();
+  await shell_command(page, second, 'rmdir "/tmp/two words" && echo gone-$((4+5))');
+  await expect(second.locator(".xterm-rows")).toContainText("gone-9");
+  await button(desk, "New workspace").click();
+  await expect(prompt(2)).toHaveText("~ #");
+});
+
+test("a guest URL with no listener explains itself in the pane", async ({ page }) => {
+  await page.goto("/?image=workspace");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "view http://localhost:39214/ &");
+  await expect(nested(desk, "http://localhost:39214/").locator("body")).toContainText(
+    "Guest request failed",
+  );
+});

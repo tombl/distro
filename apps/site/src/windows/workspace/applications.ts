@@ -5,11 +5,15 @@ import type { Entry, Presenter } from "../commands.js";
 const endpoint = "/cgi-bin/applications";
 const terminal = "land.low.Terminal";
 
-export async function start(id: string, address: string) {
+// The guest falls back to the home folder if the directory has gone.
+export async function start(id: string, address: string, directory = "") {
   const failure = document.getElementById("failure")!;
   failure.textContent = "";
   try {
-    const response = await fetch(endpoint, { method: "POST", body: address + "\n" + id + "\n" });
+    const response = await fetch(endpoint, {
+      method: "POST",
+      body: [address, id, directory, ""].join("\n"),
+    });
     if (!response.ok || (await response.text()).trim() !== "started")
       throw Error("Could not start " + id);
   } catch (error) {
@@ -17,8 +21,8 @@ export async function start(id: string, address: string) {
   }
 }
 
-export function shell(address: string) {
-  return start(terminal, address);
+export function shell(address: string, directory?: string) {
+  return start(terminal, address, directory);
 }
 
 async function installed() {

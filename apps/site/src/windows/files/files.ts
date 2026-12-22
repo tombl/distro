@@ -340,7 +340,7 @@ async function load(
     path.value = label(directory);
     up.disabled = directory === "/";
     document.title = path.value === "/root" ? "Files" : path.value;
-    app.title(document.title, "files");
+    app.title(document.title, "files", path.value);
     entries = lines.map((line) => {
       const [kind, bytes, owner, time, identity, target, token] = line.split("\t");
       const modified = time ? new Date(Number(time) * 1000) : undefined;
