@@ -100,6 +100,7 @@ Import the parts you need.
 | `lowland/guest` | `guestAgent()`, processes, files, and mounts inside a machine |
 | `lowland/image` | `rootImage()`, the bundled system image as read-only storage |
 | `lowland/image/build` | `buildImage()`, which builds images in Node |
+| `lowland/erofs` | `readImage()`, `packTree()`, `mountImage()`, and `mergeImages()`: EROFS images read, written, and merged in JavaScript |
 | `lowland/network` | Ethernet, IPv4, DHCP, DNS, TCP, UDP and Fetch adapters |
 | `lowland/node` | `NodeFS`, `fileStorage()` and socket proxies |
 | `lowland/browser` | `BrowserFS`, the origin private file system for the guest |

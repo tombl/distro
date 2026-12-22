@@ -287,6 +287,7 @@ let
       paths = [
         "packages/lowland/src/browser"
         "packages/lowland/src/bytes"
+        "packages/lowland/src/erofs"
         "packages/lowland/src/guest"
         "packages/lowland/src/machine"
         "packages/lowland/src/network"
