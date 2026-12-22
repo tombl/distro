@@ -49,6 +49,25 @@ async function boot(t: TestContext, path: string, writable = false) {
   return guest;
 }
 
+test("reads the end of a file whose compressed tail nearly fills a block", async (t) => {
+  // mkfs.erofs packs a short compressed tail in with the inode. If it doesn't
+  // fit there, it writes a whole block instead: 4084 bytes compressed into
+  // 4096. Bytes this hard to compress, in a file of this size, end that way.
+  const data = new Uint8Array(190976);
+  for (let i = 0, state = 1; i < data.length; i++) {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+    data[i] = (state >>> 16) % 200;
+  }
+  const directory = await mkdtemp(join(tmpdir(), "lowland-image-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const input = join(directory, "data");
+  await writeFile(input, data);
+  const output = join(directory, "image.erofs");
+  await buildImage({ files: { "/data": input }, output });
+  const guest = await boot(t, output);
+  assert.ok(Buffer.from(await guest.fs.readFile("/data")).equals(data));
+});
+
 test("rejects an empty build before creating its output", async () => {
   for (const packages of [undefined, []]) {
     await assert.rejects(

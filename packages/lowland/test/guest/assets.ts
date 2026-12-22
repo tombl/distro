@@ -29,6 +29,9 @@ export const memory_zero = await asset("memory-zero");
 /** A static guest executable that clones as soon as another task has released its memory. */
 export const clone_released_memory = await asset("clone-released-memory");
 
+/** A static guest executable that checks how its CPU time is divided. */
+export const cpu_time = await asset("cpu-time");
+
 /** A static guest executable that execs from clone children with changed credentials and set-id images. */
 export const exec_creds = await asset("exec-creds");
 

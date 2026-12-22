@@ -350,6 +350,7 @@ let
         "bash"
         "boot.cpio"
         "clone-released-memory"
+        "cpu-time"
         "exec-creds"
         "getdents-inode"
         "lifecycle.erofs"

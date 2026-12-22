@@ -216,6 +216,10 @@
 - Fixed `clone()` without `CLONE_VM` sometimes failing with `EOPNOTSUPP` on
   several CPUs straight after `pthread_join()`, or after a `CLONE_VFORK` child
   exited or exec'd.
+- Fixed reads of the end of some files in compressed images failing with
+  `EUCLEAN` and "too much compressed data". Images already built are fine.
+- Fixed `times()`, `getrusage()` and `/proc/stat` counting all CPU time as
+  system time, and `ITIMER_VIRTUAL` never expiring.
 - Fixed futexes in separate address spaces waking each other's waiters when
   they shared an address.
 - Fixed HTTPS `wget` exiting with status 139 after a successful download.
