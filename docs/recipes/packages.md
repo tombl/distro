@@ -120,6 +120,19 @@ export const initramfs = pkgs.lib.cpio(tree({ "/init": init }));
 Each is a file. Equal trees give equal bytes, with every file owned by root and
 dated 1970.
 
+An image with `{ compression: "deflate" }` is smaller. `"lzma"` is smaller still
+and slower to read.
+
+`pkgs.lib.apk.install()` also records what it installed, so that `apk` can
+upgrade, add and remove packages on the running system:
+
+```ts
+import { merge } from "lowland/build";
+
+const system = pkgs.lib.apk.install([pkgs.busybox(), pkgs.apkTools(), pkgs.vim()]);
+export const image = pkgs.lib.erofs(merge(system, files), { compression: "deflate" });
+```
+
 ## Make an APK repository
 
 ```ts
