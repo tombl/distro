@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import { file, select, tree } from "../../src/build/index.ts";
 import { consoleDevice } from "../../src/devices/index.ts";
 import { bootMachine, MachinePanicError } from "../../src/machine/index.ts";
@@ -25,6 +29,20 @@ test("the kernel runs /init and powers off", async (t) => {
   });
   assert.deepEqual(await machine.exited, { reason: "poweroff" }, log);
   assert.match(console.text, /^userspace is up$/m);
+});
+
+test("a kernel from another version is named as the problem", async (t) => {
+  const kernel = await readFile(new URL("../../assets/vmlinux.wasm", import.meta.url));
+  const at = kernel.indexOf("exec_cached");
+  assert.notEqual(at, -1);
+  kernel.write("exec_kached", at);
+  const directory = await mkdtemp(join(tmpdir(), "lowland-kernel-"));
+  t.after(() => rm(directory, { recursive: true }));
+  await writeFile(join(directory, "vmlinux.wasm"), kernel);
+  await assert.rejects(
+    bootMachine({ cpus: 1, kernel: pathToFileURL(join(directory, "vmlinux.wasm")) }),
+    /another version of lowland: it imports user\.exec_kached.*pnpm artifacts/,
+  );
 });
 
 test("the guest reads console input that was queued and closed before it booted", async (t) => {
