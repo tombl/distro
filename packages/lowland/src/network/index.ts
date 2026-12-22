@@ -19,7 +19,13 @@ export type {
   UdpSession,
 } from "./types.ts";
 export { dhcpServer, type DhcpServer, type DhcpServerOptions } from "./dhcp.ts";
-export { dnsServer, type DnsServer, type DnsServerOptions } from "./dns.ts";
+export {
+  dnsServer,
+  type DnsRecord,
+  type DnsRecordType,
+  type DnsResolver,
+  type DnsServer,
+} from "./dns.ts";
 export { httpToFetch } from "./http-to-fetch.ts";
 export type { GuestWebSocketEvent, GuestWebSocketOptions } from "./guest-websocket.ts";
 export { fetchToHttp, type HttpHandler } from "./fetch-to-http.ts";

@@ -45,19 +45,6 @@ export function socket_readable(socket: Socket): ReadableStream<Uint8Array> {
   );
 }
 
-/** Options for `nodeTcpProxy()` and `nodeUdpProxy()`. */
-export interface NodeProxyOptions {
-  /**
-   * A virtual IPv4 address that stands for the host itself: sessions to it
-   * go to `127.0.0.1` instead. Without it, every destination is used as is.
-   */
-  loopback?: string;
-}
-
-function destination(hostname: string, options: NodeProxyOptions | undefined) {
-  return options?.loopback !== undefined && hostname === options.loopback ? "127.0.0.1" : hostname;
-}
-
 /**
  * Proxies TCP sessions through the host's sockets, to the session's
  * original destination. A client reaches whatever this process can.
@@ -73,16 +60,16 @@ function destination(hostname: string, options: NodeProxyOptions | undefined) {
  * ```ts
  * import { nodeTcpProxy } from "lowland/node";
  *
- * host.forwardTcp(nodeTcpProxy({ loopback: "192.0.2.1" }));
+ * host.forwardTcp(nodeTcpProxy());
  * ```
  */
-export function nodeTcpProxy(options?: NodeProxyOptions): TcpHandler {
+export function nodeTcpProxy(): TcpHandler {
   return async (session) => {
     session.signal.throwIfAborted();
     // Half-open, so a peer that finishes sending still gets the rest of
     // what the client sends.
     const socket = createConnection({
-      host: destination(session.target.hostname, options),
+      host: session.target.hostname,
       port: session.target.port,
       allowHalfOpen: true,
     });
@@ -126,10 +113,10 @@ const UDP_QUEUE = 64;
  * ```ts
  * import { nodeUdpProxy } from "lowland/node";
  *
- * host.forwardUdp(nodeUdpProxy({ loopback: "192.0.2.1" }));
+ * host.forwardUdp(nodeUdpProxy());
  * ```
  */
-export function nodeUdpProxy(options?: NodeProxyOptions): UdpHandler {
+export function nodeUdpProxy(): UdpHandler {
   return async (session) => {
     session.signal.throwIfAborted();
     const socket = createSocket("udp4");
@@ -137,7 +124,7 @@ export function nodeUdpProxy(options?: NodeProxyOptions): UdpHandler {
     socket.on("error", (error) => failed.abort(error));
     const stop = AbortSignal.any([session.signal, failed.signal]);
     try {
-      socket.connect(session.target.port, destination(session.target.hostname, options));
+      socket.connect(session.target.port, session.target.hostname);
       await once(socket, "connect", { signal: stop });
       const replies = new ReadableStream<Uint8Array>(
         {

@@ -148,7 +148,7 @@ test("aborting the connect signal resets the connection", async () => {
   assert.equal(remote.aborted, true);
 });
 
-test("forwards unmatched traffic through its MAC, local listeners first", async () => {
+test("forwards traffic for other addresses and refuses its own unused ports", async () => {
   using lan = ethernetNetwork();
   using gateway = ipv4Host(lan, "192.0.2.1/24", { macAddress: GATEWAY_MAC });
   const targets: TcpSession["target"][] = [];
@@ -166,9 +166,7 @@ test("forwards unmatched traffic through its MAC, local listeners first", async 
     await session.writable.getWriter().close();
   });
   using guest = ipv4Host(lan, "192.0.2.5/24");
-  // An unbound local port is forwarded with the gateway's own address.
-  const local = await guest.connect(gateway.address, { port: 8080 });
-  assert.equal(await new Response(local.readable).text(), "192.0.2.1:8080");
+  await assert.rejects(guest.connect(gateway.address, { port: 8080 }));
   await (await guest.connect(gateway.address, { port: 22 })).readable.cancel();
   assert.equal(listened, 1);
 
@@ -197,10 +195,7 @@ test("forwards unmatched traffic through its MAC, local listeners first", async 
   );
   const data = await raw.next((frame) => (frame.tcp?.payload.byteLength ?? 0) > 0);
   assert.equal(new TextDecoder().decode(data.tcp!.payload), "203.0.113.7:443");
-  assert.deepEqual(targets, [
-    { hostname: "192.0.2.1", port: 8080 },
-    { hostname: "203.0.113.7", port: 443 },
-  ]);
+  assert.deepEqual(targets, [{ hostname: "203.0.113.7", port: 443 }]);
 });
 
 test("without a forwarding handler, routed SYNs are reset", async () => {

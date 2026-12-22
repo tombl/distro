@@ -16,9 +16,11 @@ import { … } from "lowland/network";
 - [`dhcpServer()`](#dhcpserver) · Runs a DHCP server on `host`.
 - [`interface DhcpServer`](#interface-dhcpserver) · A DHCP service on a host's UDP port 67, created by [`dhcpServer`](#dhcpserver).
 - [`DhcpServerOptions`](#dhcpserveroptions)
-- [`dnsServer()`](#dnsserver) · Runs a DNS server on `host` that answers A queries from `resolve4`.
-- [`interface DnsServer`](#interface-dnsserver) · A DNS service on a host's UDP port 53, created by [`dnsServer`](#dnsserver).
-- [`DnsServerOptions`](#dnsserveroptions)
+- [`DnsRecord`](#dnsrecord) · One DNS record, without the name it belongs to.
+- [`DnsRecordType`](#dnsrecordtype)
+- [`DnsResolver`](#dnsresolver) · Looks up `name`.
+- [`dnsServer()`](#dnsserver) · Runs a DNS server on `host`, answering from `resolve`.
+- [`interface DnsServer`](#interface-dnsserver) · A DNS service on a host's port 53, created by [`dnsServer`](#dnsserver).
 - [`ethernetNetwork()`](#ethernetnetwork) · A small learning Ethernet switch.
 - [`interface EthernetNetwork`](#interface-ethernetnetwork) · A learning Ethernet switch, created by [`ethernetNetwork`](#ethernetnetwork).
 - [`EthernetPort`](#ethernetport) · One port on an Ethernet switch.
@@ -146,18 +148,81 @@ readonly hostname?: string;
 
 Offered as the client's hostname. Defaults to `lowland`.
 
+## DnsRecord
+
+```ts
+type DnsRecord = {
+  /** Seconds a client may cache the record. Defaults to 60. */
+  readonly ttl?: number;
+} & (
+  | {
+      /** `data` is an address for `A` and `AAAA`, and a name for the others. */
+      readonly type: "A" | "AAAA" | "CNAME" | "NS" | "PTR";
+      readonly data: string;
+    }
+  | {
+      readonly type: "MX";
+      readonly data: { readonly priority: number; readonly exchange: string };
+    }
+  | {
+      readonly type: "SRV";
+      readonly data: {
+        readonly priority: number;
+        readonly weight: number;
+        readonly port: number;
+        readonly name: string;
+      };
+    }
+  | {
+      /** The record's strings, each at most 255 bytes. */
+      readonly type: "TXT";
+      readonly data: readonly string[];
+    }
+);
+```
+
+One DNS record, without the name it belongs to.
+
+## DnsRecordType
+
+```ts
+type DnsRecordType = DnsRecord["type"];
+```
+
+## DnsResolver
+
+```ts
+type DnsResolver = (
+  name: string,
+  type: DnsRecordType,
+) => readonly DnsRecord[] | undefined | PromiseLike<readonly DnsRecord[] | undefined>;
+```
+
+Looks up `name`. Return its records, an empty list if the name exists
+without any, or `undefined` if it does not exist. Throw if the lookup
+failed and the client should try again.
+
+Only records of the requested `type` are sent, so a resolver may ignore
+`type` and return everything it knows. For a name that is an alias, return
+the records the alias leads to.
+
 ## dnsServer()
 
 ```ts
 function dnsServer(
-  host: Pick<IPv4Host, "bindUdp">,
-  options: DnsServerOptions = {},
+  host: Pick<IPv4Host, "bindUdp" | "listenTcp">,
+  resolve?: DnsResolver,
 ): DnsServer;
 ```
 
-Runs a DNS server on `host` that answers A queries from `resolve4`. A
-resolver that throws produces SERVFAIL; other record types get an empty
-answer.
+Runs a DNS server on `host`, answering from `resolve`. Without a resolver,
+every query is refused.
+
+**Example** · Give every name the same address
+
+```ts
+dnsServer(host, () => [{ type: "A", data: host.address }]);
+```
 
 ## interface DnsServer
 
@@ -165,28 +230,13 @@ answer.
 interface DnsServer extends Disposable { … }
 ```
 
-A DNS service on a host's UDP port 53, created by [`dnsServer`](#dnsserver).
+A DNS service on a host's port 53, created by [`dnsServer`](#dnsserver).
 
 ### DnsServer.close()
 
 ```ts
 close(): void;
 ```
-
-## DnsServerOptions
-
-```ts
-interface DnsServerOptions { … }
-```
-
-### DnsServerOptions.resolve4
-
-```ts
-readonly resolve4?: (hostname: string) => readonly string[] | PromiseLike<readonly string[]>;
-```
-
-Returns the IPv4 addresses for a name, which may be empty. Without a
-resolver, every query is refused.
 
 ## ethernetNetwork()
 
@@ -364,10 +414,9 @@ function ipv4Host(
 ```
 
 Puts an IPv4 host on an Ethernet network at `cidr`, e.g. `192.0.2.1/24`.
-It answers ARP for its address and resolves on-link peers by ARP, speaks
-TCP and UDP to them, and can take over traffic that peers route through
-it: frames addressed to its MAC but to another IP, or to a local port with
-no listener.
+It answers ARP and pings for its address and resolves on-link peers by ARP,
+speaks TCP and UDP to them, and can take over traffic that peers route
+through it: frames addressed to its MAC but to another IP.
 
 ## interface IPv4Host
 
@@ -426,7 +475,7 @@ Receive datagrams to a local UDP port, including broadcasts.
 forwardTcp(handler: TcpHandler): Binding;
 ```
 
-Handle TCP connections sent through this host, including unbound local ports.
+Handle TCP connections to other addresses sent through this host.
 
 ### IPv4Host.forwardUdp()
 
@@ -434,7 +483,7 @@ Handle TCP connections sent through this host, including unbound local ports.
 forwardUdp(handler: UdpHandler): Binding;
 ```
 
-Handle UDP flows sent through this host, including unbound local ports.
+Handle UDP flows to other addresses sent through this host.
 
 ### IPv4Host.close()
 

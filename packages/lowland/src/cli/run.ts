@@ -54,9 +54,8 @@ root image. --image PATH is -v PATH:/:O, so the root image is never modified.
 The machine has a tmpfs at /run and /tmp unless a volume is there.
 
 With --network nat, the guest has egress through the host's sockets: its TCP
-connections, UDP datagrams and DNS lookups go out as lowland's own, and
-192.0.2.1 reaches the host's loopback. With none, the machine has no network
-card.
+connections, UDP datagrams and DNS lookups go out as lowland's own. With none,
+the machine has no network card.
 
 When stdin is a terminal and no command is given, or with --tty, the command
 runs on a guest terminal the size of the host's, with job control, and keys

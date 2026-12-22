@@ -13,12 +13,15 @@ import { createServer as createNetServer } from "node:net";
 import { busybox_package, ext4_root, scratch_directory, squashfs_root } from "./assets.ts";
 
 const cli = fileURLToPath(new URL("../src/cli/cli.ts", import.meta.url));
+const host_address = new URL("./host-address.ts", import.meta.url).href;
 
 /** Runs the CLI with `input` on stdin and collects its output. */
 function lowland(args: string[], input = "") {
   return new Promise<{ status: number | null; stdout: string; stderr: string }>(
     (resolve, reject) => {
-      const child = spawn(process.execPath, [cli, ...args], { stdio: "pipe" });
+      const child = spawn(process.execPath, ["--import", host_address, cli, ...args], {
+        stdio: "pipe",
+      });
       let stdout = "";
       let stderr = "";
       child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
@@ -30,7 +33,7 @@ function lowland(args: string[], input = "") {
   );
 }
 
-/** An HTTP server on the host's loopback that answers every request with `body`. */
+/** An HTTP server that answers every request with `body`, at 198.51.100.1 to guests. */
 async function http_server(body: string) {
   const server = createServer((_, response) => response.end(body));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -135,7 +138,7 @@ describe("lowland run", () => {
 
   it("reaches the host's network with --network nat", async () => {
     await using server = await http_server("from the host\n");
-    const url = `http://192.0.2.1:${server.port}/`;
+    const url = `http://198.51.100.1:${server.port}/`;
     const result = await lowland(["run", "--network", "nat", "wget", "-qO-", url]);
     assert.deepEqual(result, { status: 0, stdout: "from the host\n", stderr: "" });
     const isolated = await lowland(["run", "wget", "-qO-", url]);
@@ -171,7 +174,7 @@ describe("lowland run", () => {
         "--network",
         "nat",
         "nc",
-        "192.0.2.1",
+        "198.51.100.1",
         String(port),
         "-e",
         "sh",

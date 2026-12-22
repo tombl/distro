@@ -95,9 +95,9 @@ export interface IPv4Host extends Disposable {
   listenTcp(port: number, handler: TcpHandler): Binding;
   /** Receive datagrams to a local UDP port, including broadcasts. */
   bindUdp(port: number, handler: (packet: UdpDatagram) => void | PromiseLike<void>): Binding;
-  /** Handle TCP connections sent through this host, including unbound local ports. */
+  /** Handle TCP connections to other addresses sent through this host. */
   forwardTcp(handler: TcpHandler): Binding;
-  /** Handle UDP flows sent through this host, including unbound local ports. */
+  /** Handle UDP flows to other addresses sent through this host. */
   forwardUdp(handler: UdpHandler): Binding;
   close(): void;
 }

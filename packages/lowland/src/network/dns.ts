@@ -1,23 +1,77 @@
 // SPDX-License-Identifier: MIT
 
 import { ipv4Number } from "./inet.ts";
-import type { IPv4Host, UdpDatagram } from "./types.ts";
+import type { Binding, IPv4Host, TcpSession, UdpDatagram } from "./types.ts";
 
 const DNS_PORT = 53;
 const HEADER_SIZE = 12;
-const TTL = 60;
+const DEFAULT_TTL = 60;
+/** The longest answer every client accepts over UDP. Longer ones need TCP. */
+const MAX_UDP_SIZE = 512;
+const MAX_TCP_SIZE = 0xffff;
 
-const Rcode = { NOERROR: 0, FORMERR: 1, SERVFAIL: 2, NOTIMP: 4, REFUSED: 5 } as const;
+const Rcode = {
+  NOERROR: 0,
+  FORMERR: 1,
+  SERVFAIL: 2,
+  NXDOMAIN: 3,
+  NOTIMP: 4,
+  REFUSED: 5,
+} as const;
+const TRUNCATED = 0x0200;
 
-export interface DnsServerOptions {
-  /**
-   * Returns the IPv4 addresses for a name, which may be empty. Without a
-   * resolver, every query is refused.
-   */
-  readonly resolve4?: (hostname: string) => readonly string[] | PromiseLike<readonly string[]>;
-}
+const RecordType = { A: 1, NS: 2, CNAME: 5, PTR: 12, MX: 15, TXT: 16, AAAA: 28, SRV: 33 } as const;
+const record_types = new Map(
+  Object.entries(RecordType).map(([name, code]) => [code as number, name as DnsRecordType]),
+);
 
-/** A DNS service on a host's UDP port 53, created by `dnsServer`. */
+/** One DNS record, without the name it belongs to. */
+export type DnsRecord = {
+  /** Seconds a client may cache the record. Defaults to 60. */
+  readonly ttl?: number;
+} & (
+  | {
+      /** `data` is an address for `A` and `AAAA`, and a name for the others. */
+      readonly type: "A" | "AAAA" | "CNAME" | "NS" | "PTR";
+      readonly data: string;
+    }
+  | {
+      readonly type: "MX";
+      readonly data: { readonly priority: number; readonly exchange: string };
+    }
+  | {
+      readonly type: "SRV";
+      readonly data: {
+        readonly priority: number;
+        readonly weight: number;
+        readonly port: number;
+        readonly name: string;
+      };
+    }
+  | {
+      /** The record's strings, each at most 255 bytes. */
+      readonly type: "TXT";
+      readonly data: readonly string[];
+    }
+);
+
+export type DnsRecordType = DnsRecord["type"];
+
+/**
+ * Looks up `name`. Return its records, an empty list if the name exists
+ * without any, or `undefined` if it does not exist. Throw if the lookup
+ * failed and the client should try again.
+ *
+ * Only records of the requested `type` are sent, so a resolver may ignore
+ * `type` and return everything it knows. For a name that is an alias, return
+ * the records the alias leads to.
+ */
+export type DnsResolver = (
+  name: string,
+  type: DnsRecordType,
+) => readonly DnsRecord[] | undefined | PromiseLike<readonly DnsRecord[] | undefined>;
+
+/** A DNS service on a host's port 53, created by `dnsServer`. */
 export interface DnsServer extends Disposable {
   close(): void;
 }
@@ -53,36 +107,118 @@ function parse_question(query: Uint8Array) {
   } satisfies Question;
 }
 
+function u16(value: number) {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffff) {
+    throw new RangeError(`not a 16-bit number: ${value}`);
+  }
+  return [value >>> 8, value & 0xff];
+}
+
+function u32(value: number) {
+  return [value >>> 24, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
+}
+
+/** A length-prefixed string, as in names and TXT records. */
+function short_string(value: string, limit: number) {
+  const bytes = new TextEncoder().encode(value);
+  if (bytes.byteLength > limit) throw new RangeError(`longer than ${limit} bytes: ${value}`);
+  return [bytes.byteLength, ...bytes];
+}
+
+function encode_name(name: string) {
+  const labels = name.replace(/\.$/, "");
+  if (labels === "") return [0];
+  const bytes = labels.split(".").flatMap((label) => {
+    if (label === "") throw new TypeError(`invalid DNS name: ${name}`);
+    return short_string(label, 63);
+  });
+  if (bytes.length > 254) throw new RangeError(`DNS name is too long: ${name}`);
+  return [...bytes, 0];
+}
+
+function encode_ipv6(address: string) {
+  if (!/^[0-9a-f:.]+$/i.test(address)) throw new TypeError(`invalid IPv6 address: ${address}`);
+  // URL parsing validates the address and writes it as plain hex groups.
+  const [head, tail] = new URL(`http://[${address}]`).hostname.slice(1, -1).split("::");
+  const groups = (part = "") => (part === "" ? [] : part.split(":").map((g) => parseInt(g, 16)));
+  const [before, after] = [groups(head), groups(tail)];
+  const zeros = new Array<number>(8 - before.length - after.length).fill(0);
+  return [...before, ...zeros, ...after].flatMap(u16);
+}
+
+function encode_data(record: DnsRecord) {
+  switch (record.type) {
+    case "A":
+      return u32(ipv4Number(record.data));
+    case "AAAA":
+      return encode_ipv6(record.data);
+    case "CNAME":
+    case "NS":
+    case "PTR":
+      return encode_name(record.data);
+    case "MX":
+      return [...u16(record.data.priority), ...encode_name(record.data.exchange)];
+    case "SRV": {
+      const { priority, weight, port, name } = record.data;
+      return [...u16(priority), ...u16(weight), ...u16(port), ...encode_name(name)];
+    }
+    case "TXT":
+      return record.data.flatMap((value) => short_string(value, 255));
+  }
+}
+
+function encode_record(record: DnsRecord) {
+  const data = encode_data(record);
+  return [
+    ...[0xc0, HEADER_SIZE], // the name of the question
+    ...u16(RecordType[record.type]),
+    ...u16(1), // IN
+    ...u32(record.ttl ?? DEFAULT_TTL),
+    ...u16(data.length),
+    ...data,
+  ];
+}
+
 function response(
   id: number,
   flags: number,
   rcode: number,
   question?: Question,
-  addresses: readonly number[] = [],
+  records: readonly number[][] = [],
+  limit = MAX_UDP_SIZE,
 ) {
   const section = question?.section ?? new Uint8Array();
-  const data = new Uint8Array(HEADER_SIZE + section.byteLength + addresses.length * 16);
+  let size = HEADER_SIZE + section.byteLength;
+  let count = 0;
+  for (const record of records) {
+    if (size + record.length > limit) break;
+    size += record.length;
+    count++;
+  }
+  const data = new Uint8Array(size);
   const view = new DataView(data.buffer);
   view.setUint16(0, id);
   // A response, echoing the query's opcode and recursion desired bits.
-  view.setUint16(2, 0x8000 | (flags & 0x7900) | (rcode === Rcode.REFUSED ? 0 : 0x80) | rcode);
+  view.setUint16(
+    2,
+    0x8000 |
+      (flags & 0x7900) |
+      (count < records.length ? TRUNCATED : 0) |
+      (rcode === Rcode.REFUSED ? 0 : 0x80) |
+      rcode,
+  );
   view.setUint16(4, question ? 1 : 0);
-  view.setUint16(6, addresses.length);
+  view.setUint16(6, count);
   data.set(section, HEADER_SIZE);
   let offset = HEADER_SIZE + section.byteLength;
-  for (const address of addresses) {
-    view.setUint16(offset, 0xc00c); // the name of the question
-    view.setUint16(offset + 2, 1); // A
-    view.setUint16(offset + 4, 1); // IN
-    view.setUint32(offset + 6, TTL);
-    view.setUint16(offset + 10, 4);
-    view.setUint32(offset + 12, address);
-    offset += 16;
+  for (const record of records.slice(0, count)) {
+    data.set(record, offset);
+    offset += record.length;
   }
   return data;
 }
 
-async function answer(query: Uint8Array, resolve4: DnsServerOptions["resolve4"]) {
+async function answer(query: Uint8Array, resolve: DnsResolver | undefined, limit: number) {
   if (query.byteLength < HEADER_SIZE) return;
   const view = new DataView(query.buffer, query.byteOffset, query.byteLength);
   const id = view.getUint16(0);
@@ -92,45 +228,85 @@ async function answer(query: Uint8Array, resolve4: DnsServerOptions["resolve4"])
   if ((flags >> 11) & 0xf) return response(id, flags, Rcode.NOTIMP);
   const question = view.getUint16(4) === 1 ? parse_question(query) : undefined;
   if (!question) return response(id, flags, Rcode.FORMERR);
-  if (!resolve4) return response(id, flags, Rcode.REFUSED, question);
-  // Other record types have no data here, but the name may still exist.
-  if (question.type !== 1 || question.klass !== 1)
-    return response(id, flags, Rcode.NOERROR, question);
-  let addresses: number[];
+  if (!resolve) return response(id, flags, Rcode.REFUSED, question);
+  const type = question.klass === 1 ? record_types.get(question.type) : undefined;
+  // A type that DnsRecord cannot carry has no data here, but the name may still exist.
+  if (!type) return response(id, flags, Rcode.NOERROR, question);
   try {
-    addresses = (await resolve4(question.hostname)).map(ipv4Number);
+    const records = await resolve(question.hostname, type);
+    if (!records) return response(id, flags, Rcode.NXDOMAIN, question);
+    const encoded = records.filter((record) => record.type === type).map(encode_record);
+    return response(id, flags, Rcode.NOERROR, question, encoded, limit);
   } catch {
     return response(id, flags, Rcode.SERVFAIL, question);
   }
-  // Keep the answer within a plain 512-byte UDP response.
-  const room = Math.floor((512 - HEADER_SIZE - question.section.byteLength) / 16);
-  return response(id, flags, Rcode.NOERROR, question, addresses.slice(0, Math.max(room, 0)));
 }
 
 /**
- * Runs a DNS server on `host` that answers A queries from `resolve4`. A
- * resolver that throws produces SERVFAIL; other record types get an empty
- * answer.
+ * Runs a DNS server on `host`, answering from `resolve`. Without a resolver,
+ * every query is refused.
+ *
+ * @example Give every name the same address
+ * ```ts
+ * dnsServer(host, () => [{ type: "A", data: host.address }]);
+ * ```
  */
 export function dnsServer(
-  host: Pick<IPv4Host, "bindUdp">,
-  options: DnsServerOptions = {},
+  host: Pick<IPv4Host, "bindUdp" | "listenTcp">,
+  resolve?: DnsResolver,
 ): DnsServer {
-  const { resolve4 } = options;
   let closed = false;
+
   async function receive(packet: UdpDatagram) {
-    const data = await answer(packet.data, resolve4);
+    const data = await answer(packet.data, resolve, MAX_UDP_SIZE);
     if (!data || closed) return;
     await packet.reply(data).catch(() => {
       // The client retries a lost answer.
     });
   }
-  const binding = host.bindUdp(DNS_PORT, (packet) => {
-    void receive(packet);
-  });
+
+  /** Over TCP, each message follows its length. */
+  async function serve(session: TcpSession) {
+    const reader = session.readable.getReader();
+    const writer = session.writable.getWriter();
+    let buffer = new Uint8Array();
+    while (!closed) {
+      const end = 2 + (buffer.byteLength < 2 ? 0 : (buffer[0]! << 8) | buffer[1]!);
+      if (buffer.byteLength < end) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const joined = new Uint8Array(buffer.byteLength + value.byteLength);
+        joined.set(buffer);
+        joined.set(value, buffer.byteLength);
+        buffer = joined;
+        continue;
+      }
+      const data = await answer(buffer.subarray(2, end), resolve, MAX_TCP_SIZE);
+      if (!data || closed) break;
+      buffer = buffer.slice(end);
+      const message = new Uint8Array(2 + data.byteLength);
+      message.set(u16(data.byteLength));
+      message.set(data, 2);
+      await writer.write(message);
+    }
+    await writer.close();
+  }
+
+  const tcp = host.listenTcp(DNS_PORT, serve);
+  let udp: Binding;
+  try {
+    udp = host.bindUdp(DNS_PORT, (packet) => {
+      void receive(packet);
+    });
+  } catch (error) {
+    tcp.close();
+    throw error;
+  }
+
   function close() {
     closed = true;
-    binding.close();
+    udp.close();
+    tcp.close();
   }
   return { close, [Symbol.dispose]: close };
 }

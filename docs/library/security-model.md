@@ -52,9 +52,9 @@ code, or code from the packages, on the host side.
   is mounted read-only, but the guest runs as root and can mount it again. Only the backend
   refuses writes: pass `readOnly` to `NodeFS`.
 - **Networks.** A network card connects the guest to every other guest on the same network.
-  When the guest connects to an address outside the network, your `connectTcp` function
-  decides what happens. Connections to the gateway address `192.0.2.1` arrive with the target
-  `127.0.0.1`. DNS queries reach your `resolveDns` function. [Networking](networking.md) describes this path in detail.
+  When the guest sends traffic to an address outside the network, the functions you pass to
+  `forwardTcp` and `forwardUdp` decide what happens. The Node proxies connect to anything your
+  process can reach. DNS queries reach the function you pass to `dnsServer`. [Networking](networking.md) describes this path in detail.
 - **Disks.** A disk in mode `"ro"` or `"overlay"` is opened read-only on the host, so the guest
   cannot change it.
 - **The guest agent.** The guest agent adds a vsock device. Your process opens connections to

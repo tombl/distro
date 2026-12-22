@@ -38,8 +38,8 @@ pipes, with stdout and stderr kept separate.
   through from the host.
 - `--cpus <count>` boots more virtual CPUs than the default of one.
 - `--network nat` gives the guest egress through the host's sockets: its TCP
-  connections, UDP datagrams and DNS lookups go out as lowland's own, and `192.0.2.1`
-  reaches the host's loopback. The default, `--network none`, has no network.
+  connections, UDP datagrams and DNS lookups go out as lowland's own. The default,
+  `--network none`, has no network.
 - `-t`, `--tty` runs the command on a terminal. stdin must be a terminal.
 
 ## Exit status

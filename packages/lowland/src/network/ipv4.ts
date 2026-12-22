@@ -9,6 +9,7 @@ import {
 import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
 import { Arp } from "./arp.ts";
 import { EthernetHeader } from "./ethernet.ts";
+import { answer_echo } from "./icmp.ts";
 import {
   BROADCAST_IP,
   BROADCAST_MAC,
@@ -115,10 +116,9 @@ export interface IPv4HostOptions {
 
 /**
  * Puts an IPv4 host on an Ethernet network at `cidr`, e.g. `192.0.2.1/24`.
- * It answers ARP for its address and resolves on-link peers by ARP, speaks
- * TCP and UDP to them, and can take over traffic that peers route through
- * it: frames addressed to its MAC but to another IP, or to a local port with
- * no listener.
+ * It answers ARP and pings for its address and resolves on-link peers by ARP,
+ * speaks TCP and UDP to them, and can take over traffic that peers route
+ * through it: frames addressed to its MAC but to another IP.
  */
 export function ipv4Host(
   lan: EthernetNetwork,
@@ -369,6 +369,7 @@ export function ipv4Host(
     };
     if (fragment.protocol === IpProtocol.TCP) tcp.receive(packet);
     else if (fragment.protocol === IpProtocol.UDP) udp.receive(packet);
+    else if (fragment.protocol === IpProtocol.ICMP) answer_echo(ip, packet);
   }
 
   // The switch may deliver a frame within the sender's own `send` call. A

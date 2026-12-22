@@ -120,6 +120,39 @@ guest_test(
   },
 );
 
+guest_test("a guest learns that a DNS name does not exist", async (_t, fixture) => {
+  using lan = ethernetNetwork();
+  using router = ipv4Host(lan, "192.0.2.1/24");
+  using dns = dnsServer(router, () => undefined);
+  await with_guest(fixture, lan, router, async (guest) => {
+    const { code, output } = await sh(guest, "nslookup missing.example");
+    assert.notEqual(code, 0);
+    assert.match(output, /can't find missing\.example: NXDOMAIN/);
+  });
+});
+
+guest_test(
+  "a guest looks up other record types, over TCP when they are long",
+  async (_t, fixture) => {
+    using lan = ethernetNetwork();
+    using router = ipv4Host(lan, "192.0.2.1/24");
+    const text = Array.from({ length: 10 }, (_, index) => `${index}:${"x".repeat(100)}`);
+    using dns = dnsServer(router, () => [
+      { type: "MX", data: { priority: 5, exchange: "mail.example" } },
+      ...text.map((value) => ({ type: "TXT", data: [value] }) as const),
+    ]);
+    await with_guest(fixture, lan, router, async (guest) => {
+      const mail = await sh(guest, "nslookup -type=mx example.test");
+      assert.match(mail.output, /mail exchanger = 5 mail\.example/);
+      // BusyBox nslookup only speaks UDP, so send the query by hand.
+      const query =
+        "\\0\\036\\0\\1\\1\\0\\0\\1\\0\\0\\0\\0\\0\\0\\7example\\4test\\0\\0\\020\\0\\1";
+      const long = await sh(guest, `printf '${query}' | nc 192.0.2.1 53 | tr -cd '0-9:x'`);
+      for (const value of text) assert(long.output.includes(value), value);
+    });
+  },
+);
+
 guest_test("nodeTcpProxy connects a guest to the host by a local DNS name", async (_t, fixture) => {
   const server = createServer((_request, response) => response.end("from the host\n"));
   server.listen(0, "127.0.0.1");
@@ -128,12 +161,14 @@ guest_test("nodeTcpProxy connects a guest to the host by a local DNS name", asyn
   const names: string[] = [];
   using lan = ethernetNetwork();
   using router = ipv4Host(lan, "192.0.2.1/24");
-  using proxy = router.forwardTcp(nodeTcpProxy({ loopback: router.address }));
-  using dns = dnsServer(router, {
-    async resolve4(hostname) {
-      names.push(hostname);
-      return hostname === "host.lowland.test" ? ["192.0.2.1"] : [];
-    },
+  const proxy = nodeTcpProxy();
+  using _forward = router.forwardTcp((session) => {
+    assert.equal(session.target.hostname, "198.51.100.1");
+    return proxy({ ...session, target: { hostname: "127.0.0.1", port } });
+  });
+  using dns = dnsServer(router, async (name) => {
+    names.push(name);
+    return name === "host.lowland.test" ? [{ type: "A", data: "198.51.100.1" }] : undefined;
   });
   try {
     await with_guest(fixture, lan, router, async (guest) => {

@@ -40,18 +40,29 @@ Here `initramfs` is a bootable archive containing your own `/init`. Keep the
 switch and services alive for as long as machines need them.
 
 ```js
-import { resolve4 } from "node:dns/promises"
+import { resolve } from "node:dns/promises"
 import { networkDevice } from "lowland/devices"
 import { bootMachine } from "lowland/machine"
 import { dhcpServer, dnsServer, ethernetNetwork, ipv4Host } from "lowland/network"
 import { nodeTcpProxy, nodeUdpProxy } from "lowland/node"
 
+// Translate Node's results into DNS records.
+async function hostDns(name, type) {
+  try {
+    return (await resolve(name, type)).map(data => ({ type, data }))
+  } catch (error) {
+    if (error.code === "ENOTFOUND") return undefined
+    if (error.code === "ENODATA") return []
+    throw error
+  }
+}
+
 using lan = ethernetNetwork()
 using router = ipv4Host(lan, "192.0.2.1/24")
 using dhcp = dhcpServer(router, { gateway: router.address, dns: [router.address] })
-using dns = dnsServer(router, { resolve4 })
-using tcp = router.forwardTcp(nodeTcpProxy({ loopback: router.address }))
-using udp = router.forwardUdp(nodeUdpProxy({ loopback: router.address }))
+using dns = dnsServer(router, hostDns)
+using tcp = router.forwardTcp(nodeTcpProxy())
+using udp = router.forwardUdp(nodeUdpProxy())
 
 const nic = networkDevice(lan, { dhcp: true })
 await using machine = await bootMachine({ cpus: 1, devices: [nic], initramfs: [initramfs] })
@@ -60,17 +71,26 @@ console.log(address)
 await machine.exited
 ```
 
-The router is one host with four independent services. Bindings on its own
-address take precedence over forwarding. The Node proxies give clients access
-to destinations the Node process can reach. Here unbound ports on the router
-also reach Node's `127.0.0.1`. Omit `loopback` to keep destinations unchanged.
+The router is one host with four independent services. The Node proxies give
+clients access to destinations the Node process can reach. In the guest,
+`127.0.0.1` is the guest itself. To reach a server on the host, use one of the
+host's other addresses and make sure the server listens on it.
 
 For a private LAN, use `dhcpServer(router)` alone and omit DNS and both
 forwarders. To join more guests, create one NIC per machine on the same LAN.
 Give static hosts addresses outside the DHCP pool, for example by setting
-`pool: ["192.0.2.100", "192.0.2.199"]`. DNS only uses your resolver. To name
-a guest explicitly, use a resolver like `name => name === "app.test" ?
-[dhcp.lookup(nic)].filter(Boolean) : []`.
+`pool: ["192.0.2.100", "192.0.2.199"]`.
+
+The DNS server only knows what your function tells it. Return a list of
+records, an empty list if the name exists without any, or `undefined` if it
+does not exist. An error tells the guest to try again. Records of another type
+than the guest asked for are left out. To name a guest and look up everything
+else on the host:
+
+```js
+using dns = dnsServer(router, (name, type) =>
+  name === "app.test" ? [{ type: "A", data: address }] : hostDns(name, type))
+```
 
 `dhcp: true` contributes the machine-wide Linux argument `ip=dhcp`. Linux waits
 for a reply before running init and configures one responding interface. For
@@ -87,13 +107,13 @@ application's own readiness signal before connecting to a service.
 
 With the same `lan` and `router`, replace the four Node services with these
 three bindings. DNS sends every A query to the router, so no default route is
-needed. Other TCP ports remain closed.
+needed. Only DNS and HTTP are open.
 
 ```js
 import { httpToFetch } from "lowland/network"
 
 using dhcp = dhcpServer(router, { dns: [router.address] })
-using dns = dnsServer(router, { resolve4: () => [router.address] })
+using dns = dnsServer(router, () => [{ type: "A", data: router.address }])
 using http = router.listenTcp(80, httpToFetch(request => fetch(request)))
 ```
 

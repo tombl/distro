@@ -166,7 +166,7 @@ network_test_case("networking", async (t, fixture) => {
       const outbound = await guest.spawn([
         "/tmp/network-test",
         "connect",
-        fixture.router.address,
+        fixture.server,
         String(address.port),
         "guest to host",
       ]);
@@ -193,7 +193,10 @@ network_test_case("networking", async (t, fixture) => {
     try {
       // The target is outside the guest's subnet. Redirect it only at the proxy.
       const destination = "198.51.100.12";
-      using forward = fixture.router.forwardUdp(nodeUdpProxy({ loopback: destination }));
+      const proxy = nodeUdpProxy();
+      using forward = fixture.router.forwardUdp((session) =>
+        proxy({ ...session, target: { ...session.target, hostname: "127.0.0.1" } }),
+      );
       const result = await guest.run([
         "/tmp/network-test",
         "connect-udp",
@@ -205,6 +208,19 @@ network_test_case("networking", async (t, fixture) => {
       assert.equal(new TextDecoder().decode(result.stdout), "UDP echo");
     } finally {
       server.close();
+    }
+  });
+
+  await t.test("answers guest pings to the router", async () => {
+    // The larger payload is fragmented in both directions.
+    for (const size of ["56", "4000"]) {
+      const result = await guest.run(
+        ["ping", "-c", "2", "-W", "5", "-s", size, fixture.router.address],
+        { signal: AbortSignal.timeout(20_000) },
+      );
+      const output = new TextDecoder().decode(result.stdout);
+      assert.equal(result.status.code, 0, output + new TextDecoder().decode(result.stderr));
+      assert.match(output, /2 packets transmitted, 2 packets received, 0% packet loss/);
     }
   });
 

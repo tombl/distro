@@ -191,21 +191,7 @@ describe("nodeTcpProxy", () => {
     }
   });
 
-  it("maps the loopback address to the host's loopback", async () => {
-    const server = createServer((socket) => socket.end("hello from loopback"));
-    const port = await listen(server);
-    try {
-      const { session, guest } = session_to(port, undefined, "192.0.2.1");
-      const connected = nodeTcpProxy({ loopback: "192.0.2.1" })(session);
-      await guest.writable.close();
-      assert.equal(await new Response(guest.readable).text(), "hello from loopback");
-      await connected;
-    } finally {
-      server.close();
-    }
-  });
-
-  it("connects to the original destination without a loopback address", async (t) => {
+  it("connects to the session's original destination", async (t) => {
     const hosts: (string | undefined)[] = [];
     const create = net.createConnection;
     t.mock.method(net, "createConnection", (options: NetConnectOpts) => {
@@ -214,11 +200,9 @@ describe("nodeTcpProxy", () => {
     });
     syncBuiltinESMExports();
     try {
-      for (const proxy of [nodeTcpProxy(), nodeTcpProxy({ loopback: "192.0.2.1" })]) {
-        const { session } = session_to(9, undefined, "192.0.2.9");
-        await assert.rejects(Promise.resolve(proxy(session)));
-      }
-      assert.deepEqual(hosts, ["192.0.2.9", "192.0.2.9"]);
+      const { session } = session_to(9, undefined, "192.0.2.9");
+      await assert.rejects(Promise.resolve(nodeTcpProxy()(session)));
+      assert.deepEqual(hosts, ["192.0.2.9"]);
     } finally {
       t.mock.restoreAll();
       syncBuiltinESMExports();
@@ -331,7 +315,7 @@ describe("nodeUdpProxy", () => {
     }
   });
 
-  it("maps the loopback address and replies only from the session's peer", async () => {
+  it("replies only from the session's peer", async () => {
     const { socket: server, port } = await bind_udp((socket, message, from) =>
       socket.send(message, from, "127.0.0.1"),
     );
@@ -341,8 +325,8 @@ describe("nodeUdpProxy", () => {
     server.on("message", (_message, remote) => proxy_port.resolve(remote.port));
     try {
       const abort = new AbortController();
-      const { session, client } = udp_session_to(port, abort.signal, "192.0.2.1");
-      const proxied = Promise.resolve(nodeUdpProxy({ loopback: "192.0.2.1" })(session));
+      const { session, client } = udp_session_to(port, abort.signal);
+      const proxied = Promise.resolve(nodeUdpProxy()(session));
       const writer = client.writable.getWriter();
       const reader = client.readable.getReader();
       await writer.write(encoder.encode("first"));

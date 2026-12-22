@@ -24,6 +24,8 @@ export interface OutboundSession {
 
 export interface NetworkFixture {
   router: IPv4Host;
+  /** An address outside the LAN where guests find servers on the host's loopback. */
+  server: string;
   /** Every outbound TCP session the guests have opened, in order. */
   outbound: OutboundSession[];
   /**
@@ -33,6 +35,8 @@ export interface NetworkFixture {
   lingering: Set<number>;
   spawn(): Promise<TestGuest & { readonly address: string }>;
 }
+
+const SERVER = "198.51.100.1";
 
 export function network_test_case(
   name: string,
@@ -51,7 +55,7 @@ export function network_test_case(
       // A plain Duplex.toWeb adapter that records how each pipe settled.
       // nodeTcpProxy() from lowland/node has tests of its own.
       const socket = createConnection({
-        host: session.target.hostname === router.address ? "127.0.0.1" : session.target.hostname,
+        host: session.target.hostname === SERVER ? "127.0.0.1" : session.target.hostname,
         port: session.target.port,
         signal: session.signal,
         allowHalfOpen: true,
@@ -73,6 +77,7 @@ export function network_test_case(
     });
     await fn(t, {
       router,
+      server: SERVER,
       outbound,
       lingering,
       async spawn() {

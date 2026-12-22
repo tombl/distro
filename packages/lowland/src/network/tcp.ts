@@ -122,8 +122,8 @@ interface FlowRecord {
 
 /**
  * The TCP half of an IPv4 host: flows keyed by their 4-tuple, local
- * listeners, and a forwarding handler for everything else addressed
- * through this host.
+ * listeners, and a forwarding handler for connections to other addresses
+ * sent through this host.
  */
 export class TcpLayer {
   private readonly ip: IpLayer;
@@ -294,8 +294,7 @@ export class TcpLayer {
     }
     if (segment.flags & TcpFlag.RST) return;
     if (segment.flags & TcpFlag.SYN && !(segment.flags & TcpFlag.ACK)) {
-      const handler =
-        (packet.local ? this.listeners.get(segment.destination_port) : undefined) ?? this.forwarder;
+      const handler = packet.local ? this.listeners.get(segment.destination_port) : this.forwarder;
       if (handler) {
         this.accept(packet, segment, handler);
         return;

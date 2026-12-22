@@ -55,7 +55,7 @@ network_test_case("outbound TCP", async (t, fixture) => {
     server.on("connection", (socket) => sockets.push(socket));
     const port = await listen(server);
     try {
-      await fn(`http://${fixture.router.address}:${port}/`, port);
+      await fn(`http://${fixture.server}:${port}/`, port);
     } finally {
       server.close();
       for (const socket of sockets) socket.destroy();
@@ -101,7 +101,7 @@ network_test_case("outbound TCP", async (t, fixture) => {
     const port = await listen(server);
     try {
       const result = await run(
-        `wget -O /tmp/out http://${fixture.router.address}:${port}/ && wc -c < /tmp/out`,
+        `wget -O /tmp/out http://${fixture.server}:${port}/ && wc -c < /tmp/out`,
       );
       assert.deepEqual(result.status, { success: true, code: 0, signal: null }, result.stderr);
       assert.equal(result.stdout.trim(), String(body.byteLength));
@@ -132,7 +132,7 @@ network_test_case("outbound TCP", async (t, fixture) => {
       const reply = guest.spawn([
         "/tmp/network-test",
         "connect",
-        fixture.router.address,
+        fixture.server,
         String(port),
         "guest closes first",
       ]);
@@ -165,7 +165,7 @@ network_test_case("outbound TCP", async (t, fixture) => {
       const result = await guest.spawn([
         "/tmp/network-test",
         "connect",
-        fixture.router.address,
+        fixture.server,
         String(port),
         "x",
       ]);
@@ -208,7 +208,7 @@ network_test_case("outbound TCP", async (t, fixture) => {
           assert.equal(new TextDecoder().decode(fetched.stdout).trim(), String(body.byteLength));
           const flushing = session_for(fixture, port);
           await assert_graceful(flushing);
-          await other.spawn(["wget", "-qO-", `http://${fixture.router.address}:${held_port}/`]);
+          await other.spawn(["wget", "-qO-", `http://${fixture.server}:${held_port}/`]);
           const deadline = AbortSignal.timeout(20_000);
           deadline.addEventListener("abort", () => request.reject(deadline.reason), { once: true });
           await request.promise;

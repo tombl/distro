@@ -71,21 +71,37 @@ const nic = networkDevice(network, { dhcp: true });
 To choose the services yourself, forward each from your own router.
 
 ```js
-import { resolve4 } from "node:dns/promises";
+import { resolve } from "node:dns/promises";
 import { dnsServer } from "lowland/network";
 import { nodeTcpProxy, nodeUdpProxy } from "lowland/node";
 
+// Translate Node's results into DNS records.
+async function hostDns(name, type) {
+  try {
+    return (await resolve(name, type)).map(data => ({ type, data }));
+  } catch (error) {
+    if (error.code === "ENOTFOUND") return undefined;
+    if (error.code === "ENODATA") return [];
+    throw error;
+  }
+}
+
 using dhcp = dhcpServer(router, { gateway: router.address, dns: [router.address] });
-using dns = dnsServer(router, { resolve4 });
-using tcp = router.forwardTcp(nodeTcpProxy({ loopback: router.address }));
-using udp = router.forwardUdp(nodeUdpProxy({ loopback: router.address }));
+using dns = dnsServer(router, hostDns);
+using tcp = router.forwardTcp(nodeTcpProxy());
+using udp = router.forwardUdp(nodeUdpProxy());
 ```
 
-The guest can now reach destinations available to the Node process.
-`loopback` also maps the router’s address to `127.0.0.1` on the host. Local
-listeners on the router take precedence, so DNS still reaches the JavaScript
-DNS server. Linux writes nameservers to `/proc/net/pnp`. Lowland images link
-`/etc/resolv.conf` to that file.
+The guest can now reach destinations available to the Node process. In the
+guest, `127.0.0.1` is the guest itself. To reach a server on the host, use
+one of the host’s other addresses and make sure the server listens on it.
+Linux writes nameservers to `/proc/net/pnp`. Lowland images link
+`/etc/resolv.conf` to that file. The router answers pings to its own address,
+but does not forward pings elsewhere.
+
+Your DNS function returns a list of records, an empty list if the name exists
+without any, or `undefined` if it does not exist. An error tells the guest to
+try again. Records of another type than the guest asked for are left out.
 
 Select the services you need. For example, to restrict outgoing TCP by
 destination, replace the TCP handler with one that checks both the numeric
@@ -110,7 +126,7 @@ other. Give guests separate switches when they should have separate networks.
 import { dnsServer, httpToFetch } from "lowland/network";
 
 using dhcp = dhcpServer(router, { dns: [router.address] });
-using dns = dnsServer(router, { resolve4: () => [router.address] });
+using dns = dnsServer(router, () => [{ type: "A", data: router.address }]);
 using http = router.listenTcp(80, httpToFetch(request => fetch(request)));
 ```
 

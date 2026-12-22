@@ -77,7 +77,7 @@ test("a bound port hears broadcasts from addressless clients and can answer them
   assert.equal(datagram.signal.aborted, true);
 });
 
-test("forwards unmatched flows as sessions, keyed by tuple, local bindings first", async () => {
+test("forwards flows to other addresses as sessions, keyed by tuple", async () => {
   using lan = ethernetNetwork();
   using gateway = ipv4Host(lan, "192.0.2.1/24", { macAddress: GATEWAY_MAC });
   const sessions: UdpSession[] = [];
@@ -88,43 +88,34 @@ test("forwards unmatched flows as sessions, keyed by tuple, local bindings first
       await writer.write(bytes(`${session.target.port}:${text(datagram)}`));
     }
   });
-  let bound = 0;
-  using _bind = gateway.bindUdp(53, () => {
-    bound++;
-  });
-  using client = ipv4Host(lan, "192.0.2.2/24");
-  const flow = await client.connect(gateway.address, { port: 5353, transport: "udp" });
-  const writer = flow.writable.getWriter();
-  const reader = flow.readable.getReader();
-  await writer.write(bytes("a"));
-  assert.equal(text((await reader.read()).value!), "5353:a");
-  await writer.write(bytes("b"));
-  assert.equal(text((await reader.read()).value!), "5353:b");
-  assert.equal(sessions.length, 1);
-  assert.deepEqual(sessions[0]!.target, { hostname: "192.0.2.1", port: 5353 });
-
-  const dns = await client.connect(gateway.address, { port: 53, transport: "udp" });
-  await dns.writable.getWriter().write(bytes("q"));
-  await settle();
-  assert.equal(bound, 1);
-  assert.equal(sessions.length, 1);
-
-  // Traffic for another IP through the gateway's MAC keeps its target.
   const raw = rawPort(lan);
-  await raw.send(
-    ethernet(
-      GATEWAY_MAC,
-      CLIENT_MAC,
-      0x0800,
-      ipv4("192.0.2.9", "198.51.100.4", 17, udp(1000, 123, bytes("t"))),
-    ),
-  );
-  const reply = await raw.next((frame) => !!frame.udp);
-  assert.equal(reply.ip!.source, "198.51.100.4");
-  assert.equal(text(reply.udp!.payload), "123:t");
-  assert.deepEqual(sessions[1]!.target, { hostname: "198.51.100.4", port: 123 });
+  const send = (destination: string, source_port: number, port: number, data: string) =>
+    raw.send(
+      ethernet(
+        GATEWAY_MAC,
+        CLIENT_MAC,
+        0x0800,
+        ipv4("192.0.2.9", destination, 17, udp(source_port, port, bytes(data))),
+      ),
+    );
+  // The gateway's own unused ports are not forwarded.
+  await send("192.0.2.1", 1000, 123, "local");
+  await settle();
+  assert.equal(sessions.length, 0);
+
+  for (const data of ["a", "b"]) {
+    await send("198.51.100.4", 1000, 123, data);
+    const reply = await raw.next((frame) => !!frame.udp);
+    assert.equal(reply.ip!.source, "198.51.100.4");
+    assert.equal(text(reply.udp!.payload), `123:${data}`);
+  }
+  assert.equal(sessions.length, 1);
+  assert.deepEqual(sessions[0]!.target, { hostname: "198.51.100.4", port: 123 });
+  await send("198.51.100.4", 1001, 123, "c");
+  await settle();
+  assert.equal(sessions.length, 2);
   raw.port.close();
-  assert.equal(sessions[1]!.signal.aborted, true);
+  assert(sessions.every((session) => session.signal.aborted));
 });
 
 test("idle sessions expire and a later datagram starts a fresh one", async (t) => {

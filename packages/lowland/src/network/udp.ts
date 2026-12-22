@@ -190,8 +190,8 @@ class UdpFlow {
 
 /**
  * The UDP half of an IPv4 host: connected flows, bound ports that see each
- * datagram, and forwarded sessions for everything else addressed through
- * this host.
+ * datagram, and forwarded sessions for other addresses sent through this
+ * host.
  */
 export class UdpLayer {
   private readonly ip: IpLayer;
@@ -324,7 +324,8 @@ export class UdpLayer {
         return;
       }
     }
-    if (!packet.broadcast && this.forwarder) this.startSession(packet, datagram, this.forwarder);
+    if (!packet.local && !packet.broadcast && this.forwarder)
+      this.startSession(packet, datagram, this.forwarder);
   }
 
   async connect(address: number, port: number, signal?: AbortSignal): Promise<UdpConnection> {

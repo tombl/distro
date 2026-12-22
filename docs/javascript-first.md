@@ -366,8 +366,7 @@ shared, and a regular file is attached as a disk. `rw`, the default, writes
 through, `ro` is read-only, and `O` puts a temporary overlay above the source.
 A volume at `/` replaces the root, and `--image PATH` is `-v PATH:/:O`. `--network nat` gives the guest egress
 through the host's sockets: its TCP connections and DNS lookups go out as
-lowland's own, with the gateway address reaching the host's loopback. There is
-no network by default.
+lowland's own. There is no network by default.
 
 `image` produces an image file that `run --image`, `rootImage(source)`, or any
 block device can use. Its flags mirror `buildImage()` from `lowland/image/build`

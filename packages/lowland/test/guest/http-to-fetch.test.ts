@@ -42,7 +42,7 @@ async function with_guest(
   using lan = ethernetNetwork();
   using host = ipv4Host(lan, "192.0.2.1/24");
   using dhcp = dhcpServer(host, { dns: [host.address] });
-  using dns = dnsServer(host, { resolve4: () => [host.address] });
+  using dns = dnsServer(host, () => [{ type: "A", data: host.address }]);
   using http = host.listenTcp(80, handle);
   const guest = await fixture.spawn([networkDevice(lan, { dhcp: true })]);
   await fn(guest);

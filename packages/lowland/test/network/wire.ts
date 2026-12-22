@@ -28,15 +28,20 @@ export function ethernet(
   return Uint8Array.from([...destination, ...source, ...u16(type), ...payload]);
 }
 
-export function ipv4(source: string, destination: string, protocol: number, payload: Uint8Array) {
+export function ipv4(
+  source: string,
+  destination: string,
+  protocol: number,
+  payload: Uint8Array,
+  flags_and_fragment_offset = 0x4000,
+) {
   const header = Uint8Array.from([
     0x45,
     0,
     ...u16(20 + payload.byteLength),
     0,
     0,
-    0x40,
-    0,
+    ...u16(flags_and_fragment_offset),
     64,
     protocol,
     0,
@@ -57,6 +62,12 @@ export function udp(source_port: number, destination_port: number, payload: Uint
     0,
     ...payload,
   ]);
+}
+
+export function icmp(type: number, code: number, rest: Uint8Array) {
+  const message = Uint8Array.from([type, code, 0, 0, ...rest]);
+  message.set(u16(checksum(message)), 2);
+  return message;
 }
 
 export function tcp(

@@ -16,10 +16,9 @@ import { … } from "lowland/node";
 - [`diskStore()`](#diskstore) · A store in a local directory, by default `$XDG_CACHE_HOME/lowland/build`.
 - [`interface DiskStore`](#interface-diskstore) · A store kept in a directory: `objects/<hash>`, `refs/<key>` and `tmp/`.
 - [`fileStorage()`](#filestorage) · Serves a disk from a file, reading only the blocks the guest touches.
-- [`natNetwork()`](#natnetwork) · A private network whose only router proxies TCP and UDP through the host's sockets, answers DHCP, answers DNS from the host's resolver, and stands in for the host's loopback.
+- [`natNetwork()`](#natnetwork) · A private network whose only router proxies TCP and UDP through the host's sockets, answers DHCP, and answers DNS from the host's resolver.
 - [`NodeFS`](#nodefs) · A virtio-fs backend rooted at a host `node:fs` directory.
 - [`NodeFSOptions`](#nodefsoptions)
-- [`NodeProxyOptions`](#nodeproxyoptions) · Options for [`nodeTcpProxy()`](#nodetcpproxy) and [`nodeUdpProxy()`](#nodeudpproxy).
 - [`nodeTcpProxy()`](#nodetcpproxy) · Proxies TCP sessions through the host's sockets, to the session's original destination.
 - [`nodeUdpProxy()`](#nodeudpproxy) · Proxies UDP sessions through the host's sockets.
 
@@ -131,8 +130,8 @@ function natNetwork(): EthernetNetwork;
 ```
 
 A private network whose only router proxies TCP and UDP through the host's
-sockets, answers DHCP, answers DNS from the host's resolver, and stands in
-for the host's loopback. Closing the network closes the router with it.
+sockets, answers DHCP, and answers DNS from the host's resolver. Closing the
+network closes the router with it.
 
 **Example** · Give a machine the host's network
 
@@ -317,27 +316,10 @@ readOnly?: boolean;
 
 Reject all operations which could modify the shared directory.
 
-## NodeProxyOptions
-
-```ts
-interface NodeProxyOptions { … }
-```
-
-Options for [`nodeTcpProxy()`](#nodetcpproxy) and [`nodeUdpProxy()`](#nodeudpproxy).
-
-### NodeProxyOptions.loopback
-
-```ts
-loopback?: string;
-```
-
-A virtual IPv4 address that stands for the host itself: sessions to it
-go to `127.0.0.1` instead. Without it, every destination is used as is.
-
 ## nodeTcpProxy()
 
 ```ts
-function nodeTcpProxy(options?: NodeProxyOptions): TcpHandler;
+function nodeTcpProxy(): TcpHandler;
 ```
 
 Proxies TCP sessions through the host's sockets, to the session's
@@ -355,13 +337,13 @@ The session's signal destroys the host socket whenever it aborts.
 ```ts
 import { nodeTcpProxy } from "lowland/node";
 
-host.forwardTcp(nodeTcpProxy({ loopback: "192.0.2.1" }));
+host.forwardTcp(nodeTcpProxy());
 ```
 
 ## nodeUdpProxy()
 
 ```ts
-function nodeUdpProxy(options?: NodeProxyOptions): UdpHandler;
+function nodeUdpProxy(): UdpHandler;
 ```
 
 Proxies UDP sessions through the host's sockets. Each session gets its own
@@ -380,5 +362,5 @@ session ends, or when the socket fails.
 ```ts
 import { nodeUdpProxy } from "lowland/node";
 
-host.forwardUdp(nodeUdpProxy({ loopback: "192.0.2.1" }));
+host.forwardUdp(nodeUdpProxy());
 ```

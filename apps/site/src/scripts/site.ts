@@ -161,7 +161,7 @@ async function start() {
   const lan = ethernetNetwork();
   const router = ipv4Host(lan, "192.0.2.1/24");
   const dhcp = dhcpServer(router, { dns: [router.address] });
-  const dns = dnsServer(router, { resolve4: () => [router.address] });
+  const dns = dnsServer(router, () => [{ type: "A", data: router.address }]);
   const http = router.listenTcp(
     80,
     httpToFetch((request) => guestFetch(session, request)),

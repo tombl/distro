@@ -305,7 +305,7 @@ network_test_case(
         const outbound = await guest.spawn([
           "/tmp/network-test",
           "connect",
-          fixture.router.address,
+          fixture.server,
           String(port),
           "retried SYN-ACK",
         ]);

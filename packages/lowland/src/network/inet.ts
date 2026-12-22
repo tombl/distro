@@ -4,7 +4,7 @@ import type { MacAddress } from "../internal/ethernet.ts";
 import type { Binding } from "./types.ts";
 
 export const EthernetType = { IPv4: 0x0800, ARP: 0x0806 } as const;
-export const IpProtocol = { TCP: 6, UDP: 17 } as const;
+export const IpProtocol = { ICMP: 1, TCP: 6, UDP: 17 } as const;
 
 export const BROADCAST_MAC: MacAddress = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
 export const BROADCAST_IP = 0xffffffff;
