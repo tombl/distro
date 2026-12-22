@@ -35,6 +35,57 @@ test("a bridge:port message without a port neither connects nor replaces a live 
   await expectConnected(true);
 });
 
+test("a request waits for a busy VM page, but not for one that is gone", async (t) => {
+  const worker = readFileSync(new URL("./public/_bridge_sw.js", import.meta.url), "utf8");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+
+  async function request(path: string, answer: number) {
+    const listeners = new EventEmitter();
+    const asked = Promise.withResolvers<void>();
+    const client = {
+      url: "https://8080.guest.example" + path,
+      postMessage: () => {
+        setTimeout(() => {
+          const { port1, port2 } = new MessageChannel();
+          port2.onmessage = ({ data }) => {
+            if (data.type !== "request") return;
+            data.reply.postMessage({ type: "response", status: 200, headers: [], body: null });
+            data.reply.close();
+            port2.close();
+          };
+          port2.unref();
+          listeners.emit("message", { data: { type: "bridge:port" }, ports: [port1] });
+        }, answer);
+        // The worker sets its own limit right after asking.
+        setImmediate(asked.resolve);
+      },
+    };
+    const self = {
+      addEventListener: listeners.on.bind(listeners),
+      clients: { matchAll: async () => [client] },
+    };
+    const fetch = async () => new Response("connecting");
+    const globals = { URL, Response, Headers, MessageChannel, setTimeout, clearTimeout };
+    runInNewContext(worker, { self, fetch, ...globals });
+    const response = Promise.withResolvers<Response>();
+    listeners.emit("fetch", {
+      request: new Request("https://8080.guest.example/app.js"),
+      respondWith: response.resolve,
+    });
+    await asked.promise;
+    for (let ms = 0; ms < answer; ms += 100) {
+      t.mock.timers.tick(100);
+      await new Promise(setImmediate);
+    }
+    return (await response.promise).status;
+  }
+
+  assert.equal(await request("/_bridge/bridge.html", 900), 200);
+  assert.equal(await request("/_bridge/bridge.html", 5_000), 200);
+  assert.equal(await request("/_bridge/bridge.html", 16_000), 503);
+  assert.equal(await request("/", 5_000), 503);
+});
+
 test("HTML injection preserves a split doctype and the remaining bytes", async () => {
   const worker = new URL("./public/_bridge_sw.js", import.meta.url);
   const inject = runInNewContext(readFileSync(worker, "utf8") + "\ninject", {

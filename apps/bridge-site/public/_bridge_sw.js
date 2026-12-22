@@ -72,12 +72,16 @@ function acquirePort() {
   if (bridgePort) return Promise.resolve(bridgePort);
   if (!acquiring) {
     acquiring = (async () => {
+      const landed = new Promise((resolve) => (onPort = () => resolve(undefined)));
       const clients = await sw.clients.matchAll({ includeUncontrolled: true });
       for (const client of clients) client.postMessage({ type: "bridge:need-port" });
-      await new Promise((resolve) => {
-        onPort = () => resolve(undefined);
-        setTimeout(resolve, 1000);
-      });
+      // A VM page embeds bridge.html. While it does, it will answer once it is
+      // free, and a script that got a 503 meanwhile would never be asked for again.
+      const bound = clients.some(({ url }) => new URL(url).pathname === "/_bridge/bridge.html");
+      await Promise.race([
+        landed,
+        new Promise((resolve) => setTimeout(resolve, bound ? 15_000 : 1000)),
+      ]);
       onPort = null;
       acquiring = null;
       return bridgePort;
