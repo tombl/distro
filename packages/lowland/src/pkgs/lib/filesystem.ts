@@ -35,13 +35,28 @@ export function cpio(contents: Artifact, options: FilesystemOptions = {}): Artif
   ]);
 }
 
+export interface ErofsOptions extends FilesystemOptions {
+  /**
+   * Compress files with Deflate or LZMA. LZMA images are smaller and slower to
+   * read. Defaults to none.
+   */
+  readonly compression?: "deflate" | "lzma";
+}
+
+// The kernel cannot read LZ4. mkfs.erofs's own cluster size compresses worse.
+const COMPRESSION = {
+  deflate: ["-zdeflate,level=9", "-C65536", "-Eztailpacking"],
+  lzma: ["-zlzma", "-C65536", "-Eztailpacking"],
+};
+
 /**
- * An uncompressed EROFS image holding a tree, to distribute or attach with
+ * An EROFS image holding a tree, to distribute or attach with
  * `blockDevice`. The same tree gives the same bytes, with every file owned by
  * root and dated 1970, and a zero filesystem UUID. To use a tree without
  * making an image file, attach its build result's `disk()` instead.
  */
-export function erofs(contents: Artifact, options: FilesystemOptions = {}): Artifact {
+export function erofs(contents: Artifact, options: ErofsOptions = {}): Artifact {
+  const { compression } = options;
   return pack("erofs", options.root ?? erofs_utils().output, contents, [
     "mkfs.erofs",
     "--quiet",
@@ -49,6 +64,7 @@ export function erofs(contents: Artifact, options: FilesystemOptions = {}): Arti
     "-U",
     "00000000-0000-0000-0000-000000000000",
     "--all-root",
+    ...(compression ? COMPRESSION[compression] : []),
     "/out",
     ".",
   ]);

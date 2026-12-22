@@ -120,5 +120,47 @@ function repository(packages: readonly Package[], options: RepositoryOptions = {
   });
 }
 
-/** Create an unsigned package with apk(pkg), or an index with apk.repository(packages). */
-export const apk = Object.assign(pack, { repository });
+/** The packages and everything they need at run time. */
+function closure(packages: readonly Package[]): Package[] {
+  const found = new Set<Package>();
+  const visit = (pkg: Package) => {
+    if (found.has(pkg)) return;
+    found.add(pkg);
+    pkg.runtimeDeps.forEach(visit);
+  };
+  packages.forEach(visit);
+  return [...found];
+}
+
+/**
+ * A system tree with apk's database: what `apk add` installs for these
+ * packages, plus the directories a system mounts on. Its users can upgrade the
+ * packages and remove them, and dependencies go once nothing needs them.
+ */
+function install_system(packages: readonly Package[], { root = tools() }: ApkBuildOptions = {}) {
+  return exec({
+    label: "apk add",
+    root: tree({ "/": root, "/repository": repository(closure(packages), { root }) }),
+    env: BUILD_ENV,
+    argv: [
+      "sh",
+      "-euc",
+      // apk records these arguments in /etc/apk/world, so a version there would
+      // stop upgrades. Its log has the time and this build's paths.
+      `apk --root /out --arch ${arch} --allow-untrusted --no-network \
+  --repository /repository/${arch}/Packages.adb add --initdb "$@"
+mv /out/var/log/apk.log /tmp
+cd /out
+mkdir -p dev mnt proc root run sys
+mkdir -m 1777 tmp`,
+      "apk",
+      ...packages.map(({ name }) => name),
+    ],
+  });
+}
+
+/**
+ * Create an unsigned package with apk(pkg), an index with
+ * apk.repository(packages), or a system with apk.install(packages).
+ */
+export const apk = Object.assign(pack, { repository, install: install_system });
