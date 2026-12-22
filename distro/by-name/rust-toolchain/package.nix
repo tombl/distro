@@ -93,6 +93,7 @@ let
     ./patches/0004-std-fd-dup-on-wasm-linux.patch
     ./patches/0005-std-process-use-posix-spawn-on-wasm-linux.patch
     ./patches/0006-std-tls-destructors-on-wasm-linux.patch
+    ./patches/0007-test-use-processes-and-threads-on-wasm-linux.patch
   ];
 
   # Registry dependencies of the std workspace, resolved by ./Cargo.lock. The
