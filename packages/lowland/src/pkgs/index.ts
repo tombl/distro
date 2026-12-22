@@ -10,6 +10,7 @@ export { default as erofsUtils } from "./erofs-utils/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
+export { default as pkgconf } from "./pkgconf/recipe.ts";
 export { default as sqlite3 } from "./sqlite3/recipe.ts";
 export { default as xz } from "./xz/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
