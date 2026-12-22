@@ -124,7 +124,7 @@ async function buildShard(shard: number) {
 
   // Keep what succeeded, so that fixing one package doesn't build the rest again.
   await exportResults(store, unpublished(store), out, {
-    extra: downloads(targets),
+    extra: await downloads(targets, store),
     leave: [seedPin().hash],
   });
   if (scratch) {
@@ -170,7 +170,7 @@ async function collect() {
     );
 
   // A shard's archives have no result to find them by, so take them all.
-  const archives = downloads(targets);
+  const archives = await downloads(targets, store);
   for (const directory of finished.map((path) => diskStore(path)))
     for (const hash of archives) {
       const blob = await directory.get(hash);

@@ -12,6 +12,7 @@ import test from "node:test";
 import { type Built, type Executor, build as build_with } from "../../src/build/build.ts";
 import { diskStore } from "../../src/node/disk-store.ts";
 import * as b from "../../src/build/index.ts";
+import { derive } from "../../src/build/value.ts";
 import { encodeIndex } from "../../src/build/records.ts";
 import { packTree } from "../../src/erofs/index.ts";
 
@@ -657,6 +658,42 @@ test("an overlay copies objects on demand, keeping remote refs out of an incompl
   const offline = await build_with(step, { store: partial, executor });
   assert.equal(ran.length, 2);
   assert.deepEqual(await list(offline), { "/result": "file 644 out" });
+});
+
+test("derive() is what it makes from a built file's text", async () => {
+  const { build, ran } = setup();
+  const list_of = (names: string) => b.exec({ root: b.tree({}), argv: [`file:${names}`] });
+  let made = 0;
+  const each = (names: string) =>
+    derive(list_of(names), (text) => {
+      made++;
+      return b.tree(
+        Object.fromEntries(
+          text.split(" ").map((name) => [`/${name}`, b.exec({ root: b.tree({}), argv: [name] })]),
+        ),
+      );
+    });
+  const both = each("one two");
+  // Two uses in one build share what it makes.
+  const result = await build(b.tree({ "/a": both, "/b": both }));
+  assert.deepEqual(
+    Object.keys(await list(result)).filter((path) => /result/.test(path)),
+    ["/a/one/result", "/a/two/result", "/b/one/result", "/b/two/result"],
+  );
+  assert.equal(made, 1);
+  assert.deepEqual(ran.sort(), ["file:one two", "one", "two"]);
+
+  // A step on it is the same step as one on what it makes.
+  const step = (tool: b.Artifact) => b.exec({ root: b.tree({ "/tool": tool }), argv: ["step"] });
+  await build(step(each("one two")));
+  const one = (name: string) => b.exec({ root: b.tree({}), argv: [name] });
+  await build(step(b.tree({ "/one": one("one"), "/two": one("two") })));
+  assert.deepEqual(ran.splice(0), ["file:one two", "one", "two", "step"]);
+
+  await assert.rejects(
+    async () => build(derive(b.tree({}), () => b.tree({}))),
+    /derive\(\)'s file is a tree, not a file/,
+  );
 });
 
 test("a fetch is identified by its hash and taken from the store first", async (t) => {

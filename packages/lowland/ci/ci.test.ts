@@ -7,8 +7,19 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { Executor } from "../src/build/build.ts";
-import { type Artifact, exec, file, tree } from "../src/build/index.ts";
+import { machineExecutor } from "../src/build/executor.ts";
+import {
+  type Artifact,
+  exec,
+  fetch,
+  file,
+  integrity,
+  memoryStore,
+  select,
+  tree,
+} from "../src/build/index.ts";
 import { disk } from "../src/build/materialize.ts";
+import { derive } from "../src/build/value.ts";
 import { packTree } from "../src/erofs/index.ts";
 import { diskStore } from "../src/node/index.ts";
 import { type Target, buildAll, downloads, packages, seedPin, shardOf } from "./build.ts";
@@ -290,11 +301,26 @@ test("compiler caches keep what a build used, up to a limit for each package", a
   assert.deepEqual(await paths(), ["app/0/app.o", "zlib/1/new.o"]);
 });
 
-test("the package collection can be planned", () => {
+test("the downloads a lock file pins are known once it is in the store", async (t) => {
+  const store = ciStore({ built: await temporary(t), fetched: await temporary(t) });
+  const hash = "a".repeat(64);
+  const source = step("source", "1");
+  const crates = derive(select(source, "/share/source"), () =>
+    fetch("https://example.com/crate", integrity(hash)),
+  );
+  const targets = [{ name: "app", artifact: tree({ "/crate": crates }) }];
+  const executor = { ...fake([]), identity: machineExecutor.identity };
+  assert.deepEqual([...(await downloads(targets, store))], []);
+  await buildAll([{ name: "source", artifact: source }], { store, executor });
+  assert.deepEqual([...(await downloads(targets, store))], [hash]);
+});
+
+test("the package collection can be planned", async () => {
   const targets = packages();
   const names = targets.map(({ name }) => name);
   assert.ok(names.includes("zlib") && names.includes("sqlite3") && !names.includes("lib"));
-  assert.ok(downloads(targets).has(seedPin().hash));
-  assert.ok(downloads(targets).size > 3);
+  const archives = await downloads(targets, memoryStore());
+  assert.ok(archives.has(seedPin().hash));
+  assert.ok(archives.size > 3);
   for (const name of names) assert.ok(shardOf(name, 8) >= 0 && shardOf(name, 8) < 8);
 });

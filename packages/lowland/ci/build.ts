@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { type BuildEvent, type Built, type Executor, build } from "../src/build/build.ts";
 import { machineExecutor } from "../src/build/executor.ts";
 import { type Artifact, type Scratch, tree } from "../src/build/index.ts";
+import type { Store } from "../src/build/store.ts";
 import type { Hash } from "../src/build/tree.ts";
 import * as pkgs from "../src/pkgs/index.ts";
 import type { CiStore } from "./store.ts";
@@ -35,21 +36,41 @@ export function packages(): Target[] {
     .map(([name, recipe]) => packageTarget(name, (recipe as () => pkgs.lib.Package)()));
 }
 
-/** The hashes of the pinned downloads the targets are made from. */
-export function downloads(targets: readonly Target[]): Set<Hash> {
+/** Finds finished steps, and fails at one that isn't. */
+const lookup: Executor = {
+  identity: machineExecutor.identity,
+  async run(step) {
+    throw new Error(`${step.label ?? step.argv[0]} is not cached`);
+  },
+};
+
+/**
+ * The hashes of the pinned downloads the targets are made from. Those a
+ * lock file pins are only known once its source is in the store.
+ */
+export async function downloads(targets: readonly Target[], store: Store): Promise<Set<Hash>> {
   const hashes = new Set<Hash>();
   const seen = new Set<object>();
-  const visit = ({ source }: Artifact) => {
+  const visit = async ({ source }: Artifact): Promise<void> => {
     if (seen.has(source)) return;
     seen.add(source);
     if (source.kind === "fetch") hashes.add(source.hash);
-    if (source.kind === "union" || source.kind === "merge") source.trees.forEach(visit);
-    if (source.kind === "tree") source.entries.forEach(([, artifact]) => visit(artifact));
-    if (source.kind === "select") visit(source.tree);
-    if (source.kind === "image") visit(source.image);
-    if (source.kind === "exec") visit(source.root);
+    if (source.kind === "union" || source.kind === "merge")
+      await Promise.all(source.trees.map(visit));
+    if (source.kind === "tree")
+      await Promise.all(source.entries.map(([, artifact]) => visit(artifact)));
+    if (source.kind === "select") await visit(source.tree);
+    if (source.kind === "image") await visit(source.image);
+    if (source.kind === "exec") await visit(source.root);
+    if (source.kind === "derive") {
+      await visit(source.file);
+      const file = await build(source.file, { store, offline: true, executor: lookup }).catch(
+        () => undefined,
+      );
+      if (file) await visit(source.make(await (await file.read()).text()));
+    }
   };
-  for (const { artifact } of targets) visit(artifact);
+  await Promise.all(targets.map(({ artifact }) => visit(artifact)));
   return hashes;
 }
 
@@ -140,13 +161,4 @@ export async function buildAll(
 
 /** Looks every target up without building anything. An error is why one needs building. */
 export const lookUp = (targets: readonly Target[], store: CiStore): Promise<Outcome[]> =>
-  buildAll(targets, {
-    store,
-    offline: true,
-    executor: {
-      identity: machineExecutor.identity,
-      async run(step) {
-        throw new Error(`${step.label ?? step.argv[0]} is not cached`);
-      },
-    },
-  });
+  buildAll(targets, { store, offline: true, executor: lookup });

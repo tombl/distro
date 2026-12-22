@@ -157,6 +157,9 @@ async function sha256_text(text: string): Promise<Hash> {
   return platform.sha256(encoder.encode(text));
 }
 
+/** A lock file can name hundreds of downloads, all from one server. */
+const DOWNLOADS = 16;
+
 /** The ref under which a tree's locations record is kept, for prebuilt(). */
 const locations_key = (root: Hash) => sha256_text(`lowland.build.locations/1\0${root}`);
 /** The ref under which an image's ingested tree is kept. */
@@ -508,6 +511,7 @@ async function build_once(
   // Disk and read on a completed result outlive the build signal.
   const active: Trees = { read: (hash) => trees.read(hash, signal), write: trees.write };
   const limit = limiter(options.jobs ?? 1, failure);
+  const downloads = limiter(DOWNLOADS, failure);
   const memo = new WeakMap<object, Promise<Built>>();
   const steps = new Map<Hash, Promise<Built>>();
   // One memo for both operations; its keys name the operation.
@@ -529,6 +533,8 @@ async function build_once(
         return source.url.href;
       case "prebuilt":
         return `prebuilt(${source.hash.slice(0, 12)}…)`;
+      case "derive":
+        return origin(await derived(source), names);
       case "image": {
         const from = await origin(source.image, []);
         return from ? `the image ${from}` : undefined;
@@ -558,6 +564,25 @@ async function build_once(
       default:
         return undefined;
     }
+  };
+
+  const derivations = new WeakMap<object, Promise<Artifact>>();
+  /** The artifact a derive() stands for, made once so that its parts are shared. */
+  const derived = (source: Artifact["source"] & { kind: "derive" }): Promise<Artifact> => {
+    let made = derivations.get(source);
+    if (!made) {
+      made = (async () => {
+        const built = await realize(source.file);
+        if (built.kind !== "file")
+          throw new TypeError(`derive()'s file is a ${built.kind}, not a file`);
+        const blob =
+          (await store.get(built.hash, signal)) ??
+          (await files(store, built.packs, signal)(built.hash, built.size));
+        return source.make(await blob.text());
+      })();
+      derivations.set(source, made);
+    }
+    return made;
   };
 
   type Input = {
@@ -605,7 +630,7 @@ async function build_once(
   const read = (url: URL): Promise<Blob> => {
     if (options.offline && /^https?:$/.test(url.protocol))
       throw new Error(`cannot fetch ${url.href} offline`);
-    return platform.read(url, signal);
+    return downloads(() => platform.read(url, signal));
   };
 
   const host = async (url: URL): Promise<Built> => {
@@ -890,6 +915,8 @@ async function build_once(
           throw new Error(`the store doesn't know where the files of tree ${source.hash} are`);
         return { kind: "tree", hash: source.hash, packs: decodeLocations(bytes) };
       }
+      case "derive":
+        return realize(await derived(source));
       case "union":
       case "merge": {
         const op = source.kind;
@@ -1066,7 +1093,10 @@ async function build_once(
   signal.throwIfAborted();
   // Exec and image results already record locations when produced. A
   // composed root needs its own record for prebuilt() to reopen it.
-  if (store.writable && ["tree", "union", "merge", "select", "host"].includes(artifact.source.kind))
+  if (
+    store.writable &&
+    ["tree", "union", "merge", "select", "host", "derive"].includes(artifact.source.kind)
+  )
     await record_tree(built);
   signal.throwIfAborted();
   return {

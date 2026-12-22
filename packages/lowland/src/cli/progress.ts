@@ -44,6 +44,10 @@ function plan(target: Artifact) {
         case "image":
           nodes.push(source.image);
           break;
+        // The steps in what it makes appear once the file is built.
+        case "derive":
+          nodes.push(source.file);
+          break;
       }
     }
   }
@@ -181,6 +185,8 @@ export function progress(
       draw();
     },
     onStep(step: Exec, key: string) {
+      // A step from derive() wasn't in the plan.
+      if (live && !parents.has(step)) parents.set(step, new Set());
       keys.set(step, key);
       if (!steps.has(key)) steps.set(key, step);
     },
