@@ -38,14 +38,17 @@ jobs:
         with:
           name: linuxwasm
           authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
-      - name: Build the seed, kernel and guest agent
+      - name: Build the seeds, kernel and guest agent
         run: |
           mkdir bootstrap
           install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#build-seed)" bootstrap/seed.erofs
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#rust-seed)" bootstrap/rust-seed.erofs
           install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#linux)/vmlinux.wasm" bootstrap/vmlinux.wasm
           install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#lowland.agentInitramfs)" bootstrap/agent.cpio
-      - name: Check the seed is the one packages build on
-        run: node packages/lowland/ci/packages.ts seed bootstrap/seed.erofs
+      - name: Check the seeds are the ones packages build on
+        run: |
+          node packages/lowland/ci/packages.ts seed bootstrap/seed.erofs
+          node packages/lowland/ci/packages.ts seed bootstrap/rust-seed.erofs rust
       - uses: actions/upload-artifact@v4
         with:
           name: bootstrap
@@ -271,7 +274,7 @@ jobs:
           tar -xf packages/packages.tar.zst -C store
           nix shell --inputs-from "$GITHUB_WORKSPACE" nixpkgs#rclone --command \
             "$GITHUB_WORKSPACE/.github/scripts/publish-cache.sh" \
-            store manifest/manifest.json bootstrap/seed.erofs "r2:$BUCKET"
+            store manifest/manifest.json "r2:$BUCKET" bootstrap/seed.erofs bootstrap/rust-seed.erofs
 
   unit:
     name: Unit tests and types
@@ -660,34 +663,36 @@ jobs:
         with:
           name: bootstrap
           path: bootstrap
-      - name: Check the seed against its pin
-        id: seed
+      - name: Check the seeds against their pins
         env:
           EXPECTED: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/
         run: |
-          node packages/lowland/ci/packages.ts seed bootstrap/seed.erofs | tee seed.txt
-          url=$(sed -n 's/^url=//p' seed.txt)
-          if [ "${url%/*}/" != "$EXPECTED" ]; then
-            echo "Packages would download the seed from $url, not $EXPECTED" >&2
-            exit 1
-          fi
-          mv bootstrap/seed.erofs "${url##*/}"
-          echo "asset=${url##*/}" >> "$GITHUB_OUTPUT"
+          mkdir seeds
+          prepare() {
+            node packages/lowland/ci/packages.ts seed "$@" | tee seed.txt
+            url=$(sed -n 's/^url=//p' seed.txt)
+            if [ "${url%/*}/" != "$EXPECTED" ]; then
+              echo "Packages would download a seed from $url, not $EXPECTED" >&2
+              exit 1
+            fi
+            mv "$1" "seeds/${url##*/}"
+          }
+          prepare bootstrap/seed.erofs
+          prepare bootstrap/rust-seed.erofs rust
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          SEED: ${{ steps.seed.outputs.asset }}
         run: |
-          # npm packages download the seed from here, so it has to be up first.
+          # npm packages download the seeds from here, so they have to be up first.
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "$GITHUB_REF_NAME already has a GitHub release"
-            gh release upload "$GITHUB_REF_NAME" "$SEED" npm-packages/*.tgz --clobber
+            gh release upload "$GITHUB_REF_NAME" seeds/* npm-packages/*.tgz --clobber
           else
             gh release create "$GITHUB_REF_NAME" \
               --verify-tag \
               --title "$GITHUB_REF_NAME" \
               --notes-file release-notes.md \
-              "$SEED" npm-packages/*.tgz
+              seeds/* npm-packages/*.tgz
           fi
       - name: Publish packages
         env:

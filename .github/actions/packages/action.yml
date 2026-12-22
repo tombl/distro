@@ -7,7 +7,7 @@ inputs:
     description: Download the results the collect job gathered
     default: "false"
   bootstrap:
-    description: Download the kernel, the guest agent and the build seed
+    description: Download the kernel, the guest agent and the seeds
     default: "true"
 runs:
   using: composite
@@ -34,6 +34,7 @@ runs:
         install -Dm644 -t packages/lowland/assets \
           "$RUNNER_TEMP/bootstrap/vmlinux.wasm" "$RUNNER_TEMP/bootstrap/agent.cpio"
         node packages/lowland/ci/packages.ts seed "$RUNNER_TEMP/bootstrap/seed.erofs"
+        node packages/lowland/ci/packages.ts seed "$RUNNER_TEMP/bootstrap/rust-seed.erofs" rust
     - if: inputs.finished == 'true'
       uses: actions/download-artifact@v4
       with:

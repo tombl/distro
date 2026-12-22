@@ -25,14 +25,14 @@ unit, npm-packages                                   │      ├─► kernel-p
 | Compiler caches | Actions cache, `scratch-main-<shard>-<run>` and `scratch-pr-<number>-<shard>-<run>` | `build` | The newest of each is kept |
 | What a cancelled run had built | Actions cache, `partial-pr-<number>-<shard>-<run>` | `build`, when a newer push cancels it | The newest is kept until the pull request closes |
 | Files between the jobs of a run | Artifacts | Each job | 7 days |
-| The build seed | An asset of each GitHub release | `publish-release` | Forever |
+| The build seed and the Rust seed | Assets of each GitHub release | `publish-release` | Forever |
 
 R2 has the layout of a store: `objects/<hash>` and `refs/<key>`, which
 `httpStore` reads. `manifests/<commit>.json` lists what each run on main used.
 
 A pull request restores results from R2, then from its own entry. That entry
 holds everything its results need, so it works after R2 has dropped a
-result. It never has the seed, which every run gets from `bootstrap`. Forks
+result. It never has the seeds, which every run gets from `bootstrap`. Forks
 work the same way without secrets.
 
 A newer push cancels the run before it. Each of its shards then saves the
