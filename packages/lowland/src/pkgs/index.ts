@@ -11,6 +11,7 @@ export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
+export { default as perl } from "./perl/recipe.ts";
 export { default as pkgconf } from "./pkgconf/recipe.ts";
 export { default as readline } from "./readline/recipe.ts";
 export { default as sqlite3 } from "./sqlite3/recipe.ts";
