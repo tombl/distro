@@ -1,12 +1,16 @@
 # Guest windows
 
 This is the browser harness for the [guest apps](../../apps/site/src/windows/readme.md).
-Start at the repository root.
+Start at the repository root, with [the kernel and guest agent](../../apps/site/readme.md)
+in place.
 
 ```sh
-nix build --impure --expr 'import ./experiments/windows/default.nix {}'
-node experiments/windows/serve.mjs result
+pnpm install
+pnpm --filter=lowland build
+pnpm --filter=@lowland/windows-tests start
 ```
+
+This builds the images the first time, and again when a guest app changes.
 
 Open [localhost:5590](http://localhost:5590/).
 Refreshing starts a fresh VM and discards its
@@ -54,7 +58,7 @@ title goes back to the page’s last control.
 
 The browser loads Linux, shows the boot log and passes a display address to
 `/etc/session`. That executable presents the first and only top-level view.
-The same host runs all five images built by [default.nix](default.nix).
+The same host runs all five images, which [images.ts](images.ts) describes.
 
 | Image | Purpose |
 | --- | --- |
@@ -79,15 +83,15 @@ view closes. A subsequent process may reuse browser storage on that origin.
 Keep durable state in Linux. A deployment can supply its own comma-separated
 `ORIGINS` list, in the same order, with a different number of dynamic origins.
 
-Run the image and browser checks from the repository root. Substitute
-`firefox` or `webkit` for `chromium` to change engine.
+Run the browser checks from the repository root. Substitute `firefox` or
+`webkit` for `chromium` to change engine. They build the images themselves.
 
 ```sh
-nix build --impure --no-link --expr '(import ./experiments/windows/check.nix {}).chromium'
+pnpm --filter=@lowland/windows-tests test --project=chromium
 ```
 
 The [browser tests](tests) run real commands inside the guest. They cover
 the display, workspace interactions, terminal, documents and pipe tools.
 The pure [layout](../../apps/site/src/windows/workspace/layout.test.mjs)
-and [plot](../../apps/site/src/windows/plot/data.test.mjs) tests also run
-with `node --test apps/site/src/windows/*/*.test.mjs` on Node 26.
+and [plot](../../apps/site/src/windows/plot/data.test.mjs) tests run with
+`pnpm --filter=@lowland/site test`, beside the [display](../../apps/site/src/display/readme.md) tests.

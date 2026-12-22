@@ -8,7 +8,7 @@ pkgs.stdenvNoCC.mkDerivation {
     "apps/bridge-site"
     "apps/site"
     "distro/build-support/vm-test"
-    "experiments/windows/serve.mjs"
+    "experiments/windows"
     "packages"
     "scripts"
     "tsconfig.base.json"
