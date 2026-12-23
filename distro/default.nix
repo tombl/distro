@@ -29,9 +29,8 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
   self:
   let
     inherit (self) callPackage;
-    # The APK package, repository, and system-install machinery. It is private:
-    # images go through mkImage, and only the repositories and their tests
-    # index packages directly.
+    # Repository indexing and system installation stay internal. Expose the
+    # same package conversion to embedders and the image builder below.
     apk = callPackage ./build-support/apk {
       tools = self.apk-tools-host;
     };
@@ -85,6 +84,11 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       # cannot hide whether the kernel and libc reached userspace correctly.
       vm-test = callPackage ./build-support/vm-test { inherit (self.jsPackages) lowland; };
 
+      # Convert a staged guest installation to an unsigned APK. The output
+      # directory contains one file, named by the derivation's filename
+      # attribute.
+      mkApk = apk.packageFrom;
+
       # The image constructor; see build-support/image/default.nix for its
       # arguments. It resolves package dependencies by name against this
       # (final) scope.
@@ -117,6 +121,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
               userland
               ;
             image-resolver = (callPackage ./build-support/image/tests { }).resolver;
+            image-modes = (callPackage ./build-support/image/tests { }).modes;
           };
         };
 

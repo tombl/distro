@@ -1,6 +1,11 @@
 {
+  apk-tools-host,
+  busybox,
   callPackage,
+  jq,
+  lib,
   linux,
+  mkApk,
   node-workspace,
   pkgs,
   test-assets,
@@ -11,6 +16,15 @@ let
   # that boots it as PID 1.
   agent = callPackage ./agent/package.nix { };
   agentInitramfs = callPackage ./agent.nix { inherit agent; };
+  # The canonical system image that lowland/image attaches.
+  rootfs = callPackage ./rootfs.nix { };
+  builderImage = callPackage ./builder.nix { };
+  # A writable copy of the canonical system for the image tests.
+  canonicalExt4 = callPackage ./rootfs.nix {
+    format = "ext4";
+    size = "64M";
+  };
+
   # The files the package loads relative to its modules, from assets/, by
   # role. Each name must match the `new URL("../../assets/…")` that loads it
   # in packages/lowland/src, and nothing else names them.
@@ -22,6 +36,14 @@ let
     agent = {
       name = "agent.cpio";
       path = agentInitramfs;
+    };
+    rootfs = {
+      name = "rootfs.erofs";
+      path = rootfs;
+    };
+    builder = {
+      name = "builder.erofs";
+      path = builderImage;
     };
   };
 
@@ -153,6 +175,47 @@ let
     installPhase = "touch $out";
   };
 
+  # A package that installs its own /etc/resolv.conf, which the build
+  # helper's default link has to replace.
+  resolver = pkgs.runCommand "lowland-test-resolver-0" { } ''
+    mkdir -p $out/etc
+    echo "nameserver 203.0.113.53" >$out/etc/resolv.conf
+  '';
+
+  busyboxPackage = mkApk busybox;
+  jqPackage = mkApk jq;
+  resolverPackage = mkApk resolver;
+
+  # A repository index that nothing signs, which the build helper must refuse
+  # even when local packages are installed without signature checks.
+  unsignedRepository =
+    pkgs.runCommand "lowland-image-unsigned-repository"
+      {
+        nativeBuildInputs = [ apk-tools-host ];
+      }
+      ''
+        mkdir -p $out/wasm32
+        cp ${jqPackage}/${jqPackage.filename} $out/wasm32/${jqPackage.filename}
+        apk --allow-untrusted mkndx --output $out/wasm32/Packages.adb $out/wasm32/*.apk
+      '';
+
+  # The directory layout test/image/assets.ts and test/assets.ts consume, via
+  # LOWLAND_IMAGE_TEST_ASSETS and LOWLAND_TEST_ASSETS or by building this
+  # attribute themselves. A local package keeps the build helper tests
+  # hermetic in the network-less Nix sandbox.
+  imageAssets = pkgs.linkFarm "lowland-image-test-assets" {
+    "busybox.apk" = "${busyboxPackage}/${busyboxPackage.filename}";
+    "jq.apk" = "${jqPackage}/${jqPackage.filename}";
+    "resolver.apk" = "${resolverPackage}/${resolverPackage.filename}";
+    "rootfs.ext4" = canonicalExt4;
+    "rootfs.squashfs" =
+      pkgs.runCommand "busybox.squashfs" { nativeBuildInputs = [ pkgs.squashfsTools ]; }
+        ''
+          mksquashfs ${busybox} "$out" -noappend -no-progress -all-root -processors 1 -comp gzip
+        '';
+    "unsigned-repository" = unsignedRepository;
+  };
+
   tests = {
     inherit unit;
 
@@ -194,6 +257,31 @@ let
         timeout --kill-after=5 900 pnpm --filter=lowland test:guest
       '';
     };
+
+    image = {
+      assets = imageAssets;
+      integration = node-workspace.mkTest {
+        name = "lowland-image-integration-test";
+        paths = [
+          "packages/lowland/src/bytes"
+          "packages/lowland/src/devices"
+          "packages/lowland/src/guest"
+          "packages/lowland/src/image"
+          "packages/lowland/src/internal"
+          "packages/lowland/src/machine"
+          "packages/lowland/src/network"
+          "packages/lowland/src/node"
+          "packages/lowland/src/virtio"
+          "packages/lowland/test/image"
+        ];
+        built.assets = lib.attrValues assets;
+        assets = imageAssets;
+        env.LOWLAND_IMAGE_TEST_ASSETS = imageAssets;
+        command = ''
+          timeout --kill-after=5 600 pnpm --filter=lowland test:image
+        '';
+      };
+    };
   };
 in
 dist
@@ -202,8 +290,10 @@ dist
     agent
     agentInitramfs
     assets
+    builderImage
     dist
     machine
+    rootfs
     ;
   # Root images for the guest tests; see
   # distro/build-support/node/test-assets.nix.
