@@ -35,6 +35,9 @@ export const cpu_time = await asset("cpu-time");
 /** A static guest executable that execs from clone children with changed credentials and set-id images. */
 export const exec_creds = await asset("exec-creds");
 
+/** A static guest executable that rewrites a copy of itself and runs it at once. */
+export const exec_rewrite = await asset("exec-rewrite");
+
 /** A static guest executable that compares raw getdents64 and held-directory inode numbers. */
 export const getdents_inode = await asset("getdents-inode");
 
