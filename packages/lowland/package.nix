@@ -361,6 +361,7 @@ let
         "secureexec"
         "spawn-exit"
         "user-trap"
+        "virtio-bench"
       ];
       command = ''
         timeout --kill-after=5 900 pnpm --filter=lowland test:guest
