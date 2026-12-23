@@ -283,6 +283,25 @@ let
         '';
       };
     };
+
+    cli = {
+      # Boots machines through lowland run and the Linux API: commands, exit
+      # statuses, standard I/O, terminals, host directories, disks, and the
+      # ephemeral root. Python drives lowland run on a host pseudoterminal.
+      integration = node-workspace.mkTest {
+        name = "lowland-integration-test";
+        paths = [
+          "packages/lowland/src"
+          "packages/lowland/test"
+        ];
+        built.assets = lib.attrValues assets;
+        assets = imageAssets;
+        nativeBuildInputs = [ pkgs.python3 ];
+        command = ''
+          timeout --kill-after=5 900 pnpm --filter=lowland test:cli
+        '';
+      };
+    };
   };
 in
 dist
