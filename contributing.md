@@ -29,9 +29,9 @@
   package uses: patches, test scripts, configuration. Nothing in it refers to
   a path outside it, and it takes every dependency as an argument; the
   `by-name` check enforces both.
-- `distro/`: the rest of the scope, layered on `bootstrap/`: the SDK and what
-  the porting template uses (`mkApk`, `mkImage`, `vm-test`), and the packages
-  that recipes have replaced.
+- `distro/`: the rest of the scope, layered on `bootstrap/`: the SDK, what the
+  porting template uses (`mkApk`, `mkImage`, `vm-test`) and a few packages for
+  both. Every other package is a recipe.
 - `packages/*`: the JavaScript packages, built and tested with pnpm, and the
   scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
   the native artifacts it owns sit beside it: `packages/lowland/agent/` is
