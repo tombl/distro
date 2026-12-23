@@ -1,0 +1,41 @@
+{
+  "name": "@lowland/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:windows": "node scripts/windows.ts build/windows",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/lang-css": "^6.3.1",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
+    "@lowland/bridge-site": "workspace:*",
+    "@phosphor-icons/core": "2.1.1",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-search": "^0.16.0",
+    "@xterm/addon-web-links": "^0.12.0",
+    "@xterm/xterm": "^6.0.0",
+    "codemirror": "^6.0.2",
+    "d3-dsv": "3.0.1",
+    "lowland": "workspace:*",
+    "marked": "17.0.1"
+  },
+  "devDependencies": {
+    "@types/d3-dsv": "3.0.7",
+    "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
+    "typescript": "catalog:"
+  }
+}
