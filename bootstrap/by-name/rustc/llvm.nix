@@ -58,6 +58,9 @@ clang.overrideAttrs (old: {
     cp -r ../llvm/include/llvm ../llvm/include/llvm-c $out/include/
     chmod -R u+w $out/include
     cp -r include/llvm $out/include/
+    # What CMake and Ninja leave there names the build directory.
+    find $out/include \( -name '*.cmake' -o -name '*.d' \) -delete
+    find $out/include -depth -type d -name CMakeFiles -exec rm -r {} +
     runHook postInstall
   '';
 

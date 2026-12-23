@@ -122,6 +122,21 @@ let
         };
       });
 
+  # This has a store path of its own because Cargo hashes the full path of the
+  # library's source into the name of every crate. In stdSysroot's build
+  # directory, that path isn't the same on every machine.
+  stdSrc = pkgs.runCommand "rust-std-src" { } ''
+    cp -r ${rustSrc} $out
+    chmod -R u+w $out
+    ${lib.concatMapStrings (patch: ''
+      patch -p1 -d $out < ${patch}
+    '') patches}
+
+    sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = \"${libcSrc}\" }|" \
+      $out/library/Cargo.toml
+    install -m644 ${./Cargo.lock} $out/library/Cargo.lock
+  '';
+
   stdSysroot =
     pkgs.runCommand "rust-std-${targetTriple}"
       {
@@ -135,16 +150,6 @@ let
         ];
       }
       ''
-        cp -r ${rustSrc} src
-        chmod -R u+w src
-        ${lib.concatMapStrings (patch: ''
-          patch -p1 -d src < ${patch}
-        '') patches}
-
-        sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = \"${libcSrc}\" }|" \
-          src/library/Cargo.toml
-        install -m644 ${./Cargo.lock} src/library/Cargo.lock
-
         export CARGO_HOME=$PWD/cargo-home
         mkdir -p $CARGO_HOME
         cat > $CARGO_HOME/config.toml <<EOF
@@ -179,8 +184,8 @@ let
         # Source locations used by panic reporting survive in the compiled
         # standard library, so remap both immutable inputs and this temporary
         # build tree before every consumer inherits those paths through std.
-        export RUSTFLAGS="--remap-path-prefix=/nix/store=/usr/src/nix --remap-path-prefix=$NIX_BUILD_TOP=/usr/src/rust"
-        export __CARGO_TESTS_ONLY_SRC_ROOT=$PWD/src/library
+        export RUSTFLAGS="--remap-path-prefix=/nix/store=/usr/src/nix --remap-path-prefix=${stdSrc}=/usr/src/rust --remap-path-prefix=$NIX_BUILD_TOP=/usr/src/build"
+        export __CARGO_TESTS_ONLY_SRC_ROOT=${stdSrc}/library
         export CARGO_BUILD_JOBS=$NIX_BUILD_CORES
         cd sysroot-build
         cargo build --release --offline --target ${targetTriple}
