@@ -1,4 +1,5 @@
 {
+  apk-tools-host,
   bash,
   basic-init,
   busybox,
@@ -6,6 +7,7 @@
   lowland,
   pkgs,
   runner,
+  site,
   stdenv,
   vm-test,
 }:
@@ -31,6 +33,30 @@ let
         cp ${name} $out/bin/
       '';
     };
+
+  # A disposable key signs a copy of the candidate index, just as at
+  # publication. Keep the public key and index in one output so they always
+  # match, even when fetched from a cache. Only apk/ is served over HTTP.
+  siteRepository =
+    pkgs.runCommand "site-test-repository"
+      {
+        nativeBuildInputs = [
+          apk-tools-host
+          pkgs.openssl
+        ];
+      }
+      ''
+        directory="$out/apk/${site.repository.arch}"
+        mkdir -p "$directory"
+        ln -s ${site.repository}/${site.repository.arch}/*.apk "$directory/"
+        cp ${site.repository}/${site.repository.arch}/Packages.adb "$directory/"
+        chmod u+w "$directory/Packages.adb"
+
+        openssl genrsa -out test.key 2048
+        openssl pkey -in test.key -pubout -out "$out/site-test.rsa.pub"
+        apk --allow-untrusted adbsign --sign-key test.key "$directory/Packages.adb"
+        rm test.key
+      '';
 
   assets = {
     # The guest image, kernel boot pieces and guest-side programs.
@@ -73,6 +99,15 @@ let
     "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
     "grow-while-threads-end.erofs" = basic-init.growWhileThreadsEndDisk;
     "thread-trap.erofs" = basic-init.threadTrapDisk;
+    # The disk worker imports the same machine modules as the page.
+    "opfs-disk-worker.js" = pkgs.runCommand "opfs-disk-worker.js" { } ''
+      cp ${site}/assets/*/scripts/opfs-disk-worker.js $out
+    '';
+
+    # The deployed site, and the candidate repository it installs from.
+    inherit site;
+    apk = "${siteRepository}/apk";
+    "site-test.rsa.pub" = "${siteRepository}/site-test.rsa.pub";
   };
 
   select = names: pkgs.linkFarm "lowland-test-assets" (lib.getAttrs names assets);

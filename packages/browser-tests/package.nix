@@ -20,7 +20,8 @@ let
       directory = "packages/browser-tests";
       paths = [
         "distro/build-support/vm-test/protocol.ts"
-      ];
+      ]
+      ++ lib.optional (lib.hasPrefix "site-live" project) "apps/bridge-site/public";
       assets = test-assets.select assets;
       inherit project browser;
       # Typecheck the page and specs in every project. Only the engine
@@ -30,6 +31,12 @@ let
         assets = runtimeAssets;
       };
     };
+
+  siteLiveAssets = [
+    "apk"
+    "site"
+    "site-test.rsa.pub"
+  ];
 
   engine =
     project:
@@ -43,6 +50,7 @@ let
       assets = [
         "boot.cpio"
         "grow-while-threads-end.erofs"
+        "opfs-disk-worker.js"
         "posix-spawn-stress.erofs"
         "remote-vm.erofs"
         "rootfs.erofs"
@@ -57,5 +65,23 @@ pkgs.runCommand "browser-tests" { } "mkdir $out"
 // {
   tests = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
     lib.genAttrs [ "chromium" "firefox" "webkit" ] engine
+    // {
+      # The site's service worker is built with the site, not kept as a source file.
+      service-worker = check {
+        project = "service-worker";
+        browser = "chromium";
+        assets = [ "site" ];
+      };
+      site-live = check {
+        project = "site-live";
+        browser = "chromium";
+        assets = siteLiveAssets;
+      };
+      site-live-firefox = check {
+        project = "site-live-firefox";
+        browser = "firefox";
+        assets = siteLiveAssets;
+      };
+    }
   );
 }
