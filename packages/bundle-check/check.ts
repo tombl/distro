@@ -55,6 +55,11 @@ const APPS: Record<string, App> = {
   linux: { entry: "linux.js", assets: ["kernel", "agent"] },
   "linux + image": { entry: "linux-image.js", assets: ["kernel", "agent", "rootfs"] },
   // Each subpath alone and the common combinations.
+  pkgs: {
+    entry: "pkgs.js",
+    assets: [],
+    exclude: ["sqlite-autoconf", "ccache-3.7", "posix_spawn_file_actions_init"],
+  },
   machine: { entry: "machine.js", assets: ["kernel"] },
   guest: { entry: "guest.js", assets: ["agent"] },
   browser: { entry: "browser.js", assets: [] },

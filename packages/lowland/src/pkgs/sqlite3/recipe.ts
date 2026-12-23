@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+
+import * as pkgs from "../index.ts";
+import * as lib from "../lib/index.ts";
+import pin from "./source.json" with { type: "json" };
+
+// Link the shell with zlib for compression and zip archives. Skip configure,
+// which bootstraps a Tcl interpreter whose exec needs fork().
+export default /* @__PURE__ */ lib.pkg(({ zlib = pkgs.zlib() }) => ({
+  name: "sqlite3",
+  version: pin.version,
+  license: "blessing",
+  src: lib.source(pin),
+  outputs: { dev: true },
+  buildDeps: [zlib],
+  // No write-ahead log and no mmap: the platform has no shared memory
+  // mappings.
+  env: {
+    CFLAGS:
+      "-O2 -DSQLITE_OMIT_WAL=1 -DSQLITE_MAX_MMAP_SIZE=0 -DSQLITE_HAVE_ZLIB=1 " +
+      "-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_MATH_FUNCTIONS -DSQLITE_ENABLE_DBSTAT_VTAB",
+  },
+  // One compile at a time: the amalgamation alone takes most of the
+  // machine's 4 GiB.
+  build: `
+    cc $CFLAGS -c sqlite3.c -o sqlite3.o
+    cc $CFLAGS -c shell.c -o shell.o
+    ar rcs libsqlite3.a sqlite3.o
+    cc -o sqlite3 shell.o sqlite3.o -lz -lm
+    install -Dm755 sqlite3 "$out/usr/bin/sqlite3"
+    install -Dm644 libsqlite3.a "$dev/usr/lib/libsqlite3.a"
+    install -Dm644 sqlite3.h "$dev/usr/include/sqlite3.h"
+    install -Dm644 sqlite3ext.h "$dev/usr/include/sqlite3ext.h"
+  `,
+}));
