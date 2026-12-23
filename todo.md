@@ -3,9 +3,6 @@
 - Add framebuffer and input support with guest-visible integration tests; add
   DRM only when its userspace memory requirements are supportable.
 - Add outbound UDP to the networking layer.
-- Add TCP retransmission. The userspace bridge currently sends each data
-  segment once and fails its exact-ACK waiter after 30 seconds; the virtio-net
-  receive path tail-drops after 256 queued frames, so loss is possible.
 - Revisit x86 execution and guest Node.
 - Remove musl's unused generic `_start_c`; section GC currently hides its
   undefined reference to `main`.
@@ -19,8 +16,6 @@
 
 ## Test infrastructure
 
-- Fix `distro/build-support/vm-test/run-test.js` settling on console close and masking later machine
-  errors.
 - Make basic-init's clone-job-control test fail rather than falling back to
   `SIGSTOP`.
 - Exercise virtio console resize end-to-end in the PTY check.
