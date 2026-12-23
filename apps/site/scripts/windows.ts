@@ -20,9 +20,17 @@ const esbuild = (options: BuildOptions) =>
     format: "esm",
     // The checkout's compiler settings don't apply to these bundles.
     tsconfigRaw: {},
+    // Reject a top-level await in anything that isn't wrapped by framed().
+    supported: { "top-level-await": false },
     logLevel: "warning",
     ...options,
   });
+// Safari 26 freezes the whole page if a frame is removed during a top-level
+// await, so run each page's bundled script in an async function.
+async function framed(entry: string, options: BuildOptions = {}) {
+  const { text, inputs } = await bundle(entry, { supported: {}, ...options });
+  return { text: `(async () => {\n${text}})();\n`, inputs };
+}
 async function bundle(entry: string, options: BuildOptions = {}) {
   const { outputFiles, metafile } = await esbuild({
     entryPoints: [entry],
@@ -84,7 +92,7 @@ for (const app of [
   "terminal",
 ]) {
   // Preview loads its CodeMirror reader on demand.
-  const script = await bundle(`${app}/${app}.ts`, { external: ["./reader.js"] });
+  const script = await framed(`${app}/${app}.ts`, { external: ["./reader.js"] });
   // Replace the comment line naming each asset. An HTML parser treats
   // "<!--" inside a script specially, even in a string or regular expression.
   const page = read(app + "/index.html").replace(
@@ -135,6 +143,8 @@ writeFileSync(www + "/theme.css", theme);
 writeFileSync(www + "/icons.css", icons);
 license("phosphor", "@phosphor-icons/core/LICENSE", "www");
 
-await esbuild({ entryPoints: ["workspace/*.ts"], outdir: out + "/workspace" });
+const workspace = await framed("workspace/workspace.ts");
+mkdirSync(out + "/workspace", { recursive: true });
+writeFileSync(out + "/workspace/workspace.js", workspace.text);
 cpSync(root + "/workspace/index.html", out + "/workspace/index.html");
 writeFileSync(out + "/workspace/workspace.css", theme + icons + read("workspace/workspace.css"));
