@@ -292,6 +292,7 @@ let
       name = "lowland-guest-integration-test";
       paths = [
         "packages/lowland/src/browser"
+        "packages/lowland/src/build"
         "packages/lowland/src/bytes"
         "packages/lowland/src/devices"
         "packages/lowland/src/erofs"
@@ -334,6 +335,7 @@ let
       integration = node-workspace.mkTest {
         name = "lowland-image-integration-test";
         paths = [
+          "packages/lowland/src/build"
           "packages/lowland/src/bytes"
           "packages/lowland/src/devices"
           "packages/lowland/src/erofs"
