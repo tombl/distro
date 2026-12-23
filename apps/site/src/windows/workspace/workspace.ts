@@ -1232,12 +1232,16 @@ launcher.title =
 launcher.onmousedown = (e) => e.preventDefault();
 // The button belongs to the workspace, so read its path from the outside in.
 launcher.onclick = () => host.showCommands(active && pane(active.focus).view.frame, "outside");
-new ResizeObserver(() => {
+function resized() {
   cancelDrag?.();
   dismiss();
   closeMenu();
   layout(active, undefined, true);
-}).observe(main);
+}
+// Resizing a pane from an observer is too late for observers in its app, which
+// then report an error and wait a frame. The window's own event comes first.
+addEventListener("resize", resized);
+new ResizeObserver(resized).observe(main);
 if (new URL(location.href).searchParams.has("welcome")) {
   // Separate, one-shot destinations avoid guessing which program won a race.
   const first = await serve(host, async (view) => {

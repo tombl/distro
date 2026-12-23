@@ -411,3 +411,32 @@ test("a guest URL with no listener explains itself in the pane", async ({ page }
     "Guest request failed",
   );
 });
+
+test("resizing the window reaches every pane without a ResizeObserver error", async ({
+  page,
+  context,
+}) => {
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.text().startsWith("window error")) errors.push(message.text());
+  });
+  await context.addInitScript(() => {
+    addEventListener("error", (event) => {
+      if (event.message) console.log("window error", document.title, event.message);
+    });
+  });
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await page.keyboard.press("Control+Shift+Enter");
+  const rows = desk.locator("article:visible iframe").last().contentFrame().locator(".xterm-rows");
+  await expect(rows).toContainText("#");
+  const lines = () => rows.locator("> div").count();
+  let before = await lines();
+  for (const height of [500, 800, 600]) {
+    await page.setViewportSize({ width: 1120, height });
+    await expect.poll(lines).not.toBe(before);
+    before = await lines();
+  }
+  expect(errors).toEqual([]);
+});
