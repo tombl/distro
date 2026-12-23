@@ -1,0 +1,118 @@
+# Package recipes
+
+`lowland/build` runs build steps in Lowland machines and caches each result by
+its inputs. A recipe is a function in an ordinary JavaScript or TypeScript
+module.
+
+[Recipes](README.md) · [Contributing](https://github.com/tombl/distro/blob/main/contributing.md#adding-a-javascript-recipe)
+
+## Build files and directories
+
+Save this as `system.ts`:
+
+```ts
+import { file, tree } from "lowland/build";
+
+export const hello = file("#!/bin/sh\necho 'Hello from Lowland'\n", { mode: 0o755 });
+export default tree({ "/usr/bin/hello": hello });
+```
+
+```sh
+npx lowland build ./system.ts -o system
+npx lowland build ./system.ts hello -o hello
+```
+
+The first writes the default export as a directory. The second writes one named
+export as a file. `npx lowland build --help` lists the options. The module runs
+on your computer, so only build ones you trust.
+
+## Build a package from the collection
+
+```sh
+npx lowland build lowland/pkgs sqlite3 -o sqlite
+```
+
+## Write a package
+
+`source.json` holds the source's `url`, `integrity` and `version`.
+
+```ts
+import { host } from "lowland/build";
+import * as pkgs from "lowland/pkgs";
+import pin from "./source.json" with { type: "json" };
+
+export default pkgs.lib.pkg(({ zlib = pkgs.zlib() }) => ({
+  name: "example",
+  version: pin.version,
+  src: pkgs.lib.source(pin, {
+    patches: [host(new URL("./port.patch", import.meta.url))],
+  }),
+  buildDeps: [zlib],
+  outputs: { dev: true },
+  cache: pkgs.lib.ccache(),
+  build: `
+    make -j"$CORES"
+    install -Dm755 example "$out/usr/bin/example"
+    install -Dm644 example.h "$dev/usr/include/example.h"
+  `,
+}));
+```
+
+`buildDeps` are there during the build, and `runtimeDeps` come along with the
+result. `cache` keeps compiled objects between builds. Someone else can replace
+a dependency by calling the recipe with their own, as in `example({ zlib })`.
+
+| Expression | Contains |
+| --- | --- |
+| `pkg` | The package and its runtime dependencies |
+| `pkg.output` | The package alone |
+| `pkg.dev` | Its development files and what they need |
+
+## Find out why a build fails
+
+```sh
+npx lowland build ./example.ts --shell on-error
+```
+
+This opens a shell where the step failed. `--shell instead` opens one before the
+step runs.
+
+## Boot a machine from a tree
+
+```ts
+import { build, file, tree, union } from "lowland/build";
+import { blockDevice } from "lowland/devices";
+import { diskStore } from "lowland/node";
+import * as pkgs from "lowland/pkgs";
+
+const root = union(pkgs.sqlite3(), tree({ "/etc/motd": file("Welcome\n") }));
+const result = await build(root, { store: diskStore() });
+const disk = blockDevice(await result.disk(), { serial: "system" });
+```
+
+`union()` fails if two trees disagree about a file. `merge(base, changes)` lets
+the later one win, and `select(tree, "/usr/bin/sqlite3")` takes one file.
+
+## Make an APK repository
+
+```ts
+import * as pkgs from "lowland/pkgs";
+
+export default pkgs.lib.apk.repository([pkgs.sqlite3(), pkgs.zlib()]);
+```
+
+The packages and index are not signed.
+
+## Use a shared cache
+
+```ts
+import { build, httpStore, overlayStore } from "lowland/build";
+import { diskScratch, diskStore } from "lowland/node";
+
+const store = overlayStore(diskStore(), httpStore("https://example.org/store/"));
+await build(app, { store, scratch: diskScratch() });
+```
+
+Stores are tried in order, and new results go to the first writable one. Use only
+stores whose publisher you trust, because they decide which result a build gets.
+From the command line, use `--cache URL`.
