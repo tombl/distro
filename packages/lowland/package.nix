@@ -190,10 +190,13 @@ let
 
   };
 
-  # The tests' type check and the unit tests that boot nothing.
+  # The tests' type check and the unit tests that boot nothing. erofs-utils
+  # lets the EROFS tests cross-check their images with mkfs.erofs and
+  # fsck.erofs.
   unit = workspaceBuild {
     pname = "lowland-unit-test";
     nativeBuildInputs = [
+      pkgs.erofs-utils
       pkgs.wasm-tools
     ];
     paths = [
@@ -291,6 +294,7 @@ let
         "packages/lowland/src/browser"
         "packages/lowland/src/bytes"
         "packages/lowland/src/devices"
+        "packages/lowland/src/erofs"
         "packages/lowland/src/guest"
         "packages/lowland/src/internal"
         "packages/lowland/src/machine"
@@ -332,6 +336,7 @@ let
         paths = [
           "packages/lowland/src/bytes"
           "packages/lowland/src/devices"
+          "packages/lowland/src/erofs"
           "packages/lowland/src/guest"
           "packages/lowland/src/image"
           "packages/lowland/src/internal"
