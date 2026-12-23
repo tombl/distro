@@ -15,6 +15,7 @@
     "src/image/index.ts",
     "src/erofs/index.ts",
     "src/browser/index.ts",
-    "src/build/index.ts"
+    "src/build/index.ts",
+    "src/pkgs/index.ts"
   ]
 }

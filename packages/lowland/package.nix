@@ -1,5 +1,6 @@
 {
   apk-tools-host,
+  build-seed,
   busybox,
   callPackage,
   jq,
@@ -286,6 +287,44 @@ let
         cp bundles.md $out/
       '';
     };
+
+    # Supply the same pinned archives the recipes fetch, so each machine
+    # test can run with the build engine offline.
+    pkgs.integration =
+      let
+        archive =
+          pin:
+          let
+            source = lib.importJSON pin;
+          in
+          pkgs.fetchurl {
+            inherit (source) url;
+            hash = source.integrity;
+          };
+      in
+      node-workspace.mkTest {
+        name = "lowland-pkgs-integration-test";
+        paths = [
+          "packages/lowland/src"
+          "packages/lowland/test/pkgs/fixture.ts"
+        ];
+        built.assets = [
+          assets.kernel
+          assets.agent
+        ];
+        assets = test-assets.select [ ];
+        env.LOWLAND_BUILD_INPUTS = lib.concatStringsSep ":" (
+          map toString [
+            build-seed
+            (archive ./src/pkgs/ccache/source.json)
+            (archive ./src/pkgs/sqlite3/source.json)
+            (archive ./src/pkgs/zlib/source.json)
+          ]
+        );
+        command = ''
+          timeout --kill-after=5 600 pnpm --filter=lowland test:pkgs
+        '';
+      };
 
     guest.integration = node-workspace.mkTest {
       name = "lowland-guest-integration-test";
