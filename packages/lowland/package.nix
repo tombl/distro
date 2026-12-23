@@ -442,6 +442,8 @@ let
           "packages/lowland/src"
           "packages/lowland/test"
           "packages/lowland/README.md"
+          "docs"
+          "README.md"
         ];
         built.assets = lib.attrValues assets;
         assets = imageAssets;

@@ -4,10 +4,11 @@
 
 - Flake-enabled [Nix](https://nixos.org/download) on any Linux distribution.
   Nix bootstraps every other dependency, including the toolchains.
-- On macOS, every package is a Linux derivation. Run nixpkgs'
-  [Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder)
-  and select a Linux system explicitly, e.g.
-  `nix build --system aarch64-linux .#busybox`.
+- On macOS, we recommend setting up the nixpkgs
+  [Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder).
+  Select the builder's system with each build, for example
+  `nix build --system aarch64-linux .#busybox`. Native builds on Apple
+  silicon are best effort.
 - Clone this repository and enter `nix develop` (or
   `echo 'use flake' > .envrc && direnv allow`, if you use direnv) to get the
   pinned environment.
@@ -36,9 +37,9 @@
   their tests in `tests/`.
 - `packages/*`: the JavaScript packages, built and tested with pnpm, and the
   scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
-  the native artifacts it owns sit beside it: `packages/linux-guest/agent/` is
-  the guest agent (`jsPackages.linux-guest.agent`) and
-  `packages/linux-guest/tests/fixtures/` holds the guest programs its tests
+  the native artifacts it owns sit beside it: `packages/lowland/agent/` is
+  the guest agent (`jsPackages.lowland.agent`) and
+  `packages/lowland/test/guest/fixtures/` holds the guest programs its tests
   run.
 - `apps/*`: deployables, the scope's `apps`, each with its recipe and the
   artifacts it owns. `apps/site` is low.land, including its root filesystem,
@@ -47,6 +48,22 @@
 - `flake.nix`: pins nixpkgs and instantiates the scope. Its `packages` output
   flattens the scope, `jsPackages`, and `apps` into one namespace, so
   `nix build .#kernel` and `nix build .#site` work as before.
+
+## Adding a JavaScript recipe
+
+The npm package exposes the [recipe collection](packages/lowland/src/pkgs)
+as `lowland/pkgs`. Put `recipe.ts`, the source pin, patches and guest tests
+together in a directory named after the package. Export the recipe from
+[index.ts](packages/lowland/src/pkgs/index.ts). See
+[Package recipes](docs/recipes/packages.md) for examples.
+
+Run `nix build .#checks.x86_64-linux.lowland-check-pkgs-integration` to
+compile and test the recipes offline. Add any new archive pins to the
+check's input list in [package.nix](packages/lowland/package.nix).
+For a single test, run `node --test src/pkgs/zlib/tests/zlib.test.ts` in
+`packages/lowland` with the machine assets installed. Set
+`LOWLAND_BUILD_INPUTS` to the local seed and source archive paths separated
+like `PATH` to exercise the same offline build.
 
 ## Publishing packages
 
@@ -85,8 +102,10 @@ depending on image composition order.
   without seeing the file you just added.
 - `nix run` builds and starts the system in your terminal. Run
   `nix run . -- --help` for debug flags and host integration options.
-- `nix run .#serve` hosts the same site published at https://linux.tombl.dev so
-  you can poke it locally with browser devtools.
+- Run `pnpm install --frozen-lockfile` once, then `pnpm check` to check the
+  workspace and release scripts. This builds the Lowland declarations and
+  runs the packaging and bridge unit tests. To run the same checks in a clean
+  Linux build, use `nix build .#checks.x86_64-linux.typecheck`.
 - `nix build .#<pkg>` builds one package; `nix flake check` builds every VM and
   formatting check.
 - `nix develop .#sdk` is a shell for porting outside Nix: `$CC`, `$CXX`,
@@ -130,3 +149,25 @@ incremental state in your checkout.
   whole scope by importing `./distro` with `debug = true`.
 - Use Chrome DevTools with the
   [DWARF debug extension](https://goo.gle/wasm-debugging-extension)
+
+## Releasing
+
+A workspace package is published to npm iff its `package.json` is not
+`"private": true`. `node scripts/packages.ts` prints that set, and the archive
+build (`.#npm-packages`), the release job, its dry run and the trusted-publishing
+setup all read it. Publishing a new package takes three steps:
+
+1. Remove `"private": true` and fill in the npm metadata; `packages.ts` lists
+   what's missing.
+2. Add the package's derivation to the map in `distro/build-support/node/npm-packages.nix`. The
+   `npm-packages-check-published-set` check fails until the map matches.
+3. Run `scripts/npm-trust-setup.sh`, which claims the name on npm and trusts
+   `ci.yml` to publish it.
+
+Published packages and the private packages they bundle share one version.
+Every other workspace package has none. To release, add the changes to
+`CHANGELOG.md` under `[Unreleased]`, then run `pnpm release <major|minor|patch>`
+on a clean, current `main`. It bumps the versions, dates the changelog section,
+and pushes the commit with a `v` tag. The tag's CI run publishes the packages
+and creates the GitHub release with the archives attached. Every other run
+performs the same steps as a dry run in the "Release dry run" job.
