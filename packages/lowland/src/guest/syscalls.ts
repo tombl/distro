@@ -1,6 +1,6 @@
-// The guest syscall table (protocol v3): what the bytes on a lane mean.
+// The guest syscall table: what the bytes on a lane mean.
 //
-// Each exported function is one syscall the veneer composes, defined once:
+// Each exported function is one syscall the host composes, defined once:
 // wire encoding, reply decoding, 64-bit argument splitting, and errno
 // conversion all live in the definition, so call sites read like strace
 // output. A failed syscall throws SystemError; callers that use an errno
@@ -10,16 +10,39 @@
 // Wire shape, both directions fully determined (no framing):
 //   syscall request: { kind u8 = 1, nr u32, arg_kinds u8[6], arg_values u64[6] }
 //                    then in-blob bytes in argument order
-//   spawn request:   { kind u8 = 2, len u32 } then { argc u32 } argc x string,
-//                    string cwd, { envc u32 } envc x string  (string = u32 len + bytes)
-//   reap request:    { kind u8 = 3, pid u32 }
+//   spawn request:   { kind u8 = 2, len u32 } then a command, { flags u32 },
+//                    { count u32 } and count file actions
+//   command:         { argc u32 } argc x string, string cwd, { envc u32 }
+//                    envc x string  (string = u32 len + bytes)
+//   file action:     { op u32 = 1 (dup2), fd u32, newfd u32 }
+//                  | { op u32 = 2 (open), newfd u32, oflag u32, mode u32, string path }
+//                  | { op u32 = 3 (close), fd u32 }
 //   reply:           { ret i64, errno u32 } then, when ret != -1: each
 //                    out-blob (full: capacity bytes; ret-sized: min(capacity,
-//                    ret) bytes), or the spawn/reap reply body.
+//                    ret) bytes), or the spawn reply body { pid u32 }.
 
-import { Bytes, FixedArray, I64LE, Struct, U32LE, U64LE, U8 } from "@lowland/bytes";
-import { AT, NR, Stat, stat_size, SystemError } from "./abi.ts";
+import { Bytes, FixedArray, I64LE, Struct, U32LE, U64LE, U8 } from "../bytes/index.ts";
+import {
+  AT,
+  E,
+  epoll_event,
+  F,
+  NR,
+  O,
+  OpenHow,
+  P,
+  SIG,
+  Siginfo,
+  siginfo_size,
+  Stat,
+  stat_size,
+  SystemError,
+  TIOC,
+  W,
+  Winsize,
+} from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
+import { asyncDispose } from "../internal/disposal.ts";
 
 /** Host convention for bulk I/O: syscall data payloads are at most 32 KiB. */
 export const CHUNK = 32 * 1024;
@@ -31,7 +54,6 @@ const MAX_BLOB = 128 * 1024;
 
 const REQ_SYSCALL = 1;
 const REQ_SPAWN = 2;
-const REQ_REAP = 3;
 
 const ARG_SCALAR = 0;
 const ARG_IN = 1;
@@ -48,13 +70,6 @@ class SyscallReq extends Struct({
 class ReplyHead extends Struct({
   ret: I64LE,
   errno: U32LE,
-}) {}
-
-class SpawnReply extends Struct({
-  pid: U32LE,
-  stdin: U32LE,
-  stdout: U32LE,
-  stderr: U32LE,
 }) {}
 
 /** An fd owned by the host in the guest's fd table. Closes exactly once no
@@ -78,7 +93,7 @@ export class GuestFd implements AsyncDisposable {
     return (this.#close ??= syscall(this.session, NR.close, this.fd).then(() => {}));
   }
 
-  async [Symbol.asyncDispose](): Promise<void> {
+  async [asyncDispose](): Promise<void> {
     await this.close();
   }
 }
@@ -90,10 +105,16 @@ type Arg =
   | { in: Uint8Array }
   | { out: number; ret_sized?: boolean };
 
-async function syscall(
+function syscall(session: GuestSession, nr: number, ...args: Arg[]) {
+  return syscall_with(session, nr, args);
+}
+
+async function syscall_with(
   session: GuestSession,
   nr: number,
-  ...args: Arg[]
+  args: readonly Arg[],
+  // Called once the request is written to its lane.
+  sent?: () => void,
 ): Promise<{
   ret: bigint;
   out: Uint8Array[]; // one entry per out arg, in order; empty when ret is -1
@@ -128,6 +149,7 @@ async function syscall(
 
   const { ret, errno, out } = await session.exchange(async (lane) => {
     await lane.write(request.array);
+    sent?.();
     const reply = new ReplyHead(await lane.read(ReplyHead.size));
     if (reply.ret === -1n) return { ret: reply.ret, errno: reply.errno, out: [] };
     const out: Uint8Array[] = [];
@@ -145,8 +167,8 @@ async function syscall(
 }
 
 // --- the table -------------------------------------------------------------
-// Paths are always absolute in this library, so the dirfd of every *at
-// syscall is hardcoded to AT_FDCWD.
+// Paths normally start at the session root. openat2 also supports resolving
+// paths inside a future root via its directory descriptor.
 
 export async function openat(
   session: GuestSession,
@@ -155,6 +177,30 @@ export async function openat(
   mode: number,
 ): Promise<GuestFd> {
   const { ret } = await syscall(session, NR.openat, AT.FDCWD, c_string(path), flags, mode);
+  return new GuestFd(session, Number(ret), path);
+}
+
+/** openat2(2): opens `path` relative to `dirfd`, resolved as `how.resolve` says. */
+export async function openat2(
+  session: GuestSession,
+  dirfd: GuestFd,
+  path: string,
+  how: { flags: number; resolve: number },
+): Promise<GuestFd> {
+  const bytes = new Bytes(OpenHow.size);
+  bytes.alloc(OpenHow).value = {
+    flags: BigInt(how.flags),
+    mode: 0n,
+    resolve: BigInt(how.resolve),
+  };
+  const { ret } = await syscall(
+    session,
+    NR.openat2,
+    dirfd,
+    c_string(path),
+    { in: bytes.array },
+    OpenHow.size,
+  );
   return new GuestFd(session, Number(ret), path);
 }
 
@@ -200,6 +246,10 @@ export async function ftruncate64(fd: GuestFd, length: bigint): Promise<void> {
   // wasm32 register pairing.
   const len = BigInt.asUintN(64, length);
   await syscall(fd.session, NR.ftruncate64, fd, len & 0xffffffffn, len >> 32n);
+}
+
+export async function sync(session: GuestSession): Promise<void> {
+  await syscall(session, NR.sync);
 }
 
 export async function fsync(fd: GuestFd): Promise<void> {
@@ -306,8 +356,53 @@ export async function umount2(session: GuestSession, target: string, flags: numb
   await syscall(session, NR.umount2, c_string(target), flags);
 }
 
+/** Makes a pipe, returning its read and write ends. */
+export async function pipe2(session: GuestSession, flags: number): Promise<[GuestFd, GuestFd]> {
+  const { out } = await syscall(session, NR.pipe2, { out: 8 }, flags);
+  const view = new DataView(out[0]!.buffer, out[0]!.byteOffset);
+  return [
+    new GuestFd(session, U32LE.get(view, 0), "pipe"),
+    new GuestFd(session, U32LE.get(view, 4), "pipe"),
+  ];
+}
+
 export async function kill(session: GuestSession, pid: number, signal: number): Promise<void> {
   await syscall(session, NR.kill, pid, signal);
+}
+
+/**
+ * Sends `signal` to PID 1 to power the guest off or reboot it. Resolves
+ * `true` once the guest has the request, and `false` if it never got it.
+ * PID 1's shutdown may end the session before the reply arrives, which is
+ * no failure: the request went out, so the shutdown is under way.
+ */
+export async function signal_init(session: GuestSession, signal: number): Promise<boolean> {
+  let sent = false;
+  try {
+    await syscall_with(session, NR.kill, [1, signal], () => (sent = true));
+    return true;
+  } catch (error) {
+    if (error instanceof SystemError) return false;
+    return sent;
+  }
+}
+
+/** Resizes a terminal; the kernel sends SIGWINCH to its foreground group. */
+export async function set_window_size(fd: GuestFd, rows: number, columns: number): Promise<void> {
+  const size = new Bytes(Winsize.size);
+  size.alloc(Winsize).value = { ws_row: rows, ws_col: columns, ws_xpixel: 0, ws_ypixel: 0 };
+  await syscall(fd.session, NR.ioctl, fd, TIOC.SWINSZ, { in: size.array });
+}
+
+/** Unlocks a pseudoterminal's subsidiary so it can be opened: unlockpt(3). */
+export async function unlock_terminal(fd: GuestFd): Promise<void> {
+  await syscall(fd.session, NR.ioctl, fd, TIOC.SPTLCK, { in: new Uint8Array(4) });
+}
+
+/** The number N of a pseudoterminal's subsidiary, `/dev/pts/N`. */
+export async function terminal_number(fd: GuestFd): Promise<number> {
+  const { out } = await syscall(fd.session, NR.ioctl, fd, TIOC.GPTN, { out: 4 });
+  return U32LE.get(new DataView(out[0]!.buffer, out[0]!.byteOffset), 0);
 }
 
 export async function getpid(session: GuestSession): Promise<number> {
@@ -315,32 +410,167 @@ export async function getpid(session: GuestSession): Promise<number> {
   return Number(ret);
 }
 
-// --- process lifecycle (the agent's only domain knowledge) -----------------
-
-export interface Spawned {
-  pid: number;
-  stdin: GuestFd;
-  stdout: GuestFd;
-  stderr: GuestFd;
+export async function chdir(session: GuestSession, path: string): Promise<void> {
+  await syscall(session, NR.chdir, c_string(path));
 }
 
+export async function pivot_root(
+  session: GuestSession,
+  newRoot: string,
+  putOld: string,
+): Promise<void> {
+  await syscall(session, NR.pivot_root, c_string(newRoot), c_string(putOld));
+}
+
+/** Sets O_NONBLOCK on `fd`. The flag belongs to the open file description,
+ *  which a process shares through dup2, so use it on host ends only. */
+export async function nonblock(fd: GuestFd): Promise<void> {
+  const { ret } = await syscall(fd.session, NR.fcntl64, fd, F.GETFL);
+  await syscall(fd.session, NR.fcntl64, fd, F.SETFL, Number(ret) | O.NONBLOCK);
+}
+
+// --- readiness and children --------------------------------------------------
+
+/** Adds, modifies or removes `fd` in an epoll set; `token` comes back with
+ *  its events. */
+export async function epoll_ctl(
+  op: number,
+  fd: GuestFd,
+  events: number,
+  token: number,
+): Promise<void> {
+  const event = new Uint8Array(epoll_event.size);
+  const view = new DataView(event.buffer);
+  view.setUint32(epoll_event.events, events >>> 0, true);
+  view.setBigUint64(epoll_event.data, BigInt(token), true);
+  await syscall(fd.session, NR.epoll_ctl, fd.session.epoll, op, fd, { in: event });
+}
+
+/** A nonblocking signalfd that reads SIGCHLD, which the session keeps
+ *  blocked so every child's exit stays pending for it. */
+export async function child_signals(session: GuestSession): Promise<GuestFd> {
+  const mask = new Uint8Array(8);
+  new DataView(mask.buffer).setBigUint64(0, 1n << BigInt(SIG.CHLD - 1), true);
+  const { ret } = await syscall(
+    session,
+    NR.signalfd4,
+    -1,
+    { in: mask },
+    mask.byteLength,
+    O.NONBLOCK | O.CLOEXEC,
+  );
+  return new GuestFd(session, Number(ret), "signalfd");
+}
+
+/**
+ * waitid(2) for a child of the session. Without `pid`, peeks at any exited
+ * child without blocking or consuming it; with `pid`, blocks until that
+ * child exits and consumes it. `code` is its si_code (`CLD.*`) and `status`
+ * the raw si_status: an exit code, or the signal that ended it. Null when
+ * no child has exited yet, or there is no such child.
+ */
+export async function wait_child(
+  session: GuestSession,
+  pid?: number,
+): Promise<{ pid: number; status: number; code: number } | null> {
+  const [idtype, id, options] =
+    pid === undefined ? [P.ALL, 0, W.EXITED | W.NOHANG | W.NOWAIT] : [P.PID, pid, W.EXITED];
+  let out: Uint8Array[];
+  try {
+    ({ out } = await syscall(session, NR.waitid, idtype, id, { out: siginfo_size }, options, 0));
+  } catch (error) {
+    if (error instanceof SystemError && error.errno === E.CHILD) return null;
+    throw error;
+  }
+  const info = new Siginfo(out[0]!);
+  return info.si_pid === 0
+    ? null
+    : { pid: info.si_pid, status: info.si_status, code: info.si_code };
+}
+
+/** A pidfd for a child of the session, which stays valid after it exits. */
+export async function pidfd_open(session: GuestSession, pid: number): Promise<GuestFd> {
+  const { ret } = await syscall(session, NR.pidfd_open, pid, 0);
+  return new GuestFd(session, Number(ret), "pidfd");
+}
+
+export async function pidfd_send_signal(fd: GuestFd, signal: number): Promise<void> {
+  await syscall(fd.session, NR.pidfd_send_signal, fd, signal, 0, 0);
+}
+
+// --- spawn (the agent's only domain knowledge) -----------------------------
+
+/** A spawn's flags. */
+export const SPAWN = {
+  /** `POSIX_SPAWN_SETSID`: the process leads a new session. */
+  SETSID: 1,
+  /** `POSIX_SPAWN_SETSIGDEF` for every signal, so the process does not
+   *  inherit the agent's ignored `SIGPIPE`. */
+  SETSIGDEF: 2,
+} as const;
+
+/** A posix_spawn file action. The process runs them in order, after it
+ *  changes to its working directory, on descriptors of the session. */
+export type FileAction =
+  | { op: "dup2"; fd: GuestFd | number; newfd: number }
+  | { op: "open"; path: string; oflag: number; mode?: number; newfd: number }
+  | { op: "close"; fd: number };
+
+const FILE_ACTION = { dup2: 1, open: 2, close: 3 } as const;
+
+function write_string(payload: Bytes, value: string) {
+  const bytes = new TextEncoder().encode(value);
+  payload.alloc(U32LE).value = bytes.byteLength;
+  payload.append(bytes);
+}
+
+function command_payload(
+  payload: Bytes,
+  argv: readonly string[],
+  cwd: string,
+  env: readonly string[],
+) {
+  payload.alloc(U32LE).value = argv.length;
+  for (const arg of argv) write_string(payload, arg);
+  write_string(payload, cwd);
+  payload.alloc(U32LE).value = env.length;
+  for (const entry of env) write_string(payload, entry);
+}
+
+/** posix_spawn in the guest: searches the `PATH` in `env` for `argv[0]`,
+ *  and returns the pid. The process inherits only the descriptors the file
+ *  actions put in place, because every descriptor the host holds is
+ *  close-on-exec. */
 export async function spawn(
   session: GuestSession,
   argv: readonly string[],
   cwd: string,
   env: readonly string[],
-): Promise<Spawned> {
+  flags: number,
+  actions: readonly FileAction[],
+): Promise<number> {
   const payload = new Bytes();
-  const write_string = (value: string) => {
-    const bytes = new TextEncoder().encode(value);
-    payload.alloc(U32LE).value = bytes.byteLength;
-    payload.append(bytes);
-  };
-  payload.alloc(U32LE).value = argv.length;
-  for (const arg of argv) write_string(arg);
-  write_string(cwd);
-  payload.alloc(U32LE).value = env.length;
-  for (const entry of env) write_string(entry);
+  command_payload(payload, argv, cwd, env);
+  payload.alloc(U32LE).value = flags;
+  payload.alloc(U32LE).value = actions.length;
+  for (const action of actions) {
+    payload.alloc(U32LE).value = FILE_ACTION[action.op];
+    switch (action.op) {
+      case "dup2":
+        payload.alloc(U32LE).value = typeof action.fd === "number" ? action.fd : action.fd.fd;
+        payload.alloc(U32LE).value = action.newfd;
+        break;
+      case "open":
+        payload.alloc(U32LE).value = action.newfd;
+        payload.alloc(U32LE).value = action.oflag;
+        payload.alloc(U32LE).value = action.mode ?? 0;
+        write_string(payload, action.path);
+        break;
+      case "close":
+        payload.alloc(U32LE).value = action.fd;
+        break;
+    }
+  }
 
   const request = new Bytes();
   request.alloc(U8).value = REQ_SPAWN;
@@ -353,34 +583,11 @@ export async function spawn(
     await lane.write(request.array);
     const reply = new ReplyHead(await lane.read(ReplyHead.size));
     if (reply.ret === -1n) return { errno: reply.errno };
-    const body = new SpawnReply(await lane.read(SpawnReply.size));
-    return { body: { pid: body.pid, stdin: body.stdin, stdout: body.stdout, stderr: body.stderr } };
-  });
-  if (!result.body) throw new SystemError(result.errno);
-  return {
-    pid: result.body.pid,
-    stdin: new GuestFd(session, result.body.stdin, `${argv[0]}:stdin`),
-    stdout: new GuestFd(session, result.body.stdout, `${argv[0]}:stdout`),
-    stderr: new GuestFd(session, result.body.stderr, `${argv[0]}:stderr`),
-  };
-}
-
-/** Blocking waitpid in the guest; returns the raw wait status. Every spawn
- *  must be reaped exactly once or the agent's process table leaks. */
-export async function reap(session: GuestSession, pid: number): Promise<number> {
-  const request = new Bytes();
-  request.alloc(U8).value = REQ_REAP;
-  request.alloc(U32LE).value = pid;
-
-  const result = await session.exchange(async (lane) => {
-    await lane.write(request.array);
-    const reply = new ReplyHead(await lane.read(ReplyHead.size));
-    if (reply.ret === -1n) return { errno: reply.errno };
     const body = await lane.read(4);
-    return { status: U32LE.get(new DataView(body.buffer, body.byteOffset), 0) };
+    return { pid: U32LE.get(new DataView(body.buffer, body.byteOffset), 0) };
   });
-  if (result.status === undefined) throw new SystemError(result.errno);
-  return result.status;
+  if (result.pid === undefined) throw new SystemError(result.errno);
+  return result.pid;
 }
 
 // A path argument: UTF-8 bytes plus a trailing NUL, passed as an in-blob.
