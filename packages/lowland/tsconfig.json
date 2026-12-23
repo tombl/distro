@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "declaration": true,
+    "stripInternal": true,
+    "rootDir": "./src",
+    "outDir": "./dist"
+  },
+  "exclude": ["src/pkgs/*/tests/**"],
+  "include": ["src/**/*.ts"]
+}

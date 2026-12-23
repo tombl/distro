@@ -4,12 +4,13 @@ packages:
   - packages/kernel
   - packages/browser-tests
   - packages/linux-guest
+  - packages/lowland
   - packages/runner
 
 catalog:
   "@playwright/test": 1.64.1
-  "@types/node": ^26
-  typescript: ^7.0.2
+  "@types/node": ^26.6.12
+  typescript: ^7.1.2
 
 linkWorkspacePackages: true
 
