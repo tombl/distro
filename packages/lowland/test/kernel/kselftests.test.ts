@@ -8,6 +8,27 @@ import { bootMachine } from "../../src/machine/index.ts";
 import { lib } from "../../src/pkgs/index.ts";
 import { Console, pack } from "./probe.ts";
 
+// Left out, by suite:
+//
+// futex: futex_wait and futex_waitv use System V shared memory, and futex_wait
+// also a shared file mapping. futex_wait_uninitialized_heap and
+// futex_wait_private_mapped_file map memory. futex_requeue expects a thread to
+// block within 10 ms of its creation, which can take longer here.
+// futex_requeue_pi and futex_requeue_pi_signal_restart need a signal to
+// interrupt a thread that waits in a futex system call.
+//
+// mqueue: mq_perf_tests is a benchmark, and needs popt.
+//
+// openat2: rename_attack_test forks. resolve_test mounts a tmpfs in a mount
+// namespace.
+//
+// pidfd: pidfd_poll_test and pidfd_getfd_test fork. pidfd_wait calls clone3(),
+// which doesn't take a stack here. pidfd_fdinfo_test and pidfd_setns_test need
+// several kinds of namespace. pidfd_test itself lacks the cases that recycle
+// a PID in a namespace or share a mapping.
+//
+// The last two groups were left out before the kernel had namespaces.
+
 /** The kernel's own tests, from the revision bootstrap/by-name/linux builds. */
 const REVISION = "a728857396fae49a6ba1da44dc999e98f52a2745";
 const SOURCES = {

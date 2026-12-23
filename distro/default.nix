@@ -1,5 +1,5 @@
 # What ../bootstrap doesn't need: the Nix SDK and the porting template, with what
-# they use, and two kernel test suites.
+# they use.
 {
   pkgs,
   debug ? false,
