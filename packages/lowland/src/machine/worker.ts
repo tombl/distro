@@ -10,8 +10,9 @@ import {
 } from "./exec-cache.ts";
 import { after_instances, outlive_instance } from "./instances.ts";
 import { copy_nonzero_pages } from "./nonzero-pages.ts";
-import { platform } from "./platform.ts";
+import { getBuiltinModule, platform } from "./platform.ts";
 import { zero_memory } from "./scrub.ts";
+import type { StartedMessage } from "./spawn.ts";
 import { assert } from "../internal/assert.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
@@ -1405,3 +1406,6 @@ listen_endpoint(endpoint, {
     start(message, null);
   },
 });
+
+// The page holds its messages to a web worker until this one: see spawn.ts.
+if (!getBuiltinModule) post_endpoint(endpoint, { type: "started" } satisfies StartedMessage);
