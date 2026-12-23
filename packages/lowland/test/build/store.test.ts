@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: MIT
+
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
+import type { Executor } from "../../src/build/build.ts";
+import { diskStore } from "../../src/node/disk-store.ts";
+import * as b from "../../src/build/index.ts";
+import { packTree } from "../../src/erofs/index.ts";
+
+async function temporary(t: TestContext) {
+  const dir = await mkdtemp(join(tmpdir(), "lowland-store-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const sha256 = (bytes: string) => createHash("sha256").update(bytes).digest("hex");
+const data = (text: string) => new TextEncoder().encode(text);
+
+// Exercise the same packed output path as a guest, using only declared inputs.
+function compiler(keys: string[]): Executor {
+  return {
+    identity: "compiler/1;cpus=4",
+    async run(step, { ingest }) {
+      keys.push(step.key);
+      const binary = data(step.root.hash);
+      return ingest(
+        packTree({
+          type: "directory",
+          entries: { binary: { type: "file", mode: 0o755, data: binary } },
+        }),
+      );
+    },
+  };
+}
+
+test("independent stores reproduce action keys and packed outputs from equivalent host and image inputs", async (t) => {
+  const dir = await temporary(t);
+  const compile = async (name: string, reverse: boolean) => {
+    const src = join(dir, name, "source");
+    await mkdir(src, { recursive: true });
+    const files = ["main.c", "lib.c"];
+    for (const file of reverse ? files.reverse() : files) await writeFile(join(src, file), file);
+    const store = diskStore(join(dir, name, "store #1"));
+    const keys: string[] = [];
+    const tool = { type: "file", data: data("compiler"), mode: 0o755 } as const;
+    const seed = b.image(b.file(packTree({ type: "directory", entries: { cc: tool } })));
+    const source = b.tree({ "/src": b.host(pathToFileURL(src)) });
+    const root = reverse ? b.union(source, seed) : b.union(seed, source);
+    const lib = b.exec({ root, argv: ["cc", "lib.c"], cwd: "/src" });
+    const app = b.exec({
+      root: b.tree({ "/": root, "/lib": lib }),
+      argv: ["cc", "main.c"],
+      cwd: "/src",
+    });
+    const result = await b.build(app, { store, executor: compiler(keys), jobs: reverse ? 1 : 3 });
+    assert.equal(keys.length, 2);
+    const reopened = await b.build(b.prebuilt(result.hash!), { store: diskStore(store.directory) });
+    const bytes = await (await reopened.read("/binary")).text();
+    assert.match(bytes, /^[0-9a-f]{64}$/);
+    assert.equal(await (await result.read("/binary")).text(), bytes);
+    return { keys, bytes, root: result.hash, packs: result.built.packs };
+  };
+  assert.deepEqual(await compile("one", false), await compile("two", true));
+});
+
+test("a changed guest ABI, CPU count or mount layout invalidates the action, a renamed cache does not", async () => {
+  const store = b.memoryStore();
+  const keys: string[] = [];
+  const root = b.tree({ "/cache/input": b.file("visible") });
+  const build = async (identity: string, caches?: Record<string, string>) => {
+    const action = b.exec({ root, argv: ["compile"], caches });
+    return b.build(action, { store, executor: { ...compiler(keys), identity } });
+  };
+  await build("guest/1;cpus=1");
+  await build("guest/1;cpus=1");
+  await build("guest/2;cpus=1");
+  await build("guest/2;cpus=2");
+  await build("guest/2;cpus=2", { "/cache": "a", "/tmp/cache": "b" });
+  await build("guest/2;cpus=2", { "/tmp/cache": "new", "/cache": "other" });
+  await build("guest/2;cpus=2", { "/cache2": "a", "/tmp/cache": "b" });
+  assert.equal(keys.length, 5);
+  assert.equal(new Set(keys).size, 5);
+});
+
+test("concurrent builds share a disk store without replacing open objects or leaving temporary files", async (t) => {
+  const dir = await temporary(t);
+  const store = diskStore(dir);
+  const bytes = "same input".repeat(10000);
+  const hash = await store.put(new Blob([bytes]));
+  const before = await stat((await store.file(hash))!);
+  const open = (await store.get(hash))!;
+  const action = b.exec({ root: b.tree({ "/input": b.file(bytes) }), argv: ["cc"] });
+  const results = await Promise.all(
+    Array.from({ length: 8 }, () =>
+      b.build(action, { store: diskStore(dir), executor: compiler([]) }),
+    ),
+  );
+  assert.equal(new Set(results.map((result) => result.hash)).size, 1);
+  assert.equal((await stat((await store.file(hash))!)).ino, before.ino);
+  assert.equal(await open.text(), bytes);
+  const keys: string[] = [];
+  const cached = await b.build(action, { store, executor: compiler(keys) });
+  assert.deepEqual(keys, []);
+  for (const result of results) {
+    assert.equal(
+      await (await result.read("binary")).text(),
+      await (await cached.read("binary")).text(),
+    );
+  }
+  assert.deepEqual(await readdir(join(dir, "tmp")), []);
+});
+
+test("disk store cleans up failed writes and reports filesystem errors as errors", async (t) => {
+  const dir = await temporary(t);
+  const store = diskStore(dir);
+  const key = sha256("action");
+  const hash = await store.put(new Blob(["ok"]));
+  await mkdir(join(dir, "refs", key));
+  await assert.rejects(store.putRef(key, hash), { code: "EISDIR" });
+  await assert.rejects(store.getRef(key), { code: "EISDIR" });
+  const path = store.temporary();
+  await writeFile(path, "wrong");
+  await assert.rejects(store.adopt(path, hash), /expected an object/);
+  const broken = new Blob(["incomplete"]);
+  Object.defineProperty(broken, "stream", {
+    value: async function* () {
+      yield data("first chunk");
+      throw new Error("source failed");
+    },
+  });
+  await assert.rejects(store.put(broken), /source failed/);
+  assert.equal(await store.get(sha256("first chunk")), undefined);
+  assert.deepEqual(await readdir(join(dir, "tmp")), []);
+  assert.equal(await (await store.get(hash))!.text(), "ok");
+});
+
+test("dangling action refs fall through to later stores or rebuild, without publishing remote hits locally", async () => {
+  const remote = b.memoryStore();
+  const keys: string[] = [];
+  const executor = compiler(keys);
+  const action = b.exec({ root: b.tree({}), argv: ["compile"] });
+  const result = await b.build(action, { store: remote, executor });
+  const stale = b.memoryStore();
+  const key = keys[0]!;
+  await stale.putRef(key, sha256("missing record"));
+  const local = b.memoryStore();
+  const store = b.overlayStore(local, b.overlayStore(stale, remote));
+  const hit = await b.build(action, { store, executor });
+  assert.equal(hit.hash, result.hash);
+  assert.equal(keys.length, 1);
+  assert.equal(await local.getRef(key), undefined);
+  assert.equal(await local.get(hit.hash!), undefined);
+  const rebuilt = await b.build(action, { store: stale, executor });
+  assert.equal(rebuilt.hash, result.hash);
+  assert.equal(keys.length, 2);
+  assert.equal(
+    await (await rebuilt.read("binary")).text(),
+    await (await result.read("binary")).text(),
+  );
+});
+
+test("HTTP substitution defers output bytes, distinguishes holes from corruption and supports read-only hits", async (t) => {
+  const dir = await temporary(t);
+  const remote = diskStore(dir);
+  const keys: string[] = [];
+  const executor = compiler(keys);
+  const root = b.tree({ "/src": b.file("input") });
+  const action = b.exec({ root, argv: ["compile"] });
+  const built = await b.build(action, { store: remote, executor });
+  const { pack, index } = built.built.packs[0]!;
+  const requested: string[] = [];
+  let missing: string | undefined;
+  let corrupt: string | undefined;
+  const server = createServer(async (req, res) => {
+    const [, , kind, id] = req.url!.split("/");
+    requested.push(id!);
+    if (id === corrupt) return res.end("wrong bytes");
+    if (id !== missing) {
+      if (kind === "refs") {
+        const hash = await remote.getRef(id!);
+        if (hash) return res.end(hash + "\n");
+      } else {
+        const blob = await remote.get(id!);
+        if (blob) return res.end(new Uint8Array(await blob.arrayBuffer()));
+      }
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const http = b.httpStore(`http://127.0.0.1:${address.port}/cache`);
+  const local = b.memoryStore();
+  const hit = await b.build(action, { store: b.overlayStore(local, http), executor });
+  assert.deepEqual(requested, [keys[0], await remote.getRef(keys[0]!)]);
+  assert.equal(hit.hash, built.hash);
+  assert.equal(await local.getRef(keys[0]!), undefined);
+  for (missing of [built.hash, index, pack]) {
+    await assert.rejects(hit.read("binary"), /no tree object|no file/);
+    assert.equal(await local.get(missing!), undefined);
+  }
+  missing = undefined;
+  corrupt = pack;
+  await assert.rejects(hit.read("binary"), /expected an object with hash/);
+  assert.equal(await local.get(pack), undefined);
+  corrupt = undefined;
+  assert.equal(await (await hit.read("binary")).text(), await (await built.read("binary")).text());
+  assert.ok(await local.get(pack));
+  const direct = await b.build(action, { store: http, executor });
+  assert.equal(direct.hash, built.hash);
+  missing = await remote.getRef(keys[0]!);
+  await assert.rejects(
+    b.build(action, { store: http, executor }),
+    /read-only store has no result for compile/,
+  );
+  assert.equal(keys.length, 1);
+});
