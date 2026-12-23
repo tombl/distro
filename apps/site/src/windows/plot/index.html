@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plot</title>
+  <style>
+    /* theme.css */
+    :root {
+      --line-1: light-dark(#284fc4, #ffdf81);
+      --line-2: light-dark(#c45620, #8eb5ff);
+      --line-3: light-dark(#087969, #88d2ac);
+      --line-4: light-dark(#994487, #f28ccb);
+      --line-5: light-dark(#8a6a00, #ff9b75);
+      --line-6: light-dark(#4a436e, #c0a2ff);
+    }
+    main {
+      position: relative;
+      touch-action: pan-y;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+    #message {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      color: var(--muted);
+    }
+    #readout {
+      display: flex;
+      align-items: baseline;
+      gap: 6px 16px;
+      flex-wrap: wrap;
+      padding: 9px 12px;
+      font: var(--ui);
+      font-variant-numeric: tabular-nums;
+    }
+    #readout div {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+      color: var(--muted);
+    }
+    #readout span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    #readout div + div::before {
+      content: "";
+      width: 12px;
+      border-radius: 1px;
+      border-top: 3px solid var(--series);
+      align-self: center;
+    }
+    #readout b {
+      color: var(--ink);
+      font-weight: 600;
+    }
+  </style>
+  <body class="app">
+    <div id="readout" hidden></div>
+    <main>
+      <canvas
+        tabindex="0"
+        role="slider"
+        aria-label="Sample"
+        aria-valuemin="1"
+        aria-valuemax="1"
+        aria-valuenow="1"
+      ></canvas>
+      <div id="message">Waiting for data…</div>
+    </main>
+    <footer class="bar"><output class="grow" aria-live="off">Reading…</output></footer>
+    <script type="module">
+      // app.js
+    </script>
+  </body>
+</html>
