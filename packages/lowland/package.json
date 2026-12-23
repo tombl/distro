@@ -24,9 +24,10 @@
   "scripts": {
     "build": "tsc",
     "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
-    "test": "node --test --test-concurrency=1 test/network/*.test.ts",
+    "test": "node --test --test-concurrency=1 test/machine/*.test.ts test/network/*.test.ts",
+    "test:machine": "node --test test/machine/*.test.ts",
     "test:network": "node --test test/network/*.test.ts",
-    "test:unit": "node --test test/network/*.test.ts"
+    "test:unit": "node --test test/machine/*.test.ts test/network/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",
