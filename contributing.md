@@ -57,13 +57,10 @@ together in a directory named after the package. Export the recipe from
 Tests can boot a machine with just the packages they need: see `boot` in
 [guest.ts](packages/lowland/test/pkgs/guest.ts).
 
-Run `nix build .#checks.x86_64-linux.lowland-check-pkgs-integration` to
-compile and test ccache, SQLite and zlib offline. Archives they come to need
-go in the check's input list in [package.nix](packages/lowland/package.nix).
-For a single test, run `node --test src/pkgs/zlib/tests/zlib.test.ts` in
-`packages/lowland` with the machine assets installed. Set
-`LOWLAND_BUILD_INPUTS` to the local seed and source archive paths separated
-like `PATH` to exercise the same offline build.
+Run `pnpm artifacts` once, and then `node --test src/pkgs/zlib/tests/zlib.test.ts`
+in `packages/lowland` for a single package, or `pnpm --filter=lowland test:pkgs`
+for all of them. To build without a network, set `LOWLAND_BUILD_INPUTS` to the
+paths of the seed and the source archives, separated like `PATH`.
 
 ## Publishing packages
 
@@ -104,8 +101,7 @@ depending on image composition order.
   machine. Run `nix run . -- run --help` for its options.
 - Run `pnpm install --frozen-lockfile` once, then `pnpm check` to check the
   workspace and release scripts. This builds the Lowland declarations and
-  runs the packaging and bridge unit tests. To run the same checks in a clean
-  Linux build, use `nix build .#checks.x86_64-linux.typecheck`.
+  runs the packaging and bridge unit tests.
 - `pnpm --filter=lowland build:images` builds the images the npm package ships
   from [images.ts](packages/lowland/images.ts), without Nix. The package's
   image and command-line tests run it first.

@@ -106,11 +106,6 @@ in
         lowland = js.callPackage ../packages/lowland/package.nix { };
         # The archives a release publishes to npm, one per published package.
         npm-packages = js.callPackage ./build-support/node/npm-packages.nix { };
-        browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
-        # The fixed layout behind $LOWLAND_TEST_ASSETS in the Nix checks.
-        test-assets = js.callPackage ./build-support/node/test-assets.nix {
-          inherit (self.apps) site;
-        };
       });
 
       # Deployables: apps/<name>, which see the JavaScript packages too.

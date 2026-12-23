@@ -84,7 +84,6 @@
         }
         // {
           by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
-          typecheck = wasmpkgs.callPackage ./distro/build-support/node/typecheck.nix { };
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
             cp -r ${self} tree
             chmod -R u+w tree
