@@ -13,6 +13,7 @@
     "src/network/index.ts",
     "src/guest/index.ts",
     "src/image/index.ts",
+    "src/erofs/index.ts",
     "src/browser/index.ts"
   ]
 }
