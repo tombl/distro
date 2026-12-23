@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+printf 'Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
+uname -srm
+hostname
+cut -d. -f1 /proc/uptime
+awk '/^MemTotal:|^MemAvailable:/ { print $2 }' /proc/meminfo
+grep -c '^processor' /proc/cpuinfo

@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+file=/root/notes.txt
+case "$REQUEST_METHOD" in
+GET)
+  printf 'Content-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
+  cat "$file"
+  ;;
+POST)
+  length=${CONTENT_LENGTH:-0}
+  case "$length" in
+  ''|*[!0-9]*) printf 'Status: 400 Bad Request\r\n\r\n'; exit ;;
+  esac
+  if [ "$length" -gt 65536 ]; then
+    printf 'Status: 413 Content Too Large\r\n\r\n'
+    exit
+  fi
+  tmp=$(mktemp /root/.note.XXXXXX)
+  trap 'rm -f "$tmp"' EXIT
+  head -c "$length" > "$tmp"
+  test "$(wc -c < "$tmp")" -eq "$length"
+  mv "$tmp" "$file"
+  printf 'Content-Type: text/plain\r\nCache-Control: no-store\r\n\r\nsaved\n'
+  ;;
+*) printf 'Status: 405 Method Not Allowed\r\n\r\n' ;;
+esac
