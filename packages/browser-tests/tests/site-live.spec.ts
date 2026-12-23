@@ -559,6 +559,7 @@ async function checkManifest(page: Page) {
     sizes: [
       [192, 192],
       [512, 512],
+      [512, 512],
     ],
   });
 }

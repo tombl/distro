@@ -1,5 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect x="1" y="1" width="62" height="62" rx="13" fill="#252524"/>
-  <path d="m13 20 13 12-13 12" stroke="#f6f5f2" stroke-width="5" stroke-linejoin="round" fill="none"/>
-  <path d="M31 44h20" stroke="#f5d668" stroke-width="5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The source of every icon. Run scripts/icons.ts after changing it. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2c30"/>
+      <stop offset="1" stop-color="#18181a"/>
+    </linearGradient>
+    <linearGradient id="y" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe694"/>
+      <stop offset="1" stop-color="#f7cf5c"/>
+    </linearGradient>
+  </defs>
+  <!-- Whole pixels in a 16-pixel browser tab. -->
+  <style>
+    #small { display: none }
+    @media (max-width: 20px) {
+      #art { display: none }
+      #small { display: inline }
+    }
+  </style>
+  <rect id="tile" x="16" y="16" width="992" height="992" rx="208" fill="url(#g)"/>
+  <g id="art">
+    <path fill="#f1f1f4" d="M284.6 500h47.8l-46 354h-47.8zM414.1 500h47.8l-46 354h-47.8zM170 589.4h350v47.8H170zM170 716.8h350v47.8H170z"/>
+    <rect x="600" y="500" width="200" height="354" rx="10" fill="url(#y)"/>
+  </g>
+  <g id="small">
+    <path fill="#f1f1f4" d="M192 384h64v512h-64zM384 384h64v512h-64zM128 512h384v64H128zM128 704h384v64H128z"/>
+    <path fill="url(#y)" d="M640 384h192v512H640z"/>
+  </g>
 </svg>
