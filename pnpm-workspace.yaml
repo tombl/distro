@@ -1,6 +1,7 @@
 packages:
   - apps/bridge-site
   - distro/build-support/vm-test
+  - packages/bundle-check
   - packages/lowland
   - packages/browser-tests
   - packages/runner
