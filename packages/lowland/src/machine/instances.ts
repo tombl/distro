@@ -31,17 +31,26 @@ export function outlive_instance(
   registry.register(instance, memories);
 }
 
-/*
+/**
  * An idle worker does not collect by itself. WebKit collects once a worker
  * has allocated about as much as its heap held after the last collection,
  * counting the whole size of each shared memory. transfer() frees a buffer
  * at once, so that this only counts as allocated and its pages stay untouched.
+ *
+ * WebKit takes buffers from the address space that shared memories reserve.
+ * If that runs out, large ones fail, and it fills up for good unless smaller
+ * ones let the workers that ended give theirs back.
  */
-function allocate(): void {
-  try {
-    for (let i = 0; i < 4; i++) new ArrayBuffer(64 * 2 ** 20).transfer(0);
-  } catch {
-    // Out of memory: a later call tries again.
+export function allocate(): void {
+  let left = 256 * 2 ** 20;
+  let size = 64 * 2 ** 20;
+  while (left > 0 && size >= 2 ** 16) {
+    try {
+      new ArrayBuffer(size).transfer(0);
+      left -= size;
+    } catch {
+      size /= 4;
+    }
   }
 }
 
