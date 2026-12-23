@@ -56,6 +56,7 @@ let
         "rootfs.erofs"
         "scheduler-handoff.erofs"
         "thread-trap.erofs"
+        "trap-signal.erofs"
       ];
     };
 in

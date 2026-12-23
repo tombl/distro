@@ -36,6 +36,7 @@ const assets = new Set([
   "rootfs.erofs",
   "scheduler-handoff.erofs",
   "thread-trap.erofs",
+  "trap-signal.erofs",
 ]);
 
 // Production and previews fetch the independently published repository. The

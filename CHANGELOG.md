@@ -223,6 +223,11 @@
 - Fixed a process hanging when one of its threads crashed, such as by
   overflowing the call stack, while others were waiting. A crash in any thread
   now kills the whole process with `SIGSEGV`.
+- Fixed debuggers seeing a crashed process only exit: a crash is now delivered as
+  `SIGSEGV`, which `ptrace` reports first. No handler runs, and suppressing the
+  signal does not save the process.
+- The kernel now logs a crash inside a system call, such as when a deep
+  recursion runs out of call stack there.
 - Fixed futexes in separate address spaces waking each other's waiters when
   they shared an address.
 - Fixed HTTPS `wget` exiting with status 139 after a successful download.

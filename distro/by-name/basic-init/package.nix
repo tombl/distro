@@ -120,6 +120,18 @@ let
     extraFlags = "-O2";
   };
 
+  trapSignalPackage = buildInitWith "basic-init-trap-signal" "tests/trap-signal.c" "-O2";
+  trapSignalDisk = vm-test.testDisk {
+    name = "basic-init-trap-signal";
+    init = "${trapSignalPackage}/bin/init";
+    contents = [ trapSignalPackage ];
+  };
+
+  trapSignalCheck = installedCheck {
+    name = "trap-signal";
+    extraFlags = "-O2";
+  };
+
   namedSemaphoreCheck = installedCheck {
     name = "named-semaphore";
     heavy = true;
@@ -232,6 +244,7 @@ in
       remoteMemoryDisk
       schedulerHandoffDisk
       threadTrapDisk
+      trapSignalDisk
       ;
     tests = {
       auxv = installedCheck { name = "auxv"; };
@@ -306,6 +319,7 @@ in
       thread-local = installedCheck { name = "thread-local"; };
       threads = installedCheck { name = "threads"; };
       thread-trap = threadTrapCheck;
+      trap-signal = trapSignalCheck;
       syscall-64bit-args = installedCheck {
         name = "syscall-64bit-args";
         # The test grows its memory past 2 GiB for pointers with the sign bit set.

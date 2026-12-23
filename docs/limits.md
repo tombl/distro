@@ -31,6 +31,14 @@ stops. A thread that spins while waiting for another has the same effect, so
 make it call `sched_yield()` or sleep. To enforce a deadline on code you do not
 control, [stop the whole machine](recipes/programs.md#run-untrusted-code-with-a-deadline).
 
+**Crashes cannot be caught.** A crash, such as a stack overflow or an
+out-of-bounds access, always kills the whole process with `SIGSEGV`. A handler
+for that signal does not run.
+
+**Runaway recursion can hang other programs.** If a program runs out of call
+stack inside a system call, the kernel can be left holding a lock that others
+then wait for.
+
 **Large programs start slowly.** The first run in a machine compiles the whole
 program.
 

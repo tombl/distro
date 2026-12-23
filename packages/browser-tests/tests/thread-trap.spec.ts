@@ -19,3 +19,12 @@ test("kills a process when any of its threads traps", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => typeof window.threadTraps)).toBe("function");
   await page.evaluate(() => window.threadTraps());
 });
+
+test("delivers a trap as a SIGSEGV that nothing survives", async ({ page }) => {
+  page.on("console", (message) => console.log(`[browser] ${message.text()}`));
+  page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
+
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => typeof window.trapSignals)).toBe("function");
+  await page.evaluate(() => window.trapSignals());
+});
