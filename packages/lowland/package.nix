@@ -159,6 +159,7 @@ let
     guest.integration = node-workspace.mkTest {
       name = "lowland-guest-integration-test";
       paths = [
+        "packages/lowland/src/browser"
         "packages/lowland/src/bytes"
         "packages/lowland/src/devices"
         "packages/lowland/src/guest"
@@ -179,6 +180,7 @@ let
         "clone-released-memory"
         "cpu-time"
         "exec-creds"
+        "getdents-inode"
         "lifecycle.erofs"
         "memory-zero"
         "network-test"
