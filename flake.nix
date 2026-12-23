@@ -146,19 +146,6 @@
 
       apps = eachSystem (
         { pkgs, wasmpkgs, ... }:
-        let
-          siteDeploy = pkgs.writeShellScript "site-deploy" ''
-            set -euo pipefail
-            root="$(git rev-parse --show-toplevel)"
-            cd "$root"
-            chmod -R u+w deploy 2>/dev/null || true
-            rm -rf deploy
-            cp -rL ${wasmpkgs.apps.site} deploy
-            chmod -R u+w deploy
-            exec ${pkgs.wrangler}/bin/wrangler \
-              "$@" --config apps/site/wrangler.toml
-          '';
-        in
         {
           artifacts = {
             type = "app";
@@ -181,20 +168,6 @@
           runner = {
             type = "app";
             program = lib.getExe wasmpkgs.jsPackages.runner;
-          };
-
-          wrangler-deploy = {
-            type = "app";
-            program = "${pkgs.writeShellScript "wrangler-deploy" ''
-              exec ${siteDeploy} deploy "$@"
-            ''}";
-          };
-
-          wrangler-preview = {
-            type = "app";
-            program = "${pkgs.writeShellScript "wrangler-preview" ''
-              exec ${siteDeploy} versions upload "$@"
-            ''}";
           };
 
           default = self.apps.${pkgs.stdenv.hostPlatform.system}.runner;
