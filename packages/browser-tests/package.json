@@ -3,15 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "playwright test --list",
+    "check": "tsc -p . && tsc -p src && tsc -p tests && playwright test --list",
     "test": "playwright test"
   },
   "dependencies": {
-    "@lowland/bytes": "workspace:*",
-    "@lowland/guest": "workspace:*",
-    "@lowland/kernel": "workspace:*"
+    "lowland": "workspace:*"
   },
   "devDependencies": {
-    "@playwright/test": "catalog:"
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@xterm/xterm": "^6.0.0",
+    "typescript": "catalog:",
+    "vite": "^8.4.4"
   }
 }

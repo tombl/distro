@@ -1,5 +1,6 @@
 {
   bash,
+  basic-init,
   busybox,
   lib,
   lowland,
@@ -66,6 +67,12 @@ let
       contents = [ busybox ];
     };
 
+    # Browser scenarios.
+    "scheduler-handoff.erofs" = basic-init.schedulerHandoffDisk;
+    "remote-vm.erofs" = basic-init.remoteMemoryDisk;
+    "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
+    "grow-while-threads-end.erofs" = basic-init.growWhileThreadsEndDisk;
+    "thread-trap.erofs" = basic-init.threadTrapDisk;
   };
 
   select = names: pkgs.linkFarm "lowland-test-assets" (lib.getAttrs names assets);

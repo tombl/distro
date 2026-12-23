@@ -1,4 +1,4 @@
-import { expect, test } from "./opfs.js";
+import { expect, test } from "./opfs.ts";
 
 test("adapts OPFS to the virtio filesystem contract", async ({ page }) => {
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
@@ -7,10 +7,8 @@ test("adapts OPFS to the virtio filesystem contract", async ({ page }) => {
     !(await page.evaluate(() => typeof navigator.storage?.getDirectory === "function")),
     "browser does not expose OPFS",
   );
-  await expect
-    .poll(() => page.evaluate(() => typeof globalThis.opfsVirtioFileSystem))
-    .toBe("function");
-  expect(await page.evaluate(() => globalThis.opfsVirtioFileSystem())).toEqual({
+  await expect.poll(() => page.evaluate(() => typeof window.opfsVirtioFileSystem)).toBe("function");
+  expect(await page.evaluate(() => window.opfsVirtioFileSystem())).toEqual({
     concurrent: "abcdef",
     entries: ["moved-directory", "renamed"],
     externalMissing: true,
@@ -35,10 +33,10 @@ test("mounts OPFS in a guest and persists a multi-page file", async ({ page }) =
     "browser does not expose OPFS",
   );
   await expect
-    .poll(() => page.evaluate(() => typeof globalThis.opfsVirtioFileSystemGuest))
+    .poll(() => page.evaluate(() => typeof window.opfsVirtioFileSystemGuest))
     .toBe("function");
   const last = (256 * 1024 - 1) % 251;
-  expect(await page.evaluate(() => globalThis.opfsVirtioFileSystemGuest())).toEqual({
+  expect(await page.evaluate(() => window.opfsVirtioFileSystemGuest())).toEqual({
     first: 0,
     last,
     persistedFirst: 0,
