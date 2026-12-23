@@ -44,4 +44,9 @@ in
     cp -r --no-preserve=mode ${web}/www $out/
     install -Dm644 ${display}/display.js $out/www/display/display.js
   '';
+  workspace = package "workspace" [ "terminal" "desktop-entries" ] ''
+    install -Dm755 ${./workspace/applications.cgi} $out/www/cgi-bin/applications
+    install -Dm755 ${./workspace/workspace} $out/usr/bin/workspace
+    cp -r --no-preserve=mode ${web}/workspace $out/www/
+  '';
 }

@@ -1,0 +1,5 @@
+#!/bin/sh
+# A distinct URL lets a browser nest more than one instance of this manager.
+url=http://localhost:8080/workspace/?pid=$$
+[ "${1-}" != --welcome ] || url="$url&welcome=$2"
+exec view "$url"
