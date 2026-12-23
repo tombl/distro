@@ -73,6 +73,11 @@ in
     ${page "terminal"}
   '';
   edit = application "edit" [ ] (desktop "edit/land.low.Edit.desktop");
+  preview = application "preview" [ "busybox" ] ''
+    ${desktop "preview/land.low.Preview.desktop"}
+    install -Dm755 ${./preview/launch} $out/usr/lib/preview/launch
+    install -m755 ${./preview/table} $out/usr/bin/table
+  '';
   files = application "files" [
     "busybox"
     "desktop-entries"
@@ -81,13 +86,19 @@ in
     "terminal"
   ] (desktop "files/land.low.Files.desktop");
   pick = application "pick" [ ] "";
+  plot = application "plot" [ ] "";
   desktop = package "desktop-entries" [ "busybox" ] ''
     install -Dm644 ${./lib/desktop.sh} $out/usr/share/lowland/desktop.sh
     install -Dm755 ${./open} $out/usr/bin/xdg-open
+  '';
+  open = package "open" [ "preview" "files" "desktop-entries" ] ''
+    mkdir -p $out/usr/bin
+    ln -s xdg-open $out/usr/bin/open
   '';
   workspace = package "workspace" [ "terminal" "desktop-entries" ] ''
     install -Dm755 ${./workspace/applications.cgi} $out/www/cgi-bin/applications
     install -Dm755 ${./workspace/workspace} $out/usr/bin/workspace
     cp -r --no-preserve=mode ${web}/workspace $out/www/
   '';
+  processes = application "processes" [ ] (desktop "processes/land.low.Processes.desktop");
 }
