@@ -3,8 +3,7 @@ import { serve } from "/display/display.js";
 import { connectView, requestClose, launch, session } from "/window.js";
 import { icon } from "/icons.js";
 
-const app = await session();
-app.title("Tiles", "tiles");
+let app;
 function tile(view) {
   const panel = document.createElement("section");
   panel.className = "panel";
@@ -32,9 +31,15 @@ function tile(view) {
   panel.append(caption, view);
   document.querySelector("main").append(panel);
 }
-const display = await serve(app, tile);
-for (const button of document.querySelectorAll("[data-launch]")) {
-  button.onclick = () => launch("/cgi-bin/new-" + button.dataset.launch, display.address);
+// Safari 26 freezes if this frame closes during a top-level await.
+async function start() {
+  app = await session();
+  app.title("Tiles", "tiles");
+  const display = await serve(app, tile);
+  for (const button of document.querySelectorAll("[data-launch]")) {
+    button.onclick = () => launch("/cgi-bin/new-" + button.dataset.launch, display.address);
+  }
+  await launch("/cgi-bin/new-system", display.address);
+  await launch("/cgi-bin/new-notes", display.address);
 }
-await launch("/cgi-bin/new-system", display.address);
-await launch("/cgi-bin/new-notes", display.address);
+void start();
