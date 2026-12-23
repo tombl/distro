@@ -1,11 +1,6 @@
 #!/usr/bin/env node
-import {
-  bootConsole,
-  bootMachine,
-  consoleDevice,
-  entropyDevice,
-  workerDevice,
-} from "@lowland/kernel";
+import { consoleDevice, entropyDevice } from "lowland/devices";
+import { bootMachine, workerDevice } from "lowland/machine";
 import { availableParallelism } from "node:os";
 import { Readable, Writable } from "node:stream";
 import { parseArgs } from "node:util";
@@ -147,7 +142,7 @@ for (const disk of args.disk) {
   });
   try {
     const device = await workerDevice(worker);
-    void device.closed.finally(() => worker.terminate()).catch(() => {});
+    void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
     devices.push(device);
   } catch (error) {
     await worker.terminate();
@@ -158,14 +153,16 @@ for (const disk of args.disk) {
 const machine = await bootMachine({
   args: ["root=/dev/vda", "rootwait", "init=/init", args.cmdline, shares.cmdline].filter(Boolean),
   cpus: parseInt(args.cpus, 10),
-  plugins: [bootConsole(Writable.toWeb(process.stderr) as WritableStream<Uint8Array>), ...devices],
+  bootConsole: Writable.toWeb(process.stderr) as WritableStream<Uint8Array>,
+  devices,
 });
 
 try {
-  await machine.closed;
-} catch (error) {
-  console.error(error);
-  process.exitCode = 1;
+  const exit = await machine.exited;
+  if (exit.reason === "crash") {
+    console.error(exit.error);
+    process.exitCode = 1;
+  }
 } finally {
   restoreTerminal();
   if (args.console) process.stdin.pause();

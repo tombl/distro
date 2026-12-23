@@ -1,9 +1,5 @@
 packages:
-  - apps/bridge-site
-  - packages/bytes
-  - packages/kernel
-  - packages/browser-tests
-  - packages/linux-guest
+  - distro/build-support/vm-test
   - packages/lowland
   - packages/runner
 
