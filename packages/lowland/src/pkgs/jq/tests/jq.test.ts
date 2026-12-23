@@ -33,6 +33,16 @@ test("jq filters JSON", async (t) => {
       assert.equal(await guest.text(["jq", ...args, "input"]), output);
     });
 
+  // 11 MB, which takes more than the default 256 MiB.
+  await t.test("reads a large file", async () => {
+    const rows = Array.from({ length: 350_000 }, (_, i) => ({ id: i, v: [i, i] }));
+    await guest.fs.writeTextFile("/tmp/large", JSON.stringify(rows));
+    assert.equal(
+      await guest.text(["jq", "-c", "[length, .[-1].v[1]]", "large"]),
+      "[350000,349999]\n",
+    );
+  });
+
   await t.test("rejects invalid JSON", async () => {
     await guest.fs.writeTextFile("/tmp/input", '{"broken":');
     const { status, stderr } = await guest.run(["jq", ".", "/tmp/input"]);

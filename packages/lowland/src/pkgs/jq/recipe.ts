@@ -13,6 +13,9 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   license: "MIT AND ICU AND dtoa AND BSD-2-Clause AND CC-BY-3.0",
   src: lib.source(pin),
   cache: lib.ccache(),
+  // jq holds the whole document in memory: 4 to 5 times the size of typical
+  // JSON, and 25 times the size of arrays of small numbers.
+  maxMemory: 1024 ** 3,
   build: `
     ./configure --prefix=/usr --disable-shared --disable-docs --with-oniguruma=builtin
     make -j"$CORES"
