@@ -15,6 +15,9 @@ stdenv.mkDerivation (finalAttrs: {
   pname = "quickjs";
   version = "0.15.1";
   inherit src;
+  # Parsed JSON takes several times the size of the file, and runs out of the
+  # platform default maximum at about 50 MB.
+  maxMemory = 1024 * 1024 * 1024;
 
   # quickjs-ng over Bellard's quickjs: it is actively maintained and ships the
   # pre-generated gen/repl.c and gen/standalone.c in the release, so the qjs CLI
