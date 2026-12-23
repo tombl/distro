@@ -73,6 +73,13 @@ in
     ${page "terminal"}
   '';
   edit = application "edit" [ ] (desktop "edit/land.low.Edit.desktop");
+  files = application "files" [
+    "busybox"
+    "desktop-entries"
+    "preview"
+    "edit"
+    "terminal"
+  ] (desktop "files/land.low.Files.desktop");
   pick = application "pick" [ ] "";
   desktop = package "desktop-entries" [ "busybox" ] ''
     install -Dm644 ${./lib/desktop.sh} $out/usr/share/lowland/desktop.sh
