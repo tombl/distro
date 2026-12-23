@@ -398,7 +398,15 @@ jobs:
       - run: npm install --global pnpm@11.13.1
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter=lowland build
-      - run: pnpm --filter=@lowland/${{ matrix.suite }} exec playwright install --with-deps ${{ matrix.browser }}
+      # Ubuntu's package mirror sometimes stalls. An install takes under a minute.
+      - name: Install the browser
+        run: |
+          for _ in 1 2 3; do
+            timeout 3m pnpm --filter=@lowland/${{ matrix.suite }} \
+              exec playwright install --with-deps ${{ matrix.browser }} && exit
+            sudo pkill apt-get || true
+          done
+          exit 1
       - run: pnpm --filter=@lowland/${{ matrix.suite }} test --project=${{ matrix.project }}
 
   site-tests:
