@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+Exec=files %f
+Icon=files
+MimeType=inode/directory;
