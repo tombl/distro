@@ -82,7 +82,10 @@ export default /* @__PURE__ */ pkg(() => ({
   license: "GPL-2.0-only",
   src: tree({
     "/": source(pin, {
-      patches: [host(new URL("./patches/fixdep-no-mmap.patch", import.meta.url))],
+      patches: [
+        host(new URL("./patches/fixdep-no-mmap.patch", import.meta.url)),
+        host(new URL("./patches/lineedit-full-row.patch", import.meta.url)),
+      ],
     }),
     "/lowland.config": file(settings),
   }),

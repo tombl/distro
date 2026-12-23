@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Screen } from "../../../../test/guest/screen.ts";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
 import { busybox } from "../../index.ts";
@@ -51,4 +52,33 @@ test("an interactive shell has history and job control", async (t) => {
   assert.equal(await read("wait-status"), "143\n");
   assert.equal(await read("fg"), "foreground\n");
   assert.equal(await read("fg-status"), "0\n");
+});
+
+// Terminals wrap a line again when they get narrower, so the shell has to know
+// which of its rows the cursor is on. Too many, and it erases the output above.
+test("the shell redraws its command after a resize, and nothing above it", async (t) => {
+  const { options } = await fixture(t);
+  const guest = await boot(t, busybox(), options);
+  for (const [length, up] of [
+    [79, 1],
+    [80, 1],
+    [81, 2],
+    [120, 2],
+  ] as const) {
+    const shell = await guest.spawn(["sh", "-i"], {
+      env: { TERM: "xterm", PS1: "$ " },
+      terminal: { rows: 24, columns: 130 },
+    });
+    const screen = new Screen(shell);
+    await screen.expect(/\$ /);
+    const command = `: ${"x".repeat(length - 4)}`;
+    await screen.type(command);
+    await screen.expect(new RegExp(command));
+    await shell.resize({ rows: 24, columns: 40 });
+    const [, rows] = await screen.expect(/\x1b\[(\d+)A\r\$ : x/);
+    assert.equal(Number(rows), up, `${length} characters`);
+    await screen.type("\n");
+    await screen.type("exit\n");
+    await shell.status;
+  }
 });
