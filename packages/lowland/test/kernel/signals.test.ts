@@ -52,7 +52,7 @@ test("siglongjmp leaves a signal handler", async (t) => {
   await assertPassed(machine, sigsetjmp_handler);
 });
 
-test("interval timers, alarms and POSIX timers deliver SIGALRM", async (t) => {
+test("interval timers, alarms and POSIX timers deliver SIGALRM, and a timerfd wakes epoll", async (t) => {
   const timer = await probe(t, "timer");
   await using machine = await bootMachine({ cpus: 1, ...timer });
   await assertPassed(machine, timer);

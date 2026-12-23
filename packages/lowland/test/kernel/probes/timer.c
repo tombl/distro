@@ -1,7 +1,10 @@
 #include "test.h"
 
 #include <signal.h>
+#include <stdint.h>
+#include <sys/epoll.h>
 #include <sys/time.h>
+#include <sys/timerfd.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -101,6 +104,33 @@ int main(void)
 	fflush(stdout);
 	if (alarms < 1)
 		test_fail("timer_create: SIGALRM handler never ran");
+
+	// Scenario 4: a timerfd becomes readable at its deadline, not before.
+	int timer = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC);
+	if (timer == -1)
+		test_perror("timerfd_create");
+	int poller = epoll_create1(EPOLL_CLOEXEC);
+	if (poller == -1)
+		test_perror("epoll_create1");
+	struct epoll_event event = { .events = EPOLLIN };
+	if (epoll_ctl(poller, EPOLL_CTL_ADD, timer, &event) == -1)
+		test_perror("epoll_ctl");
+	struct timespec before, after;
+	clock_gettime(CLOCK_MONOTONIC, &before);
+	if (timerfd_settime(timer, 0, &its, NULL) == -1)
+		test_perror("timerfd_settime");
+	if (epoll_wait(poller, &event, 1, 2000) != 1)
+		test_fail("timerfd: epoll_wait did not report the timer");
+	clock_gettime(CLOCK_MONOTONIC, &after);
+	uint64_t expirations;
+	if (read(timer, &expirations, sizeof(expirations)) != sizeof(expirations))
+		test_perror("read timerfd");
+	if (expirations != 1)
+		test_fail("timerfd: a one-shot timer expired more than once");
+	int64_t elapsed = (int64_t)(after.tv_sec - before.tv_sec) * 1000000000 +
+			  after.tv_nsec - before.tv_nsec;
+	if (elapsed < its.it_value.tv_nsec)
+		test_fail("timerfd: the timer fired early");
 
 	test_pass();
 }
