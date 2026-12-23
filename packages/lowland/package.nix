@@ -395,6 +395,42 @@ let
     };
 
     cli = {
+      # Exercise both offline inputs through the published command line.
+      smoke =
+        pkgs.runCommand "lowland-smoke-test"
+          {
+            nativeBuildInputs = [ pkgs.nodejs_26 ];
+            passthru.ci.heavy = true;
+          }
+          ''
+            lowland() {
+              timeout --kill-after=5 600 node ${package}/dist/cli/cli.js "$@"
+            }
+            mkdir node_modules
+            ln -s ${package} node_modules/lowland
+            cat >recipe.ts <<'TS'
+            import { file } from "lowland/build";
+            const greeting: string = "hello";
+            export const motd = file(greeting);
+            TS
+            lowland build ./recipe.ts motd --offline --store ./cache -o motd
+            test "$(cat motd)" = hello
+            lowland image \
+              -p ${imageAssets}/busybox.apk \
+              -f motd:/etc/motd:0644 \
+              -l /usr/bin/hi=/bin/busybox \
+              -o image.erofs
+            magic=$(od -An -tx4 -j1024 -N4 image.erofs | tr -d ' ')
+            if [[ $magic != e0f5e1e2 ]]; then
+              echo "lowland image wrote no EROFS image (magic $magic)" >&2
+              exit 1
+            fi
+            lowland image -f ${jq}/bin/jq:/bin/jq -o standalone.erofs
+            result=$(lowland run --image standalone.erofs jq -n '6 * 7')
+            test "$result" = 42
+            mkdir $out
+          '';
+
       # Boots machines through lowland run and the Linux API: commands, exit
       # statuses, standard I/O, terminals, host directories, disks, and the
       # ephemeral root. Python drives lowland run on a host pseudoterminal.
