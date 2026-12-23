@@ -18,3 +18,11 @@ export type {
   UdpHandler,
   UdpSession,
 } from "./types.ts";
+export { dhcpServer, type DhcpServer, type DhcpServerOptions } from "./dhcp.ts";
+export {
+  dnsServer,
+  type DnsRecord,
+  type DnsRecordType,
+  type DnsResolver,
+  type DnsServer,
+} from "./dns.ts";
