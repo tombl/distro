@@ -33,11 +33,9 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: cachix/cachix-action@v17
+      - uses: ./.github/actions/nix
         with:
-          name: linuxwasm
-          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: Build the seeds, kernel and guest agent
         run: |
           mkdir built
@@ -430,11 +428,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: cachix/cachix-action@v17
+      - uses: ./.github/actions/nix
         with:
-          name: linuxwasm
-          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: |
           nix build --no-link --print-build-logs \
             .#checks.x86_64-linux.sdk-check-{build,run} \
