@@ -1,0 +1,2 @@
+# Graphical defaults for interactive shells. Leave inherited choices alone.
+export EDITOR="${EDITOR-edit}" PAGER="${PAGER-preview}"

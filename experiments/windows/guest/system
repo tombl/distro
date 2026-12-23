@@ -1,0 +1,2 @@
+#!/bin/sh
+exec view "http://localhost:8081/system/"
