@@ -33,7 +33,6 @@ let
     pkgs.runCommand "template-port-boot"
       {
         nativeBuildInputs = [ pkgs.nodejs_26 ];
-        passthru.ci.heavy = true;
       }
       ''
         cp ${./port/boot.mjs} boot.mjs

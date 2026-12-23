@@ -1,8 +1,7 @@
-# CI for packages built by lowland/build
+# Continuous integration
 
-GitHub doesn't read this directory. `ci.yml` replaces the workflow of the
-same name once every package is a recipe, and `cache-maintenance.yml` runs
-daily beside it.
+`ci.yml` builds and tests everything, and publishes from main and tags.
+`cache-maintenance.yml` runs daily beside it.
 
 ```text
 bootstrap ───► template ──────────────────────────────────────────► deploy-site, publish-release
@@ -62,7 +61,10 @@ would otherwise skip uploading an object that is about to be deleted.
 To check it by hand, run `.github/scripts/collect-cache-garbage.sh REMOTE
 https://cache.low.land/ --dry-run` with an rclone remote.
 
-## Switching over
+## Setting up the published cache
+
+`publish-cache` and `cache-maintenance.yml` need these before they can run on
+main. Without them, pull requests build what they need.
 
 1. Create the R2 bucket `lowland-build-cache` and connect the domain
    `cache.low.land` to it. Allow `GET` from any origin in its CORS policy so
@@ -71,9 +73,3 @@ https://cache.low.land/ --dry-run` with an rclone remote.
 3. Add that token to the repository as the secrets `BUILD_CACHE_ACCESS_KEY_ID`
    and `BUILD_CACHE_SECRET_ACCESS_KEY`. Only `publish-cache` and
    `collect-garbage` use them, and only on main.
-4. Update the four `nix build` attributes in `bootstrap` if they have moved.
-   `publish-cache`, `unit` and `deploy-site` only get tools from nixpkgs.
-5. `git mv .github/next/*.yml .github/workflows/`, delete this directory's
-   README, and move what is still useful to `contributing.md`. Keep the name
-   `ci.yml`: npm trusts that workflow to publish.
-6. Merge. The first run on main finds an empty cache and builds everything.
