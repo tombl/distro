@@ -135,7 +135,8 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       });
 
       # Deployables: apps/<name>, which see the JavaScript packages too.
-      apps = lib.makeScope self.jsPackages.newScope (_apps: {
+      apps = lib.makeScope self.jsPackages.newScope (apps: {
+        bridge-site = apps.callPackage ../apps/bridge-site/package.nix { };
       });
     };
 
