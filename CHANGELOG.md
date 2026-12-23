@@ -226,7 +226,8 @@
 - Fixed futexes in separate address spaces waking each other's waiters when
   they shared an address.
 - Fixed HTTPS `wget` exiting with status 139 after a successful download.
-- Fixed `jq` running out of memory on files past about 10 MB.
+- Fixed `jq` running out of memory on files past about 10 MB, and `qjs` past
+  about 50 MB.
 - Fixed writes through unbuffered `FILE` streams failing with `EINVAL` on
   files such as `/proc/<pid>/oom_score_adj`.
 - Fixed `SIZE_MAX` and the other pointer-sized limits having `int`'s type
