@@ -17,6 +17,12 @@ const types: Record<string, string> = {
   woff2: "font/woff2",
 };
 
+// Some browsers move an isolated page to a new process when its reply arrives. WebKit can cancel
+// the page if the reply overtakes its own message that the load started, and the tab then loads
+// for ever. Nothing here can see that message, so give it time. In tests on an overloaded computer,
+// 5 ms was still too short once in 1,495 loads, and 20 ms never was.
+const pageDelay = 20;
+
 function contentType(name: string): string {
   const extension = name.split(".").at(-1)?.toLowerCase();
   return (extension === undefined ? undefined : types[extension]) ?? "application/octet-stream";
@@ -65,7 +71,13 @@ async function serve(event: FetchEvent): Promise<Response> {
   try {
     const file = await bootFile(url.pathname);
     if (!file) return fetch(request);
-    return new Response(request.method === "HEAD" ? null : file, {
+    let body: File | ArrayBuffer = file;
+    if (request.destination === "document") {
+      await new Promise((resolve) => setTimeout(resolve, pageDelay));
+      // WebKit can also lose a file on its way to the new process, so send its contents.
+      body = await file.arrayBuffer();
+    }
+    return new Response(request.method === "HEAD" ? null : body, {
       headers: {
         "Content-Type": contentType(file.name),
         "Cross-Origin-Embedder-Policy": "require-corp",
