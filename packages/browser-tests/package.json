@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc -p . && tsc -p src && tsc -p tests && playwright test --list",
+    "check": "tsc -p . && tsc -p src && tsc -p tests && playwright test --list && playwright test --config port.config.ts --list",
     "test": "playwright test"
   },
   "dependencies": {

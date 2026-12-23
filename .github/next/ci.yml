@@ -385,7 +385,6 @@ jobs:
           - { suite: browser-tests, project: service-worker, browser: chromium }
           - { suite: browser-tests, project: site-live, browser: chromium }
           - { suite: browser-tests, project: site-live-firefox, browser: firefox }
-          - { suite: browser-tests, project: port, browser: chromium }
           - { suite: bridge-site, project: chromium, browser: chromium }
           - { suite: bridge-site, project: firefox, browser: firefox }
           - { suite: windows-tests, project: chromium, browser: chromium }
@@ -422,6 +421,25 @@ jobs:
       - run: pnpm --filter=lowland build
       - run: pnpm --filter=@lowland/site test
 
+  # These still come from Nix. The compiler and kernel are in Cachix by now.
+  template:
+    name: SDK and porting template
+    needs: bootstrap
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+      - run: |
+          nix build --no-link --print-build-logs \
+            .#checks.x86_64-linux.sdk-check-{build,run} \
+            .#checks.x86_64-linux.template-port-{boot,browser}
+
   # What the release publishes: one archive per published package
   # (scripts/packages.ts), whose command then runs from the archive.
   npm-packages:
@@ -457,6 +475,7 @@ jobs:
       - package-tests
       - browser-tests
       - site-tests
+      - template
     if: >-
       !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'skipped') &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
@@ -625,6 +644,7 @@ jobs:
       - package-tests
       - browser-tests
       - site-tests
+      - template
     if: >-
       !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'skipped') &&
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tombl/distro'

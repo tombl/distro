@@ -62,7 +62,7 @@ lib.optionalAttrs (port.packages ? ${system}) {
     name = "template-port-browser";
     package = "@lowland/browser-tests";
     directory = "packages/browser-tests";
-    project = "port";
+    config = "port.config.ts";
     browser = "chromium";
     paths = [
       "templates/port"

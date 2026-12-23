@@ -3,6 +3,7 @@ import { defineConfig } from "@playwright/test";
 const site = ["site-live.spec.ts"];
 const setup = ["site.setup.ts"];
 const serviceWorker = ["service-worker.spec.ts"];
+// port.config.ts runs it.
 const port = ["port.spec.ts"];
 
 export default defineConfig({
@@ -49,6 +50,5 @@ export default defineConfig({
       testMatch: site,
       dependencies: ["site"],
     },
-    { name: "port", use: { browserName: "chromium" }, testMatch: port },
   ],
 });

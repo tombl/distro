@@ -5,6 +5,7 @@ same name once every package is a recipe, and `cache-maintenance.yml` runs
 daily beside it.
 
 ```text
+bootstrap ───► template ──────────────────────────────────────────► deploy-site, publish-release
 bootstrap ─┬─────────────► build (8 shards at most) ─┐
 plan ──────┘                                         ├─► collect ─► publish-cache (main)
                                                      │      │
