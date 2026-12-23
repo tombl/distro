@@ -13,6 +13,10 @@ stdenv.mkDerivation (finalAttrs: {
   pname = "jq";
   version = "1.7.1";
   inherit src;
+  # jq holds the whole document in memory: 4 to 5 times the size of typical
+  # JSON, and 25 times the size of arrays of small numbers, which run out of
+  # the platform default maximum at about 10 MB.
+  maxMemory = 1024 * 1024 * 1024;
 
   configureFlags = [
     "--disable-shared"
