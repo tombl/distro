@@ -129,6 +129,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         # The lowland npm package, its parts, and the assets it ships.
         lowland = js.callPackage ../packages/lowland/package.nix { };
         runner = js.callPackage ../packages/runner/package.nix { };
+        browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
         # The fixed layout of test assets that scripts/test-assets.ts reads.
         test-assets = js.callPackage ./build-support/node/test-assets.nix { };
       });

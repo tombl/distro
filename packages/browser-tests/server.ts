@@ -1,31 +1,41 @@
 import { createReadStream, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { stripTypeScriptTypes } from "node:module";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testAsset, testAssets } from "../../scripts/test-assets.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const types = {
+const types: Record<string, string> = {
   ".cpio": "application/octet-stream",
+  ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".erofs": "application/octet-stream",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
+  ".svg": "image/svg+xml",
   ".wasm": "application/wasm",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
 };
 
-// `node server.js` serves this package: the scenario page, the workspace
-// packages it imports, and the Nix-built images it boots. `node server.js
+// `node server.ts` serves this package: the scenario page, the workspace
+// packages it imports, and the Nix-built images it boots. `node server.ts
 // --site` serves the deployed site from the test assets instead.
 const site = process.argv.includes("--site");
 
 const assets = new Set([
   "boot.cpio",
+  "grow-while-threads-end.erofs",
   "opfs-disk-worker.js",
   "posix-spawn-stress.erofs",
   "remote-vm.erofs",
   "rootfs.erofs",
   "scheduler-handoff.erofs",
+  "thread-trap.erofs",
 ]);
 
 // Production and previews fetch the independently published repository. The
@@ -57,7 +67,7 @@ async function siteServiceWorker() {
 }
 
 // Resolves a request path to a file, or to generated contents.
-async function resolve(relative) {
+async function resolve(relative: string) {
   if (site) {
     if (relative === "service-worker.js") return { contents: await siteServiceWorker() };
     const directory = await testAssets();
@@ -65,15 +75,24 @@ async function resolve(relative) {
       ? join(directory, relative)
       : join(directory, "site", relative);
   }
+  if (relative.startsWith("lowland/dist/")) return join(here, "node_modules", relative);
+  if (relative === "app.js") {
+    const source = await readFile(join(here, "src/app.ts"), "utf8");
+    return { contents: stripTypeScriptTypes(source) };
+  }
   if (assets.has(relative)) return testAsset(relative);
-  if (relative === "service-worker.js") return join(here, "../../apps/site/service-worker.js");
+  if (relative === "service-worker.js") return testAsset("site/service-worker.js");
   if (relative === "vm-test-protocol.js") {
-    return join(here, "../../distro/build-support/vm-test/protocol.js");
+    const source = await readFile(
+      join(here, "../../distro/build-support/vm-test/protocol.ts"),
+      "utf8",
+    );
+    return { contents: stripTypeScriptTypes(source) };
   }
   return join(here, relative);
 }
 
-function isFile(path) {
+function isFile(path: string) {
   try {
     return statSync(path).isFile();
   } catch {
@@ -86,9 +105,36 @@ const isolation = {
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 
+// Give each guest listener a distinct loopback origin and service worker.
+// Only the site project needs the relay. App slots are leased until close.
+async function relay() {
+  const server = createServer((request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    const file = join(here, "../../apps/bridge-site/public", path);
+    if (!path.startsWith("/_bridge") || !isFile(file)) return response.writeHead(404).end();
+    response.writeHead(200, {
+      ...isolation,
+      "Cross-Origin-Resource-Policy": "cross-origin",
+      "Content-Type": types[extname(path)] ?? "application/octet-stream",
+    });
+    createReadStream(file).pipe(response);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("missing relay address");
+  return "http://127.0.0.1:" + address.port;
+}
+
+const [workspace, ...dynamic] = site ? await Promise.all(Array.from({ length: 7 }, relay)) : [];
+
 const server = createServer(async (request, response) => {
-  const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+  const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
   const relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
+  if (site && relative === "origins.json") {
+    response.writeHead(200, { "Content-Type": "application/json", ...isolation });
+    response.end(JSON.stringify({ origins: { 8080: workspace }, dynamic }));
+    return;
+  }
   if (relative.startsWith("..") || relative.startsWith("/")) {
     response.writeHead(403).end();
     return;
@@ -97,12 +143,18 @@ const server = createServer(async (request, response) => {
   try {
     path = await resolve(relative);
   } catch (error) {
-    console.error(`failed to resolve ${relative}:`, error.stderr ?? error);
+    console.error(
+      `failed to resolve ${relative}:`,
+      error instanceof Error && "stderr" in error ? error.stderr : error,
+    );
     response.writeHead(500).end();
     return;
   }
   if (typeof path === "object") {
-    response.writeHead(200, { "Content-Type": types[extname(relative)], ...isolation });
+    response.writeHead(200, {
+      "Content-Type": types[extname(relative)] ?? "application/octet-stream",
+      ...isolation,
+    });
     response.end(path.contents);
     return;
   }
@@ -141,5 +193,7 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(0, "127.0.0.1", () => {
-  console.log(`Listening on http://127.0.0.1:${server.address().port}`);
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("missing server address");
+  console.log(`Listening on http://127.0.0.1:${address.port}`);
 });
