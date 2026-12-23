@@ -49,6 +49,8 @@ const term = new Terminal({
   linkHandler: { activate: follow, ...link_hint },
   fontSize: 15,
   lineHeight: 1.2,
+  // Otherwise narrowing cuts off output that has not ended its line yet.
+  reflowCursorLine: true,
   theme: terminal_colors(),
 });
 // A document that is not rendered yet can resolve empty custom properties,

@@ -21,6 +21,40 @@ test("standalone terminal uses its local display for ordinary commands", async (
   await expect(term.locator(".xterm-rows")).toContainText("back-9");
 });
 
+test("narrowing the terminal loses no text", async ({ page }) => {
+  const resize = async (width) => {
+    const before = await rows.locator("> div").first().evaluate((row) => row.clientWidth);
+    await page.setViewportSize({ width, height: 500 });
+    await expect
+      .poll(() => rows.locator("> div").first().evaluate((row) => row.clientWidth))
+      .not.toBe(before);
+  };
+  await page.setViewportSize({ width: 900, height: 500 });
+  await page.goto("/?image=term");
+  const term = app(page);
+  const rows = term.locator(".xterm-rows");
+  await expect(rows).toContainText("#");
+
+  // Output that has not ended its line yet.
+  const output = Array.from({ length: 20 }, (_, n) => `w${n + 1}-`).join("");
+  await shell_command(page, term, "clear; printf w%s- $(seq 20); read x");
+  await expect(rows).toContainText(output);
+  await resize(400);
+  await expect(rows).toContainText(output);
+  await page.keyboard.press("Enter");
+
+  // The shell redraws the command being typed, but not the lines above it.
+  await resize(900);
+  await shell_command(page, term, "clear; echo above-$((4+5))");
+  await expect(rows).toContainText("above-9");
+  await page.keyboard.type(`echo ${output}`);
+  await expect(rows).toContainText(output);
+  await resize(400);
+  await page.keyboard.type("end");
+  await expect(rows).toContainText(output + "end");
+  await expect(rows).toContainText("above-9");
+});
+
 test("terminal owns a guest PTY, resizes it and returns a child status", async ({ page }) => {
   await page.goto("/");
   const desk = app(page);
