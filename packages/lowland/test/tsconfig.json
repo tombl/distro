@@ -1,0 +1,26 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "noEmit": true,
+    "rootDir": "../../..",
+    "types": ["node"]
+  },
+  "exclude": [],
+  "include": [
+    "../src/pkgs/*/tests/*.ts",
+    "*.ts",
+    "machine/*.ts",
+    "network/*.ts",
+    "guest/*.ts",
+    "image/*.ts",
+    "image/online/*.ts",
+    "erofs/*.ts",
+    "build/*.ts",
+    "pkgs/*.ts",
+    "browser/*.ts",
+    "node/*.ts",
+    "../bench/fs/*.ts",
+    "../bench/virtio/*.ts"
+  ]
+}
