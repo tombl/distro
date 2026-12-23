@@ -20,7 +20,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-// Must match STATUS_PORT in protocol.js.
+// Must match STATUS_PORT in protocol.ts.
 #define STATUS_PORT 7357
 #define TEST_PATH "/init"
 

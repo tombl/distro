@@ -95,9 +95,29 @@ let
     contents = [ posixSpawnStressPackage ];
   };
 
+  growWhileThreadsEndPackage = buildInit "basic-init-grow-while-threads-end" "tests/grow-while-threads-end.c";
+  growWhileThreadsEndDisk = vm-test.testDisk {
+    name = "basic-init-grow-while-threads-end";
+    init = "${growWhileThreadsEndPackage}/bin/init";
+    contents = [ growWhileThreadsEndPackage ];
+  };
+
   posixSpawnStressCheck = installedCheck {
     name = "posix-spawn-stress";
     heavy = true;
+  };
+
+  # Optimized, so that its recursion leaves the stack in linear memory alone.
+  threadTrapPackage = buildInitWith "basic-init-thread-trap" "tests/thread-trap.c" "-O2";
+  threadTrapDisk = vm-test.testDisk {
+    name = "basic-init-thread-trap";
+    init = "${threadTrapPackage}/bin/init";
+    contents = [ threadTrapPackage ];
+  };
+
+  threadTrapCheck = installedCheck {
+    name = "thread-trap";
+    extraFlags = "-O2";
   };
 
   namedSemaphoreCheck = installedCheck {
@@ -132,7 +152,34 @@ let
         wat2wasm --enable-threads ${./tests/data-past-memory.wat} -o $out/bin/data-past-memory
         wat2wasm --enable-threads ${./tests/start-syscall.wat} -o $out/bin/start-syscall
         wat2wasm --enable-threads ${./tests/start-trap.wat} -o $out/bin/start-trap
+        wat2wasm --enable-threads ${./tests/start-trap-large.wat} -o $out/bin/start-trap-large
         chmod 0755 $out/bin/*
+      '';
+
+  # A file with a user xattr, in an EROFS image the guest mounts from a file.
+  # The xattr comes from a pax header, since the build sandbox's filesystem
+  # need not support user xattrs.
+  erofsImage =
+    pkgs.runCommand "basic-init-erofs-image"
+      {
+        nativeBuildInputs = [
+          pkgs.buildPackages.erofs-utils
+          pkgs.buildPackages.python3
+        ];
+      }
+      ''
+        python3 - <<'PY'
+        import io, tarfile
+        data = b"hello from erofs\n"
+        info = tarfile.TarInfo("hello")
+        info.size = len(data)
+        info.mode = 0o644
+        info.pax_headers = {"SCHILY.xattr.user.origin": "basic-init"}
+        with tarfile.open("image.tar", "w", format=tarfile.PAX_FORMAT) as tar:
+            tar.addfile(info, io.BytesIO(data))
+        PY
+        mkdir -p $out/share/basic-init
+        mkfs.erofs --tar=f $out/share/basic-init/image.erofs image.tar
       '';
 
   vforkExecCheck =
@@ -179,7 +226,13 @@ let
 in
 (buildInitWith "basic-init" "init.c" "").overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
-    inherit posixSpawnStressDisk remoteMemoryDisk schedulerHandoffDisk;
+    inherit
+      growWhileThreadsEndDisk
+      posixSpawnStressDisk
+      remoteMemoryDisk
+      schedulerHandoffDisk
+      threadTrapDisk
+      ;
     tests = {
       auxv = installedCheck { name = "auxv"; };
       boot = installedCheck { name = "boot"; };
@@ -231,7 +284,9 @@ in
       posix-spawn-stress = posixSpawnStressCheck;
       ptrace = installedCheck { name = "ptrace"; };
       pty = installedCheck { name = "pty"; };
+      overlay-rename = installedCheck { name = "overlay-rename"; };
       ramfs-fallocate = installedCheck { name = "ramfs-fallocate"; };
+      ramfs-rename = installedCheck { name = "ramfs-rename"; };
       ramfs-truncate = installedCheck { name = "ramfs-truncate"; };
       remote-memory = remoteMemoryCheck;
       scheduler-handoff = schedulerHandoffCheck;
@@ -250,6 +305,7 @@ in
       pthread-no-tls = installedCheck { name = "pthread-no-tls"; };
       thread-local = installedCheck { name = "thread-local"; };
       threads = installedCheck { name = "threads"; };
+      thread-trap = threadTrapCheck;
       syscall-64bit-args = installedCheck {
         name = "syscall-64bit-args";
         # The test grows its memory past 2 GiB for pointers with the sign bit set.
@@ -267,6 +323,14 @@ in
       };
       user-memory-growth = installedCheck { name = "user-memory-growth"; };
       user-memory-rlimit = installedCheck { name = "user-memory-rlimit"; };
+      executor-config = installedCheck {
+        name = "executor-config";
+        contents = [ erofsImage ];
+      };
+      copy-exec = installedCheck {
+        name = "copy-exec";
+        contents = [ vforkExecModules ];
+      };
       vfork-exec = vforkExecCheck "vfork-exec" 1;
       vfork-exec-smp = vforkExecCheck "vfork-exec-smp" 2;
       vsock = installedCheck { name = "vsock"; };
