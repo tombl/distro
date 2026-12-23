@@ -10,11 +10,7 @@ import { host } from "../../../build/index.ts";
 const probe = lib.pkg(() => ({
   name: "gix-file-probe",
   version: "0.1.0",
-  ...lib.cargo(
-    host(
-      new URL("../../../../../../distro/by-name/rust-cli-matrix/gix-file-probe/", import.meta.url),
-    ),
-  ),
+  ...lib.cargo(host(new URL("./gix-file-probe/", import.meta.url))),
 }));
 
 test("the gix crates read files that they map elsewhere", async (t) => {
