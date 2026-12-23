@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 
 import { FixedArray, Struct, U16BE, U8 } from "../bytes/index.ts";
-import { large_receivers, type EthernetNetwork, type EthernetPort } from "../internal/ethernet.ts";
+import {
+  guest_receivers,
+  large_peers,
+  large_receivers,
+  type EthernetNetwork,
+  type EthernetPort,
+} from "../internal/ethernet.ts";
 import { tcp_segments } from "../internal/offload.ts";
 import { dispose } from "../internal/disposal.ts";
 
@@ -14,7 +20,7 @@ export class EthernetHeader extends Struct({
 }) {}
 
 interface SwitchPort {
-  receive(frame: Uint8Array, source: AbortSignal): void | PromiseLike<void>;
+  receive(frame: Uint8Array, source: AbortSignal, segment_size?: number): void | PromiseLike<void>;
   readonly lifetime: AbortController;
 }
 
@@ -47,6 +53,8 @@ export function ethernetNetwork(): EthernetNetwork {
     const port: SwitchPort = { receive, lifetime: new AbortController() };
     const source = port.lifetime.signal;
     ports.add(port);
+    const host = large_receivers.has(receive);
+    if (host || guest_receivers.has(receive)) large_peers.add(source);
 
     async function send(frame: Uint8Array, segment_size?: number) {
       if (closed) return;
@@ -57,16 +65,19 @@ export function ethernetNetwork(): EthernetNetwork {
       learned.set(mac_key(frame, 6), port);
       const multicast = (frame[0]! & 1) !== 0;
       const destination = multicast ? undefined : learned.get(mac_key(frame));
-      if (
-        segment_size !== undefined &&
-        !(destination && large_receivers.has(destination.receive))
-      ) {
-        for (const segment of tcp_segments(frame, segment_size)) await send(segment);
-        return;
+      if (segment_size !== undefined) {
+        const accepts_large =
+          destination &&
+          (large_receivers.has(destination.receive) ||
+            (host && guest_receivers.has(destination.receive)));
+        if (!accepts_large) {
+          for (const segment of tcp_segments(frame, segment_size)) await send(segment);
+          return;
+        }
       }
       if (destination) {
         if (destination === port || destination.lifetime.signal.aborted) return;
-        await destination.receive(frame.slice(), source);
+        await destination.receive(frame.slice(), source, segment_size);
         return;
       }
       // One stalled port must not hold up a flood to the others.
