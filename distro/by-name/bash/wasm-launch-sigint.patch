@@ -1,0 +1,161 @@
+--- a/jobs.c
++++ b/jobs.c
+@@ -425,6 +425,52 @@
+   return (savestring ("<unknown>"));
+ }
+ 
++/* Nonzero if a SIGINT is waiting for the shell to act on it. */
++static int
++sigint_noted (void)
++{
++  return (ISINTERRUPT || terminating_signal == SIGINT || signal_is_pending (SIGINT));
++}
++
++/* sigint_noted () when the current pipeline was begun. */
++static int sigint_before_pipeline;
++
++/* Send SIGINT to the foreground children of the pipeline being started.  One
++   that arrives meanwhile may have reached only the shell: it is blocked while
++   make_child clones, a child does not inherit pending signals, and the
++   terminal's signals go to the shell until stop_pipeline gives it away. */
++void
++interrupt_pipeline (void)
++{
++  PROCESS *p;
++
++  if ((p = the_pipeline) == 0)
++    return;
++  do
++    {
++      if (p->pid != last_asynchronous_pid)
++	kill (p->pid, SIGINT);
++      p = p->next;
++    }
++  while (p != the_pipeline);
++}
++
++/* Forget the pipeline being started, so that the next command does not join
++   its process group. */
++void
++abandon_pipeline (void)
++{
++  if (the_pipeline == 0)
++    return;
++  cleanup_the_pipeline ();
++  if (pipeline_pgrp != shell_pgrp)
++    pipeline_pgrp = 0;
++#if defined (PGRP_PIPE)
++  sh_closepipe (pgrp_pipe);
++#endif
++  stop_making_children ();
++}
++
+ void
+ making_children (void)
+ {
+@@ -432,6 +478,7 @@
+     return;
+ 
+   already_making_children = 1;
++  sigint_before_pipeline = sigint_noted ();
+   start_pipeline ();
+ }
+ 
+@@ -565,6 +612,17 @@
+ 
+   BLOCK_CHILD (set, oset);
+ 
++  if (async == 0)
++    {
++      /* Every child exists now, so ^C can go to them instead of the shell. */
++      if (job_control && the_pipeline && pipeline_pgrp != shell_pgrp &&
++	  (subshell_environment & (SUBSHELL_ASYNC|SUBSHELL_PIPE)) == 0 &&
++	  running_in_background == 0)
++	maybe_give_terminal_to (shell_pgrp, pipeline_pgrp, 0);
++      if (sigint_noted () && sigint_before_pipeline == 0)
++	interrupt_pipeline ();
++    }
++
+ #if defined (PGRP_PIPE)
+   /* The parent closes the process group synchronization pipe. */
+   sh_closepipe (pgrp_pipe);
+@@ -2284,7 +2342,7 @@
+   MAKE_CHILD_ARGS *args;
+   sh_child_func_t *child_func;
+   void *child_arg;
+-  int async_p, flags;
++  int async_p, flags, foreground;
+   pid_t mypid;
+ 
+   args = (MAKE_CHILD_ARGS *)vargs;
+@@ -2302,6 +2360,12 @@
+ 
+   CLRINTERRUPT;
+ 
++  /* The shell's handlers only note a SIGINT, and nothing would look before
++     this child execs or installs its own. */
++  if (async_p == 0 && signal_is_ignored (SIGINT) == 0 &&
++      signal_is_hard_ignored (SIGINT) == 0)
++    set_signal_handler (SIGINT, SIG_DFL);
++
+   /* Restore top-level signal mask, including unblocking SIGTERM. */
+   restore_sigmask ();
+ 
+@@ -2319,16 +2383,15 @@
+         sys_error (_("child setpgid (%ld to %ld)"), (long)mypid,
+                    (long)pipeline_pgrp);
+ 
+-      if ((flags & FORK_NOTERM) == 0 && async_p == 0 &&
+-          pipeline_pgrp != shell_pgrp &&
+-          ((subshell_environment & (SUBSHELL_ASYNC|SUBSHELL_PIPE)) == 0) &&
+-          running_in_background == 0)
+-        give_terminal_to (pipeline_pgrp, 0);
+-
+-#if defined (PGRP_PIPE)
+-      if (pipeline_pgrp == mypid)
++      foreground = (flags & FORK_NOTERM) == 0 && async_p == 0 &&
++                   pipeline_pgrp != shell_pgrp &&
++                   ((subshell_environment & (SUBSHELL_ASYNC|SUBSHELL_PIPE)) == 0) &&
++                   running_in_background == 0;
++
++      /* stop_pipeline gives a foreground job the terminal, then closes the
++         pipe. */
++      if (foreground || pipeline_pgrp == mypid)
+         pipe_read (pgrp_pipe);
+-#endif
+     }
+   else
+     {
+--- a/jobs.h
++++ b/jobs.h
+@@ -244,6 +244,8 @@
+ extern JOB **jobs;
+ 
+ extern void making_children (void);
++extern void interrupt_pipeline (void);
++extern void abandon_pipeline (void);
+ extern void stop_making_children (void);
+ extern void cleanup_the_pipeline (void);
+ extern void discard_last_procsub_child (void);
+--- a/sig.c
++++ b/sig.c
+@@ -414,6 +414,10 @@
+       set_pipestatus_from_exit (last_command_exit_value);
+       print_newline = 1;
+       DELINTERRUPT;
++#if defined (JOB_CONTROL)
++      interrupt_pipeline ();
++      abandon_pipeline ();
++#endif
+     }
+ 
+   if (interrupt_state)
+@@ -618,6 +622,8 @@
+     read_tty_cleanup ();
+ 
+ #if defined (JOB_CONTROL)
++  if (sig == SIGINT)
++    interrupt_pipeline ();
+   if (sig == SIGHUP && (interactive || (subshell_environment & (SUBSHELL_COMSUB|SUBSHELL_PROCSUB))))
+     hangup_all_jobs ();
+ 
