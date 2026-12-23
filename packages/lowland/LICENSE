@@ -1,6 +1,7 @@
 This license applies to the TypeScript and JavaScript source code in this package
 except where a file identifies a different license.
-Bundled third-party artifacts retain the licenses identified in README.md.
+README.md lists the licenses of the other programs in this package, whose texts
+are in licenses/.
 
 MIT License
 
