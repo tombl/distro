@@ -163,6 +163,9 @@ export function connectBridge({ origin, fetch }) {
           body: body ? new Response(body).body : null,
           signal: new AbortController().signal,
         });
+        const { body: stream } = response;
+        const direct = stream && transfers_streams() ? stream : null;
+        if (stream && !direct) relay_body(stream, reply);
         reply.postMessage(
           {
             type: "response",
@@ -170,9 +173,10 @@ export function connectBridge({ origin, fetch }) {
             status: response.status,
             statusText: response.statusText,
             headers: [...response.headers],
-            body: response.body,
+            body: direct,
+            chunked: !!stream && !direct,
           },
-          response.body ? [response.body] : [],
+          direct ? [direct] : [],
         );
       } catch (error) {
         const message =
@@ -204,6 +208,51 @@ export function connectBridge({ origin, fetch }) {
       for (const socket of sockets) socket.abort();
       iframe.remove();
     },
+  };
+}
+
+// Safari before 27 can't transfer a stream to the service worker.
+/** @type {boolean | undefined} */
+let transferable;
+function transfers_streams() {
+  if (transferable === undefined) {
+    try {
+      const stream = new ReadableStream();
+      structuredClone(stream, { transfer: [stream] });
+      transferable = true;
+    } catch {
+      transferable = false;
+    }
+  }
+  return transferable;
+}
+
+// The worker asks for each chunk, so a slow reader slows the guest down too.
+/**
+ * @param {ReadableStream<Uint8Array>} body
+ * @param {MessagePort} port
+ */
+function relay_body(body, port) {
+  const reader = body.getReader();
+  port.onmessage = async ({ data }) => {
+    try {
+      if (data.type === "cancel") {
+        port.close();
+        await reader.cancel();
+        return;
+      }
+      const { done, value } = await reader.read();
+      if (!done) {
+        // A chunk can be a view of a buffer that others still use.
+        const chunk = value.slice();
+        port.postMessage({ type: "chunk", chunk }, [chunk.buffer]);
+        return;
+      }
+      port.postMessage({ type: "end" });
+    } catch (error) {
+      port.postMessage({ type: "error", message: String(error) });
+    }
+    port.close();
   };
 }
 

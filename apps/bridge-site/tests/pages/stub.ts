@@ -3,6 +3,25 @@
 import { serveGuest } from "@lowland/bridge-site/client";
 import { hubOrigin } from "./hub.js";
 
+let endless_cancelled = false;
+
+function body(path: string) {
+  let sent = 0;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      await new Promise((resolve) => setTimeout(resolve));
+      if (path === "/broken" && sent === 2) return controller.error(new Error("guest stopped"));
+      if (path === "/large" && sent === 40) return controller.close();
+      const chunk = new Uint8Array(65536).fill(sent++);
+      // Only part of the buffer, as when the guest's packets share one.
+      controller.enqueue(chunk.subarray(0, 65000));
+    },
+    cancel() {
+      endless_cancelled = true;
+    },
+  });
+}
+
 // One VM page, every guest origin in the family bound lazily on first demand.
 // The stub echoes the demanded port so tests can assert the origin->port map.
 const bridge = serveGuest({
@@ -12,6 +31,8 @@ const bridge = serveGuest({
     // A magic path the guest-error test hits: throwing is how a real guest
     // with nothing listening on its port surfaces.
     if (url.pathname === "/boom") throw new Error("nothing listening on guest port " + port);
+    if (["/large", "/broken", "/endless"].includes(url.pathname))
+      return new Response(body(url.pathname));
     const info = JSON.stringify({
       port,
       path: url.pathname + url.search,
@@ -36,6 +57,7 @@ const bridge = serveGuest({
 // What specs drive through page.evaluate(); hooks.d.ts types them.
 export const hooks = {
   bridgeOrigin: hubOrigin,
+  endlessCancelled: () => endless_cancelled,
   closeBridge: () => bridge.close(),
   iframeCount: () => document.querySelectorAll("iframe").length,
 };

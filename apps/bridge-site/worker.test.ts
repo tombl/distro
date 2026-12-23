@@ -86,6 +86,32 @@ test("a request waits for a busy VM page, but not for one that is gone", async (
   assert.equal(await request("/", 5_000), 503);
 });
 
+test("a body sent in chunks waits for its reader and stops when it leaves", async () => {
+  const worker = new URL("./public/_bridge_sw.js", import.meta.url);
+  const chunks = runInNewContext(readFileSync(worker, "utf8") + "\nchunks", {
+    self: { addEventListener() {} },
+    ReadableStream,
+    TypeError,
+  });
+  const { port1, port2 } = new MessageChannel();
+  const asked: string[] = [];
+  port2.onmessage = ({ data }) => {
+    asked.push(data.type);
+    if (data.type === "pull")
+      port2.postMessage({ type: "chunk", chunk: new Uint8Array([asked.length]) });
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const reader = chunks(port1).getReader();
+  await settle();
+  assert.deepEqual(asked, ["pull"]);
+  assert.deepEqual([...(await reader.read()).value], [1]);
+  await settle();
+  assert.deepEqual(asked, ["pull", "pull"]);
+  await reader.cancel();
+  await settle();
+  assert.deepEqual(asked, ["pull", "pull", "cancel"]);
+});
+
 test("HTML injection preserves a split doctype and the remaining bytes", async () => {
   const worker = new URL("./public/_bridge_sw.js", import.meta.url);
   const inject = runInNewContext(readFileSync(worker, "utf8") + "\ninject", {

@@ -128,7 +128,7 @@ async function proxy(request) {
     });
   }
   const headers = new Headers(message.headers);
-  let body_stream = message.body;
+  let body_stream = message.chunked ? chunks(reply.port1) : message.body;
   if (
     message.websocket &&
     body_stream &&
@@ -154,6 +154,32 @@ function receive(port) {
       clearTimeout(timer);
       resolve(data);
     };
+  });
+}
+
+// The body of a response whose page can't transfer a stream: ask for each chunk.
+/** @param {MessagePort} port @returns {ReadableStream<Uint8Array>} */
+function chunks(port) {
+  return new ReadableStream({
+    pull(controller) {
+      return new Promise((resolve) => {
+        port.onmessage = ({ data }) => {
+          if (data.type === "chunk") controller.enqueue(data.chunk);
+          else {
+            if (data.type === "end") controller.close();
+            else controller.error(new TypeError(data.message));
+            port.close();
+          }
+          resolve();
+        };
+        port.postMessage({ type: "pull" });
+      });
+    },
+    cancel() {
+      port.onmessage = null;
+      port.postMessage({ type: "cancel" });
+      port.close();
+    },
   });
 }
 

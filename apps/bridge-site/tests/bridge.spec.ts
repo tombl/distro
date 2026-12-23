@@ -71,6 +71,55 @@ test("echoes a posted request body", async ({ context, page }) => {
   }
 });
 
+for (const transfer of [true, false]) {
+  test(`streams a body ${transfer ? "by transferring it" : "without stream transfer"}`, async ({
+    context,
+    page,
+  }) => {
+    trace(page);
+    // Safari before 27 refuses to transfer a stream.
+    if (!transfer)
+      await page.addInitScript(() => {
+        const refuse = (transfer: unknown) => {
+          if (Array.isArray(transfer) && transfer.some((item) => item instanceof ReadableStream))
+            throw new DOMException("The object can not be cloned.", "DataCloneError");
+        };
+        const clone = structuredClone;
+        window.structuredClone = (value, options) => {
+          refuse(options?.transfer);
+          return clone(value, options);
+        };
+        const post = MessagePort.prototype.postMessage;
+        MessagePort.prototype.postMessage = function (message: unknown, transfer?: unknown) {
+          refuse(transfer);
+          return post.call(this, message, transfer as StructuredSerializeOptions);
+        };
+      });
+    await page.goto("/");
+    const guest = await context.newPage();
+    trace(guest);
+    const site = origin(await hubFor(page), 58080);
+    await bodyReaches(guest, `${site}/warmup`, "::chunk::");
+
+    const large = await guest.evaluate(async () => {
+      const bytes = new Uint8Array(await (await fetch("/large")).arrayBuffer());
+      return { length: bytes.length, right: bytes.every((b, i) => b === Math.floor(i / 65000)) };
+    });
+    expect(large).toEqual({ length: 40 * 65000, right: true });
+
+    const broken = guest.evaluate(async () => (await fetch("/broken")).arrayBuffer());
+    await expect(broken).rejects.toThrow();
+
+    // Leaving stops a body that would never end.
+    await guest.evaluate(async () => {
+      const reader = (await fetch("/endless")).body!.getReader();
+      await reader.read();
+      await reader.cancel();
+    });
+    await expect.poll(() => page.evaluate(() => window.endlessCancelled())).toBe(true);
+  });
+}
+
 test("rejects a non-port origin without a VM", async ({ context, page }) => {
   // A non-numeric label names no guest port: the fallback renders the terminal
   // BAD_PORT page and never registers a worker. No VM page needed.

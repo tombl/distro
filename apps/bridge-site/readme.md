@@ -35,6 +35,10 @@ and reloads when `/_bridge/status` reports a live relay. A guest handler failure
 is returned as a plain-text 502. This deliberately keeps the bridge focused on
 transport instead of maintaining a second error-page application.
 
+The VM page transfers each response body to the worker as a stream. Where the
+browser can't transfer one, as in Safari before 27, the worker asks for the
+body one chunk at a time over the reply port.
+
 ## Guest WebSockets
 
 A page served by `fetchToHttp` can use `new WebSocket("/echo")` against the
