@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
+const port = ["port.spec.ts"];
+
 export default defineConfig({
   testDir: "./tests",
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? "./test-results",
@@ -18,6 +20,8 @@ export default defineConfig({
     ...(["chromium", "firefox", "webkit"] as const).map((browserName) => ({
       name: browserName,
       use: { browserName },
+      testIgnore: port,
     })),
+    { name: "port", use: { browserName: "chromium" }, testMatch: port },
   ],
 });
