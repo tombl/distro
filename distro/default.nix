@@ -3,7 +3,6 @@
 {
   pkgs,
   debug ? false,
-  sourceVersion ? "0",
 }:
 
 let
@@ -29,18 +28,9 @@ in
 
     packages = lib.mapAttrs (_: file: callPackage file { }) byName;
 
-    isPublished =
-      package:
-      lib.isDerivation package
-      && lib.meta.availableOn self.platform.system package
-      && (package.meta.hydraPlatforms or null) != [ ];
-
-    # Everything that is not a package: the stdenv, the functions packages
-    # call, the repository, and the JavaScript packages and applications built
-    # from this repository's own source.
+    # Everything that is not a package: the functions packages call and the
+    # npm package, built from this repository's own source.
     scope = {
-      inherit sourceVersion;
-
       # The host's apk-tools, on the guest package's source, so the indexes and
       # images built here are exactly what the guest's apk reads.
       apk-tools-src = self.apk-tools.src;
@@ -66,35 +56,11 @@ in
         scope = self;
       };
 
-      # The distro's APK repository: every by-name package that runs on the
-      # guest, unless its metadata opts out. Build-machine tools are not
-      # available on the guest platform (`meta.badPlatforms`); test suites,
-      # libraries the stdenv links, and sources set `meta.hydraPlatforms = [ ]`.
-      # The site publishes it with its own boot files added.
-      repository =
-        apk.mkRepository {
-          name = "repository";
-          description = "Lowland packages";
-          packages = lib.filterAttrs (_: isPublished) (
-            lib.mapAttrs (name: _: self.${name}) (byName // bootstrap.by-name)
-          );
-        }
-        // {
-          tests = {
-            inherit
-              (callPackage ./build-support/apk/tests {
-                inherit apk;
-                publisher = ../apps/site/scripts/publish-apk-repo.sh;
-              })
-              install
-              publish
-              store-references
-              userland
-              ;
-            image-resolver = (callPackage ./build-support/image/tests { }).resolver;
-            image-modes = (callPackage ./build-support/image/tests { }).modes;
-          };
-        };
+      # The flake's `packaging-*` checks, of the two functions above.
+      packaging-tests = {
+        inherit (callPackage ./build-support/apk/tests { inherit apk; }) store-references;
+        inherit (callPackage ./build-support/image/tests { }) resolver modes;
+      };
 
       node-workspace = callPackage ./build-support/node/workspace.nix { };
       playwright = callPackage ./build-support/node/playwright.nix { };
@@ -104,16 +70,6 @@ in
       jsPackages = lib.makeScope self.newScope (js: {
         # The lowland npm package, its parts, and the assets it ships.
         lowland = js.callPackage ../packages/lowland/package.nix { };
-        # The archives a release publishes to npm, one per published package.
-        npm-packages = js.callPackage ./build-support/node/npm-packages.nix { };
-      });
-
-      # Deployables: apps/<name>, which see the JavaScript packages too.
-      apps = lib.makeScope self.jsPackages.newScope (apps: {
-        site = apps.callPackage ../apps/site/package.nix {
-          inherit (apk) mkRepository;
-        };
-        bridge-site = apps.callPackage ../apps/bridge-site/package.nix { };
       });
     };
 

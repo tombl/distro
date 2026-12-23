@@ -61,10 +61,6 @@ let
           prefix = "jsPackages.";
           set = wasmpkgs.jsPackages;
         }
-        {
-          prefix = "apps.";
-          set = wasmpkgs.apps;
-        }
       ];
 
   takesPkgs = map (file: baseNameOf (dirOf file)) (

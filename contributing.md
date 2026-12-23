@@ -38,13 +38,12 @@
   the guest agent (`guest-agent`) and
   `packages/lowland/test/guest/fixtures/` holds the guest programs its tests
   run.
-- `apps/*`: deployables, the scope's `apps`, each with its recipe and the
-  artifacts it owns. `apps/site` is low.land, including its root filesystem,
-  the `lowland-boot` package, the repository it publishes, and the deployment
+- `apps/*`: deployables, built with pnpm. `apps/site` is low.land, including
+  its root filesystem, the desktop's packages and the deployment
   configuration. `apps/bridge-site` is the `*.localhost.low.land` bridge.
 - `flake.nix`: pins nixpkgs and instantiates the scope. Its `packages` output
-  flattens the scope, `jsPackages`, and `apps` into one namespace, so
-  `nix build .#kernel` and `nix build .#site` work as before.
+  flattens the scope and `jsPackages` into one namespace, so
+  `nix build .#linux` builds the kernel.
 
 ## Adding a JavaScript recipe
 
@@ -64,16 +63,17 @@ paths of the seed and the source archives, separated like `PATH`.
 
 ## Publishing packages
 
-The APK repository publishes every by-name package by default. Opt out with
-metadata, not a list:
+The APK repository at `http://assets.low.land/apk` holds every recipe that
+`lowland/pkgs`, the site and its desktop export, except those that
+[apk-repository.ts](scripts/apk-repository.ts) lists as unpublished. A recipe
+needs a `description` and a `license` to be packed. After building the site,
+`node scripts/apk-repository.ts DIRECTORY` writes the same repository locally.
+[apk-sign.ts](scripts/apk-sign.ts) signs its index.
 
-- Tools that run on the build machine, such as compilers, set
-  `meta.badPlatforms = [ lib.systems.inspect.patterns.isWasm ];`.
-- Guest programs that are not for users, such as test suites, smoke tests, and
-  libraries the stdenv links, set `meta.hydraPlatforms = [ ];`.
-
-A package's own tests are `passthru.tests`. CI builds each one as the flake
-check `<package>-check-<test>`.
+A package file's name includes a hash of its contents and metadata, so a change
+to either gives it a new URL. Publishing only adds files, and replaces the
+signed index last. Installed machines with an older index can still download
+the packages it lists. To roll back, publish the earlier packages again.
 
 ## Package outputs
 
@@ -153,14 +153,12 @@ incremental state in your checkout.
 
 A workspace package is published to npm iff its `package.json` is not
 `"private": true`. `node scripts/packages.ts` prints that set, and the archive
-build (`.#npm-packages`), the release job, its dry run and the trusted-publishing
-setup all read it. Publishing a new package takes three steps:
+build (`pnpm npm-packages`), the release job, its dry run and the
+trusted-publishing setup all read it. Publishing a new package takes two steps:
 
 1. Remove `"private": true` and fill in the npm metadata; `packages.ts` lists
    what's missing.
-2. Add the package's derivation to the map in `distro/build-support/node/npm-packages.nix`. The
-   `npm-packages-check-published-set` check fails until the map matches.
-3. Run `scripts/npm-trust-setup.sh`, which claims the name on npm and trusts
+2. Run `scripts/npm-trust-setup.sh`, which claims the name on npm and trusts
    `ci.yml` to publish it.
 
 Published packages and the private packages they bundle share one version.

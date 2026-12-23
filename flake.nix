@@ -32,22 +32,20 @@
           );
 
       # The scope with its namespaces flattened, for the CLI and CI: the
-      # distro's packages, the JavaScript packages, and the apps, each by its
-      # own name. A name may only mean one thing.
+      # distro's packages and the JavaScript packages, each by its own name. A name may only mean one thing.
       flatten =
         wasmpkgs:
         let
           sets = [
             wasmpkgs
             wasmpkgs.jsPackages
-            wasmpkgs.apps
           ];
           names = lib.concatMap (set: builtins.attrNames (lib.filterAttrs (_: lib.isDerivation) set)) sets;
           duplicates = lib.filter (name: lib.count (other: other == name) names > 1) (lib.unique names);
         in
         assert lib.assertMsg (
           duplicates == [ ]
-        ) "wasmpkgs, jsPackages and apps all define ${lib.concatStringsSep ", " duplicates}";
+        ) "wasmpkgs and jsPackages both define ${lib.concatStringsSep ", " duplicates}";
         lib.foldl' (flat: set: flat // set) { } sets;
     in
     {
@@ -56,15 +54,12 @@
       # packages output.
       legacyPackages = eachSystem (
         { pkgs, ... }:
-        import ./distro {
-          inherit pkgs;
-          sourceVersion = toString self.lastModified;
-        }
+        import ./distro { inherit pkgs; }
       );
 
       # The flattened scope's derivations. Artifacts a package owns hang off
-      # it as passthru, so `nix build .#site` builds the site and
-      # `nix build .#site.rootfs` its image.
+      # it as passthru, so `nix build .#lowland` builds the npm
+      # package and `nix build .#lowland.rootfs` the image it ships.
       packages = eachSystem ({ wasmpkgs, ... }: lib.filterAttrs (_: lib.isDerivation) (flatten wasmpkgs));
 
       checks = eachSystem (
@@ -82,6 +77,7 @@
             wasmpkgs
             ;
         }
+        // lib.mapAttrs' (name: lib.nameValuePair "packaging-${name}") wasmpkgs.packaging-tests
         // {
           by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''

@@ -7,7 +7,6 @@ The HTTP server has an independent lifetime.
 ## Embed directly
 
 [display.ts](display.ts) and [host.ts](host.ts) are private site modules.
-[build.nix](build.nix) emits ES modules for the browser and guest.
 The site starts one display and runs [the guest session](../../session).
 The library itself starts no display. The same workspace executable runs
 with or without the welcome document.
