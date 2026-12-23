@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "artifacts": "nix run .#artifacts",
+    "artifacts": "node scripts/artifacts.ts",
     "npm-packages": "pnpm --filter=lowland build && pnpm --filter=lowland build:images && node scripts/npm-packages.ts",
     "release": "node scripts/release.ts",
     "check": "pnpm --filter=lowland build && tsc -p scripts && node --test scripts/*.test.ts && pnpm --recursive check",

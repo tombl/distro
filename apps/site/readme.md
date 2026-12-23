@@ -1,8 +1,9 @@
 # Working on the boot page
 
 Run `pnpm install` at the repo root, and put the kernel and the guest agent in
-place. `pnpm artifacts` builds them with Nix. Without it, copy them from a
-matching build or the `lowland` npm package.
+place. `pnpm artifacts` builds them with Nix, and the images Lowland ships from
+recipes. Without Nix, copy them from a matching build or the `lowland` npm
+package.
 
 ```text
 packages/lowland/assets/vmlinux.wasm

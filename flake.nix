@@ -163,79 +163,7 @@
 
       apps = eachSystem (
         { pkgs, wasmpkgs, ... }:
-        let
-          siteDeploy = pkgs.writeShellScript "site-deploy" ''
-            set -euo pipefail
-            root="$(git rev-parse --show-toplevel)"
-            cd "$root"
-            chmod -R u+w deploy 2>/dev/null || true
-            rm -rf deploy
-            cp -rL ${wasmpkgs.apps.site} deploy
-            chmod -R u+w deploy
-            exec ${pkgs.wrangler}/bin/wrangler \
-              "$@" --config apps/site/wrangler.toml
-          '';
-        in
         {
-          artifacts = {
-            type = "app";
-            program = lib.getExe (
-              pkgs.writeShellApplication {
-                name = "materialize-artifacts";
-                runtimeInputs = [
-                  pkgs.coreutils
-                  pkgs.nodejs_26
-                ];
-                text = ''
-                  if [[ ! -f package.json || ! -d packages/lowland ]]; then
-                    echo "artifacts must be materialized from the repository root" >&2
-                    exit 1
-                  fi
-                  ${wasmpkgs.node-workspace.installBuilt {
-                    assets = lib.attrValues wasmpkgs.jsPackages.lowland.assets;
-                  }}
-                  # Where recipe builds look before they download it.
-                  LOWLAND_FETCHED="''${XDG_CACHE_HOME:-$HOME/.cache}/lowland/build" \
-                    node packages/lowland/ci/packages.ts seed ${wasmpkgs.build-seed}
-                '';
-              }
-            );
-          };
-
-          site-artifacts = {
-            type = "app";
-            program = lib.getExe (
-              pkgs.writeShellApplication {
-                name = "materialize-site-artifacts";
-                runtimeInputs = [ pkgs.coreutils ];
-                text = ''
-                  test -d apps/site && test -d packages/lowland || exit 1
-                  ${wasmpkgs.node-workspace.installBuilt {
-                    assets = with wasmpkgs.jsPackages.lowland.assets; [
-                      kernel
-                      agent
-                    ];
-                  }}
-                  install -Dm0644 ${wasmpkgs.apps.site.rootfs} apps/site/assets/rootfs.erofs
-                '';
-              }
-            );
-          };
-
-          wrangler-deploy = {
-            type = "app";
-            program = "${pkgs.writeShellScript "wrangler-deploy" ''
-              exec ${siteDeploy} deploy "$@"
-            ''}";
-          };
-
-          wrangler-preview = {
-            type = "app";
-            program = "${pkgs.writeShellScript "wrangler-preview" ''
-              exec ${siteDeploy} versions upload "$@"
-            ''}";
-          };
-
           default = {
             type = "app";
             program = "${pkgs.writeShellScript "lowland" ''
