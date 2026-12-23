@@ -1,0 +1,47 @@
+#!/bin/sh
+# The GET renders the editor. POST navigates only the named receipt frame.
+set -eu
+file=/root/notes.txt
+printf 'Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
+if [ "$REQUEST_METHOD" = POST ]; then
+  echo '<!doctype html><style>body{margin:0;text-align:right;font:13px/24px system-ui;color:#626267}strong{color:#a33218}</style>'
+  fail() { echo "<strong>$1</strong>"; exit 0; }
+  # One text/plain field. Strip the literal "note=" and final CRLF only.
+  n=${CONTENT_LENGTH:-0}
+  case "$n" in ''|*[!0-9]*) fail 'Invalid length' ;; esac
+  [ "$n" -ge 7 ] && [ "$n" -le 131079 ] || fail 'Not saved · 64 KiB limit'
+  tmp=$(mktemp /root/.note.XXXXXX) || fail 'Cannot write file'
+  trap 'rm -f "$tmp" "$tmp.body"' EXIT
+  head -c "$n" > "$tmp.body"
+  [ "$(wc -c < "$tmp.body")" -eq "$n" ] && [ "$(head -c 5 "$tmp.body")" = note= ] || fail 'Incomplete note'
+  [ "$(tail -c 2 "$tmp.body")" = "$(printf '\r')" ] || fail 'Invalid line ending'
+  tail -c +6 "$tmp.body" | head -c "$((n - 7))" | tr -d '\r' > "$tmp" || fail 'Cannot write file'
+  size=$(wc -c < "$tmp")
+  [ "$size" -le 65536 ] || fail 'Not saved · 64 KiB limit'
+  mv "$tmp" "$file" || fail 'Cannot write file'
+  printf 'Saved %s bytes at %s' "$size" "$(date +%T)"
+  exit
+fi
+cat <<'HTML'
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Notes</title>
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/edition.css">
+<style>
+form { height:100dvh; display:flex; flex-direction:column }
+header { display:flex; align-items:center; gap:8px; padding:8px var(--pad) }
+iframe { flex:1; min-width:0; border:0; height:24px }
+textarea { flex:1; resize:none; padding:4px var(--pad) var(--pad); font-size:16px; background:transparent; border:0; outline:none }
+</style>
+<body class="notes">
+<form method="post" enctype="text/plain" target="receipt">
+  <header>
+    ~/notes.txt
+    <iframe name="receipt" title="Last save" aria-live="polite"></iframe>
+    <button class="primary" accesskey="s">Save</button>
+  </header>
+  <textarea aria-label="Note" name="note">
+HTML
+sed 's/&/\&amp;/g; s/</\&lt;/g' "$file"
+echo '</textarea></form>'

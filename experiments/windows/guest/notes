@@ -1,0 +1,6 @@
+#!/bin/sh
+case "${1-}" in
+  --form) exec view http://localhost:8081/cgi-bin/notes ;;
+  "") exec view http://localhost:8081/notes/ ;;
+  *) echo "usage: notes [--form]" >&2; exit 2 ;;
+esac

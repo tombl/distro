@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lowland</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+    }
+    body {
+      margin: 0;
+    }
+    main,
+    section {
+      position: fixed;
+      inset: 0;
+    }
+    section {
+      --ink: light-dark(#252524, #ececef);
+      background: light-dark(#fcfcfb, #19191b);
+      color: var(--ink);
+      padding: 13px;
+      overflow: auto;
+      font:
+        15px/1.3 ui-monospace,
+        "SFMono-Regular",
+        Consolas,
+        "Liberation Mono",
+        monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    pre {
+      margin: 0;
+      font: inherit;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      tab-size: 8;
+    }
+    .stamp {
+      color: light-dark(#696967, #a2a2a6);
+    }
+    pre:not(.stopped)::after {
+      content: "";
+      display: inline-block;
+      width: 1ch;
+      height: 1em;
+      vertical-align: -0.15em;
+      background: var(--ink);
+    }
+    .error {
+      color: light-dark(#a33218, #ff9780);
+      font-weight: bold;
+    }
+    @media (max-width: 520px) {
+      section {
+        font-size: 13px;
+        padding: 10px;
+      }
+    }
+    lowland-view {
+      display: contents;
+    }
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+    [hidden] {
+      display: none;
+    }
+  </style>
+  <main></main>
+  <section>
+    <pre role="log" aria-label="Lowland boot log"></pre>
+  </section>
+  <script type="importmap">
+    {
+      "imports": {
+        "lowland/devices": "/lowland/dist/devices/index.js",
+        "lowland/guest": "/lowland/dist/guest/index.js",
+        "lowland/machine": "/lowland/dist/machine/index.js",
+        "lowland/network": "/lowland/dist/network/index.js"
+      }
+    }
+  </script>
+  <script type="module">
+    const screen = document.querySelector("section");
+    const output = document.querySelector("pre");
+    const stamp = () => "[" + (performance.now() / 1000).toFixed(2).padStart(7) + "] ";
+    let pending = false;
+    function append(node) {
+      output.append(node);
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        screen.scrollTop = screen.scrollHeight;
+        pending = false;
+      });
+    }
+    function log(text, failed = false) {
+      const line = document.createElement("span");
+      const prefix = document.createElement("span");
+      prefix.className = "stamp";
+      prefix.textContent = stamp();
+      if (failed) line.className = "error";
+      line.append(prefix, text + "\n");
+      append(line);
+    }
+    function stop() {
+      output.classList.add("stopped");
+      observer.disconnect();
+    }
+
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const path = new URL(entry.name).pathname;
+        if (path.endsWith(".wasm") || path.endsWith(".cpio") || path.endsWith(".erofs"))
+          log(
+            path.split("/").pop() +
+              " received · " +
+              Math.round(entry.decodedBodySize / 1024) +
+              " KiB",
+          );
+      }
+    });
+    observer.observe({ type: "resource", buffered: true });
+    try {
+      log("Lowland: loading browser runtime…");
+      const { start } = await import("./boot.js");
+      await start(log, append, (message) => {
+        screen.hidden = false;
+        log(message);
+      });
+      screen.hidden = true;
+    } catch (error) {
+      log(String(error), true);
+      console.error(error);
+    } finally {
+      stop();
+    }
+  </script>
+</html>
