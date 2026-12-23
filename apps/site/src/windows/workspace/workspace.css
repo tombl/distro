@@ -1,0 +1,383 @@
+:root {
+  font: var(--ui);
+  color: var(--ink);
+  --ground: light-dark(#d9dadc, #141416);
+  --rim: light-dark(#10101920, #ffffff20);
+  --line: light-dark(#0003, #ffffff25);
+  --active: var(--pressed);
+  --tab: light-dark(#fff, #38383d);
+  --radius: 9px;
+  --pane-radius: 10px;
+  --pad: var(--menu-inset);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+}
+header,
+nav,
+section,
+.label,
+.pick,
+.caption,
+footer,
+button {
+  display: flex;
+  align-items: center;
+}
+header {
+  color: var(--ink);
+  padding: var(--pad) var(--pad) 0;
+  gap: 4px;
+  user-select: none;
+}
+nav {
+  gap: 4px;
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  background: transparent;
+  padding: 0 6px;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 5px;
+  height: 24px;
+  min-width: 24px;
+}
+button:hover {
+  background: var(--hover);
+}
+button:active {
+  background: var(--rule);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#add,
+#commands {
+  flex: none;
+  height: var(--menu-size);
+  width: var(--menu-size);
+  border-radius: var(--radius);
+}
+#commands {
+  margin-inline-start: auto;
+}
+section {
+  flex: none;
+  height: 32px;
+  padding: 4px;
+  gap: 4px;
+  border-radius: var(--radius);
+  position: relative;
+  color: light-dark(#515257, #babac0);
+  background: light-dark(#ffffff45, #ffffff0d);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+section.selected {
+  color: var(--ink);
+  background: var(--tab);
+}
+section:not(.selected, .peek):hover {
+  background: var(--surface);
+}
+.label:hover,
+.label:active {
+  background: transparent;
+}
+.label {
+  font-weight: 600;
+  padding-inline: 8px;
+  width: clamp(92px, 12vw, 144px);
+  min-width: 0;
+  justify-content: start;
+  touch-action: pan-x;
+}
+.label span,
+.caption span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+section > button:not(.label, .pick) {
+  margin-inline: 5px;
+}
+.pick {
+  min-width: 38px;
+  padding-inline: 5px;
+  background: var(--hover);
+  gap: 4px;
+  color: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pick:hover {
+  background: var(--rule);
+}
+
+main {
+  flex: 1;
+  min-height: 0;
+  margin: var(--pad);
+  position: relative;
+  transform-origin: top left;
+}
+article {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  outline: 1px solid var(--rim);
+  border-radius: var(--pane-radius);
+  overflow: hidden;
+}
+[hidden] {
+  display: none !important;
+}
+.caption {
+  order: -1;
+  outline: none;
+  font: var(--ui);
+  font-weight: 600;
+  padding: 3px 4px 3px 12px;
+  gap: 2px;
+  background: var(--surface);
+  box-shadow: inset 0 -1px var(--rule);
+  color: var(--muted);
+  user-select: none;
+  cursor: grab;
+  touch-action: none;
+}
+.caption span {
+  margin-inline: 6px;
+  flex: 1;
+}
+:is(.active, .lifted) .caption {
+  color: var(--ink);
+  background: var(--tab);
+}
+article:has(> .caption:is(:focus-visible, .ringed)) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+article:has(> .caption:is(:focus-visible, .ringed)) .caption {
+  color: var(--accent);
+}
+.caption button {
+  color: var(--muted);
+}
+lowland-view {
+  flex: 1;
+  min-height: 0;
+}
+iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.divider {
+  position: absolute;
+  touch-action: none;
+  cursor: col-resize;
+}
+.divider.y {
+  cursor: row-resize;
+}
+.divider:hover {
+  background: var(--rule);
+  border-radius: 4px;
+}
+section .inline-name {
+  width: clamp(92px, 12vw, 144px);
+  height: 100%;
+  font-weight: 600;
+}
+#failure:not(:empty) {
+  padding: 6px var(--pad);
+  color: var(--error);
+  font: var(--ui);
+}
+header + .decision {
+  margin: var(--pad) var(--pad) 0;
+  border-radius: var(--radius);
+  padding-block: 3px;
+  min-height: var(--menu-size);
+}
+@media (max-width: 635px), (pointer: coarse) {
+  button {
+    height: 36px;
+    min-width: 35px;
+  }
+  /* Two tabs share the strip after the outer padding, gaps and two buttons. */
+  section {
+    width: clamp(120px, (100vw - 2 * var(--pad) - 12px - 2 * var(--menu-size)) / 2, 161px);
+    height: 44px;
+  }
+  section:only-child {
+    width: 161px;
+  }
+  .caption button,
+  section > button:not(.label) {
+    min-width: 40px;
+    margin-inline: 0;
+  }
+  .label {
+    flex: 1;
+    gap: 6px;
+    padding-inline: 6px 0;
+  }
+  .caption {
+    font-size: 13px;
+    cursor: default;
+  }
+}
+.drop {
+  position: absolute;
+  pointer-events: none;
+  border-radius: var(--pane-radius);
+}
+article {
+  transform-origin: 0 0;
+}
+section.peek {
+  background: var(--tab);
+  color: var(--ink);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  z-index: 5;
+}
+section.lift {
+  pointer-events: none;
+}
+
+.card {
+  position: fixed;
+  z-index: 3;
+  border-radius: var(--radius);
+  cursor: grab;
+}
+/* Animate the surface while keeping its hit area stable. */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--tab);
+  border-radius: 0 0 var(--radius) var(--radius);
+  box-shadow:
+    inset 0 -1px var(--rim),
+    inset 1px 0 var(--rim),
+    inset -1px 0 var(--rim);
+  transform-origin: 0 0;
+  transform: var(--card);
+}
+.card.detached::before {
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1px var(--rim);
+}
+article.mini {
+  border-radius: max(var(--pane-radius), calc((var(--radius) - 6px) / var(--mini-scale)));
+  z-index: 4;
+  pointer-events: none;
+}
+.card,
+.mini {
+  translate: var(--travel, 0 0);
+}
+.carrying .card {
+  pointer-events: none;
+}
+.carrying .divider {
+  visibility: hidden;
+}
+.label {
+  cursor: grab;
+}
+
+.caption:has(button:hover) {
+  cursor: default;
+}
+main.carrying {
+  isolation: isolate;
+}
+.drop:not(.insertion) {
+  z-index: -1;
+}
+main.carrying,
+body:has(.carrying) * {
+  cursor: grabbing !important;
+}
+.carrying article {
+  pointer-events: none;
+}
+article.landing {
+  z-index: 1;
+}
+article.lifted {
+  z-index: 6;
+  pointer-events: none;
+  outline: 1px solid var(--line);
+}
+.carrying article.mini {
+  opacity: 0.95;
+}
+.drop {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  z-index: 2;
+}
+.drop.insertion {
+  background: var(--ink);
+  border-radius: 4px;
+}
+section.waiting,
+section.destination,
+#add.accept {
+  color: var(--ink);
+  background: var(--active);
+}
+section.waiting::after {
+  content: "";
+  height: 2px;
+  background: var(--accent);
+  position: absolute;
+  bottom: 0;
+  left: 5px;
+  right: 5px;
+  transform-origin: left;
+  animation: dwell 0.425s linear;
+}
+@keyframes dwell {
+  from {
+    scale: 0 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  section.waiting::after {
+    animation: none;
+  }
+}
+.card,
+main {
+  user-select: none;
+}
+.ring {
+  pointer-events: none;
+  position: fixed;
+  z-index: 5;
+  outline: 2px solid var(--accent);
+  border-radius: 4px;
+}

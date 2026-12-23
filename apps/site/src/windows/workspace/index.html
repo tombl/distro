@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Workspaces</title>
+  <link rel="stylesheet" href="./workspace.css" />
+  <body>
+    <header>
+      <nav aria-label="Workspaces"></nav>
+      <button id="add" data-icon="plus" title="New workspace" aria-label="New workspace"></button>
+      <button
+        id="commands"
+        data-icon="menu"
+        aria-haspopup="listbox"
+        title="Commands"
+        aria-label="Commands"
+      ></button>
+    </header>
+    <output id="failure" role="alert"></output>
+    <main></main>
+    <script type="module" src="./workspace.js"></script>
+  </body>
+</html>
