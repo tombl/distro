@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { readFileSync } from "node:fs";
+import { build, buildUsage } from "./build.ts";
 import { image, imageUsage } from "./image.ts";
 import { run, runUsage } from "./run.ts";
 import { EXIT_FAILURE, UsageError } from "./usage.ts";
@@ -10,6 +11,7 @@ const usage = `Usage: lowland <command> [options]
 
 Commands:
   run    Run a command in a fresh Linux machine
+  build  Build a package, image or other artifact from a module
   image  Assemble a system image from apk packages and host files
 
 Options:
@@ -25,6 +27,7 @@ otherwise exits with the command's status.
 const commands: Record<string, { usage: string; run: (args: string[]) => Promise<number | void> }> =
   {
     run: { usage: runUsage, run },
+    build: { usage: buildUsage, run: build },
     image: { usage: imageUsage, run: image },
   };
 
