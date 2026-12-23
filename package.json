@@ -3,10 +3,10 @@
   "type": "module",
   "scripts": {
     "artifacts": "nix run .#artifacts",
-    "npm-packages": "nix build .#npm-packages --out-link result-packages",
+    "npm-packages": "pnpm --filter=lowland build && pnpm --filter=lowland build:images && node scripts/npm-packages.ts",
     "release": "node scripts/release.ts",
     "check": "pnpm --filter=lowland build && tsc -p scripts && node --test scripts/*.test.ts && pnpm --recursive check",
-    "bundle-check": "pnpm --filter=lowland build && pnpm --filter=lowland build:images && pnpm --filter=@lowland/bundle-check test"
+    "bundle-check": "pnpm npm-packages && pnpm --filter=@lowland/bundle-check test"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -81,7 +81,7 @@ function workspacePackage(packages: Map<string, WorkspacePackage>, name: string)
   return pkg;
 }
 
-// The archive name for a package in .#npm-packages: @scope/name → scope-name.tgz.
+// The archive name for a package in npm-packages/: @scope/name → scope-name.tgz.
 export function tarballName(name: string) {
   return `${name.replace(/^@/, "").replace("/", "-")}.tgz`;
 }

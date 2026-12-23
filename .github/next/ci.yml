@@ -347,23 +347,6 @@ jobs:
           finished: true
       - run: npm run --prefix packages/lowland test:${{ matrix.suite }}
 
-  packed-package:
-    name: Packed package
-    needs:
-      - bootstrap
-      - collect
-    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect.result == 'success'"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/packages
-        with:
-          finished: true
-      - run: npm install --global pnpm@11.13.1
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm bundle-check
-
   package-tests:
     name: Package tests / ${{ matrix.shard }}
     needs:
@@ -439,22 +422,24 @@ jobs:
       - run: pnpm --filter=lowland build
       - run: pnpm --filter=@lowland/site test
 
+  # What the release publishes: one archive per published package
+  # (scripts/packages.ts), whose command then runs from the archive.
   npm-packages:
-    name: Build npm packages
-    if: github.event_name != 'workflow_dispatch'
+    name: npm packages
+    needs:
+      - bootstrap
+      - collect
+    if: "!cancelled() && needs.bootstrap.result == 'success' && needs.collect.result == 'success'"
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-      - uses: nixbuild/nix-quick-install-action@v35
-      - uses: cachix/cachix-action@v17
+      - uses: ./.github/actions/packages
         with:
-          name: linuxwasm
-          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
-      - name: Build npm packages
-        # One archive per published package (scripts/packages.ts).
-        run: |
-          archives=$(nix build .#npm-packages --no-link --print-out-paths --print-build-logs)
-          cp -RL "$archives" npm-packages
+          finished: true
+      - run: npm install --global pnpm@11.13.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm bundle-check
       - uses: actions/upload-artifact@v4
         with:
           name: npm-packages
@@ -468,7 +453,7 @@ jobs:
       - unit
       - kernel-probes
       - guest-tests
-      - packed-package
+      - npm-packages
       - package-tests
       - browser-tests
       - site-tests
@@ -581,6 +566,8 @@ jobs:
   release-dry-run:
     name: Release dry run
     needs: npm-packages
+    # A build job that had nothing to do would otherwise skip this one too.
+    if: "!cancelled() && needs.npm-packages.result == 'success'"
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -634,7 +621,7 @@ jobs:
       - unit
       - kernel-probes
       - guest-tests
-      - packed-package
+      - npm-packages
       - package-tests
       - browser-tests
       - site-tests

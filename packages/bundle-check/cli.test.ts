@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Runs the command line from the archive npm would publish, installed in a
-// project of its own, so that a file missing from the archive fails here.
+// Runs the command line from the archive that `pnpm npm-packages` made for npm,
+// installed in a project of its own, so that a file missing from it fails here.
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -10,18 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-const repository = join(import.meta.dirname, "../..");
+const archive = join(import.meta.dirname, "../../npm-packages/lowland.tgz");
 
 test("the packed command builds a recipe, makes an image and runs a machine", () => {
   using project = mkdtempDisposableSync(join(tmpdir(), "lowland-packed-"));
   const cwd = project.path;
   const installed = join(cwd, "node_modules/lowland");
-  const archive = join(cwd, "lowland.tgz");
-  execFileSync(
-    process.execPath,
-    ["scripts/pack-package.ts", "packages/lowland", "--out", archive],
-    { cwd: repository },
-  );
   mkdirSync(installed, { recursive: true });
   execFileSync("tar", ["-xzf", archive, "--strip-components=1", "-C", installed]);
   const lowland = (...args: string[]) =>

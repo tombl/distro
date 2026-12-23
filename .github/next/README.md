@@ -8,10 +8,10 @@ daily beside it.
 bootstrap ─┬─────────────► build (8 shards at most) ─┐
 plan ──────┘                                         ├─► collect ─► publish-cache (main)
                                                      │      │
-unit, npm-packages                                   │      ├─► kernel-probes ─┐
+unit                                                 │      ├─► kernel-probes ─┐
                                                      │      ├─► guest-tests    ├─► deploy-site
            (skipped if nothing has changed) ─────────┘      ├─► package-tests  │   publish-release
-                                                            ├─► packed-package │
+                                                            ├─► npm-packages   │
                                                             ├─► site-tests     │
                                                             └─► browser-tests ─┘
 ```
@@ -70,10 +70,8 @@ https://cache.low.land/ --dry-run` with an rclone remote.
 3. Add that token to the repository as the secrets `BUILD_CACHE_ACCESS_KEY_ID`
    and `BUILD_CACHE_SECRET_ACCESS_KEY`. Only `publish-cache` and
    `collect-garbage` use them, and only on main.
-4. Update the three `nix build` attributes in `bootstrap` if they have moved.
-   Where a test asset has become a recipe, remove Nix from its test job.
-   `npm-packages` still builds with Nix too. `publish-cache`, `unit` and
-   `deploy-site` only get tools from nixpkgs.
+4. Update the four `nix build` attributes in `bootstrap` if they have moved.
+   `publish-cache`, `unit` and `deploy-site` only get tools from nixpkgs.
 5. `git mv .github/next/*.yml .github/workflows/`, delete this directory's
    README, and move what is still useful to `contributing.md`. Keep the name
    `ci.yml`: npm trusts that workflow to publish.
