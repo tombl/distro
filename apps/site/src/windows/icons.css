@@ -1,0 +1,84 @@
+/* Phosphor Regular. Unknown app names use the document glyph. */
+[data-icon]::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  background: currentColor;
+  mask: var(--glyph, url("@phosphor-icons/core/regular/file.svg")) center / contain no-repeat;
+  forced-color-adjust: none;
+}
+i[data-icon] {
+  flex: none;
+  pointer-events: none;
+}
+[data-icon="terminal"] {
+  --glyph: url("@phosphor-icons/core/regular/terminal-window.svg");
+}
+[data-icon="files"] {
+  --glyph: url("@phosphor-icons/core/regular/folder.svg");
+}
+[data-icon="edit"] {
+  --glyph: url("@phosphor-icons/core/regular/pencil-simple.svg");
+}
+[data-icon="preview"] {
+  --glyph: url("@phosphor-icons/core/regular/eye.svg");
+}
+[data-icon="parent"] {
+  --glyph: url("@phosphor-icons/core/regular/arrow-up.svg");
+}
+[data-icon="reload"] {
+  --glyph: url("@phosphor-icons/core/regular/arrow-clockwise.svg");
+}
+[data-icon="back"] {
+  --glyph: url("@phosphor-icons/core/regular/caret-left.svg");
+}
+[data-icon="forward"] {
+  --glyph: url("@phosphor-icons/core/regular/caret-right.svg");
+}
+[data-icon="up"] {
+  --glyph: url("@phosphor-icons/core/regular/caret-up.svg");
+}
+[data-icon="down"] {
+  --glyph: url("@phosphor-icons/core/regular/caret-down.svg");
+}
+[data-icon="close"] {
+  --glyph: url("@phosphor-icons/core/regular/x.svg");
+}
+[data-icon="maximise"] {
+  --glyph: url("@phosphor-icons/core/regular/arrows-out-simple.svg");
+}
+[data-icon="restore"] {
+  --glyph: url("@phosphor-icons/core/regular/arrows-in-simple.svg");
+}
+[data-icon="menu"] {
+  --glyph: url("@phosphor-icons/core/regular/list.svg");
+}
+[data-icon="plus"] {
+  --glyph: url("@phosphor-icons/core/regular/plus.svg");
+}
+[data-icon="pick"] {
+  --glyph: url("@phosphor-icons/core/regular/funnel.svg");
+}
+[data-icon="plot"] {
+  --glyph: url("@phosphor-icons/core/regular/chart-line.svg");
+}
+[data-icon="notes"] {
+  --glyph: url("@phosphor-icons/core/regular/note.svg");
+}
+[data-icon="disk"] {
+  --glyph: url("@phosphor-icons/core/regular/hard-drive.svg");
+}
+[data-icon="system"] {
+  --glyph: url("@phosphor-icons/core/regular/pulse.svg");
+}
+[data-icon="package"] {
+  --glyph: url("@phosphor-icons/core/regular/package.svg");
+}
+[data-icon="tiles"] {
+  --glyph: url("@phosphor-icons/core/regular/squares-four.svg");
+}
+[data-icon="open"] {
+  --glyph: url("@phosphor-icons/core/regular/arrow-square-out.svg");
+}
