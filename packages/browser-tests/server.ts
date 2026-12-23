@@ -125,14 +125,14 @@ async function relay() {
   return "http://127.0.0.1:" + address.port;
 }
 
-const [workspace, ...dynamic] = site ? await Promise.all(Array.from({ length: 7 }, relay)) : [];
+const dynamic = site ? await Promise.all(Array.from({ length: 7 }, relay)) : [];
 
 const server = createServer(async (request, response) => {
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
   const relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
   if (site && relative === "origins.json") {
     response.writeHead(200, { "Content-Type": "application/json", ...isolation });
-    response.end(JSON.stringify({ origins: { 8080: workspace }, dynamic }));
+    response.end(JSON.stringify({ origins: {}, dynamic }));
     return;
   }
   if (relative.startsWith("..") || relative.startsWith("/")) {
