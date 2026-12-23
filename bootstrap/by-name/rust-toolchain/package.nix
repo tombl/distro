@@ -104,7 +104,7 @@ let
   #   libc=$(nix build --print-out-paths .#rust-toolchain.libcSrc)
   #   chmod -R u+w lib && cd lib
   #   sed -i "s|^\[patch.crates-io\]$|[patch.crates-io]\nlibc = { path = '$libc' }|" Cargo.toml
-  #   cargo update -p libc && cp Cargo.lock ../distro/rust-toolchain/Cargo.lock
+  #   cargo update -p libc && cp Cargo.lock ../distro/bootstrap/by-name/rust-toolchain/Cargo.lock
   vendoredDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
 
   mkRustcWrapper =

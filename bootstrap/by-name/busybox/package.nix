@@ -10,7 +10,7 @@
     rev = "611724a58f672aff359470ee38f580870ed741ad";
     hash = "sha256-h2DFbKsLjCghGy3eZIORoKfQ14gI8tkeFgdUVA4be1c=";
   },
-  vm-test,
+  vm-test ? null,
 }:
 
 stdenv.mkDerivation (finalAttrs: {
@@ -125,7 +125,7 @@ stdenv.mkDerivation (finalAttrs: {
           contents = [ finalAttrs.finalPackage ];
         };
     in
-    {
+    lib.optionalAttrs (vm-test != null) {
       smoke = check "smoke" ./smoke-test.sh;
       processes = check "processes" ./process-test.sh;
       networking = check "networking" ./network-test.sh;

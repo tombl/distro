@@ -196,7 +196,7 @@
                   }}
                   # Where recipe builds look before they download it.
                   LOWLAND_FETCHED="''${XDG_CACHE_HOME:-$HOME/.cache}/lowland/build" \
-                    node packages/lowland/ci/packages.ts seed ${wasmpkgs.jsPackages.build-seed}
+                    node packages/lowland/ci/packages.ts seed ${wasmpkgs.build-seed}
                 '';
               }
             );

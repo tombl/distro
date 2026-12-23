@@ -8,7 +8,7 @@ import { bootMachine } from "../../src/machine/index.ts";
 import { lib } from "../../src/pkgs/index.ts";
 import { Console, pack } from "./probe.ts";
 
-/** The kernel's own tests, from the revision distro/by-name/linux builds. */
+/** The kernel's own tests, from the revision bootstrap/by-name/linux builds. */
 const REVISION = "a728857396fae49a6ba1da44dc999e98f52a2745";
 const SOURCES = {
   "clone3/clone3_selftests.h": "sha256-vMVIk6g57eIjuirTfpn8Wfhbqu0iFY0xeEZmaseflH8=",

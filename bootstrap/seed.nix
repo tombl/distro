@@ -7,7 +7,6 @@
 {
   busybox,
   clang,
-  mkImage,
   pkgs,
 }:
 
@@ -23,13 +22,15 @@ let
     rm --recursive --force $out/nix-support
   '';
 in
-mkImage {
-  name = "lowland-build-seed";
-  # Every build step reads Clang from it.
-  compression = "none";
-  files = {
-    "/bin" = "${tree}/bin";
-    "/sbin" = "${tree}/sbin";
-    "/usr" = "${tree}/usr";
-  };
-}
+pkgs.runCommand "lowland-build-seed.erofs" { nativeBuildInputs = [ pkgs.erofs-utils ]; } ''
+  # Keep the store's times, which the layout of the image depends on, but not its
+  # links: a store that shares equal files would change the image.
+  mkdir root
+  cp --archive --no-preserve=links ${tree}/{bin,sbin,usr} root
+  chmod --recursive u+w root
+  mkdir root/{dev,mnt,proc,root,run,sys,tmp}
+  chmod 01777 root/tmp
+
+  # Uncompressed, because every build step reads Clang from it.
+  mkfs.erofs --all-root --all-time -T 0 -U 00000000-0000-0000-0000-000000000000 -x-1 $out root
+''

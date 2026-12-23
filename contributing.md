@@ -15,30 +15,27 @@
 
 ## Repository layout
 
-- `distro/default.nix`: the wasm32 package scope. This attrset is the
-  product. It imports every package from `distro/by-name/` and defines the
-  rest of the scope (the stdenv, build support, JavaScript packages, and
-  applications).
-- `distro/by-name/<name>/package.nix`: package definitions, written like
+- `bootstrap/`: what Nix builds. `default.nix` is a wasm32 package scope with
+  LLVM, Clang, musl, the kernel, the guest agent, BusyBox, `rustc` and `cargo`.
+  `seed.nix` and `rust-seed.nix` make the two seeds of them, which recipes
+  build everything else from. It needs nothing from `distro/`.
+- `bootstrap/stdenv/`: how Nix compiles guest code. `default.nix` is the wasm
+  stdenv, nixpkgs' generic stdenv with our fork toolchain behind its
+  cc-wrapper. `platform.nix` and `config.site` hold the target's flags and
+  autoconf answers. The toolchain assembly and sysroot sit beside them.
+- `bootstrap/by-name/<name>/package.nix`: package definitions, written like
   nixpkgs packages against the scope's wasm `stdenv`. Each directory becomes
   the attribute `<name>` with no registration, and holds everything only that
   package uses: patches, test scripts, configuration. Nothing in it refers to
   a path outside it, and it takes every dependency as an argument; the
-  `by-name` check enforces both. Upstream source pins generally live in the
-  recipe; some packages reuse nixpkgs' source.
-- `distro/stdenv/`: how guest code is compiled. `default.nix` is the wasm
-  stdenv — nixpkgs' generic stdenv with our fork toolchain behind its
-  cc-wrapper; `platform.nix` and `config.site` hold the target's flags and
-  autoconf answers; the toolchain assembly and sysroot sit beside them.
-- `distro/build-support/`: functions packages call rather than packages:
-  `apk` (APK packages and repositories), `image` (`mkImage`), `vm-test` (the
-  guest test harness), `rust` (`rustPlatform`), and `node` (the pnpm workspace
-  and Playwright runtime for JavaScript recipes). `apk` and `image` keep
-  their tests in `tests/`.
+  `by-name` check enforces both.
+- `distro/`: the rest of the scope, layered on `bootstrap/`: the SDK and what
+  the porting template uses (`mkApk`, `mkImage`, `vm-test`), and the packages
+  that recipes have replaced.
 - `packages/*`: the JavaScript packages, built and tested with pnpm, and the
   scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
   the native artifacts it owns sit beside it: `packages/lowland/agent/` is
-  the guest agent (`jsPackages.lowland.agent`) and
+  the guest agent (`guest-agent`) and
   `packages/lowland/test/guest/fixtures/` holds the guest programs its tests
   run.
 - `apps/*`: deployables, the scope's `apps`, each with its recipe and the
@@ -152,7 +149,7 @@ incremental state in your checkout.
 
 - Enable DWARF debugging information for a single package with
   `wasmpkgs.busybox.override { stdenv = wasmpkgs.stdenvDebug; }`, or for the
-  whole scope by importing `./distro` with `debug = true`.
+  whole scope by importing `./bootstrap` with `debug = true`.
 - Use Chrome DevTools with the
   [DWARF debug extension](https://goo.gle/wasm-debugging-extension)
 

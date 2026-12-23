@@ -14,7 +14,7 @@
   llvm-runtimes,
   sysroot,
   busybox,
-  vm-test,
+  vm-test ? null,
 }:
 
 let
@@ -148,7 +148,7 @@ stdenv.mkDerivation (finalAttrs: {
   # Guest compiler benchmark fixtures; see bench/README.md.
   passthru.bench = callPackage ./bench { clang = finalAttrs.finalPackage; };
 
-  passthru.tests = {
+  passthru.tests = lib.optionalAttrs (vm-test != null) {
     hello = vm-test.installedTest {
       name = "clang-hello";
       init = ./clang-test.sh;

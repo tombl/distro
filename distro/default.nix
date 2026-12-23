@@ -1,13 +1,5 @@
-# The wasm32 package scope. This attrset is the product: consumers import it,
-# build their own packages with `callPackage`, and replace or extend members
-# with `overrideScope`. Product-owned artifacts are nested under their owner;
-# `mkImage` is the one shared image constructor and `vm-test` the shared guest
-# test harness.
-#
-# Dependency provenance is explicit: build-platform packages come from `pkgs.*`,
-# wasm packages come from the scope by bare name. Inside the scope, `stdenv`
-# targets wasm32-unknown-linux-musl, so a package written for this scope looks
-# exactly like a nixpkgs package.
+# What ../bootstrap doesn't need: the Nix SDK and the porting template with what
+# they use, and the packages that recipes have replaced.
 {
   pkgs,
   debug ? false,
@@ -25,8 +17,8 @@ let
   );
 in
 
-lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
-  self:
+(import ../bootstrap { inherit pkgs debug; }).overrideScope (
+  self: bootstrap:
   let
     inherit (self) callPackage;
     # Repository indexing and system installation stay internal. Expose the
@@ -47,8 +39,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     # call, the repository, and the JavaScript packages and applications built
     # from this repository's own source.
     scope = {
-      inherit debug sourceVersion;
-      platform = callPackage ./stdenv/platform.nix { };
+      inherit sourceVersion;
 
       # The host's apk-tools, on the guest package's source, so the indexes and
       # images built here are exactly what the guest's apk reads.
@@ -57,28 +48,6 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         version = "3.0.5";
         src = self.apk-tools-src;
       });
-
-      # The toolchain assembly. The compilers, libc, and runtimes it combines
-      # build with the build platform's stdenv and explicit flags, because they
-      # exist to produce the wasm stdenv below; they must not consume it.
-      llvm-toolchain = callPackage ./stdenv/llvm-toolchain.nix { };
-      sysroot-base = callPackage ./stdenv/sysroot-base.nix { };
-      sysroot = callPackage ./stdenv/sysroot.nix { };
-
-      # The wasm stdenv: nixpkgs' generic stdenv with a cc-wrapped fork
-      # toolchain and wasm32-unknown-linux-musl as the host platform. Packages
-      # built with it are ordinary nixpkgs-style packages.
-      stdenv = if debug then self.stdenvDebug else self.stdenvRelease;
-      # Imported rather than callPackaged: callPackage's makeOverridable would
-      # shadow the stdenv's own `.override`, which the debug adapter needs.
-      stdenvRelease = import ./stdenv {
-        inherit pkgs;
-        inherit (self) platform llvm-toolchain sysroot;
-      };
-      stdenvDebug = pkgs.stdenvAdapters.keepDebugInfo self.stdenvRelease;
-
-      rustPlatform = callPackage ./build-support/rust { };
-      fetchCrateSource = import ./build-support/rust/fetch-crate-source.nix { inherit pkgs; };
 
       # Early platform tests boot without the guest agent so a broken SDK
       # cannot hide whether the kernel and libc reached userspace correctly.
@@ -106,7 +75,9 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         apk.mkRepository {
           name = "repository";
           description = "Lowland packages";
-          packages = lib.filterAttrs (_: isPublished) (lib.mapAttrs (name: _: self.${name}) byName);
+          packages = lib.filterAttrs (_: isPublished) (
+            lib.mapAttrs (name: _: self.${name}) (byName // bootstrap.by-name)
+          );
         }
         // {
           tests = {
@@ -133,8 +104,6 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       jsPackages = lib.makeScope self.newScope (js: {
         # The lowland npm package, its parts, and the assets it ships.
         lowland = js.callPackage ../packages/lowland/package.nix { };
-        build-seed = js.callPackage ../packages/lowland/seed.nix { };
-        rust-seed = js.callPackage ../packages/lowland/rust-seed.nix { };
         # The archives a release publishes to npm, one per published package.
         npm-packages = js.callPackage ./build-support/node/npm-packages.nix { };
         browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
@@ -154,7 +123,9 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
     };
 
     # One name means one thing: a by-name directory is never redefined here.
-    redefined = builtins.attrNames (builtins.intersectAttrs packages scope);
+    redefined = builtins.attrNames (
+      builtins.intersectAttrs packages scope // builtins.intersectAttrs bootstrap (packages // scope)
+    );
   in
   assert lib.assertMsg (
     redefined == [ ]

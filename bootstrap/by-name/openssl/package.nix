@@ -1,13 +1,14 @@
 {
+  lib,
   pkgs,
   stdenv,
   src ? pkgs.fetchzip {
     url = "https://github.com/openssl/openssl/releases/download/openssl-3.5.7/openssl-3.5.7.tar.gz";
     hash = "sha256-/xKRDxk7BhrzhcOzazbvkpEje2YejT+9U9QzqjQg1QA=";
   },
-  vm-test,
+  vm-test ? null,
   busybox,
-  ca-certificates,
+  ca-certificates ? null,
 }:
 
 stdenv.mkDerivation (finalAttrs: {
@@ -114,7 +115,7 @@ stdenv.mkDerivation (finalAttrs: {
         '';
       };
     in
-    {
+    lib.optionalAttrs (vm-test != null) {
       cli = vm-test.installedTest {
         name = "openssl-cli";
         init = ./tests/cli-test.sh;

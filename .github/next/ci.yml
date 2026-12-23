@@ -40,19 +40,19 @@ jobs:
           authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
       - name: Build the seeds, kernel and guest agent
         run: |
-          mkdir bootstrap
-          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#build-seed)" bootstrap/seed.erofs
-          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#rust-seed)" bootstrap/rust-seed.erofs
-          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#linux)/vmlinux.wasm" bootstrap/vmlinux.wasm
-          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#lowland.agentInitramfs)" bootstrap/agent.cpio
+          mkdir built
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#build-seed)" built/seed.erofs
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#rust-seed)" built/rust-seed.erofs
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#linux)/vmlinux.wasm" built/vmlinux.wasm
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#guest-agent.initramfs)" built/agent.cpio
       - name: Check the seeds are the ones packages build on
         run: |
-          node packages/lowland/ci/packages.ts seed bootstrap/seed.erofs
-          node packages/lowland/ci/packages.ts seed bootstrap/rust-seed.erofs rust
+          node packages/lowland/ci/packages.ts seed built/seed.erofs
+          node packages/lowland/ci/packages.ts seed built/rust-seed.erofs rust
       - uses: actions/upload-artifact@v4
         with:
           name: bootstrap
-          path: bootstrap
+          path: built
           if-no-files-found: error
           compression-level: 1
 
@@ -649,7 +649,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: bootstrap
-          path: bootstrap
+          path: ${{ runner.temp }}/bootstrap
       - name: Check the seeds against their pins
         env:
           EXPECTED: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/
@@ -664,8 +664,8 @@ jobs:
             fi
             mv "$1" "seeds/${url##*/}"
           }
-          prepare bootstrap/seed.erofs
-          prepare bootstrap/rust-seed.erofs rust
+          prepare "$RUNNER_TEMP/bootstrap/seed.erofs"
+          prepare "$RUNNER_TEMP/bootstrap/rust-seed.erofs" rust
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

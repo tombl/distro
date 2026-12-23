@@ -8,10 +8,11 @@
   build-seed,
   busybox,
   cargo,
+  lib,
   pkgs,
   platform,
   rustc,
-  vm-test,
+  vm-test ? null,
 }:
 
 let
@@ -30,7 +31,7 @@ let
       '';
 in
 rust-seed
-// {
+// lib.optionalAttrs (vm-test != null) {
   # Builds programs in a guest from the two seeds alone.
   tests.build = vm-test.installedTest {
     name = "rust-seed-build";

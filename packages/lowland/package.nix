@@ -3,6 +3,7 @@
   build-seed,
   busybox,
   callPackage,
+  guest-agent,
   jq,
   lib,
   linux,
@@ -13,10 +14,6 @@
 }:
 
 let
-  # The guest half of the protocol, built for the guest, and the initramfs
-  # that boots it as PID 1.
-  agent = callPackage ./agent/package.nix { };
-  agentInitramfs = callPackage ./agent.nix { inherit agent; };
   # The canonical system image that lowland/image attaches.
   rootfs = callPackage ./rootfs.nix { };
   builderImage = callPackage ./builder.nix { };
@@ -36,7 +33,7 @@ let
     };
     agent = {
       name = "agent.cpio";
-      path = agentInitramfs;
+      path = guest-agent.initramfs;
     };
     rootfs = {
       name = "rootfs.erofs";
@@ -462,13 +459,12 @@ in
 package
 // {
   inherit
-    agent
-    agentInitramfs
     assets
     builderImage
     dist
     machine
     rootfs
+    tests
     ;
   # Root images for the guest tests; see
   # distro/build-support/node/test-assets.nix.
@@ -478,8 +474,5 @@ package
       format = "ext4";
       size = "64M";
     };
-  };
-  tests = tests // {
-    agent = agent.tests;
   };
 }
