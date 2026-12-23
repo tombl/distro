@@ -5,6 +5,7 @@ import type { FileSystem, Guest } from "../guest/index.ts";
 import type { Built, Executor, Step, StepContext } from "./build.ts";
 import { BUILD_CPUS } from "./config.ts";
 import { disk } from "./materialize.ts";
+import { closing } from "../internal/disposal.ts";
 
 const MAX_BYTES = 512 * 1024 * 1024;
 const MAX_ENTRIES = 100_000;
@@ -25,15 +26,16 @@ function take_entry(budget: Budget, path: string) {
 }
 
 async function capture_file(fs: FileSystem, path: string, signal: AbortSignal, budget: Budget) {
-  await using file = await fs.open(path);
-  const parts: Blob[] = [];
-  for await (const chunk of file.readable) {
-    signal.throwIfAborted();
-    budget.bytes -= chunk.byteLength;
-    if (budget.bytes < 0) throw new Error(`output size limit exceeded at ${path}`);
-    parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>]));
-  }
-  return new Blob(parts);
+  return await closing(await fs.open(path), async (file) => {
+    const parts: Blob[] = [];
+    for await (const chunk of file.readable) {
+      signal.throwIfAborted();
+      budget.bytes -= chunk.byteLength;
+      if (budget.bytes < 0) throw new Error(`output size limit exceeded at ${path}`);
+      parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>]));
+    }
+    return new Blob(parts);
+  });
 }
 
 /** Captures one path. A directory comes back empty, with its entries' names. */
@@ -237,7 +239,7 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   } finally {
     // The root is private and scratch writes go straight to the host, so
     // nothing needs flushing.
-    await machine[Symbol.asyncDispose]();
+    await machine.close();
   }
   const exit = await machine.exited;
   // A shell opened after the command can end the machine however it likes.

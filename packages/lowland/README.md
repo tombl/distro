@@ -85,9 +85,11 @@ terminal. Use `guest.fs` to work with guest files. To make /tmp writable,
 mount tmpfs with `await guest.mount("tmpfs", "/tmp", { type: "tmpfs" })`.
 For a writable view of the whole image see [Get started](https://github.com/tombl/distro/blob/main/docs/recipes/start.md#make-the-whole-root-writable).
 
-Call `await guest.shutdown()` to flush persistent disks. Disposing the machine
-stops its workers immediately. `machine.exited` reports poweroff, reboot, kill
-or crash. To reboot, construct fresh devices and start another machine.
+Call `await guest.shutdown()` to flush persistent disks. `machine.close()`
+pulls the plug instead: it stops the machine without shutting the guest down.
+`await using` calls it as the scope ends. `machine.exited` reports poweroff,
+reboot, kill or crash. To reboot, construct fresh devices and start another
+machine.
 
 ## Entry points
 

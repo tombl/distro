@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 
+/// <reference lib="esnext.disposable" preserve="true" />
+
 import { ipv4Number } from "./inet.ts";
 import type { Binding, IPv4Host, TcpSession, UdpDatagram } from "./types.ts";
+import { dispose } from "../internal/disposal.ts";
 
 const DNS_PORT = 53;
 const HEADER_SIZE = 12;
@@ -308,5 +311,5 @@ export function dnsServer(
     udp.close();
     tcp.close();
   }
-  return { close, [Symbol.dispose]: close };
+  return { close, [dispose]: close };
 }

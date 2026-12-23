@@ -65,9 +65,9 @@
   kernel. An ext4 image whose journal needs recovery fails to mount from
   read-only storage in the kernel's own words.
 - `Linux` and `GuestAgent` provide `shutdown()` and `reboot()`. PID 1 stops
-  processes, syncs and unmounts filesystems before shutting down. A raw
-  `Machine` exposes `kill()`, `exited` and `nextBoot`. Disposing `Linux`
-  requests a clean shutdown. Disposing a raw machine calls `kill()`.
+  processes, syncs and unmounts filesystems before shutting down. `Machine`
+  has `close()`, which pulls the plug, and `exited`. A process has `close()`
+  too, which kills it. `await using` calls either as the scope ends.
   A guest reboot normally starts a new kernel on the same devices and runs
   the `booted` hooks again. Set `reboot: "exit"` to end the machine instead.
 - `guest.run(argv, { input })` feeds a command its input. Commands run in `/`

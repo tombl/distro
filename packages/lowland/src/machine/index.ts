@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+/// <reference lib="esnext.disposable" preserve="true" />
+
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
 import {
   EXEC_IMAGE_IRQ,
@@ -35,6 +37,7 @@ import type {
   QuitMessage,
   WorkerMessage,
 } from "./worker.ts";
+import { asyncDispose } from "../internal/disposal.ts";
 
 export {
   type Device,
@@ -113,10 +116,12 @@ export interface Machine extends AsyncDisposable {
    * `device.virtio.closed` to wait for a particular backend.
    */
   readonly exited: Promise<MachineExit>;
-  /** Pull the plug. Unflushed writes can be lost. Ask the guest to shut down
-   * explicitly when its data must be preserved.
+  /** Pulls the plug: stops the machine at once, without shutting the guest
+   * down. Writes the guest has not flushed are lost, so call
+   * `guest.shutdown()` instead when its data matters. `await using` calls this
+   * as the scope ends.
    */
-  [Symbol.asyncDispose](): Promise<void>;
+  close(): Promise<void>;
 }
 
 export class MachinePanicError extends Error {
@@ -629,13 +634,15 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // The kernel's first threads can take these as they boot.
     refill();
     booted_instance.exports.boot();
+    const close = async () => {
+      kill();
+      await exited.promise;
+    };
     const machine: Machine = {
       memory,
       exited: exited.promise,
-      async [Symbol.asyncDispose]() {
-        kill();
-        await exited.promise;
-      },
+      close,
+      [asyncDispose]: close,
     };
     register_exec_modules(machine, () => cache.size);
     return machine;

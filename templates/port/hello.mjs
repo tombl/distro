@@ -11,6 +11,6 @@ export async function hello(image) {
     await guest.enterRoot("/system");
     return await guest.run(["hello"]);
   } finally {
-    await machine[Symbol.asyncDispose]();
+    await machine.close();
   }
 }

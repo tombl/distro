@@ -34,6 +34,7 @@ export async function bootMachine() {
   return {
     memory: new WebAssembly.Memory({ initial: 1 }),
     exited: exit(),
+    async close() {},
     async [Symbol.asyncDispose]() {},
   };
 }

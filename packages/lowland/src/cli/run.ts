@@ -421,7 +421,7 @@ export async function startMachine(run: RunArguments): Promise<RunMachine> {
   try {
     guest = await agent.init(machine);
   } catch (error) {
-    await machine[Symbol.asyncDispose]();
+    await machine.close();
     throw error;
   }
   try {
@@ -429,9 +429,7 @@ export async function startMachine(run: RunArguments): Promise<RunMachine> {
   } catch (error) {
     // The agent syncs and unmounts what was mounted, so a writable disk
     // needs no journal recovery.
-    await guest
-      .shutdown({ timeoutMs: SHUTDOWN_TIMEOUT_MS })
-      .catch(() => machine[Symbol.asyncDispose]());
+    await guest.shutdown({ timeoutMs: SHUTDOWN_TIMEOUT_MS }).catch(() => machine.close());
     throw error;
   }
   return guest;
@@ -640,7 +638,7 @@ export async function attach(child: ChildProcess, terminal: HostTerminal | undef
         // A pipe passes a reader that went away on to the writer as EPIPE,
         // but a terminal stays open for its input, so its writer would block
         // instead. Hang it up, as closing a terminal emulator would.
-        if (broken && terminal) void child[Symbol.asyncDispose]().catch(() => {});
+        if (broken && terminal) void child.close().catch(() => {});
       }),
       terminal ? undefined : forward_output(child.stderr, process.stderr, child.status),
     ]);

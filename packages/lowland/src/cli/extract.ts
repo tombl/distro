@@ -11,6 +11,7 @@ import {
   store_trees,
   type TreeEntry,
 } from "../build/index.ts";
+import { closing } from "../internal/disposal.ts";
 
 /** Write a CLI result to a new path, preserving links and ordinary permissions. */
 export async function extract(
@@ -32,10 +33,11 @@ export async function extract(
     if (entry.kind === "symlink") return fs.symlink(entry.target, at);
     if (entry.kind === "file") {
       const data = await read(entry.hash, entry.size);
-      await using handle = await fs.open(at, "wx", 0o600);
-      created = true;
-      await handle.writeFile(data.stream());
-      await handle.chmod(entry.mode & 0o777);
+      await closing(await fs.open(at, "wx", 0o600), async (handle) => {
+        created = true;
+        await handle.writeFile(data.stream());
+        await handle.chmod(entry.mode & 0o777);
+      });
       return;
     }
     await fs.mkdir(at, { mode: 0o700 });

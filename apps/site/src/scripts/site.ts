@@ -299,9 +299,9 @@ async function start() {
         if (!app) stopped(`Session exited with status ${status.code}`);
         else if (app.isConnected) stopped("Session ended");
       }, stopped)
-      .finally(() => child[Symbol.asyncDispose]());
+      .finally(() => child.close());
   } catch (error) {
-    await machine[Symbol.asyncDispose]();
+    await machine.close();
     throw error;
   }
 }

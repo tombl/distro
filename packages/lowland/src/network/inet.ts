@@ -2,6 +2,7 @@
 
 import type { MacAddress } from "../internal/ethernet.ts";
 import type { Binding } from "./types.ts";
+import { dispose } from "../internal/disposal.ts";
 
 export const EthernetType = { IPv4: 0x0800, ARP: 0x0806 } as const;
 export const IpProtocol = { ICMP: 1, TCP: 6, UDP: 17 } as const;
@@ -126,5 +127,5 @@ export function binding(unbind: () => void): Binding {
     active = false;
     unbind();
   }
-  return { close, [Symbol.dispose]: close };
+  return { close, [dispose]: close };
 }

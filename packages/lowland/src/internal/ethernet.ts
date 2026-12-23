@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+/// <reference lib="esnext.disposable" preserve="true" />
+
 // What a NIC and a network agree on, so that neither needs the other.
 // lowland/network exports the types and implements them.
 

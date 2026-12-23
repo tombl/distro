@@ -92,7 +92,7 @@ async function bootGuest(options: BootOptions = {}) {
     await enterSystem(guest);
     return { machine, guest };
   } catch (error) {
-    await machine[Symbol.asyncDispose]();
+    await machine.close();
     throw error;
   }
 }
@@ -141,6 +141,17 @@ const bootSmoke = () =>
   withGuest(async (guest) => {
     const result = await collectProcess(await guest.spawn(["uname", "-a"]));
     return { ...result, machineClosed: true };
+  });
+
+const openFile = () =>
+  withGuest(async (guest) => {
+    await guest.fs.writeTextFile("/tmp/file", "read this");
+    const file = await guest.fs.open("/tmp/file");
+    try {
+      return await new Response(file.readable).text();
+    } finally {
+      await file.close();
+    }
   });
 
 const opfsWorkerDiskRoundTrip = async () => {
@@ -463,7 +474,7 @@ const closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
   lifecycleGuest = undefined;
-  await machine[Symbol.asyncDispose]();
+  await machine.close();
 };
 
 async function fetchBytes(path: string) {
@@ -916,6 +927,7 @@ async function ethernetPeers() {
 
 export const hooks = {
   bootSmoke,
+  openFile,
   opfsWorkerDiskRoundTrip,
   opfsWorkerDiskLocked,
   spawnStress,

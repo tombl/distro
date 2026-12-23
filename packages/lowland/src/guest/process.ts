@@ -21,6 +21,7 @@ import {
   terminal_number,
   unlock_terminal,
 } from "./syscalls.ts";
+import { asyncDispose } from "../internal/disposal.ts";
 
 /** A signal that can be sent to a guest process with `ChildProcess.kill`. */
 export type Signal =
@@ -304,9 +305,9 @@ const unpiped_input = () =>
  * A guest process started by `guest.spawn`.
  *
  * `stdin` is a `WritableStream`, `stdout` and `stderr` are
- * `ReadableStream`s, and `status` resolves when the process exits. The
- * process is an async disposable, so `await using` kills it and waits for
- * it to be reaped when the block ends.
+ * `ReadableStream`s, and `status` resolves when the process exits.
+ * `close()` kills it and waits for it to be reaped, and so does the end of
+ * an `await using` scope.
  *
  * A process spawned with the `terminal` spawn option runs on a guest
  * pseudoterminal instead of pipes. `stdin` is then what the user types and
@@ -436,7 +437,7 @@ export class ChildProcess implements AsyncDisposable {
       const abort = () => {
         this.#aborted = true;
         this.#abort_reason = signal.reason;
-        void this.#dispose().catch(() => {});
+        void this.close().catch(() => {});
       };
       signal.addEventListener("abort", abort, { once: true });
       this.#remove_abort = () => signal.removeEventListener("abort", abort);
@@ -458,7 +459,7 @@ export class ChildProcess implements AsyncDisposable {
         // A write waiting on backpressure holds off the abort callback until
         // it settles, and it only settles once the guest reads. Close as soon
         // as the stream is aborted so that wait ends.
-        controller.signal.addEventListener("abort", () => void this.#dispose().catch(() => {}), {
+        controller.signal.addEventListener("abort", () => void this.close().catch(() => {}), {
           once: true,
         });
       },
@@ -506,7 +507,7 @@ export class ChildProcess implements AsyncDisposable {
         await stdin.close();
         if (this.#stdin_error !== null) throw this.#stdin_error;
       },
-      abort: () => this.#dispose(),
+      abort: () => this.close(),
     });
   }
 
@@ -651,10 +652,6 @@ export class ChildProcess implements AsyncDisposable {
     await this.#child.kill(signal_numbers[signal]);
   }
 
-  #dispose(): Promise<void> {
-    return (this.#close ??= this.#close_all());
-  }
-
   // Closing an end cancels its reads and writes in flight, which is what
   // ends a stdin pump the guest has stopped draining, and waits for them,
   // so no call reaches a reused descriptor. Closing the terminal hangs it
@@ -675,15 +672,18 @@ export class ChildProcess implements AsyncDisposable {
   /**
    * Kills the process with `SIGKILL` unless it has already been reaped,
    * waits for it to be reaped, and releases its pipes or terminal.
-   * Idempotent. An `await using` scope runs
-   * it as the scope ends.
+   * Idempotent. `await using` calls it as the scope ends.
    *
    * @example Make sure a process is gone when a scope ends
    * ```ts
    * await using server = await guest.spawn(["httpd", "-f"]);
    * ```
    */
-  async [Symbol.asyncDispose](): Promise<void> {
-    await this.#dispose();
+  close(): Promise<void> {
+    return (this.#close ??= this.#close_all());
+  }
+
+  async [asyncDispose](): Promise<void> {
+    await this.close();
   }
 }

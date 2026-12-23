@@ -42,6 +42,7 @@ import {
   Winsize,
 } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
+import { asyncDispose } from "../internal/disposal.ts";
 
 /** Host convention for bulk I/O: syscall data payloads are at most 32 KiB. */
 export const CHUNK = 32 * 1024;
@@ -92,7 +93,7 @@ export class GuestFd implements AsyncDisposable {
     return (this.#close ??= syscall(this.session, NR.close, this.fd).then(() => {}));
   }
 
-  async [Symbol.asyncDispose](): Promise<void> {
+  async [asyncDispose](): Promise<void> {
     await this.close();
   }
 }

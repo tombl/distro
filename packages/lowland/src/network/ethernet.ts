@@ -3,6 +3,7 @@
 import { FixedArray, Struct, U16BE, U8 } from "../bytes/index.ts";
 import { large_receivers, type EthernetNetwork, type EthernetPort } from "../internal/ethernet.ts";
 import { tcp_segments } from "../internal/offload.ts";
+import { dispose } from "../internal/disposal.ts";
 
 export const Mac = FixedArray(U8, 6);
 
@@ -97,5 +98,5 @@ export function ethernetNetwork(): EthernetNetwork {
     for (const port of closing) port.lifetime.abort();
   }
 
-  return { addPort, close, [Symbol.dispose]: close };
+  return { addPort, close, [dispose]: close };
 }

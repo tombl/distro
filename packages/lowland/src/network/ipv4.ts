@@ -35,6 +35,7 @@ import type {
   UdpConnection,
 } from "./types.ts";
 import { UdpLayer } from "./udp.ts";
+import { dispose } from "../internal/disposal.ts";
 
 class Ipv4Header extends Struct({
   version_and_header_length: U8,
@@ -414,6 +415,6 @@ export function ipv4Host(
     forwardTcp: (handler) => tcp.forward(handler),
     forwardUdp: (handler) => udp.forward(handler),
     close,
-    [Symbol.dispose]: close,
+    [dispose]: close,
   };
 }

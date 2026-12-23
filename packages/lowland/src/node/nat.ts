@@ -11,6 +11,7 @@ import {
   ipv4Host,
 } from "../network/index.ts";
 import { nodeTcpProxy, nodeUdpProxy } from "./network.ts";
+import { dispose } from "../internal/disposal.ts";
 
 /** The gateway: DHCP and DNS server, and egress for the guest. */
 const GATEWAY = "192.0.2.1";
@@ -54,5 +55,5 @@ export function natNetwork(): EthernetNetwork {
     router.close();
     lan.close();
   };
-  return { addPort: lan.addPort, close, [Symbol.dispose]: close };
+  return { addPort: lan.addPort, close, [dispose]: close };
 }

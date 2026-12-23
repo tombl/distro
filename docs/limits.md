@@ -92,7 +92,9 @@ only the pages that boot machines.
 
 - Serve the package from your own origin. A CDN copy fails with a
   `SecurityError`, because workers cannot start from another origin.
-- Safari does not support `await using` yet. Call
-  `await machine[Symbol.asyncDispose]()` in a `finally` block.
+- Safari does not support `await using` yet, so compile it or call
+  `await machine.close()` in a `finally` block. TypeScript compiles it to code
+  that needs `Symbol.asyncDispose`, which Safari before 27.3 and Firefox before
+  141 lack: load your own polyfill before `lowland`. esbuild's needs none.
 - A guest reaches the web through `fetch()`, so cross-origin rules apply, and
   the guest must use `http://` URLs. The page adds TLS on the way out.

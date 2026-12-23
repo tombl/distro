@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 
+/// <reference lib="esnext.disposable" preserve="true" />
+
 import { BROADCAST_MAC, ipv4Number, ipv4String } from "./inet.ts";
 import { mac_key } from "./ethernet.ts";
 import type { MacAddress } from "../internal/ethernet.ts";
 import type { IPv4Host, UdpDatagram } from "./types.ts";
+import { dispose } from "../internal/disposal.ts";
 
 const SERVER_PORT = 67;
 const CLIENT_PORT = 68;
@@ -377,7 +380,7 @@ export function dhcpServer(
       return lease?.acknowledged ? ipv4String(lease.address) : undefined;
     },
     close,
-    [Symbol.dispose]: close,
+    [dispose]: close,
   };
 }
 

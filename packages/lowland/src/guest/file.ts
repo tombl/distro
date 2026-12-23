@@ -12,6 +12,7 @@ import {
   read,
   write,
 } from "./syscalls.ts";
+import { asyncDispose } from "../internal/disposal.ts";
 
 /** Metadata about a file, as returned by `guest.fs.stat` and friends. */
 export interface FileInfo {
@@ -127,8 +128,8 @@ export function openFlags(options: OpenOptions = {}): number {
  * An open guest file, returned by `guest.fs.open`.
  *
  * Reads and writes share the guest file offset, so operations on an `FsFile`
- * are serialized. The file is an async disposable: `await using` closes it
- * when the block ends.
+ * are serialized. Call `close()` when done, or let `await using` do it when
+ * the block ends.
  */
 let pin_descriptor: <T>(file: FsFile, use: (fd: GuestFd) => Promise<T>) => Promise<T>;
 
@@ -266,7 +267,7 @@ export class FsFile implements AsyncDisposable {
     }));
   }
 
-  async [Symbol.asyncDispose](): Promise<void> {
+  async [asyncDispose](): Promise<void> {
     await this.close();
   }
 }

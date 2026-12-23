@@ -10,8 +10,8 @@ if (exit.reason === "crash") throw exit.error;
 if (exit.reason === "kill") console.warn("Linux did not stop in time");
 ```
 
-This stops programs, writes everything to disk and unmounts. Disposing of the
-machine cuts the power instead.
+This stops programs, writes everything to disk and unmounts. `machine.close()`
+pulls the plug instead.
 
 ## Restart when Linux reboots
 

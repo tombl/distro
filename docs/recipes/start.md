@@ -45,8 +45,8 @@ console.log(new TextDecoder().decode(result.stdout));
 The bundled image has BusyBox and `apk`. This mounts it read-only, with a
 writable `/tmp`. The other recipes continue from this `guest`.
 
-The machine stops when `await using` goes out of scope. Without that, it keeps
-Node.js running.
+The machine stops when `await using` goes out of scope, and `machine.close()`
+does the same. Without either, it keeps Node.js running.
 
 ## Make the whole root writable
 

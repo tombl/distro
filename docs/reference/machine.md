@@ -264,6 +264,17 @@ Never rejects. Poweroff and reboot wait for devices to close. A kill or
 crash stops execution without waiting for stalled I/O. In that case use
 `device.virtio.closed` to wait for a particular backend.
 
+### Machine.close()
+
+```ts
+close(): Promise<void>;
+```
+
+Pulls the plug: stops the machine at once, without shutting the guest
+down. Writes the guest has not flushed are lost, so call
+`guest.shutdown()` instead when its data matters. `await using` calls this
+as the scope ends.
+
 ## MachineExit
 
 ```ts

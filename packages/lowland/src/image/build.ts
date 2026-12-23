@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { chmod, cp, lstat, mkdtemp, open, readdir, realpath, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, posix, resolve } from "node:path";
+import { closing } from "../internal/disposal.ts";
 
 /** The repository that package names are resolved from. */
 const REPOSITORY = "http://assets.low.land/apk/wasm32/Packages.adb";
@@ -287,7 +288,7 @@ export async function build_image(
       });
       const inputs = fileSystemDevice(new NodeFS(input, { readOnly: true }), { tag: "input" });
       const builder = await fileStorage(new URL("../../assets/builder.erofs", import.meta.url));
-      await using machine = await bootMachine({
+      const machine = await bootMachine({
         cpus: 1,
         devices: [
           agent,
@@ -298,23 +299,25 @@ export async function build_image(
           ...(network ? [networkDevice(network, { dhcp: true })] : []),
         ],
       });
-      const guest = await agent.init(machine);
-      await guest.fs.mkdir("/lower");
-      await guest.mount("/dev/disk/by-id/virtio-builder", "/lower", {
-        type: "erofs",
-        flags: MountFlags.RDONLY,
+      await closing(machine, async () => {
+        const guest = await agent.init(machine);
+        await guest.fs.mkdir("/lower");
+        await guest.mount("/dev/disk/by-id/virtio-builder", "/lower", {
+          type: "erofs",
+          flags: MountFlags.RDONLY,
+        });
+        await mount_overlay(guest, "/system", ["/lower"], "/rw");
+        await guest.enterRoot("/system");
+        await guest.mount("tmpfs", "/tmp", { type: "tmpfs", data: "mode=1777" });
+        await guest.fs.mkdir("/tmp/input");
+        await guest.mount("input", "/tmp/input", { type: "virtiofs", flags: MountFlags.RDONLY });
+        const result = await guest.run(args);
+        if (!result.status.success) {
+          const decoder = new TextDecoder();
+          const log = decoder.decode(result.stdout) + decoder.decode(result.stderr);
+          throw new Error(`image build failed:\n${log.trimEnd()}`);
+        }
       });
-      await mount_overlay(guest, "/system", ["/lower"], "/rw");
-      await guest.enterRoot("/system");
-      await guest.mount("tmpfs", "/tmp", { type: "tmpfs", data: "mode=1777" });
-      await guest.fs.mkdir("/tmp/input");
-      await guest.mount("input", "/tmp/input", { type: "virtiofs", flags: MountFlags.RDONLY });
-      const result = await guest.run(args);
-      if (!result.status.success) {
-        const decoder = new TextDecoder();
-        const log = decoder.decode(result.stdout) + decoder.decode(result.stderr);
-        throw new Error(`image build failed:\n${log.trimEnd()}`);
-      }
     } finally {
       network?.close();
     }

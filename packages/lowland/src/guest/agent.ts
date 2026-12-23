@@ -18,6 +18,7 @@ import { check_agent_initramfs } from "./agent-initramfs.ts";
 import { platform } from "../internal/asset.ts";
 import { link_disks } from "./disks.ts";
 import type { ChildProcess, CommandStatus } from "./process.ts";
+import { closing } from "../internal/disposal.ts";
 
 let agent_initramfs: Promise<Uint8Array<ArrayBuffer>> | undefined;
 
@@ -236,11 +237,12 @@ async function enter_root(
   const moved: { from: string; to: string }[] = [];
   try {
     for (const from of ["/dev", "/sys", "/proc"]) {
-      await using directory = await client.open_directory_in(path, from);
-      const target = `/proc/self/fd/${directory.fd}`;
-      const to = await client.fs.readLink(target);
-      await client.mount(from, target, { flags: MountFlags.MOVE });
-      moved.push({ from, to });
+      await closing(await client.open_directory_in(path, from), async (directory) => {
+        const target = `/proc/self/fd/${directory.fd}`;
+        const to = await client.fs.readLink(target);
+        await client.mount(from, target, { flags: MountFlags.MOVE });
+        moved.push({ from, to });
+      });
     }
     await chdir(session, path);
     await pivot_root(session, ".", ".");
@@ -277,7 +279,7 @@ function guest_session(session: GuestSession, machine: Machine): Guest {
       return machine.exited;
     };
     const timer = setTimeout(() => {
-      void machine[Symbol.asyncDispose]();
+      void machine.close();
     }, timeoutMs);
     try {
       power = Promise.race([machine.exited, send()]);
@@ -392,7 +394,7 @@ function guest_session(session: GuestSession, machine: Machine): Guest {
         await feeding.catch(() => {});
         // Cancelling the poller's pending writes also releases stdin when
         // a descendant kept the read end open without consuming it.
-        await child[Symbol.asyncDispose]().catch(() => {});
+        await child.close().catch(() => {});
       }
       if (input_error) throw input_error.error;
       return result;

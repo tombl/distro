@@ -45,7 +45,7 @@ function fake_fs(tree: Tree) {
             yield Uint8Array.of(byte);
           }
         })(),
-        async [Symbol.asyncDispose]() {
+        async close() {
           await setImmediate();
           state.open--;
         },

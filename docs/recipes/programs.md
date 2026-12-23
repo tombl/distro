@@ -104,7 +104,7 @@ import { Terminal } from "@xterm/xterm";
 const terminal = new Terminal();
 terminal.open(document.querySelector("#terminal")!);
 
-const shell = await guest.spawn(["sh"], {
+await using shell = await guest.spawn(["sh"], {
   terminal: { rows: terminal.rows, columns: terminal.cols },
   env: { TERM: "xterm-256color" },
 });
@@ -120,11 +120,10 @@ void shell.stdout.pipeTo(
 );
 
 await shell.status;
-await shell[Symbol.asyncDispose]();
 ```
 
 A job left in the background can keep `stdout` open after the shell exits, so
-wait for `status`. Disposing of the process closes the terminal.
+wait for `status`. The terminal closes when `await using` goes out of scope.
 
 ## Wait for a server to start
 

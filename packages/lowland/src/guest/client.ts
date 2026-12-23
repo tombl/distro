@@ -43,6 +43,7 @@ import {
   type StdioSpec,
   type TerminalSize,
 } from "./process.ts";
+import { close_after, closing } from "../internal/disposal.ts";
 
 /** @internal The executable search path shared by init and spawned programs. */
 export const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
@@ -341,8 +342,12 @@ class GuestClient {
   async open_directory_in(root: string, path: string) {
     const session = this.#session;
     const how = { flags: O.PATH | O.DIRECTORY | O.CLOEXEC, resolve: RESOLVE.IN_ROOT };
-    await using directory = await openat(session, root, O.PATH | O.DIRECTORY | O.CLOEXEC, 0);
-    return await openat2(session, directory, path, how);
+    return await closing(
+      await openat(session, root, O.PATH | O.DIRECTORY | O.CLOEXEC, 0),
+      async (directory) => {
+        return await openat2(session, directory, path, how);
+      },
+    );
   }
 
   async mount(source: string | null, target: string, options: MountOptions = {}) {
@@ -363,23 +368,24 @@ class GuestClient {
   async readFile(path: string, options: { signal?: AbortSignal } = {}) {
     const session = this.#session;
     options.signal?.throwIfAborted();
-    await using fd = await openat(session, path, O.RDONLY | O.CLOEXEC, 0);
-    const chunks: Uint8Array[] = [];
-    let length = 0;
-    for (;;) {
-      options.signal?.throwIfAborted();
-      const data = await read(fd, CHUNK);
-      if (data.byteLength === 0) break;
-      chunks.push(data);
-      length += data.byteLength;
-    }
-    const result = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      result.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return result;
+    return await closing(await openat(session, path, O.RDONLY | O.CLOEXEC, 0), async (fd) => {
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      for (;;) {
+        options.signal?.throwIfAborted();
+        const data = await read(fd, CHUNK);
+        if (data.byteLength === 0) break;
+        chunks.push(data);
+        length += data.byteLength;
+      }
+      const result = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        result.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return result;
+    });
   }
 
   async readTextFile(path: string, options: { signal?: AbortSignal } = {}) {
@@ -394,35 +400,35 @@ class GuestClient {
     if (options.createNew) flags |= O.CREAT | O.EXCL;
     if (options.append) flags |= O.APPEND;
     else flags |= O.TRUNC;
-    await using fd = await openat(session, path, flags, options.mode ?? 0o666);
-
-    const reader = byte_stream(data).getReader();
-    let remove_abort = () => {};
-    try {
-      if (options.signal) {
-        const abort = () => {
-          void reader.cancel(options.signal?.reason).catch(() => {});
-        };
-        options.signal.addEventListener("abort", abort, { once: true });
-        remove_abort = () => options.signal?.removeEventListener("abort", abort);
-        if (options.signal.aborted) abort();
-      }
-      for (;;) {
+    await closing(await openat(session, path, flags, options.mode ?? 0o666), async (fd) => {
+      const reader = byte_stream(data).getReader();
+      let remove_abort = () => {};
+      try {
+        if (options.signal) {
+          const abort = () => {
+            void reader.cancel(options.signal?.reason).catch(() => {});
+          };
+          options.signal.addEventListener("abort", abort, { once: true });
+          remove_abort = () => options.signal?.removeEventListener("abort", abort);
+          if (options.signal.aborted) abort();
+        }
+        for (;;) {
+          options.signal?.throwIfAborted();
+          const { value, done } = await reader.read();
+          if (done) break;
+          await write_all(fd, value, options.signal);
+        }
+        // A cancelled reader resolves `done`; ensure abort still rejects.
         options.signal?.throwIfAborted();
-        const { value, done } = await reader.read();
-        if (done) break;
-        await write_all(fd, value, options.signal);
+      } catch (error) {
+        await reader.cancel(error).catch(() => {});
+        options.signal?.throwIfAborted();
+        throw error;
+      } finally {
+        remove_abort();
+        reader.releaseLock();
       }
-      // A cancelled reader resolves `done`; ensure abort still rejects.
-      options.signal?.throwIfAborted();
-    } catch (error) {
-      await reader.cancel(error).catch(() => {});
-      options.signal?.throwIfAborted();
-      throw error;
-    } finally {
-      remove_abort();
-      reader.releaseLock();
-    }
+    });
   }
 
   writeTextFile(
@@ -439,18 +445,26 @@ class GuestClient {
 
   async *readDir(path: string): AsyncIterable<DirEntry> {
     const session = this.#session;
-    await using fd = await openat(session, path, O.RDONLY | O.DIRECTORY | O.CLOEXEC, 0);
-    for (;;) {
-      const buffer = await getdents64(fd, CHUNK);
-      if (buffer.byteLength === 0) break;
-      for (const { name, dtype } of parse_dirents(buffer)) {
-        yield {
-          name,
-          isFile: dtype === DT.REG,
-          isDirectory: dtype === DT.DIR,
-          isSymlink: dtype === DT.LNK,
-        };
+    const fd = await openat(session, path, O.RDONLY | O.DIRECTORY | O.CLOEXEC, 0);
+    let failure: { error: unknown } | undefined;
+    try {
+      for (;;) {
+        const buffer = await getdents64(fd, CHUNK);
+        if (buffer.byteLength === 0) break;
+        for (const { name, dtype } of parse_dirents(buffer)) {
+          yield {
+            name,
+            isFile: dtype === DT.REG,
+            isDirectory: dtype === DT.DIR,
+            isSymlink: dtype === DT.LNK,
+          };
+        }
       }
+    } catch (error) {
+      failure = { error };
+      throw error;
+    } finally {
+      await close_after(fd, failure);
     }
   }
 
@@ -526,21 +540,27 @@ class GuestClient {
     if (dst && dst.dev === src.dev && dst.ino === src.ino) {
       throw new SystemError(E.INVAL);
     }
-    await using src_fd = await openat(session, from, O.RDONLY | O.CLOEXEC, 0);
-    await using dst_fd = await openat(session, to, O.WRONLY | O.CREAT | O.CLOEXEC, 0o666);
-    await ftruncate64(dst_fd, 0n);
-    for (;;) {
-      const data = await read(src_fd, CHUNK);
-      if (data.byteLength === 0) break;
-      await write_all(dst_fd, data);
-    }
+    await closing(await openat(session, from, O.RDONLY | O.CLOEXEC, 0), async (src_fd) => {
+      await closing(
+        await openat(session, to, O.WRONLY | O.CREAT | O.CLOEXEC, 0o666),
+        async (dst_fd) => {
+          await ftruncate64(dst_fd, 0n);
+          for (;;) {
+            const data = await read(src_fd, CHUNK);
+            if (data.byteLength === 0) break;
+            await write_all(dst_fd, data);
+          }
+        },
+      );
+    });
   }
 
   async realPath(path: string) {
     const session = this.#session;
-    await using fd = await openat(session, path, O.PATH | O.CLOEXEC, 0);
-    const target = await readlinkat(session, `/proc/self/fd/${fd.fd}`, 4096);
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target);
+    return await closing(await openat(session, path, O.PATH | O.CLOEXEC, 0), async (fd) => {
+      const target = await readlinkat(session, `/proc/self/fd/${fd.fd}`, 4096);
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target);
+    });
   }
 
   async readLink(path: string) {
@@ -563,8 +583,9 @@ class GuestClient {
 
   async truncate(path: string, length = 0) {
     const session = this.#session;
-    await using fd = await openat(session, path, O.WRONLY | O.CLOEXEC, 0);
-    await ftruncate64(fd, BigInt(length));
+    await closing(await openat(session, path, O.WRONLY | O.CLOEXEC, 0), async (fd) => {
+      await ftruncate64(fd, BigInt(length));
+    });
   }
 
   async open(path: string, options: OpenOptions = {}) {

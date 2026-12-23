@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+/// <reference lib="esnext.disposable" preserve="true" />
+
 import type { MacAddress } from "../internal/ethernet.ts";
 
 /** An address on the virtual network. The hostname is a numeric IP address. */

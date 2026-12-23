@@ -54,9 +54,9 @@ class ChildProcess implements AsyncDisposable { … }
 A guest process started by `guest.spawn`.
 
 `stdin` is a `WritableStream`, `stdout` and `stderr` are
-`ReadableStream`s, and `status` resolves when the process exits. The
-process is an async disposable, so `await using` kills it and waits for
-it to be reaped when the block ends.
+`ReadableStream`s, and `status` resolves when the process exits.
+`close()` kills it and waits for it to be reaped, and so does the end of
+an `await using` scope.
 
 A process spawned with the `terminal` spawn option runs on a guest
 pseudoterminal instead of pipes. `stdin` is then what the user types and
@@ -211,6 +211,22 @@ const process = await guest.spawn(["sleep", "30"]);
 await process.kill();
 console.log(await process.status);
 // { success: false, code: null, signal: "SIGTERM" }
+```
+
+### ChildProcess.close()
+
+```ts
+close(): Promise<void>;
+```
+
+Kills the process with `SIGKILL` unless it has already been reaped,
+waits for it to be reaped, and releases its pipes or terminal.
+Idempotent. `await using` calls it as the scope ends.
+
+**Example** · Make sure a process is gone when a scope ends
+
+```ts
+await using server = await guest.spawn(["httpd", "-f"]);
 ```
 
 ### ChildProcess.prototype

@@ -146,7 +146,7 @@ export async function start(log, append, stopped) {
         loaded.reject(new Error("Session exited before presenting a document"));
         if (!booting) stopped("Session ended");
       }, loaded.reject)
-      .finally(() => session[Symbol.asyncDispose]());
+      .finally(() => session.close());
     await loaded.promise;
     booting = false;
   } finally {
