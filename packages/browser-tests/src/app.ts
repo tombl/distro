@@ -547,6 +547,8 @@ const growWhileThreadsEnd = () => runInstalledSystem("/grow-while-threads-end.er
 
 const threadTraps = () => runInstalledSystem("/thread-trap.erofs", 1);
 
+const trapSignals = () => runInstalledSystem("/trap-signal.erofs", 1);
+
 async function lookup(fs: BrowserFS, parent: BrowserFS["root"], name: string) {
   const node = await fs.lookup(parent, name);
   if (!node) throw new Error(`missing OPFS entry: ${name}`);
@@ -932,6 +934,7 @@ export const hooks = {
   posixSpawnHandoffStress,
   growWhileThreadsEnd,
   threadTraps,
+  trapSignals,
   opfsVirtioFileSystem,
   opfsVirtioFileSystemGuest,
   execCacheOpfs,
