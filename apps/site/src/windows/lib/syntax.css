@@ -1,0 +1,34 @@
+.tok-keyword,
+.tok-tagName {
+  color: light-dark(#84349b, #d6a3ef);
+}
+.tok-inserted,
+.tok-string,
+.tok-string2 {
+  color: light-dark(#14684c, #8edcb2);
+}
+.tok-deleted {
+  color: var(--error, light-dark(#aa311c, #ffa28a));
+}
+.tok-number,
+.tok-bool,
+.tok-atom {
+  color: light-dark(#a04015, #ffb591);
+}
+.tok-builtin,
+.tok-definition,
+.tok-typeName,
+.tok-heading,
+.tok-link {
+  color: var(--accent, light-dark(#254bba, #ffdf81));
+}
+.tok-heading,
+.tok-strong {
+  font-weight: bold;
+}
+.tok-comment {
+  color: var(--muted, light-dark(#616167, #b5b5bd));
+}
+.tok-emphasis {
+  font-style: italic;
+}
