@@ -29,7 +29,9 @@ test("less pages through a file", async (t) => {
     const screen = new Screen(child);
     await screen.expect(/\b23\r?\n.*numbers/);
     assert.doesNotMatch(screen.output, /\n24\r/);
-    // A signal leaves a pending read with siglongjmp().
+    // A signal leaves a pending read with siglongjmp(). On any Linux, less
+    // misses one that arrives between showing its prompt and that read.
+    while (!/\) S /.test(await guest.fs.readTextFile(`/proc/${child.pid}/stat`)));
     await child.resize({ rows: 12, columns: 80 });
     await screen.expect(/\b11\r?\n/);
     await screen.type("/^50\n");
