@@ -38,6 +38,14 @@
       "types": "./dist/guest/index.d.ts",
       "default": "./dist/guest/index.js"
     },
+    "./image": {
+      "types": "./dist/image/index.d.ts",
+      "default": "./dist/image/index.js"
+    },
+    "./image/build": {
+      "types": "./dist/image/build.d.ts",
+      "default": "./dist/image/build.js"
+    },
     "./node": {
       "types": "./dist/node/index.d.ts",
       "default": "./dist/node/index.js"
@@ -50,10 +58,12 @@
   "scripts": {
     "build": "tsc && node scripts/bundle-worker.ts",
     "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
-    "test": "node --test --test-concurrency=1 test/machine/*.test.ts test/network/*.test.ts test/node/*.test.ts test/browser/*.test.ts test/guest/*.test.ts",
+    "test": "node --test --test-concurrency=1 test/machine/*.test.ts test/network/*.test.ts test/node/*.test.ts test/browser/*.test.ts test/guest/*.test.ts test/image/*.test.ts",
     "test:machine": "node --test test/machine/*.test.ts",
     "test:network": "node --test test/network/*.test.ts",
     "test:guest": "node --test --test-concurrency=1 test/guest/*.test.ts",
+    "test:image": "node --test --test-concurrency=1 test/image/*.test.ts",
+    "test:image:online": "node --test --test-concurrency=1 test/image/online/*.test.ts",
     "test:unit": "node --test test/machine/*.test.ts test/network/*.test.ts test/node/*.test.ts test/browser/*.test.ts"
   },
   "devDependencies": {
