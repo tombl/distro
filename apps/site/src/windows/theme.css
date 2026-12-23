@@ -1,0 +1,256 @@
+:root {
+  color-scheme: light dark;
+  --paper: #fcfcfb;
+  --surface: #f0f0f1;
+  --ink: #20211f;
+  --muted: #616167;
+  --rule: #1818101f;
+  --hover: #12141a10;
+  --accent: #254bba;
+  --selection: #cedeff;
+  --pressed: #e0eaff;
+  --error: #aa311c;
+  --pad: 12px;
+  --radius: 5px;
+  --key: linear-gradient(light-dark(#fff, #49494e), light-dark(#f6f6f7, #414145));
+  --edge: #15151d40;
+  --control: 26px;
+  --row: 32px;
+  accent-color: var(--accent);
+  --ui: 13px/18px system-ui, sans-serif;
+  --code: 14px/21px ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #222225;
+    --surface: #2d2d31;
+    --edge: #ffffff40;
+    --ink: #ececef;
+    --muted: #b5b5bd;
+    --rule: #ffffff24;
+    --hover: #ffffff14;
+    --accent: #ffdf81;
+    --selection: #775d1f;
+    --pressed: #504221;
+    --error: #ffa28a;
+  }
+}
+@media (pointer: coarse) {
+  :root {
+    --control: 40px;
+    --row: 46px;
+  }
+}
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+::selection {
+  background: var(--selection);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* Spaced controls have room for the same clear gap as a focused frame.
+   Keep rings inside flush cells and joined controls so neighbours cannot clip them. */
+:is(.bar, .caption, header) :is(button, input):focus-visible:not(.choice *) {
+  outline-offset: 1px;
+}
+[hidden] {
+  display: none !important;
+}
+
+/* The document fills its pane. Bars stay put while the content scrolls. */
+.app {
+  margin: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+}
+.app > main,
+.scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--control);
+  background: var(--surface);
+  gap: 6px;
+  padding: 5px 6px;
+  font: var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar:has(.commands) {
+  flex-wrap: wrap;
+}
+.bar:has(.commands) .grow {
+  flex-basis: max-content;
+}
+.commands {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  margin-inline-start: auto;
+}
+footer.bar {
+  box-shadow: inset 0 1px var(--rule);
+}
+.bar :where(span, output) {
+  color: var(--muted);
+  margin-inline: 6px;
+  overflow-wrap: anywhere;
+}
+.bar .grow {
+  flex: 1;
+  min-width: 0;
+}
+.bar .error {
+  color: var(--error);
+}
+:where(.app, .bar) :where(button, input[type="search"], input[type="text"]) {
+  font: var(--ui);
+  color: var(--ink);
+  border-radius: var(--radius);
+  background: var(--key);
+  border: 1px solid var(--edge);
+  padding: 3px 9px;
+  min-height: var(--control);
+  box-sizing: border-box;
+}
+:where(.app, .bar) :is(input[type="search"], input[type="text"]) {
+  background: var(--paper);
+}
+:where(.app, .bar) button:hover:enabled {
+  border-color: var(--muted);
+}
+:where(.app, .bar) button:active:enabled {
+  background: var(--rule);
+}
+:where(.app, .bar) button:disabled {
+  opacity: 0.45;
+}
+
+.bar button {
+  white-space: nowrap;
+  font-weight: 500;
+  padding-inline: 10px;
+}
+.bar button[data-icon]:empty {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control);
+  padding: 0;
+}
+.choice {
+  display: flex;
+  margin-inline-start: 6px;
+}
+.choice button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.choice button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+  margin-left: -1px;
+}
+.bar button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  position: relative;
+}
+:is(.app, .bar) button.primary:enabled {
+  color: var(--paper);
+  background: var(--ink);
+}
+:is(.app, .bar) button.primary:hover:enabled {
+  opacity: 0.85;
+}
+.bar > .grow:not(input):not(.error) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 380px) {
+  .bar {
+    gap: 3px;
+  }
+  .bar button {
+    padding-inline: 7px;
+  }
+}
+@media (pointer: coarse) {
+  .bar button,
+  main .cm-panel .cm-button {
+    padding-inline: 12px;
+    min-width: 40px;
+  }
+  .commands {
+    flex-wrap: wrap;
+    flex-wrap: balance;
+    justify-content: end;
+  }
+}
+.inline-name {
+  font: var(--ui);
+  box-sizing: border-box;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--accent);
+  padding: 0 5px;
+  border-radius: 4px;
+  min-width: 0;
+  outline: none;
+  height: var(--control);
+}
+.app input.inline-name {
+  flex: 1;
+  margin-inline: -5px 0;
+}
+.bar.decision {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  color: var(--ink);
+}
+.decision strong {
+  flex: 1 1 140px;
+  overflow-wrap: anywhere;
+  margin-inline: 6px;
+  font-weight: 500;
+}
+.decision > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: inherit;
+}
+.decision button.destructive {
+  color: var(--error);
+}
+
+.drag-label {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 1000;
+  pointer-events: none;
+  max-width: 32ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 4px 9px;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font: var(--ui);
+}
