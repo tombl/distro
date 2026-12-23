@@ -1,8 +1,11 @@
 {
+  bash,
   busybox,
   lib,
+  lowland,
   pkgs,
   runner,
+  stdenv,
   vm-test,
 }:
 
@@ -12,9 +15,41 @@
 # of only the names it reads, so it reruns only when those assets change.
 
 let
+  test-program =
+    name:
+    stdenv.mkDerivation {
+      pname = "linux-guest-${name}";
+      version = "0.0.0";
+      dontUnpack = true;
+      buildPhase = ''
+        $CC -Wall -Wextra -Werror -Wno-error=unused-command-line-argument \
+          -Wl,--fatal-warnings -o ${name} ${../../../packages/lowland/test/guest/fixtures + "/${name}.c"}
+      '';
+      installPhase = ''
+        mkdir -p $out/bin
+        cp ${name} $out/bin/
+      '';
+    };
+
   assets = {
-    # The kernel boot pieces.
+    # The guest image, kernel boot pieces and guest-side programs.
+    "rootfs.erofs" = lowland.testImages.rootfs;
+    "rootfs.ext4" = lowland.testImages.ext4Root;
     "boot.cpio" = vm-test.bootInitramfs;
+    "lifecycle.erofs" = vm-test.installedDisk {
+      name = "linux-guest-lifecycle";
+      init = ../../../packages/lowland/test/guest/fixtures/lifecycle-init.sh;
+      contents = [ busybox ];
+    };
+    "clone-released-memory" = "${test-program "clone-released-memory"}/bin/clone-released-memory";
+    bash = "${bash}/bin/bash";
+    "cpu-time" = "${test-program "cpu-time"}/bin/cpu-time";
+    "exec-creds" = "${test-program "exec-creds"}/bin/exec-creds";
+    "network-test" = "${test-program "network-test"}/bin/network-test";
+    "user-trap" = "${test-program "user-trap"}/bin/user-trap";
+    "memory-zero" = "${test-program "memory-zero"}/bin/memory-zero";
+    "secureexec" = "${test-program "secureexec"}/bin/secureexec";
+    "spawn-exit" = "${test-program "spawn-exit"}/bin/spawn-exit";
 
     # The runner's own disks.
     "runner-rootfs.erofs" = runner.rootfs;

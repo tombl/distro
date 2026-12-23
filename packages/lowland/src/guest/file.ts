@@ -12,6 +12,7 @@ import {
   read,
   write,
 } from "./syscalls.ts";
+import { asyncDispose } from "../internal/disposal.ts";
 
 /** Metadata about a file, as returned by `guest.fs.stat` and friends. */
 export interface FileInfo {
@@ -22,7 +23,7 @@ export interface FileInfo {
   readonly size: number;
   readonly mtime: Date | null;
   readonly atime: Date | null;
-  /** Always `null`; the guest does not track creation time. */
+  /** Always `null`. The guest does not track creation time. */
   readonly birthtime: Date | null;
   readonly dev: number;
   readonly ino: number;
@@ -127,18 +128,44 @@ export function openFlags(options: OpenOptions = {}): number {
  * An open guest file, returned by `guest.fs.open`.
  *
  * Reads and writes share the guest file offset, so operations on an `FsFile`
- * are serialized. The file is an async disposable: `await using` closes it
- * when the block ends.
+ * are serialized. Call `close()` when done, or let `await using` do it when
+ * the block ends.
  */
+let pin_descriptor: <T>(file: FsFile, use: (fd: GuestFd) => Promise<T>) => Promise<T>;
+
+/** @internal Runs `use` with the file's descriptor, holding off the file's
+ *  close, but not its other operations, until `use` settles. Pins are
+ *  shared, so holding several files at once cannot deadlock. */
+export function with_file_descriptor<T>(
+  file: FsFile,
+  use: (fd: GuestFd) => Promise<T>,
+): Promise<T> {
+  return pin_descriptor(file, use);
+}
+
 export class FsFile implements AsyncDisposable {
+  static {
+    pin_descriptor = async (file, use) => {
+      if (file.#closed) throw new TypeError("file is closed");
+      file.#pins++;
+      try {
+        return await use(file.#fd);
+      } finally {
+        if (--file.#pins === 0) file.#unpinned?.resolve();
+      }
+    };
+  }
+
   #tail = Promise.resolve<void>(undefined);
   #closed = false;
   #close?: Promise<void>;
+  #pins = 0;
+  #unpinned?: PromiseWithResolvers<void>;
   readonly #fd: GuestFd;
 
   /** The file as a byte stream, read from the current offset to the end. */
   readonly readable: ReadableStream<Uint8Array>;
-  /** The file as a byte sink; each write goes to the current offset. */
+  /** The file as a byte sink. Each write goes to the current offset. */
   readonly writable: WritableStream<Uint8Array>;
 
   constructor(fd: GuestFd) {
@@ -231,10 +258,16 @@ export class FsFile implements AsyncDisposable {
   /** Closes the file. Also called when an `await using` scope ends. */
   close(): Promise<void> {
     this.#closed = true;
-    return (this.#close ??= this.#tail.then(() => this.#fd.close()));
+    return (this.#close ??= this.#tail.then(async () => {
+      while (this.#pins > 0) {
+        this.#unpinned = Promise.withResolvers();
+        await this.#unpinned.promise;
+      }
+      await this.#fd.close();
+    }));
   }
 
-  async [Symbol.asyncDispose](): Promise<void> {
+  async [asyncDispose](): Promise<void> {
     await this.close();
   }
 }

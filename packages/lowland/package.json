@@ -18,6 +18,10 @@
     "./dist/machine/worker.js"
   ],
   "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./machine": {
       "types": "./dist/machine/index.d.ts",
       "default": "./dist/machine/index.js"
@@ -29,6 +33,10 @@
     "./network": {
       "types": "./dist/network/index.d.ts",
       "default": "./dist/network/index.js"
+    },
+    "./guest": {
+      "types": "./dist/guest/index.d.ts",
+      "default": "./dist/guest/index.js"
     },
     "./node": {
       "types": "./dist/node/index.d.ts",
