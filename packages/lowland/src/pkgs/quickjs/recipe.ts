@@ -18,6 +18,8 @@ export default /* @__PURE__ */ lib.pkg(() => ({
     ],
   }),
   cache: lib.ccache(),
+  // Parsed JSON takes several times the size of the file.
+  maxMemory: 1024 ** 3,
   build: `
     engine="dtoa libregexp libunicode quickjs quickjs-libc"
     for file in $engine gen/repl gen/standalone qjs qjsc; do

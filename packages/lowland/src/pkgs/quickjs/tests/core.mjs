@@ -43,6 +43,15 @@ file.puts("one\ntwo\n");
 file.close();
 equal(std.loadFile("/tmp/lines"), "one\ntwo\n");
 
+// 60 MB, which takes more than the default 256 MiB.
+const row = '{"id": 12345, "v": [1, 2]}, ';
+const large = std.open("/tmp/large", "w");
+large.puts("[");
+for (let i = 0; i < 50; i++) large.puts(row.repeat(43_000));
+large.puts("0]");
+large.close();
+equal(JSON.parse(std.loadFile("/tmp/large")).length, 2_150_001);
+
 const later = await Promise.all([Promise.resolve(20), 1]);
 equal(later[0] + later[1], 21);
 equal(await new Promise((resolve) => os.setTimeout(() => resolve("fired"), 20)), "fired");
