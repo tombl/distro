@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer as create_http_server, type Server as HttpServer } from "node:http";
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
-import { guest_test, type OutboundSession, type TestFixture } from "./fixture.ts";
+import { network_test_case, type OutboundSession, type NetworkFixture } from "./network-fixture.ts";
 import { collect, pattern_bytes } from "./helpers.ts";
 
 const decoder = new TextDecoder();
@@ -14,7 +14,7 @@ async function listen<T extends Server | HttpServer>(server: T) {
   return (server.address() as AddressInfo).port;
 }
 
-function session_for(fixture: TestFixture, port: number): OutboundSession {
+function session_for(fixture: NetworkFixture, port: number): OutboundSession {
   const session = fixture.outbound.findLast((session) => session.target.port === port);
   assert.ok(session, `no outbound session to port ${port}`);
   return session;
@@ -30,11 +30,11 @@ async function assert_graceful(session: OutboundSession) {
   assert.equal(session.signal.aborted, false, String(session.signal.reason));
 }
 
-guest_test("outbound TCP", async (t, fixture) => {
+network_test_case("outbound TCP", async (t, fixture) => {
   const guest = await fixture.spawn();
 
   async function run(command: string) {
-    const process = await guest.exec(["/bin/sh", "-c", command]);
+    const process = await guest.spawn(["/bin/sh", "-c", command]);
     const [stdout, stderr, status] = await Promise.all([
       collect(process.stdout),
       collect(process.stderr),
@@ -55,7 +55,7 @@ guest_test("outbound TCP", async (t, fixture) => {
     server.on("connection", (socket) => sockets.push(socket));
     const port = await listen(server);
     try {
-      await fn(`http://${fixture.network.gateway}:${port}/`, port);
+      await fn(`http://${fixture.server}:${port}/`, port);
     } finally {
       server.close();
       for (const socket of sockets) socket.destroy();
@@ -101,7 +101,7 @@ guest_test("outbound TCP", async (t, fixture) => {
     const port = await listen(server);
     try {
       const result = await run(
-        `wget -O /tmp/out http://${fixture.network.gateway}:${port}/ && wc -c < /tmp/out`,
+        `wget -O /tmp/out http://${fixture.server}:${port}/ && wc -c < /tmp/out`,
       );
       assert.deepEqual(result.status, { success: true, code: 0, signal: null }, result.stderr);
       assert.equal(result.stdout.trim(), String(body.byteLength));
@@ -129,10 +129,10 @@ guest_test("outbound TCP", async (t, fixture) => {
     const port = await listen(server);
     try {
       // `connect` writes, reads back the echo, then closes.
-      const reply = guest.exec([
+      const reply = guest.spawn([
         "/tmp/network-test",
         "connect",
-        fixture.network.gateway,
+        fixture.server,
         String(port),
         "guest closes first",
       ]);
@@ -162,10 +162,10 @@ guest_test("outbound TCP", async (t, fixture) => {
     });
     const port = await listen(server);
     try {
-      const result = await guest.exec([
+      const result = await guest.spawn([
         "/tmp/network-test",
         "connect",
-        fixture.network.gateway,
+        fixture.server,
         String(port),
         "x",
       ]);
@@ -173,7 +173,7 @@ guest_test("outbound TCP", async (t, fixture) => {
       const session = session_for(fixture, port);
       const pipes = await session.pipes;
       assert.equal(session.signal.aborted, true);
-      assert.match(String(session.signal.reason), /guest reset TCP connection/);
+      assert.match(String(session.signal.reason), /peer reset TCP connection/);
       assert.deepEqual(
         pipes.map((pipe) => pipe.status),
         ["rejected", "rejected"],
@@ -182,6 +182,54 @@ guest_test("outbound TCP", async (t, fixture) => {
       server.close();
     }
   });
+
+  await t.test(
+    "aborts the guest's sessions when the machine closes and releases its lease",
+    async () => {
+      const other = await fixture.spawn();
+      const address = other.address;
+      // One session the guest holds open, and one that closed gracefully but
+      // whose host side is still flushing.
+      const request = Promise.withResolvers<void>();
+      let pending: Socket | undefined;
+      // Keep the response open even if the guest sends FIN on shutdown.
+      // Otherwise both directions can finish before shutdown tears them down.
+      const held = createServer({ allowHalfOpen: true }, (socket) => {
+        pending = socket;
+        socket.on("error", () => {});
+        socket.once("data", () => request.resolve());
+      });
+      const held_port = await listen(held);
+      const body = pattern_bytes(1256);
+      try {
+        await serve(body, async (url, port) => {
+          fixture.lingering.add(port);
+          const fetched = await other.run(["sh", "-c", `wget -qO- ${url} | wc -c`]);
+          assert.equal(new TextDecoder().decode(fetched.stdout).trim(), String(body.byteLength));
+          const flushing = session_for(fixture, port);
+          await assert_graceful(flushing);
+          await other.spawn(["wget", "-qO-", `http://${fixture.server}:${held_port}/`]);
+          const deadline = AbortSignal.timeout(20_000);
+          deadline.addEventListener("abort", () => request.reject(deadline.reason), { once: true });
+          await request.promise;
+          const open = session_for(fixture, held_port);
+          assert.equal(open.signal.aborted, false);
+
+          await other.machine[Symbol.asyncDispose]();
+          for (const [name, session] of Object.entries({ open, flushing })) {
+            assert.equal(session.signal.aborted, true, `${name} session survived shutdown`);
+          }
+          const replacement = await fixture.spawn();
+          assert.equal(replacement.address, address);
+          const again = await replacement.run(["sh", "-c", `wget -qO- ${url} | wc -c`]);
+          assert.equal(new TextDecoder().decode(again.stdout).trim(), String(body.byteLength));
+        });
+      } finally {
+        held.close();
+        pending?.destroy();
+      }
+    },
+  );
 
   // Last: it closes the network.
   await t.test("aborts a gracefully closed session when the network closes", async () => {
@@ -192,9 +240,9 @@ guest_test("outbound TCP", async (t, fixture) => {
       assert.equal(result.stdout.trim(), String(body.byteLength), result.stderr);
       const session = session_for(fixture, port);
       await assert_graceful(session);
-      fixture.network.close();
+      fixture.router.close();
       assert.equal(session.signal.aborted, true);
-      assert.match(String(session.signal.reason), /network closed/);
+      assert.match(String(session.signal.reason), /host closed/);
     });
   });
 });
