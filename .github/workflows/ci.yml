@@ -556,7 +556,7 @@ jobs:
             wrangler deploy --config apps/site/wrangler.toml
           .github/scripts/record-deployment.sh site "https://low.land" "Site" production
       - name: Deploy preview
-        if: steps.current.outputs.current == 'true' && github.event_name == 'pull_request'
+        if: steps.current.outputs.current == 'true' && github.event_name == 'pull_request' && !github.event.pull_request.draft
         env:
           CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
           GH_TOKEN: ${{ github.token }}
