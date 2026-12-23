@@ -11,6 +11,7 @@
     "src/machine/index.ts",
     "src/devices/index.ts",
     "src/network/index.ts",
-    "src/guest/index.ts"
+    "src/guest/index.ts",
+    "src/browser/index.ts"
   ]
 }
