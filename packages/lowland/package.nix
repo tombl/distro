@@ -151,6 +151,44 @@ let
     '';
   };
 
+  # The workspace with the compiled package and every asset in place.
+  materialize = node-workspace.installBuilt {
+    lowland = dist;
+    assets = lib.attrValues assets;
+  };
+
+  package = pkgs.stdenvNoCC.mkDerivation {
+    pname = "lowland";
+    inherit version;
+    src = node-workspace.source [
+      "packages/lowland/LICENSE"
+      "packages/lowland/README.md"
+      "scripts/pack-package.ts"
+      "scripts/packages.ts"
+    ];
+    nativeBuildInputs = [ pkgs.nodejs_26 ];
+
+    buildPhase = ''
+      runHook preBuild
+
+      export HOME=$TMPDIR
+      ${materialize}
+
+      runHook postBuild
+    '';
+
+    installPhase = ''
+      runHook preInstall
+
+      mkdir -p $out
+      node scripts/pack-package.ts packages/lowland --out $out/package.tgz
+      tar -xzf $out/package.tgz --strip-components=1 -C $out
+
+      runHook postInstall
+    '';
+
+  };
+
   # The tests' type check and the unit tests that boot nothing.
   unit = workspaceBuild {
     pname = "lowland-unit-test";
@@ -218,6 +256,33 @@ let
 
   tests = {
     inherit unit;
+
+    # Bundles small applications against the packed package with Vite and
+    # esbuild, and checks that each output contains the assets of what it
+    # imports and no others (packages/bundle-check/check.ts). The table of
+    # results and sizes is the output.
+    bundle-assets = workspaceBuild {
+      pname = "lowland-bundle-check";
+      paths = [ "packages/bundle-check" ];
+      buildPhase = ''
+        runHook preBuild
+
+        rm packages/bundle-check/node_modules/lowland
+        ln -s ${package} packages/bundle-check/node_modules/lowland
+        pnpm --filter=@lowland/bundle-check check
+        if ! pnpm --silent --filter=@lowland/bundle-check test >bundles.md; then
+          cat bundles.md
+          exit 1
+        fi
+        cat bundles.md
+
+        runHook postBuild
+      '';
+      installPhase = ''
+        mkdir $out
+        cp bundles.md $out/
+      '';
+    };
 
     guest.integration = node-workspace.mkTest {
       name = "lowland-guest-integration-test";
@@ -303,7 +368,7 @@ let
     };
   };
 in
-dist
+package
 // {
   inherit
     agent
