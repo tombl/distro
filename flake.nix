@@ -74,6 +74,14 @@
           formatter,
         }:
         import ./checks.nix { inherit lib; } (flatten wasmpkgs)
+        // import ./templates/checks.nix {
+          inherit
+            self
+            lib
+            pkgs
+            wasmpkgs
+            ;
+        }
         // {
           by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
           typecheck = wasmpkgs.callPackage ./distro/build-support/node/typecheck.nix { };
@@ -105,6 +113,14 @@
       );
 
       formatter = eachSystem ({ pkgs, ... }: import ./formatter.nix { inherit pkgs; });
+
+      templates = {
+        port = {
+          path = ./templates/port;
+          description = "Build a Linux program for WebAssembly and run it in Node and the browser";
+        };
+        default = self.templates.port;
+      };
 
       devShells = eachSystem (
         {
