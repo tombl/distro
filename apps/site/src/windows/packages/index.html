@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Packages</title>
+  <style>
+    /* theme.css */
+    /* table.css */
+    /* icons.css */
+    table {
+      table-layout: fixed;
+    }
+    th:first-child {
+      width: 166px;
+    }
+    th:nth-child(3) {
+      width: 84px;
+    }
+    th:nth-child(4) {
+      width: 94px;
+    }
+    tbody td {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    tbody td + td {
+      color: var(--muted);
+    }
+    tbody tr:has([aria-pressed="true"]) td {
+      color: var(--ink);
+    }
+    tbody td button {
+      background: transparent;
+      font: inherit;
+      font-weight: 600;
+      color: inherit;
+      max-width: 100%;
+      padding: 0;
+      border: none;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: pre;
+      display: block;
+    }
+    tbody td.update {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    #split {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    #split > main {
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      overflow: auto;
+    }
+    aside {
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--rule);
+      max-height: 48%;
+      font: var(--ui);
+      min-height: 0;
+    }
+    #title {
+      margin-inline: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #about {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 10px var(--pad);
+      line-height: 1.45;
+    }
+    #about p {
+      margin: 0;
+    }
+    dl {
+      margin: 10px 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 6px 16px;
+    }
+    dt,
+    #plan {
+      color: var(--muted);
+    }
+    dd {
+      margin: 0;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    dd button {
+      font: inherit;
+      color: var(--accent);
+      background: none;
+      border: 0;
+      padding: 0;
+      min-height: 0;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    aside footer {
+      justify-content: flex-end;
+    }
+    progress {
+      width: 30%;
+      height: 6px;
+      accent-color: var(--accent);
+    }
+    @media (min-width: 860px) {
+      #split {
+        flex-direction: row;
+      }
+      aside {
+        width: 300px;
+        max-height: none;
+        border-top: 0;
+        border-inline-start: 1px solid var(--rule);
+      }
+    }
+    @media (max-width: 480px) {
+      :root {
+        --pad: 7px;
+      }
+      #title {
+        margin-inline: 1px;
+      }
+      th:first-child {
+        width: auto;
+      }
+      :is(th, tbody tr:has(button) td):nth-child(2) {
+        display: none;
+      }
+      th:nth-child(3) {
+        width: 74px;
+      }
+      th:nth-child(4) {
+        width: 78px;
+      }
+    }
+  </style>
+  <body class="app">
+    <header class="bar">
+      <input
+        class="grow"
+        type="search"
+        placeholder="Filter packages"
+        aria-label="Filter packages"
+      />
+      <div class="choice" role="group" aria-label="Show">
+        <button data-view="all" aria-pressed="true">All</button>
+        <button data-view="installed" aria-pressed="false">Installed</button>
+        <button data-view="updates" aria-pressed="false">Updates</button>
+      </div>
+    </header>
+    <div id="split">
+      <main>
+        <table class="rows">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </main>
+      <aside hidden aria-label="Package details">
+        <header class="bar">
+          <strong class="grow" id="title"></strong>
+          <button
+            id="close"
+            aria-label="Close details"
+            title="Close details"
+            data-icon="close"
+          ></button>
+        </header>
+        <div id="about">
+          <p id="description"></p>
+          <dl></dl>
+          <p id="plan"></p>
+        </div>
+        <footer class="bar">
+          <button id="remove">Remove</button>
+          <button id="open">Open</button>
+          <button id="apply" class="primary"></button>
+        </footer>
+      </aside>
+    </div>
+    <footer class="bar">
+      <span class="grow" id="status" role="status"></span>
+      <progress hidden max="1" aria-label="Progress"></progress>
+      <button id="upgrade" class="primary" hidden>Update all</button>
+    </footer>
+    <script type="module">
+      // app.js
+    </script>
+  </body>
+</html>
