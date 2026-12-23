@@ -2,7 +2,8 @@
 # exercising the surface most likely to break with an ABI mistake in the libc
 # port. Threads cover clone/futex/TLS, the mutex counter catches lost atomics,
 # and the sleep/park_timeout assertions catch time64 timespec mismatches,
-# which corrupt timeouts silently rather than failing loudly.
+# which corrupt timeouts silently rather than failing loudly. The spawn test
+# starts children from a program with other threads running.
 {
   lib,
   rustPlatform,
@@ -31,6 +32,16 @@ let
       name = "rust-smoke-threads";
       cpus = 2;
       init = ./threads-test.sh;
+      contents = [
+        busybox
+        rust-smoke
+      ];
+    };
+
+    passthru.tests.spawn = vm-test.installedTest {
+      name = "rust-smoke-spawn";
+      cpus = 4;
+      init = ./spawn-test.sh;
       contents = [
         busybox
         rust-smoke

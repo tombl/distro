@@ -1,3 +1,5 @@
+mod spawn;
+
 use std::env;
 use std::fs;
 use std::io::{Read, Write};
@@ -51,6 +53,14 @@ fn process_child(args: &[String]) -> bool {
                 .args(["printf", "EXEC OK"])
                 .exec();
             panic!("exec failed: {error}");
+        }
+        Some("--spawn-report") => {
+            spawn::report();
+            true
+        }
+        Some("--spawn-from-threads") => {
+            spawn::test();
+            true
         }
         _ => false,
     }
@@ -122,52 +132,6 @@ fn test_process() {
     for handle in spawn_threads {
         handle.join().unwrap();
     }
-
-    let uid_child = Command::new("/bin/busybox")
-        .args(["printf", "UID OK"])
-        .uid(unsafe { libc::getuid() })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let uid_output = uid_child.wait_with_output().unwrap();
-    assert!(uid_output.status.success());
-    assert_eq!(uid_output.stdout, b"UID OK");
-    assert!(uid_output.stderr.is_empty());
-
-    let pre_exec_child = unsafe {
-        Command::new("/bin/busybox")
-            .arg("true")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .pre_exec(|| {
-                let message = b"PRE_EXEC OK\n";
-                let written = libc::write(
-                    libc::STDERR_FILENO,
-                    message.as_ptr().cast(),
-                    message.len(),
-                );
-                if written == message.len() as isize {
-                    Ok(())
-                } else {
-                    Err(std::io::Error::last_os_error())
-                }
-            })
-            .spawn()
-            .unwrap()
-    };
-    let pre_exec_output = pre_exec_child.wait_with_output().unwrap();
-    assert!(pre_exec_output.status.success());
-    assert_eq!(pre_exec_output.stderr, b"PRE_EXEC OK\n");
-
-    // posix_spawnp resolves the executable with the parent's PATH, so a PATH
-    // supplied only to the child requires the fork/exec fallback to preserve
-    // Command's established behavior.
-    let child_path_status = Command::new("true")
-        .env("PATH", "/bin")
-        .status()
-        .unwrap();
-    assert!(child_path_status.success());
 
     println!("PROCESS OK");
 }
