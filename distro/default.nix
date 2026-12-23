@@ -132,16 +132,11 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         runner = js.callPackage ../packages/runner/package.nix { };
         browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
         # The fixed layout of test assets that scripts/test-assets.ts reads.
-        test-assets = js.callPackage ./build-support/node/test-assets.nix {
-          inherit (self.apps) site;
-        };
+        test-assets = js.callPackage ./build-support/node/test-assets.nix { };
       });
 
       # Deployables: apps/<name>, which see the JavaScript packages too.
       apps = lib.makeScope self.jsPackages.newScope (apps: {
-        site = apps.callPackage ../apps/site/package.nix {
-          inherit (apk) mkRepository;
-        };
         bridge-site = apps.callPackage ../apps/bridge-site/package.nix { };
       });
     };

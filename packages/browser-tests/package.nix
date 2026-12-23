@@ -21,7 +21,6 @@ let
       package = "@lowland/browser-tests";
       directory = "packages/browser-tests";
       paths = [
-        "apps/site/service-worker.js"
         "distro/build-support/vm-test/protocol.js"
       ];
       assets = test-assets.select assets;
@@ -35,7 +34,6 @@ let
       built = { inherit bytes kernel linux-guest; };
       assets = [
         "boot.cpio"
-        "opfs-disk-worker.js"
         "posix-spawn-stress.erofs"
         "remote-vm.erofs"
         "rootfs.erofs"
@@ -49,19 +47,5 @@ pkgs.runCommand "browser-tests" { } "mkdir $out"
 // {
   tests = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
     lib.genAttrs [ "chromium" "firefox" "webkit" ] engine
-    // {
-      service-worker = check {
-        project = "service-worker";
-        browser = "chromium";
-      };
-      site-live = check {
-        project = "site-live";
-        browser = "chromium";
-        assets = [
-          "apk"
-          "site"
-        ];
-      };
-    }
   );
 }

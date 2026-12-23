@@ -5,7 +5,6 @@
   linux-guest,
   pkgs,
   runner,
-  site,
   stdenv,
   vm-test,
 }:
@@ -66,11 +65,6 @@ let
     "scheduler-handoff.erofs" = basic-init.schedulerHandoffDisk;
     "remote-vm.erofs" = basic-init.remoteMemoryDisk;
     "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
-    "opfs-disk-worker.js" = "${site.opfsDiskWorker}/opfs-disk-worker.js";
-
-    # The deployed site, and the candidate repository it installs from.
-    inherit site;
-    apk = site.repository;
   };
 
   select = names: pkgs.linkFarm "lowland-test-assets" (lib.getAttrs names assets);
