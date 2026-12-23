@@ -13,6 +13,10 @@ choose the disk size and press **Install**. Once it finishes, choose
 **Restart from disk**. The installed workspace starts with a single shell.
 Open Preview from the menu to return to this manual.
 
+The installer first checks that your browser has room for the disk, then asks
+it to keep the disk. If the browser won't promise that, the installer says
+what can help. You can still install.
+
 Installation creates a fresh system. It doesn't copy files from the temporary
 session. Export anything you want to keep before restarting.
 
@@ -43,8 +47,12 @@ The next boot, and every reload after it, starts from the disk.
 ## Add an app icon
 
 The browser's **Install** or **Add to Home Screen** action gives Lowland
-its own window. The disk belongs to the browser profile that created it.
-Installing an icon alone leaves the machine temporary.
+its own window. Until you install to disk, opening the app starts a temporary
+machine with the installer beside the shell.
+
+In Chrome, Edge and Firefox the app shares the browser's disk. In Safari, an
+app on the Home Screen or in the Dock has storage of its own, so add the app
+first and install to disk from there.
 
 ## Check where you booted from
 

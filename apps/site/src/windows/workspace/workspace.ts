@@ -1242,16 +1242,17 @@ function resized() {
 // then report an error and wait a frame. The window's own event comes first.
 addEventListener("resize", resized);
 new ResizeObserver(resized).observe(main);
-if (new URL(location.href).searchParams.has("welcome")) {
+const welcome = new URL(location.href).searchParams.get("welcome");
+if (welcome) {
   // Separate, one-shot destinations avoid guessing which program won a race.
   const first = await serve(host, async (view) => {
     first.close();
     const id = open(view);
     const docs = await serve(host, (document) => {
       docs.close();
-      open(document, id, true);
+      open(document, id, welcome === "land.low.Preview");
     });
-    await start("land.low.Preview", docs.address);
+    await start(welcome, docs.address);
   });
   await start_shell(first.address);
 } else await shell();

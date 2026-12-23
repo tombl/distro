@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { workerDevice, type VirtioDevice } from "lowland/machine";
+import { ask_disk, check_disk } from "./disk-check.ts";
 
 type BootSettings = { cpus?: number; cmdline?: string[] };
 
@@ -116,19 +117,16 @@ export async function openSession(recovery: boolean): Promise<Session> {
 // A guest-only endpoint. Each request has its own reply port, separate from
 // the worker's virtio traffic. No installer requests leave the browser.
 export async function guestFetch(session: Session, request: Request) {
-  if (request.url !== "https://disk.lowland.invalid/prepare") return fetch(request);
-  if (session.mode !== "install" || request.method !== "POST") {
-    return new Response(null, { status: 404 });
+  const url = new URL(request.url);
+  if (url.origin !== "https://disk.lowland.invalid") return fetch(request);
+  if (request.method === "POST") {
+    if (url.pathname !== "/prepare") {
+      const answer = await check_disk(session, url.pathname);
+      if (answer) return new Response(answer);
+    } else if (session.mode === "install") {
+      const size = request.headers.get("X-Lowland-Size") ?? "default";
+      return new Response(await ask_disk(session.worker, { type: "prepare", size }));
+    }
   }
-  const size = request.headers.get("X-Lowland-Size") ?? "default";
-  const { port1, port2 } = new MessageChannel();
-  try {
-    const reply = new Promise<string>((resolve) => {
-      port1.onmessage = (event) => resolve(event.data);
-    });
-    session.worker.postMessage({ type: "prepare", size }, [port2]);
-    return new Response(await reply);
-  } finally {
-    port1.close();
-  }
+  return new Response(null, { status: 404 });
 }

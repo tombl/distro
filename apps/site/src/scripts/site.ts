@@ -19,6 +19,7 @@ import {
 } from "lowland/network";
 import { BrowserFS } from "lowland/browser";
 import { serveGuest } from "@lowland/bridge-site/client";
+import { standalone } from "./disk-check.ts";
 import { guestFetch, openSession } from "./storage.ts";
 import { displayHost } from "../display/host.ts";
 import { serve, type LowlandView } from "../display/display.ts";
@@ -286,7 +287,12 @@ async function start() {
       document.querySelector("main")!.replaceChildren(view);
     });
     const child = await guest.spawn(["/etc/session"], {
-      env: { LOWLAND_DISPLAY: display.address, HOME: "/root" },
+      env: {
+        LOWLAND_DISPLAY: display.address,
+        HOME: "/root",
+        // Someone who added the app to keep a disk continues where they left off.
+        ...(standalone && session.mode === "install" && { WELCOME: "land.low.Installer" }),
+      },
     });
     void child.status
       .then((status) => {

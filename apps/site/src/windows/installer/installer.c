@@ -59,6 +59,28 @@ static void check(char *state, size_t size)
 	close(pipes[0]);
 }
 
+// Only the page outside the guest can see the browser's storage. Its answer
+// can wait for a person, so the child writes it to the connection itself.
+static void ask(int fd, const char *path)
+{
+	static const char *paths[] = {"/disk/room", "/disk/keep", "/disk/app"};
+	static pid_t child = -1;
+	size_t i = 0;
+	while (i < 3 && strcmp(path, paths[i])) i++;
+	if (i == 3) return http_text(fd, "404 Not Found", "Not found");
+	if (child > 0 && waitpid(child, NULL, WNOHANG) == child) child = -1;
+	char url[64];
+	snprintf(url, sizeof(url), "http://disk.lowland.invalid%s", path + strlen("/disk"));
+	char *argv[] = {"wget", "-Y", "off", "-qO-", "--post-data=", url, NULL};
+	dprintf(fd, "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n"
+		"Cache-Control: no-store\r\nConnection: close\r\n\r\n");
+	posix_spawn_file_actions_t actions;
+	posix_spawn_file_actions_init(&actions);
+	posix_spawn_file_actions_adddup2(&actions, fd, 1);
+	posix_spawnp(&child, "wget", &actions, NULL, argv, environ);
+	posix_spawn_file_actions_destroy(&actions);
+}
+
 static int start(const char *body)
 {
 	char size[16];
@@ -132,6 +154,8 @@ static void handle(int fd, int view, struct request *req)
 		else if (result == -1) http_text(fd, "400 Bad Request", "Enter a whole number of MiB");
 		else if (result) http_text(fd, "500 Internal Server Error", "Cannot start install-lowland");
 		else http_text(fd, "202 Accepted", "Installing");
+	} else if (post && !strncmp(req->path, "/disk/", 6)) {
+		ask(fd, req->path);
 	} else if (post && !strcmp(req->path, "/restart")) {
 		// Only into a completed install, and only when the person asks.
 		char state[64];

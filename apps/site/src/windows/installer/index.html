@@ -76,6 +76,10 @@
     <main>
       <h1>Install Lowland to disk</h1>
       <p id="summary">Checking the installation disk…</p>
+      <p id="advice" role="status" hidden></p>
+      <form id="add-app" hidden>
+        <button type="submit">Add Lowland as an app</button>
+      </form>
       <form id="install" hidden>
         <label for="size">Disk size</label>
         <input id="size" type="number" min="64" max="1048576" step="1" value="128" required />

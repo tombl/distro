@@ -5,6 +5,8 @@ const summary = document.getElementById("summary")!;
 const install_form = document.querySelector<HTMLFormElement>("#install")!;
 const retry_form = document.querySelector<HTMLFormElement>("#retry")!;
 const restart_form = document.querySelector<HTMLFormElement>("#restart")!;
+const app_form = document.querySelector<HTMLFormElement>("#add-app")!;
+const advice = document.getElementById("advice")!;
 const size_input = document.querySelector<HTMLInputElement>("#size")!;
 const status_line = document.getElementById("status")!;
 const progress = document.querySelector("progress")!;
@@ -25,6 +27,18 @@ const summaries: Record<string, string> = {
   booted: "Lowland is already running from disk.",
   unavailable: "No installation disk is available. Open Lowland from the live image to install it.",
 };
+// Ask the page outside the guest about its storage. No answer, as in a host
+// that has none to give, leaves the engine's own checks to decide.
+async function ask(question: "room" | "keep" | "app") {
+  const text = await fetch("/disk/" + question, { method: "POST" })
+    .then((response) => (response.ok ? response.text() : ""))
+    .catch(() => "");
+  const [verdict = "", detail = "", message = ""] = text.split("\n");
+  return { verdict, detail, message };
+}
+let room: ReturnType<typeof ask> | undefined;
+let warned = false;
+
 let timer: number | undefined;
 let busy = false;
 
@@ -63,10 +77,18 @@ async function refresh() {
   const last = lines.at(-1) ?? "";
   const failure = lines.find((line) => line.startsWith("ERROR:")) ?? last;
   const running = state === "running" || job === "running";
-  summary.textContent = summaries[running ? "running" : state] ?? summaries.unavailable!;
-  install_form.hidden = running || state !== "ready";
+  let stop = "";
+  if (!running && ["ready", "retry", "unavailable"].includes(state)) {
+    const first = !room;
+    const { verdict, detail, message } = await (room ??= ask("room"));
+    if (first && verdict === "fits") size_input.value = detail;
+    else if (verdict !== "fits") stop = message;
+  }
+  summary.textContent = stop || (summaries[running ? "running" : state] ?? summaries.unavailable!);
+  if (stop || running) advice.hidden = app_form.hidden = true;
+  install_form.hidden = running || !!stop || state !== "ready";
   document.querySelector<HTMLElement>(".hint")!.hidden = install_form.hidden;
-  retry_form.hidden = running || state !== "retry";
+  retry_form.hidden = running || !!stop || state !== "retry";
   restart_form.hidden = running || state !== "installed";
   progress.hidden = !running;
   output.hidden = !lines.length;
@@ -100,7 +122,37 @@ async function post(path: string, body = "") {
   if (path !== "/restart") await refresh();
 }
 
-install_form.onsubmit = (event) => {
+const install_button = install_form.querySelector("button")!;
+const retry_button = retry_form.querySelector("button")!;
+const app_button = app_form.querySelector("button")!;
+
+// The browser may promise to keep the disk, ask the person first, or refuse.
+// Asking follows a click, so that its question makes sense. A refusal is
+// worth knowing before installing, but never prevents it.
+async function secure(question: "keep" | "app") {
+  if (busy) return "busy";
+  busy = true;
+  const buttons = [install_button, retry_button, app_button];
+  for (const button of buttons) button.disabled = true;
+  report("Asking your browser to keep the disk…");
+  const { verdict, detail, message } = await ask(question);
+  for (const button of buttons) button.disabled = false;
+  busy = false;
+  report("");
+  warned = verdict === "refused";
+  advice.textContent = message;
+  advice.hidden = !warned;
+  app_form.hidden = !warned || detail !== "prompt";
+  install_button.textContent = warned ? "Install anyway" : "Install";
+  retry_button.textContent = warned ? "Retry anyway" : "Retry installation";
+  return verdict;
+}
+app_form.onsubmit = async (event) => {
+  event.preventDefault();
+  if ((await secure("app")) === "kept") report("Your browser will keep the disk.");
+};
+
+install_form.onsubmit = async (event) => {
   event.preventDefault();
   const mib = size_input.valueAsNumber;
   if (!Number.isInteger(mib) || mib < 64) {
@@ -108,11 +160,13 @@ install_form.onsubmit = (event) => {
     size_input.focus();
     return;
   }
+  if (!warned && ["busy", "refused"].includes(await secure("keep"))) return;
   report(`Starting a ${mib} MiB installation…`);
   void post("/install", String(mib));
 };
-retry_form.onsubmit = (event) => {
+retry_form.onsubmit = async (event) => {
   event.preventDefault();
+  if (!warned && ["busy", "refused"].includes(await secure("keep"))) return;
   void post("/install", "retry");
 };
 restart_form.onsubmit = (event) => {

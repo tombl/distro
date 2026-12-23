@@ -9,7 +9,7 @@
     "build": "pnpm run build:boot && node scripts/image.ts assets/rootfs.erofs dist",
     "build:windows": "node scripts/windows.ts build/windows",
     "dev": "pnpm --filter lowland build && pnpm run compile && node scripts/dev.ts",
-    "check": "tsc && tsc --noEmit -p tsconfig.workers.json && tsc --noEmit -p tsconfig.service-worker.json && tsc -p scripts"
+    "check": "tsc && tsc --noEmit -p tsconfig.workers.json && tsc --noEmit -p tsconfig.service-worker.json && tsc -p scripts && node --test src/scripts/disk-advice.test.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

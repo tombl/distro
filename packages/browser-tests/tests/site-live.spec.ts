@@ -564,10 +564,119 @@ async function checkManifest(page: Page) {
   });
 }
 
+async function openInstaller(page: Page) {
+  const desk = workspace(page);
+  await desk.getByRole("button", { name: "Commands", exact: true }).click();
+  await desk.getByRole("option", { name: /Install Lowland to disk/ }).click();
+  return desk.frameLocator('iframe[title="Installer"]');
+}
+
+// Stand in for the browser's answers. The installer sees only these.
+async function answerPersist(page: Page, answers: boolean[] | null) {
+  await page.addInitScript((answers) => {
+    Object.assign(StorageManager.prototype, {
+      persisted: answers && (async () => false),
+      persist: answers && (async () => (answers.length > 1 ? answers.shift() : answers[0])),
+    });
+  }, answers);
+}
+
+test("a browser that won't promise to keep the disk offers what can help", async ({ page }) => {
+  await answerPersist(page, [false, true]);
+  await page.goto("/?webgl=0");
+  await waitForGuest(page);
+  await page.evaluate(() => {
+    const event = new Event("beforeinstallprompt");
+    dispatchEvent(Object.assign(event, { prompt: async () => ({ outcome: "accepted" }) }));
+  });
+  const installer = await openInstaller(page);
+  const install = installer.getByRole("button", { name: "Install", exact: true });
+  await expect(installer.locator("#advice")).toBeHidden();
+  await install.click();
+  await expect(installer.locator("#advice")).toContainText("may delete the disk later");
+  await expect(installer.getByRole("button", { name: "Install anyway" })).toBeEnabled();
+  expect(await diskSize(page)).toBe(0);
+
+  await installer.getByRole("button", { name: "Add Lowland as an app" }).click();
+  await expect(installer.locator("#status")).toHaveText("Your browser will keep the disk.");
+  await expect(installer.locator("#advice")).toBeHidden();
+  await expect(install).toBeEnabled();
+});
+
+test("a refused or missing promise doesn't prevent installing", async ({ page }) => {
+  test.setTimeout(300_000);
+  for (const answers of [[false], null]) {
+    await answerPersist(page, answers);
+    await page.goto("/?webgl=0");
+    await trustCandidate(await waitForGuest(page));
+    const installer = await openInstaller(page);
+    await installer.getByRole("button", { name: "Install", exact: true }).click();
+    if (answers) {
+      await expect(installer.getByRole("button", { name: "Add Lowland" })).toBeHidden();
+      await installer.getByRole("button", { name: "Install anyway" }).click();
+    }
+    await expect(installer.getByRole("button", { name: "Restart from disk" })).toBeVisible({
+      timeout: 120_000,
+    });
+    await page.goto("/?live=1&webgl=0");
+    await waitForShell(page);
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      for await (const name of root.keys()) await root.removeEntry(name, { recursive: true });
+    });
+  }
+});
+
+test("the installer stops before a disk that can't fit or be stored", async ({ page }) => {
+  const { disk } = await liveDisk(page);
+  await disk.evaluate(() => {
+    navigator.storage.estimate = async () => ({ quota: 90 * 1024 ** 2, usage: 0 });
+  });
+  let installer = await openInstaller(page);
+  // The usual size doesn't fit here, but the smallest does.
+  await expect(installer.getByLabel("Disk size")).toHaveValue("64");
+
+  await page.reload();
+  await waitForGuest(page);
+  const next = page.workers().findLast((worker) => worker.url().endsWith("/opfs-disk-worker.js"))!;
+  await next.evaluate(() => {
+    navigator.storage.estimate = async () => ({ quota: 70 * 1024 ** 2, usage: 0 });
+  });
+  installer = await openInstaller(page);
+  await expect(installer.locator("#summary")).toContainText("isn’t enough browser storage");
+  await expect(installer.getByRole("button", { name: "Install" })).toHaveCount(0);
+
+  await page.addInitScript(() => {
+    StorageManager.prototype.getDirectory = async () => {
+      throw new DOMException("Security error when calling GetDirectory", "SecurityError");
+    };
+  });
+  await page.goto("/?webgl=0");
+  await waitForShell(page);
+  installer = await openInstaller(page);
+  await expect(installer.locator("#summary")).toContainText("won’t let Lowland store a disk");
+  await expect(installer.getByRole("button", { name: "Install" })).toHaveCount(0);
+});
+
+test("an app without a disk opens the installer beside its shell", async ({ page }) => {
+  await answerPersist(page, [false]);
+  await page.addInitScript(() => {
+    const real = window.matchMedia;
+    window.matchMedia = (query) =>
+      query === "(display-mode: standalone)" ? real("all") : real.call(window, query);
+  });
+  await page.goto("/?webgl=0");
+  await waitForGuest(page);
+  const installer = workspace(page).frameLocator('iframe[title="Installer"]');
+  await installer.getByRole("button", { name: "Install", exact: true }).click();
+  await expect(installer.locator("#advice")).toContainText("Keep copies of anything important");
+});
+
 test("live workspace opens linked documentation and installs to disk from the palette", async ({
   page,
 }) => {
   test.setTimeout(210_000);
+  await answerPersist(page, [true]);
   await page.goto("/");
   const input = await waitForGuest(page);
   await checkManifest(page);
@@ -584,9 +693,7 @@ test("live workspace opens linked documentation and installs to disk from the pa
   await preview.getByRole("button", { name: "Back", exact: true }).click();
   await expect(markdown.getByRole("heading", { name: "Lowland", exact: true })).toBeVisible();
   await trustCandidate(input);
-  await desk.getByRole("button", { name: "Commands", exact: true }).click();
-  await desk.getByRole("option", { name: /Install Lowland to disk/ }).click();
-  const installer = desk.frameLocator('iframe[title="Installer"]');
+  const installer = await openInstaller(page);
   await installer.getByLabel("Disk size").fill("144");
   await installer.getByRole("button", { name: "Install", exact: true }).click();
   const restart = installer.getByRole("button", { name: "Restart from disk" });

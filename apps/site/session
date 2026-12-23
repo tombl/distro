@@ -3,4 +3,4 @@ cd /root
 if grep -q ' / ext4 ' /proc/mounts; then
   exec workspace
 fi
-exec workspace --welcome
+exec workspace --welcome "${WELCOME:-land.low.Preview}"
