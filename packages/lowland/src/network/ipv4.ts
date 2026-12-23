@@ -26,7 +26,14 @@ import {
   type IpPacket,
   type LinkPeer,
 } from "./inet.ts";
-import type { IPv4Host, UdpConnectOptions, UdpConnection } from "./types.ts";
+import { TcpLayer } from "./tcp.ts";
+import type {
+  IPv4Host,
+  TcpConnectOptions,
+  TcpConnection,
+  UdpConnectOptions,
+  UdpConnection,
+} from "./types.ts";
 import { UdpLayer } from "./udp.ts";
 import { dispose } from "../internal/disposal.ts";
 
@@ -112,7 +119,7 @@ export interface IPv4HostOptions {
 /**
  * Puts an IPv4 host on an Ethernet network at `cidr`, e.g. `192.0.2.1/24`.
  * It answers ARP and pings for its address and resolves on-link peers by ARP,
- * speaks UDP to them, and can take over traffic that peers route
+ * speaks TCP and UDP to them, and can take over traffic that peers route
  * through it: frames addressed to its MAC but to another IP.
  */
 export function ipv4Host(
@@ -226,6 +233,7 @@ export function ipv4Host(
       return arp.resolve(destination, signal);
     },
   };
+  const tcp = new TcpLayer(ip);
   const udp = new UdpLayer(ip);
 
   function discard_reassembly(key: string) {
@@ -361,7 +369,8 @@ export function ipv4Host(
       local,
       broadcast: broadcast || mac_broadcast,
     };
-    if (fragment.protocol === IpProtocol.UDP) udp.receive(packet);
+    if (fragment.protocol === IpProtocol.TCP) tcp.receive(packet);
+    else if (fragment.protocol === IpProtocol.UDP) udp.receive(packet);
     else if (fragment.protocol === IpProtocol.ICMP) answer_echo(ip, packet);
   }
 
@@ -375,13 +384,20 @@ export function ipv4Host(
   large_receivers.add(deliver);
   const port: EthernetPort = lan.addPort(deliver);
 
-  async function connect(destination: string, options: UdpConnectOptions): Promise<UdpConnection> {
+  function connect(destination: string, options: TcpConnectOptions): Promise<TcpConnection>;
+  function connect(destination: string, options: UdpConnectOptions): Promise<UdpConnection>;
+  async function connect(
+    destination: string,
+    options: TcpConnectOptions | UdpConnectOptions,
+  ): Promise<TcpConnection | UdpConnection> {
     const target = ipv4Number(destination);
-    return udp.connect(target, options.port, options.signal);
+    if (options.transport === "udp") return udp.connect(target, options.port, options.signal);
+    return tcp.connect(target, options.port, options.signal);
   }
 
   function close() {
     if (closed) return;
+    tcp.close();
     udp.close();
     closed = true;
     arp.close();
@@ -394,7 +410,9 @@ export function ipv4Host(
     prefixLength,
     macAddress,
     connect,
+    listenTcp: (local_port, handler) => tcp.listen(local_port, handler),
     bindUdp: (local_port, handler) => udp.bind(local_port, handler),
+    forwardTcp: (handler) => tcp.forward(handler),
     forwardUdp: (handler) => udp.forward(handler),
     close,
     [dispose]: close,

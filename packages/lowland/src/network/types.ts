@@ -22,8 +22,18 @@ interface Connection<T extends NetworkAddress["transport"]> extends Streams {
   close(): void;
 }
 
+/** A TCP byte stream. Close the writer for a half-close, or the connection to reset it. */
+export type TcpConnection = Connection<"tcp">;
+
 /** Each chunk is one datagram. The receive queue drops arrivals when full. */
 export type UdpConnection = Connection<"udp">;
+
+export interface TcpConnectOptions {
+  readonly port: number;
+  readonly transport?: "tcp";
+  /** Cancels a pending connect and resets an established connection. */
+  readonly signal?: AbortSignal;
+}
 
 export interface UdpConnectOptions {
   readonly port: number;
@@ -38,10 +48,15 @@ interface Session extends Streams {
   readonly signal: AbortSignal;
 }
 
+/** First read, write or writable close accepts the connection. Throw before
+ * then to refuse it. Each direction can finish independently. */
+export type TcpSession = Session;
+
 /** A flow of datagrams between a single pair of addresses and ports.
  * Each stream chunk is a complete datagram. Idle flows expire. */
 export type UdpSession = Session;
 
+export type TcpHandler = (session: TcpSession) => void | PromiseLike<void>;
 export type UdpHandler = (session: UdpSession) => void | PromiseLike<void>;
 
 /** One UDP packet received on a bound port. */
@@ -74,10 +89,16 @@ export interface IPv4Host extends Disposable {
   readonly address: string;
   readonly prefixLength: number;
   readonly macAddress: MacAddress;
+  /** Open a TCP connection to a numeric address on this subnet. */
+  connect(address: string, options: TcpConnectOptions): Promise<TcpConnection>;
   /** Exchange datagrams with one UDP peer on this subnet. */
   connect(address: string, options: UdpConnectOptions): Promise<UdpConnection>;
+  /** Accept connections to a local TCP port. */
+  listenTcp(port: number, handler: TcpHandler): Binding;
   /** Receive datagrams to a local UDP port, including broadcasts. */
   bindUdp(port: number, handler: (packet: UdpDatagram) => void | PromiseLike<void>): Binding;
+  /** Handle TCP connections to other addresses sent through this host. */
+  forwardTcp(handler: TcpHandler): Binding;
   /** Handle UDP flows to other addresses sent through this host. */
   forwardUdp(handler: UdpHandler): Binding;
   close(): void;
