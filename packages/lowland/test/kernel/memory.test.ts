@@ -31,6 +31,12 @@ test("malloc that runs out of memory fails with ENOMEM and leaks nothing", async
   await assertPassed(machine, malloc_failure);
 });
 
+test("realloc grows a large buffer in place and keeps its contents", async (t) => {
+  const realloc_large = await probe(t, "realloc-large");
+  await using machine = await bootMachine({ cpus: 2, ...realloc_large });
+  await assertPassed(machine, realloc_large);
+});
+
 test("user memory grows on demand and freed memory is reused", async (t) => {
   const user_memory_growth = await probe(t, "user-memory-growth");
   await using machine = await bootMachine({ cpus: 1, ...user_memory_growth });

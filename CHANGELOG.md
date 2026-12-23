@@ -239,6 +239,9 @@
 - Fixed HTTPS `wget` exiting with status 139 after a successful download.
 - Fixed `jq` running out of memory on files past about 10 MB, and `qjs` past
   about 50 MB.
+- Fixed programs running out of memory while growing a large buffer.
+  `realloc()` extends it where it is when the memory after it is free, instead
+  of copying it each time.
 - In WebKit, closing a machine soon after it started could keep up to 4 GiB of
   the page's address space for as long as the page was open.
 - Fixed writes through unbuffered `FILE` streams failing with `EINVAL` on
