@@ -5,8 +5,8 @@ test("boots the packaged guest, runs uname, and closes cleanly", async ({ page }
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 
   await page.goto("/");
-  await expect.poll(() => page.evaluate(() => typeof globalThis.bootSmoke)).toBe("function");
-  const result = await page.evaluate(() => globalThis.bootSmoke());
+  await expect.poll(() => page.evaluate(() => typeof window.bootSmoke)).toBe("function");
+  const result = await page.evaluate(() => window.bootSmoke());
 
   expect(result.status).toEqual({ code: 0, signal: null, success: true });
   expect(result.stderr).toBe("");
@@ -20,7 +20,7 @@ test("hands CPUs between wasm workers under load", async ({ page }) => {
 
   await page.goto("/");
   await expect
-    .poll(() => page.evaluate(() => typeof globalThis.schedulerHandoffStress))
+    .poll(() => page.evaluate(() => typeof window.schedulerHandoffStress))
     .toBe("function");
-  await page.evaluate(() => globalThis.schedulerHandoffStress());
+  await page.evaluate(() => window.schedulerHandoffStress());
 });

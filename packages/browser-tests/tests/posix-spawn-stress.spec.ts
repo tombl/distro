@@ -7,7 +7,7 @@ test("hands grown user memory to posix_spawn children", async ({ page }) => {
 
   await page.goto("/");
   await expect
-    .poll(() => page.evaluate(() => typeof globalThis.posixSpawnHandoffStress))
+    .poll(() => page.evaluate(() => typeof window.posixSpawnHandoffStress))
     .toBe("function");
-  await page.evaluate(() => globalThis.posixSpawnHandoffStress());
+  await page.evaluate(() => window.posixSpawnHandoffStress());
 });
