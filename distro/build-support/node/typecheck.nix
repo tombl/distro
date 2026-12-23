@@ -6,6 +6,7 @@ pkgs.stdenvNoCC.mkDerivation {
   name = "typecheck";
   src = node-workspace.source [
     "apps/bridge-site"
+    "apps/site"
     "distro/build-support/vm-test"
     "packages"
     "scripts"
