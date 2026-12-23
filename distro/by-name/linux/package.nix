@@ -1,18 +1,19 @@
 # The kernel is a build-platform artifact: a wasm blob and headers. The
-# JavaScript host library lives in the repository's @lowland/kernel workspace
-# package. This derivation uses explicit tools because kbuild drives its own
-# cross setup rather than the wasm stdenv.
+# JavaScript host library is the machine layer of the repository's lowland
+# workspace package, packages/lowland/src/machine. This derivation uses
+# explicit tools because kbuild drives its own cross setup rather than the
+# wasm stdenv.
 {
   pkgs,
   lib,
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-10-27";
+    passthru.commitDate = "2026-12-22";
     owner = "tombl";
     repo = "linux";
-    rev = "4e884b98f8c63a62a7760ee5a9a4eef2f975d39e";
-    hash = "sha256-0cWtJanNPwKoTjOihv0065ThzxpH667l+RS472d7prw=";
+    rev = "76fa4af868beed8142be39746c3db9245e5e7f47";
+    hash = "sha256-4mgG4DSDp9MwYYYCrPhd4J7D70RaCuXkHVbZbKjEyZ0=";
   },
 }:
 
@@ -90,6 +91,11 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir -p $out
 
     make defconfig ${lib.optionalString debug "debug.config"}
+
+    # Let the kernel take its address from the host's DHCP service with
+    # ip=dhcp. Kept here so the kernel tree's defconfig stays untouched.
+    bash scripts/config --enable IP_PNP_DHCP
+    make olddefconfig
 
     make vmlinux.wasm${
       # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio

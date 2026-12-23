@@ -14,15 +14,29 @@
     "dist"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/machine/worker.js"
+  ],
   "exports": {
+    "./machine": {
+      "types": "./dist/machine/index.d.ts",
+      "default": "./dist/machine/index.js"
+    },
+    "./devices": {
+      "types": "./dist/devices/index.d.ts",
+      "default": "./dist/devices/index.js"
+    },
     "./network": {
       "types": "./dist/network/index.d.ts",
       "default": "./dist/network/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "default": "./dist/node/index.js"
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/bundle-worker.ts",
     "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
     "test": "node --test --test-concurrency=1 test/machine/*.test.ts test/network/*.test.ts",
     "test:machine": "node --test test/machine/*.test.ts",
@@ -31,6 +45,7 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
     "typescript": "catalog:"
   },
   "engines": {

@@ -6,5 +6,5 @@
     "types": [],
     "noEmit": true
   },
-  "include": ["src/network/index.ts"]
+  "include": ["src/machine/index.ts", "src/devices/index.ts", "src/network/index.ts"]
 }

@@ -7,8 +7,8 @@
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "busybox";
-    rev = "7a7adb6ed098b58e52256902d2de54c03d9fa962";
-    hash = "sha256-HVSPS36NuiBbfGIYoZSvRNJIMftxnK6B7DrmvSI00Ek=";
+    rev = "611724a58f672aff359470ee38f580870ed741ad";
+    hash = "sha256-h2DFbKsLjCghGy3eZIORoKfQ14gI8tkeFgdUVA4be1c=";
   },
   vm-test,
 }:
