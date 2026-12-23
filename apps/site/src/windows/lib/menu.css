@@ -1,0 +1,56 @@
+.popup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: max-content;
+  max-width: min(320px, 100vw - 8px);
+  max-height: calc(100dvh - 8px);
+  box-sizing: border-box;
+  padding: 3px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: none;
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--ui);
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  box-shadow: 0 3px 12px #0002;
+  outline: none;
+}
+.popup [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: min(116px, 100vw - 16px);
+  min-height: var(--control);
+  padding: 0 9px;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  color: inherit;
+  outline: none;
+}
+.popup span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.popup kbd {
+  font: 12px system-ui;
+  color: var(--muted);
+  margin-left: auto;
+  padding-left: 10px;
+}
+.popup [aria-current="true"] {
+  font-weight: 600;
+}
+.popup [role="menuitem"]:focus,
+.popup:not(:has(button:focus)) [role="menuitem"]:hover {
+  background: var(--selection);
+}
