@@ -10,8 +10,6 @@ let
   manifests = lib.fileset.unions [
     (root + "/pnpm-lock.yaml")
     (root + "/pnpm-workspace.yaml")
-    # patchedDependencies in pnpm-workspace.yaml are applied at install.
-    (lib.fileset.maybeMissing (root + "/patches"))
     (lib.fileset.fileFilter (file: file.name == "package.json") root)
   ];
 in
@@ -32,24 +30,17 @@ rec {
       );
     };
 
-  # Shell that puts Nix-built workspace packages where `pnpm build` and
-  # `pnpm artifacts` would leave them in a checkout.
+  # Shell that puts the Nix-built package where `pnpm build` and `pnpm
+  # artifacts` would leave it in a checkout: its JavaScript, and the assets
+  # given as { name, path } roles from `lowland.assets`.
   installBuilt =
     {
-      bytes ? null,
-      kernel ? null,
-      linux-guest ? null,
+      lowland ? null,
+      assets ? [ ],
     }:
     lib.concatStringsSep "\n" (
-      lib.optional (bytes != null) "cp -rT ${bytes}/dist packages/bytes/dist"
-      ++ lib.optionals (kernel != null) [
-        "cp -rT ${kernel}/dist packages/kernel/dist"
-        "cp ${kernel}/vmlinux.wasm packages/kernel/vmlinux.wasm"
-      ]
-      ++ lib.optionals (linux-guest != null) [
-        "cp -rT ${linux-guest}/dist packages/linux-guest/dist"
-        "cp ${linux-guest}/agent.img packages/linux-guest/agent.img"
-      ]
+      lib.optional (lowland != null) "cp -rT ${lowland}/dist packages/lowland/dist"
+      ++ map (asset: "install -Dm0644 ${asset.path} packages/lowland/assets/${asset.name}") assets
     );
 
   # A check that runs a package's own scripts against the source tree, the
@@ -112,6 +103,6 @@ rec {
     };
     inherit pnpm;
     fetcherVersion = 4;
-    hash = "sha256-ZBjo7W9gf7A3o3L7azjD0nl20pPhT+deWSir0kLXh6M=";
+    hash = "sha256-cECRtTyDUp5WF6KOrJGMOosTk0ey8B8Zmj6PpP04A2c=";
   };
 }
