@@ -1,3 +1,4 @@
+// @ts-check
 // The worker script sits at the root (not under /_bridge/) because a worker
 // can only claim its script's directory as scope without extra headers.
 await navigator.serviceWorker.register("/_bridge_sw.js", { scope: "/" });
@@ -10,7 +11,17 @@ const registration = await navigator.serviceWorker.ready;
 /** @type {string | null} */
 let embedder = null;
 
-const announce = () => window.parent.postMessage({ type: "bridge:ready" }, embedder ?? "*");
+function announce() {
+  const worker = registration.active;
+  if (!worker) return;
+  if (worker.state === "activated") {
+    window.parent.postMessage({ type: "bridge:ready" }, embedder ?? "*");
+  } else {
+    worker.addEventListener("statechange", announce, { once: true });
+  }
+}
+
+navigator.serviceWorker.addEventListener("controllerchange", announce);
 
 navigator.serviceWorker.addEventListener("message", ({ data }) => {
   if (data?.type === "bridge:need-port") announce();
@@ -21,7 +32,7 @@ window.addEventListener("message", ({ data, source, origin, ports }) => {
   if (embedder === null) embedder = origin;
   else if (origin !== embedder) return;
   if (data?.type !== "bridge:port") return;
-  registration.active.postMessage({ type: "bridge:port" }, ports);
+  registration.active?.postMessage({ type: "bridge:port" }, [...ports]);
 });
 
 announce();

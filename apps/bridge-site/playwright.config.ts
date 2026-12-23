@@ -6,7 +6,7 @@ export default defineConfig({
   timeout: 60_000,
   workers: 1,
   webServer: {
-    command: "node server.js",
+    command: "node server.ts",
     // The main URL must be same-site with the dynamically allocated
     // *.bridge.localhost origins. Playwright captures it as baseURL.
     wait: {
