@@ -39,7 +39,7 @@ pub fn report() {
 }
 
 fn reporter() -> Command {
-    let mut command = Command::new("/bin/rust-smoke");
+    let mut command = Command::new("/usr/bin/rust-smoke");
     command.arg("--spawn-report");
     command
 }
@@ -106,7 +106,7 @@ pub fn test() {
     env::set_var("OWNER", PARENT);
     std::fs::create_dir_all(CHILD_PATH).unwrap();
     let _ = std::fs::remove_file(format!("{CHILD_PATH}/only-here"));
-    std::os::unix::fs::symlink("/bin/rust-smoke", format!("{CHILD_PATH}/only-here")).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/rust-smoke", format!("{CHILD_PATH}/only-here")).unwrap();
     unsafe { libc::signal(libc::SIGUSR1, count_signal as *const () as usize) };
     let default_hook = panic::take_hook();
     panic::set_hook(Box::new(move |info| {

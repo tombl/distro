@@ -69,7 +69,7 @@ fn process_child(args: &[String]) -> bool {
 fn test_process() {
     println!("testing std::process::Command through posix_spawn...");
 
-    let mut child = Command::new("/bin/rust-smoke")
+    let mut child = Command::new("/usr/bin/rust-smoke")
         .args(["--process-child", "plain", "two words"])
         .env("RUST_SPAWN_ENV", "env value")
         .current_dir("/tmp")
@@ -110,7 +110,7 @@ fn test_process() {
         .unwrap_err();
     assert_eq!(missing.kind(), std::io::ErrorKind::NotFound, "{missing}");
 
-    let status = Command::new("/bin/rust-smoke")
+    let status = Command::new("/usr/bin/rust-smoke")
         .arg("--process-exit")
         .status()
         .unwrap();
