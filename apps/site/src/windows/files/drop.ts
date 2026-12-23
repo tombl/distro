@@ -141,7 +141,7 @@ export function inputs(data: DataTransfer): Input[] {
   return files.length ? files : Array.from(data.files);
 }
 
-export async function post(op: string, body: string | Blob = "") {
+export async function post(op: string, body: string | ArrayBuffer = "") {
   const response = await fetch("/drop/" + op, { method: "POST", body });
   const result = await response.text();
   if (!response.ok) throw Error(result);
@@ -175,7 +175,8 @@ async function write(input: Input, path: string, progress: (name: string) => voi
   progress(name);
   for (let offset = 0; offset < file.size; offset += chunk) {
     if (file.size > chunk) progress(name + " · " + Math.floor((offset * 100) / file.size) + "%");
-    await post("write", file.slice(offset, offset + chunk));
+    // WebKit sends the whole file when a request's body is a slice of one on disk.
+    await post("write", await file.slice(offset, offset + chunk).arrayBuffer());
   }
 }
 

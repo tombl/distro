@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { test, expect, app, nested, check_shell, shell_command } from "./guest.mjs";
 
@@ -35,6 +36,20 @@ test("imports are binary safe and a conflicting drop leaves the original intact"
   // Firefox substitutes an underscore for a percent sign in a download.
   expect(download.suggestedFilename()).toMatch(/^- 100[%_] #\.dat$/);
   expect((await readFile(await download.path())).equals(bytes)).toBe(true);
+});
+
+test("a large file on disk is imported whole", async ({ page }, info) => {
+  const { files } = await start(page);
+  // Pieces that differ show one sent twice or in the wrong place.
+  const bytes = randomBytes(3 * 1024 * 1024 + 7);
+  const path = info.outputPath("large.bin");
+  await writeFile(path, bytes);
+  await files.locator("#import").setInputFiles(path);
+  await expect(files.locator("output")).toHaveText("Copied large.bin");
+  await row(files, "large.bin").click({ button: "right" });
+  const pending = page.waitForEvent("download");
+  await files.getByRole("menuitem", { name: "Download" }).click();
+  expect((await readFile(await (await pending).path())).equals(bytes)).toBe(true);
 });
 
 test("a native project drop preserves its root, subdirectories and files", async ({
