@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pick</title>
+  <style>
+    /* theme.css */
+    header input {
+      flex: 1;
+      min-width: 6ch;
+    }
+    #items {
+      position: relative;
+    }
+    #items [role="option"] {
+      position: absolute;
+      width: 100%;
+    }
+    #message.error {
+      position: sticky;
+      bottom: 0;
+      background: var(--paper);
+    }
+    mark {
+      background: transparent;
+      color: var(--accent);
+      font-weight: 650;
+    }
+  </style>
+  <body class="app">
+    <header class="bar">
+      <input
+        type="search"
+        role="combobox"
+        aria-label="Filter choices"
+        aria-controls="list"
+        aria-expanded="true"
+        aria-autocomplete="list"
+        placeholder="Filter"
+        autocomplete="off"
+        spellcheck="false"
+        autocapitalize="off"
+      />
+      <button class="primary" disabled>Choose</button>
+    </header>
+    <main class="rows" id="list" tabindex="-1" role="listbox" aria-label="Choices">
+      <div id="items"></div>
+      <div class="empty" id="message" role="status" hidden></div>
+    </main>
+    <script type="module">
+      // app.js
+    </script>
+  </body>
+</html>
