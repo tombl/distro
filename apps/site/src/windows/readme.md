@@ -106,12 +106,20 @@ Here the guest already serves the two modules.
 import { serve } from "/display/display.js";
 import { connectView, session } from "/window.js";
 
-const app = await session();
-const display = await serve(app, view => {
-  connectView(view, app, () => {});
-  document.querySelector("main").append(view);
-});
+async function start() {
+  const app = await session();
+  const display = await serve(app, view => {
+    connectView(view, app, () => {});
+    document.querySelector("main").append(view);
+  });
+}
+void start();
 ```
+
+Don't use a top-level `await` in a page that runs in a frame. Safari before
+27 can freeze the whole browser page if the frame closes during one. The
+build wraps the apps in this folder in an async function, so their own
+scripts may use it.
 
 For a sibling, request `await app.destination()` from the embedding parent.
 It may decline by returning `undefined`. A fixed guest endpoint can accept
@@ -166,7 +174,7 @@ its own, pass the shared palette to the app’s existing session.
 import { command, session } from "/window.js";
 import { palette } from "/palette.js";
 
-const app = await session(palette);
+void session(palette);
 const save = document.querySelector<HTMLButtonElement>("#save")!;
 const remove = command(document, {
   label: "Save",
