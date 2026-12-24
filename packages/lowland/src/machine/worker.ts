@@ -539,6 +539,9 @@ function user_imports({
       }
       return length - cleared;
     },
+    memory_size() {
+      return context ? context.memory.buffer.byteLength / 65536 : 0;
+    },
   };
   function call_start(): void {
     assert(instance);
@@ -653,7 +656,7 @@ function user_imports({
         pending_module_bytes.set(new Uint8Array(kernel_buffer, source, length), destination);
         return 0;
       },
-      compile_end(maximum_memory_pages, image) {
+      compile_end(maximum_memory_pages, bounds, image) {
         const bytes = pending_module_bytes;
         pending_module_bytes = null;
         if (!bytes) return -22; // invalid argument
@@ -697,6 +700,8 @@ function user_imports({
         // only one that ever references it: the successor, or this worker
         // for an exec in place.
         pending_image = { module, cached: null, minimum_pages: minimum, maximum_pages: maximum };
+        // The kernel counts the memory before this asks the engine for it.
+        new Uint32Array(kernel_memory.buffer, bounds >>> 0, 2).set([minimum, maximum]);
         // For the exec cache, which takes the image only once the page holds it.
         if (image) {
           const words = new Int32Array(kernel_memory.buffer, image >>> 0, EXEC_IMAGE_WORDS);
@@ -903,6 +908,13 @@ function user_imports({
 
       // memory:
       ...js_copies,
+      memory_grow(pages) {
+        try {
+          return context!.memory.grow(pages >>> 0);
+        } catch {
+          return -12; // out of memory
+        }
+      },
       futex_atomic_op(oldval, uaddr, op, oparg) {
         const word = user_atomic_word(uaddr);
         if (!word) return -14; // bad address
@@ -1017,7 +1029,7 @@ const USER_IMPORT_ARITY: { [name in keyof UserImports]: Parameters<UserImports[n
   {
     compile_begin: 1,
     compile_write: 3,
-    compile_end: 2,
+    compile_end: 3,
     exec_cached: 3,
     compile_abort: 0,
     exec_handoff: 0,
@@ -1032,6 +1044,8 @@ const USER_IMPORT_ARITY: { [name in keyof UserImports]: Parameters<UserImports[n
     read: 3,
     write: 3,
     write_zeroes: 2,
+    memory_size: 0,
+    memory_grow: 1,
     futex_atomic_op: 4,
     futex_atomic_cmpxchg: 4,
   };

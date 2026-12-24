@@ -43,6 +43,18 @@ test("user memory grows on demand and freed memory is reused", async (t) => {
   await assertPassed(machine, user_memory_growth);
 });
 
+test("getrusage and /proc/PID/status report the size of user memory", async (t) => {
+  const memory_accounting = await probe(t, "memory-accounting");
+  await using machine = await bootMachine({ cpus: 1, ...memory_accounting });
+  await assertPassed(machine, memory_accounting);
+});
+
+test("cgroups, RLIMIT_DATA and strict overcommit limit user memory", async (t) => {
+  const memory_limits = await probe(t, "memory-limits");
+  await using machine = await bootMachine({ cpus: 1, ...memory_limits });
+  await assertPassed(machine, memory_limits);
+});
+
 test("RLIMIT_AS bounds the memory of the next exec", async (t) => {
   const user_memory_rlimit = await probe(t, "user-memory-rlimit");
   await using machine = await bootMachine({ cpus: 1, ...user_memory_rlimit });

@@ -34,10 +34,25 @@ control, [stop the whole machine](recipes/programs.md#run-untrusted-code-with-a-
 **Large programs start slowly.** The first run in a machine compiles the whole
 program.
 
-**Memory** is limited to 256 MiB for each process by default and 4 GiB for the
-kernel. Browsers also limit the WebAssembly memory of a tab, so shut down
-machines you are done with. Safari frees a finished process's memory about a
-second late, and starting many programs quickly there can fail with `ENOMEM`.
+**Memory** is one budget, just under 4 GiB, that the kernel and every program
+share. Set a smaller one with `bootMachine({ memory })`. `free`, `top`, cgroup
+`memory.max` and the out-of-memory killer work as on any Linux machine, with
+these differences:
+
+- A program is charged for all the memory it has asked for, touched or not,
+  and gives it back only when it exits. The smallest takes 8 MiB, most of it
+  its stack.
+- Each program can use at most 256 MiB, unless it was linked for more.
+- A program that computes without making system calls can't be killed until it
+  makes one. Until then, others that need its memory wait.
+- Your browser or Node.js needs memory of its own, which the machine can't see.
+
+Browsers also limit how much address space a tab can reserve, and each program
+reserves its maximum when it starts. To make the guest refuse to start a
+program that wouldn't fit, pass
+`args: ["sysctl.vm.overcommit_memory=2", "sysctl.vm.overcommit_kbytes=…"]`.
+Safari frees a finished program's memory about a second late, so leave room for
+a few more.
 
 ## Security
 

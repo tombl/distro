@@ -221,7 +221,7 @@ export interface Imports {
      * every check, its bounds go there and the page stores it for the exec
      * cache.
      */
-    compile_end(maximum_memory_pages: number, image: number): number;
+    compile_end(maximum_memory_pages: number, bounds: number, image: number): number;
     /** Makes the page's exec cache image under handle this worker's next. */
     exec_cached(handle: number, minimum_pages: number, maximum_pages: number): void;
     compile_abort(): void;
@@ -256,6 +256,10 @@ export interface Imports {
     read(to: number, from: number, n: number): number;
     write(to: number, from: number, n: number): number;
     write_zeroes(to: number, n: number): number;
+    /** The user memory's size in 64 KiB pages, or 0 without one. */
+    memory_size(): number;
+    /** Grows it by that many. Returns the size before, or -ENOMEM. */
+    memory_grow(pages: number): number;
     futex_atomic_op(oldval: number, uaddr: number, op: number, oparg: number): number;
     futex_atomic_cmpxchg(
       oldval: number,

@@ -63,6 +63,12 @@ export { type ErrnoCode, SystemError } from "../internal/error.ts";
 export interface BootMachineOptions {
   /** Number of virtual CPUs. Choose explicitly to set guest parallelism. */
   readonly cpus: number;
+  /**
+   * RAM in bytes, which the kernel and every program share, in whole 64 KiB
+   * pages. The default, just under 4 GiB, is also the most. A guest that runs
+   * out reclaims caches, then kills its largest program.
+   */
+  readonly memory?: number;
   /** Live hardware and boot contributions, in device-tree order.
    * Ownership transfers on call, even if validation or boot fails.
    */
@@ -298,6 +304,14 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     if (!Number.isSafeInteger(cpus) || cpus < 1 || cpus > 0xffffffff) {
       throw new TypeError("cpus must be a positive 32-bit integer");
     }
+    const memory_pages = (options.memory ?? KERNEL_MEMORY_MAXIMUM_PAGES * PAGE_SIZE) / PAGE_SIZE;
+    if (
+      !Number.isSafeInteger(memory_pages) ||
+      memory_pages < 1 ||
+      memory_pages > KERNEL_MEMORY_MAXIMUM_PAGES
+    ) {
+      throw new TypeError("memory must be a whole number of 64 KiB pages, below 4 GiB");
+    }
     const pool_size = runtime?.workerPool ?? cpus + 2;
     if (!Number.isSafeInteger(pool_size) || pool_size < 0) {
       throw new TypeError("workerPool must be a nonnegative whole number");
@@ -311,7 +325,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     ]);
     if (!current()) return;
     const pages = kernel_initial_pages(memory_type);
-    const allocated = allocate_shared_memory(pages, KERNEL_MEMORY_MAXIMUM_PAGES);
+    const allocated = allocate_shared_memory(pages, Math.max(pages, memory_pages));
     const { maximum_pages } = allocated;
     const memory = allocated.memory;
     assert(memory.buffer.byteLength === pages * PAGE_SIZE);
@@ -620,6 +634,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         read: unavailable,
         write: unavailable,
         write_zeroes: unavailable,
+        memory_size: unavailable,
+        memory_grow: unavailable,
         futex_atomic_op: unavailable,
         futex_atomic_cmpxchg: unavailable,
       },

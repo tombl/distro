@@ -78,6 +78,10 @@
   `SystemError`.
 - The vsock device accepts guest-initiated connections: `listen(port,
   handler)` serves a host port for as long as the handler runs.
+- The kernel counts the memory of programs. `free`, `top` and `getrusage()`
+  show it, cgroup `memory.max` and `ulimit -d` bound it, and a machine that
+  runs out kills its largest program. `bootMachine({ memory })` sets how much
+  the kernel and all programs share.
 - The kernel mounts EROFS images compressed with deflate, LZMA or LZ4, and
   `mkImage` compresses EROFS images with deflate by default.
 - The toolchain supports C++ exceptions, so btop builds. `buildGoModule`
