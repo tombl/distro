@@ -68,6 +68,32 @@ test("SQLite builds from source, runs and stays cached", async (t) => {
     },
   );
 
+  await t.test("the shell has the features of upstream's own build", async () => {
+    const { result } = await run(
+      exec({
+        label: "sqlite3-features",
+        root: sqlite3(),
+        argv: [
+          "/usr/bin/sqlite3",
+          "-bail",
+          "/tmp/test.db",
+          ".output /out",
+          "CREATE TABLE t(i); INSERT INTO t VALUES(6),(7),(100);",
+          "SELECT median(i), percentile(i, 100) FROM t;",
+          "CREATE VIRTUAL TABLE box USING rtree(id, low, high); INSERT INTO box VALUES(1, 0, 9);",
+          "SELECT id FROM box WHERE low < 5 AND high > 5;",
+          "CREATE VIRTUAL TABLE words USING fts4(text); INSERT INTO words VALUES('a quick fox');",
+          "SELECT text FROM words WHERE words MATCH 'fox';",
+          "SELECT count(*) > 0 FROM sqlite_dbpage;",
+          ".recover",
+        ],
+      }),
+    );
+    const text = await (await result.read()).text();
+    assert.ok(text.startsWith("7.0|100.0\n1\na quick fox\n1\n"), text);
+    assert.match(text, /^INSERT OR IGNORE INTO 't'.*100/m);
+  });
+
   await t.test("a program links the static library", async () => {
     const { result } = await run(
       exec({

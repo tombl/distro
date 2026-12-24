@@ -19,12 +19,21 @@ export default /* @__PURE__ */ lib.pkg(
     // The terminal database, for readline.
     runtimeDeps: [ncurses],
     cache: lib.ccache(),
-    // No write-ahead log and no mmap: the platform has no shared memory
-    // mappings.
     env: {
-      CFLAGS:
-        "-O2 -DSQLITE_OMIT_WAL=1 -DSQLITE_MAX_MMAP_SIZE=0 -DSQLITE_HAVE_ZLIB=1 " +
-        "-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_MATH_FUNCTIONS -DSQLITE_ENABLE_DBSTAT_VTAB",
+      CFLAGS: [
+        "-O2 -DSQLITE_HAVE_ZLIB=1",
+        // No write-ahead log and no mmap: the platform has no shared memory
+        // mappings.
+        "-DSQLITE_OMIT_WAL=1 -DSQLITE_MAX_MMAP_SIZE=0",
+        // What configure enables, and Makefile.in adds for the shell. Left out
+        // are DQS=0 and STRICT_SUBTYPE, which would also change how the
+        // library treats a program's SQL.
+        "-DSQLITE_ENABLE_FTS4 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_RTREE",
+        "-DSQLITE_ENABLE_MATH_FUNCTIONS -DSQLITE_ENABLE_PERCENTILE",
+        "-DSQLITE_ENABLE_DBPAGE_VTAB -DSQLITE_ENABLE_DBSTAT_VTAB -DSQLITE_ENABLE_STMTVTAB",
+        "-DSQLITE_ENABLE_BYTECODE_VTAB -DSQLITE_ENABLE_OFFSET_SQL_FUNC",
+        "-DSQLITE_ENABLE_EXPLAIN_COMMENTS -DSQLITE_ENABLE_UNKNOWN_SQL_FUNCTION",
+      ].join(" "),
     },
     // One compile at a time: the amalgamation alone takes most of the
     // machine's 4 GiB.
