@@ -39,6 +39,30 @@ const PORTS: readonly Port[] = [
     patches: ["console-0.15.11"],
   },
   {
+    name: "console",
+    version: "0.16.2",
+    checksum: "03e45a4a8926227e4197636ba97a9fc9b00477e9f4bd711395687c5f0734bec4",
+    patches: ["console-0.16"],
+  },
+  {
+    name: "console",
+    version: "0.16.3",
+    checksum: "d64e8af5551369d19cf50138de61f1c42074ab970f74e99be916646777f8fc87",
+    patches: ["console-0.16"],
+  },
+  {
+    name: "console",
+    version: "0.16.4",
+    checksum: "4fe5f465a4f6fee88fad41b85d990f84c835335e85b5d9e6e63e0d06d28cba7c",
+    patches: ["console-0.16"],
+  },
+  {
+    name: "console",
+    version: "0.16.8",
+    checksum: "dd750a4de70c5061be919fd94fc5a79d6edb134ca5c1b18e0826c8de9e4f72f3",
+    patches: ["console-0.16"],
+  },
+  {
     name: "criterion",
     version: "0.8.2",
     checksum: "950046b2aa2492f9a536f5f4f9a3de7b9e2476e575e05bd6c333371add4d98f3",
@@ -315,5 +339,5 @@ export function crate_patches({ name, version }: Crate): Artifact[] {
  * versions need no changes.
  */
 export const ported_crates: readonly Crate[] = /* @__PURE__ */ PORTS.filter(
-  ({ name }) => !["chrono", "console", "tar"].includes(name),
+  ({ name }) => !["chrono", "tar"].includes(name),
 );

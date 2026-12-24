@@ -18,6 +18,18 @@ test("bat shows files, with highlighting and Git changes", async (t) => {
     /\x1b\[[\d;]+mfn\x1b\[0m/,
   );
 
+  // The grid's lines are as wide as the terminal.
+  const { stdout, status } = await guest.spawn(
+    ["bat", "--style=grid", "--paging=never", "main.rs"],
+    {
+      cwd: "/tmp",
+      env: { TERM: "xterm" },
+      terminal: { rows: 24, columns: 101 },
+    },
+  );
+  assert.match(await new Response(stdout).text(), /^(\x1b\[[\d;]*m)*─{101}(\x1b\[[\d;]*m)*\r$/m);
+  assert.ok((await status).success);
+
   // It reads the old file from the repository's pack.
   await guest.sh(`
     git init -q repo && cd repo
