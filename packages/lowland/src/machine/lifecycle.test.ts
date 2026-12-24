@@ -2,7 +2,8 @@ import { bootConsole, bootMachine, consoleDevice, MachinePanicError } from "./in
 import type { MachinePlugin } from "./plugin.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lifecycle_assets } from "../../test/assets.ts";
+import { guestAgent } from "../guest/index.ts";
+import { lifecycle_assets, root_device } from "../../test/assets.ts";
 import { closed_input } from "../../test/helpers.ts";
 
 function output_sink(output: { text: string }) {
@@ -66,4 +67,26 @@ test("a booted hook failure closes the machine before bootMachine rejects", asyn
   );
   assert(machine_closed);
   await machine_closed;
+});
+
+test("a machine boots with less memory where the engine cannot reserve 4 GiB", async (t) => {
+  const { Memory } = WebAssembly;
+  // The same refusal that a phone gives.
+  t.mock.property(
+    WebAssembly,
+    "Memory",
+    class extends Memory {
+      constructor(descriptor: WebAssembly.MemoryDescriptor) {
+        if (descriptor.maximum! > 0x4000) throw new RangeError("could not allocate memory");
+        super(descriptor);
+      }
+    },
+  );
+  const guest = guestAgent();
+  const machine = await bootMachine({ cpus: 1, plugins: [root_device(), guest] });
+  const meminfo = await guest.fs.readTextFile("/proc/meminfo");
+  const total = Number(/MemTotal: +(\d+) kB/.exec(meminfo)![1]);
+  assert.ok(total > 0.4 * 1024 ** 2 && total <= 1024 ** 2, `${total} kB`);
+  machine.close();
+  await machine.closed;
 });

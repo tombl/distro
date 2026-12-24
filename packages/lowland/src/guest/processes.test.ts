@@ -6,7 +6,7 @@ import { SystemError } from "./index.ts";
 import { getpid, kill, openat, read, reap, spawn } from "./syscalls.ts";
 import { agent_device, root_device } from "../../test/assets.ts";
 import { guest_test } from "../../test/guest.ts";
-import { collect, pattern_bytes } from "../../test/helpers.ts";
+import { collect, pattern_bytes, wat } from "../../test/helpers.ts";
 
 guest_test("processes", async (t, fixture) => {
   const guest = await fixture.spawn();
@@ -99,6 +99,32 @@ guest_test("processes", async (t, fixture) => {
         code: 0,
         signal: null,
       });
+    });
+
+    await t.test("runs only programs built for this kernel's ABI", async () => {
+      // 94 is exit_group. The type group makes the kernel read past GC types.
+      const program = (syscall: string, word: string) => `
+        (module
+          (rec (type (struct (field (mut i8)))) (type (func (param i64))))
+          (import "env" "memory" (memory 1 1 shared))
+          (import "linux" "${syscall}"
+            (func $syscall (param ${`${word} `.repeat(7)}) (result ${word})))
+          (func (export "_start")
+            (drop (call $syscall ${[94, 7, 0, 0, 0, 0, 0].map((n) => `(${word}.const ${n})`).join(" ")}))))`;
+      const run = async (source: string) => {
+        await guest.fs.writeFile(`${directory}/abi`, wat(source), { mode: 0o755 });
+        return await guest.run([`${directory}/abi`]);
+      };
+      assert.equal((await run(program("syscall", "i32"))).status.code, 7);
+      // JavaScript would link this one, and fail when the program calls it.
+      const copy_siginfo = `
+        (module
+          (import "env" "memory" (memory 1 1 shared))
+          (import "linux" "copy_siginfo" (func $copy (param i64) (result i32)))
+          (func (export "_start") (drop (call $copy (i64.const 0)))))`;
+      for (const source of [program("syscall", "i64"), program("unknown", "i32"), copy_siginfo]) {
+        await assert.rejects(run(source), { name: "SystemError", message: "E8" }); // ENOEXEC
+      }
     });
 
     await t.test("reports explicit exit statuses", async () => {

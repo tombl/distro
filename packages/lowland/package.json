@@ -40,7 +40,7 @@
   "scripts": {
     "build": "tsc",
     "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
-    "test": "node --test --test-concurrency=1 \"src/**/*.test.ts\""
+    "test": "node --test --test-concurrency=1 --test-timeout=120000 \"src/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "catalog:",

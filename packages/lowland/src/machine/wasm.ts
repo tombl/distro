@@ -70,8 +70,8 @@ function user_module_function_types(width: UserWidth) {
 
 /**
  * Whether every import can be supplied when a userspace module of the given
- * width is instantiated. A binary built for another ABI fails here, so exec
- * reports ENOEXEC rather than failing to link after the point of no return.
+ * width is instantiated. Linking checks the functions the kernel exports, but
+ * would accept any signature for one written in JavaScript.
  */
 export function user_module_imports_supported(
   module: WebAssembly.Module,

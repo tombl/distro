@@ -44,18 +44,6 @@ export function random_bytes(random: () => number, length: number): Uint8Array {
   return bytes;
 }
 
-/** Splits `bytes` into random-size pieces, for feeding streams incrementally. */
-export function split_bytes(random: () => number, bytes: Uint8Array): Uint8Array[] {
-  const pieces: Uint8Array[] = [];
-  let offset = 0;
-  while (offset < bytes.byteLength) {
-    const length = int(random, 1, Math.max(1, bytes.byteLength - offset));
-    pieces.push(bytes.subarray(offset, offset + length));
-    offset += length;
-  }
-  return pieces;
-}
-
 const HEADER_NAMES = [
   "Accept",
   "Accept-Encoding",
@@ -320,15 +308,4 @@ export function build_request_corpus(seed: number, scale: number): CorpusEntry[]
     corpus.push({ bytes: mutant(random, valid_request(random)), kind: "mutant" });
   }
   return corpus;
-}
-
-/** Random header maps for serialize/parse round-trip properties. */
-export function random_headers(random: () => number): Headers {
-  const headers = new Headers();
-  for (let count = int(random, 1, 6); count > 0; count--) {
-    const name = pick(random, [...HEADER_NAMES, "X-Spaces", "Content-Length"]);
-    const value = pick(random, [...HEADER_VALUES, " padded value ", "tab\there", "caf\u00e9"]);
-    headers.set(name, value);
-  }
-  return headers;
 }

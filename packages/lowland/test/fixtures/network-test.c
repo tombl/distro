@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <linux/vm_sockets.h>
 
 static void die(const char *operation)
 {
@@ -194,6 +195,29 @@ static void request(const char *hostname, unsigned short value,
 	close(fd);
 }
 
+/* Stops receiving on a connection to the host. Sends once stdin closes. */
+static void half_close_vsock(unsigned short value)
+{
+	char byte;
+	struct sockaddr_vm address = {
+		.svm_family = AF_VSOCK,
+		.svm_cid = VMADDR_CID_HOST,
+		.svm_port = value,
+	};
+	int fd = socket(AF_VSOCK, SOCK_STREAM, 0);
+	if (fd < 0)
+		die("socket");
+	if (connect(fd, (struct sockaddr *)&address, sizeof(address)) < 0)
+		die("connect");
+	if (shutdown(fd, SHUT_RD) < 0)
+		die("shutdown");
+	if (read(STDIN_FILENO, &byte, 1) != 0)
+		die("stdin");
+	if (write(fd, "still sending", 13) != 13)
+		die("write");
+	close(fd);
+}
+
 int main(int argc, char **argv)
 {
 	if (argc == 4 && strcmp(argv[1], "listen") == 0 &&
@@ -209,6 +233,8 @@ int main(int argc, char **argv)
 	else if (argc == 4 && strcmp(argv[1], "listen") == 0 &&
 		 strcmp(argv[2], "udp") == 0)
 		echo_udp(port(argv[3]));
+	else if (argc == 3 && strcmp(argv[1], "half-close-vsock") == 0)
+		half_close_vsock(port(argv[2]));
 	else if (argc == 5 && strcmp(argv[1], "connect") == 0)
 		request(argv[2], port(argv[3]), argv[4]);
 	else {
@@ -216,6 +242,7 @@ int main(int argc, char **argv)
 			"usage: network-test listen tcp PORT [BYTES] | "
 			"receive tcp PORT BYTES DELAY_SECONDS | "
 			"listen udp PORT | "
+			"half-close-vsock PORT | "
 			"connect HOST PORT MESSAGE\n");
 		return 2;
 	}

@@ -6,51 +6,25 @@ import type { Virtqueue } from "../src/virtio/queue.ts";
 
 export type TestQueueHandler = (queue: Virtqueue) => void | PromiseLike<void>;
 
-export interface TestDeviceOptions {
-  id?: number;
-  config?: Uint8Array;
-  views?: boolean;
-  queues?: readonly TestQueueHandler[];
-  reset?(): void;
-  stop?(): void;
-  close?(): void | PromiseLike<void>;
-}
-
-/** A device whose behavior is supplied by the test. */
+/** A device whose queues and reset are supplied by the test. */
 export class TestDevice extends VirtioDevice {
-  readonly #options: TestDeviceOptions;
+  readonly #queues: readonly TestQueueHandler[];
+  readonly #reset: () => unknown;
   readonly handle: Device;
 
-  constructor(options: TestDeviceOptions = {}) {
-    super({
-      id: options.id ?? 1,
-      queues: options.queues?.length ?? 0,
-      config: options.config,
-      views: options.views,
-    });
-    this.#options = options;
+  constructor(queues: readonly TestQueueHandler[], reset: () => unknown = () => {}) {
+    super({ id: 1, queues: queues.length });
+    this.#queues = queues;
+    this.#reset = reset;
     this.handle = public_handle(this, {});
   }
 
   protected kick(vq: number, queue: Virtqueue) {
-    return this.#options.queues![vq]!(queue);
+    return this.#queues[vq]!(queue);
   }
 
   protected reset() {
-    this.#options.reset?.();
-  }
-
-  protected stop() {
-    this.#options.stop?.();
-  }
-
-  protected close() {
-    return this.#options.close?.();
-  }
-
-  set_config(config: Uint8Array) {
-    this.config.set(config);
-    this.update_config();
+    this.#reset();
   }
 }
 

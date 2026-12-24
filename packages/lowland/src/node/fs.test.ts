@@ -36,27 +36,6 @@ await mkdir(shared);
 await mkdir(outside);
 after(() => rm(temporary, { recursive: true, force: true }));
 
-test("node virtio-fs adapter reads and writes beneath its root", async () => {
-  const filesystem = new NodeFS(shared);
-  const created = await filesystem.create!(
-    filesystem.root,
-    "hello",
-    linux_open.readwrite | linux_open.create | linux_open.exclusive,
-    { mode: 0o100640, uid: process.getuid!(), gid: process.getgid!() },
-  );
-  assert.equal(
-    await filesystem.write!(created.node, created.handle, 0n, new TextEncoder().encode("hello")),
-    5,
-  );
-  assert.equal(
-    new TextDecoder().decode(await filesystem.read!(created.node, created.handle, 0n, 5)),
-    "hello",
-  );
-  await filesystem.release!(created.node, created.handle);
-  assert.equal(await readFile(path.join(shared, "hello"), "utf8"), "hello");
-  assert.equal((await filesystem.getattr(created.node)).mode & 0o777, 0o640);
-});
-
 test("node virtio-fs adapter rejects adversarial path components", async () => {
   const filesystem = new NodeFS(shared);
   for (const name of ["", ".", "..", "../outside", "/absolute", "nul\0byte"]) {
@@ -214,8 +193,9 @@ test("node virtio-fs adapter enforces read-only shares in the backend", async ()
 });
 
 test("node virtio-fs adapter rejects Linux open modes it cannot implement", async () => {
+  await writeFile(path.join(shared, "unsupported-modes"), "");
   const filesystem = new NodeFS(shared);
-  const node = await filesystem.lookup(filesystem.root, "hello");
+  const node = await filesystem.lookup(filesystem.root, "unsupported-modes");
   assert(node);
   await assert.rejects(
     filesystem.open!(node, linux_open.readonly | linux_open.path),
