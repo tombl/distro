@@ -40,10 +40,24 @@ export function focusControl(control: HTMLElement) {
 // Focus moving straight into a nested view skips the documents around it.
 const parents = new WeakMap<DisplayHost, MessagePort>();
 
+// Chromium and WebKit keep the last frame this document focused as its active
+// element, even after a click straight into a sibling. Go by what frames report.
+let latest: HTMLIFrameElement | undefined;
+export function focusedFrame() {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLIFrameElement)) return;
+  if (!latest) return active;
+  // A removed frame leaves the keyboard with nobody.
+  return latest.isConnected ? latest : undefined;
+}
+
 // A cross-origin frame can take focus without restoring its editing surface.
 const view_ports = new WeakMap<LowlandView, MessagePort>();
 export function focusView(view: LowlandView) {
+  // Focusing the active element again does nothing.
+  if (focusedFrame() !== view.frame && document.activeElement === view.frame) view.frame.blur();
   view.frame.focus();
+  latest = view.frame;
   view_ports.get(view)?.postMessage({ type: "request-focus" });
 }
 
@@ -150,7 +164,7 @@ export function connectView(
         }
       } else if (data.type === "key") {
         // Only the frame with focus can speak for the keyboard.
-        if (document.activeElement === frame && claimed_keys().includes(data.key))
+        if (focusedFrame() === frame && claimed_keys().includes(data.key))
           runKey(host, frame, data.key);
       } else if (data.type === "commands-ready") {
         command_frames.set(frame, port1);
@@ -160,6 +174,7 @@ export function connectView(
       } else if (data.type === "close") view.close();
       else if (data.type === "focus") {
         const detail = data.uninvited === true;
+        if (document.hasFocus()) latest = frame;
         frame.dispatchEvent(new CustomEvent("viewfocus", { bubbles: true, detail }));
         parents.get(host)?.postMessage({ type: "focus", uninvited: detail });
         receive(data);
