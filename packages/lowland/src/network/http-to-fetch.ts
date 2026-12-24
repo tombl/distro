@@ -46,6 +46,8 @@ function response_bytes([status, text]: ErrorReply) {
 function request_url(host: string, target: string) {
   if (INVALID_HOST_RE.test(host)) throw new Error("invalid HTTP Host");
   const origin = new URL(`https://${host}/`);
+  // The client's default port stands for the same site over HTTPS.
+  if (origin.port === "80") origin.port = "";
   if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash)
     throw new Error("invalid HTTP Host");
   // Joined as text: resolved, a target starting with `//` would name a host.

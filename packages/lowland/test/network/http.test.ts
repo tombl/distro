@@ -212,6 +212,16 @@ describe("httpToFetch", () => {
     assert.equal(url, "https://a.test//v3.20/main");
   });
 
+  it("maps an explicit port 80 to the HTTPS default", async () => {
+    let url: string | undefined;
+    const handler = httpToFetch((request) => {
+      url = request.url;
+      return new Response("");
+    });
+    await exchange_raw(handler, "GET / HTTP/1.1\r\nHost: a.test:80\r\n\r\n");
+    assert.equal(url, "https://a.test/");
+  });
+
   it("answers what it cannot translate with an HTTP error", async () => {
     const never = httpToFetch(() => assert.fail("fetch must not run"));
     const status = async (...request: string[]) =>
