@@ -119,17 +119,24 @@ test("closing the page asks first while Linux runs, and a reboot does not", asyn
 
 test("boots and formats a blank persistent disk into the canonical system", async ({ page }) => {
   test.setTimeout(300_000);
-  const rootfsRequests: Record<string, string>[] = [];
+  let rootfsRequests = 0;
   page.on("pageerror", (error) => console.log(`browser error: ${error.stack ?? error}`));
   page.on("request", (request) => {
     if (/\/rootfs-[^/]+\.erofs$/.test(new URL(request.url()).pathname)) {
-      rootfsRequests.push(request.headers());
+      rootfsRequests++;
     }
   });
 
   await page.goto("/?webgl=0");
   const input = await waitForGuest(page);
   await expect(page.locator("#boot")).toContainText("Booting live system");
+  // The whole image is in memory, so the system outlives the network.
+  await run(
+    input,
+    "find / -xdev -type f -exec cat {} + >/dev/null && printf 'read-%s\\n' everything",
+  );
+  await expectOutput(page, /^read-everything$/m);
+  expect(rootfsRequests).toBe(1);
   await expect(workspace(page).locator('iframe[title="README.md"]')).toBeVisible();
   await run(input, "grep -q sysctl.vm.dirty /proc/cmdline || printf 'live-%s\\n' defaults");
   await expectOutput(page, /^live-defaults$/m);
@@ -159,7 +166,6 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   await expectOutput(page, /Installation complete\./, { timeout: 120_000 });
 
   expect(await diskSize(page)).toBe(128 * 1024 ** 2);
-  const liveRootfsRequests = rootfsRequests.length;
   await page.reload();
   const installedInput = await waitForGuest(page);
   await run(
@@ -186,8 +192,7 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   );
   await expectOutput(page, /^protected-boot-ok$/m, { timeout: 60_000 });
 
-  expect(rootfsRequests).toHaveLength(liveRootfsRequests);
-  expect(rootfsRequests.some((headers) => headers.range?.startsWith("bytes="))).toBe(true);
+  expect(rootfsRequests).toBe(1);
 });
 
 test("falls back to live-only mode when persistent storage is unavailable", async ({ page }) => {

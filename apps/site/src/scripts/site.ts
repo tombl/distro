@@ -5,6 +5,7 @@ import {
   consoleDevice,
   entropyDevice,
   fileSystemDevice,
+  memoryStorage,
   networkDevice,
 } from "lowland/devices";
 import { bootMachine, type Device } from "lowland/machine";
@@ -33,65 +34,13 @@ async function open_live_disk(): Promise<BlockStorage> {
     throw new Error(`failed to fetch rootfs manifest: ${manifest_response.status}`);
   }
   const { sha, size } = await manifest_response.json();
-  const url = `/rootfs-${sha}.erofs`;
   log(`Live image · ${(size / 1048576).toFixed(1)} MiB`);
-  const chunk_size = 256 * 1024;
-  const chunks = new Map<number, Promise<Uint8Array>>();
-  let whole: Uint8Array | undefined;
-
-  const load_chunk = (index: number): Promise<Uint8Array> => {
-    if (!chunks.has(index)) {
-      chunks.set(
-        index,
-        (async () => {
-          const start = index * chunk_size;
-          const end = Math.min(start + chunk_size, size);
-          const response = await fetch(url, {
-            headers: { Range: `bytes=${start}-${end - 1}` },
-          });
-          if (response.status === 200) {
-            whole = new Uint8Array(await response.arrayBuffer());
-            if (whole.byteLength !== size) throw new Error("rootfs has the wrong size");
-            return whole.subarray(start, end);
-          }
-          if (response.status !== 206) {
-            throw new Error(`failed to fetch rootfs range: ${response.status}`);
-          }
-          const data = new Uint8Array(await response.arrayBuffer());
-          if (data.byteLength !== end - start) throw new Error("short rootfs range response");
-          return data;
-        })(),
-      );
-    }
-    return chunks.get(index)!;
-  };
-
-  return {
-    capacity: size,
-    async read(offset: number, target: Uint8Array) {
-      const length = target.byteLength;
-      if (offset < 0 || length < 0 || offset + length > size) {
-        throw new RangeError("rootfs read is outside the disk");
-      }
-      if (whole) {
-        target.set(whole.subarray(offset, offset + length));
-        return length;
-      }
-      const first = Math.floor(offset / chunk_size);
-      const last = Math.floor((offset + length - 1) / chunk_size);
-      const loaded = await Promise.all(
-        Array.from({ length: last - first + 1 }, (_, index) => load_chunk(first + index)),
-      );
-      for (let index = 0; index < loaded.length; index++) {
-        const chunk_index = first + index;
-        const chunk_start = chunk_index * chunk_size;
-        const from = Math.max(offset, chunk_start);
-        const to = Math.min(offset + length, chunk_start + loaded[index]!.byteLength);
-        target.set(loaded[index]!.subarray(from - chunk_start, to - chunk_start), from - offset);
-      }
-      return length;
-    },
-  };
+  // Fetched whole, so that losing the network later can't break the system.
+  const response = await fetch(`/rootfs-${sha}.erofs`);
+  if (!response.ok) throw new Error(`failed to fetch rootfs: ${response.status}`);
+  const image = new Uint8Array(await response.arrayBuffer());
+  if (image.byteLength !== size) throw new Error("rootfs has the wrong size");
+  return memoryStorage(image);
 }
 
 async function mount_live_system(guest: Guest) {
