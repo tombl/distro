@@ -26,3 +26,6 @@ export {
   type DnsResolver,
   type DnsServer,
 } from "./dns.ts";
+export { httpToFetch } from "./http-to-fetch.ts";
+export type { GuestWebSocketEvent, GuestWebSocketOptions } from "./guest-websocket.ts";
+export { fetchToHttp, type HttpHandler } from "./fetch-to-http.ts";
