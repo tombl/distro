@@ -100,6 +100,9 @@ stdout does not deadlock, even once the guest's pipe is full. Once more
 than 1 MiB is buffered, writes wait for the guest to catch up, so a
 fast producer cannot exhaust host memory.
 
+A pipe closes when the process exits, and later writes reject with
+`EPIPE`.
+
 **Example** · Feed input to a command
 
 ```ts
@@ -1034,7 +1037,8 @@ Options for `Guest.shutdown` and `Guest.reboot`.
 timeoutMs?: number;
 ```
 
-Time to finish before the machine is killed, in milliseconds. Defaults to 30 000.
+Time to finish before the machine is killed, in milliseconds. Defaults to
+30 000. `Infinity` waits as long as it takes.
 
 ## ProtocolError
 

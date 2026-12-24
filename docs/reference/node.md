@@ -133,6 +133,10 @@ A private network whose only router proxies TCP and UDP through the host's
 sockets, answers DHCP, and answers DNS from the host's resolver. Closing the
 network closes the router with it.
 
+A guest reaches what this process can, except the host's loopback. To let it
+reach a server there, build a router whose `forwardTcp()` handler picks the
+address to connect to.
+
 **Example** · Give a machine the host's network
 
 ```ts
