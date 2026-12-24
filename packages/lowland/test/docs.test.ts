@@ -156,6 +156,20 @@ test("the import map has every entry point that runs in a page", async () => {
   }
 });
 
+test("the changelog names only what the package exports", async () => {
+  const unreleased = (await page("CHANGELOG.md")).split("\n## ")[1]!;
+  const exported = new Set<string>();
+  for (const name of Object.keys(manifest.exports)) {
+    const { default: built } = manifest.exports[name];
+    const url = new URL(`../${built.replace("dist", "src").replace(/js$/, "ts")}`, import.meta.url);
+    for (const key of Object.keys(await import(url.href))) exported.add(key);
+  }
+  for (const [, name] of unreleased.matchAll(/`(\w+)\(\)`/g)) assert.ok(exported.has(name!), name);
+  for (const [, name] of unreleased.matchAll(/`lowland(\/[\w/]+)`/g)) {
+    assert.ok(manifest.exports[`.${name}`], name);
+  }
+});
+
 test("the API reference names every entry point", async () => {
   const index = await page("docs/reference/README.md");
   for (const name of Object.keys(manifest.exports)) {
