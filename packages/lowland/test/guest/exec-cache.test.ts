@@ -121,27 +121,29 @@ async function settled(guest: Guest, machine: Machine) {
 /**
  * Runs the program at `path` until the cache holds it, which for an image
  * the size of BusyBox is its second run, and returns the banner the cached
- * image printed.
+ * image printed. Runs from the cache are told by their misses: the shell that
+ * starts the program is a hit either way.
  */
 async function cache(guest: Guest, machine: Machine, path: string): Promise<string> {
   const first = await which(guest, path);
   assert.equal(await which(guest, path), first);
-  const hits = (await stats(guest, machine)).hits;
+  const { misses } = await stats(guest, machine);
   assert.equal(await which(guest, path), first);
-  assert.ok((await stats(guest, machine)).hits > hits, `${path} is cached`);
+  assert.equal((await stats(guest, machine)).misses, misses, `${path} is cached`);
   return first;
 }
 
 /** Runs a command three times, the last from the cache: the results must agree. */
 async function thrice(guest: Guest, machine: Machine, argv: string[]) {
   const results = [];
-  let hits = 0;
+  let misses = 0;
   for (let run = 0; run < 3; run++) {
-    hits = (await stats(guest, machine)).hits;
+    misses = (await stats(guest, machine)).misses;
     const { status, stdout, stderr } = await guest.run(argv);
     results.push({ code: status.code, stdout: decode(stdout), stderr: decode(stderr) });
   }
-  assert.ok((await stats(guest, machine)).hits > hits, `${argv.join(" ")} ran from the cache`);
+  const after = await stats(guest, machine);
+  assert.equal(after.misses, misses, `${argv.join(" ")} ran from the cache`);
   assert.deepEqual(results[1], results[0]);
   assert.deepEqual(results[2], results[0]);
   return results[0]!;
@@ -184,7 +186,7 @@ test("a cached image runs again without compiling", async (t) => {
   const before = await stats(guest, machine);
   assert.equal(await which(guest, "/d/busybox"), v.a);
   const after = await stats(guest, machine);
-  assert.ok(after.hits > before.hits, "the third run hits");
+  assert.equal(after.misses, before.misses, "the third run hits");
   assert.equal(after.inserts, before.inserts, "and inserts nothing new");
 });
 
@@ -251,7 +253,7 @@ test("another mount of the same filesystem runs from its images", async (t) => {
   const before = await stats(guest, machine);
   assert.equal(await which(guest, "/b/busybox"), v.a);
   const after = await stats(guest, machine);
-  assert.ok(after.hits > before.hits, "the bind mount's path hits");
+  assert.equal(after.misses, before.misses, "the bind mount's path hits");
   assert.equal(after.inserts, before.inserts, "and inserts nothing");
   await sh(guest, "umount /b");
 });
@@ -399,10 +401,11 @@ test("a hit applies the exec's own memory limit", async (t) => {
   assert.notEqual(uncached.code, 0);
   // Cache it, unlimited.
   assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
-  const hits = (await stats(guest, machine)).hits;
+  const { misses } = await stats(guest, machine);
   const cached = await limited();
-  assert.ok(
-    (await stats(guest, machine)).hits > hits,
+  assert.equal(
+    (await stats(guest, machine)).misses,
+    misses,
     "the limited exec looked up the cached image",
   );
   assert.deepEqual(cached, uncached);
