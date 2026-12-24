@@ -304,7 +304,7 @@ function mounter(guest: Guest) {
     const explaining = attempts.find(([, error]) => error.code !== "EINVAL") ?? attempts.at(-1);
     if (!explaining) throw new Error("no filesystem type supports block devices");
     const tried = attempts.map(([type, error]) => `${type}: ${error.code}`).join(", ");
-    throw new Error(`${explaining[1].message} (tried ${tried})`, { cause: explaining[1] });
+    throw new Error(`${explaining[1].code} (tried ${tried})`, { cause: explaining[1] });
   };
 }
 
@@ -494,7 +494,9 @@ async function spawn(
     // exists but cannot be executed.
     if (!(error instanceof SystemError)) throw error;
     const missing = error.code === "ENOENT";
-    const reason = missing ? "command not found" : `cannot execute (${error.message})`;
+    const reason = missing
+      ? "command not found"
+      : `cannot execute (${error.code ?? error.message})`;
     process.stderr.write(`lowland run: ${argv[0]}: ${reason}\n`);
     return missing ? 127 : 126;
   }
