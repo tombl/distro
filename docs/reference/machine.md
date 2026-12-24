@@ -71,7 +71,7 @@ The resources and boot configuration of a Linux machine.
 readonly cpus: number;
 ```
 
-Number of virtual CPUs. Choose explicitly to set guest parallelism.
+Number of virtual CPUs, from 1 to 64. Choose explicitly to set guest parallelism.
 
 ### BootMachineOptions.devices
 
