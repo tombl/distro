@@ -30,7 +30,7 @@ import { Console, pack } from "./probe.ts";
 // The last two groups were left out before the kernel had namespaces.
 
 /** The kernel's own tests, from the revision bootstrap/by-name/linux builds. */
-const REVISION = "b25af1ee646d14102b43c0403354ce269e41720c";
+const REVISION = "876fee99f6bfabcdfe870336c794385b2ef5d627";
 const SOURCES = {
   "clone3/clone3_selftests.h": "sha256-vMVIk6g57eIjuirTfpn8Wfhbqu0iFY0xeEZmaseflH8=",
   "futex/functional/futex_requeue_pi_mismatched_ops.c":

@@ -9,6 +9,10 @@ export interface Instance extends WebAssembly.Instance {
     __indirect_function_table: WebAssembly.Table;
     boot(): void;
     trigger_irq(irq: number): void;
+    /** Waits until the kernel gives this worker's cpu a thread to run. */
+    next_thread(): number;
+    /** Runs a thread that has no stack yet. */
+    start_thread(thread: number): void;
     // Linked directly into each user instance as linux.syscall, so a syscall
     // never passes through JS. The number, every argument slot and the result
     // are user words.
@@ -189,6 +193,9 @@ export interface Imports {
   kernel: {
     breakpoint(): void;
     halt_worker(): void;
+    /** See stacks.ts. */
+    start_stack(fn: number, arg: number): void;
+    switch_stack(thread: number): void;
     /** Reports that the whole machine ended, rather than only this worker. */
     terminate_machine(reason: MachineTerminationReason): void;
     boot_console_write(msg: number, len: number): void;
@@ -339,6 +346,8 @@ export function kernel_imports({
   get_user_context,
   halt_worker,
   exec_cache_drop,
+  start_stack,
+  switch_stack,
 }: {
   is_worker: boolean;
   memory: WebAssembly.Memory;
@@ -362,7 +371,7 @@ export function kernel_imports({
    */
   halt_worker: () => void;
   exec_cache_drop: (handle: number) => void;
-}): Imports["kernel"] {
+} & Pick<Imports["kernel"], "start_stack" | "switch_stack">): Imports["kernel"] {
   return {
     breakpoint: () => {
       debugger;
@@ -387,6 +396,9 @@ export function kernel_imports({
     },
     boot_console_close,
     exec_cache_drop: (handle) => exec_cache_drop(handle >>> 0),
+    // Passed as they are: only the import itself may suspend a stack.
+    start_stack,
+    switch_stack,
 
     return_address: (_level) => {
       return 0;
