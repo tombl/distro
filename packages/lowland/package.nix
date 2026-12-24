@@ -352,6 +352,7 @@ let
         "clone-released-memory"
         "cpu-time"
         "exec-creds"
+        "exec-rewrite"
         "getdents-inode"
         "lifecycle.erofs"
         "memory-zero"

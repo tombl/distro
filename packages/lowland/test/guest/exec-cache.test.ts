@@ -13,7 +13,7 @@ import {
 } from "../../src/machine/index.ts";
 import { type Guest, guestAgent } from "../../src/guest/index.ts";
 import { NodeFS } from "../../src/node/index.ts";
-import { ext4_rootfs } from "./assets.ts";
+import { exec_rewrite, ext4_rootfs } from "./assets.ts";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
@@ -195,6 +195,15 @@ test("rewriting a file in place, with its times restored, runs the new contents"
   assert.equal(await cache(guest, machine, "/d/busybox"), v.a);
   await sh(guest, "cat /x/b > /d/busybox && touch -r /x/ref /d/busybox");
   assert.equal(await which(guest, "/d/busybox"), v.b);
+});
+
+test("a file rewritten within a clock tick runs the new contents", async (t) => {
+  const { guest } = await boot(t);
+  await guest.fs.writeFile("/exec-rewrite", exec_rewrite, { mode: 0o755 });
+  // tmpfs has no change cookie, and its times move once per tick.
+  await sh(guest, "mkdir -p /t && mount -t tmpfs t /t");
+  await sh(guest, "/exec-rewrite /t/program");
+  await sh(guest, "umount /t");
 });
 
 test("rename over and unlink then recreate run the new file", async (t) => {
