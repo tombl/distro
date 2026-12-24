@@ -190,6 +190,11 @@ in
         extraFlags = "-fexceptions";
       };
       clone = installedCheck { name = "clone"; };
+      clone-after-exit = installedCheck {
+        name = "clone-after-exit";
+        # The task that is going away has to run while this one clones.
+        cpus = 2;
+      };
       clone-fd = installedCheck { name = "clone-fd"; };
       clone-job-control = installedCheck { name = "clone-job-control"; };
       clone-latency = installedCheck { name = "clone-latency"; };
