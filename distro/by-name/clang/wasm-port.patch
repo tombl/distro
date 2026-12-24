@@ -1,0 +1,96 @@
+diff --git a/clang/include/clang/Support/Compiler.h b/clang/include/clang/Support/Compiler.h
+index e1ae3ed..477d104 100644
+--- a/clang/include/clang/Support/Compiler.h
++++ b/clang/include/clang/Support/Compiler.h
+@@ -54,7 +54,7 @@
+ #define CLANG_ABI LLVM_ATTRIBUTE_VISIBILITY_DEFAULT
+ #define CLANG_TEMPLATE_ABI LLVM_ATTRIBUTE_VISIBILITY_DEFAULT
+ #define CLANG_EXPORT_TEMPLATE
+-#elif defined(__MACH__) || defined(__WASM__) || defined(__EMSCRIPTEN__)
++#elif defined(__MACH__) || defined(__wasm__) || defined(__EMSCRIPTEN__)
+ #define CLANG_ABI LLVM_ATTRIBUTE_VISIBILITY_DEFAULT
+ #define CLANG_TEMPLATE_ABI
+ #define CLANG_EXPORT_TEMPLATE
+diff --git a/llvm/lib/Support/MemoryBuffer.cpp b/llvm/lib/Support/MemoryBuffer.cpp
+index 8491421..ef86bd2 100644
+--- a/llvm/lib/Support/MemoryBuffer.cpp
++++ b/llvm/lib/Support/MemoryBuffer.cpp
+@@ -376,6 +376,11 @@ static bool shouldUseMmap(sys::fs::file_t FD,
+   return false;
+ #endif
+ 
++#if defined(__wasm__)
++  // wasm has no mmap: every mapping attempt would fail and fall back to read().
++  return false;
++#endif
++
+   // mmap may leave the buffer without null terminator if the file size changed
+   // by the time the last page is mapped in, so avoid it if the file size is
+   // likely to change.
+diff --git a/llvm/lib/Support/Unix/Memory.inc b/llvm/lib/Support/Unix/Memory.inc
+index 571e777..b9e7a74 100644
+--- a/llvm/lib/Support/Unix/Memory.inc
++++ b/llvm/lib/Support/Unix/Memory.inc
+@@ -90,8 +90,20 @@ MemoryBlock Memory::allocateMappedMemory(size_t NumBytes,
+ 
+ #if !LLVM_SUPPORTS_POSIX_MMAP
+   (void)NearBlock;
+-  EC = std::make_error_code(std::errc::function_not_supported);
+-  return MemoryBlock();
++  (void)PFlags;
++  static const size_t PageSize = Process::getPageSizeEstimate();
++  size_t Size = alignTo(NumBytes, PageSize);
++  void *Addr = ::aligned_alloc(PageSize, Size);
++  if (!Addr) {
++    EC = std::make_error_code(std::errc::not_enough_memory);
++    return MemoryBlock();
++  }
++  ::memset(Addr, 0, Size);
++  MemoryBlock Result;
++  Result.Address = Addr;
++  Result.AllocatedSize = Size;
++  Result.Flags = PFlags;
++  return Result;
+ #else
+   // On platforms that have it, we can use MAP_ANON to get a memory-mapped
+   // page without file backing, but we need a fallback of opening /dev/zero
+@@ -170,7 +182,10 @@ std::error_code Memory::releaseMappedMemory(MemoryBlock &M) {
+     return std::error_code();
+ 
+ #if !LLVM_SUPPORTS_POSIX_MMAP
+-  return std::make_error_code(std::errc::function_not_supported);
++  ::free(M.Address);
++  M.Address = nullptr;
++  M.AllocatedSize = 0;
++  return std::error_code();
+ #else
+   if (0 != ::munmap(M.Address, M.AllocatedSize))
+     return errnoAsErrorCode();
+diff --git a/llvm/lib/Support/Unix/Path.inc b/llvm/lib/Support/Unix/Path.inc
+index cdbd14f..385f754 100644
+--- a/llvm/lib/Support/Unix/Path.inc
++++ b/llvm/lib/Support/Unix/Path.inc
+@@ -921,9 +921,13 @@ void mapped_file_region::unmapImpl() {
+ }
+ 
+ std::error_code mapped_file_region::sync() const {
++#if !defined(MS_SYNC)
++  return make_error_code(errc::function_not_supported);
++#else
+   if (int Res = ::msync(Mapping, Size, MS_SYNC))
+     return std::error_code(Res, std::generic_category());
+   return std::error_code();
++#endif
+ }
+ 
+ void mapped_file_region::dontNeedImpl() {
+@@ -948,7 +952,8 @@ void mapped_file_region::willNeedImpl() {
+   assert(Mode == mapped_file_region::readonly);
+   if (!Mapping)
+     return;
+-#if defined(__MVS__) || defined(_AIX)
++#if defined(__MVS__) || defined(_AIX) ||                                       \
++    (!defined(POSIX_MADV_WILLNEED) && !defined(MADV_WILLNEED))
+   // If we don't have madvise, or it isn't beneficial, treat this as a no-op.
+ #elif defined(POSIX_MADV_WILLNEED)
+   ::posix_madvise(Mapping, Size, POSIX_MADV_WILLNEED);
