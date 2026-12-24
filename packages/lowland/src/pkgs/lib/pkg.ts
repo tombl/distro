@@ -257,7 +257,8 @@ function make_package(options: PackageOptions): Package {
     return new Package(options, output, runtimeDeps);
   }
   check_keys(options, OPTIONS, name);
-  if (!(options.src instanceof Artifact)) throw new TypeError(`${name}'s src must be an artifact`);
+  if (!(options.src instanceof Artifact))
+    throw new TypeError(`${name} needs a src: an artifact, such as lib.source(pin)`);
   if (typeof options.build !== "string")
     throw new TypeError(`${name}'s build must be a shell script`);
 
