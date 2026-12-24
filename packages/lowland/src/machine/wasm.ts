@@ -127,6 +127,10 @@ export const OfferKind = {
   Table: 2,
   /** A global that holds a number. */
   Number: 3,
+  /** A mutable global that all code in a thread shares, by number. */
+  Global: 4,
+  /** An exception tag, likewise. */
+  Tag: 5,
 } as const;
 
 /** Values for the kernel.terminate_machine guest/host ABI. */
