@@ -46,34 +46,21 @@ test("one TCP flow serializes data and FIN, copying caller-owned bytes", async (
   const written = flow.write(bytes);
   const ended = flow.end();
   bytes.fill(0);
-  let data = sent.filter((segment) => segment.payload.byteLength > 0);
-  assert.equal(data.length, 1);
-  assert.deepEqual(data[0]!.payload, expected.subarray(0, 1200));
-  assert.equal(sent.filter((segment) => segment.flags & 0x01).length, 0);
-
-  for (const [ack, count] of [
-    [1301, 2],
-    [2501, 3],
-    [2601, 3],
-  ] as const) {
-    flow.onPacket({
-      sequence: 501,
-      acknowledgement: ack,
-      flags: 0x10,
-      window: 65535,
-      payload: new Uint8Array(),
-    });
-    data = sent.filter((segment) => segment.payload.byteLength > 0);
-    assert.equal(data.length, count);
+  const data = sent.filter((segment) => segment.payload.byteLength > 0);
+  assert.equal(data.length, 2);
+  for (const ack of [1301, 2501]) {
+    flow.onPacket(segment(501, ack, ACK));
+    assert.ok(!sent.some((packet) => packet.flags & FIN));
   }
+  flow.onPacket(segment(501, 2601, ACK));
   await written;
   assert.deepEqual(
     data.map((segment) => segment.sequence),
-    [101, 1301, 2501],
+    [101, 1561],
   );
   assert.deepEqual(
     data.map((segment) => segment.payload.byteLength),
-    [1200, 1200, 100],
+    [1460, 1040],
   );
   assert.deepEqual(Uint8Array.from(data.flatMap((segment) => [...segment.payload])), expected);
   const fin = sent.filter((segment) => segment.flags & 0x01);
@@ -87,6 +74,41 @@ test("one TCP flow serializes data and FIN, copying caller-owned bytes", async (
     payload: new Uint8Array(),
   });
   await ended;
+  flow.abort();
+});
+
+test("a partial ACK slides the window and loss restarts at the first missing byte", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = lossy(() => false);
+  const { flow } = host_flow(link.send);
+  const connected = flow.startConnect("timeout");
+  flow.onPacket({ ...segment(500, 101, SYN | ACK), window: 3000, mss: 1000 });
+  await connected;
+  const bytes = Uint8Array.from({ length: 5000 }, (_, i) => i % 251);
+  const written = flow.write(bytes);
+  const data = () => link.sent.filter((packet) => packet.payload.length);
+  assert.deepEqual(
+    data().map((packet) => packet.sequence),
+    [101, 1101, 2101],
+  );
+  flow.onPacket({ ...segment(501, 1601, ACK), window: 2500 });
+  assert.deepEqual(
+    data().map((packet) => packet.sequence),
+    [101, 1101, 2101, 3101],
+  );
+  for (const ack of [101, 1601, 5101]) {
+    flow.onPacket({ ...segment(501, ack, ACK), window: ack === 1601 ? 2500 : 65535 });
+  }
+  assert.equal(data().length, 4);
+  t.mock.timers.tick(1000);
+  assert.equal(data().length, 5);
+  assert.equal(data()[4]!.sequence, 1601);
+  assert.deepEqual(data()[4]!.payload, bytes.subarray(1500, 2500));
+  // The original flight can still be acknowledged during recovery.
+  flow.onPacket(segment(501, 4101, ACK));
+  assert.equal(data().at(-1)!.sequence, 4101);
+  flow.onPacket(segment(501, 5101, ACK));
+  await written;
   flow.abort();
 });
 
@@ -159,7 +181,7 @@ test("a synchronous peer ACK cannot race ahead of pending send registration", as
     sent
       .filter((segment) => segment.payload.byteLength > 0)
       .map((segment) => segment.payload.byteLength),
-    [1200, 1200, 100],
+    [1460, 1040],
   );
   flow.abort();
 });

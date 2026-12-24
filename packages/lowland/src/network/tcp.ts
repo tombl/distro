@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { checksum } from "../internal/checksum.ts";
-import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
+import { Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
 import {
   IpProtocol,
   PortAllocator,
@@ -13,7 +13,13 @@ import {
   type IpPacket,
   type LinkPeer,
 } from "./inet.ts";
-import { TcpFlag, TcpFlow, type TcpOutgoingSegment } from "./tcp-flow.ts";
+import {
+  TCP_MSS,
+  TcpFlag,
+  TcpFlow,
+  type TcpIncomingSegment,
+  type TcpOutgoingSegment,
+} from "./tcp-flow.ts";
 import type { Binding, TcpConnection, TcpHandler, TcpSession } from "./types.ts";
 
 class TcpHeader extends Struct({
@@ -36,17 +42,26 @@ class TcpPseudoHeader extends Struct({
   length: U16BE,
 }) {}
 
-/** Advertised on SYNs: a full Ethernet frame. Without it peers assume 536. */
-const TCP_ADVERTISED_MSS = 1460;
+// Only SYNs carry an MSS. Without one IPv4 senders must assume 536 bytes.
+function peer_mss(options: Uint8Array) {
+  for (let i = 0; i < options.length;) {
+    const kind = options[i++]!;
+    if (kind === 0) break;
+    if (kind === 1) continue;
+    const length = options[i++]!;
+    if (!length || length < 2 || i + length - 2 > options.length) break;
+    if (kind === 2 && length === 4) {
+      const mss = (options[i]! << 8) | options[i + 1]!;
+      if (mss) return Math.min(TCP_MSS, mss);
+    }
+    i += length - 2;
+  }
+  return 536;
+}
 
-interface ParsedTcpSegment {
+interface ParsedTcpSegment extends TcpIncomingSegment {
   source_port: number;
   destination_port: number;
-  sequence: number;
-  acknowledgement: number;
-  flags: number;
-  window: number;
-  payload: Uint8Array;
 }
 
 function parse_tcp(payload: Uint8Array): ParsedTcpSegment | undefined {
@@ -60,6 +75,10 @@ function parse_tcp(payload: Uint8Array): ParsedTcpSegment | undefined {
     sequence: header.sequence,
     acknowledgement: header.acknowledgement,
     flags: header.flags,
+    mss:
+      header.flags & TcpFlag.SYN
+        ? peer_mss(payload.subarray(TcpHeader.size, header_length))
+        : undefined,
     window: header.window,
     payload: payload.subarray(header_length),
   };
@@ -71,23 +90,23 @@ function tcp_segment(
   source_port: number,
   destination_port: number,
   segment: TcpOutgoingSegment,
+  offload = false,
 ) {
   const options =
     segment.flags & TcpFlag.SYN
-      ? Uint8Array.of(2, 4, TCP_ADVERTISED_MSS >>> 8, TCP_ADVERTISED_MSS & 0xff)
+      ? Uint8Array.of(2, 4, TCP_MSS >>> 8, TCP_MSS & 0xff)
       : new Uint8Array();
   const length = TcpHeader.size + options.byteLength + segment.payload.byteLength;
-  const pseudo = new Bytes(TcpPseudoHeader.size);
-  pseudo.alloc(TcpPseudoHeader).value = {
+  const pseudo = new Uint8Array(TcpPseudoHeader.size);
+  TcpPseudoHeader.set(new DataView(pseudo.buffer), 0, {
     source,
     destination,
     zero: 0,
     protocol: IpProtocol.TCP,
     length,
-  };
-  const bytes = new Bytes(length);
-  const header = bytes.alloc(TcpHeader);
-  header.value = {
+  });
+  const bytes = new Uint8Array(length);
+  TcpHeader.set(new DataView(bytes.buffer), 0, {
     source_port,
     destination_port,
     sequence: segment.sequence,
@@ -97,11 +116,14 @@ function tcp_segment(
     window: segment.window,
     header_checksum: 0,
     urgent_pointer: 0,
-  };
-  bytes.append(options);
-  bytes.append(segment.payload);
-  header.value.header_checksum = checksum(pseudo.array, bytes.array);
-  return bytes.array;
+  });
+  bytes.set(options, TcpHeader.size);
+  bytes.set(segment.payload, TcpHeader.size + options.length);
+  // Virtio CHECKSUM_PARTIAL starts with the uncomplemented pseudo-header sum.
+  new TcpHeader(bytes).header_checksum = offload
+    ? ~checksum(pseudo) & 0xffff
+    : checksum(pseudo, bytes);
+  return bytes;
 }
 
 function random_sequence() {
@@ -127,6 +149,11 @@ interface FlowRecord {
  */
 export class TcpLayer {
   private readonly ip: IpLayer;
+  // Keep only the final ACK, not the streams, to answer a retransmitted FIN.
+  private readonly closed_flows = new Map<
+    string,
+    { peer: AbortSignal; ack: TcpOutgoingSegment; expires: number }
+  >();
   private readonly flows = new Map<string, FlowRecord>();
   /** Every record whose flow or handler is still live. */
   private readonly records = new Set<FlowRecord>();
@@ -162,11 +189,13 @@ export class TcpLayer {
       activeOpen: boolean;
       initialReceiveSequence: number;
       peerWindow: number;
+      peerMss?: number;
       handling: boolean;
     },
   ) {
     const key = flow_key(remote, remote_port, local, local_port);
     let record!: FlowRecord;
+    this.closed_flows.delete(key);
     const flow = new TcpFlow({
       key,
       localAddr: { transport: "tcp", hostname: ipv4String(local), port: local_port },
@@ -174,16 +203,28 @@ export class TcpLayer {
       initialSendSequence: random_sequence(),
       initialReceiveSequence: init.initialReceiveSequence,
       peerWindow: init.peerWindow,
+      peerMss: init.peerMss,
       activeOpen: init.activeOpen,
-      send: (segment) =>
+      offload: this.ip.canOffload(peer),
+      send: (segment, size) =>
         this.ip.send(
           peer.mac,
           local,
           remote,
           IpProtocol.TCP,
-          tcp_segment(local, remote, local_port, remote_port, segment),
+          tcp_segment(local, remote, local_port, remote_port, segment, size !== undefined),
+          size,
         ),
-      onClose: () => {
+      onClose: (ack) => {
+        if (ack) {
+          if (this.closed_flows.size >= 256)
+            this.closed_flows.delete(this.closed_flows.keys().next().value!);
+          this.closed_flows.set(key, {
+            peer: peer.signal,
+            ack,
+            expires: performance.now() + 60_000,
+          });
+        }
         if (this.flows.get(key) === record) this.flows.delete(key);
         this.settle(record);
       },
@@ -194,14 +235,15 @@ export class TcpLayer {
     return record;
   }
 
-  private reset(packet: IpPacket, segment: ParsedTcpSegment) {
+  private reply(packet: IpPacket, segment: ParsedTcpSegment, ack?: TcpOutgoingSegment) {
     // RFC 9293 section 3.10.7.1: answer a segment for no connection with RST.
     const consumed =
       segment.payload.byteLength +
       (segment.flags & TcpFlag.SYN ? 1 : 0) +
       (segment.flags & TcpFlag.FIN ? 1 : 0);
     const reply: TcpOutgoingSegment =
-      segment.flags & TcpFlag.ACK
+      ack ??
+      (segment.flags & TcpFlag.ACK
         ? {
             sequence: segment.acknowledgement,
             acknowledgement: 0,
@@ -215,7 +257,7 @@ export class TcpLayer {
             flags: TcpFlag.RST | TcpFlag.ACK,
             window: 0,
             payload: new Uint8Array(),
-          };
+          });
     void this.ip
       .send(
         packet.mac,
@@ -244,6 +286,7 @@ export class TcpLayer {
         activeOpen: false,
         initialReceiveSequence: (segment.sequence + 1) >>> 0,
         peerWindow: segment.window,
+        peerMss: segment.mss,
         handling: true,
       },
     );
@@ -300,7 +343,20 @@ export class TcpLayer {
         return;
       }
     }
-    this.reset(packet, segment);
+    const last = this.closed_flows.get(key);
+    if (
+      last?.peer === packet.signal &&
+      last.expires > performance.now() &&
+      !(segment.flags & TcpFlag.SYN)
+    ) {
+      if (
+        segment.flags & TcpFlag.FIN &&
+        (segment.sequence + segment.payload.length + 1) >>> 0 === last.ack.acknowledgement
+      )
+        this.reply(packet, segment, last.ack);
+      return;
+    }
+    this.reply(packet, segment);
   }
 
   async connect(address: number, port: number, signal?: AbortSignal): Promise<TcpConnection> {
@@ -347,6 +403,7 @@ export class TcpLayer {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.closed_flows.clear();
     this.listeners.clear();
     this.forwarder = undefined;
     const error = new Error("IPv4 host closed");
