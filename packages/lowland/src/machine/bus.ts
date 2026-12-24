@@ -92,11 +92,12 @@ export class VirtioBus {
         void at(dev)
           .reset()
           .catch(on_error)
-          .finally(() => {
+          .then(() => {
             if (!done) return;
             Atomics.store(new Int32Array(memory.buffer, done >>> 0, 1), 0, 1);
             trigger_irq(irq);
-          });
+          })
+          .catch(on_error);
       },
     };
   }
