@@ -151,6 +151,7 @@ let
     src = node-workspace.source [
       "packages/lowland/LICENSE"
       "packages/lowland/README.md"
+      "packages/lowland/licenses"
       "scripts/pack-package.ts"
       "scripts/packages.ts"
     ];

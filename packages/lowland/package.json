@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "description": "Linux machines in Node and browsers: the Linux API, the machine, guest and image layers beneath it, and the lowland command line.",
   "homepage": "https://low.land/",
-  "license": "MIT AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND MPL-2.0 AND (GPL-2.0-only WITH Linux-syscall-note)",
+  "license": "MIT AND Apache-2.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.1-or-later AND MPL-2.0 AND (GPL-2.0-only WITH Linux-syscall-note)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/tombl/distro.git",
@@ -14,7 +14,8 @@
   },
   "files": [
     "assets",
-    "dist"
+    "dist",
+    "licenses"
   ],
   "type": "module",
   "sideEffects": [

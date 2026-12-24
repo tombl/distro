@@ -219,13 +219,20 @@ See [the manual](https://github.com/tombl/distro/blob/main/docs/README.md) for r
 
 ## License
 
-The TypeScript and JavaScript sources are available under the MIT license,
-except for the ccache patch under GPL-3.0-or-later. The
-package also contains:
+The TypeScript and JavaScript sources are under the MIT license in `LICENSE`.
+The patches in `dist/pkgs` are under the licenses of the programs they change.
+The package also contains these programs, whose licenses are in `licenses/`:
 
 - `vmlinux.wasm`, the Linux kernel, under `GPL-2.0-only WITH Linux-syscall-note`.
-- The guest agent's initramfs, statically linked with MIT-licensed musl.
-- The canonical and builder images, with GPL-2.0-only BusyBox and apk-tools,
-  MIT-licensed musl, and the MPL-2.0 Mozilla CA certificate bundle. The
-  builder image also contains GPL-2.0-only e2fsprogs and GPL-2.0-or-later
-  erofs-utils.
+- `agent.cpio`, the guest agent under the MIT license, linked with musl.
+- `rootfs.erofs`, with BusyBox under `GPL-2.0-only`, apk-tools under
+  `GPL-2.0-only` linked with OpenSSL under `Apache-2.0`, and Mozilla's CA
+  certificates under `MPL-2.0`. The programs are linked with musl.
+- `builder.erofs`, with the same programs, mke2fs from e2fsprogs under
+  `GPL-2.0-only` with parts under the LGPL, and erofs-utils under
+  `GPL-2.0-or-later`.
+
+The source of each version is the tag with its number, such as
+[`v0.1.0`](https://github.com/tombl/distro/tree/v0.1.0). It has the recipe for
+each of these programs, with the address and checksum of the program's own
+source and the patches applied to it.
