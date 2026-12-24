@@ -263,8 +263,7 @@ jobs:
     # heavy-check is skipped when every heavy check is cached.
     if: >-
       !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
-      ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
-      github.event.pull_request.head.repo.full_name == 'tombl/distro')
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
     # Serialize index and site updates so the production head check stays valid.
     # Queue every run so a late arrival cannot displace a newer pending one.
     concurrency:
@@ -274,7 +273,6 @@ jobs:
     permissions:
       contents: read
       deployments: write
-      pull-requests: read
     steps:
       - uses: actions/checkout@v6
       - uses: nixbuild/nix-quick-install-action@v35
@@ -286,12 +284,9 @@ jobs:
         id: current
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          .github/scripts/is-current.sh \
-            "${{ github.event.pull_request.head.sha || github.sha }}" \
-            "${{ github.event.pull_request.number }}"
+        run: .github/scripts/is-current.sh "$GITHUB_SHA"
       - name: Publish apk repository
-        if: steps.current.outputs.current == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        if: steps.current.outputs.current == 'true'
         env:
           APK_SIGNING_KEY: ${{secrets.APK_SIGNING_KEY}}
           CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
@@ -304,7 +299,7 @@ jobs:
         run: |
           apps/site/scripts/publish-apk-repo.sh
       - name: Publish bridge site
-        if: steps.current.outputs.current == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        if: steps.current.outputs.current == 'true'
         env:
           RCLONE_CONFIG_GARAGE_TYPE: s3
           RCLONE_CONFIG_GARAGE_PROVIDER: Other
@@ -315,36 +310,13 @@ jobs:
         run: |
           apps/bridge-site/publish.sh
       - name: Deploy production
-        if: steps.current.outputs.current == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
+        if: steps.current.outputs.current == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
           GH_TOKEN: ${{ github.token }}
         run: |
           nix run .#wrangler-deploy
-          .github/scripts/record-deployment.sh site "https://low.land" "Site" production
-      - name: Deploy preview
-        if: steps.current.outputs.current == 'true' && github.event_name == 'pull_request'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          output=$(nix run .#wrangler-preview -- \
-            --preview-alias "pr-${{ github.event.pull_request.number }}" \
-            --message "PR #${{ github.event.pull_request.number }} at ${GITHUB_SHA}" 2>&1 | tee /dev/stderr)
-          preview_url=$(printf '%s\n' "$output" | grep -Eo \
-            'https://pr-${{ github.event.pull_request.number }}-linux\.[[:alnum:]-]+\.workers\.dev' | tail -1)
-          if [ -z "$preview_url" ]; then
-            echo "Wrangler did not return the expected site preview URL" >&2
-            exit 1
-          fi
-          {
-            echo "### Site preview"
-            printf '[Open the site preview](%s)\n' "$preview_url"
-          } >> "$GITHUB_STEP_SUMMARY"
-          .github/scripts/record-deployment.sh \
-            "preview-site-pr-${{ github.event.pull_request.number }}" "$preview_url" \
-            "Site preview" preview \
-            "${{ github.event.pull_request.head.sha }}"
+          .github/scripts/record-deployment.sh site "https://low.land" "Site"
 
   # The release job's validation and publishing, run as a dry run on every
   # push, so a tag finds no surprises in the archives or the release metadata.

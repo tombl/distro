@@ -173,7 +173,7 @@
             cp -rL ${wasmpkgs.apps.site} deploy
             chmod -R u+w deploy
             exec ${pkgs.wrangler}/bin/wrangler \
-              "$@" --config apps/site/wrangler.toml
+              deploy "$@" --config apps/site/wrangler.toml
           '';
         in
         {
@@ -223,16 +223,7 @@
 
           wrangler-deploy = {
             type = "app";
-            program = "${pkgs.writeShellScript "wrangler-deploy" ''
-              exec ${siteDeploy} deploy "$@"
-            ''}";
-          };
-
-          wrangler-preview = {
-            type = "app";
-            program = "${pkgs.writeShellScript "wrangler-preview" ''
-              exec ${siteDeploy} versions upload "$@"
-            ''}";
+            program = "${siteDeploy}";
           };
 
           default = self.apps.${pkgs.stdenv.hostPlatform.system}.runner;
