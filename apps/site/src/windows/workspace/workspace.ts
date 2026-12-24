@@ -1131,6 +1131,7 @@ function open(view: LowlandView, from?: number, welcome = false) {
     (message) => {
       if (!panes.has(id)) return;
       if (message.type === "focus") focus();
+      if (message.type === "reveal") select(owner(id)!, id);
       if (message.type === "title" && typeof message.title === "string" && message.title.trim()) {
         p.title = text.textContent = message.title.slice(0, 80);
         if (view.frame.title === view.url) view.frame.title = p.title;
