@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { menu as command_menu, shell as start_shell, start } from "./applications.js";
 import { LowlandView, serve } from "../../display/display.js";
-import { command, connectView, focusControl, focusView, requestClose, session } from "../window.js";
+import {
+  command,
+  connectView,
+  focusControl,
+  focusedFrame,
+  focusView,
+  requestClose,
+  session,
+} from "../window.js";
 import { closeMenu, contextMenu, showMenu } from "../lib/menu.js";
 import { edit_name, decide } from "../lib/inline.js";
 import { icon } from "../icons.js";
@@ -304,8 +312,7 @@ function select(s: Workspace, id = s.focus, focus = true) {
   describe();
   layout();
   if (changed) s.tab.scrollIntoView({ block: "nearest", inline: "nearest" });
-  if (focus && !choosing() && document.activeElement !== pane(id).view.frame)
-    focusView(pane(id).view);
+  if (focus && !choosing() && focusedFrame() !== pane(id).view.frame) focusView(pane(id).view);
 }
 function remove_workspace(s: Workspace) {
   const index = spaces.indexOf(s);
