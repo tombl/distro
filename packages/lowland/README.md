@@ -1,7 +1,7 @@
 # `lowland`
 
 `lowland` runs Linux machines from the command line in Node, or from
-JavaScript in Node and browsers.
+JavaScript in Node and browsers. It needs Node.js 24.20 or later on 24.x, or 26.7 or later.
 
 ```sh
 npm install lowland
@@ -70,6 +70,7 @@ const guest = await agent.init(machine);
 await guest.fs.mkdir("/system");
 await guest.mount("/dev/disk/by-id/virtio-system", "/system", { type: "erofs", flags: MountFlags.RDONLY });
 await guest.enterRoot("/system");
+await guest.mount("tmpfs", "/tmp", { type: "tmpfs", data: "mode=1777" });
 
 const result = await guest.run(["uname", "-a"]);
 console.log(new TextDecoder().decode(result.stdout));
@@ -81,8 +82,7 @@ before running programs. The agent runs as PID 1 from its own initramfs.
 
 `guest.run(argv)` collects stdout, stderr and the exit status.
 `guest.spawn(argv)` gives you streams, a status promise and an optional
-terminal. Use `guest.fs` to work with guest files. To make /tmp writable,
-mount tmpfs with `await guest.mount("tmpfs", "/tmp", { type: "tmpfs" })`.
+terminal. Use `guest.fs` to work with guest files. Only `/tmp` is writable here.
 For a writable view of the whole image see [Get started](https://github.com/tombl/distro/blob/main/docs/recipes/start.md#make-the-whole-root-writable).
 
 Call `await guest.shutdown()` to flush persistent disks. `machine.close()`
@@ -163,7 +163,7 @@ Run `npx lowland image --help` for a summary.
 
 ## Building from recipes
 
-Save this as `./system.ts` in a project that depends on `lowland`.
+Save this as `./system.mts` in a project that depends on `lowland`.
 
 ```ts
 import { file, tree } from "lowland/build";
@@ -173,9 +173,9 @@ export default tree({ "/etc/motd": message });
 ```
 
 ```sh
-npx lowland build ./system.ts
-npx lowland build ./system.ts -o root
-npx lowland build ./system.ts message -o -
+npx lowland build ./system.mts
+npx lowland build ./system.mts -o root
+npx lowland build ./system.mts message -o -
 ```
 
 The first command builds and caches the tree. The second creates
