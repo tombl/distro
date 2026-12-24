@@ -113,6 +113,8 @@ jobs:
         with:
           name: linuxwasm
           authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+          # The apk repository is large, quick to make again, and part of the other two.
+          pushFilter: "-(repository-apk|site-test)-repository|-lowland-test-assets"
       - name: Build checks
         env:
           GH_TOKEN: ${{ github.token }}
@@ -233,6 +235,8 @@ jobs:
         with:
           name: linuxwasm
           authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+          # The apk repository is large, quick to make again, and part of the other two.
+          pushFilter: "-(repository-apk|site-test)-repository|-lowland-test-assets"
       - uses: actions/download-artifact@v4
         with:
           name: heavy-derivations

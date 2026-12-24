@@ -1,0 +1,38 @@
+{
+  "name": "lowland",
+  "version": "0.0.0",
+  "description": "Linux machines in Node and browsers: the Linux API, the machine, guest and image layers beneath it, and the lowland command line.",
+  "homepage": "https://low.land/",
+  "license": "MIT AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND MPL-2.0 AND (GPL-2.0-only WITH Linux-syscall-note)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tombl/distro.git",
+    "directory": "packages/lowland"
+  },
+  "files": [
+    "assets",
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./network": {
+      "types": "./dist/network/index.d.ts",
+      "default": "./dist/network/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
+    "test": "node --test --test-concurrency=1 test/network/*.test.ts",
+    "test:network": "node --test test/network/*.test.ts",
+    "test:unit": "node --test test/network/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": "^24.20.0 || >=26.7.0"
+  }
+}

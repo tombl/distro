@@ -128,6 +128,8 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       jsPackages = lib.makeScope self.newScope (js: {
         bytes = js.callPackage ../packages/bytes/package.nix { };
         kernel = js.callPackage ../packages/kernel/package.nix { };
+        # The lowland npm package, its parts, and the assets it ships.
+        lowland = js.callPackage ../packages/lowland/package.nix { };
         linux-guest = js.callPackage ../packages/linux-guest/package.nix { };
         runner = js.callPackage ../packages/runner/package.nix { };
         browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
