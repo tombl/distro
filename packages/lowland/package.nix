@@ -1,10 +1,15 @@
 {
+  callPackage,
   linux,
   node-workspace,
   pkgs,
 }:
 
 let
+  # The guest half of the protocol, built for the guest, and the initramfs
+  # that boots it as PID 1.
+  agent = callPackage ./agent/package.nix { };
+  agentInitramfs = callPackage ./agent.nix { inherit agent; };
   # The files the package loads relative to its modules, from assets/, by
   # role. Each name must match the `new URL("../../assets/…")` that loads it
   # in packages/lowland/src, and nothing else names them.
@@ -12,6 +17,10 @@ let
     kernel = {
       name = "vmlinux.wasm";
       path = "${linux}/vmlinux.wasm";
+    };
+    agent = {
+      name = "agent.cpio";
+      path = agentInitramfs;
     };
   };
 
@@ -150,9 +159,13 @@ in
 dist
 // {
   inherit
+    agent
+    agentInitramfs
     assets
     dist
     machine
     ;
-  inherit tests;
+  tests = tests // {
+    agent = agent.tests;
+  };
 }

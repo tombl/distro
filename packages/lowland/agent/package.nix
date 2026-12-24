@@ -1,9 +1,7 @@
 {
-  bytes,
   lib,
   stdenv,
   pkgs,
-  kernel,
 }:
 
 let
@@ -49,12 +47,14 @@ let
 
     buildPhase = ''
       runHook preBuild
-      mkdir -p node_modules/@lowland/bytes node_modules/@lowland/kernel
-      cp ${../src/abi.ts} abi.ts
-      cp -r ${bytes}/. node_modules/@lowland/bytes/
-      cp -r ${kernel}/. node_modules/@lowland/kernel/
-      echo '{"type":"module","dependencies":{"@lowland/bytes":"*","@lowland/kernel":"*"}}' > package.json
-      node gen-abi-check.ts ./abi.ts > abi-check.c
+      # abi.ts imports the bytes helpers and SystemError beside it in the
+      # package source.
+      mkdir -p src/guest src/bytes src/internal
+      cp ${../src/guest/abi.ts} src/guest/abi.ts
+      cp ${../src/bytes/index.ts} src/bytes/index.ts
+      cp ${../src/internal/error.ts} src/internal/error.ts
+      echo '{"type":"module"}' > package.json
+      node gen-abi-check.ts ./src/guest/abi.ts > abi-check.c
       $CC -Wall -Wextra -Werror -Wno-error=unused-command-line-argument \
         -c abi-check.c -o abi-check.o
       runHook postBuild
