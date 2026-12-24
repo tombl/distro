@@ -230,6 +230,17 @@ const spawnStress = () =>
     return collectProcess(await guest.spawn(["sh", "-c", script]));
   });
 
+// Each fork leaves an instance of the scan on its parent's memory, in the
+// child's worker. WebKit could crash when a memory grows as one of its
+// instances is destroyed.
+const growWhileForksEnd = () =>
+  withGuest(async (guest) => {
+    const script = `i=0; while [ $i -lt 100 ]; do
+      (:) & eval "v$i=\\$(head -c 200000 /dev/zero | tr '\\0' x)"; i=$((i+1))
+    done; wait; echo "\${#v0} \${#v99}"`;
+    return collectProcess(await guest.spawn(["sh", "-c", script]));
+  });
+
 // Use the same maximum as the BusyBox processes we measure. In WebKit
 // headroom is a byte budget, so 4 GiB probes miss small reservations.
 async function memoryHeadroom() {
@@ -888,6 +899,7 @@ export const hooks = {
   schedulerHandoffStress,
   remoteMemoryProtocol,
   posixSpawnHandoffStress,
+  growWhileForksEnd,
   growWhileThreadsEnd,
   threadTraps,
   opfsVirtioFileSystem,
