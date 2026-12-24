@@ -1,0 +1,19 @@
+#!/bin/sh
+# Only the subset of the Linux driver used by this C build.
+set -eu
+for arg do
+  case "$arg" in
+    -dumpmachine) echo wasm32-unknown-linux-musl; exit ;;
+    -c|-E|-S|-nostdlib|-r|--version) link=no ;;
+  esac
+done
+if [ "${link:-yes}" = yes ]; then
+  set -- /sysroot/lib/crt1.o "$@" -L/sysroot/lib -lc \
+    /builtins.a \
+    -Wl,--import-memory,--shared-memory,--export-table,--table-base=3 \
+    -Wl,--max-memory=268435456,-z,stack-size=8388608
+fi
+exec clang --target=wasm32 -nostdlib -isystem /sysroot/include \
+  -D__linux__ -D__linux -Dlinux -D__unix__ -D__unix -Dunix \
+  -matomics -mbulk-memory -mmutable-globals -msign-ext \
+  -mllvm -wasm-enable-sjlj -mllvm -wasm-enable-eh -mllvm -wasm-use-legacy-eh=false "$@"

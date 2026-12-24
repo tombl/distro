@@ -57,6 +57,7 @@ export interface Trees {
 export interface Step {
   /** What the step's output is cached under. */
   readonly key: Hash;
+  readonly requires: readonly string[];
   readonly label: string | undefined;
   readonly root: Built & { kind: "tree" };
   readonly argv: readonly string[];
@@ -127,8 +128,10 @@ export interface BuildOptions {
   readonly offline?: boolean;
   /** @internal */
   readonly shell?: Shell;
-  /** @internal What runs exec steps. */
+  /** @internal Override the default machine for untagged steps. */
   readonly executor?: Executor;
+  /** @internal In preference order. All matches must produce interchangeable results. */
+  readonly executors?: readonly { readonly tags: readonly string[]; run: Executor["run"] }[];
 }
 
 /** What an artifact built to. */
@@ -796,7 +799,9 @@ async function build_once(
     const key = await sha256_text(
       JSON.stringify([
         "lowland.build.exec/2",
-        executor.identity,
+        // A list cannot collide with the legacy guest identity string. No
+        // local executor is needed to substitute a tagged action.
+        value.requires.length ? value.requires : executor.identity,
         value.argv,
         value.env,
         value.cwd,
@@ -823,6 +828,13 @@ async function build_once(
           });
           return hit;
         }
+        const runner = value.requires.length
+          ? options.executors?.find(({ tags }) => value.requires.every((tag) => tags.includes(tag)))
+          : executor;
+        if (!runner)
+          throw new Error(
+            `${what}: no executor provides all required tags: ${value.requires.join(", ")}`,
+          );
         if (!store.writable) throw new Error(`read-only store has no result for ${what} (${key})`);
         return limit(async () => {
           signal.throwIfAborted();
@@ -831,6 +843,7 @@ async function build_once(
           signal.throwIfAborted();
           const step: Step = {
             key,
+            requires: value.requires,
             label: value.label,
             root,
             argv: value.argv,
@@ -850,7 +863,7 @@ async function build_once(
           };
           const run = () => {
             if (!shell || (shell.when !== "on-error" && value !== shell.target))
-              return executor.run(step, context);
+              return runner.run(step, context);
             // Give the step its own signal, so its machine can outlive a
             // failed build while the shell is open. The caller can always
             // cancel it.
@@ -869,7 +882,7 @@ async function build_once(
               else signal.addEventListener("abort", stop);
               signal.throwIfAborted();
             };
-            return executor.run(step, {
+            return runner.run(step, {
               ...context,
               signal: options.signal
                 ? AbortSignal.any([options.signal, lifetime.signal])

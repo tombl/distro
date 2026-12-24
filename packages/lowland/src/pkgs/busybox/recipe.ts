@@ -69,7 +69,8 @@ const CONFIG: Readonly<Record<string, boolean | string>> = {
   RTCWAKE: false,
 };
 
-const settings = Object.entries(CONFIG)
+/** @internal Also used for the cross-built bootstrap. */
+export const settings = Object.entries(CONFIG)
   .map(
     ([name, value]) => `CONFIG_${name}=${{ true: "y", false: "n" }[`${value}`] ?? `"${value}"`}\n`,
   )

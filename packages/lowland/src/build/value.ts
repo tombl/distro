@@ -21,6 +21,8 @@ export interface FileOptions {
 }
 
 export interface ExecOptions {
+  /** @internal Required execution environment, including its ABI version. Empty means Lowland. */
+  readonly requires?: readonly string[];
   /** The root filesystem the command runs in: an artifact that builds to a tree. */
   readonly root: Artifact;
   /** The command and its arguments. */
@@ -47,6 +49,7 @@ export interface ExecOptions {
 /** @internal An exec step, normalized. */
 export interface Exec {
   readonly kind: "exec";
+  readonly requires: readonly string[];
   readonly root: Artifact;
   readonly argv: readonly string[];
   readonly env: readonly (readonly [string, string])[];
@@ -277,6 +280,12 @@ const CACHE_ID = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
 /** @internal */
 export function normalize_exec(options: ExecOptions): Exec {
   check_artifact(options.root, "exec()'s root");
+  const requires = options.requires ?? [];
+  if (
+    !Array.isArray(requires) ||
+    [...requires].some((tag) => typeof tag !== "string" || !tag.trim())
+  )
+    throw new TypeError("exec() expects an array of nonempty tags in requires");
   const { argv } = options;
   if (!Array.isArray(argv) || argv.length === 0 || argv.some((arg) => typeof arg !== "string")) {
     throw new TypeError("exec() needs argv: a non-empty array of strings");
@@ -298,6 +307,7 @@ export function normalize_exec(options: ExecOptions): Exec {
   }
   return Object.freeze({
     kind: "exec" as const,
+    requires: Object.freeze([...new Set(requires)].sort()),
     root: options.root,
     argv: Object.freeze([...argv]),
     env: Object.freeze(env.map((pair) => Object.freeze(pair))),
