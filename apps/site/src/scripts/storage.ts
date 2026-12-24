@@ -5,14 +5,26 @@ import { ask_disk, check_disk } from "./disk-check.ts";
 
 type BootSettings = { cpus?: number; cmdline?: string[] };
 
-async function boot_file(boot: FileSystemDirectoryHandle) {
+// The installer labels the disk. A system that lost its files in /boot can
+// still start from this page's own copies.
+async function has_system(root: FileSystemDirectoryHandle) {
+  try {
+    const disk = await (await root.getFileHandle("root.ext4")).getFile();
+    return (await disk.slice(1144, 1160).text()).replace(/\0+$/, "") === "LOWLAND_ROOT";
+  } catch {
+    // There is no disk, or another tab is using it.
+    return false;
+  }
+}
+
+async function installation(root: FileSystemDirectoryHandle, boot: FileSystemDirectoryHandle) {
   // apk may have written boot.json before the installer finished the disk.
   let file: FileSystemFileHandle | undefined;
   for await (const entry of boot.values()) {
-    if (entry.name === ".installing") return;
+    if (entry.name === ".installing") return { installed: false };
     if (entry.name === "boot.json" && entry instanceof FileSystemFileHandle) file = entry;
   }
-  return file;
+  return { installed: !!file || (await has_system(root)), file };
 }
 
 async function read_settings(handle: FileSystemFileHandle): Promise<BootSettings> {
@@ -89,8 +101,8 @@ export async function openSession(recovery: boolean): Promise<Session> {
     }
     const root = await navigator.storage.getDirectory();
     const boot = await root.getDirectoryHandle("boot", { create: true });
-    const file = await boot_file(boot);
-    installed = !!file;
+    const { file, ...found } = await installation(root, boot);
+    installed = found.installed;
     const settings = file ? await read_settings(file) : {};
     const handle = await root.getFileHandle("root.ext4", { create: !installed });
     const { disk, worker } = await diskDevice(handle, installed ? undefined : boot);

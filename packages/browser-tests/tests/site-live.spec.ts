@@ -186,6 +186,15 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
   );
   await expectOutput(page, /^installed-env-ok$/m);
 
+  // Without its own boot files, the system starts from the site's.
+  await run(installedInput, "apk del lowland-boot && sync && printf 'boot-%s\\n' removed");
+  await expectOutput(page, /^boot-removed$/m, { timeout: 60_000 });
+  await page.reload();
+  await waitForGuest(page);
+  await expect(page.locator("#boot")).toContainText("Booting from local disk");
+  await run(installedInput, "apk add lowland-boot && printf 'boot-%s\\n' restored");
+  await expectOutput(page, /^boot-restored$/m, { timeout: 60_000 });
+
   await run(
     installedInput,
     "printf user-customized > /boot/index.html; apk fix --reinstall lowland-boot && grep -qx user-customized /boot/index.html && test -f /boot/index.html.apk-new && printf 'protected-boot-%s\\n' ok",
