@@ -75,6 +75,21 @@ async function origins(): Promise<Pool | undefined> {
   return response.json();
 }
 
+// Two tabs can each run a machine, and a port names one origin for them all.
+// Give each workspace its own, clear of those that people and Linux pick.
+async function workspace_port() {
+  for (let port = 61000; ; port++) {
+    const free = await new Promise<boolean>((resolve) => {
+      void navigator.locks.request("workspace:" + port, { ifAvailable: true }, (lock) => {
+        resolve(!!lock);
+        // Hold it until this page goes away.
+        return lock && new Promise(() => {});
+      });
+    });
+    if (free) return port;
+  }
+}
+
 async function start() {
   log("Lowland Linux");
   if (!crossOriginIsolated) throw new Error("Cross-origin isolation is unavailable.");
@@ -170,7 +185,9 @@ async function start() {
     }
 
     log("Root mounted · " + (installed ? "ext4" : "EROFS with writable overlay"));
-    const init = await guest.spawn(["/init"], { env: { HOME: "/root" } });
+    const port = await workspace_port();
+    const env = { HOME: "/root", LOWLAND_PORT: String(port) };
+    const init = await guest.spawn(["/init"], { env });
     void init.status
       .then(
         () => guest.shutdown(),
@@ -189,16 +206,16 @@ async function start() {
       if (hub) hub.close();
       app?.close();
     });
-    const startup = await bridges.acquire(8080);
+    const startup = await bridges.acquire(port);
 
     // The agent can start a process before /init has bound the HTTP socket.
     // A refused first navigation just looks like a blank iframe under COEP.
     log("Waiting for guest HTTP");
-    const request = handler(8080);
+    const request = handler(port);
     const deadline = performance.now() + 15_000;
     for (;;) {
       try {
-        const response = await request(new Request("http://localhost:8080/window.js"));
+        const response = await request(new Request(`http://localhost:${port}/window.js`));
         await response.arrayBuffer();
         if (response.ok) break;
         throw Error("Guest HTTP returned " + response.status);
@@ -237,8 +254,8 @@ async function start() {
     });
     const child = await guest.spawn(["/etc/session"], {
       env: {
+        ...env,
         LOWLAND_DISPLAY: display.address,
-        HOME: "/root",
         // Someone who added the app to keep a disk continues where they left off.
         ...(standalone && session.mode === "install" && { WELCOME: "land.low.Installer" }),
       },

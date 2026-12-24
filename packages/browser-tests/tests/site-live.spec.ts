@@ -346,6 +346,11 @@ for (const sizeMiB of [0, 256]) {
   });
 }
 
+// Each machine needs its own workspace origin, or one tab shows the other's.
+async function workspacePort(page: Page) {
+  return /localhost:(\d+)\/workspace/.exec((await page.locator("#boot").textContent())!)![1];
+}
+
 async function checkBusyDisk(page: Page) {
   const other = await page.context().newPage();
   try {
@@ -353,6 +358,7 @@ async function checkBusyDisk(page: Page) {
     const input = await waitForShell(other);
     await expect(other.locator("#boot")).toContainText("Local disk in use in another tab.");
     expect(await terminalText(other)).not.toContain("install-lowland");
+    expect(await workspacePort(other)).not.toBe(await workspacePort(page));
     await run(
       input,
       "test ! -b /dev/disk/by-id/virtio-install && ! grep -q ' /boot ' /proc/mounts && printf 'other-%s\\n' live",
