@@ -21,12 +21,8 @@ interface Platform {
    * address space.
    */
   held_memory_limit: { memories: number; bytes: number };
-  /**
-   * How long an idle worker keeps the zeroed memory of its last thread for
-   * its next one, in ms. Dropping it lets an engine that collects dead
-   * memories free its pages and its reservation of address space.
-   */
-  spare_memory_idle_ms: number;
+  /** Whether a buffer freed at once brings the next collection closer. */
+  counts_freed_buffers: boolean;
   /** Whether the engine has the WebKit bug instances.ts works around. */
   memories_must_outlive_instances: boolean;
   /** Whether threads that sleep can stop the engine's collector: see collection.ts. */
@@ -71,8 +67,7 @@ const web: Platform = {
   // collects dead memories promptly, so this caps the memories a reused
   // worker pins by taking a long-lived thread before it collects them.
   held_memory_limit: { memories: 8, bytes: 256 * 2 ** 20 },
-  // A burst of spawns reuses its spares within milliseconds.
-  spare_memory_idle_ms: 1000,
+  counts_freed_buffers: !user_agent.includes("Firefox/"),
   memories_must_outlive_instances: webkit_lacks_memory_fix(user_agent),
   sleep_stops_collector: is_webkit(user_agent),
 };
@@ -113,11 +108,10 @@ function node(getBuiltinModule: GetBuiltinModule, process: NodeProcess): Platfor
     quit() {
       process.exit(0);
     },
-    // Address space is plentiful outside a browser, but V8 seldom collects
-    // an idle worker, so the memories' pages bound the reuse.
+    // Address space is plentiful outside a browser, so the memories' pages
+    // bound the reuse.
     held_memory_limit: { memories: 256, bytes: 512 * 2 ** 20 },
-    // Dropping a spare would free nothing until V8 collects it.
-    spare_memory_idle_ms: Infinity,
+    counts_freed_buffers: true,
     memories_must_outlive_instances: false,
     sleep_stops_collector: false,
   };

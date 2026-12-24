@@ -36,6 +36,7 @@ import type {
   InitMessage,
   PrewarmMessage,
   QuitMessage,
+  ReleaseMessage,
   WorkerMessage,
 } from "./worker.ts";
 import { asyncDispose } from "../internal/disposal.ts";
@@ -94,10 +95,10 @@ export interface BootMachineOptions {
      * a clone or exec takes a worker that is ready instead of waiting for one
      * to start. An idle worker has also made its instance of the kernel, so
      * the thread it gets starts at once. A worker whose thread ended returns to
-     * the pool for another, within limits on the dead user memories the pool's
-     * workers hold until their engine collects them. An idle worker costs an
-     * engine isolate and a kernel instance, a few MB, so a machine that starts
-     * no threads for a few seconds keeps at most two. The default is the
+     * the pool for another, up to twice the pool's size. It first frees the dead
+     * user memories it holds if the pool's workers hold too many. An idle worker
+     * costs an engine isolate and a kernel instance, a few MB, so a machine that
+     * starts no threads for a few seconds keeps at most two. The default is the
      * number of CPUs plus two; 0 turns the pool off.
      */
     readonly workerPool?: number;
@@ -457,16 +458,22 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
               case "worker_idle":
                 // A worker whose thread ended keeps its kernel instance for
                 // another, which saves starting a worker and instantiating the
-                // kernel. But it holds the user memories of its past threads
-                // until it collects them, which may be never if its next
-                // thread lives on, so reused workers hold a bounded total.
+                // kernel. But it may hold user memories, and holds them for as
+                // long as its next thread lives, so reused workers hold a
+                // bounded total. Over that, it offers itself again without
+                // them: turning away a worker that holds none frees nothing.
                 // A spare, the dead memory a worker keeps for its next thread,
                 // gives way instead: the page keeps a worker if it would
                 // without its spare, then asks the longest idle workers to
-                // drop theirs until the spares fit too. The engines that bound
-                // the memories collect a dropped spare promptly.
+                // drop theirs until the spares fit too.
                 holding.set(worker, { memories: message.memories, spare: message.spare });
-                if (current() && idle.length < REUSE_LIMIT * target && within_limit(false)) {
+                if (idle.length >= REUSE_LIMIT * target) {
+                  holding.delete(worker);
+                  worker.post({ type: "quit" } satisfies QuitMessage);
+                } else if (message.memories.length > 0 && !within_limit(false)) {
+                  holding.delete(worker);
+                  worker.post({ type: "release" } satisfies ReleaseMessage);
+                } else {
                   // The worker drops images when its thread cannot use them.
                   held.set(worker, new Set(message.exec_handles));
                   idle.push(worker);
@@ -480,9 +487,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                       spare: null,
                     });
                   }
-                } else {
-                  holding.delete(worker);
-                  worker.post({ type: "quit" } satisfies QuitMessage);
                 }
                 break;
               case "worker_held":
