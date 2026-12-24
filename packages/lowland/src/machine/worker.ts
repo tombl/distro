@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { listen_endpoint, post_endpoint } from "../endpoint.ts";
-import { platform } from "./platform.ts";
+import { platform } from "../platform.ts";
 import { assert } from "../assert.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
@@ -86,15 +85,15 @@ const unavailable = () => {
   throw new Error("not available on worker thread");
 };
 
-const endpoint = platform.worker_endpoint();
+const { parent } = platform;
+assert(parent, "not in a worker");
 const postMessage = (message: WorkerMessage, transfer?: Transferable[]) =>
-  post_endpoint(endpoint, message, transfer);
+  parent.postMessage(message, transfer);
 
 /** Ends this worker. Kernel code must not run in it afterwards. */
 function quit(): void {
-  // Messages posted after platform.quit() are not guaranteed to arrive.
   postMessage({ type: "worker_exit" });
-  platform.quit();
+  platform.exit();
 }
 
 function user_imports({
@@ -748,7 +747,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
   } satisfies Imports;
 }
 
-listen_endpoint(endpoint, {
+platform.listen(parent, {
   message(raw) {
     const message = raw as InitMessage | ForwardedInitMessage;
 
@@ -757,7 +756,7 @@ listen_endpoint(endpoint, {
     // works around a WebKit bug reclaiming shared Wasm memory across JS VMs.
     if (message.type === "forwarded_init") {
       const { port } = message;
-      const stop_listening = listen_endpoint(port, {
+      const stop_listening = platform.listen(port, {
         message(data) {
           stop_listening();
           port.close();

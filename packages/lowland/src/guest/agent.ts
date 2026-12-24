@@ -14,13 +14,13 @@ import {
   type Mount,
   type Unmount,
 } from "./client.ts";
-import { platform } from "./platform.ts";
+import { platform } from "../platform.ts";
 import type { ChildProcess, CommandStatus } from "./process.ts";
 
 let agent_image: Promise<Uint8Array<ArrayBuffer>> | undefined;
 
 function load_agent_image() {
-  return (agent_image ??= platform.load_asset(new URL("../../agent.img", import.meta.url)));
+  return (agent_image ??= platform.read(new URL("../../agent.img", import.meta.url)));
 }
 
 async function agent_device() {

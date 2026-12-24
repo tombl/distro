@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { assert } from "../assert.ts";
-import { listen_endpoint, post_endpoint, type Endpoint } from "../endpoint.ts";
-export type { Endpoint } from "../endpoint.ts";
+import { type Endpoint, platform } from "../platform.ts";
 import {
   type BusDevice,
   type ConnectedVirtioDevice,
@@ -108,7 +107,7 @@ export function workerDevice(endpoint: Endpoint): Promise<Device> {
       cleanup();
       reject(error);
     };
-    cleanup = listen_endpoint(endpoint, {
+    cleanup = platform.listen(endpoint, {
       message(value) {
         const message = value as WorkerMessage;
         if (message?.type === "error") {
@@ -167,7 +166,7 @@ function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): Device {
     cleanup();
     fail(error);
   };
-  cleanup = listen_endpoint(endpoint, {
+  cleanup = platform.listen(endpoint, {
     message: receive,
     error: endpoint_failure,
   });
@@ -188,7 +187,7 @@ function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): Device {
       if (close_started) return close_completion.promise;
       close_started = true;
       connection?.revoke();
-      post_endpoint(endpoint, { type: "close" } satisfies DeviceMessage);
+      endpoint.postMessage({ type: "close" } satisfies DeviceMessage);
       return close_completion.promise;
     },
   };
@@ -251,7 +250,7 @@ function connect_remote_device(
         return;
     }
   };
-  post_endpoint(endpoint, {
+  endpoint.postMessage({
     type: "bind",
     memory: context.memory,
     control: control_buffer,
@@ -260,13 +259,13 @@ function connect_remote_device(
   const device: ConnectedVirtioDevice = {
     set_features(features) {
       assert(features === transport.features);
-      post_endpoint(endpoint, { type: "features", features } satisfies DeviceMessage);
+      endpoint.postMessage({ type: "features", features } satisfies DeviceMessage);
     },
     setup(config_irq, config_address, config_length) {
       assert(config_length >= transport.config.byteLength, "config space too small");
       config_target = new Uint8Array(context.memory.buffer, config_address, config_length);
       config_target.set(transport.config);
-      post_endpoint(endpoint, { type: "setup", config_irq, config_length } satisfies DeviceMessage);
+      endpoint.postMessage({ type: "setup", config_irq, config_length } satisfies DeviceMessage);
     },
     enable_queue(vq, size, descriptor_address, irq) {
       assert(vq < transport.queues, `virtio device has no queue ${vq}`);
@@ -274,7 +273,7 @@ function connect_remote_device(
       const queue_epoch = (queue_epochs[vq] = Atomics.load(control, 1 + vq));
       const device_epoch = Atomics.load(control, 0);
       enabled[vq] = 1;
-      post_endpoint(endpoint, {
+      endpoint.postMessage({
         type: "enable",
         vq,
         size,
@@ -288,10 +287,10 @@ function connect_remote_device(
       assert(vq < transport.queues, `virtio device has no queue ${vq}`);
       enabled[vq] = 0;
       Atomics.add(control, 1 + vq, 1);
-      post_endpoint(endpoint, { type: "disable", vq } satisfies DeviceMessage);
+      endpoint.postMessage({ type: "disable", vq } satisfies DeviceMessage);
     },
     notify(vq) {
-      post_endpoint(endpoint, { type: "notify", vq } satisfies DeviceMessage);
+      endpoint.postMessage({ type: "notify", vq } satisfies DeviceMessage);
     },
     reset() {
       // This executes inside the synchronous Wasm import. Since completions are
@@ -301,7 +300,7 @@ function connect_remote_device(
       Atomics.add(control, 0, 1);
       enabled.fill(0);
       const done = new Promise<void>((resolve) => resets.push(resolve));
-      post_endpoint(endpoint, { type: "reset" } satisfies DeviceMessage);
+      endpoint.postMessage({ type: "reset" } satisfies DeviceMessage);
       return done;
     },
   };
@@ -345,7 +344,7 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
   let closing = false;
 
   const send_error = (error: unknown) =>
-    post_endpoint(endpoint, {
+    endpoint.postMessage({
       type: "error",
       error: serialize_error(error),
     } satisfies WorkerMessage);
@@ -366,8 +365,7 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
             config_target: (length) => new Uint8Array(length),
             publish_config: (irq, value, interrupt) => {
               const copy = value.slice();
-              post_endpoint(
-                endpoint,
+              endpoint.postMessage(
                 { type: "config", irq, config: copy, interrupt } satisfies WorkerMessage,
                 [copy.buffer],
               );
@@ -383,8 +381,7 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
                 return;
               // A chain's outputs may share one buffer, which can be transferred once.
               const transfer = [...new Set(completion.outputs.map(({ data }) => data.buffer))];
-              post_endpoint(
-                endpoint,
+              endpoint.postMessage(
                 {
                   type: "complete",
                   vq,
@@ -423,7 +420,7 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
         case "reset":
           device_epoch = Atomics.load(control!, 0);
           void (connected?.reset() ?? Promise.resolve()).then(() =>
-            post_endpoint(endpoint, { type: "reset_done" } satisfies WorkerMessage),
+            endpoint.postMessage({ type: "reset_done" } satisfies WorkerMessage),
           );
           return;
         case "close":
@@ -432,11 +429,11 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
           void device.shutdown().then(
             () => {
               stop_listening();
-              post_endpoint(endpoint, { type: "closed" } satisfies WorkerMessage);
+              endpoint.postMessage({ type: "closed" } satisfies WorkerMessage);
             },
             (error) => {
               stop_listening();
-              post_endpoint(endpoint, {
+              endpoint.postMessage({
                 type: "closed",
                 error: serialize_error(error),
               } satisfies WorkerMessage);
@@ -449,11 +446,10 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
     }
   };
 
-  stop_listening = listen_endpoint(endpoint, { message: on_message });
+  stop_listening = platform.listen(endpoint, { message: on_message });
   endpoint.start?.();
   const ready_config = description.config.slice();
-  post_endpoint(
-    endpoint,
+  endpoint.postMessage(
     { type: "ready", ...description, config: ready_config } satisfies WorkerMessage,
     [ready_config.buffer],
   );
@@ -479,5 +475,5 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
  * ```
  */
 export function serveDeviceError(endpoint: Endpoint, error: unknown): void {
-  post_endpoint(endpoint, { type: "error", error: serialize_error(error) } satisfies WorkerMessage);
+  endpoint.postMessage({ type: "error", error: serialize_error(error) } satisfies WorkerMessage);
 }

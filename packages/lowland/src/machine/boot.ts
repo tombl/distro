@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
-import { platform, type WorkerHandle } from "./platform.ts";
+import { platform } from "../platform.ts";
 import { configure_machine, run_machine_booted } from "./plugin-internal.ts";
 import type { MachinePluginInput } from "./plugin.ts";
 import { assert, unreachable } from "../assert.ts";
@@ -53,7 +53,7 @@ export class MachinePanicError extends Error {
 }
 
 async function read_resources() {
-  const { bytes, module: vmlinux } = await platform.load_wasm(
+  const { bytes, module: vmlinux } = await platform.read_wasm(
     new URL("../../vmlinux.wasm", import.meta.url),
   );
 
@@ -157,7 +157,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   }
   const { plugins } = configured;
   const bus = new VirtioBus(configured.devices);
-  const workers = new Set<WorkerHandle>();
+  /** How to end each running worker. */
+  const workers = new Set<() => Promise<void>>();
   let closed = false;
   let failed = false;
   let finish_error: unknown;
@@ -188,7 +189,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         }
       }
       try {
-        await Promise.all(Array.from(workers, (worker) => worker.terminate()));
+        await Promise.all(Array.from(workers, (terminate) => terminate()));
       } catch (termination_error) {
         if (!failed) {
           failed = true;
@@ -271,8 +272,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
       if (closed) return;
-      const worker = platform.spawn_worker(name, {
-        on_message(raw) {
+      const worker = platform.spawn_worker(name);
+      const stop_listening = platform.listen(worker, {
+        message(raw) {
           const message = raw as WorkerMessage;
           switch (message.type) {
             case "spawn_worker":
@@ -317,17 +319,21 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
               // The worker closes itself after posting this message. Calling
               // terminate() here races that orderly shutdown and leaks the
               // worker's address-space reservations in WebKit.
-              workers.delete(worker);
+              workers.delete(terminate);
               break;
             }
             default:
               unreachable(message);
           }
         },
-        on_error: fail,
+        error: fail,
       });
-      workers.add(worker);
-      worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
+      const terminate = async () => {
+        stop_listening();
+        await worker.terminate();
+      };
+      workers.add(terminate);
+      worker.postMessage(init, init.type === "forwarded_init" ? [init.port] : undefined);
     };
 
     const spawn_worker = (

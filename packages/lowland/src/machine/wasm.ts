@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { platform } from "./platform.ts";
+import { platform } from "../platform.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
 
 export interface Instance extends WebAssembly.Instance {
@@ -331,9 +331,8 @@ export function kernel_imports({
     },
     halt_worker: () => {
       if (!is_worker) throw new Error("Halt called in main thread");
-      // Messages posted after platform.quit() are not guaranteed to arrive.
       worker_exit();
-      platform.quit();
+      platform.exit();
       throw HALT_KERNEL;
     },
     terminate_machine: (reason) => {
