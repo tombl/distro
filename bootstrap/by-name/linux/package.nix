@@ -9,13 +9,13 @@
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-12-23";
+    passthru.commitDate = "2026-12-24";
     owner = "tombl";
     repo = "linux";
     # GitHub can fail to make an archive of a repository this large.
     forceFetchGit = true;
-    rev = "dd1e8df303618b65022411c313bd68305cd54dc5";
-    hash = "sha256-D5cOJuq4/CZ6UWd571mNkwG92w4JfUNjez3gd8V7M8k=";
+    rev = "b25af1ee646d14102b43c0403354ce269e41720c";
+    hash = "sha256-tsoVymY3/+yK/WGImVLI1gNqqc2gdvrCE49paCBYXZA=";
   },
 }:
 
@@ -28,7 +28,7 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-3N4tqkvk2stD5MOAOeMCBId0MPSr0jqwbKbn8+Marh0=";
+    outputHash = "sha256-fkHTeFU5T+CJ5N1y+nYYyPfnIqbWXl/cPorK6AEb0wE=";
 
     dontFixup = true;
 

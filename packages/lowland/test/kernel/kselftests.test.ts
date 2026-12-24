@@ -30,24 +30,23 @@ import { Console, pack } from "./probe.ts";
 // The last two groups were left out before the kernel had namespaces.
 
 /** The kernel's own tests, from the revision bootstrap/by-name/linux builds. */
-const REVISION = "a728857396fae49a6ba1da44dc999e98f52a2745";
+const REVISION = "b25af1ee646d14102b43c0403354ce269e41720c";
 const SOURCES = {
   "clone3/clone3_selftests.h": "sha256-vMVIk6g57eIjuirTfpn8Wfhbqu0iFY0xeEZmaseflH8=",
   "futex/functional/futex_requeue_pi_mismatched_ops.c":
-    "sha256-SZjJfXqVzbLb3Xn0CdSYRbGi+0AdrspWxmjWNsWnMrs=",
-  "futex/functional/futex_wait_timeout.c": "sha256-UzHeWeR2UJjh6jkX+FBsBvDcI1FUaEYx/vbL/Rl5W6I=",
-  "futex/functional/futex_wait_wouldblock.c": "sha256-gvr7l9yAVR+HQ5ku1u56z4yfmDl5FvcR9minyoFIruE=",
-  "futex/include/futex2test.h": "sha256-ATvBkCc2vIvWgMx8z++AiZF19P7ozki5XyGgHayaFJU=",
-  "futex/include/futextest.h": "sha256-hk70vFIT7ZHdLeCRUyYZzGVaTLPFR+OFbgJzlgRNivc=",
+    "sha256-qSFY1uEihRabkVysXOgInqG+V88MiExYxSg1NRCa5rk=",
+  "futex/functional/futex_wait_timeout.c": "sha256-bPdpsI88FKhJM2ErrjPNhtwi0+8lX0I74YOloQRta/M=",
+  "futex/functional/futex_wait_wouldblock.c": "sha256-GlD+R90EhgZcRQeTDA/9KC12wt14mSw24XSTvEo3Ecw=",
+  "futex/include/futex2test.h": "sha256-wu905X6v5UO8An+c7TcPk+UJ8hxu26tLxFQmvHA5nBI=",
+  "futex/include/futextest.h": "sha256-wB+X3pyOnfM4IMsYp2nSweswqdYRsTbaJxNNrZxw8fQ=",
   "kcmp/kcmp_test.c": "sha256-THvKMZDR/IebJ3+s6g9mkT2OiSA0rdcCgR20wgv7NVo=",
-  "kselftest.h": "sha256-sBoShGhkNJQxa7j5mMgKGqzU5obF8TRGwW4Jkoz5NVw=",
-  "kselftest_harness.h": "sha256-6zF/gLbuYJaST0FNGWvRpYsadWs3k5Swvvuoj9xz9qU=",
+  "kselftest.h": "sha256-Pq001cg+DaRgUXaBSw2YsF9sEfhuwwg/tEqL+SXQxKI=",
+  "kselftest_harness.h": "sha256-d0sow4bqGUZeXzL9L4JPsFOhDQOKKyrNBYJzp7fo/Lw=",
   "mqueue/mq_open_tests.c": "sha256-73X72JBD+SNWxhz7SIvH+LxlmLSNRFlN54shABDyJYc=",
-  "openat2/helpers.c": "sha256-tdksbL3jnSgNxbR/sK/zTYYs+yz0WBVLVKSvM6sRXgI=",
-  "openat2/helpers.h": "sha256-qso2WNZ366n75FDvpLvTZgTYuAiF/uCL1z3nBNFSo/0=",
-  "openat2/openat2_test.c": "sha256-tPOHTztIfIbx1l2ugKeSLb8gIOXlh6OS2/h08uO0l78=",
+  "filesystems/openat2/helpers.h": "sha256-/MkZ4Dxj58vH9Fz2eKYhg5oUtLdVMwkcgq56sHAbRRg=",
+  "filesystems/openat2/openat2_test.c": "sha256-9ymj9878KR0lw+PwemXEN9bXia1JAUuuqi/1hl4AwwY=",
   "pidfd/pidfd.h": "sha256-LFKObZdOMPj8kJWnZlygHNib6tb5A6RKBxLMhtmC0Vk=",
-  "pidfd/pidfd_open_test.c": "sha256-w577ZpOTGrdB2Yg2MHpfhe/m0/IpuW8M84ubr4ssxMc=",
+  "pidfd/pidfd_open_test.c": "sha256-3PEfCwlzj+NKViofFiK5Ob8mcmPdsxKa26CDGuYmZCQ=",
   "pidfd/pidfd_test.c": "sha256-cBHeuDbFgxgYB2ZVmYe3KUjRnlXotQj8q9oyM9y7fQs=",
 };
 
@@ -80,7 +79,17 @@ for name in requeue_pi_mismatched_ops wait_timeout wait_wouldblock; do
 done
 compile -o /out/kcmp_test kcmp/kcmp_test.c
 compile -o /out/mq_open_tests mqueue/mq_open_tests.c
-compile -o /out/openat2_test openat2/openat2_test.c openat2/helpers.c
+# A fixture runs its cases in a fork. This one has no data, so check for openat2() in each case.
+sed -E '
+  /^FIXTURE\\(openat2\\)/,/^FIXTURE_TEARDOWN\\(openat2\\)/d
+  /^TEST_F\\(openat2, / {
+    s/TEST_F\\(openat2, /TEST(/
+    n
+    a\\
+	if (!openat2_supported) SKIP(return, "no openat2()");
+  }
+' filesystems/openat2/openat2_test.c >filesystems/openat2/cases.c
+compile -DKSELFTEST_HARNESS_NO_FORK= -o /out/openat2_test filesystems/openat2/cases.c
 compile -o /out/pidfd_open_test pidfd/pidfd_open_test.c
 compile -o /out/pidfd_test pidfd/pidfd_test.c
 # pidfd_test runs /bin/sleep.
@@ -144,7 +153,9 @@ test("message queue selftest", async (t) => {
 });
 
 test("openat2 selftest", async (t) => {
-  await run(await boot(t), "openat2_test");
+  const output = await run(await boot(t), "openat2_test");
+  assert.match(output, /^# PASSED: 4 \/ 4 tests passed\.$/m);
+  assert.doesNotMatch(output, /# SKIP/);
 });
 
 test("pidfd selftests", async (t) => {
