@@ -317,6 +317,24 @@ test("malformed packets are ignored", () => {
   assert.equal(net.sent.length, 1);
 });
 
+test("a message full of repeated options does not hold up the host", () => {
+  const net = fakeHost();
+  using _server = dhcpServer(net.host);
+  const discover = request(DISCOVER, A);
+  const data = new Uint8Array(65_507);
+  data.set(discover);
+  // Fill the rest with one-byte options that all carry the same code.
+  for (let offset = discover.byteLength - 1; offset < data.byteLength - 3; offset += 3) {
+    data.set([12, 1, 0], offset);
+  }
+  data[data.byteLength - 1] = 255;
+  const start = performance.now();
+  net.deliver(data, A);
+  // Joining the repeats took over 7 seconds. One pass takes about a millisecond.
+  assert.ok(performance.now() - start < 1_000);
+  assert.equal(parse(net.sent[0]!.data).type, 2);
+});
+
 test("addressOf honours its signal and close", async () => {
   const net = fakeHost();
   const server = dhcpServer(net.host);

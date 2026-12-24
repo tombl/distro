@@ -109,10 +109,8 @@ function parse_message(data: Uint8Array): Message | undefined {
     if (offset >= data.byteLength) return;
     const length = data[offset++]!;
     if (offset + length > data.byteLength) return;
-    // RFC 3396 splits long options; join repeats.
-    const value = data.subarray(offset, offset + length);
-    const previous = options.get(code);
-    options.set(code, previous ? new Uint8Array([...previous, ...value]) : value);
+    // Every option read here is at most four bytes, so none is ever split.
+    if (!options.has(code)) options.set(code, data.subarray(offset, offset + length));
     offset += length;
   }
 
