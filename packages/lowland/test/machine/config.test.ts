@@ -34,7 +34,7 @@ test("empty and oversized initramfs", async () => {
 });
 
 test("invalid CPU counts close supplied devices", async () => {
-  for (const cpus of [0, -1, 1.5, NaN, Infinity, 2 ** 32]) {
+  for (const cpus of [0, -1, 1.5, NaN, Infinity, 65, 2 ** 32]) {
     const device = entropyDevice();
     await assert.rejects(bootMachine({ cpus, devices: [device] }), /cpus/);
     await device.virtio.closed;

@@ -61,7 +61,7 @@ export { type ErrnoCode, SystemError } from "../internal/error.ts";
 
 /** The resources and boot configuration of a Linux machine. */
 export interface BootMachineOptions {
-  /** Number of virtual CPUs. Choose explicitly to set guest parallelism. */
+  /** Number of virtual CPUs, from 1 to 64. Choose explicitly to set guest parallelism. */
   readonly cpus: number;
   /** Live hardware and boot contributions, in device-tree order.
    * Ownership transfers on call, even if validation or boot fails.
@@ -180,6 +180,9 @@ function load_resources(kernel?: URL) {
 
 const PAGE_SIZE = 0x10000;
 
+/** The kernel's CONFIG_NR_CPUS. The worker pool starts more than one worker per CPU. */
+const MAX_CPUS = 64;
+
 /*
  * Workers whose threads ended return to the idle pool, which they may grow
  * to this many times its size: the pool refills as soon as a spawn takes a
@@ -285,8 +288,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     void inputs.initramfs.catch(() => {});
     signal?.throwIfAborted();
     bus.validate();
-    if (!Number.isSafeInteger(cpus) || cpus < 1 || cpus > 0xffffffff) {
-      throw new TypeError("cpus must be a positive 32-bit integer");
+    if (!Number.isSafeInteger(cpus) || cpus < 1 || cpus > MAX_CPUS) {
+      throw new TypeError(`cpus must be a whole number from 1 to ${MAX_CPUS}`);
     }
     const pool_size = runtime?.workerPool ?? cpus + 2;
     if (!Number.isSafeInteger(pool_size) || pool_size < 0) {
