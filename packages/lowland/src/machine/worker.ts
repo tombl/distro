@@ -133,6 +133,14 @@ function quit(): void {
   });
 }
 
+/** What the instances in a worker's space share, besides its memory. */
+interface Linkage {
+  table: WebAssembly.Table;
+  /** By the kernel's numbers for them, as the tags are. */
+  globals: WebAssembly.Global[];
+  tags: WebAssembly.Tag[];
+}
+
 /** Reads the imports that the kernel offers a module, a list of struct wasm_offer. */
 function read_offers(
   kernel_memory: WebAssembly.Memory,
@@ -141,8 +149,8 @@ function read_offers(
   {
     functions,
     memory,
-    table,
-  }: { functions: WebAssembly.Table; memory: WebAssembly.Memory; table: WebAssembly.Table },
+    linkage: { table, globals, tags },
+  }: { functions: WebAssembly.Table; memory: WebAssembly.Memory; linkage: Linkage },
 ): WebAssembly.Imports {
   const bytes = new Uint8Array(kernel_memory.buffer);
   const read_name = (address: number) =>
@@ -152,7 +160,18 @@ function read_offers(
     const [module, name, kind, value] = new Uint32Array(kernel_memory.buffer, offers + i * 16, 4);
     // Values of enum wasm_offer_kind in asm/wasm_imports.h. A function is linked
     // directly, so calls into the kernel never pass through JS.
-    const offer = [() => functions.get(value!), () => memory, () => table, () => value!][kind!]!;
+    const offer = [
+      () => functions.get(value!),
+      () => memory,
+      () => table,
+      () => value!,
+      () => (globals[value!] ??= new WebAssembly.Global({ value: "i32", mutable: true }, 0)),
+      // TypeScript's types do not have a tag as an import.
+      () =>
+        (tags[value!] ??= new WebAssembly.Tag({
+          parameters: ["i32"],
+        })) as unknown as WebAssembly.ImportValue,
+    ][kind!]!;
     (imports[read_name(module!)] ??= {})[read_name(name!)] = offer();
   }
   return imports;
@@ -186,8 +205,12 @@ function user_imports({
   const WASM_HANDLER_RETURNED = 0;
   const WASM_HANDLER_ESCAPED = 1;
 
-  const new_table = () => new WebAssembly.Table({ initial: 0, element: "anyfunc" });
-  let table = new_table();
+  const new_linkage = (): Linkage => ({
+    table: new WebAssembly.Table({ initial: 0, element: "anyfunc" }),
+    globals: [],
+    tags: [],
+  });
+  let linkage = new_linkage();
   /** The bytes of a module that the kernel has yet to pass in full. */
   let compiling: Uint8Array<ArrayBuffer> | null = null;
   let compiled: { handle: number; module: WebAssembly.Module } | null = null;
@@ -287,7 +310,7 @@ function user_imports({
 
   // Looks up a guest function pointer the kernel is about to call.
   function user_function(fn: UserWord): Function {
-    const f = table.get(user_word_number(fn));
+    const f = linkage.table.get(user_word_number(fn));
     assert(typeof f === "function", "Invalid function pointer");
     return f;
   }
@@ -340,7 +363,7 @@ function user_imports({
         next = null;
         compiled = null;
         page_modules.clear();
-        table = new_table();
+        linkage = new_linkage();
         // An escape from the replaced image has nowhere to go.
         escape = null;
       },
@@ -354,11 +377,12 @@ function user_imports({
         const module = find_module(handle >>> 0);
         if (!module) return ENOENT;
         try {
+          const { table } = linkage;
           table.grow(Math.max(0, (table_size >>> 0) - table.length));
           const imports = read_offers(kernel_memory, offers >>> 0, count >>> 0, {
             functions: get_kernel_instance().exports.__indirect_function_table,
             memory: context!.memory,
-            table,
+            linkage,
           });
           const instance = make_room(() => new WebAssembly.Instance(module, imports));
           keep_memory(context!.memory, instance);
@@ -369,6 +393,7 @@ function user_imports({
         }
       },
       clear(handle, slot, slots) {
+        const { table } = linkage;
         const end = Math.min((slot >>> 0) + (slots >>> 0), table.length);
         for (let i = slot >>> 0; i < end; i++) table.set(i, null);
         context!.modules.delete(handle >>> 0);
@@ -387,7 +412,7 @@ function user_imports({
       },
       call(slot, arg) {
         try {
-          table.get(user_word_number(slot))(arg);
+          linkage.table.get(user_word_number(slot))(arg);
           console.warn("a thread's entry point returned without exiting");
         } catch (error) {
           if (error === HALT_USER) return 1;
