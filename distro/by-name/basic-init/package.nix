@@ -46,8 +46,8 @@ let
       name,
       source ? "tests/${name}.c",
       extraFlags ? "",
-      # Raises the program's declared memory maximum above the platform's
-      # defaultMaxMemory.
+      # Raises the program's declared memory maximum above the
+      # compiler's default.
       maxMemory ? null,
       contents ? [ ],
       cpus ? 1,
@@ -184,6 +184,10 @@ in
       auxv = installedCheck { name = "auxv"; };
       boot = installedCheck { name = "boot"; };
       brk = installedCheck { name = "brk"; };
+      cancel-blocked = installedCheck {
+        name = "cancel-blocked";
+        cpus = 2;
+      };
       cancellation = installedCheck { name = "cancellation"; };
       c-cleanup = installedCheck {
         name = "c-cleanup";
@@ -244,6 +248,10 @@ in
       signal-temporary-mask = installedCheck { name = "signal-temporary-mask"; };
       sigsetjmp = sigsetjmpCheck;
       sigsetjmp-handler = sigsetjmpHandlerCheck;
+      spawn-stop = installedCheck {
+        name = "spawn-stop";
+        cpus = 2;
+      };
       stdint-limits = installedCheck { name = "stdint-limits"; };
       stdio-unbuffered-proc = installedCheck { name = "stdio-unbuffered-proc"; };
       pthread-getattr-main = installedCheck { name = "pthread-getattr-main"; };
