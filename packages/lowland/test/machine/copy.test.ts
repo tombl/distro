@@ -81,7 +81,9 @@ test("direct copies give the JS copies' results", { skip: !direct_copies_support
   assert.deepEqual([...u().subarray(100, 104)], [0, 0, 3, 4]);
 
   // Growth in either memory is seen at once.
+  assert.equal(copies.memory_size(), 1);
   user.grow(1);
+  assert.equal(copies.memory_size(), 2);
   assert.equal(copies.write_zeroes(PAGE, 16), 0);
   kernel.grow(1);
   assert.equal(copies.read(2 * PAGE, 102, 2), 0);
@@ -112,6 +114,10 @@ test(
         copies.copied(user);
         return 0;
       },
+      memory_size: () => {
+        calls++;
+        return 1;
+      },
     };
     copies = KernelCopies.create(kernel)!;
     copies.bind(js);
@@ -121,6 +127,7 @@ test(
     assert.equal(copies.imports.read(0, 8, 1), 0);
     assert.equal(copies.imports.write(16, 0, 1), 0);
     assert.equal(copies.imports.write_zeroes(8, 1), 0);
+    assert.equal(copies.imports.memory_size(), 1);
     assert.equal(calls, 16);
     assert.equal(new Uint8Array(kernel.buffer)[0], 42);
     assert.equal(new Uint8Array(user.buffer)[16], 42);

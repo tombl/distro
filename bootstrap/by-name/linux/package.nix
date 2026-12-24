@@ -14,8 +14,8 @@
     repo = "linux";
     # GitHub can fail to make an archive of a repository this large.
     forceFetchGit = true;
-    rev = "b25af1ee646d14102b43c0403354ce269e41720c";
-    hash = "sha256-tsoVymY3/+yK/WGImVLI1gNqqc2gdvrCE49paCBYXZA=";
+    rev = "b2d033f43c65540a18b590b8315cf05308aa3a65";
+    hash = "sha256-r77YPHPL0WqsGvzmmvT9KSjKmOPE71yJTq7R4Ku3rfA=";
   },
 }:
 

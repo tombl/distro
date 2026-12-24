@@ -57,6 +57,7 @@ interface BootOptions {
   devices?: readonly Device[];
   args?: readonly string[];
   workerPool?: number;
+  memory?: number;
 }
 
 // Boots a machine with the guest agent and enters its system.
@@ -64,6 +65,7 @@ async function bootGuest(options: BootOptions = {}) {
   const agent = guestAgent();
   const machine = await bootMachine({
     cpus: options.cpus ?? 1,
+    memory: options.memory,
     runtime: { workerPool: options.workerPool },
     devices: [
       blockDevice(memoryStorage(await rootfs), { serial: "root" }),
@@ -302,6 +304,40 @@ const reuseReservations = (processes: number) =>
     await settle();
     return { ...result, before, after: await memoryHeadroom() };
   });
+
+/**
+ * Starts programs until the machine, which may reserve `budget` bytes of the
+ * page's address space and has `memory` bytes of RAM, refuses one.
+ */
+const memoryBudget = async (budget: number, memory: number) => {
+  const commit = Math.floor((budget - memory) / 1024);
+  const { machine, guest } = await bootGuest({
+    memory,
+    args: ["sysctl.vm.overcommit_memory=2", `sysctl.vm.overcommit_kbytes=${commit}`],
+  });
+  try {
+    // Builtins only: at the limit the shell can start nothing else.
+    const script = [
+      "n=0",
+      `figures() { while read a b c; do case $a in MemFree:|Committed_AS:) echo "$1 $a $b";; esac; done </proc/meminfo; }`,
+      "figures idle",
+      "trap 'figures held; kill $pids' EXIT",
+      'while [ $n -lt 300 ]; do sleep 120 & pids="$pids $!"; n=$((n+1)); done',
+    ].join("\n");
+    const started = performance.now();
+    const result = await collectProcess(await guest.spawn(["sh", "-c", script]));
+    const group = [
+      "mkdir -p /sys/fs/cgroup; mount -t cgroup2 none /sys/fs/cgroup; cd /sys/fs/cgroup",
+      "echo +memory >cgroup.subtree_control; mkdir box; echo 48M >box/memory.max",
+      "(echo 0 >box/cgroup.procs; tail -c 100000000 /dev/zero); echo status $?",
+      "echo peak $(cat box/memory.peak)",
+    ].join("\n");
+    const boxed = await collectProcess(await guest.spawn(["timeout", "20", "sh", "-c", group]));
+    return { ms: performance.now() - started, ...result, boxed };
+  } finally {
+    await machine.close();
+  }
+};
 
 const processReservations = (count: number) =>
   withGuest(async (guest) => {
@@ -880,6 +916,7 @@ export const hooks = {
   reuseReservations,
   execReservations,
   processReservations,
+  memoryBudget,
   remoteMemoryMetadata,
   startRemoteMemoryLifecycle,
   countRemoteMemoryLifecycleKernelThreads,

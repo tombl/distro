@@ -73,6 +73,16 @@ readonly cpus: number;
 
 Number of virtual CPUs. Choose explicitly to set guest parallelism.
 
+### BootMachineOptions.memory
+
+```ts
+readonly memory?: number;
+```
+
+RAM in bytes, which the kernel and every program share, in whole 64 KiB
+pages. The default, just under 4 GiB, is also the most. A guest that runs
+out reclaims caches, then kills its largest program.
+
 ### BootMachineOptions.devices
 
 ```ts
