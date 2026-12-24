@@ -51,7 +51,10 @@ export interface RunResult {
 
 /** Options for {@link Guest.shutdown} and {@link Guest.reboot}. */
 export interface PowerOptions {
-  /** Time to finish before the machine is killed, in milliseconds. Defaults to 30 000. */
+  /**
+   * Time to finish before the machine is killed, in milliseconds. Defaults to
+   * 30 000. `Infinity` waits as long as it takes.
+   */
   timeoutMs?: number;
 }
 
@@ -227,6 +230,9 @@ export function guestAgent(vsock = vsockDevice()): GuestAgent {
   };
 }
 
+/** The longest delay a timer takes, 24 days. It fires at once for a longer one. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 async function enter_root(
   session: GuestSession,
   client: ReturnType<typeof create_guest_client>,
@@ -278,9 +284,8 @@ function guest_session(session: GuestSession, machine: Machine): Guest {
       if (!(await signal_init(session, signal))) throw new Error("could not signal guest init");
       return machine.exited;
     };
-    const timer = setTimeout(() => {
-      void machine.close();
-    }, timeoutMs);
+    const timer =
+      timeoutMs > MAX_TIMER_MS ? undefined : setTimeout(() => void machine.close(), timeoutMs);
     try {
       power = Promise.race([machine.exited, send()]);
       return await power;

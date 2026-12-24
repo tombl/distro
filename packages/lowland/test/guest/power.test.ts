@@ -170,6 +170,11 @@ test("a rejected reboot request does not cancel a queued shutdown", async (t) =>
   assert.deepEqual(await within(20_000, exit), { reason: "poweroff" });
 });
 
+test("shutdown takes a deadline too long for a timer", async (t) => {
+  const { guest } = await boot_system(t);
+  assert.deepEqual(await guest.shutdown({ timeoutMs: Infinity }), { reason: "poweroff" });
+});
+
 for (const action of ["shutdown", "reboot"] as const) {
   test(`${action} enforces its deadline when the agent stops responding`, async (t) => {
     const { machine, guest } = await boot_system(t);
