@@ -10,6 +10,12 @@ const MAX_TRAILER_BYTES = 65536;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+/** Fetch represents header bytes as code points. TextDecoder's latin1 is windows-1252. */
+const decode_bytes = (bytes: Uint8Array) => {
+  let text = "";
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return text;
+};
 const NON_CRLF_LINE_ENDING_RE = /(^|[^\r])\n/;
 const OPTIONAL_CRLF_RE = /\r?\n/;
 const HEADER_NAME_WHITESPACE_RE = /\s/;
@@ -48,7 +54,7 @@ function parse_head(text: string, strict_crlf: boolean): HttpHead {
     if (INVALID_HEADER_VALUE_RE.test(raw_value)) {
       throw new Error(`malformed HTTP header: ${header}`);
     }
-    const value = raw_value.trim();
+    const value = raw_value.replace(/^[ \t]+|[ \t]+$/g, "");
     rawHeaders.push([name, value]);
     headers.append(name, value);
   }
@@ -124,7 +130,7 @@ export class ByteReader {
           end = next + 1;
         }
         if (end > MAX_HEAD_BYTES) throw new Error("HTTP head too large");
-        const text = decoder.decode(this.#consume(end));
+        const text = decode_bytes(this.#consume(end));
         return parse_head(text, this.#strict_crlf);
       }
       searched = Math.max(0, bytes.byteLength - 3);
@@ -359,5 +365,5 @@ export function strip_hop_by_hop(headers: Headers, additional: readonly string[]
 export function serialize_head(line: string, headers: Headers): Uint8Array {
   let text = `${line}\r\n`;
   for (const [name, value] of headers) text += `${name}: ${value}\r\n`;
-  return encoder.encode(`${text}\r\n`);
+  return Uint8Array.from(`${text}\r\n`, (char) => char.charCodeAt(0));
 }

@@ -242,6 +242,17 @@ describe("httpToFetch", () => {
     assert.equal(split_response(raw).body, "");
   });
 
+  it("carries header bytes outside ASCII unchanged", async () => {
+    const raw = await exchange_raw(
+      httpToFetch((request) => {
+        // "à" ends in the byte 0xa0, which is a space in Latin-1.
+        return new Response("", { headers: { "x-name": request.headers.get("x-name")! } });
+      }),
+      "GET / HTTP/1.1\r\nHost: a.test\r\nX-Name: 日本 voilà\r\n\r\n",
+    );
+    assert.match(raw, /\r\nx-name: 日本 voilà\r\n/);
+  });
+
   it("finishes without a reply when the client sends nothing", async () => {
     const { connection, session } = connection_pair();
     const served = Promise.resolve(httpToFetch(() => assert.fail("no request"))(session));
@@ -396,6 +407,21 @@ describe("fetchToHttp", () => {
     });
     const response = await fetchToHttp(connect)(new Request("http://a.test/"));
     assert.equal(await response.text(), "part one, part two");
+  });
+
+  it("accepts a header that is not ASCII, such as a file name", async () => {
+    const { connect } = server(async (_request, writer) => {
+      await writer.write(
+        encoder.encode('HTTP/1.1 200 OK\r\nContent-Disposition: filename="日本.txt"\r\n\r\nok'),
+      );
+      await writer.close();
+    });
+    const response = await fetchToHttp(connect)(new Request("http://a.test/"));
+    // Fetch represents each byte as one code point.
+    const value = Uint8Array.from(response.headers.get("content-disposition")!, (char) =>
+      char.charCodeAt(0),
+    );
+    assert.equal(decoder.decode(value), 'filename="日本.txt"');
   });
 
   it("gives no body for 204 and closes the connection", async () => {
