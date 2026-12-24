@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>A terminated worker's queued message keeps its memory</title>
+<p>Each round starts a worker that posts a 4 GiB WebAssembly.Memory (one page used), and terminates it before its message is handled.</p>
+<pre id="log"></pre>
+<script type="module">
+const ROUNDS = 60;
+const log = (text) => { document.getElementById("log").textContent += text + "\n"; };
+const source = (viaPort) => `
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 65535, shared: true });
+  onmessage = () => {
+    if (${viaPort}) {
+      const { port1, port2 } = new MessageChannel();
+      postMessage("port", [port1]);
+      port2.postMessage(memory);
+    } else {
+      postMessage(memory);
+    }
+  };
+  postMessage("ready");`;
+async function test(name, viaPort) {
+  const url = URL.createObjectURL(new Blob([source(viaPort)], { type: "text/javascript" }));
+  for (let round = 1; round <= ROUNDS; round++) {
+    const worker = new Worker(url);
+    const failed = await new Promise((resolve) => {
+      worker.onmessage = () => resolve(null);
+      worker.onerror = (event) => resolve(event.message || "error");
+    });
+    if (failed) { log(`${name}: FAIL in round ${round} of ${ROUNDS}: ${failed}`); return; }
+    worker.postMessage("go");
+    // The page is busy, so the worker's message waits in the queue when the worker is terminated.
+    const start = performance.now();
+    while (performance.now() - start < 30);
+    worker.terminate();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  log(`${name}: PASS, ${ROUNDS} rounds`);
+}
+log(navigator.userAgent);
+await test("memory in the message itself", false);
+await test("memory posted to the port that the message carries", true);
+log("done");
+</script>
