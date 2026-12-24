@@ -139,6 +139,8 @@ place() {
     restore_special "$1" "$2"
     (cd "$1" && find . -mindepth 1 ! -type l -print0) | (cd "$2" && xargs -0 -r chmod u+w)
   else
+    # cp would put the file inside, under its staged name.
+    [ ! -d "$2" ] || fail "${2#"$root"} is a directory: name the file to create in it"
     cp -a "$1" "$2"
     chown -R -h 0:0 "$2"
     restore_special "$1" "$2"

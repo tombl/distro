@@ -259,6 +259,18 @@ test("rejects package names that apk would misread", async () => {
   }
 });
 
+test("refuses to put a file where the image has a directory", async (t) => {
+  const directory = await scratch(t);
+  const input = join(directory, "hosts");
+  await writeFile(input, "127.0.0.1 localhost\n");
+  const output = join(directory, "image.erofs");
+  await assert.rejects(
+    buildImage({ packages: [busybox_package], files: { "/usr/bin": input }, output }),
+    /\/usr\/bin is a directory: name the file to create in it/,
+  );
+  assert.deepEqual(await readdir(directory), ["hosts"]);
+});
+
 test("keeps an existing output when a build fails", async (t) => {
   const directory = await scratch(t);
   const output = join(directory, "image.erofs");
