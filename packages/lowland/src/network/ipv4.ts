@@ -3,12 +3,13 @@
 import { checksum } from "../internal/checksum.ts";
 import {
   device_mac,
+  large_peers,
   large_receivers,
   type EthernetNetwork,
   type EthernetPort,
   type MacAddress,
 } from "../internal/ethernet.ts";
-import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
+import { Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
 import { Arp } from "./arp.ts";
 import { EthernetHeader } from "./ethernet.ts";
 import { answer_echo } from "./icmp.ts";
@@ -26,7 +27,14 @@ import {
   type IpPacket,
   type LinkPeer,
 } from "./inet.ts";
-import type { IPv4Host, UdpConnectOptions, UdpConnection } from "./types.ts";
+import { TcpLayer } from "./tcp.ts";
+import type {
+  IPv4Host,
+  TcpConnectOptions,
+  TcpConnection,
+  UdpConnectOptions,
+  UdpConnection,
+} from "./types.ts";
 import { UdpLayer } from "./udp.ts";
 import { dispose } from "../internal/disposal.ts";
 
@@ -112,7 +120,7 @@ export interface IPv4HostOptions {
 /**
  * Puts an IPv4 host on an Ethernet network at `cidr`, e.g. `192.0.2.1/24`.
  * It answers ARP and pings for its address and resolves on-link peers by ARP,
- * speaks UDP to them, and can take over traffic that peers route
+ * speaks TCP and UDP to them, and can take over traffic that peers route
  * through it: frames addressed to its MAC but to another IP.
  */
 export function ipv4Host(
@@ -149,14 +157,14 @@ export function ipv4Host(
     id: number,
     flags_and_fragment_offset: number,
   ) {
-    const frame = new Bytes(EthernetHeader.size + Ipv4Header.size + payload.byteLength);
-    frame.alloc(EthernetHeader).value = {
+    const frame = new Uint8Array(EthernetHeader.size + Ipv4Header.size + payload.byteLength);
+    const view = new DataView(frame.buffer);
+    EthernetHeader.set(view, 0, {
       destination: [...mac],
       source: [...macAddress],
       type: EthernetType.IPv4,
-    };
-    const header = frame.alloc(Ipv4Header);
-    header.value = {
+    });
+    Ipv4Header.set(view, EthernetHeader.size, {
       version_and_header_length: 0x45,
       type_of_service: 0,
       total_length: Ipv4Header.size + payload.byteLength,
@@ -167,12 +175,11 @@ export function ipv4Host(
       header_checksum: 0,
       source,
       destination,
-    };
-    header.value.header_checksum = checksum(
-      frame.array.subarray(EthernetHeader.size, EthernetHeader.size + Ipv4Header.size),
-    );
-    frame.append(payload);
-    return frame.array;
+    });
+    const header = frame.subarray(EthernetHeader.size, EthernetHeader.size + Ipv4Header.size);
+    new Ipv4Header(header).header_checksum = checksum(header);
+    frame.set(payload, EthernetHeader.size + Ipv4Header.size);
+    return frame;
   }
 
   async function send(
@@ -181,13 +188,16 @@ export function ipv4Host(
     destination: number,
     protocol: number,
     payload: Uint8Array,
+    segment_size?: number,
   ) {
     if (closed) throw new Error("IPv4 host is closed");
     if (payload.byteLength > MAX_IP_PAYLOAD) throw new RangeError("IPv4 payload is too large");
     const id = identification++ & 0xffff;
-    if (payload.byteLength <= IP_FRAGMENT_PAYLOAD) {
-      // Don't Fragment: everything this host sends fits one frame.
-      await port.send(ip_frame(mac, source, destination, protocol, payload, id, 0x4000));
+    if (segment_size !== undefined || payload.byteLength <= IP_FRAGMENT_PAYLOAD) {
+      // TCP segmentation belongs to the link. Never fragment it at IP.
+      const frame = ip_frame(mac, source, destination, protocol, payload, id, 0x4000);
+      if (segment_size !== undefined) await port.sendLarge!(frame, segment_size);
+      else await port.send(frame);
       return;
     }
     for (let offset = 0; offset < payload.byteLength; offset += IP_FRAGMENT_PAYLOAD) {
@@ -211,6 +221,7 @@ export function ipv4Host(
   const ip: IpLayer = {
     address,
     send,
+    canOffload: (peer) => !!port.sendLarge && large_peers.has(peer.signal),
     isBroadcast: is_broadcast,
     resolve(destination: number, signal?: AbortSignal): Promise<LinkPeer> {
       if (closed) return Promise.reject(new Error("IPv4 host is closed"));
@@ -226,6 +237,7 @@ export function ipv4Host(
       return arp.resolve(destination, signal);
     },
   };
+  const tcp = new TcpLayer(ip);
   const udp = new UdpLayer(ip);
 
   function discard_reassembly(key: string) {
@@ -331,11 +343,12 @@ export function ipv4Host(
   function receive(frame: Uint8Array, signal: AbortSignal) {
     if (closed || signal.aborted || frame.byteLength < EthernetHeader.size) return;
     const ethernet = new EthernetHeader(frame);
-    const destination_mac = ethernet.destination;
+    // FixedArray creates live accessors for every byte. Here we only compare or copy.
+    const destination_mac = frame.subarray(0, 6);
     const mac_broadcast = macEqual(destination_mac, BROADCAST_MAC);
     // A switch floods frames for unknown MACs; they are not for us.
     if (!mac_broadcast && !macEqual(destination_mac, macAddress)) return;
-    const source_mac = [...ethernet.source] as unknown as MacAddress;
+    const source_mac = [...frame.subarray(6, 12)] as unknown as MacAddress;
     if (macEqual(source_mac, macAddress) || source_mac[0]! & 1) return;
     if (ethernet.type === EthernetType.ARP) {
       arp.receive(frame, signal);
@@ -361,7 +374,8 @@ export function ipv4Host(
       local,
       broadcast: broadcast || mac_broadcast,
     };
-    if (fragment.protocol === IpProtocol.UDP) udp.receive(packet);
+    if (fragment.protocol === IpProtocol.TCP) tcp.receive(packet);
+    else if (fragment.protocol === IpProtocol.UDP) udp.receive(packet);
     else if (fragment.protocol === IpProtocol.ICMP) answer_echo(ip, packet);
   }
 
@@ -375,13 +389,20 @@ export function ipv4Host(
   large_receivers.add(deliver);
   const port: EthernetPort = lan.addPort(deliver);
 
-  async function connect(destination: string, options: UdpConnectOptions): Promise<UdpConnection> {
+  function connect(destination: string, options: TcpConnectOptions): Promise<TcpConnection>;
+  function connect(destination: string, options: UdpConnectOptions): Promise<UdpConnection>;
+  async function connect(
+    destination: string,
+    options: TcpConnectOptions | UdpConnectOptions,
+  ): Promise<TcpConnection | UdpConnection> {
     const target = ipv4Number(destination);
-    return udp.connect(target, options.port, options.signal);
+    if (options.transport === "udp") return udp.connect(target, options.port, options.signal);
+    return tcp.connect(target, options.port, options.signal);
   }
 
   function close() {
     if (closed) return;
+    tcp.close();
     udp.close();
     closed = true;
     arp.close();
@@ -394,7 +415,9 @@ export function ipv4Host(
     prefixLength,
     macAddress,
     connect,
+    listenTcp: (local_port, handler) => tcp.listen(local_port, handler),
     bindUdp: (local_port, handler) => udp.bind(local_port, handler),
+    forwardTcp: (handler) => tcp.forward(handler),
     forwardUdp: (handler) => udp.forward(handler),
     close,
     [dispose]: close,
