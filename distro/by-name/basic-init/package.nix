@@ -95,6 +95,13 @@ let
     contents = [ posixSpawnStressPackage ];
   };
 
+  growWhileThreadsEndPackage = buildInit "basic-init-grow-while-threads-end" "tests/grow-while-threads-end.c";
+  growWhileThreadsEndDisk = vm-test.testDisk {
+    name = "basic-init-grow-while-threads-end";
+    init = "${growWhileThreadsEndPackage}/bin/init";
+    contents = [ growWhileThreadsEndPackage ];
+  };
+
   posixSpawnStressCheck = installedCheck {
     name = "posix-spawn-stress";
     heavy = true;
@@ -179,7 +186,12 @@ let
 in
 (buildInitWith "basic-init" "init.c" "").overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
-    inherit posixSpawnStressDisk remoteMemoryDisk schedulerHandoffDisk;
+    inherit
+      growWhileThreadsEndDisk
+      posixSpawnStressDisk
+      remoteMemoryDisk
+      schedulerHandoffDisk
+      ;
     tests = {
       auxv = installedCheck { name = "auxv"; };
       boot = installedCheck { name = "boot"; };

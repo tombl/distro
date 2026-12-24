@@ -22,6 +22,7 @@ const site = process.argv.includes("--site");
 
 const assets = new Set([
   "boot.cpio",
+  "grow-while-threads-end.erofs",
   "opfs-disk-worker.js",
   "posix-spawn-stress.erofs",
   "remote-vm.erofs",
