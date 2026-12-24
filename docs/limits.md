@@ -30,6 +30,9 @@ a system call. One stuck in a loop without system calls ignores even
 stops. A thread that spins while waiting for another has the same effect, so
 make it call `sched_yield()` or sleep. To enforce a deadline on code you do not
 control, [stop the whole machine](recipes/programs.md#run-untrusted-code-with-a-deadline).
+While a program loops, a writable disk cannot finish syncing, even with other
+CPUs free, and `shutdown()` runs into its deadline. Sync before you start code
+that might loop.
 
 **Large programs start slowly.** The first run in a machine compiles the whole
 program.
@@ -52,12 +55,16 @@ A guest reaches your host only through the devices you attach:
 
 - **Shared directories** give the guest the access their backend allows. A
   read-only mount is not enough, because the guest is root and can mount it
-  again. Pass `readOnly` to `NodeFS`.
+  again. Pass `readOnly` to `NodeFS`. Share a writable directory from one host
+  process at a time. Guests of two processes that work together can swap a
+  directory for a link between the check and the use, and get out of it.
 - **Disks** are read-only unless you open their storage with `writable: true`.
 - **Networks** connect the guest to every other machine on the same switch. The
   Node proxies connect to anything your process can reach, including your
-  local network. To restrict that, [check each connection](recipes/networking.md#restrict-outgoing-connections).
+  local network. `natNetwork()` leaves out the host's loopback. To restrict that, [check each connection](recipes/networking.md#restrict-outgoing-connections).
 - **Program output, files and replies** from the guest are untrusted input.
+- **Memory and open files** are your process's own. Root in a guest can use them
+  up, so run guests you don't trust in a process you can afford to lose.
 
 A machine without a network card has no network outside itself, and one without
 a shared directory cannot see your files.
@@ -68,9 +75,13 @@ Linux keeps recent writes in memory. Call `await guest.fs.sync()` after writes
 that matter, and `await guest.shutdown()` before you dispose of the machine.
 Closing a tab or killing a machine can lose the rest.
 
-A writable disk belongs to one machine at a time. In a browser, a second tab
+A writable disk belongs to one machine at a time. In Node.js nothing checks
+that between processes, and both machines lose data. In a browser, a second tab
 that opens the same file gets a `NoModificationAllowedError`. Browsers can also
 evict stored data. Call `navigator.storage.persist()` to ask them not to.
+
+A directory shared from a disk that ignores case, as macOS and Windows disks do,
+refuses a rename in the browser that changes only the case of a name.
 
 ## Browsers and Node.js
 
