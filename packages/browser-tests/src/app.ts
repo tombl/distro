@@ -471,7 +471,7 @@ async function fetchBytes(path: string) {
 const probes = fetchBytes("/probes.cpio");
 
 /** Runs a kernel probe from packages/lowland/test/kernel, which passes by exiting with status 0. */
-async function runProbe(name: string, cpus: number) {
+async function runProbe(name: string, cpus: number, args: string[] = []) {
   let output = "";
   const decoder = new TextDecoder();
   const console = new WritableStream<Uint8Array>({
@@ -482,7 +482,7 @@ async function runProbe(name: string, cpus: number) {
     },
   });
   await using machine = await bootMachine({
-    args: [`PROBE=${name}`],
+    args: [`PROBE=${name}`, ...args],
     cpus,
     initramfs: [await probes],
     devices: [consoleDevice(null, console)],
@@ -503,6 +503,11 @@ const posixSpawnHandoffStress = () => runProbe("posix-spawn-stress", 1);
 const growWhileThreadsEnd = () => runProbe("grow-while-threads-end", 4);
 
 const threadTraps = () => runProbe("thread-trap", 1);
+
+/** Without `endless`, the engine must be able to stop a loop in Wasm. */
+const killLoops = (endless: boolean) => runProbe("kill-busy", 4, endless ? ["ENDLESS=1"] : []);
+
+const shareBusyCpu = () => runProbe("busy-cpu", 1);
 
 async function lookup(fs: BrowserFS, parent: BrowserFS["root"], name: string) {
   const node = await fs.lookup(parent, name);
@@ -890,6 +895,8 @@ export const hooks = {
   posixSpawnHandoffStress,
   growWhileThreadsEnd,
   threadTraps,
+  killLoops,
+  shareBusyCpu,
   opfsVirtioFileSystem,
   opfsVirtioFileSystemGuest,
   execCacheOpfs,

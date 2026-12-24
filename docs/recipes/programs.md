@@ -60,8 +60,8 @@ await guest.run(["sleep", "30"], { signal: AbortSignal.timeout(1000) });
 // rejects with a TimeoutError
 ```
 
-This cannot stop a program in a loop without system calls. See
-[the limits](../limits.md#programs).
+This stops any program, but in Safari a loop without system calls keeps
+[using one of the host's cores](../limits.md#programs).
 
 ## Run untrusted code with a deadline
 
