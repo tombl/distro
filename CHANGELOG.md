@@ -194,6 +194,13 @@
   the guest sees as EIO, instead of stopping the machine.
 - Fixed `ADB integrity error`s when an apk package was rebuilt: the
   repository publishes content-addressed package files.
+- Fixed `timed out connecting to guest vsock port 1025` ending long builds. A
+  guest whose programs compute on every CPU can take longer than 5 seconds to
+  answer. Once a guest has answered, `connect()` on its vsock device has no
+  deadline unless you pass `timeoutMs`. It still rejects when the guest refuses
+  the connection or the machine ends.
+- Fixed device interrupts, and with them the host's connections, waiting for a
+  program that computes on one CPU while other CPUs are idle.
 - Fixed processes without a console receiving each other's standard
   descriptors, which made `exec()` of a missing program resolve instead of
   rejecting with `ENOENT`.
