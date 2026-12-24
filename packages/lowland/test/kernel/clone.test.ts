@@ -34,6 +34,12 @@ test("a cloned copy keeps the parent's memory limit", async (t) => {
   await assertPassed(machine, clone_memory_limit);
 });
 
+test("clone3 is unsupported, and leaves the machine running", async (t) => {
+  const clone3_unsupported = await probe(t, "clone3-unsupported");
+  await using machine = await bootMachine({ cpus: 1, ...clone3_unsupported });
+  await assertPassed(machine, clone3_unsupported);
+});
+
 test("a process with several threads cannot clone its memory", async (t) => {
   const clone_multithreaded_no_vm = await probe(t, "clone-multithreaded-no-vm");
   await using machine = await bootMachine({ cpus: 1, ...clone_multithreaded_no_vm });
