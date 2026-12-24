@@ -338,7 +338,7 @@ test("the package collection can be planned", async () => {
   const names = targets.map(({ name }) => name);
   assert.ok(names.includes("zlib") && names.includes("sqlite3") && !names.includes("lib"));
   const archives = await downloads(targets, memoryStore());
-  assert.ok(archives.has(seedPin().hash));
+  assert.ok(archives.has(seedPin().hash) && archives.has(seedPin("rust").hash));
   assert.ok(archives.size > 5);
   for (const name of names) assert.ok(shardOf(name, 8) >= 0 && shardOf(name, 8) < 8);
 });

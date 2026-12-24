@@ -1,0 +1,85 @@
+diff --git a/build.rs b/build.rs
+index 6ecd018..19fe39f 100644
+--- a/build.rs
++++ b/build.rs
+@@ -126,6 +126,7 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
+ 
+     let target = env::var("TARGET").unwrap();
+     let windows = target.contains("windows");
++    let wasm32_linux = target == "wasm32-unknown-linux-musl";
+     let dst = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+     let include = dst.join("include");
+     let mut cfg = cc::Build::new();
+@@ -185,6 +186,13 @@ The build is now aborting. To disable, unset the variable or use `LIBGIT2_NO_VEN
+         .define("MAX_NAME_COUNT", Some("10000"));
+     add_pcre2_files(&mut cfg);
+ 
++    if wasm32_linux {
++        // libgit2's NO_MMAP configuration uses pread/pwrite in the operations
++        // which otherwise depend on mapped files.
++        cfg.define("NO_MMAP", Some("1"));
++        cfg.define("GIT_WASM32_LINUX", Some("1"));
++    }
++
+     cfg.file("libgit2/src/util/allocators/failalloc.c");
+     cfg.file("libgit2/src/util/allocators/stdalloc.c");
+ 
+@@ -359,6 +367,20 @@ fn add_c_files(build: &mut cc::Build, path: impl AsRef<Path>) {
+         if e.file_type().unwrap().is_dir() {
+             // skip dirs for now
+         } else if path.extension().and_then(|s| s.to_str()) == Some("c") {
++            // The Unix process implementation is only used by SSH transports,
++            // and this target has no fork. Do not compile it when the crate's
++            // SSH feature is disabled.
++            if env::var("TARGET").ok().as_deref() == Some("wasm32-unknown-linux-musl")
++                && env::var_os("CARGO_FEATURE_SSH").is_none()
++                && path.file_name().and_then(|name| name.to_str()) == Some("process.c")
++                && path
++                    .parent()
++                    .and_then(|parent| parent.file_name())
++                    .and_then(|name| name.to_str())
++                    == Some("unix")
++            {
++                continue;
++            }
+             build.file(&path);
+         }
+     }
+diff --git a/libgit2/src/util/integer.h b/libgit2/src/util/integer.h
+index a9e416c..6732508 100644
+--- a/libgit2/src/util/integer.h
++++ b/libgit2/src/util/integer.h
+@@ -53,7 +53,12 @@ GIT_INLINE(int) git__is_int(int64_t p)
+ #if (__has_builtin(__builtin_add_overflow) || \
+      (defined(__GNUC__) && (__GNUC__ >= 5)))
+ 
+-# if (SIZE_MAX == UINT_MAX)
++# if defined(GIT_WASM32_LINUX)
++#  define git__add_sizet_overflow(out, one, two) \
++     __builtin_add_overflow(one, two, out)
++#  define git__multiply_sizet_overflow(out, one, two) \
++     __builtin_mul_overflow(one, two, out)
++# elif (SIZE_MAX == UINT_MAX)
+ #  define git__add_sizet_overflow(out, one, two) \
+      __builtin_uadd_overflow(one, two, out)
+ #  define git__multiply_sizet_overflow(out, one, two) \
+diff --git a/libgit2/src/util/unix/process.c b/libgit2/src/util/unix/process.c
+index 72308b1..b2f6c81 100644
+--- a/libgit2/src/util/unix/process.c
++++ b/libgit2/src/util/unix/process.c
+@@ -371,7 +371,14 @@ int git_process_start(git_process *process)
+ 		goto on_error;
+ 	}
+ 
+-	switch (pid = fork()) {
++#ifdef GIT_WASM32_LINUX
++	/* There is no fork(), so ssh remotes report this error. */
++	errno = ENOSYS;
++	pid = -1;
++#else
++	pid = fork();
++#endif
++	switch (pid) {
+ 	case -1:
+ 		git_error_set(GIT_ERROR_OS, "could not fork");
+ 		goto on_error;

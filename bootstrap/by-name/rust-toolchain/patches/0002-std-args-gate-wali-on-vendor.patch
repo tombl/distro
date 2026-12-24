@@ -1,0 +1,13 @@
+diff --git a/library/std/src/sys/args/mod.rs b/library/std/src/sys/args/mod.rs
+index c8011a6f..d320b34c 100644
+--- a/library/std/src/sys/args/mod.rs
++++ b/library/std/src/sys/args/mod.rs
+@@ -18,7 +18,7 @@ cfg_select! {
+         all(
+             target_family = "unix",
+             not(any(
+-                all(target_family = "wasm", target_os = "linux"),
++                all(target_family = "wasm", target_os = "linux", target_vendor = "wali"),
+                 target_os = "espidf",
+                 target_os = "vita"
+             ))

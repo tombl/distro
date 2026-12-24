@@ -11,6 +11,7 @@ import {
   tree,
 } from "../../build/value.ts";
 import { VERSION } from "../../version.ts";
+import rust_pin from "./rust-seed.json" with { type: "json" };
 import pin from "./seed.json" with { type: "json" };
 
 /**
@@ -34,6 +35,12 @@ function release_seed(name: string, integrity: string): Artifact {
  * The file must match the pinned digest.
  */
 export const seed: Artifact = release_seed("build-seed", pin.integrity);
+
+/**
+ * The Rust compiler, cargo and the standard library, as one EROFS image built
+ * with Nix (`nix build .#rust-seed`). It has no C tools: see {@link rustenv}.
+ */
+export const rustSeed: Artifact = release_seed("rust-seed", rust_pin.integrity);
 
 /**
  * BusyBox alone, with the commands this library's own scripts run. A step on

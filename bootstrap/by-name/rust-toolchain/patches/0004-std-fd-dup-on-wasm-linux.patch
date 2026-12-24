@@ -1,0 +1,60 @@
+diff --git a/library/std/src/os/fd/owned.rs b/library/std/src/os/fd/owned.rs
+index 87a8e20b..0ffad77e 100644
+--- a/library/std/src/os/fd/owned.rs
++++ b/library/std/src/os/fd/owned.rs
+@@ -13,7 +13,11 @@ use crate::fs;
+ use crate::marker::PhantomData;
+ use crate::mem::ManuallyDrop;
+ #[cfg(not(any(
+-    all(target_arch = "wasm32", not(target_os = "emscripten")),
++    all(
++        target_arch = "wasm32",
++        // tombl/linux wasm32 is a full Linux with fcntl and dup2
++        not(any(target_os = "emscripten", all(target_os = "linux", not(target_vendor = "wali"))))
++    ),
+     target_env = "sgx",
+     target_os = "hermit",
+     target_os = "trusty",
+@@ -105,7 +109,11 @@ impl BorrowedFd<'_> {
+     /// Creates a new `OwnedFd` instance that shares the same underlying file
+     /// description as the existing `BorrowedFd` instance.
+     #[cfg(not(any(
+-        all(target_arch = "wasm32", not(target_os = "emscripten")),
++        all(
++            target_arch = "wasm32",
++            // tombl/linux wasm32 is a full Linux with fcntl and dup2
++            not(any(target_os = "emscripten", all(target_os = "linux", not(target_vendor = "wali"))))
++        ),
+         target_os = "hermit",
+         target_os = "trusty",
+         target_os = "motor"
+@@ -133,7 +141,11 @@ impl BorrowedFd<'_> {
+     /// Creates a new `OwnedFd` instance that shares the same underlying file
+     /// description as the existing `BorrowedFd` instance.
+     #[cfg(any(
+-        all(target_arch = "wasm32", not(target_os = "emscripten")),
++        all(
++            target_arch = "wasm32",
++            // tombl/linux wasm32 is a full Linux with fcntl and dup2
++            not(any(target_os = "emscripten", all(target_os = "linux", not(target_vendor = "wali"))))
++        ),
+         target_os = "hermit",
+         target_os = "trusty"
+     ))]
+diff --git a/library/std/src/os/unix/io/mod.rs b/library/std/src/os/unix/io/mod.rs
+index 4afb8ffa..24114f42 100644
+--- a/library/std/src/os/unix/io/mod.rs
++++ b/library/std/src/os/unix/io/mod.rs
+@@ -216,7 +216,11 @@ fn replace_stdio_fd(this: BorrowedFd<'_>, other: OwnedFd) -> io::Result<()> {
+                 .map(|_| ())
+         }
+         not(any(
+-            all(target_arch = "wasm32", not(target_os = "emscripten")),
++            all(
++                target_arch = "wasm32",
++                // tombl/linux wasm32 is a full Linux with fcntl and dup2
++                not(any(target_os = "emscripten", all(target_os = "linux", not(target_vendor = "wali"))))
++            ),
+             target_os = "hermit",
+             target_os = "trusty",
+             target_os = "motor"
