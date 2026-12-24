@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { zero_memory, zero_memory_in_js } from "../../src/machine/scrub.ts";
+import { zero_memory } from "../../src/machine/scrub.ts";
 
 function dirty_memory(pages: number) {
   const memory = new WebAssembly.Memory({ initial: pages, maximum: pages * 2, shared: true });
@@ -18,26 +18,13 @@ function dirty_memory(pages: number) {
   return memory;
 }
 
-for (const [name, zero] of [
-  ["zero_memory", zero_memory],
-  ["zero_memory_in_js", zero_memory_in_js],
-] as const) {
-  test(`${name} zeroes every byte`, () => {
-    const memory = dirty_memory(3);
-    zero(memory);
-    assert(new Uint8Array(memory.buffer).every((byte) => byte === 0));
-  });
+test("zeroes every byte", () => {
+  const memory = dirty_memory(3);
+  zero_memory(memory);
+  assert(new Uint8Array(memory.buffer).every((byte) => byte === 0));
+});
 
-  test(`${name} zeroes the pages a grow added`, () => {
-    const memory = dirty_memory(1);
-    memory.grow(1);
-    new Uint8Array(memory.buffer)[memory.buffer.byteLength - 1] = 1;
-    zero(memory);
-    assert(new Uint8Array(memory.buffer).every((byte) => byte === 0));
-  });
-}
-
-test("zero_memory scrubs the same memory again, after it grew", () => {
+test("zeroes the same memory again, after it grew", () => {
   const memory = dirty_memory(2);
   zero_memory(memory);
   memory.grow(1);
