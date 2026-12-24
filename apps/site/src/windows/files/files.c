@@ -192,38 +192,47 @@ static int run_tool(char *const argv[])
 	return -1;
 }
 
-// Across mounts, copy with BusyBox and leave the source in place.
+// Copy with BusyBox. Nothing may exist at the new path yet.
 static int copy_entry(const char *from, const char *to)
 {
 	struct stat st;
 	if (lstat(from, &st)) return -1;
-	char src[PATH_MAX], dst[PATH_MAX];
+	char src[PATH_MAX];
 	int folder = S_ISDIR(st.st_mode);
 	if (folder) {
 		char root[PATH_MAX], parent[PATH_MAX];
-		strcpy(dst, to);
-		*strrchr(dst, '/') = 0;
-		if (!realpath(from, root) || !realpath(*dst ? dst : "/", parent)) return -1;
+		strcpy(parent, to);
+		*strrchr(parent, '/') = 0;
+		if (!realpath(from, root) || !realpath(*parent ? parent : "/", src)) return -1;
 		size_t n = strlen(root);
-		if (!strncmp(root, parent, n) && (!parent[n] || parent[n] == '/')) {
+		if (!strncmp(root, src, n) && (!src[n] || src[n] == '/')) {
 			errno = EINVAL;
 			return -1;
 		}
 		if (format_path(src, root, ".")) return -1;
 		// Only ever fill a directory that we created.
 		if (mkdir(to, 0700)) return -1;
-		strcpy(dst, to);
-	} else {
-		if (format_path(src, ".", from) || format_path(dst, staging, "item")) return -1;
-	}
-	char *argv[] = { "cp", "-a", src, dst, NULL };
-	if (run_tool(argv)) {
-		int error = errno;
-		if (folder) rmdir(to); // Never recursively remove a visible directory.
-		errno = error;
-		return -1;
-	}
-	return folder ? 0 : publish(dst, to);
+	} else if (format_path(src, ".", from)) return -1;
+	char *argv[] = { "cp", "-a", src, (char *)to, NULL };
+	return run_tool(argv);
+}
+
+// Move the finished item from staging to its destination.
+static int finish(void)
+{
+	char item[PATH_MAX];
+	struct stat st;
+	if (format_path(item, staging, "item")) return -1;
+	if (!publish(item, destination)) return 0;
+	if (errno != EXDEV || lstat(item, &st)) return -1;
+	errno = EXDEV;
+	// Some filesystems, such as browser storage, can't rename a directory.
+	if (!S_ISDIR(st.st_mode)) return -1;
+	if (!copy_entry(item, destination)) return 0;
+	int error = errno;
+	rmdir(destination); // Never recursively remove a visible directory.
+	errno = error;
+	return -1;
 }
 
 static int transfer(struct request *req)
@@ -262,15 +271,13 @@ static int transfer(struct request *req)
 		strcpy(destination, path);
 		if (format_path(path, body, ".files-XXXXXX") || !mkdtemp(path)) return -1;
 		strcpy(staging, path);
-		if (move || copy) return copy_entry(name, destination) ? -1 : 1;
-		return 0;
+		if (!move && !copy) return 0;
+		// Across mounts, a move leaves the source in place.
+		if (format_path(path, staging, "item") || copy_entry(name, path) || finish()) return -1;
+		return 1;
 	}
 	if (!*staging) goto invalid;
-	if (!strcmp(op, "finish")) {
-		if (format_path(path, staging, "item")) return -1;
-		if (!publish(path, destination)) return 0;
-		return errno == EXDEV ? copy_entry(path, destination) : -1;
-	}
+	if (!strcmp(op, "finish")) return finish();
 	// Names below the new, private staging directory are components,
 	// never absolute paths. No uploaded entry can create a symlink.
 	if (decode(body)) goto invalid;
