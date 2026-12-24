@@ -1,0 +1,2 @@
+echo 7/tcp
+http 80/tcp
