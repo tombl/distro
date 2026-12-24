@@ -611,6 +611,9 @@ export class BrowserFS implements FS<Node, Handle> {
       ([key]) => key === old_key || key.startsWith(`${old_key}/`),
     );
     const existing = await this.#lookup(new_parent, newName);
+    if (existing && (await this.#same_entry(old_parent, oldName, new_parent, newName))) {
+      throw new SystemError("EEXIST", "the new name differs only by case, and is the same file");
+    }
     const releases: (() => void)[] = [];
     try {
       for (const [, node] of moved) releases.push(await this.#acquire(node));
@@ -620,6 +623,18 @@ export class BrowserFS implements FS<Node, Handle> {
     } finally {
       for (const release of releases) release();
     }
+  }
+
+  // On a disk that ignores case, as macOS and Windows do, both names find one
+  // file, and removing the old one after the copy would delete it. Only a
+  // listing tells the name it has: isSameEntry() compares paths in Chrome.
+  async #same_entry(old_parent: Node, oldName: string, new_parent: Node, newName: string) {
+    const fold = (name: string) => name.normalize().toLowerCase();
+    if (old_parent !== new_parent || fold(oldName) !== fold(newName)) return false;
+    for await (const [name] of this.#directory(new_parent).entries()) {
+      if (name === newName) return false;
+    }
+    return true;
   }
 
   async #move(

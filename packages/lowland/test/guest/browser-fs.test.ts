@@ -38,10 +38,17 @@ class FakeDirectory {
   readonly children = new Map<string, FakeDirectory | FakeFile>();
   removed = false;
   full = false;
+  /** Finds names in any case and keeps the one given first, as APFS and NTFS do. */
+  ignores_case = false;
+
+  #key(name: string) {
+    if (!this.ignores_case) return name;
+    return [...this.children.keys()].find((k) => k.toLowerCase() === name.toLowerCase()) ?? name;
+  }
 
   #entry(name: string, kind: "directory" | "file", create?: boolean) {
     if (this.removed) throw not_found();
-    let entry = this.children.get(name);
+    let entry = this.children.get(this.#key(name));
     if (!entry && create) {
       entry = kind === "directory" ? new FakeDirectory() : new FakeFile(name, this);
       this.children.set(name, entry);
@@ -66,13 +73,13 @@ class FakeDirectory {
   }
 
   async removeEntry(name: string, options?: { recursive?: boolean }) {
-    const entry = this.children.get(name);
+    const entry = this.children.get(this.#key(name));
     if (!entry) throw not_found();
     if (entry.kind === "directory" && entry.children.size && !options?.recursive) {
       throw new DOMException("directory not empty", "InvalidModificationError");
     }
     entry.remove();
-    this.children.delete(name);
+    this.children.delete(this.#key(name));
   }
 
   remove() {
@@ -234,6 +241,21 @@ test("a failed replacement keeps the old boot file, its handle and the retry sou
     code: "ENOENT",
   });
   assert.equal(await fs.lookup(fs.root, "index.html"), next.node);
+});
+
+test("a rename that only changes case never deletes the file", async () => {
+  for (const ignores_case of [false, true]) {
+    const directory = new FakeDirectory();
+    directory.ignores_case = ignores_case;
+    const fs = browser_fs(directory);
+    const { node, handle } = await fs.create(fs.root, "readme.md", 0, context);
+    await fs.write(node, handle, 0n, text.encode("only copy"));
+    const renamed = fs.rename(fs.root, "readme.md", fs.root, "README.md");
+    if (ignores_case) await assert.rejects(renamed, { code: "EEXIST" });
+    else await renamed;
+    assert.deepEqual([...directory.children.keys()], [ignores_case ? "readme.md" : "README.md"]);
+    assert.equal(await contents(fs, fs.root, "README.md"), "only copy");
+  }
 });
 
 test("a write already in progress at the destination finishes before replacement", async () => {
