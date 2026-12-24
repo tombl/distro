@@ -139,9 +139,13 @@ struct terminal {
 	int fd, master, pidfd;
 	pid_t child;
 	char **argv;
-	size_t pending, outstanding;
-	unsigned char input[256 * 1024];
+	size_t outstanding;
+	// Text the program hasn't read yet, such as a long paste.
+	unsigned char *input;
+	size_t start, end;
 };
+
+enum { INPUT_MAX = 16 * 1024 * 1024 };
 
 static void check(int error)
 {
@@ -206,12 +210,19 @@ static void message(wslay_event_context_ptr ctx,
 	struct terminal *t = data;
 	if (msg->opcode == WSLAY_BINARY_FRAME) {
 		if (!msg->msg_length) return;
-		if (msg->msg_length > sizeof(t->input) - t->pending) {
+		size_t pending = t->end - t->start;
+		unsigned char *input = NULL;
+		if (msg->msg_length <= INPUT_MAX - pending) input = malloc(pending + msg->msg_length);
+		if (!input) {
 			wslay_event_queue_close(ctx, 1009, NULL, 0);
 			return;
 		}
-		memcpy(t->input + t->pending, msg->msg, msg->msg_length);
-		t->pending += msg->msg_length;
+		if (pending) memcpy(input, t->input + t->start, pending);
+		memcpy(input + pending, msg->msg, msg->msg_length);
+		free(t->input);
+		t->input = input;
+		t->start = 0;
+		t->end = pending + msg->msg_length;
 		return;
 	}
 	if (msg->opcode != WSLAY_TEXT_FRAME) return;
@@ -249,8 +260,8 @@ static void relay(struct terminal *t, int view, wslay_event_context_ptr ws)
 			{view, POLLIN},
 			{t->fd, (wslay_event_want_read(ws) ? POLLIN : 0) |
 				(wslay_event_want_write(ws) ? POLLOUT : 0)},
-			{output || t->pending ? t->master : -1,
-				(output ? POLLIN : 0) | (t->pending ? POLLOUT : 0)},
+			{output || t->input ? t->master : -1,
+				(output ? POLLIN : 0) | (t->input ? POLLOUT : 0)},
 			{output ? t->pidfd : -1, POLLIN},
 		};
 		if (poll(fds, 4, -1) < 0) {
@@ -259,11 +270,12 @@ static void relay(struct terminal *t, int view, wslay_event_context_ptr ws)
 		}
 		if (fds[0].revents || (fds[1].revents & (POLLHUP | POLLERR))) return;
 		if ((fds[1].revents & POLLIN) && wslay_event_recv(ws)) return;
-		if (fds[2].revents & POLLOUT && t->pending) {
-			ssize_t n = write(t->master, t->input, t->pending);
-			if (n > 0) {
-				t->pending -= n;
-				memmove(t->input, t->input + n, t->pending);
+		if (fds[2].revents & POLLOUT && t->input) {
+			ssize_t n = write(t->master, t->input + t->start, t->end - t->start);
+			if (n > 0 && (t->start += n) == t->end) {
+				free(t->input);
+				t->input = NULL;
+				t->start = t->end = 0;
 			} else if (n < 0 && errno != EAGAIN && errno != EINTR) return;
 		}
 		if (output && (fds[3].revents || (fds[2].revents & (POLLIN | POLLHUP | POLLERR)))) {
@@ -294,7 +306,7 @@ int main(int argc, char **argv)
 	};
 	wslay_event_context_ptr ws;
 	if (wslay_event_context_server_init(&ws, &callbacks, &t)) errx(1, "WebSocket init");
-	wslay_event_config_set_max_recv_msg_length(ws, sizeof(t.input));
+	wslay_event_config_set_max_recv_msg_length(ws, INPUT_MAX);
 	relay(&t, view, ws);
 	wslay_event_context_free(ws);
 	close(t.fd);
