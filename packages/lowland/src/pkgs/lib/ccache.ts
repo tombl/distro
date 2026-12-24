@@ -24,6 +24,8 @@ export function ccache(id?: string) {
       PATH: `/usr/lib/ccache:${BUILD_ENV.PATH}`,
       CCACHE_DIR: "/cache/ccache",
       CCACHE_COMPILERCHECK: "/usr/libexec/ccache-compiler-id %compiler%",
+      // Direct mode misses headers that appear where an earlier compile found none.
+      CCACHE_NODIRECT: "1",
       CCACHE_MAXSIZE: "1G",
     },
     caches: { "/cache/ccache": id ?? name },
