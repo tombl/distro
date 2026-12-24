@@ -441,6 +441,8 @@ jobs:
           cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: |
           nix build --no-link --print-build-logs \
+            .#checks.x86_64-linux.{by-name,linux-check-headers} \
+            .#checks.x86_64-linux.packaging-{modes,resolver,store-references} \
             .#checks.x86_64-linux.sdk-check-{build,run} \
             .#checks.x86_64-linux.template-port-{boot,browser}
 
