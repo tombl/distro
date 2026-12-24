@@ -36,6 +36,16 @@ xcrun simctl list runtimes -j | node -e '
 plutil -p "RUNTIME_ROOT/System/Library/Frameworks/WebKit.framework/Info.plist" | grep CFBundleVersion
 ```
 
+## Real use first
+
+Checks 1a to 1d are what people do: open a guest, run a few programs, load the page again, or close the guest
+and open another. A guest that fails is tried again for 20 s, so the text tells "late" from "FAILED". For only
+these, which takes about 5 minutes, open
+
+    http://localhost:5180/?run=1&only=visit,visit495,reopen,reopen495
+
+The others are limits and causes.
+
 ## What the checks say
 
 A page on iOS has 16 GiB of address space. WebKit gives each of the first three memories 4 GiB, whatever
@@ -44,7 +54,8 @@ The guest checks therefore run 4 programs at once, and check 5 shows how many mo
 
 | Check | Good | Otherwise |
 | --- | --- | --- |
-| 1. Linux guest, 5 times | PASS | Lowland does not work there, or closed machines keep their memory (see 8) |
+| **1a, 1b. One guest per page load, 10 loads** | PASS | loading the page again breaks it: the guests of the pages before keep their memory |
+| **1c, 1d. Reopening 5 guests in one page** | PASS | a closed guest keeps its memory. Fails from guest 1: Lowland does not work there |
 | 2. Without `Symbol.asyncDispose` | PASS: neither symbol. Proves nothing where the browser has them | the library needs or defines them |
 | 3. `memory.fill` after a grow | PASS | WebKit bug 303387 is there |
 | 4. Grow while threads end, with the crash workaround | 10 of 10 | the workaround is not enough |

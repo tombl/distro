@@ -51,29 +51,49 @@ async function output(guest, argv) {
 const FEW = 4;
 const burst = (guest, count) => output(guest, ["sh", "-c", `for i in $(seq 1 ${count}); do /bin/true & done; wait`]);
 
+async function work({ guest }) {
+  if (!(await output(guest, ["uname", "-a"])).startsWith("Linux")) throw new Error("uname");
+  await guest.fs.writeFile("/from-page", new TextEncoder().encode("from the page"));
+  expect("cat", await output(guest, ["cat", "/from-page"]), "from the page");
+  await output(guest, ["sh", "-c", "seq 1 20000 | wc -l > /from-guest"]);
+  expect("read", new TextDecoder().decode(await guest.fs.readFile("/from-guest")).trim(), "20000");
+  await burst(guest, FEW);
+}
 async function use(library) {
   const { machine, guest } = await start(4, library);
-  try {
-    if (!(await output(guest, ["uname", "-a"])).startsWith("Linux")) throw new Error("uname");
-    await guest.fs.writeFile("/from-page", new TextEncoder().encode("from the page"));
-    expect("cat", await output(guest, ["cat", "/from-page"]), "from the page");
-    await output(guest, ["sh", "-c", "seq 1 20000 | wc -l > /from-guest"]);
-    expect("read", new TextDecoder().decode(await guest.fs.readFile("/from-guest")).trim(), "20000");
-    await burst(guest, FEW);
-  } finally {
-    await limit(machine.close(), "close");
-  }
+  try { await work({ guest }); } finally { await limit(machine.close(), "close"); }
 }
 
-/** Boots, runs programs, passes a file each way and closes. */
-export async function boot(progress) {
-  const RUNS = 5;
-  for (let i = 1; i <= RUNS; i++) {
-    await progress(`machine ${i} of ${RUNS}`);
-    try { await use("lib"); } catch (error) { throw new Error(`machine ${i} of ${RUNS}: ${error.message}`); }
+/** Tries `once` until it works, for up to 20 s, and says how that went. */
+async function attempt(once) {
+  const from = performance.now();
+  let first;
+  for (;;) {
+    try { await once(); return first ? `worked after ${((performance.now() - from) / 1000).toFixed(0)} s (${first})` : "ok"; } catch (error) {
+      first ??= error.message.trim().replaceAll("\n", " / ").slice(0, 160);
+      if (performance.now() - from > 20_000) return `FAILED (${first})`;
+    }
     await sleep(2000);
   }
-  return `PASS: ${RUNS} machines, with ${FEW} programs at once`;
+}
+export const verdict = (what, outcomes) =>
+  `${outcomes.every((o) => o === "ok") ? "PASS" : "FAIL"}: ${outcomes.filter((o) => o === "ok").length} of ${outcomes.length} ${what} worked at once${outcomes.map((o, i) => (o === "ok" ? "" : `; ${i + 1} ${o}`)).join("")}`;
+
+/** What a visit does: boots a guest, runs programs and passes a file each way. Nothing closes the guest, the page just goes away. */
+export const visit = (library) => attempt(async () => {
+  const { machine, guest } = await start(4, library);
+  try { await work({ guest }); } catch (error) { await limit(machine.close(), "close"); throw error; }
+});
+
+/** The same with 5 guests after each other in one page, each closed before the next. */
+export async function reopen(library, progress) {
+  const outcomes = [];
+  while (outcomes.length < 5) {
+    await progress(`guest ${outcomes.length + 1} of 5`);
+    outcomes.push(await attempt(() => use(library)));
+    await sleep(2000);
+  }
+  return verdict("guests", outcomes);
 }
 
 /** How many short programs can one new machine start at once, three times each? */

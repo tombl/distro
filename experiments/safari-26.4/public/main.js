@@ -1,6 +1,6 @@
 // Runs every check by itself, each in a new process, and posts the results to the server.
 // The state is in localStorage, so that a run goes on after the page crashes or is opened again.
-import { boot, disposal, growWhileThreadsEnd, parallel, recover, restart } from "./guest.js";
+import { disposal, growWhileThreadsEnd, parallel, recover, reopen, restart, verdict, visit } from "./guest.js";
 
 const KEY = "lowland-safari-checks";
 const query = new URLSearchParams(location.search);
@@ -17,8 +17,9 @@ if (query.has("delay")) sessionStorage.delay = query.get("delay");
 if (query.has("hold")) sessionStorage.hold = query.get("hold");
 const held = [];
 async function hold() {
-  while (held.length < Number(sessionStorage.hold ?? 0) / 2) {
-    // The page before this one may still have its share.
+  const until = performance.now() + 8000;
+  while (held.length < Number(sessionStorage.hold ?? 0) / 2 && performance.now() < until) {
+    // The page before this one may still have its share. If it never gives it back, there is that much less.
     try { held.push(new SharedArrayBuffer(8, { maxByteLength: 2 ** 31 })); } catch { await sleep(200); }
   }
 }
@@ -106,9 +107,13 @@ function noCrash(outcomes) {
   return `NO CRASH in ${covered.length} rounds with ${grows} grows. The memories grew for at least ${Math.min(...covered).toFixed(0)} ms after the workers said they end; the workers stopped after ${ends[ends.length >> 1].toFixed(0)} ms (median), ${ends.at(-1).toFixed(0)} ms (slowest)`;
 }
 
-// The two that may crash the page come last. One with `runs` starts each run in a new process.
+// The two that may crash the page come last. One with `runs` starts each run in a new process,
+// or with `reload` in the same one, as when somebody loads the page again.
 const CHECKS = [
-  { id: "guest", title: "1. Linux guest, 5 times", check: () => boot(progress) },
+  { id: "visit", title: "1a. One guest per page load, 10 loads, without #495", check: () => visit("lib"), runs: 10, reload: true, summary: (o) => verdict("loads", o) },
+  { id: "visit495", title: "1b. One guest per page load, 10 loads, with #495", check: () => visit("lib-495"), runs: 10, reload: true, summary: (o) => verdict("loads", o) },
+  { id: "reopen", title: "1c. Reopening 5 guests in one page, without #495", check: () => reopen("lib", progress) },
+  { id: "reopen495", title: "1d. Reopening 5 guests in one page, with #495", check: () => reopen("lib-495", progress) },
   { id: "disposal", title: "2. Without Symbol.asyncDispose", check: disposal },
   { id: "fill", title: "3. memory.fill after a grow", check: fill },
   { id: "grow", title: "4. Grow while threads end, with the crash workaround", check: () => growWhileThreadsEnd("lib"), runs: 10 },
@@ -143,7 +148,7 @@ async function main() {
   }
   await hold();
   const { id, done = 0, outcomes = [] } = state.running;
-  const { check, runs = 1, summary } = CHECKS.find((c) => c.id === id);
+  const { check, runs = 1, reload, summary } = CHECKS.find((c) => c.id === id);
   state.running.fresh = false;
   await progress(runs > 1 ? `run ${done + 1} of ${runs}` : "start");
   const LIMIT = 10 * 60_000;
@@ -157,7 +162,7 @@ async function main() {
     if (done + 1 < runs) {
       state.running = { id, at: `between runs ${done + 1} and ${done + 2}`, fresh: true, done: done + 1, outcomes };
       save();
-      location.replace("fresh.html");
+      location.replace(reload ? "./" : "fresh.html");
       return;
     }
     if (summary) result = summary(outcomes);
