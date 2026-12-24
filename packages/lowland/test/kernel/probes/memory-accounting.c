@@ -54,6 +54,21 @@ static long status_kib(const char *name)
 	return value;
 }
 
+/* Programs multiply these by their own page size, not the kernel's. */
+static long pages_kib(const char *path, int field)
+{
+	char line[1024], *rest = line;
+	FILE *file = fopen(path, "r");
+
+	if (!file || !fgets(line, sizeof(line), file))
+		test_perror(path);
+	fclose(file);
+	while (--field && rest)
+		rest = strchr(rest + 1, ' ');
+	return rest ? strtol(rest, NULL, 10) * (sysconf(_SC_PAGESIZE) / 1024) :
+		      -1;
+}
+
 int main(int argc, char **argv)
 {
 	char *child_argv[] = { argv[0], "child", NULL };
@@ -79,6 +94,10 @@ int main(int argc, char **argv)
 	if (status_kib("VmRSS:") != memory_kib() ||
 	    status_kib("VmHWM:") != memory_kib())
 		test_fail("/proc/self/status does not match user memory");
+	if (pages_kib("/proc/self/stat", 24) != memory_kib())
+		test_fail("/proc/self/stat does not match user memory");
+	if (pages_kib("/proc/self/statm", 2) != memory_kib())
+		test_fail("/proc/self/statm does not match user memory");
 
 	if (peak_kib(RUSAGE_CHILDREN) != 0)
 		test_fail("a process without children has a children's peak");

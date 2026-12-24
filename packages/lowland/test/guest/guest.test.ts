@@ -142,6 +142,7 @@ test("init leaves the guest on its initramfs", async (t) => {
     guest.fs.writeFile("/scratch/file", new Uint8Array(2 * 1024 ** 2)),
     errno("ENOSPC"),
   );
+  assert.equal((await guest.fs.stat("/scratch/file")).size, 1024 ** 2);
   await guest.fs.remove("/scratch/file");
   await guest.fs.writeFile("/scratch/file", new Uint8Array(1024 ** 2));
 });

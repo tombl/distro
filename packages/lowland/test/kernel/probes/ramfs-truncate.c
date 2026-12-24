@@ -18,10 +18,12 @@ static off_t size_of(int fd)
 int main(void)
 {
 	/*
-	 * Past MAX_PAGE_ORDER (64 MiB with 64 KiB pages), so its pages cannot
-	 * be allocated contiguously.
+	 * Past the largest allocation, 64 MiB, so its pages cannot be
+	 * contiguous.
 	 */
 	const off_t large = 72 << 20;
+	const size_t cut = 300001;
+	static char block[1 << 20];
 	char buffer[3];
 	int fd;
 
@@ -66,6 +68,18 @@ int main(void)
 		test_perror("pread at the start");
 	if (memcmp(buffer, "ab\0", 3) != 0)
 		test_fail("growing a file changed its data");
+
+	/* One large write goes to one folio, which truncation cannot split. */
+	memset(block, 'x', sizeof(block));
+	if (pwrite(fd, block, sizeof(block), 0) != sizeof(block))
+		test_perror("pwrite a large block");
+	if (ftruncate(fd, cut) == -1 || ftruncate(fd, sizeof(block)) == -1)
+		test_perror("ftruncate inside a folio");
+	if (pread(fd, block, sizeof(block), 0) != sizeof(block))
+		test_perror("pread a large block");
+	for (size_t i = 0; i < sizeof(block); i++)
+		if (block[i] != (i < cut ? 'x' : 0))
+			test_fail("ftruncate cut a folio in the wrong place");
 	close(fd);
 
 	test_pass();
