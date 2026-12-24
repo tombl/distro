@@ -1,0 +1,63 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Workload benchmark</title>
+<script type="importmap">
+  {
+    "imports": {
+      "lowland/devices": "/lowland/dist/devices/index.js",
+      "lowland/guest": "/lowland/dist/guest/index.js",
+      "lowland/image": "/lowland/dist/image/index.js",
+      "lowland/machine": "/lowland/dist/machine/index.js",
+      "lowland/network": "/lowland/dist/network/index.js"
+    }
+  }
+</script>
+<script type="module">
+  // chromium.ts serves this page and calls these.
+  const host = await import("/host.js");
+  window.workloads = {
+    async boot() {
+      const { rootImage } = await import("lowland/image");
+      const { start, ms, phases } = await host.bootShell(await rootImage());
+      const total = start + ms - performance.timeOrigin;
+      return { ms: total, phases: [start - performance.timeOrigin, ...phases] };
+    },
+    async system(cpus) {
+      const { memoryStorage } = await import("lowland/devices");
+      const disk = new Uint8Array(await (await fetch("/disk.erofs")).arrayBuffer());
+      window.system = await host.bootSystem(memoryStorage(disk), cpus, (url) =>
+        fetch(url.pathname.startsWith("/apk/") ? url.pathname : `/www${url.pathname}`),
+      );
+    },
+    async script(reps, names) {
+      const script = await (await fetch("/workloads.sh")).text();
+      return host.runScript(window.system, script, reps, names);
+    },
+    async http(packages) {
+      const downloads = await host.runDownloads(window.system, packages);
+      const client = host.guestClient(await window.system.serve());
+      return [...downloads, ...(await host.runHttp(client))];
+    },
+    /** The same requests from this page to a server outside any guest. */
+    nativeHttp(origin) {
+      return host.runHttp({
+        fetch: (path) => fetch(origin + path, { cache: "no-store" }),
+        async echo(count, message) {
+          const socket = new WebSocket(origin.replace("http", "ws"));
+          socket.binaryType = "arraybuffer";
+          await new Promise((resolve, reject) => {
+            socket.onopen = resolve;
+            socket.onerror = reject;
+          });
+          let left = count;
+          await new Promise((resolve) => {
+            socket.onmessage = () => (--left === 0 ? resolve() : socket.send(message));
+            socket.send(message);
+          });
+          socket.close();
+        },
+      });
+    },
+  };
+  if (location.hash === "#boot") window.booted = window.workloads.boot();
+</script>
