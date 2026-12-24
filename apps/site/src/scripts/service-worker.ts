@@ -56,6 +56,8 @@ async function liveRequest(event: FetchEvent, url: URL): Promise<boolean> {
   return client !== undefined && new URL(client.url).searchParams.get("live") === "1";
 }
 
+// Guest pages share this site and can set cookies for it, enough that the host
+// rejects every request. The site itself uses none.
 async function serve(event: FetchEvent): Promise<Response> {
   const { request } = event;
   const url = new URL(request.url);
@@ -65,12 +67,12 @@ async function serve(event: FetchEvent): Promise<Response> {
     url.pathname === serviceWorker.location.pathname ||
     (await liveRequest(event, url))
   ) {
-    return fetch(request);
+    return fetch(request, { credentials: "omit" });
   }
 
   try {
     const file = await bootFile(url.pathname);
-    if (!file) return fetch(request);
+    if (!file) return fetch(request, { credentials: "omit" });
     let body: File | ArrayBuffer = file;
     if (request.destination === "document") {
       await new Promise((resolve) => setTimeout(resolve, pageDelay));
@@ -86,7 +88,7 @@ async function serve(event: FetchEvent): Promise<Response> {
       },
     });
   } catch {
-    return fetch(request);
+    return fetch(request, { credentials: "omit" });
   }
 }
 
