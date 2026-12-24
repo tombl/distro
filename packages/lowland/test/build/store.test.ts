@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
+import { machineExecutor } from "../../src/build/executor.ts";
 import type { Executor } from "../../src/build/build.ts";
 import { diskStore } from "../../src/node/disk-store.ts";
 import * as b from "../../src/build/index.ts";
@@ -67,6 +68,39 @@ test("independent stores reproduce action keys and packed outputs from equivalen
     return { keys, bytes, root: result.hash, packs: result.built.packs };
   };
   assert.deepEqual(await compile("one", false), await compile("two", true));
+});
+
+test("only tagged steps use the first executor with every requirement", async () => {
+  const store = b.memoryStore();
+  const root = b.tree({});
+  const argv = ["compile"];
+  const tags = ["linux", "x86_64", "sandbox/1"];
+  const host = b.exec({ root, argv, requires: tags });
+  tags.push("later");
+  const miss = { tags: ["linux", "sandbox/1"], run: async () => assert.fail("partial match") };
+  await assert.rejects(b.build(host, { store, executors: [miss] }), /compile: no executor.*x86_64/);
+  const keys: string[] = [];
+  const first = { tags, run: compiler(keys).run };
+  const last = { tags, run: async () => assert.fail("second match") };
+  const executors = [miss, first, last];
+  await b.build(host, { store, executors });
+  const alias = b.exec({ root, argv, requires: ["x86_64", "sandbox/1", "linux", "linux"] });
+  await b.build(alias, { store });
+  assert.equal(keys.length, 1);
+  const changed = b.exec({ root, argv, requires: ["x86_64", "linux", "sandbox/2"] });
+  await assert.rejects(b.build(changed, { store, executors }), /sandbox\/2/);
+
+  const guest = b.exec({ root, argv });
+  const executor = { ...compiler(keys), identity: machineExecutor.identity };
+  await b.build(guest, { store, executor, executors });
+  await b.build(b.exec({ root, argv, requires: [] }), { store, executors });
+  assert.equal(keys.length, 2);
+  assert.notEqual(keys[0], keys[1]);
+  const hash = (await b.build(root, { store })).hash;
+  assert.equal(
+    keys[1],
+    sha256(JSON.stringify(["lowland.build.exec/2", executor.identity, argv, [], "/", [], hash])),
+  );
 });
 
 test("a changed guest ABI, CPU count or mount layout invalidates the action, a renamed cache does not", async () => {
@@ -140,6 +174,28 @@ test("disk store cleans up failed writes and reports filesystem errors as errors
   assert.equal(await (await store.get(hash))!.text(), "ok");
 });
 
+test("a tagged action recovers missing objects from another store or rebuilds a missing record", async () => {
+  const store = b.memoryStore();
+  const keys: string[] = [];
+  const tags = ["linux", "x86_64", "sandbox/1"];
+  const executors = [{ tags, run: compiler(keys).run }];
+  const action = b.exec({ root: b.tree({}), argv: ["compile"], requires: tags });
+  const result = await b.build(action, { store, executors });
+  const key = keys[0]!;
+  const record = (await store.getRef(key))!;
+  const partial = b.memoryStore();
+  await partial.putRef(key, record);
+  await assert.rejects(b.build(action, { store: partial }), /no executor/);
+  await partial.put((await store.get(record))!, record);
+  const hit = await b.build(action, { store: b.overlayStore(partial, store) });
+  assert.equal(await (await hit.read("binary")).text(), await (await result.read("binary")).text());
+  assert.ok(await partial.get(result.built.packs[0]!.pack));
+  const dangling = b.memoryStore();
+  await dangling.putRef(key, record);
+  assert.equal((await b.build(action, { store: dangling, executors })).hash, result.hash);
+  assert.deepEqual(keys, [key, key]);
+});
+
 test("dangling action refs fall through to later stores or rebuild, without publishing remote hits locally", async () => {
   const remote = b.memoryStore();
   const keys: string[] = [];
@@ -200,6 +256,19 @@ test("HTTP substitution defers output bytes, distinguishes holes from corruption
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const http = b.httpStore(`http://127.0.0.1:${address.port}/cache`);
+  const tags = ["linux", "x86_64", "sandbox/1"];
+  const tagged = b.exec({ root, argv: ["compile"], requires: tags });
+  const native = await b.build(tagged, {
+    store: remote,
+    executors: [{ tags, run: compiler([]).run }],
+  });
+  // No executor or local store, including when opening a packed file.
+  const remoteHit = await b.build(tagged, { store: http });
+  assert.equal(
+    await (await remoteHit.read("binary")).text(),
+    await (await native.read("binary")).text(),
+  );
+  requested.length = 0;
   const local = b.memoryStore();
   const hit = await b.build(action, { store: b.overlayStore(local, http), executor });
   assert.deepEqual(requested, [keys[0], await remote.getRef(keys[0]!)]);
