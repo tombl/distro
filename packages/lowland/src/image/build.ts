@@ -4,6 +4,7 @@ import { blockDevice, entropyDevice, fileSystemDevice, networkDevice } from "../
 import type { EthernetNetwork } from "../network/index.ts";
 import { bootMachine, type Device } from "../machine/index.ts";
 import { guestAgent, MountFlags } from "../guest/index.ts";
+import { watch_writes } from "../internal/disk-errors.ts";
 import { mount_overlay } from "../internal/overlay.ts";
 import { fileStorage, natNetwork, NodeFS } from "../node/index.ts";
 import { randomUUID } from "node:crypto";
@@ -283,9 +284,11 @@ export async function build_image(
     const agent = guestAgent();
     const network = remote ? repository.network() : undefined;
     try {
-      const output = blockDevice(await fileStorage(handle, { writable: true }), {
-        serial: "output",
+      let write_failure: { error: unknown } | undefined;
+      const disk = watch_writes(await fileStorage(handle, { writable: true }), (error) => {
+        write_failure ??= { error };
       });
+      const output = blockDevice(disk, { serial: "output" });
       const inputs = fileSystemDevice(new NodeFS(input, { readOnly: true }), { tag: "input" });
       const builder = await fileStorage(new URL("../../assets/builder.erofs", import.meta.url));
       const machine = await bootMachine({
@@ -312,6 +315,7 @@ export async function build_image(
         await guest.fs.mkdir("/tmp/input");
         await guest.mount("input", "/tmp/input", { type: "virtiofs", flags: MountFlags.RDONLY });
         const result = await guest.run(args);
+        if (write_failure) throw write_failure.error;
         if (!result.status.success) {
           const decoder = new TextDecoder();
           const log = decoder.decode(result.stdout) + decoder.decode(result.stderr);

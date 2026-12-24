@@ -270,6 +270,35 @@ test("keeps an existing output when a build fails", async (t) => {
   assert.deepEqual(await readdir(directory), ["image.erofs"]);
 });
 
+test("keeps an existing output when the host's disk fills up", async (t) => {
+  const directory = await scratch(t);
+  const output = join(directory, "image.erofs");
+  await writeFile(output, "previous\n");
+  const real = fs.open;
+  t.mock.method(fs, "open", async (...args: Parameters<typeof open>) => {
+    const handle = await real(...args);
+    if (String(args[0]).endsWith(".tmp")) {
+      const full = Object.assign(new Error("ENOSPC: no space left on device, write"), {
+        code: "ENOSPC",
+      });
+      // The superblock still fits, but not the data.
+      const write = handle.write.bind(handle) as (...args: unknown[]) => Promise<unknown>;
+      t.mock.method(handle, "write", (...args: unknown[]) =>
+        (args[3] as number) < 64 * 1024 ? write(...args) : Promise.reject(full),
+      );
+    }
+    return handle;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  await assert.rejects(buildImage({ packages: [busybox_package], output }), { code: "ENOSPC" });
+  assert.equal(await readFile(output, "utf8"), "previous\n");
+  assert.deepEqual(await readdir(directory), ["image.erofs"]);
+});
+
 test("replaces an existing output atomically", async (t) => {
   const directory = await scratch(t);
   const output = join(directory, "image.erofs");
