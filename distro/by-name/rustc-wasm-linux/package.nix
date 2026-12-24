@@ -1,7 +1,6 @@
 # rustc built from source against the fork LLVM, with in-tree
 # wasm32-unknown-linux-musl and wasm64-unknown-linux-musl targets. The source
-# is the nightly dist tarball for the commit the fenix pin ships, plus the
-# compiler patches in patches/, which apply to that tarball.
+# is the release's tarball plus the compiler patches in patches/.
 #
 # wasm64-linux-va-arg.patch gives wasm64 Linux 8-byte va_arg slots. It is not
 # applied: it only matches a caller once the LLVM pin includes the same layout
@@ -9,7 +8,7 @@
 #
 # Only the host compiler and host std are built here. Target standard
 # libraries are built with -Zbuild-std by rust-toolchain, so a musl or libc
-# bump never rebuilds the compiler. The fenix nightly for the same commit is
+# bump never rebuilds the compiler. The same release from fenix is
 # stage0, which bootstrap detects as a local rebuild: one compiler stage
 # instead of two.
 {
@@ -36,7 +35,18 @@ let
   stdenv = pkgs.llvmPackages_23.stdenv;
   host = stdenv.hostPlatform.rust.rustcTarget;
 
-  stage0 = fenix.complete.withComponents [
+  version = "1.100.1";
+  release = fenix.toolchainOf {
+    channel = version;
+    sha256 = "sha256-W3A3rtdDaQW5yOvFr5JVTfngRUCKKUqPCPIW/3aH0nM=";
+  };
+  # The release that src/stage0 names.
+  previous = fenix.toolchainOf {
+    channel = "1.99.0";
+    sha256 = "sha256-zm3dyIY2T414ZRR3EhLOvptzG6gta4WZUcawzMUWtqI=";
+  };
+
+  stage0 = release.withComponents [
     "rustc"
     "cargo"
     "rust-std"
@@ -45,8 +55,8 @@ let
   ];
 
   src = pkgs.fetchurl {
-    url = "https://static.rust-lang.org/dist/2026-07-22/rustc-nightly-src.tar.xz";
-    hash = "sha256-Kp8sbsyaAKwavX8XumZr+YFveS9073f5naPMjCq+pFs=";
+    url = "https://static.rust-lang.org/dist/rustc-${version}-src.tar.xz";
+    hash = "sha256-BHjZ2MDkYt/FG8J3x32rgN6Pk9g6Oa2PJYv5LmZ4pa0=";
   };
 
   patches = [
@@ -64,9 +74,8 @@ let
       build = host;
       host = [ host ];
       target = [ host ];
-      # Bootstrap passes the cargo flags of src/stage0's beta cargo; nightly
-      # cargo has since renamed some (-Zno-embed-metadata).
-      cargo = "${fenix.beta.cargo}/bin/cargo";
+      # Bootstrap passes unstable flags that cargo renames now and then.
+      cargo = "${previous.cargo}/bin/cargo";
       rustc = "${stage0}/bin/rustc";
       rustfmt = "${stage0}/bin/rustfmt";
       vendor = true;
@@ -101,8 +110,7 @@ let
 in
 stdenv.mkDerivation {
   pname = "rustc-wasm-linux";
-  version = "1.99.0-nightly-2026-07-21";
-  inherit src patches;
+  inherit version src patches;
 
   nativeBuildInputs = [
     pkgs.python3
@@ -163,8 +171,8 @@ stdenv.mkDerivation {
 
   passthru = {
     inherit stage0 src patches;
-    # Nightly cargo from the same fenix pin, without stage0's bare rustc.
-    inherit (fenix.complete) cargo;
+    # The release's own cargo, without stage0's bare rustc.
+    inherit (release) cargo;
   };
 
   # A build-machine tool, so never published to the guest's repository.
