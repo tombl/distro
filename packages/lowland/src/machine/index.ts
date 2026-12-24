@@ -620,6 +620,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         read: unavailable,
         write: unavailable,
         write_zeroes: unavailable,
+        memory_size: unavailable,
         futex_atomic_op: unavailable,
         futex_atomic_cmpxchg: unavailable,
       },

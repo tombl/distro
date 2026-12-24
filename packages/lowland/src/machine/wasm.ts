@@ -256,6 +256,8 @@ export interface Imports {
     read(to: number, from: number, n: number): number;
     write(to: number, from: number, n: number): number;
     write_zeroes(to: number, n: number): number;
+    /** The user memory's size in 64 KiB pages, or 0 without one. */
+    memory_size(): number;
     futex_atomic_op(oldval: number, uaddr: number, op: number, oparg: number): number;
     futex_atomic_cmpxchg(
       oldval: number,
