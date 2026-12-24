@@ -164,7 +164,10 @@ test("a long paste reaches the program whole", async ({ page }) => {
   await term.locator(".xterm-helper-textarea").evaluate((input, text) => {
     const clipboardData = new DataTransfer();
     clipboardData.setData("text/plain", text);
-    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+    const event = new ClipboardEvent("paste", { bubbles: true });
+    // Firefox leaves the text out of an event constructed with clipboardData.
+    Object.defineProperty(event, "clipboardData", { value: clipboardData });
+    input.dispatchEvent(event);
   }, text);
   const sum = createHash("sha256").update(text).digest("hex");
   await expect(term.locator(".xterm-rows")).toContainText(sum.slice(0, 32));
