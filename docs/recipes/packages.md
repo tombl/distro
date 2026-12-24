@@ -8,7 +8,8 @@ module.
 
 ## Build files and directories
 
-Save this as `system.ts`:
+Save this as `system.mts`, or `system.ts` if your `package.json` has
+`"type": "module"`:
 
 ```ts
 import { file, tree } from "lowland/build";
@@ -18,8 +19,8 @@ export default tree({ "/usr/bin/hello": hello });
 ```
 
 ```sh
-npx lowland build ./system.ts -o system
-npx lowland build ./system.ts hello -o hello
+npx lowland build ./system.mts -o system
+npx lowland build ./system.mts hello -o hello
 ```
 
 The first writes the default export as a directory. The second writes one named
@@ -34,7 +35,8 @@ npx lowland build lowland/pkgs sqlite3 -o sqlite
 
 ## Write a package
 
-`source.json` holds the source's `url`, `integrity` and `version`.
+Every package needs a `src`. `source.json` holds its `url`, `version` and
+`integrity`, a hash such as `sha256-…` in base64.
 
 ```ts
 import { host } from "lowland/build";
@@ -120,7 +122,7 @@ crates, and prefers versions with a patch here if there is no `Cargo.lock`.
 ## Find out why a build fails
 
 ```sh
-npx lowland build ./example.ts --shell on-error
+npx lowland build ./example.mts --shell on-error
 ```
 
 This opens a shell where the step failed. `--shell instead` opens one before the

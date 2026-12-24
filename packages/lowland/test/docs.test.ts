@@ -84,3 +84,18 @@ test("a writable root keeps its changes on a disk", async () => {
   assert.equal(await run_snippet(open, boot, save), "booted\n\n");
   assert.equal(await run_snippet(open, boot, save), "booted\nbooted\n\n");
 });
+
+test("the first package recipe builds in a CommonJS project", async () => {
+  const [module, commands] = (await blocks(
+    "docs/recipes/packages.md",
+    "Build files and directories",
+  )) as [string, string];
+  const name = /lowland build \.\/(\S+)/.exec(commands)![1]!;
+  // `npm init` writes this type.
+  await writeFile(join(scratch, "package.json"), `{ "type": "commonjs" }`);
+  await writeFile(join(scratch, name), link(module));
+  for (const command of commands.trim().split("\n")) {
+    node(cli, ...command.replace("npx lowland ", "").split(" "), "--no-cache");
+  }
+  assert.match(await readFile(join(scratch, "hello"), "utf8"), /Hello from Lowland/);
+});
