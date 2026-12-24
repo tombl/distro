@@ -14,7 +14,7 @@ test("curl transfers files, and trusts the system's certificates", async (t) => 
   const { options } = await fixture(t);
   const guest = await boot(t, lib.install(curl(), openssl()), options);
   const version = await guest.text(["curl", "--version"]);
-  assert.match(version, /^curl 8\.21\.0 .*OpenSSL\/3\.5\.7 zlib/);
+  assert.match(version, /^curl 8\.21\.0 .*OpenSSL\/3\.5\.10 zlib/);
   assert.match(version, /^Protocols: (?=.*\bfile\b)(?=.*\bhttp\b)(?=.*\bhttps\b)/m);
 
   await guest.fs.mkdir("/tmp/www");
@@ -56,5 +56,5 @@ int main(void) { return puts(curl_version()) < 0 || curl_global_init(CURL_GLOBAL
     argv: ["sh", "-ec", "cc -o /out /version.c $(curl-config --cflags --static-libs)"],
   });
   const guest = await boot(t, tree({ "/version": program }), options);
-  assert.match(await guest.text(["/version"]), /^libcurl\/8\.21\.0 OpenSSL\/3\.5\.7/);
+  assert.match(await guest.text(["/version"]), /^libcurl\/8\.21\.0 OpenSSL\/3\.5\.10/);
 });

@@ -3,8 +3,8 @@
   pkgs,
   stdenv,
   src ? pkgs.fetchzip {
-    url = "https://github.com/openssl/openssl/releases/download/openssl-3.5.7/openssl-3.5.7.tar.gz";
-    hash = "sha256-/xKRDxk7BhrzhcOzazbvkpEje2YejT+9U9QzqjQg1QA=";
+    url = "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz";
+    hash = "sha256-7lnB+alwP3X//pI2JOgdhjKSLKhgd5Mm7batkJGBcMY=";
   },
   vm-test ? null,
   busybox,
@@ -13,7 +13,7 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "openssl";
-  version = "3.5.7";
+  version = "3.5.10";
   inherit src;
 
   # apps/speed.c calls mlock() under a bare OPENSSL_SYS_LINUX guard, but

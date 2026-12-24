@@ -10,7 +10,7 @@ import { lib, openssl } from "../../index.ts";
 test("openssl hashes, makes random numbers, and signs and verifies", async (t) => {
   const { options } = await fixture(t);
   const guest = await boot(t, openssl(), options);
-  assert.match(await guest.text(["openssl", "version"]), /^OpenSSL 3\.5\.7 /);
+  assert.match(await guest.text(["openssl", "version"]), /^OpenSSL 3\.5\.10 /);
   assert.equal(await guest.text(["openssl", "version", "-d"]), 'OPENSSLDIR: "/etc/ssl"\n');
   assert.ok((await guest.fs.stat("/etc/ssl/openssl.cnf")).size > 0);
   assert.ok((await guest.fs.stat("/etc/ssl/cert.pem")).size > 0);
