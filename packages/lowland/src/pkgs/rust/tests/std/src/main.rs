@@ -4,6 +4,7 @@ use std::env;
 use std::fs;
 use std::io::{Read, Write};
 use std::mem::{align_of, size_of};
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -203,6 +204,7 @@ fn main() {
     assert_eq!(size_of::<libc::max_align_t>(), 32);
     assert_eq!(align_of::<libc::max_align_t>(), 16);
     assert_eq!(libc::SYS_futex, 422);
+    assert_eq!(libc::SO_RCVTIMEO, 66);
 
     // Exercise std's libc::stat layout rather than only proving that the
     // executable links. A bad layout can return plausible but corrupt fields.
@@ -291,6 +293,21 @@ fn main() {
         parked >= Duration::from_millis(90),
         "park_timeout returned early: {parked:?} (time64 futex ABI bug?)"
     );
+
+    // A socket's timeouts have an option for each size of time_t. The kernel
+    // reads half of the seconds as microseconds if std picks the wrong one.
+    {
+        let (mut socket, _peer) = UnixStream::pair().unwrap();
+        let timeout = Duration::from_millis(300);
+        socket.set_read_timeout(Some(timeout)).unwrap();
+        assert_eq!(socket.read_timeout().unwrap(), Some(timeout));
+        let t0 = Instant::now();
+        let error = socket.read(&mut [0]).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+        let waited = t0.elapsed();
+        println!("read with a 300ms timeout took {waited:?}");
+        assert!(waited >= Duration::from_millis(290), "read returned early: {waited:?}");
+    }
 
     // scoped threads borrow from the stack
     let data = vec![1u64, 2, 3, 4];
