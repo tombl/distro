@@ -254,6 +254,33 @@ describe("lowland run", () => {
     assert.deepEqual(await twice("ro", "O"), { status: 0, stdout: "", stderr: "" });
   });
 
+  it("fails when the host cannot store what a disk was given", async () => {
+    const path = await ext4_root(scratch.path);
+    // Standing in for a full host disk: writes past 8 MiB of the file fail.
+    const child = spawn(
+      "bash",
+      [
+        "-c",
+        'ulimit -f 8192; exec "$@"',
+        "-",
+        process.execPath,
+        cli,
+        "run",
+        "-v",
+        `${path}:/data`,
+      ].concat(["sh", "-c", "head -c 20000000 /dev/urandom > /data/large; echo done"]),
+      { stdio: ["ignore", "pipe", "pipe"] },
+    );
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+    child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
+    const status = await new Promise((resolve) => child.on("close", resolve));
+    assert.equal(stdout, "done\n");
+    assert.match(stderr, /root\.ext4 lost writes: EFBIG/);
+    assert.equal(status, 125);
+  });
+
   it("flushes a disk when a host reader closes the output early", async () => {
     const child = spawn(
       process.execPath,

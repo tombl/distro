@@ -12,6 +12,7 @@ import {
   SystemError,
   type TerminalSize,
 } from "../guest/index.ts";
+import { watch_writes } from "../internal/disk-errors.ts";
 import { mount_overlay } from "../internal/overlay.ts";
 import { rootImage } from "../image/index.ts";
 import {
@@ -230,9 +231,10 @@ async function check_source(source: string) {
  * The devices for parsed arguments: the root image and the volumes, each
  * with the name it has in the guest. The sources are checked here, where a
  * failure stops lowland rather than surfacing in the guest. Storage opened
- * before a failure is closed again.
+ * before a failure is closed again. A disk that later loses a write is passed
+ * to `on_lost_write`.
  */
-async function open_devices(run: RunArguments) {
+async function open_devices(run: RunArguments, on_lost_write: (error: Error) => void) {
   const devices: Device[] = [];
   const storages: BlockStorage[] = [];
   const disk = async (storage: Promise<BlockStorage>, serial: string) => {
@@ -260,7 +262,14 @@ async function open_devices(run: RunArguments) {
           );
         }
         disks.push({ source: volume.source, mode: volume.mode, dev: info.dev, ino: info.ino });
-        await disk(fileStorage(volume.source, { writable: volume.mode === "rw" }), name);
+        const storage = fileStorage(volume.source, { writable: volume.mode === "rw" });
+        const watched = storage.then((storage) =>
+          watch_writes(storage, (error) => {
+            const reason = error instanceof Error ? error.message : String(error);
+            on_lost_write(new Error(`${volume.source} lost writes: ${reason}`, { cause: error }));
+          }),
+        );
+        await disk(watched, name);
       }
       volumes.push({ ...volume, name, kind: directory ? "share" : "disk" });
     }
@@ -409,7 +418,8 @@ export interface RunMachine {
  * The network, if any, is closed once the machine has ended.
  */
 export async function startMachine(run: RunArguments): Promise<RunMachine> {
-  const opened = await open_devices(run);
+  let lost_write: Error | undefined;
+  const opened = await open_devices(run, (error) => (lost_write ??= error));
   const network = run.network === "nat" ? natNetwork() : undefined;
   const agent = guestAgent();
   let machine: Machine;
@@ -443,7 +453,13 @@ export async function startMachine(run: RunArguments): Promise<RunMachine> {
     await guest.shutdown({ timeoutMs: SHUTDOWN_TIMEOUT_MS }).catch(() => machine.close());
     throw error;
   }
-  return guest;
+  return {
+    spawn: guest.spawn,
+    async shutdown(options) {
+      const exit = await guest.shutdown(options);
+      return lost_write ? { reason: "crash", error: lost_write } : exit;
+    },
+  };
 }
 
 /** The host terminal a guest terminal follows. */
