@@ -29,6 +29,8 @@ interface Details extends Entry {
   license?: string;
   contents?: string[];
 }
+// Without one of these, the system can't start or change its packages.
+const system = ["apk-tools", "busybox", "lowland-boot", "lowland-workspace"];
 let all = new Map<string, Package>();
 let view = "all";
 let selected: string | undefined;
@@ -208,8 +210,10 @@ async function inspect(name: string) {
     const needs = names(details.depends).filter((other) => all.has(other));
     if (needs.length) fact("Needs", ...links(needs));
     const users = (details["reverse-depends"] ?? []).filter((other) => all.get(other)?.installed);
-    if (users.length) fact("Needed by", ...links(users));
-    $("remove").disabled = busy || !!users.length;
+    const essential = system.includes(name);
+    if (essential) fact("Needed by", "Lowland itself");
+    else if (users.length) fact("Needed by", ...links(users));
+    $("remove").disabled = busy || essential || !!users.length;
     launcher = here?.contents
       ?.map((path) => /^usr\/share\/applications\/(.+)\.desktop$/.exec(path)?.[1])
       .find(Boolean);
