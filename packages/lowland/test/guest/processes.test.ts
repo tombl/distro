@@ -4,7 +4,14 @@ import { vsockDevice } from "../../src/devices/index.ts";
 import { test } from "node:test";
 import { CLD, O } from "../../src/guest/abi.ts";
 import { GuestSession } from "../../src/guest/conn.ts";
-import { exitCode, type Guest, guestAgent, SeekMode, SystemError } from "../../src/guest/index.ts";
+import {
+  exitCode,
+  type FsFile,
+  type Guest,
+  guestAgent,
+  SeekMode,
+  SystemError,
+} from "../../src/guest/index.ts";
 import { spawn_stdio, spawn_terminal } from "../../src/guest/process.ts";
 import {
   type FileAction,
@@ -777,6 +784,24 @@ test("guest without a console", async (t) => {
   const { machine, guest } = await boot_without_console();
   try {
     await t.test("streams stdin, stdout, and stderr separately", async () => {
+const EMFILE = 24;
+
+guest_test("the session outlives running out of descriptors", async (_t, { spawn }) => {
+  const guest = await spawn();
+  const path = "/tmp/descriptors";
+  await guest.fs.writeTextFile(path, "");
+  const files: FsFile[] = [];
+  const full = (error: unknown) => error instanceof SystemError && error.errno === EMFILE;
+  await assert.rejects(async () => {
+    while (files.length < 10_000) files.push(await guest.fs.open(path));
+  }, full);
+  // Calls at once need lanes of their own, each with a descriptor.
+  const calls = await Promise.allSettled(Array.from({ length: 8 }, () => guest.fs.stat("/")));
+  assert.ok(calls.some(({ status }) => status === "fulfilled"));
+  for (const file of files) await file.close();
+  assert.deepEqual((await guest.run(["true"])).status, succeeded);
+});
+
       const child = await guest.spawn(["sh", "-c", "cat; printf error >&2"]);
       const output = collect(child.stdout);
       const error = collect(child.stderr);
