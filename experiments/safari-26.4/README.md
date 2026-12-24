@@ -38,11 +38,18 @@ plutil -p "RUNTIME_ROOT/System/Library/Frameworks/WebKit.framework/Info.plist" |
 
 ## Real use first
 
-Checks 1a to 1d are what people do: open a guest, run a few programs, load the page again, or close the guest
+Checks 1a to 1h are what people do: open a guest, run a few programs, load the page again, or close the guest
 and open another. A guest that fails is tried again for 20 s, so the text tells "late" from "FAILED". For only
 these, which takes about 5 minutes, open
 
-    http://localhost:5180/?run=1&only=visit,visit495,reopen,reopen495
+    http://localhost:5180/?run=1&only=visit,visit495,reopen,reopen495,visitlocks,reopenlocks,visitboth,reopenboth
+
+To compare #495 alone (1b) with the lock-wait change (1e), and with that and a lower limit for the kernel (1g), repeat each by itself, one after the other,
+with the same number of runs. Either erase the simulator before every run or before none:
+
+    http://localhost:5180/?run=11&only=visit495
+    http://localhost:5180/?run=12&only=visitboth
+    http://localhost:5180/?run=13&only=visitlocks
 
 The others are limits and causes.
 
@@ -54,8 +61,8 @@ The guest checks therefore run 4 programs at once, and check 5 shows how many mo
 
 | Check | Good | Otherwise |
 | --- | --- | --- |
-| **1a, 1b. One guest per page load, 10 loads** | PASS | loading the page again breaks it: the guests of the pages before keep their memory |
-| **1c, 1d. Reopening 5 guests in one page** | PASS | a closed guest keeps its memory. Fails from guest 1: Lowland does not work there |
+| **1a, 1b, 1e, 1g. One guest per page load, 10 loads** | PASS | loading the page again breaks it: the guests of the pages before keep their memory |
+| **1c, 1d, 1f, 1h. Reopening 5 guests in one page** | PASS | a closed guest keeps its memory. Fails from guest 1: Lowland does not work there |
 | 2. Without `Symbol.asyncDispose` | PASS: neither symbol. Proves nothing where the browser has them | the library needs or defines them |
 | 3. `memory.fill` after a grow | PASS | WebKit bug 303387 is there |
 | 4. Grow while threads end, with the crash workaround | 10 of 10 | the workaround is not enough |
@@ -63,6 +70,7 @@ The guest checks therefore run 4 programs at once, and check 5 shows how many mo
 | 6, 7. Memory recovery on a full page | most programs start again | ended programs keep their memory |
 | 8. Opening and closing 20 guests, without #495 | PASS | a closed machine keeps its memory. The text says whether it came back within 60 s |
 | 9. The same with #495 | PASS | #495 is not enough |
+| 9a. The same with #495 and the lock-wait change | PASS | that is not enough either |
 | 9b. The same without #495, but with sleeping workers ended after the close | PASS | that smaller fix is not enough |
 | 10. WebKit's crash, without Lowland | a crash shows that WebKit bug 328088 is there | no crash: compare how long the memories grew with how long the workers took to stop |
 | 11. Grow while threads end, without the workaround | a crash shows that the workaround is needed | no crash: it may not be |
@@ -77,5 +85,7 @@ and open the page with `&hold=46`, which takes the first 46 GiB.
 - `public/lib`: the library, kernel and agent at 9ae229f19ce5, with the crash workaround and the fallback for the disposal symbols.
 - `public/lib-off`: the same library with the crash workaround switched off, using the kernel in `lib`.
 - `public/lib-495`: the library, kernel and agent at 848023abc991, which has #495 too, and other changes.
+- `public/lib-495-locks`: the same with the lock-wait change, at 824def3e76b7: a worker that waits for a lock in the kernel now lets WebKit end it.
+- `public/lib-495-both`: the library in `lib-495-locks`, with one constant changed: the kernel's memory may grow to 1 GiB instead of 4. It uses the kernel and agent in `lib-495-locks`.
 - `public/lib-wake`: the library in `lib`, which also overwrites a closed machine's memory and wakes everything that waits on it. An experiment.
 - `public/*.erofs`, `public/boot.cpio`, `public/protocol.js`: the guest images and the test protocol of the same builds. The program in `grow-while-threads-end.erofs` is padded to about 230 functions, because the crash depends on their number.

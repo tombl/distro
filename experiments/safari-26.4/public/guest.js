@@ -1,5 +1,6 @@
 // The checks that boot Linux, with the library in lib/ (or lib-off/, the same without the
-// crash workaround, or lib-495/, a later one that also has #495).
+// crash workaround, lib-495/, a later one that also has #495, or lib-495-locks/, that one with the lock-wait change,
+// or lib-495-both/, that one with at most 1 GiB for the kernel too).
 import { STATUS_PORT, decide, readStatus } from "./protocol.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

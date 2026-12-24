@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: MIT
+import { assert } from "../internal/assert.js";
+import { listen_endpoint, post_endpoint } from "../internal/endpoint.js";
+import { claim_transport, } from "./device.js";
+import { publish_virtqueue_completion } from "./queue.js";
+const serialize_error = (error) => {
+    const value = error instanceof Error ? error : new Error(String(error));
+    return { name: value.name, message: value.message, stack: value.stack };
+};
+const deserialize_error = ({ name, message, stack }) => {
+    const error = new Error(message);
+    error.name = name;
+    error.stack = stack;
+    return error;
+};
+/**
+ * Creates an attachable virtio device whose driver and queue traversal live in
+ * `endpoint`, normally a dedicated Worker serving a device with `serveDevice`.
+ *
+ * The endpoint may instead be a MessagePort. That form is useful when the
+ * caller needs to initialize a worker with other data, or serve several
+ * devices from one worker. Closing the device closes this protocol and its
+ * driver. Ownership of the Worker or MessagePort remains with the caller. The
+ * caller must keep that endpoint alive until `device.virtio.closed` settles.
+ *
+ * @example
+ * ```ts
+ * const device = await workerDevice(new Worker("./disk-worker.js", { type: "module" }));
+ * ```
+ */
+export function workerDevice(endpoint) {
+    endpoint.start?.();
+    return new Promise((resolve, reject) => {
+        let cleanup = () => { };
+        const fail = (error) => {
+            cleanup();
+            reject(error);
+        };
+        cleanup = listen_endpoint(endpoint, {
+            message(value) {
+                const message = value;
+                if (message?.type === "error") {
+                    fail(deserialize_error(message.error));
+                    return;
+                }
+                if (message?.type !== "ready")
+                    return;
+                // Install the device's lifetime listeners before removing the startup
+                // listeners. No worker failure can fall between ready and attachment.
+                const device = create_remote_device(endpoint, message);
+                cleanup();
+                resolve(device);
+            },
+            error: fail,
+        });
+    });
+}
+function create_remote_device(endpoint, ready) {
+    const config = ready.config.slice();
+    const close_completion = Promise.withResolvers();
+    void close_completion.promise.catch(() => { });
+    let connection;
+    let terminal_error;
+    let close_started = false;
+    let cleanup = () => { };
+    const fail = (error) => {
+        terminal_error ??= error;
+        connection?.fail(error);
+        close_completion.reject(error);
+    };
+    const receive = (value) => {
+        const message = value;
+        if (message?.type === "closed") {
+            cleanup();
+            connection?.revoke();
+            // The worker has drained its device, so nothing touches guest memory.
+            connection?.release_resets();
+            if (message.error) {
+                const error = deserialize_error(message.error);
+                connection?.fail(error);
+                close_completion.reject(error);
+            }
+            else {
+                close_completion.resolve();
+            }
+            connection = undefined;
+            return;
+        }
+        if (message?.type === "error" && !connection) {
+            fail(deserialize_error(message.error));
+            return;
+        }
+        try {
+            connection?.receive(message);
+        }
+        catch (error) {
+            fail(error instanceof Error ? error : new Error(String(error)));
+        }
+    };
+    const endpoint_failure = (error) => {
+        cleanup();
+        fail(error);
+    };
+    cleanup = listen_endpoint(endpoint, {
+        message: receive,
+        error: endpoint_failure,
+    });
+    const transport = {
+        id: ready.device_id,
+        features: ready.features,
+        config,
+        queues: ready.queues,
+        closed: close_completion.promise,
+        attach(context) {
+            assert(!close_started, "cannot attach a closed virtio device");
+            assert(!connection, "remote virtio device is already attached");
+            if (terminal_error)
+                throw terminal_error;
+            connection = connect_remote_device(endpoint, transport, context);
+            return connection.device;
+        },
+        close() {
+            if (!close_started) {
+                close_started = true;
+                connection?.revoke();
+                try {
+                    post_endpoint(endpoint, { type: "close" });
+                }
+                catch (error) {
+                    cleanup();
+                    close_completion.reject(error);
+                }
+            }
+            return close_completion.promise;
+        },
+    };
+    return { virtio: transport };
+}
+function connect_remote_device(endpoint, transport, context) {
+    // Slot zero revokes the whole device; the remaining slots revoke individual
+    // queues. Reset changes slot zero synchronously on the main thread. A worker
+    // may finish old work, but its completion cannot pass the main-thread check.
+    const control_buffer = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT * (1 + transport.queues));
+    const control = new Int32Array(control_buffer);
+    const queue_epochs = new Int32Array(transport.queues);
+    const enabled = new Uint8Array(transport.queues);
+    let config_target;
+    let failed = false;
+    let revoked = false;
+    // Resets the worker has not yet acknowledged, oldest first. Only the
+    // worker can say it has finished with guest memory: a reset is released by
+    // its acknowledgement or by the worker's report that its device has closed,
+    // never by revocation or failure alone. A worker that never answers leaves
+    // the guest waiting, which is harmless once the machine has failed.
+    const resets = [];
+    const fail = (error) => {
+        if (failed)
+            return;
+        failed = true;
+        Atomics.add(control, 0, 1);
+        context.on_error(error);
+    };
+    const receive = (message) => {
+        if (revoked && message.type !== "reset_done" && message.type !== "error")
+            return;
+        switch (message?.type) {
+            case "complete": {
+                if (!enabled[message.vq] ||
+                    Atomics.load(control, 0) !== message.device_epoch ||
+                    Atomics.load(control, 1 + message.vq) !== message.queue_epoch)
+                    return;
+                publish_virtqueue_completion(context.memory, message.completion);
+                context.trigger_irq(message.irq);
+                return;
+            }
+            case "config":
+                transport.config.set(message.config.subarray(0, transport.config.byteLength));
+                config_target?.set(message.config);
+                if (message.interrupt)
+                    context.trigger_irq(message.irq);
+                return;
+            case "reset_done":
+                resets.shift()?.();
+                return;
+            case "error":
+                fail(deserialize_error(message.error));
+                return;
+        }
+    };
+    post_endpoint(endpoint, {
+        type: "bind",
+        memory: context.memory,
+        control: control_buffer,
+    });
+    const device = {
+        set_features(features) {
+            assert(features === transport.features);
+            post_endpoint(endpoint, { type: "features", features });
+        },
+        setup(config_irq, config_address, config_length) {
+            assert(config_length >= transport.config.byteLength, "config space too small");
+            config_target = new Uint8Array(context.memory.buffer, config_address, config_length);
+            config_target.set(transport.config);
+            post_endpoint(endpoint, { type: "setup", config_irq, config_length });
+        },
+        enable_queue(vq, size, descriptor_address, irq) {
+            assert(vq < transport.queues, `virtio device has no queue ${vq}`);
+            Atomics.add(control, 1 + vq, 1);
+            const queue_epoch = (queue_epochs[vq] = Atomics.load(control, 1 + vq));
+            const device_epoch = Atomics.load(control, 0);
+            enabled[vq] = 1;
+            post_endpoint(endpoint, {
+                type: "enable",
+                vq,
+                size,
+                descriptor_address,
+                irq,
+                device_epoch,
+                queue_epoch,
+            });
+        },
+        disable_queue(vq) {
+            assert(vq < transport.queues, `virtio device has no queue ${vq}`);
+            enabled[vq] = 0;
+            Atomics.add(control, 1 + vq, 1);
+            post_endpoint(endpoint, { type: "disable", vq });
+        },
+        notify(vq) {
+            post_endpoint(endpoint, { type: "notify", vq });
+        },
+        reset() {
+            // This executes inside the synchronous Wasm import. Since completions are
+            // also committed on this thread, none can interleave between revocation
+            // and the rest of reset. The worker may still be touching guest memory
+            // in place, though, so the guest waits for it to say it has finished.
+            Atomics.add(control, 0, 1);
+            enabled.fill(0);
+            const done = new Promise((resolve) => resets.push(resolve));
+            post_endpoint(endpoint, { type: "reset" });
+            return done;
+        },
+    };
+    return {
+        device,
+        receive,
+        fail,
+        revoke() {
+            revoked = true;
+            config_target = undefined;
+            Atomics.add(control, 0, 1);
+            enabled.fill(0);
+        },
+        release_resets() {
+            for (const resolve of resets.splice(0))
+                resolve();
+        },
+    };
+}
+/**
+ * Takes ownership of the virtio transport and serves it over `endpoint`.
+ * Supply kernel arguments and archives on the machine side of the connection.
+ * In a dedicated worker, the usual endpoint is `self`. A MessagePort is useful
+ * when the worker needs other initialization or serves more than one device.
+ *
+ * @example
+ * ```ts
+ * serveDevice(self, blockDevice(storage));
+ * ```
+ */
+export function serveDevice(endpoint, { virtio: device }) {
+    assert(claim_transport(device), "virtio device already belongs to a machine or worker");
+    const description = {
+        device_id: device.id,
+        features: device.features,
+        config: device.config,
+        queues: device.queues,
+    };
+    let connected;
+    let control;
+    let device_epoch = 0;
+    const queue_epochs = new Int32Array(description.queues);
+    let closing = false;
+    const send_error = (error) => post_endpoint(endpoint, {
+        type: "error",
+        error: serialize_error(error),
+    });
+    let stop_listening = () => { };
+    const on_message = (value) => {
+        const message = value;
+        try {
+            switch (message?.type) {
+                case "bind":
+                    assert(!connected, "virtio device is already bound");
+                    message.memory.grow(0);
+                    control = new Int32Array(message.control);
+                    connected = device.attach({
+                        memory: message.memory,
+                        trigger_irq: () => assert(false, "remote interrupts are published with state"),
+                        on_error: send_error,
+                        config_target: (length) => new Uint8Array(length),
+                        publish_config: (irq, value, interrupt) => {
+                            const copy = value.slice();
+                            post_endpoint(endpoint, { type: "config", irq, config: copy, interrupt }, [copy.buffer]);
+                        },
+                        queue_is_current: (vq) => Atomics.load(control, 0) === device_epoch &&
+                            Atomics.load(control, 1 + vq) === queue_epochs[vq],
+                        publish_completion: (vq, irq, completion) => {
+                            if (Atomics.load(control, 0) !== device_epoch ||
+                                Atomics.load(control, 1 + vq) !== queue_epochs[vq])
+                                return;
+                            post_endpoint(endpoint, {
+                                type: "complete",
+                                vq,
+                                irq,
+                                device_epoch,
+                                queue_epoch: queue_epochs[vq],
+                                completion,
+                            });
+                        },
+                    });
+                    return;
+                case "features":
+                    connected?.set_features(message.features);
+                    return;
+                case "setup":
+                    connected?.setup(message.config_irq, 0, message.config_length);
+                    return;
+                case "enable":
+                    device_epoch = message.device_epoch;
+                    queue_epochs[message.vq] = message.queue_epoch;
+                    connected?.enable_queue(message.vq, message.size, message.descriptor_address, message.irq);
+                    return;
+                case "disable":
+                    connected?.disable_queue(message.vq);
+                    return;
+                case "notify":
+                    connected?.notify(message.vq);
+                    return;
+                case "reset":
+                    device_epoch = Atomics.load(control, 0);
+                    void (connected?.reset() ?? Promise.resolve()).then(() => post_endpoint(endpoint, { type: "reset_done" }), send_error);
+                    return;
+                case "close":
+                    if (closing)
+                        return;
+                    closing = true;
+                    void device.close().then(() => {
+                        stop_listening();
+                        post_endpoint(endpoint, { type: "closed" });
+                    }, (error) => {
+                        stop_listening();
+                        post_endpoint(endpoint, {
+                            type: "closed",
+                            error: serialize_error(error),
+                        });
+                    });
+                    return;
+            }
+        }
+        catch (error) {
+            send_error(error);
+        }
+    };
+    try {
+        stop_listening = listen_endpoint(endpoint, { message: on_message });
+        endpoint.start?.();
+        const ready_config = description.config.slice();
+        post_endpoint(endpoint, { type: "ready", ...description, config: ready_config }, [ready_config.buffer]);
+    }
+    catch (error) {
+        stop_listening();
+        void device.close().catch(() => { });
+        throw error;
+    }
+}
+/**
+ * Reports over `endpoint` that the device could not be set up, instead of
+ * serving it: `workerDevice` rejects with an error carrying the same `name`
+ * and `message`. An error left uncaught in a worker reaches the page without
+ * either.
+ *
+ * @example
+ * ```ts
+ * try {
+ *   // Throws NoModificationAllowedError (InvalidStateError in WebKit) while
+ *   // another tab holds the file.
+ *   const access = await file.createSyncAccessHandle();
+ *   // `storage(access)` builds the application's BlockStorage over the handle.
+ *   serveDevice(self, blockDevice(storage(access)));
+ * } catch (error) {
+ *   serveDeviceError(self, error);
+ * }
+ * ```
+ */
+export function serveDeviceError(endpoint, error) {
+    post_endpoint(endpoint, { type: "error", error: serialize_error(error) });
+}
