@@ -18,7 +18,7 @@ import {
 } from "./records.ts";
 import type { Scratch } from "./scratch.ts";
 import { type Shell, ShellExit, type StepShell } from "./shell.ts";
-import { read_record, type Store } from "./store.ts";
+import { damaged, read_record, type Store } from "./store.ts";
 import {
   type Hash,
   MissingObject,
@@ -125,6 +125,8 @@ export interface BuildOptions {
    * consulted, so leave out remote ones too.
    */
   readonly offline?: boolean;
+  /** @internal Check that the result is whole too, because all of it is about to be read. */
+  readonly whole?: boolean;
   /** @internal */
   readonly shell?: Shell;
   /** @internal What runs exec steps. */
@@ -227,7 +229,12 @@ export function store_trees(store: Store, signal?: AbortSignal): Trees {
         entries = (async () => {
           const blob = await store.get(hash, reading);
           if (!blob) throw new MissingObject(`the store has no tree object ${hash}`);
-          return decodeTree(new Uint8Array(await blob.arrayBuffer()));
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          try {
+            return decodeTree(bytes);
+          } catch (error) {
+            throw await damaged(store, [hash], `cannot read the tree object ${hash}`, error);
+          }
         })();
         cache.set(hash, entries);
         entries.catch(() => cache.delete(hash));
@@ -459,8 +466,8 @@ function describe(entry: TreeEntry | undefined): string {
  * Build a whole graph in one call, then use the result.
  *
  * A cached result is trusted to be whole, so its files are only read when
- * something needs them. If that finds one missing, the build starts over,
- * checking every cached result and rebuilding those with files missing.
+ * something needs them. If that finds one missing or damaged, the build
+ * starts over, checking every cached result and rebuilding those with files missing.
  */
 export async function build(artifact: Artifact, options: BuildOptions): Promise<BuildResult> {
   try {
@@ -575,9 +582,7 @@ async function build_once(
         const built = await realize(source.file);
         if (built.kind !== "file")
           throw new TypeError(`derive()'s file is a ${built.kind}, not a file`);
-        const blob =
-          (await store.get(built.hash, signal)) ??
-          (await files(store, built.packs, signal)(built.hash, built.size));
+        const blob = await files(store, built.packs, signal)(built.hash, built.size);
         return source.make(await blob.text());
       })();
       derivations.set(source, made);
@@ -677,6 +682,11 @@ async function build_once(
   const file = async (source: Artifact["source"] & { kind: "file" | "fetch" }): Promise<Built> => {
     if (source.kind === "fetch") {
       let blob = await store.get(source.hash, signal);
+      // Nothing records a download's size, so a cut-off one would go unnoticed.
+      if (blob && (await platform.sha256Blob(blob)) !== source.hash) {
+        await store.discard?.(source.hash);
+        blob = await store.get(source.hash, signal);
+      }
       if (!blob) {
         if (!store.writable)
           throw new Error(`read-only store has no file ${source.hash} for ${source.url.href}`);
@@ -707,10 +717,10 @@ async function build_once(
     const key = await image_key(
       value.source.kind === "fetch" ? value.source.hash : (await file()).hash,
     );
-    const record = await read_record(store, key, signal);
+    const record = await read_record(store, key, decodeResult, signal);
     signal.throwIfAborted();
     if (record) {
-      const { output, packs } = decodeResult(record);
+      const { output, packs } = record;
       if (output.kind !== "dir") throw new TypeError(`cached image ${key} is not a tree`);
       const root = from_entry(output, packs);
       if (!verify || (await is_whole(store, active, root, signal))) return root;
@@ -720,6 +730,8 @@ async function build_once(
     // a standalone pack before its index can refer to it by hash.
     const built = await file();
     let blob = await store.get(built.hash, signal);
+    if (blob && blob.size !== built.size)
+      throw await damaged(store, [built.hash], `the image ${built.hash} is damaged`);
     if (!blob) {
       blob = await files(store, built.packs, signal)(built.hash, built.size);
       await store.put(blob, built.hash);
@@ -809,9 +821,9 @@ async function build_once(
     if (!step) {
       step = (async () => {
         const started = performance.now();
-        const record = value === shell?.target ? undefined : await read_record(store, key, signal);
+        const cached =
+          value === shell?.target ? undefined : await read_record(store, key, decodeResult, signal);
         signal.throwIfAborted();
-        const cached = record && decodeResult(record);
         const hit = cached && from_entry(cached.output, cached.packs);
         if (hit && (!verify || (await is_whole(store, active, hit, signal)))) {
           onProgress?.({
@@ -910,10 +922,11 @@ async function build_once(
       case "host":
         return host(source.url);
       case "prebuilt": {
-        const bytes = await read_record(store, await locations_key(source.hash), signal);
-        if (!bytes)
+        const key = await locations_key(source.hash);
+        const packs = await read_record(store, key, decodeLocations, signal);
+        if (!packs)
           throw new Error(`the store doesn't know where the files of tree ${source.hash} are`);
-        return { kind: "tree", hash: source.hash, packs: decodeLocations(bytes) };
+        return { kind: "tree", hash: source.hash, packs };
       }
       case "derive":
         return realize(await derived(source));
@@ -1091,6 +1104,8 @@ async function build_once(
     throw error;
   });
   signal.throwIfAborted();
+  if (options.whole && !(await is_whole(store, active, built, signal)))
+    throw new MissingObject("the store lacks some of the result");
   // Exec and image results already record locations when produced. A
   // composed root needs its own record for prebuilt() to reopen it.
   if (
@@ -1115,7 +1130,7 @@ async function build_once(
       }
       if (at.kind !== "file")
         throw new TypeError(`${path || "the result"} is a ${at.kind}, not a file`);
-      return (await store.get(at.hash)) ?? files(store, at.packs)(at.hash, at.size);
+      return files(store, at.packs)(at.hash, at.size);
     },
   };
 }

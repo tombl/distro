@@ -15,9 +15,10 @@ const store = workStore();
 const scratch = diskScratch();
 
 /** Builds an artifact, naming each step that has to run. */
-export function build(artifact: Artifact): Promise<BuildResult> {
+export function build(artifact: Artifact, whole = false): Promise<BuildResult> {
   return build_artifact(artifact, {
     store,
+    whole,
     scratch,
     jobs: Number(process.env.LOWLAND_JOBS || 2),
     onProgress(event) {
@@ -33,7 +34,7 @@ export async function read(result: BuildResult, path?: string): Promise<Uint8Arr
 
 /** Builds an artifact and writes it to `path` on the host, replacing what was there. */
 export async function write(artifact: Artifact, path: string): Promise<void> {
-  const result = await build(artifact);
+  const result = await build(artifact, true);
   await mkdir(dirname(path), { recursive: true });
   await rm(path, { recursive: true, force: true });
   await extract(result, path);

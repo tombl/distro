@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { platform } from "./platform.ts";
-import { type Hash, check_hash } from "./tree.ts";
+import { type Hash, MissingObject, check_hash } from "./tree.ts";
 
 /**
  * Where the build system keeps what it has built and fetched. Everything is
@@ -26,6 +26,26 @@ export interface Store {
    * file, which a machine can attach without reading it into memory.
    */
   file?(hash: Hash): Promise<URL | undefined>;
+  /**
+   * @internal Removes the object if its bytes don't have this hash, as when
+   * a crash or a full disk cut the file short.
+   */
+  discard?(hash: Hash): Promise<void>;
+}
+
+/**
+ * @internal The error for objects that can't be read as what they should be.
+ * Those that are damaged become missing, so another store or a rebuild can
+ * supply them.
+ */
+export async function damaged(
+  store: Store,
+  hashes: readonly Hash[],
+  message: string,
+  cause?: unknown,
+): Promise<MissingObject> {
+  for (const hash of hashes) await store.discard?.(hash);
+  return new MissingObject(message, { cause });
 }
 
 function read_only(name: string): never {
@@ -107,21 +127,28 @@ export function httpStore(url: string | URL): Store {
 const layers = new WeakMap<Store, readonly Store[]>();
 
 /**
- * @internal Look up a ref and its record together. A dangling ref in one
+ * @internal Look up a ref and its decoded record together. A dangling ref in one
  * layer mustn't mask a usable result in another. Only read the record here,
  * leaving trees, indexes and packs for the first consumer of their bytes.
  */
-export async function read_record(
+export async function read_record<T>(
   store: Store,
   key: Hash,
+  decode: (bytes: Uint8Array) => T,
   signal: AbortSignal,
-): Promise<Uint8Array | undefined> {
+): Promise<T | undefined> {
   for (const layer of layers.get(store) ?? [store]) {
     signal.throwIfAborted();
     const hash = await layer.getRef(key, signal);
     if (hash === undefined) continue;
     const blob = await store.get(hash, signal);
-    if (blob) return new Uint8Array(await blob.arrayBuffer());
+    if (!blob) continue;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    try {
+      return decode(bytes);
+    } catch (error) {
+      throw await damaged(store, [hash], `cannot read the record ${hash}`, error);
+    }
   }
   return undefined;
 }
@@ -169,6 +196,9 @@ export function overlayStore(...stores: Store[]): Store {
     },
     async file(hash) {
       return local?.file?.(hash);
+    },
+    async discard(hash) {
+      await local?.discard?.(hash);
     },
   };
   layers.set(

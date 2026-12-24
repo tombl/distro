@@ -194,6 +194,7 @@ async function execute(options: BuildArguments): Promise<void> {
           scratch: options.scratch ? diskScratch() : undefined,
           jobs: options.jobs,
           offline: options.offline,
+          whole: output !== undefined,
           signal,
           onProgress: monitor.onProgress,
           onStep: monitor.onStep,

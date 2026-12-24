@@ -4,7 +4,7 @@ import { concatStorage, type MountDirectory, mountImage, type MountNode } from "
 import type { Built, Trees } from "./build.ts";
 import { platform } from "./platform.ts";
 import { decodeIndex, type PackRef } from "./records.ts";
-import type { Store } from "./store.ts";
+import { damaged, type Store } from "./store.ts";
 import { type Hash, MissingObject, ROOT_MODE } from "./tree.ts";
 
 // Open each pack and decode its index at most once per traversal. The index
@@ -20,7 +20,12 @@ export function files(store: Store, packs: readonly PackRef[], signal?: AbortSig
       if (!index) {
         const blob = await store.get(ref.index, signal);
         if (!blob) continue;
-        index = decodeIndex(new Uint8Array(await blob.arrayBuffer()));
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        try {
+          index = decodeIndex(bytes);
+        } catch (error) {
+          throw await damaged(store, [ref.index], `cannot read the pack index ${ref.index}`, error);
+        }
         indexes.set(ref.index, index);
       }
       const extents = index.get(hash);
@@ -31,6 +36,7 @@ export function files(store: Store, packs: readonly PackRef[], signal?: AbortSig
         if (!pack) continue;
         opened.set(ref.pack, pack);
       }
+      const bad = (message: string) => damaged(store, [ref.pack, ref.index], message);
       let total = 0;
       const parts: Blob[] = [];
       for (const [offset, length] of extents) {
@@ -40,20 +46,21 @@ export function files(store: Store, packs: readonly PackRef[], signal?: AbortSig
           total > size ||
           (offset >= 0 && offset + length > pack.size)
         ) {
-          throw new Error(`invalid extent of ${hash} in pack ${ref.pack}`);
+          throw await bad(`invalid extent of ${hash} in pack ${ref.pack}`);
         }
         parts.push(offset < 0 ? zeroes(length) : pack.slice(offset, offset + length));
       }
       if (total !== size)
-        throw new Error(`pack ${ref.pack} has ${total} bytes of ${hash}, not ${size}`);
+        throw await bad(`pack ${ref.pack} has ${total} bytes of ${hash}, not ${size}`);
       const blob = parts.length === 1 ? parts[0]! : new Blob(parts);
       if ((await platform.sha256Blob(blob)) !== hash)
-        throw new Error(`pack ${ref.pack} has incorrect bytes for ${hash}`);
+        throw await bad(`pack ${ref.pack} has incorrect bytes for ${hash}`);
       return blob;
     }
     const blob = await store.get(hash, signal);
     if (!blob) throw new MissingObject(`the store has no file ${hash}`);
-    if (blob.size !== size) throw new Error(`file ${hash} has ${blob.size} bytes, not ${size}`);
+    if (blob.size !== size)
+      throw await damaged(store, [hash], `file ${hash} has ${blob.size} bytes, not ${size}`);
     return blob;
   };
 }
