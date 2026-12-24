@@ -78,7 +78,11 @@ static const char *replace(char *data, size_t size)
 	if (!error) {
 		if (now.data) {
 			if (chmod(tmp, now.mode) || rename(tmp, name)) error = strerror(errno);
-		} else if (link(tmp, name)) error = strerror(errno);
+		} else {
+			mode_t mask = umask(0);
+			umask(mask);
+			if (chmod(tmp, 0666 & ~mask) || link(tmp, name)) error = strerror(errno);
+		}
 	}
 	unlink(tmp);
 	free(now.data);
