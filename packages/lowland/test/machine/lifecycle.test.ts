@@ -66,6 +66,8 @@ interface Kernel {
   prewarmed: boolean;
   /** Whether the page told it to end instead of taking another thread. */
   quit: boolean;
+  /** Whether the page asked it to offer itself again without its memories. */
+  released: boolean;
   /** Whether the page told it to drop the memory it kept for its next thread. */
   dropped_spare: boolean;
 }
@@ -81,6 +83,7 @@ spawner.spawn_worker = (_name, handlers) => {
     terminated: false,
     prewarmed: false,
     quit: false,
+    released: false,
     dropped_spare: false,
   };
   spawned.push(kernel);
@@ -93,6 +96,10 @@ spawner.spawn_worker = (_name, handlers) => {
       }
       if (type === "quit") {
         kernel.quit = true;
+        return;
+      }
+      if (type === "release") {
+        kernel.released = true;
         return;
       }
       if (type === "drop_spare") {
@@ -212,10 +219,10 @@ test("idle workers hold a bounded total of user memories", { timeout: 5000 }, as
     assert.equal(a.quit, false);
     // Over the memories, then over the bytes, with what a holds.
     idle(b, ["b", 0x10000]);
-    assert.equal(b.quit, true);
+    assert.equal(b.released, true);
     a.handlers.on_message({ type: "worker_held", memories: [["a1", 0x20000]], spare: null });
     idle(c, ["c", 0x20000]);
-    assert.equal(c.quit, true);
+    assert.equal(c.released, true);
     // What a worker held stops counting once it has ended, after taking
     // another thread.
     assert.equal(await spawn(), a);
@@ -245,12 +252,17 @@ test("idle workers count a memory they share once", { timeout: 5000 }, async () 
     assert.equal(c.quit, false);
     // It counts at its largest size.
     idle(d, ["d", 0x10000]);
-    assert.equal(d.quit, true);
+    assert.equal(d.released, true);
     // And while any worker holds it.
     a.handlers.on_message({ type: "worker_held", memories: [["a", 0x10000]], spare: null });
     c.handlers.on_message({ type: "worker_held", memories: [], spare: null });
     idle(e, ["e1", 0], ["e2", 0]);
-    assert.equal(e.quit, true);
+    assert.equal(e.released, true);
+    // The page wants a worker that holds nothing, whatever the others hold.
+    e.released = false;
+    idle(e);
+    assert.equal(e.released, false);
+    assert.equal(await spawn(), e);
     terminate(c, MachineTerminationReason.Clean);
     await machine.exited;
   } finally {
@@ -259,7 +271,7 @@ test("idle workers count a memory they share once", { timeout: 5000 }, async () 
 });
 
 test(
-  "idle workers drop their spares rather than the page refuse a worker",
+  "idle workers drop their spares before another worker has to drop its memories",
   { timeout: 5000 },
   async () => {
     reset();
@@ -281,7 +293,7 @@ test(
       assert.equal(c.dropped_spare, false);
       // Without the spares, d holds too much.
       idle(d, ["d1", 0x10000], ["d2", 0x10000]);
-      assert.equal(d.quit, true);
+      assert.equal(d.released, true);
       terminate(c, MachineTerminationReason.Clean);
       await machine.exited;
     } finally {
@@ -301,7 +313,7 @@ test("a CLONE_VM child's spare counts while it lives", { timeout: 5000 }, async 
     // The child may exec in place in the spare, or keep it.
     assert.equal(await spawn(true), a);
     idle(b, ["b1", 0x10000], ["b2", 0x10000]);
-    assert.equal(b.quit, true);
+    assert.equal(b.released, true);
     terminate(a, MachineTerminationReason.Clean);
     await machine.exited;
   } finally {
