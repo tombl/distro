@@ -3,12 +3,13 @@
 import { checksum } from "../internal/checksum.ts";
 import {
   device_mac,
+  large_peers,
   large_receivers,
   type EthernetNetwork,
   type EthernetPort,
   type MacAddress,
 } from "../internal/ethernet.ts";
-import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
+import { Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
 import { Arp } from "./arp.ts";
 import { EthernetHeader } from "./ethernet.ts";
 import { answer_echo } from "./icmp.ts";
@@ -156,14 +157,14 @@ export function ipv4Host(
     id: number,
     flags_and_fragment_offset: number,
   ) {
-    const frame = new Bytes(EthernetHeader.size + Ipv4Header.size + payload.byteLength);
-    frame.alloc(EthernetHeader).value = {
+    const frame = new Uint8Array(EthernetHeader.size + Ipv4Header.size + payload.byteLength);
+    const view = new DataView(frame.buffer);
+    EthernetHeader.set(view, 0, {
       destination: [...mac],
       source: [...macAddress],
       type: EthernetType.IPv4,
-    };
-    const header = frame.alloc(Ipv4Header);
-    header.value = {
+    });
+    Ipv4Header.set(view, EthernetHeader.size, {
       version_and_header_length: 0x45,
       type_of_service: 0,
       total_length: Ipv4Header.size + payload.byteLength,
@@ -174,12 +175,11 @@ export function ipv4Host(
       header_checksum: 0,
       source,
       destination,
-    };
-    header.value.header_checksum = checksum(
-      frame.array.subarray(EthernetHeader.size, EthernetHeader.size + Ipv4Header.size),
-    );
-    frame.append(payload);
-    return frame.array;
+    });
+    const header = frame.subarray(EthernetHeader.size, EthernetHeader.size + Ipv4Header.size);
+    new Ipv4Header(header).header_checksum = checksum(header);
+    frame.set(payload, EthernetHeader.size + Ipv4Header.size);
+    return frame;
   }
 
   async function send(
@@ -188,13 +188,16 @@ export function ipv4Host(
     destination: number,
     protocol: number,
     payload: Uint8Array,
+    segment_size?: number,
   ) {
     if (closed) throw new Error("IPv4 host is closed");
     if (payload.byteLength > MAX_IP_PAYLOAD) throw new RangeError("IPv4 payload is too large");
     const id = identification++ & 0xffff;
-    if (payload.byteLength <= IP_FRAGMENT_PAYLOAD) {
-      // Don't Fragment: everything this host sends fits one frame.
-      await port.send(ip_frame(mac, source, destination, protocol, payload, id, 0x4000));
+    if (segment_size !== undefined || payload.byteLength <= IP_FRAGMENT_PAYLOAD) {
+      // TCP segmentation belongs to the link. Never fragment it at IP.
+      const frame = ip_frame(mac, source, destination, protocol, payload, id, 0x4000);
+      if (segment_size !== undefined) await port.sendLarge!(frame, segment_size);
+      else await port.send(frame);
       return;
     }
     for (let offset = 0; offset < payload.byteLength; offset += IP_FRAGMENT_PAYLOAD) {
@@ -218,6 +221,7 @@ export function ipv4Host(
   const ip: IpLayer = {
     address,
     send,
+    canOffload: (peer) => !!port.sendLarge && large_peers.has(peer.signal),
     isBroadcast: is_broadcast,
     resolve(destination: number, signal?: AbortSignal): Promise<LinkPeer> {
       if (closed) return Promise.reject(new Error("IPv4 host is closed"));
@@ -339,11 +343,12 @@ export function ipv4Host(
   function receive(frame: Uint8Array, signal: AbortSignal) {
     if (closed || signal.aborted || frame.byteLength < EthernetHeader.size) return;
     const ethernet = new EthernetHeader(frame);
-    const destination_mac = ethernet.destination;
+    // FixedArray creates live accessors for every byte. Here we only compare or copy.
+    const destination_mac = frame.subarray(0, 6);
     const mac_broadcast = macEqual(destination_mac, BROADCAST_MAC);
     // A switch floods frames for unknown MACs; they are not for us.
     if (!mac_broadcast && !macEqual(destination_mac, macAddress)) return;
-    const source_mac = [...ethernet.source] as unknown as MacAddress;
+    const source_mac = [...frame.subarray(6, 12)] as unknown as MacAddress;
     if (macEqual(source_mac, macAddress) || source_mac[0]! & 1) return;
     if (ethernet.type === EthernetType.ARP) {
       arp.receive(frame, signal);

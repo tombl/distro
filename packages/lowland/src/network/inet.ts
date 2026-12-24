@@ -48,7 +48,7 @@ export function parseCidr(cidr: string) {
   return { ip, prefixLength, mask };
 }
 
-export function macEqual(a: readonly number[], b: readonly number[]) {
+export function macEqual(a: ArrayLike<number>, b: ArrayLike<number>) {
   for (let index = 0; index < 6; index++) if (a[index] !== b[index]) return false;
   return true;
 }
@@ -82,12 +82,14 @@ export interface LinkPeer {
 /** What a transport needs from the IPv4 layer below it. */
 export interface IpLayer {
   readonly address: number;
+  canOffload(peer: LinkPeer): boolean;
   send(
     mac: MacAddress,
     source: number,
     destination: number,
     protocol: number,
     payload: Uint8Array,
+    segment_size?: number,
   ): Promise<void>;
   /** Whether `address` is the limited or this subnet's directed broadcast. */
   isBroadcast(address: number): boolean;

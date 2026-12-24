@@ -55,6 +55,10 @@ export interface EthernetNetwork extends Disposable {
  */
 export const large_receivers = new WeakSet<object>();
 
+/** NICs take only host-generated TCP, whose header layout is known. */
+export const guest_receivers = new WeakSet<object>();
+export const large_peers = new WeakSet<AbortSignal>();
+
 /** Copies an explicit address or generates a locally administered unicast MAC. */
 export function device_mac(address?: MacAddress): MacAddress {
   if (address !== undefined) {

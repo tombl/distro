@@ -3,7 +3,8 @@
 import { TcpRto } from "./tcp-rto.ts";
 import type { TcpConnection } from "./types.ts";
 
-const TCP_MSS = 1200;
+export const TCP_MSS = 1460;
+const MAX_TCP_PAYLOAD = 0xffff - 20 - 20; // IPv4 and TCP headers without options.
 const TCP_RECEIVE_WINDOW = 0xffff;
 const TCP_TIMEOUT_MS = 30_000;
 export const TcpFlag = { FIN: 0x01, SYN: 0x02, RST: 0x04, PSH: 0x08, ACK: 0x10 } as const;
@@ -12,12 +13,8 @@ function sequence_add(sequence: number, amount: number) {
   return (sequence + amount) >>> 0;
 }
 
-export interface TcpIncomingSegment {
-  sequence: number;
-  acknowledgement: number;
-  flags: number;
-  window: number;
-  payload: Uint8Array;
+export interface TcpIncomingSegment extends TcpOutgoingSegment {
+  mss?: number;
 }
 
 export interface TcpOutgoingSegment {
@@ -28,20 +25,11 @@ export interface TcpOutgoingSegment {
   payload: Uint8Array;
 }
 
-type SendRequest =
-  | { kind: "data"; data: Uint8Array; offset: number; done: PromiseWithResolvers<void> }
-  | { kind: "fin"; done: PromiseWithResolvers<void> };
-
-interface PendingSegment {
-  sequence: number;
-  acknowledgement: number;
+interface SendRequest {
   flags: number;
-  payload: Uint8Array;
-  request?: SendRequest;
-  deadline: ReturnType<typeof setTimeout>;
-  retry?: ReturnType<typeof setTimeout>;
-  sent_at?: number;
-  retransmitted: boolean;
+  data: Uint8Array;
+  offset: number;
+  done?: PromiseWithResolvers<void>;
 }
 
 export interface TcpFlowOptions {
@@ -51,9 +39,11 @@ export interface TcpFlowOptions {
   initialSendSequence: number;
   initialReceiveSequence: number;
   peerWindow: number;
+  peerMss?: number;
   activeOpen: boolean;
-  send(segment: TcpOutgoingSegment): Promise<void>;
-  onClose(): void;
+  offload?: boolean;
+  send(segment: TcpOutgoingSegment, segment_size?: number): Promise<void>;
+  onClose(final_ack?: TcpOutgoingSegment): void;
 }
 
 /** One owner for a TCP flow's mutable state. Event methods never await I/O. */
@@ -68,13 +58,23 @@ export class TcpFlow {
   private receive_sequence: number;
   private peer_window: number;
   private advertised_window = TCP_RECEIVE_WINDOW;
-  private pending?: PendingSegment;
+  // The head write owns all unacknowledged bytes. After loss we rewind
+  // the transmit cursor, but ACKs up to the original high water still count.
+  private unacked: number;
+  private cursor = 0; // Bytes sent since unacked, including any retransmissions in this pass.
+  private pumping = false;
+  private mss: number;
+  private cwnd: number;
+  private threshold = TCP_RECEIVE_WINDOW;
+  private retry?: ReturnType<typeof setTimeout>;
+  private deadline?: ReturnType<typeof setTimeout>;
+  private sample?: { end: number; time: number };
+  private syn_retried = false;
   private probe?: ReturnType<typeof setTimeout>;
   private probe_timeout?: ReturnType<typeof setTimeout>;
   private phase: "handshake" | "established" | "closed" = "handshake";
-  private local_ended = false;
   private remote_ended = false;
-  private fin_queued = false;
+  private fin?: Promise<void>;
   private readable?: ReadableStreamDefaultController<Uint8Array>;
   private writable?: WritableStreamDefaultController;
   private connection_value?: TcpConnection;
@@ -86,7 +86,9 @@ export class TcpFlow {
   constructor(options: TcpFlowOptions) {
     this.options = options;
     this.key = options.key;
-    this.send_sequence = options.initialSendSequence;
+    this.unacked = this.send_sequence = options.initialSendSequence;
+    this.mss = options.peerMss ?? TCP_MSS;
+    this.cwnd = 10 * this.mss;
     this.receive_sequence = options.initialReceiveSequence;
     this.peer_window = options.peerWindow;
     this.signal = this.abort_controller.signal;
@@ -119,89 +121,80 @@ export class TcpFlow {
   ) {
     const window = this.receiveWindow();
     this.advertised_window = window;
-    return this.options.send({
-      sequence,
-      acknowledgement: this.receive_sequence,
-      flags,
-      window,
-      payload,
-    });
+    return this.options.send(
+      {
+        sequence,
+        acknowledgement: this.receive_sequence,
+        flags,
+        window,
+        payload,
+      },
+      payload.length > this.mss ? this.mss : undefined,
+    );
   }
 
   private sendControl(flags: number) {
     void this.transmit(flags).catch((error) => this.abort(error));
   }
 
-  private sendPending(pending: PendingSegment) {
-    void this.transmit(pending.flags, pending.payload, pending.sequence).then(
-      () => {
-        if (this.pending !== pending) return;
-        pending.sent_at ??= performance.now();
-        pending.retry = setTimeout(() => this.retry(pending), this.rto.current);
-      },
-      (error) => this.abort(error),
+  private stopTimer() {
+    clearTimeout(this.retry);
+    clearTimeout(this.deadline);
+    this.deadline = this.retry = undefined;
+  }
+
+  private armTimer() {
+    this.deadline ??= setTimeout(
+      () => this.abort(new Error("timed out waiting for TCP acknowledgement")),
+      TCP_TIMEOUT_MS,
     );
+    this.retry = setTimeout(() => {
+      this.retry = undefined;
+      this.sample = undefined;
+      if (this.phase === "handshake") this.syn_retried = true;
+      this.rto.backoff();
+      this.threshold = Math.max(2 * this.mss, Math.floor(this.cursor / 2));
+      this.cwnd = this.mss;
+      this.cursor = 0;
+      this.maybeSend();
+    }, this.rto.current);
   }
 
-  private startSegment(
-    flags: number,
-    payload: Uint8Array = new Uint8Array(),
-    request?: SendRequest,
-  ) {
-    if (this.pending) throw new Error("TCP flow already has an outstanding segment");
-    const sequence = this.send_sequence;
-    const length = payload.byteLength + (flags & (TcpFlag.SYN | TcpFlag.FIN) ? 1 : 0);
-    const acknowledgement = sequence_add(sequence, length);
-    let pending!: PendingSegment;
-    const deadline = setTimeout(() => this.ackTimeout(pending), TCP_TIMEOUT_MS);
-    pending = {
-      sequence,
-      acknowledgement,
-      flags,
-      payload,
-      request,
-      deadline,
-      retransmitted: false,
-    };
-    this.pending = pending;
-    this.send_sequence = acknowledgement;
-    this.sendPending(pending);
-  }
-
-  private retry(pending: PendingSegment) {
-    if (this.pending !== pending || this.closed) return;
-    pending.retry = undefined;
-    pending.retransmitted = true;
-    this.rto.backoff();
-    this.sendPending(pending);
-  }
-
-  private ackTimeout(pending: PendingSegment) {
-    if (this.pending === pending)
-      this.abort(new Error("timed out waiting for TCP acknowledgement"));
-  }
-
-  private acknowledge(acknowledgement: number) {
-    const pending = this.pending;
-    if (!pending || pending.acknowledgement !== acknowledgement) return;
-    this.pending = undefined;
-    clearTimeout(pending.deadline);
-    if (pending.retry !== undefined) clearTimeout(pending.retry);
-    if (!pending.retransmitted && pending.sent_at !== undefined) {
-      this.rto.sample(performance.now() - pending.sent_at);
-    } else if (pending.retransmitted && pending.flags & TcpFlag.SYN) {
-      this.rto.after_retransmitted_syn();
+  private acknowledge(segment: TcpIncomingSegment) {
+    const advance = (segment.acknowledgement - this.unacked) >>> 0;
+    if (advance > (this.send_sequence - this.unacked) >>> 0) return;
+    // Ignore old window advertisements, except a probe one byte behind us.
+    if (advance || ((segment.sequence - this.receive_sequence) | 0) >= -1)
+      this.updatePeerWindow(segment.window);
+    if (advance > 0) {
+      this.stopTimer();
+      const request = this.send_queue[0]!;
+      this.unacked = segment.acknowledgement;
+      this.cursor = Math.max(0, this.cursor - advance);
+      if (this.sample && ((this.unacked - this.sample.end) | 0) >= 0) {
+        this.rto.sample(performance.now() - this.sample.time);
+        this.sample = undefined;
+      } else if (this.syn_retried && request.flags & TcpFlag.SYN) {
+        this.rto.after_retransmitted_syn();
+      }
+      if (request.data.length) {
+        request.offset += advance;
+        // Slow start, then about one MSS per round trip. Bound the number
+        // of frames too, even for a peer advertising a tiny MSS.
+        const increase =
+          this.cwnd < this.threshold
+            ? Math.min(advance, this.mss)
+            : Math.max(1, Math.floor((this.mss * this.mss) / this.cwnd));
+        this.cwnd = Math.min(TCP_RECEIVE_WINDOW, 64 * this.mss, this.cwnd + increase);
+      }
+      if (request.offset === request.data.length) {
+        this.send_queue.shift();
+        if (!this.send_queue.length && this.probe !== undefined) this.stopProbing();
+        request.done?.resolve();
+      }
+      if (request.flags & TcpFlag.FIN && this.remote_ended) this.finish();
     }
-    const request = pending.request;
-    if (request && request.kind === "data" && request.offset === request.data.byteLength) {
-      this.send_queue.shift();
-      request.done.resolve();
-    } else if (request && request.kind === "fin") {
-      this.send_queue.shift();
-      request.done.resolve();
-    }
-    if (this.local_ended && this.remote_ended && this.send_queue.length === 0) this.finish();
-    else this.maybeSend();
+    this.maybeSend();
   }
 
   // A window update carries no data, so the peer won't retransmit it.
@@ -213,7 +206,7 @@ export class TcpFlow {
         () => this.abort(new Error("timed out probing the peer TCP window")),
         TCP_TIMEOUT_MS,
       );
-      void this.transmit(TcpFlag.ACK, undefined, sequence_add(this.send_sequence, -1)).then(
+      void this.transmit(TcpFlag.ACK, undefined, sequence_add(this.unacked, -1)).then(
         () => {
           if (this.probe === timer) this.probeWindow(Math.min(delay * 2, TCP_TIMEOUT_MS / 3));
         },
@@ -240,32 +233,58 @@ export class TcpFlow {
       }
     }
     this.peer_window = window;
-    this.maybeSend();
   }
 
   private maybeSend() {
-    if (this.phase !== "established" || this.pending) return;
-    const request = this.send_queue[0];
-    if (!request) return;
-    if (request.kind === "data" && request.offset === request.data.byteLength) {
-      this.send_queue.shift();
-      request.done.resolve();
-      this.maybeSend();
-      return;
+    // A loopback peer can acknowledge synchronously inside transmit().
+    if (this.pumping || this.closed) return;
+    this.pumping = true;
+    try {
+      while (this.send_queue.length && !this.closed) {
+        const request = this.send_queue[0]!;
+        const syn = request.flags & TcpFlag.SYN;
+        if (!syn && !this.peer_window) {
+          this.stopTimer();
+          this.sample = undefined;
+          this.cursor = 0;
+          if (this.probe === undefined) this.probeWindow(this.rto.current);
+          break;
+        }
+        const start = request.offset + this.cursor;
+        const length = Math.min(
+          this.options.offload ? MAX_TCP_PAYLOAD : this.mss,
+          (syn ? 1 : Math.min(this.cwnd, this.peer_window)) - this.cursor,
+          (request.data.length || 1) - start,
+        );
+        if (length <= 0) break;
+        // A nearly full window can strand the last byte of a 64 KiB write.
+        if (this.cursor && length < this.mss && start + length < request.data.length) break;
+        const sequence = sequence_add(this.unacked, this.cursor);
+        const fresh = sequence === this.send_sequence;
+        this.cursor += length;
+        if (this.cursor > (this.send_sequence - this.unacked) >>> 0)
+          this.send_sequence = sequence_add(this.unacked, this.cursor);
+        // Karn's algorithm: time only bytes that have never been retransmitted.
+        if (fresh && !this.sample && !syn)
+          this.sample = { end: this.send_sequence, time: performance.now() };
+        const payload = request.data.subarray(start, start + length);
+        void this.transmit(request.flags, payload, sequence).then(
+          () => {
+            if (syn && !this.syn_retried && this.phase === "handshake")
+              this.sample = { end: this.send_sequence, time: performance.now() };
+          },
+          (error) => this.abort(error),
+        );
+      }
+      if (!this.closed && this.cursor && this.retry === undefined) this.armTimer();
+    } finally {
+      this.pumping = false;
     }
-    if (this.peer_window === 0) {
-      if (this.probe === undefined) this.probeWindow(this.rto.current);
-      return;
-    }
-    if (request.kind === "fin") {
-      this.local_ended = true;
-      this.startSegment(TcpFlag.ACK | TcpFlag.FIN, new Uint8Array(), request);
-      return;
-    }
-    const length = Math.min(TCP_MSS, this.peer_window, request.data.byteLength - request.offset);
-    const payload = request.data.slice(request.offset, request.offset + length);
-    request.offset += length;
-    this.startSegment(TcpFlag.ACK | TcpFlag.PSH, payload, request);
+  }
+
+  private startSyn(flags: number) {
+    this.send_queue.push({ flags, data: new Uint8Array(), offset: 0 });
+    this.maybeSend();
   }
 
   private establish() {
@@ -284,7 +303,7 @@ export class TcpFlow {
     this.connection();
     this.handshake = Promise.withResolvers<TcpConnection>();
     this.expireHandshake(message);
-    this.startSegment(TcpFlag.SYN);
+    this.startSyn(TcpFlag.SYN);
     return this.handshake.promise;
   }
 
@@ -299,7 +318,7 @@ export class TcpFlow {
     this.activation = Promise.withResolvers<void>();
     // Teardown can reject activation before a stream callback observes it.
     void this.activation.promise.catch(() => {});
-    this.startSegment(TcpFlag.SYN | TcpFlag.ACK);
+    this.startSyn(TcpFlag.SYN | TcpFlag.ACK);
     return this.activation.promise;
   }
 
@@ -311,24 +330,30 @@ export class TcpFlow {
   }
 
   write(data: Uint8Array) {
-    if (this.closed || this.fin_queued)
-      return Promise.reject(new Error("TCP connection is closed"));
+    if (this.closed || this.fin) return Promise.reject(new Error("TCP connection is closed"));
+    if (!data.length) return Promise.resolve();
     const done = Promise.withResolvers<void>();
-    this.send_queue.push({ kind: "data", data: data.slice(), offset: 0, done });
+    this.send_queue.push({
+      flags: TcpFlag.ACK | TcpFlag.PSH,
+      data: new Uint8Array(data),
+      offset: 0,
+      done,
+    });
     this.maybeSend();
     return done.promise;
   }
 
   end() {
     if (this.closed) return Promise.resolve();
-    if (this.fin_queued) {
-      const fin = this.send_queue.find((request) => request.kind === "fin");
-      return fin?.done.promise ?? Promise.resolve();
-    }
-    if (this.local_ended) return Promise.resolve();
-    this.fin_queued = true;
+    if (this.fin) return this.fin;
     const done = Promise.withResolvers<void>();
-    this.send_queue.push({ kind: "fin", done });
+    this.fin = done.promise;
+    this.send_queue.push({
+      flags: TcpFlag.ACK | TcpFlag.FIN,
+      data: new Uint8Array(),
+      offset: 0,
+      done,
+    });
     this.maybeSend();
     return done.promise;
   }
@@ -366,10 +391,11 @@ export class TcpFlow {
           segment.acknowledgement !== this.send_sequence
         )
           return;
+        this.mss = segment.mss ?? TCP_MSS;
+        this.cwnd = (this.syn_retried ? 1 : 10) * this.mss;
         this.receive_sequence = sequence_add(segment.sequence, 1);
-        this.peer_window = segment.window;
         this.establish();
-        this.acknowledge(segment.acknowledgement);
+        this.acknowledge(segment);
         void this.transmit(TcpFlag.ACK).then(
           () => {
             if (this.closed) return;
@@ -379,22 +405,26 @@ export class TcpFlow {
           },
           (error) => this.abort(error),
         );
-      } else if (segment.flags & TcpFlag.ACK && segment.acknowledgement === this.send_sequence) {
-        this.peer_window = segment.window;
-        this.establish();
-        this.acknowledge(segment.acknowledgement);
-        this.activation?.resolve();
+        return;
       }
-      return;
-    }
-    if (segment.flags & TcpFlag.ACK) {
-      this.updatePeerWindow(segment.window);
-      this.acknowledge(segment.acknowledgement);
-      if (this.closed) return;
+      // The final handshake ACK can carry the first data (or replace a lost ACK).
+      if (
+        !this.activation ||
+        !(segment.flags & TcpFlag.ACK) ||
+        segment.acknowledgement !== this.send_sequence ||
+        segment.flags & TcpFlag.SYN
+      )
+        return;
+      this.establish();
+      this.activation.resolve();
     }
     if (segment.flags & TcpFlag.SYN) {
       this.sendControl(TcpFlag.ACK);
       return;
+    }
+    if (segment.flags & TcpFlag.ACK) {
+      this.acknowledge(segment);
+      if (this.closed) return;
     }
     const consumes = segment.payload.byteLength + (segment.flags & TcpFlag.FIN ? 1 : 0);
     if (consumes === 0) {
@@ -403,16 +433,19 @@ export class TcpFlow {
         this.sendControl(TcpFlag.ACK);
       return;
     }
+    // A retransmission can have different boundaries after a partial ACK.
+    const skip = (this.receive_sequence - segment.sequence) >>> 0;
     if (
-      segment.sequence !== this.receive_sequence ||
-      segment.payload.byteLength > this.receiveWindow()
+      this.remote_ended ||
+      skip >= consumes ||
+      segment.payload.length - skip > this.receiveWindow()
     ) {
       this.sendControl(TcpFlag.ACK);
       return;
     }
-    if (segment.payload.byteLength > 0) {
-      this.readable?.enqueue(segment.payload.slice());
-      this.receive_sequence = sequence_add(this.receive_sequence, segment.payload.byteLength);
+    if (segment.payload.length > skip) {
+      this.readable?.enqueue(segment.payload.slice(skip));
+      this.receive_sequence = sequence_add(segment.sequence, segment.payload.length);
     }
     if (segment.flags & TcpFlag.FIN) {
       this.receive_sequence = sequence_add(this.receive_sequence, 1);
@@ -421,7 +454,7 @@ export class TcpFlow {
     }
     void this.transmit(TcpFlag.ACK).then(
       () => {
-        if (this.local_ended && this.remote_ended && !this.pending) this.finish();
+        if (this.fin && this.remote_ended && !this.send_queue.length) this.finish();
       },
       (error) => this.abort(error),
     );
@@ -505,16 +538,21 @@ export class TcpFlow {
     if (this.closed) return;
     this.phase = "closed";
     this.stopProbing();
-    this.options.onClose();
+    this.options.onClose(
+      error === undefined
+        ? {
+            flags: TcpFlag.ACK,
+            sequence: this.send_sequence,
+            acknowledgement: this.receive_sequence,
+            window: 0,
+            payload: new Uint8Array(),
+          }
+        : undefined,
+    );
     if (this.handshake_timeout !== undefined) clearTimeout(this.handshake_timeout);
     const failure = error ?? new Error("TCP connection closed");
-    const pending = this.pending;
-    this.pending = undefined;
-    if (pending) {
-      clearTimeout(pending.deadline);
-      if (pending.retry !== undefined) clearTimeout(pending.retry);
-    }
-    for (const request of this.send_queue.splice(0)) request.done.reject(failure);
+    this.stopTimer();
+    for (const request of this.send_queue.splice(0)) request.done?.reject(failure);
     this.remove_external_abort?.();
     this.activation?.reject(failure);
     this.handshake?.reject(failure);
