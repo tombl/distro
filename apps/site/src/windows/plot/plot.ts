@@ -25,7 +25,7 @@ app.title(file ? "Plot · " + file : "Plot", "plot");
 app.onFocus(() => chart.focus());
 if (document.hasFocus()) chart.focus();
 
-const number = (x: number) => (+x.toPrecision(6)).toString();
+const number = (x: number) => (+x.toPrecision(12)).toString();
 const color = (name: string) => style.getPropertyValue("--" + name).trim();
 function paint() {
   drawing = 0;
