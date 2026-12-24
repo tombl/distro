@@ -141,6 +141,50 @@ test("raw Ethernet frames pass between a host port and a NIC unchanged", async (
   await close_device(device);
 });
 
+test("a merged receive waits for enough buffers and publishes the head last", async () => {
+  using lan = ethernetNetwork();
+  const device = networkDevice(lan);
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+  const completions: number[][] = [];
+  const transport = device.virtio.attach({
+    memory,
+    trigger_irq() {},
+    on_error(error) {
+      throw error;
+    },
+    publish_completion(_vq, _irq, completion) {
+      completions.push([completion.id, completion.written]);
+    },
+  });
+  const view = new DataView(memory.buffer);
+  function post(i: number) {
+    const offset = RX_RING + 16 * i;
+    view.setBigUint64(offset, BigInt(RX_BUFFER + 20 * i), true);
+    view.setUint32(offset + 8, 20, true);
+    view.setUint16(offset + 12, i, true);
+    view.setUint16(offset + 14, AVAIL | WRITE, true);
+    transport.notify(0);
+  }
+  transport.enable_queue(0, 2, RX_RING, 1);
+  post(0);
+  const bytes = frame(device.macAddress, [2, 0, 0, 0, 0, 9], 42);
+  await lan.addPort(() => {}).send(bytes);
+  await tick();
+  assert.equal(completions.length, 0);
+  post(1);
+  await until(() => completions.length === 2);
+  assert.deepEqual(completions, [
+    [1, 7],
+    [0, 20],
+  ]);
+  assert.equal(view.getUint16(RX_BUFFER + 10, true), 2);
+  assert.deepEqual(
+    [...new Uint8Array(memory.buffer, RX_BUFFER + VIRTIO_NET_HEADER, bytes.length)],
+    [...bytes],
+  );
+  await close_device(device);
+});
+
 test("NICs on one network reach each other, and only their own network", async () => {
   using lan = ethernetNetwork();
   using other = ethernetNetwork();
