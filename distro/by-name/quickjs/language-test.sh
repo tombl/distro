@@ -99,6 +99,16 @@ const r = std.open(path, "r");
 assert(r.getline() === "line1", "getline");
 r.close();
 
+// 60 MB of JSON, which needs more than the platform's default 256 MiB.
+const row = '{"id": 12345, "v": [1, 2]}, ';
+const large = std.open("/tmp/large.json", "w");
+large.puts("[");
+for (let i = 0; i < 50; i++) large.puts(row.repeat(43_000));
+large.puts("0]");
+large.close();
+assert(JSON.parse(std.loadFile("/tmp/large.json")).length === 2_150_001, "large json");
+os.remove("/tmp/large.json");
+
 // os.exec launches through posix_spawn because wasm has no fork(). Cover the
 // blocking path, explicit executable selection, and a nonzero exit status.
 assert(os.exec(["true"]) === 0, "os.exec PATH lookup");
