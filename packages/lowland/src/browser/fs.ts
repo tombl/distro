@@ -82,14 +82,6 @@ class Node {
   }
 }
 
-class Handle {
-  readonly node: Node;
-
-  constructor(node: Node) {
-    this.node = node;
-  }
-}
-
 function default_metadata(kind: FileSystemHandle["kind"]): Metadata {
   const timestamp = now();
   return {
@@ -125,7 +117,7 @@ function default_metadata(kind: FileSystemHandle["kind"]): Metadata {
  * serialized across the whole adapter, but other adapters or applications can
  * still race its portable API operations.
  */
-export class BrowserFS implements FS<Node, Handle> {
+export class BrowserFS implements FS<Node, Node> {
   readonly root: Node;
   readonly #nodes = new Map<string, Node>();
   // Namespace operations await the browser between observing a path and
@@ -176,14 +168,6 @@ export class BrowserFS implements FS<Node, Handle> {
         this.#nodes.delete(candidate);
       }
     }
-  }
-
-  #open_handle(node: Node, handle: Handle) {
-    const current = this.#as_node(node);
-    if (handle.node !== current) {
-      throw new FSError("EBADF");
-    }
-    return current;
   }
 
   async #acquire(node: Node) {
@@ -331,7 +315,7 @@ export class BrowserFS implements FS<Node, Handle> {
     if (flags & OpenFlags.TRUNCATE) {
       await this.setattr(current, { size: 0n });
     }
-    return new Handle(current);
+    return current;
   }
 
   create(parent: Node, name: string, flags: number, context: FSCreateContext) {
@@ -359,11 +343,11 @@ export class BrowserFS implements FS<Node, Handle> {
       node.metadata.gid = context.gid;
     }
     if (flags & OpenFlags.TRUNCATE) await this.setattr(node, { size: 0n });
-    return { node, handle: new Handle(node) };
+    return { node, handle: node };
   }
 
-  async read(node: Node, handle: Handle, offset: bigint, length: number) {
-    const current = this.#open_handle(node, handle);
+  async read(node: Node, _handle: Node, offset: bigint, length: number) {
+    const current = this.#as_node(node);
     if (current.handle.kind !== "file") {
       throw new FSError("EISDIR");
     }
@@ -376,10 +360,10 @@ export class BrowserFS implements FS<Node, Handle> {
     );
   }
 
-  async write(node: Node, handle: Handle, offset: bigint, data: Uint8Array) {
-    const current = this.#open_handle(node, handle);
+  async write(node: Node, _handle: Node, offset: bigint, data: Uint8Array) {
+    const current = this.#as_node(node);
     return await this.#mutate(current, async () => {
-      this.#open_handle(node, handle);
+      this.#as_node(node);
       if (current.handle.kind !== "file") {
         throw new FSError("EISDIR");
       }
@@ -411,15 +395,15 @@ export class BrowserFS implements FS<Node, Handle> {
 
   async opendir(node: Node) {
     this.#directory(node);
-    return new Handle(this.#as_node(node));
+    return node;
   }
 
-  readdir(node: Node, handle: Handle): Promise<FSDirectoryEntry<Node>[]> {
-    return this.#exclusive(() => this.#readdir(node, handle));
+  readdir(node: Node, _handle: Node): Promise<FSDirectoryEntry<Node>[]> {
+    return this.#exclusive(() => this.#readdir(node));
   }
 
-  async #readdir(node: Node, handle: Handle): Promise<FSDirectoryEntry<Node>[]> {
-    const current = this.#open_handle(node, handle);
+  async #readdir(node: Node): Promise<FSDirectoryEntry<Node>[]> {
+    const current = this.#as_node(node);
     const result: FSDirectoryEntry<Node>[] = [];
     for await (const [name, handle] of this.#directory(node).entries()) {
       const child = this.#remember([...current.parts, name], handle);

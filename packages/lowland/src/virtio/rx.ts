@@ -25,10 +25,6 @@ export class RxQueue {
     return this.#chains.length;
   }
 
-  get closed() {
-    return this.#closed;
-  }
-
   /** Resolves once a chain is posted, or the queue closes. */
   ready(): Promise<void> {
     if (this.#chains.length > 0 || this.#closed) return Promise.resolve();

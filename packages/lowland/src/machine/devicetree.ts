@@ -13,17 +13,7 @@ const FDT_END = 0x00000009;
 export interface DeviceTreeNode {
   [key: string]: DeviceTreeNode | DeviceTreeProperty;
 }
-type DeviceTreeProperty =
-  | string
-  | number
-  | bigint
-  | readonly number[]
-  | Uint8Array
-  | Uint16Array
-  | Uint32Array
-  | BigUint64Array
-  | ArrayBuffer
-  | undefined;
+type DeviceTreeProperty = string | number | bigint | readonly number[] | Uint8Array | undefined;
 
 // https://devicetree-specification.readthedocs.io/en/latest/chapter5-flattened-format.html
 const FdtHeader = Struct({
@@ -59,13 +49,7 @@ function align(bytes: Bytes, alignment: number) {
 
 export function generate_devicetree(
   tree: DeviceTreeNode,
-  {
-    memory_reservations = [],
-    boot_cpu_id = 0,
-  }: {
-    memory_reservations?: Array<{ address: number; size: number }>;
-    boot_cpu_id?: number;
-  } = {},
+  memory_reservations: { address: number; size: number }[],
 ) {
   const bytes = new Bytes(1024);
   const strings: Record<string, Allocated<Property>[]> = {};
@@ -107,15 +91,8 @@ export function generate_devicetree(
           value = new TextEncoder().encode(`${prop}\0`).buffer;
           break;
         case "object":
-          if (
-            prop instanceof Uint8Array ||
-            prop instanceof Uint16Array ||
-            prop instanceof Uint32Array ||
-            prop instanceof BigUint64Array
-          ) {
+          if (prop instanceof Uint8Array) {
             value = prop.buffer;
-          } else if (prop instanceof ArrayBuffer) {
-            value = prop;
           } else {
             value = new Uint32Array(prop.length).buffer;
             const dv = new DataView(value);
@@ -144,7 +121,7 @@ export function generate_devicetree(
     magic: FDT_MAGIC,
     version: 17,
     last_comp_version: 16,
-    boot_cpuid_phys: boot_cpu_id,
+    boot_cpuid_phys: 0,
   });
 
   align(bytes, 8);

@@ -197,15 +197,14 @@ export class PackedVirtqueue implements Virtqueue {
   #used_wrap = true;
   #used_idx = 0;
   #avail_idx = 0;
-  #valid = true;
 
   constructor(
     memory: WebAssembly.Memory,
     size: number,
     desc_addr: number,
     publish: (completion: VirtqueueCompletion) => void,
-    is_current: () => boolean = () => true,
-    views = false,
+    is_current: () => boolean,
+    views: boolean,
   ) {
     assert(size !== 0);
     assert(desc_addr % VirtqDescriptor.size === 0, "packed ring must be 16-byte aligned");
@@ -215,10 +214,6 @@ export class PackedVirtqueue implements Virtqueue {
     this.#publish = publish;
     this.#is_current = is_current;
     this.#views = views;
-  }
-
-  invalidate() {
-    this.#valid = false;
   }
 
   #descriptor(index: number) {
@@ -289,7 +284,7 @@ export class PackedVirtqueue implements Virtqueue {
 
   *[Symbol.iterator]() {
     let chain;
-    while (this.#valid && this.#is_current() && (chain = this.#pop())) yield chain;
+    while (this.#is_current() && (chain = this.#pop())) yield chain;
   }
 
   #advance() {
@@ -311,7 +306,7 @@ export class PackedVirtqueue implements Virtqueue {
   }
 
   #release(id: number, skip: number, written: number, outputs: VirtqueueOutput[]) {
-    if (!this.#valid || !this.#is_current()) return;
+    if (!this.#is_current()) return;
 
     const desc = VirtqDescriptor.get(
       new DataView(this.#memory.buffer),

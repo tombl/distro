@@ -118,10 +118,6 @@ const linux_open = {
 const host_constants = constants as unknown as Record<string, number | undefined>;
 
 function translate_open_flags(flags: number) {
-  if (!Number.isInteger(flags) || flags < 0 || flags > 0xffff_ffff) {
-    throw new FSError("EINVAL", "invalid Linux open flags");
-  }
-
   let remaining = flags;
   const access = remaining & linux_open.access;
   remaining &= ~linux_open.access;
@@ -205,12 +201,9 @@ class Node {
   }
 }
 
-class Handle {
-  readonly file: FileHandle | undefined;
-
-  constructor(file?: FileHandle) {
-    this.file = file;
-  }
+interface Handle {
+  /** Absent for a directory. */
+  readonly file?: FileHandle;
 }
 
 export interface NodeFSOptions {
@@ -432,7 +425,7 @@ export class NodeFS implements FS<Node, Handle> {
     const host_flags = translate_open_flags(flags) | constants.O_NOFOLLOW;
     return await this.#path_operation(async () => {
       const target = await this.#validated_path(this.#parts(node));
-      return new Handle(await node_call(open(target, host_flags)));
+      return { file: await node_call(open(target, host_flags)) };
     });
   }
 
@@ -444,7 +437,7 @@ export class NodeFS implements FS<Node, Handle> {
       const parts = this.#child_parts(parent, name);
       const target = await this.#validated_path(parts);
       const file = await node_call(open(target, host_flags, context.mode & 0o7777));
-      return { node: this.#node(parts), handle: new Handle(file) };
+      return { node: this.#node(parts), handle: { file } };
     });
   }
 
@@ -483,7 +476,7 @@ export class NodeFS implements FS<Node, Handle> {
     return await this.#path_operation(async () => {
       const stats = await this.#stats(node);
       if (!stats.isDirectory()) throw new FSError("ENOTDIR");
-      return new Handle();
+      return {};
     });
   }
 

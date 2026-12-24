@@ -144,10 +144,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const bus = new VirtioBus(devices);
   /** How to end each running worker. */
   const workers = new Set<() => Promise<void>>();
-  let closed = false;
-  let failed = false;
-  let finish_error: unknown;
-  let finish_promise: Promise<void> | undefined;
+  let failure: { error: unknown } | undefined;
+  let finished: Promise<void> | undefined;
 
   const closed_promise = Promise.withResolvers<void>();
   // Lifecycle promises on platform objects do not cause unhandled rejections
@@ -162,36 +160,24 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     }
   };
   const finish = () => {
-    if (finish_promise) return finish_promise;
-    closed = true;
-    finish_promise = (async () => {
+    return (finished ??= (async () => {
       try {
         await bus.close();
-      } catch (device_error) {
-        if (!failed) {
-          failed = true;
-          finish_error = device_error;
-        }
+      } catch (error) {
+        failure ??= { error };
       }
       try {
         await Promise.all(Array.from(workers, (terminate) => terminate()));
-      } catch (termination_error) {
-        if (!failed) {
-          failed = true;
-          finish_error = termination_error;
-        }
+      } catch (error) {
+        failure ??= { error };
       }
       boot_console_close();
-      if (failed) closed_promise.reject(finish_error);
+      if (failure) closed_promise.reject(failure.error);
       else closed_promise.resolve();
-    })();
-    return finish_promise;
+    })());
   };
   const fail = (error: unknown) => {
-    if (!failed) {
-      failed = true;
-      finish_error = error;
-    }
+    failure ??= { error };
     return finish();
   };
   const close = () => void finish();
@@ -245,16 +231,15 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
     (devicetree.chosen as DeviceTreeNode).sections = sections;
 
-    const generated_devicetree = generate_devicetree(devicetree, {
-      memory_reservations,
-    });
+    const generated_devicetree = generate_devicetree(devicetree, memory_reservations);
 
     // The imports must exist before instantiation returns the instance they
     // call back into, but they only run once exports.boot() starts the kernel.
-    let instance: Instance | undefined;
+    let instance: Instance;
+    const trigger_irq = (irq: number) => instance.exports.trigger_irq(irq);
 
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
-      if (closed) return;
+      if (finished) return;
       const worker = platform.spawn_worker(name);
       const stop_listening = platform.listen(worker, {
         message(raw) {
@@ -291,11 +276,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
             case "trigger_irq":
               // A COPY clone or exec successor that has no kernel instance
               // still has to wake the kernel sleeping on its spawn wait.
-              assert(instance);
-              instance.exports.trigger_irq(message.irq);
+              trigger_irq(message.irq);
               break;
             case "run_on_main":
-              assert(instance);
               instance.exports.__indirect_function_table.get(message.fn >>> 0)!(message.arg);
               break;
             case "worker_exit": {
@@ -367,7 +350,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         },
       },
       kernel: kernel_imports({
-        is_worker: false,
         memory: wasm_memory,
         spawn_worker,
         boot_console_write,
@@ -400,10 +382,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       virtio: bus.attach({
         memory: wasm_memory,
         on_error: fail,
-        trigger_irq(irq) {
-          assert(instance);
-          instance.exports.trigger_irq(irq);
-        },
+        trigger_irq,
       }),
     } satisfies Imports;
 

@@ -289,7 +289,7 @@ export abstract class VirtioDevice implements BusDevice {
       },
       enable_queue: (vq, size, descriptor_address, irq) => {
         const state = queues[vq]!;
-        state.queue?.invalidate();
+        state.queue = undefined;
         let armed = false;
         const queue = new PackedVirtqueue(
           context.memory,
@@ -317,7 +317,6 @@ export abstract class VirtioDevice implements BusDevice {
       },
       disable_queue: (vq) => {
         const state = queues[vq]!;
-        state.queue?.invalidate();
         state.queue = undefined;
         state.pending = false;
       },
@@ -327,7 +326,6 @@ export abstract class VirtioDevice implements BusDevice {
       },
       reset: () => {
         for (const state of queues) {
-          state.queue?.invalidate();
           state.queue = undefined;
           state.pending = false;
         }

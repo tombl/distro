@@ -206,8 +206,6 @@ function connect_remote_device(
     Int32Array.BYTES_PER_ELEMENT * (1 + transport.queues),
   );
   const control = new Int32Array(control_buffer);
-  const queue_epochs = new Int32Array(transport.queues);
-  const enabled = new Uint8Array(transport.queues);
   let config_target: Uint8Array | undefined;
   let failed = false;
   // Resets the worker has not yet acknowledged, oldest first. Only the
@@ -228,7 +226,6 @@ function connect_remote_device(
     switch (message?.type) {
       case "complete": {
         if (
-          !enabled[message.vq] ||
           Atomics.load(control, 0) !== message.device_epoch ||
           Atomics.load(control, 1 + message.vq) !== message.queue_epoch
         )
@@ -267,9 +264,8 @@ function connect_remote_device(
     },
     enable_queue(vq, size, descriptor_address, irq) {
       Atomics.add(control, 1 + vq, 1);
-      const queue_epoch = (queue_epochs[vq] = Atomics.load(control, 1 + vq));
+      const queue_epoch = Atomics.load(control, 1 + vq);
       const device_epoch = Atomics.load(control, 0);
-      enabled[vq] = 1;
       endpoint.postMessage({
         type: "enable",
         vq,
@@ -281,7 +277,6 @@ function connect_remote_device(
       } satisfies DeviceMessage);
     },
     disable_queue(vq) {
-      enabled[vq] = 0;
       Atomics.add(control, 1 + vq, 1);
       endpoint.postMessage({ type: "disable", vq } satisfies DeviceMessage);
     },
@@ -294,7 +289,6 @@ function connect_remote_device(
       // and the rest of reset. The worker may still be touching guest memory
       // in place, though, so the guest waits for it to say it has finished.
       Atomics.add(control, 0, 1);
-      enabled.fill(0);
       const done = new Promise<void>((resolve) => resets.push(resolve));
       endpoint.postMessage({ type: "reset" } satisfies DeviceMessage);
       return done;
@@ -307,7 +301,6 @@ function connect_remote_device(
     fail,
     revoke() {
       Atomics.add(control, 0, 1);
-      enabled.fill(0);
     },
     release_resets() {
       for (const resolve of resets.splice(0)) resolve();
@@ -369,11 +362,6 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
               Atomics.load(control!, 0) === device_epoch &&
               Atomics.load(control!, 1 + vq) === queue_epochs[vq],
             publish_completion: (vq, irq, completion) => {
-              if (
-                Atomics.load(control!, 0) !== device_epoch ||
-                Atomics.load(control!, 1 + vq) !== queue_epochs[vq]
-              )
-                return;
               // A chain's outputs may share one buffer, which can be transferred once.
               const transfer = [...new Set(completion.outputs.map(({ data }) => data.buffer))];
               endpoint.postMessage(

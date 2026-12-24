@@ -474,12 +474,6 @@ type RequiresDurability<T> = T extends { write: AnyFn } | { create: AnyFn }
   ? { flush: AnyFn; fsync: AnyFn }
   : unknown;
 
-class UnsupportedOperation extends FSError {
-  constructor() {
-    super("ENOSYS");
-  }
-}
-
 interface NodeRecord<TNode> {
   id: bigint;
   node: TNode;
@@ -636,12 +630,6 @@ function create_context(header: FuseInHeaderValue, mode: number, umask: number):
     uid: header.uid,
     gid: header.gid,
   };
-}
-
-async function async_iterable<T>(source: Iterable<T> | AsyncIterable<T>): Promise<T[]> {
-  const result: T[] = [];
-  for await (const item of source) result.push(item);
-  return result;
 }
 
 /**
@@ -876,7 +864,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         break;
       }
       case FuseOpcode.SETATTR: {
-        if (!filesystem.setattr) throw new UnsupportedOperation();
+        if (!filesystem.setattr) throw new FSError("ENOSYS");
         const request = body.struct(FuseSetattrIn);
         const changes: FSSetAttributes = {};
         if (request.valid & FuseSetattrFlags.MODE) changes.mode = request.mode;
@@ -907,12 +895,12 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         break;
       }
       case FuseOpcode.READLINK: {
-        if (!filesystem.readlink) throw new UnsupportedOperation();
+        if (!filesystem.readlink) throw new FSError("ENOSYS");
         payload.append(utf8_encoder.encode(await filesystem.readlink(node!.node)));
         break;
       }
       case FuseOpcode.SYMLINK: {
-        if (!filesystem.symlink) throw new UnsupportedOperation();
+        if (!filesystem.symlink) throw new FSError("ENOSYS");
         const name = validate_name(body.cstring());
         const target = body.cstring();
         const linked = await filesystem.symlink(
@@ -927,7 +915,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         break;
       }
       case FuseOpcode.MKDIR: {
-        if (!filesystem.mkdir) throw new UnsupportedOperation();
+        if (!filesystem.mkdir) throw new FSError("ENOSYS");
         const request = body.struct(FuseMkdirIn);
         const made = await filesystem.mkdir(
           node!.node,
@@ -942,12 +930,12 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
       case FuseOpcode.UNLINK:
       case FuseOpcode.RMDIR: {
         const method = header.opcode === FuseOpcode.UNLINK ? filesystem.unlink : filesystem.rmdir;
-        if (!method) throw new UnsupportedOperation();
+        if (!method) throw new FSError("ENOSYS");
         await method.call(filesystem, node!.node, validate_name(body.cstring()));
         break;
       }
       case FuseOpcode.RENAME: {
-        if (!filesystem.rename) throw new UnsupportedOperation();
+        if (!filesystem.rename) throw new FSError("ENOSYS");
         const request = body.struct(FuseRenameIn);
         const new_parent = node_record(request.newdir);
         const old_name = validate_name(body.cstring());
@@ -973,7 +961,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
       case FuseOpcode.OPENDIR: {
         const directory = header.opcode === FuseOpcode.OPENDIR;
         const method = directory ? filesystem.opendir : filesystem.open;
-        if (!method) throw new UnsupportedOperation();
+        if (!method) throw new FSError("ENOSYS");
         const request = body.struct(FuseOpenIn);
         const handle = await method.call(filesystem, node!.node, request.flags);
         payload.alloc(FuseOpenOut).value = {
@@ -987,7 +975,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         break;
       }
       case FuseOpcode.CREATE: {
-        if (!filesystem.create) throw new UnsupportedOperation();
+        if (!filesystem.create) throw new FSError("ENOSYS");
         const request = body.struct(FuseCreateIn);
         const created = await filesystem.create(
           node!.node,
@@ -1009,7 +997,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         break;
       }
       case FuseOpcode.READ: {
-        if (!filesystem.read) throw new UnsupportedOperation();
+        if (!filesystem.read) throw new FSError("ENOSYS");
         const request = body.struct(FuseReadIn);
         const handle = handle_record(request.fh, false, node!);
         const data = await filesystem.read(
@@ -1022,7 +1010,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         break;
       }
       case FuseOpcode.WRITE: {
-        if (!filesystem.write) throw new UnsupportedOperation();
+        if (!filesystem.write) throw new FSError("ENOSYS");
         const request = body.struct(FuseWriteIn);
         const data = body.bytes(request.size);
         const handle = handle_record(request.fh, false, node!);
@@ -1069,7 +1057,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         break;
       }
       case FuseOpcode.READDIR: {
-        if (!filesystem.readdir) throw new UnsupportedOperation();
+        if (!filesystem.readdir) throw new FSError("ENOSYS");
         const request = body.struct(FuseReadIn);
         const offset = checked_number(request.offset);
         const handle = handle_record(request.fh, true, node!);
@@ -1082,7 +1070,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         if (!handle.entries || offset === 0) {
           handle.entries = [];
           const directory_entries = await filesystem.readdir(handle.node.node, handle.handle);
-          for (const entry of await async_iterable(directory_entries)) {
+          for await (const entry of directory_entries) {
             handle.entries.push({
               name: validate_name(entry.name),
               node: entry.node,
@@ -1153,7 +1141,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         await finalize();
         break;
       default:
-        throw new UnsupportedOperation();
+        throw new FSError("ENOSYS");
     }
     return payload;
   }
@@ -1209,32 +1197,18 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
     }
   }
 
-  return public_handle(new FileSystemDevice(config, notify, finalize), {});
-}
+  class FileSystemDevice extends VirtioDevice {
+    protected kick(_vq: number, queue: Virtqueue) {
+      return notify(queue);
+    }
 
-class FileSystemDevice extends VirtioDevice {
-  readonly #notify: (queue: Virtqueue) => Promise<void>;
-  readonly #finalize: () => Promise<void>;
-
-  constructor(
-    config: Uint8Array,
-    notify: (queue: Virtqueue) => Promise<void>,
-    finalize: () => Promise<void>,
-  ) {
-    // 26 is the virtio-fs device ID: a high-priority queue and one request queue.
-    // Replies are scattered straight into guest memory; a guest reset waits
-    // for the request in flight. Requests are still copied out before the
-    // filesystem sees them, so it never holds guest memory.
-    super({ id: 26, queues: 2, config, views: true });
-    this.#notify = notify;
-    this.#finalize = finalize;
+    protected close() {
+      return finalize();
+    }
   }
-
-  protected kick(_vq: number, queue: Virtqueue) {
-    return this.#notify(queue);
-  }
-
-  protected close() {
-    return this.#finalize();
-  }
+  // 26 is the virtio-fs device ID: a high-priority queue and one request queue.
+  // Replies are scattered straight into guest memory; a guest reset waits
+  // for the request in flight. Requests are still copied out before the
+  // filesystem sees them, so it never holds guest memory.
+  return public_handle(new FileSystemDevice({ id: 26, queues: 2, config, views: true }), {});
 }

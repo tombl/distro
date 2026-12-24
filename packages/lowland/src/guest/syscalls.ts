@@ -66,12 +66,10 @@ export class GuestFd implements AsyncDisposable {
   #close?: Promise<void>;
   readonly session: GuestSession;
   readonly fd: number;
-  readonly path?: string;
 
-  constructor(session: GuestSession, fd: number, path?: string) {
+  constructor(session: GuestSession, fd: number) {
     this.session = session;
     this.fd = fd;
-    this.path = path;
   }
 
   close(): Promise<void> {
@@ -155,7 +153,7 @@ export async function openat(
   mode: number,
 ): Promise<GuestFd> {
   const { ret } = await syscall(session, NR.openat, AT.FDCWD, c_string(path), flags, mode);
-  return new GuestFd(session, Number(ret), path);
+  return new GuestFd(session, Number(ret));
 }
 
 /** Read up to `capacity` bytes; an empty result is EOF. Blocks (holding its
@@ -359,9 +357,9 @@ export async function spawn(
   if (!result.body) throw new SystemError(result.errno);
   return {
     pid: result.body.pid,
-    stdin: new GuestFd(session, result.body.stdin, `${argv[0]}:stdin`),
-    stdout: new GuestFd(session, result.body.stdout, `${argv[0]}:stdout`),
-    stderr: new GuestFd(session, result.body.stderr, `${argv[0]}:stderr`),
+    stdin: new GuestFd(session, result.body.stdin),
+    stdout: new GuestFd(session, result.body.stdout),
+    stderr: new GuestFd(session, result.body.stderr),
   };
 }
 

@@ -22,13 +22,6 @@ export interface WasmMemories {
   definitions: WasmMemoryType[];
 }
 
-export class WasmParseError extends Error {
-  constructor(message: string, offset: number) {
-    super(`${message} at byte ${offset}`);
-    this.name = "WasmParseError";
-  }
-}
-
 const text_decoder = new TextDecoder("utf-8", { fatal: true });
 
 class Cursor {
@@ -123,10 +116,6 @@ class Cursor {
     }
   }
 
-  text_span(): string {
-    return this.span().text();
-  }
-
   view() {
     return this.#bytes.subarray(this.#offset, this.#end);
   }
@@ -136,7 +125,7 @@ class Cursor {
   }
 
   fail(message: string): never {
-    throw new WasmParseError(message, this.#offset);
+    throw new Error(`${message} at byte ${this.#offset}`);
   }
 }
 
@@ -163,16 +152,6 @@ function skip_reference_type(bytes: Cursor) {
   }
 }
 
-function skip_value_type(bytes: Cursor) {
-  const type = bytes.byte();
-  if (type >= 0x7b && type <= 0x7f) return;
-  if (type === 0x63 || type === 0x64) {
-    bytes.signed33(bytes.byte());
-  } else if (type < 0x69 || type > 0x74) {
-    bytes.fail("invalid value type");
-  }
-}
-
 function skip_limits(bytes: Cursor) {
   const flags = bytes.byte();
   if (flags & ~0x05) bytes.fail("unknown limits flags");
@@ -181,30 +160,25 @@ function skip_limits(bytes: Cursor) {
   if (flags & 0x01) read_limit();
 }
 
-function read_imports(bytes: Cursor, imports: WasmMemoryImport[]) {
+/** Reads an import section, yielding its functions and memories. */
+function* read_imports(bytes: Cursor) {
   const count = bytes.u32();
   for (let i = 0; i < count; i++) {
-    // Keep names as spans until we know this is a memory import. Typical Linux
-    // modules have many function imports whose names this reader need not own.
-    const module = bytes.span();
-    const name = bytes.span();
+    const module = bytes.span().text();
+    const name = bytes.span().text();
     switch (bytes.byte()) {
       case 0x00: // function
-        bytes.u32();
+        yield { module, name, type_index: bytes.u32() };
         break;
       case 0x01: // table
         skip_reference_type(bytes);
         skip_limits(bytes);
         break;
       case 0x02: // memory
-        imports.push({
-          module: module.text(),
-          name: name.text(),
-          type: read_memory_type(bytes),
-        });
+        yield { module, name, memory: read_memory_type(bytes) };
         break;
       case 0x03: // global
-        skip_value_type(bytes);
+        read_value_type(bytes);
         if (bytes.byte() > 1) bytes.fail("invalid global mutability");
         break;
       case 0x04: // tag
@@ -245,7 +219,9 @@ export function read_wasm_memories(module: Uint8Array): WasmMemories {
     if (id === 2) {
       if (saw_imports) bytes.fail("duplicate import section");
       saw_imports = true;
-      read_imports(section, memories.imports);
+      for (const { module, name, memory } of read_imports(section)) {
+        if (memory) memories.imports.push({ module, name, type: memory });
+      }
     } else if (id === 5) {
       if (saw_definitions) bytes.fail("duplicate memory section");
       saw_definitions = true;
@@ -352,37 +328,10 @@ export function read_wasm_function_imports(module: Uint8Array): WasmFunctionImpo
     if (id === 1) {
       read_types(section, types);
     } else if (id === 2) {
-      const count = section.u32();
-      for (let i = 0; i < count; i++) {
-        const module = section.text_span();
-        const name = section.text_span();
-        const kind = section.byte();
-        switch (kind) {
-          case 0x00: {
-            const index = section.u32();
-            imports.push({ module, name, type: types[index] ?? null });
-            break;
-          }
-          case 0x01:
-            skip_reference_type(section);
-            skip_limits(section);
-            break;
-          case 0x02:
-            read_memory_type(section);
-            break;
-          case 0x03:
-            skip_value_type(section);
-            if (section.byte() > 1) section.fail("invalid global mutability");
-            break;
-          case 0x04:
-            if (section.byte() !== 0) section.fail("unknown tag attribute");
-            section.u32();
-            break;
-          default:
-            section.fail("unknown import type");
-        }
+      for (const { module, name, type_index } of read_imports(section)) {
+        if (type_index !== undefined)
+          imports.push({ module, name, type: types[type_index] ?? null });
       }
-      section.expect_done("import section");
       // The type section precedes the import section, and nothing after the
       // imports can add function imports.
       break;

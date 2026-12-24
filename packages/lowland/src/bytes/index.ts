@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-function assert(condition: unknown): asserts condition {
-  if (!condition) throw new Error("Assertion failed");
-}
-
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 export interface Type<T> {
@@ -58,7 +54,6 @@ export function Struct<T extends object>(layout: { [K in keyof T]: Type<T[K]> })
 }
 
 export function FixedArray<T>(type: Type<T>, length: number): Type<T[]> {
-  assert(Number.isInteger(length) && length > 0);
   return {
     get(dv, offset) {
       const arr = Array<T>(length);

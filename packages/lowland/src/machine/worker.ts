@@ -85,8 +85,7 @@ const unavailable = () => {
   throw new Error("not available on worker thread");
 };
 
-const { parent } = platform;
-assert(parent, "not in a worker");
+const parent = platform.parent!;
 const post = (message: WorkerMessage, transfer?: Transferable[]) =>
   parent.postMessage(message, transfer);
 
@@ -113,7 +112,7 @@ function user_imports({
   context: UserContext | null;
   prepare(): void;
   /** Moves the image compiled for exec into its successor. */
-  take_exec_image(): ExecImage | null;
+  take_exec_image(): ExecImage | undefined;
   /** Records the successor that exec_handoff() starts. */
   set_successor(control: Int32Array<SharedArrayBuffer>): void;
   imports: Imports["user"];
@@ -122,11 +121,12 @@ function user_imports({
   const WASM_HANDLER_ESCAPED = 1;
 
   let instance: WebAssembly.Instance | null = null;
-  let pending_module_bytes: Uint8Array<ArrayBuffer> | null = null;
-  let pending_image: ExecImage | null = null;
-  /** The image exec_prepare() made ready for an exec in place. */
-  let pending_context: UserContext | null = null;
-  let pending_instance: WebAssembly.Instance | null = null;
+  /** How far the exec in progress has got: each step replaces the one before. */
+  let pending: {
+    bytes?: Uint8Array<ArrayBuffer>;
+    image?: ExecImage;
+    prepared?: { context: UserContext; instance: WebAssembly.Instance };
+  } = {};
   let successor: Int32Array<SharedArrayBuffer> | null = null;
   // One slot per nested SA_SIGINFO callback; null means its trampoline has
   // not requested the active signal payload yet.
@@ -198,10 +198,7 @@ function user_imports({
   }
 
   function call_start(): void {
-    assert(instance);
-    const { _start } = instance.exports;
-    assert(typeof _start === "function", "_start not found");
-    _start();
+    (instance!.exports._start as () => void)();
     throw new Error("_start reached the end without exiting");
   }
   let call_entry = call_start;
@@ -253,12 +250,8 @@ function user_imports({
     length: number,
     message = "Invalid function signature",
   ): Function {
-    assert(instance);
-
-    const { __indirect_function_table } = instance.exports;
-    assert(__indirect_function_table instanceof WebAssembly.Table, "Invalid function table");
-
-    const f = __indirect_function_table.get(user_word_number(fn));
+    const table = instance!.exports.__indirect_function_table as WebAssembly.Table;
+    const f = table.get(user_word_number(fn));
     assert(typeof f === "function" && f.length === length, message);
     return f;
   }
@@ -271,8 +264,8 @@ function user_imports({
       if (context) instance = instantiate(context);
     },
     take_exec_image() {
-      const image = pending_image;
-      pending_image = null;
+      const { image } = pending;
+      pending = {};
       return image;
     },
     set_successor(control) {
@@ -282,12 +275,9 @@ function user_imports({
     imports: {
       // program management:
       compile_begin(size) {
-        pending_module_bytes = null;
-        pending_image = null;
-        pending_context = null;
-        pending_instance = null;
+        pending = {};
         try {
-          pending_module_bytes = new Uint8Array(size >>> 0);
+          pending = { bytes: new Uint8Array(size >>> 0) };
           return 0;
         } catch {
           return -12; // out of memory
@@ -299,18 +289,18 @@ function user_imports({
         const length = size >>> 0;
         const kernel_buffer = kernel_memory.buffer;
         if (
-          !pending_module_bytes ||
+          !pending.bytes ||
           source > kernel_buffer.byteLength - length ||
-          destination > pending_module_bytes.length - length
+          destination > pending.bytes.length - length
         ) {
           return -22; // invalid argument
         }
-        pending_module_bytes.set(new Uint8Array(kernel_buffer, source, length), destination);
+        pending.bytes.set(new Uint8Array(kernel_buffer, source, length), destination);
         return 0;
       },
       compile_end(maximum_memory_pages) {
-        const bytes = pending_module_bytes;
-        pending_module_bytes = null;
+        const { bytes } = pending;
+        pending = {};
         if (!bytes) return -22; // invalid argument
 
         const rlimit_pages = maximum_memory_pages >>> 0;
@@ -349,14 +339,11 @@ function user_imports({
         // The worker that uses the memory allocates it, so that it is the
         // only one that ever references it: the successor, or this worker
         // for an exec in place.
-        pending_image = { module, minimum_pages: minimum, maximum_pages: maximum };
+        pending = { image: { module, minimum_pages: minimum, maximum_pages: maximum } };
         return 0;
       },
       compile_abort() {
-        pending_module_bytes = null;
-        pending_image = null;
-        pending_context = null;
-        pending_instance = null;
+        pending = {};
         release_successor(HANDOFF_ABORT);
       },
       exec_handoff() {
@@ -367,8 +354,8 @@ function user_imports({
         throw HALT_KERNEL;
       },
       exec_prepare() {
-        const image = pending_image;
-        pending_image = null;
+        const { image } = pending;
+        pending = {};
         if (!image) return -22; // invalid argument
         let next: UserContext;
         try {
@@ -382,20 +369,16 @@ function user_imports({
         // Instantiate now, so that a failure, such as a data segment past
         // the memory, fails the exec rather than the task.
         try {
-          pending_instance = instantiate(next);
+          pending = { prepared: { context: next, instance: instantiate(next) } };
         } catch {
           return -8; // exec format error
         }
-        pending_context = next;
         return 0;
       },
       exec_instantiate() {
-        assert(pending_context && pending_instance, "exec in place without a prepared image");
         // Drop the parent's memory; its own worker keeps it alive.
-        context = pending_context;
-        instance = pending_instance;
-        pending_context = null;
-        pending_instance = null;
+        ({ context, instance } = pending.prepared!);
+        pending = {};
         // An escape from the replaced image has nowhere to go.
         escape = null;
         call_entry = call_start;
@@ -562,7 +545,6 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
   const { user, copy, exec } = init;
   init.user = null;
   if (exec) {
-    assert(!user && !copy, "exec successor with a user context");
     try {
       return {
         module: exec.module,
@@ -572,10 +554,7 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
       return undefined;
     }
   }
-  if (!user) {
-    assert(!copy, "user memory copy without a user context");
-    return null;
-  }
+  if (!user) return null;
   user.memory.grow(0);
   if (!copy) return user;
 
@@ -680,7 +659,6 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
     },
     user: user.imports,
     kernel: kernel_imports({
-      is_worker: true,
       memory,
       spawn_worker(fn, arg, name, user_memory, context, spawn_wait) {
         let exec: ExecSuccessor | null = null;
@@ -732,9 +710,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
       get_user_context() {
         return user.context;
       },
-      worker_exit() {
-        post({ type: "worker_exit" });
-      },
+      worker_exit: quit,
     }),
     virtio: {
       set_features: unavailable,
