@@ -18,7 +18,9 @@ export { command, paletteKey } from "./commands.js";
 
 type Request =
   | { type: "title"; title: string; icon?: string; resource?: string }
-  | { type: "focus"; uninvited?: boolean };
+  | { type: "focus"; uninvited?: boolean }
+  // This view, or one inside it, is about to ask a question.
+  | { type: "reveal" };
 
 const protocol = "lowland.window/1";
 
@@ -38,7 +40,15 @@ export function focusControl(control: HTMLElement) {
 }
 
 // Focus moving straight into a nested view skips the documents around it.
-const parents = new WeakMap<DisplayHost, MessagePort>();
+type Parent = {
+  port: MessagePort;
+  on_close: (() => void) | null;
+  asks: Map<LowlandView, () => void>;
+};
+const parents = new WeakMap<DisplayHost, Parent>();
+function guard({ port, on_close, asks }: Parent) {
+  port.postMessage({ type: "handle-close", enabled: !!on_close || asks.size > 0 });
+}
 
 // Chromium and WebKit keep the last frame this document focused as its active
 // element, even after a click straight into a sibling. Go by what frames report.
@@ -134,6 +144,20 @@ export function connectView(
   const origin = new URL(frame.src).origin;
   let current: MessagePort | undefined;
   let listener: ReturnType<typeof serve> | undefined;
+  // Closing this document would close the view too, so it has to ask as well.
+  function guard_view(port?: MessagePort) {
+    if (port) close_handlers.set(view, port);
+    else if (!close_handlers.delete(view)) return;
+    const parent = parents.get(host);
+    if (!parent) return;
+    if (!port) parent.asks.delete(view);
+    else
+      parent.asks.set(view, () => {
+        receive({ type: "reveal" });
+        requestClose(view);
+      });
+    guard(parent);
+  }
   async function destination() {
     if (!children) return;
     listener ??= serve(host, children);
@@ -143,7 +167,7 @@ export function connectView(
     drag.clear();
     drop_targets.delete(frame);
     command_frames.delete(frame);
-    close_handlers.delete(view);
+    guard_view();
     current?.close();
     const { port1, port2 } = new MessageChannel();
     current = port1;
@@ -169,14 +193,13 @@ export function connectView(
       } else if (data.type === "commands-ready") {
         command_frames.set(frame, port1);
       } else if (data.type === "handle-close") {
-        if (data.enabled) close_handlers.set(view, port1);
-        else close_handlers.delete(view);
+        guard_view(data.enabled ? port1 : undefined);
       } else if (data.type === "close") view.close();
       else if (data.type === "focus") {
         const detail = data.uninvited === true;
         if (document.hasFocus()) latest = frame;
         frame.dispatchEvent(new CustomEvent("viewfocus", { bubbles: true, detail }));
-        parents.get(host)?.postMessage({ type: "focus", uninvited: detail });
+        parents.get(host)?.port.postMessage({ type: "focus", uninvited: detail });
         receive(data);
       } else if (data.type === "title") receive(data);
     };
@@ -193,7 +216,7 @@ export function connectView(
     drag.clear();
     drop_targets.delete(frame);
     command_frames.delete(frame);
-    close_handlers.delete(view);
+    guard_view();
     current?.close();
     view_ports.delete(view);
     current = undefined;
@@ -251,7 +274,7 @@ export function session(present?: Presenter) {
         true,
       );
       const showCommands = commands(port, data.commands === true, present);
-      let on_close: (() => void) | null = null;
+      const self: Parent = { port, on_close: null, asks: new Map() };
       let on_drag: ((event: Drag) => void) | undefined;
       let enter: (() => void) | undefined;
       // WebKit refuses to focus a control in an app nobody has used yet, so
@@ -272,7 +295,10 @@ export function session(present?: Presenter) {
       port.onmessage = ({ data }) => {
         if (data?.type === "drag") on_drag?.(data.drag);
         if (data?.type === "collect" && data.port instanceof MessagePort) void respond(data.port);
-        if (data?.type === "request-close") on_close?.();
+        if (data?.type === "request-close") {
+          if (self.on_close) self.on_close();
+          else for (const ask of self.asks.values()) ask();
+        }
         if (data?.type === "request-focus" && enter) {
           // Firefox can activate the document after accepting the focus request.
           if (!document.hasFocus()) document.addEventListener("focus", enter, { once: true });
@@ -304,12 +330,12 @@ export function session(present?: Presenter) {
           enter = handler;
         },
         onClose(handler) {
-          on_close = handler;
-          port.postMessage({ type: "handle-close", enabled: !!handler });
+          self.on_close = handler;
+          guard(self);
         },
         close: () => port.postMessage({ type: "close" }),
       };
-      parents.set(app, port);
+      parents.set(app, self);
       if (Array.isArray(data.keys)) forwardKeys(app, port, data.keys);
       listenKeys(app);
       if (data.commands || present) command_hosts.set(app, showCommands);

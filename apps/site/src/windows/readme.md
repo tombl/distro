@@ -144,7 +144,9 @@ app.onClose(async () => {
 });
 ```
 
-An explicit close request gives the app a chance to ask. Losing the parent
+An explicit close request gives the app a chance to ask. An app that embeds
+others and sets no `onClose` passes the request on to those that did, and
+stays open. Losing the parent
 or the VM ends the connection immediately. Keyboard commands belong to the
 focused document. No parent shortcut list crosses the port.
 
