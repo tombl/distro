@@ -335,6 +335,9 @@ export class ChildProcess implements AsyncDisposable {
    * than 1 MiB is buffered, writes wait for the guest to catch up, so a
    * fast producer cannot exhaust host memory.
    *
+   * A pipe closes when the process exits, and later writes reject with
+   * `EPIPE`.
+   *
    * @example Feed input to a command
    * ```ts
    * const process = await guest.spawn(["cat"]);
@@ -389,6 +392,7 @@ export class ChildProcess implements AsyncDisposable {
   readonly #child: TrackedChild;
   readonly #ends: HostEnd[];
   readonly #terminal: HostEnd | null;
+  readonly #stdin: HostEnd | null;
   // The terminal backs both stdin and stdout, so it closes once neither
   // needs it, or when the process is closed.
   #terminal_users = 2;
@@ -418,6 +422,7 @@ export class ChildProcess implements AsyncDisposable {
     if ("terminal" in init) {
       const terminal = new HostEnd(session, init.terminal);
       this.#terminal = terminal;
+      this.#stdin = null;
       this.#ends = [terminal];
       this.stdin = this.#input_stream(terminal);
       this.stdout = this.#terminal_stream(terminal);
@@ -425,6 +430,7 @@ export class ChildProcess implements AsyncDisposable {
     } else {
       this.#terminal = null;
       const [stdin, stdout, stderr] = [end(init.stdin), end(init.stdout), end(init.stderr)];
+      this.#stdin = stdin;
       this.#ends = [stdin, stdout, stderr].filter((end) => end !== null);
       this.stdin = stdin ? this.#input_stream(stdin) : unpiped_input();
       this.stdout = stdout ? this.#output_stream(stdout) : ended();
@@ -480,7 +486,7 @@ export class ChildProcess implements AsyncDisposable {
             return pump(data);
           })
           .catch((error) => {
-            this.#stdin_error = error;
+            this.#stdin_error = stdin.closing ? new SystemError(E.PIPE) : error;
           })
           .finally(() => {
             this.#stdin_buffered -= data.byteLength;
@@ -617,6 +623,9 @@ export class ChildProcess implements AsyncDisposable {
     try {
       const { code, status } = await this.#child.status;
       this.#reaped = true;
+      // As in Node, so that a caller who never touches stdin, as most don't,
+      // leaves nothing open in the guest once the output has been read.
+      void this.#stdin?.close().catch(() => {});
       if (this.#aborted) throw this.#abort_reason;
       if (code === CLD.KILLED || code === CLD.DUMPED) {
         const signal = signal_names.get(status) ?? status;

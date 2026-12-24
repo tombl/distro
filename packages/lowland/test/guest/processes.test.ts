@@ -714,6 +714,18 @@ guest_test("processes", async (t, fixture) => {
       assert.equal(decode(result.stdout), "0\n1\n2\n3\n");
     });
 
+    await t.test("closes a finished process's stdin that nobody used", async () => {
+      const before = await host_ends(guest);
+      for (let i = 0; i < 5; i++) {
+        const child = await guest.spawn(["true"]);
+        await Promise.all([collect(child.stdout), collect(child.stderr), child.status]);
+      }
+      for (let tries = 0; (await host_ends(guest)) > before; tries++) {
+        assert.ok(tries < 50, "each process left a pipe open");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    });
+
     await t.test("rejects invalid stdio before spawning", async () => {
       const closed = await guest.fs.open(`${directory}/large.bin`);
       await closed.close();
@@ -760,6 +772,24 @@ guest_test("processes", async (t, fixture) => {
   }
 });
 
+const EMFILE = 24;
+
+guest_test("the session outlives running out of descriptors", async (_t, { spawn }) => {
+  const guest = await spawn();
+  const path = "/tmp/descriptors";
+  await guest.fs.writeTextFile(path, "");
+  const files: FsFile[] = [];
+  const full = (error: unknown) => error instanceof SystemError && error.errno === EMFILE;
+  await assert.rejects(async () => {
+    while (files.length < 10_000) files.push(await guest.fs.open(path));
+  }, full);
+  // Calls at once need lanes of their own, each with a descriptor.
+  const calls = await Promise.allSettled(Array.from({ length: 8 }, () => guest.fs.stat("/")));
+  assert.ok(calls.some(({ status }) => status === "fulfilled"));
+  for (const file of files) await file.close();
+  assert.deepEqual((await guest.run(["true"])).status, succeeded);
+});
+
 // A machine with the agent and the test system as its root, and no console.
 async function boot_without_console() {
   const agent = guestAgent();
@@ -784,24 +814,6 @@ test("guest without a console", async (t) => {
   const { machine, guest } = await boot_without_console();
   try {
     await t.test("streams stdin, stdout, and stderr separately", async () => {
-const EMFILE = 24;
-
-guest_test("the session outlives running out of descriptors", async (_t, { spawn }) => {
-  const guest = await spawn();
-  const path = "/tmp/descriptors";
-  await guest.fs.writeTextFile(path, "");
-  const files: FsFile[] = [];
-  const full = (error: unknown) => error instanceof SystemError && error.errno === EMFILE;
-  await assert.rejects(async () => {
-    while (files.length < 10_000) files.push(await guest.fs.open(path));
-  }, full);
-  // Calls at once need lanes of their own, each with a descriptor.
-  const calls = await Promise.allSettled(Array.from({ length: 8 }, () => guest.fs.stat("/")));
-  assert.ok(calls.some(({ status }) => status === "fulfilled"));
-  for (const file of files) await file.close();
-  assert.deepEqual((await guest.run(["true"])).status, succeeded);
-});
-
       const child = await guest.spawn(["sh", "-c", "cat; printf error >&2"]);
       const output = collect(child.stdout);
       const error = collect(child.stderr);
