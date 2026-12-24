@@ -33,7 +33,6 @@ let
     pkgs.runCommand "template-port-boot"
       {
         nativeBuildInputs = [ pkgs.nodejs_26 ];
-        passthru.ci.heavy = true;
       }
       ''
         cp ${./port/boot.mjs} boot.mjs
@@ -62,7 +61,7 @@ lib.optionalAttrs (port.packages ? ${system}) {
     name = "template-port-browser";
     package = "@lowland/browser-tests";
     directory = "packages/browser-tests";
-    project = "port";
+    config = "port.config.ts";
     browser = "chromium";
     paths = [
       "templates/port"

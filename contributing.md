@@ -15,39 +15,35 @@
 
 ## Repository layout
 
-- `distro/default.nix`: the wasm32 package scope. This attrset is the
-  product. It imports every package from `distro/by-name/` and defines the
-  rest of the scope (the stdenv, build support, JavaScript packages, and
-  applications).
-- `distro/by-name/<name>/package.nix`: package definitions, written like
+- `bootstrap/`: what Nix builds. `default.nix` is a wasm32 package scope with
+  LLVM, Clang, musl, the kernel, the guest agent, BusyBox.
+  `seed.nix` makes the seed of them, which recipes build everything else from. It needs nothing from `distro/`.
+- `bootstrap/stdenv/`: how Nix compiles guest code. `default.nix` is the wasm
+  stdenv, nixpkgs' generic stdenv with our fork toolchain behind its
+  cc-wrapper. `platform.nix` names the target and `config.site` has its
+  autoconf answers. Clang itself supplies the target's flags. The toolchain
+  assembly and sysroot sit beside them.
+- `bootstrap/by-name/<name>/package.nix`: package definitions, written like
   nixpkgs packages against the scope's wasm `stdenv`. Each directory becomes
   the attribute `<name>` with no registration, and holds everything only that
   package uses: patches, test scripts, configuration. Nothing in it refers to
   a path outside it, and it takes every dependency as an argument; the
-  `by-name` check enforces both. Upstream source pins generally live in the
-  recipe; some packages reuse nixpkgs' source.
-- `distro/stdenv/`: how guest code is compiled. `default.nix` is the wasm
-  stdenv — nixpkgs' generic stdenv with our fork toolchain behind its
-  cc-wrapper; `platform.nix` and `config.site` hold the target's flags and
-  autoconf answers; the toolchain assembly and sysroot sit beside them.
-- `distro/build-support/`: functions packages call rather than packages:
-  `apk` (APK packages and repositories), `image` (`mkImage`), `vm-test` (the
-  guest test harness), `rust` (`rustPlatform`), and `node` (the pnpm workspace
-  and Playwright runtime for JavaScript recipes). `apk` and `image` keep
-  their tests in `tests/`.
+  `by-name` check enforces both.
+- `distro/`: the rest of the scope, layered on `bootstrap/`: the SDK, what the
+  porting template uses (`mkApk`, `mkImage`, `vm-test`) and a few packages for
+  both. Every other package is a recipe.
 - `packages/*`: the JavaScript packages, built and tested with pnpm, and the
   scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
   the native artifacts it owns sit beside it: `packages/lowland/agent/` is
-  the guest agent (`jsPackages.lowland.agent`) and
+  the guest agent (`guest-agent`) and
   `packages/lowland/test/guest/fixtures/` holds the guest programs its tests
   run.
-- `apps/*`: deployables, the scope's `apps`, each with its recipe and the
-  artifacts it owns. `apps/site` is low.land, including its root filesystem,
-  the `lowland-boot` package, the repository it publishes, and the deployment
+- `apps/*`: deployables, built with pnpm. `apps/site` is low.land, including
+  its root filesystem, the desktop's packages and the deployment
   configuration. `apps/bridge-site` is the `*.localhost.low.land` bridge.
 - `flake.nix`: pins nixpkgs and instantiates the scope. Its `packages` output
-  flattens the scope, `jsPackages`, and `apps` into one namespace, so
-  `nix build .#kernel` and `nix build .#site` work as before.
+  flattens the scope and `jsPackages` into one namespace, so
+  `nix build .#linux` builds the kernel.
 
 ## Adding a JavaScript recipe
 
@@ -57,26 +53,27 @@ together in a directory named after the package. Export the recipe from
 [index.ts](packages/lowland/src/pkgs/index.ts). See
 [Package recipes](docs/recipes/packages.md) for examples.
 
-Run `nix build .#checks.x86_64-linux.lowland-check-pkgs-integration` to
-compile and test the recipes offline. Add any new archive pins to the
-check's input list in [package.nix](packages/lowland/package.nix).
-For a single test, run `node --test src/pkgs/zlib/tests/zlib.test.ts` in
-`packages/lowland` with the machine assets installed. Set
-`LOWLAND_BUILD_INPUTS` to the local seed and source archive paths separated
-like `PATH` to exercise the same offline build.
+Tests can boot a machine with just the packages they need: see `boot` in
+[guest.ts](packages/lowland/test/pkgs/guest.ts).
+
+Run `pnpm artifacts` once, and then `node --test src/pkgs/zlib/tests/zlib.test.ts`
+in `packages/lowland` for a single package, or `pnpm --filter=lowland test:pkgs`
+for all of them. To build without a network, set `LOWLAND_BUILD_INPUTS` to the
+paths of the seed and the source archives, separated like `PATH`.
 
 ## Publishing packages
 
-The APK repository publishes every by-name package by default. Opt out with
-metadata, not a list:
+The APK repository at `http://assets.low.land/apk` holds every recipe that
+`lowland/pkgs`, the site and its desktop export, except those that
+[apk-repository.ts](scripts/apk-repository.ts) lists as unpublished. A recipe
+needs a `description` and a `license` to be packed. After building the site,
+`node scripts/apk-repository.ts DIRECTORY` writes the same repository locally.
+[apk-sign.ts](scripts/apk-sign.ts) signs its index.
 
-- Tools that run on the build machine, such as compilers, set
-  `meta.badPlatforms = [ lib.systems.inspect.patterns.isWasm ];`.
-- Guest programs that are not for users, such as test suites, smoke tests, and
-  libraries the stdenv links, set `meta.hydraPlatforms = [ ];`.
-
-A package's own tests are `passthru.tests`. CI builds each one as the flake
-check `<package>-check-<test>`.
+A package file's name includes a hash of its contents and metadata, so a change
+to either gives it a new URL. Publishing only adds files, and replaces the
+signed index last. Installed machines with an older index can still download
+the packages it lists. To roll back, publish the earlier packages again.
 
 ## Package outputs
 
@@ -100,12 +97,14 @@ depending on image composition order.
   omits untracked files. Run `git add <new-file>` before `nix build`,
   `nix develop`, `nix fmt`, or `nix flake check`; otherwise a build can pass
   without seeing the file you just added.
-- `nix run` builds and starts the system in your terminal. Run
-  `nix run . -- --help` for debug flags and host integration options.
+- `nix run . -- run` builds the `lowland` command and opens a shell in a new
+  machine. Run `nix run . -- run --help` for its options.
 - Run `pnpm install --frozen-lockfile` once, then `pnpm check` to check the
   workspace and release scripts. This builds the Lowland declarations and
-  runs the packaging and bridge unit tests. To run the same checks in a clean
-  Linux build, use `nix build .#checks.x86_64-linux.typecheck`.
+  runs the packaging and bridge unit tests.
+- `pnpm --filter=lowland build:images` builds the images the npm package ships
+  from [images.ts](packages/lowland/images.ts), without Nix. The package's
+  image and command-line tests run it first.
 - `nix build .#<pkg>` builds one package; `nix flake check` builds every VM and
   formatting check.
 - `nix develop .#sdk` is a shell for porting outside Nix: `$CC`, `$CXX`,
@@ -146,7 +145,7 @@ incremental state in your checkout.
 
 - Enable DWARF debugging information for a single package with
   `wasmpkgs.busybox.override { stdenv = wasmpkgs.stdenvDebug; }`, or for the
-  whole scope by importing `./distro` with `debug = true`.
+  whole scope by importing `./bootstrap` with `debug = true`.
 - Use Chrome DevTools with the
   [DWARF debug extension](https://goo.gle/wasm-debugging-extension)
 
@@ -154,14 +153,12 @@ incremental state in your checkout.
 
 A workspace package is published to npm iff its `package.json` is not
 `"private": true`. `node scripts/packages.ts` prints that set, and the archive
-build (`.#npm-packages`), the release job, its dry run and the trusted-publishing
-setup all read it. Publishing a new package takes three steps:
+build (`pnpm npm-packages`), the release job, its dry run and the
+trusted-publishing setup all read it. Publishing a new package takes two steps:
 
 1. Remove `"private": true` and fill in the npm metadata; `packages.ts` lists
    what's missing.
-2. Add the package's derivation to the map in `distro/build-support/node/npm-packages.nix`. The
-   `npm-packages-check-published-set` check fails until the map matches.
-3. Run `scripts/npm-trust-setup.sh`, which claims the name on npm and trusts
+2. Run `scripts/npm-trust-setup.sh`, which claims the name on npm and trusts
    `ci.yml` to publish it.
 
 Published packages and the private packages they bundle share one version.

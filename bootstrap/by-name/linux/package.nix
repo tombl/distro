@@ -1,0 +1,118 @@
+# The kernel is a build-platform artifact: a wasm blob and headers. The
+# JavaScript host library is the machine layer of the repository's lowland
+# workspace package, packages/lowland/src/machine. This derivation uses
+# explicit tools because kbuild drives its own cross setup rather than the
+# wasm stdenv.
+{
+  pkgs,
+  lib,
+  debug,
+  llvm-toolchain-unwrapped,
+  src ? pkgs.fetchFromGitHub {
+    passthru.commitDate = "2026-12-24";
+    owner = "tombl";
+    repo = "linux";
+    # GitHub can fail to make an archive of a repository this large.
+    forceFetchGit = true;
+    rev = "7577b284a9b8abb2e2a75ee04012355a5eea81d0";
+    hash = "sha256-6PFo2EvDFXeraq6bPCm7MvbTHZZXu2ur1uQEEbO9EjU=";
+  },
+}:
+
+let
+  # A kernel-only bump should keep the sysroot and its consumers cached.
+  headerAttrs = {
+    pname = "linux-headers";
+    version = "0.0.0";
+    inherit src;
+
+    outputHashMode = "recursive";
+    outputHashAlgo = "sha256";
+    outputHash = "sha256-BNM1xdTbDHV01LdXzc/DFpRb2iLdt4+Nt4wxPbdN2Rs=";
+
+    dontFixup = true;
+
+    nativeBuildInputs = [
+      pkgs.gnumake
+      pkgs.perl
+      pkgs.rsync
+    ];
+
+    buildPhase = ''
+      runHook preBuild
+      make -j$NIX_BUILD_CORES HOSTCC=${pkgs.llvmPackages_22.clang}/bin/clang \
+        headers_install INSTALL_HDR_PATH=$out
+      runHook postBuild
+    '';
+
+    installPhase = "runHook preInstall; runHook postInstall";
+  };
+in
+pkgs.stdenvNoCC.mkDerivation {
+  pname = "linux";
+  version = "0.0.0";
+  inherit src;
+
+  passthru = {
+    headers = pkgs.stdenvNoCC.mkDerivation headerAttrs;
+
+    # In CI, make the store path depend on the recipe as well as the hash.
+    # An old cached output could otherwise hide a change to the UAPI.
+    tests.headers = pkgs.testers.invalidateFetcherByDrvHash pkgs.stdenvNoCC.mkDerivation headerAttrs;
+  };
+
+  # The output is wasm: nixpkgs' fixup would strip nothing.
+  dontFixup = true;
+
+  # Use the pin for /proc/version and the built-in cpio. GitHub tarballs
+  # have no commit timestamp once imported into the Nix store.
+  env.KBUILD_BUILD_USER = "nixbld";
+  env.KBUILD_BUILD_HOST = "localhost";
+  env.KBUILD_BUILD_VERSION = builtins.substring 0 8 (src.rev or "1");
+  env.KBUILD_BUILD_TIMESTAMP = src.commitDate or "1970-01-01";
+
+  nativeBuildInputs = [
+    llvm-toolchain-unwrapped
+    pkgs.bc
+    pkgs.bison
+    pkgs.findutils
+    pkgs.flex
+    pkgs.gnumake
+    pkgs.perl
+    pkgs.wabt
+  ];
+
+  buildPhase = ''
+    runHook preBuild
+
+    make() {
+      command make -j$NIX_BUILD_CORES HOSTCC=${pkgs.llvmPackages_22.clang}/bin/clang "$@"
+    }
+
+    make mrproper
+    mkdir -p $out
+
+    make defconfig ${lib.optionalString debug "debug.config"}
+
+    # Let the kernel take its address from the host's DHCP service with
+    # ip=dhcp. Kept here so the kernel tree's defconfig stays untouched.
+    bash scripts/config --enable IP_PNP_DHCP
+    make olddefconfig
+
+    make vmlinux.wasm${
+      # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio
+      # needs a compatibility header on Darwin.
+      lib.optionalString pkgs.stdenv.buildPlatform.isDarwin
+        " 'HOSTCFLAGS_gen_init_cpio.o=-include ${./gen-init-cpio-darwin.h}'"
+    }
+
+    cp vmlinux.wasm $out/
+
+    runHook postBuild
+  '';
+
+  installPhase = "runHook preInstall; runHook postInstall";
+
+  # Delivered as vmlinux.wasm by @lowland/kernel and the site, not as an APK.
+  meta.hydraPlatforms = [ ];
+}

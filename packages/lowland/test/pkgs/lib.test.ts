@@ -4,15 +4,35 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as b from "../../src/build/value.ts";
 import type { Exec, Source } from "../../src/build/value.ts";
-import { BUILD_ENV, Package, patch, pkg, seed, source } from "../../src/pkgs/lib/index.ts";
+import { make } from "../../src/pkgs/make/build.ts";
+import gnu_patch from "../../src/pkgs/patch/recipe.ts";
+import {
+  BUILD_ENV,
+  install,
+  Package,
+  patch,
+  pkg,
+  seed,
+  shell,
+  source,
+  stdenv,
+} from "../../src/pkgs/lib/index.ts";
 
 const root = b.tree({ "/bin/sh": b.file("sh") });
 const src = b.tree({ "/configure": b.file("#!/bin/sh") });
 const defaults = { version: "1", src, build: "make", root };
 
-function trees(source: Source): readonly b.Artifact[] {
-  assert.equal(source.kind, "union");
-  return source.kind === "union" ? source.trees : [];
+function trees(source: Source, kind: "union" | "merge" = "union"): readonly b.Artifact[] {
+  assert.ok(source.kind === kind, source.kind);
+  return source.trees;
+}
+
+/** What a build runs on, and what its recipe adds to that. */
+function build_root(pkg: Package) {
+  const [base, added] = trees(step(pkg).root.source, "merge");
+  const [deps, files] = trees(added!.source);
+  assert.ok(files?.source.kind === "tree");
+  return { base, deps: trees(deps!.source), files: new Map(files.source.entries) };
 }
 
 function selected(artifact: b.Artifact): { step: Exec; path: string } {
@@ -56,17 +76,57 @@ test("default calls share one package and overrides leave it unchanged", () => {
   assert.equal(calls, 4);
 });
 
-test("a package is its own output unioned with its direct runtime dependencies", () => {
+test("a package is its own output unioned with those of its runtime closure", () => {
   const zlib = pkg(() => ({ name: "zlib", ...defaults }));
   const xz = pkg(() => ({ name: "xz", ...defaults }));
   const libarchive = pkg(() => ({ name: "libarchive", ...defaults, runtimeDeps: [zlib(), xz()] }));
-  const bsdtar = pkg(() => ({ name: "bsdtar", ...defaults, runtimeDeps: [libarchive()] }));
+  const bsdtar = pkg(() => ({
+    name: "bsdtar",
+    ...defaults,
+    runtimeDeps: [libarchive(), zlib()],
+  }));
 
-  assert.deepEqual(trees(libarchive().source), [libarchive().output, zlib(), xz()]);
-  // Deeper dependencies come through the packages themselves.
-  assert.deepEqual(trees(bsdtar().source), [bsdtar().output, libarchive()]);
+  const closure = [libarchive().output, zlib().output, xz().output];
+  assert.deepEqual(trees(libarchive().source), closure);
+  assert.deepEqual(trees(bsdtar().source), [bsdtar().output, ...closure]);
   assert.deepEqual(selected(bsdtar().output), { step: step(bsdtar()), path: "/out" });
   assert.deepEqual(trees(zlib().source), [zlib().output]);
+});
+
+test("a package's files win over those of the packages it replaces", () => {
+  const busybox = pkg(() => ({ name: "busybox", ...defaults }));
+  const coreutils = pkg(() => ({
+    name: "coreutils",
+    ...defaults,
+    apk: { replaces: ["busybox<2"] },
+  }));
+  const util_linux = pkg(() => ({
+    name: "util-linux",
+    ...defaults,
+    runtimeDeps: [busybox()],
+    apk: { replaces: ["busybox", "coreutils"] },
+  }));
+  const data = pkg(() => ({ name: "data", ...defaults }));
+  const layers = (tree: b.Artifact) =>
+    trees(tree.source, "merge").map((layer) => trees(layer.source));
+
+  assert.deepEqual(layers(util_linux()), [[busybox().output], [util_linux().output]]);
+  const expected = [
+    new Set([busybox().output, data().output]),
+    new Set([coreutils().output]),
+    new Set([util_linux().output]),
+  ];
+  const packages = [util_linux(), data(), busybox(), coreutils()];
+  for (const order of [packages, packages.toReversed()])
+    assert.deepEqual(
+      layers(install(...order)).map((layer) => new Set(layer)),
+      expected,
+    );
+
+  // A replaced package that isn't there changes nothing.
+  assert.deepEqual(trees(coreutils().source), [coreutils().output]);
+  const other = pkg(() => ({ name: "busybox", ...defaults, apk: { replaces: ["coreutils"] } }));
+  assert.throws(() => install(coreutils(), other()), /packages replace each other/);
 });
 
 test("the build root is the root, build dependencies and the source, and nothing else", () => {
@@ -78,21 +138,38 @@ test("the build root is the root, build dependencies and the source, and nothing
     buildDeps: [pkgconf()],
     runtimeDeps: [zlib()],
   }));
-  const [first, dep, build, ...rest] = trees(step(libarchive()).root.source);
-  assert.equal(first, root);
-  assert.equal(dep, pkgconf());
-  assert.deepEqual(build?.source, { kind: "tree", entries: [["/build", src]] });
-  assert.deepEqual(rest, []);
+  const { base, deps, files } = build_root(libarchive());
+  assert.equal(base, root);
+  assert.deepEqual(deps, [pkgconf().output]);
+  assert.deepEqual([...files.keys()], ["/build", "/etc/config.site"]);
+  assert.equal(files.get("/build"), src);
   assert.equal(step(libarchive()).cwd, "/build");
+});
 
-  const seeded = pkg(() => ({ name: "seeded", version: "1", src, build: "make" }));
-  assert.equal(trees(step(seeded()).root.source)[0], seed);
+test("packages build on the seed and make, which needs only the seed", () => {
+  const plain = pkg(() => ({ name: "plain", version: "1", src, build: "make" }));
+  assert.deepEqual(build_root(plain()).base, stdenv());
+  assert.deepEqual(trees(stdenv().source, "merge"), [seed, make().output]);
+  assert.equal(build_root(make()).base, seed);
+});
+
+test("maxMemory replaces the platform's limit in the compiler's configuration", () => {
+  const linked = (maxMemory: number) => pkg(() => ({ name: "x", ...defaults, maxMemory }))();
+  const [base, changes] = trees(build_root(linked(1024 ** 3)).base!.source, "merge");
+  assert.equal(base, root);
+  assert.ok(changes?.source.kind === "tree");
+  const config = new Map(changes.source.entries).get("/usr/bin/wasm32-unknown-linux-musl.cfg");
+  assert.ok(config?.source.kind === "file" && config.source.data instanceof Uint8Array);
+  assert.equal(new TextDecoder().decode(config.source.data), "$-Wl,--max-memory=1073741824\n");
+  for (const wrong of [0, -65536, 1000, 2 ** 32 + 65536, NaN])
+    assert.throws(() => linked(wrong), /maxMemory must be a multiple of 64 KiB/);
 });
 
 test("one exec installs into $out and each extra output's variable", () => {
   const zlib = pkg(() => ({ name: "zlib", ...defaults }));
   const plain = pkg(() => ({ name: "plain", ...defaults }))();
-  assert.deepEqual(env(plain), { ...BUILD_ENV, out: "/out/out" });
+  const defaultEnv = { ...BUILD_ENV, CONFIG_SITE: "/etc/config.site" };
+  assert.deepEqual(env(plain), { ...defaultEnv, out: "/out/out" });
   assert.equal(script(plain), "mkdir -p /out/out\nmake");
   assert.equal("dev" in plain, false);
 
@@ -103,7 +180,7 @@ test("one exec installs into $out and each extra output's variable", () => {
     outputs: { dev: { runtimeDeps: [zlib()] }, doc: true },
   }))();
   assert.deepEqual(env(libpng), {
-    ...BUILD_ENV,
+    ...defaultEnv,
     out: "/out/out",
     dev: "/out/dev",
     doc: "/out/doc",
@@ -117,7 +194,7 @@ test("one exec installs into $out and each extra output's variable", () => {
   assert.deepEqual(selected(dev.output), { step: step(libpng), path: "/dev" });
   assert.deepEqual(selected(doc.output), { step: step(libpng), path: "/doc" });
   // An extra output has only the dependencies it lists, never the main output.
-  assert.deepEqual(trees(dev.source), [dev.output, zlib()]);
+  assert.deepEqual(trees(dev.source), [dev.output, zlib().output]);
   assert.deepEqual(trees(doc.source), [doc.output]);
   assert.equal("dev" in dev, false);
   assert.deepEqual(
@@ -145,6 +222,7 @@ test("env can override defaults but cannot replace output and cache paths", () =
   assert.equal(env(make({ env: { CFLAGS: "-O2" } })).CFLAGS, "-O2");
   assert.throws(() => make({ env: { out: "/elsewhere" } }), /env cannot set out/);
   assert.equal(env(make({ env: { PATH: "/bin" } })).PATH, "/bin");
+  assert.equal(env(make({ env: { CONFIG_SITE: "" } })).CONFIG_SITE, "");
   assert.throws(() => make({ outputs: { PATH: true } }), /conflicts with the build environment/);
   assert.throws(() => make({ outputs: { dev: true }, env: { dev: "/tmp" } }), /env cannot set dev/);
   assert.throws(() => make({ cache, env: { CCACHE_DIR: "/tmp" } }), /env cannot set CCACHE_DIR/);
@@ -215,14 +293,19 @@ test("source fetches, unpacks and patches a pin", () => {
     hash: b.integrityDigest(pin.integrity),
     mode: 0o644,
   });
-  assert.deepEqual(trees((unpacked.source as Exec).root.source)[0], seed);
+  assert.equal(trees((unpacked.source as Exec).root.source)[0], shell);
 
   const fix = b.file("--- a\n+++ b\n");
   const patched = source(pin, { patches: [fix], root });
   assert.ok(patched.source.kind === "exec");
   assert.equal(patched.source.label, "patch");
   assert.deepEqual(patched, patch(source(pin, { root }), [fix], { root }));
-  assert.equal(trees(patched.source.root.source)[0], root);
+  assert.equal(trees(patched.source.root.source, "merge")[0], root);
+
+  const defaulted = source(pin, { patches: [fix] });
+  assert.ok(defaulted.source.kind === "exec");
+  const [tools] = trees(defaulted.source.root.source, "merge");
+  assert.deepEqual(trees(tools!.source, "merge"), [shell, gnu_patch()]);
 });
 
 test("a pin's version and update metadata are not part of the source's identity", () => {

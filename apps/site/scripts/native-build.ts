@@ -44,7 +44,7 @@ async function run(command: string, ...args: string[]) {
 export const bundle = (entry: string, ...options: string[]) =>
   run("esbuild", `${src}/${entry}`, "--bundle", "--format=esm", "--log-level=warning", ...options);
 
-// The same sources as packages.nix.
+// The same sources as src/windows/packages.ts.
 const repositories = {
   pico: ["https://github.com/h2o/picohttpparser", "dd573d8fa9264c646a400e96ce9f07dea6f156e4"],
   wslay: ["https://github.com/tatsuhiro-t/wslay", "c9a84aa6df8512584c77c8cd15be9536b89c35aa"],
@@ -122,7 +122,7 @@ export async function build(names = apps) {
   for (const app of apps)
     for (const file of globSync(`${windows}/${app}/*.desktop`))
       script(file, "share/applications/" + basename(file));
-  const view = root + "/distro/by-name/view";
+  const view = root + "/packages/lowland/src/pkgs/view";
   mkdirSync(prefix + "/include/lowland", { recursive: true });
   copyFileSync(view + "/view.h", prefix + "/include/lowland/view.h");
   const results = await Promise.allSettled([

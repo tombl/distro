@@ -70,6 +70,11 @@ export type Source =
   | { readonly kind: "select"; readonly tree: Artifact; readonly path: string }
   | { readonly kind: "image"; readonly image: Artifact }
   | { readonly kind: "prebuilt"; readonly hash: Hash }
+  | {
+      readonly kind: "derive";
+      readonly file: Artifact;
+      readonly make: (text: string) => Artifact;
+    }
   | Exec;
 
 /**
@@ -254,6 +259,16 @@ export function image(file: Artifact): Artifact {
 export function prebuilt(hash: Hash): Artifact {
   check_hash(hash, "tree hash");
   return make({ kind: "prebuilt", hash });
+}
+
+/**
+ * @internal What `make` returns for the text of a built file, such as the
+ * downloads a source's own lock file pins. `make` runs in every build that needs the
+ * result, once the file is there, and must return equal artifacts for equal text.
+ */
+export function derive(file: Artifact, make_artifact: (text: string) => Artifact): Artifact {
+  check_artifact(file, "derive()'s file");
+  return make({ kind: "derive", file, make: make_artifact });
 }
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;

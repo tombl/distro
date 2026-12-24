@@ -42,6 +42,9 @@ export type TreeEntry =
       readonly target: string;
     };
 
+/** @internal The store lacks an object that something in it refers to. */
+export class MissingObject extends Error {}
+
 /** The mode of every tree's root directory. */
 export const ROOT_MODE = 0o755;
 

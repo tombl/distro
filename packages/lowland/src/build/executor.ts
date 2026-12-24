@@ -161,6 +161,7 @@ async function mount_root(guest: Guest, caches: readonly { path: string; tag?: s
 export class CommandFailure extends Error {
   readonly summary: string;
 
+  /** @internal */
   constructor(step: Step, reason: string, tail: string) {
     const summary = `${step.label ?? step.argv[0]}: ${reason}`;
     super(tail ? `${summary}\n${tail}` : summary);
@@ -270,9 +271,11 @@ async function store_output(output: Captured, context: StepContext): Promise<Bui
   }
 }
 
-// The machine ABI includes the kernel and agent, mount policy, environment
-// and capture semantics. Bump on an observable change. Cache lookups need
-// neither machine assets nor the runtime itself.
+// The machine ABI includes the agent, mount policy, environment and capture
+// semantics. Bump on an observable change. The kernel is left out on purpose:
+// a new one builds nothing again. Cache lookups need neither machine assets
+// nor the runtime itself.
+/** @internal */
 export const machineExecutor: Executor = {
   identity: `lowland.machine/2;cpus=${BUILD_CPUS}`,
   async run(step, context) {

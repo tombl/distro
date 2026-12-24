@@ -82,10 +82,19 @@ for (const pkg of packages) {
   writeFileSync(pkg.path, `${JSON.stringify(pkg.manifest, null, 2)}\n`);
 }
 
+const versionPath = resolve(root, "packages/lowland/src/version.ts");
+const versionSource = readFileSync(versionPath, "utf8");
+const versionLine = /^export const VERSION = ".*";$/m;
+if (!versionLine.test(versionSource)) fail(`${versionPath} has no VERSION`);
+writeFileSync(
+  versionPath,
+  versionSource.replace(versionLine, `export const VERSION = "${version}";`),
+);
+
 const date = new Date().toISOString().slice(0, 10);
 writeFileSync(changelogPath, changelog.replace(heading, `${heading}\n\n## [${version}] - ${date}`));
 
-const changedFiles = ["CHANGELOG.md", ...packages.map(({ path }) => path)];
+const changedFiles = ["CHANGELOG.md", versionPath, ...packages.map(({ path }) => path)];
 run("git", ["add", "--", ...changedFiles]);
 run("git", ["diff", "--cached", "--check"]);
 run("git", ["commit", "-m", `Release ${tag}`]);

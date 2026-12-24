@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { blockDevice, memoryStorage, networkDevice } from "lowland/devices";
+import { blockDevice, networkDevice } from "lowland/devices";
 import { bootMachine } from "lowland/machine";
 import { guestAgent, MountFlags } from "lowland/guest";
 import { dhcpServer, ethernetNetwork, fetchToHttp, ipv4Host } from "lowland/network";
+import { build } from "../../../../scripts/build.ts";
 import { displayHost } from "./host.ts";
+import * as images from "./images.ts";
 
-async function boot(t, file, devices = []) {
+// The first run may have to build Python.
+const [bare, python] = await Promise.all([build(images.bare), build(images.python)]);
+
+async function boot(t, system, devices = []) {
   const agent = guestAgent();
-  const disk = blockDevice(memoryStorage(await readFile(file)), { serial: "system" });
+  const disk = blockDevice(await system.disk(), { serial: "system" });
   const machine = await bootMachine({ cpus: 1, devices: [agent, disk, ...devices] });
   t.after(() => machine[Symbol.asyncDispose]());
   const guest = await agent.init(machine);
@@ -22,7 +26,7 @@ async function boot(t, file, devices = []) {
 }
 
 test("the view APK uses the inherited display and waits for closure", { timeout: 30000 }, async t => {
-  const { guest, vsock } = await boot(t, process.env.DISPLAY_IMAGE);
+  const { guest, vsock } = await boot(t, bare);
   assert.match(await guest.fs.readTextFile("/etc/apk/world"), /^view$/m);
 
   const argv = ["/usr/bin/view", "http://localhost:8765/hello?via=apk"];
@@ -55,7 +59,7 @@ test("Python serves a document on port zero and owns its view", { timeout: 60000
   const dhcp = dhcpServer(router);
   t.after(() => { dhcp.close(); router.close(); lan.close(); });
   const nic = networkDevice(lan, { dhcp: true });
-  const { guest, vsock } = await boot(t, process.env.PYTHON_IMAGE, [nic]);
+  const { guest, vsock } = await boot(t, python, [nic]);
   const ip = await dhcp.addressOf(nic);
   const host = displayHost(vsock, {
     acquire: port => ({ origin: `https://guest.test:${port}` }),

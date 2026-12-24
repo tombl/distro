@@ -17,10 +17,8 @@ npx lowland run uname -a
 To do the same from JavaScript, in Node.js or a web page, see
 [Get started](docs/recipes/start.md).
 
-The [porting template](templates/port) builds a C program into an image. Run
-`npm run boot` in the template to try it in Node and `npm run dev` to open it
-in a browser. Both hosts use the same [module](templates/port/hello.mjs).
-To distribute the program by itself, run `nix build .#apk` in the template.
+To run your own C program, [compile it](docs/recipes/software.md#compile-a-program)
+in a machine.
 
 ## Package
 

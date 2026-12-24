@@ -90,3 +90,24 @@ test("a partial readiness record ends the session and all its lanes", async () =
     /truncated guest readiness event/,
   );
 });
+
+test("the session ending ends a call that waits for a connection", async () => {
+  const { device, end } = transport();
+  const session = await GuestSession.connect(device);
+  let cancelled = false;
+  // The guest never answers the pool's connection, which has no deadline.
+  device.connect = (_port, { signal } = {}) =>
+    new Promise((_resolve, reject) => {
+      signal!.addEventListener("abort", () => {
+        cancelled = true;
+        reject(signal!.reason);
+      });
+    });
+  const call = assert.rejects(
+    session.exchange(async () => {}),
+    /guest session closed/,
+  );
+  end.resolve(new Uint8Array());
+  await call;
+  assert.equal(cancelled, true);
+});

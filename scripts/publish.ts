@@ -4,7 +4,7 @@
 //
 //   node scripts/publish.ts VERSION ARCHIVES [--dry-run]
 //
-// ARCHIVES is a copy of .#npm-packages. Every versioned manifest must be at
+// ARCHIVES is what `pnpm npm-packages` writes. Every versioned manifest must be at
 // VERSION, ARCHIVES must hold exactly the published packages' archives, and
 // each archive must be the package and version it claims to be. Packages
 // publish in dependency order and are skipped when VERSION is already on npm,

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, symlink as make_symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,6 +12,7 @@ import test from "node:test";
 import { type Built, type Executor, build as build_with } from "../../src/build/build.ts";
 import { diskStore } from "../../src/node/disk-store.ts";
 import * as b from "../../src/build/index.ts";
+import { derive } from "../../src/build/value.ts";
 import { encodeIndex } from "../../src/build/records.ts";
 import { packTree } from "../../src/erofs/index.ts";
 
@@ -656,6 +660,42 @@ test("an overlay copies objects on demand, keeping remote refs out of an incompl
   assert.deepEqual(await list(offline), { "/result": "file 644 out" });
 });
 
+test("derive() is what it makes from a built file's text", async () => {
+  const { build, ran } = setup();
+  const list_of = (names: string) => b.exec({ root: b.tree({}), argv: [`file:${names}`] });
+  let made = 0;
+  const each = (names: string) =>
+    derive(list_of(names), (text) => {
+      made++;
+      return b.tree(
+        Object.fromEntries(
+          text.split(" ").map((name) => [`/${name}`, b.exec({ root: b.tree({}), argv: [name] })]),
+        ),
+      );
+    });
+  const both = each("one two");
+  // Two uses in one build share what it makes.
+  const result = await build(b.tree({ "/a": both, "/b": both }));
+  assert.deepEqual(
+    Object.keys(await list(result)).filter((path) => /result/.test(path)),
+    ["/a/one/result", "/a/two/result", "/b/one/result", "/b/two/result"],
+  );
+  assert.equal(made, 1);
+  assert.deepEqual(ran.sort(), ["file:one two", "one", "two"]);
+
+  // A step on it is the same step as one on what it makes.
+  const step = (tool: b.Artifact) => b.exec({ root: b.tree({ "/tool": tool }), argv: ["step"] });
+  await build(step(each("one two")));
+  const one = (name: string) => b.exec({ root: b.tree({}), argv: [name] });
+  await build(step(b.tree({ "/one": one("one"), "/two": one("two") })));
+  assert.deepEqual(ran.splice(0), ["file:one two", "one", "two", "step"]);
+
+  await assert.rejects(
+    async () => build(derive(b.tree({}), () => b.tree({}))),
+    /derive\(\)'s file is a tree, not a file/,
+  );
+});
+
 test("a fetch is identified by its hash and taken from the store first", async (t) => {
   const { store, build } = setup();
   const bytes = new TextEncoder().encode("archive");
@@ -664,6 +704,60 @@ test("a fetch is identified by its hash and taken from the store first", async (
   const result = await build(b.fetch("https://example.invalid/a.tar", b.integrity(hash)));
   assert.deepEqual([result.kind, result.hash], ["file", hash]);
   assert.equal(fetched.mock.callCount(), 0);
+});
+
+test("a fetch downloads from servers that refuse requests from web pages", async (t) => {
+  const requests: unknown[] = [];
+  const server = createServer((request, response) => {
+    const mode = request.headers["sec-fetch-mode"];
+    requests.push([request.url, mode]);
+    if (request.url === "/moved") response.writeHead(302, { location: "/plain" }).end();
+    else if (request.url === "/gitlab" && mode === "cors") response.writeHead(406).end();
+    else response.end("bytes");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const integrity = b.integrity(createHash("sha256").update("bytes").digest("hex"));
+  for (const path of ["/gitlab", "/moved"]) {
+    const result = await b.build(b.fetch(`http://127.0.0.1:${port}${path}`, integrity), {
+      store: b.memoryStore(),
+    });
+    assert.equal(await (await result.read()).text(), "bytes");
+  }
+  assert.deepEqual(requests, [
+    ["/gitlab", "cors"],
+    ["/gitlab", "same-origin"],
+    ["/moved", "cors"],
+    ["/plain", "cors"],
+  ]);
+});
+
+test("a download that breaks is tried again, and one that keeps failing says why", async (t) => {
+  const requests: Record<string, number> = {};
+  const server = createServer((request, response) => {
+    const path = request.url!;
+    const attempt = (requests[path] = (requests[path] ?? 0) + 1);
+    if (path === "/missing") response.writeHead(404).end();
+    else if (path === "/broken" || (path === "/cut" && attempt === 1)) {
+      response.writeHead(200, { "content-length": "5" });
+      response.write("by", () => response.destroy());
+    } else if (path === "/busy" && attempt === 1) response.writeHead(503).end();
+    else response.end("bytes");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const integrity = b.integrity(createHash("sha256").update("bytes").digest("hex"));
+  const get = (path: string) =>
+    b.build(b.fetch(`http://127.0.0.1:${port}${path}`, integrity), { store: b.memoryStore() });
+  await Promise.all([
+    get("/cut"),
+    get("/busy"),
+    assert.rejects(get("/missing"), /GET http.*\/missing: 404 Not Found/),
+    assert.rejects(get("/broken"), /GET http.*\/broken: other side closed/),
+  ]);
+  assert.deepEqual(requests, { "/cut": 2, "/busy": 2, "/missing": 1, "/broken": 3 });
 });
 
 test("a remote exec hit needs the seed's tree hash but never downloads its pack", async () => {

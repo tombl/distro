@@ -1,7 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
 const site = ["site-live.spec.ts"];
+const setup = ["site.setup.ts"];
 const serviceWorker = ["service-worker.spec.ts"];
+// port.config.ts runs it.
 const port = ["port.spec.ts"];
 
 export default defineConfig({
@@ -11,7 +13,9 @@ export default defineConfig({
   workers: 1,
   webServer: [
     {
+      // The first run builds the images, and may have to build BusyBox for them.
       command: "node server.ts",
+      timeout: 30 * 60_000,
       wait: {
         stdout: /Listening on (?<playwright_test_base_url>http:\/\/127\.0\.0\.1:\d+)/,
       },
@@ -30,11 +34,21 @@ export default defineConfig({
     ...(["chromium", "firefox", "webkit"] as const).map((browserName) => ({
       name: browserName,
       use: { browserName },
-      testIgnore: [...site, ...serviceWorker, ...port],
+      testIgnore: [...site, ...setup, ...serviceWorker, ...port],
     })),
     { name: "service-worker", use: { browserName: "chromium" }, testMatch: serviceWorker },
-    { name: "site-live", use: { browserName: "chromium" }, testMatch: site },
-    { name: "site-live-firefox", use: { browserName: "firefox" }, testMatch: site },
-    { name: "port", use: { browserName: "chromium" }, testMatch: port },
+    { name: "site", testMatch: setup },
+    {
+      name: "site-live",
+      use: { browserName: "chromium" },
+      testMatch: site,
+      dependencies: ["site"],
+    },
+    {
+      name: "site-live-firefox",
+      use: { browserName: "firefox" },
+      testMatch: site,
+      dependencies: ["site"],
+    },
   ],
 });

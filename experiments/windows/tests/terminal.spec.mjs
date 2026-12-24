@@ -137,7 +137,9 @@ test("terminal copies with Shift, interrupts without it and follows links", asyn
   await page.keyboard.press("Enter");
   await expect(line(/^pasted:copied-42/)).toBeVisible();
 
-  await shell_command(page, term, "sleep 60");
+  // The shell drops a Ctrl+C that comes before the command has started.
+  await shell_command(page, term, "sh -c 'echo ready-$((2+3)); exec sleep 60'");
+  await expect(rows).toContainText("ready-5");
   await line("copied-42").dblclick({ position: { x: 20, y: 8 }, force: true });
   await page.keyboard.press("Control+c");
   await shell_command(page, term, "echo status-$?");
