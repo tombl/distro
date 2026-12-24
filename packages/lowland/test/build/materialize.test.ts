@@ -111,3 +111,52 @@ test("a missing pack fails disk and cleans up partial extraction", async (t) => 
   await assert.rejects(extract(incomplete, join(dir, "out")), /no file/);
   await assert.rejects(lstat(join(dir, "out")), { code: "ENOENT" });
 });
+
+test("a disk reads small files that share a pack together, and still checks each", async () => {
+  const store = b.memoryStore();
+  const size = 3000;
+  const files = Array.from({ length: 2000 }, (_, i) =>
+    new TextEncoder().encode(`${i} `.repeat(size).slice(0, size)),
+  );
+  const image = packTree({
+    type: "directory",
+    entries: Object.fromEntries(files.map((data, i) => [`f${i}`, { type: "file", data }] as const)),
+  });
+  const { built, hash } = await b.build(b.image(b.file(image)), { store });
+  const { pack } = built.packs[0]!;
+
+  /** Makes the disk from a store whose copy of the pack is `bytes`, counting reads of it. */
+  const make = async (bytes: Blob) => {
+    let reads = 0;
+    const slice = bytes.slice.bind(bytes);
+    bytes.slice = (...range) => {
+      const part = slice(...range);
+      const read = part.arrayBuffer.bind(part);
+      part.arrayBuffer = () => (reads++, read());
+      return part;
+    };
+    const copy = {
+      ...store,
+      get: async (hash: b.Hash) => (hash === pack ? bytes : store.get(hash)),
+    };
+    const result = await b.build(b.prebuilt(hash!), { store: copy });
+    const disk = await result.disk();
+    return { disk, reads };
+  };
+
+  const good = new Uint8Array(await (await store.get(pack))!.arrayBuffer());
+  const { disk, reads } = await make(new Blob([good]));
+  assert.ok(reads <= 3, `${reads} reads`);
+  const data = new Uint8Array(disk.capacity);
+  await disk.read(0, data);
+  for (const file of [files[0]!, files[1234]!, files.at(-1)!])
+    assert.ok(Buffer.from(data.buffer).includes(file));
+
+  for (const i of [0, 1234, files.length - 1]) {
+    const bad = good.slice();
+    const at = Buffer.from(bad.buffer).indexOf(files[i]!);
+    assert.ok(at > 0);
+    bad[at + size - 1]! ^= 1;
+    await assert.rejects(make(new Blob([bad])), /incorrect bytes/);
+  }
+});

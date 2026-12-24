@@ -4,7 +4,7 @@ import { type PackDirectory, type PackNode, packTree, type TreeSymlink } from ".
 import type { FileSystem, Guest } from "../guest/index.ts";
 import type { Built, Executor, Step, StepContext } from "./build.ts";
 import { BUILD_CPUS } from "./config.ts";
-import { disk } from "./materialize.ts";
+import { unchecked_disk } from "./materialize.ts";
 import { closing } from "../internal/disposal.ts";
 
 const MAX_BYTES = 512 * 1024 * 1024;
@@ -179,12 +179,14 @@ const step_error = (step: Step, error: unknown) =>
 
 async function execute(step: Step, context: StepContext): Promise<Built> {
   const { store, scratch, trees, signal, shell } = context;
-  const source = await disk(step.root, store, trees, signal);
+  const { storage, checked } = await unchecked_disk(step.root, store, trees, signal);
+  // Awaited once the machine is up, and moot if that fails.
+  checked.catch(() => {});
   const { guestAgent } = await import("../guest/index.ts");
   const { bootMachine } = await import("../machine/index.ts");
   const { blockDevice, entropyDevice, fileSystemDevice } = await import("../devices/index.ts");
   const agent = guestAgent();
-  const devices = [agent, entropyDevice(), blockDevice(source, { serial: "root" })];
+  const devices = [agent, entropyDevice(), blockDevice(storage, { serial: "root" })];
   // Two paths with one id are two mounts of one device. Machines share these
   // directories while they run, so they can't cache names or attributes.
   const tags = new Map<string, string>();
@@ -202,7 +204,8 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   const machine = await bootMachine({ cpus: BUILD_CPUS, devices, signal });
   let output: Captured;
   try {
-    const guest = await agent.init(machine);
+    // Booting reads no file from the root, so its files are checked meanwhile.
+    const [guest] = await Promise.all([agent.init(machine), checked]);
     await mount_root(guest, caches);
     if (shell?.when === "instead") await shell.open(guest);
     try {
