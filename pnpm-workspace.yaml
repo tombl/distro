@@ -1,6 +1,7 @@
 packages:
   - distro/build-support/vm-test
   - packages/lowland
+  - packages/browser-tests
   - packages/runner
 
 catalog:
