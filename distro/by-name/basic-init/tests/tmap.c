@@ -222,6 +222,35 @@ static void test_threads(void)
 		CHECK(result);
 	}
 	CHECK(tunmap(first, 100 * SLOTS, 0) == 0);
+	shared = 0;
+	running = stop = 0;
+}
+
+static tmap_slot map_same_file(int fd)
+{
+	static struct chunk_data data = { 5 };
+
+	return tmap(0, SLOTS, 0, fd, 0, chunk_size, &data);
+}
+
+/* A file that is mapped twice is compiled once, for whoever still has it. */
+static void test_same_file(void)
+{
+	int fd = open(CHUNK, O_RDONLY | O_CLOEXEC);
+	tmap_slot first = map_same_file(fd), second = map_same_file(fd);
+	pthread_t thread;
+	void *result;
+
+	CHECK(first != TMAP_FAILED && second != TMAP_FAILED);
+	close(fd);
+	CHECK(tunmap(first, SLOTS, 0) == 0);
+	shared = second;
+	stop = 1;
+	CHECK(!pthread_create(&thread, 0, sleeper, 0));
+	pthread_join(thread, &result);
+	CHECK(result);
+	CHECK(tunmap(second, SLOTS, 0) == 0);
+	shared = 0;
 	running = stop = 0;
 }
 
@@ -361,6 +390,7 @@ int main(int argc, char **argv)
 	test_maps();
 	test_refuses();
 	test_copies();
+	test_same_file();
 	test_threads();
 	test_handler();
 	test_waits(0);

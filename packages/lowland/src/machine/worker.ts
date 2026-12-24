@@ -362,10 +362,11 @@ function user_imports({
       module_held(handle) {
         return find_module(handle >>> 0) ? 1 : 0;
       },
-      space_new(handle, minimum_pages, maximum_pages) {
+      space_new(handles, count, minimum_pages, maximum_pages) {
+        const wanted = new Uint32Array(kernel_memory.buffer, handles >>> 0, count >>> 0);
         try {
           next = {
-            modules: pick_modules([handle >>> 0], find_module),
+            modules: pick_modules(wanted, find_module),
             ...allocate_shared_memory(minimum_pages >>> 0, maximum_pages >>> 0),
           };
           return 0;
@@ -696,14 +697,14 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
         let missing: number[] = [];
         if (user_memory === UserMemory.Exec) {
           // From the kernel's struct wasm_spawn_wait.
-          const [, , handle, minimum_pages, maximum_pages] = new Uint32Array(
+          const [, , list, count, minimum_pages, maximum_pages] = new Uint32Array(
             memory.buffer,
             spawn_wait!,
-            5,
+            6,
           );
-          const handles = [handle!];
+          const handles = new Uint32Array(memory.buffer, list, count);
           const modules = pick_modules(handles, user.find_module);
-          missing = handles.filter((handle) => !modules.has(handle));
+          missing = [...handles].filter((handle) => !modules.has(handle));
           exec = {
             modules,
             minimum_pages: minimum_pages!,
