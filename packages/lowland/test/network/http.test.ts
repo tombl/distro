@@ -273,6 +273,19 @@ describe("httpToFetch", () => {
     assert.match(raw, /\r\nx-name: 日本 voilà\r\n/);
   });
 
+  it("stops an upload that the response did not wait for", async () => {
+    const { connection, session } = connection_pair();
+    const served = httpToFetch(() => new Response("no", { status: 413 }))(session);
+    const writer = connection.writable.getWriter();
+    void writer.write(
+      encoder.encode("PUT / HTTP/1.1\r\nHost: a.test\r\nContent-Length: 9\r\n\r\nup"),
+    );
+    const raw = await new Response(connection.readable).text();
+    assert.equal(split_response(raw).line, "HTTP/1.1 413 ");
+    await served;
+    await assert.rejects(writer.closed);
+  });
+
   it("cancels a response body the guest will not receive", async () => {
     let cancelled = false;
     const body = new ReadableStream({
