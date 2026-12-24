@@ -12,12 +12,21 @@ let
       inherit version;
       description = "Pocket guide to the shell";
       license = "MIT";
+      depends = [ "guide-pictures" ];
       payload = text "guide" "usr/share/guide.txt" "Guide ${version}\n";
     };
+  guide-pictures = apk.mkPackage {
+    name = "guide-pictures";
+    version = "1.0-r0";
+    description = "Pictures for the pocket guide";
+    license = "MIT";
+    payload = text "guide-pictures" "usr/share/guide.svg" "<svg/>\n";
+  };
   repository = apk.mkRepository {
     name = "windows";
     packages = {
       guide = guide "1.1-r0";
+      inherit guide-pictures;
       inherit (p) jq;
       quotes = apk.mkPackage {
         name = "quotes";
@@ -63,7 +72,10 @@ let
 in
 {
   # One package starts out of date.
-  installed = [ (guide "1.0-r0") ];
+  installed = [
+    (guide "1.0-r0")
+    guide-pictures
+  ];
   files = {
     "/etc/apk/keys/windows-test.rsa.pub" = "${signed}/keys/windows-test.rsa.pub";
     "/etc/apk/repositories" = pkgs.writeText "repositories" ''

@@ -6,7 +6,8 @@ test("Packages updates, installs, opens and removes what apk manages", async ({ 
   const desk = app(page);
   const term = nested(desk, "Terminal");
   await check_shell(page, desk);
-  await shell_command(page, term, "packages &");
+  // Nobody asked for the pictures, so they go with the guide.
+  await shell_command(page, term, "apk del -q guide-pictures; clear; packages &");
   const packages = nested(desk, "Packages");
   const row = (name) => packages.locator(`tr[data-name="${name}"]`);
   const status = packages.getByRole("status");
@@ -19,6 +20,7 @@ test("Packages updates, installs, opens and removes what apk manages", async ({ 
   await expect(packages.locator("tbody tr")).toHaveCount(1);
   await row("guide").click();
   await expect(details).toContainText("1.0-r0 → 1.1-r0");
+  await expect(details).toContainText("Removing it also removes guide-pictures.");
   await button(packages, "Update all").click();
   await expect(status).toHaveText("Everything is up to date");
   await expect(button(packages, "Update all")).toBeHidden();
@@ -76,5 +78,6 @@ test("Packages opens on a name and says when a server is out of reach", async ({
   await expect(packages.getByRole("status")).toContainText("Can’t reach the package server");
   const details = packages.getByRole("complementary", { name: "Package details" });
   await expect(details.locator("#title")).toHaveText("busybox");
+  await expect(details).toContainText("Lowland itself");
   await expect(button(details, "Remove")).toBeDisabled();
 });

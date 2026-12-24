@@ -39,6 +39,15 @@ test("workspace preserves live splits and zoom across phone widths", async ({ pa
   await expect(visible).toHaveCount(1);
   await expect(editor).toBeVisible();
   await expect(desk.locator("nav")).toBeHidden();
+  // Naming the workspace needs the bar back.
+  await page.keyboard.press("Control+Shift+P");
+  await desk.getByRole("combobox", { name: "Search commands" }).fill("Rename workspace");
+  await page.keyboard.press("Enter");
+  await expect(desk.getByRole("textbox", { name: "Workspace name" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(visible).toHaveCount(3);
+  await choose_command(desk, "Maximise pane");
+  await expect(visible).toHaveCount(1);
   await button(desk, "Restore layout").click();
   await expect(visible).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 740 });
@@ -71,6 +80,25 @@ test("workspace preserves live splits and zoom across phone widths", async ({ pa
   await expect(desk.locator(".drop")).toHaveCount(0);
   await expect(visible).toHaveCount(3);
   await expect(editor).toHaveValue("still editing");
+});
+
+test("closing a nested workspace asks about unsaved work inside it", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "workspace &");
+  const inner = nested(desk, "Workspaces");
+  await check_shell(page, inner);
+  await shell_command(page, nested(inner, "Terminal"), "edit notes.txt &");
+  const editor = nested(inner, "notes.txt");
+  await editor.locator(".cm-content").click();
+  await page.keyboard.type("unsaved");
+  await button(inner, "New workspace").click();
+  await expect(editor.locator("body")).toBeHidden();
+  await button(desk.locator(":scope article.active"), "Close pane").click();
+  await button(editor, "Discard").click();
+  await expect(inner.locator(`iframe[title^="notes.txt"]`)).toHaveCount(0);
+  await expect(inner.locator("article")).toHaveCount(2);
 });
 
 test("workspace opens a separate tab on a phone and returns to the shell", async ({ page }) => {

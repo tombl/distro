@@ -36,7 +36,7 @@ let
       command = ''
         export HOME="$TMPDIR/home" XDG_CACHE_HOME="$TMPDIR/cache" XDG_CONFIG_HOME="$TMPDIR/config"
         mkdir -p "$HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
-        node --test apps/site/src/display/host.test.mjs apps/site/src/windows/*/*.test.mjs
+        node --test apps/site/src/display/{host,origins}.test.mjs apps/site/src/windows/*/*.test.mjs
         # Share the bridge suite's Playwright dependency, with no new workspace package.
         cd experiments/windows
         ln -s ../../apps/bridge-site/node_modules node_modules

@@ -189,3 +189,24 @@ test("the first key in a new app reaches its control", async ({ page }) => {
   await page.keyboard.press("ArrowDown");
   await expect(tasks.first()).toBeFocused();
 });
+
+test("shortcuts follow a click into another pane", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  await shell_command(page, term, "files &");
+  const files = nested(desk, "Files").getByRole("listbox");
+  await expect(files).toBeFocused();
+  const current = active(desk);
+  await term.locator(".xterm-screen").click();
+  await expect(current).toContainText("Terminal");
+  await page.keyboard.press("Control+Shift+BracketRight");
+  await expect(current).toContainText("Files");
+  // Leave by the shell's own exit. The keyboard moves on to what remains.
+  await term.locator(".xterm-screen").click();
+  await page.keyboard.type("exit\n");
+  await expect(desk.locator("article")).toHaveCount(1);
+  await page.keyboard.press("End");
+  await expect(files.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
+});

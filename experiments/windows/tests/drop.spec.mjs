@@ -161,6 +161,20 @@ test("a drop across filesystems copies and keeps the original", async ({ page })
   await expect(row(files, "README.md")).toBeVisible();
 });
 
+test("a folder that can't be copied whole leaves nothing behind", async ({ page }) => {
+  const { files } = await start(
+    page,
+    "mkdir out big; mount -t tmpfs tmpfs out; head -c 3000000 /dev/zero > big/file; ulimit -f 100; files",
+  );
+  await drag(page, row(files, "big"), row(files, "out"));
+  await expect(files.locator("output")).toHaveClass(/error/);
+  await expect(row(files, "big")).toBeVisible();
+  await row(files, "out").dblclick();
+  await expect(files.getByRole("textbox", { name: "Directory" })).toHaveValue("/root/out");
+  await expect(files.getByRole("listbox")).toHaveAttribute("aria-busy", "false");
+  await expect(files.getByRole("option")).toHaveCount(0);
+});
+
 test("a selection can shrink, toggle and move across panes without losing a conflicting item", async ({
   page,
 }) => {

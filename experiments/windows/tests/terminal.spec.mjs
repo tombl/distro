@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { createHash } from "node:crypto";
 import {
   test,
   expect,
@@ -149,6 +150,22 @@ test("terminal copies with Shift, interrupts without it and follows links", asyn
   await link.click({ position: { x: 40, y: 8 }, force: true, modifiers: ["Control"] });
   expect((await requested).url()).toContain("39214");
   await expect.poll(() => context.pages().length).toBe(2);
+});
+
+test("a long paste reaches the program whole", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  await shell_command(page, term, "stty -echo; head -n 8000 | sha256sum; stty echo");
+  const text = Array.from({ length: 8000 }, (_, n) => String(n).padStart(49, "x") + "\n").join("");
+  await term.locator(".xterm-helper-textarea").evaluate((input, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+  }, text);
+  const sum = createHash("sha256").update(text).digest("hex");
+  await expect(term.locator(".xterm-rows")).toContainText(sum.slice(0, 32));
 });
 
 test("terminal searches its scrollback from a bar like Edit's", async ({ page }) => {
