@@ -25,6 +25,7 @@
     "../ci/*.ts",
     "../bench/fs/*.ts",
     "../bench/kernel/*.ts",
-    "../bench/virtio/*.ts"
+    "../bench/virtio/*.ts",
+    "../bench/workloads/*.ts"
   ]
 }
