@@ -25,5 +25,10 @@ guest_test("node virtio-fs adapter mounts in a guest", async (t, fixture) => {
   await guest.fs.rename("/tmp/shared/from-guest", "/tmp/shared/renamed");
   assert.equal(await readFile(path.join(shared, "renamed"), "utf8"), "guest data");
 
+  await guest.fs.copyFile("/bin/busybox", "/tmp/shared/busybox");
+  await guest.fs.chmod("/tmp/shared/busybox", 0o755);
+  const { stdout } = await guest.run(["/tmp/shared/busybox", "echo", "started"]);
+  assert.equal(new TextDecoder().decode(stdout), "started\n");
+
   await guest.unmount("/tmp/shared");
 });
