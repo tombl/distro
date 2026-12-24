@@ -273,6 +273,20 @@ describe("httpToFetch", () => {
     assert.match(raw, /\r\nx-name: 日本 voilà\r\n/);
   });
 
+  it("cancels a response body the guest will not receive", async () => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    await exchange_raw(
+      httpToFetch(() => new Response(body)),
+      "HEAD / HTTP/1.1\r\nHost: a.test\r\n\r\n",
+    );
+    assert.equal(cancelled, true);
+  });
+
   it("finishes without a reply when the client sends nothing", async () => {
     const { connection, session } = connection_pair();
     const served = Promise.resolve(httpToFetch(() => assert.fail("no request"))(session));

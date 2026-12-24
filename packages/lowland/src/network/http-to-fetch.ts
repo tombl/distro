@@ -148,6 +148,8 @@ async function exchange(
           if (done) break;
           await writer.write(value);
         }
+      } else {
+        await response.body?.cancel();
       }
       await writer.close();
     } catch (error) {
