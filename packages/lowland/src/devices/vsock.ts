@@ -286,7 +286,6 @@ function read_tx_packet(chain: VirtqueueChain) {
     return desc.array;
   });
   const header_bytes = concat_bytes(readable);
-  assert(header_bytes.byteLength >= VsockHeader.size, "short vsock header");
   const header = new VsockHeader(header_bytes);
   const payload = header_bytes.subarray(VsockHeader.size, VsockHeader.size + header.len);
   return { header, payload };
@@ -333,7 +332,6 @@ class VirtioVsock extends VirtioDevice {
         const [desc, next_desc] = chain;
         assert(desc && desc.writable, "vsock rx buffer must be writable");
         assert(!next_desc, "vsock rx buffer should be a single descriptor");
-        assert(desc.array.byteLength >= packet.byteLength, "vsock rx buffer too small");
         desc.array.set(packet);
         return packet.byteLength;
       })

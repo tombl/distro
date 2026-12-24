@@ -518,7 +518,8 @@ function mode_type(mode: number): keyof typeof DirentType {
   }
 }
 
-function checked_number(value: bigint) {
+/** An offset or size from the guest as a number, exactly. */
+export function checked_number(value: bigint) {
   const number = Number(value);
   if (!Number.isSafeInteger(number) || number < 0) {
     throw new FSError("EINVAL", "offset exceeds JavaScript's integer range");
@@ -526,7 +527,8 @@ function checked_number(value: bigint) {
   return number;
 }
 
-function validate_name(name: string) {
+/** Checks that `name` is one path component, which cannot leave its directory. */
+export function validate_name(name: string) {
   if (
     name.length === 0 ||
     name === "." ||
@@ -565,41 +567,6 @@ function scatter(buffers: readonly VirtqueueBuffer[], data: Uint8Array) {
   }
   if (offset !== data.byteLength) {
     throw new Error("guest response buffers are too small");
-  }
-}
-
-/**
- * The smallest writable response buffer the guest must provide for an opcode,
- * derived from the response struct the device writes. `FuseOutHeader.size` is
- * the base for every op with a response; ops without one (FORGET, INTERRUPT)
- * need no buffer at all.
- */
-function minimum_response_capacity(opcode: number) {
-  switch (opcode) {
-    case FuseOpcode.FORGET:
-    case FuseOpcode.BATCH_FORGET:
-    case FuseOpcode.INTERRUPT:
-      return 0;
-    case FuseOpcode.INIT:
-      return FuseOutHeader.size + FuseInitOut.size;
-    case FuseOpcode.LOOKUP:
-    case FuseOpcode.SYMLINK:
-    case FuseOpcode.MKDIR:
-      return FuseOutHeader.size + FuseEntryOut.size;
-    case FuseOpcode.GETATTR:
-    case FuseOpcode.SETATTR:
-      return FuseOutHeader.size + FuseAttrOut.size;
-    case FuseOpcode.OPEN:
-    case FuseOpcode.OPENDIR:
-      return FuseOutHeader.size + FuseOpenOut.size;
-    case FuseOpcode.CREATE:
-      return FuseOutHeader.size + FuseEntryOut.size + FuseOpenOut.size;
-    case FuseOpcode.WRITE:
-      return FuseOutHeader.size + FuseWriteOut.size;
-    case FuseOpcode.STATFS:
-      return FuseOutHeader.size + FuseStatfsOut.size;
-    default:
-      return FuseOutHeader.size;
   }
 }
 
@@ -1051,9 +1018,6 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
           request.offset,
           Math.min(request.size, capacity - FuseOutHeader.size),
         );
-        if (data.byteLength > request.size || data.byteLength > capacity - FuseOutHeader.size) {
-          throw new FSError("EIO", "filesystem returned too much data");
-        }
         payload.append(data);
         break;
       }
@@ -1191,9 +1155,6 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
       default:
         throw new UnsupportedOperation();
     }
-    if (payload.length > capacity - FuseOutHeader.size) {
-      throw new FSError("EIO", "response exceeds the guest's response buffer");
-    }
     return payload;
   }
 
@@ -1206,22 +1167,9 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         .reduce((total, buffer) => total + buffer.array.byteLength, 0);
       let unique = 0n;
       try {
-        let saw_writable = false;
-        for (const buffer of buffers) {
-          if (!buffer.writable && saw_writable) {
-            throw new FSError("EINVAL", "readable descriptor follows response");
-          }
-          saw_writable ||= buffer.writable;
-        }
         const body = new Reader(request);
         const header = body.struct(FuseInHeader);
         unique = header.unique;
-        if (header.len !== request.byteLength || header.len < FuseInHeader.size) {
-          throw new FSError("EINVAL", "invalid FUSE request length");
-        }
-        if (capacity < minimum_response_capacity(header.opcode)) {
-          throw new FSError("EINVAL", "FUSE response buffer is too small");
-        }
         const payload = await process(header, body, capacity);
         if (payload === undefined) {
           chain.release(0);

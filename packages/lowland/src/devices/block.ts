@@ -168,12 +168,10 @@ class BlockDevice extends VirtioDevice {
     const segments = data.map((desc) => desc.array);
 
     assert(header && !header.writable, "header must be readonly");
-    assert(
-      header.array.byteLength === BlockDeviceRequest.size,
-      `header size is ${header.array.byteLength}`,
-    );
     assert(status && status.writable, "status must be writable");
-    assert(status.array.byteLength === 1, `status size is ${status.array.byteLength}`);
+    // Virtio allows other layouts; taking one for this would corrupt the data.
+    assert(header.array.byteLength === BlockDeviceRequest.size, "header must be on its own");
+    assert(status.array.byteLength === 1, "status must be on its own");
 
     // The header is guest memory: read it before anything can await.
     const request = new BlockDeviceRequest(header.array.slice());

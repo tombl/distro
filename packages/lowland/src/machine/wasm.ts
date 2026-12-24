@@ -96,14 +96,12 @@ export function user_module_imports_supported(
 export function allocate_shared_memory(
   initial_pages: number,
   preferred_maximum_pages: number,
-  allocate: (descriptor: WebAssembly.MemoryDescriptor) => WebAssembly.Memory = (descriptor) =>
-    new WebAssembly.Memory(descriptor),
 ): { memory: WebAssembly.Memory; maximum_pages: number } {
   let maximum_pages = preferred_maximum_pages;
   for (;;) {
     try {
       return {
-        memory: allocate({
+        memory: new WebAssembly.Memory({
           initial: initial_pages,
           maximum: maximum_pages,
           shared: true,
@@ -134,19 +132,7 @@ export function memory_bytes(
   length?: number,
 ): Uint8Array<ArrayBufferLike> | null {
   try {
-    const buffer = memory.buffer;
-    const view_length = length ?? buffer.byteLength - address;
-    if (
-      !Number.isSafeInteger(address) ||
-      !Number.isSafeInteger(view_length) ||
-      address < 0 ||
-      view_length < 0 ||
-      view_length > buffer.byteLength ||
-      address > buffer.byteLength - view_length
-    ) {
-      return null;
-    }
-    return new Uint8Array(buffer, address, view_length);
+    return new Uint8Array(memory.buffer, address, length);
   } catch {
     return null;
   }

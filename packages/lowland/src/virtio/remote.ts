@@ -258,17 +258,14 @@ function connect_remote_device(
 
   const device: ConnectedVirtioDevice = {
     set_features(features) {
-      assert(features === transport.features);
       endpoint.postMessage({ type: "features", features } satisfies DeviceMessage);
     },
     setup(config_irq, config_address, config_length) {
-      assert(config_length >= transport.config.byteLength, "config space too small");
       config_target = new Uint8Array(context.memory.buffer, config_address, config_length);
       config_target.set(transport.config);
       endpoint.postMessage({ type: "setup", config_irq, config_length } satisfies DeviceMessage);
     },
     enable_queue(vq, size, descriptor_address, irq) {
-      assert(vq < transport.queues, `virtio device has no queue ${vq}`);
       Atomics.add(control, 1 + vq, 1);
       const queue_epoch = (queue_epochs[vq] = Atomics.load(control, 1 + vq));
       const device_epoch = Atomics.load(control, 0);
@@ -284,7 +281,6 @@ function connect_remote_device(
       } satisfies DeviceMessage);
     },
     disable_queue(vq) {
-      assert(vq < transport.queues, `virtio device has no queue ${vq}`);
       enabled[vq] = 0;
       Atomics.add(control, 1 + vq, 1);
       endpoint.postMessage({ type: "disable", vq } satisfies DeviceMessage);
@@ -355,7 +351,6 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
     try {
       switch (message?.type) {
         case "bind":
-          assert(!connected, "virtio device is already bound");
           message.memory.grow(0);
           control = new Int32Array(message.control);
           connected = device.attach({

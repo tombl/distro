@@ -239,7 +239,7 @@ export class Bytes {
 
   #ensure_capacity(capacity: number) {
     if (this.#array.length < capacity) {
-      let length = this.#array.length;
+      let length = this.#array.length || 1;
       while (length < capacity) length *= 2;
       const next = new Uint8Array(length);
       next.set(this.#array);

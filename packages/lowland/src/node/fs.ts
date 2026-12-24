@@ -9,6 +9,7 @@ import {
   type FSSetAttributes,
   type FSStat,
 } from "../machine/index.ts";
+import { checked_number, validate_name } from "../devices/fs.ts";
 import { constants, type BigIntStats, type Dirent } from "node:fs";
 import {
   access,
@@ -66,20 +67,6 @@ async function node_call<T>(operation: Promise<T>): Promise<T> {
   }
 }
 
-function valid_name(name: string) {
-  if (
-    name.length === 0 ||
-    name === "." ||
-    name === ".." ||
-    name.includes("/") ||
-    name.includes("\0") ||
-    name.includes(path.sep)
-  ) {
-    throw new FSError("EINVAL", "invalid path component");
-  }
-  return name;
-}
-
 function seconds(nanoseconds: bigint) {
   return {
     seconds: nanoseconds / 1_000_000_000n,
@@ -101,14 +88,6 @@ function attributes(stats: BigIntStats): FSAttributes {
     mtime: seconds(stats.mtimeNs),
     ctime: seconds(stats.ctimeNs),
   };
-}
-
-function checked_offset(value: bigint) {
-  const result = Number(value);
-  if (!Number.isSafeInteger(result) || result < 0) {
-    throw new FSError("EINVAL", "offset exceeds JavaScript's integer range");
-  }
-  return result;
 }
 
 // The guest uses asm-generic Linux open flags. Translate them rather than
@@ -294,13 +273,16 @@ export class NodeFS implements FS<Node, Handle> {
   }
 
   #parts(node: Node) {
-    if (!(node instanceof Node)) {
-      throw new FSError("EINVAL", "node belongs to another filesystem");
-    }
     if (!node.attached) {
       throw new FSError("ENOENT", "filesystem node is no longer attached");
     }
     return node.parts;
+  }
+
+  #child_parts(parent: Node, name: string) {
+    // Windows separates paths with more than the slash a guest cannot send.
+    if (name.includes(path.sep)) throw new FSError("EINVAL", "invalid path component");
+    return [...this.#parts(parent), validate_name(name)];
   }
 
   async #path(parts: readonly string[]) {
@@ -348,7 +330,7 @@ export class NodeFS implements FS<Node, Handle> {
 
   async lookup(parent: Node, name: string) {
     return await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
+      const parts = this.#child_parts(parent, name);
       const node = this.#node(parts);
       try {
         await this.#stats(node);
@@ -364,7 +346,7 @@ export class NodeFS implements FS<Node, Handle> {
   }
 
   async getattr(node: Node, handle?: Handle) {
-    if (handle instanceof Handle && handle.file) {
+    if (handle?.file) {
       return attributes(await node_call(handle.file.stat({ bigint: true })));
     }
     return await this.#path_operation(async () => attributes(await this.#stats(node)));
@@ -379,7 +361,7 @@ export class NodeFS implements FS<Node, Handle> {
   async symlink(parent: Node, name: string, target: string, _context: FSCreateContext) {
     this.#writable();
     return await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
+      const parts = this.#child_parts(parent, name);
       await node_call(symlink(target, await this.#validated_path(parts)));
       return this.#node(parts);
     });
@@ -407,7 +389,7 @@ export class NodeFS implements FS<Node, Handle> {
         else await lchown(target!, uid, gid);
       }
       if (changes.size !== undefined) {
-        const size = checked_offset(changes.size);
+        const size = checked_number(changes.size);
         if (file) await file.truncate(size);
         else {
           const temporary = await open(target!, constants.O_WRONLY | constants.O_NOFOLLOW);
@@ -439,7 +421,7 @@ export class NodeFS implements FS<Node, Handle> {
 
   async setattr(node: Node, changes: FSSetAttributes, handle?: Handle) {
     this.#writable();
-    if (handle instanceof Handle && handle.file) {
+    if (handle?.file) {
       return await this.#setattr(node, changes, handle.file);
     }
     return await this.#path_operation(async () => this.#setattr(node, changes));
@@ -459,7 +441,7 @@ export class NodeFS implements FS<Node, Handle> {
     const host_flags =
       translate_open_flags(flags | linux_open.create) | constants.O_CREAT | constants.O_NOFOLLOW;
     return await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
+      const parts = this.#child_parts(parent, name);
       const target = await this.#validated_path(parts);
       const file = await node_call(open(target, host_flags, context.mode & 0o7777));
       return { node: this.#node(parts), handle: new Handle(file) };
@@ -467,23 +449,17 @@ export class NodeFS implements FS<Node, Handle> {
   }
 
   async read(_node: Node, handle: Handle, offset: bigint, length: number) {
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new FSError("EBADF");
-    }
     const buffer = new Uint8Array(length);
     const { bytesRead } = await node_call(
-      handle.file.read(buffer, 0, length, checked_offset(offset)),
+      handle.file!.read(buffer, 0, length, checked_number(offset)),
     );
     return buffer.subarray(0, bytesRead);
   }
 
   async write(_node: Node, handle: Handle, offset: bigint, data: Uint8Array) {
     this.#writable();
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new FSError("EBADF");
-    }
     const { bytesWritten } = await node_call(
-      handle.file.write(data, 0, data.byteLength, checked_offset(offset)),
+      handle.file!.write(data, 0, data.byteLength, checked_number(offset)),
     );
     return bytesWritten;
   }
@@ -491,24 +467,16 @@ export class NodeFS implements FS<Node, Handle> {
   // FLUSH comes with every close() of a descriptor (each dup's too), which
   // doesn't make data durable on Linux either: fsync() does (FSYNC, below).
   // virtiofsd's flush syncs nothing as well.
-  async flush(_node: Node, handle: Handle) {
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new FSError("EBADF");
-    }
-  }
+  async flush(_node: Node, _handle: Handle) {}
 
-  async fsync(_node: Node, handle: Handle, data_only: boolean) {
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new FSError("EBADF");
-    }
-    await node_call(data_only ? handle.file.datasync() : handle.file.sync());
+  async fsync(_node: Node, { file }: Handle, data_only: boolean) {
+    // A guest may sync a directory, whose handle has no file.
+    if (!file) throw new FSError("EBADF");
+    await node_call(data_only ? file.datasync() : file.sync());
   }
 
   async release(_node: Node, handle: Handle) {
-    if (!(handle instanceof Handle) || !handle.file) {
-      throw new FSError("EBADF");
-    }
-    await node_call(handle.file.close());
+    await node_call(handle.file!.close());
   }
 
   async opendir(node: Node) {
@@ -538,7 +506,7 @@ export class NodeFS implements FS<Node, Handle> {
   async mkdir(parent: Node, name: string, context: FSCreateContext) {
     this.#writable();
     return await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
+      const parts = this.#child_parts(parent, name);
       await node_call(
         mkdir(await this.#validated_path(parts), {
           mode: context.mode & 0o7777,
@@ -551,7 +519,7 @@ export class NodeFS implements FS<Node, Handle> {
   async unlink(parent: Node, name: string) {
     this.#writable();
     await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
+      const parts = this.#child_parts(parent, name);
       await this.#stats(this.#node(parts));
       await node_call(unlink(await this.#validated_path(parts)));
       this.#forget(parts);
@@ -561,7 +529,7 @@ export class NodeFS implements FS<Node, Handle> {
   async rmdir(parent: Node, name: string) {
     this.#writable();
     await this.#path_operation(async () => {
-      const parts = [...this.#parts(parent), valid_name(name)];
+      const parts = this.#child_parts(parent, name);
       await this.#stats(this.#node(parts));
       await node_call(rmdir(await this.#validated_path(parts)));
       this.#forget(parts);
@@ -571,8 +539,8 @@ export class NodeFS implements FS<Node, Handle> {
   async rename(old_parent: Node, old_name: string, new_parent: Node, new_name: string) {
     this.#writable();
     await this.#path_operation(async () => {
-      const old_parts = [...this.#parts(old_parent), valid_name(old_name)];
-      const new_parts = [...this.#parts(new_parent), valid_name(new_name)];
+      const old_parts = this.#child_parts(old_parent, old_name);
+      const new_parts = this.#child_parts(new_parent, new_name);
       if (old_parts.join("/") === new_parts.join("/")) return;
       const source = await this.#validated_path(old_parts);
       await this.#stats(this.#node(old_parts));

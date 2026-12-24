@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 
 import { type Allocated, Bytes, Struct, U32BE, U64BE, U8, type Unwrap } from "../bytes/index.ts";
-import { assert, unreachable } from "../assert.ts";
+import { unreachable } from "../assert.ts";
 
 const FDT_MAGIC = 0xd00dfeed;
 const FDT_BEGIN_NODE = 0x00000001;
 const FDT_END_NODE = 0x00000002;
 const FDT_PROP = 0x00000003;
 const FDT_END = 0x00000009;
-const NODE_NAME_MAX_LEN = 31;
-const PROPERTY_NAME_MAX_LEN = 31;
 
 /** A node in the device tree: nested nodes with scalar or byte-array properties as leaves. */
 export interface DeviceTreeNode {
@@ -77,9 +75,7 @@ export function generate_devicetree(
     align(bytes, 4);
     bytes.alloc(U32BE).value = FDT_BEGIN_NODE;
 
-    const encoded_name = new TextEncoder().encode(name);
-    assert(encoded_name.byteLength <= NODE_NAME_MAX_LEN, `property name too long: ${name}`);
-    bytes.append(encoded_name);
+    bytes.append(new TextEncoder().encode(name));
     bytes.alloc(U8).value = 0;
     align(bytes, 4);
 
@@ -95,11 +91,6 @@ export function generate_devicetree(
       align(bytes, 4);
       bytes.alloc(U32BE).value = FDT_PROP;
       const property = bytes.alloc(Property);
-
-      assert(
-        new TextEncoder().encode(name).byteLength <= PROPERTY_NAME_MAX_LEN,
-        `property name too long: ${name}`,
-      );
       (strings[name] ??= []).push(property);
 
       let value: ArrayBufferLike;

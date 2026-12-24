@@ -81,9 +81,7 @@ export function public_handle<API extends object>(device: BusDevice, api: API): 
 }
 
 export function device_of(handle: Device): BusDevice {
-  const device = handle[bus_device];
-  assert(device, "not a device");
-  return device;
+  return handle[bus_device];
 }
 
 export interface VirtioDeviceOptions {
@@ -103,7 +101,7 @@ export interface VirtioDeviceOptions {
 }
 
 interface QueueState {
-  queue: PackedVirtqueue | undefined;
+  queue?: PackedVirtqueue;
   /** A kernel notification arrived while its previous kick was in flight. */
   pending: boolean;
   notifying: boolean;
@@ -226,7 +224,6 @@ export abstract class VirtioDevice implements BusDevice {
 
   #dispatch(vq: number, queue: Virtqueue): Promise<void> | undefined {
     if (this.#stopped) return;
-    assert(vq < this.queues, `virtio device has no queue ${vq}`);
     const completion = Promise.withResolvers<void>();
     // Track the kick before running it, so a kick that reentrantly shuts the
     // device down is still awaited before close().
@@ -244,12 +241,13 @@ export abstract class VirtioDevice implements BusDevice {
     assert(!this.#stopped, "cannot attach a closed virtio device");
     assert(!this.#attached, "virtio device is already attached");
     this.#on_error = context.on_error;
-    const queues: QueueState[] = [];
-    const queue_state = (vq: number) =>
-      (queues[vq] ??= { queue: undefined, pending: false, notifying: false });
+    const queues = Array.from({ length: this.queues }, (): QueueState => ({
+      pending: false,
+      notifying: false,
+    }));
 
     const drain = async (vq: number) => {
-      const state = queue_state(vq);
+      const state = queues[vq]!;
       if (state.notifying || !state.queue) return;
       state.notifying = true;
       try {
@@ -272,7 +270,6 @@ export abstract class VirtioDevice implements BusDevice {
         );
       },
       setup: (config_irq, config_address, config_length) => {
-        assert(config_length >= this.config.byteLength, "config space too small");
         const config = context.config_target
           ? context.config_target(config_length)
           : new Uint8Array(context.memory.buffer, config_address, config_length);
@@ -291,7 +288,7 @@ export abstract class VirtioDevice implements BusDevice {
         }
       },
       enable_queue: (vq, size, descriptor_address, irq) => {
-        const state = queue_state(vq);
+        const state = queues[vq]!;
         state.queue?.invalidate();
         let armed = false;
         const queue = new PackedVirtqueue(
@@ -319,19 +316,17 @@ export abstract class VirtioDevice implements BusDevice {
         if (state.pending) void drain(vq);
       },
       disable_queue: (vq) => {
-        const state = queues[vq];
-        if (!state) return;
+        const state = queues[vq]!;
         state.queue?.invalidate();
         state.queue = undefined;
         state.pending = false;
       },
       notify: (vq) => {
-        queue_state(vq).pending = true;
+        queues[vq]!.pending = true;
         void drain(vq);
       },
       reset: () => {
         for (const state of queues) {
-          if (!state) continue;
           state.queue?.invalidate();
           state.queue = undefined;
           state.pending = false;

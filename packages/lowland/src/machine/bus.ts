@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 import type { DeviceTreeNode } from "./devicetree.ts";
-import { assert } from "../assert.ts";
 import type { Imports } from "./wasm.ts";
-import {
-  type BusDevice,
-  type ConnectedVirtioDevice,
-  type Device,
-  device_of,
-} from "../virtio/device.ts";
+import { type BusDevice, type Device, device_of } from "../virtio/device.ts";
 
 /** A machine's virtio devices, in device-tree order. */
 export class VirtioBus {
@@ -47,11 +41,7 @@ export class VirtioBus {
     const connected = this.#devices.map((device) =>
       device.attach({ memory, trigger_irq, on_error }),
     );
-    const at = (dev: number): ConnectedVirtioDevice => {
-      const device = connected[dev];
-      assert(device, `no virtio device ${dev}`);
-      return device;
-    };
+    const at = (dev: number) => connected[dev]!;
 
     return {
       set_features: (dev, features) => at(dev).set_features(features),

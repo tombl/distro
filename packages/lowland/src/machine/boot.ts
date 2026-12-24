@@ -2,10 +2,15 @@
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
 import { platform } from "../platform.ts";
-import { configure_machine, run_machine_booted } from "./plugin-internal.ts";
-import type { MachinePluginInput } from "./plugin.ts";
+import {
+  machinePlugin,
+  type MachinePlugin,
+  type MachinePluginInput,
+  type MachineSetup,
+} from "./plugin.ts";
+import type { Device } from "../virtio/device.ts";
 import { assert, unreachable } from "../assert.ts";
-import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
+import { read_wasm_memories } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
 import {
   allocate_shared_memory,
@@ -57,34 +62,14 @@ async function read_resources() {
     new URL("../../vmlinux.wasm", import.meta.url),
   );
 
-  const memories = read_wasm_memories(bytes);
-  assert(
-    memories.imports.length === 1 && memories.definitions.length === 0,
-    "Kernel must define exactly one imported memory",
-  );
-  const memory = memories.imports[0]!;
-  assert(
-    memory.module === "env" && memory.name === "memory",
-    "Kernel memory must be imported as env.memory",
-  );
-  assert(
-    memory.type.address === "i32" && memory.type.shared,
-    "Kernel memory must be a shared memory32",
-  );
-
-  const custom_section = (name: string) => {
-    const sections = WebAssembly.Module.customSections(vmlinux, name);
-    const section = sections[0];
-    assert(section && sections.length === 1, `Missing custom section: ${name}`);
-    return section;
-  };
-
-  const sections = JSON.parse(new TextDecoder().decode(custom_section(".linux.sections")));
-  const initramfs = new Uint8Array(custom_section(".linux.initramfs"));
+  const memory = read_wasm_memories(bytes).imports[0]!.type;
+  const section = (name: string) => WebAssembly.Module.customSections(vmlinux, name)[0]!;
+  const sections = JSON.parse(new TextDecoder().decode(section(".linux.sections")));
+  const initramfs = new Uint8Array(section(".linux.initramfs"));
 
   return {
     vmlinux,
-    memory: memory.type,
+    memory,
     sections,
     initramfs,
   };
@@ -96,18 +81,6 @@ const load_resources = () => (resources ??= read_resources());
 const PAGE_SIZE = 0x10000;
 // Leave the final wasm32 page out so the physical-memory size fits in u32.
 const KERNEL_MEMORY_MAXIMUM_PAGES = 0xffff;
-
-function kernel_initial_pages(memory: WasmMemoryType, initcpio_size: number): number {
-  const maximum = BigInt(KERNEL_MEMORY_MAXIMUM_PAGES);
-  assert(
-    memory.minimum <= maximum && memory.maximum !== undefined && memory.maximum >= maximum,
-    "Kernel memory limits are incompatible with a 4 GiB - 64 KiB memory",
-  );
-  const initcpio_pages = Math.ceil(initcpio_size / PAGE_SIZE);
-  const initial = Number(memory.minimum) + initcpio_pages;
-  assert(initial <= KERNEL_MEMORY_MAXIMUM_PAGES, "Initramfs does not fit in kernel memory");
-  return initial;
-}
 
 /**
  * Boots the packaged kernel and resolves once it is running: the devices
@@ -147,16 +120,28 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     boot_console_closed = true;
     boot_console_controller.close();
   };
-  let configured;
+  const args = [...(options.args ?? [])];
+  const devices: Device[] = [];
+  const plugins: MachinePlugin[] = [];
+  // One object for the whole machine, so that plugins can recognise it.
+  const setup: MachineSetup = {
+    bootConsole: boot_console,
+    args: { add: (...next) => void args.push(...next) },
+    devices: { add: (...next) => void devices.push(...next) },
+  };
   try {
-    configured = await configure_machine(options.args ?? [], options.plugins ?? [], boot_console);
+    for (const input of options.plugins ?? []) {
+      const plugin = machinePlugin in input ? input[machinePlugin]() : input;
+      plugins.push(plugin);
+      await plugin.configure(setup);
+    }
   } catch (error) {
+    await new VirtioBus(devices).close().catch(() => {});
     // Close the stream so a bootConsole() pipe ends and releases its output.
     boot_console_close();
     throw error;
   }
-  const { plugins } = configured;
-  const bus = new VirtioBus(configured.devices);
+  const bus = new VirtioBus(devices);
   /** How to end each running worker. */
   const workers = new Set<() => Promise<void>>();
   let closed = false;
@@ -216,19 +201,17 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     const initcpio = options.initcpio ? await options.initcpio : undefined;
     const module_pages = Number(memory_type.minimum);
     const initcpio_addr = module_pages * PAGE_SIZE;
-    const pages = kernel_initial_pages(memory_type, initcpio?.byteLength ?? 0);
     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
-      pages,
+      module_pages + Math.ceil((initcpio?.byteLength ?? 0) / PAGE_SIZE),
       KERNEL_MEMORY_MAXIMUM_PAGES,
     );
-    assert(wasm_memory.buffer.byteLength === pages * PAGE_SIZE);
 
     const devicetree: DeviceTreeNode = {
       "#address-cells": 1,
       "#size-cells": 1,
       chosen: {
         "rng-seed": crypto.getRandomValues(new Uint8Array(64)),
-        bootargs: `console=hvc0 ${configured.args.join(" ")}`,
+        bootargs: `console=hvc0 ${args.join(" ")}`,
         ncpus: options.cpus,
       },
       aliases: {},
@@ -437,7 +420,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         await closed_promise.promise;
       },
     };
-    await run_machine_booted(plugins, machine);
+    for (const plugin of plugins) await plugin.booted?.(machine);
     return machine;
   } catch (error) {
     await finish();

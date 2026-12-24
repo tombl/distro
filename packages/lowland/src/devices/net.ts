@@ -89,10 +89,6 @@ export function ethernetNetwork(): EthernetNetwork {
       async send(frame) {
         if (closed) return;
         assert(!port.closed, "cannot send from a closed Ethernet port");
-        assert(
-          frame.byteLength >= EthernetHeader.size,
-          "Ethernet frame is shorter than its header",
-        );
         const header = new EthernetHeader(frame);
         learned.set(mac_key(header.source), port);
 
@@ -237,7 +233,6 @@ class VirtioNic extends VirtioDevice {
         chunks.push(descriptor.array);
         length += descriptor.array.byteLength;
       }
-      assert(length >= VirtioNetHeader.size, "short virtio-net transmit header");
       const frame = new Bytes(length - VirtioNetHeader.size);
       let source_offset = VirtioNetHeader.size;
       for (const chunk of chunks) {
@@ -248,7 +243,6 @@ class VirtioNic extends VirtioDevice {
         frame.append(chunk.subarray(source_offset));
         source_offset = 0;
       }
-      assert(frame.length === frame.capacity, "short virtio-net transmit frame");
       // Holding the chain until the network accepts the frame throttles the guest.
       let abandon!: () => void;
       const abandoned = new Promise<boolean>((resolve) => (abandon = () => resolve(true)));

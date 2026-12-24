@@ -9,6 +9,7 @@ import {
   type FSSetAttributes,
   type FSTimestamp,
 } from "../machine/index.ts";
+import { checked_number, validate_name } from "../devices/fs.ts";
 
 const FileType = {
   directory: 0o040000,
@@ -38,19 +39,6 @@ function now(): FSTimestamp {
   };
 }
 
-function valid_name(name: string) {
-  if (
-    name.length === 0 ||
-    name === "." ||
-    name === ".." ||
-    name.includes("/") ||
-    name.includes("\0")
-  ) {
-    throw new FSError("EINVAL", "invalid path component");
-  }
-  return name;
-}
-
 function opfs_error(error: unknown): never {
   if (error instanceof FSError) throw error;
   const name = error instanceof DOMException ? error.name : "";
@@ -75,14 +63,6 @@ async function opfs_call<T>(operation: Promise<T>): Promise<T> {
   } catch (error) {
     opfs_error(error);
   }
-}
-
-function checked_offset(value: bigint) {
-  const result = Number(value);
-  if (!Number.isSafeInteger(result) || result < 0) {
-    throw new FSError("EINVAL", "offset exceeds JavaScript's integer range");
-  }
-  return result;
 }
 
 class Node {
@@ -162,9 +142,6 @@ export class BrowserFS implements FS<Node, Handle> {
   }
 
   #as_node(node: Node) {
-    if (!(node instanceof Node)) {
-      throw new FSError("EINVAL", "node belongs to another filesystem");
-    }
     if (!node.attached) {
       throw new FSError("ENOENT", "filesystem node is no longer attached");
     }
@@ -203,7 +180,7 @@ export class BrowserFS implements FS<Node, Handle> {
 
   #open_handle(node: Node, handle: Handle) {
     const current = this.#as_node(node);
-    if (!(handle instanceof Handle) || handle.node !== current) {
+    if (handle.node !== current) {
       throw new FSError("EBADF");
     }
     return current;
@@ -271,7 +248,7 @@ export class BrowserFS implements FS<Node, Handle> {
 
   async #lookup(parent: Node, name: string) {
     const parent_node = this.#as_node(parent);
-    const parts = [...parent_node.parts, valid_name(name)];
+    const parts = [...parent_node.parts, validate_name(name)];
     const handle = await this.#child(this.#directory(parent), name);
     if (!handle) {
       this.#forget(parts);
@@ -320,7 +297,7 @@ export class BrowserFS implements FS<Node, Handle> {
           }),
         );
         try {
-          await opfs_call(writable.truncate(checked_offset(changes.size)));
+          await opfs_call(writable.truncate(checked_number(changes.size)));
         } finally {
           await opfs_call(writable.close());
         }
@@ -362,7 +339,7 @@ export class BrowserFS implements FS<Node, Handle> {
   }
 
   async #create(parent: Node, name: string, flags: number, context: FSCreateContext) {
-    name = valid_name(name);
+    name = validate_name(name);
     const parent_node = this.#as_node(parent);
     const directory = this.#directory(parent);
     const existing = await this.#child(directory, name);
@@ -394,7 +371,7 @@ export class BrowserFS implements FS<Node, Handle> {
     current.metadata.atime = now();
     return new Uint8Array(
       await opfs_call(
-        file.slice(checked_offset(offset), checked_offset(offset) + length).arrayBuffer(),
+        file.slice(checked_number(offset), checked_number(offset) + length).arrayBuffer(),
       ),
     );
   }
@@ -412,7 +389,7 @@ export class BrowserFS implements FS<Node, Handle> {
         }),
       );
       try {
-        await opfs_call(writable.seek(checked_offset(offset)));
+        await opfs_call(writable.seek(checked_number(offset)));
         const copy = new Uint8Array(data.byteLength);
         copy.set(data);
         await opfs_call(writable.write(copy.buffer));
@@ -456,7 +433,7 @@ export class BrowserFS implements FS<Node, Handle> {
   }
 
   async #mkdir(parent: Node, name: string, context: FSCreateContext) {
-    name = valid_name(name);
+    name = validate_name(name);
     const parent_node = this.#as_node(parent);
     if (await this.#child(this.#directory(parent), name)) {
       throw new FSError("EEXIST");
@@ -476,7 +453,7 @@ export class BrowserFS implements FS<Node, Handle> {
   }
 
   async #unlink(parent: Node, name: string) {
-    name = valid_name(name);
+    name = validate_name(name);
     const child = await this.#lookup(parent, name);
     if (!child) throw new FSError("ENOENT");
     if (this.#as_node(child).handle.kind !== "file") {
@@ -491,7 +468,7 @@ export class BrowserFS implements FS<Node, Handle> {
   }
 
   async #rmdir(parent: Node, name: string) {
-    name = valid_name(name);
+    name = validate_name(name);
     const child = await this.#lookup(parent, name);
     if (!child) throw new FSError("ENOENT");
     if (this.#as_node(child).handle.kind !== "directory") {
@@ -527,8 +504,8 @@ export class BrowserFS implements FS<Node, Handle> {
   }
 
   async #rename(old_parent: Node, old_name: string, new_parent: Node, new_name: string) {
-    old_name = valid_name(old_name);
-    new_name = valid_name(new_name);
+    old_name = validate_name(old_name);
+    new_name = validate_name(new_name);
     this.#as_node(old_parent);
     this.#as_node(new_parent);
     if (old_parent === new_parent && old_name === new_name) return;
