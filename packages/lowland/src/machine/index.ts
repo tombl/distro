@@ -4,6 +4,7 @@
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
 import {
+  type CompiledPrograms,
   EXEC_IMAGE_IRQ,
   EXEC_IMAGE_PUBLISHED,
   EXEC_IMAGE_WORDS,
@@ -88,6 +89,8 @@ export interface BootMachineOptions {
      * running a program again skips compiling it. `false` turns it off.
      */
     readonly execCache?: ExecCacheOptions | false;
+    /** @internal Keeps large programs compiled for the next machine. Share one between machines. */
+    readonly compiled?: CompiledPrograms;
     /**
      * Web Workers to keep started ahead of the threads that need them, so that
      * a clone or exec takes a worker that is ready instead of waiting for one
@@ -306,7 +309,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       throw new TypeError("workerPool must be a nonnegative whole number");
     }
     writer = options.bootConsole?.getWriter();
-    const cache = new ExecModules();
+    const cache = new ExecModules(runtime?.compiled);
     exec_modules = cache;
     const [{ sections, vmlinux, initramfs, memory: memory_type }, initrd] = await Promise.all([
       load_resources(options.kernel),
@@ -395,7 +398,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                 break;
               case "exec_cache_put": {
                 // The kernel takes the image only once the page holds it.
-                cache.put(message.handle, message.module);
+                cache.put(message.handle, message.module, message.bytes);
                 held.get(worker)?.add(message.handle);
                 const image = new Int32Array(memory.buffer, message.image >>> 0, EXEC_IMAGE_WORDS);
                 Atomics.store(image, EXEC_IMAGE_PUBLISHED, 1);
