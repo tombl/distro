@@ -22,6 +22,12 @@ test("epoll reports readiness, hangups, edges and timeouts", async (t) => {
   await assertPassed(machine, epoll);
 });
 
+test("inotify reports what happens to files and directories", async (t) => {
+  const inotify = await probe(t, "inotify");
+  await using machine = await bootMachine({ cpus: 1, ...inotify });
+  await assertPassed(machine, inotify);
+});
+
 test("ramfs allocates space and refuses the modes it lacks", async (t) => {
   const ramfs_fallocate = await probe(t, "ramfs-fallocate");
   await using machine = await bootMachine({ cpus: 1, ...ramfs_fallocate });
