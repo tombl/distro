@@ -63,8 +63,8 @@ await guest.mount("/dev/disk/by-id/virtio-system", "/base", {
 });
 await guest.fs.mkdir("/rw");
 await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
-await guest.fs.mkdir("/rw/upper");
-await guest.fs.mkdir("/rw/work");
+await guest.fs.mkdir("/rw/upper", { recursive: true });
+await guest.fs.mkdir("/rw/work", { recursive: true });
 await guest.fs.mkdir("/system");
 await guest.mount("overlay", "/system", {
   type: "overlay",

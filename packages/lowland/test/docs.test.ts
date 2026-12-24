@@ -58,3 +58,29 @@ test("the pages that say how to start name the Node.js versions", async () => {
     assert.match(await page(path), /Node\.js 24\.20 or later on 24\.x, or 26\.7 or later/, path);
   }
 });
+
+test("a writable root keeps its changes on a disk", async () => {
+  const [program] = (await blocks("docs/recipes/start.md", "In Node.js")).slice(-1) as [string];
+  const [overlay] = (await blocks("docs/recipes/start.md", "Make the whole root writable")) as [
+    string,
+  ];
+  const boot = program
+    .replace(/^await guest\.fs\.mkdir\("\/system"\);.*?enterRoot\("\/system"\);\n/ms, () =>
+      overlay.replace(
+        `"tmpfs", "/rw", { type: "tmpfs" }`,
+        `"/dev/disk/by-id/virtio-changes", "/rw", { type: "ext4" }`,
+      ),
+    )
+    .replace("[agent, disk]", "[agent, disk, blockDevice(changes, { serial: 'changes' })]")
+    .replace(/"uname", "-a"/, `"sh", "-c", "echo booted >> /root/log; cat /root/log"`);
+  assert.match(boot, /upperdir=.*serial: 'changes'|serial: 'changes'.*upperdir=/s);
+  await writeFile(join(scratch, "empty"), "");
+  node(cli, "image", "-f", "empty:/empty", "--format", "ext4", "--size", "16M", "-o", "rw.ext4");
+  const open = `
+    import { fileStorage } from "lowland/node";
+    const changes = await fileStorage("rw.ext4", { writable: true });
+  `;
+  const save = `await guest.shutdown();`;
+  assert.equal(await run_snippet(open, boot, save), "booted\n\n");
+  assert.equal(await run_snippet(open, boot, save), "booted\nbooted\n\n");
+});
