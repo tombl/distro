@@ -7,6 +7,8 @@ export const TCP_MSS = 1460;
 const MAX_TCP_PAYLOAD = 0xffff - 20 - 20; // IPv4 and TCP headers without options.
 const TCP_RECEIVE_WINDOW = 0xffff;
 const TCP_TIMEOUT_MS = 30_000;
+/** How long the peer may stay open after a session's handler ends, as in Linux. */
+const TCP_LINGER_MS = 60_000;
 export const TcpFlag = { FIN: 0x01, SYN: 0x02, RST: 0x04, PSH: 0x08, ACK: 0x10 } as const;
 
 function sequence_add(sequence: number, amount: number) {
@@ -81,6 +83,7 @@ export class TcpFlow {
   private handshake?: PromiseWithResolvers<TcpConnection>;
   private activation?: PromiseWithResolvers<void>;
   private handshake_timeout?: ReturnType<typeof setTimeout>;
+  private linger?: ReturnType<typeof setTimeout>;
   private remove_external_abort?: () => void;
 
   constructor(options: TcpFlowOptions) {
@@ -364,7 +367,18 @@ export class TcpFlow {
       this.rejectOutbound(new Error("TCP handler completed without using the session"));
       return;
     }
-    void this.end().catch((error) => this.abort(error));
+    // Nothing reads the session now, so a peer that keeps its side open would
+    // hold the flow forever, or wait forever to send.
+    void this.end().then(
+      () => {
+        if (this.closed) return;
+        this.linger = setTimeout(
+          () => this.abort(new Error("timed out waiting for the TCP peer to close")),
+          TCP_LINGER_MS,
+        );
+      },
+      (error) => this.abort(error),
+    );
   }
 
   handlerFailed(error: unknown) {
@@ -538,6 +552,7 @@ export class TcpFlow {
     if (this.closed) return;
     this.phase = "closed";
     this.stopProbing();
+    clearTimeout(this.linger);
     this.options.onClose(
       error === undefined
         ? {

@@ -6,7 +6,7 @@ import { ethernetNetwork } from "../../src/network/ethernet.ts";
 import type { EthernetNetwork, MacAddress } from "../../src/internal/ethernet.ts";
 import { ipv4Host } from "../../src/network/ipv4.ts";
 import type { TcpSession } from "../../src/network/types.ts";
-import { ACK, ethernet, ipv4, parse, rawPort, RST, settle, SYN, tcp } from "./wire.ts";
+import { ACK, ethernet, FIN, ipv4, parse, rawPort, RST, settle, SYN, tcp } from "./wire.ts";
 
 const GATEWAY_MAC: MacAddress = [0x02, 0, 0, 0, 0, 1];
 const RAW_MAC: MacAddress = [0x02, 0, 0, 0, 0, 0xee];
@@ -250,6 +250,29 @@ test("data on the ACK that completes the handshake is delivered", async () => {
   assert.equal(await received.promise, "hello");
   const ack = await raw.next((frame) => !!frame.tcp);
   assert.equal(ack.tcp!.acknowledgement, 106);
+});
+
+test("a guest that never closes is reset a minute after its session's handler ends", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  using lan = ethernetNetwork();
+  using host = ipv4Host(lan, "192.0.2.1/24", { macAddress: GATEWAY_MAC });
+  using _ = host.listenTcp(80, async (session) => {
+    await session.writable.getWriter().write(Uint8Array.of(1));
+  });
+  const { raw, send, next } = await raw_connection(lan);
+  await send(101, next, ACK);
+  await raw.next((frame) => frame.tcp?.payload.byteLength === 1);
+  await send(101, next + 1, ACK);
+  await raw.next((frame) => !!(frame.tcp!.flags & FIN));
+  await send(101, next + 2, ACK);
+  await settle();
+  t.mock.timers.tick(59_999);
+  await settle();
+  assert.equal(raw.frames.length, 0);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.equal(raw.frames.length, 1);
+  assert.ok(raw.frames[0]!.tcp!.flags & RST);
 });
 
 test("a session aborts when its peer's port closes", async () => {
