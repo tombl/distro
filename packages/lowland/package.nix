@@ -67,6 +67,9 @@ let
   # The tests' type check and the unit tests that boot nothing.
   unit = workspaceBuild {
     pname = "lowland-unit-test";
+    nativeBuildInputs = [
+      pkgs.wasm-tools
+    ];
     paths = [
       "packages/lowland/src"
       "packages/lowland/test"
