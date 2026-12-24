@@ -98,8 +98,11 @@ console.log(await runSnippet("echo hello; uname -m"));
 
 ## Show a shell in xterm.js
 
+Install `@xterm/xterm`. Without its stylesheet the terminal looks broken.
+
 ```ts
 import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
 
 const terminal = new Terminal();
 terminal.open(document.querySelector("#terminal")!);
