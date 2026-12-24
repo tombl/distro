@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import { collection_polls } from "./collection.ts";
 import { platform } from "./platform.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
 
@@ -199,6 +200,12 @@ export interface Imports {
      * measurable, and a double holds whole microseconds exactly.
      */
     get_now_usec(): number;
+    /**
+     * How long a thread with nothing to do may wait before it calls this again,
+     * in ms, or -1 for as long as it likes. waits counts the timed waits it has
+     * done since it last had work.
+     */
+    next_wait_ms(waits: number): number;
     get_stacktrace(buf: number, size: number): void;
     spawn_worker(
       fn: number,
@@ -393,6 +400,10 @@ export function kernel_imports({
       */
       return Math.round((performance.now() + time_origin) * 200) * 5;
     },
+
+    next_wait_ms: platform.sleep_stops_collector
+      ? collection_polls(() => performance.now())
+      : () => -1,
 
     get_stacktrace: (buf, size) => {
       const address = buf >>> 0;
