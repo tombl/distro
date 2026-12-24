@@ -40,11 +40,13 @@ jobs:
         run: |
           mkdir built
           install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#build-seed)" built/seed.erofs
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#rust-seed)" built/rust-seed.erofs
           install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#linux)/vmlinux.wasm" built/vmlinux.wasm
           install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#guest-agent.initramfs)" built/agent.cpio
       - name: Check the seeds are the ones packages build on
         run: |
           node packages/lowland/ci/packages.ts seed built/seed.erofs
+          node packages/lowland/ci/packages.ts seed built/rust-seed.erofs rust
       - uses: actions/upload-artifact@v4
         with:
           name: bootstrap
@@ -270,7 +272,7 @@ jobs:
           tar -xf packages/packages.tar.zst -C store
           nix shell --inputs-from "$GITHUB_WORKSPACE" nixpkgs#rclone --command \
             "$GITHUB_WORKSPACE/.github/scripts/publish-cache.sh" \
-            store manifest/manifest.json "r2:$BUCKET" bootstrap/seed.erofs
+            store manifest/manifest.json "r2:$BUCKET" bootstrap/seed.erofs bootstrap/rust-seed.erofs
 
   unit:
     name: Unit tests and types
@@ -441,9 +443,9 @@ jobs:
           nix build --no-link --print-build-logs \
             .#checks.x86_64-linux.{by-name,linux-check-headers} \
             .#checks.x86_64-linux.packaging-{modes,resolver,store-references} \
+            .#checks.x86_64-linux.rust-seed-check-build \
             .#checks.x86_64-linux.sdk-check-{build,run} \
-            .#checks.x86_64-linux.template-port-{boot,browser} \
-            .#checks.x86_64-linux.rust-smoke-check-{threads,spawn}
+            .#checks.x86_64-linux.template-port-{boot,browser}
 
   # What the release publishes: one archive per published package
   # (scripts/packages.ts), whose command then runs from the archive.
@@ -683,6 +685,7 @@ jobs:
             mv "$1" "seeds/${url##*/}"
           }
           prepare "$RUNNER_TEMP/bootstrap/seed.erofs"
+          prepare "$RUNNER_TEMP/bootstrap/rust-seed.erofs" rust
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}

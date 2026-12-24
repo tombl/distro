@@ -34,6 +34,7 @@ runs:
         install -Dm644 -t packages/lowland/assets \
           "$RUNNER_TEMP/bootstrap/vmlinux.wasm" "$RUNNER_TEMP/bootstrap/agent.cpio"
         node packages/lowland/ci/packages.ts seed "$RUNNER_TEMP/bootstrap/seed.erofs"
+        node packages/lowland/ci/packages.ts seed "$RUNNER_TEMP/bootstrap/rust-seed.erofs" rust
     - if: inputs.finished == 'true'
       uses: actions/download-artifact@v4
       with:

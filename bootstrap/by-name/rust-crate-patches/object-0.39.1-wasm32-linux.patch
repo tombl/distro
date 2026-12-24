@@ -1,0 +1,12 @@
+diff --git a/src/read/mod.rs b/src/read/mod.rs
+index 39ee2d9..0e30470 100644
+--- a/src/read/mod.rs
++++ b/src/read/mod.rs
+@@ -159,6 +159,7 @@ impl<T> ReadError<T> for Option<T> {
+     unix,
+     not(target_vendor = "apple"),
+     not(target_os = "aix"),
++    not(target_family = "wasm"),
+     feature = "elf"
+ ))]
+ pub type NativeFile<'data, R = &'data [u8]> = elf::NativeElfFile<'data, R>;

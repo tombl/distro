@@ -77,6 +77,7 @@ export async function downloads(targets: readonly Target[], store: Store): Promi
 /** The images every package builds on, which Nix makes. */
 export const SEEDS = {
   build: { artifact: pkgs.lib.seed, pin: "seed.json" },
+  rust: { artifact: pkgs.lib.rustSeed, pin: "rust-seed.json" },
 } as const;
 
 /** Where a seed comes from, and its hash. */
@@ -88,7 +89,7 @@ export function seedPin(name: keyof typeof SEEDS = "build"): { url: URL; hash: H
 }
 
 /** The hashes of the seeds, which each run gets from elsewhere than the cache. */
-export const seedHashes = (): Hash[] => [seedPin("build").hash];
+export const seedHashes = (): Hash[] => [seedPin("build").hash, seedPin("rust").hash];
 
 /** Which of `count` shards builds a package. Adding a package moves no other. */
 export const shardOf = (name: string, count: number) =>

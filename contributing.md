@@ -16,8 +16,9 @@
 ## Repository layout
 
 - `bootstrap/`: what Nix builds. `default.nix` is a wasm32 package scope with
-  LLVM, Clang, musl, the kernel, the guest agent, BusyBox.
-  `seed.nix` makes the seed of them, which recipes build everything else from. It needs nothing from `distro/`.
+  LLVM, Clang, musl, the kernel, the guest agent, BusyBox, `rustc` and `cargo`.
+  `seed.nix` and `rust-seed.nix` make the two seeds of them, which recipes
+  build everything else from. It needs nothing from `distro/`.
 - `bootstrap/stdenv/`: how Nix compiles guest code. `default.nix` is the wasm
   stdenv, nixpkgs' generic stdenv with our fork toolchain behind its
   cc-wrapper. `platform.nix` names the target and `config.site` has its

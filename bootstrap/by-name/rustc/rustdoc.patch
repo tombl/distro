@@ -1,0 +1,74 @@
+Let the program be rustdoc too, under that name
+
+A static rustdoc is a second copy of the compiler. As one program with rustc,
+it adds only its own code.
+
+diff --git a/compiler/rustc/Cargo.toml b/compiler/rustc/Cargo.toml
+index 19a9a791..ce320f30 100644
+--- a/compiler/rustc/Cargo.toml
++++ b/compiler/rustc/Cargo.toml
+@@ -18,6 +18,9 @@ rustc_public = { path = "../rustc_public" }
+ # Make sure rustc_public_bridge ends up in the sysroot, because this
+ # crate is intended to be used by stable MIR consumers, which are not in-tree.
+ rustc_public_bridge = { path = "../rustc_public_bridge" }
++
++# The program is rustdoc too, under that name: it would be a second copy of the compiler.
++rustdoc = { path = "../../src/librustdoc" }
+ # tidy-alphabetical-end
+ 
+ # Pin these to avoid pulling in a package with a binary blob
+diff --git a/compiler/rustc/src/main.rs b/compiler/rustc/src/main.rs
+index 17f768f6..a0313418 100644
+--- a/compiler/rustc/src/main.rs
++++ b/compiler/rustc/src/main.rs
+@@ -36,5 +36,9 @@ use std::process::ExitCode;
+ rustc_driver::override_c_allocator_in_binary!();
+ 
+ fn main() -> ExitCode {
++    let name = std::env::args_os().next().map(std::path::PathBuf::from);
++    if name.is_some_and(|name| name.file_stem().is_some_and(|name| name == "rustdoc")) {
++        return rustdoc::main();
++    }
+     rustc_driver::main()
+ }
+diff --git a/src/librustdoc/Cargo.toml b/src/librustdoc/Cargo.toml
+index 64fff962..6d497159 100644
+--- a/src/librustdoc/Cargo.toml
++++ b/src/librustdoc/Cargo.toml
+@@ -18,6 +18,36 @@ minifier = { version = "0.4.0", default-features = false }
+ proc-macro2 = "1.0.103"
+ pulldown-cmark-escape = { version = "0.11.0", features = ["simd"] }
+ regex = "1"
++rustc_abi = { path = "../../compiler/rustc_abi" }
++rustc_ast = { path = "../../compiler/rustc_ast" }
++rustc_ast_pretty = { path = "../../compiler/rustc_ast_pretty" }
++rustc_attr_parsing = { path = "../../compiler/rustc_attr_parsing" }
++rustc_data_structures = { path = "../../compiler/rustc_data_structures" }
++rustc_driver = { path = "../../compiler/rustc_driver" }
++rustc_errors = { path = "../../compiler/rustc_errors" }
++rustc_feature = { path = "../../compiler/rustc_feature" }
++rustc_hir = { path = "../../compiler/rustc_hir" }
++rustc_hir_analysis = { path = "../../compiler/rustc_hir_analysis" }
++rustc_hir_pretty = { path = "../../compiler/rustc_hir_pretty" }
++rustc_index = { path = "../../compiler/rustc_index" }
++rustc_infer = { path = "../../compiler/rustc_infer" }
++rustc_interface = { path = "../../compiler/rustc_interface" }
++rustc_lexer = { path = "../../compiler/rustc_lexer" }
++rustc_lint = { path = "../../compiler/rustc_lint" }
++rustc_lint_defs = { path = "../../compiler/rustc_lint_defs" }
++rustc_log = { path = "../../compiler/rustc_log" }
++rustc_macros = { path = "../../compiler/rustc_macros" }
++rustc_metadata = { path = "../../compiler/rustc_metadata" }
++rustc_middle = { path = "../../compiler/rustc_middle" }
++rustc_parse = { path = "../../compiler/rustc_parse" }
++rustc_passes = { path = "../../compiler/rustc_passes" }
++rustc_resolve = { path = "../../compiler/rustc_resolve" }
++rustc_serialize = { path = "../../compiler/rustc_serialize" }
++rustc_session = { path = "../../compiler/rustc_session" }
++rustc_span = { path = "../../compiler/rustc_span" }
++rustc_structures = { path = "../../compiler/rustc_structures" }
++rustc_target = { path = "../../compiler/rustc_target" }
++rustc_trait_selection = { path = "../../compiler/rustc_trait_selection" }
+ rustdoc-json-types = { path = "../rustdoc-json-types" }
+ serde = { version = "1.0", features = ["derive"] }
+ serde_json = "1.0"

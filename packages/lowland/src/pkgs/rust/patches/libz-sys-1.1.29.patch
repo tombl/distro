@@ -1,0 +1,13 @@
+diff --git a/build.rs b/build.rs
+index 981b43c..9253346 100644
+--- a/build.rs
++++ b/build.rs
+@@ -116,7 +116,7 @@ fn build_zlib(cfg: &mut cc::Build, target: &str) {
+         .file("src/zlib/uncompr.c")
+         .file("src/zlib/zutil.c");
+ 
+-    if target.starts_with("wasm32") {
++    if target.starts_with("wasm32") && target != "wasm32-unknown-linux-musl" {
+         cfg.define("Z_SOLO", None);
+         // zlib 1.3.2 uses `NULL` directly in compress.c/uncompr.c, but the
+         // Z_SOLO config path doesn't pull in headers that always define it.
