@@ -143,6 +143,26 @@ test("failed and missing outputs never publish a step ref", async () => {
   }
 });
 
+test("the files of a step share one limit, which leaves the kernel some memory", async () => {
+  const step = script(
+    `
+    for path in / /run /tmp /cache; do
+      echo $(/bin/busybox stat -f -c "%S %b" $path)
+    done > /out
+    /bin/busybox awk '/^MemTotal/ { print $2 }' /proc/meminfo >> /out
+  `,
+    { caches: { "/cache": "none" } },
+  );
+  const result = await b.build(step, { store: b.memoryStore() });
+  const lines = (await (await result.read()).text()).trimEnd().split("\n");
+  const memory = Number(lines.pop()) * 1024;
+  assert.equal(lines.length, 4);
+  assert.equal(new Set(lines).size, 1, lines.join(", "));
+  const [size = 0, blocks = 0] = lines.join(" ").split(" ").map(Number);
+  const share = (size * blocks) / memory;
+  assert.ok(share > 0.85 && share < 0.95, `${share} of memory`);
+});
+
 async function temporary(t: TestContext) {
   const dir = await mkdtemp(join(tmpdir(), "lowland-build-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
