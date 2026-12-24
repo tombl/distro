@@ -88,7 +88,8 @@ export type WorkerMessage =
   | { type: "trigger_irq"; irq: number }
   | { type: "worker_exit" };
 
-/** Kernel error codes for what an engine throws. */
+/** Kernel error codes, the last two for what an engine throws. */
+const ENOENT = -2;
 const ENOEXEC = -8;
 const ENOMEM = -12;
 
@@ -99,6 +100,19 @@ function module_errno(error: unknown): number {
     error instanceof WebAssembly.RuntimeError
     ? ENOEXEC
     : ENOMEM;
+}
+
+/**
+ * Makes a module or an instance, and tries again if there is no room for its
+ * code. Firefox frees the code of dead modules only once that has happened.
+ */
+function make_room<T>(make: () => T): T {
+  try {
+    return make();
+  } catch (error) {
+    if (module_errno(error) !== ENOMEM) throw error;
+    return make();
+  }
 }
 
 /** Thrown by user.unwind() to abandon the user stack, caught by user.call(). */
@@ -137,27 +151,29 @@ function read_offers(
   const bytes = new Uint8Array(kernel_memory.buffer);
   const read_name = (address: number) =>
     String.fromCharCode(...bytes.subarray(address, bytes.indexOf(0, address)));
-  function offered(kind: number, slot: number): WebAssembly.ImportValue {
+  function offered(kind: number, value: number): WebAssembly.ImportValue {
     switch (kind) {
       case OfferKind.Function:
         // Linked directly, so calls into the kernel never pass through JS.
-        return functions.get(slot)!;
+        return functions.get(value)!;
       case OfferKind.Memory:
         return memory;
       case OfferKind.Table:
         return table;
+      case OfferKind.Number:
+        return value;
       default:
         throw new Error(`unknown kind of import: ${kind}`);
     }
   }
   const imports: WebAssembly.Imports = {};
   for (let i = 0; i < count; i++) {
-    const [module, name, kind, slot] = new Uint32Array(
+    const [module, name, kind, value] = new Uint32Array(
       kernel_memory.buffer,
       offers + i * WASM_OFFER_SIZE,
       WASM_OFFER_SIZE / Uint32Array.BYTES_PER_ELEMENT,
     );
-    (imports[read_name(module!)] ??= {})[read_name(name!)] = offered(kind!, slot!);
+    (imports[read_name(module!)] ??= {})[read_name(name!)] = offered(kind!, value!);
   }
   return imports;
 }
@@ -313,7 +329,7 @@ function user_imports({
           const source = new Uint8Array(kernel_memory.buffer, bytes >>> 0, length >>> 0);
           compiling!.set(source, offset >>> 0);
           if ((offset >>> 0) + source.length < compiling!.length) return 0;
-          const module = new WebAssembly.Module(compiling!);
+          const module = make_room(() => new WebAssembly.Module(compiling!));
           compiled = { handle: handle >>> 0, module };
           compiling = null;
           if (publish) {
@@ -355,19 +371,29 @@ function user_imports({
         release_successor(HANDOFF_ABORT);
       },
       instantiate(handle, table_size, offers, count) {
+        const module = find_module(handle >>> 0);
+        if (!module) return ENOENT;
         try {
-          const module = find_module(handle >>> 0)!;
-          table.grow((table_size >>> 0) - table.length);
+          table.grow(Math.max(0, (table_size >>> 0) - table.length));
           const imports = read_offers(kernel_memory, offers >>> 0, count >>> 0, {
             functions: get_kernel_instance().exports.__indirect_function_table,
             memory: context!.memory,
             table,
           });
-          keep_memory(context!.memory, new WebAssembly.Instance(module, imports));
+          const instance = make_room(() => new WebAssembly.Instance(module, imports));
+          keep_memory(context!.memory, instance);
+          context!.modules.set(handle >>> 0, module);
           return 0;
         } catch (error) {
           return module_errno(error);
         }
+      },
+      clear(slot, slots) {
+        const end = Math.min((slot >>> 0) + (slots >>> 0), table.length);
+        for (let i = slot >>> 0; i < end; i++) table.set(i, null);
+      },
+      module_drop(handle) {
+        context!.modules.delete(handle >>> 0);
       },
       exec_handoff() {
         assert(successor, "exec handoff without a successor");

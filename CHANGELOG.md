@@ -41,6 +41,9 @@
 - A machine can have about 500 disks. It stopped at about 120.
 - The kernel keeps the programs it has compiled, so running one again skips
   reading and compiling it. `/sys/module/chunk/parameters` has the limits.
+- Programs can run code that they were not linked with: `tmap()` from
+  `<sys/tmap.h>` maps a WebAssembly module from a file or from memory onto
+  slots of the function table, which every thread of the process shares.
 
 ### Changed
 
