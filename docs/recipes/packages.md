@@ -66,7 +66,8 @@ export default pkgs.lib.pkg(({ zlib = pkgs.zlib() }) => ({
 result. `cache` keeps compiled objects between builds. Someone else can replace
 a dependency by calling the recipe with their own, as in `example({ zlib })`.
 
-The build starts with Clang, musl, libc++, BusyBox and GNU make. Files from
+The build starts with Clang as `cc` and `c++`, musl, libc++, BusyBox and GNU
+make. There is no `gcc`, and `$CC` is not set. Files from
 `buildDeps` replace the standard ones, so a build that needs GNU sed gets it as
 `sed`. `configure` already knows the machine and what this platform lacks, so
 most packages need only `./configure --prefix=/usr`.

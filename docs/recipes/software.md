@@ -54,7 +54,32 @@ In a browser, [download it](files.md#boot-a-downloaded-disk).
 
 ## Compile a program
 
-The SDK compiles C, C++, Rust and Go for the guest. It needs
+This needs only npm. It compiles in a machine with Clang, which it downloads
+once. Put your source in `src/hello.c`, and save this as `hello.mts`:
+
+```ts
+import { host } from "lowland/build";
+import * as pkgs from "lowland/pkgs";
+
+export default pkgs.lib.pkg(() => ({
+  name: "hello",
+  version: "1",
+  src: host(new URL("./src/", import.meta.url)),
+  build: `cc -O2 hello.c -o hello && install -Dm755 hello "$out/usr/bin/hello"`,
+}));
+```
+
+```sh
+npx lowland build ./hello.mts -o hello
+npx lowland image -f ./hello/usr/bin/hello:/bin/hello -o hello.erofs
+npx lowland run --image hello.erofs hello
+```
+
+[Package recipes](packages.md) covers dependencies, downloads and Rust.
+
+## Compile with the SDK
+
+The SDK compiles C, C++, Rust and Go for the guest on your own computer. It needs
 [Nix](https://nixos.org/download) with flakes, on Linux or with a
 [Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder)
 on macOS.
