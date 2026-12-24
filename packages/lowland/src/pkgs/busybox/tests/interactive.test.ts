@@ -82,3 +82,47 @@ test("the shell redraws its command after a resize, and nothing above it", async
     await shell.status;
   }
 });
+
+// These do little but start commands, so most keys arrive while one is
+// starting. A command that stopped just then used to hang whatever started it.
+// Output from a job shows that the keys reach it, and not the shell.
+test("Ctrl-Z and Ctrl-C work while a command starts", async (t) => {
+  const { options } = await fixture(t);
+  const guest = await boot(t, busybox(), options, { cpus: 2 });
+  for (const [name, command] of [
+    ["the shell", "sh -c 'while :; do busybox echo run; done'"],
+    ["find -exec", "find /proc /sys -exec busybox echo run \\; 2>/dev/null"],
+  ] as const) {
+    await t.test(`from ${name}`, { timeout: 60_000 }, async () => {
+      const shell = await guest.spawn(["sh", "-i"], {
+        cwd: "/tmp",
+        env: { TERM: "xterm", PS1: "ready> " },
+        terminal: true,
+      });
+      const screen = new Screen(shell);
+      await screen.expect(/ready> /);
+      const line = /^(sh|find) .*\r\n/m;
+      await screen.type(`${command}\n`);
+      for (let i = 0; i < 40; i++) {
+        await screen.expect(line);
+        await screen.expect(/^run\r\n/m);
+        await screen.type("\x1a");
+        await screen.expect(/Stopped[^]*ready> /);
+        await screen.type("fg\n");
+      }
+      for (let i = 0; i < 40; i++) {
+        await screen.expect(line);
+        await screen.expect(/^run\r\n/m);
+        await screen.type("\x03");
+        await screen.expect(/ready> /);
+        await screen.type(`${command}\n`);
+      }
+      await screen.expect(line);
+      await screen.expect(/^run\r\n/m);
+      await screen.type("\x03");
+      await screen.expect(/ready> /);
+      await screen.type("exit\n");
+      await shell.status;
+    });
+  }
+});

@@ -39,6 +39,15 @@ test("commands that start and supervise others", async (t) => {
     assert.match(await guest.sh("cat typescript"), /script-child/);
   });
 
+  await t.test("a daemon lets go of its caller's output", async () => {
+    await guest.sh(`
+      httpd -p 18081 -h /tmp > daemon.log 2>&1
+      pid=$(pidof httpd)
+      for fd in 1 2; do [ "$(readlink /proc/$pid/fd/$fd)" = /dev/null ]; done
+      kill "$pid"
+    `);
+  });
+
   await t.test("start-stop-daemon starts and stops a process", async () => {
     await guest.sh(`
       start-stop-daemon -S -b -m -p daemon.pid -x /bin/sleep -- 30
