@@ -154,3 +154,10 @@ test("the import map has every entry point that runs in a page", async () => {
     assert.equal(imports[`lowland${name}`], built.replace("./", "/node_modules/lowland/"));
   }
 });
+
+test("the API reference names every entry point", async () => {
+  const index = await page("docs/reference/README.md");
+  for (const name of Object.keys(manifest.exports)) {
+    assert.ok(index.includes(`\`${name.replace(".", "lowland")}\``), name);
+  }
+});

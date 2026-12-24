@@ -2,8 +2,11 @@
 
 # API reference
 
-Every export of the `lowland` package, generated from its source. Use
+Generated from the source of the `lowland` package. Use
 [`bootMachine()`](machine.md#bootmachine) to start a kernel.
+
+`lowland/build`, `lowland/pkgs` and `lowland/erofs` are not listed here. See
+[Package recipes](../recipes/packages.md) and the types in the npm package.
 
 [Documentation home](../README.md) · [Recipes](../recipes/README.md)
 
