@@ -37,6 +37,11 @@ class UdpPseudoHeader extends Struct({
 const UDP_QUEUE_CAP = 64;
 /** A forwarded flow with no datagram either way for this long expires. */
 const UDP_IDLE_MS = 60_000;
+/**
+ * Forwarded flows open at once. One more ends the least recently used. Each
+ * can hold a host socket, and a process may often open only 1,024 files.
+ */
+const MAX_UDP_SESSIONS = 256;
 /** The largest payload one IPv4 datagram can carry over UDP. */
 const UDP_MAX_PAYLOAD = 0xffff - 20 - UdpHeader.size;
 
@@ -117,7 +122,7 @@ class UdpFlow {
   private writable_controller!: WritableStreamDefaultController;
   private readonly release_peer: () => void;
   private idle_timer?: ReturnType<typeof setTimeout>;
-  private last_activity = Date.now();
+  last_activity = Date.now();
   closed = false;
 
   constructor(options: UdpFlowOptions) {
@@ -196,6 +201,7 @@ class UdpFlow {
 export class UdpLayer {
   private readonly ip: IpLayer;
   private readonly flows = new Map<string, UdpFlow>();
+  private readonly sessions = new Set<UdpFlow>();
   private readonly connection_ports = new Set<number>();
   private readonly bindings = new Map<number, (packet: UdpDatagram) => void | PromiseLike<void>>();
   private readonly ports = new PortAllocator();
@@ -272,6 +278,11 @@ export class UdpLayer {
   }
 
   private startSession(packet: IpPacket, datagram: ParsedUdpDatagram, handler: UdpHandler) {
+    if (this.sessions.size === MAX_UDP_SESSIONS) {
+      [...this.sessions]
+        .reduce((oldest, flow) => (flow.last_activity < oldest.last_activity ? flow : oldest))
+        .close(new Error("UDP session replaced by a newer one"));
+    }
     const flow = this.createFlow(
       { mac: packet.mac, signal: packet.signal },
       packet.source,
@@ -279,7 +290,9 @@ export class UdpLayer {
       packet.destination,
       datagram.destination_port,
       UDP_IDLE_MS,
+      () => this.sessions.delete(flow),
     );
+    this.sessions.add(flow);
     const session: UdpSession = {
       target: { hostname: ipv4String(packet.destination), port: datagram.destination_port },
       readable: flow.readable,

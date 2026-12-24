@@ -155,6 +155,42 @@ test("idle sessions expire and a later datagram starts a fresh one", async (t) =
   assert.equal(sessions.length, 2);
 });
 
+test("a new session replaces the least recently used one at the limit", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  using lan = ethernetNetwork();
+  using gateway = ipv4Host(lan, "192.0.2.1/24", { macAddress: GATEWAY_MAC });
+  const sessions: UdpSession[] = [];
+  using _ = gateway.forwardUdp((session) => {
+    sessions.push(session);
+    return new Promise<void>((resolve) =>
+      session.signal.addEventListener("abort", () => resolve()),
+    );
+  });
+  const raw = rawPort(lan);
+  // One lookup per source port, as a resolver sends them.
+  const send = async (source_port: number) => {
+    await raw.send(
+      ethernet(
+        GATEWAY_MAC,
+        CLIENT_MAC,
+        0x0800,
+        ipv4("192.0.2.9", "198.51.100.4", 17, udp(source_port, 53, bytes("x"))),
+      ),
+    );
+    await settle();
+    t.mock.timers.tick(1);
+  };
+  for (let i = 0; i < 256; i++) await send(1000 + i);
+  assert(sessions.every((session) => !session.signal.aborted));
+  await send(1000);
+  await send(2000);
+  assert.equal(sessions.length, 257);
+  assert.deepEqual(
+    sessions.flatMap((session, index) => (session.signal.aborted ? [index] : [])),
+    [1],
+  );
+});
+
 test("a session's receive queue is bounded and drops excess datagrams", async () => {
   using lan = ethernetNetwork();
   using gateway = ipv4Host(lan, "192.0.2.1/24", { macAddress: GATEWAY_MAC });
