@@ -1,103 +1,90 @@
-# Building the first Lowland tools on Linux
+# Bootstrapping LLVM 23 with Alpine and Bubblewrap
 
-**Keep the machine as the default. Add opt-in execution tags for bootstrap and use Bubblewrap on a controlled x86-64 Linux builder.** It works well enough to justify the next experiment, a native build of the fork and its C++ runtimes. Keep shipping pinned seeds to everyone, including Mac and browser clients. Keep Nix as the reference until an independent build can boot, compile C and C++, and rebuild the package set.
-
-**Stock Alpine Clang got all the way to a working shell.** Most of the remaining work is in the recipes, toolchain, artifact sizes and publication. Executor selection is small. A previous seed building its successor is attractive for routine updates if the guest LLVM experiment succeeds. A Linux path also works when there is no usable previous seed, when changing the ABI breaks the old compiler, or when rebuilding the kernel. Both paths still trust some initial binaries.
+**Use Alpine for a cold Linux bootstrap. Keep a published seed as the interface for ordinary builds.** Four Linux steps produce a native cross compiler and a C++ sysroot that can throw, unwind and catch in Lowland. Keep the bootstrap isolated from package recipes. Keep Nix as a reference until independent builders reproduce the seed, the toolchain can rebuild the package set, and the kernel, agent and Rust paths have their own checks.
 
 ## What ran
 
-Two fresh stores produced the same BusyBox tree and byte-identical agent archives. I used six CPUs via affinity, a 600% quota and a 7,500 MiB user scope with swap disabled, one build step at a time. The repeat run peaked at 1.13 GiB in that scope. All 64 build and CI tests passed, along with the package, web and prototype type checks. These are repeat-run step times including root materialization and capture, excluding downloads and initial store import.
+I used the tip of wasm-linux-23 at the start of the experiment, 847ef69908377bbe25d4728ecbab5e4d5c90a417 (23.1.8), with the matching musl 1b8ad51e149e7ea54752bce22ce234ccc1d2f4a5. The Linux UAPI source is dd1e8df303618b65022411c313bd68305cd54dc5. The checked-out build code ran under Node 26.15. Bubblewrap 0.13.1 ran the host commands with no network, a private overlay, fresh /tmp, /proc and /dev, and an explicit environment. I used up to ten logical CPUs and an 11,200 MiB cgroup cap with no swap for the job. Heavy jobs ran one at a time.
 
-| Step | Runs on | Time | Result |
-| --- | --- | ---: | --- |
-| Kernel UAPI | Linux | 8.8 s | wasm headers from the pinned Linux commit, with native HOSTCC |
-| musl | Linux | 21.2 s | headers, startup objects and static libc.a with 1,353 members |
-| compiler-rt | Linux | 5.5 s | 148 objects from the fork's generic, quad-precision and wasm builtins |
-| BusyBox | Linux | 43.0 s | 1,250,777-byte executable and installed applet links |
-| Guest agent | Linux | 3.4 s | 89,272-byte newc archive with /init |
-| Shell check | Lowland | 1.8 s | uname reported wasm and a shell pipeline wrote LOWLAND to /out |
+The first proof used an unoptimized native Clang to minimize time to a working compiler. Successful step times include root setup, capture and cleanup. Downloads happen before the step. The shared host's load varied substantially.
 
-**Four host steps** reach BusyBox. A fifth builds the agent. The shell check consumes BusyBox directly in the same graph. The kernel and agent are machine assets loaded outside that graph today. I first tested with existing Nix-built assets, then booted the new agent with the existing Nix-built kernel. No guest LLVM build. The generated agent ABI check, full applet tests, kernel build, native fork build, guest compiler, C++ runtimes, Rust and release images remain untested here.
+| Operation | Wall time | Result |
+| --- | ---: | --- |
+| Resolve and verify the initial Alpine lock | 94.0 s | 78 APKs. Later added GNU patch just for the guest compiler |
+| Fetch and construct the Alpine root from a cold store | 81.6 s | 305,903,667 compressed bytes, 875,524,696 file bytes, 11,057 entries |
+| Native C++ check | 7.6 s | Alpine Clang 22.1.3 and LLD compiled and ran hello |
+| Linux UAPI | 10.8 s | wasm headers |
+| Native LLVM 23, WebAssembly backend | 21 min 26 s | x86-64 Clang, LLD, llvm-ar, TableGen tools, resource headers |
+| musl | 47.5 s | 1,353 libc.a members, headers and CRT |
+| compiler-rt, libunwind, libc++abi and libc++ | 4 min 1 s | One CMake runtimes build, 15,262,002 file bytes |
+| Cross-compile the C++ test | 12.9 s | 271,055-byte Linux wasm executable |
+| Run in Lowland | 1.55 s | `caught runtime_error; destructors=1` |
 
-The root came from 63 Alpine 3.24 x86-64 APKs (239 MiB compressed), including Clang and LLD 22.1.3, GNU make and the native GCC support files. The preparation script checks whole-file SHA-256 pins before extracting payloads, skips maintainer scripts and makes BusyBox links. This is a convenient binary starting point. The initial pins came from HTTPS downloads without independent signature verification. Mirror the bytes, verify provenance when repinning and trim the closure. A moving Alpine repository can drop older revisions. Linux archive download returned HTTP 429, so preparation exports the needed files from existing Linux and LLVM checkouts at the bootstrap commits.
+The program throws a std::runtime_error across a function boundary. It checks the caught type, message and exactly one destructor during unwinding before writing /out. A fresh process replayed all six actions offline without a Linux executor. Both the Linux kernel and guest agent used to boot this test came from the existing bootstrap. The cross compiler builds for WebAssembly only. Alpine still supplies the compiler for native generators.
 
-Alpine Clang rejects the exact Linux triple. The musl fork already uses bare wasm32. The small C driver in `wasm-clang` approximates the Linux ABI with explicit headers, macros, startup object, atomics, bulk memory, exception and setjmp lowering, imported shared memory, exported table and table base 3. BusyBox uses native Clang for its generators. I reused its JS configuration and pinned source, without the guest recipe's two patches. The first link with Alpine WASI builtins lacked `__c_longjmp`. A standalone tag confirmed the diagnosis. The final build uses the fork's builtins including its assembly tags, with no WASI package. BusyBox imports memory and three Linux functions, with no WASI imports. This demonstrates a Linux process. General triple support and C++ compatibility remain open.
+The first configure attempt used GNU ld for an early probe and rejected an LLD option. The second showed that LLVM 23 needs the libc tree for common utilities even when building no LLVM libc. Both failed before compilation. The recipe now picks LLD for those probes and includes libc. The source archive omits large test directories. The driver selects the Linux ABI, atomics, bulk memory, shared imported memory, exported table, table base 3 and libc++. At this revision the recipes still pass the exception and setjmp backend flags and the memory and stack limits. Remove those when pinning the updated driver. No new compiler wrapper or driver patch is required. The older wasm-clang file is used only by the original Alpine 22 BusyBox comparison.
 
-## Execution and cache design
+## Alpine inputs
+
+The normal build needs no apk executable, package database, maintainer script, host tar or step to unpack the APKs. The only additional change under the build core here lets a lazy derive callback consume binary bytes. The experimental implementation uses Node's built-in zlib and a JavaScript tar reader. It turns each payload into a deterministic EROFS pack and uses the existing image reader. No signature or control entries enter the tree.
 
 ```ts
-const requires = ["linux", "x86_64", "lowland-overlay/v1"];
-const tools = exec({ requires, root: alpineWithInputs, argv: ["/build"] });
-const check = exec({ root: tools, argv: ["/bin/sh", "-ec", "uname -m >/out"] });
-await build(check, { store, executors: [hostExecutor] });
-// A reader with the same portable graph needs only the store.
-await build(tools, { store: httpStore(cacheURL) });
+const packages = union(...pins.map(p => apk(fetch(p.url, p.hash))));
+const root = merge(busyboxLinks, packages);
 ```
 
-* Tags describe **where the command runs**. The target belongs in its compiler, flags and sysroot. A root may contain several architectures, or only data. Keep the selection on exec and put the tags in a bootstrap helper. Both new options are internal. Leave ordinary package extension and the public declarations alone.
-* Absent or empty requirements keep the exact existing key, including the default `lowland.machine/2;cpus=4` identity. The singular internal executor override still works for tests and CI. A native executor never gets untagged work.
-* For a tagged step the identity slot becomes a sorted, deduplicated array of required tags, distinct in JSON from any old string. The other inputs stay unchanged. The environment version is itself a required tag. Look up the store first. On a miss take the first executor advertising every tag. A mismatch names the step and required set. Do not retry a failed command on another executor.
-* All matches must be equivalent for that step. A bare `linux` requirement would be far too weak. The prototype relies on recipe authors to use the full set. A tag match is a scheduling decision. Register the Linux executor only for trusted bootstrap graphs. Version the observable sandbox policy (mounts, environment, CPU assumptions and capture). Bump it for relevant changes. Keep tool bytes in the root hash and incidental builder names, extra capabilities, Bubblewrap patch versions and kernel releases out of the key. Record exact versions in logs. Require a different tag for any observable difference a recipe depends on.
-* This contract needs enforcement before sharing host writes. CPU detection, `-march=native`, uname, /proc, clocks, randomness, umask and parallelism can leak through. Use fixed settings and explicit configure answers. Compare results across builders before treating them as interchangeable. The two builds here used one machine. Object hashes check bytes, while a ref's mapping from action to result still depends on a trusted publisher.
+Use union for the package payloads. It rejects incompatible entries and accepts identical ones. An unconditional merge would silently let lock order decide the winner. The selected closure had no incompatible payloads. BusyBox paths come from its packaged list. Real commands intentionally override those links. An extra signed package supplies only the patch executable for the guest LLVM port.
 
-**Substitution works without a Linux executor.** The engine still realizes the input root before looking up an action. Leaving Node-only host paths there would fail on a browser. The driver imports them once and passes a Merkle hash to the portable graph, which reopens them with `prebuilt`. A read-only loopback HTTP test hit all four actions and read the packed binary. A browser bundle in a JS context with Web APIs and no Node process did the same and validated the wasm, reading 1,307,195 bytes of successful response bodies. No physical Mac or browser was tested.
+The maintenance script resolves the named roots, providers and dependencies from the signed Alpine 3.24 main x86_64 index. It checks the signature on the exact compressed index member with the checked-in public key, compares the control member to the index's Q1 digest, checks the data member against the SHA-256 in .PKGINFO, then records a whole-file SHA-256. The trust anchor was downloaded from [Alpine](https://alpinelinux.org/keys/alpine-devel@lists.alpinelinux.org-6165ee59.rsa.pub) over HTTPS. Independently confirm it before production. This is Alpine v2's existing RSA/SHA-1 chain plus pinned SHA-256 bytes. There is no freshness or rollback check. Mirror the exact bytes because revisions disappear. The resolver only handles this snapshot's version forms and providers. It deliberately fails on unsupported conflicts and ambiguous choices.
 
-I also ran the repository's CI export locally. Its four result refs and output closures alone failed to reopen the input tree. CI tracks result records (LWR1), skipping location records (LWL1). Adding the one missing input location ref and ten requested metadata objects (8,177 bytes) was sufficient for this read-only replay. Publish and retain that metadata with the graph, or give ordinary consumers just the final pinned seed image. For rebuilding a miss the builder also needs the real inputs. A cache hit can still fail later if a pack is missing.
+The reader handles concatenated gzip members, CRCs, tar checksums, PAX paths, regular files, directories, symlinks and earlier hard-link targets. Hard links become independent files in the Merkle tree. Ownership and times normalize. It does not install xattrs, run scripts or implement general APK semantics. Tests covered skipped scripts, hard links, symlinks, path escapes, conflicting contents and corrupt gzip trailers. Recompressing the signed index and separately replacing an APK payload both made the lock generator fail.
 
-**Remote later.** An adapter can implement the same tagged `run(step, context)`. The step carries requirements, argv, env, cwd and a built root. Keep the live store, tree reader, cancellation signal, log callback and ingest function local. Send a description and root hash, transfer missing tree, pack and file objects, stream logs and cancellation, then verify and ingest the returned bytes. Scratch IDs need worker-local rules. The debug shell expects a live Guest. The prototype rejects shells and scratch mounts. CI's shared executor would also need one concurrency limit across both kinds. There is no remote runner here.
+The main cost is repeated decompression, repacking and indexing. Realize the root once and reopen it by hash with prebuilt. For a production primitive, cache the unpacked result by APK digest plus decoder version, bound aggregate decompression and memory, and stream the output. Keep Node-specific work out of browser graph construction.
 
-## Sandbox and portability
+## Publication and execution tags
 
-Node orchestrates both executors in-process. Linux commands run in a Bubblewrap child. Linux [requires a single-threaded caller for unshare(CLONE_NEWUSER)](https://man7.org/linux/man-pages/man2/unshare.2.html). FFI in Node does not solve that. I tried util-linux unshare with root mapping, mount, network and PID namespaces. A tiny single-threaded launcher would still have to set up the overlay, pivot root, close inherited descriptors, drop privileges and manage PID 1 and cancellation. Bubblewrap 0.13.1 covered the needed operations. Write a helper only for a demonstrated gap.
+The separate tags PR is based directly on #539. Missing or empty requirements preserve untagged keys. For tagged steps the normalized requirements replace the executor identity in the key. A cache miss selects the first executor providing every tag. All matches must agree on the observable environment and be interchangeable. The sandbox contract version is a required tag. Keep the kernel release out of the key and test across builders for real differences. The PR covers mixed concurrency, cancellation and cleanup, first match, old keys, missing records, recovery from another store and HTTP hits with no matching executor.
 
-* Both temporary and disk overlays worked. The disk upper survives teardown so Node can capture a newly created /out. The lower is a private copy from the store. A private /tmp and /run, fresh proc and dev, isolated PID, user, network, IPC and hostname namespaces, cleared environment, no effective capabilities and disabled nested user namespaces worked here. Only loopback was visible. Tests checked cancellation, failure, isolation across runs, file, directory and symlink results and FIFO rejection.
-* The prototype copies a whole root per miss and rejects existing /out. It duplicates a small part of capture with lstat and the same 512 MiB and 100,000-entry budgets, packing directories through the existing EROFS ingest path. It lacks hardened extraction, quotas for temporary files and a security review. Use trusted recipes only. [Bubblewrap leaves the policy to the caller](https://github.com/containers/bubblewrap). The Linux kernel is shared. [Cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html) adds accounting, resource and PID limits, OOM handling and group-wide cancellation. A cgroup namespace alone sets no limits and provides no filesystem or network isolation.
-* A nested test with user namespaces disabled failed before execution with ENOSPC. This simulated a restriction locally. [Ubuntu 24.04](https://documentation.ubuntu.com/release-notes/24.04/) can allow namespace creation but deny capabilities needed afterward. Its [0.9 package](https://packages.ubuntu.com/noble/admin/bubblewrap) predates [Bubblewrap 0.11 overlay support](https://github.com/containers/bubblewrap/blob/main/NEWS.md). GitHub [lists ubuntu-latest as 26.04](https://github.com/actions/runner-images). A [runner report](https://github.com/actions/runner-images/issues/14748) describes simple bwrap launches working while AppArmor denied operations inside. I did not run hosted CI. Probe the full overlay, process and capture path on the actual filesystem and runner image before advertising support. If unavailable, use cache hits and fail clearly on misses. Never weaken host policy or run unsandboxed.
-* macOS, browsers, ARM hosts and restricted Linux environments can consume the results. They lose local cold bootstrap with this Linux implementation. A Linux VM or builder can fill the cache. Existing guest recipes remain portable.
+The publishing code is absent on #539. On the experiment's base CI records action results (LWR1) but skips tree locations (LWL1). A portable graph using prebuilt also needs the location records and input metadata retained by garbage collection. A client still realizes the input root before looking up a step. A Node script referring to local archives will not work in a browser just because its steps hit. Publish the final pinned seed, or ship a portable graph and its input closure. The offline replay here used a complete local store and local sources. The earlier HTTP experiment is recorded on the parent bookmark local/host-bootstrap.
 
-## How much bootstrap is left?
+## How far the guest compiler got
 
-Estimate **six host steps for the C/C++ seed, eight with kernel and agent** if the stages below are grouped as shown. Fetching and unpacking inputs, tree composition and image serialization are outside that count. Splitting the runtime, ABI checks or packaging adds steps.
+The fifth Linux step cross-compiles the guest tools. It applied the existing LLVM 23 port patch, configured with the new native TableGen binaries, and built 83 wasm objects recorded in the Ninja log (51 Clang, 32 LLVM). I checked all 83 wasm headers and saved SHA-256s. The count excludes two CMake compiler probes. Those are object files, not the number of scheduled commands. The interrupted build reached 591 of 2,971 commands after 8 min 10 s, including generated headers.
 
-1. Alpine Clang builds the native fork, LLD, archive tools and matching TableGen programs with native and WebAssembly backends. Add pinned CMake, Ninja, Python and development inputs. The existing full native Nix output is about 2.5 GB serialized. Select only needed tools or change capture before attempting that install.
-2. Generate wasm Linux UAPI headers with native tools. Keep this separate from a kernel-only update.
-3. Build static musl and CRT, then layer its headers over UAPI.
-4. Cross-build compiler-rt, libunwind, libc++abi and libc++ against that sysroot. Use static CMake probes and native generators. Install the runtime search paths.
-5. Cross-build the guest Clang, LLD and llvm-ar with the fork, native TableGen, wasm port patch, thread-atexit shim and guest driver config. Assemble the resource directory and sysroot under /usr. Today's JS clang recipe selects files from the seed.
-6. Cross-build BusyBox with separate HOSTCC and CC. Combine the installed trees and make a deterministic seed. The JS package defaults currently assume a working guest shell, compiler and make, even for unpacking.
-7. Build the kernel separately with Kbuild, native host tools, wasm compiler, WABT, pinned version metadata and initramfs handling. It can run alongside the userspace dependency chain.
-8. Cross-link the guest agent, check generated ABI assertions and package /init. The machine assets must be ready before the first guest runs.
+I stopped when shared load approached 40. An attempt to optimize the native compiler at lower priority also hit prolonged contention, and I stopped it after about 9 min 32 s. The recipe kept here uses the successful unoptimized compiler. These times measure this host under contention and do not support a guest versus host speed comparison.
 
-Rust adds roughly **six to nine more host stages** at this granularity. Pin a compatible stage0, build patched native rustc with the fork, build target std, supply guest LLVM libraries and a native llvm-config adapter, port OpenSSL and crate fixes, cross-build rustc and Cargo, and package the matching sysroot. Native build scripts and macros still run on Linux. This is a separate project.
+I copied the completed Clang driver Types.cpp.o, LLVM libLLVMDemangle.a and generated LLVM Config headers out of the interrupted build directory. A separate Linux step linked the actual outputs with a small program using the upstream headers. That took 60.1 s with a two-core cap and reduced priority. Lowland ran the 786,242-byte result in 5.4 s and returned `c++ foo(int)`. It called Clang's getTypeName and LLVM's demangler. Both this graph and the exception graph replayed offline.
 
-A planning estimate for one engineer is 1–2 weeks for the executor, input handling and cache publication, 3–6 more for a validated C/C++ seed plus kernel and agent, and another 1–3 months for Rust and release parity. These are judgments from the current recipes. Large artifacts, compiler compatibility and reproducibility dominate the uncertainty. All of bootstrap's Nix could eventually go. Its source pins, patches, cross wrappers, ABI tests, seed packaging and release checks still need owners. Retiring Nix elsewhere is separate.
+The full guest compiler, guest linker and guest llvm-ar were not linked in this experiment. I did not run the guest compiler or compare a completed object set with the seed. The exception test compiled on Linux and ran in Lowland. The other thread's guest build is a separate result. The new shortcut that requests just the two components from a clean Ninja graph has not been run. The saved-object test above is the measured one.
 
-## Prior art and decisions
+## Limits, risks and decisions
 
-[Nix system](https://nix.dev/manual/nix/stable/language/derivations.html) and [requiredSystemFeatures](https://nix.dev/manual/nix/stable/language/advanced-attributes.html) separate builder compatibility from extra needs. Keep that distinction without growing two vocabularies. [Bazel](https://bazel.build/extending/toolchains) separates execution and target constraints and resolves compatible platforms in order. Its toolchain registration and precedence rules would add a lot here. [CI runner labels](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/use-in-a-workflow) give the simplest all-of match. A mutable label alone says little about whether two outputs are interchangeable.
+**Keep the existing 512 MiB and 100,000-entry defaults for this path.** The 3.9 GiB native build directory yielded just 190,643,952 bytes in 317 entries, a 191,365,120-byte EROFS pack. The largest individual binary was Clang at 112,412,216 bytes. The Alpine root exceeds the byte budget, but it is a composition of inputs and never a single captured /out. A full SDK or Rust stage may need more. Split its outputs first. If necessary support an explicit per-step budget under a builder cap, with streaming capture and a separate scratch quota. There is no measurement here that justifies raising the global limits.
 
-**The diff excluding this report** is 598 additions and 5 deletions in 11 files. The build core accounts for 27 additions and 4 deletions. The other changes are the experiment, tests and sharing the BusyBox config.
+1. **Highest risk for C++** is a complete, reproducible cross toolchain. Pin the driver defaults and the same source, patches, flags, paths and generated headers as the reference. Complete the guest link on an idle builder and compare object hashes keyed by relative path before comparing linked tools. Compile and run the exception test entirely inside Lowland. A matching version string alone is insufficient.
+2. **Highest remaining bootstrap risk** is Rust. Isolate stage0, native build scripts and macros, the patched LLVM interface, target std, rustc and Cargo. Check host tools separately from the guest sysroot.
+3. Build and boot the kernel and agent independently. Assemble BusyBox and the SDK with explicit file conflicts, check the boot and rebuild the package set. The original BusyBox experiment used different compiler inputs and was not repeated here.
+4. Publish a seed with a trusted provenance record and stable mirrors, test substitution on a machine with no Linux executor and compare clean rebuilds on separate hosts. Retain the existing route until this works. No production signing, CI publication, sandbox hardening, cross-host reproducibility or macOS or browser testing was done here.
 
-**Questions for Tom**
+Decisions for Tom are whether to ship only final seed images or also the intermediate input closures, which Alpine key and mirror policy to trust, and whether the cold path needs bit identity with the reference or functional equivalence plus a documented diff.
 
-* Is a pinned Alpine binary base plus a separate Rust stage0 acceptable as the starting trust boundary?
-* Should releases require a from-source Linux build every time, or keep that path for recovery and periodic independent checks if guest self-hosting works?
-* Which controlled Linux builder should be allowed to publish bootstrap results, and should a second builder have to reproduce them first?
+## Repeating it
 
-## Repeating the experiment
-
-Use a fresh local directory on an overlay-capable filesystem. Put Node 26, GNU tar, curl, git and non-setuid Bubblewrap with overlay support on PATH. Set LINUX and LLVM to local checkouts containing the pinned commits if the default paths differ. From the repository root, run within a suitable resource scope, as here.
+Use an x86-64 Linux builder with unprivileged namespaces, Bubblewrap overlay support, Node 26, git and gzip. Set LINUX and LLVM to existing local checkouts containing the pinned revisions if the defaults differ. Supply the matching Lowland kernel and agent at the usual asset paths for guest commands. Use a fresh local directory and suitable resource limits. The automatic build does not resolve an index. Only run lock.ts when deliberately updating the lock.
 
 ```sh
 work=$(mktemp -d)
 exp=experiments/host-bootstrap
-systemd-run --user --scope -p MemoryMax=7500M -p MemorySwapMax=0 -p CPUQuota=600% \
-  taskset -c 0-5 bash -ec '
-    "$1/alpine.sh" "$2"
-    node "$1/run.ts" "$2" agent
-    node "$1/run.ts" "$2"
-    node "$1/check.ts" "$2"
-  ' bash "$exp" "$work"
+bash "$exp/sources.sh" "$work"
+node "$exp/root.ts" "$work"
+node "$exp/toolchain.ts" "$work" smoke
+node "$exp/toolchain.ts" "$work" smoke --cached
 ```
 
-The optional `node "$exp/run.ts" "$work" guest` runs the shell graph with the checkout's machine assets. For the fresh-agent check I supplied the new `$work/agent.cpio` and the existing matching kernel at the normal asset paths in an otherwise empty assets directory. Use a fresh guest cache when changing the machine assets. The scripts leave the scratch store under `$work`.
+Other targets are preflight, headers, native, musl, runtimes, probe, parts, partial, guest, usr, guestcc and guestsmoke. The last three require the complete guest toolchain. To use the measured partial path, place Types.cpp.o, libLLVMDemangle.a and the generated Config directory in `$work/parts/` and use `partial --saved-parts`. The earlier run.ts and check.ts comparison requires the optional second argument busybox to sources.sh. Tests for the reader run with `node --test experiments/host-bootstrap/apk.test.ts`.
+
+## Verification and scope
+
+The tags PR changes four files (+148, −4) and passed 56 local build tests plus package, web and test type checks. It was marked ready with 174 passing checks, two skipped and none pending or failed. It contains no Linux executor or Alpine recipe.
+
+The separate local experiment changes 23 files relative to local/host-bootstrap, including this report, the key, the lock and the existing LLVM 23 port patch from the toolchain stack. Four lines changed outside this directory, all for the internal binary callback, including the CI download scanner. There is no publication fix. All 67 build, CI and archive tests passed locally, along with experiment, package, web and test type checks. A warm rebuild of the Alpine root from cached packages took 17.8 s under a two-core limit and reproduced tree 3a32dd6426d276c2e82dd7eae9d900376bfd1fe1e042dea6c0906273cb857c1d.

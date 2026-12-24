@@ -581,7 +581,7 @@ async function build_once(
         const blob =
           (await store.get(built.hash, signal)) ??
           (await files(store, built.packs, signal)(built.hash, built.size));
-        return source.make(await blob.text());
+        return source.make(blob);
       })();
       derivations.set(source, made);
     }

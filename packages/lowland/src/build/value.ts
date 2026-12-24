@@ -76,7 +76,7 @@ export type Source =
   | {
       readonly kind: "derive";
       readonly file: Artifact;
-      readonly make: (text: string) => Artifact;
+      readonly make: (blob: Blob) => Promise<Artifact>;
     }
   | Exec;
 
@@ -271,7 +271,7 @@ export function prebuilt(hash: Hash): Artifact {
  */
 export function derive(file: Artifact, make_artifact: (text: string) => Artifact): Artifact {
   check_artifact(file, "derive()'s file");
-  return make({ kind: "derive", file, make: make_artifact });
+  return make({ kind: "derive", file, make: async (blob) => make_artifact(await blob.text()) });
 }
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;

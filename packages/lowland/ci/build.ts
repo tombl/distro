@@ -67,7 +67,7 @@ export async function downloads(targets: readonly Target[], store: Store): Promi
       const file = await build(source.file, { store, offline: true, executor: lookup }).catch(
         () => undefined,
       );
-      if (file) await visit(source.make(await (await file.read()).text()));
+      if (file) await visit(await source.make(await file.read()));
     }
   };
   await Promise.all(targets.map(({ artifact }) => visit(artifact)));

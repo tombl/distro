@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: MIT
 
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
-import { build, fetch, file, host, tree } from "../../packages/lowland/src/build/index.ts";
+import {
+  build,
+  fetch,
+  file,
+  host,
+  prebuilt,
+  tree,
+} from "../../packages/lowland/src/build/index.ts";
 import { diskStore } from "../../packages/lowland/src/node/disk-store.ts";
 import { settings } from "../../packages/lowland/src/pkgs/busybox/recipe.ts";
 import pin from "../../packages/lowland/src/pkgs/busybox/source.json" with { type: "json" };
@@ -15,7 +22,7 @@ const store = diskStore(join(dir, "store"));
 const local = (name: string) => host(pathToFileURL(join(dir, name)));
 const inputs = await build(
   tree({
-    "/alpine": local("alpine"),
+    "/alpine": prebuilt(await readFile(join(dir, "alpine.hash"), "utf8")),
     "/linux.tar": local("linux.tar"),
     "/rt.tar": local("rt.tar"),
     "/wasm-clang": host(new URL("./wasm-clang", import.meta.url)),

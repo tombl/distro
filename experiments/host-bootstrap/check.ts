@@ -4,19 +4,19 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import {
   build,
   exec,
   file,
-  host,
+  prebuilt,
+  select,
   httpStore,
-  memoryStore,
   symlink,
   tree,
 } from "../../packages/lowland/src/build/index.ts";
 import { bootstrap, requires } from "./graph.ts";
 import { hostExecutor } from "./host.ts";
+import { diskStore } from "../../packages/lowland/src/node/disk-store.ts";
 
 const dir = process.argv[2]!;
 // Use the whole disk store as a read-only HTTP fixture, including input
@@ -54,7 +54,8 @@ try {
   server.close();
 }
 
-const native = (path: string) => host(pathToFileURL(join(dir, "alpine", path)));
+const alpine = prebuilt(await readFile(join(dir, "alpine.hash"), "utf8"));
+const native = (path: string) => select(alpine, "/" + path);
 const loader = "/lib/ld-musl-x86_64.so.1";
 const root = tree({
   "/bin/busybox": native("bin/busybox"),
@@ -62,7 +63,7 @@ const root = tree({
   "/lib/libc.musl-x86_64.so.1": symlink(loader),
   "/work/input": file("original"),
 });
-const options = { store: memoryStore(), executors: [hostExecutor] };
+const options = { store: diskStore(join(dir, "store")), executors: [hostExecutor] };
 const step = (script: string) =>
   exec({
     root,
