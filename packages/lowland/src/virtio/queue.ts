@@ -212,6 +212,21 @@ export class PackedVirtqueue implements Virtqueue {
     return index;
   }
 
+  #batch?: VirtqueueCompletion[];
+
+  // A polling guest can consume a packet as soon as it sees its first used
+  // buffer. Reserve slots in order, then publish that buffer last.
+  releaseTogether(release: () => void) {
+    const batch: VirtqueueCompletion[] = [];
+    this.#batch = batch;
+    try {
+      release();
+    } finally {
+      this.#batch = undefined;
+    }
+    for (let i = batch.length - 1; i >= 0; i--) this.#publish(batch[i]!);
+  }
+
   #release(id: number, skip: number, written: number) {
     if (!this.#valid || !this.#is_current()) return;
 
@@ -242,6 +257,7 @@ export class PackedVirtqueue implements Virtqueue {
       this.#used_wrap = !this.#used_wrap;
     }
 
-    this.#publish(completion);
+    if (this.#batch) this.#batch.push(completion);
+    else this.#publish(completion);
   }
 }

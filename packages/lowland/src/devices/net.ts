@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT
 
-import { Bytes, Struct, U16LE, U8 } from "../bytes/index.ts";
+import { Struct, U16LE, U8 } from "../bytes/index.ts";
 import { finishes_before } from "../internal/abort.ts";
 import { assert } from "../internal/assert.ts";
 import { checksum } from "../internal/checksum.ts";
 import {
   device_mac,
+  guest_receivers,
   type EthernetNetwork,
   type EthernetPort,
   type MacAddress,
 } from "../internal/ethernet.ts";
+import { PackedVirtqueue } from "../virtio/queue.ts";
 import { tcp_segments } from "../internal/offload.ts";
 import {
-  RxQueue,
   virtioDevice,
   type VirtioContext,
   type VirtioDevice,
@@ -30,16 +31,18 @@ const MAX_PENDING_FRAMES = 256;
 const NetFeatures = {
   /** The guest may leave a TCP or UDP checksum for the device to finish. */
   CSUM: 1n << 0n,
+  GUEST_CSUM: 1n << 1n,
+  GUEST_TSO4: 1n << 7n,
   /** The guest takes its address from the configuration. */
   MAC: 1n << 5n,
   /** The guest may send TCP/IPv4 frames of up to 64 KiB. */
   HOST_TSO4: 1n << 11n,
+  // Without mergeable buffers Linux reserves MAX_SKB_FRAGS pages per slot.
+  MRG_RXBUF: 1n << 15n,
 } as const;
 const NEEDS_CHECKSUM = 1;
 const GSO_TCPV4 = 1;
 
-// Modern virtio-net always uses virtio_net_hdr_mrg_rxbuf, even when the
-// mergeable-buffer feature itself is not offered.
 class VirtioNetHeader extends Struct({
   flags: U8,
   gso_type: U8,
@@ -68,79 +71,118 @@ export interface NetworkDeviceOptions {
   dhcp?: boolean;
 }
 
-function write_frame(chain: VirtqueueChain, frame: Uint8Array) {
-  const packet = new Bytes(VirtioNetHeader.size + frame.byteLength);
-  packet.alloc(VirtioNetHeader).value = {
-    flags: 0,
-    gso_type: 0,
-    header_length: 0,
-    gso_size: 0,
-    checksum_start: 0,
-    checksum_offset: 0,
-    buffer_count: 1,
-  };
-  packet.append(frame);
-  const bytes = packet.array;
+function write_frame(chains: VirtqueueChain[], { frame, segment_size }: PendingFrame) {
+  // The switch permits GSO here only from the host, whose data frames have
+  // untagged Ethernet and fixed IPv4 and TCP headers without options.
+  const header = new Uint8Array(VirtioNetHeader.size);
+  VirtioNetHeader.set(new DataView(header.buffer), 0, {
+    flags: segment_size ? NEEDS_CHECKSUM : 0,
+    gso_type: segment_size ? GSO_TCPV4 : 0,
+    header_length: segment_size ? 14 + 20 + 20 : 0,
+    gso_size: segment_size ?? 0,
+    checksum_start: segment_size ? 14 + 20 : 0,
+    checksum_offset: segment_size ? 16 : 0,
+    buffer_count: chains.length,
+  });
   let offset = 0;
-  for (const descriptor of chain) {
-    assert(descriptor.writable, "virtio-net receive descriptor must be writable");
-    const length = Math.min(bytes.byteLength - offset, descriptor.array.byteLength);
-    if (length > 0) descriptor.array.set(bytes.subarray(offset, offset + length));
-    offset += length;
+  for (const chain of chains) {
+    const before = offset;
+    for (const { array, writable } of chain) {
+      assert(writable, "virtio-net receive descriptor must be writable");
+      const prefix = header.subarray(offset, offset + array.length);
+      array.set(prefix);
+      offset += prefix.length;
+      if (prefix.length === array.length) continue;
+      const start = offset - header.length;
+      const bytes = frame.subarray(start, start + array.length - prefix.length);
+      array.set(bytes, prefix.length);
+      offset += bytes.length;
+    }
+    chain.release(offset - before);
   }
-  assert(offset === bytes.byteLength, "virtio-net receive buffer is too small");
-  return offset;
 }
 
 interface PendingFrame {
   frame: Uint8Array;
+  segment_size?: number;
   delivered?: PromiseWithResolvers<void>;
 }
 
 class NetworkDriver implements VirtioDriver {
   readonly id = 1;
   readonly queues = 2;
-  readonly features = NetFeatures.CSUM | NetFeatures.MAC | NetFeatures.HOST_TSO4;
+  readonly features =
+    NetFeatures.CSUM |
+    NetFeatures.MAC |
+    NetFeatures.HOST_TSO4 |
+    NetFeatures.GUEST_CSUM |
+    NetFeatures.GUEST_TSO4 |
+    NetFeatures.MRG_RXBUF;
   readonly config: Uint8Array;
   readonly #lifetime: AbortSignal;
   readonly #port: EthernetPort;
-  readonly #rx = new RxQueue();
+  readonly #rx: VirtqueueChain[] = [];
+  #queue?: PackedVirtqueue;
   readonly #pending: PendingFrame[] = [];
 
   constructor({ signal }: VirtioContext, network: EthernetNetwork, macAddress: MacAddress) {
     this.config = Uint8Array.from(macAddress);
     this.#lifetime = signal;
-    this.#port = network.addPort((frame) => this.#receive(frame));
+    const receive = (frame: Uint8Array, _source: AbortSignal, size?: number) =>
+      this.#receive(frame, size);
+    guest_receivers.add(receive);
+    this.#port = network.addPort(receive);
     signal.addEventListener("abort", () => {
       this.#port.close();
-      this.#rx.close();
+      this.#rx.length = 0;
       for (const { delivered } of this.#pending.splice(0)) delivered?.resolve();
     });
   }
 
-  #receive(frame: Uint8Array): void | Promise<void> {
+  #receive(frame: Uint8Array, segment_size?: number): void | Promise<void> {
     if (this.#lifetime.aborted || this.#pending.length >= MAX_PENDING_FRAMES) return;
-    const pending: PendingFrame = { frame: frame.slice() };
+    const pending: PendingFrame = { frame, segment_size };
+    if (!this.#pending.length && this.#deliver(pending)) return;
+    pending.frame = frame.slice();
     this.#pending.push(pending);
-    this.#flush();
     if (this.#pending.length <= RECEIVE_BACKLOG) return;
     pending.delivered = Promise.withResolvers();
     return pending.delivered.promise;
   }
 
-  #flush() {
-    while (
-      this.#pending.length > 0 &&
-      this.#rx.deliver((chain) => write_frame(chain, this.#pending[0]!.frame))
-    ) {
-      this.#pending.shift()!.delivered?.resolve();
+  #deliver(pending: PendingFrame) {
+    let remaining = VirtioNetHeader.size + pending.frame.length;
+    let count = 0;
+    while (remaining > 0) {
+      const chain = this.#rx[count++];
+      if (!chain) return false;
+      for (const buffer of chain) remaining -= buffer.array.length;
     }
+    const chains = this.#rx.splice(0, count);
+    if (count === 1) write_frame(chains, pending);
+    else this.#queue!.releaseTogether(() => write_frame(chains, pending));
+    return true;
   }
 
   kick(index: number, queue: Virtqueue, signal: AbortSignal) {
     if (index === 0) {
-      this.#rx.post(queue, signal);
-      this.#flush();
+      if (signal.aborted) return;
+      if (this.#queue !== queue) {
+        assert(queue instanceof PackedVirtqueue);
+        this.#queue = queue;
+        signal.addEventListener(
+          "abort",
+          () => {
+            this.#rx.length = 0;
+            this.#queue = undefined;
+          },
+          { once: true },
+        );
+      }
+      for (const chain of queue) this.#rx.push(chain);
+      while (this.#pending.length && this.#deliver(this.#pending[0]!)) {
+        this.#pending.shift()!.delivered?.resolve();
+      }
       return;
     }
     return this.#transmit(queue, signal);
@@ -156,11 +198,15 @@ class NetworkDriver implements VirtioDriver {
         length += descriptor.array.byteLength;
       }
       assert(length >= VirtioNetHeader.size, "short virtio-net transmit header");
-      const packet = new Bytes(length);
-      for (const chunk of chunks) packet.append(chunk);
+      const packet = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        packet.set(chunk, offset);
+        offset += chunk.length;
+      }
       // Holding the chain until the network accepts the frame throttles the
       // guest, but a recipient that never does must not hold up a reset.
-      if (!(await finishes_before(signal, this.#send(packet.array)))) return;
+      if (!(await finishes_before(signal, this.#send(packet)))) return;
       chain.release(0);
     }
   }
