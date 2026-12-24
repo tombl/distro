@@ -249,6 +249,10 @@ in
       pthread-getattr-main = installedCheck { name = "pthread-getattr-main"; };
       pthread-no-tls = installedCheck { name = "pthread-no-tls"; };
       thread-local = installedCheck { name = "thread-local"; };
+      thread-local-destructors = installedCheck {
+        name = "thread-local-destructors";
+        source = "tests/thread-local-destructors.cpp";
+      };
       threads = installedCheck { name = "threads"; };
       syscall-64bit-args = installedCheck {
         name = "syscall-64bit-args";
