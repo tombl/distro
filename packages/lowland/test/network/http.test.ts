@@ -361,6 +361,33 @@ describe("fetchToHttp", () => {
     assert.equal(await response.text(), "ok");
   });
 
+  it("keeps sending a body after the server starts to respond", async () => {
+    const pair = connection_pair();
+    const first = Promise.withResolvers<void>();
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          controller.enqueue(encoder.encode("before "));
+          await first.promise;
+          controller.enqueue(encoder.encode("after"));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const pending = fetchToHttp(async () => pair.connection)(
+      new Request("http://a.test/", { method: "POST", body, duplex: "half" } as RequestInit),
+    );
+    const writer = pair.session.writable.getWriter();
+    const received = read_request(pair.session.readable.getReader());
+    await writer.write(encoder.encode("HTTP/1.1 200 OK\r\n\r\n"));
+    const response = await pending;
+    first.resolve();
+    assert.match(await received, /before .*after/s);
+    await writer.close();
+    assert.equal(await response.text(), "");
+  });
+
   it("reads a body to the end of the connection without framing", async () => {
     const { connect } = server(async (_request, writer) => {
       await writer.write(encoder.encode("HTTP/1.0 200 OK\r\n\r\npart one, "));

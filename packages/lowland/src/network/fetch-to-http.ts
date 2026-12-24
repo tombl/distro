@@ -81,8 +81,6 @@ export function fetchToHttp(
         framing === undefined && request.body !== null,
         (value) => {
           request_reader = value;
-          if (responded && value)
-            void value.cancel("server responded before upload completed").catch(() => {});
         },
       );
       // Keep parsing concurrently. An already-parsed final response is
@@ -110,12 +108,10 @@ export function fetchToHttp(
       const { status, text } = parsed!;
       if (status === 101) throw new Error("HTTP protocol upgrades are not supported");
 
-      // A server may reject an upload without consuming it. Stop pulling new
-      // body bytes; any write already waiting on the TCP window is released
-      // when the response body closes the connection.
+      // A server may answer while it still reads the upload, so keep sending.
+      // If it never reads the rest, the end of the response body closes the
+      // connection, which fails the waiting write and cancels the upload.
       responded = true;
-      if (request_reader)
-        void request_reader.cancel("server responded before upload completed").catch(() => {});
 
       const exposed = new Headers(head.headers);
       strip_hop_by_hop(exposed);
