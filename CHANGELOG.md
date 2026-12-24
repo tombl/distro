@@ -53,6 +53,8 @@
   Select a named export with a second argument and write the result with
   `-o`. The command shares its executor and content cache format with
   `lowland/build`. Use `--shell on-error` to inspect a failed build in place.
+  Finished builds of Lowland's own packages come from https://cache.low.land
+  unless you pass `--no-cache`.
 - With a root, the guest agent's default boot mounts a tmpfs at `/run` and
   `/tmp` unless the mount table has entries there.
 - `guest.spawn(argv, { terminal })` runs a process on a guest pseudoterminal as
@@ -189,8 +191,17 @@
   transfers and resets reliable.
 - A block storage call that throws or rejects fails only its request, which
   the guest sees as EIO, instead of stopping the machine.
+- Fixed an I/O error on the first open of a file in a shared directory that an
+  NFS client had just written, when the NFS server itself runs the machine.
 - Fixed `ADB integrity error`s when an apk package was rebuilt: the
   repository publishes content-addressed package files.
+- Fixed `timed out connecting to guest vsock port 1025` ending long builds. A
+  guest whose programs compute on every CPU can take longer than 5 seconds to
+  answer. Once a guest has answered, `connect()` on its vsock device has no
+  deadline unless you pass `timeoutMs`. It still rejects when the guest refuses
+  the connection or the machine ends.
+- Fixed device interrupts, and with them the host's connections, waiting for a
+  program that computes on one CPU while other CPUs are idle.
 - Fixed processes without a console receiving each other's standard
   descriptors, which made `exec()` of a missing program resolve instead of
   rejecting with `ENOENT`.
@@ -228,6 +239,9 @@
 - Fixed HTTPS `wget` exiting with status 139 after a successful download.
 - Fixed `jq` running out of memory on files past about 10 MB, and `qjs` past
   about 50 MB.
+- Fixed programs running out of memory while growing a large buffer.
+  `realloc()` extends it where it is when the memory after it is free, instead
+  of copying it each time.
 - In WebKit, closing a machine soon after it started could keep up to 4 GiB of
   the page's address space for as long as the page was open.
 - Fixed writes through unbuffered `FILE` streams failing with `EINVAL` on

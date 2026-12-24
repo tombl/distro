@@ -338,3 +338,38 @@ test("cancelling a pending connect resets the peer and leaves the device usable"
   await assert.rejects(next, /reset while connecting/);
   await device.virtio.close();
 });
+
+test("only a guest that has never answered has a default deadline to connect", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const device = vsockDevice();
+  const vm = guest(device);
+  const timed_out = /timed out connecting to guest vsock port/;
+  const silent = assert.rejects(device.connect(8080), timed_out);
+  t.mock.timers.tick(5000);
+  await silent;
+
+  // Any packet will do. This one belongs to no connection.
+  vm.send(9, 9, Op.RST);
+  let settled = false;
+  const patient = device.connect(8081).finally(() => (settled = true));
+  const asked = assert.rejects(device.connect(8082, { timeoutMs: 1000 }), timed_out);
+  t.mock.timers.tick(3_600_000);
+  await asked;
+  assert.equal(settled, false);
+
+  // The machine ending still ends the wait at once.
+  const ended = assert.rejects(patient, /reset while connecting/);
+  await close_device(device);
+  await ended;
+
+  const restarted = vsockDevice();
+  const next = guest(restarted);
+  next.send(9, 9, Op.RST);
+  next.reset();
+  // The reset reaches the driver in a later turn.
+  await new Promise((resolve) => setImmediate(resolve));
+  const again = assert.rejects(restarted.connect(8080), timed_out);
+  t.mock.timers.tick(5000);
+  await again;
+  await restarted.virtio.close();
+});

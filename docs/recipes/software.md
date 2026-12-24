@@ -125,7 +125,7 @@ libraries in `buildInputs`. Add packages to the image in `flake.nix`:
 ```nix
 image = wasmpkgs.mkImage {
   name = "hello";
-  packages = [ wasmpkgs.busybox wasmpkgs.jq hello ];
+  packages = [ wasmpkgs.busybox wasmpkgs.xz hello ];
   files."/etc/motd" = ./motd;
 };
 ```
@@ -140,4 +140,4 @@ npx lowland image -p ./result/hello-1.0-r0.apk -o hello.erofs
 ```
 
 Local packages are not signed, so install only ones you trust. Declare what a
-package needs at runtime with `passthru.apk.depends = [ "jq" ];`.
+package needs at runtime with `passthru.apk.depends = [ "ca-certificates" ];`.

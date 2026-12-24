@@ -19,10 +19,26 @@
 }:
 
 let
-  byName = ./by-name;
-  names = builtins.attrNames (
-    lib.filterAttrs (_: type: type == "directory") (builtins.readDir byName)
-  );
+  # In a tree of their own, so that a path outside a directory stands out.
+  byName = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [
+      ../bootstrap/by-name
+      ./by-name
+    ];
+  };
+  files =
+    lib.concatMap
+      (
+        root:
+        map (name: root + "/${name}/package.nix") (
+          builtins.attrNames (lib.filterAttrs (_: type: type == "directory") (builtins.readDir root))
+        )
+      )
+      [
+        ../bootstrap/by-name
+        ./by-name
+      ];
 
   isWrapper =
     value:
@@ -45,19 +61,11 @@ let
           prefix = "jsPackages.";
           set = wasmpkgs.jsPackages;
         }
-        {
-          prefix = "apps.";
-          set = wasmpkgs.apps;
-        }
       ];
 
-  takesPkgs = builtins.filter (
-    name:
-    let
-      file = byName + "/${name}/package.nix";
-    in
-    builtins.pathExists file && builtins.functionArgs (import file) ? pkgs
-  ) names;
+  takesPkgs = map (file: baseNameOf (dirOf file)) (
+    builtins.filter (file: builtins.pathExists file && builtins.functionArgs (import file) ? pkgs) files
+  );
 in
 pkgs.runCommand "by-name-check"
   {
@@ -72,7 +80,7 @@ pkgs.runCommand "by-name-check"
       status=1
     }
 
-    for dir in "$byName"/*/; do
+    for dir in "$byName"/*/by-name/*/; do
       dir=''${dir%/}
       name=''${dir##*/}
       [ -f "$dir/package.nix" ] || fail "by-name/$name has no package.nix"

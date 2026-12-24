@@ -12,9 +12,8 @@
 // mentions its name. Either way a missing asset is one the output neither
 // contains nor references.
 //
-// It bundles whichever lowland node_modules resolves to: the workspace
-// package after `pnpm --filter=lowland build` and `pnpm artifacts`, or the
-// packed package in the Nix check.
+// It bundles the lowland that node_modules resolves to: the workspace package,
+// which `pnpm bundle-check` builds first.
 
 import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join, relative } from "node:path";

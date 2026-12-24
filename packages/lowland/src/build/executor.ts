@@ -270,9 +270,10 @@ async function store_output(output: Captured, context: StepContext): Promise<Bui
   }
 }
 
-// The machine ABI includes the kernel and agent, mount policy, environment
-// and capture semantics. Bump on an observable change. Cache lookups need
-// neither machine assets nor the runtime itself.
+// The machine ABI includes the agent, mount policy, environment and capture
+// semantics. Bump on an observable change. The kernel is left out on purpose:
+// a new one builds nothing again. Cache lookups need neither machine assets
+// nor the runtime itself.
 export const machineExecutor: Executor = {
   identity: `lowland.machine/2;cpus=${BUILD_CPUS}`,
   async run(step, context) {

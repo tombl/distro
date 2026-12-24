@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { testAsset } from "../../../scripts/test-assets.ts";
 import { expect, test } from "./opfs.ts";
 
 // The deployed site, from the config's second web server.
@@ -81,7 +80,7 @@ test.beforeEach(async ({ page }) => {
 // Supply the test trust root from the local fixture, independently of the
 // package server. Only the live guest's temporary overlay changes.
 async function trustCandidate(input: Locator) {
-  const key = await readFile(await testAsset("site-test.rsa.pub"), "base64");
+  const key = await readFile(new URL("../build/test.rsa.pub", import.meta.url), "base64");
   await run(input, `echo ${key} | base64 -d > /etc/apk/keys/site.rsa.pub`);
 }
 
@@ -98,6 +97,21 @@ test("the live guest only accepts the candidate index with its test key", async 
   await trustCandidate(input);
   await run(input, `${probe} && printf 'candidate-%s\\n' verified`);
   await expectOutput(page, /^candidate-verified$/m, { timeout: 30_000 });
+});
+
+test("the live system upgrades its packages from the repository", async ({ page }) => {
+  await page.goto("/?webgl=0&live=1");
+  const input = await waitForShell(page);
+  await trustCandidate(input);
+  // The repository has the image's own packages, and one that is newer.
+  await run(input, "apk upgrade && printf 'upgrade-%s\\n' done");
+  await expectOutput(page, /\(1\/1\) Upgrading lowland-workspace \(\S+-r0 -> \S+-r1\)/, {
+    timeout: 30_000,
+  });
+  await expectOutput(page, /^upgrade-done$/m);
+  // A version there would hold its package back.
+  await run(input, "printf 'world-%s\\n' $(cat /etc/apk/world | tr '\\n' ,)");
+  await expectOutput(page, /^world-[a-z0-9,-]+$/m);
 });
 
 test("closing the page asks first while Linux runs, and a reboot does not", async ({ page }) => {

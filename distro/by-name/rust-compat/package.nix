@@ -80,24 +80,28 @@ let
       {
         nativeBuildInputs = [
           generator
-          # Linux headers_install builds host helpers; use the build-platform
-          # clang with its host sysroot. Bindgen itself is linked to the
-          # patched libclang through the generator derivation above.
-          pkgs.clang
           pkgs.gnumake
           pkgs.patch
-          pkgs.rsync
           pkgs.rustfmt
         ];
       }
       ''
         cp -r ${generatorSource} generator-source
         chmod -R u+w generator-source
-        cp -r ${linux.src} generator-source/gen/linux
-        chmod -R u+w generator-source/gen/linux
+        # The generator only runs `make headers_install` in the kernel's tree.
+        # Give it the installed headers, whose store path depends on their
+        # contents alone. With the kernel's source here, every kernel update
+        # would change the Rust toolchain, and with it the Rust seed.
+        mkdir generator-source/gen/linux
+        printf 'headers_install:\n\tcp -r --no-preserve=mode %s/. $(INSTALL_HDR_PATH)\n' \
+          ${linux.headers} > generator-source/gen/linux/Makefile
         (cd generator-source/gen && ${generator}/bin/gen)
 
         general=generator-source/src/wasm32/general.rs
+        # Clang reports a macro to the generator even when the header undefines it
+        # later, as the kernel's does for the memory syscalls it lacks.
+        sed -n 's/^#undef \(__NR[0-9A-Za-z_]*\)$/\1/p' ${linux.headers}/include/asm/unistd.h |
+          while read -r name; do sed -i "/^pub const $name:/d" "$general"; done
         grep -Fqx 'pub const __NR_clone: u32 = 220;' "$general"
         grep -Fqx 'pub const __NR_futex_time64: u32 = 422;' "$general"
         grep -Fqx 'pub const __NR_set_thread_area: u32 = 244;' "$general"

@@ -20,15 +20,15 @@ let
     };
 in
 {
-  # Runs one project of a package's Playwright suite with `pnpm test`, using
-  # the workspace's @playwright/test and nixpkgs' matching browser builds.
+  # Runs a package's Playwright suite with the given config, using the
+  # workspace's @playwright/test and nixpkgs' matching browser builds.
   mkCheck =
     {
       name,
       package,
       directory,
-      project,
-      browser ? project,
+      config,
+      browser,
       built,
       assets,
       paths ? [ ],
@@ -66,8 +66,7 @@ in
         fi
 
         ${setup}
-        pnpm --filter=${package} check
-        pnpm --filter=${package} test --project=${project} --reporter=line
+        pnpm --filter=${package} exec playwright test --config ${config} --reporter=line
       '';
     };
 }

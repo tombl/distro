@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-import { type Artifact, exec, tree } from "../../build/value.ts";
+import { type Artifact, exec, tree, union } from "../../build/value.ts";
+import apk_tools from "../apk-tools/recipe.ts";
 import type { Package } from "./pkg.ts";
-import { BUILD_ENV, seed } from "./seed.ts";
+import { BUILD_ENV, shell } from "./seed.ts";
 
 const arch = "wasm32";
 
 export interface ApkBuildOptions {
-  /** Tools for packaging. Defaults to the seed, which includes apk and BusyBox. */
+  /** Tools for packaging. Defaults to the seed's BusyBox and apk-tools. */
   readonly root?: Artifact;
 }
 
@@ -17,14 +18,19 @@ function version(pkg: Package) {
   return `${pkg.version}-r${revision}`;
 }
 
+// Only the program: the APKs are local, so the CA certificates aren't needed.
+const tools = () => union(shell, apk_tools().output);
+
 /** Pack only this output. apk installs its dependencies separately. */
-function pack(pkg: Package, { root = seed }: ApkBuildOptions = {}): Artifact {
+function pack(pkg: Package, { root = tools() }: ApkBuildOptions = {}): Artifact {
+  for (const key of ["description", "license"] as const)
+    if (!pkg[key]) throw new TypeError(`${pkg.name} needs a ${key} to be packed as an APK`);
   const depends = [...new Set(pkg.runtimeDeps.map((dep) => dep.name))];
   const info = {
     arch,
     depends: depends.join(" "),
-    description: pkg.apk?.description ?? pkg.name,
-    license: pkg.license ?? "unknown",
+    description: pkg.description,
+    license: pkg.license,
     name: pkg.name,
     origin: pkg.name,
     provides: pkg.apk?.provides?.join(" "),
@@ -89,7 +95,7 @@ export interface RepositoryOptions extends ApkBuildOptions {
 
 /** Build an unsigned repository of exactly the listed packages. */
 function repository(packages: readonly Package[], options: RepositoryOptions = {}): Artifact {
-  const { root = seed, description = "Lowland" } = options;
+  const { root = tools(), description = "Lowland" } = options;
   const files: Record<string, Artifact> = {};
   function add(name: string, file: Artifact) {
     if (!/^[A-Za-z0-9_+][A-Za-z0-9_.+~-]*\.apk$/.test(name))
@@ -114,5 +120,47 @@ function repository(packages: readonly Package[], options: RepositoryOptions = {
   });
 }
 
-/** Create an unsigned package with apk(pkg), or an index with apk.repository(packages). */
-export const apk = Object.assign(pack, { repository });
+/** The packages and everything they need at run time. */
+function closure(packages: readonly Package[]): Package[] {
+  const found = new Set<Package>();
+  const visit = (pkg: Package) => {
+    if (found.has(pkg)) return;
+    found.add(pkg);
+    pkg.runtimeDeps.forEach(visit);
+  };
+  packages.forEach(visit);
+  return [...found];
+}
+
+/**
+ * A system tree with apk's database: what `apk add` installs for these
+ * packages, plus the directories a system mounts on. Its users can upgrade the
+ * packages and remove them, and dependencies go once nothing needs them.
+ */
+function install_system(packages: readonly Package[], { root = tools() }: ApkBuildOptions = {}) {
+  return exec({
+    label: "apk add",
+    root: tree({ "/": root, "/repository": repository(closure(packages), { root }) }),
+    env: BUILD_ENV,
+    argv: [
+      "sh",
+      "-euc",
+      // apk records these arguments in /etc/apk/world, so a version there would
+      // stop upgrades. Its log has the time and this build's paths.
+      `apk --root /out --arch ${arch} --allow-untrusted --no-network \
+  --repository /repository/${arch}/Packages.adb add --initdb "$@"
+mv /out/var/log/apk.log /tmp
+cd /out
+mkdir -p dev mnt proc root run sys
+mkdir -m 1777 tmp`,
+      "apk",
+      ...packages.map(({ name }) => name),
+    ],
+  });
+}
+
+/**
+ * Create an unsigned package with apk(pkg), an index with
+ * apk.repository(packages), or a system with apk.install(packages).
+ */
+export const apk = Object.assign(pack, { repository, install: install_system });

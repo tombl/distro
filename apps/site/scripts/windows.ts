@@ -127,6 +127,7 @@ await esbuild({
   external: ["../display/display.js"],
   outdir: www,
 });
+await esbuild({ entryPoints: ["../display/display.ts"], outdir: www + "/display" });
 await esbuild({
   entryPoints: [
     "palette.ts",

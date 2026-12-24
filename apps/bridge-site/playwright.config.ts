@@ -7,6 +7,8 @@ export default defineConfig({
   workers: 1,
   webServer: {
     command: "node server.ts",
+    // The first run may have to build BusyBox for the guest's image.
+    timeout: 30 * 60_000,
     // The main URL must be same-site with the dynamically allocated
     // *.bridge.localhost origins. Playwright captures it as baseURL.
     wait: {

@@ -16,7 +16,7 @@
 
 ## Test infrastructure
 
-- Make basic-init's clone-job-control test fail rather than falling back to
+- Make the `job-control` kernel probe fail rather than falling back to
   `SIGSTOP`.
 - Exercise virtio console resize end-to-end in the PTY check.
 - Return guest address suffixes to the pool instead of imposing a 253-spawn

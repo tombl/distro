@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { constants } from "node:fs";
 import {
   lstat,
@@ -318,6 +319,50 @@ test("node virtio-fs adapter never waits for the other end of a FIFO", async () 
   await filesystem.release(node, handle);
   await assert.rejects(filesystem.open(node, linux_open.writeonly), SystemError);
 });
+
+// Holds a write lease on a file, as an NFS server does for a client that has it
+// cached, and gives it up 100 ms after the kernel asks.
+const LEASE = `
+import fcntl, os, signal, sys, time
+file = os.open(sys.argv[1], os.O_RDWR)
+signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGIO])
+fcntl.fcntl(file, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+print("held", flush=True)
+signal.sigwait([signal.SIGIO])
+time.sleep(0.1)
+fcntl.fcntl(file, fcntl.F_SETLEASE, fcntl.F_UNLCK)
+`;
+
+test(
+  "node virtio-fs adapter opens a file another program holds a lease on",
+  { skip: process.platform !== "linux" },
+  async (t) => {
+    const filesystem = new NodeFS(shared);
+    const file = path.join(shared, "leased");
+    await writeFile(file, "contents");
+    const node = await filesystem.lookup(filesystem.root, "leased");
+    const leased = async (use: () => Promise<void>) => {
+      const holder = spawn("python3", ["-c", LEASE, file], {
+        stdio: ["ignore", "pipe", "inherit"],
+      });
+      t.after(() => holder.kill());
+      const exit = once(holder, "exit");
+      await Promise.race([once(holder.stdout, "data"), exit]);
+      await use();
+      assert.deepEqual(await exit, [0, null]);
+    };
+    await leased(async () => {
+      const handle = await filesystem.open!(node!, linux_open.readonly);
+      const data = await filesystem.read!(node!, handle, 0n, 8);
+      assert.equal(new TextDecoder().decode(data), "contents");
+      await filesystem.release!(node!, handle);
+    });
+    await leased(async () => {
+      assert.equal((await filesystem.setattr!(node!, { size: 3n })).size, 3n);
+    });
+    assert.equal(await readFile(file, "utf8"), "con");
+  },
+);
 
 test("node virtio-fs adapter closes a file once its reads and writes are done", async () => {
   const filesystem = new NodeFS(shared);
