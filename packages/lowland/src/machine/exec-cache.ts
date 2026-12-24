@@ -65,18 +65,61 @@ export function exec_cache_args(options: ExecCacheOptions | false | undefined): 
   return args;
 }
 
+/** Smaller programs compile in less time than it takes to notice. */
+const COMPILED_MIN_BYTES = 1 << 20;
+/** What one machine's exec cache keeps by default. */
+const COMPILED_MAX_BYTES = 256 << 20;
+
+/**
+ * Keeps the large programs that machines compile, so that later machines in
+ * this process start them compiled. V8 gives equal modules one copy of their
+ * code for as long as any of them is alive, and compares all their bytes
+ * first, so nothing here can be out of date: a program that changed is another
+ * module. Holding a Module is all it takes. No one ever asks for it back.
+ */
+export class CompiledPrograms {
+  // By size, a cheap way to tell a program compiled again from a new one.
+  // Two programs of one size only cost each other this.
+  readonly #modules = new Map<number, WebAssembly.Module>();
+  #bytes = 0;
+
+  /** How many programs it keeps. */
+  get size(): number {
+    return this.#modules.size;
+  }
+
+  add(module: WebAssembly.Module, bytes: number): void {
+    if (bytes < COMPILED_MIN_BYTES) return;
+    if (this.#modules.delete(bytes)) this.#bytes -= bytes;
+    this.#modules.set(bytes, module);
+    this.#bytes += bytes;
+    // The least recently compiled go first, but never the one just added.
+    for (const oldest of this.#modules.keys()) {
+      if (this.#bytes <= COMPILED_MAX_BYTES || oldest === bytes) break;
+      this.#modules.delete(oldest);
+      this.#bytes -= oldest;
+    }
+  }
+}
+
 /** The Modules of one boot's exec cache. */
 export class ExecModules {
   readonly #modules = new Map<number, WebAssembly.Module>();
+  readonly #compiled?: CompiledPrograms;
+
+  constructor(compiled?: CompiledPrograms) {
+    this.#compiled = compiled;
+  }
 
   get size(): number {
     return this.#modules.size;
   }
 
   /** Stores the image compile_end() published under handle. */
-  put(handle: number, module: WebAssembly.Module): void {
+  put(handle: number, module: WebAssembly.Module, bytes: number): void {
     assert(!this.#modules.has(handle), `exec cache handle ${handle} reused`);
     this.#modules.set(handle, module);
+    this.#compiled?.add(module, bytes);
   }
 
   /** The image for an exec successor of a cache hit, which the kernel holds. */

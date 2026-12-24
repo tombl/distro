@@ -5,7 +5,9 @@ import type { FileSystem, Guest } from "../guest/index.ts";
 import type { Built, Executor, Step, StepContext } from "./build.ts";
 import { BUILD_CPUS } from "./config.ts";
 import { unchecked_disk } from "./materialize.ts";
+import type { Store } from "./store.ts";
 import { closing } from "../internal/disposal.ts";
+import { CompiledPrograms } from "../machine/exec-cache.ts";
 
 const MAX_BYTES = 512 * 1024 * 1024;
 const MAX_ENTRIES = 100_000;
@@ -177,6 +179,10 @@ const step_error = (step: Step, error: unknown) =>
         { cause: error },
       );
 
+// The compiler is most of what a short step compiles. Steps that share a store
+// share what they compiled, and it goes when the store does.
+const compiled = new WeakMap<Store, CompiledPrograms>();
+
 async function execute(step: Step, context: StepContext): Promise<Built> {
   const { store, scratch, trees, signal, shell } = context;
   const { storage, checked } = await unchecked_disk(step.root, store, trees, signal);
@@ -201,7 +207,14 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   signal.throwIfAborted();
   // Scratch directories are the only host shares. There are no writable host
   // disks or network attachments.
-  const machine = await bootMachine({ cpus: BUILD_CPUS, devices, signal });
+  let programs = compiled.get(store);
+  if (!programs) compiled.set(store, (programs = new CompiledPrograms()));
+  const machine = await bootMachine({
+    cpus: BUILD_CPUS,
+    devices,
+    signal,
+    runtime: { compiled: programs },
+  });
   let output: Captured;
   try {
     // Booting reads no file from the root, so its files are checked meanwhile.

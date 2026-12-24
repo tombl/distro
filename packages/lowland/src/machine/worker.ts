@@ -142,7 +142,13 @@ export type WorkerMessage =
       exec_cached?: number;
     }
   /** A compiled image for the exec cache, and its struct wasm_exec_image. */
-  | { type: "exec_cache_put"; handle: number; module: WebAssembly.Module; image: number }
+  | {
+      type: "exec_cache_put";
+      handle: number;
+      module: WebAssembly.Module;
+      bytes: number;
+      image: number;
+    }
   | { type: "exec_cache_drop"; handle: number }
   | { type: "boot_console_write"; message: ArrayBuffer }
   | { type: "boot_console_close" }
@@ -708,6 +714,7 @@ function user_imports({
             type: "exec_cache_put",
             handle,
             module,
+            bytes: bytes.byteLength,
             image: image >>> 0,
           } satisfies WorkerMessage);
         }
