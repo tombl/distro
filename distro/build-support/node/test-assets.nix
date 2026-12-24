@@ -45,6 +45,7 @@ let
     bash = "${bash}/bin/bash";
     "cpu-time" = "${test-program "cpu-time"}/bin/cpu-time";
     "exec-creds" = "${test-program "exec-creds"}/bin/exec-creds";
+    "exec-rewrite" = "${test-program "exec-rewrite"}/bin/exec-rewrite";
     "network-test" = "${test-program "network-test"}/bin/network-test";
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";
     "memory-zero" = "${test-program "memory-zero"}/bin/memory-zero";
