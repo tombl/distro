@@ -726,6 +726,18 @@ guest_test("processes", async (t, fixture) => {
       }
     });
 
+    await t.test("copies what is written to stdin, even from a Buffer", async () => {
+      await using child = await guest.spawn(["cat"]);
+      const stdin = child.stdin.getWriter();
+      // More than the guest's pipe holds, so part of it waits on the host.
+      const buffer = Buffer.alloc(100_000, "a");
+      await stdin.write(buffer);
+      buffer.fill("b");
+      await stdin.write(buffer);
+      const [output] = await Promise.all([collect(child.stdout), stdin.close()]);
+      assert.ok(decode(output) === "a".repeat(100_000) + "b".repeat(100_000));
+    });
+
     await t.test("rejects invalid stdio before spawning", async () => {
       const closed = await guest.fs.open(`${directory}/large.bin`);
       await closed.close();

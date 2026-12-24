@@ -478,7 +478,8 @@ export class ChildProcess implements AsyncDisposable {
         if (this.#stdin_error !== null) {
           return Promise.reject(this.#stdin_error);
         }
-        const data = chunk.slice();
+        // Not slice(), which on a Buffer still shares the caller's memory.
+        const data = new Uint8Array(chunk);
         this.#stdin_buffered += data.byteLength;
         this.#stdin_tail = this.#stdin_tail
           .then(() => {
