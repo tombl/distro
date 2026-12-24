@@ -259,6 +259,10 @@ in
       timer = installedCheck { name = "timer"; };
       tls = installedCheck { name = "tls"; };
       uapi-ptrace = installedCheck { name = "uapi-ptrace"; };
+      user-copy-atomic = installedCheck {
+        name = "user-copy-atomic";
+        cpus = 2;
+      };
       user-copy-partial = installedCheck {
         name = "user-copy-partial";
         # The writer may spin in the kernel; the parent needs its own CPU to

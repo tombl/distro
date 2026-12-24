@@ -152,6 +152,24 @@ function user_imports({
     }
   }
 
+  // put_user() and get_user() of an aligned word are one access, which other
+  // threads of the program rely on. TypedArray.set() may copy it in parts.
+  function copy_word(
+    destination_memory: WebAssembly.Memory,
+    destination: number,
+    source_memory: WebAssembly.Memory,
+    source: number,
+  ): number {
+    try {
+      const to = new Int32Array(destination_memory.buffer, destination, 1);
+      const from = new Int32Array(source_memory.buffer, source, 1);
+      Atomics.store(to, 0, Atomics.load(from, 0));
+      return 0;
+    } catch {
+      return Int32Array.BYTES_PER_ELEMENT;
+    }
+  }
+
   function copy_bytes(
     destination_memory: WebAssembly.Memory,
     destination: number,
@@ -159,6 +177,10 @@ function user_imports({
     source: number,
     length: number,
   ): number {
+    if (length === Int32Array.BYTES_PER_ELEMENT && ((destination | source) & 3) === 0) {
+      return copy_word(destination_memory, destination, source_memory, source);
+    }
+
     const to = memory_bytes(destination_memory, destination, length);
     const from = memory_bytes(source_memory, source, length);
     if (!to || !from) return length;
