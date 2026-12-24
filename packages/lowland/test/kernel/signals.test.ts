@@ -28,6 +28,12 @@ test("a signal is delivered as a syscall returns below a setjmp frame", async (t
   await assertPassed(machine, signal_syscall_return);
 });
 
+test("a handler may leave out its parameter or return a value", async (t) => {
+  const signal_handler_prototype = await probe(t, "signal-handler-prototype");
+  await using machine = await bootMachine({ cpus: 1, ...signal_handler_prototype });
+  await assertPassed(machine, signal_handler_prototype);
+});
+
 test("handlers that longjmp out leak no kernel stack", async (t) => {
   const signal_handler_escape = await probe(t, "signal-handler-escape");
   await using machine = await bootMachine({ cpus: 1, ...signal_handler_escape });

@@ -592,18 +592,14 @@ function user_imports({
   }
 
   // Looks up a guest function pointer the kernel is about to call.
-  function user_function(
-    fn: UserWord,
-    length: number,
-    message = "Invalid function signature",
-  ): Function {
+  function user_function(fn: UserWord): Function {
     assert(instance);
 
     const { __indirect_function_table } = instance.exports;
     assert(__indirect_function_table instanceof WebAssembly.Table, "Invalid function table");
 
     const f = __indirect_function_table.get(user_word_number(fn));
-    assert(typeof f === "function" && f.length === length, message);
+    assert(typeof f === "function", "Invalid function pointer");
     return f;
   }
 
@@ -848,7 +844,7 @@ function user_imports({
         assert(context);
 
         call_entry = () => {
-          user_function(fn, 1)(arg);
+          user_function(fn)(arg);
 
           // throw new Error("thread entrypoint reached the end without exiting");
           console.warn("thread entrypoint reached the end without exiting");
@@ -869,7 +865,9 @@ function user_imports({
       // bad handler must not surface there as a catchable error.
       call_signal_handler(fn, sig) {
         try {
-          const f = user_function(fn, 1);
+          // C lets a program install `void handler()`, which ignores the
+          // argument. A call from JavaScript allows that too.
+          const f = user_function(fn);
           return run_handler(() => f(sig)) ? 0 : WASM_HANDLER_ESCAPED;
         } catch (error) {
           throw guest_safe(error);
@@ -880,7 +878,7 @@ function user_imports({
         let halted = false;
         try {
           try {
-            const f = user_function(trampoline, 2, "Invalid siginfo trampoline");
+            const f = user_function(trampoline);
             if (!run_handler(() => f(fn, sig))) return WASM_HANDLER_ESCAPED;
           } catch (error) {
             throw guest_safe(error);
