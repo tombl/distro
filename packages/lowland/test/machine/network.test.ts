@@ -316,3 +316,45 @@ test("a NIC drops a frame too long for the guest's buffers, and takes the next",
   port.close();
   await close_device(device);
 });
+
+test("a guest that never stops sending leaves the host its event loop", async () => {
+  using lan = ethernetNetwork();
+  const nic: MacAddress = [2, 0, 0, 0, 0, 1];
+  const device = networkDevice(lan, { macAddress: nic });
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+  const imports = attach_devices({
+    memory,
+    devices: [device],
+    trigger_irq() {},
+    on_error(error) {
+      throw error;
+    },
+  });
+  const bytes = Uint8Array.from([
+    ...new Uint8Array(VIRTIO_NET_HEADER),
+    ...frame(BROADCAST, nic, 1),
+  ]);
+  new Uint8Array(memory.buffer).set(bytes, TX_BUFFER);
+  const view = new DataView(memory.buffer);
+  // Each frame that arrives puts the next one in the other half of the ring.
+  let sent = 0;
+  const send = () => {
+    const at = TX_RING + (sent % 2) * 16;
+    view.setBigUint64(at, BigInt(TX_BUFFER), true);
+    view.setUint32(at + 8, bytes.byteLength, true);
+    view.setUint16(at + 14, Math.floor(sent / 2) % 2 === 0 ? AVAIL : 1 << 15, true);
+    sent += 1;
+  };
+  const deadline = performance.now() + 2000;
+  let ticked = false;
+  lan.addPort(() => {
+    if (!ticked && performance.now() < deadline) send();
+  });
+  setTimeout(() => (ticked = true), 1);
+  send();
+  imports.enable_vring(0, 1, 2, TX_RING, 2);
+  imports.notify(0, 1);
+  await until(() => ticked);
+  assert.ok(performance.now() < deadline, "the timer waited for the guest to stop");
+  await close_device(device);
+});

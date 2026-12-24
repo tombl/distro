@@ -31,6 +31,8 @@ const MAX_PENDING_FRAMES = 256;
 // takes unless its MTU is raised. Another guest can send longer ones, which are
 // lost, as on a real network; held, one could wait for buffers forever.
 const MAX_FRAME_BYTES = 1518;
+/** How long sending may keep the host from its other work, in ms. */
+const TRANSMIT_TURN_MS = 10;
 
 const NetFeatures = {
   /** The guest may leave a TCP or UDP checksum for the device to finish. */
@@ -194,6 +196,7 @@ class NetworkDriver implements VirtioDriver {
   }
 
   async #transmit(queue: Virtqueue, signal: AbortSignal) {
+    let turn_ends = performance.now() + TRANSMIT_TURN_MS;
     for (const chain of queue) {
       const chunks: Uint8Array[] = [];
       let length = 0;
@@ -213,6 +216,10 @@ class NetworkDriver implements VirtioDriver {
       // guest, but a recipient that never does must not hold up a reset.
       if (!(await finishes_before(signal, this.#send(packet)))) return;
       chain.release(0);
+      // A guest can send as fast as this loop, which awaits only microtasks.
+      if (performance.now() < turn_ends) continue;
+      await new Promise((resolve) => setTimeout(resolve));
+      turn_ends = performance.now() + TRANSMIT_TURN_MS;
     }
   }
 
