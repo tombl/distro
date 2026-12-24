@@ -1,22 +1,22 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 // Each guest origin names a TCP port in its first label; nothing pre-declares
 // them. A distinct port per test keeps the per-context service workers apart.
-const origin = (hub, port) => {
+const origin = (hub: string, port: number) => {
   const url = new URL(hub);
   url.hostname = `${port}.bridge.localhost`;
   return url.origin;
 };
 
-const hubFor = (page) => page.evaluate(() => globalThis.bridgeOrigin);
+const hubFor = (page: Page) => page.evaluate(() => window.bridgeOrigin);
 
-function trace(page) {
+function trace(page: Page) {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 }
 
 // Poll a self-reloading guest page until its body reaches the served content.
-async function bodyReaches(page, url, needle) {
+async function bodyReaches(page: Page, url: string, needle: string) {
   await page.goto(url);
   await expect
     .poll(
@@ -56,17 +56,69 @@ test("echoes a posted request body", async ({ context, page }) => {
   trace(guest);
   await bodyReaches(guest, `${origin(hub, 28080)}/warmup`, "::chunk::");
 
-  const echoed = await guest.evaluate(
-    async (base) => {
-      const response = await fetch(`${base}/submit`, { method: "POST", body: "hello=world" });
+  for (const body of ["hello=world", "🌱", ""]) {
+    const echoed = await guest.evaluate(async (body) => {
+      const response = await fetch("/submit", { method: "POST", body });
       return response.text();
-    },
-    origin(hub, 28080),
-  );
-  expect(echoed).toContain("POST");
-  expect(echoed).toContain("/submit");
-  expect(echoed).toContain("hello=world");
+    }, body);
+    const request = JSON.parse(echoed.split("::chunk::")[0]!);
+    expect(request).toMatchObject({
+      method: "POST",
+      path: "/submit",
+      body,
+      length: String(new TextEncoder().encode(body).length),
+    });
+  }
 });
+
+for (const transfer of [true, false]) {
+  test(`streams a body ${transfer ? "by transferring it" : "without stream transfer"}`, async ({
+    context,
+    page,
+  }) => {
+    trace(page);
+    // Safari before 27 refuses to transfer a stream.
+    if (!transfer)
+      await page.addInitScript(() => {
+        const refuse = (transfer: unknown) => {
+          if (Array.isArray(transfer) && transfer.some((item) => item instanceof ReadableStream))
+            throw new DOMException("The object can not be cloned.", "DataCloneError");
+        };
+        const clone = structuredClone;
+        window.structuredClone = (value, options) => {
+          refuse(options?.transfer);
+          return clone(value, options);
+        };
+        const post = MessagePort.prototype.postMessage;
+        MessagePort.prototype.postMessage = function (message: unknown, transfer?: unknown) {
+          refuse(transfer);
+          return post.call(this, message, transfer as StructuredSerializeOptions);
+        };
+      });
+    await page.goto("/");
+    const guest = await context.newPage();
+    trace(guest);
+    const site = origin(await hubFor(page), 58080);
+    await bodyReaches(guest, `${site}/warmup`, "::chunk::");
+
+    const large = await guest.evaluate(async () => {
+      const bytes = new Uint8Array(await (await fetch("/large")).arrayBuffer());
+      return { length: bytes.length, right: bytes.every((b, i) => b === Math.floor(i / 65000)) };
+    });
+    expect(large).toEqual({ length: 40 * 65000, right: true });
+
+    const broken = guest.evaluate(async () => (await fetch("/broken")).arrayBuffer());
+    await expect(broken).rejects.toThrow();
+
+    // Leaving stops a body that would never end.
+    await guest.evaluate(async () => {
+      const reader = (await fetch("/endless")).body!.getReader();
+      await reader.read();
+      await reader.cancel();
+    });
+    await expect.poll(() => page.evaluate(() => window.endlessCancelled())).toBe(true);
+  });
+}
 
 test("rejects a non-port origin without a VM", async ({ context, page }) => {
   // A non-numeric label names no guest port: the fallback renders the terminal
@@ -91,10 +143,10 @@ test("returns to the connecting page when the VM vanishes", async ({ context, pa
   trace(guest);
   await bodyReaches(guest, `${origin(hub, 38080)}/warmup`, "::chunk::");
 
-  // Kill the VM page's end of the port: the worker's next relay times out (15s),
-  // drops the presumed-dead port, and returns to the connecting page.
-  await page.evaluate(() => globalThis.closeBridge());
-  const response = await guest.goto(`${origin(hub, 38080)}/some/path`);
+  // The VM page tells the worker that it stops, so the next request returns to
+  // the connecting page without waiting 15 s for an answer.
+  await page.evaluate(() => window.closeBridge());
+  const response = await guest.goto(`${origin(hub, 38080)}/some/path`, { timeout: 10_000 });
   expect(response?.status()).toBe(503);
   await expect(guest.locator("#bridge-code")).toHaveText("BRIDGE_CONNECTING");
 });
@@ -119,9 +171,9 @@ test("close() tears down the provider iframe", async ({ page }) => {
   trace(page);
   await page.goto("/");
   // serveGuest embeds one hidden provider iframe once it wins the Web Lock.
-  await expect.poll(() => page.evaluate(() => globalThis.iframeCount())).toBe(1);
-  await page.evaluate(() => globalThis.closeBridge());
-  expect(await page.evaluate(() => globalThis.iframeCount())).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.iframeCount())).toBe(1);
+  await page.evaluate(() => window.closeBridge());
+  expect(await page.evaluate(() => window.iframeCount())).toBe(0);
 });
 
 // Skipped: a second VM tab is excluded by the provider Web Lock, so it never

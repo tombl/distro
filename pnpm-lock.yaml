@@ -20,6 +20,22 @@ importers:
 
   .: {}
 
+  apps/bridge-site:
+    dependencies:
+      lowland:
+        specifier: workspace:*
+        version: link:../../packages/lowland
+    devDependencies:
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.64.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+
   distro/build-support/vm-test:
     devDependencies:
       '@types/node':
