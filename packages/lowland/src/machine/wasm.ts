@@ -31,6 +31,8 @@ export interface UserContext {
   memory: WebAssembly.Memory;
   // The JS API cannot recover a memory's maximum after construction.
   maximum_pages: number;
+  /** The code the process loaded, by the kernel's handles: see code.ts. */
+  code: Map<number, WebAssembly.Module>;
 }
 
 const supported_user_module_imports = new Set([
@@ -225,6 +227,9 @@ export interface Imports {
     /** Makes the page's exec cache image under handle this worker's next. */
     exec_cached(handle: number, minimum_pages: number, maximum_pages: number): void;
     compile_abort(): void;
+    /** Links loaded code into this thread's instance: see code.ts. */
+    code_link(code: number): number;
+    code_unlink(code: number): void;
     /**
      * Starts the successor spawned for the compiled image, then ends this
      * worker without returning.

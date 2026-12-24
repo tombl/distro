@@ -9,6 +9,7 @@
  */
 
 import { assert } from "../internal/assert.ts";
+import { is_library } from "./code.ts";
 
 /** The words of struct wasm_exec_image in asm/wasm_imports.h. */
 export const EXEC_IMAGE_HANDLE = 0;
@@ -68,6 +69,7 @@ export function exec_cache_args(options: ExecCacheOptions | false | undefined): 
 /** The Modules of one boot's exec cache. */
 export class ExecModules {
   readonly #modules = new Map<number, WebAssembly.Module>();
+  readonly #libraries = new Set<number>();
 
   get size(): number {
     return this.#modules.size;
@@ -77,6 +79,7 @@ export class ExecModules {
   put(handle: number, module: WebAssembly.Module): void {
     assert(!this.#modules.has(handle), `exec cache handle ${handle} reused`);
     this.#modules.set(handle, module);
+    if (is_library(module)) this.#libraries.add(handle);
   }
 
   /** The image for an exec successor of a cache hit, which the kernel holds. */
@@ -86,25 +89,32 @@ export class ExecModules {
     return module;
   }
 
-  /** Every image, by handle, but those in `except`. */
-  entries(except?: ReadonlySet<number>): [number, WebAssembly.Module][] {
+  /**
+   * Every image, by handle, but those in `except`, or only the libraries,
+   * which any program may load as it runs.
+   */
+  entries(except?: ReadonlySet<number>, libraries_only = false): [number, WebAssembly.Module][] {
     const entries: [number, WebAssembly.Module][] = [];
-    for (const entry of this.#modules) if (!except?.has(entry[0])) entries.push(entry);
+    for (const handle of this.handles(libraries_only)) {
+      if (!except?.has(handle)) entries.push([handle, this.#modules.get(handle)!]);
+    }
     return entries;
   }
 
-  handles(): number[] {
-    return [...this.#modules.keys()];
+  handles(libraries_only = false): number[] {
+    return [...(libraries_only ? this.#libraries : this.#modules.keys())];
   }
 
   /** Drops an image that no exec will ask for again. */
   drop(handle: number): void {
     this.#modules.delete(handle);
+    this.#libraries.delete(handle);
   }
 
   /** Drops every Module: the boot is over. */
   clear(): void {
     this.#modules.clear();
+    this.#libraries.clear();
   }
 }
 

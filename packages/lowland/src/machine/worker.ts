@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import { LoadedCode, is_library } from "./code.ts";
 import { KernelCopies, type UserCopies } from "./copy.ts";
 import { listen_endpoint, post_endpoint } from "../internal/endpoint.ts";
 import {
@@ -82,6 +83,7 @@ export interface ThreadUser {
   maximum_pages: number;
   /** Names the memory among those of the machine's workers. */
   memory_id: string;
+  code: Map<number, WebAssembly.Module>;
 }
 export interface UserMemoryMessage {
   memory: WebAssembly.Memory;
@@ -364,6 +366,16 @@ function update_exec_modules(handles: number[], added: [number, WebAssembly.Modu
   for (const [handle, module] of added) exec_modules.set(handle, module);
 }
 
+/**
+ * Lets go of the images that only an exec can use. A thread may load a shared
+ * library at any time, and cannot receive one then.
+ */
+function drop_programs(): void {
+  for (const [handle, module] of exec_modules) {
+    if (!is_library(module)) exec_modules.delete(handle);
+  }
+}
+
 function user_imports({
   kernel_memory,
   get_kernel_instance,
@@ -396,6 +408,8 @@ function user_imports({
   const WASM_HANDLER_ESCAPED = 1;
 
   let instance: WebAssembly.Instance | null = null;
+  /** The code linked into instance. */
+  let loaded: LoadedCode | null = null;
   let pending_module_bytes: Uint8Array<ArrayBuffer> | null = null;
   let pending_image: ExecImage | null = null;
   /** The image exec_prepare() made ready for an exec in place. */
@@ -607,6 +621,14 @@ function user_imports({
     return f;
   }
 
+  function loaded_code(): LoadedCode {
+    assert(context && instance, "code loaded without a user image");
+    if (loaded?.image !== instance) {
+      loaded = new LoadedCode(context, instance, get_kernel_instance(), kernel_memory);
+    }
+    return loaded;
+  }
+
   return {
     get context() {
       return context;
@@ -729,6 +751,16 @@ function user_imports({
         pending_reuse = null;
         release_successor(HANDOFF_ABORT);
       },
+      code_link(code) {
+        const bytes = pending_module_bytes;
+        pending_module_bytes = null;
+        return loaded_code().link(code >>> 0, bytes, exec_modules, (handle, module, image) =>
+          postMessage({ type: "exec_cache_put", handle, module, image }),
+        );
+      },
+      code_unlink(code) {
+        loaded_code().unlink(code >>> 0);
+      },
       exec_handoff() {
         assert(successor, "exec handoff without a successor");
         release_successor(HANDOFF_RUN);
@@ -770,6 +802,7 @@ function user_imports({
         try {
           next = {
             module: image.module,
+            code: new Map(),
             ...allocate_user_memory(image.minimum_pages, image.maximum_pages),
           };
         } catch {
@@ -787,7 +820,7 @@ function user_imports({
       },
       exec_instantiate() {
         // The thread now owns its memory, so it execs in place no more.
-        exec_modules.clear();
+        drop_programs();
         // The direct copies hold the memory being replaced.
         copies?.reset();
         if (pending_reuse) {
@@ -796,7 +829,7 @@ function user_imports({
           pending_reuse = null;
           context_is_copy = false;
           const { memory, maximum_pages } = context;
-          context = { module: image.module!, memory, maximum_pages };
+          context = { module: image.module!, memory, maximum_pages, code: new Map() };
           instance = null;
           escape = null;
           call_entry = call_start;
@@ -957,6 +990,7 @@ function take_user_context(
     try {
       return {
         module: exec.module,
+        code: new Map(),
         ...allocate_user_memory(exec.minimum_pages, exec.maximum_pages),
       };
     } catch {
@@ -985,7 +1019,7 @@ function take_user_context(
     // (a shell's 17 MiB holds about 54 non-zero 4 KiB pages), so copy only
     // the non-zero pages: the others never become resident in the child.
     copy_nonzero_pages(user.memory, destination, source.byteLength);
-    return { module: user.module, ...copied };
+    return { module: user.module, code: user.code, ...copied };
   } catch {
     return undefined;
   }
@@ -1020,6 +1054,8 @@ const USER_IMPORT_ARITY: { [name in keyof UserImports]: Parameters<UserImports[n
     compile_end: 2,
     exec_cached: 3,
     compile_abort: 0,
+    code_link: 1,
+    code_unlink: 1,
     exec_handoff: 0,
     exec_prepare: 0,
     exec_instantiate: 0,
@@ -1169,7 +1205,7 @@ function start(init: InitMessage, user_context: UserContext | null) {
   if (!init.user) {
     // Only a thread that shares or copies a user context execs in place, and
     // a thread without one has no use for the last thread's memory.
-    exec_modules.clear();
+    drop_programs();
     received = null;
   }
   if (init.machine) machine = init.machine;
@@ -1296,6 +1332,7 @@ function worker_imports(
             module: context.module,
             maximum_pages: context.maximum_pages,
             memory_id: memory_id(context.memory),
+            code: context.code,
           },
           copy: user_memory === UserMemory.Copy,
           spawn_wait,

@@ -536,10 +536,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       if (init.type === "forwarded_init") {
         // The worker drops the images the cache no longer holds, or all of
         // them for a thread that cannot use them.
-        if (init.exec_in_place) {
-          init.exec_modules = cache.entries(held.get(worker));
-          init.exec_handles = cache.handles();
-        }
+        const libraries_only = !init.exec_in_place;
+        init.exec_modules = cache.entries(held.get(worker), libraries_only);
+        init.exec_handles = cache.handles(libraries_only);
         held.set(worker, new Set(init.exec_handles));
       }
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
@@ -607,6 +606,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         compile_write: unavailable,
         compile_end: unavailable,
         exec_cached: unavailable,
+        code_link: unavailable,
+        code_unlink: unavailable,
         compile_abort: unavailable,
         exec_handoff: unavailable,
         exec_prepare: unavailable,
