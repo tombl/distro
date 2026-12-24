@@ -285,6 +285,12 @@ in
       };
       syscall-latency = installedCheck { name = "syscall-latency"; };
       timer = installedCheck { name = "timer"; };
+      tmap = installedCheck {
+        name = "tmap";
+        # A thread that computes needs a cpu of its own.
+        cpus = 3;
+        contents = [ watModules ];
+      };
       tls = installedCheck { name = "tls"; };
       uapi-ptrace = installedCheck { name = "uapi-ptrace"; };
       user-copy-partial = installedCheck {

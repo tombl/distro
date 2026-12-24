@@ -87,7 +87,8 @@ export type WorkerMessage =
   | { type: "trigger_irq"; irq: number }
   | { type: "worker_exit" };
 
-/** Kernel error codes for what an engine throws. */
+/** Kernel error codes, the last two for what an engine throws. */
+const ENOENT = -2;
 const ENOEXEC = -8;
 const ENOMEM = -12;
 
@@ -98,6 +99,19 @@ function module_errno(error: unknown): number {
     error instanceof WebAssembly.RuntimeError
     ? ENOEXEC
     : ENOMEM;
+}
+
+/**
+ * Makes a module or an instance, and tries again if there is no room for its
+ * code. Firefox frees the code of dead modules only once that has happened.
+ */
+function make_room<T>(make: () => T): T {
+  try {
+    return make();
+  } catch (error) {
+    if (module_errno(error) !== ENOMEM) throw error;
+    return make();
+  }
 }
 
 /** Thrown by user.unwind() to abandon the user stack, caught by user.call(). */
@@ -135,11 +149,11 @@ function read_offers(
     String.fromCharCode(...bytes.subarray(address, bytes.indexOf(0, address)));
   const imports: WebAssembly.Imports = {};
   for (let i = 0; i < count; i++) {
-    const [module, name, kind, slot] = new Uint32Array(kernel_memory.buffer, offers + i * 16, 4);
+    const [module, name, kind, value] = new Uint32Array(kernel_memory.buffer, offers + i * 16, 4);
     // Values of enum wasm_offer_kind in asm/wasm_imports.h. A function is linked
     // directly, so calls into the kernel never pass through JS.
-    const offer = [functions.get(slot!), memory, table][kind!]!;
-    (imports[read_name(module!)] ??= {})[read_name(name!)] = offer;
+    const offer = [() => functions.get(value!), () => memory, () => table, () => value!][kind!]!;
+    (imports[read_name(module!)] ??= {})[read_name(name!)] = offer();
   }
   return imports;
 }
@@ -295,7 +309,7 @@ function user_imports({
           const source = new Uint8Array(kernel_memory.buffer, bytes >>> 0, length >>> 0);
           compiling!.set(source, offset >>> 0);
           if ((offset >>> 0) + source.length < compiling!.length) return 0;
-          const module = new WebAssembly.Module(compiling!);
+          const module = make_room(() => new WebAssembly.Module(compiling!));
           compiled = { handle: handle >>> 0, module };
           compiling = null;
           if (publish) {
@@ -337,19 +351,27 @@ function user_imports({
         release_successor(HANDOFF_ABORT);
       },
       instantiate(handle, table_size, offers, count) {
+        const module = find_module(handle >>> 0);
+        if (!module) return ENOENT;
         try {
-          const module = find_module(handle >>> 0)!;
-          table.grow((table_size >>> 0) - table.length);
+          table.grow(Math.max(0, (table_size >>> 0) - table.length));
           const imports = read_offers(kernel_memory, offers >>> 0, count >>> 0, {
             functions: get_kernel_instance().exports.__indirect_function_table,
             memory: context!.memory,
             table,
           });
-          keep_memory(context!.memory, new WebAssembly.Instance(module, imports));
+          const instance = make_room(() => new WebAssembly.Instance(module, imports));
+          keep_memory(context!.memory, instance);
+          context!.modules.set(handle >>> 0, module);
           return 0;
         } catch (error) {
           return module_errno(error);
         }
+      },
+      clear(handle, slot, slots) {
+        const end = Math.min((slot >>> 0) + (slots >>> 0), table.length);
+        for (let i = slot >>> 0; i < end; i++) table.set(i, null);
+        context!.modules.delete(handle >>> 0);
       },
       exec_handoff() {
         assert(successor, "exec handoff without a successor");

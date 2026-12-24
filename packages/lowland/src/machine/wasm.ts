@@ -29,7 +29,7 @@ export function pick_modules(
 
 /** What the threads of a process share. */
 export interface UserContext {
-  /** What the kernel fills each thread's function table with. */
+  /** What fills the function table, for the threads and forks made here. */
   modules: Modules;
   memory: WebAssembly.Memory;
   // The JS API cannot recover a memory's maximum after construction.
@@ -178,6 +178,8 @@ export interface Imports {
     space_drop(): void;
     /** Fills the function table, offering the module a list of struct wasm_offer. */
     instantiate(handle: number, table_size: number, offers: number, count: number): number;
+    /** Empties slots of the function table that a module filled. */
+    clear(handle: number, slot: number, slots: number): void;
     /**
      * Starts the successor spawned for an exec, then ends this worker without
      * returning.
