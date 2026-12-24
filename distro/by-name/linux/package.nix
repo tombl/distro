@@ -10,8 +10,8 @@
     passthru.commitDate = "2026-12-26";
     owner = "tombl";
     repo = "linux";
-    rev = "39388ae6310071c011e18eca67e5fe22254d281f";
-    hash = "sha256-ocogiHEe+Iais2I8Bt+kLNIT0k5U7Qkxal/v8WRoofI=";
+    rev = "82ba856eafe29f4d0ef92a04fd00f558c26fe4ed";
+    hash = "sha256-Kp+1HfdCd24GQCduH/jtevr+xQJnjUhLyUKniL+h9Hs=";
   },
 }:
 
@@ -24,7 +24,7 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-3N4tqkvk2stD5MOAOeMCBId0MPSr0jqwbKbn8+Marh0=";
+    outputHash = "sha256-gHvgRGK1FY/lVfsQ32BVE4EmHwvLWIhX4JRAvOm0/Yc=";
 
     dontFixup = true;
 
