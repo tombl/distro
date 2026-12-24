@@ -2,8 +2,8 @@
   pkgs,
   stdenv,
   src ? pkgs.fetchurl {
-    url = "https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git/snapshot/erofs-utils-1.9.4.tar.gz";
-    hash = "sha256-fRNaolUDJqWs8g9TxRiupaiQABXOUHAAROQPgYwx3YA=";
+    url = "https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git/snapshot/erofs-utils-0538bc065ae05b2714dca9e9a13e26a04bfb48ad.tar.gz";
+    hash = "sha256-w0e3djFXd8g+aYnK50Xi9eWhT7drLgJbxButCEkj6aM=";
   },
   busybox,
   xz,
@@ -13,7 +13,7 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "erofs-utils";
-  version = "1.9.4";
+  version = "1.9.4_git20261212";
   inherit src;
 
   nativeBuildInputs = [
@@ -24,8 +24,6 @@ stdenv.mkDerivation (finalAttrs: {
     xz
     zlib
   ];
-
-  patches = [ ./fragments-no-mmap.patch ];
 
   # mount.erofs exists to supervise NBD/FUSE/OCI backends, all of which fork
   # a daemon. Plain EROFS images mount through BusyBox or util-linux mount, so
@@ -47,6 +45,8 @@ stdenv.mkDerivation (finalAttrs: {
     "--disable-fuse"
     "--without-uuid"
     "--without-selinux"
+    # The header is there, but musl has no mmap() to declare in it.
+    "ac_cv_header_sys_mman_h=no"
     "MAX_BLOCK_SIZE=4096"
   ];
 
