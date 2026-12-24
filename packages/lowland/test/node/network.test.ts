@@ -14,6 +14,7 @@ import net, {
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, it } from "node:test";
 import { createSocket, type Socket as UdpSocket } from "node:dgram";
+import type { MacAddress } from "../../src/internal/ethernet.ts";
 import type { TcpSession, UdpSession } from "../../src/network/types.ts";
 import { natNetwork } from "../../src/node/nat.ts";
 import { nodeTcpProxy, nodeUdpProxy, socket_readable } from "../../src/node/network.ts";
@@ -23,6 +24,8 @@ import {
   ethernet,
   ipv4,
   rawPort,
+  ipv6,
+  ipv6_checksum,
   RST,
   SYN,
   tcp as tcp_segment,
@@ -476,6 +479,50 @@ describe("natNetwork", () => {
       }
       // Time for a datagram that got through to arrive.
       await delay(50);
+      assert.equal(reached, 0);
+    } finally {
+      lan.close();
+      server.close();
+      datagrams.close();
+    }
+  });
+
+  it("keeps the host's loopback out of reach over IPv6", async () => {
+    let reached = 0;
+    const server = createServer((socket) => (reached++, socket.destroy()));
+    // Takes ::1, and 127.0.0.1 in both of its forms.
+    server.listen(0, "::");
+    await once(server, "listening");
+    const { port } = server.address() as AddressInfo;
+    const datagrams = createSocket("udp6").bind(port, "::");
+    await once(datagrams, "listening");
+    datagrams.on("message", () => reached++);
+    const lan = natNetwork();
+    try {
+      const mac = [2, 0, 0, 0, 0, 0xee] as const;
+      const frames: Uint8Array[] = [];
+      const guest = lan.addPort((frame) => void frames.push(frame));
+      const send = (to: string, gateway: MacAddress, next: number, payload: Uint8Array) =>
+        guest.send(ethernet(gateway, mac, 0x86dd, ipv6("fd00::9", to, next, payload)));
+      // The router announces itself to a network it joins, or when asked.
+      const ask = Uint8Array.of(133, 0, 0, 0, 0, 0, 0, 0);
+      ask.set(ipv6_checksum("fe80::9", "ff02::2", 58, ask), 2);
+      await guest.send(
+        ethernet([0x33, 0x33, 0, 0, 0, 2], mac, 0x86dd, ipv6("fe80::9", "ff02::2", 58, ask)),
+      );
+      await delay(50);
+      const announced = frames.find((frame) => frame[20] === 58 && frame[54] === 134);
+      assert.ok(announced, "the router answers");
+      const gateway = [...announced.subarray(6, 12)] as unknown as MacAddress;
+      const addresses = ["::1", "::", "::ffff:127.0.0.1", "::ffff:127.9.9.9", "::ffff:0.0.0.0"];
+      for (const [index, address] of addresses.entries()) {
+        frames.length = 0;
+        await send(address, gateway, 17, udp_datagram(1000 + index, port, encoder.encode("hi")));
+        await send(address, gateway, 6, tcp_segment(1000 + index, port, 1, 0, SYN));
+        await delay(50);
+        const reply = frames.find((frame) => frame[20] === 6);
+        assert.ok(reply && reply[54 + 13]! & RST, `${address} answered`);
+      }
       assert.equal(reached, 0);
     } finally {
       lan.close();

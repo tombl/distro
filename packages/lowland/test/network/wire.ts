@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 
-// Raw frames for driving an IPv4 host from a port that is not one.
+// Raw frames for driving an IP host from a port that is not one.
 
 import type { EthernetNetwork, MacAddress } from "../../src/internal/ethernet.ts";
 import { checksum } from "../../src/internal/checksum.ts";
-import { ipv4Number, ipv4String } from "../../src/network/inet.ts";
+import { ipv4Number, ipv4String, ipv6Bytes } from "../../src/network/inet.ts";
 
 export const BROADCAST: MacAddress = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
 export const SYN = 0x02;
@@ -12,7 +12,7 @@ export const RST = 0x04;
 export const ACK = 0x10;
 export const FIN = 0x01;
 
-function u16(value: number) {
+export function u16(value: number) {
   return [value >>> 8, value & 0xff];
 }
 
@@ -52,6 +52,27 @@ export function ipv4(
   ]);
   header.set(u16(checksum(header)), 10);
   return Uint8Array.from([...header, ...payload]);
+}
+
+export function ipv6(source: string, destination: string, next: number, payload: Uint8Array, hops = 255) {
+  return Uint8Array.from([
+    ...[0x60, 0, 0, 0],
+    ...u16(payload.byteLength),
+    ...[next, hops],
+    ...ipv6Bytes(source),
+    ...ipv6Bytes(destination),
+    ...payload,
+  ]);
+}
+
+export function ipv6_pseudo(source: string, destination: string, next: number, length: number) {
+  const addresses = [...ipv6Bytes(source), ...ipv6Bytes(destination)];
+  return Uint8Array.from([...addresses, 0, 0, ...u16(length), 0, 0, 0, next]);
+}
+
+/** The checksum of a transport's message, as it goes in the header. */
+export function ipv6_checksum(source: string, destination: string, next: number, message: Uint8Array) {
+  return u16(checksum(ipv6_pseudo(source, destination, next, message.byteLength), message));
 }
 
 export function udp(source_port: number, destination_port: number, payload: Uint8Array) {

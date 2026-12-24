@@ -43,11 +43,14 @@ const NetFeatures = {
   MAC: 1n << 5n,
   /** The guest may send TCP/IPv4 frames of up to 64 KiB. */
   HOST_TSO4: 1n << 11n,
+  /** The same for TCP/IPv6. */
+  HOST_TSO6: 1n << 12n,
   // Without mergeable buffers Linux reserves MAX_SKB_FRAGS pages per slot.
   MRG_RXBUF: 1n << 15n,
 } as const;
 const NEEDS_CHECKSUM = 1;
 const GSO_TCPV4 = 1;
+const GSO_TCPV6 = 4;
 
 class VirtioNetHeader extends Struct({
   flags: U8,
@@ -121,6 +124,7 @@ class NetworkDriver implements VirtioDriver {
     NetFeatures.CSUM |
     NetFeatures.MAC |
     NetFeatures.HOST_TSO4 |
+    NetFeatures.HOST_TSO6 |
     NetFeatures.GUEST_CSUM |
     NetFeatures.GUEST_TSO4 |
     NetFeatures.MRG_RXBUF;
@@ -227,7 +231,7 @@ class NetworkDriver implements VirtioDriver {
   async #send(packet: Uint8Array) {
     const header = new VirtioNetHeader(packet);
     const frame = packet.subarray(VirtioNetHeader.size);
-    if (header.gso_type === GSO_TCPV4) {
+    if (header.gso_type === GSO_TCPV4 || header.gso_type === GSO_TCPV6) {
       const size = header.gso_size;
       assert(size > 0, "virtio-net segmentation needs a segment size");
       if (this.#port.sendLarge) return this.#port.sendLarge(frame, size);

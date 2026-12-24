@@ -119,7 +119,7 @@ const UDP_QUEUE = 64;
 export function nodeUdpProxy(): UdpHandler {
   return async (session) => {
     session.signal.throwIfAborted();
-    const socket = createSocket("udp4");
+    const socket = createSocket(session.target.hostname.includes(":") ? "udp6" : "udp4");
     const failed = new AbortController();
     socket.on("error", (error) => failed.abort(error));
     const stop = AbortSignal.any([session.signal, failed.signal]);

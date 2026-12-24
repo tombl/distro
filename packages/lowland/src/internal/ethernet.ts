@@ -20,7 +20,7 @@ export interface EthernetPort {
    */
   send(frame: Uint8Array): Promise<void>;
   /**
-   * Like `send`, for a TCP/IPv4 frame of up to 64 KiB whose checksums may be
+   * Like `send`, for a TCP frame of up to 64 KiB whose checksums may be
    * unfinished. A recipient that did not ask for large frames gets ordinary
    * ones with at most `segmentSize` bytes of data each.
    * @internal

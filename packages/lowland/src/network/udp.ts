@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: MIT
 
 import { checksum } from "../internal/checksum.ts";
-import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
+import { Bytes, Struct, U16BE, U8 } from "../bytes/index.ts";
 import type { MacAddress } from "../internal/ethernet.ts";
 import {
   BROADCAST_MAC,
   IpProtocol,
   PortAllocator,
   binding,
-  ipv4Number,
-  ipv4String,
   onAbort,
   validPort,
+  type IpAddress,
   type IpLayer,
   type IpPacket,
   type LinkPeer,
@@ -25,14 +24,6 @@ class UdpHeader extends Struct({
   header_checksum: U16BE,
 }) {}
 
-class UdpPseudoHeader extends Struct({
-  source: U32BE,
-  destination: U32BE,
-  zero: U8,
-  protocol: U8,
-  length: U16BE,
-}) {}
-
 /** Each UDP stream retains at most this many datagrams, then tail-drops. */
 const UDP_QUEUE_CAP = 64;
 /** A forwarded flow with no datagram either way for this long expires. */
@@ -42,7 +33,7 @@ const UDP_IDLE_MS = 60_000;
  * can hold a host socket, and a process may often open only 1,024 files.
  */
 const MAX_UDP_SESSIONS = 256;
-/** The largest payload one IPv4 datagram can carry over UDP. */
+/** The largest payload one IPv4 datagram can carry over UDP. IPv6 could carry 20 bytes more. */
 const UDP_MAX_PAYLOAD = 0xffff - 20 - UdpHeader.size;
 
 interface ParsedUdpDatagram {
@@ -62,23 +53,17 @@ function parse_udp(payload: Uint8Array): ParsedUdpDatagram | undefined {
   };
 }
 
-function udp_datagram(
-  source: number,
-  destination: number,
+function udp_datagram<A extends IpAddress>(
+  ip: IpLayer<A>,
+  source: A,
+  destination: A,
   source_port: number,
   destination_port: number,
   payload: Uint8Array,
 ) {
   if (payload.byteLength > UDP_MAX_PAYLOAD) throw new RangeError("UDP datagram is too large");
   const length = UdpHeader.size + payload.byteLength;
-  const pseudo = new Bytes(UdpPseudoHeader.size);
-  pseudo.alloc(UdpPseudoHeader).value = {
-    source,
-    destination,
-    zero: 0,
-    protocol: IpProtocol.UDP,
-    length,
-  };
+  const pseudo = ip.pseudoHeader(source, destination, IpProtocol.UDP, length);
   const datagram = new Bytes(length);
   const header = datagram.alloc(UdpHeader);
   header.value = {
@@ -89,18 +74,18 @@ function udp_datagram(
   };
   datagram.append(payload);
   // RFC 768: a computed zero is sent as all ones; zero means "no checksum".
-  header.value.header_checksum = checksum(pseudo.array, datagram.array) || 0xffff;
+  header.value.header_checksum = checksum(pseudo, datagram.array) || 0xffff;
   return datagram.array;
 }
 
-function flow_key(remote: number, remote_port: number, local: number, local_port: number) {
+function flow_key(remote: IpAddress, remote_port: number, local: IpAddress, local_port: number) {
   return `${remote}:${remote_port}:${local}:${local_port}`;
 }
 
-interface UdpFlowOptions {
-  readonly local: number;
+interface UdpFlowOptions<A extends IpAddress> {
+  readonly local: A;
   readonly local_port: number;
-  readonly remote: number;
+  readonly remote: A;
   readonly remote_port: number;
   readonly peer: LinkPeer;
   /** Expire after this long without a datagram either way. */
@@ -116,7 +101,7 @@ class UdpFlow {
   readonly writable: WritableStream<Uint8Array>;
   readonly signal: AbortSignal;
   readonly peer: LinkPeer;
-  private readonly options: UdpFlowOptions;
+  private readonly options: UdpFlowOptions<IpAddress>;
   private readonly abort_controller = new AbortController();
   private controller!: ReadableStreamDefaultController<Uint8Array>;
   private writable_controller!: WritableStreamDefaultController;
@@ -125,7 +110,7 @@ class UdpFlow {
   last_activity = Date.now();
   closed = false;
 
-  constructor(options: UdpFlowOptions) {
+  constructor(options: UdpFlowOptions<IpAddress>) {
     this.options = options;
     this.peer = options.peer;
     this.key = flow_key(options.remote, options.remote_port, options.local, options.local_port);
@@ -194,12 +179,12 @@ class UdpFlow {
 }
 
 /**
- * The UDP half of an IPv4 host: connected flows, bound ports that see each
+ * The UDP half of an IP host: connected flows, bound ports that see each
  * datagram, and forwarded sessions for other addresses sent through this
  * host.
  */
-export class UdpLayer {
-  private readonly ip: IpLayer;
+export class UdpLayer<A extends IpAddress> {
+  private readonly ip: IpLayer<A>;
   private readonly flows = new Map<string, UdpFlow>();
   private readonly sessions = new Set<UdpFlow>();
   private readonly connection_ports = new Set<number>();
@@ -208,14 +193,14 @@ export class UdpLayer {
   private forwarder?: UdpHandler;
   private closed = false;
 
-  constructor(ip: IpLayer) {
+  constructor(ip: IpLayer<A>) {
     this.ip = ip;
   }
 
   private send(
     mac: MacAddress,
-    source: number,
-    destination: number,
+    source: A,
+    destination: A,
     source_port: number,
     destination_port: number,
     payload: Uint8Array,
@@ -225,15 +210,15 @@ export class UdpLayer {
       source,
       destination,
       IpProtocol.UDP,
-      udp_datagram(source, destination, source_port, destination_port, payload),
+      udp_datagram(this.ip, source, destination, source_port, destination_port, payload),
     );
   }
 
   private createFlow(
     peer: LinkPeer,
-    remote: number,
+    remote: A,
     remote_port: number,
-    local: number,
+    local: A,
     local_port: number,
     idle: number | undefined,
     onClose: () => void = () => {},
@@ -255,29 +240,30 @@ export class UdpLayer {
     return flow;
   }
 
-  private datagram(packet: IpPacket, datagram: ParsedUdpDatagram): UdpDatagram {
-    const source = { hostname: ipv4String(packet.source), port: datagram.source_port };
+  private datagram(packet: IpPacket<A>, datagram: ParsedUdpDatagram): UdpDatagram {
+    const source = { hostname: this.ip.format(packet.source), port: datagram.source_port };
     const local_port = datagram.destination_port;
     return {
       data: datagram.payload.slice(),
       source,
-      target: { hostname: ipv4String(packet.destination), port: local_port },
+      target: { hostname: this.ip.format(packet.destination), port: local_port },
       macAddress: [...packet.mac] as unknown as MacAddress,
       signal: packet.signal,
       reply: async (data, destination = {}) => {
-        if (this.closed) throw new Error("IPv4 host is closed");
+        if (this.closed) throw new Error(`${this.ip.name} host is closed`);
         packet.signal.throwIfAborted();
-        const address = ipv4Number(destination.hostname ?? source.hostname);
+        const address = this.ip.parse(destination.hostname ?? source.hostname);
         const port = destination.port ?? source.port;
         if (!validPort(port)) throw new TypeError("invalid UDP port");
         const mac =
           destination.macAddress ?? (this.ip.isBroadcast(address) ? BROADCAST_MAC : packet.mac);
-        await this.send(mac, this.ip.address, address, local_port, port, data);
+        const local = packet.local ? packet.destination : this.ip.address;
+        await this.send(mac, local, address, local_port, port, data);
       },
     };
   }
 
-  private startSession(packet: IpPacket, datagram: ParsedUdpDatagram, handler: UdpHandler) {
+  private startSession(packet: IpPacket<A>, datagram: ParsedUdpDatagram, handler: UdpHandler) {
     if (this.sessions.size === MAX_UDP_SESSIONS) {
       [...this.sessions]
         .reduce((oldest, flow) => (flow.last_activity < oldest.last_activity ? flow : oldest))
@@ -294,7 +280,7 @@ export class UdpLayer {
     );
     this.sessions.add(flow);
     const session: UdpSession = {
-      target: { hostname: ipv4String(packet.destination), port: datagram.destination_port },
+      target: { hostname: this.ip.format(packet.destination), port: datagram.destination_port },
       readable: flow.readable,
       writable: flow.writable,
       signal: flow.signal,
@@ -308,7 +294,7 @@ export class UdpLayer {
       );
   }
 
-  receive(packet: IpPacket) {
+  receive(packet: IpPacket<A>) {
     if (this.closed) return;
     const datagram = parse_udp(packet.payload);
     if (!datagram || datagram.destination_port === 0) return;
@@ -341,13 +327,13 @@ export class UdpLayer {
       this.startSession(packet, datagram, this.forwarder);
   }
 
-  async connect(address: number, port: number, signal?: AbortSignal): Promise<UdpConnection> {
-    if (this.closed) throw new Error("IPv4 host is closed");
+  async connect(address: A, port: number, signal?: AbortSignal): Promise<UdpConnection> {
+    if (this.closed) throw new Error(`${this.ip.name} host is closed`);
     if (!validPort(port)) throw new TypeError("invalid UDP port");
     signal?.throwIfAborted();
     const peer = await this.ip.resolve(address, signal);
     peer.signal.throwIfAborted();
-    if (this.closed) throw new Error("IPv4 host is closed");
+    if (this.closed) throw new Error(`${this.ip.name} host is closed`);
     signal?.throwIfAborted();
     const local = this.ip.address;
     const local_port = this.ports.allocate(
@@ -363,14 +349,14 @@ export class UdpLayer {
     return {
       readable: flow.readable,
       writable: flow.writable,
-      localAddr: { transport: "udp", hostname: ipv4String(local), port: local_port },
-      remoteAddr: { transport: "udp", hostname: ipv4String(address), port },
+      localAddr: { transport: "udp", hostname: this.ip.format(local), port: local_port },
+      remoteAddr: { transport: "udp", hostname: this.ip.format(address), port },
       close: () => flow.close(),
     };
   }
 
   bind(port: number, handler: (packet: UdpDatagram) => void | PromiseLike<void>): Binding {
-    if (this.closed) throw new Error("IPv4 host is closed");
+    if (this.closed) throw new Error(`${this.ip.name} host is closed`);
     if (!validPort(port)) throw new TypeError("invalid UDP port");
     if (this.bindings.has(port) || this.connection_ports.has(port)) {
       throw new Error(`UDP port ${port} is already in use`);
@@ -380,7 +366,7 @@ export class UdpLayer {
   }
 
   forward(handler: UdpHandler): Binding {
-    if (this.closed) throw new Error("IPv4 host is closed");
+    if (this.closed) throw new Error(`${this.ip.name} host is closed`);
     if (this.forwarder) throw new Error("UDP forwarding already has a handler");
     this.forwarder = handler;
     return binding(() => {
@@ -393,7 +379,7 @@ export class UdpLayer {
     this.closed = true;
     this.bindings.clear();
     this.forwarder = undefined;
-    const error = new Error("IPv4 host closed");
+    const error = new Error(`${this.ip.name} host closed`);
     for (const flow of [...this.flows.values()]) flow.close(error);
     this.flows.clear();
   }
