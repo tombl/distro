@@ -24,6 +24,8 @@
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
 - Programs can share in-memory files with `memfd_create()` and seal them. They
   use them with `read()` and `write()`, as there is no `mmap()`.
+- The kernel keeps the programs it has compiled, so running one again skips
+  reading and compiling it. `/sys/module/chunk/parameters` has the limits.
 
 ### Changed
 

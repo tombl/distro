@@ -12,6 +12,8 @@ import {
   kernel_imports,
   type MachineTerminationReason,
   memory_bytes,
+  type Modules,
+  pick_modules,
   type UserContext,
   UserMemory,
   type UserWord,
@@ -21,7 +23,8 @@ import { exit_after_instances, keep_memory } from "./webkit-memories.ts";
 
 /** A program whose memory is not allocated yet. */
 interface ExecProgram {
-  module: WebAssembly.Module;
+  /** What the execing worker holds of its modules; the page adds the rest. */
+  modules: Modules;
   minimum_pages: number;
   maximum_pages: number;
 }
@@ -63,13 +66,20 @@ export interface InitMessage {
 export interface ForwardedInitMessage {
   type: "forwarded_init";
   port: MessagePort;
+  /** Those that the spawning worker asked the page for. */
+  modules: Modules;
 }
 export type WorkerMessage =
   | {
       type: "spawn_worker";
       name: string;
       port: MessagePort;
+      /** The modules that the new worker needs from the page, or all it holds. */
+      modules: readonly number[] | "all";
     }
+  /** A module for the page to hold, and its struct wasm_publish. */
+  | { type: "module_put"; handle: number; module: WebAssembly.Module; publish: number }
+  | { type: "module_drop"; handle: number }
   | { type: "boot_console_write"; message: ArrayBuffer }
   | { type: "boot_console_close" }
   | { type: "terminate_machine"; reason: MachineTerminationReason }
@@ -138,6 +148,7 @@ function user_imports({
   kernel_memory,
   get_kernel_instance,
   context,
+  page_modules,
 }: {
   kernel_memory: WebAssembly.Memory;
   get_kernel_instance: () => Instance;
@@ -147,10 +158,12 @@ function user_imports({
    * it execs in place.
    */
   context: UserContext | null;
+  /** Modules that the page held when this worker started. */
+  page_modules: Modules;
 }): {
   context: UserContext | null;
-  /** Moves the module compiled for exec into its successor. */
-  take_compiled(): WebAssembly.Module;
+  /** The module, if this worker holds it. */
+  find_module(handle: number): WebAssembly.Module | undefined;
   /** Records the successor that exec_handoff() starts. */
   set_successor(control: Int32Array<SharedArrayBuffer>): void;
   imports: Imports["user"];
@@ -163,7 +176,7 @@ function user_imports({
   let table = new_table();
   /** The bytes of a module that the kernel has yet to pass in full. */
   let compiling: Uint8Array<ArrayBuffer> | null = null;
-  let compiled: WebAssembly.Module | null = null;
+  let compiled: { handle: number; module: WebAssembly.Module } | null = null;
   /** The space of an exec in place that may still fail. */
   let next: UserContext | null = null;
   let successor: Int32Array<SharedArrayBuffer> | null = null;
@@ -237,10 +250,9 @@ function user_imports({
     return true;
   }
 
-  function take_compiled(): WebAssembly.Module {
-    const module = compiled!;
-    compiled = null;
-    return module;
+  function find_module(handle: number): WebAssembly.Module | undefined {
+    if (compiled?.handle === handle) return compiled.module;
+    return context?.modules.get(handle) ?? page_modules.get(handle);
   }
 
   function release_successor(state: number) {
@@ -270,30 +282,37 @@ function user_imports({
     get context() {
       return context;
     },
-    take_compiled,
+    find_module,
     set_successor(control) {
       assert(!successor, "exec successor already spawned");
       successor = control;
     },
     imports: {
       // program management:
-      compile(bytes, offset, length, size) {
+      compile(handle, bytes, offset, length, size, publish) {
         try {
           if (offset === 0) compiling = new Uint8Array(size >>> 0);
           const source = new Uint8Array(kernel_memory.buffer, bytes >>> 0, length >>> 0);
           compiling!.set(source, offset >>> 0);
           if ((offset >>> 0) + source.length < compiling!.length) return 0;
-          compiled = new WebAssembly.Module(compiling!);
+          const module = new WebAssembly.Module(compiling!);
+          compiled = { handle: handle >>> 0, module };
           compiling = null;
+          if (publish) {
+            post({ type: "module_put", handle: handle >>> 0, module, publish: publish >>> 0 });
+          }
           return 0;
         } catch (error) {
           return module_errno(error);
         }
       },
-      space_new(minimum_pages, maximum_pages) {
+      module_held(handle) {
+        return find_module(handle >>> 0) ? 1 : 0;
+      },
+      space_new(handle, minimum_pages, maximum_pages) {
         try {
           next = {
-            module: take_compiled(),
+            modules: pick_modules([handle >>> 0], find_module),
             ...allocate_shared_memory(minimum_pages >>> 0, maximum_pages >>> 0),
           };
           return 0;
@@ -305,6 +324,8 @@ function user_imports({
         // This drops the parent's memory, which its own worker keeps alive.
         context = next;
         next = null;
+        compiled = null;
+        page_modules.clear();
         table = new_table();
         // An escape from the replaced image has nowhere to go.
         escape = null;
@@ -315,15 +336,16 @@ function user_imports({
         next = null;
         release_successor(HANDOFF_ABORT);
       },
-      instantiate(table_size, offers, count) {
+      instantiate(handle, table_size, offers, count) {
         try {
+          const module = find_module(handle >>> 0)!;
           table.grow((table_size >>> 0) - table.length);
           const imports = read_offers(kernel_memory, offers >>> 0, count >>> 0, {
             functions: get_kernel_instance().exports.__indirect_function_table,
             memory: context!.memory,
             table,
           });
-          keep_memory(context!.memory, new WebAssembly.Instance(context!.module, imports));
+          keep_memory(context!.memory, new WebAssembly.Instance(module, imports));
           return 0;
         } catch (error) {
           return module_errno(error);
@@ -476,7 +498,10 @@ function user_imports({
  * COPY clone or allocating it for an exec successor. Returns undefined if
  * that failed.
  */
-function take_user_context(init: InitMessage): UserContext | null | undefined {
+function take_user_context(
+  init: InitMessage,
+  page_modules: Modules,
+): UserContext | null | undefined {
   // The event that delivered the message keeps it reachable for the worker's
   // lifetime, so clear the references there.
   const { user, copy, exec } = init;
@@ -484,7 +509,7 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
   if (exec) {
     try {
       return {
-        module: exec.module,
+        modules: new Map([...exec.modules, ...page_modules]),
         ...allocate_shared_memory(exec.minimum_pages, exec.maximum_pages),
       };
     } catch {
@@ -506,7 +531,7 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
     const destination = memory_bytes(copied.memory, 0, source.byteLength);
     if (!destination) throw new RangeError("invalid destination memory");
     destination.set(source);
-    return { module: user.module, ...copied };
+    return { modules: user.modules, ...copied };
   } catch {
     return undefined;
   }
@@ -530,7 +555,7 @@ function report_spawn(
   else post({ type: "trigger_irq", irq });
 }
 
-function start(init: InitMessage) {
+function start(init: InitMessage, page_modules: Modules = new Map()) {
   const { fn, arg, vmlinux, memory, exec, spawn_wait } = init;
   // Refresh every WebAssembly.Memory received across a worker boundary
   // immediately, including any future additions to InitMessage. Chromium can
@@ -540,11 +565,12 @@ function start(init: InitMessage) {
 
   // A failed copy or allocation fails the clone or execve with ENOMEM, before
   // execve's point of no return.
-  const context = take_user_context(init);
+  const context = take_user_context(init, page_modules);
   const user = user_imports({
     kernel_memory: memory,
     get_kernel_instance: () => instance,
     context: context ?? null,
+    page_modules,
   });
   let instance: Instance;
   try {
@@ -598,11 +624,19 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
       memory,
       spawn_worker(fn, arg, name, user_memory, context, spawn_wait) {
         let exec: ExecSuccessor | null = null;
+        let missing: number[] = [];
         if (user_memory === UserMemory.Exec) {
           // From the kernel's struct wasm_spawn_wait.
-          const [minimum_pages, maximum_pages] = new Uint32Array(memory.buffer, spawn_wait! + 8, 2);
+          const [handle, minimum_pages, maximum_pages] = new Uint32Array(
+            memory.buffer,
+            spawn_wait! + 8,
+            3,
+          );
+          const handles = [handle!];
+          const modules = pick_modules(handles, user.find_module);
+          missing = handles.filter((handle) => !modules.has(handle));
           exec = {
-            module: user.take_compiled(),
+            modules,
             minimum_pages: minimum_pages!,
             maximum_pages: maximum_pages!,
             control: new Int32Array(new SharedArrayBuffer(4)),
@@ -615,6 +649,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
             type: "spawn_worker",
             name,
             port: direct.port1,
+            modules: user_memory === UserMemory.Borrow ? "all" : missing,
           },
           [direct.port1],
         );
@@ -648,6 +683,9 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
       run_on_main(fn, arg) {
         post({ type: "run_on_main", fn, arg });
       },
+      module_drop(handle) {
+        post({ type: "module_drop", handle: handle >>> 0 });
+      },
       get_user_context() {
         return user.context;
       },
@@ -672,12 +710,12 @@ platform.listen(parent, {
     // spawned by another worker receive their InitMessage over this port, which
     // works around a WebKit bug reclaiming shared Wasm memory across JS VMs.
     if (message.type === "forwarded_init") {
-      const { port } = message;
+      const { port, modules } = message;
       const stop_listening = platform.listen(port, {
         message(data) {
           stop_listening();
           port.close();
-          start(data as InitMessage);
+          start(data as InitMessage, modules);
         },
       });
       port.start();
