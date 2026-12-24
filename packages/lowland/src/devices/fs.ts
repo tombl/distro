@@ -6,7 +6,8 @@
 // little-endian and every fixed-layout struct is padded to a 64-bit boundary.
 
 import { Bytes, FixedArray, Reader, Struct, U16LE, U32LE, U64LE, I32LE } from "../bytes/index.ts";
-import { type Device, public_handle, VirtioDevice } from "../virtio/device.ts";
+import { type Device, public_handle } from "../machine/device.ts";
+import { VirtioDevice } from "../virtio/device.ts";
 import type { Virtqueue, VirtqueueBuffer } from "../virtio/queue.ts";
 
 type MaybePromise<T> = T | PromiseLike<T>;

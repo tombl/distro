@@ -13,7 +13,7 @@
 // agent parks a dedicated thread on it, and either side closing it tears the
 // session down (agent side: kill and reap every child).
 
-import type { VsockConnection, VsockDevice } from "../machine/index.ts";
+import type { VsockConnection, VsockDevice } from "../devices/vsock.ts";
 import { ProtocolError } from "./abi.ts";
 import { Bytes, Struct, U16LE, U32LE } from "../bytes/index.ts";
 

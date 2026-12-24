@@ -24,7 +24,7 @@ C++ exceptions and `setjmp`/`longjmp` both use WebAssembly exception handling in
 The switch is the primitive: NICs attached to the same switch exchange ordinary
 Ethernet frames without involving the guest agent or host TCP/IP endpoint.
 
-`lowland/guest` builds an opinionated IPv4 network on that primitive.
+`lowland/network` builds an opinionated IPv4 network on that primitive.
 `network.attach(agent)` returns a plugin which attaches a NIC, assigns a static
 address in `192.0.2.0/24`, and configures the kernel's address and default route
 after the agent becomes ready. Its JavaScript endpoint

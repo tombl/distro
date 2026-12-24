@@ -2,7 +2,8 @@
 
 import { Struct, U32LE, U64LE } from "../bytes/index.ts";
 import { assert } from "../assert.ts";
-import { type Device, public_handle, VirtioDevice } from "../virtio/device.ts";
+import { type Device, public_handle } from "../machine/device.ts";
+import { VirtioDevice } from "../virtio/device.ts";
 import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
 
 const BlockDeviceFeatures = {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guestFetchHandler } from "./fetch-to-http.ts";
-import type { NetworkAttachment, TcpConnection } from "../guest/index.ts";
+import type { NetworkAttachment, TcpConnection } from "./index.ts";
 import { guest_test, type TestGuest } from "../../test/guest.ts";
 import { connect_with_retry } from "../../test/helpers.ts";
 

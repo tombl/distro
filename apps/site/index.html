@@ -76,18 +76,15 @@
         "imports": {
           "lowland/machine": "./static/__ASSET_DIRECTORY__/dist/machine/index.js",
           "lowland/guest": "./static/__ASSET_DIRECTORY__/dist/guest/index.js",
+          "lowland/network": "./static/__ASSET_DIRECTORY__/dist/network/index.js",
           "lowland/browser": "./static/__ASSET_DIRECTORY__/dist/browser/fs.js"
         }
       }
     </script>
     <script type="module">
       import { FitAddon, Terminal, WebglAddon } from "./vendor/xterm/dist.js";
-      import {
-        createNetwork,
-        guestFetchHandler,
-        guestAgent,
-        hostFetchNetwork,
-      } from "lowland/guest";
+      import { guestAgent } from "lowland/guest";
+      import { createNetwork, guestFetchHandler, hostFetchNetwork } from "lowland/network";
       import {
         blockDevice,
         bootConsole,

@@ -5,13 +5,8 @@ import {
   type Machine,
   type Device,
 } from "../src/machine/index.ts";
-import {
-  createNetwork,
-  guestAgent,
-  type GuestAgent,
-  type Network,
-  type NetworkAttachment,
-} from "../src/guest/index.ts";
+import { guestAgent, type GuestAgent } from "../src/guest/index.ts";
+import { createNetwork, type Network, type NetworkAttachment } from "../src/network/index.ts";
 import { resolve4 } from "node:dns/promises";
 import { once } from "node:events";
 import { createConnection } from "node:net";

@@ -22,7 +22,7 @@ import net from "node:net";
 import { type Duplex } from "node:stream";
 import { test } from "node:test";
 import { hostFetchNetwork } from "./http-to-fetch.ts";
-import type { NetworkOptions, TcpSession } from "../guest/index.ts";
+import type { NetworkOptions, TcpSession } from "./index.ts";
 import { build_request_corpus, type CorpusEntry } from "../../test/fuzz.ts";
 import { collect } from "../../test/helpers.ts";
 

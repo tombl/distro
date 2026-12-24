@@ -4,7 +4,7 @@ import {
   type EthernetDevice,
   type EthernetPort,
   type MacAddress,
-} from "../machine/index.ts";
+} from "../devices/net.ts";
 import {
   machinePlugin,
   type MachinePlugin,

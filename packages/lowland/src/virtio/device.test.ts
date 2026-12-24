@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { blockDevice } from "../devices/block.ts";
 import { attach_devices, close_device, TestDevice } from "../../test/virtio.ts";
-import { serveDevice, workerDevice } from "./remote.ts";
+import { serveDevice, workerDevice } from "../devices/remote.ts";
 
 test("virtio reset invalidates stale chains and pending notifications", async () => {
   const reset_memory = new WebAssembly.Memory({

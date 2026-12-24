@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import {
-  machinePlugin,
-  type MachinePlugin,
-  type MachinePluginProvider,
-} from "../machine/plugin.ts";
 import { assert } from "../assert.ts";
 import {
   PackedVirtqueue,
@@ -13,15 +8,6 @@ import {
   type Virtqueue,
   type VirtqueueCompletion,
 } from "./queue.ts";
-
-const bus_device = Symbol("bus device");
-
-/** A device that can be attached to a machine. */
-export interface Device extends MachinePluginProvider {
-  /** Settles after the device has stopped and released its backend. */
-  readonly closed: Promise<void>;
-  readonly [bus_device]: BusDevice;
-}
 
 /** One attachment of a device to a machine's virtio bus. */
 export interface ConnectedVirtioDevice {
@@ -62,26 +48,6 @@ export interface BusDevice {
   attach(context: VirtioConnectionContext): ConnectedVirtioDevice;
   /** Idempotently stops the device and releases its backend. */
   shutdown(): Promise<void>;
-}
-
-/** Builds the public handle for a device, merging in its device-specific API. */
-export function public_handle<API extends object>(device: BusDevice, api: API): Device & API {
-  const plugin: MachinePlugin = {
-    configure(setup) {
-      setup.devices.add(handle);
-    },
-  };
-  const handle: Device & API = Object.freeze({
-    ...api,
-    closed: device.closed,
-    [bus_device]: device,
-    [machinePlugin]: () => plugin,
-  });
-  return handle;
-}
-
-export function device_of(handle: Device): BusDevice {
-  return handle[bus_device];
 }
 
 export interface VirtioDeviceOptions {

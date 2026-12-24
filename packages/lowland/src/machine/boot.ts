@@ -8,7 +8,7 @@ import {
   type MachinePluginInput,
   type MachineSetup,
 } from "./plugin.ts";
-import type { Device } from "../virtio/device.ts";
+import type { Device } from "./device.ts";
 import { assert, unreachable } from "../assert.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";

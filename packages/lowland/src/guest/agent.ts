@@ -1,4 +1,6 @@
-import { blockDevice, vsockDevice, type Machine } from "../machine/index.ts";
+import { blockDevice } from "../devices/block.ts";
+import { vsockDevice } from "../devices/vsock.ts";
+import type { Machine } from "../machine/boot.ts";
 import {
   machinePlugin,
   type MachinePlugin,

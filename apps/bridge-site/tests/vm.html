@@ -5,14 +5,16 @@
   {
     "imports": {
       "lowland/machine": "/node_modules/lowland/dist/machine/index.js",
-      "lowland/guest": "/node_modules/lowland/dist/guest/index.js"
+      "lowland/guest": "/node_modules/lowland/dist/guest/index.js",
+      "lowland/network": "/node_modules/lowland/dist/network/index.js"
     }
   }
 </script>
 <p id="status">booting…</p>
 <pre id="log"></pre>
 <script type="module">
-  import { createNetwork, guestAgent, guestFetchHandler } from "lowland/guest";
+  import { guestAgent } from "lowland/guest";
+  import { createNetwork, guestFetchHandler } from "lowland/network";
   import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
   import { serveGuest } from "/client.js";
 

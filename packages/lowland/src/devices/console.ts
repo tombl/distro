@@ -2,7 +2,8 @@
 
 import { Struct, U16LE } from "../bytes/index.ts";
 import { assert } from "../assert.ts";
-import { type Device, public_handle, VirtioDevice } from "../virtio/device.ts";
+import { type Device, public_handle } from "../machine/device.ts";
+import { VirtioDevice } from "../virtio/device.ts";
 import type { Virtqueue } from "../virtio/queue.ts";
 import { RxQueue } from "../virtio/rx.ts";
 

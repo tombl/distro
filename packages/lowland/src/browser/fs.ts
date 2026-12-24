@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import {
+  checked_number,
   type FS,
   type FSAttributes,
   type FSCreateContext,
@@ -8,8 +9,8 @@ import {
   FSError,
   type FSSetAttributes,
   type FSTimestamp,
-} from "../machine/index.ts";
-import { checked_number, validate_name } from "../devices/fs.ts";
+  validate_name,
+} from "../devices/fs.ts";
 
 const FileType = {
   directory: 0o040000,

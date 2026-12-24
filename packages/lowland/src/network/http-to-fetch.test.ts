@@ -4,15 +4,14 @@ import { once } from "node:events";
 import { type AddressInfo } from "node:net";
 import { test } from "node:test";
 import { bootMachine, consoleDevice, entropyDevice } from "../machine/index.ts";
+import { guestAgent, type GuestAgent } from "../guest/index.ts";
 import {
   createNetwork,
-  guestAgent,
-  type GuestAgent,
-  type NetworkOptions,
+  hostFetchNetwork,
   type NetworkAttachment,
+  type NetworkOptions,
   type TcpSession,
-} from "../guest/index.ts";
-import { hostFetchNetwork } from "./http-to-fetch.ts";
+} from "./index.ts";
 import { ByteReader } from "./http.ts";
 import { root_device } from "../../test/assets.ts";
 import { closed_input, collect, console_output, pattern_bytes } from "../../test/helpers.ts";

@@ -28,6 +28,10 @@
       "types": "./dist/guest/index.d.ts",
       "default": "./dist/guest/index.js"
     },
+    "./network": {
+      "types": "./dist/network/index.d.ts",
+      "default": "./dist/network/index.js"
+    },
     "./browser": {
       "types": "./dist/browser/fs.d.ts",
       "default": "./dist/browser/fs.js"

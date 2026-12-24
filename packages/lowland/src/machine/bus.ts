@@ -2,7 +2,8 @@
 
 import type { DeviceTreeNode } from "./devicetree.ts";
 import type { Imports } from "./wasm.ts";
-import { type BusDevice, type Device, device_of } from "../virtio/device.ts";
+import type { BusDevice } from "../virtio/device.ts";
+import { type Device, device_of } from "./device.ts";
 
 /** A machine's virtio devices, in device-tree order. */
 export class VirtioBus {

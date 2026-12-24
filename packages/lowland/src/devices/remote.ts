@@ -2,15 +2,13 @@
 
 import { assert } from "../assert.ts";
 import { type Endpoint, platform } from "../platform.ts";
-import {
-  type BusDevice,
-  type ConnectedVirtioDevice,
-  type Device,
-  device_of,
-  public_handle,
-  type VirtioConnectionContext,
-} from "./device.ts";
-import { publish_virtqueue_completion, type VirtqueueCompletion } from "./queue.ts";
+import { type Device, device_of, public_handle } from "../machine/device.ts";
+import type {
+  BusDevice,
+  ConnectedVirtioDevice,
+  VirtioConnectionContext,
+} from "../virtio/device.ts";
+import { publish_virtqueue_completion, type VirtqueueCompletion } from "../virtio/queue.ts";
 
 /*
  * The queue protocol deliberately has no request IDs. Transport operations

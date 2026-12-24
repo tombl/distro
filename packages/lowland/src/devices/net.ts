@@ -2,7 +2,8 @@
 
 import { Bytes, FixedArray, Struct, U16BE, U16LE, U8 } from "../bytes/index.ts";
 import { assert } from "../assert.ts";
-import { type Device, public_handle, VirtioDevice } from "../virtio/device.ts";
+import { type Device, public_handle } from "../machine/device.ts";
+import { VirtioDevice } from "../virtio/device.ts";
 import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
 import { RxQueue } from "../virtio/rx.ts";
 

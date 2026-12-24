@@ -5,7 +5,9 @@ low-level machine and virtio device APIs.
 
 `lowland/guest` is the Lowland guest-agent integration. It contributes its
 private boot filesystem and vsock transport to a `lowland/machine` machine and
-exposes processes, files, mounts, and networking through the returned agent.
+exposes processes, files and mounts through the returned agent.
+
+`lowland/network` connects guests to each other, to the host and to `fetch()`.
 
 ## Installation
 
@@ -58,10 +60,10 @@ system disk is mounted read-write directly.
 
 ## Networking
 
-Networking is another composable guest integration:
+Networking is another plugin:
 
 ```js
-import { createNetwork } from "lowland/guest";
+import { createNetwork } from "lowland/network";
 
 const guest = guestAgent();
 const network = createNetwork({ connectTcp, resolveDns });

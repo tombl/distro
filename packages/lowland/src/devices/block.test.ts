@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { guest_test, type TestGuest } from "../../test/guest.ts";
 import { attach_devices, close_device } from "../../test/virtio.ts";
-import { serveDevice, workerDevice } from "../virtio/remote.ts";
+import { serveDevice, workerDevice } from "./remote.ts";
 import { blockDevice, type BlockStorage } from "./block.ts";
 
 const MIB = 1024 * 1024;
