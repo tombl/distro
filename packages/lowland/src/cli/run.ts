@@ -215,7 +215,7 @@ interface AttachedVolume extends Volume {
   readonly type?: string;
 }
 
-/** Checks a host path is a directory or a regular file, and says which. */
+/** Checks a host path is a directory or a regular file. */
 async function check_source(source: string) {
   const info = await stat(source).catch(() => undefined);
   if (!info) throw new Error(`${source} does not exist`);
@@ -223,7 +223,7 @@ async function check_source(source: string) {
   if (!info.isDirectory() && !info.isFile()) {
     throw new Error(`${source} is neither a directory nor a regular file`);
   }
-  return info.isDirectory();
+  return info;
 }
 
 /**
@@ -242,13 +242,24 @@ async function open_devices(run: RunArguments) {
   };
   try {
     const volumes: AttachedVolume[] = [];
+    const disks: { source: string; mode: VolumeMode; dev: number; ino: number }[] = [];
     for (const [index, volume] of run.volumes.entries()) {
       const name = volume.path === "/" ? "root" : `v${index}`;
-      const directory = await check_source(volume.source);
+      const info = await check_source(volume.source);
+      const directory = info.isDirectory();
       if (directory) {
         const fs = new NodeFS(volume.source, { readOnly: volume.mode !== "rw" });
         devices.push(fileSystemDevice(fs, { tag: name }));
       } else {
+        // Each mount of a disk assumes that nothing else changes it.
+        const other = disks.find(({ dev, ino }) => dev === info.dev && ino === info.ino);
+        if (other && (other.mode === "rw" || volume.mode === "rw")) {
+          throw new Error(
+            `${other.source} and ${volume.source} are the same disk, which can be attached ` +
+              "twice only if neither is rw",
+          );
+        }
+        disks.push({ source: volume.source, mode: volume.mode, dev: info.dev, ino: info.ino });
         await disk(fileStorage(volume.source, { writable: volume.mode === "rw" }), name);
       }
       volumes.push({ ...volume, name, kind: directory ? "share" : "disk" });
@@ -527,6 +538,9 @@ function write_host(stream: NodeJS.WriteStream, chunk: Uint8Array) {
  */
 const OUTPUT_GRACE_MS = 500;
 
+/** Signals lowland handles, because dying of one would leave the guest's disks unsynced. */
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
 const IDLE = Symbol("idle");
 
 /**
@@ -540,8 +554,10 @@ async function forward_output(
   source: ReadableStream<Uint8Array>,
   target: NodeJS.WriteStream,
   exited: Promise<unknown>,
+  stop: AbortSignal,
 ): Promise<boolean> {
   const reader = source.getReader();
+  stop.addEventListener("abort", () => void reader.cancel().catch(() => {}), { once: true });
   // Each read arms its own idle timer once the command has exited, so a busy
   // stream never accumulates timers or promise reactions.
   let has_exited = false;
@@ -554,9 +570,6 @@ async function forward_output(
     new Promise<ReadableStreamReadResult<Uint8Array> | typeof IDLE>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let settled = false;
-/** Signals lowland handles, because dying of one would leave the guest's disks unsynced. */
-const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-
       const arm = () => {
         if (!settled) timer = setTimeout(resolve, OUTPUT_GRACE_MS, IDLE);
       };
@@ -570,10 +583,8 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
     }).finally(() => (on_exit = undefined));
   try {
     for (;;) {
-  stop: AbortSignal,
       const result = await read();
       if (result === IDLE || result.done) return false;
-  stop.addEventListener("abort", () => void reader.cancel().catch(() => {}), { once: true });
       try {
         await write_host(target, result.value);
       } catch (error) {
@@ -595,14 +606,11 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
  * discipline instead of signalling lowland.
  */
 export async function attach(child: ChildProcess, terminal: HostTerminal | undefined) {
-  // On a terminal, a hangup of the host's goes to the guest's too, and its
-  // session leader decides what to do, as with the other signals.
-  const signals = terminal
-    ? (["SIGINT", "SIGTERM", "SIGHUP"] as const)
-    : (["SIGINT", "SIGTERM"] as const);
-  // Not once the command has been reaped: its pid may belong to another
-  // process by then, while a descendant still holds the output open.
+  // Once the command has been reaped, its pid may belong to another process. A
+  // descendant can still hold the output open, or keep writing to it, and a
+  // signal then stops the wait for that.
   let reaped = false;
+  const stop_output = new AbortController();
   void child.status.then(
     () => (reaped = true),
     () => (reaped = true),
@@ -629,7 +637,6 @@ export async function attach(child: ChildProcess, terminal: HostTerminal | undef
     if (terminal) {
       terminal.input.setRawMode(true);
       raw = true;
-  const stop_output = new AbortController();
       disable_output_processing(terminal.input);
       // The window may have changed size since the terminal was created.
       on_resize();

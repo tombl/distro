@@ -244,6 +244,16 @@ describe("lowland run", () => {
     assert.equal(read.stdout, "kept\n", read.stderr);
   });
 
+  it("refuses to attach one disk twice if either is writable", async () => {
+    const path = await ext4_root(scratch.path);
+    const twice = (...modes: string[]) =>
+      lowland(["run", ...modes.flatMap((mode) => ["-v", `${path}:/${mode}:${mode}`]), "true"]);
+    const refused = await twice("rw", "ro");
+    assert.equal(refused.status, 125);
+    assert.match(refused.stderr, /are the same disk/);
+    assert.deepEqual(await twice("ro", "O"), { status: 0, stdout: "", stderr: "" });
+  });
+
   it("flushes a disk when a host reader closes the output early", async () => {
     const child = spawn(
       process.execPath,
