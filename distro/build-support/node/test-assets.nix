@@ -66,6 +66,7 @@ let
     "scheduler-handoff.erofs" = basic-init.schedulerHandoffDisk;
     "remote-vm.erofs" = basic-init.remoteMemoryDisk;
     "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
+    "grow-while-threads-end.erofs" = basic-init.growWhileThreadsEndDisk;
     "opfs-disk-worker.js" = "${site.opfsDiskWorker}/opfs-disk-worker.js";
 
     # The deployed site, and the candidate repository it installs from.
