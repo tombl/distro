@@ -14,8 +14,8 @@
     repo = "linux";
     # GitHub can fail to make an archive of a repository this large.
     forceFetchGit = true;
-    rev = "b25af1ee646d14102b43c0403354ce269e41720c";
-    hash = "sha256-tsoVymY3/+yK/WGImVLI1gNqqc2gdvrCE49paCBYXZA=";
+    rev = "b62d487b2a26035149af5dced908ae9acd2b53ad";
+    hash = "sha256-NjpEM0pHH0xjX5vCLPdwgozESHsd+M/SGuLXVHnl9Qw=";
   },
 }:
 
@@ -74,6 +74,7 @@ pkgs.stdenvNoCC.mkDerivation {
   nativeBuildInputs = [
     llvm-toolchain-unwrapped
     pkgs.bc
+    pkgs.binaryen
     pkgs.bison
     pkgs.findutils
     pkgs.flex
