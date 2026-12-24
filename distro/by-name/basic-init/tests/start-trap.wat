@@ -1,10 +1,8 @@
-;; Its start function copies siginfo, which fails, then traps, so exec fails
-;; after the image's memory was allocated.
+;; Its start function traps past the point of no return, which kills the task.
 (module
   (import "env" "memory" (memory 1 2 shared))
-  (import "linux" "copy_siginfo" (func $copy_siginfo (param i32) (result i32)))
-  (func $start
-    (drop (call $copy_siginfo (i32.const 0)))
-    unreachable)
+  (import "env" "__indirect_function_table" (table 4 funcref))
+  (func $start unreachable)
   (start $start)
-  (func (export "_start") unreachable))
+  (func $entry unreachable)
+  (elem (i32.const 3) $entry))

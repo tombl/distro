@@ -59,13 +59,13 @@ index 00000000..7b27ff33
 +        LinkerFlavor::WasmLld(Cc::Yes),
 +        &[
 +            clang_target,
-+            // The kernel instantiates every process against one shared memory
-+            // and calls through the function table for signal handlers and
-+            // clone callbacks.
++            // The kernel gives every thread the memory of its process and a
++            // function table of its own, which it starts the program, signal
++            // handlers and clone callbacks through.
 +            "-Wl,--import-memory",
 +            "-Wl,--shared-memory",
 +            max_memory,
-+            "-Wl,--export-table",
++            "-Wl,--import-table",
 +            // wasm-ld's default 64 KiB shadow stack is too small for ordinary
 +            // programs; match the 8 MiB Linux convention.
 +            "-Wl,-z,stack-size=8388608",

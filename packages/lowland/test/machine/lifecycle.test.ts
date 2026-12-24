@@ -53,11 +53,14 @@ const bytes = new Uint8Array([
     ...body([0x41, 0, 0x41, 0, 0x41, 0, 0x41, 0, 0x41, 0, 0x10, 0, 0x1a, 0x0b]),
     ...body([0x0b]),
   ]),
-  ...section(0, [...name(".linux.sections"), ...new TextEncoder().encode("{}")]),
+  ...section(0, [
+    ...name(".linux.sections"),
+    ...new TextEncoder().encode('{"memory_pages":[1,65535]}'),
+  ]),
   ...section(0, name(".linux.initramfs")),
 ]);
 const module = await WebAssembly.compile(bytes);
-platform.load_wasm = async () => ({ bytes, module });
+platform.load_wasm = async () => module;
 
 interface Kernel {
   handlers: WorkerHandlers;

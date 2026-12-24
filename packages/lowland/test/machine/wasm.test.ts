@@ -20,10 +20,7 @@ import {
   HALT_KERNEL,
   memory_bytes,
   uncatchable,
-  user_module_imports_supported,
-  type UserWidth,
 } from "../../src/machine/wasm.ts";
-import { read_wasm_function_imports } from "../../src/machine/wasm_binary.ts";
 
 // Assembles WebAssembly text with wasm-tools, which the Nix devshell provides.
 function wat(source: string) {
@@ -162,61 +159,6 @@ test("memory views include growth performed by another worker", async () => {
   } finally {
     await worker.terminate();
   }
-});
-
-// Imports linux.syscall, linux.get_thread_area and linux.copy_siginfo with
-// slots, pointers and longs of the given width.
-function user_abi_module(width: UserWidth) {
-  return wat(`
-    (module
-      (import "env" "memory" (memory 1 1 shared))
-      (import "linux" "syscall"
-        (func (param ${width} ${width} ${width} ${width} ${width} ${width} ${width}) (result ${width})))
-      (import "linux" "get_thread_area" (func (result ${width})))
-      (import "linux" "copy_siginfo" (func (param ${width}) (result i32))))
-  `);
-}
-
-const user_abi_modules = {
-  i32: user_abi_module("i32"),
-  i64: user_abi_module("i64"),
-};
-
-function supported(bytes: Uint8Array<ArrayBuffer>, width: UserWidth) {
-  return user_module_imports_supported(new WebAssembly.Module(bytes), bytes, width);
-}
-
-test("userspace modules may only import the supported host ABI", () => {
-  const unsupported = wat(`
-    (module
-      (import "env" "memory" (memory 1 1 shared))
-      (import "evil" "f" (func (param i32 i32 i32 i32 i32 i32 i32) (result i32))))
-  `);
-
-  assert.equal(supported(user_abi_modules.i32, "i32"), true);
-  assert.equal(supported(unsupported, "i32"), false);
-});
-
-test("userspace imports must match the width of the user memory", () => {
-  assert.equal(supported(user_abi_modules.i64, "i64"), true);
-  assert.equal(supported(user_abi_modules.i64, "i32"), false);
-  assert.equal(supported(user_abi_modules.i32, "i64"), false);
-});
-
-test("function import signatures are read through GC type groups", () => {
-  // A recursive group holding a struct type, then the syscall function type.
-  const module = wat(`
-    (module
-      (rec
-        (type (struct (field (mut i8))))
-        (type (sub (func (param i64 i64 i64 i64 i64 i64 i64) (result i64)))))
-      (import "env" "memory" (memory 1 1 shared))
-      (import "linux" "syscall" (func (type 1))))
-  `);
-
-  assert.deepEqual(read_wasm_function_imports(module), [
-    { module: "linux", name: "syscall", type: "i64,i64,i64,i64,i64,i64,i64->i64" },
-  ]);
 });
 
 test("virtio-net preserves pending frames but drops receive chains on reset", async () => {

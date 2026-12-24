@@ -144,15 +144,12 @@ static void posix_spawn_loop(void)
 	expect_parent_memory("posix_spawn");
 }
 
-/*
- * A failed exec leaves the child running on the parent's memory, including
- * one that fails after the new image's memory was allocated.
- */
+/* A failed exec leaves the child running on the parent's memory. */
 static int failing_child(void *unused)
 {
 	enum { args = 60000 };
 	static char *argv[args + 2];
-	char *bad_argv[] = { "/bin/data-past-memory", NULL };
+	char *bad_argv[] = { "/bin/invalid-code", NULL };
 	char *envp[] = { NULL };
 	int i;
 
@@ -168,9 +165,8 @@ static int failing_child(void *unused)
 	execve("/nonexistent", argv + args, envp);
 	if (errno != ENOENT)
 		_exit(101);
-	/* Compiles and gets its memory, then fails to instantiate. */
 	execve(bad_argv[0], bad_argv, envp);
-	if (errno != ENOEXEC && errno != ENOMEM)
+	if (errno != ENOEXEC)
 		_exit(103);
 	exec_self("exit", "0");
 	_exit(102);
@@ -185,9 +181,9 @@ static void failed_exec_then_exec(void)
 }
 
 /*
- * The new image's start function runs before the exec commits, on the
- * parent's side of it, so its syscalls and siginfo copies fail, including
- * when a SA_SIGINFO handler execs it. The image then exits with 5.
+ * The new image's start function runs before the image is entered, so its
+ * syscalls and siginfo copies fail, including when a SA_SIGINFO handler execs
+ * it. The image then exits with 5.
  */
 static void exec_start_syscall(void)
 {
@@ -223,15 +219,12 @@ static int start_syscall_child(void *from_handler)
 	_exit(124);
 }
 
-/*
- * A SA_SIGINFO handler whose exec fails in the new image's start function,
- * after that copied siginfo, returns normally.
- */
+/* A SA_SIGINFO handler whose exec fails returns normally. */
 static volatile int failed_exec_errno;
 
 static void failed_exec_handler(int sig, siginfo_t *info, void *context)
 {
-	char *argv[] = { "/bin/start-trap", NULL };
+	char *argv[] = { "/bin/invalid-code", NULL };
 	char *envp[] = { NULL };
 
 	(void)sig;
@@ -270,6 +263,30 @@ static void start_function_syscall(void)
 	pid = clone_child(failed_exec_handler_child, NULL,
 			  CLONE_VM | CLONE_VFORK, 0);
 	expect_exit(pid, 0, "SA_SIGINFO handler after a failed exec");
+	expect_parent_memory("failed exec in a handler");
+}
+
+/* A start function that traps does so past the commit, so it kills the child. */
+static int start_trap_child(void *unused)
+{
+	char *argv[] = { "/bin/start-trap", NULL };
+	char *envp[] = { NULL };
+
+	(void)unused;
+	execve(argv[0], argv, envp);
+	_exit(127);
+}
+
+static void start_function_trap(void)
+{
+	pid_t pid = clone_child(start_trap_child, NULL,
+				CLONE_VM | CLONE_VFORK, 0);
+	int status;
+
+	if (waitpid(pid, &status, 0) != pid)
+		test_perror("waitpid");
+	if (!WIFSIGNALED(status) || WTERMSIG(status) != SIGSEGV)
+		test_fail("a start function's trap did not end its program");
 	expect_parent_memory("start function trap");
 }
 
@@ -475,6 +492,7 @@ int main(int argc, char **argv)
 	run("posix_spawn", posix_spawn_loop);
 	run("failed exec, then exec", failed_exec_then_exec);
 	run("syscall from a start function", start_function_syscall);
+	run("start function trap", start_function_trap);
 	run("exec from a handler", handler_exec_plain);
 	run("exec from a SA_SIGINFO handler", handler_exec_siginfo);
 	run("exec from a nested handler", handler_exec_nested);

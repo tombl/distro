@@ -106,41 +106,46 @@ let
     cpus = 2;
   };
 
-  moduleDefinedMemory =
-    pkgs.runCommand "module-defined-memory.wasm"
+  # Programs that no compiler emits, for how exec handles them.
+  execPrograms =
+    names:
+    pkgs.runCommand "exec-programs"
       {
         nativeBuildInputs = [ pkgs.wabt ];
       }
       ''
         mkdir -p $out/bin
-        wat2wasm ${./tests/module-defined-memory.wat} -o $out/bin/module-defined-memory
-        chmod 0755 $out/bin/module-defined-memory
-      '';
-
-  memoryAbiCheck = installedCheck {
-    name = "memory-abi";
-    contents = [ moduleDefinedMemory ];
-  };
-
-  vforkExecModules =
-    pkgs.runCommand "vfork-exec-modules"
-      {
-        nativeBuildInputs = [ pkgs.wabt ];
-      }
-      ''
-        mkdir -p $out/bin
-        wat2wasm --enable-threads ${./tests/data-past-memory.wat} -o $out/bin/data-past-memory
-        wat2wasm --enable-threads ${./tests/start-syscall.wat} -o $out/bin/start-syscall
-        wat2wasm --enable-threads ${./tests/start-trap.wat} -o $out/bin/start-trap
+        for name in ${toString names}; do
+          # invalid-code is only valid enough for the kernel's own checks.
+          wat2wasm --enable-threads --no-check ${src}/tests/$name.wat -o $out/bin/$name
+        done
         chmod 0755 $out/bin/*
       '';
+
+  execRefusedCheck = installedCheck {
+    name = "exec-refused";
+    contents = [
+      (execPrograms [
+        "module-defined-memory"
+        "exported-start"
+        "active-data"
+        "invalid-code"
+      ])
+    ];
+  };
 
   vforkExecCheck =
     name: cpus:
     installedCheck {
       inherit name cpus;
       source = "tests/vfork-exec.c";
-      contents = [ vforkExecModules ];
+      contents = [
+        (execPrograms [
+          "invalid-code"
+          "start-syscall"
+          "start-trap"
+        ])
+      ];
     };
 
   initcpioPayload = pkgs.runCommand "basic-init-initcpio-payload" { } ''
@@ -217,6 +222,7 @@ in
       eventfd-unix = installedCheck { name = "eventfd-unix"; };
       epoll = installedCheck { name = "epoll"; };
       exec-args = installedCheck { name = "exec-args"; };
+      exec-refused = execRefusedCheck;
       futex = installedCheck { name = "futex"; };
       futex-mm = installedCheck { name = "futex-mm"; };
       initcpio = initcpioCheck;
@@ -225,7 +231,6 @@ in
       malloc = installedCheck { name = "malloc"; };
       malloc-failure = installedCheck { name = "malloc-failure"; };
       malloc-thread = installedCheck { name = "malloc-thread"; };
-      memory-abi = memoryAbiCheck;
       named-semaphore = namedSemaphoreCheck;
       proc-self-mem = installedCheck { name = "proc-self-mem"; };
       posix-spawn-stress = posixSpawnStressCheck;

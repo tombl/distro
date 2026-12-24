@@ -8,10 +8,7 @@ import type { EmitterEndpoint, Endpoint } from "../internal/endpoint.ts";
 import { assert } from "../internal/assert.ts";
 
 interface Platform {
-  load_wasm(url: URL): Promise<{
-    bytes: Uint8Array<ArrayBuffer>;
-    module: WebAssembly.Module;
-  }>;
+  load_wasm(url: URL): Promise<WebAssembly.Module>;
   worker_endpoint(): Endpoint;
   quit(): void;
   /** Whether the engine has the WebKit bug instances.ts works around. */
@@ -32,11 +29,8 @@ export function webkit_lacks_memory_fix(user_agent: string): boolean {
 
 const web: Platform = {
   async load_wasm(url) {
-    const response = await fetch(url);
-    // native code caching is only supported with the *Streaming functions, so use it:
-    const module = await WebAssembly.compileStreaming(response.clone());
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return { bytes, module };
+    // Native code caching is only supported with the *Streaming functions.
+    return WebAssembly.compileStreaming(fetch(url));
   },
   worker_endpoint() {
     return self;
@@ -73,8 +67,7 @@ function node(getBuiltinModule: GetBuiltinModule, process: NodeProcess): Platfor
   const { parentPort } = getBuiltinModule("node:worker_threads");
   return {
     async load_wasm(url) {
-      const bytes = await readFile(url);
-      return { bytes, module: await WebAssembly.compile(bytes) };
+      return WebAssembly.compile(await readFile(url));
     },
     worker_endpoint() {
       assert(parentPort, "not in a worker");

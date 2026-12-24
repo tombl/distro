@@ -8,7 +8,6 @@ import { spawner, type WorkerHandle } from "./spawn.ts";
 import { boot_inputs } from "./config.ts";
 import type { Device, InitramfsArchive } from "../virtio/index.ts";
 import { assert, unreachable } from "../internal/assert.ts";
-import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
 import {
   allocate_shared_memory,
@@ -16,9 +15,9 @@ import {
   type Instance,
   kernel_imports,
   MachineTerminationReason,
-  type UserContext,
   UserMemory,
 } from "./wasm.ts";
+import type { Space } from "./space.ts";
 import type { ForwardedInitMessage, InitMessage, WorkerMessage } from "./worker.ts";
 import { asyncDispose } from "../internal/disposal.ts";
 
@@ -91,24 +90,7 @@ export class MachinePanicError extends Error {
 }
 
 async function read_resources() {
-  const { bytes, module: vmlinux } = await platform.load_wasm(
-    new URL("../../vmlinux.wasm", import.meta.url),
-  );
-
-  const memories = read_wasm_memories(bytes);
-  assert(
-    memories.imports.length === 1 && memories.definitions.length === 0,
-    "Kernel must define exactly one imported memory",
-  );
-  const memory = memories.imports[0]!;
-  assert(
-    memory.module === "env" && memory.name === "memory",
-    "Kernel memory must be imported as env.memory",
-  );
-  assert(
-    memory.type.address === "i32" && memory.type.shared,
-    "Kernel memory must be a shared memory32",
-  );
+  const vmlinux = await platform.load_wasm(new URL("../../vmlinux.wasm", import.meta.url));
 
   const custom_section = (name: string) => {
     const sections = WebAssembly.Module.customSections(vmlinux, name);
@@ -117,12 +99,14 @@ async function read_resources() {
     return section;
   };
 
-  const sections = JSON.parse(new TextDecoder().decode(custom_section(".linux.sections")));
+  const { memory_pages, ...sections } = JSON.parse(
+    new TextDecoder().decode(custom_section(".linux.sections")),
+  );
   const initramfs = new Uint8Array(custom_section(".linux.initramfs"));
 
   return {
     vmlinux,
-    memory: memory.type,
+    memory_pages: memory_pages as [minimum: number, maximum: number],
     sections,
     initramfs,
   };
@@ -145,13 +129,12 @@ const MAX_CPUS = 64;
 // Leave the final wasm32 page out so the physical-memory size fits in u32.
 const KERNEL_MEMORY_MAXIMUM_PAGES = 0xffff;
 
-function kernel_initial_pages(memory: WasmMemoryType): number {
-  const maximum = BigInt(KERNEL_MEMORY_MAXIMUM_PAGES);
+function kernel_initial_pages([minimum, maximum]: [minimum: number, maximum: number]): number {
   assert(
-    memory.minimum <= maximum && memory.maximum !== undefined && memory.maximum >= maximum,
+    minimum <= KERNEL_MEMORY_MAXIMUM_PAGES && maximum >= KERNEL_MEMORY_MAXIMUM_PAGES,
     "Kernel memory limits are incompatible with a 4 GiB - 64 KiB memory",
   );
-  return Number(memory.minimum);
+  return minimum;
 }
 
 /**
@@ -243,12 +226,12 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       throw new TypeError(`cpus must be a whole number from 1 to ${MAX_CPUS}`);
     }
     writer = options.bootConsole?.getWriter();
-    const [{ sections, vmlinux, initramfs, memory: memory_type }, initrd] = await Promise.all([
+    const [{ sections, vmlinux, initramfs, memory_pages }, initrd] = await Promise.all([
       load_resources(),
       inputs.initramfs,
     ]);
     if (!current()) return;
-    const pages = kernel_initial_pages(memory_type);
+    const pages = kernel_initial_pages(memory_pages);
     const allocated = allocate_shared_memory(pages, KERNEL_MEMORY_MAXIMUM_PAGES);
     const { maximum_pages } = allocated;
     const memory = allocated.memory;
@@ -358,13 +341,13 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       arg: number,
       name: string,
       user_memory: UserMemory,
-      user: UserContext | null,
+      space: Space | null,
     ) => {
       // COPY and EXEC originate only from userspace in a worker; never block
       // the browser's main agent waiting for another worker's allocation.
       assert(user_memory === UserMemory.None || user_memory === UserMemory.Share);
-      // The page has no user context of its own to share.
-      assert(user === null, "a user context on the main thread");
+      // The page has no user space of its own to share.
+      assert(space === null, "a user space on the main thread");
       start_worker(name, {
         type: "init",
         fn,
@@ -398,20 +381,18 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         boot_console_close() {},
         terminate_machine: unavailable,
         run_on_main: unavailable,
-        get_user_context: unavailable,
+        get_space: unavailable,
         quit: unavailable,
       }),
       user: {
-        compile_begin: unavailable,
-        compile_write: unavailable,
-        compile_end: unavailable,
-        compile_abort: unavailable,
+        compile: unavailable,
+        space_new: unavailable,
+        space_enter: unavailable,
+        space_drop: unavailable,
+        instantiate: unavailable,
         exec_handoff: unavailable,
-        exec_prepare: unavailable,
-        exec_instantiate: unavailable,
         unwind: unavailable,
         call: unavailable,
-        switch_entry: unavailable,
         call_signal_handler: unavailable,
         rethrow: unavailable,
         call_siginfo_handler: unavailable,
