@@ -104,6 +104,23 @@ guest_test("networking", async (t, fixture) => {
     assert.equal((await server_error).byteLength, 0);
   });
 
+  await t.test("waits for a guest that is too busy to accept", async () => {
+    // One connection at a time. Linux drops the first segment of a connection
+    // when two others wait already.
+    const server = await guest.exec(["tcpsvd", "-b", "1", "-c", "1", "0", "12007", "cat"]);
+    await connect_with_retry(() => guest.network.connect({ port: 12007 })).then((c) => c.close());
+    const answers = Array.from({ length: 6 }, async (_, index) => {
+      const connection = await guest.network.connect({ port: 12007 });
+      const writer = connection.writable.getWriter();
+      await writer.write(Uint8Array.of(index));
+      await writer.close();
+      return collect(connection.readable);
+    });
+    const expected = answers.map((_, index) => Uint8Array.of(index));
+    assert.deepEqual(await Promise.all(answers), expected);
+    await server.kill();
+  });
+
   await t.test("connects from the host over UDP", async () => {
     const server = await guest.exec(["/tmp/network-test", "listen", "udp", "12002"]);
     const server_output = collect(server.stdout);

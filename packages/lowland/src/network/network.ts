@@ -1,6 +1,7 @@
 import {
   ethernetDevice,
   ethernetNetwork,
+  type EthernetNetwork,
   type EthernetPort,
   type MacAddress,
 } from "../devices/net.ts";
@@ -429,8 +430,15 @@ function dns_response(query: Uint8Array, addresses: readonly string[]) {
  * const process = await agent.exec(["wget", "-qO-", "http://example.com"]);
  * ```
  */
-export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Network {
-  const ethernet = ethernetNetwork();
+export function createNetwork(options: NetworkOptions): Network {
+  return network_on(ethernetNetwork(), options);
+}
+
+/** `createNetwork()` on a given switch, so that a test can use one that loses frames. */
+export function network_on(
+  ethernet: EthernetNetwork,
+  { connectTcp, resolveDns }: NetworkOptions,
+): Network {
   const attachments = new Map<number, Attachment>();
   const { receive_tcp, connect_tcp, abort_tcp_flows } = tcp_endpoint({
     attachments,
@@ -707,6 +715,9 @@ export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Netwo
 
   function receive_frame(frame: Uint8Array) {
     receive_arp(frame);
+    // A switch also passes on frames for guests that it does not know.
+    const { destination } = new EthernetHeader(frame);
+    if (destination.some((byte, index) => byte !== GATEWAY_MAC[index])) return;
     const fragment = parse_ip(frame);
     if (!fragment) return;
     const ip = reassemble_ip(fragment);
