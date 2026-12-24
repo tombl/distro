@@ -35,6 +35,58 @@ test("jobs bounds active steps across branches and identical actions share a slo
   assert.equal(ran.size, 20);
 });
 
+test("tagged and default executors run concurrently in the same graph", async () => {
+  const tags = ["linux", "x86_64"];
+  const native = b.exec({ root, argv: ["native"], requires: tags });
+  const graph = b.tree({ "/native": native, "/guest": step("guest") });
+  const started: string[] = [];
+  const run =
+    (where: string): Executor["run"] =>
+    async ({ argv }) => {
+      assert.equal(argv[0], where);
+      started.push(where);
+      await setImmediate();
+      assert.equal(started.length, 2);
+      return output;
+    };
+  await b.build(graph, {
+    store: b.memoryStore(),
+    jobs: 2,
+    executor: { identity: "guest", run: run("guest") },
+    executors: [{ tags, run: run("native") }],
+  });
+  assert.deepEqual(started.sort(), ["guest", "native"]);
+});
+
+test("a tagged failure cancels an active default executor and waits for cleanup", async () => {
+  const tags = ["linux"];
+  const native = b.exec({ root, argv: ["native"], requires: tags });
+  const active = Promise.withResolvers<void>();
+  const failure = new Error("native failed");
+  let cleaned = false;
+  const executor: Executor = {
+    identity: "guest",
+    async run(_, { signal }) {
+      active.resolve();
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+      assert.equal(signal.reason, failure);
+      await setImmediate();
+      cleaned = true;
+      return output;
+    },
+  };
+  const run = async () => {
+    await active.promise;
+    throw failure;
+  };
+  const graph = b.tree({ "/native": native, "/guest": step("guest") });
+  await assert.rejects(
+    b.build(graph, { store: b.memoryStore(), jobs: 2, executor, executors: [{ tags, run }] }),
+    (error) => error === failure,
+  );
+  assert.ok(cleaned);
+});
+
 test("the first failure cancels active siblings, drains cleanup and never starts queued steps", async () => {
   const store = b.memoryStore();
   const failure = new Error("compile failed");
