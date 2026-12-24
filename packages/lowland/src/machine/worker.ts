@@ -30,6 +30,7 @@ import {
   UserMemory,
   type UserWord,
   user_word_number,
+  worker_waits,
 } from "./wasm.ts";
 
 /** A compiled user image whose memory is not allocated yet. */
@@ -1223,10 +1224,13 @@ function start(init: InitMessage, user_context: UserContext | null) {
 
   if (exec) {
     // The execing worker still runs on the task's kernel stack. Wait in JS,
-    // so this worker runs no kernel code until that worker has left.
+    // so this worker runs no kernel code until that worker has left. WebKit
+    // before 27 never ends a worker that sleeps without a limit.
+    const next_wait_ms = worker_waits();
     let handoff: number;
     while ((handoff = Atomics.load(exec.control, EXEC_HANDOFF)) === HANDOFF_WAIT) {
-      Atomics.wait(exec.control, EXEC_HANDOFF, HANDOFF_WAIT);
+      const wait_ms = next_wait_ms(1);
+      Atomics.wait(exec.control, EXEC_HANDOFF, HANDOFF_WAIT, wait_ms < 0 ? Infinity : wait_ms);
     }
     if (handoff !== HANDOFF_RUN) {
       quit();

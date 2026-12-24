@@ -328,6 +328,10 @@ export function uncatchable(error: unknown): WebAssembly.RuntimeError {
 // call into the engine each time.
 const time_origin = performance.timeOrigin;
 
+/** How long this worker may sleep: see next_wait_ms. */
+export const worker_waits = (): ((waits: number) => number) =>
+  platform.sleep_stops_collector ? collection_polls(() => performance.now()) : () => -1;
+
 export function kernel_imports({
   is_worker,
   memory,
@@ -401,9 +405,7 @@ export function kernel_imports({
       return Math.round((performance.now() + time_origin) * 200) * 5;
     },
 
-    next_wait_ms: platform.sleep_stops_collector
-      ? collection_polls(() => performance.now())
-      : () => -1,
+    next_wait_ms: worker_waits(),
 
     get_stacktrace: (buf, size) => {
       const address = buf >>> 0;
