@@ -192,7 +192,6 @@ export interface Imports {
     terminate_machine(reason: MachineTerminationReason): void;
     boot_console_write(msg: number, len: number): void;
     boot_console_close(): void;
-    return_address(_level: number): number;
     /**
      * Unix time in whole microseconds, monotonically advancing during this
      * session. A number, not a bigint: creating a BigInt on every clock read is
@@ -380,10 +379,6 @@ export function kernel_imports({
     },
     boot_console_close,
     exec_cache_drop: (handle) => exec_cache_drop(handle >>> 0),
-
-    return_address: (_level) => {
-      return 0;
-    },
 
     get_now_usec: () => {
       /*
