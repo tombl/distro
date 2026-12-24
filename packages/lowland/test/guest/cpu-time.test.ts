@@ -39,7 +39,7 @@ async function observeBusyTask(
     "sh",
     "-ec",
     `
-      taskset -c 1 /tmp/cpu-time busy &
+      PROBE=busy taskset -c 1 /tmp/cpu-time busy &
       p=$!
       while ! test -f /tmp/ready; do sleep 0.01; done
       ${script}
@@ -93,6 +93,25 @@ test("procfs reports live CPU time between system calls", { timeout: 30_000 }, a
         assert.ok(total >= 270 && total <= 330, `${field} advanced by ${total} ticks in 3 s`);
       }
       assert.equal(refreshed.idle, start.idle);
+    },
+  );
+});
+
+test("top can refresh while a task makes no system calls", { timeout: 30_000 }, async (t) => {
+  await observeBusyTask(
+    `
+      cat /proc/$p/cmdline > /tmp/args
+      cat /proc/$p/environ > /tmp/env
+      top -b -d 1 -n 2
+      test ! -f /tmp/done || { echo "reading procfs stalled" >&2; exit 1; }
+    `,
+    async (guest, screen) => {
+      assert.equal(await guest.fs.readTextFile("/tmp/args"), "/tmp/cpu-time\0busy\0");
+      assert.ok((await guest.fs.readTextFile("/tmp/env")).split("\0").includes("PROBE=busy"));
+      const rows = screen.split("\n").filter((line) => line.endsWith("/tmp/cpu-time busy"));
+      t.diagnostic(rows.join("\n"));
+      assert.equal(rows.length, 2, screen);
+      for (const row of rows) assert.match(row, /[3-6]\d\.\d +\/tmp\/cpu-time busy$/);
     },
   );
 });
