@@ -101,6 +101,11 @@ int main(int argc, char **argv)
 	if (argc == 2 && !strcmp(argv[1], "busy")) {
 		int word = 0;
 
+		/* Foreign readers see the exec strings even after an in-place rewrite. */
+		argv[1][0] = 'X';
+		char *probe = getenv("PROBE");
+		if (probe)
+			probe[0] = 'X';
 		if (close(creat("/tmp/ready", 0600)))
 			fail("ready");
 		__builtin_wasm_memory_atomic_wait32(&word, 0, 3000000000LL);
