@@ -23,6 +23,7 @@ export function siteHandler(handle: HttpHandler): HttpHandler {
 
 type Binding = {
   users: number;
+  keep?: boolean;
   origin: string;
   bridge?: GuestSiteHandle;
   ready?: Promise<void>;
@@ -67,13 +68,16 @@ export function guestOrigins(handler: (port: number) => HttpHandler, pool?: Pool
     const slot = binding;
     slot.users++;
     function release() {
-      if (--slot.users) return;
+      if (--slot.users || slot.keep) return;
       active.delete(port);
       slot.bridge?.close();
       if (!pool?.origins[port]) free?.unshift(slot.origin);
     }
     try {
       await slot.ready;
+      // A tab may show the same server as this window, and lives longer. Linux
+      // picks ports from 32768 up for apps that serve only their own window.
+      slot.keep = !pool && port < 32768;
       return { origin: slot.origin, release };
     } catch (error) {
       release();
