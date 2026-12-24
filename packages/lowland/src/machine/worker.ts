@@ -69,6 +69,8 @@ export interface ExecSuccessor extends ExecImage {
 export interface Machine {
   vmlinux: WebAssembly.Module;
   memory: WebAssembly.Memory;
+  /** The page's name for the worker it sends this to. */
+  worker: number;
 }
 /**
  * A thread's user context as its InitMessage carries it. Receiving a shared
@@ -109,8 +111,7 @@ export interface InitMessage {
  */
 export interface PrewarmMessage {
   type: "prewarm";
-  vmlinux: WebAssembly.Module;
-  memory: WebAssembly.Memory;
+  machine: Machine;
   /** The exec cache's images, by handle. */
   exec_modules: [number, WebAssembly.Module][];
 }
@@ -148,6 +149,8 @@ export type WorkerMessage =
   | { type: "boot_console_close" }
   | { type: "terminate_machine"; reason: MachineTerminationReason }
   | { type: "run_on_main"; fn: number; arg: number }
+  /** Ends another worker, for a kill, and completes a struct wasm_spawn_wait. */
+  | { type: "end_worker"; worker: number; wait: number }
   | { type: "trigger_irq"; irq: number }
   /**
    * The worker's thread ended, and it offers itself and its kernel instance
@@ -877,7 +880,6 @@ function user_imports({
       },
       call_siginfo_handler(trampoline, fn, sig) {
         siginfo_copy_results.push(null);
-        let halted = false;
         try {
           try {
             const f = user_function(trampoline, 2, "Invalid siginfo trampoline");
@@ -886,18 +888,8 @@ function user_imports({
             throw guest_safe(error);
           }
           return siginfo_copy_results.at(-1) ?? -22;
-        } catch (error) {
-          // After exec_handoff(), the successor owns the task: this worker
-          // must not run kernel code again.
-          halted = error === HALT_KERNEL;
-          throw error;
         } finally {
-          // Non-local exits can unwind the kernel callback before its C cleanup.
-          try {
-            if (!halted) get_kernel_instance().exports.clear_siginfo();
-          } finally {
-            siginfo_copy_results.pop();
-          }
+          siginfo_copy_results.pop();
         }
       },
 
@@ -1153,8 +1145,9 @@ function memory_id(memory: WebAssembly.Memory): string {
   return id;
 }
 
-function prewarm({ vmlinux, memory, exec_modules: modules }: PrewarmMessage) {
-  machine = { vmlinux, memory };
+function prewarm({ machine: sent, exec_modules: modules }: PrewarmMessage) {
+  machine = sent;
+  const { vmlinux, memory } = sent;
   update_exec_modules(
     modules.map(([handle]) => handle),
     modules,
@@ -1326,6 +1319,13 @@ function worker_imports(
       run_on_main(fn, arg) {
         postMessage({ type: "run_on_main", fn, arg });
       },
+      worker_id() {
+        assert(machine, "a kernel instance without the kernel");
+        return machine.worker;
+      },
+      end_worker(worker, wait) {
+        postMessage({ type: "end_worker", worker, wait });
+      },
       get_user_context() {
         return current().context;
       },
@@ -1411,4 +1411,14 @@ listen_endpoint(endpoint, {
 });
 
 // The page holds its messages to a web worker until this one: see spawn.ts.
-if (!getBuiltinModule) post_endpoint(endpoint, { type: "started" } satisfies StartedMessage);
+if (!getBuiltinModule) {
+  const started = (lock: string | null) =>
+    post_endpoint(endpoint, { type: "started", lock } satisfies StartedMessage);
+  const lock = crypto.randomUUID();
+  navigator.locks
+    .request(lock, () => {
+      started(lock);
+      return new Promise(() => {});
+    })
+    .catch(() => started(null));
+}

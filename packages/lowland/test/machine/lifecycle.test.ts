@@ -104,6 +104,9 @@ spawner.spawn_worker = (_name, handlers) => {
     async terminate() {
       kernel.terminated = true;
     },
+    async end() {
+      kernel.terminated = true;
+    },
   };
 };
 

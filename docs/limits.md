@@ -24,12 +24,17 @@ The SDK answers configure checks for these with "no", so many programs pick a
 fallback by themselves. Threads, signals, pipes, sockets, `epoll()`,
 pseudoterminals and C++ exceptions work.
 
-**Loops cannot be interrupted.** A program receives signals only when it makes
-a system call. One stuck in a loop without system calls ignores even
-`SIGKILL`, and keeps its CPU. With one CPU, everything else in the machine
-stops. A thread that spins while waiting for another has the same effect, so
-make it call `sched_yield()` or sleep. To enforce a deadline on code you do not
-control, [stop the whole machine](recipes/programs.md#run-untrusted-code-with-a-deadline).
+**Signal handlers wait for a system call.** A signal that a program does not
+handle ends it, `SIGKILL` at once and the others within a moment, even in a loop
+without system calls. But a handler, or `SIGSTOP`, waits until the program's next
+system call. Other programs get their turn on the loop's CPU about ten times a
+second, while the loop runs on, so such programs can use more of the host's
+cores than the machine has CPUs.
+
+**Safari keeps a killed loop running.** The program is gone from the machine,
+but Safari cannot stop its worker, which uses one of the host's cores and its
+memory until the page closes. Stopping the machine does not help. Chromium
+stops the worker after two seconds, and Firefox and Node.js at once.
 
 **Large programs start slowly.** The first run in a machine compiles the whole
 program.

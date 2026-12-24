@@ -22,7 +22,6 @@ export interface Instance extends WebAssembly.Instance {
     ): UserWord;
     get_thread_area(): UserWord;
     copy_siginfo(to: UserWord): number;
-    clear_siginfo(): void;
   };
 }
 
@@ -210,6 +209,13 @@ export interface Imports {
       wait: number,
     ): number;
     run_on_main(fn: number, arg: number): void;
+    /** The page's name for this worker, which no other worker of the machine gets. */
+    worker_id(): number;
+    /**
+     * Ends a worker, whatever it runs. `wait` is a struct wasm_spawn_wait,
+     * which completes once none of the worker's code can run any more.
+     */
+    end_worker(worker: number, wait: number): void;
     /** Drops the exec cache's image under handle from the page. */
     exec_cache_drop(handle: number): void;
   };
@@ -331,6 +337,8 @@ export function kernel_imports({
   boot_console_close,
   terminate_machine,
   run_on_main,
+  worker_id,
+  end_worker,
   get_user_context,
   halt_worker,
   exec_cache_drop,
@@ -350,6 +358,8 @@ export function kernel_imports({
   boot_console_close: () => void;
   terminate_machine: (reason: MachineTerminationReason) => void;
   run_on_main: (fn: number, arg: number) => void;
+  worker_id: () => number;
+  end_worker: (worker: number, wait: number) => void;
   get_user_context: () => UserContext | null;
   /**
    * Ends this worker's thread: its task died, or never started. The kernel
@@ -438,5 +448,7 @@ export function kernel_imports({
     },
 
     run_on_main,
+    worker_id,
+    end_worker: (worker, wait) => end_worker(worker >>> 0, wait >>> 0),
   };
 }

@@ -33,6 +33,7 @@ import type {
   ForwardedInitMessage,
   Held,
   InitMessage,
+  Machine as KernelMachine,
   PrewarmMessage,
   QuitMessage,
   WorkerMessage,
@@ -370,9 +371,27 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // cloning a Module into a worker costs a few µs: send each one once,
     // and most of them to a pooled worker before its thread.
     const held = new WeakMap<WorkerHandle, Set<number>>();
+    // Every worker by the name the kernel knows it by.
+    const names = new Map<number, WorkerHandle>();
+    let next_name = 0;
 
-    const create_worker = (name: string): WorkerHandle => {
-      const worker = spawner.spawn_worker(name, {
+    const forget = (name: number, worker: WorkerHandle) => {
+      names.delete(name);
+      workers.delete(worker);
+      holding.delete(worker);
+    };
+
+    // What the page has yet to send a worker, which it does once.
+    const machines = new WeakMap<WorkerHandle, KernelMachine>();
+    const take_machine = (worker: WorkerHandle) => {
+      const machine = machines.get(worker);
+      machines.delete(worker);
+      return machine;
+    };
+
+    const create_worker = (label: string): WorkerHandle => {
+      const name = next_name++;
+      const worker = spawner.spawn_worker(label, {
         on_message(raw) {
           if (!current()) return;
           try {
@@ -437,6 +456,26 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                   message.arg,
                 );
                 break;
+              case "end_worker": {
+                // A kill took the task of a worker that runs user code. A web
+                // worker's messages are lost once it is terminated, so let
+                // those it posted before that arrive first.
+                const { wait } = message;
+                const doomed = names.get(message.worker);
+                assert(doomed && doomed !== worker, "no such worker to end");
+                setTimeout(() => {
+                  forget(message.worker, doomed);
+                  doomed.end().then(() => {
+                    if (!current()) return;
+                    const words = new Int32Array(memory.buffer, wait, 2);
+                    // The kernel may free the wait once it has a status.
+                    const irq = words[1]!;
+                    Atomics.store(words, 0, 1);
+                    booted_instance!.exports.trigger_irq(irq);
+                  }, fail);
+                }, 0);
+                break;
+              }
               case "worker_idle":
                 // A worker whose thread ended keeps its kernel instance for
                 // another, which saves starting a worker and instantiating the
@@ -479,8 +518,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                 // The worker closes itself after posting this message. Calling
                 // terminate() here races that orderly shutdown and leaks the
                 // worker's address-space reservations in WebKit.
-                workers.delete(worker);
-                holding.delete(worker);
+                forget(name, worker);
                 break;
               }
               default:
@@ -495,13 +533,13 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         },
       });
       workers.add(worker);
+      names.set(name, worker);
+      machines.set(worker, { vmlinux, memory, worker: name });
       return worker;
     };
 
     // Starts workers for the pool off the critical path: a spawn takes one
     // that has already started, or starts its own if none is left.
-    // The workers the page has sent the kernel, which their threads run.
-    const has_machine = new WeakSet<WorkerHandle>();
     let refilling = false;
     const refill = () => {
       refilling = false;
@@ -509,8 +547,11 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         const worker = create_worker("lowland");
         const exec_modules = cache.entries();
         held.set(worker, new Set(exec_modules.map(([handle]) => handle)));
-        worker.post({ type: "prewarm", vmlinux, memory, exec_modules } satisfies PrewarmMessage);
-        has_machine.add(worker);
+        worker.post({
+          type: "prewarm",
+          machine: take_machine(worker)!,
+          exec_modules,
+        } satisfies PrewarmMessage);
         idle.push(worker);
       }
     };
@@ -529,10 +570,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
           spare: null,
         });
       }
-      if (!has_machine.has(worker)) {
-        init.machine = { vmlinux, memory };
-        has_machine.add(worker);
-      }
+      const machine = take_machine(worker);
+      if (machine) init.machine = machine;
       if (init.type === "forwarded_init") {
         // The worker drops the images the cache no longer holds, or all of
         // them for a thread that cannot use them.
@@ -598,6 +637,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         boot_console_close() {},
         terminate_machine: unavailable,
         run_on_main: unavailable,
+        worker_id: unavailable,
+        end_worker: unavailable,
         get_user_context: unavailable,
         halt_worker: unavailable,
         exec_cache_drop: (handle) => cache.drop(handle),

@@ -27,7 +27,7 @@ test("a web worker gets its messages in order once it has started", () => {
   handle.post("second", [buffer]);
   assert.equal(posted.length, 0);
 
-  say({ type: "started" });
+  say({ type: "started", lock: null });
   assert.deepEqual(
     posted.map(([message]) => message),
     ["first", "second"],
@@ -47,7 +47,30 @@ test("a web worker terminated before it starts is sent nothing", async () => {
   handle.post({ memory: "the kernel's" });
   await handle.terminate();
   assert.equal(terminated(), true);
-  say({ type: "started" });
+  say({ type: "started", lock: null });
   handle.post("too late");
   assert.equal(posted.length, 0);
+});
+
+test("a web worker has ended once the page gets the lock it held", async (t) => {
+  const { handle, say, received, terminated } = start();
+  const ended = Promise.withResolvers<void>();
+  const requests: string[] = [];
+  t.mock.method(navigator.locks, "request", async (name: string) => {
+    requests.push(name);
+    await ended.promise;
+  });
+  say({ type: "started", lock: "the worker's" });
+
+  let done = false;
+  const end = handle.end().then(() => (done = true));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(terminated(), true);
+  assert.deepEqual(requests, ["the worker's"]);
+  assert.equal(done, false);
+  say("posted before the end");
+  assert.deepEqual(received, ["posted before the end"]);
+
+  ended.resolve();
+  await end;
 });
