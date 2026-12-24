@@ -10,10 +10,10 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 # getrandom()/the runtime's `/dev/urandom` back RAND_bytes and EC key generation.
 cd /tmp || fail "cd /tmp failed"
 
-# (a) version string must name 3.5.7 (proves the binary is ours, not a stray).
+# (a) version string must name 3.5.10 (proves the binary is ours, not a stray).
 ver=$(openssl version 2>&1) || fail "openssl version exited nonzero: $ver"
 case "$ver" in
-"OpenSSL 3.5.7"*) : ;;
+"OpenSSL 3.5.10"*) : ;;
 *) fail "unexpected version: $ver" ;;
 esac
 

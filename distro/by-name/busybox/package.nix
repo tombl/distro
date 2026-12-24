@@ -7,15 +7,15 @@
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "busybox";
-    rev = "7a7adb6ed098b58e52256902d2de54c03d9fa962";
-    hash = "sha256-HVSPS36NuiBbfGIYoZSvRNJIMftxnK6B7DrmvSI00Ek=";
+    rev = "b6b6ef7ccfe38536d5eaa623c59de8a275fa9b42";
+    hash = "sha256-HvqfXOQiEAGiYy7ZaxQzAGzS7Bj9PvIzjWnDY1lbKmU=";
   },
   vm-test,
 }:
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "busybox";
-  version = "1.37.0";
+  version = "1.38.0";
   inherit src;
 
   # busybox builds host tools with HOSTCC during the target build.

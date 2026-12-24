@@ -21,7 +21,7 @@ bash -c 'test "$BASH_VERSION" != ""' || fail "Bash does not run beside BusyBox"
 [ -s /etc/ssl/cert.pem ] || fail "CA certificate bundle is missing"
 apk info --who-owns /etc/ssl/cert.pem | grep -q 'owned by ca-certificates-' ||
   fail "ca-certificates does not exclusively own the trust bundle"
-openssl version | grep -q '^OpenSSL 3.5.7' || fail "OpenSSL does not run beside apk-tools"
+openssl version | grep -q '^OpenSSL 3.5.10' || fail "OpenSSL does not run beside apk-tools"
 
 ls --version >/tmp/ls-version || fail "ls --version failed"
 grep -q 'GNU coreutils' /tmp/ls-version || fail "coreutils does not own /bin/ls"
