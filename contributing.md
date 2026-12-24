@@ -36,9 +36,9 @@
   their tests in `tests/`.
 - `packages/*`: the JavaScript packages, built and tested with pnpm, and the
   scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
-  the native artifacts it owns sit beside it: `packages/linux-guest/agent/` is
-  the guest agent (`jsPackages.linux-guest.agent`) and
-  `packages/linux-guest/tests/fixtures/` holds the guest programs its tests
+  the native artifacts it owns sit beside it: `packages/lowland/agent/` is
+  the guest agent (`jsPackages.lowland.agent`) and
+  `packages/lowland/test/guest/fixtures/` holds the guest programs its tests
   run.
 - `apps/*`: deployables, the scope's `apps`, each with its recipe and the
   artifacts it owns. `apps/site` is low.land, including its root filesystem,
@@ -46,7 +46,7 @@
   configuration. `apps/bridge-site` is the `*.localhost.low.land` bridge.
 - `flake.nix`: pins nixpkgs and instantiates the scope. Its `packages` output
   flattens the scope, `jsPackages`, and `apps` into one namespace, so
-  `nix build .#kernel` and `nix build .#site` work as before.
+  `nix build .#lowland` and `nix build .#site` work as before.
 
 ## Publishing packages
 

@@ -22,15 +22,9 @@ importers:
 
   apps/bridge-site:
     dependencies:
-      '@lowland/bytes':
+      lowland:
         specifier: workspace:*
-        version: link:../../packages/bytes
-      '@lowland/guest':
-        specifier: workspace:*
-        version: link:../../packages/linux-guest
-      '@lowland/kernel':
-        specifier: workspace:*
-        version: link:../../packages/kernel
+        version: link:../../packages/lowland
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
@@ -38,47 +32,15 @@ importers:
 
   packages/browser-tests:
     dependencies:
-      '@lowland/bytes':
+      lowland:
         specifier: workspace:*
-        version: link:../bytes
-      '@lowland/guest':
-        specifier: workspace:*
-        version: link:../linux-guest
-      '@lowland/kernel':
-        specifier: workspace:*
-        version: link:../kernel
+        version: link:../lowland
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.64.1
 
-  packages/bytes:
-    devDependencies:
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-
-  packages/kernel:
-    dependencies:
-      '@lowland/bytes':
-        specifier: workspace:*
-        version: link:../bytes
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 26.1.2
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-
-  packages/linux-guest:
-    dependencies:
-      '@lowland/bytes':
-        specifier: workspace:*
-        version: link:../bytes
-      '@lowland/kernel':
-        specifier: workspace:^
-        version: link:../kernel
+  packages/lowland:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -89,15 +51,9 @@ importers:
 
   packages/runner:
     dependencies:
-      '@lowland/bytes':
+      lowland:
         specifier: workspace:*
-        version: link:../bytes
-      '@lowland/guest':
-        specifier: workspace:*
-        version: link:../linux-guest
-      '@lowland/kernel':
-        specifier: workspace:*
-        version: link:../kernel
+        version: link:../lowland
     devDependencies:
       '@types/node':
         specifier: 'catalog:'

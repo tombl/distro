@@ -74,11 +74,9 @@
     <script type="importmap">
       {
         "imports": {
-          "@lowland/bytes": "./static/__ASSET_DIRECTORY__/bytes/index.js",
-          "@lowland/kernel": "./static/__ASSET_DIRECTORY__/dist/index.js",
-          "@lowland/kernel/plugin": "./static/__ASSET_DIRECTORY__/dist/plugin.js",
-          "@lowland/guest": "./static/__ASSET_DIRECTORY__/guest/index.js",
-          "@lowland/guest/browser": "./static/__ASSET_DIRECTORY__/guest/browser.js"
+          "lowland/machine": "./static/__ASSET_DIRECTORY__/dist/machine/index.js",
+          "lowland/guest": "./static/__ASSET_DIRECTORY__/dist/guest/index.js",
+          "lowland/browser": "./static/__ASSET_DIRECTORY__/dist/browser/fs.js"
         }
       }
     </script>
@@ -89,7 +87,7 @@
         guestFetchHandler,
         guestAgent,
         hostFetchNetwork,
-      } from "@lowland/guest";
+      } from "lowland/guest";
       import {
         blockDevice,
         bootConsole,
@@ -98,8 +96,8 @@
         entropyDevice,
         fileSystemDevice,
         workerDevice,
-      } from "@lowland/kernel";
-      import { BrowserFS } from "@lowland/guest/browser";
+      } from "lowland/machine";
+      import { BrowserFS } from "lowland/browser";
       import { serveGuest } from "./static/__ASSET_DIRECTORY__/bridge-client.js";
 
       // Firefox cannot currently run service workers in the COOP+COEP process

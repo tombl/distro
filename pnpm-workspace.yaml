@@ -1,9 +1,7 @@
 packages:
   - apps/bridge-site
-  - packages/bytes
-  - packages/kernel
   - packages/browser-tests
-  - packages/linux-guest
+  - packages/lowland
   - packages/runner
 
 catalog:
