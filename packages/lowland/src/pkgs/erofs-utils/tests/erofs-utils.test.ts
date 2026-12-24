@@ -10,7 +10,8 @@ import { busybox, erofsUtils, lib } from "../../index.ts";
 const UUID = "01234567-89ab-cdef-0123-456789abcdef";
 
 // The tree has the installed programs, a few megabytes of text, both kinds of
-// link and an empty file.
+// link and an empty file. The tails are stored uncompressed although their ends
+// compress a little, and nearly fill a block.
 test("mkfs.erofs makes a root the kernel mounts and fsck.erofs accepts", async (t) => {
   const { options } = await fixture(t);
   const disk = memoryStorage(new Uint8Array(32 * 1024 * 1024), { writable: true });
@@ -23,6 +24,13 @@ test("mkfs.erofs makes a root the kernel mounts and fsck.erofs accepts", async (
     seq 1 500000 > tree/data/numbers
     echo hello > tree/data/nested/hello
     : > tree/data/empty
+    for size in 4066 4080 4091; do
+      awk -v size=$size 'BEGIN {
+        srand(size)
+        for (i = 64; i < size; i++) printf "%c", 1 + int(rand() * 255)
+      }' > tree/data/tail.$size
+      truncate -s $size tree/data/tail.$size
+    done
     ln -s nested/hello tree/data/link
     ln tree/data/numbers tree/data/numbers.hard
   `);
@@ -59,7 +67,7 @@ test("mkfs.erofs makes a root the kernel mounts and fsck.erofs accepts", async (
 
   for (const algorithm of ["lzma", "deflate"])
     await t.test(`${algorithm} images extract to the same tree`, async () => {
-      await mkfs("compressed.img", `-z${algorithm}`);
+      await mkfs("compressed.img", `-z${algorithm}`, "-C65536", "-Eztailpacking");
       await guest.sh(`
         [ "$(stat -c %s compressed.img)" -lt "$(stat -c %s root.img)" ]
         fsck.erofs --extract=extracted compressed.img

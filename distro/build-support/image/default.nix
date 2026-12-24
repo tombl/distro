@@ -59,7 +59,13 @@
 }:
 
 let
-  mkFilesystem = import ./filesystem.nix { inherit lib pkgs; };
+  mkFilesystem = import ./filesystem.nix {
+    inherit lib pkgs;
+    # The release in Nixpkgs corrupts the end of some files when it compresses.
+    erofs-utils = pkgs.erofs-utils.overrideAttrs {
+      inherit (scope.erofs-utils) src version;
+    };
+  };
 
   # A dependency atom may carry a version constraint (`name>=1.0`); the name
   # alone selects the package that satisfies it.

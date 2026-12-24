@@ -27,6 +27,15 @@ done
 seq 1 500000 >/tmp/tree/data/numbers || fail "generating test data failed"
 printf 'hello\n' >/tmp/tree/data/nested/hello || fail "writing a file failed"
 : >/tmp/tree/data/empty
+# Files that are stored uncompressed although their ends compress a little, and
+# that nearly fill a block.
+for size in 4066 4080 4091; do
+  awk -v size=$size 'BEGIN {
+    srand(size)
+    for (i = 64; i < size; i++) printf "%c", 1 + int(rand() * 255)
+  }' >/tmp/tree/data/tail.$size || fail "generating a file failed"
+  truncate -s $size /tmp/tree/data/tail.$size || fail "extending a file failed"
+done
 ln -s nested/hello /tmp/tree/data/link || fail "creating a symlink failed"
 ln /tmp/tree/data/numbers /tmp/tree/data/numbers.hard || fail "creating a hard link failed"
 du -sk /tmp/tree
@@ -77,7 +86,7 @@ umount /mnt || fail "unmounting the image failed"
 for algorithm in lzma deflate; do
   image="/tmp/$algorithm.img"
   start=$(now)
-  build -z"$algorithm" || fail "mkfs.erofs -z$algorithm failed"
+  build -z"$algorithm" -C65536 -Eztailpacking || fail "mkfs.erofs -z$algorithm failed"
   end=$(now)
   echo "mkfs.erofs -z$algorithm took $((end - start))0 ms"
   fsck.erofs --extract="/tmp/$algorithm" "/tmp/$algorithm.img" ||
