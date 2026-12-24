@@ -99,3 +99,29 @@ test("the first package recipe builds in a CommonJS project", async () => {
   }
   assert.match(await readFile(join(scratch, "hello"), "utf8"), /Hello from Lowland/);
 });
+
+test("a guest allowed one host reaches no other", async () => {
+  const [program] = (await blocks("docs/recipes/start.md", "In Node.js")).slice(-1) as [string];
+  const [network] = (await blocks("docs/recipes/networking.md", "Allow only one host")) as [string];
+  const output = await run_snippet(
+    `globalThis.fetch = async (request) => new Response("fetched " + request.url);`,
+    network,
+    program.replace("[agent, disk]", "[agent, disk, nic]"),
+    `async function wget(...args) {
+      const { stdout, stderr, status } = await guest.run(["wget", "-T", "5", "-O", "-", ...args]);
+      const decode = (bytes) => new TextDecoder().decode(bytes);
+      return status.code === 0 ? decode(stdout) : "failed: " + decode(stderr);
+    }
+    console.log(JSON.stringify([
+      await wget("http://example.com/page"),
+      await wget("http://other.example/"),
+      await wget("--header", "Host: other.example", "http://example.com/"),
+      await wget("http://198.51.100.1/"),
+    ]));`,
+  );
+  const [allowed, name, header, address] = JSON.parse(output.trim().split("\n").at(-1)!);
+  assert.equal(allowed, "fetched https://example.com/page");
+  assert.match(name, /^failed: .*bad address/s);
+  assert.match(header, /^failed: .*403/s);
+  assert.match(address, /^failed: .*unreachable/s);
+});

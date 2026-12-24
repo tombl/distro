@@ -56,7 +56,7 @@ A guest reaches your host only through the devices you attach:
 - **Disks** are read-only unless you open their storage with `writable: true`.
 - **Networks** connect the guest to every other machine on the same switch. The
   Node proxies connect to anything your process can reach, including your
-  local network. To restrict that, [check each connection](recipes/networking.md#restrict-outgoing-connections).
+  local network. To restrict that, [allow only one host](recipes/networking.md#allow-only-one-host).
 - **Program output, files and replies** from the guest are untrusted input.
 
 A machine without a network card has no network outside itself, and one without

@@ -59,46 +59,36 @@ console.log(await response.text());
 For other protocols, `router.connect(address, { port })` returns a TCP stream
 with `readable` and `writable`. Add `transport: "udp"` for datagrams.
 
-## Restrict outgoing connections
+## Allow only one host
 
-Build the router yourself and check each connection. `allowed` is a set of
-numeric addresses. This leaves UDP off.
+Answer DNS for that name alone, and check the host of each request:
 
 ```js
-import { resolve } from "node:dns/promises";
-import { dhcpServer, dnsServer, ethernetNetwork, ipv4Host } from "lowland/network";
-import { nodeTcpProxy } from "lowland/node";
+import { networkDevice } from "lowland/devices";
+import { dhcpServer, dnsServer, ethernetNetwork, httpToFetch, ipv4Host } from "lowland/network";
 
-async function hostDns(name, type) {
-  try {
-    return (await resolve(name, type)).map((data) => ({ type, data }));
-  } catch (error) {
-    if (error.code === "ENOTFOUND") return undefined;
-    if (error.code === "ENODATA") return [];
-    throw error;
-  }
-}
+const allowed = "example.com";
 
 using lan = ethernetNetwork();
 using router = ipv4Host(lan, "192.0.2.1/24");
-using dhcp = dhcpServer(router, { gateway: router.address, dns: [router.address] });
-using dns = dnsServer(router, hostDns);
+using dhcp = dhcpServer(router, { dns: [router.address] });
+using dns = dnsServer(router, (name) =>
+  name === allowed ? [{ type: "A", data: router.address }] : undefined);
+using http = router.listenTcp(80, httpToFetch((request) =>
+  new URL(request.url).hostname === allowed
+    ? fetch(request)
+    : new Response("blocked\n", { status: 403 })));
 
-const proxy = nodeTcpProxy();
-using tcp = router.forwardTcp((session) => {
-  if (!allowed.has(session.target.hostname) || session.target.port !== 443) {
-    throw new Error("blocked");
-  }
-  return proxy(session);
-});
+const nic = networkDevice(lan, { dhcp: true });
+// Boot with `nic` in devices.
 ```
 
-To give a name to a guest, answer for it first:
+The guest uses `http://` URLs, as above, and has no other way out. This works in
+Node.js too.
 
-```js
-using dns = dnsServer(router, (name, type) =>
-  name === "app.test" ? [{ type: "A", data: address }] : hostDns(name, type));
-```
+For other protocols, `router.forwardTcp()` can check the address in
+`session.target` before it calls `nodeTcpProxy()`. That does not restrict a
+guest to one site: many sites can share an address.
 
 ## Connect two machines
 
