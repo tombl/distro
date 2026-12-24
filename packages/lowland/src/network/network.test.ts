@@ -60,6 +60,16 @@ guest_test("networking", async (t, fixture) => {
     assert.equal((await server_error).byteLength, 0);
   });
 
+  await t.test("keeps what the guest sent when a reset follows", async () => {
+    const server = await guest.exec(["/tmp/network-test", "listen", "tcp", "12008", "50000"]);
+    const connection = await connect_with_retry(() => guest.network.connect({ port: 12008 }));
+    await server.status;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The guest has closed its socket, so it answers more data with a reset.
+    await assert.rejects(connection.writable.getWriter().write(new Uint8Array(1)), /reset/);
+    assert.deepEqual(await collect(connection.readable), pattern_bytes(50000));
+  });
+
   await t.test("backpressures host TCP output until the guest reads", async () => {
     const length = 1024 * 1024;
     const server = await guest.exec([

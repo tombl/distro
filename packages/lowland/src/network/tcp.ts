@@ -149,7 +149,6 @@ interface TcpFlow {
   activation?: Promise<void>;
   activation_waiter?: PromiseWithResolvers<void>;
   abort?: AbortController;
-  receive_demand?: boolean;
   remove_external_abort?: () => void;
 }
 
@@ -249,10 +248,10 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     await send_ip(flow.guest.mac_address, flow.peer_ip, flow.guest.ip, IpProtocol.TCP, segment);
   }
 
+  // The stream's high water mark is 0, so its desired size is minus what it
+  // holds. The window closes only as data arrives, never over data on its way.
   function tcp_receive_window(flow: TcpFlow) {
-    if (!flow.readable) return TCP_RECEIVE_WINDOW;
-    if (flow.activation) return flow.receive_demand ? TCP_RECEIVE_WINDOW : 0;
-    return Math.max(0, Math.min(TCP_RECEIVE_WINDOW, Math.floor(flow.readable.desiredSize ?? 0)));
+    return TCP_RECEIVE_WINDOW + (flow.readable?.desiredSize ?? 0);
   }
 
   function update_tcp_window(flow: TcpFlow) {
@@ -357,11 +356,8 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       // A graceful close leaves the session's signal alone: its streams have
       // already ended, and aborting would destroy host resources mid-flush.
       flow.abort?.abort(error);
-      try {
-        flow.readable?.error(error);
-      } catch {
-        // The stream may already have been closed by the peer.
-      }
+      // After the guest's FIN, all that it sent is here to be read.
+      if (!flow.remote_ended) flow.readable?.error(error);
       flow.writable?.error(error);
       flow.handshake?.reject(error);
     } else {
@@ -414,7 +410,6 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
           flow.readable = controller;
         },
         async pull() {
-          flow.receive_demand = true;
           await activate?.();
           update_tcp_window(flow);
         },
@@ -423,7 +418,8 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
         },
       },
       {
-        highWaterMark: activate ? 0 : TCP_RECEIVE_WINDOW,
+        // Only a read may start the handshake, not a wish to fill the queue.
+        highWaterMark: 0,
         size(chunk) {
           return chunk.byteLength;
         },
@@ -570,27 +566,23 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
         flow.handshake = undefined;
         return;
       }
-      if (segment.flags & TcpFlag.ACK && segment.acknowledgement === flow.send_sequence) {
-        establish_tcp_flow(flow);
-      }
-      return;
+      if (!(segment.flags & TcpFlag.ACK) || segment.acknowledgement !== flow.send_sequence) return;
+      establish_tcp_flow(flow);
     }
 
-    const consumes = segment.payload.byteLength + (segment.flags & TcpFlag.FIN ? 1 : 0);
-    if (consumes === 0) return;
-    if (segment.sequence !== flow.receive_sequence) {
+    // Linux sends an old sequence number to ask for an answer: in a keepalive,
+    // and to learn whether a closed window is open again.
+    if (
+      segment.sequence !== flow.receive_sequence ||
+      segment.payload.byteLength > tcp_receive_window(flow)
+    ) {
       await send_tcp(flow, TcpFlag.ACK);
       return;
     }
-
-    if (segment.payload.byteLength > 0 && segment.payload.byteLength > tcp_receive_window(flow)) {
-      await send_tcp(flow, TcpFlag.ACK);
-      return;
-    }
+    if (segment.payload.byteLength === 0 && !(segment.flags & TcpFlag.FIN)) return;
 
     if (segment.payload.byteLength > 0) {
       flow.readable?.enqueue(segment.payload.slice());
-      flow.receive_demand = false;
       flow.receive_sequence = sequence_add(flow.receive_sequence, segment.payload.byteLength);
     }
     if (segment.flags & TcpFlag.FIN) {

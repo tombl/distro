@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer as create_http_server, type Server as HttpServer } from "node:http";
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
+import { setTimeout } from "node:timers/promises";
 import { guest_test, type OutboundSession, type TestFixture } from "../../test/guest.ts";
 import { collect, pattern_bytes } from "../../test/helpers.ts";
 
@@ -178,6 +179,54 @@ guest_test("outbound TCP", async (t, fixture) => {
         pipes.map((pipe) => pipe.status),
         ["rejected", "rejected"],
       );
+    } finally {
+      server.close();
+    }
+  });
+
+  await t.test("takes data from the guest at the host's pace", async () => {
+    // More than the buffers between the two hold, so the guest has to wait.
+    const length = 8 * 1024 * 1024;
+    const received = Promise.withResolvers<string>();
+    const server = createServer(async (socket) => {
+      const hash = createHash("sha256");
+      for await (const chunk of socket) {
+        hash.update(chunk);
+        await setTimeout(1);
+      }
+      received.resolve(hash.digest("hex"));
+    });
+    const port = await listen(server);
+    // Linux counts the segments that it had to send again.
+    const resent = async () => {
+      const { stdout } = await run("awk '/^Tcp: [0-9]/ { print $13 }' /proc/net/snmp");
+      return Number(stdout);
+    };
+    try {
+      const before = await resent();
+      await run(`head -c ${length} /dev/zero | nc ${fixture.network.gateway} ${port}`);
+      const expected = createHash("sha256").update(new Uint8Array(length)).digest("hex");
+      assert.equal(await received.promise, expected);
+      const again = (await resent()) - before;
+      assert.ok(again < 10, `the guest sent ${again} segments again`);
+    } finally {
+      server.close();
+    }
+  });
+
+  await t.test("answers the guest's keepalives", async () => {
+    // The guest checks an idle connection after a second, and gives up on it
+    // two seconds later. BusyBox's telnet asks for keepalives.
+    const settings = "echo 1 > ${name}_time; echo 2 > ${name}_intvl; echo 1 > ${name}_probes";
+    await run(`name=/proc/sys/net/ipv4/tcp_keepalive; ${settings}`);
+    const server = createServer((socket) => {
+      socket.on("error", () => {});
+      void setTimeout(4000).then(() => socket.end("still here"));
+    });
+    const port = await listen(server);
+    try {
+      const { stdout } = await run(`sleep 5 | telnet ${fixture.network.gateway} ${port}`);
+      assert.match(stdout, /still here/);
     } finally {
       server.close();
     }
