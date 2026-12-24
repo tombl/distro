@@ -79,3 +79,9 @@ test("C cleanup handlers run in code built with exceptions", async (t) => {
   await using machine = await bootMachine({ cpus: 1, ...c_cleanup });
   await assertPassed(machine, c_cleanup);
 });
+
+test("a program that starts others can always be stopped", async (t) => {
+  const spawn_stop = await probe(t, "spawn-stop");
+  await using machine = await bootMachine({ cpus: 2, ...spawn_stop });
+  await assertPassed(machine, spawn_stop);
+});

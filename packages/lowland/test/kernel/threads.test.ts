@@ -34,10 +34,16 @@ test("the main thread's stack is the linker's", async (t) => {
   await assertPassed(machine, pthread_getattr_main);
 });
 
-test("a blocked thread can be cancelled", async (t) => {
+test("a cancelled thread stops at its next read", async (t) => {
   const cancellation = await probe(t, "cancellation");
   await using machine = await bootMachine({ cpus: 1, ...cancellation });
   await assertPassed(machine, cancellation);
+});
+
+test("a blocked thread can be cancelled", async (t) => {
+  const cancel_blocked = await probe(t, "cancel-blocked");
+  await using machine = await bootMachine({ cpus: 2, ...cancel_blocked });
+  await assertPassed(machine, cancel_blocked);
 });
 
 test("futexes compare, wait and wake", async (t) => {
