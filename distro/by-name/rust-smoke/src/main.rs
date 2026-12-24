@@ -1,3 +1,5 @@
+mod spawn;
+
 use std::env;
 use std::fs;
 use std::io::{Read, Write};
@@ -51,6 +53,14 @@ fn process_child(args: &[String]) -> bool {
                 .args(["printf", "EXEC OK"])
                 .exec();
             panic!("exec failed: {error}");
+        }
+        Some("--spawn-report") => {
+            spawn::report();
+            true
+        }
+        Some("--spawn-from-threads") => {
+            spawn::test();
+            true
         }
         _ => false,
     }
