@@ -80,6 +80,29 @@ test("resolves an arbitrary on-link peer by ARP and reaches it", async () => {
   assert.equal(echoed, "ping");
 });
 
+test("finds a peer again after it moves to another port or MAC address", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  using lan = ethernetNetwork();
+  using a = ipv4Host(lan, "192.0.2.10/24", { macAddress: A_MAC });
+  const reach = async (macAddress: MacAddress) => {
+    const b = ipv4Host(lan, "192.0.2.20/24", { macAddress });
+    b.listenTcp(7, (session) => session.readable.pipeTo(session.writable));
+    const connection = await a.connect(b.address, { port: 7 });
+    await connection.writable.getWriter().close();
+    assert.equal(await new Response(connection.readable).text(), "");
+    return b;
+  };
+  // A guest that restarts at once has the same address behind a new port.
+  (await reach(B_MAC)).close();
+  using _moved = await reach(RAW_MAC);
+  // An address can also move without its old port closing, so entries expire.
+  t.mock.timers.tick(30_000);
+  const raw = rawPort(lan);
+  void a.connect("192.0.2.20", { port: 7 }).catch(() => {});
+  await settle();
+  assert.equal(raw.frames.filter((frame) => frame.type === 0x0806).length, 1);
+});
+
 test("fails to resolve a peer nobody answers for, after three requests", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   using lan = ethernetNetwork();
