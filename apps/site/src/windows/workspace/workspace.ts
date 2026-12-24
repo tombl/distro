@@ -356,7 +356,7 @@ function rename(s: Workspace) {
   input.maxLength = 60;
 }
 function toggle_zoom(s: Workspace, id: number, enter = true) {
-  if (typeof s.root === "number" || folded(s.root, bounds())) return;
+  if (typeof s.root === "number" || (!s.zoom && folded(s.root, bounds()))) return;
   s.zoom = !s.zoom;
   select(s, id, enter);
 }
