@@ -14,6 +14,7 @@ import {
 } from "./exec-cache.ts";
 import { platform } from "./platform.ts";
 import { spawner, type WorkerHandle } from "./spawn.ts";
+import { stack_switching } from "./stacks.ts";
 import { boot_inputs } from "./config.ts";
 import type { Device, InitramfsArchive } from "../virtio/index.ts";
 import { assert, unreachable } from "../internal/assert.ts";
@@ -326,6 +327,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         "rng-seed": crypto.getRandomValues(new Uint8Array(64)),
         bootargs: inputs.args,
         ncpus: cpus,
+        ...(stack_switching ? { "stack-switching": undefined } : {}),
       },
       aliases: {},
       memory: {
@@ -392,6 +394,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                   exec_handles: [],
                   exec_in_place: message.exec_in_place,
                 });
+                break;
+              case "spawn_kernel_worker":
+                spawn_worker(message.fn, message.arg, message.name, UserMemory.None, null);
                 break;
               case "exec_cache_put": {
                 // The kernel takes the image only once the page holds it.
@@ -604,6 +609,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         get_user_context: unavailable,
         halt_worker: unavailable,
         exec_cache_drop: (handle) => cache.drop(handle),
+        start_stack: unavailable,
+        switch_stack: unavailable,
       }),
       user: {
         compile_begin: unavailable,

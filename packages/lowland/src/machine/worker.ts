@@ -13,6 +13,7 @@ import { copy_nonzero_pages } from "./nonzero-pages.ts";
 import { getBuiltinModule, platform } from "./platform.ts";
 import { zero_memory } from "./scrub.ts";
 import type { StartedMessage } from "./spawn.ts";
+import { stack_imports } from "./stacks.ts";
 import { assert } from "../internal/assert.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
@@ -129,6 +130,8 @@ export interface ForwardedInitMessage {
   exec_in_place: boolean;
 }
 export type WorkerMessage =
+  /** Starts a worker with no user memory. */
+  | { type: "spawn_kernel_worker"; name: string; fn: number; arg: number }
   | {
       type: "spawn_worker";
       name: string;
@@ -1092,9 +1095,9 @@ function create_kernel(vmlinux: WebAssembly.Module, memory: WebAssembly.Memory):
     cells.set(name as keyof UserImports, cell);
     forwarded[name] = forwarder(cell, arity);
   }
-  const instance = new WebAssembly.Instance(
+  const instance: Instance = new WebAssembly.Instance(
     vmlinux,
-    worker_imports(memory, current, {
+    worker_imports(memory, () => instance, current, {
       ...(forwarded as UserImports),
       ...copies?.imports,
     }),
@@ -1250,8 +1253,24 @@ function start(init: InitMessage, user_context: UserContext | null) {
   }
 }
 
+/** A stack of a cpu's worker ended: see stacks.ts. */
+function stack_ended(error: unknown): boolean {
+  if (error !== HALT_KERNEL) {
+    // Thrown here, it would only reject a promise.
+    queueMicrotask(() => {
+      throw error;
+    });
+    return false;
+  }
+  // The machine may have ended instead.
+  const ended = thread_ended;
+  thread_ended = false;
+  return ended;
+}
+
 function worker_imports(
   memory: WebAssembly.Memory,
+  get_instance: () => Instance,
   /** The user side of the thread the instance runs. */
   current: () => UserSide,
   user: UserImports,
@@ -1267,7 +1286,13 @@ function worker_imports(
     kernel: kernel_imports({
       is_worker: true,
       memory,
+      ...stack_imports(get_instance, stack_ended),
       spawn_worker(fn, arg, name, user_memory, context, spawn_wait) {
+        if (user_memory === UserMemory.None) {
+          postMessage({ type: "spawn_kernel_worker", name, fn, arg });
+          return 0;
+        }
+
         let exec: ExecSuccessor | null = null;
         if (user_memory === UserMemory.Exec) {
           const image = current().take_exec_image();
