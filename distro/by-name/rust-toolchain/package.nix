@@ -1,8 +1,7 @@
 # The Rust toolchain for wasm32-unknown-linux-musl: rustc-wasm-linux, which
 # knows the target in-tree, with a from-source std sysroot for the wasm target.
-# Nightly is a hard requirement for now: std is built with -Zbuild-std.
-# Everything unstable is confined to this file; `buildRustPackage` consumers
-# run plain `cargo build --target wasm32-unknown-linux-musl`.
+# std is built with -Zbuild-std, which is unstable. Everything unstable is
+# confined to this file; `buildRustPackage` consumers run plain `cargo build --target wasm32-unknown-linux-musl`.
 #
 # libc 0.2.189 is patched locally because upstream's wasm32+musl support is
 # WALI's b64 ABI with syscalls as host imports, while ours is ILP32 through
@@ -83,7 +82,7 @@ let
   # from; the compiler patches do not touch library/.
   rustSrc = pkgs.runCommand "rust-library-src" { } ''
     mkdir $out
-    tar -xJf ${rustc-wasm-linux.src} -C $out --strip-components=1 rustc-nightly-src/library
+    tar -xJf ${rustc-wasm-linux.src} -C $out --strip-components=1 rustc-${rustc-wasm-linux.version}-src/library
   '';
 
   patches = [
@@ -144,6 +143,8 @@ let
           src/library/Cargo.toml
         install -m644 ${./Cargo.lock} src/library/Cargo.lock
 
+        # Lets a release's cargo take unstable options.
+        export RUSTC_BOOTSTRAP=1
         export CARGO_HOME=$PWD/cargo-home
         mkdir -p $CARGO_HOME
         cat > $CARGO_HOME/config.toml <<EOF
@@ -186,12 +187,14 @@ let
 
         lib=$out/lib/rustlib/${targetTriple}/lib
         mkdir -p $lib
-        cp target/${targetTriple}/release/deps/*.rlib $lib/
+        # Where cargo leaves a dependency's library is its own business.
+        find target/${targetTriple}/release -name '*.rlib' -exec cp -t $lib {} +
 
         # panic=abort and wasm cannot unwind, but std's backtrace scaffolding
-        # still names _Unwind_ symbols; stub them where -lunwind looks.
+        # still names _Unwind_ symbols. Its unwind crate gets stubs for them:
+        # as a libunwind.a of their own, they'd compete with LLVM's.
         ${stdenv.cc}/bin/${stdenv.cc.targetPrefix}clang -c ${./unwind-stubs.c} -o unwind-stubs.o
-        ${llvm-toolchain}/bin/llvm-ar rcs $lib/libunwind.a unwind-stubs.o
+        ${llvm-toolchain}/bin/llvm-ar rs $lib/libunwind-*.rlib unwind-stubs.o
       '';
 
   # One sysroot serves host and wasm compiles: host std comes from the
