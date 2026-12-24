@@ -1,5 +1,5 @@
 {
-  "version": "1.9.4",
-  "url": "https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git/snapshot/erofs-utils-1.9.4.tar.gz",
-  "integrity": "sha256-fRNaolUDJqWs8g9TxRiupaiQABXOUHAAROQPgYwx3YA="
+  "version": "1.9.4_git20261212",
+  "url": "https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git/snapshot/erofs-utils-0538bc065ae05b2714dca9e9a13e26a04bfb48ad.tar.gz",
+  "integrity": "sha256-w0e3djFXd8g+aYnK50Xi9eWhT7drLgJbxButCEkj6aM="
 }
