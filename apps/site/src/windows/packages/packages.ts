@@ -192,11 +192,12 @@ async function inspect(name: string) {
     row_for()?.scrollIntoView({ block: "nearest" });
   }
   try {
-    const [found, plan] = await Promise.all([
+    const plans = (verb: string, wanted: boolean) =>
+      wanted && !busy ? output("/plan", verb + " " + name) : undefined;
+    const [found, change, removal] = await Promise.all([
       query<Details>("/details", name),
-      busy
-        ? undefined
-        : output("/plan", (!item.installed ? "add " : item.update ? "upgrade " : "del ") + name),
+      plans(item.installed ? "upgrade" : "add", !item.installed || !!item.update),
+      plans("del", !!item.installed),
     ]);
     if (current !== version) return;
     const here = found.find((entry) => entry.status?.includes("installed"));
@@ -213,21 +214,22 @@ async function inspect(name: string) {
       ?.map((path) => /^usr\/share\/applications\/(.+)\.desktop$/.exec(path)?.[1])
       .find(Boolean);
     $("open").hidden = !launcher;
-    if (plan) {
-      const others = steps(plan.text).filter((step) => step.name !== name);
-      const some = (verbs: string[]) =>
-        others.filter(({ verb }) => verbs.includes(verb)).map((step) => step.name);
-      const added = some(["Installing"]);
-      const removed = some(["Purging"]);
-      along = item.installed && !item.update ? removed : [];
+    if (change || removal) {
+      const others = (plan: typeof change, verb: string) =>
+        steps(plan?.text ?? "")
+          .filter((step) => step.verb === verb && step.name !== name)
+          .map((step) => step.name);
+      const added = others(change, "Installing");
+      const removed = others(change, "Purging");
+      along = others(removal, "Purging");
       const total = added.reduce((n, other) => n + (all.get(other)?.size ?? 0), item.size);
-      $("plan").textContent = !plan.ok
-        ? reason(plan.text)
+      const failed = [change, removal].find((plan) => plan && !plan.ok);
+      $("plan").textContent = failed
+        ? reason(failed.text)
         : [
             added.length ? `Also installs ${list(added)}, ${size(total)} in all.` : "",
-            removed.length
-              ? `${item.installed && !item.update ? "Removing it also removes" : "Also removes"} ${list(removed)}.`
-              : "",
+            removed.length ? `Also removes ${list(removed)}.` : "",
+            along.length ? `Removing it also removes ${list(along)}.` : "",
           ]
             .filter(Boolean)
             .join(" ");
