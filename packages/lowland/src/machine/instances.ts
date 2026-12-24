@@ -32,10 +32,13 @@ export function outlive_instance(
 }
 
 /**
- * An idle worker does not collect by itself. WebKit collects once a worker
- * has allocated about as much as its heap held after the last collection,
- * counting the whole size of each shared memory. transfer() frees a buffer
- * at once, so that this only counts as allocated and its pages stay untouched.
+ * Has the engine collect, which an idle worker does not do by itself. WebKit
+ * collects once a worker has allocated about as much as its heap held after
+ * the last collection, counting the whole size of each shared memory. V8
+ * collects when one buffer is this large. Neither touches the buffers' pages.
+ * transfer() frees a buffer at once, so that it only counts as allocated;
+ * Firefox does not count it then, so there the buffers wait for the
+ * collection, which two of them start.
  *
  * WebKit takes buffers from the address space that shared memories reserve.
  * If that runs out, large ones fail, and it fills up for good unless smaller
@@ -43,10 +46,11 @@ export function outlive_instance(
  */
 export function allocate(): void {
   let left = 256 * 2 ** 20;
-  let size = 64 * 2 ** 20;
+  let size = left;
   while (left > 0 && size >= 2 ** 16) {
     try {
-      new ArrayBuffer(size).transfer(0);
+      const buffer = new ArrayBuffer(size);
+      if (platform.counts_freed_buffers) buffer.transfer(0);
       left -= size;
     } catch {
       size /= 4;

@@ -17,10 +17,10 @@ function allocated(t: { mock: typeof test.mock }, room: number): number[] {
   return sizes;
 }
 
-test("asks for a collection with large buffers, or smaller ones if little room is left", (t) => {
+test("asks for a collection with a large buffer, or smaller ones if little room is left", (t) => {
   const MiB = 2 ** 20;
-  assert.deepEqual(allocated(t, Infinity), Array(4).fill(64 * MiB));
-  for (const room of [63 * MiB, 5 * MiB, 2 ** 16]) {
+  assert.deepEqual(allocated(t, Infinity), [256 * MiB]);
+  for (const room of [255 * MiB, 63 * MiB, 5 * MiB, 2 ** 16]) {
     const sizes = allocated(t, room);
     assert.ok(sizes.every((size) => size <= room));
     assert.equal(

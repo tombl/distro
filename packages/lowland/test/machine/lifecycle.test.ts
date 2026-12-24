@@ -66,6 +66,8 @@ interface Kernel {
   prewarmed: boolean;
   /** Whether the page told it to end instead of taking another thread. */
   quit: boolean;
+  /** Whether the page asked it to offer itself again without its memories. */
+  released: boolean;
   /** Whether the page told it to drop the memory it kept for its next thread. */
   dropped_spare: boolean;
 }
@@ -81,6 +83,7 @@ spawner.spawn_worker = (_name, handlers) => {
     terminated: false,
     prewarmed: false,
     quit: false,
+    released: false,
     dropped_spare: false,
   };
   spawned.push(kernel);
@@ -93,6 +96,10 @@ spawner.spawn_worker = (_name, handlers) => {
       }
       if (type === "quit") {
         kernel.quit = true;
+        return;
+      }
+      if (type === "release") {
+        kernel.released = true;
         return;
       }
       if (type === "drop_spare") {
@@ -212,10 +219,10 @@ test("idle workers hold a bounded total of user memories", { timeout: 5000 }, as
     assert.equal(a.quit, false);
     // Over the memories, then over the bytes, with what a holds.
     idle(b, ["b", 0x10000]);
-    assert.equal(b.quit, true);
+    assert.equal(b.released, true);
     a.handlers.on_message({ type: "worker_held", memories: [["a1", 0x20000]], spare: null });
     idle(c, ["c", 0x20000]);
-    assert.equal(c.quit, true);
+    assert.equal(c.released, true);
     // What a worker held stops counting once it has ended, after taking
     // another thread.
     assert.equal(await spawn(), a);
@@ -245,12 +252,17 @@ test("idle workers count a memory they share once", { timeout: 5000 }, async () 
     assert.equal(c.quit, false);
     // It counts at its largest size.
     idle(d, ["d", 0x10000]);
-    assert.equal(d.quit, true);
+    assert.equal(d.released, true);
     // And while any worker holds it.
     a.handlers.on_message({ type: "worker_held", memories: [["a", 0x10000]], spare: null });
     c.handlers.on_message({ type: "worker_held", memories: [], spare: null });
     idle(e, ["e1", 0], ["e2", 0]);
-    assert.equal(e.quit, true);
+    assert.equal(e.released, true);
+    // The page wants a worker that holds nothing, whatever the others hold.
+    e.released = false;
+    idle(e);
+    assert.equal(e.released, false);
+    assert.equal(await spawn(), e);
     terminate(c, MachineTerminationReason.Clean);
     await machine.exited;
   } finally {
@@ -259,7 +271,7 @@ test("idle workers count a memory they share once", { timeout: 5000 }, async () 
 });
 
 test(
-  "idle workers drop their spares rather than the page refuse a worker",
+  "idle workers drop their spares before another worker has to drop its memories",
   { timeout: 5000 },
   async () => {
     reset();
@@ -281,7 +293,7 @@ test(
       assert.equal(c.dropped_spare, false);
       // Without the spares, d holds too much.
       idle(d, ["d1", 0x10000], ["d2", 0x10000]);
-      assert.equal(d.quit, true);
+      assert.equal(d.released, true);
       terminate(c, MachineTerminationReason.Clean);
       await machine.exited;
     } finally {
@@ -301,7 +313,7 @@ test("a CLONE_VM child's spare counts while it lives", { timeout: 5000 }, async 
     // The child may exec in place in the spare, or keep it.
     assert.equal(await spawn(true), a);
     idle(b, ["b1", 0x10000], ["b2", 0x10000]);
-    assert.equal(b.quit, true);
+    assert.equal(b.released, true);
     terminate(a, MachineTerminationReason.Clean);
     await machine.exited;
   } finally {
@@ -309,17 +321,50 @@ test("a CLONE_VM child's spare counts while it lives", { timeout: 5000 }, async 
   }
 });
 
-test("reused workers may grow the idle pool to twice its size", { timeout: 5000 }, async () => {
-  reset();
-  const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 1 } });
-  const [first, second] = [current(), await spawn()];
-  idle(first);
-  idle(second);
-  assert.equal(first.quit, false);
-  assert.equal(second.quit, true);
-  terminate(first, MachineTerminationReason.Clean);
-  await machine.exited;
-});
+test(
+  "workers wait until the machine has not needed them for a while",
+  { timeout: 5000 },
+  async (t) => {
+    reset();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let now = 0;
+    t.mock.method(performance, "now", () => now);
+    const pass = (ms: number) => {
+      now += ms;
+      t.mock.timers.tick(ms);
+    };
+    const thread = () => {
+      current().handlers.on_message({
+        type: "spawn_worker",
+        name: "thread",
+        port: new MessageChannel().port1,
+        exec_in_place: false,
+      });
+      t.mock.timers.tick(0);
+      return current();
+    };
+    const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 1 } });
+    const burst = [current(), ...Array.from({ length: 5 }, thread)];
+    const waiting = () => burst.filter((worker) => !worker.quit).length;
+    for (const worker of burst) idle(worker);
+    assert.equal(waiting(), 6);
+    // The machine needs three of them now and then: those stay, and the
+    // pool's one that is ready beside them.
+    for (let i = 0; i < 4; i++) {
+      pass(2500);
+      const busy = [thread(), thread(), thread()];
+      pass(2500);
+      for (const worker of busy) idle(worker);
+    }
+    assert.equal(waiting(), 4);
+    // Once it needs none, only the quiet pool stays.
+    for (let i = 0; i < 4; i++) pass(5000);
+    assert.equal(spawned.filter((worker) => !worker.quit).length, 1);
+    t.mock.timers.reset();
+    terminate(current(), MachineTerminationReason.Clean);
+    await machine.exited;
+  },
+);
 
 test("workerPool must be a whole number", async () => {
   for (const workerPool of [-1, 1.5, Number.NaN]) {
