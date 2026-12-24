@@ -8,6 +8,7 @@ import { testAsset, testAssets } from "../../scripts/test-assets.ts";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const types = {
   ".cpio": "application/octet-stream",
+  ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".erofs": "application/octet-stream",
