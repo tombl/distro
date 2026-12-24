@@ -443,6 +443,7 @@ jobs:
           nix build --no-link --print-build-logs \
             .#checks.x86_64-linux.{by-name,linux-check-headers} \
             .#checks.x86_64-linux.packaging-{modes,resolver,store-references} \
+            .#checks.x86_64-linux.rust-seed-check-build \
             .#checks.x86_64-linux.sdk-check-{build,run} \
             .#checks.x86_64-linux.template-port-{boot,browser}
 
