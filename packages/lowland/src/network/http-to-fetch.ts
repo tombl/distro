@@ -11,7 +11,8 @@ import {
   serialize_head,
   strip_hop_by_hop,
 } from "./http.ts";
-import type { NetworkOptions, TcpSession } from "./network.ts";
+import type { NetworkOptions } from "./network.ts";
+import type { TcpSession } from "./tcp.ts";
 
 const PLACEHOLDER_ADDRESS = "198.18.0.1";
 const INVALID_HOST_RE = /[/\\?#@\s\u0000-\u001f\u007f]/;
