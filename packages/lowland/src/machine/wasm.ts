@@ -172,7 +172,7 @@ export interface Imports {
     /** Whether this worker holds a module. */
     module_held(handle: number): number;
     /** Makes the space of an exec in place, which space_enter() enters. */
-    space_new(handle: number, minimum_pages: number, maximum_pages: number): number;
+    space_new(handles: number, count: number, minimum_pages: number, maximum_pages: number): number;
     space_enter(): void;
     /** Drops what an exec that failed made, and ends its successor. */
     space_drop(): void;
