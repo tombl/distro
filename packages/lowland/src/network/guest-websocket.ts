@@ -39,7 +39,11 @@ export async function* guest_websocket(
       for (const effect of client.receive(value)) {
         switch (effect.type) {
           case "write":
-            await writer.write(effect.bytes);
+            await writer.write(effect.bytes).catch((error) => {
+              // A server may close its socket right after its close frame,
+              // which resets the flow when the reply arrives.
+              if (client.state !== "closed") throw error;
+            });
             break;
           case "open":
             yield {
@@ -59,7 +63,7 @@ export async function* guest_websocket(
           case "close":
             // Drain the close reply before sending FIN. Resetting the flow
             // here can discard the last frame on its way to the guest.
-            await writer.close();
+            await writer.close().catch(() => {});
             if (effect.failed) throw new Error("WebSocket protocol error");
             finished = true;
             yield { type: "close", code: effect.code, reason: effect.reason };
