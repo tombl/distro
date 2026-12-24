@@ -51,3 +51,10 @@ test("the package README's example can write to /tmp", async () => {
   const output = await run_snippet(example, `console.log(await guest.run(["touch", "/tmp/x"]));`);
   assert.match(output, /Linux.*code: 0/s);
 });
+
+test("the pages that say how to start name the Node.js versions", async () => {
+  assert.equal(manifest.engines.node, "^24.20.0 || >=26.7.0");
+  for (const path of ["README.md", "docs/recipes/start.md", "packages/lowland/README.md"]) {
+    assert.match(await page(path), /Node\.js 24\.20 or later on 24\.x, or 26\.7 or later/, path);
+  }
+});

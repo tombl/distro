@@ -8,28 +8,14 @@ Try it at [low.land](https://low.land). Read the documentation at
 
 ## Run a command
 
-Install `lowland` with `npm install lowland`. Save this as `hello.mjs` and run `node hello.mjs`.
+You need Node.js 24.20 or later on 24.x, or 26.7 or later.
 
-```js
-import { blockDevice, bootMachine, guestAgent, MountFlags } from "lowland";
-import { rootImage } from "lowland/image";
-
-const agent = guestAgent();
-const disk = blockDevice(await rootImage(), { serial: "system" });
-await using machine = await bootMachine({ cpus: 1, devices: [agent, disk] });
-const guest = await agent.init(machine);
-await guest.fs.mkdir("/system");
-await guest.mount("/dev/disk/by-id/virtio-system", "/system", { type: "erofs", flags: MountFlags.RDONLY });
-await guest.enterRoot("/system");
-
-const result = await guest.run(["uname", "-a"]);
-console.log(new TextDecoder().decode(result.stdout));
+```sh
+npx lowland run uname -a
 ```
 
-This example mounts the bundled image read-only. To use a local EROFS file,
-replace `await rootImage()` with `await fileStorage("app.erofs")` from
-`lowland/node`. See [Get started](docs/recipes/start.md)
-for browser setup and the [software recipes](docs/recipes/software.md) for the SDK.
+To do the same from JavaScript, in Node.js or a web page, see
+[Get started](docs/recipes/start.md).
 
 The [porting template](templates/port) builds a C program into an image. Run
 `npm run boot` in the template to try it in Node and `npm run dev` to open it
@@ -38,21 +24,8 @@ To distribute the program by itself, run `nix build .#apk` in the template.
 
 ## Package
 
-[`lowland`](packages/lowland) is the one npm package. Its entry points are layers you can
-use on their own:
-
-| Entry point           | Description                                                  |
-| --------------------- | ------------------------------------------------------------ |
-| `lowland`             | The machine, device and guest APIs together.                 |
-| `lowland/machine`     | Boots a Linux machine and attaches devices to it.            |
-| `lowland/devices`     | Disks, consoles, networks, shared filesystems and vsock.     |
-| `lowland/guest`       | Runs programs and works with files inside a booted machine.  |
-| `lowland/image`       | The canonical system image, and `lowland/image/build`.       |
-| `lowland/node`        | Host files, directories and socket adapters. |
-| `lowland/browser`     | `BrowserFS`, the origin private file system for the guest.   |
-
-It also provides the `lowland` command line, [networking](docs/recipes/networking.md)
-and [package builds](docs/recipes/packages.md).
+[`lowland`](packages/lowland) is the one npm package. It holds the command line
+and the [entry points](packages/lowland/README.md#entry-points) you import.
 
 ## Building from source
 

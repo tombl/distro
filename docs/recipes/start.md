@@ -4,6 +4,8 @@
 
 ## From the command line
 
+You need Node.js 24.20 or later on 24.x, or 26.7 or later.
+
 ```sh
 npx lowland run uname -a
 npx lowland run -v ./src:/work -w /work sh -c 'wc -l *.c'
