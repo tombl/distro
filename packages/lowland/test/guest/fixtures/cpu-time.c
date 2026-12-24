@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/resource.h>
 #include <sys/time.h>
 #include <time.h>
@@ -13,7 +14,7 @@
  * A task's CPU time is charged to user mode while its own code runs, and to
  * the kernel while its system calls do, in getrusage(), /proc/stat and
  * ITIMER_VIRTUAL. The kernel cannot interrupt a program that makes no system
- * calls, so the time of a long computation is charged only when it ends.
+ * calls, so readers must also see time the next tick has yet to charge.
  */
 
 /* Ticks sample CPU time, 100 a second, so allow for a share of them. */
@@ -84,13 +85,30 @@ static void expect(const char *what, double got, double spent)
 		exit(1);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
 	double u0, s0, u1, s1, mu0, ms0, mu1, ms1, start, spent;
 	struct itimerval timer = { .it_value.tv_usec = 100000 };
 	static char zeros[1 << 20];
 	uint64_t rounds = 1 << 20;
 	int fd;
+
+	/*
+	 * Hold a guest CPU in user mode for a known interval without a
+	 * syscall, independent of host speed. Stay alive for one more
+	 * sample after the kernel has accounted for the missed ticks.
+	 */
+	if (argc == 2 && !strcmp(argv[1], "busy")) {
+		int word = 0;
+
+		if (close(creat("/tmp/ready", 0600)))
+			fail("ready");
+		__builtin_wasm_memory_atomic_wait32(&word, 0, 3000000000LL);
+		if (close(creat("/tmp/done", 0600)))
+			fail("done");
+		sleep(1);
+		return 0;
+	}
 
 	/* The rounds that take over a second, with no system call during them. */
 	for (;;) {
