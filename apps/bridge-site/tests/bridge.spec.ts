@@ -143,10 +143,10 @@ test("returns to the connecting page when the VM vanishes", async ({ context, pa
   trace(guest);
   await bodyReaches(guest, `${origin(hub, 38080)}/warmup`, "::chunk::");
 
-  // Kill the VM page's end of the port: the worker's next relay times out (15s),
-  // drops the presumed-dead port, and returns to the connecting page.
+  // The VM page tells the worker that it stops, so the next request returns to
+  // the connecting page without waiting 15 s for an answer.
   await page.evaluate(() => window.closeBridge());
-  const response = await guest.goto(`${origin(hub, 38080)}/some/path`);
+  const response = await guest.goto(`${origin(hub, 38080)}/some/path`, { timeout: 10_000 });
   expect(response?.status()).toBe(503);
   await expect(guest.locator("#bridge-code")).toHaveText("BRIDGE_CONNECTING");
 });

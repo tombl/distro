@@ -197,13 +197,19 @@ export function connectBridge({ origin, fetch }) {
     target.postMessage({ type: "bridge:port" }, origin, [channel.port2]);
   }
 
+  // Without this the worker finds out only when a request times out.
+  const released = () => port?.postMessage({ type: "closed" });
+
   window.addEventListener("message", onMessage);
+  window.addEventListener("pagehide", released);
   document.body.appendChild(iframe);
 
   return {
     ready: ready.promise,
     close() {
       window.removeEventListener("message", onMessage);
+      window.removeEventListener("pagehide", released);
+      released();
       port?.close();
       for (const socket of sockets) socket.abort();
       iframe.remove();

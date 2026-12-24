@@ -29,8 +29,12 @@ sw.addEventListener("message", (event) => {
     return;
   }
   if (data?.type !== "bridge:port" || !ports[0]) return;
-  bridgePort = ports[0];
-  bridgePort.postMessage({ type: "bound" });
+  const port = ports[0];
+  bridgePort = port;
+  port.onmessage = ({ data }) => {
+    if (data.type === "closed" && bridgePort === port) bridgePort = null;
+  };
+  port.postMessage({ type: "bound" });
   onPort?.();
 });
 

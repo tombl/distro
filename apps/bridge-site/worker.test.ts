@@ -33,6 +33,22 @@ test("a bridge:port message without a port neither connects nor replaces a live 
   await expectConnected(true);
   listeners.emit("message", { data, ports: [] });
   await expectConnected(true);
+
+  // Only the live port can say that its page has gone.
+  const old = new MessageChannel();
+  const live = new MessageChannel();
+  listeners.emit("message", { data, ports: [old.port1] });
+  listeners.emit("message", { data, ports: [live.port1] });
+  for (const [{ port1, port2 }, connected] of [
+    [old, true],
+    [live, false],
+  ] as const) {
+    const heard = once(port1, "message");
+    port2.postMessage({ type: "closed" });
+    await heard;
+    await expectConnected(connected);
+    port2.close();
+  }
 });
 
 test("a request waits for a busy VM page, but not for one that is gone", async (t) => {
@@ -55,6 +71,7 @@ test("a request waits for a busy VM page, but not for one that is gone", async (
           };
           port2.unref();
           listeners.emit("message", { data: { type: "bridge:port" }, ports: [port1] });
+          port1.unref();
         }, answer);
         // The worker sets its own limit right after asking.
         setImmediate(asked.resolve);
