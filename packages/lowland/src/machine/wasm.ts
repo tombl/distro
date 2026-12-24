@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { platform } from "./platform.ts";
+import type { UserCopy } from "./user-memories.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
 
 export interface Instance extends WebAssembly.Instance {
@@ -212,6 +213,20 @@ export interface Imports {
     run_on_main(fn: number, arg: number): void;
     /** Drops the exec cache's image under handle from the page. */
     exec_cache_drop(handle: number): void;
+    /** Has the page let go of a memory given to user.share_memory(). */
+    drop_memory(handle: number): void;
+    /**
+     * Has the page copy between a memory and the kernel's buffer. It sets
+     * done to 1 plus the bytes it copied, and notifies it.
+     */
+    copy_memory(
+      handle: number,
+      address: number,
+      buffer: number,
+      length: number,
+      write: number,
+      done: number,
+    ): void;
   };
   user: {
     compile_begin(size: number): number;
@@ -225,6 +240,8 @@ export interface Imports {
     /** Makes the page's exec cache image under handle this worker's next. */
     exec_cached(handle: number, minimum_pages: number, maximum_pages: number): void;
     compile_abort(): void;
+    /** Gives the page this worker's user memory, under handle. */
+    share_memory(handle: number): void;
     /**
      * Starts the successor spawned for the compiled image, then ends this
      * worker without returning.
@@ -332,6 +349,8 @@ export function kernel_imports({
   get_user_context,
   halt_worker,
   exec_cache_drop,
+  drop_memory,
+  copy_memory,
 }: {
   is_worker: boolean;
   memory: WebAssembly.Memory;
@@ -355,6 +374,8 @@ export function kernel_imports({
    */
   halt_worker: () => void;
   exec_cache_drop: (handle: number) => void;
+  drop_memory: (handle: number) => void;
+  copy_memory: (request: UserCopy) => void;
 }): Imports["kernel"] {
   return {
     breakpoint: () => {
@@ -380,6 +401,16 @@ export function kernel_imports({
     },
     boot_console_close,
     exec_cache_drop: (handle) => exec_cache_drop(handle >>> 0),
+    drop_memory: (handle) => drop_memory(handle >>> 0),
+    copy_memory: (handle, address, buffer, length, write, done) =>
+      copy_memory({
+        handle: handle >>> 0,
+        address: address >>> 0,
+        buffer: buffer >>> 0,
+        length: length >>> 0,
+        write: write !== 0,
+        done: done >>> 0,
+      }),
 
     return_address: (_level) => {
       return 0;

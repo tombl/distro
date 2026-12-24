@@ -552,6 +552,8 @@ const schedulerHandoffStress = (cpus = 2) => runInstalledSystem("/scheduler-hand
 
 const remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
 
+const remoteMemoryBusy = () => runInstalledSystem("/remote-vm-busy.erofs", 2);
+
 const posixSpawnHandoffStress = () => runInstalledSystem("/posix-spawn-stress.erofs", 1);
 
 const growWhileThreadsEnd = () => runInstalledSystem("/grow-while-threads-end.erofs", 4);
@@ -940,6 +942,7 @@ export const hooks = {
   runRemoteMemoryLifecycleBatch,
   closeRemoteMemoryLifecycle,
   schedulerHandoffStress,
+  remoteMemoryBusy,
   remoteMemoryProtocol,
   posixSpawnHandoffStress,
   growWhileThreadsEnd,

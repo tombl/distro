@@ -13,6 +13,7 @@ import { copy_nonzero_pages } from "./nonzero-pages.ts";
 import { getBuiltinModule, platform } from "./platform.ts";
 import { zero_memory } from "./scrub.ts";
 import type { StartedMessage } from "./spawn.ts";
+import type { UserCopy } from "./user-memories.ts";
 import { assert } from "../internal/assert.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
@@ -144,6 +145,9 @@ export type WorkerMessage =
   /** A compiled image for the exec cache, and its struct wasm_exec_image. */
   | { type: "exec_cache_put"; handle: number; module: WebAssembly.Module; image: number }
   | { type: "exec_cache_drop"; handle: number }
+  | { type: "share_memory"; handle: number; memory: WebAssembly.Memory }
+  | { type: "drop_memory"; handle: number }
+  | { type: "copy_memory"; request: UserCopy }
   | { type: "boot_console_write"; message: ArrayBuffer }
   | { type: "boot_console_close" }
   | { type: "terminate_machine"; reason: MachineTerminationReason }
@@ -729,6 +733,10 @@ function user_imports({
         pending_reuse = null;
         release_successor(HANDOFF_ABORT);
       },
+      share_memory(handle) {
+        assert(context, "no user memory to share");
+        postMessage({ type: "share_memory", handle: handle >>> 0, memory: context.memory });
+      },
       exec_handoff() {
         assert(successor, "exec handoff without a successor");
         release_successor(HANDOFF_RUN);
@@ -1020,6 +1028,7 @@ const USER_IMPORT_ARITY: { [name in keyof UserImports]: Parameters<UserImports[n
     compile_end: 2,
     exec_cached: 3,
     compile_abort: 0,
+    share_memory: 1,
     exec_handoff: 0,
     exec_prepare: 0,
     exec_instantiate: 0,
@@ -1331,6 +1340,12 @@ function worker_imports(
       },
       exec_cache_drop(handle) {
         postMessage({ type: "exec_cache_drop", handle });
+      },
+      drop_memory(handle) {
+        postMessage({ type: "drop_memory", handle });
+      },
+      copy_memory(request) {
+        postMessage({ type: "copy_memory", request });
       },
     }),
     virtio: {

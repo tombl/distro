@@ -19,6 +19,7 @@ import type { Device, InitramfsArchive } from "../virtio/index.ts";
 import { assert, unreachable } from "../internal/assert.ts";
 import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
+import { UserMemories } from "./user-memories.ts";
 import {
   allocate_shared_memory,
   type Imports,
@@ -361,6 +362,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // and most of them to a pooled worker before its thread.
     const held = new WeakMap<WorkerHandle, Set<number>>();
 
+    const user_memories = new UserMemories();
+
     const create_worker = (name: string): WorkerHandle => {
       const worker = spawner.spawn_worker(name, {
         on_message(raw) {
@@ -392,6 +395,15 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
               }
               case "exec_cache_drop":
                 cache.drop(message.handle);
+                break;
+              case "share_memory":
+                user_memories.share(message.handle, message.memory);
+                break;
+              case "drop_memory":
+                void user_memories.drop(message.handle);
+                break;
+              case "copy_memory":
+                user_memories.copy(memory, message.request).catch(fail);
                 break;
               case "boot_console_write":
                 boot_console_write(message.message);
@@ -591,6 +603,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         get_user_context: unavailable,
         halt_worker: unavailable,
         exec_cache_drop: (handle) => cache.drop(handle),
+        drop_memory: unavailable,
+        copy_memory: unavailable,
       }),
       user: {
         compile_begin: unavailable,
@@ -598,6 +612,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         compile_end: unavailable,
         exec_cached: unavailable,
         compile_abort: unavailable,
+        share_memory: unavailable,
         exec_handoff: unavailable,
         exec_prepare: unavailable,
         exec_instantiate: unavailable,

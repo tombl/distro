@@ -128,11 +128,20 @@ test("reclaims process workers after remote-memory churn", async ({ page }) => {
   await memorySample("after-close");
 });
 
-test("cancels and pumps reciprocal remote-memory requests", async ({ page }) => {
+test("reads a process blocked outside the kernel, and reciprocally", async ({ page }) => {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
 
   await page.goto("/");
   await expect.poll(() => page.evaluate(() => typeof window.remoteMemoryProtocol)).toBe("function");
   await page.evaluate(() => window.remoteMemoryProtocol());
+});
+
+test("reads and writes a process that makes no system calls", async ({ page }) => {
+  page.on("console", (message) => console.log(`[browser] ${message.text()}`));
+  page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
+
+  await page.goto("/");
+  await expect.poll(() => page.evaluate(() => typeof window.remoteMemoryBusy)).toBe("function");
+  await page.evaluate(() => window.remoteMemoryBusy());
 });

@@ -88,6 +88,15 @@ let
     cpus = 2;
   };
 
+  remoteMemoryBusyPackage =
+    buildInitWith "basic-init-remote-memory-busy" "tests/remote-memory-busy.c"
+      "-O1";
+  remoteMemoryBusyDisk = vm-test.testDisk {
+    name = "basic-init-remote-memory-busy";
+    init = "${remoteMemoryBusyPackage}/bin/init";
+    contents = [ remoteMemoryBusyPackage ];
+  };
+
   posixSpawnStressPackage = buildInit "basic-init-posix-spawn-stress" "tests/posix-spawn-stress.c";
   posixSpawnStressDisk = vm-test.testDisk {
     name = "basic-init-posix-spawn-stress";
@@ -229,6 +238,7 @@ in
     inherit
       growWhileThreadsEndDisk
       posixSpawnStressDisk
+      remoteMemoryBusyDisk
       remoteMemoryDisk
       schedulerHandoffDisk
       threadTrapDisk
@@ -289,6 +299,12 @@ in
       ramfs-rename = installedCheck { name = "ramfs-rename"; };
       ramfs-truncate = installedCheck { name = "ramfs-truncate"; };
       remote-memory = remoteMemoryCheck;
+      remote-memory-busy = installedCheck {
+        name = "remote-memory-busy";
+        extraFlags = "-O1";
+        # The target never gives up its cpu.
+        cpus = 2;
+      };
       scheduler-handoff = schedulerHandoffCheck;
       setjmp = setjmpCheck;
       signal-syscall-return = signalSyscallReturnCheck "plain" "";

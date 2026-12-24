@@ -17,8 +17,8 @@ enum {
 	stack_size = 64 * 1024,
 };
 
-#define TARGET_WAIT_NS (10LL * 1000 * 1000 * 1000)
-#define MAX_CANCEL_NS (8ULL * 1000 * 1000 * 1000)
+#define TARGET_WAIT_NS (2LL * 1000 * 1000 * 1000)
+#define MAX_READ_NS (1000ULL * 1000 * 1000)
 
 static int wait_word;
 static char probe[] = "remote-vm-parent";
@@ -60,22 +60,19 @@ static int open_mem(pid_t pid)
 	return fd;
 }
 
-struct cancel_args {
+struct parked_args {
 	int ready;
 	int parked;
 	int release;
 };
 
-static int cancel_target(void *opaque)
+static int parked_target(void *opaque)
 {
-	struct cancel_args *args = opaque;
+	struct parked_args *args = opaque;
 
 	write_byte(args->ready);
 
-	/*
-	 * Block in the browser worker without entering the kernel. No poll point
-	 * can service a remote request until this userspace wait expires.
-	 */
+	/* Block in the browser worker without entering the kernel. */
 	__builtin_wasm_memory_atomic_wait32(&wait_word, 0, TARGET_WAIT_NS);
 
 	write_byte(args->parked);
@@ -83,71 +80,53 @@ static int cancel_target(void *opaque)
 	return 0;
 }
 
-static void test_cancellation(void)
+/* A target blocked outside the kernel takes no part in a read of its memory. */
+static void test_parked_target(void)
 {
-	struct cancel_args args;
+	struct parked_args args;
 	char *stack = malloc(stack_size);
 	char result[sizeof(probe)] = { 0 };
-	uint64_t before, elapsed;
 	int ready[2], parked[2], release[2];
-	int error, status, memfd;
+	struct pollfd ended;
+	int status, memfd;
 	ssize_t length;
 	pid_t pid;
 
 	if (!stack)
-		test_perror("malloc cancellation stack");
+		test_perror("malloc parked stack");
 	if (pipe(ready) == -1 || pipe(parked) == -1 || pipe(release) == -1)
-		test_perror("pipe cancellation synchronization");
+		test_perror("pipe parked synchronization");
 
-	args = (struct cancel_args) {
+	args = (struct parked_args) {
 		.ready = ready[1],
 		.parked = parked[1],
 		.release = release[0],
 	};
-	pid = clone(cancel_target, stack + stack_size, SIGCHLD, &args);
+	pid = clone(parked_target, stack + stack_size, SIGCHLD, &args);
 	if (pid == -1)
-		test_perror("clone cancellation target");
+		test_perror("clone parked target");
 
 	memfd = open_mem(pid);
 	read_byte(ready[0]);
-	/*
-	 * The child is still in the kernel for a while after its byte arrives,
-	 * and there it answers reads. The first read that fails has found it in
-	 * its atomic wait. If that wait ends first, no read was cancelled.
-	 */
-	for (;;) {
-		struct pollfd ended = { .fd = parked[0], .events = POLLIN };
+	ended = (struct pollfd) { .fd = parked[0], .events = POLLIN };
+	do {
+		uint64_t before = monotonic_ns();
 
-		before = monotonic_ns();
 		length = pread(memfd, result, sizeof(result),
 			       (off_t)(uintptr_t)probe);
-		error = errno;
-		elapsed = monotonic_ns() - before;
-		if (length == -1)
-			break;
 		if (length != sizeof(result) ||
 		    memcmp(result, probe, sizeof(result)) != 0)
-			test_fail("starting target remote read returned wrong data");
-		if (poll(&ended, 1, 0) != 0)
-			test_fail("busy target remote read did not cancel");
-	}
-	if (error != EIO)
-		test_fail("busy target remote read failed with the wrong error");
-	if (elapsed >= MAX_CANCEL_NS)
-		test_fail("busy target remote read exceeded its deadline");
-
+			test_fail("parked target remote read failed");
+		if (monotonic_ns() - before >= MAX_READ_NS)
+			test_fail("parked target remote read was slow");
+	} while (poll(&ended, 1, 100) == 0);
 	read_byte(parked[0]);
-	length = pread(memfd, result, sizeof(result),
-		       (off_t)(uintptr_t)probe);
-	if (length != sizeof(result) ||
-	    memcmp(result, probe, sizeof(result)) != 0)
-		test_fail("parked target remote read returned wrong data");
 
 	write_byte(release[1]);
 	if (waitpid(pid, &status, 0) == -1)
-		test_perror("waitpid cancellation target");
+		test_perror("waitpid parked target");
 	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
-		test_fail("cancellation target failed");
+		test_fail("parked target failed");
 	length = pread(memfd, result, sizeof(result),
 		       (off_t)(uintptr_t)probe);
 	if (length != 0)
@@ -165,8 +144,7 @@ struct peer_args {
 
 /*
  * Both peers publish and consume a synchronization byte before each access.
- * With two logical CPUs this repeatedly drives the A -> B / B -> A overlap;
- * each requester's wait loop must service the request addressed to itself.
+ * With two logical CPUs this repeatedly drives the A -> B / B -> A overlap.
  */
 static int run_peer(pid_t peer, int send_fd, int receive_fd,
 		    const char *local, const char *expected)
@@ -248,7 +226,7 @@ int main(void)
 	if (mount("proc", "/proc", "proc", 0, NULL) == -1 && errno != EBUSY)
 		test_perror("mount proc");
 
-	test_cancellation();
+	test_parked_target();
 	test_reciprocal_access();
 	test_pass();
 }

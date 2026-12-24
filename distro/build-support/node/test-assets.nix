@@ -100,6 +100,7 @@ let
     # Browser scenarios.
     "scheduler-handoff.erofs" = basic-init.schedulerHandoffDisk;
     "remote-vm.erofs" = basic-init.remoteMemoryDisk;
+    "remote-vm-busy.erofs" = basic-init.remoteMemoryBusyDisk;
     "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
     "grow-while-threads-end.erofs" = basic-init.growWhileThreadsEndDisk;
     "thread-trap.erofs" = basic-init.threadTrapDisk;
