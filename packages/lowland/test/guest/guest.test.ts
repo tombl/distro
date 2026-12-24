@@ -134,7 +134,16 @@ test("init leaves the guest on its initramfs", async (t) => {
   assert.match(mounts, /^devpts \/dev\/pts devpts /m);
   await guest.fs.mkdir("/scratch");
   await guest.mount("tmpfs", "/scratch", { type: "tmpfs", data: "size=1m" });
-  assert.match(await guest.fs.readTextFile("/proc/mounts"), /^tmpfs \/scratch tmpfs rw/m);
+  assert.match(
+    await guest.fs.readTextFile("/proc/mounts"),
+    /^tmpfs \/scratch tmpfs rw.*size=1024k/m,
+  );
+  await assert.rejects(
+    guest.fs.writeFile("/scratch/file", new Uint8Array(2 * 1024 ** 2)),
+    errno("ENOSPC"),
+  );
+  await guest.fs.remove("/scratch/file");
+  await guest.fs.writeFile("/scratch/file", new Uint8Array(1024 ** 2));
 });
 
 test("errors name what failed", async (t) => {
