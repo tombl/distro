@@ -10,31 +10,31 @@
     "directory": "packages/lowland"
   },
   "files": [
-    "agent.img",
+    "agent.cpio",
     "dist",
     "vmlinux.wasm"
   ],
   "type": "module",
   "exports": {
-    "./bytes": {
-      "types": "./dist/bytes/index.d.ts",
-      "default": "./dist/bytes/index.js"
-    },
     "./machine": {
       "types": "./dist/machine/index.d.ts",
       "default": "./dist/machine/index.js"
     },
-    "./machine/plugin": {
-      "types": "./dist/machine/plugin.d.ts",
-      "default": "./dist/machine/plugin.js"
+    "./devices": {
+      "types": "./dist/devices/index.d.ts",
+      "default": "./dist/devices/index.js"
+    },
+    "./network": {
+      "types": "./dist/network/index.d.ts",
+      "default": "./dist/network/index.js"
     },
     "./guest": {
       "types": "./dist/guest/index.d.ts",
       "default": "./dist/guest/index.js"
     },
     "./browser": {
-      "types": "./dist/browser/fs.d.ts",
-      "default": "./dist/browser/fs.js"
+      "types": "./dist/browser/index.d.ts",
+      "default": "./dist/browser/index.js"
     },
     "./node": {
       "types": "./dist/node/fs.d.ts",
@@ -42,13 +42,15 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/bundle-worker.ts",
     "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
     "test:machine": "node --test test/machine/*.test.ts",
-    "test:guest": "node --test --test-concurrency=1 test/guest/*.test.ts test/network/*.test.ts"
+    "test:guest": "node --test --test-concurrency=1 test/guest/*.test.ts",
+    "test:unit": "node --test test/machine/*.test.ts test/network/*.test.ts test/browser/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
     "typescript": "catalog:"
   }
 }

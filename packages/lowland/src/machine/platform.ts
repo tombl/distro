@@ -4,50 +4,30 @@
 // Selected at runtime by the presence of process.getBuiltinModule, so bundlers
 // only ever see the web path and never try to resolve node builtins.
 
-import {
-  listen_endpoint,
-  post_endpoint,
-  type EmitterEndpoint,
-  type Endpoint,
-} from "../internal/endpoint.ts";
+import type { EmitterEndpoint, Endpoint } from "../internal/endpoint.ts";
 import { assert } from "../internal/assert.ts";
-
-export interface WorkerHandle {
-  post(message: unknown, transfer?: Transferable[]): void;
-  terminate(): Promise<void>;
-}
-
-export interface WorkerHandlers {
-  on_message(message: unknown): void;
-  on_error(error: Error): void;
-}
 
 interface Platform {
   load_wasm(url: URL): Promise<{
     bytes: Uint8Array<ArrayBuffer>;
     module: WebAssembly.Module;
   }>;
-  spawn_worker(name: string, handlers: WorkerHandlers): WorkerHandle;
   worker_endpoint(): Endpoint;
   quit(): void;
+  /** Whether the engine has the WebKit bug instances.ts works around. */
+  memories_must_outlive_instances: boolean;
 }
 
-function worker_handle(
-  endpoint: Endpoint,
-  terminate: () => void | Promise<unknown>,
-  handlers: WorkerHandlers,
-): WorkerHandle {
-  const stop_listening = listen_endpoint(endpoint, {
-    message: handlers.on_message,
-    error: handlers.on_error,
-  });
-  return {
-    post: (message, transfer) => post_endpoint(endpoint, message, transfer),
-    terminate: async () => {
-      stop_listening();
-      await terminate();
-    },
-  };
+/** Whether a browser is WebKit older than Safari 27.3, the first with the fix. */
+export function webkit_lacks_memory_fix(user_agent: string): boolean {
+  // Chromium names AppleWebKit too, but every browser on iOS is WebKit.
+  if (!user_agent.includes("AppleWebKit/") || /Chrom(e|ium)\//.test(user_agent)) return false;
+  // Some iOS browsers and web views leave out the version, so assume the bug.
+  const version = /\bVersion\/(\d+)(?:\.(\d+))?/.exec(user_agent);
+  if (!version) return true;
+  const major = Number(version[1]);
+  const minor = Number(version[2] ?? 0);
+  return major < 27 || (major === 27 && minor < 3);
 }
 
 const web: Platform = {
@@ -58,19 +38,13 @@ const web: Platform = {
     const bytes = new Uint8Array(await response.arrayBuffer());
     return { bytes, module };
   },
-  spawn_worker(name, handlers) {
-    const worker = new Worker(new URL("./worker.js", import.meta.url), {
-      type: "module",
-      name,
-    });
-    return worker_handle(worker, () => worker.terminate(), handlers);
-  },
   worker_endpoint() {
     return self;
   },
   quit() {
     self.close();
   },
+  memories_must_outlive_instances: webkit_lacks_memory_fix(globalThis.navigator?.userAgent ?? ""),
 };
 
 // Hand-written types for the slices of the node builtins we use, so that
@@ -96,17 +70,11 @@ interface NodeProcess {
 
 function node(getBuiltinModule: GetBuiltinModule, process: NodeProcess): Platform {
   const { readFile } = getBuiltinModule("node:fs/promises");
-  const { Worker, parentPort } = getBuiltinModule("node:worker_threads");
+  const { parentPort } = getBuiltinModule("node:worker_threads");
   return {
     async load_wasm(url) {
       const bytes = await readFile(url);
       return { bytes, module: await WebAssembly.compile(bytes) };
-    },
-    spawn_worker(name, handlers) {
-      const worker = new Worker(new URL("./worker.js", import.meta.url), {
-        name,
-      });
-      return worker_handle(worker, () => worker.terminate(), handlers);
     },
     worker_endpoint() {
       assert(parentPort, "not in a worker");
@@ -115,11 +83,14 @@ function node(getBuiltinModule: GetBuiltinModule, process: NodeProcess): Platfor
     quit() {
       process.exit(0);
     },
+    memories_must_outlive_instances: false,
   };
 }
 
 const process = (globalThis as { process?: NodeProcess }).process;
-const getBuiltinModule = process?.getBuiltinModule;
+
+/** Node's builtins, when the machine runs on Node (or Deno). */
+export const getBuiltinModule = process?.getBuiltinModule;
 
 export const platform: Platform =
   getBuiltinModule && process ? node(getBuiltinModule, process) : web;

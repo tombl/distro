@@ -9,6 +9,7 @@ import {
   readSync,
   writeSync,
 } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { EXIT_STATUS, LineDecoder, STATUS_PORT, decide, readStatus } from "./protocol.js";
 
@@ -33,28 +34,23 @@ for (let index = 0; index < args.length; index++) {
     positional.push(args[index]);
   }
 }
-const [linuxPath, initramfsPath, ...diskPaths] = positional;
+const [lowlandPath, initramfsPath, ...diskPaths] = positional;
 if (
-  !linuxPath ||
+  !lowlandPath ||
   !initramfsPath ||
   !Number.isSafeInteger(cpus) ||
   cpus < 1 ||
   !(timeoutSeconds > 0)
 ) {
   throw new Error(
-    "usage: run-test.js [--cpus <count>] [--timeout <seconds>] <linux-module> <initramfs> [disk ...]",
+    "usage: run-test.js [--cpus <count>] [--timeout <seconds>] <lowland> <initramfs> [disk ...]",
   );
 }
 
-const {
-  MachinePanicError,
-  blockDevice,
-  bootConsole,
-  bootMachine,
-  consoleDevice,
-  entropyDevice,
-  vsockDevice,
-} = await import(pathToFileURL(linuxPath).href);
+// <lowland> is the package directory of the machine build under test.
+const load = (layer) => import(pathToFileURL(join(lowlandPath, "dist", layer, "index.js")).href);
+const { MachinePanicError, bootMachine } = await load("machine");
+const { blockDevice, consoleDevice, entropyDevice, vsockDevice } = await load("devices");
 
 // The outcome is settled once: by how the machine stopped (with the status
 // test-init reported, if any), by the timeout, or early by a host-side check
@@ -205,7 +201,7 @@ function consoleOutput() {
       for (const line of decoder.close()) consumeLine(line);
     },
     // The machine aborts its console streams when it stops. A device that
-    // failed on its own rejects machine.closed instead.
+    // failed on its own ends machine.exited with a crash instead.
     abort() {},
   });
 }
@@ -281,12 +277,7 @@ async function serveGuestListener(port) {
 
 const input = new TransformStream();
 const inputWriter = input.writable.getWriter();
-const devices = [
-  bootConsole(consoleOutput()),
-  consoleDevice(input.readable, consoleOutput()),
-  entropyDevice(),
-  vsock,
-];
+const devices = [consoleDevice(input.readable, consoleOutput()), entropyDevice(), vsock];
 
 const disks = [];
 for (const diskPath of diskPaths) {
@@ -319,8 +310,9 @@ for (const diskPath of diskPaths) {
 
 machine = await bootMachine({
   cpus,
-  plugins: devices,
-  initcpio: readFileSync(initramfsPath),
+  devices,
+  bootConsole: consoleOutput(),
+  initramfs: [readFileSync(initramfsPath)],
 }).catch((error) => {
   harnessError(`machine failed to boot: ${error}`);
   return null;
@@ -328,16 +320,18 @@ machine = await bootMachine({
 
 if (machine) initialMemoryBytes = machine.memory.buffer.byteLength;
 
-machine?.closed.then(
-  () => stopped("poweroff"),
-  (error) =>
-    stopped(error instanceof MachinePanicError ? "panic" : { error: `machine failed: ${error}` }),
-);
+void machine?.exited.then((exit) => {
+  if (exit.reason === "poweroff") stopped("poweroff");
+  else if (exit.reason === "crash" && exit.error instanceof MachinePanicError) stopped("panic");
+  else if (exit.reason === "crash") stopped({ error: `machine failed: ${exit.error}` });
+  else stopped({ error: `machine ended (${exit.reason})` });
+});
 const timeout = setTimeout(() => stopped("timeout"), timeoutSeconds * 1000);
 
 const outcome = await result;
 clearTimeout(timeout);
-machine?.close();
+// The test's result is in, so the machine has nothing left to flush.
+await machine?.close();
 for (const disk of disks) closeSync(disk);
 
 if (outcome.outcome === "timeout") outcome.reason += ` (${timeoutSeconds} seconds)`;

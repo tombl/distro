@@ -4,18 +4,43 @@ import type { DeviceTreeNode } from "./devicetree.ts";
 import { assert } from "../internal/assert.ts";
 import type { Imports } from "./wasm.ts";
 import {
-  type BusDevice,
+  claim_transport,
   type ConnectedVirtioDevice,
   type Device,
-  device_of,
-} from "../virtio/device.ts";
+  type VirtioTransport,
+} from "../virtio/index.ts";
 
 /** A machine's virtio devices, in device-tree order. */
 export class VirtioBus {
-  readonly #devices: readonly BusDevice[];
+  readonly #devices: VirtioTransport[] = [];
+  #invalid?: string;
 
   constructor(devices: readonly Device[]) {
-    this.#devices = devices.map(device_of);
+    for (const device of devices) {
+      if (!device || typeof device !== "object") {
+        this.#invalid = "expected a device record";
+        continue;
+      }
+      const { virtio } = device;
+      if (virtio === undefined) continue;
+      if (!virtio || typeof virtio !== "object") {
+        this.#invalid = "expected a virtio transport";
+        continue;
+      }
+      if (!claim_transport(virtio)) {
+        this.#invalid = "virtio device already belongs to a machine or worker";
+        continue;
+      }
+      this.#devices.push(virtio);
+    }
+  }
+
+  /** Validate only after taking ownership of every new transport. */
+  validate() {
+    if (this.#invalid) throw new TypeError(this.#invalid);
+    if (this.#devices.filter((device) => device.id === 19).length > 1) {
+      throw new TypeError("the kernel supports only one virtio-vsock device");
+    }
   }
 
   /** The `virtio{i}` device-tree nodes, keyed by node name. */
@@ -62,25 +87,21 @@ export class VirtioBus {
       disable_vring: (dev, vq) => at(dev).disable_queue(vq),
       notify: (dev, vq) => at(dev).notify(vq),
       reset: (dev, done) => {
-        // The guest sleeps until `done` is set before it reuses the memory
-        // it gave this device.
+        // The guest waits until `done` is set before it reuses the memory it
+        // gave this device.
         void at(dev)
           .reset()
           .catch(on_error)
-          .finally(() => {
-            if (!done) return;
-            const word = new Int32Array(memory.buffer, done >>> 0, 1);
-            Atomics.store(word, 0, 1);
-            Atomics.notify(word, 0);
-          });
+          .then(() => {
+            if (done) Atomics.store(new Int32Array(memory.buffer, done >>> 0, 1), 0, 1);
+          })
+          .catch(on_error);
       },
     };
   }
 
-  /** Shuts every device down, rejecting with the first failure. */
+  /** Start every close immediately. One failure must not wait for a stuck peer. */
   async close(): Promise<void> {
-    const results = await Promise.allSettled(this.#devices.map((device) => device.shutdown()));
-    const failure = results.find((result) => result.status === "rejected");
-    if (failure) throw failure.reason;
+    await Promise.all(this.#devices.map(async (device) => device.close()));
   }
 }

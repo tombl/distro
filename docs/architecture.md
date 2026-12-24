@@ -4,9 +4,15 @@ This repository builds the userspace and opinionated SDK for WebAssembly Linux. 
 
 ## Package boundary
 
-`lowland/machine`, published from this repository, owns the raw kernel-to-JavaScript ABI, Web Worker lifecycle, virtio transport, and core devices. The compiled kernel remains sourced from the Linux repository. The package remains useful without this distro and exposes devices as the extension point.
+One npm package, `lowland`, has an entry point per layer.
 
-The guest package owns the guest agent and its host client, the supported root filesystem contract, and the APIs for running commands and moving data across the guest boundary. `guestAgent()` is a kernel plugin provider rather than another machine constructor: it contributes the GPT-wrapped agent EROFS, vsock transport, boot arguments, and readiness hook while retaining the bound guest capabilities on the returned object. The GPT partition label makes the agent disk independent of virtio device ordering using the kernel's standard `PARTLABEL` root lookup. Applications compose it with ordinary kernel plugins and call the kernel's sole `bootMachine()` function.
+`lowland/machine` owns the raw kernel-to-JavaScript ABI, Web Worker lifecycle, and virtio transport. `lowland/devices` holds the devices, each built on the same `virtioDevice()` an application can use. The compiled kernel remains sourced from the Linux repository. These layers remain useful without this distro and expose devices as the extension point.
+
+`lowland/guest` owns PID 1 and its host client. `guestAgent()` is a device: it contributes the agent's initramfs and its vsock transport. `bootMachine()` takes ownership of its devices and starts one kernel, and the caller decides when the system is ready.
+
+`agent.init(machine)` opens a session and mounts proc, sysfs and devpts. It links each disk that has a serial at `/dev/disk/by-id/virtio-<serial>`, the name udev would use, so a disk's name does not depend on the order of the devices. The caller mounts disks and shared directories through `guest.mount()`, then calls `guest.enterRoot()` before launching programs. A reboot ends the machine, and its owner can start another one with fresh devices.
+
+Within the package, a layer imports another through its entry file. The virtio transport, `src/virtio`, is a layer beneath the machine and the devices. Helpers that belong to no layer live in `src/internal` and `src/bytes`.
 
 ## Userspace
 
@@ -20,24 +26,11 @@ C++ exceptions and `setjmp`/`longjmp` both use WebAssembly exception handling in
 
 ## Networking
 
-`lowland/machine` provides a virtio-net NIC and a small learning Ethernet switch.
-The switch is the primitive: NICs attached to the same switch exchange ordinary
-Ethernet frames without involving the guest agent or host TCP/IP endpoint.
+`lowland/network` provides a small learning Ethernet switch, `ethernetNetwork()`. The switch is the primitive: machines attached to the same one with `networkDevice()` exchange ordinary Ethernet frames without involving the guest agent or a host TCP/IP endpoint.
 
-`lowland/guest` builds an opinionated IPv4 network on that primitive.
-`network.attach(agent)` returns a plugin which attaches a NIC, assigns a static
-address in `192.0.2.0/24`, and configures the kernel's address and default route
-after the agent becomes ready. Its JavaScript endpoint
-implements ARP, IPv4, TCP, UDP, and DNS. TCP connections to addresses outside
-the virtual subnet are proxied through the caller's `connectTcp` adapter, which
-can be implemented with Node's `net.connect`. The gateway address maps to the
-host's loopback address. UDP proxying to arbitrary hosts is intentionally not
-part of the first cut.
+`ipv4Host()` puts the JavaScript host on a switch. It implements ARP, IPv4, ICMP echo, TCP and UDP, connects to guests, listens for them, and receives the connections they route through it. `dhcpServer()` and `dnsServer()` run on such a host. With `networkDevice(network, { dhcp: true })`, the kernel configures its interface, routes and nameserver over DHCP before PID 1 runs, so an image needs no network tools.
 
-Each attachment exposes its assigned address and host connection API. Calling
-`attach()` on the same `createNetwork()` result for multiple agents joins their
-NICs to one switch. Omitting a network attachment starts the machine without a
-NIC; network creation and ownership remain with the caller.
+What the outside world looks like is the caller's decision. `httpToFetch()` answers guests' HTTP connections with a fetch handler, and `fetchToHttp()` sends a `Request` to a guest's HTTP server. A machine without a network device has no NIC.
 
 ## Testing
 

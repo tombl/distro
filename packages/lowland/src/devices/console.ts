@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: MIT
 
 import { Struct, U16LE } from "../bytes/index.ts";
+import { finishes_before } from "../internal/abort.ts";
 import { assert } from "../internal/assert.ts";
-import { type Device, public_handle, VirtioDevice } from "../virtio/device.ts";
-import type { Virtqueue } from "../virtio/queue.ts";
-import { RxQueue } from "../virtio/rx.ts";
+import {
+  RxQueue,
+  virtioDevice,
+  type VirtioContext,
+  type VirtioDevice,
+  type VirtioDriver,
+  type Virtqueue,
+} from "../virtio/index.ts";
 
 const Features = {
   SIZE: 1n << 0n,
@@ -16,7 +22,7 @@ class ConsoleConfig extends Struct({
 }) {}
 
 /** A console device whose dimensions can be changed after boot. */
-export interface ConsoleDevice extends Device {
+export interface ConsoleDevice extends VirtioDevice {
   /**
    * Changes the console's dimensions. The console boots at 80×24. The guest
    * sees the new size and delivers `SIGWINCH` to the foreground process.
@@ -24,10 +30,15 @@ export interface ConsoleDevice extends Device {
   resize(columns: number, rows: number): void;
 }
 
-class VirtioConsole extends VirtioDevice {
+class ConsoleDriver implements VirtioDriver {
+  readonly id = 3;
+  readonly queues = 2;
+  readonly features = Features.SIZE;
+  readonly config = new Uint8Array(ConsoleConfig.size);
+  readonly #context: VirtioContext;
   readonly #reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   readonly #writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
-  readonly #size: ConsoleConfig;
+  readonly #size = new ConsoleConfig(this.config);
   readonly #rx = new RxQueue();
   // Linux exposes the legacy console receive queue before hvc0 is ready to
   // consume it. Its first transmit kick proves that the console handoff has
@@ -37,22 +48,35 @@ class VirtioConsole extends VirtioDevice {
   #reader_cancellation: Promise<void> | undefined;
   #writer_abortion: Promise<void> | undefined;
 
-  constructor(input: ReadableStream<Uint8Array> | null, output: WritableStream<Uint8Array> | null) {
-    const config = new Uint8Array(ConsoleConfig.size);
-    super({ id: 3, queues: 2, features: Features.SIZE, config });
-    this.#size = new ConsoleConfig(config);
+  constructor(
+    context: VirtioContext,
+    input: ReadableStream<Uint8Array> | null,
+    output: WritableStream<Uint8Array> | null,
+  ) {
+    this.#context = context;
     this.#size.columns = 80;
     this.#size.rows = 24;
     this.#reader = input?.getReader();
-    this.#writer = output?.getWriter();
+    try {
+      this.#writer = output?.getWriter();
+    } catch (error) {
+      this.#reader?.releaseLock();
+      throw error;
+    }
+    context.signal.addEventListener("abort", () => {
+      this.#rx.close();
+      this.#opened.resolve();
+      this.#reader_cancellation = this.#reader?.cancel();
+      this.#writer_abortion = this.#writer?.abort();
+    });
     if (this.#reader) this.#pump(this.#reader).catch(console.error);
   }
 
   async #receivable() {
-    while (!this.stopped && !(this.#guest_ready && this.#rx.available > 0)) {
+    while (!this.#context.signal.aborted && !(this.#guest_ready && this.#rx.available > 0)) {
       await (this.#guest_ready ? this.#rx.ready() : this.#opened.promise);
     }
-    return !this.stopped;
+    return !this.#context.signal.aborted;
   }
 
   // Input is read from the host stream only when the guest has a buffer for
@@ -81,15 +105,15 @@ class VirtioConsole extends VirtioDevice {
     }
   }
 
-  protected kick(vq: number, queue: Virtqueue) {
-    if (vq === 0) {
-      if (this.#reader) this.#rx.post(queue);
+  kick(index: number, queue: Virtqueue, signal: AbortSignal) {
+    if (index === 0) {
+      if (this.#reader) this.#rx.post(queue, signal);
       return;
     }
-    return this.#transmit(queue);
+    return this.#transmit(queue, signal);
   }
 
-  async #transmit(queue: Virtqueue) {
+  async #transmit(queue: Virtqueue, signal: AbortSignal) {
     if (!this.#guest_ready) {
       this.#guest_ready = true;
       this.#opened.resolve();
@@ -98,32 +122,28 @@ class VirtioConsole extends VirtioDevice {
       let n = 0;
       for (const { array, writable } of chain) {
         assert(!writable, "transmitter must be readable");
-        await this.#writer?.write(array);
+        // The output stream may keep the chunk, so it gets a copy. Waiting for
+        // it to be taken throttles the guest, but must not hold up a reset.
+        const written = this.#writer?.write(array.slice());
+        if (written && !(await finishes_before(signal, written))) return;
         n += array.byteLength;
       }
       chain.release(n);
     }
   }
 
-  protected reset() {
-    // Receive descriptors belong to the old queue, but host input belongs to
-    // the console and must survive the reset.
-    this.#rx.reset();
+  reset() {
+    // The console handoff starts over. Input still belongs to the console, so
+    // wake the pump to wait on the replacement.
     this.#guest_ready = false;
-    // Wake the pump so it waits on the replacement.
     this.#opened.resolve();
     this.#opened = Promise.withResolvers();
   }
 
-  protected stop() {
-    this.#rx.close();
-    this.#opened.resolve();
-    this.#reader_cancellation ??= this.#reader?.cancel();
-    this.#writer_abortion ??= this.#writer?.abort();
-  }
-
-  protected async close() {
+  async close() {
     const results = await Promise.allSettled([this.#reader_cancellation, this.#writer_abortion]);
+    this.#reader?.releaseLock();
+    this.#writer?.releaseLock();
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
   }
@@ -140,7 +160,7 @@ class VirtioConsole extends VirtioDevice {
     if (this.#size.columns === columns && this.#size.rows === rows) return;
     this.#size.columns = columns;
     this.#size.rows = rows;
-    this.update_config();
+    this.#context.updateConfig();
   }
 }
 
@@ -158,8 +178,7 @@ export function consoleDevice(
   input: ReadableStream<Uint8Array> | null,
   output: WritableStream<Uint8Array> | null,
 ): ConsoleDevice {
-  const device = new VirtioConsole(input, output);
-  return public_handle(device, {
-    resize: (columns: number, rows: number) => device.resize(columns, rows),
-  });
+  let driver!: ConsoleDriver;
+  const device = virtioDevice((context) => (driver = new ConsoleDriver(context, input, output)));
+  return { ...device, resize: (columns, rows) => driver.resize(columns, rows) };
 }

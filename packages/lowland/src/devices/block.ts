@@ -2,8 +2,14 @@
 
 import { Struct, U32LE, U64LE } from "../bytes/index.ts";
 import { assert } from "../internal/assert.ts";
-import { type Device, public_handle, VirtioDevice } from "../virtio/device.ts";
-import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
+import {
+  virtioDevice,
+  type VirtioContext,
+  type VirtioDevice,
+  type VirtioDriver,
+  type Virtqueue,
+  type VirtqueueChain,
+} from "../virtio/index.ts";
 
 const BlockDeviceFeatures = {
   SEG_MAX: 1n << 2n,
@@ -35,6 +41,9 @@ const BlockDeviceStatus = {
   IOERR: 1,
   UNSUPP: 2,
 } as const;
+
+// The device ID is NUL-padded ASCII, unterminated when it fills all 20 bytes.
+const ID_BYTES = 20;
 
 type MaybePromise<T> = T | Promise<T>;
 
@@ -71,6 +80,28 @@ export interface BlockStorage {
   close?(): MaybePromise<void>;
   /** Total size in bytes. */
   capacity: number;
+}
+
+/** Options for {@link blockDevice}. */
+export interface BlockDeviceOptions {
+  /**
+   * The disk's serial number, which the guest reads from
+   * `/sys/block/vdX/serial`. It identifies the disk regardless of the order
+   * the guest discovered its devices in: the guest agent links the disk at
+   * `/dev/disk/by-id/virtio-<serial>`. At most 20 characters from
+   * `[0-9A-Za-z#+.:=@_-]`, so that it can name a file. Defaults to empty.
+   */
+  serial?: string;
+}
+
+function encode_serial(serial: string) {
+  assert(
+    /^[0-9A-Za-z#+.:=@_-]{0,20}$/.test(serial),
+    "block device serial must be at most 20 characters from [0-9A-Za-z#+.:=@_-]",
+  );
+  const id = new Uint8Array(ID_BYTES);
+  id.set(new TextEncoder().encode(serial));
+  return id;
 }
 
 /** Merges segments that are adjacent in memory into single views. */
@@ -131,32 +162,55 @@ async function settle<T>(operation: () => MaybePromise<T>): Promise<T | null> {
   }
 }
 
-class BlockDevice extends VirtioDevice {
+function sector_count(capacity: number) {
+  // Byte offsets up to the capacity must be exact JavaScript numbers.
+  assert(
+    capacity >= 0 && capacity <= Number.MAX_SAFE_INTEGER,
+    "block storage capacity must be a safe integer number of bytes",
+  );
+  return BigInt(Math.floor(capacity / 512));
+}
+
+class BlockDriver implements VirtioDriver {
+  readonly id = 2;
+  readonly queues = 1;
+  readonly features: bigint;
+  readonly config = new Uint8Array(BlockDeviceConfig.size);
+  readonly #context: VirtioContext;
   readonly #storage: BlockStorage;
   /** Writes in flight, which a flush must wait for. */
   readonly #writes = new Set<Promise<number>>();
   /** The advertised capacity in bytes: whole sectors only. */
-  readonly #capacity: bigint;
+  #capacity: bigint;
+  readonly #id: Uint8Array;
 
-  constructor(storage: BlockStorage) {
-    const config = new Uint8Array(BlockDeviceConfig.size);
-    const fields = new BlockDeviceConfig(config);
-    const sectors = BigInt(Math.floor(storage.capacity / 512));
+  constructor(context: VirtioContext, storage: BlockStorage, options: BlockDeviceOptions) {
+    const fields = new BlockDeviceConfig(this.config);
+    const sectors = sector_count(storage.capacity);
     fields.capacity = sectors;
     fields.seg_max = SEG_MAX;
-    let features = BlockDeviceFeatures.SEG_MAX;
-    if (storage.flush) features |= BlockDeviceFeatures.FLUSH;
-    if (!storage.write) features |= BlockDeviceFeatures.RO;
-    // Storage works on guest memory directly; a guest reset waits for it.
-    super({ id: 2, queues: 1, features, config, views: true });
+    this.features =
+      BlockDeviceFeatures.SEG_MAX |
+      (storage.flush ? BlockDeviceFeatures.FLUSH : 0n) |
+      (storage.write ? 0n : BlockDeviceFeatures.RO);
+    this.#context = context;
     this.#storage = storage;
     this.#capacity = sectors * 512n;
+    this.#id = encode_serial(options.serial ?? "");
   }
 
-  protected kick(_vq: number, queue: Virtqueue) {
+  refreshCapacity() {
+    const sectors = sector_count(this.#storage.capacity);
+    if (sectors * 512n === this.#capacity) return;
+    this.#capacity = sectors * 512n;
+    new BlockDeviceConfig(this.config).capacity = sectors;
+    this.#context.updateConfig();
+  }
+
+  kick(_index: number, queue: Virtqueue) {
     // Requests are independent: start each one now and let them complete in
     // any order, rather than holding later chains behind slow storage.
-    for (const chain of queue) this.spawn(this.#request(chain));
+    for (const chain of queue) this.#context.waitUntil(this.#request(chain));
   }
 
   async #request(chain: VirtqueueChain) {
@@ -184,7 +238,8 @@ class BlockDevice extends VirtioDevice {
     const valid = data.length <= SEG_MAX && start + BigInt(length) <= this.#capacity;
     const offset = Number(start);
     let result: number = BlockDeviceStatus.OK;
-    let n = 0;
+    // Bytes of the writable payload initialized from its start.
+    let filled = 0;
     switch (request.type) {
       case BlockDeviceRequestType.IN: {
         assert(
@@ -204,8 +259,8 @@ class BlockDevice extends VirtioDevice {
             storage.readv && ((at, targets) => storage.readv!(at, targets)),
           ),
         );
+        filled = Math.min(read ?? 0, length);
         if (read !== length) result = BlockDeviceStatus.IOERR;
-        else n = length;
         break;
       }
       case BlockDeviceRequestType.OUT: {
@@ -251,20 +306,53 @@ class BlockDevice extends VirtioDevice {
         }
         break;
       }
-      case BlockDeviceRequestType.GET_ID:
+      case BlockDeviceRequestType.GET_ID: {
+        assert(
+          data.every((desc) => desc.writable),
+          "data must be writable when GET_ID",
+        );
+        // The guest's buffer is not zeroed, so write the padding too.
+        let n = 0;
+        for (const segment of segments) {
+          const piece = this.#id.subarray(n, n + segment.byteLength);
+          segment.set(piece);
+          n += piece.byteLength;
+        }
+        filled = n;
         break;
+      }
       default:
         console.error("unknown request type", request.type);
         result = BlockDeviceStatus.UNSUPP;
     }
 
+    // The used length covers every writable buffer through the status byte
+    // that ends them, so a driver can rely on the status. Each byte it
+    // covers must be initialized, so the payload past what the request
+    // filled is zeroed: a short or rejected read, padding past the ID, or an
+    // unsupported request's writable buffers.
+    let offset_in_payload = 0;
+    let written = 1;
+    for (const desc of data) {
+      if (!desc.writable) continue;
+      const segment = desc.array;
+      const start = Math.max(0, filled - offset_in_payload);
+      if (start < segment.byteLength) segment.fill(0, start);
+      offset_in_payload += segment.byteLength;
+      written += segment.byteLength;
+    }
     status.array[0] = result;
-    chain.release(n);
+    chain.release(written);
   }
 
-  protected close() {
+  close() {
     return this.#storage.close?.();
   }
+}
+
+export interface BlockDevice extends VirtioDevice {
+  /** After resizing the backing storage, publish its new capacity to the guest. */
+  refreshCapacity(): void;
 }
 
 /**
@@ -272,21 +360,21 @@ class BlockDevice extends VirtioDevice {
  *
  * @example Serve a read-only root filesystem image
  * ```ts
- * blockDevice({
- *   capacity: rootfs.byteLength,
- *   read(offset, target) {
- *     const source = rootfs.subarray(offset, offset + target.byteLength);
- *     target.set(source);
- *     return source.byteLength;
+ * blockDevice(
+ *   {
+ *     capacity: rootfs.byteLength,
+ *     read(offset, target) {
+ *       const source = rootfs.subarray(offset, offset + target.byteLength);
+ *       target.set(source);
+ *       return source.byteLength;
+ *     },
  *   },
- * })
+ *   { serial: "root" },
+ * )
  * ```
  */
-export function blockDevice(storage: BlockStorage): Device {
-  // Byte offsets up to the capacity must be exact JavaScript numbers.
-  assert(
-    storage.capacity >= 0 && storage.capacity <= Number.MAX_SAFE_INTEGER,
-    "block storage capacity must be a safe integer number of bytes",
-  );
-  return public_handle(new BlockDevice(storage), {});
+export function blockDevice(storage: BlockStorage, options: BlockDeviceOptions = {}): BlockDevice {
+  let driver!: BlockDriver;
+  const device = virtioDevice((context) => (driver = new BlockDriver(context, storage, options)));
+  return { ...device, refreshCapacity: () => driver.refreshCapacity() };
 }

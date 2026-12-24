@@ -1,4 +1,4 @@
-// Property tests over the pure HTTP layer in src/http.ts: round-trips and
+// Property tests over the pure HTTP layer in src/network/http.ts: round-trips and
 // grammar-based generation cover far more byte sequences than hand-written
 // cases, and malformed inputs must reject rather than hang or crash.
 
@@ -24,7 +24,7 @@ import {
   random_headers,
   split_bytes,
 } from "./fuzz.ts";
-import { collect } from "../guest/helpers.ts";
+import { collect } from "./collect.ts";
 
 const encoder = new TextEncoder();
 

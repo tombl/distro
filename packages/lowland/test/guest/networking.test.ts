@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
-import { guest_test } from "./fixture.ts";
+import { network_test_case } from "./network-fixture.ts";
 import { collect, connect_with_retry, pattern_bytes, read_with_retransmit } from "./helpers.ts";
 
-guest_test("networking", async (t, fixture) => {
+network_test_case("networking", async (t, fixture) => {
   const guest = await fixture.spawn();
 
   await t.test("connects from the host over TCP", async () => {
-    const server = await guest.exec(["/tmp/network-test", "listen", "tcp", "12001"]);
+    const server = await guest.spawn(["/tmp/network-test", "listen", "tcp", "12001"]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
-    const connection = await connect_with_retry(() => guest.network.connect({ port: 12001 }));
+    const connection = await connect_with_retry(() =>
+      fixture.router.connect(guest.address, { port: 12001 }),
+    );
     const writer = connection.writable.getWriter();
     await writer.write(new TextEncoder().encode("host to guest"));
     await writer.close();
@@ -26,7 +29,7 @@ guest_test("networking", async (t, fixture) => {
 
   await t.test("backpressures guest TCP output until the host reads", async () => {
     const length = 256 * 1024;
-    const server = await guest.exec([
+    const server = await guest.spawn([
       "/tmp/network-test",
       "listen",
       "tcp",
@@ -35,7 +38,9 @@ guest_test("networking", async (t, fixture) => {
     ]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
-    const connection = await connect_with_retry(() => guest.network.connect({ port: 12005 }));
+    const connection = await connect_with_retry(() =>
+      fixture.router.connect(guest.address, { port: 12005 }),
+    );
     const still_sending = Symbol("still sending");
     const before_read = await Promise.race([
       server.status,
@@ -57,7 +62,7 @@ guest_test("networking", async (t, fixture) => {
 
   await t.test("backpressures host TCP output until the guest reads", async () => {
     const length = 1024 * 1024;
-    const server = await guest.exec([
+    const server = await guest.spawn([
       "/tmp/network-test",
       "receive",
       "tcp",
@@ -67,7 +72,9 @@ guest_test("networking", async (t, fixture) => {
     ]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
-    const connection = await connect_with_retry(() => guest.network.connect({ port: 12006 }));
+    const connection = await connect_with_retry(() =>
+      fixture.router.connect(guest.address, { port: 12006 }),
+    );
     const writer = connection.writable.getWriter();
     const write = writer.write(pattern_bytes(length));
     const still_writing = Symbol("still writing");
@@ -90,10 +97,13 @@ guest_test("networking", async (t, fixture) => {
   });
 
   await t.test("connects from the host over UDP", async () => {
-    const server = await guest.exec(["/tmp/network-test", "listen", "udp", "12002"]);
+    const server = await guest.spawn(["/tmp/network-test", "listen", "udp", "12002"]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
-    const connection = await guest.network.connect({ port: 12002, transport: "udp" });
+    const connection = await fixture.router.connect(guest.address, {
+      port: 12002,
+      transport: "udp",
+    });
     const writer = connection.writable.getWriter();
     const reader = connection.readable.getReader();
     const payload = new TextEncoder().encode("host datagram");
@@ -111,10 +121,13 @@ guest_test("networking", async (t, fixture) => {
   });
 
   await t.test("transfers a maximum-size UDP datagram", async () => {
-    const server = await guest.exec(["/tmp/network-test", "listen", "udp", "12004"]);
+    const server = await guest.spawn(["/tmp/network-test", "listen", "udp", "12004"]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
-    const connection = await guest.network.connect({ port: 12004, transport: "udp" });
+    const connection = await fixture.router.connect(guest.address, {
+      port: 12004,
+      transport: "udp",
+    });
     const writer = connection.writable.getWriter();
     const reader = connection.readable.getReader();
     const payload = pattern_bytes(65507);
@@ -148,10 +161,10 @@ guest_test("networking", async (t, fixture) => {
     });
     const address = listener.address() as AddressInfo;
     try {
-      const outbound = await guest.exec([
+      const outbound = await guest.spawn([
         "/tmp/network-test",
         "connect",
-        fixture.network.gateway,
+        fixture.server,
         String(address.port),
         "guest to host",
       ]);
@@ -170,16 +183,46 @@ guest_test("networking", async (t, fixture) => {
     }
   });
 
+  await t.test("forwards guest UDP through the gateway", async () => {
+    const destination = "198.51.100.12";
+    using forward = fixture.router.forwardUdp(async (session) => {
+      assert.deepEqual(session.target, { hostname: destination, port: 7 });
+      await session.readable.pipeTo(session.writable, { signal: session.signal });
+    });
+    const result = await guest.run([
+      "/tmp/network-test",
+      "connect-udp",
+      destination,
+      "7",
+      "UDP echo",
+    ]);
+    assert.equal(result.status.code, 0, new TextDecoder().decode(result.stderr));
+    assert.equal(new TextDecoder().decode(result.stdout), "UDP echo");
+  });
+
+  await t.test("answers guest pings to the router", async () => {
+    // The larger payload is fragmented in both directions.
+    for (const size of ["56", "4000"]) {
+      const result = await guest.run(
+        ["ping", "-c", "2", "-W", "5", "-s", size, fixture.router.address],
+        { signal: AbortSignal.timeout(20_000) },
+      );
+      const output = new TextDecoder().decode(result.stdout);
+      assert.equal(result.status.code, 0, output + new TextDecoder().decode(result.stderr));
+      assert.match(output, /2 packets transmitted, 2 packets received, 0% packet loss/);
+    }
+  });
+
   await t.test("connects between guests", async () => {
     const second = await fixture.spawn();
-    const server = await guest.exec(["/tmp/network-test", "listen", "tcp", "12003"]);
+    const server = await guest.spawn(["/tmp/network-test", "listen", "tcp", "12003"]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
     await new Promise((resolve) => setTimeout(resolve, 25));
-    const client = await second.exec([
+    const client = await second.spawn([
       "/tmp/network-test",
       "connect",
-      guest.network.address,
+      guest.address,
       "12003",
       "guest to guest",
     ]);

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import {
   ByteReader,
   chunked_body,
@@ -11,26 +13,35 @@ import {
   serialize_head,
   strip_hop_by_hop,
 } from "./http.ts";
-import type { Network, NetworkAttachment, TcpConnection } from "./network.ts";
+import type { TcpConnection } from "./types.ts";
+
+// A browser Request filters Content-Length. Accept the fields separately
+// too, so a relay that buffered the upload can preserve its framing.
+type HttpRequest = Pick<Request, "url" | "method" | "headers" | "body" | "signal">;
+
+export type HttpHandler = (request: HttpRequest) => Promise<Response>;
 
 /**
- * Turns a listener inside a guest into a fetch-like handler: each call opens
- * one connection, streams the request in, and resolves to a streaming
- * `Response`. One connect per call with a single attempt — a listener that is
- * not up yet rejects, and retrying is the caller's concern.
+ * Turns an HTTP/1.1 server reached over TCP into a fetch-like handler: each
+ * call opens one connection with `connect`, streams the request in, and
+ * resolves to a streaming `Response`. Each call makes one connection attempt.
+ * If the server is not ready, the call rejects and the caller can retry.
+ *
+ * `connect` receives the request's signal, which also resets an established
+ * connection when the request is aborted.
+ *
+ * @example Serve a guest's web server to the host
+ * ```ts
+ * const address = await dhcp.addressOf(nic);
+ * const handler = fetchToHttp(({ signal }) =>
+ *   host.connect(address, { port: 8080, signal }),
+ * );
+ * const response = await handler(new Request("http://app.example/"));
+ * ```
  */
-export function guestFetchHandler(
-  network: NetworkAttachment,
-  options: { port: number },
-): (request: Request) => Promise<Response>;
-export function guestFetchHandler(
-  network: Network,
-  options: { hostname: string; port: number },
-): (request: Request) => Promise<Response>;
-export function guestFetchHandler(
-  network: NetworkAttachment | Network,
-  options: { hostname?: string; port: number },
-): (request: Request) => Promise<Response> {
+export function fetchToHttp(
+  connect: (options: { signal: AbortSignal }) => Promise<TcpConnection>,
+): HttpHandler {
   return async (request) => {
     request.signal.throwIfAborted();
     const url = new URL(request.url);
@@ -43,14 +54,12 @@ export function guestFetchHandler(
     if (request.body && framing === undefined) {
       headers.set("transfer-encoding", "chunked");
     }
+    // As the Fetch standard does. Some servers answer 411 without it.
+    if (!request.body && framing === undefined && /^(POST|PUT)$/.test(request.method)) {
+      headers.set("content-length", "0");
+    }
 
-    const connection = await (
-      network.connect as (options: {
-        hostname?: string;
-        port: number;
-        signal?: AbortSignal;
-      }) => Promise<TcpConnection>
-    )({ ...options, signal: request.signal });
+    const connection = await connect({ signal: request.signal });
     let request_reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     let sent: Promise<void> | undefined;
     try {
@@ -67,8 +76,6 @@ export function guestFetchHandler(
         framing === undefined && request.body !== null,
         (value) => {
           request_reader = value;
-          if (responded && value)
-            void value.cancel("guest responded before upload completed").catch(() => {});
         },
       );
       // Keep parsing concurrently. An already-parsed final response is
@@ -92,16 +99,14 @@ export function guestFetchHandler(
         }
         parsed = head && parse_status_line(head.line);
       }
-      if (!head) throw new Error("guest closed the connection before responding");
+      if (!head) throw new Error("server closed the connection before responding");
       const { status, text } = parsed!;
       if (status === 101) throw new Error("HTTP protocol upgrades are not supported");
 
-      // A server may reject an upload without consuming it. Stop pulling new
-      // body bytes; any write already waiting on the TCP window is released
-      // when the response body closes the connection.
+      // A server may answer while it still reads the upload, so keep sending.
+      // If it never reads the rest, the end of the response body closes the
+      // connection, which fails the waiting write and cancels the upload.
       responded = true;
-      if (request_reader)
-        void request_reader.cancel("guest responded before upload completed").catch(() => {});
 
       const exposed = new Headers(head.headers);
       strip_hop_by_hop(exposed);
@@ -165,9 +170,12 @@ function closing(
         throw error;
       }
     },
-    cancel(reason) {
+    async cancel(reason) {
+      // Cancel before closing: closing errors the connection's stream, and
+      // cancelling an errored stream rejects.
+      const cancelled = reader.cancel(reason);
       close();
-      return reader.cancel(reason);
+      await cancelled.catch(() => {});
     },
   });
 }
@@ -207,6 +215,4 @@ async function send_request(
   if (declared !== undefined && written !== declared) {
     throw new Error("request body does not match content-length");
   }
-  // Half-close: the guest sees FIN after the complete request.
-  await writer.close();
 }

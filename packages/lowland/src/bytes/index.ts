@@ -15,6 +15,7 @@ export type Unwrap<T> = T extends Type<infer U> ? U : never;
 
 export function Struct<T extends object>(layout: { [K in keyof T]: Type<T[K]> }) {
   let size = 0;
+  const fields: { key: string; type: Type<unknown>; offset: number }[] = [];
 
   return class {
     #dv: DataView;
@@ -25,6 +26,7 @@ export function Struct<T extends object>(layout: { [K in keyof T]: Type<T[K]> })
     static {
       for (const [key, type] of Object.entries(layout as Record<PropertyKey, Type<unknown>>)) {
         const offset = size;
+        fields.push({ key, type, offset });
         Object.defineProperty(this.prototype, key, {
           get() {
             return type.get(this.#dv, offset);
@@ -42,8 +44,11 @@ export function Struct<T extends object>(layout: { [K in keyof T]: Type<T[K]> })
       return new this(dv);
     }
     static set(dv: DataView, offset: number, value: T) {
-      if (offset !== 0) dv = new DataView(dv.buffer, dv.byteOffset + offset);
-      Object.assign(new this(dv), value);
+      for (const field of fields) {
+        if (field.key in value) {
+          field.type.set(dv, offset + field.offset, (value as Record<string, unknown>)[field.key]);
+        }
+      }
     }
     static size = size;
 

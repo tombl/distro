@@ -2,9 +2,8 @@
 // Every operation here reads like the C it replaces; errno-based control
 // flow catches SystemError, because exceptions are the errno channel.
 
-import type { VsockDevice } from "../machine/index.ts";
-import { AT, DT, E, O, parse_dirents, SystemError } from "./abi.ts";
-import { GuestSession } from "./conn.ts";
+import { AT, DT, E, O, parse_dirents, RESOLVE, SystemError } from "./abi.ts";
+import type { GuestSession } from "./conn.ts";
 import {
   CHUNK,
   fchmodat,
@@ -12,16 +11,16 @@ import {
   fstatat64,
   ftruncate64,
   getdents64,
-  getpid,
   type GuestFd,
   mkdirat,
   mount,
   openat,
+  openat2,
   read,
   readlinkat,
   renameat,
-  spawn,
   symlinkat,
+  sync,
   unlinkat,
   umount2,
   write,
@@ -36,26 +35,40 @@ import {
   statToInfo,
   type WriteFileOptions,
 } from "./file.ts";
-import { ChildProcess } from "./process.ts";
+import {
+  ChildProcess,
+  spawn_stdio,
+  spawn_terminal,
+  type Stdio,
+  type StdioSpec,
+  type TerminalSize,
+} from "./process.ts";
+import { close_after, closing } from "../internal/disposal.ts";
+
+/** @internal The executable search path shared by init and spawned programs. */
+export const DEFAULT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
 /** Data that can be written to a guest file: bytes, a `Blob`, or a stream of bytes. */
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
 
-export interface ExecOptions {
-  /** Working directory for the process. Defaults to `/tmp`. */
+export interface SpawnOptions {
+  /** Working directory for the process. Defaults to `/`. */
   cwd?: string;
   /**
    * Environment for the process, merged over the defaults of
-   * `PATH=/bin:/usr/bin:/sbin:/usr/sbin`, `HOME=/root`, and
-   * `TMPDIR=/tmp`. Only the variables being changed need to be set.
+   * `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
+   * `HOME=/root`, and `TMPDIR=/tmp`. Set only the variables you want to change.
    */
   env?: Readonly<Record<string, string>>;
+  /** @internal Pass precisely env, omitting even the guest defaults. */
+  clearEnv?: boolean;
   /**
-   * Aborting kills the process, and `status` rejects with the abort reason.
+   * An already aborted signal prevents the spawn. Aborting a running
+   * command kills it and rejects `status` with the abort reason.
    *
    * @example Give a command a time budget
    * ```ts
-   * const process = await guest.exec(["sleep", "30"], {
+   * const process = await guest.spawn(["sleep", "30"], {
    *   signal: AbortSignal.timeout(1000),
    * });
    * try {
@@ -66,15 +79,93 @@ export interface ExecOptions {
    * ```
    */
   signal?: AbortSignal;
+  /**
+   * Runs the process on a new guest pseudoterminal of this size, or 24 rows
+   * by 80 columns for `true`, instead of on pipes. The process leads a new
+   * session with the terminal as its controlling terminal, so shells enable
+   * job control, `isatty` holds, and control characters written to `stdin`
+   * reach the line discipline: `\x03` interrupts the foreground job and
+   * `\x1a` suspends it. `ChildProcess.resize` changes the size later.
+   *
+   * @example Run an interactive shell
+   * ```ts
+   * const shell = await guest.spawn(["sh"], { terminal: { rows: 24, columns: 80 } });
+   * void shell.stdout.pipeTo(output);
+   * const input = shell.stdin.getWriter();
+   * await input.write(new TextEncoder().encode("tty\n"));
+   * ```
+   *
+   * A terminal is shorthand for standard descriptors of its own, so it
+   * cannot be combined with `stdio`.
+   */
+  terminal?: boolean | TerminalSize;
+  /**
+   * What the process's standard input, output, and error are connected to.
+   * Each defaults to `"pipe"`, a pipe to the matching `ChildProcess` stream.
+   * `"null"` is `/dev/null`, `"stdout"` sends standard error wherever
+   * standard output goes, like `2>&1`, and an `FsFile` from `guest.fs.open`
+   * connects that guest file, which the process shares with you, offset and
+   * all. A stream whose descriptor is not a pipe has nothing behind it:
+   * `stdout` and `stderr` are empty, writes to `stdin` reject, and closing
+   * `stdin` does nothing, neither closing the file nor ending the process's
+   * input.
+   *
+   * The process gets its own reference to a file, so you can close the
+   * `FsFile` once `spawn` resolves.
+   *
+   * @example Collect errors with the output, with no input
+   * ```ts
+   * const build = await guest.run(["make"], { stdio: ["null", "pipe", "stdout"] });
+   * console.log(new TextDecoder().decode(build.stdout));
+   * ```
+   *
+   * @example Redirect a command to and from guest files
+   * ```ts
+   * await using input = await guest.fs.open("/tmp/in.txt");
+   * await using output = await guest.fs.open("/tmp/out.txt", {
+   *   write: true,
+   *   create: true,
+   *   truncate: true,
+   * });
+   * const sorted = await guest.spawn(["sort"], { stdio: [input, output, "pipe"] });
+   * await sorted.status;
+   * ```
+   */
+  stdio?: readonly [Exclude<StdioSpec, "stdout">, Exclude<StdioSpec, "stdout">, StdioSpec];
+}
+
+/** Options for `run()`: those of `spawn()`, plus the command's input. */
+export interface RunOptions extends SpawnOptions {
+  /**
+   * What the command reads on standard input, as text or as data, after
+   * which its input ends. Without it, the input ends at once. It needs
+   * standard input to be a pipe.
+   */
+  input?: FileData | string;
+}
+
+const PIPES: Stdio = ["pipe", "pipe", "pipe"];
+
+function stdio_of(options: SpawnOptions): Stdio {
+  const { stdio } = options;
+  if (stdio === undefined) return PIPES;
+  if (options.terminal) throw new TypeError("spawn cannot combine `terminal` and `stdio`");
+  if (!Array.isArray(stdio) || stdio.length !== 3) {
+    throw new TypeError("spawn `stdio` must have three entries");
+  }
+  stdio.forEach((spec: unknown, fd) => {
+    if (spec === "pipe" || spec === "null" || spec instanceof FsFile) return;
+    if (spec === "stdout" && fd === 2) return;
+    throw new TypeError(`spawn \`stdio[${fd}]\` cannot be ${String(spec)}`);
+  });
+  return stdio;
 }
 
 /**
  * File operations in the guest, available as `guest.fs`.
  *
- * Paths are guest paths. The packaged root image mounts writable space at
- * `/tmp`; the system directories are read-only. A failed
- * operation rejects with a `SystemError` carrying the errno code — for
- * example `"ENOENT"` when a path does not exist.
+ * Paths are guest paths. Failed operations reject with a `SystemError`
+ * carrying the errno code, such as `"ENOENT"` for a missing path.
  */
 export interface FileSystem {
   /** Reads the whole file into memory. */
@@ -83,8 +174,8 @@ export interface FileSystem {
   readTextFile(path: string, options?: { signal?: AbortSignal }): Promise<string>;
   /**
    * Writes data to a file, creating or truncating it by default. Accepts
-   * bytes, a `Blob`, or a `ReadableStream` — streaming is the way to move
-   * large data into the guest without buffering it all on the host.
+   * bytes, a `Blob`, or a `ReadableStream`. Use a stream to move large data
+   * into the guest without buffering all of it on the host.
    *
    * @example Copy a download straight into the guest
    * ```ts
@@ -158,6 +249,11 @@ export interface FileSystem {
   /** Truncates a file to `length` bytes, defaulting to empty. */
   truncate(path: string, length?: number): Promise<void>;
   /**
+   * Writes every filesystem's cached data to its device, like `sync(1)`.
+   * This issues sync(2) directly.
+   */
+  sync(): Promise<void>;
+  /**
    * Opens a file for incremental or random-access I/O. The whole-file
    * methods above are simpler when you do not need either.
    *
@@ -178,43 +274,6 @@ export interface FileSystem {
   open(path: string, options?: OpenOptions): Promise<FsFile>;
 }
 
-/**
- * Runs a program in the guest and resolves to the running process.
- *
- * Takes an argv array rather than a command string: the array is the argv
- * the program receives, exactly as `execve` would see it, with no shell in
- * between to quote, split, or expand. An argument containing spaces is one
- * element. The first element is looked up on the guest's `PATH`; if the
- * program does not exist, the promise rejects with a `SystemError` whose
- * code is `"ENOENT"`.
- *
- * A guest runs a bounded number of processes at once — currently eight —
- * and further calls wait for a slot rather than failing.
- *
- * @example Run a command and collect its output
- * ```ts
- * const process = await guest.exec(["uname", "-a"]);
- * console.log(await new Response(process.stdout).text());
- * ```
- *
- * @example Run a shell pipeline
- * ```ts
- * const process = await guest.exec(["sh", "-c", "echo hello | tr a-z A-Z"]);
- * console.log(await new Response(process.stdout).text());
- * ```
- *
- * @example Run commands in parallel
- * ```ts
- * const [date, uname] = await Promise.all([
- *   guest.exec(["date"]),
- *   guest.exec(["uname", "-a"]),
- * ]);
- * console.log(await new Response(date.stdout).text());
- * console.log(await new Response(uname.stdout).text());
- * ```
- */
-export type Exec = (argv: readonly string[], options?: ExecOptions) => Promise<ChildProcess>;
-
 export interface MountOptions {
   /** Filesystem type, such as `virtiofs`, `ext4`, or `tmpfs`. Omit for bind mounts. */
   type?: string;
@@ -232,21 +291,7 @@ export type Mount = (
 
 export type Unmount = (target: string, options?: { flags?: number }) => Promise<void>;
 
-export interface GuestClientCapabilities {
-  ping(timeoutMs?: number): Promise<void>;
-  readonly fs: FileSystem;
-  readonly exec: Exec;
-  readonly mount: Mount;
-  readonly unmount: Unmount;
-}
-
-// A process may hold up to four blocked lanes (reap, stdout, stderr, one
-// stdin write), so this cap keeps worst-case process traffic to half the
-// 64-lane pool and everything else - notably the kill that unblocks a stuck
-// pipe read - can always get a lane.
-const MAX_PROCESSES = 8;
-
-function byte_stream(data: FileData): ReadableStream<Uint8Array> {
+export function byte_stream(data: FileData): ReadableStream<Uint8Array> {
   if (data instanceof ReadableStream) return data;
   if (data instanceof Blob) return data.stream();
   return new ReadableStream<Uint8Array>({
@@ -283,38 +328,31 @@ function* prefixes(path: string): Generator<string> {
 }
 
 class GuestClient {
-  #session: Promise<GuestSession> | null = null;
-  #processes = 0;
-  #process_waiters: (() => void)[] = [];
-  private readonly vsock: VsockDevice;
+  readonly #session: GuestSession;
 
-  constructor(vsock: VsockDevice) {
-    this.vsock = vsock;
+  constructor(session: GuestSession) {
+    this.#session = session;
   }
 
-  // Lazy, memoized connect; cleared on failure so the next call retries. This
-  // is what machine.ts's readiness loop depends on.
-  #connect(timeoutMs?: number): Promise<GuestSession> {
-    if (!this.#session) {
-      const attempt = GuestSession.connect(
-        this.vsock,
-        timeoutMs !== undefined ? { timeoutMs } : undefined,
-      ).catch((error: unknown) => {
-        if (this.#session === attempt) this.#session = null;
-        throw error;
-      });
-      this.#session = attempt;
-    }
-    return this.#session;
+  async sync() {
+    await sync(this.#session);
   }
 
-  async ping(timeoutMs = 5000) {
-    await getpid(await this.#connect(timeoutMs));
+  // A move into a new root must resolve symlinks as if already inside it.
+  async open_directory_in(root: string, path: string) {
+    const session = this.#session;
+    const how = { flags: O.PATH | O.DIRECTORY | O.CLOEXEC, resolve: RESOLVE.IN_ROOT };
+    return await closing(
+      await openat(session, root, O.PATH | O.DIRECTORY | O.CLOEXEC, 0),
+      async (directory) => {
+        return await openat2(session, directory, path, how);
+      },
+    );
   }
 
   async mount(source: string | null, target: string, options: MountOptions = {}) {
     await mount(
-      await this.#connect(),
+      this.#session,
       source,
       target,
       options.type ?? null,
@@ -324,29 +362,30 @@ class GuestClient {
   }
 
   async unmount(target: string, options: { flags?: number } = {}) {
-    await umount2(await this.#connect(), target, options.flags ?? 0);
+    await umount2(this.#session, target, options.flags ?? 0);
   }
 
   async readFile(path: string, options: { signal?: AbortSignal } = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     options.signal?.throwIfAborted();
-    await using fd = await openat(session, path, O.RDONLY | O.CLOEXEC, 0);
-    const chunks: Uint8Array[] = [];
-    let length = 0;
-    for (;;) {
-      options.signal?.throwIfAborted();
-      const data = await read(fd, CHUNK);
-      if (data.byteLength === 0) break;
-      chunks.push(data);
-      length += data.byteLength;
-    }
-    const result = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      result.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return result;
+    return await closing(await openat(session, path, O.RDONLY | O.CLOEXEC, 0), async (fd) => {
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      for (;;) {
+        options.signal?.throwIfAborted();
+        const data = await read(fd, CHUNK);
+        if (data.byteLength === 0) break;
+        chunks.push(data);
+        length += data.byteLength;
+      }
+      const result = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        result.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return result;
+    });
   }
 
   async readTextFile(path: string, options: { signal?: AbortSignal } = {}) {
@@ -354,42 +393,44 @@ class GuestClient {
   }
 
   async writeFile(path: string, data: FileData, options: WriteFileOptions = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
+    // Checked before the file is truncated.
+    if (typeof data === "string") throw new TypeError("for text, use writeTextFile()");
     options.signal?.throwIfAborted();
-    let flags = O.WRONLY;
+    let flags = O.WRONLY | O.CLOEXEC;
     if (options.create ?? true) flags |= O.CREAT;
     if (options.createNew) flags |= O.CREAT | O.EXCL;
     if (options.append) flags |= O.APPEND;
     else flags |= O.TRUNC;
-    await using fd = await openat(session, path, flags, options.mode ?? 0o666);
-
-    const reader = byte_stream(data).getReader();
-    let remove_abort = () => {};
-    try {
-      if (options.signal) {
-        const abort = () => {
-          void reader.cancel(options.signal?.reason).catch(() => {});
-        };
-        options.signal.addEventListener("abort", abort, { once: true });
-        remove_abort = () => options.signal?.removeEventListener("abort", abort);
-        if (options.signal.aborted) abort();
-      }
-      for (;;) {
+    await closing(await openat(session, path, flags, options.mode ?? 0o666), async (fd) => {
+      const reader = byte_stream(data).getReader();
+      let remove_abort = () => {};
+      try {
+        if (options.signal) {
+          const abort = () => {
+            void reader.cancel(options.signal?.reason).catch(() => {});
+          };
+          options.signal.addEventListener("abort", abort, { once: true });
+          remove_abort = () => options.signal?.removeEventListener("abort", abort);
+          if (options.signal.aborted) abort();
+        }
+        for (;;) {
+          options.signal?.throwIfAborted();
+          const { value, done } = await reader.read();
+          if (done) break;
+          await write_all(fd, value, options.signal);
+        }
+        // A cancelled reader resolves `done`; ensure abort still rejects.
         options.signal?.throwIfAborted();
-        const { value, done } = await reader.read();
-        if (done) break;
-        await write_all(fd, value, options.signal);
+      } catch (error) {
+        await reader.cancel(error).catch(() => {});
+        options.signal?.throwIfAborted();
+        throw error;
+      } finally {
+        remove_abort();
+        reader.releaseLock();
       }
-      // A cancelled reader resolves `done`; ensure abort still rejects.
-      options.signal?.throwIfAborted();
-    } catch (error) {
-      await reader.cancel(error).catch(() => {});
-      options.signal?.throwIfAborted();
-      throw error;
-    } finally {
-      remove_abort();
-      reader.releaseLock();
-    }
+    });
   }
 
   writeTextFile(
@@ -405,32 +446,40 @@ class GuestClient {
   }
 
   async *readDir(path: string): AsyncIterable<DirEntry> {
-    const session = await this.#connect();
-    await using fd = await openat(session, path, O.RDONLY | O.DIRECTORY | O.CLOEXEC, 0);
-    for (;;) {
-      const buffer = await getdents64(fd, CHUNK);
-      if (buffer.byteLength === 0) break;
-      for (const { name, dtype } of parse_dirents(buffer)) {
-        yield {
-          name,
-          isFile: dtype === DT.REG,
-          isDirectory: dtype === DT.DIR,
-          isSymlink: dtype === DT.LNK,
-        };
+    const session = this.#session;
+    const fd = await openat(session, path, O.RDONLY | O.DIRECTORY | O.CLOEXEC, 0);
+    let failure: { error: unknown } | undefined;
+    try {
+      for (;;) {
+        const buffer = await getdents64(fd, CHUNK);
+        if (buffer.byteLength === 0) break;
+        for (const { name, dtype } of parse_dirents(buffer)) {
+          yield {
+            name,
+            isFile: dtype === DT.REG,
+            isDirectory: dtype === DT.DIR,
+            isSymlink: dtype === DT.LNK,
+          };
+        }
       }
+    } catch (error) {
+      failure = { error };
+      throw error;
+    } finally {
+      await close_after(fd, failure);
     }
   }
 
   async stat(path: string) {
-    return statToInfo(await fstatat64(await this.#connect(), path, 0));
+    return statToInfo(await fstatat64(this.#session, path, 0));
   }
 
   async lstat(path: string) {
-    return statToInfo(await fstatat64(await this.#connect(), path, AT.SYMLINK_NOFOLLOW));
+    return statToInfo(await fstatat64(this.#session, path, AT.SYMLINK_NOFOLLOW));
   }
 
   async mkdir(path: string, options: MkdirOptions = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     const mode = options.mode ?? 0o777;
     if (!options.recursive) {
       await mkdirat(session, path, mode);
@@ -451,7 +500,7 @@ class GuestClient {
 
   async remove(path: string, options: { recursive?: boolean } = {}) {
     if (options.recursive) return this.#remove_recursive(path);
-    await this.#unlink(await this.#connect(), path);
+    await this.#unlink(this.#session, path);
   }
 
   async #unlink(session: GuestSession, path: string) {
@@ -466,7 +515,7 @@ class GuestClient {
 
   async #remove_recursive(path: string) {
     const info = await this.lstat(path);
-    const session = await this.#connect();
+    const session = this.#session;
     if (!info.isDirectory) {
       await this.#unlink(session, path);
       return;
@@ -478,11 +527,11 @@ class GuestClient {
   }
 
   async rename(from: string, to: string) {
-    await renameat(await this.#connect(), from, to);
+    await renameat(this.#session, from, to);
   }
 
   async copyFile(from: string, to: string) {
-    const session = await this.#connect();
+    const session = this.#session;
     const src = await this.stat(from);
     let dst: FileInfo | null = null;
     try {
@@ -493,100 +542,85 @@ class GuestClient {
     if (dst && dst.dev === src.dev && dst.ino === src.ino) {
       throw new SystemError(E.INVAL);
     }
-    await using src_fd = await openat(session, from, O.RDONLY, 0);
-    await using dst_fd = await openat(session, to, O.WRONLY | O.CREAT, 0o666);
-    await ftruncate64(dst_fd, 0n);
-    for (;;) {
-      const data = await read(src_fd, CHUNK);
-      if (data.byteLength === 0) break;
-      await write_all(dst_fd, data);
-    }
+    await closing(await openat(session, from, O.RDONLY | O.CLOEXEC, 0), async (src_fd) => {
+      await closing(
+        await openat(session, to, O.WRONLY | O.CREAT | O.CLOEXEC, 0o666),
+        async (dst_fd) => {
+          await ftruncate64(dst_fd, 0n);
+          for (;;) {
+            const data = await read(src_fd, CHUNK);
+            if (data.byteLength === 0) break;
+            await write_all(dst_fd, data);
+          }
+        },
+      );
+    });
   }
 
   async realPath(path: string) {
-    const session = await this.#connect();
-    await using fd = await openat(session, path, O.PATH | O.CLOEXEC, 0);
-    const target = await readlinkat(session, `/proc/self/fd/${fd.fd}`, 4096);
-    return new TextDecoder("utf-8", { fatal: true }).decode(target);
+    const session = this.#session;
+    return await closing(await openat(session, path, O.PATH | O.CLOEXEC, 0), async (fd) => {
+      const target = await readlinkat(session, `/proc/self/fd/${fd.fd}`, 4096);
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target);
+    });
   }
 
   async readLink(path: string) {
-    const target = await readlinkat(await this.#connect(), path, 4096);
+    const target = await readlinkat(this.#session, path, 4096);
     if (target.byteLength === 4096) throw new SystemError(E.NAMETOOLONG);
-    return new TextDecoder("utf-8", { fatal: true }).decode(target);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target);
   }
 
   async symlink(target: string, path: string) {
-    await symlinkat(await this.#connect(), target, path);
+    await symlinkat(this.#session, target, path);
   }
 
   async chmod(path: string, mode: number) {
-    await fchmodat(await this.#connect(), path, mode);
+    await fchmodat(this.#session, path, mode);
   }
 
   async chown(path: string, uid: number, gid: number) {
-    await fchownat(await this.#connect(), path, uid, gid);
+    await fchownat(this.#session, path, uid, gid);
   }
 
   async truncate(path: string, length = 0) {
-    const session = await this.#connect();
-    await using fd = await openat(session, path, O.WRONLY, 0);
-    await ftruncate64(fd, BigInt(length));
+    const session = this.#session;
+    await closing(await openat(session, path, O.WRONLY | O.CLOEXEC, 0), async (fd) => {
+      await ftruncate64(fd, BigInt(length));
+    });
   }
 
   async open(path: string, options: OpenOptions = {}) {
-    const session = await this.#connect();
-    return new FsFile(await openat(session, path, openFlags(options), options.mode ?? 0o666));
+    const session = this.#session;
+    const flags = openFlags(options) | O.CLOEXEC;
+    return new FsFile(await openat(session, path, flags, options.mode ?? 0o666));
   }
 
-  #acquire_process_slot(): Promise<() => void> {
-    let released = false;
-    const release = () => {
-      if (released) return;
-      released = true;
-      const waiter = this.#process_waiters.shift();
-      if (waiter) waiter();
-      else this.#processes--;
-    };
-    if (this.#processes < MAX_PROCESSES) {
-      this.#processes++;
-      return Promise.resolve(release);
+  async spawn(argv: readonly string[], options: SpawnOptions = {}) {
+    if (!Array.isArray(argv) || !argv.length) {
+      throw new TypeError('spawn argv must be an array such as ["ls", "-l"]');
     }
-    return new Promise((resolve) => this.#process_waiters.push(() => resolve(release)));
-  }
-
-  async exec(argv: readonly string[], options: ExecOptions = {}) {
-    if (!argv.length) throw new TypeError("exec argv must not be empty");
-    options.signal?.throwIfAborted();
-    const session = await this.#connect();
-    options.signal?.throwIfAborted();
-    const environment = {
-      PATH: "/bin:/usr/bin:/sbin:/usr/sbin",
-      HOME: "/root",
-      TMPDIR: "/tmp",
-      ...options.env,
-    };
+    const stdio = stdio_of(options);
+    const { signal } = options;
+    signal?.throwIfAborted();
+    const session = this.#session;
+    const environment = options.clearEnv
+      ? (options.env ?? {})
+      : { PATH: DEFAULT_PATH, HOME: "/root", TMPDIR: "/tmp", ...options.env };
     const env = Object.entries(environment).map(([key, value]) => `${key}=${value}`);
-    const release = await this.#acquire_process_slot();
-    try {
-      const spawned = await spawn(session, argv, options.cwd ?? "/tmp", env);
-      return new ChildProcess({
-        session,
-        ...spawned,
-        signal: options.signal,
-        release,
-      });
-    } catch (error) {
-      release();
-      throw error;
-    }
+    const cwd = options.cwd ?? "/";
+    const terminal = options.terminal === true ? { rows: 24, columns: 80 } : options.terminal;
+    const spawned = terminal
+      ? await spawn_terminal(session, argv, cwd, env, terminal)
+      : await spawn_stdio(session, argv, cwd, env, stdio);
+    return new ChildProcess({ session, ...spawned, signal });
   }
 }
 
-export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities {
-  const client = new GuestClient(vsock);
+export function create_guest_client(session: GuestSession) {
+  const client = new GuestClient(session);
   return {
-    ping: client.ping.bind(client),
+    open_directory_in: client.open_directory_in.bind(client),
     fs: {
       readFile: client.readFile.bind(client),
       readTextFile: client.readTextFile.bind(client),
@@ -605,9 +639,10 @@ export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities
       chmod: client.chmod.bind(client),
       chown: client.chown.bind(client),
       truncate: client.truncate.bind(client),
+      sync: client.sync.bind(client),
       open: client.open.bind(client),
     },
-    exec: client.exec.bind(client),
+    spawn: client.spawn.bind(client),
     mount: client.mount.bind(client),
     unmount: client.unmount.bind(client),
   };

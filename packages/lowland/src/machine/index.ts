@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 
+/// <reference lib="esnext.disposable" preserve="true" />
+
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
-import { platform, type WorkerHandle } from "./platform.ts";
-import { configure_machine, run_machine_booted } from "./plugin-internal.ts";
-import type { MachinePluginInput } from "./plugin.ts";
+import { platform } from "./platform.ts";
+import { spawner, type WorkerHandle } from "./spawn.ts";
+import { boot_inputs } from "./config.ts";
+import type { Device, InitramfsArchive } from "../virtio/index.ts";
 import { assert, unreachable } from "../internal/assert.ts";
 import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
@@ -17,67 +20,67 @@ import {
   UserMemory,
 } from "./wasm.ts";
 import type { ForwardedInitMessage, InitMessage, WorkerMessage } from "./worker.ts";
+import { asyncDispose } from "../internal/disposal.ts";
 
-export { bootConsole } from "./plugin.ts";
-export type { Device } from "../virtio/device.ts";
-export { blockDevice, type BlockStorage } from "../devices/block.ts";
-export { type Endpoint, serveDevice, serveDeviceError, workerDevice } from "../virtio/remote.ts";
-export { type ConsoleDevice, consoleDevice } from "../devices/console.ts";
-export { entropyDevice } from "../devices/entropy.ts";
 export {
-  type FS,
-  type FSAttributes,
-  type FSCreateContext,
-  type FSDirectoryEntry,
-  type FSDeviceOptions,
-  FSError,
-  type FSErrorCode,
-  type FSSetAttributes,
-  type FSStat,
-  type FSTimestamp,
-  fileSystemDevice,
-} from "../devices/fs.ts";
-export {
-  type EthernetDevice,
-  ethernetDevice,
-  type EthernetDeviceOptions,
-  type EthernetNetwork,
-  ethernetNetwork,
-  type EthernetPort,
-  type MacAddress,
-} from "../devices/net.ts";
-export {
-  type VsockConnection,
-  type VsockDevice,
-  vsockDevice,
-  type VsockListener,
-} from "../devices/vsock.ts";
-
-type MaybePromise<T> = T | PromiseLike<T>;
+  type Device,
+  type Endpoint,
+  type InitramfsArchive,
+  RxQueue,
+  serveDevice,
+  serveDeviceError,
+  type VirtioContext,
+  type VirtioDevice,
+  type VirtioDriver,
+  type VirtioTransport,
+  virtioDevice,
+  type Virtqueue,
+  type VirtqueueBuffer,
+  type VirtqueueChain,
+  workerDevice,
+} from "../virtio/index.ts";
+export { type ErrnoCode, SystemError } from "../internal/error.ts";
 
 /** The resources and boot configuration of a Linux machine. */
 export interface BootMachineOptions {
-  /** Virtual CPUs to boot, one Web Worker each. */
-  cpus: number;
-  /** Kernel command-line arguments, appended after `console=hvc0`. */
-  args?: readonly string[];
-  /** Plugins to configure in array order before the machine boots. */
-  plugins?: readonly MachinePluginInput[];
-  /** Initial ramdisk loaded into memory and passed to the kernel. */
-  initcpio?: MaybePromise<ArrayBufferView>;
+  /** Number of virtual CPUs, from 1 to 64. Choose explicitly to set guest parallelism. */
+  readonly cpus: number;
+  /** Live hardware and boot contributions, in device-tree order.
+   * Ownership transfers on call, even if validation or boot fails.
+   */
+  readonly devices?: readonly Device[];
+  /** Appended after `console=hvc0` and device arguments. */
+  readonly args?: readonly string[];
+  /** Additional uncompressed newc archives, unpacked after device archives.
+   * Later files replace earlier files at the same path.
+   */
+  readonly initramfs?: readonly InitramfsArchive[];
+  /** Early kernel diagnostics. The caller owns the stream and keeps it open. */
+  readonly bootConsole?: WritableStream<Uint8Array>;
+  /** Abort startup or pull the plug on a running machine. */
+  readonly signal?: AbortSignal;
 }
 
-/**
- * A booted Linux machine: one shared WebAssembly memory, one Web Worker per
- * virtual CPU, and its virtio devices.
- */
-export interface Machine extends Disposable, AsyncDisposable {
-  /** The machine's physical memory. */
+/** A reboot ends this machine. An embedder can boot fresh devices in response. */
+export type MachineExit =
+  | { readonly reason: "poweroff" | "reboot" | "kill" }
+  | { readonly reason: "crash"; readonly error: unknown };
+
+/** One execution of the kernel. */
+export interface Machine extends AsyncDisposable {
+  /** Physical memory shared by the kernel workers. */
   readonly memory: WebAssembly.Memory;
-  /** Settles when closed, rejecting if the machine failed unexpectedly. */
-  readonly closed: Promise<void>;
-  /** Idempotently shuts down the workers and owned devices. */
-  close(): void;
+  /** Never rejects. Poweroff and reboot wait for devices to close. A kill or
+   * crash stops execution without waiting for stalled I/O. In that case use
+   * `device.virtio.closed` to wait for a particular backend.
+   */
+  readonly exited: Promise<MachineExit>;
+  /** Pulls the plug: stops the machine at once, without shutting the guest
+   * down. Writes the guest has not flushed are lost, so call
+   * `guest.shutdown()` instead when its data matters. `await using` calls this
+   * as the scope ends.
+   */
+  close(): Promise<void>;
 }
 
 export class MachinePanicError extends Error {
@@ -126,144 +129,138 @@ async function read_resources() {
 }
 
 let resources: ReturnType<typeof read_resources> | undefined;
-const load_resources = () => (resources ??= read_resources());
+function load_resources() {
+  // A failed load must not poison later machines.
+  return (resources ??= read_resources().catch((error) => {
+    resources = undefined;
+    throw error;
+  }));
+}
 
 const PAGE_SIZE = 0x10000;
+
+/** The kernel's CONFIG_NR_CPUS. */
+const MAX_CPUS = 64;
+
 // Leave the final wasm32 page out so the physical-memory size fits in u32.
 const KERNEL_MEMORY_MAXIMUM_PAGES = 0xffff;
 
-function kernel_initial_pages(memory: WasmMemoryType, initcpio_size: number): number {
+function kernel_initial_pages(memory: WasmMemoryType): number {
   const maximum = BigInt(KERNEL_MEMORY_MAXIMUM_PAGES);
   assert(
     memory.minimum <= maximum && memory.maximum !== undefined && memory.maximum >= maximum,
     "Kernel memory limits are incompatible with a 4 GiB - 64 KiB memory",
   );
-  const initcpio_pages = Math.ceil(initcpio_size / PAGE_SIZE);
-  const initial = Number(memory.minimum) + initcpio_pages;
-  assert(initial <= KERNEL_MEMORY_MAXIMUM_PAGES, "Initramfs does not fit in kernel memory");
-  return initial;
+  return Number(memory.minimum);
 }
 
 /**
- * Boots the packaged kernel and resolves once it is running: the devices
- * are live and the kernel is executing from then on. What runs next is up
- * to the initramfs and kernel command line.
- *
- * In a browser the page must be cross-origin isolated, because the
- * machine's memory is shared between workers.
+ * The kernel pulls each boot blob with the device tree's convention: called
+ * with (0, 0) it asks for the size, then it copies into a buffer it allocated.
+ */
+function boot_blob(memory: WebAssembly.Memory, blob: Uint8Array, name: string) {
+  return (buf: number, size: number) => {
+    const address = buf >>> 0;
+    const capacity = size >>> 0;
+    if (address === 0 && capacity === 0) return blob.byteLength;
+    assert(capacity >= blob.byteLength, `${name} truncated`);
+    new Uint8Array(memory.buffer).set(blob, address);
+    return blob.byteLength;
+  };
+}
+
+/**
+ * Start one kernel. The promise resolves when execution starts. Applications
+ * decide when their guest is ready. In browsers the page must be cross-origin
+ * isolated so workers can share the machine's memory.
  *
  * @example
  * ```ts
- * const machine = await bootMachine({
- *   cpus: navigator.hardwareConcurrency,
- *   initcpio: initramfs,
- *   plugins: [
- *     consoleDevice(input, output),
- *     entropyDevice(),
- *     blockDevice(disk),
- *   ],
+ * await using machine = await bootMachine({
+ *   cpus: 2,
+ *   initramfs: [archive],
+ *   devices: [consoleDevice(input, output), entropyDevice(), blockDevice(disk)],
  * });
+ * const exit = await machine.exited;
  * ```
  */
 export async function bootMachine(options: BootMachineOptions): Promise<Machine> {
-  let boot_console_controller!: ReadableStreamDefaultController<Uint8Array>;
-  let boot_console_closed = false;
-  const boot_console = new ReadableStream<Uint8Array>({
-    start(controller) {
-      boot_console_controller = controller;
-    },
-    cancel() {
-      boot_console_closed = true;
-    },
-  });
-  // Closing is skipped once a reader cancelled the stream, which would throw.
-  const boot_console_close = () => {
-    if (boot_console_closed) return;
-    boot_console_closed = true;
-    boot_console_controller.close();
-  };
-  let configured;
-  try {
-    configured = await configure_machine(options.args ?? [], options.plugins ?? [], boot_console);
-  } catch (error) {
-    // Close the stream so a bootConsole() pipe ends and releases its output.
-    boot_console_close();
-    throw error;
-  }
-  const { plugins } = configured;
-  const bus = new VirtioBus(configured.devices);
+  const bus = new VirtioBus(options.devices ?? []);
+  const { cpus, signal } = options;
   const workers = new Set<WorkerHandle>();
-  let closed = false;
-  let failed = false;
-  let finish_error: unknown;
-  let finish_promise: Promise<void> | undefined;
+  const exited = Promise.withResolvers<MachineExit>();
+  const interrupt = Promise.withResolvers<void>();
+  let result: MachineExit | undefined;
+  let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
 
-  const closed_promise = Promise.withResolvers<void>();
-  // Lifecycle promises on platform objects do not cause unhandled rejections
-  // merely because a consumer chooses not to observe them.
-  void closed_promise.promise.catch(() => {});
+  const kill = () => end({ reason: "kill" });
+  const fail = (error: unknown) => end({ reason: "crash", error });
+  const current = () => !result;
 
-  const boot_console_write = (message: ArrayBuffer) => {
-    // Boot output is diagnostic and synchronous from the kernel's point of
-    // view. Discard it unless a plugin attached a reader before boot.
-    if (!boot_console_closed && boot_console.locked) {
-      boot_console_controller.enqueue(new Uint8Array(message));
-    }
-  };
-  const finish = () => {
-    if (finish_promise) return finish_promise;
-    closed = true;
-    finish_promise = (async () => {
-      try {
-        await bus.close();
-      } catch (device_error) {
-        if (!failed) {
-          failed = true;
-          finish_error = device_error;
-        }
+  function end(outcome: MachineExit) {
+    // A caller may still pull the plug while an orderly exit drains devices.
+    if (result) {
+      if (
+        (result.reason === "poweroff" || result.reason === "reboot") &&
+        (outcome.reason === "kill" || outcome.reason === "crash")
+      ) {
+        result = outcome;
+        interrupt.resolve();
       }
-      try {
-        await Promise.all(Array.from(workers, (worker) => worker.terminate()));
-      } catch (termination_error) {
-        if (!failed) {
-          failed = true;
-          finish_error = termination_error;
-        }
-      }
-      boot_console_close();
-      if (failed) closed_promise.reject(finish_error);
-      else closed_promise.resolve();
-    })();
-    return finish_promise;
-  };
-  const fail = (error: unknown) => {
-    if (!failed) {
-      failed = true;
-      finish_error = error;
+      return;
     }
-    return finish();
-  };
-  const close = () => void finish();
-
-  try {
-    const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
-    const initcpio = options.initcpio ? await options.initcpio : undefined;
-    const module_pages = Number(memory_type.minimum);
-    const initcpio_addr = module_pages * PAGE_SIZE;
-    const pages = kernel_initial_pages(memory_type, initcpio?.byteLength ?? 0);
-    const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
-      pages,
-      KERNEL_MEMORY_MAXIMUM_PAGES,
+    result = outcome;
+    writer?.releaseLock();
+    writer = undefined;
+    const terminated = Promise.allSettled(
+      Array.from(workers, async (worker) => worker.terminate()),
     );
-    assert(wasm_memory.buffer.byteLength === pages * PAGE_SIZE);
+    workers.clear();
+    const closed = bus.close().catch(fail);
+    if (outcome.reason === "kill" || outcome.reason === "crash") interrupt.resolve();
+    void (async () => {
+      for (const status of await terminated) {
+        if (status.status === "rejected") fail(status.reason);
+      }
+      await Promise.race([closed, interrupt.promise]);
+      signal?.removeEventListener("abort", kill);
+      exited.resolve(result!);
+    })();
+  }
+
+  // Early output is diagnostic. Never stall the kernel on a blocked sink.
+  const boot_console_write = (message: ArrayBuffer) => {
+    void writer?.write(new Uint8Array(message)).catch(() => {});
+  };
+
+  const start = async () => {
+    const inputs = boot_inputs(options);
+    // Observe all contributed promises even when validation fails synchronously.
+    void inputs.initramfs.catch(() => {});
+    signal?.throwIfAborted();
+    bus.validate();
+    if (!Number.isSafeInteger(cpus) || cpus < 1 || cpus > MAX_CPUS) {
+      throw new TypeError(`cpus must be a whole number from 1 to ${MAX_CPUS}`);
+    }
+    writer = options.bootConsole?.getWriter();
+    const [{ sections, vmlinux, initramfs, memory: memory_type }, initrd] = await Promise.all([
+      load_resources(),
+      inputs.initramfs,
+    ]);
+    if (!current()) return;
+    const pages = kernel_initial_pages(memory_type);
+    const allocated = allocate_shared_memory(pages, KERNEL_MEMORY_MAXIMUM_PAGES);
+    const { maximum_pages } = allocated;
+    const memory = allocated.memory;
+    assert(memory.buffer.byteLength === pages * PAGE_SIZE);
 
     const devicetree: DeviceTreeNode = {
       "#address-cells": 1,
       "#size-cells": 1,
       chosen: {
         "rng-seed": crypto.getRandomValues(new Uint8Array(64)),
-        bootargs: `console=hvc0 ${configured.args.join(" ")}`,
-        ncpus: options.cpus,
+        bootargs: inputs.args,
+        ncpus: cpus,
       },
       aliases: {},
       memory: {
@@ -278,88 +275,79 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     };
 
     Object.assign(devicetree, bus.describe());
-    const memory_reservations: { address: number; size: number }[] = [];
-
-    if (initcpio) {
-      const chosen = devicetree.chosen as DeviceTreeNode;
-      chosen["linux,initrd-start"] = initcpio_addr;
-      chosen["linux,initrd-end"] = initcpio_addr + initcpio.byteLength;
-      new Uint8Array(wasm_memory.buffer).set(
-        new Uint8Array(initcpio.buffer, initcpio.byteOffset, initcpio.byteLength),
-        initcpio_addr,
-      );
-      memory_reservations.push({
-        address: initcpio_addr,
-        size: initcpio.byteLength,
-      });
-    }
-
     (devicetree.chosen as DeviceTreeNode).sections = sections;
 
-    const generated_devicetree = generate_devicetree(devicetree, {
-      memory_reservations,
-    });
+    const generated_devicetree = generate_devicetree(devicetree);
 
     // The imports must exist before instantiation returns the instance they
     // call back into, but they only run once exports.boot() starts the kernel.
-    let instance: Instance | undefined;
+    let booted_instance: Instance | undefined;
 
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
-      if (closed) return;
-      const worker = platform.spawn_worker(name, {
+      if (!current()) return;
+      const worker = spawner.spawn_worker(name, {
         on_message(raw) {
-          const message = raw as WorkerMessage;
-          switch (message.type) {
-            case "spawn_worker":
-              try {
+          if (!current()) return;
+          try {
+            const message = raw as WorkerMessage;
+            switch (message.type) {
+              case "spawn_worker":
                 start_worker(message.name, {
                   type: "forwarded_init",
                   port: message.port,
                 });
-              } catch (error) {
-                void fail(error);
+                break;
+              case "boot_console_write":
+                boot_console_write(message.message);
+                break;
+              case "boot_console_close":
+                writer?.releaseLock();
+                writer = undefined;
+                break;
+              case "terminate_machine":
+                switch (message.reason) {
+                  case MachineTerminationReason.Clean:
+                    end({ reason: "poweroff" });
+                    break;
+                  case MachineTerminationReason.Panic:
+                    fail(new MachinePanicError());
+                    break;
+                  case MachineTerminationReason.Reboot:
+                    end({ reason: "reboot" });
+                    break;
+                  default:
+                    fail(new Error(`unknown machine termination reason: ${message.reason}`));
+                }
+                break;
+              case "trigger_irq":
+                // A COPY clone or exec successor that has no kernel instance
+                // still has to wake the kernel sleeping on its spawn wait.
+                assert(booted_instance);
+                booted_instance.exports.trigger_irq(message.irq);
+                break;
+              case "run_on_main":
+                assert(booted_instance);
+                booted_instance.exports.__indirect_function_table.get(message.fn >>> 0)!(
+                  message.arg,
+                );
+                break;
+              case "worker_exit": {
+                // The worker closes itself after posting this message. Calling
+                // terminate() here races that orderly shutdown and leaks the
+                // worker's address-space reservations in WebKit.
+                workers.delete(worker);
+                break;
               }
-              break;
-            case "boot_console_write":
-              boot_console_write(message.message);
-              break;
-            case "boot_console_close":
-              boot_console_close();
-              break;
-            case "terminate_machine":
-              switch (message.reason) {
-                case MachineTerminationReason.Clean:
-                  void finish();
-                  break;
-                case MachineTerminationReason.Panic:
-                  void fail(new MachinePanicError());
-                  break;
-                default:
-                  void fail(new Error(`unknown machine termination reason: ${message.reason}`));
-              }
-              break;
-            case "trigger_irq":
-              // A COPY clone or exec successor that has no kernel instance
-              // still has to wake the kernel sleeping on its spawn wait.
-              assert(instance);
-              instance.exports.trigger_irq(message.irq);
-              break;
-            case "run_on_main":
-              assert(instance);
-              instance.exports.__indirect_function_table.get(message.fn >>> 0)!(message.arg);
-              break;
-            case "worker_exit": {
-              // The worker closes itself after posting this message. Calling
-              // terminate() here races that orderly shutdown and leaks the
-              // worker's address-space reservations in WebKit.
-              workers.delete(worker);
-              break;
+              default:
+                unreachable(message);
             }
-            default:
-              unreachable(message);
+          } catch (error) {
+            fail(error);
           }
         },
-        on_error: fail,
+        on_error(error) {
+          if (current()) fail(error);
+        },
       });
       workers.add(worker);
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
@@ -375,13 +363,15 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       // COPY and EXEC originate only from userspace in a worker; never block
       // the browser's main agent waiting for another worker's allocation.
       assert(user_memory === UserMemory.None || user_memory === UserMemory.Share);
+      // The page has no user context of its own to share.
+      assert(user === null, "a user context on the main thread");
       start_worker(name, {
         type: "init",
         fn,
         arg,
         vmlinux,
-        memory: wasm_memory,
-        user,
+        memory,
+        user: null,
         copy: false,
         spawn_wait: null,
         exec: null,
@@ -394,34 +384,22 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     };
 
     const imports = {
-      env: { memory: wasm_memory },
+      env: { memory },
       boot: {
-        get_devicetree: (buf, size) => {
-          const address = buf >>> 0;
-          const capacity = size >>> 0;
-          if (address === 0 && capacity === 0) return generated_devicetree.byteLength;
-          assert(capacity >= generated_devicetree.byteLength, "Device tree truncated");
-          new Uint8Array(wasm_memory.buffer).set(generated_devicetree, address);
-          return generated_devicetree.byteLength;
-        },
-        get_initramfs: (buf, size) => {
-          const address = buf >>> 0;
-          const capacity = size >>> 0;
-          assert(capacity >= initramfs.byteLength, "Initramfs truncated");
-          new Uint8Array(wasm_memory.buffer).set(initramfs, address);
-          return initramfs.byteLength;
-        },
+        get_devicetree: boot_blob(memory, generated_devicetree, "Device tree"),
+        get_initramfs: boot_blob(memory, initramfs, "Built-in initramfs"),
+        get_initrd: boot_blob(memory, initrd, "Initramfs"),
       },
       kernel: kernel_imports({
         is_worker: false,
-        memory: wasm_memory,
+        memory,
         spawn_worker,
         boot_console_write,
-        boot_console_close,
+        boot_console_close() {},
         terminate_machine: unavailable,
         run_on_main: unavailable,
         get_user_context: unavailable,
-        worker_exit: unavailable,
+        quit: unavailable,
       }),
       user: {
         compile_begin: unavailable,
@@ -444,32 +422,50 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         futex_atomic_cmpxchg: unavailable,
       },
       virtio: bus.attach({
-        memory: wasm_memory,
+        memory,
         on_error: fail,
         trigger_irq(irq) {
-          assert(instance);
-          instance.exports.trigger_irq(irq);
+          // A device can complete a request after a kill.
+          if (!current()) return;
+          assert(booted_instance);
+          try {
+            booted_instance.exports.trigger_irq(irq);
+          } catch (error) {
+            fail(error);
+          }
         },
       }),
     } satisfies Imports;
 
-    instance = (await WebAssembly.instantiate(vmlinux, imports)) as Instance;
-    instance.exports.boot();
-
-    const machine: Machine = {
-      memory: wasm_memory,
-      closed: closed_promise.promise,
-      close,
-      [Symbol.dispose]: close,
-      async [Symbol.asyncDispose]() {
-        close();
-        await closed_promise.promise;
-      },
+    booted_instance = (await WebAssembly.instantiate(vmlinux, imports)) as Instance;
+    if (!current()) return;
+    booted_instance.exports.boot();
+    const close = async () => {
+      kill();
+      await exited.promise;
     };
-    await run_machine_booted(plugins, machine);
+    const machine: Machine = {
+      memory,
+      exited: exited.promise,
+      close,
+      [asyncDispose]: close,
+    };
     return machine;
+  };
+
+  try {
+    signal?.addEventListener("abort", kill, { once: true });
+    // An archive, fetch or compilation can be uninterruptible. Its eventual
+    // completion must never attach devices or launch workers after cancellation.
+    const machine = await Promise.race([start(), exited.promise.then(() => undefined)]);
+    signal?.throwIfAborted();
+    if (machine) return machine;
+    const exit = await exited.promise;
+    if (exit.reason === "crash") throw exit.error;
+    throw new Error(`machine ended during boot: ${exit.reason}`);
   } catch (error) {
-    await finish();
+    fail(error);
+    await exited.promise;
     throw error;
   }
 }

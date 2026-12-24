@@ -1,4 +1,6 @@
-// Fetch-backed outbound HTTP. Guests speak plaintext HTTP/1; the adapter
+// SPDX-License-Identifier: MIT
+
+// Fetch-backed HTTP over TCP. Clients speak plaintext HTTP/1; the adapter
 // intentionally translates it to HTTPS Fetch. The supplied callback owns all
 // platform routing and policy.
 
@@ -11,24 +13,24 @@ import {
   serialize_head,
   strip_hop_by_hop,
 } from "./http.ts";
-import type { NetworkOptions, TcpSession } from "./network.ts";
+import type { TcpHandler, TcpSession } from "./types.ts";
 
-const PLACEHOLDER_ADDRESS = "198.18.0.1";
 const INVALID_HOST_RE = /[/\\?#@\s\u0000-\u001f\u007f]/;
 const encoder = new TextEncoder();
 const CONTINUE = encoder.encode("HTTP/1.1 100 Continue\r\n\r\n");
-const BAD_REQUEST = response_bytes("HTTP/1.1 400 Bad Request", "Bad Request\n");
-const EXPECTATION_FAILED = response_bytes(
-  "HTTP/1.1 417 Expectation Failed",
-  "Expectation Failed\n",
-);
-const NOT_IMPLEMENTED = response_bytes("HTTP/1.1 501 Not Implemented", "Not Implemented\n");
-const BAD_GATEWAY = response_bytes("HTTP/1.1 502 Bad Gateway", "Bad Gateway\n");
 
-function response_bytes(status: string, text: string) {
+type ErrorReply = readonly [status: string, text: string];
+const BAD_REQUEST: ErrorReply = ["400 Bad Request", "Bad Request\n"];
+const EXPECTATION_FAILED: ErrorReply = ["417 Expectation Failed", "Expectation Failed\n"];
+const NOT_IMPLEMENTED: ErrorReply = ["501 Not Implemented", "Not Implemented\n"];
+const BAD_GATEWAY: ErrorReply = ["502 Bad Gateway", "Bad Gateway\n"];
+
+// Encoded when sent: Node loads its whole fetch implementation, which takes
+// longer than the rest of this package, for the first `Headers`.
+function response_bytes([status, text]: ErrorReply) {
   const body = encoder.encode(text);
   const head = serialize_head(
-    status,
+    `HTTP/1.1 ${status}`,
     new Headers({
       "content-type": "text/plain; charset=utf-8",
       "content-length": String(body.byteLength),
@@ -44,9 +46,12 @@ function response_bytes(status: string, text: string) {
 function request_url(host: string, target: string) {
   if (INVALID_HOST_RE.test(host)) throw new Error("invalid HTTP Host");
   const origin = new URL(`https://${host}/`);
+  // The client's default port stands for the same site over HTTPS.
+  if (origin.port === "80") origin.port = "";
   if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash)
     throw new Error("invalid HTTP Host");
-  const url = new URL(target, origin);
+  // Joined as text: resolved, a target starting with `//` would name a host.
+  const url = new URL(origin.origin + target);
   if (url.origin !== origin.origin) throw new Error("invalid HTTP request target");
   return url;
 }
@@ -65,9 +70,9 @@ async function exchange(
   if (session.signal.aborted) stop();
   let final_output_started = false;
   let response_reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  async function error_response(response: Uint8Array) {
+  async function error_response(reply: ErrorReply) {
     final_output_started = true;
-    await writer.write(response);
+    await writer.write(response_bytes(reply));
     await writer.close();
   }
   try {
@@ -143,6 +148,8 @@ async function exchange(
           if (done) break;
           await writer.write(value);
         }
+      } else {
+        await response.body?.cancel();
       }
       await writer.close();
     } catch (error) {
@@ -161,15 +168,20 @@ async function exchange(
 }
 
 /**
- * Creates networking that translates one plaintext guest HTTP/1 exchange per
- * TCP connection into an HTTPS `Request`. The required callback controls the
- * Fetch implementation and its platform policy; ambient `fetch` is never used.
+ * Serves each TCP session as one plaintext HTTP/1 exchange, translated into
+ * an HTTPS `Request` for the `Host` the client named and passed to `fetch`.
+ * The response streams back with `connection: close`. The callback controls
+ * the Fetch implementation and its platform policy; ambient `fetch` is never
+ * used, and nothing here resolves names, so route the client's traffic to
+ * this handler however the network allows.
+ *
+ * @example Give a guest HTTPS access through the host's fetch
+ * ```ts
+ * host.listenTcp(80, httpToFetch((request) => fetch(request)));
+ * ```
  */
-export function hostFetchNetwork(options: {
-  fetch(request: Request): Response | PromiseLike<Response>;
-}): NetworkOptions {
-  return {
-    resolveDns: () => Promise.resolve([PLACEHOLDER_ADDRESS]),
-    connectTcp: (session) => exchange(session, options.fetch),
-  };
+export function httpToFetch(
+  fetch: (request: Request) => Response | PromiseLike<Response>,
+): TcpHandler {
+  return (session) => exchange(session, fetch);
 }

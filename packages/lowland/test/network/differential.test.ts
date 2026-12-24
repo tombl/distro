@@ -19,12 +19,11 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import net from "node:net";
-import { type Duplex } from "node:stream";
+import type { Duplex } from "node:stream";
 import { test } from "node:test";
-import { hostFetchNetwork } from "../../src/network/http-to-fetch.ts";
-import type { NetworkOptions, TcpSession } from "../../src/guest/index.ts";
+import { httpToFetch, type TcpSession } from "../../src/network/index.ts";
 import { build_request_corpus, type CorpusEntry } from "./fuzz.ts";
-import { collect } from "../guest/helpers.ts";
+import { collect } from "./collect.ts";
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -35,7 +34,7 @@ const TIMEOUT_MS = 5000;
 
 // Fields the adapter removes before constructing the forwarded request; the
 // oracle parse is reduced the same way before comparison. Mirrors the list
-// in src/http.ts.
+// in src/network/http.ts.
 const HOP_BY_HOP = [
   "connection",
   "keep-alive",
@@ -192,18 +191,16 @@ async function ours_parse(bytes: Uint8Array): Promise<OursParse> {
     signal: abort.signal,
   };
   let captured: { request: Request; body: Uint8Array } | undefined;
-  const options: NetworkOptions = hostFetchNetwork({
-    fetch: async (request) => {
-      const body = request.body
-        ? new Uint8Array(await new Response(request.body).arrayBuffer())
-        : new Uint8Array();
-      captured = { request, body };
-      return new Response("ok");
-    },
+  const handle = httpToFetch(async (request) => {
+    const body = request.body
+      ? new Uint8Array(await new Response(request.body).arrayBuffer())
+      : new Uint8Array();
+    captured = { request, body };
+    return new Response("ok");
   });
   const writer = input.writable.getWriter();
   const written = writer.write(bytes).then(() => writer.close());
-  const handled = Promise.resolve().then(() => options.connectTcp(session));
+  const handled = Promise.resolve().then(() => handle(session));
   const response = await with_timeout(
     Promise.all([written, handled, collect(output.readable)]).then(([, , bytes]) => bytes),
     `adapter stalled on input ${preview(bytes)}`,

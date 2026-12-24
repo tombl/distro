@@ -1,4 +1,4 @@
 dist/
 node_modules/
-/agent.img
+/agent.cpio
 /vmlinux.wasm

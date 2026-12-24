@@ -1,30 +1,31 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { guestFetchHandler } from "../../src/network/fetch-to-http.ts";
-import type { NetworkAttachment, TcpConnection } from "../../src/guest/index.ts";
-import { guest_test, type TestGuest } from "./fixture.ts";
+import { fetchToHttp } from "../../src/network/index.ts";
+import type { TestGuest } from "./fixture.ts";
+import { network_test_case } from "./network-fixture.ts";
 import { connect_with_retry } from "./helpers.ts";
 
 const encoder = new TextEncoder();
 
-// tcpsvd hands the socket to the program as stdin and stdout. Draining the
-// request to EOF before replying avoids a close-with-unread-data RST that
-// would race the canned response.
+// tcpsvd hands the socket to the program as stdin and stdout. Read the whole
+// request before replying: closing with unread data resets the connection,
+// which would race the canned response. The client keeps its side open, so
+// stop at the blank line that ends the head, and count the body's bytes.
+const READ_HEAD = 'while IFS= read -r line; do echo "$line"; [ "$line" = "\r" ] && break; done';
+
 function serve(guest: TestGuest, port: number, script: string) {
-  return guest.exec(["tcpsvd", "-c", "2", "0.0.0.0", String(port), "sh", "-c", script]);
+  return guest.spawn(["tcpsvd", "-c", "2", "0.0.0.0", String(port), "sh", "-c", script]);
 }
 
-guest_test("guest-fetch-handler", async (t, fixture) => {
+network_test_case("fetchToHttp", async (t, fixture) => {
   const guest = await fixture.spawn();
-  const fetch = guestFetchHandler(guest.network, { port: 8080 });
-
-  // The `Network` overload must also typecheck, hostname supplied explicitly.
-  guestFetchHandler(fixture.network, { hostname: guest.network.address, port: 80 });
+  const via = (port: number) =>
+    fetchToHttp(({ signal }) => fixture.router.connect(guest.address, { port, signal }));
+  const fetch = via(8080);
 
   await t.test("serves a site over busybox httpd", async () => {
     await guest.fs.mkdir("/tmp/www", { recursive: true });
     await guest.fs.writeFile("/tmp/www/index.html", encoder.encode("<h1>hello</h1>\n"));
-    const server = await guest.exec(["/usr/sbin/httpd", "-f", "-p", "8080", "-h", "/tmp/www"]);
+    const server = await guest.spawn(["/usr/sbin/httpd", "-f", "-p", "8080", "-h", "/tmp/www"]);
     try {
       const ok = await connect_with_retry(() =>
         fetch(new Request("http://guest.example/index.html")),
@@ -53,8 +54,8 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
           "5\r\nhello\r\n6\r\n world\r\n0\r\nx-sum: 42\r\n\r\n",
       ),
     );
-    const server = await serve(guest, 8081, "cat >/dev/null; cat /tmp/chunked");
-    const done = guestFetchHandler(guest.network, { port: 8081 });
+    const server = await serve(guest, 8081, `${READ_HEAD} >/dev/null; cat /tmp/chunked`);
+    const done = via(8081);
     try {
       const res = await connect_with_retry(() => done(new Request("http://guest.example/")));
       assert.equal(res.status, 200);
@@ -71,8 +72,8 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
       "/tmp/http10",
       encoder.encode("HTTP/1.0 200 OK\r\ncontent-type: text/plain\r\n\r\nclose delimited body"),
     );
-    const server = await serve(guest, 8082, "cat >/dev/null; cat /tmp/http10");
-    const done = guestFetchHandler(guest.network, { port: 8082 });
+    const server = await serve(guest, 8082, `${READ_HEAD} >/dev/null; cat /tmp/http10`);
+    const done = via(8082);
     try {
       const res = await connect_with_retry(() => done(new Request("http://guest.example/")));
       assert.equal(res.status, 200);
@@ -84,8 +85,8 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
 
   await t.test("handles a 204 with no body", async () => {
     await guest.fs.writeFile("/tmp/no-content", encoder.encode("HTTP/1.1 204 No Content\r\n\r\n"));
-    const server = await serve(guest, 8083, "cat >/dev/null; cat /tmp/no-content");
-    const done = guestFetchHandler(guest.network, { port: 8083 });
+    const server = await serve(guest, 8083, `${READ_HEAD} >/dev/null; cat /tmp/no-content`);
+    const done = via(8083);
     try {
       const res = await connect_with_retry(() => done(new Request("http://guest.example/")));
       assert.equal(res.status, 204);
@@ -99,8 +100,8 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
 
   await t.test("serializes a bodyless GET", async () => {
     await guest.fs.writeFile("/tmp/resp-get", encoder.encode(canned));
-    const server = await serve(guest, 8084, "cat >/tmp/cap-get; cat /tmp/resp-get");
-    const done = guestFetchHandler(guest.network, { port: 8084 });
+    const server = await serve(guest, 8084, `${READ_HEAD} >/tmp/cap-get; cat /tmp/resp-get`);
+    const done = via(8084);
     try {
       const res = await connect_with_retry(() =>
         done(new Request("http://guest.example/foo?bar=1")),
@@ -120,8 +121,12 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
 
   await t.test("serializes a POST with a content-length body", async () => {
     await guest.fs.writeFile("/tmp/resp-post", encoder.encode(canned));
-    const server = await serve(guest, 8085, "cat >/tmp/cap-post; cat /tmp/resp-post");
-    const done = guestFetchHandler(guest.network, { port: 8085 });
+    const server = await serve(
+      guest,
+      8085,
+      `{ ${READ_HEAD}; head -c 10; } >/tmp/cap-post; cat /tmp/resp-post`,
+    );
+    const done = via(8085);
     try {
       // undici only exposes content-length when the caller sets it explicitly.
       const res = await connect_with_retry(() =>
@@ -147,8 +152,13 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
 
   await t.test("serializes a streamed body as chunked", async () => {
     await guest.fs.writeFile("/tmp/resp-stream", encoder.encode(canned));
-    const server = await serve(guest, 8086, "cat >/tmp/cap-stream; cat /tmp/resp-stream");
-    const done = guestFetchHandler(guest.network, { port: 8086 });
+    const chunks = "9\r\nchunk-one\r\n9\r\nchunk-two\r\n0\r\n\r\n";
+    const server = await serve(
+      guest,
+      8086,
+      `{ ${READ_HEAD}; head -c ${chunks.length}; } >/tmp/cap-stream; cat /tmp/resp-stream`,
+    );
+    const done = via(8086);
     try {
       const res = await connect_with_retry(() => {
         const body = new ReadableStream<Uint8Array>({
@@ -166,7 +176,7 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
       await res.text();
       const captured = await guest.fs.readTextFile("/tmp/cap-stream");
       assert.match(captured, /\r\ntransfer-encoding: chunked\r\n/);
-      assert.ok(captured.endsWith("9\r\nchunk-one\r\n9\r\nchunk-two\r\n0\r\n\r\n"));
+      assert.ok(captured.endsWith(chunks));
     } finally {
       await server.kill();
     }
@@ -181,8 +191,8 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
       encoder.encode("#!/bin/sh\necho 'Content-type: text/plain'\necho\ncat\n"),
     );
     await guest.fs.chmod("/tmp/www/cgi-bin/echo", 0o755);
-    const server = await guest.exec(["/usr/sbin/httpd", "-f", "-p", "8087", "-h", "/tmp/www"]);
-    const done = guestFetchHandler(guest.network, { port: 8087 });
+    const server = await guest.spawn(["/usr/sbin/httpd", "-f", "-p", "8087", "-h", "/tmp/www"]);
+    const done = via(8087);
     try {
       const res = await connect_with_retry(() =>
         done(
@@ -209,7 +219,7 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
     // Exit immediately after the response without draining stdin: the complete
     // HTTP response must win over the upload write failure caused by close.
     const server = await serve(guest, 8088, "cat /tmp/too-large");
-    const done = guestFetchHandler(guest.network, { port: 8088 });
+    const done = via(8088);
     try {
       const body = new ReadableStream<Uint8Array>({
         pull(controller) {
@@ -231,63 +241,8 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
     const controller = new AbortController();
     controller.abort(new Error("cancelled"));
     await assert.rejects(
-      guestFetchHandler(guest.network, { port: 65535 })(
-        new Request("http://guest.example/", { signal: controller.signal }),
-      ),
+      via(65535)(new Request("http://guest.example/", { signal: controller.signal })),
       /cancelled/,
     );
   });
-});
-
-test("guestFetchHandler abort cancels a stalled request body", async () => {
-  const started = Promise.withResolvers<void>();
-  const cancelled = Promise.withResolvers<unknown>();
-  let first = true;
-  const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (first) {
-        first = false;
-        controller.enqueue(new Uint8Array(1024));
-        started.resolve();
-      }
-      return new Promise(() => {});
-    },
-    cancel(reason) {
-      cancelled.resolve(reason);
-    },
-  });
-
-  let incoming!: ReadableStreamDefaultController<Uint8Array>;
-  let closed = false;
-  const address = { transport: "tcp", hostname: "192.0.2.2", port: 8080 } as const;
-  const connection: TcpConnection = {
-    readable: new ReadableStream({ start: (controller) => (incoming = controller) }),
-    writable: new WritableStream(),
-    localAddr: address,
-    remoteAddr: address,
-    close() {
-      if (closed) return;
-      closed = true;
-      incoming.error(new Error("connection closed"));
-    },
-  };
-  const network = {
-    address: address.hostname,
-    connect: (options: { signal?: AbortSignal }) => {
-      const abort = () => connection.close();
-      options.signal?.addEventListener("abort", abort, { once: true });
-      if (options.signal?.aborted) abort();
-      return Promise.resolve(connection);
-    },
-  } as unknown as NetworkAttachment;
-
-  const controller = new AbortController();
-  const init = { method: "POST", body, duplex: "half", signal: controller.signal } as RequestInit;
-  const response = guestFetchHandler(network, { port: 8080 })(new Request("http://guest/", init));
-  await started.promise;
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  controller.abort(new Error("cancelled"));
-  await assert.rejects(response, /cancelled/);
-  await cancelled.promise;
-  assert.equal(closed, true);
 });

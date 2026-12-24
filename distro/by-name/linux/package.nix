@@ -8,11 +8,13 @@
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-10-27";
+    passthru.commitDate = "2026-12-23";
     owner = "tombl";
     repo = "linux";
-    rev = "4e884b98f8c63a62a7760ee5a9a4eef2f975d39e";
-    hash = "sha256-0cWtJanNPwKoTjOihv0065ThzxpH667l+RS472d7prw=";
+    # GitHub can fail to make an archive of a repository this large.
+    forceFetchGit = true;
+    rev = "b0bf785afcb6f59b8288cc07dfff6f9688e5bec2";
+    hash = "sha256-sAtfLxYDD9XW1jX6RHvCHymYNzQ1kV08s6yDy/h0LzA=";
   },
 }:
 
@@ -90,6 +92,11 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir -p $out
 
     make defconfig ${lib.optionalString debug "debug.config"}
+
+    # Let the kernel take its address from the host's DHCP service with
+    # ip=dhcp. Kept here so the kernel tree's defconfig stays untouched.
+    bash scripts/config --enable IP_PNP_DHCP
+    make olddefconfig
 
     make vmlinux.wasm${
       # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio

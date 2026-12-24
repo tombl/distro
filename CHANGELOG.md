@@ -4,18 +4,19 @@
 
 ### Added
 
-- `@lowland/kernel` runs an SMP Linux kernel compiled to WebAssembly and
-  exposes extensible machine lifecycle and virtio block, console, filesystem,
-  network, vsock, and entropy device APIs.
-- `@lowland/guest` provides a bootable guest SDK with process execution and
-  streaming I/O, filesystem and mount operations, labeled EROFS or ext4 root
-  disks, and optional temporary writable overlays.
+- `lowland/machine` runs an SMP Linux kernel compiled to WebAssembly.
+  `lowland/devices` holds its block, console, filesystem, network, vsock and
+  entropy devices, and `virtioDevice()` builds your own.
+- `lowland/guest` provides a guest agent with process execution, streaming
+  I/O, terminals, and filesystem and mount operations. `shutdown()` and
+  `reboot()` stop processes and unmount filesystems first.
+- Disks with a `serial` appear in the guest at
+  `/dev/disk/by-id/virtio-<serial>`, whatever order they are attached in.
 - Node and browser virtio-fs adapters share host directories with guests,
   including backend-enforced read-only mounts and support for OPFS and the
   browser File System Access API.
-- Virtual Ethernet and an opinionated host IPv4 stack connect multiple guests
-  and provide TCP, UDP, DNS, HTTP/Fetch adapters, and access to host TCP
-  services through configurable connectors.
+- `lowland/network` connects guests with virtual Ethernet, and gives them a
+  JavaScript IPv4 host with TCP, UDP, DHCP, DNS and HTTP/Fetch adapters.
 - Browser block devices can be served from filesystem workers, allowing
   persistent OPFS-backed disks without keeping storage I/O on the main thread.
 - The Node runner boots a tested interactive userland and supports repeatable
@@ -31,16 +32,16 @@
   24.15 or later.
 - Updated the WebAssembly architecture port to Linux 7.1 and moved immutable
   system images from SquashFS to EROFS.
-- Published packages bundle their private binary-data helpers so applications
-  only need to install the public kernel and guest packages.
-- **Breaking:** `@lowland/kernel` no longer exposes its virtio layer. Custom
-  devices built on `VirtioController`, `VirtioDriver`, `VirtioDeviceOptions`,
-  `VirtqueueHandler`, and the `Virtqueue*` types are no longer supported, and
-  `DeviceTreeNode` and `MachineSetup.deviceTree` are removed. Devices are typed
-  as the opaque `Device`, and `VsockDevice.close()` is removed because the
-  machine owns device lifetime. `BlockDeviceStorage` is renamed `BlockStorage`.
-- **Breaking:** the plugin provider key `getMachinePlugin` is renamed
-  `machinePlugin`.
+- **Breaking:** Lowland is one npm package, `lowland`, instead of
+  `@lowland/kernel` and `@lowland/guest`. It has entry points for the machine,
+  devices, guest, network, Node and browser.
+- **Breaking:** `bootMachine()` takes `devices` instead of plugins, and starts
+  one kernel. `guestAgent()` is a device whose `init(machine)` connects to the
+  guest. The caller mounts the root filesystem and enters it, so filesystem
+  labels no longer matter.
+- **Breaking:** a machine's network is hardware. `networkDevice()` attaches it
+  to an `ethernetNetwork()`, and the kernel configures it over DHCP.
+  `ipv4Host()` replaces `createNetwork()`.
 - Virtio-net no longer drops frames for a guest that has fallen behind. Past a
   small backlog, a unicast `EthernetPort.send()` waits until the guest accepts
   the frame, so awaiting senders are throttled to the guest's pace. Floods
@@ -54,8 +55,8 @@
   must not touch the arrays it was given after its call settles.
 - **Breaking (kernel ABI):** the `virtio.reset` import takes the address of a
   word the host sets once a device has finished with guest memory, and the
-  kernel waits for it before reusing that memory. The kernel and
-  `@lowland/kernel` must be updated together.
+  kernel waits for it before reusing that memory. The kernel and `lowland`
+  must be updated together.
 
 ### Fixed
 

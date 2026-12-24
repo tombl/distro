@@ -34,10 +34,8 @@ let
 
   assets = {
     # The guest image, kernel boot pieces and guest-side programs.
-    "agent.img" = lowland.agentDisk;
     "rootfs.erofs" = lowland.rootfs;
     "rootfs.ext4" = lowland.ext4Root;
-    "wrong-root.erofs" = lowland.wrongRoot;
     "boot.cpio" = vm-test.bootInitramfs;
     "lifecycle.erofs" = vm-test.installedDisk {
       name = "linux-guest-lifecycle";
@@ -45,6 +43,7 @@ let
       contents = [ busybox ];
     };
     "network-test" = "${test-program "network-test"}/bin/network-test";
+    "secureexec" = "${test-program "secureexec"}/bin/secureexec";
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";
     "getdents-inode" = "${test-program "getdents-inode"}/bin/getdents-inode";
 

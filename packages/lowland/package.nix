@@ -7,17 +7,14 @@
 }:
 
 let
-  # The guest half of the protocol, built for the guest and booted from its
-  # own disk.
+  # The guest half of the protocol, built for the guest, and the initramfs
+  # that boots it as PID 1.
   agent = callPackage ./agent/package.nix { };
-  agentDisk = callPackage ./agent-disk.nix { inherit agent; };
+  agentInitramfs = callPackage ./agent.nix { inherit agent; };
   rootfs = callPackage ./test-rootfs.nix { };
   ext4Root = callPackage ./test-rootfs.nix {
     format = "ext4";
     size = "64M";
-  };
-  wrongRoot = callPackage ./test-rootfs.nix {
-    label = "WRONG_ROOT";
   };
 
   inherit ((builtins.fromJSON (builtins.readFile ./package.json))) version;
@@ -34,10 +31,13 @@ let
     pname = "lowland-machine";
     inherit version;
     src = node-workspace.source [
+      "packages/lowland/scripts"
       "packages/lowland/src/bytes"
       "packages/lowland/src/devices"
       "packages/lowland/src/internal"
       "packages/lowland/src/machine"
+      # The switch, which the network device's tests use.
+      "packages/lowland/src/network/ethernet.ts"
       "packages/lowland/src/virtio"
       "packages/lowland/test/machine"
       "packages/lowland/test/tsconfig.json"
@@ -77,6 +77,7 @@ let
     src = node-workspace.source [
       "packages/lowland/LICENSE"
       "packages/lowland/README.md"
+      "packages/lowland/scripts"
       "packages/lowland/src"
       "packages/lowland/tsconfig.json"
       "scripts/pack-package.mjs"
@@ -89,7 +90,7 @@ let
       runHook preBuild
 
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
-      cp ${agentDisk} packages/lowland/agent.img
+      cp ${agentInitramfs} packages/lowland/agent.cpio
       pnpm --filter=lowland build
 
       runHook postBuild
@@ -106,26 +107,39 @@ let
     '';
   };
 
+  # The type check, and the tests that boot nothing.
+  unit =
+    (node-workspace.mkTest {
+      name = "lowland-unit-test";
+      paths = [ "packages/lowland" ];
+      built = { };
+      assets = test-assets.select [ ];
+      nativeBuildInputs = [ pkgs.wasm-tools ];
+      command = ''
+        pnpm --filter=lowland check
+        pnpm --filter=lowland test:unit
+      '';
+    }).overrideAttrs
+      { passthru.ci.heavy = false; };
+
   integration = node-workspace.mkTest {
     name = "lowland-integration-test";
     paths = [ "packages/lowland" ];
     built = { };
     assets = test-assets.select [
-      "agent.img"
       "boot.cpio"
       "getdents-inode"
       "lifecycle.erofs"
       "network-test"
       "rootfs.erofs"
       "rootfs.ext4"
+      "secureexec"
       "user-trap"
-      "wrong-root.erofs"
     ];
     command = ''
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
-      cp ${agentDisk} packages/lowland/agent.img
-      pnpm --filter=lowland check
-      timeout --kill-after=5 300 pnpm --filter=lowland test:guest
+      cp ${agentInitramfs} packages/lowland/agent.cpio
+      timeout --kill-after=5 900 pnpm --filter=lowland test:guest
     '';
   };
 in
@@ -136,12 +150,12 @@ package
   # distro/build-support/node/test-assets.nix.
   inherit
     agent
-    agentDisk
+    agentInitramfs
     ext4Root
     rootfs
-    wrongRoot
     ;
   tests = {
+    inherit unit;
     tests.integration = integration;
     agent = agent.tests;
   };

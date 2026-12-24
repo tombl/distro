@@ -75,28 +75,32 @@
       {
         "imports": {
           "lowland/machine": "./static/__ASSET_DIRECTORY__/dist/machine/index.js",
+          "lowland/devices": "./static/__ASSET_DIRECTORY__/dist/devices/index.js",
+          "lowland/network": "./static/__ASSET_DIRECTORY__/dist/network/index.js",
           "lowland/guest": "./static/__ASSET_DIRECTORY__/dist/guest/index.js",
-          "lowland/browser": "./static/__ASSET_DIRECTORY__/dist/browser/fs.js"
+          "lowland/browser": "./static/__ASSET_DIRECTORY__/dist/browser/index.js"
         }
       }
     </script>
     <script type="module">
       import { FitAddon, Terminal, WebglAddon } from "./vendor/xterm/dist.js";
-      import {
-        createNetwork,
-        guestFetchHandler,
-        guestAgent,
-        hostFetchNetwork,
-      } from "lowland/guest";
+      import { bootMachine, workerDevice } from "lowland/machine";
       import {
         blockDevice,
-        bootConsole,
-        bootMachine,
         consoleDevice,
         entropyDevice,
         fileSystemDevice,
-        workerDevice,
-      } from "lowland/machine";
+        networkDevice,
+      } from "lowland/devices";
+      import {
+        dhcpServer,
+        dnsServer,
+        ethernetNetwork,
+        fetchToHttp,
+        httpToFetch,
+        ipv4Host,
+      } from "lowland/network";
+      import { guestAgent, MountFlags } from "lowland/guest";
       import { BrowserFS } from "lowland/browser";
       import { serveGuest } from "./static/__ASSET_DIRECTORY__/bridge-client.js";
 
@@ -260,7 +264,7 @@
         };
       }
 
-      async function openInstallDisk({ directory, requireFilesystem }) {
+      async function openInstallDisk({ directory, requireFilesystem, serial }) {
         const handle = await directory.getFileHandle("root.ext4", { create: true });
         const file = await handle.getFile();
         const superblock = 1024;
@@ -279,13 +283,14 @@
         const devicePromise = workerDevice(worker);
         worker.postMessage({
           handle,
+          serial,
           // The host supplies capacity for a new physical disk; the guest
           // installer remains solely responsible for its filesystem contents.
           capacity: file.size === 0 ? 64 * 1024 * 1024 : undefined,
         });
         try {
           const device = await devicePromise;
-          void device.closed.finally(() => worker.terminate()).catch(() => {});
+          void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
           return device;
         } catch (error) {
           worker.terminate();
@@ -293,58 +298,97 @@
         }
       }
 
-      // The host adapter upgrades the guest's plaintext HTTP request to HTTPS.
-      // Keep destination selection in the guest repository configuration; the
-      // page must not silently redirect one package server to another.
-      const network = createNetwork(hostFetchNetwork({ fetch: (request) => fetch(request) }));
+      // A private network with this page as its router. The host adapter
+      // upgrades the guest's plaintext HTTP request to HTTPS. Keep destination
+      // selection in the guest repository configuration; the page must not
+      // silently redirect one package server to another.
+      const network = ethernetNetwork();
+      const router = ipv4Host(network, "192.0.2.1/24");
+      const dhcp = dhcpServer(router, { gateway: router.address, dns: [router.address] });
+      router.forwardTcp(httpToFetch((request) => fetch(request)));
+      // Fetch resolves names itself, so any address leads to it.
+      dnsServer(router, () => [{ type: "A", data: "198.51.100.1" }]);
+      const nic = networkDevice(network, { dhcp: true });
 
       const disk =
         bootMode === "live"
           ? await openLiveDisk()
-          : await openInstallDisk({ directory: opfs, requireFilesystem: true });
-      // A ?live=1 recovery boot alongside an existing installation must not
-      // expose two LOWLAND_ROOT disks to the general-purpose agent. Only an
-      // unformatted device is attached to a live installer.
+          : await openInstallDisk({ directory: opfs, requireFilesystem: true, serial: "root" });
+      // Only an unformatted disk is attached to a live installer, so that a
+      // ?live=1 recovery boot cannot format an existing installation.
       const installDisk =
         bootMode === "live" && persistentInstallSupported && opfs
-          ? await openInstallDisk({ directory: opfs, requireFilesystem: false })
+          ? await openInstallDisk({ directory: opfs, requireFilesystem: false, serial: "install" })
           : undefined;
       const bootDirectory = opfs
         ? await opfs.getDirectoryHandle("boot", { create: true })
         : undefined;
-      const guest = guestAgent();
-      const networkAttachment = network.attach(guest);
-
       const args = [];
       if (installDisk) args.push("lowland.install=1");
       const extraArgs = cmdline.replace(/\+/g, " ");
       if (extraArgs) args.push(extraArgs);
 
-      const plugins = [bootConsole(bootOut), guest, ttyConsole];
-      if (installDisk) plugins.push(installDisk);
-      plugins.push(entropyDevice());
+      const agent = guestAgent();
+      // install-lowland formats the second disk, /dev/vdb.
+      const devices = [bootMode === "live" ? blockDevice(disk, { serial: "root" }) : disk];
+      if (installDisk) devices.push(installDisk);
+      devices.push(agent, ttyConsole, entropyDevice());
       if (bootDirectory) {
-        plugins.push(fileSystemDevice(new BrowserFS(bootDirectory), { tag: "boot", cache: false }));
+        devices.push(fileSystemDevice(new BrowserFS(bootDirectory), { tag: "boot", cache: false }));
       }
-      plugins.push(bootMode === "live" ? blockDevice(disk) : disk);
-      plugins.push(networkAttachment);
+      devices.push(nic);
 
-      await bootMachine({
+      const machine = await bootMachine({
         cpus: navigator.hardwareConcurrency,
         args,
-        plugins,
+        devices,
+        bootConsole: bootOut,
       });
+      const guest = await agent.init(machine);
+      const root = "/dev/disk/by-id/virtio-root";
+      await guest.fs.mkdir("/system");
+      if (bootMode === "live") {
+        await guest.fs.mkdir("/lower");
+        await guest.mount(root, "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+        await guest.fs.mkdir("/rw");
+        await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
+        await guest.fs.mkdir("/rw/upper");
+        await guest.fs.mkdir("/rw/work");
+        await guest.mount("overlay", "/system", {
+          type: "overlay",
+          data: "lowerdir=/lower,upperdir=/rw/upper,workdir=/rw/work",
+        });
+      } else {
+        await guest.mount(root, "/system", { type: "ext4" });
+      }
+      await guest.enterRoot("/system");
+      for (const [path, mode] of [
+        ["/run", "0755"],
+        ["/tmp", "1777"],
+      ]) {
+        await guest.fs.mkdir(path, { recursive: true });
+        await guest.mount("tmpfs", path, { type: "tmpfs", data: `mode=${mode}` });
+      }
       if (bootDirectory) {
         await guest.fs.mkdir("/boot", { recursive: true });
         await guest.mount("boot", "/boot", { type: "virtiofs" });
       }
+
+      // The system's own init runs on the console, and the machine ends with it.
+      const init = await guest.spawn(["sh", "-c", "/init </dev/console >/dev/console 2>&1"], {
+        stdio: ["null", "null", "null"],
+      });
+      void init.status.then(() => guest.shutdown()).catch(reportError);
 
       // Service-worker and BroadcastChannel state is partitioned by site, so
       // only production low.land can provide its sibling guest-origin family.
       if (location.origin === "https://low.land") {
         serveGuest({
           hub: "https://hub.localhost.low.land",
-          fetch: (port) => guestFetchHandler(networkAttachment, { port }),
+          fetch: (port) =>
+            fetchToHttp(async ({ signal }) =>
+              router.connect(await dhcp.addressOf(nic, { signal }), { port, signal }),
+            ),
         });
       }
     </script>

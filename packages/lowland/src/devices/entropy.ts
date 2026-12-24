@@ -1,33 +1,28 @@
 // SPDX-License-Identifier: MIT
 
 import { assert } from "../internal/assert.ts";
-import { type Device, public_handle, VirtioDevice } from "../virtio/device.ts";
-import type { Virtqueue } from "../virtio/queue.ts";
+import { virtioDevice, type VirtioDevice } from "../virtio/index.ts";
 
-class EntropyDevice extends VirtioDevice {
-  constructor() {
-    super({ id: 4, queues: 1 });
-  }
-
-  protected kick(_vq: number, queue: Virtqueue) {
-    for (const chain of queue) {
-      let n = 0;
-      for (const { array, writable } of chain) {
-        assert(writable);
-
-        // can't use crypto.getRandomValues on a SharedArrayBuffer
-        const arr = new Uint8Array(array.length);
-        crypto.getRandomValues(arr);
-        array.set(arr);
-
-        n += array.byteLength;
+/** Feed the guest randomness pool from `crypto.getRandomValues`. */
+export function entropyDevice(): VirtioDevice {
+  // Web Crypto refuses shared memory, and accepts at most 64 KiB per call.
+  const random = new Uint8Array(65536);
+  return virtioDevice(() => ({
+    id: 4,
+    queues: 1,
+    kick(_index, queue) {
+      for (const chain of queue) {
+        let written = 0;
+        for (const { array, writable } of chain) {
+          assert(writable, "entropy buffer must be writable");
+          for (let offset = 0; offset < array.byteLength; offset += random.byteLength) {
+            const bytes = random.subarray(0, array.byteLength - offset);
+            array.set(crypto.getRandomValues(bytes), offset);
+          }
+          written += array.byteLength;
+        }
+        chain.release(written);
       }
-      chain.release(n);
-    }
-  }
-}
-
-/** A virtio entropy source, feeding the guest's randomness pool from `crypto.getRandomValues`. */
-export function entropyDevice(): Device {
-  return public_handle(new EntropyDevice(), {});
+    },
+  }));
 }

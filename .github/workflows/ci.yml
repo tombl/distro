@@ -417,7 +417,7 @@ jobs:
           summary=()
           failed=0
 
-          for package in @lowland/kernel @lowland/guest @lowland/image lowland; do
+          for package in lowland; do
             if npm view "${package}@${VERSION}" version >/dev/null 2>&1; then
               summary+=("${package}@${VERSION}: already published")
               continue

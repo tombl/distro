@@ -15,8 +15,9 @@ pkgs.stdenvNoCC.mkDerivation {
       --bundle \
       --format=esm \
       --minify \
-      --alias:lowland/devices/block.js=${lowland.machine}/dist/devices/block.js \
-      --alias:lowland/virtio/remote.js=${lowland.machine}/dist/virtio/remote.js \
+      --alias:lowland/browser/storage.js=${lowland}/dist/browser/storage.js \
+      --alias:lowland/devices/block.js=${lowland}/dist/devices/block.js \
+      --alias:lowland/virtio/remote.js=${lowland}/dist/virtio/remote.js \
       --outfile=$out/opfs-disk-worker.js
   '';
 }

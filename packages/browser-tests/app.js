@@ -1,14 +1,12 @@
+import { MachinePanicError, bootMachine, workerDevice } from "lowland/machine";
 import {
-  MachinePanicError,
   blockDevice,
-  bootConsole,
-  bootMachine,
   consoleDevice,
   fileSystemDevice,
+  memoryStorage,
   vsockDevice,
-  workerDevice,
-} from "lowland/machine";
-import { guestAgent } from "lowland/guest";
+} from "lowland/devices";
+import { guestAgent, MountFlags } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
 import { STATUS_PORT, decide, readStatus } from "/vm-test-protocol.js";
 
@@ -26,16 +24,38 @@ const rootfs = fetch("/rootfs.erofs").then(async (response) => {
   return new Uint8Array(await response.arrayBuffer());
 });
 
-async function rootDevice() {
-  const bytes = await rootfs;
-  return blockDevice({
-    capacity: bytes.byteLength,
-    read(offset, target) {
-      const source = bytes.subarray(offset, offset + target.byteLength);
-      target.set(source);
-      return source.byteLength;
-    },
+// Gives each guest a writable view of the same immutable image.
+async function enterSystem(guest) {
+  await guest.fs.mkdir("/lower");
+  await guest.mount("/dev/disk/by-id/virtio-root", "/lower", {
+    type: "erofs",
+    flags: MountFlags.RDONLY,
   });
+  await guest.fs.mkdir("/rw");
+  await guest.mount("tmpfs", "/rw", { type: "tmpfs" });
+  await guest.fs.mkdir("/rw/upper");
+  await guest.fs.mkdir("/rw/work");
+  await guest.fs.mkdir("/system");
+  await guest.mount("overlay", "/system", {
+    type: "overlay",
+    data: "lowerdir=/lower,upperdir=/rw/upper,workdir=/rw/work",
+  });
+  await guest.enterRoot("/system");
+}
+
+// Boots a machine with the guest agent and enters its system.
+async function bootGuest({ cpus = 1, devices = [] } = {}) {
+  const agent = guestAgent();
+  const root = blockDevice(memoryStorage(await rootfs), { serial: "root" });
+  const machine = await bootMachine({ cpus, devices: [root, ...devices, agent] });
+  try {
+    const guest = await agent.init(machine);
+    await enterSystem(guest);
+    return { machine, guest };
+  } catch (error) {
+    await machine.close();
+    throw error;
+  }
 }
 
 async function opfsDiskDevice(handle, capacity) {
@@ -47,7 +67,7 @@ async function opfsDiskDevice(handle, capacity) {
   });
   try {
     const device = await devicePromise;
-    void device.closed.finally(() => worker.terminate()).catch(() => {});
+    void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
     return device;
   } catch (error) {
     worker.terminate();
@@ -58,22 +78,19 @@ async function opfsDiskDevice(handle, capacity) {
 // Boots a guest, runs the scenario, and always shuts the machine down.
 // Scenarios return plain JSON so specs assert on the result directly.
 async function withGuest(scenario, options) {
-  const agent = guestAgent();
-  const machine = await bootMachine({
-    cpus: options?.cpus ?? 1,
-    plugins: [agent, ...(options?.devices ?? []), await rootDevice()],
-  });
+  const { machine, guest } = await bootGuest(options);
   try {
-    return await scenario(agent);
+    return await scenario(guest);
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
+    // Closing the machine does not wait for its devices, and a disk holds its file.
+    await Promise.all((options?.devices ?? []).map((device) => device.virtio.closed));
   }
 }
 
 globalThis.bootSmoke = () =>
   withGuest(async (guest) => {
-    const result = await collectProcess(await guest.exec(["uname", "-a"]));
+    const result = await collectProcess(await guest.spawn(["uname", "-a"]));
     return { ...result, machineClosed: true };
   });
 
@@ -91,7 +108,7 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
     const write = await withGuest(
       async (guest) =>
         collectProcess(
-          await guest.exec([
+          await guest.spawn([
             "sh",
             "-c",
             `until [ -b /dev/vdb ]; do sleep 0.1; done; printf '%s\\n' '${marker}' | dd of=/dev/vdb bs=512 conv=fsync 2>/dev/null`,
@@ -104,7 +121,7 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
     const read = await withGuest(
       async (guest) =>
         collectProcess(
-          await guest.exec([
+          await guest.spawn([
             "sh",
             "-c",
             "until [ -b /dev/vdb ]; do sleep 0.1; done; dd if=/dev/vdb bs=512 count=1 2>/dev/null | head -n 1",
@@ -165,7 +182,7 @@ globalThis.spawnStress = () =>
     // when spawns outpace its asynchronous reservation reclaim: paced
     // spawning passes everywhere, bursts are what break.
     const script = "i=0; while [ $i -lt 100 ]; do ls / >/dev/null || exit 1; i=$((i+1)); done";
-    return collectProcess(await guest.exec(["sh", "-c", script]));
+    return collectProcess(await guest.spawn(["sh", "-c", script]));
   });
 
 // Counts the 4 GiB shared memories a fresh worker can still reserve: the
@@ -195,7 +212,7 @@ globalThis.execReservations = (depth) =>
     const before = await memoryHeadroom();
     // Each image execs the next, and the last waits for its stdin to close.
     const chain = 'n=$((n-1)); [ $n -gt 0 ] && exec sh -c "$S"; echo ready; read line || true';
-    const child = await guest.exec(["env", `n=${depth}`, `S=${chain}`, "sh", "-c", chain]);
+    const child = await guest.spawn(["env", `n=${depth}`, `S=${chain}`, "sh", "-c", chain]);
     const stderr = new Response(child.stderr).text();
     const reader = child.stdout.getReader();
     const decoder = new TextDecoder();
@@ -237,7 +254,7 @@ globalThis.remoteMemoryMetadata = () =>
         "wait $pid 2>/dev/null || true",
         'printf \'cmdline=%s\\nenviron=%s\\nauxv=%s\\n\' "$cmdline" "$(printf \'%s\\n\' "$environ" | grep \'^MARKER=\')" "$auxv_size"',
       ].join("\n");
-      return collectProcess(await guest.exec(["sh", "-c", script]));
+      return collectProcess(await guest.spawn(["sh", "-c", script]));
     },
     { cpus: 1 },
   );
@@ -246,9 +263,7 @@ let lifecycleGuest;
 
 globalThis.startRemoteMemoryLifecycle = async () => {
   if (lifecycleGuest) throw new Error("remote-memory lifecycle guest is already running");
-  const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent, await rootDevice()] });
-  lifecycleGuest = { agent, machine };
+  lifecycleGuest = await bootGuest();
 };
 
 globalThis.runRemoteMemoryLifecycleBatch = async (batch, iterations) => {
@@ -279,15 +294,14 @@ globalThis.runRemoteMemoryLifecycleBatch = async (batch, iterations) => {
     "done",
     "printf 'batch=%s processes=%s\\n' \"" + batch + '" "$i"',
   ].join("\n");
-  return collectProcess(await lifecycleGuest.agent.exec(["sh", "-c", script]));
+  return collectProcess(await lifecycleGuest.guest.spawn(["sh", "-c", script]));
 };
 
 globalThis.closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
   lifecycleGuest = undefined;
-  machine.close();
-  await machine.closed;
+  await machine.close();
 };
 
 async function fetchBytes(path) {
@@ -299,15 +313,8 @@ async function fetchBytes(path) {
 const bootInitramfs = fetchBytes("/boot.cpio");
 
 async function runInstalledSystem(path, cpus) {
-  const [initcpio, disk] = await Promise.all([bootInitramfs, fetchBytes(path)]);
-  const root = blockDevice({
-    capacity: disk.byteLength,
-    read(offset, target) {
-      const source = disk.subarray(offset, offset + target.byteLength);
-      target.set(source);
-      return source.byteLength;
-    },
-  });
+  const [initramfs, disk] = await Promise.all([bootInitramfs, fetchBytes(path)]);
+  const root = blockDevice(memoryStorage(disk));
 
   // vm-test.testDisk: test-init runs the test and reports its exit status
   // on STATUS_PORT before powering off, exactly as under run-test.js.
@@ -347,13 +354,17 @@ async function runInstalledSystem(path, cpus) {
 
   const machine = await bootMachine({
     cpus,
-    plugins: [bootConsole(outputStream()), root, consoleDevice(input, outputStream()), vsock],
-    initcpio,
+    devices: [root, consoleDevice(input, outputStream()), vsock],
+    bootConsole: outputStream(),
+    initramfs: [initramfs],
   });
-  const stop = await machine.closed.then(
-    () => "poweroff",
-    (error) => (error instanceof MachinePanicError ? "panic" : { error }),
-  );
+  const exit = await machine.exited;
+  let stop = "poweroff";
+  if (exit.reason === "crash") {
+    stop = exit.error instanceof MachinePanicError ? "panic" : { error: exit.error };
+  } else if (exit.reason !== "poweroff") {
+    stop = { error: `machine ended (${exit.reason})` };
+  }
   const { outcome, reason } = decide(status, stop);
   if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
 }
@@ -533,7 +544,7 @@ globalThis.opfsVirtioFileSystemGuest = async () => {
   const mounted = await withGuest(
     async (guest) => {
       const mount = await collectProcess(
-        await guest.exec([
+        await guest.spawn([
           "sh",
           "-c",
           "mkdir -p /tmp/shared && mount -t virtiofs browser-test /tmp/shared",

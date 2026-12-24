@@ -11,7 +11,7 @@ const AVAIL = 1 << 7;
 const USED = 1 << 15;
 const WRITE = 1 << 1;
 
-const Op = { REQUEST: 1, RESPONSE: 2, RST: 3, SHUTDOWN: 4, RW: 5 } as const;
+const Op = { REQUEST: 1, RESPONSE: 2, RST: 3, SHUTDOWN: 4, RW: 5, CREDIT_UPDATE: 6 } as const;
 const Shutdown = { RCV: 1, SEND: 2 } as const;
 
 interface Packet {
@@ -71,7 +71,11 @@ function guest(
     rx_posted = rx_seen = tx_posted = 0;
     imports.enable_vring(0, 0, RING_SIZE, rx_ring, 1);
     imports.enable_vring(0, 1, RING_SIZE, tx_ring, 2);
-    for (const size of rx_buffers) {
+    post(rx_buffers);
+  }
+
+  function post(sizes: readonly number[]) {
+    for (const size of sizes) {
       descriptor(rx_ring, rx_posted++, allocate(size), size, AVAIL | WRITE);
     }
     imports.notify(0, 0);
@@ -124,7 +128,7 @@ function guest(
   }
 
   start();
-  return { send, received, reset, start };
+  return { send, post, received, reset, start };
 }
 
 function ops(packets: Packet[]) {
@@ -223,7 +227,7 @@ test("a guest receive shutdown ends host writes but not reads", async () => {
   await close_device(device);
 });
 
-test("a failed reset delivery does not stall vsock shutdown", async () => {
+test("vsock shutdown ends handlers without writing to a revoked guest queue", async () => {
   const device = vsockDevice();
   const vm = guest(device, { rx_buffers: [512, 8] });
   let settled = false;
@@ -234,6 +238,103 @@ test("a failed reset delivery does not stall vsock shutdown", async () => {
 
   vm.send(5000, 1234, Op.REQUEST);
   await tick();
-  await assert.rejects(close_device(device), /vsock rx buffer too small/);
+  await close_device(device);
+  assert.deepEqual(ops(vm.received()), [Op.RESPONSE]);
   assert.equal(settled, true);
+});
+
+test("a write is split to fill whatever buffers the guest posts", async () => {
+  const device = vsockDevice();
+  const vm = guest(device, { rx_buffers: [HEADER_SIZE] });
+  const data = Uint8Array.from({ length: 5000 }, (_, i) => i % 251);
+  const written = Promise.withResolvers<void>();
+  device.listen(1234, async (connection) => {
+    const buffer = Buffer.from(data);
+    await connection.write(buffer);
+    await connection.write(buffer.subarray(0, 10));
+    buffer.fill(0);
+    written.resolve();
+    await connection.read();
+  });
+
+  vm.send(5000, 1234, Op.REQUEST);
+  await written.promise;
+  assert.deepEqual(ops(vm.received()), [Op.RESPONSE]);
+
+  vm.post([HEADER_SIZE + 1, 512, 3776]);
+  await tick();
+  const first = vm.received();
+  assert.deepEqual(
+    first.map((packet) => packet.payload.byteLength),
+    [1, 512 - HEADER_SIZE, 3776 - HEADER_SIZE],
+  );
+  // The rest waits for more buffers, ahead of the write that followed it.
+  vm.post([4096, 4096]);
+  await tick();
+  const rest = vm.received();
+  assert.deepEqual(
+    rest.map((packet) => packet.payload.byteLength),
+    [5000 - 1 - (512 - HEADER_SIZE) - (3776 - HEADER_SIZE), 10],
+  );
+  const packets = [...first, ...rest];
+  assert.deepEqual(new Set(ops(packets)), new Set([Op.RW]));
+  assert.deepEqual(
+    Buffer.concat(packets.map((packet) => packet.payload)),
+    Buffer.concat([data, data.subarray(0, 10)]),
+  );
+  await close_device(device);
+});
+
+test("a write never exceeds the credit the guest granted", async () => {
+  const device = vsockDevice();
+  const vm = guest(device, { rx_buffers: Array<number>(8).fill(4096) });
+  let written = false;
+  device.listen(1234, async (connection) => {
+    await connection.write(new Uint8Array(7000));
+    written = true;
+    await connection.read();
+  });
+  const received = () => vm.received().map((packet) => packet.payload.byteLength);
+
+  vm.send(5000, 1234, Op.REQUEST, { buf_alloc: 5000 });
+  await tick();
+  assert.deepEqual(received(), [0, 4096 - HEADER_SIZE, 5000 - (4096 - HEADER_SIZE)]);
+  assert.equal(written, false);
+
+  vm.send(5000, 1234, Op.CREDIT_UPDATE, { buf_alloc: 5000, fwd_cnt: 1500 });
+  await tick();
+  assert.deepEqual(received(), [1500]);
+  assert.equal(written, false);
+
+  vm.send(5000, 1234, Op.CREDIT_UPDATE, { buf_alloc: 5000, fwd_cnt: 5000 });
+  await tick();
+  assert.deepEqual(received(), [500]);
+  assert.equal(written, true);
+  await close_device(device);
+});
+
+test("cancelling an unsent connect removes the request before the driver probes", async () => {
+  const device = vsockDevice();
+  const controller = new AbortController();
+  const pending = device.connect(8080, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  const vm = guest(device);
+  assert.deepEqual(vm.received(), []);
+  await device.virtio.close();
+});
+
+test("cancelling a pending connect resets the peer and leaves the device usable", async () => {
+  const device = vsockDevice();
+  const vm = guest(device);
+  const controller = new AbortController();
+  const pending = device.connect(8080, { signal: controller.signal });
+  assert.deepEqual(ops(vm.received()), [Op.REQUEST]);
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.deepEqual(ops(vm.received()), [Op.RST]);
+  const next = device.connect(8081);
+  vm.reset();
+  await assert.rejects(next, /reset while connecting/);
+  await device.virtio.close();
 });

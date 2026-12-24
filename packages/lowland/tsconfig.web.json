@@ -1,9 +1,17 @@
-// The machine and everything a browser loads must compile without Node's types.
+// Checks that everything a browser can import type-checks without Node's
+// types, so the web entry points cannot depend on Node by accident.
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "noEmit": true,
-    "types": []
+    "types": [],
+    "noEmit": true
   },
-  "exclude": ["src/node"]
+  "include": [
+    "src/index.ts",
+    "src/machine/index.ts",
+    "src/devices/index.ts",
+    "src/network/index.ts",
+    "src/guest/index.ts",
+    "src/browser/index.ts"
+  ]
 }

@@ -103,17 +103,23 @@ code. JavaScript responses must use a JavaScript MIME type.
 
 The VM page must remain same-site with the bridge family. Copy or bundle
 `apps/bridge-site/client.js` into that page and call `serveGuest` once its
-guest network attachment is ready:
+guest is ready:
 
 ```js
-import { guestFetchHandler } from "lowland/guest";
+import { fetchToHttp } from "lowland/network";
 import { serveGuest } from "./bridge-client.js";
 
 serveGuest({
   hub: "https://hub.localhost.low.land",
-  fetch: (port) => guestFetchHandler(attachment, { port }),
+  fetch: (port) =>
+    fetchToHttp(async ({ signal }) =>
+      host.connect(await dhcp.addressOf(nic, { signal }), { port, signal }),
+    ),
 });
 ```
+
+`host`, `dhcp` and `nic` are the page's `ipv4Host()`, `dhcpServer()` and
+`networkDevice()`.
 
 Hosting, DNS, certificate provisioning, and header configuration deliberately
 remain outside this repository.

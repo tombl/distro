@@ -3,7 +3,9 @@
   "compilerOptions": {
     "declaration": false,
     "noEmit": true,
-    "rootDir": "../../.."
+    "rootDir": "../../..",
+    "types": ["node"]
   },
-  "include": ["**/*.ts"]
+  "exclude": [],
+  "include": ["machine/*.ts", "network/*.ts", "guest/*.ts", "browser/*.ts"]
 }

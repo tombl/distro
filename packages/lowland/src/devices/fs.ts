@@ -6,8 +6,13 @@
 // little-endian and every fixed-layout struct is padded to a 64-bit boundary.
 
 import { Bytes, FixedArray, Reader, Struct, U16LE, U32LE, U64LE, I32LE } from "../bytes/index.ts";
-import { type Device, public_handle, VirtioDevice } from "../virtio/device.ts";
-import type { Virtqueue, VirtqueueBuffer } from "../virtio/queue.ts";
+import { SystemError } from "../internal/error.ts";
+import {
+  virtioDevice,
+  type VirtioDevice,
+  type Virtqueue,
+  type VirtqueueBuffer,
+} from "../virtio/index.ts";
 
 type MaybePromise<T> = T | PromiseLike<T>;
 
@@ -88,39 +93,6 @@ const DirentType = {
   socket: 12,
 } as const;
 
-const Errno = {
-  EPERM: 1,
-  ENOENT: 2,
-  EIO: 5,
-  EBADF: 9,
-  EACCES: 13,
-  EEXIST: 17,
-  ENOTDIR: 20,
-  EISDIR: 21,
-  EINVAL: 22,
-  ENOSPC: 28,
-  EROFS: 30,
-  EPROTO: 71,
-  ENAMETOOLONG: 36,
-  ENOSYS: 38,
-  ENOTEMPTY: 39,
-  ELOOP: 40,
-  EOPNOTSUPP: 95,
-} as const;
-
-export type FSErrorCode = keyof typeof Errno;
-
-/** An expected filesystem failure which should be returned to the guest. */
-export class FSError extends Error {
-  readonly errno: number;
-
-  constructor(code: FSErrorCode, message: string = code) {
-    super(message);
-    this.name = "FSError";
-    this.errno = Errno[code];
-  }
-}
-
 export interface FSTimestamp {
   seconds: bigint;
   nanoseconds?: number;
@@ -185,12 +157,13 @@ export interface FSCreateContext {
  * The host-side filesystem contract used by virtio-fs.
  *
  * Names are single, valid UTF-8 path components. Methods which are absent are
- * reported to the guest as unsupported; sync methods may return promises.
+ * reported to the guest as unsupported. Sync methods may return promises.
  *
- * `TNode` and `THandle` are the backend's node and open-file types; the device
+ * `TNode` and `THandle` are the backend's node and open-file types. The device
  * never inspects them. A writable backend (one providing `write` or `create`)
- * must also provide `flush` and `fsync` — no-ops are the explicit way to
- * declare an already-durable or ephemeral store.
+ * must also provide `flush` and `fsync`. Use no-op implementations for an
+ * already-durable or ephemeral store. A `flush` that fails with `ENOSYS`
+ * succeeds in the guest, which then stops calling it when it closes files.
  */
 export interface FS<TNode, THandle> {
   readonly root: TNode;
@@ -474,7 +447,10 @@ type RequiresDurability<T> = T extends { write: AnyFn } | { create: AnyFn }
   ? { flush: AnyFn; fsync: AnyFn }
   : unknown;
 
-class UnsupportedOperation extends FSError {
+const EIO = 5;
+const EINVAL = 22;
+
+class UnsupportedOperation extends SystemError {
   constructor() {
     super("ENOSYS");
   }
@@ -489,12 +465,19 @@ interface NodeRecord<TNode> {
   children: number;
 }
 
+/** A directory's FUSE dirents, "." and ".." among them. */
+interface Listing {
+  dirents: Uint8Array;
+  /** Where each entry starts in `dirents`, and lastly where the entries end. */
+  offsets: number[];
+}
+
 interface HandleRecord<TNode, THandle> {
   node: NodeRecord<TNode>;
   handle: THandle;
   directory: boolean;
   /** A directory's entries, read by its first READDIR and resumed by `off`. */
-  entries?: { name: string; node: TNode; mode?: number }[];
+  listing?: Listing;
 }
 
 function mode_type(mode: number): keyof typeof DirentType {
@@ -514,19 +497,19 @@ function mode_type(mode: number): keyof typeof DirentType {
     case FileType.socket:
       return "socket";
     default:
-      throw new FSError("EIO", "filesystem returned an invalid mode");
+      throw new SystemError("EIO", "filesystem returned an invalid mode");
   }
 }
 
 function checked_number(value: bigint) {
   const number = Number(value);
   if (!Number.isSafeInteger(number) || number < 0) {
-    throw new FSError("EINVAL", "offset exceeds JavaScript's integer range");
+    throw new SystemError("EINVAL", "offset exceeds JavaScript's integer range");
   }
   return number;
 }
 
-function validate_name(name: string) {
+function encode_name(name: string) {
   if (
     name.length === 0 ||
     name === "." ||
@@ -534,37 +517,55 @@ function validate_name(name: string) {
     name.includes("/") ||
     name.includes("\0")
   ) {
-    throw new FSError("EINVAL", "invalid path component");
+    throw new SystemError("EINVAL", "invalid path component");
   }
-  if (utf8_encoder.encode(name).byteLength > 255) {
-    throw new FSError("ENAMETOOLONG");
-  }
+  const encoded = utf8_encoder.encode(name);
+  if (encoded.byteLength > 255) throw new SystemError("ENAMETOOLONG");
+  return encoded;
+}
+
+function validate_name(name: string) {
+  encode_name(name);
   return name;
 }
 
-function concatenate(buffers: readonly VirtqueueBuffer[], writable: boolean) {
-  const selected = buffers.filter((buffer) => buffer.writable === writable);
-  const length = selected.reduce((total, buffer) => total + buffer.array.byteLength, 0);
+/** The request, copied out of the chain's readable buffers. */
+function read_request(buffers: readonly VirtqueueBuffer[]) {
+  let length = 0;
+  for (const { array, writable } of buffers) if (!writable) length += array.byteLength;
   const result = new Uint8Array(length);
   let offset = 0;
-  for (const buffer of selected) {
-    result.set(buffer.array, offset);
-    offset += buffer.array.byteLength;
+  for (const { array, writable } of buffers) {
+    if (writable) continue;
+    result.set(array, offset);
+    offset += array.byteLength;
   }
   return result;
 }
 
-function scatter(buffers: readonly VirtqueueBuffer[], data: Uint8Array) {
-  let offset = 0;
-  for (const buffer of buffers) {
-    if (!buffer.writable) continue;
-    const length = Math.min(buffer.array.byteLength, data.byteLength - offset);
-    if (length <= 0) break;
-    buffer.array.set(data.subarray(offset, offset + length));
-    offset += length;
-  }
-  if (offset !== data.byteLength) {
-    throw new Error("guest response buffers are too small");
+/** Writes `parts`, one after another, across the chain's writable buffers. */
+function scatter(buffers: readonly VirtqueueBuffer[], parts: readonly Uint8Array[]) {
+  let index = 0;
+  let used = 0;
+  for (const part of parts) {
+    for (let offset = 0; offset < part.byteLength;) {
+      const buffer = buffers[index];
+      if (!buffer) throw new Error("guest response buffers are too small");
+      const length = buffer.writable
+        ? Math.min(buffer.array.byteLength - used, part.byteLength - offset)
+        : 0;
+      if (length === 0) {
+        index += 1;
+        used = 0;
+        continue;
+      }
+      buffer.array.set(
+        length === part.byteLength ? part : part.subarray(offset, offset + length),
+        used,
+      );
+      offset += length;
+      used += length;
+    }
   }
 }
 
@@ -680,7 +681,7 @@ async function async_iterable<T>(source: Iterable<T> | AsyncIterable<T>): Promis
 /**
  * Creates a virtio-fs device backed by a JavaScript filesystem object.
  *
- * Cached devices use one-second metadata/name validity; `cache: false` uses
+ * Cached devices use one-second metadata/name validity. `cache: false` uses
  * zero validity. Both retain the guest data page cache. This transport does not
  * advertise direct I/O: upstream virtio-fs extracts the caller's user pages,
  * while wasm process memory is private to its owner worker and cannot be placed
@@ -692,7 +693,7 @@ async function async_iterable<T>(source: Iterable<T> | AsyncIterable<T>): Promis
 export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNode, THandle>>(
   filesystem: T & RequiresDurability<T>,
   options: FSDeviceOptions,
-): Device {
+): VirtioDevice {
   const { tag, cache = true } = options;
   const validity = cache ? 1n : 0n;
   const encoded_tag = utf8_encoder.encode(tag);
@@ -768,7 +769,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
 
   function node_record(nodeid: bigint) {
     const record = records.get(nodeid);
-    if (!record) throw new FSError("ENOENT");
+    if (!record) throw new SystemError("ENOENT");
     return record;
   }
 
@@ -779,7 +780,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
       (directory !== undefined && record.directory !== directory) ||
       (node !== undefined && record.node !== node)
     ) {
-      throw new FSError("EBADF");
+      throw new SystemError("EBADF");
     }
     return record;
   }
@@ -797,57 +798,111 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
     collect_record(handle.node);
   }
 
-  function finalize() {
-    if (finalize_promise) return finalize_promise;
-    finalize_promise = (async () => {
-      let failed = false;
-      let first_error: unknown;
-      for (const [fh, handle] of handles) {
-        try {
-          if (handle.directory) {
-            await filesystem.releasedir?.(handle.node.node, handle.handle);
-          } else {
-            await filesystem.release?.(handle.node.node, handle.handle);
-          }
-        } catch (error) {
-          if (!failed) {
-            failed = true;
-            first_error = error;
-          }
-        } finally {
-          remove_handle(fh, handle);
-        }
-      }
+  // Ends the guest's FUSE session: releases every handle it left open and
+  // forgets its lookups, since the next session starts again from INIT. The
+  // guest can send DESTROY or reset the device. Serialize cleanup if the
+  // machine closes while a session is still releasing handles.
+  let session_ends: Promise<void> = Promise.resolve();
+  function end_session() {
+    const ending = session_ends.then(release_session);
+    session_ends = ending.catch(() => {});
+    return ending;
+  }
+
+  async function release_session() {
+    let failed = false;
+    let first_error: unknown;
+    for (const [fh, handle] of handles) {
       try {
-        await filesystem.destroy?.();
+        if (handle.directory) {
+          await filesystem.releasedir?.(handle.node.node, handle.handle);
+        } else {
+          await filesystem.release?.(handle.node.node, handle.handle);
+        }
       } catch (error) {
         if (!failed) {
           failed = true;
           first_error = error;
         }
+      } finally {
+        remove_handle(fh, handle);
       }
-      if (failed) throw first_error;
+    }
+    for (const record of records.values()) {
+      if (record === root) continue;
+      records.delete(record.id);
+      by_node.delete(record.node);
+    }
+    root.children = 0;
+    if (failed) throw first_error;
+  }
+
+  // Ends the last session and destroys the filesystem, once, when the
+  // device closes.
+  function finalize() {
+    finalize_promise ??= (async () => {
+      let failure: { error: unknown } | undefined;
+      try {
+        await end_session();
+      } catch (error) {
+        failure = { error };
+      }
+      try {
+        await filesystem.destroy?.();
+      } catch (error) {
+        failure ??= { error };
+      }
+      if (failure) throw failure.error;
     })();
     return finalize_promise;
   }
 
   async function lookup(parent: NodeRecord<TNode>, name: string) {
     const node = await filesystem.lookup(parent.node, validate_name(name));
-    if (!node) throw new FSError("ENOENT");
+    if (!node) throw new SystemError("ENOENT");
     const record = record_for_node(node, parent);
     record.lookups += 1n;
     return record;
   }
 
+  async function list(handle: HandleRecord<TNode, THandle>): Promise<Listing> {
+    const dirents = new Bytes(4096);
+    const offsets = [0];
+    const add = (name: Uint8Array, record: NodeRecord<TNode>, mode: number) => {
+      dirents.alloc(FuseDirent).value = {
+        ino: record.id,
+        off: BigInt(offsets.length),
+        namelen: name.byteLength,
+        type: DirentType[mode_type(mode)],
+      };
+      dirents.append(name);
+      // FUSE dirents are padded to 8 bytes.
+      dirents.bump(-dirents.length & 7);
+      offsets.push(dirents.length);
+    };
+    const { node: directory } = handle;
+    const entries = await filesystem.readdir!(directory.node, handle.handle);
+    add(utf8_encoder.encode("."), directory, FileType.directory);
+    add(utf8_encoder.encode(".."), directory.parent, FileType.directory);
+    for (const { name, node, mode } of await async_iterable(entries)) {
+      const encoded = encode_name(name);
+      const known = mode ?? (await filesystem.getattr(node)).mode;
+      const record = record_for_node(node, directory);
+      add(encoded, record, known);
+      collect_record(record);
+    }
+    return { dirents: dirents.array, offsets };
+  }
+
   async function process(header: FuseInHeaderValue, body: Reader, capacity: number) {
-    const payload = new Bytes(Math.max(0, capacity - FuseOutHeader.size));
+    const payload = new Bytes(FuseEntryOut.size + FuseOpenOut.size);
     const node = header.nodeid === 0n ? undefined : node_record(header.nodeid);
 
     switch (header.opcode) {
       case FuseOpcode.INIT: {
         const init = body.struct(FuseInitIn);
         if (init.major !== 7) {
-          if (init.major < 7) throw new FSError("EPROTO");
+          if (init.major < 7) throw new SystemError("EPROTO");
           // A newer kernel retries with our major; only major and minor reply.
           payload.alloc(U32LE).value = 7;
           payload.alloc(U32LE).value = 45;
@@ -1052,10 +1107,9 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
           Math.min(request.size, capacity - FuseOutHeader.size),
         );
         if (data.byteLength > request.size || data.byteLength > capacity - FuseOutHeader.size) {
-          throw new FSError("EIO", "filesystem returned too much data");
+          throw new SystemError("EIO", "filesystem returned too much data");
         }
-        payload.append(data);
-        break;
+        return data;
       }
       case FuseOpcode.WRITE: {
         if (!filesystem.write) throw new UnsupportedOperation();
@@ -1069,7 +1123,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
           data,
         );
         if (!Number.isInteger(written) || written < 0 || written > request.size) {
-          throw new FSError("EIO", "filesystem returned an invalid write size");
+          throw new SystemError("EIO", "filesystem returned an invalid write size");
         }
         payload.alloc(FuseWriteOut).value = { size: written, padding: 0 };
         break;
@@ -1110,57 +1164,19 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         const offset = checked_number(request.offset);
         const handle = handle_record(request.fh, true, node!);
         // The guest resumes readdir by `off`, which is an index into the
-        // handle's entries: the caller's directory plus the "." and ".."
-        // entries this device injects. The directory is read once, by the
-        // handle's first READDIR (or one from the start, a rewinddir), and
-        // later requests resume in that listing, as a directory stream does:
-        // re-reading it per request cost the whole directory each time.
-        if (!handle.entries || offset === 0) {
-          handle.entries = [];
-          const directory_entries = await filesystem.readdir(handle.node.node, handle.handle);
-          for (const entry of await async_iterable(directory_entries)) {
-            handle.entries.push({
-              name: validate_name(entry.name),
-              node: entry.node,
-              mode: entry.mode,
-            });
-          }
-        }
-        const listed = handle.entries;
-        const entries = [
-          { name: ".", record: handle.node },
-          { name: "..", record: handle.node.parent },
-        ];
-        const transient: NodeRecord<TNode>[] = [];
+        // handle's listing. The directory is read once, by the handle's first
+        // READDIR (or one from the start, a rewinddir), and later requests
+        // resume in that listing, as a directory stream does. The guest asks
+        // for a page of entries whenever a program's buffer runs out, and uses
+        // only what fits in the next one, so the entries are encoded once too.
+        if (!handle.listing || offset === 0) handle.listing = await list(handle);
+        const { dirents, offsets } = handle.listing;
+        const start = offsets[offset];
+        if (start === undefined) break;
         const limit = Math.min(request.size, capacity - FuseOutHeader.size);
-        const entry_at = (index: number) => {
-          if (index < 2) return { ...entries[index]!, mode: undefined };
-          const { name, node, mode } = listed[index - 2]!;
-          const record = record_for_node(node, handle.node);
-          transient.push(record);
-          return { name, record, mode };
-        };
-        try {
-          for (let index = offset; index < listed.length + 2; index++) {
-            const entry = entry_at(index);
-            const name = utf8_encoder.encode(entry.name);
-            // FUSE dirents are padded to 8 bytes: 24-byte header + name.
-            const record_length = (24 + name.byteLength + 7) & ~7;
-            if (payload.length + record_length > limit) break;
-            const mode = entry.mode ?? (await filesystem.getattr(entry.record.node)).mode;
-            payload.alloc(FuseDirent).value = {
-              ino: entry.record.id,
-              off: BigInt(index + 1),
-              namelen: name.byteLength,
-              type: DirentType[mode_type(mode)],
-            };
-            payload.append(name);
-            payload.bump(-payload.length & 7);
-          }
-        } finally {
-          for (const record of transient) collect_record(record);
-        }
-        break;
+        let end = offset;
+        while (end + 1 < offsets.length && offsets[end + 1]! - start <= limit) end++;
+        return dirents.subarray(start, offsets[end]!);
       }
       case FuseOpcode.STATFS: {
         const stat = (await filesystem.statfs?.(node!.node)) ?? {};
@@ -1186,56 +1202,49 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
       case FuseOpcode.INTERRUPT:
         return undefined;
       case FuseOpcode.DESTROY:
-        await finalize();
+        await end_session();
         break;
       default:
         throw new UnsupportedOperation();
     }
     if (payload.length > capacity - FuseOutHeader.size) {
-      throw new FSError("EIO", "response exceeds the guest's response buffer");
+      throw new SystemError("EIO", "response exceeds the guest's response buffer");
     }
-    return payload;
+    return payload.array;
   }
 
   async function notify(queue: Virtqueue) {
     for (const chain of queue) {
       const buffers = [...chain];
-      const request = concatenate(buffers, false);
-      const capacity = buffers
-        .filter((buffer) => buffer.writable)
-        .reduce((total, buffer) => total + buffer.array.byteLength, 0);
+      const request = read_request(buffers);
+      let capacity = 0;
+      let misplaced = false;
+      for (const { array, writable } of buffers) {
+        if (writable) capacity += array.byteLength;
+        else misplaced ||= capacity > 0;
+      }
       let unique = 0n;
       try {
-        let saw_writable = false;
-        for (const buffer of buffers) {
-          if (!buffer.writable && saw_writable) {
-            throw new FSError("EINVAL", "readable descriptor follows response");
-          }
-          saw_writable ||= buffer.writable;
-        }
+        if (misplaced) throw new SystemError("EINVAL", "readable descriptor follows response");
         const body = new Reader(request);
         const header = body.struct(FuseInHeader);
         unique = header.unique;
         if (header.len !== request.byteLength || header.len < FuseInHeader.size) {
-          throw new FSError("EINVAL", "invalid FUSE request length");
+          throw new SystemError("EINVAL", "invalid FUSE request length");
         }
         if (capacity < minimum_response_capacity(header.opcode)) {
-          throw new FSError("EINVAL", "FUSE response buffer is too small");
+          throw new SystemError("EINVAL", "FUSE response buffer is too small");
         }
         const payload = await process(header, body, capacity);
         if (payload === undefined) {
           chain.release(0);
           continue;
         }
-        const response = new Bytes(FuseOutHeader.size + payload.length);
-        response.alloc(FuseOutHeader).value = {
-          len: FuseOutHeader.size + payload.length,
-          error: 0,
-          unique,
-        };
-        response.append(payload.array);
-        scatter(buffers, response.array);
-        chain.release(response.array.byteLength);
+        const length = FuseOutHeader.size + payload.byteLength;
+        const response = new Bytes(FuseOutHeader.size);
+        response.alloc(FuseOutHeader).value = { len: length, error: 0, unique };
+        scatter(buffers, [response.array, payload]);
+        chain.release(length);
       } catch (error) {
         if (capacity < FuseOutHeader.size) {
           chain.release(0);
@@ -1245,48 +1254,28 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
         // Malformed requests are EINVAL; RangeError comes from the Reader
         // bounds checks and is the same class of protocol error.
         const errno =
-          error instanceof FSError
-            ? error.errno
-            : error instanceof RangeError
-              ? Errno.EINVAL
-              : Errno.EIO;
+          error instanceof SystemError ? error.errno : error instanceof RangeError ? EINVAL : EIO;
         response.alloc(FuseOutHeader).value = {
           len: FuseOutHeader.size,
           error: -errno,
           unique,
         };
-        scatter(buffers, response.array);
+        scatter(buffers, [response.array]);
         chain.release(FuseOutHeader.size);
       }
     }
   }
 
-  return public_handle(new FileSystemDevice(config, notify, finalize), {});
-}
-
-class FileSystemDevice extends VirtioDevice {
-  readonly #notify: (queue: Virtqueue) => Promise<void>;
-  readonly #finalize: () => Promise<void>;
-
-  constructor(
-    config: Uint8Array,
-    notify: (queue: Virtqueue) => Promise<void>,
-    finalize: () => Promise<void>,
-  ) {
-    // 26 is the virtio-fs device ID: a high-priority queue and one request queue.
-    // Replies are scattered straight into guest memory; a guest reset waits
-    // for the request in flight. Requests are still copied out before the
-    // filesystem sees them, so it never holds guest memory.
-    super({ id: 26, queues: 2, config, views: true });
-    this.#notify = notify;
-    this.#finalize = finalize;
-  }
-
-  protected kick(_vq: number, queue: Virtqueue) {
-    return this.#notify(queue);
-  }
-
-  protected close() {
-    return this.#finalize();
-  }
+  return virtioDevice(() => ({
+    // The virtio-fs device ID, with a high-priority queue and one request queue.
+    id: 26,
+    queues: 2,
+    config,
+    // Requests are copied out before the filesystem sees them, so it never
+    // holds guest memory. Replies are scattered straight into it.
+    kick: (_index, queue) => notify(queue),
+    // A driver reset can end the session without a DESTROY.
+    reset: end_session,
+    close: finalize,
+  }));
 }

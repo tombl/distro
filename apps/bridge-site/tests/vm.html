@@ -5,6 +5,8 @@
   {
     "imports": {
       "lowland/machine": "/node_modules/lowland/dist/machine/index.js",
+      "lowland/devices": "/node_modules/lowland/dist/devices/index.js",
+      "lowland/network": "/node_modules/lowland/dist/network/index.js",
       "lowland/guest": "/node_modules/lowland/dist/guest/index.js"
     }
   }
@@ -12,8 +14,10 @@
 <p id="status">booting…</p>
 <pre id="log"></pre>
 <script type="module">
-  import { createNetwork, guestAgent, guestFetchHandler } from "lowland/guest";
-  import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
+  import { blockDevice, memoryStorage, networkDevice } from "lowland/devices";
+  import { guestAgent, MountFlags } from "lowland/guest";
+  import { bootMachine } from "lowland/machine";
+  import { dhcpServer, ethernetNetwork, fetchToHttp, ipv4Host } from "lowland/network";
   import { serveGuest } from "/client.js";
 
   const hubOrigin = "__HUB_ORIGIN__";
@@ -22,14 +26,11 @@
   const status = document.querySelector("#status");
   const log = document.querySelector("#log");
   const decoder = new TextDecoder();
-  const boot_console = consoleDevice(
-    new ReadableStream({ start: (controller) => controller.close() }),
-    new WritableStream({
-      write(chunk) {
-        log.textContent += decoder.decode(Uint8Array.from(chunk), { stream: true });
-      },
-    }),
-  );
+  const boot_console = new WritableStream({
+    write(chunk) {
+      log.textContent += decoder.decode(Uint8Array.from(chunk), { stream: true });
+    },
+  });
 
   async function bytes(path) {
     const response = await fetch(path);
@@ -43,30 +44,33 @@
   // serveGuest comes up. busybox httpd serves on 8080; wait for it to bind so
   // the demo's first request doesn't race the server's startup.
   (async () => {
-    const network = createNetwork({
-      connectTcp() {
-        throw new Error("outbound TCP is unavailable in this test");
-      },
-      resolveDns: async () => [],
-    });
-    const rootfs = await bytes("/rootfs.erofs");
-    const root = blockDevice({
-      capacity: rootfs.byteLength,
-      read(offset, target) {
-        target.set(rootfs.subarray(offset, offset + target.byteLength));
-        return target.byteLength;
-      },
-    });
-    const guest = guestAgent();
-    const attachment = network.attach(guest);
-    await bootMachine({
+    const network = ethernetNetwork();
+    const router = ipv4Host(network, "192.0.2.1/24");
+    const dhcp = dhcpServer(router);
+    const nic = networkDevice(network, { dhcp: true });
+    const agent = guestAgent();
+    const root = blockDevice(memoryStorage(await bytes("/rootfs.erofs")), { serial: "root" });
+    const machine = await bootMachine({
       cpus: 1,
-      plugins: [root, guest, boot_console, attachment],
+      devices: [root, agent, nic],
+      bootConsole: boot_console,
     });
+    const guest = await agent.init(machine);
+    await guest.fs.mkdir("/system");
+    await guest.mount("/dev/disk/by-id/virtio-root", "/system", {
+      type: "erofs",
+      flags: MountFlags.RDONLY,
+    });
+    await guest.enterRoot("/system");
+    await guest.mount("tmpfs", "/tmp", { type: "tmpfs" });
     await guest.fs.mkdir("/tmp/www");
     await guest.fs.writeTextFile("/tmp/www/index.html", "<h1>hello from the guest</h1>\n");
-    await guest.exec(["httpd", "-f", "-p", "8080", "-h", "/tmp/www"]);
-    const httpd = guestFetchHandler(attachment, { port: 8080 });
+    await guest.spawn(["httpd", "-f", "-p", "8080", "-h", "/tmp/www"]);
+    const serve = (port) =>
+      fetchToHttp(async ({ signal }) =>
+        router.connect(await dhcp.addressOf(nic, { signal }), { port, signal }),
+      );
+    const httpd = serve(8080);
     for (;;) {
       try {
         await (await httpd(new Request("http://localhost/"))).arrayBuffer();
@@ -76,10 +80,7 @@
       }
     }
 
-    serveGuest({
-      hub: hubOrigin,
-      fetch: (port) => guestFetchHandler(attachment, { port }),
-    });
+    serveGuest({ hub: hubOrigin, fetch: serve });
     status.textContent = `serving — open any <port>.bridge.localhost:${new URL(hubOrigin).port} (httpd is on 8080)`;
   })().catch((error) => {
     status.textContent = String(error);

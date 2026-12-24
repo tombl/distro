@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { constants } from "node:fs";
 import {
   lstat,
@@ -14,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { FSError } from "../../src/machine/index.ts";
+import { SystemError } from "../../src/machine/index.ts";
 import { NodeFS } from "../../src/node/fs.ts";
 
 // Virtio-fs carries Linux ABI flags even when this test runs on another host.
@@ -62,7 +63,7 @@ test("node virtio-fs adapter rejects adversarial path components", async () => {
   for (const name of ["", ".", "..", "../outside", "/absolute", "nul\0byte"]) {
     await assert.rejects(
       async () => filesystem.lookup(filesystem.root, name),
-      (error) => error instanceof FSError && [13, 22].includes(error.errno),
+      (error) => error instanceof SystemError && [13, 22].includes(error.errno),
       name,
     );
   }
@@ -90,7 +91,7 @@ test("node virtio-fs adapter never follows a final symlink for metadata operatio
 
   await assert.rejects(
     filesystem.setattr!(escaped, { mode: 0o600 }),
-    (error) => error instanceof FSError && error.errno === 95,
+    (error) => error instanceof SystemError && error.errno === 95,
   );
   await filesystem.setattr!(escaped, {
     atime: { seconds: 1n },
@@ -98,7 +99,7 @@ test("node virtio-fs adapter never follows a final symlink for metadata operatio
   });
   await assert.rejects(
     filesystem.access!(escaped, constants.R_OK),
-    (error) => error instanceof FSError && error.errno === 40,
+    (error) => error instanceof SystemError && error.errno === 40,
   );
 
   const after = await stat(target);
@@ -135,11 +136,11 @@ test("node virtio-fs adapter keeps open files distinct across unlink and recreat
   );
   await assert.rejects(
     filesystem.getattr(old.node),
-    (error) => error instanceof FSError && error.errno === 2,
+    (error) => error instanceof SystemError && error.errno === 2,
   );
   await assert.rejects(
     filesystem.open!(old.node, linux_open.readonly),
-    (error) => error instanceof FSError && error.errno === 2,
+    (error) => error instanceof SystemError && error.errno === 2,
   );
   await filesystem.setattr!(old.node, { size: 2n }, old.handle);
   assert.equal(new TextDecoder().decode(await filesystem.read!(old.node, old.handle, 0n, 3)), "ol");
@@ -175,7 +176,7 @@ test("node virtio-fs adapter preserves inode generations across replacement rena
   assert.equal((await filesystem.getattr(source.node)).size, 6n);
   await assert.rejects(
     filesystem.getattr(destination.node),
-    (error) => error instanceof FSError && error.errno === 2,
+    (error) => error instanceof SystemError && error.errno === 2,
   );
 });
 
@@ -207,7 +208,7 @@ test("node virtio-fs adapter enforces read-only shares in the backend", async ()
       }),
     () => filesystem.unlink!(filesystem.root, name),
   ]) {
-    await assert.rejects(operation, (error) => error instanceof FSError && error.errno === 30);
+    await assert.rejects(operation, (error) => error instanceof SystemError && error.errno === 30);
   }
   await filesystem.release!(node, handle);
   assert.equal(await readFile(path.join(shared, name), "utf8"), "readable");
@@ -219,8 +220,9 @@ test("node virtio-fs adapter rejects Linux open modes it cannot implement", asyn
   assert(node);
   await assert.rejects(
     filesystem.open!(node, linux_open.readonly | linux_open.path),
-    (error) => error instanceof FSError && error.errno === 95,
+    (error) => error instanceof SystemError && error.errno === 95,
   );
+  await assert.rejects(filesystem.open!(node, 0x40000000), { code: "EINVAL" });
 });
 
 test("node virtio-fs adapter creates symbolic links", async () => {
@@ -243,7 +245,7 @@ test("node virtio-fs adapter detects an ancestor replaced by a symlink", async (
   await symlink(outside, path.join(shared, "safe"));
   await assert.rejects(
     async () => filesystem.lookup(safe, "secret"),
-    (error) => error instanceof FSError && error.errno === 13,
+    (error) => error instanceof SystemError && error.errno === 13,
   );
 });
 
@@ -289,7 +291,7 @@ test("node virtio-fs adapter detaches the descendants of a replaced or removed n
   for (const node of [target, child]) {
     await assert.rejects(
       filesystem.getattr(node),
-      (error) => error instanceof FSError && error.errno === 2,
+      (error) => error instanceof SystemError && error.errno === 2,
     );
   }
   assert.equal(await filesystem.lookup(filesystem.root, "replace-target"), source);
@@ -302,7 +304,42 @@ test("node virtio-fs adapter detaches the descendants of a replaced or removed n
   await filesystem.rmdir!(filesystem.root, "replace-target");
   await assert.rejects(
     filesystem.getattr(source),
-    (error) => error instanceof FSError && error.errno === 2,
+    (error) => error instanceof SystemError && error.errno === 2,
   );
   assert.equal((await filesystem.getattr(kept)).mode & constants.S_IFMT, constants.S_IFDIR);
+});
+
+test("node virtio-fs adapter never waits for the other end of a FIFO", async () => {
+  execFileSync("mkfifo", [path.join(shared, "fifo")]);
+  const filesystem = new NodeFS(shared);
+  const node = await filesystem.lookup(filesystem.root, "fifo");
+  assert(node);
+  const handle = await filesystem.open(node, linux_open.readonly);
+  await filesystem.release(node, handle);
+  await assert.rejects(filesystem.open(node, linux_open.writeonly), SystemError);
+});
+
+test("node virtio-fs adapter closes a file once its reads and writes are done", async () => {
+  const filesystem = new NodeFS(shared);
+  const context = { mode: 0o100600, uid: process.getuid!(), gid: process.getgid!() };
+  const flags = linux_open.readwrite | linux_open.create;
+  const { node, handle } = await filesystem.create(filesystem.root, "bulk", flags, context);
+  const data = new Uint8Array(1024 * 1024).fill(7);
+  const writing = filesystem.write(node, handle, 0n, data);
+  const syncing = filesystem.fsync(node, handle, false);
+  const releasing = filesystem.release(node, handle);
+  // The descriptor's number belongs to nobody, or to another file, from here.
+  await assert.rejects(filesystem.write(node, handle, 0n, data), { code: "EBADF" });
+  await assert.rejects(filesystem.release(node, handle), { code: "EBADF" });
+  assert.equal(await writing, data.length);
+  await Promise.all([syncing, releasing]);
+
+  const opened = await filesystem.open(node, linux_open.readonly);
+  assert.deepEqual(await filesystem.read(node, opened, 0n, data.length + 10), data);
+  assert.deepEqual(await filesystem.read(node, opened, 1024n * 1024n - 3n, 4096), data.slice(0, 3));
+  await filesystem.release(node, opened);
+});
+
+test("node virtio-fs adapter needs a directory that exists", () => {
+  assert.throws(() => new NodeFS(path.join(shared, "nowhere")), { code: "ENOENT" });
 });

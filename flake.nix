@@ -172,7 +172,7 @@
                     exit 1
                   fi
                   install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
-                  install -Dm0644 ${wasmpkgs.jsPackages.lowland.agentDisk} packages/lowland/agent.img
+                  install -Dm0644 ${wasmpkgs.jsPackages.lowland.agentInitramfs} packages/lowland/agent.cpio
                 '';
               }
             );
