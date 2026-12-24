@@ -1,6 +1,6 @@
 // Runs every check by itself, each in a new process, and posts the results to the server.
 // The state is in localStorage, so that a run goes on after the page crashes or is opened again.
-import { boot, disposal, growWhileThreadsEnd, recover, restart } from "./guest.js";
+import { boot, disposal, growWhileThreadsEnd, parallel, recover, restart } from "./guest.js";
 
 const KEY = "lowland-safari-checks";
 const query = new URLSearchParams(location.search);
@@ -11,8 +11,17 @@ const next = (worker) =>
     worker.onerror = (event) => reject(new Error(event.message || "a worker failed to load"));
   });
 
-// For trying the page out: ?delay=60 makes the workers of check 8 end that many ms later.
+// For trying the page out: ?delay=60 makes the workers of check 10 end that many ms later.
 if (query.has("delay")) sessionStorage.delay = query.get("delay");
+// For trying the page out: ?hold=46 takes that many GiB of address space first, as if the browser had less.
+if (query.has("hold")) sessionStorage.hold = query.get("hold");
+const held = [];
+async function hold() {
+  while (held.length < Number(sessionStorage.hold ?? 0) / 2) {
+    // The page before this one may still have its share.
+    try { held.push(new SharedArrayBuffer(8, { maxByteLength: 2 ** 31 })); } catch { await sleep(200); }
+  }
+}
 const run = query.get("run");
 let state = JSON.parse(localStorage.getItem(KEY) ?? "null");
 if (!state || (run && state.run !== run)) state = { run: run ?? "default", results: {}, running: null };
@@ -22,7 +31,7 @@ let now = "";
 function report() {
   const lines = [
     `Browser: ${navigator.userAgent}`,
-    `Touch points: ${navigator.maxTouchPoints}, screen ${screen.width} by ${screen.height}, processors ${navigator.hardwareConcurrency}, isolated ${crossOriginIsolated}`,
+    `${held.length ? `Held first: ${held.length * 2} GiB. ` : ""}Touch points: ${navigator.maxTouchPoints}, screen ${screen.width} by ${screen.height}, processors ${navigator.hardwareConcurrency}, isolated ${crossOriginIsolated}`,
     `Features: Symbol.asyncDispose ${typeof Symbol.asyncDispose}, file storage ${typeof navigator.storage?.getDirectory}, byte streams ${typeof ReadableByteStreamController}, multi-memory ${WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 5, 5, 2, 0, 1, 0, 1]))}`,
     ...CHECKS.map(({ id, title }) => `${title}: ${state.results[id] ?? "not run"}`),
   ];
@@ -56,51 +65,61 @@ async function fill() {
   return result === "ok" ? "PASS" : `FAIL: ${result}`;
 }
 
-/** Workers end while another grows memories that they have instances of. WebKit bug 328088. */
-async function crash() {
-  const ROUNDS = 40, VICTIMS = 4, MEMORIES = 4, AFTER = 1500, delay = Number(sessionStorage.delay ?? 0);
+/**
+ * Workers end while another grows memories that they have instances of. WebKit bug 328088. The memories
+ * reserve 8 GiB, half of what an iPhone's page has, so each run starts in a new process. How likely the
+ * crash is depends on how many functions an instance has, so the workers differ in that.
+ */
+async function crash(run, runs) {
+  const ROUNDS = 4, FUNCTIONS = [1, 150, 190, 230], MEMORIES = 4, PAGES = 32768, AFTER = 1500, delay = Number(sessionStorage.delay ?? 0);
   const grower = new Worker("grower.js");
-  const ends = [], covered = [];
-  let grows = 0;
+  const memories = Array.from({ length: MEMORIES }, () => new WebAssembly.Memory({ initial: 2, maximum: PAGES, shared: true }));
+  const outcome = { grows: 0, covered: [], ends: [] };
   for (let round = 1; round <= ROUNDS; round++) {
-    await progress(`round ${round} of ${ROUNDS}`);
-    const memories = Array.from({ length: MEMORIES }, () => new WebAssembly.Memory({ initial: 2, maximum: 8192, shared: true }));
-    const victims = Array.from({ length: VICTIMS }, () => new Worker("victim.js"));
+    await progress(`round ${run * ROUNDS + round} of ${runs * ROUNDS}`);
+    const victims = FUNCTIONS.map(() => new Worker("victim.js"));
     await Promise.all(victims.map((victim, i) => {
       const ready = next(victim);
-      victim.postMessage({ memories, delay, name: `victim-${round}-${i}` });
+      victim.postMessage({ memories, delay, functions: FUNCTIONS[i], name: `victim-${round}-${i}` });
       return ready;
     }));
+    Atomics.store(new Int32Array(memories[0].buffer, 0, 1), 0, 0);
     const grown = next(grower);
-    grower.postMessage({ memories, victims: VICTIMS, after: AFTER });
+    grower.postMessage({ memories, victims: victims.length, after: AFTER, most: Math.floor((PAGES * MEMORIES) / ROUNDS) - MEMORIES });
     await Promise.all(victims.map(async (victim, i) => {
       const closed = next(victim);
       victim.postMessage("end");
       await closed;
       const t = performance.now();
       const stopped = navigator.locks.request(`victim-${round}-${i}`, () => performance.now() - t);
-      ends.push(await Promise.race([stopped, sleep(5000).then(() => 5000)]));
+      outcome.ends.push(await Promise.race([stopped, sleep(5000).then(() => 5000)]));
     }));
     const result = await grown;
-    grows += result.grows;
-    covered.push(result.covered);
+    outcome.grows += result.grows;
+    outcome.covered.push(result.covered);
   }
-  ends.sort((a, b) => a - b);
-  return `NO CRASH in ${ROUNDS} rounds with ${grows} grows. The memories grew for at least ${Math.min(...covered).toFixed(0)} ms after the workers said they end; the workers stopped after ${ends[ends.length >> 1].toFixed(0)} ms (median), ${ends.at(-1).toFixed(0)} ms (slowest)`;
+  return outcome;
+}
+function noCrash(outcomes) {
+  const covered = outcomes.flatMap((o) => o.covered), ends = outcomes.flatMap((o) => o.ends).sort((a, b) => a - b);
+  const grows = outcomes.reduce((sum, o) => sum + o.grows, 0);
+  return `NO CRASH in ${covered.length} rounds with ${grows} grows. The memories grew for at least ${Math.min(...covered).toFixed(0)} ms after the workers said they end; the workers stopped after ${ends[ends.length >> 1].toFixed(0)} ms (median), ${ends.at(-1).toFixed(0)} ms (slowest)`;
 }
 
 // The two that may crash the page come last. One with `runs` starts each run in a new process.
 const CHECKS = [
-  { id: "guest", title: "1. Linux guest", check: () => boot(progress) },
+  { id: "guest", title: "1. Linux guest, 5 times", check: () => boot(progress) },
   { id: "disposal", title: "2. Without Symbol.asyncDispose", check: disposal },
   { id: "fill", title: "3. memory.fill after a grow", check: fill },
   { id: "grow", title: "4. Grow while threads end, with the crash workaround", check: () => growWhileThreadsEnd("lib"), runs: 10 },
-  { id: "recover", title: "5. Memory recovery on a full page", check: () => recover(progress) },
-  { id: "recover495", title: "5b. Memory recovery on a full page, with #495", check: () => recover(progress, "lib-495") },
-  { id: "restart", title: "6. Opening and closing 20 guests, without #495", check: () => restart("lib", progress) },
-  { id: "restart495", title: "7. Opening and closing 20 guests, with #495", check: () => restart("lib-495", progress) },
-  { id: "crash", title: "8. WebKit's crash, without Lowland", check: crash },
-  { id: "growoff", title: "9. Grow while threads end, without the crash workaround", check: () => growWhileThreadsEnd("lib-off"), runs: 10 },
+  { id: "parallel", title: "5. Short programs at once", check: () => parallel(progress) },
+  { id: "recover", title: "6. Memory recovery on a full page, without #495", check: () => recover(progress) },
+  { id: "recover495", title: "7. Memory recovery on a full page, with #495", check: () => recover(progress, "lib-495") },
+  { id: "restart", title: "8. Opening and closing 20 guests, without #495", check: () => restart("lib", progress) },
+  { id: "restart495", title: "9. Opening and closing 20 guests, with #495", check: () => restart("lib-495", progress) },
+  { id: "restartwake", title: "9b. Opening and closing 20 guests, without #495, ending sleeping workers after close", check: () => restart("lib-wake", progress) },
+  { id: "crash", title: "10. WebKit's crash, without Lowland", check: crash, runs: 10, summary: noCrash },
+  { id: "growoff", title: "11. Grow while threads end, without the crash workaround", check: () => growWhileThreadsEnd("lib-off"), runs: 10 },
 ];
 
 async function main() {
@@ -122,24 +141,27 @@ async function main() {
     location.replace("fresh.html");
     return;
   }
-  const { id, done = 0 } = state.running;
-  const { check, runs = 1 } = CHECKS.find((c) => c.id === id);
+  await hold();
+  const { id, done = 0, outcomes = [] } = state.running;
+  const { check, runs = 1, summary } = CHECKS.find((c) => c.id === id);
   state.running.fresh = false;
   await progress(runs > 1 ? `run ${done + 1} of ${runs}` : "start");
   const LIMIT = 10 * 60_000;
   let result;
   try {
     result = await Promise.race([
-      check(),
+      check(done, runs),
       sleep(LIMIT).then(() => { throw new Error(`no result in 10 minutes, at: ${state.running.at}`); }),
     ]);
+    if (summary) outcomes.push(result);
     if (done + 1 < runs) {
-      state.running = { id, at: "between runs", fresh: true, done: done + 1 };
+      state.running = { id, at: `between runs ${done + 1} and ${done + 2}`, fresh: true, done: done + 1, outcomes };
       save();
       location.replace("fresh.html");
       return;
     }
-    if (runs > 1) result = `PASS: ${runs} of ${runs} runs`;
+    if (summary) result = summary(outcomes);
+    else if (runs > 1) result = `PASS: ${runs} of ${runs} runs`;
   } catch (error) {
     result = `FAIL: ${runs > 1 ? `run ${done + 1} of ${runs}: ` : ""}${error?.message ?? error}`;
   }

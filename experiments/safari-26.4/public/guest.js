@@ -3,8 +3,12 @@
 import { STATUS_PORT, decide, readStatus } from "./protocol.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const limit = (promise, what, ms = 30_000) =>
-  Promise.race([promise, sleep(ms).then(() => { throw new Error(`no answer in ${ms / 1000} s: ${what}`); })]);
+// Clears its timer, which would otherwise keep the result, such as a closed machine, for `ms`.
+const limit = (promise, what, ms = 30_000) => {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${ms / 1000} s: ${what}`)), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+};
 const bytes = async (path) => {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
@@ -43,6 +47,10 @@ async function output(guest, argv) {
   return stdout;
 }
 
+/** Programs that the ordinary checks run at once. An iPhone's page has room for about 17. */
+const FEW = 4;
+const burst = (guest, count) => output(guest, ["sh", "-c", `for i in $(seq 1 ${count}); do /bin/true & done; wait`]);
+
 async function use(library) {
   const { machine, guest } = await start(4, library);
   try {
@@ -51,7 +59,7 @@ async function use(library) {
     expect("cat", await output(guest, ["cat", "/from-page"]), "from the page");
     await output(guest, ["sh", "-c", "seq 1 20000 | wc -l > /from-guest"]);
     expect("read", new TextDecoder().decode(await guest.fs.readFile("/from-guest")).trim(), "20000");
-    await output(guest, ["sh", "-c", "for i in $(seq 1 20); do /bin/true & done; wait"]);
+    await burst(guest, FEW);
   } finally {
     await limit(machine.close(), "close");
   }
@@ -62,20 +70,57 @@ export async function boot(progress) {
   const RUNS = 5;
   for (let i = 1; i <= RUNS; i++) {
     await progress(`machine ${i} of ${RUNS}`);
-    await use("lib");
-  }
-  return `PASS: ${RUNS} machines`;
-}
-
-/** The same 20 times in one page, 2 s apart: does the page get a closed machine's memory back? */
-export async function restart(library, progress) {
-  const RUNS = 20;
-  for (let i = 1; i <= RUNS; i++) {
-    await progress(`machine ${i} of ${RUNS}`);
-    try { await use(library); } catch (error) { throw new Error(`machine ${i} of ${RUNS}: ${error.message}`); }
+    try { await use("lib"); } catch (error) { throw new Error(`machine ${i} of ${RUNS}: ${error.message}`); }
     await sleep(2000);
   }
-  return `PASS: ${RUNS} machines`;
+  return `PASS: ${RUNS} machines, with ${FEW} programs at once`;
+}
+
+/** How many short programs can one new machine start at once, three times each? */
+export async function parallel(progress) {
+  const TRIES = 3;
+  const { machine, guest } = await start(4);
+  const passed = [];
+  let first = "";
+  for (const count of [4, 8, 12, 16, 20, 24, 32]) {
+    let good = 0;
+    for (let i = 0; i < TRIES; i++) {
+      await progress(`${count} programs at once, ${i + 1} of ${TRIES}`);
+      try { await burst(guest, count); good++; } catch (error) { first ||= `. First failure, at ${count}: ${error.message.trim().replaceAll("\n", " / ")}`; }
+      await sleep(2000);
+    }
+    passed.push([count, good]);
+  }
+  await limit(machine.close(), "close");
+  const text = `${passed.map(([count, good]) => `${count} at once ${good} of ${TRIES}`).join(", ")}${first}`;
+  if (passed[0][1] < TRIES) throw new Error(text);
+  return `PASS: ${text}`;
+}
+
+/**
+ * The same 20 times in one page, 2 s apart: does the page get a closed machine's memory back? If one
+ * fails, it is tried again every 2 s, to tell memory that comes back late from memory that is lost.
+ */
+export async function restart(library, progress) {
+  const RUNS = 20, PATIENCE = 60_000;
+  const late = [];
+  for (let i = 1; i <= RUNS; i++) {
+    await progress(`machine ${i} of ${RUNS}${late.length ? `, late: ${late.join("; ")}` : ""}`);
+    let first, since;
+    for (;;) {
+      try { await use(library); break; } catch (error) {
+        const text = error.message.trim().replaceAll("\n", " / ");
+        if (!first) { first = text; since = performance.now(); }
+        if (performance.now() - since > PATIENCE) throw new Error(`machine ${i} of ${RUNS} still fails after ${PATIENCE / 1000} s. First: ${first}. Last: ${text}${late.length ? `. Late before it: ${late.join("; ")}` : ""}`);
+      }
+      await progress(`machine ${i} of ${RUNS} failed (${first}), trying again${late.length ? `, late: ${late.join("; ")}` : ""}`);
+      await sleep(2000);
+    }
+    if (first) late.push(`machine ${i} worked ${((performance.now() - since) / 1000).toFixed(0)} s after it first failed (${first})`);
+    await sleep(2000);
+  }
+  if (late.length) throw new Error(`all ${RUNS} machines ran, but ${late.length} only after waiting: ${late.join("; ")}`);
+  return `PASS: ${RUNS} machines, with ${FEW} programs at once`;
 }
 
 /** The library must run where the disposal symbols are missing, and must not define them. */
