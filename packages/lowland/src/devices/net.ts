@@ -27,6 +27,10 @@ import {
 const RECEIVE_BACKLOG = 16;
 // Senders that do not wait, such as broadcast floods, are cut off here.
 const MAX_PENDING_FRAMES = 256;
+// The longest frame of a 1500-byte MTU with a VLAN tag, which is what Linux
+// takes unless its MTU is raised. Another guest can send longer ones, which are
+// lost, as on a real network; held, one could wait for buffers forever.
+const MAX_FRAME_BYTES = 1518;
 
 const NetFeatures = {
   /** The guest may leave a TCP or UDP checksum for the device to finish. */
@@ -141,6 +145,7 @@ class NetworkDriver implements VirtioDriver {
 
   #receive(frame: Uint8Array, segment_size?: number): void | Promise<void> {
     if (this.#lifetime.aborted || this.#pending.length >= MAX_PENDING_FRAMES) return;
+    if (segment_size === undefined && frame.byteLength > MAX_FRAME_BYTES) return;
     const pending: PendingFrame = { frame, segment_size };
     if (!this.#pending.length && this.#deliver(pending)) return;
     pending.frame = frame.slice();

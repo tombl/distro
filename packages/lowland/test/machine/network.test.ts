@@ -295,3 +295,24 @@ test("a NIC cuts large frames itself on a network that cannot", async () => {
   );
   await close_device(device);
 });
+
+test("a NIC drops a frame too long for the guest's buffers, and takes the next", async () => {
+  using lan = ethernetNetwork();
+  const nic: MacAddress = [2, 0, 0, 0, 0, 1];
+  const host: MacAddress = [2, 0, 0, 0, 0, 0x10];
+  const device = networkDevice(lan, { macAddress: nic });
+  const port = lan.addPort(() => {});
+  const side = guest(device);
+  // Teaches the switch where the NIC is, so that the frames below are unicast.
+  side.transmit(frame(BROADCAST, nic, 0));
+  await until(() => side.interrupts > 0);
+
+  side.listen();
+  await port.send(Uint8Array.from([...frame(nic, host, 1), ...new Uint8Array(4000)]));
+  const next = frame(nic, host, 0x42);
+  await port.send(next);
+  assert.deepEqual(side.received(next.byteLength), [...next]);
+
+  port.close();
+  await close_device(device);
+});
