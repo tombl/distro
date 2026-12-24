@@ -14,7 +14,7 @@ let
     # -fwasm-exceptions, which assembler-only invocations report as unused.
     "-wasm-enable-eh"
     # The standardized exnref encoding (try_table/throw_ref), chosen over the
-    # legacy one in "Userspace" in docs/architecture.md. LLVM 22 still
+    # legacy one in "Userspace" in docs/architecture.md. LLVM 23 still
     # defaults to legacy; spelled out so a default flip can't change it.
     "-wasm-use-legacy-eh=false"
   ];
