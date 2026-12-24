@@ -36,21 +36,12 @@ rec {
   # `pnpm artifacts` would leave them in a checkout.
   installBuilt =
     {
-      bytes ? null,
-      kernel ? null,
-      linux-guest ? null,
+      lowland ? null,
     }:
-    lib.concatStringsSep "\n" (
-      lib.optional (bytes != null) "cp -rT ${bytes}/dist packages/bytes/dist"
-      ++ lib.optionals (kernel != null) [
-        "cp -rT ${kernel}/dist packages/kernel/dist"
-        "cp ${kernel}/vmlinux.wasm packages/kernel/vmlinux.wasm"
-      ]
-      ++ lib.optionals (linux-guest != null) [
-        "cp -rT ${linux-guest}/dist packages/linux-guest/dist"
-        "cp ${linux-guest}/agent.img packages/linux-guest/agent.img"
-      ]
-    );
+    lib.optionalString (lowland != null) ''
+      cp -rT ${lowland}/dist packages/lowland/dist
+      cp ${lowland}/vmlinux.wasm ${lowland}/agent.img packages/lowland/
+    '';
 
   # A check that runs a package's own scripts against the source tree, the
   # same commands a developer runs, with the built workspace packages in place

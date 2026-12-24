@@ -28,11 +28,9 @@ API without preserving its multiple machine constructors.
 
 ```text
 packages/                  JavaScript workspace; package.nix is each package's recipe
-  bytes/                   @lowland/bytes (internal)
-  kernel/                  @lowland/kernel
-  guest/                   @lowland/guest, with the guest agent in agent/
+  lowland/                 lowland: machine, devices, network and guest client,
+                           with the guest agent in agent/
   image/                   @lowland/image
-  lowland/                 lowland facade and CLI
 
 apps/                      deployables, with the artifacts they own
   site/                    low.land: browser application, image, boot files, deployment
@@ -61,20 +59,14 @@ by-name package whose metadata does not opt out.
 
 ## Package factoring
 
-### `@lowland/bytes`
+One package, `lowland`, holds the host library. Its parts are directories with
+their own entry points rather than packages, because they are released
+together and share the binary structure helpers in `src/bytes`, which are not
+exported.
 
-This internal package contains the binary structure and byte-buffer helpers
-used by the kernel and guest packages. Applications must not import it. Its
-README states that it has no compatibility promise.
+### `lowland/machine`
 
-It remains a private workspace package. Each published package that uses it
-lists it in `bundledDependencies`, so its release tarball contains a private
-copy and no separate `@lowland/bytes` release or version coordination is
-required.
-
-### `@lowland/kernel`
-
-This package owns the host side of the kernel boundary:
+This part owns the host side of the kernel boundary:
 
 - the packaged `vmlinux.wasm`;
 - WebAssembly memory and worker lifecycle;
@@ -88,16 +80,16 @@ The TypeScript source currently published from the Linux checkout moves here.
 The GPL kernel and other compiled sources remain in the Linux repository. This
 repository materializes the resulting `vmlinux.wasm` as a regular ignored file
 next to the JavaScript package before development or packaging. The library
-continues to load it with `new URL("./vmlinux.wasm", import.meta.url)`; callers
+continues to load it with `new URL("../../vmlinux.wasm", import.meta.url)`; callers
 never pass a URL, byte array, or `WebAssembly.Module`.
 
-### `@lowland/guest`
+### `lowland/guest`
 
-This package owns one optional integration: the Lowland guest agent.
+This part owns one optional integration: the Lowland guest agent.
 
-- The host protocol client exposes the existing process, filesystem, syscall,
-  and networking APIs.
-- The package ships the agent boot disk as an EROFS asset.
+- The host protocol client exposes the existing process, filesystem and syscall
+  APIs. Networking is a separate part, `lowland/network`.
+- It ships the agent boot disk as an EROFS asset.
 - `guestAgent()` returns the agent API and is also a machine plugin provider.
 - It does not boot machines, re-export kernel devices, or ship BusyBox.
 
@@ -166,7 +158,7 @@ kernel's low-level initramfs handoff for custom embeddings and focused kernel
 tests, but canonical packages do not use it. A disk is a device supplied by a
 plugin like any other integration.
 
-The advanced plugin surface can live at `@lowland/kernel/plugin`:
+The advanced plugin surface can live at `lowland/machine/plugin`:
 
 ```ts
 export const machinePlugin: unique symbol;
@@ -353,7 +345,7 @@ pnpm build
 
 Kernel iteration uses the already-supported lazy `fetchurl` override approach:
 build a local Linux checkout with a Nix expression and copy its package output
-into `packages/kernel/`. Other native dependencies use the same package-scope
+into `packages/lowland/`. Other native dependencies use the same package-scope
 override pattern. The contributing guide should contain concrete recipes for
 JavaScript-only work, kernel worktrees, userspace packages such as BusyBox, and
 toolchain work.
@@ -382,7 +374,7 @@ statuses remain product requirements. Shell tooling needed by those jobs is
 packaged with `writeShellApplication` instead of being reimplemented inline in
 YAML.
 
-Networking is opt-in. `@lowland/guest` documents separate recipes for native
+Networking is opt-in. `lowland/network` documents separate recipes for native
 TCP networking in Node and Fetch-backed HTTP networking in browsers; the
 zero-argument facade does not silently select either transport.
 
@@ -392,7 +384,7 @@ CI application.
 
 ## Migration sequence
 
-1. Move the kernel host TypeScript into `packages/kernel`, materialize its wasm
+1. Move the kernel host TypeScript into `packages/`, materialize its wasm
    artifact, and remove the dangling workspace checkout dependency.
 2. Introduce `bootMachine()` and the symbol-based plugin protocol; adapt virtio
    devices as plugins without changing their device APIs.

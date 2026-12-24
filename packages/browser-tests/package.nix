@@ -1,8 +1,6 @@
 {
-  bytes,
   lib,
-  kernel,
-  linux-guest,
+  lowland,
   pkgs,
   playwright,
   test-assets,
@@ -32,7 +30,7 @@ let
     project:
     check {
       inherit project;
-      built = { inherit bytes kernel linux-guest; };
+      built = { inherit lowland; };
       assets = [
         "boot.cpio"
         "opfs-disk-worker.js"

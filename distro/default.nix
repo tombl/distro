@@ -83,7 +83,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
 
       # Early platform tests boot without the guest agent so a broken SDK
       # cannot hide whether the kernel and libc reached userspace correctly.
-      vm-test = callPackage ./build-support/vm-test { inherit (self.jsPackages) kernel; };
+      vm-test = callPackage ./build-support/vm-test { inherit (self.jsPackages.lowland) machine; };
 
       # The image constructor; see build-support/image/default.nix for its
       # arguments. It resolves package dependencies by name against this
@@ -126,9 +126,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       # The npm namespace: packages/<name>, built from this repository's own
       # source. Recipes here see these names first, then the scope.
       jsPackages = lib.makeScope self.newScope (js: {
-        bytes = js.callPackage ../packages/bytes/package.nix { };
-        kernel = js.callPackage ../packages/kernel/package.nix { };
-        linux-guest = js.callPackage ../packages/linux-guest/package.nix { };
+        lowland = js.callPackage ../packages/lowland/package.nix { };
         runner = js.callPackage ../packages/runner/package.nix { };
         browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
         # The fixed layout of test assets that scripts/test-assets.ts reads.

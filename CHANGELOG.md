@@ -4,10 +4,10 @@
 
 ### Added
 
-- `@lowland/kernel` runs an SMP Linux kernel compiled to WebAssembly and
+- `lowland/machine` runs an SMP Linux kernel compiled to WebAssembly and
   exposes extensible machine lifecycle and virtio block, console, filesystem,
   network, vsock, and entropy device APIs.
-- `@lowland/guest` provides a bootable guest SDK with process execution and
+- `lowland/guest` provides a bootable guest SDK with process execution and
   streaming I/O, filesystem and mount operations, labeled EROFS or ext4 root
   disks, and optional temporary writable overlays.
 - Node and browser virtio-fs adapters share host directories with guests,
@@ -31,9 +31,9 @@
   24.15 or later.
 - Updated the WebAssembly architecture port to Linux 7.1 and moved immutable
   system images from SquashFS to EROFS.
-- Published packages bundle their private binary-data helpers so applications
-  only need to install the public kernel and guest packages.
-- **Breaking:** `@lowland/kernel` no longer exposes its virtio layer. Custom
+- One published package, `lowland`, holds the kernel, the machine and the guest
+  client.
+- **Breaking:** the machine API no longer exposes its virtio layer. Custom
   devices built on `VirtioController`, `VirtioDriver`, `VirtioDeviceOptions`,
   `VirtqueueHandler`, and the `Virtqueue*` types are no longer supported, and
   `DeviceTreeNode` and `MachineSetup.deviceTree` are removed. Devices are typed
@@ -55,7 +55,7 @@
 - **Breaking (kernel ABI):** the `virtio.reset` import takes the address of a
   word the host sets once a device has finished with guest memory, and the
   kernel waits for it before reusing that memory. The kernel and
-  `@lowland/kernel` must be updated together.
+  `lowland` must be updated together.
 
 ### Fixed
 

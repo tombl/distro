@@ -1,10 +1,8 @@
 {
-  bytes,
   callPackage,
   pkgs,
   lib,
-  kernel,
-  linux-guest,
+  lowland,
   node-workspace,
   test-assets,
 }:
@@ -16,9 +14,7 @@ let
     pname = "runner-app";
     version = "0.0.0";
     src = node-workspace.source [
-      "packages/bytes"
-      "packages/kernel"
-      # @lowland/guest is the built package, linked in below.
+      # lowland is the built package, copied in below.
       "packages/runner/src"
       "scripts/pack-package.mjs"
       "tsconfig.base.json"
@@ -31,31 +27,17 @@ let
       node-workspace.pnpm
     ];
 
-    buildPhase = ''
-      runHook preBuild
-
-      cp ${kernel}/vmlinux.wasm packages/kernel/vmlinux.wasm
-      cp -r ${kernel}/dist packages/kernel/dist
-      cp -r ${bytes}/dist packages/bytes/dist
-      rm packages/runner/node_modules/@lowland/guest
-      ln -s ${linux-guest} packages/runner/node_modules/@lowland/guest
-
-      runHook postBuild
-    '';
+    dontBuild = true;
 
     installPhase = ''
       runHook preInstall
 
-      mkdir -p $out/node_modules/@lowland/bytes $out/node_modules/@tombl
+      mkdir -p $out/node_modules/lowland
       cp packages/runner/src/run.ts $out/run.ts
       cp packages/runner/src/disk-worker.ts $out/disk-worker.ts
       cp packages/runner/src/shares.ts $out/shares.ts
       cp packages/runner/package.json $out/package.json
-      cp -RL ${bytes}/. $out/node_modules/@lowland/bytes/
-      cp -RL packages/runner/node_modules/@lowland/kernel $out/node_modules/@lowland/kernel
-      mkdir $out/node_modules/@lowland/guest
-      cp ${linux-guest}/package.json $out/node_modules/@lowland/guest/package.json
-      cp -r ${linux-guest}/dist $out/node_modules/@lowland/guest/dist
+      cp -r ${lowland}/package.json ${lowland}/dist ${lowland}/vmlinux.wasm $out/node_modules/lowland/
 
       runHook postInstall
     '';
@@ -81,7 +63,7 @@ let
   integration = node-workspace.mkTest {
     name = "linux-runner-integration-test";
     paths = [ "packages/runner" ];
-    built = { inherit bytes kernel linux-guest; };
+    built = { inherit lowland; };
     assets = test-assets.select [
       "boot.cpio"
       "runner-console.erofs"
