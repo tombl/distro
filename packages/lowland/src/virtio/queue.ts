@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { Struct, U16LE, U32LE, U64LE } from "../bytes/index.ts";
-import { assert } from "../internal/assert.ts";
+import { assert } from "../assert.ts";
 
 export const TransportFeatures = {
   VERSION_1: 1n << 32n,

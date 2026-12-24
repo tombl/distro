@@ -21,10 +21,10 @@ import { createServer, type IncomingMessage } from "node:http";
 import net from "node:net";
 import { type Duplex } from "node:stream";
 import { test } from "node:test";
-import { hostFetchNetwork } from "../../src/network/http-to-fetch.ts";
-import type { NetworkOptions, TcpSession } from "../../src/guest/index.ts";
-import { build_request_corpus, type CorpusEntry } from "./fuzz.ts";
-import { collect } from "../guest/helpers.ts";
+import { hostFetchNetwork } from "./http-to-fetch.ts";
+import type { NetworkOptions, TcpSession } from "../guest/index.ts";
+import { build_request_corpus, type CorpusEntry } from "../../test/fuzz.ts";
+import { collect } from "../../test/helpers.ts";
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();

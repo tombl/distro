@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { createServer, type AddressInfo } from "node:net";
-import { guest_test } from "./fixture.ts";
-import { collect, connect_with_retry, pattern_bytes, read_with_retransmit } from "./helpers.ts";
+import { guest_test } from "../../test/guest.ts";
+import {
+  collect,
+  connect_with_retry,
+  pattern_bytes,
+  read_with_retransmit,
+} from "../../test/helpers.ts";
 
 guest_test("networking", async (t, fixture) => {
   const guest = await fixture.spawn();

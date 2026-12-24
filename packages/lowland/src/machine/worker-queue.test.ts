@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
-import { bootMachine } from "../../src/machine/index.ts";
-import { guestAgent } from "../../src/guest/index.ts";
-import { root_device } from "./assets.ts";
-import { collect } from "./helpers.ts";
+import { bootMachine } from "./index.ts";
+import { guestAgent } from "../guest/index.ts";
+import { root_device } from "../../test/assets.ts";
+import { collect } from "../../test/helpers.ts";
 
 // Firefox can queue a new worker until another process exits. Delay the
 // worker's first message so it cannot run guest code. On one CPU, cat can

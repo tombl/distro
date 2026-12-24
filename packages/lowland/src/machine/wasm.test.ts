@@ -5,14 +5,14 @@ import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
-import { blockDevice } from "../../src/devices/block.ts";
-import type { Device } from "../../src/virtio/device.ts";
-import { consoleDevice } from "../../src/devices/console.ts";
-import { fileSystemDevice } from "../../src/devices/fs.ts";
-import { ethernetDevice, ethernetNetwork } from "../../src/devices/net.ts";
-import { vsockDevice } from "../../src/devices/vsock.ts";
-import { serveDevice, serveDeviceError, workerDevice } from "../../src/virtio/remote.ts";
-import { attach_devices, close_device, TestDevice } from "./virtio-fixture.ts";
+import { blockDevice } from "../devices/block.ts";
+import type { Device } from "../virtio/device.ts";
+import { consoleDevice } from "../devices/console.ts";
+import { fileSystemDevice } from "../devices/fs.ts";
+import { ethernetDevice, ethernetNetwork } from "../devices/net.ts";
+import { vsockDevice } from "../devices/vsock.ts";
+import { serveDevice, serveDeviceError, workerDevice } from "../virtio/remote.ts";
+import { attach_devices, close_device, TestDevice } from "../../test/virtio.ts";
 import {
   allocate_shared_memory,
   create_halt_error,
@@ -21,8 +21,8 @@ import {
   uncatchable,
   user_module_imports_supported,
   type UserWidth,
-} from "../../src/machine/wasm.ts";
-import { read_wasm_function_imports } from "../../src/machine/wasm_binary.ts";
+} from "./wasm.ts";
+import { read_wasm_function_imports } from "./wasm_binary.ts";
 
 // Assembles WebAssembly text with wasm-tools, which the Nix devshell provides.
 function wat(source: string) {

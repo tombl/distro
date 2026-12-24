@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileSystemDevice } from "../../src/machine/index.ts";
-import { NodeFS } from "../../src/node/fs.ts";
-import { guest_test } from "./fixture.ts";
+import { fileSystemDevice } from "../machine/index.ts";
+import { NodeFS } from "./fs.ts";
+import { guest_test } from "../../test/guest.ts";
 
 guest_test("node virtio-fs adapter mounts in a guest", async (t, fixture) => {
   const shared = await mkdtemp(path.join(tmpdir(), "linux-guest-node-mount-"));

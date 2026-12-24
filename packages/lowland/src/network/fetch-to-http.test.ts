@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { guestFetchHandler } from "../../src/network/fetch-to-http.ts";
-import type { NetworkAttachment, TcpConnection } from "../../src/guest/index.ts";
-import { guest_test, type TestGuest } from "./fixture.ts";
-import { connect_with_retry } from "./helpers.ts";
+import { guestFetchHandler } from "./fetch-to-http.ts";
+import type { NetworkAttachment, TcpConnection } from "../guest/index.ts";
+import { guest_test, type TestGuest } from "../../test/guest.ts";
+import { connect_with_retry } from "../../test/helpers.ts";
 
 const encoder = new TextEncoder();
 

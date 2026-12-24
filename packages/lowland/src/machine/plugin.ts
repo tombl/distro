@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { Machine } from "./index.ts";
+import type { Machine } from "./boot.ts";
 import type { Device } from "../virtio/device.ts";
 
 /** Returns the machine plugin represented by a higher-level object. */

@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer as create_http_server, type Server as HttpServer } from "node:http";
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
-import { guest_test, type OutboundSession, type TestFixture } from "./fixture.ts";
-import { collect, pattern_bytes } from "./helpers.ts";
+import { guest_test, type OutboundSession, type TestFixture } from "../../test/guest.ts";
+import { collect, pattern_bytes } from "../../test/helpers.ts";
 
 const decoder = new TextDecoder();
 

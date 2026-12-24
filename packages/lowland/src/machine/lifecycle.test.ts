@@ -1,14 +1,9 @@
-import {
-  bootConsole,
-  bootMachine,
-  consoleDevice,
-  MachinePanicError,
-} from "../../src/machine/index.ts";
-import type { MachinePlugin } from "../../src/machine/plugin.ts";
+import { bootConsole, bootMachine, consoleDevice, MachinePanicError } from "./index.ts";
+import type { MachinePlugin } from "./plugin.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lifecycle_assets } from "./assets.ts";
-import { closed_input } from "./helpers.ts";
+import { lifecycle_assets } from "../../test/assets.ts";
+import { closed_input } from "../../test/helpers.ts";
 
 function output_sink(output: { text: string }) {
   const decoder = new TextDecoder();

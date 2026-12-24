@@ -22,13 +22,21 @@ rec {
   # package rebuilds (and everything downstream retests) only when its own
   # inputs change rather than on every commit. Packages keep their Nix recipe
   # beside their source; the recipe is not an input of the build it describes.
-  source =
-    paths:
+  source = sourceWhere (_: true);
+
+  # The same without the tests that sit beside the code, which a build does
+  # not read.
+  sourceWithoutTests = sourceWhere (file: !file.hasExt "test.ts");
+
+  sourceWhere =
+    keep: paths:
     lib.fileset.toSource {
       inherit root;
       fileset = lib.fileset.unions (
         [ manifests ]
-        ++ map (path: lib.fileset.fileFilter (file: !file.hasExt "nix") (root + "/${path}")) paths
+        ++ map (
+          path: lib.fileset.fileFilter (file: !file.hasExt "nix" && keep file) (root + "/${path}")
+        ) paths
       );
     };
 

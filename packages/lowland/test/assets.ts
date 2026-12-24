@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { blockDevice } from "../../src/machine/index.ts";
-import { testAsset } from "../../../../scripts/test-assets.ts";
+import { blockDevice } from "../src/machine/index.ts";
+import { testAsset } from "../../../scripts/test-assets.ts";
 
 async function asset(name: string) {
   return readFile(await testAsset(name));

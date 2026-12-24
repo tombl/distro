@@ -5,7 +5,7 @@ import {
   type MachinePlugin,
   type MachinePluginProvider,
 } from "../machine/plugin.ts";
-import { assert } from "../internal/assert.ts";
+import { assert } from "../assert.ts";
 import {
   PackedVirtqueue,
   publish_virtqueue_completion,

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-import { assert } from "../internal/assert.ts";
-import { listen_endpoint, post_endpoint, type Endpoint } from "../internal/endpoint.ts";
-export type { Endpoint } from "../internal/endpoint.ts";
+import { assert } from "../assert.ts";
+import { listen_endpoint, post_endpoint, type Endpoint } from "../endpoint.ts";
+export type { Endpoint } from "../endpoint.ts";
 import {
   type BusDevice,
   type ConnectedVirtioDevice,

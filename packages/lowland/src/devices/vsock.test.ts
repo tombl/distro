@@ -2,8 +2,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { vsockDevice } from "../../src/devices/vsock.ts";
-import { attach_devices, close_device } from "./virtio-fixture.ts";
+import { vsockDevice } from "./vsock.ts";
+import { attach_devices, close_device } from "../../test/virtio.ts";
 
 const HEADER_SIZE = 44;
 const RING_SIZE = 64;

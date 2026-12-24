@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { Struct, U16LE } from "../bytes/index.ts";
-import { assert } from "../internal/assert.ts";
+import { assert } from "../assert.ts";
 import { type Device, public_handle, VirtioDevice } from "../virtio/device.ts";
 import type { Virtqueue } from "../virtio/queue.ts";
 import { RxQueue } from "../virtio/rx.ts";

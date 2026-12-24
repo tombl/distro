@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blockDevice, bootMachine } from "../../src/machine/index.ts";
-import { guestAgent, SystemError } from "../../src/guest/index.ts";
-import { ext4_root_device, root_device, wrong_root_device } from "./assets.ts";
-import { guest_test } from "./fixture.ts";
-import { collect } from "./helpers.ts";
+import { blockDevice, bootMachine } from "../machine/index.ts";
+import { guestAgent, SystemError } from "./index.ts";
+import { ext4_root_device, root_device, wrong_root_device } from "../../test/assets.ts";
+import { guest_test } from "../../test/guest.ts";
+import { collect } from "../../test/helpers.ts";
 
 async function boot(
   root: ReturnType<typeof root_device>,

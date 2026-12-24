@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { DeviceTreeNode } from "./devicetree.ts";
-import { assert } from "../internal/assert.ts";
+import { assert } from "../assert.ts";
 import type { Imports } from "./wasm.ts";
 import {
   type BusDevice,

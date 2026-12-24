@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { SeekMode, SystemError } from "../../src/guest/index.ts";
-import { guest_test } from "./fixture.ts";
-import { pattern_bytes } from "./helpers.ts";
+import { SeekMode, SystemError } from "./index.ts";
+import { guest_test } from "../../test/guest.ts";
+import { pattern_bytes } from "../../test/helpers.ts";
 
 guest_test("filesystem", async (t, fixture) => {
   const { fs } = await fixture.spawn();

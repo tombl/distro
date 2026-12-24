@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { bootMachine, vsockDevice } from "../../src/machine/index.ts";
-import { O } from "../../src/guest/abi.ts";
-import { GuestSession } from "../../src/guest/conn.ts";
-import { SystemError } from "../../src/guest/index.ts";
-import { getpid, kill, openat, read, reap, spawn } from "../../src/guest/syscalls.ts";
-import { agent_device, root_device } from "./assets.ts";
-import { guest_test } from "./fixture.ts";
-import { collect, pattern_bytes } from "./helpers.ts";
+import { bootMachine, vsockDevice } from "../machine/index.ts";
+import { O } from "./abi.ts";
+import { GuestSession } from "./conn.ts";
+import { SystemError } from "./index.ts";
+import { getpid, kill, openat, read, reap, spawn } from "./syscalls.ts";
+import { agent_device, root_device } from "../../test/assets.ts";
+import { guest_test } from "../../test/guest.ts";
+import { collect, pattern_bytes } from "../../test/helpers.ts";
 
 guest_test("processes", async (t, fixture) => {
   const guest = await fixture.spawn();

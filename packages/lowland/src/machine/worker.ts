@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-import { listen_endpoint, post_endpoint } from "../internal/endpoint.ts";
+import { listen_endpoint, post_endpoint } from "../endpoint.ts";
 import { platform } from "./platform.ts";
-import { assert } from "../internal/assert.ts";
+import { assert } from "../assert.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
   allocate_shared_memory,

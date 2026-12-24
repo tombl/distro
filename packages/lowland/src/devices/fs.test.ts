@@ -7,11 +7,11 @@ import {
   FSError,
   type FSSetAttributes,
   fileSystemDevice,
-} from "../../src/machine/index.ts";
-import { SeekMode } from "../../src/guest/index.ts";
-import { getdents_inode } from "./assets.ts";
-import { guest_test } from "./fixture.ts";
-import { pattern_bytes } from "./helpers.ts";
+} from "../machine/index.ts";
+import { SeekMode } from "../guest/index.ts";
+import { getdents_inode } from "../../test/assets.ts";
+import { guest_test } from "../../test/guest.ts";
+import { pattern_bytes } from "../../test/helpers.ts";
 
 const FileType = {
   directory: 0o040000,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { type Allocated, Bytes, Struct, U32BE, U64BE, U8, type Unwrap } from "../bytes/index.ts";
-import { assert, unreachable } from "../internal/assert.ts";
+import { assert, unreachable } from "../assert.ts";
 
 const FDT_MAGIC = 0xd00dfeed;
 const FDT_BEGIN_NODE = 0x00000001;

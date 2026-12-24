@@ -15,7 +15,7 @@ import {
   parse_status_line,
   serialize_head,
   strip_hop_by_hop,
-} from "../../src/network/http.ts";
+} from "./http.ts";
 import {
   chunked_frame,
   int,
@@ -23,8 +23,8 @@ import {
   random_bytes,
   random_headers,
   split_bytes,
-} from "./fuzz.ts";
-import { collect } from "../guest/helpers.ts";
+} from "../../test/fuzz.ts";
+import { collect } from "../../test/helpers.ts";
 
 const encoder = new TextEncoder();
 

@@ -9,8 +9,8 @@ import {
   post_endpoint,
   type EmitterEndpoint,
   type Endpoint,
-} from "../internal/endpoint.ts";
-import { assert } from "../internal/assert.ts";
+} from "../endpoint.ts";
+import { assert } from "../assert.ts";
 
 export interface WorkerHandle {
   post(message: unknown, transfer?: Transferable[]): void;

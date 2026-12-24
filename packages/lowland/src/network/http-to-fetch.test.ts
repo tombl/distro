@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { type AddressInfo } from "node:net";
 import { test } from "node:test";
-import { bootMachine, consoleDevice, entropyDevice } from "../../src/machine/index.ts";
+import { bootMachine, consoleDevice, entropyDevice } from "../machine/index.ts";
 import {
   createNetwork,
   guestAgent,
@@ -11,11 +11,11 @@ import {
   type NetworkOptions,
   type NetworkAttachment,
   type TcpSession,
-} from "../../src/guest/index.ts";
-import { hostFetchNetwork } from "../../src/network/http-to-fetch.ts";
-import { ByteReader } from "../../src/network/http.ts";
-import { root_device } from "./assets.ts";
-import { closed_input, collect, console_output, pattern_bytes } from "./helpers.ts";
+} from "../guest/index.ts";
+import { hostFetchNetwork } from "./http-to-fetch.ts";
+import { ByteReader } from "./http.ts";
+import { root_device } from "../../test/assets.ts";
+import { closed_input, collect, console_output, pattern_bytes } from "../../test/helpers.ts";
 
 const decoder = new TextDecoder();
 

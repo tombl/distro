@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { Machine } from "./index.ts";
+import type { Machine } from "./boot.ts";
 import {
   machinePlugin,
   type MachinePlugin,

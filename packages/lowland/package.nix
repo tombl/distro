@@ -27,34 +27,29 @@ let
     node-workspace.pnpm
   ];
 
-  # The machine and its devices alone, compiled without Node's types and
-  # tested. vm-test boots kernels through it, so those checks rerun only when
-  # the machine or the kernel changes, not the rest of the package.
+  # The machine and its devices alone. vm-test boots kernels through it, so
+  # those checks rerun only when the machine or the kernel changes, not the
+  # rest of the package.
   machine = pkgs.stdenvNoCC.mkDerivation {
     pname = "lowland-machine";
     inherit version;
-    src = node-workspace.source [
+    src = node-workspace.sourceWithoutTests [
+      "packages/lowland/src/assert.ts"
       "packages/lowland/src/bytes"
       "packages/lowland/src/devices"
-      "packages/lowland/src/internal"
+      "packages/lowland/src/endpoint.ts"
       "packages/lowland/src/machine"
       "packages/lowland/src/virtio"
-      "packages/lowland/test/machine"
-      "packages/lowland/test/tsconfig.json"
       "packages/lowland/tsconfig.json"
-      "packages/lowland/tsconfig.web.json"
       "tsconfig.base.json"
     ];
     env.CI = "true";
     pnpmDeps = node-workspace.deps;
-    nativeBuildInputs = nativeBuildInputs ++ [ pkgs.wasm-tools ];
+    inherit nativeBuildInputs;
 
     buildPhase = ''
       runHook preBuild
 
-      cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
-      pnpm --filter=lowland check
-      pnpm --filter=lowland test:machine
       pnpm --filter=lowland build
 
       runHook postBuild
@@ -65,7 +60,7 @@ let
 
       mkdir -p $out
       cp -r packages/lowland/dist $out/dist
-      cp packages/lowland/vmlinux.wasm packages/lowland/package.json $out/
+      cp ${linux}/vmlinux.wasm packages/lowland/package.json $out/
 
       runHook postInstall
     '';
@@ -74,7 +69,7 @@ let
   package = pkgs.stdenvNoCC.mkDerivation {
     pname = "lowland";
     inherit version nativeBuildInputs;
-    src = node-workspace.source [
+    src = node-workspace.sourceWithoutTests [
       "packages/lowland/LICENSE"
       "packages/lowland/README.md"
       "packages/lowland/src"
@@ -110,6 +105,7 @@ let
     name = "lowland-integration-test";
     paths = [ "packages/lowland" ];
     built = { };
+    nativeBuildInputs = [ pkgs.wasm-tools ];
     assets = test-assets.select [
       "agent.img"
       "boot.cpio"
@@ -125,7 +121,7 @@ let
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
       cp ${agentDisk} packages/lowland/agent.img
       pnpm --filter=lowland check
-      timeout --kill-after=5 300 pnpm --filter=lowland test:guest
+      timeout --kill-after=5 300 pnpm --filter=lowland test
     '';
   };
 in

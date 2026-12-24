@@ -2,16 +2,16 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bootMachine, type Machine } from "../../src/machine/index.ts";
-import { configure_machine, run_machine_booted } from "../../src/machine/plugin-internal.ts";
+import { bootMachine, type Machine } from "./index.ts";
+import { configure_machine, run_machine_booted } from "./plugin-internal.ts";
 import {
   bootConsole,
   machinePlugin,
   type MachinePlugin,
   type MachinePluginProvider,
-} from "../../src/machine/plugin.ts";
-import { public_handle } from "../../src/virtio/device.ts";
-import { close_device, TestDevice } from "./virtio-fixture.ts";
+} from "./plugin.ts";
+import { public_handle } from "../virtio/device.ts";
+import { close_device, TestDevice } from "../../test/virtio.ts";
 
 function machine_stub(): Machine {
   const closed = Promise.resolve();

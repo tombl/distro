@@ -5,5 +5,5 @@
     "noEmit": true,
     "types": []
   },
-  "exclude": ["src/node"]
+  "exclude": ["src/node", "src/**/*.test.ts"]
 }
