@@ -102,8 +102,14 @@ type Arg =
   | number
   | bigint
   | GuestFd // passed as its fd number
-  | { in: Uint8Array }
+  | { in: Uint8Array; text?: string } // `text` names it in an error
   | { out: number; ret_sized?: boolean };
+
+/** Says what failed, such as `ENOENT: openat "/tmp/x"`. */
+function failure(errno: number, call: string, ...operands: string[]) {
+  const what = [call, ...operands.map((operand) => JSON.stringify(operand))].join(" ");
+  return new SystemError(errno, `${new SystemError(errno).message}: ${what}`);
+}
 
 function syscall(session: GuestSession, nr: number, ...args: Arg[]) {
   return syscall_with(session, nr, args);
@@ -162,7 +168,13 @@ async function syscall_with(
     return { ret: reply.ret, errno: reply.errno, out };
   });
 
-  if (ret === -1n) throw new SystemError(errno);
+  if (ret === -1n) {
+    const name = Object.entries(NR).find(([, number]) => number === nr)?.[0] ?? `syscall ${nr}`;
+    const operands = args.map((arg) =>
+      typeof arg === "object" && "text" in arg ? arg.text : null,
+    );
+    throw failure(errno, name, ...operands.filter((text) => typeof text === "string"));
+  }
   return { ret, out };
 }
 
@@ -586,7 +598,8 @@ export async function spawn(
     const body = await lane.read(4);
     return { pid: U32LE.get(new DataView(body.buffer, body.byteOffset), 0) };
   });
-  if (result.pid === undefined) throw new SystemError(result.errno);
+  // The program or the directory may be what is missing: errno is the same.
+  if (result.pid === undefined) throw failure(result.errno, "spawn", argv[0]!, cwd);
   return result.pid;
 }
 
@@ -594,8 +607,8 @@ export async function spawn(
 // The agent rejects nothing here — an embedded NUL simply truncates the path
 // the kernel sees, and the resulting ENOENT is a fine answer to a nonsense
 // input on a personal system.
-function c_string(value: string): { in: Uint8Array } {
-  return { in: new TextEncoder().encode(value + "\0") };
+function c_string(value: string): { in: Uint8Array; text: string } {
+  return { in: new TextEncoder().encode(value + "\0"), text: value };
 }
 
 function nullable_c_string(value: string | null): number | { in: Uint8Array } {
