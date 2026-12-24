@@ -1,6 +1,8 @@
+diff --git a/library/core/src/ffi/primitives.rs b/library/core/src/ffi/primitives.rs
+index 11dad9a6..eba30ded 100644
 --- a/library/core/src/ffi/primitives.rs
 +++ b/library/core/src/ffi/primitives.rs
-@@ -139,8 +139,9 @@
+@@ -139,8 +139,9 @@ mod c_long_definition {
      crate::cfg_select! {
          any(
              all(target_pointer_width = "64", not(windows)),

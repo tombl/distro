@@ -8,14 +8,14 @@ specific to WALI, but its target shares arch, os and env with any other
 wasm32 Linux port, so library code had no cfg to tell them apart. Setting
 target_vendor = "wali" gives core, std and libc that discriminator.
 ---
- .../rustc_target/src/spec/targets/wasm32_wali_linux_musl.rs    | 3 +++
+ compiler/rustc_target/src/spec/targets/wasm32_wali_linux_musl.rs | 3 +++
  1 file changed, 3 insertions(+)
 
 diff --git a/compiler/rustc_target/src/spec/targets/wasm32_wali_linux_musl.rs b/compiler/rustc_target/src/spec/targets/wasm32_wali_linux_musl.rs
 index 3c64948a..6aef6401 100644
 --- a/compiler/rustc_target/src/spec/targets/wasm32_wali_linux_musl.rs
 +++ b/compiler/rustc_target/src/spec/targets/wasm32_wali_linux_musl.rs
-@@ -5,6 +5,9 @@
+@@ -5,6 +5,9 @@ use crate::spec::{Arch, Cc, LinkerFlavor, Target, TargetMetadata, base};
  
  pub(crate) fn target() -> Target {
      let mut options = base::linux_wasm::opts();
