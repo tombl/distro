@@ -35,9 +35,12 @@ control, [stop the whole machine](recipes/programs.md#run-untrusted-code-with-a-
 program.
 
 **Memory** is limited to 256 MiB for each process by default and 4 GiB for the
-kernel. Browsers also limit the WebAssembly memory of a tab, so shut down
-machines you are done with. Safari frees a finished process's memory about a
-second late, and starting many programs quickly there can fail with `ENOMEM`.
+kernel. Files in a tmpfs, such as `/tmp` and changes to an overlay's root, use
+the kernel's share and take at least 64 KiB each. A build step can write about
+3.6 GiB of them, and then fails with `No space left on device`. Browsers also
+limit the WebAssembly memory of a tab, so shut down machines you are done with.
+Safari frees a finished process's memory about a second late, and starting many
+programs quickly there can fail with `ENOMEM`.
 
 ## Security
 
