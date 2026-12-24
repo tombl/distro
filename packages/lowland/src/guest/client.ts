@@ -394,6 +394,8 @@ class GuestClient {
 
   async writeFile(path: string, data: FileData, options: WriteFileOptions = {}) {
     const session = this.#session;
+    // Checked before the file is truncated.
+    if (typeof data === "string") throw new TypeError("for text, use writeTextFile()");
     options.signal?.throwIfAborted();
     let flags = O.WRONLY | O.CLOEXEC;
     if (options.create ?? true) flags |= O.CREAT;
@@ -595,7 +597,9 @@ class GuestClient {
   }
 
   async spawn(argv: readonly string[], options: SpawnOptions = {}) {
-    if (!argv.length) throw new TypeError("spawn argv must not be empty");
+    if (!Array.isArray(argv) || !argv.length) {
+      throw new TypeError('spawn argv must be an array such as ["ls", "-l"]');
+    }
     const stdio = stdio_of(options);
     const { signal } = options;
     signal?.throwIfAborted();

@@ -137,6 +137,27 @@ test("init leaves the guest on its initramfs", async (t) => {
   assert.match(await guest.fs.readTextFile("/proc/mounts"), /^tmpfs \/scratch tmpfs rw/m);
 });
 
+test("errors name what failed", async (t) => {
+  const { guest } = await boot(t, []);
+  const message = (expected: string) => (error: unknown) =>
+    error instanceof SystemError && error.message === expected;
+  await assert.rejects(guest.spawn(["nosuch"]), message('ENOENT: spawn "nosuch" "/"'));
+  await assert.rejects(
+    guest.spawn(["/init"], { cwd: "/nope" }),
+    message('ENOENT: spawn "/init" "/nope"'),
+  );
+  await guest.fs.mkdir("/twice");
+  await assert.rejects(guest.fs.mkdir("/twice"), message('EEXIST: mkdirat "/twice"'));
+  await assert.rejects(guest.fs.readFile("/nope"), message('ENOENT: openat "/nope"'));
+  await assert.rejects(
+    guest.mount("none", "/nope", { type: "tmpfs" }),
+    message('ENOENT: mount "none" "/nope" "tmpfs"'),
+  );
+  // A string has a length and iterates, so it would run a program called "u".
+  await assert.rejects(guest.run("uname -a" as never), /argv must be an array/);
+  await assert.rejects(guest.fs.writeFile("/text", "hi" as never), /use writeTextFile/);
+});
+
 test("enters a read-only root with its own mounts", async (t) => {
   const { guest } = await boot(t, [rootDevice()]);
   await guest.fs.mkdir("/system");
