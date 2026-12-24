@@ -56,6 +56,18 @@ let
   keys = pkgs.linkFarm "keys" {
     "site.pub" = pkgs.writeText "site.pub" "example public key\n";
   };
+  # Files that are stored uncompressed although their ends compress a little,
+  # and that nearly fill a block.
+  tails = pkgs.runCommand "tails" { } ''
+    mkdir $out
+    for size in 4066 4080 4091; do
+      LC_ALL=C awk -v size=$size 'BEGIN {
+        srand(size)
+        for (i = 64; i < size; i++) printf "%c", 1 + int(rand() * 255)
+      }' >$out/$size
+      truncate -s $size $out/$size
+    done
+  '';
   files = {
     "/etc/site.pub" = "${keys}/site.pub";
     "/etc/secret" = {
@@ -74,6 +86,7 @@ let
       mode = "0700";
     };
     "/etc/plain" = pkgs.writeText "plain" "plain\n";
+    "/etc/tails" = tails;
     # Directories onto ones apk created merge into them.
     "/etc" = pkgs.runCommand "merged-etc" { } ''
       mkdir $out
@@ -185,6 +198,7 @@ assert lib.assertMsg (fails [
         # Resolve a symlink supplied as a source, but keep links inside a
         # directory and those requested in the image's links attribute.
         test "$(cat erofs/etc/site.pub)" = "example public key"
+        diff -r ${tails} erofs/etc/tails
         test "$(debugfs -R 'cat /etc/site.pub' ${ext4} 2>/dev/null)" = "example public key"
         test "$(readlink erofs/etc/alias)" = merged
         test "$(readlink erofs/etc/current)" = site.pub

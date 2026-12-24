@@ -2,6 +2,7 @@
 # the image file.
 # Private to mkImage; arguments are validated and documented there.
 {
+  erofs-utils,
   pkgs,
   lib,
 }:
@@ -83,7 +84,7 @@ pkgs.runCommand "${name}.${format}"
     ]
     ++ system.nativeBuildInputs
     ++ lib.optionals (format == "ext4") [ pkgs.e2fsprogs ]
-    ++ lib.optionals (format == "erofs") [ pkgs.erofs-utils ];
+    ++ lib.optionals (format == "erofs") [ erofs-utils ];
     passthru = passthru // {
       inherit format label;
     };
