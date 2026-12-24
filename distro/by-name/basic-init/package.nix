@@ -237,6 +237,10 @@ in
       pty = installedCheck { name = "pty"; };
       ramfs-fallocate = installedCheck { name = "ramfs-fallocate"; };
       ramfs-truncate = installedCheck { name = "ramfs-truncate"; };
+      realloc-large = installedCheck {
+        name = "realloc-large";
+        cpus = 2;
+      };
       remote-memory = remoteMemoryCheck;
       scheduler-handoff = schedulerHandoffCheck;
       setjmp = setjmpCheck;
