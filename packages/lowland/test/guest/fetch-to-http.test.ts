@@ -6,9 +6,12 @@ import { connect_with_retry } from "./helpers.ts";
 
 const encoder = new TextEncoder();
 
-// tcpsvd hands the socket to the program as stdin and stdout. Draining the
-// request to EOF before replying avoids a close-with-unread-data RST that
-// would race the canned response.
+// tcpsvd hands the socket to the program as stdin and stdout. Read the whole
+// request before replying: closing with unread data resets the connection,
+// which would race the canned response. The client keeps its side open, so
+// stop at the blank line that ends the head, and count the body's bytes.
+const READ_HEAD = 'while IFS= read -r line; do echo "$line"; [ "$line" = "\r" ] && break; done';
+
 function serve(guest: TestGuest, port: number, script: string) {
   return guest.spawn(["tcpsvd", "-c", "2", "0.0.0.0", String(port), "sh", "-c", script]);
 }
@@ -51,7 +54,7 @@ network_test_case("fetchToHttp", async (t, fixture) => {
           "5\r\nhello\r\n6\r\n world\r\n0\r\nx-sum: 42\r\n\r\n",
       ),
     );
-    const server = await serve(guest, 8081, "cat >/dev/null; cat /tmp/chunked");
+    const server = await serve(guest, 8081, `${READ_HEAD} >/dev/null; cat /tmp/chunked`);
     const done = via(8081);
     try {
       const res = await connect_with_retry(() => done(new Request("http://guest.example/")));
@@ -69,7 +72,7 @@ network_test_case("fetchToHttp", async (t, fixture) => {
       "/tmp/http10",
       encoder.encode("HTTP/1.0 200 OK\r\ncontent-type: text/plain\r\n\r\nclose delimited body"),
     );
-    const server = await serve(guest, 8082, "cat >/dev/null; cat /tmp/http10");
+    const server = await serve(guest, 8082, `${READ_HEAD} >/dev/null; cat /tmp/http10`);
     const done = via(8082);
     try {
       const res = await connect_with_retry(() => done(new Request("http://guest.example/")));
@@ -82,7 +85,7 @@ network_test_case("fetchToHttp", async (t, fixture) => {
 
   await t.test("handles a 204 with no body", async () => {
     await guest.fs.writeFile("/tmp/no-content", encoder.encode("HTTP/1.1 204 No Content\r\n\r\n"));
-    const server = await serve(guest, 8083, "cat >/dev/null; cat /tmp/no-content");
+    const server = await serve(guest, 8083, `${READ_HEAD} >/dev/null; cat /tmp/no-content`);
     const done = via(8083);
     try {
       const res = await connect_with_retry(() => done(new Request("http://guest.example/")));
@@ -97,7 +100,7 @@ network_test_case("fetchToHttp", async (t, fixture) => {
 
   await t.test("serializes a bodyless GET", async () => {
     await guest.fs.writeFile("/tmp/resp-get", encoder.encode(canned));
-    const server = await serve(guest, 8084, "cat >/tmp/cap-get; cat /tmp/resp-get");
+    const server = await serve(guest, 8084, `${READ_HEAD} >/tmp/cap-get; cat /tmp/resp-get`);
     const done = via(8084);
     try {
       const res = await connect_with_retry(() =>
@@ -118,7 +121,11 @@ network_test_case("fetchToHttp", async (t, fixture) => {
 
   await t.test("serializes a POST with a content-length body", async () => {
     await guest.fs.writeFile("/tmp/resp-post", encoder.encode(canned));
-    const server = await serve(guest, 8085, "cat >/tmp/cap-post; cat /tmp/resp-post");
+    const server = await serve(
+      guest,
+      8085,
+      `{ ${READ_HEAD}; head -c 10; } >/tmp/cap-post; cat /tmp/resp-post`,
+    );
     const done = via(8085);
     try {
       // undici only exposes content-length when the caller sets it explicitly.
@@ -145,7 +152,12 @@ network_test_case("fetchToHttp", async (t, fixture) => {
 
   await t.test("serializes a streamed body as chunked", async () => {
     await guest.fs.writeFile("/tmp/resp-stream", encoder.encode(canned));
-    const server = await serve(guest, 8086, "cat >/tmp/cap-stream; cat /tmp/resp-stream");
+    const chunks = "9\r\nchunk-one\r\n9\r\nchunk-two\r\n0\r\n\r\n";
+    const server = await serve(
+      guest,
+      8086,
+      `{ ${READ_HEAD}; head -c ${chunks.length}; } >/tmp/cap-stream; cat /tmp/resp-stream`,
+    );
     const done = via(8086);
     try {
       const res = await connect_with_retry(() => {
@@ -164,7 +176,7 @@ network_test_case("fetchToHttp", async (t, fixture) => {
       await res.text();
       const captured = await guest.fs.readTextFile("/tmp/cap-stream");
       assert.match(captured, /\r\ntransfer-encoding: chunked\r\n/);
-      assert.ok(captured.endsWith("9\r\nchunk-one\r\n9\r\nchunk-two\r\n0\r\n\r\n"));
+      assert.ok(captured.endsWith(chunks));
     } finally {
       await server.kill();
     }
