@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -26,4 +28,34 @@ guest_test("node virtio-fs adapter mounts in a guest", async (t, fixture) => {
   assert.equal(await readFile(path.join(shared, "renamed"), "utf8"), "guest data");
 
   await guest.unmount("/tmp/shared");
+});
+
+// The kernel asks for a lease back with SIGIO, which ends this program and so its lease.
+const lease = `
+import fcntl, signal, sys
+file = open(sys.argv[1], "r+")
+fcntl.fcntl(file, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+print("held", flush=True)
+signal.pause()
+`;
+
+guest_test("a shared file opens while another program holds a lease on it", async (t, fixture) => {
+  if (process.platform !== "linux") return t.skip("only Linux has file leases");
+  const shared = await mkdtemp(path.join(tmpdir(), "linux-guest-node-lease-"));
+  t.after(() => rm(shared, { recursive: true, force: true }));
+  const file = path.join(shared, "file");
+  await writeFile(file, "contents");
+  const guest = await fixture.spawn([fileSystemDevice(new NodeFS(shared), { tag: "node-test" })]);
+  await guest.mount("node-test", "/mnt", { type: "virtiofs" });
+
+  const holder = spawn("python3", ["-c", lease, file], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => holder.kill());
+  const exit = once(holder, "exit");
+  await once(holder.stdout, "data");
+
+  // truncate opens its file with O_NONBLOCK.
+  const { status, stderr } = await guest.run(["truncate", "-s", "4", "/mnt/file"]);
+  assert.ok(status.success, new TextDecoder().decode(stderr));
+  assert.equal(await readFile(file, "utf8"), "cont");
+  assert.deepEqual(await exit, [null, "SIGIO"]);
 });
