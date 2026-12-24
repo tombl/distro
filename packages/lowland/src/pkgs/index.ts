@@ -54,5 +54,4 @@ export { default as xz } from "./xz/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
 export { default as zoxide } from "./zoxide/recipe.ts";
 export { default as zstd } from "./zstd/recipe.ts";
-/** @internal */
 export { Package } from "./lib/pkg.ts";
