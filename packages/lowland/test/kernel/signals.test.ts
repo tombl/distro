@@ -34,6 +34,12 @@ test("a handler may leave out its parameter or return a value", async (t) => {
   await assertPassed(machine, signal_handler_prototype);
 });
 
+test("libc runs callbacks that lack a parameter or a result", async (t) => {
+  const callback_prototypes = await probe(t, "callback-prototypes");
+  await using machine = await bootMachine({ cpus: 2, ...callback_prototypes });
+  await assertPassed(machine, callback_prototypes);
+});
+
 test("handlers that longjmp out leak no kernel stack", async (t) => {
   const signal_handler_escape = await probe(t, "signal-handler-escape");
   await using machine = await bootMachine({ cpus: 1, ...signal_handler_escape });
