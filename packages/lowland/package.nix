@@ -25,6 +25,7 @@ let
     pkgs.nodejs_26
     pkgs.pnpmConfigHook
     node-workspace.pnpm
+    pkgs.wasm-tools
   ];
 
   # The machine and its devices alone. vm-test boots kernels through it, so
@@ -41,6 +42,7 @@ let
       "packages/lowland/src/platform.ts"
       "packages/lowland/src/virtio"
       "packages/lowland/tsconfig.json"
+      "packages/lowland/wat.js"
       "tsconfig.base.json"
     ];
     env.CI = "true";
@@ -74,6 +76,7 @@ let
       "packages/lowland/README.md"
       "packages/lowland/src"
       "packages/lowland/tsconfig.json"
+      "packages/lowland/wat.js"
       "scripts/pack-package.mjs"
       "tsconfig.base.json"
     ];

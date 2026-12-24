@@ -116,6 +116,12 @@ This runs the same formatter set as the flake's formatting check. In
 a browser or in Node. Tests are next to the code they test; most of them boot a
 machine and use the public API.
 
+In a fresh checkout, run `pnpm install`, then `pnpm artifacts`, which builds the
+kernel and the agent image and copies them into `packages/lowland`. A small
+WebAssembly module is a `.wat` file: `pnpm wat` in `packages/lowland` compiles
+each to a TypeScript module beside it, `name.wat.ts`, that exports the bytes.
+`pnpm check`, `pnpm build` and `pnpm test` do that first; `node --test` does not.
+
 ## Working on dependencies
 
 Each source is pinned by the package that owns it. Override the package's `src`
