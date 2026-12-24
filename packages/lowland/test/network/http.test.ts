@@ -433,6 +433,19 @@ describe("fetchToHttp", () => {
     assert.equal(await response.text(), "");
   });
 
+  it("declares the length of an empty POST, but not of a GET", async () => {
+    const { connect, requests } = server(async (_request, writer) => {
+      await writer.write(encoder.encode("HTTP/1.1 204 No Content\r\n\r\n"));
+    });
+    const handler = fetchToHttp(connect);
+    await handler(new Request("http://a.test/", { method: "POST" }));
+    await handler(new Request("http://a.test/"));
+    assert.deepEqual(
+      requests.map((request) => split_response(request).headers.get("content-length")),
+      ["0", null],
+    );
+  });
+
   it("reads a body to the end of the connection without framing", async () => {
     const { connect } = server(async (_request, writer) => {
       await writer.write(encoder.encode("HTTP/1.0 200 OK\r\n\r\npart one, "));

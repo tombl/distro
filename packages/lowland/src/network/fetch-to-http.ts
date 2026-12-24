@@ -63,6 +63,10 @@ export function fetchToHttp(
     if (request.body && framing === undefined) {
       headers.set("transfer-encoding", "chunked");
     }
+    // As the Fetch standard does. Some servers answer 411 without it.
+    if (!request.body && framing === undefined && /^(POST|PUT)$/.test(request.method)) {
+      headers.set("content-length", "0");
+    }
 
     const connection = await connect({ signal: request.signal });
     let request_reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
