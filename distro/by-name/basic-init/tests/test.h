@@ -37,6 +37,15 @@ static _Noreturn void test_perror(const char *operation)
 	test_fail(message);
 }
 
+/* Fails with the condition, where it is, and errno unless it holds. */
+#define CHECK(condition)                                                \
+	do {                                                            \
+		if (!(condition)) {                                     \
+			printf("line %d, errno %d\n", __LINE__, errno); \
+			test_fail(#condition);                          \
+		}                                                       \
+	} while (0)
+
 static _Noreturn void test_pass(void)
 {
 	fflush(NULL);

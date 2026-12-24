@@ -390,6 +390,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         space_enter: unavailable,
         space_drop: unavailable,
         instantiate: unavailable,
+        clear: unavailable,
+        module_drop: unavailable,
         exec_handoff: unavailable,
         unwind: unavailable,
         call: unavailable,
