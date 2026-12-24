@@ -129,6 +129,7 @@ function workspace(
   async function close() {
     const all = ids(s);
     if (all.length > 1) {
+      show_bar();
       const name = s.label.ariaLabel;
       const choice = await decide(
         document.querySelector("header")!,
@@ -342,6 +343,7 @@ function detach(id: number) {
 }
 function rename(s: Workspace) {
   dismiss();
+  show_bar();
   s.tab.scrollIntoView({ block: "nearest", inline: "nearest" });
   const input = edit_name(
     s.label,
@@ -359,6 +361,10 @@ function toggle_zoom(s: Workspace, id: number, enter = true) {
   if (typeof s.root === "number" || (!s.zoom && folded(s.root, bounds()))) return;
   s.zoom = !s.zoom;
   select(s, id, enter);
+}
+// A maximised pane hides the bar that names and closes workspaces.
+function show_bar() {
+  if (active?.zoom) toggle_zoom(active, active.focus, false);
 }
 function workspace_actions(get: () => Workspace | undefined) {
   return [
@@ -1103,7 +1109,10 @@ function open(view: LowlandView, from?: number, welcome = false) {
     if (!s) return;
     cancelDrag?.();
     dismiss();
-    const restore = active === s && s.focus === id;
+    // Its close button may be the one with focus, on the pane or on the tab.
+    const last = typeof s.root === "number";
+    const leaving = [el, last && s.tab].some((it) => it && it.contains(document.activeElement));
+    const restore = leaving || (active === s && s.focus === id);
     closeMenu();
     extract(s, id);
     forget();
