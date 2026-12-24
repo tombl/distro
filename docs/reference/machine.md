@@ -140,7 +140,8 @@ readonly runtime?: {
    * the thread it gets starts at once. A worker whose thread ended returns to
    * the pool for another, within limits on the dead user memories the pool's
    * workers hold until their engine collects them. An idle worker costs an
-   * engine isolate and a kernel instance, a few MB. The default is the
+   * engine isolate and a kernel instance, a few MB, so a machine that starts
+   * no threads for a few seconds keeps at most two. The default is the
    * number of CPUs plus two; 0 turns the pool off.
    */
   readonly workerPool?: number;

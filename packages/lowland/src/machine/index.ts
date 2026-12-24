@@ -96,7 +96,8 @@ export interface BootMachineOptions {
      * the thread it gets starts at once. A worker whose thread ended returns to
      * the pool for another, within limits on the dead user memories the pool's
      * workers hold until their engine collects them. An idle worker costs an
-     * engine isolate and a kernel instance, a few MB. The default is the
+     * engine isolate and a kernel instance, a few MB, so a machine that starts
+     * no threads for a few seconds keeps at most two. The default is the
      * number of CPUs plus two; 0 turns the pool off.
      */
     readonly workerPool?: number;
@@ -200,6 +201,12 @@ const MAX_CPUS = 64;
  * worker, before that worker's thread ends.
  */
 const REUSE_LIMIT = 2;
+/*
+ * A machine that has started no thread for this long keeps only a few idle
+ * workers, enough for a shell to run a command, until a spawn finds none left.
+ */
+const POOL_QUIET_MS = 5000;
+const QUIET_POOL_SIZE = 2;
 // Leave the final wasm32 page out so the physical-memory size fits in u32.
 const KERNEL_MEMORY_MAXIMUM_PAGES = 0xffff;
 
@@ -251,6 +258,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   let result: MachineExit | undefined;
   let exec_modules: ExecModules | undefined;
   let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
+  let quiet_timer: ReturnType<typeof setTimeout> | undefined;
 
   const kill = () => end({ reason: "kill" });
   const fail = (error: unknown) => end({ reason: "crash", error });
@@ -269,6 +277,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       return;
     }
     result = outcome;
+    clearTimeout(quiet_timer);
     writer?.releaseLock();
     writer = undefined;
     exec_modules?.clear();
@@ -457,7 +466,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                 // drop theirs until the spares fit too. The engines that bound
                 // the memories collect a dropped spare promptly.
                 holding.set(worker, { memories: message.memories, spare: message.spare });
-                if (current() && idle.length < REUSE_LIMIT * pool_size && within_limit(false)) {
+                if (current() && idle.length < REUSE_LIMIT * target && within_limit(false)) {
                   // The worker drops images when its thread cannot use them.
                   held.set(worker, new Set(message.exec_handles));
                   idle.push(worker);
@@ -511,9 +520,25 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // The workers the page has sent the kernel, which their threads run.
     const has_machine = new WeakSet<WorkerHandle>();
     let refilling = false;
+    // How many workers to keep started, and when a thread last took one.
+    let target = pool_size;
+    let last_start = 0;
+    const settle = () => {
+      const quiet = performance.now() - last_start;
+      if (quiet < POOL_QUIET_MS) {
+        quiet_timer = setTimeout(settle, POOL_QUIET_MS - quiet);
+        return;
+      }
+      quiet_timer = undefined;
+      target = Math.min(pool_size, QUIET_POOL_SIZE);
+      for (const worker of idle.splice(0, Math.max(0, idle.length - target))) {
+        holding.delete(worker);
+        worker.post({ type: "quit" } satisfies QuitMessage);
+      }
+    };
     const refill = () => {
       refilling = false;
-      while (current() && idle.length < pool_size) {
+      while (current() && idle.length < target) {
         const worker = create_worker("lowland");
         const exec_modules = cache.entries();
         held.set(worker, new Set(exec_modules.map(([handle]) => handle)));
@@ -525,6 +550,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
       if (!current()) return;
+      if (idle.length === 0) target = pool_size;
+      last_start = performance.now();
+      quiet_timer ??= setTimeout(settle, POOL_QUIET_MS);
       const worker = idle.pop() ?? create_worker(name);
       // Its thread takes its spare or drops it, but a CLONE_VM child keeps
       // it for an exec in place, as long as it lives: count it then.
@@ -551,7 +579,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         held.set(worker, new Set(init.exec_handles));
       }
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
-      if (!refilling && idle.length < pool_size) {
+      if (!refilling && idle.length < target) {
         refilling = true;
         setTimeout(() => {
           try {
