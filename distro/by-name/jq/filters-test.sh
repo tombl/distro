@@ -37,6 +37,15 @@ out=$(printf '%s' '{"items":[{"v":10},{"v":20},{"v":30}]}' |
   fail "pipeline exited nonzero"
 assert_eq "$out" '60' "pipeline"
 
+# an 11 MB file, which needs more than the platform's default 256 MiB
+mount -t tmpfs tmpfs /tmp || fail "mounting a tmpfs failed"
+seq 0 299999 | awk '{ printf "%s{\"id\": %d, \"v\": [%d, %d]}", (NR > 1 ? ", " : "["), $1, $1, $1 }
+  END { print "]" }' >/tmp/large.json || fail "writing a large file failed"
+size=$(wc -c </tmp/large.json)
+[ "$size" -gt 11000000 ] || fail "the large file is only $size bytes"
+out=$(jq -c '[length, .[-1].v[1]]' /tmp/large.json) || fail "a large file exited with $?"
+assert_eq "$out" '[300000,299999]' "large file"
+
 # invalid JSON must be rejected with nonzero exit
 printf '%s' '{"broken":' | jq '.' >/dev/null 2>&1
 status=$?
