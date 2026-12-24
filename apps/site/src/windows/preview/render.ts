@@ -75,9 +75,12 @@ interface MarkdownLinks {
   scroll?: number;
 }
 
+// Elements that load or navigate by themselves, or change a checked link.
+const active = "script,meta,base,iframe,object,embed,link,area,template,set,animate";
+
 // Runs on an opaque origin. WebKit blocks even parent-installed click handlers
 // inside a scriptless sandbox. Only this small adapter gets a CSP nonce.
-function markdown_page() {
+function markdown_page(remove: string) {
   document.currentScript!.remove();
   window.onmessage = (event) => {
     if (event.source !== parent || !event.ports[0]) return;
@@ -87,6 +90,8 @@ function markdown_page() {
     const template = document.createElement("template");
     template.innerHTML = html;
     const tree = template.content;
+    // Parsing the serialised tree again can turn text inside a style into elements.
+    tree.querySelectorAll(remove).forEach((el) => el.remove());
     for (const link of tree.querySelectorAll("a[data-file]")) {
       link.addEventListener("click", (e) => {
         e.preventDefault();
@@ -135,7 +140,7 @@ function document_view(
     "allow-popups",
     "allow-popups-to-escape-sandbox",
   );
-  const script = links ? `<script nonce="${nonce}">(${markdown_page})()<\/script>` : "";
+  const script = links ? `<script nonce="${nonce}">(${markdown_page})("${active}")<\/script>` : "";
   frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy"
     content="default-src 'none'; script-src 'nonce-${nonce}'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
     <style>${typography}${links ? document.getElementById("syntax")!.textContent : ""}</style><body>${script}`;
@@ -145,9 +150,7 @@ function document_view(
     const template = doc.createElement("template");
     template.innerHTML = html;
     const tree = template.content;
-    tree
-      .querySelectorAll("script,meta,base,iframe,object,embed,link,area,template")
-      .forEach((el) => el.remove());
+    tree.querySelectorAll(active).forEach((el) => el.remove());
     for (const field of tree.querySelectorAll("input,textarea,select,button"))
       field.setAttribute("disabled", "");
     for (const el of tree.querySelectorAll("[contenteditable]"))
