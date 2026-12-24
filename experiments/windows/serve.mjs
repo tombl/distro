@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const root = process.argv[2] ?? "result";
+const root = process.argv[2] ?? "build";
 const hostRoot = process.env.SITE ?? join(root, "host");
 const relayRoot = process.env.SITE
   ? fileURLToPath(new URL("../../apps/bridge-site/public", import.meta.url))

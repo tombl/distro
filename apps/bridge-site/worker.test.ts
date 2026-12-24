@@ -3,6 +3,7 @@ import { EventEmitter, once } from "node:events";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
+import { MessageChannel } from "node:worker_threads";
 
 test("a bridge:port message without a port neither connects nor replaces a live port", async () => {
   const listeners = new EventEmitter();
@@ -63,12 +64,12 @@ test("a request waits for a busy VM page, but not for one that is gone", async (
       postMessage: () => {
         setTimeout(() => {
           const { port1, port2 } = new MessageChannel();
-          port2.onmessage = ({ data }) => {
+          port2.on("message", (data) => {
             if (data.type !== "request") return;
             data.reply.postMessage({ type: "response", status: 200, headers: [], body: null });
             data.reply.close();
             port2.close();
-          };
+          });
           port2.unref();
           listeners.emit("message", { data: { type: "bridge:port" }, ports: [port1] });
           port1.unref();

@@ -7,7 +7,6 @@ The HTTP server has an independent lifetime.
 ## Embed directly
 
 [display.ts](display.ts) and [host.ts](host.ts) are private site modules.
-[build.nix](build.nix) emits ES modules for the browser and guest.
 The site starts one display and runs [the guest session](../../session).
 The library itself starts no display. The same workspace executable runs
 with or without the welcome document.
@@ -27,9 +26,9 @@ guest port to an origin, and a service worker relays HTTP to the guest. The
 workspace owns the split. The page knows only the session and the relay.
 
 
-Include the [view package](../../../../distro/by-name/view/package.nix) alongside
-BusyBox in `mkImage` (`packages = [ busybox view ];`), or install it with
-`apk add view` from a repository built with this change. The example assumes
+Include the [view package](../../../../packages/lowland/src/pkgs/view/recipe.ts) alongside
+BusyBox in an image, as [images.ts](images.ts) does, or install it with
+`apk add view`. The example assumes
 a running Lowland VM with an HTTP server listening on the guest network
 interface on port 3000 and a browser bridge for that port. The URL uses
 `localhost` to name the guest. A server bound only to guest loopback is
@@ -72,7 +71,7 @@ Use the shell command for an existing URL. A server that also needs to
 handle requests can watch the view alongside its listening socket. Both
 clients default to `LOWLAND_DISPLAY` and accept an explicit destination.
 
-The `view` APK also installs [a C header](../../../../distro/by-name/view/view.h).
+The `view` APK also installs [a C header](../../../../packages/lowland/src/pkgs/view/view.h).
 The returned descriptor is close-on-exec. Check for errors before adding
 it to a poll loop.
 
@@ -85,7 +84,7 @@ if (fd < 0)
     err(1, "open view");
 ```
 
-The [Python client](../../../../distro/by-name/python-view/lowland_view.py) is in
+The [Python client](../../../../packages/lowland/src/pkgs/python-view/lowland_view.py) is in
 `python-view`. This example serves the current directory and lets Linux
 choose a guest TCP port. The server stops when the display closes the view.
 
@@ -140,11 +139,11 @@ The client keeps both directions open. There are no more messages.
 Disconnect ends the view. There is no acknowledgement of page load, so
 a successful client exit does not establish that the document loaded.
 
-Run `nix build --impure --no-link -f apps/site/src/display/check.nix`
-from the repo root for the host tests and guest checks for the C command
-and a Python HTTP server. The bare test image still contains just BusyBox
-and the view APK. This check needs neither a browser nor a bridge.
-For the host tests alone run `node --test apps/site/src/display/host.test.mjs`.
+Run `node --test apps/site/src/display/*.test.mjs` from the repo root, after
+`pnpm --filter=lowland build`, for the host tests and guest checks for the C
+command and a Python HTTP server. They build [their images](images.ts) first.
+The bare one contains just BusyBox and the view APK. This needs neither a
+browser nor a bridge. The host tests alone are in `host.test.mjs`.
 
 The [browser suite](../../../../experiments/windows/tests/display.spec.mjs) also boots a VM
 from a bare page and exercises the guest binary, HTTP server and DOM.

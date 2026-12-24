@@ -59,10 +59,8 @@ rec {
     pkgs.stdenvNoCC.mkDerivation {
       pname = name;
       version = "0.0.0";
-      passthru.ci.heavy = true;
       src = source (
         [
-          "scripts/test-assets.ts"
           "tsconfig.base.json"
         ]
         ++ paths

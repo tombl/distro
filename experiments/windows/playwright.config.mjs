@@ -7,7 +7,9 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 20_000 },
   webServer: {
-    command: 'node serve.mjs "$LOWLAND_TEST_ASSETS"',
+    // The first run may have to build the packages in the images.
+    command: "pnpm start",
+    timeout: 60 * 60_000,
     url: baseURL,
     reuseExistingServer: false,
   },

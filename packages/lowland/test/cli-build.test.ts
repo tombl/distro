@@ -24,6 +24,7 @@ describe("lowland build arguments", () => {
       parseBuildArgs([
         ...["./system.ts", "image", "-o", "app.erofs", "-j", "4", "--shell", "after", "-v"],
         ...["--store", "cache", "--cache", "https://a.example/s", "--cache", "http://b.example/"],
+        "--no-cache",
         "--no-scratch",
         "--offline",
         "--plain",
@@ -36,6 +37,7 @@ describe("lowland build arguments", () => {
         shell: "after",
         store: "cache",
         caches: [new URL("https://a.example/s"), new URL("http://b.example/")],
+        publishedCache: false,
         scratch: false,
         offline: true,
         plain: true,
@@ -55,6 +57,7 @@ describe("lowland build arguments", () => {
       shell: undefined,
       store: undefined,
       caches: [],
+      publishedCache: true,
       scratch: true,
       offline: false,
       plain: false,
@@ -99,7 +102,7 @@ describe("lowland build", () => {
   const lowland = (...args: string[]) => {
     const { status, stdout, stderr } = spawnSync(
       process.execPath,
-      [cli, "build", "--store", join(root, "store"), ...args],
+      [cli, "build", "--no-cache", "--store", join(root, "store"), ...args],
       { cwd: project },
     );
     return { status, stdout, stderr: stderr.toString() };
@@ -256,8 +259,10 @@ describe("lowland build", () => {
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
 
-  function start(...args: string[]) {
-    const child = spawn(process.execPath, [cli, "build", ...args], { cwd: project });
+  const start = (...args: string[]) => run([cli, "build", "--no-cache", ...args]);
+
+  function run(args: string[]) {
+    const child = spawn(process.execPath, args, { cwd: project });
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
@@ -290,6 +295,46 @@ describe("lowland build", () => {
     assert.equal((await start(...args, ...cache).done).stdout, "remote");
     assert.deepEqual(requests, [`/store/objects/${hash}`]);
     assert.equal((await start(...args, "--offline").done).stdout, "remote");
+  });
+
+  it("looks in the published cache by default, and goes on without it", async (t) => {
+    const blob = new Blob(["published"]);
+    const hash = await memoryStore().put(blob);
+    const requests: (string | undefined)[] = [];
+    let status = 200;
+    const url = await serve(t, (request, response) => {
+      requests.push(request.url);
+      if (request.url === "/source") response.end("published");
+      else response.writeHead(status).end(status === 200 ? "published" : undefined);
+    });
+    await fs.writeFile(
+      join(project, "published.ts"),
+      `import { fetch } from ${library};\nexport default fetch("${url}/source", "${integrity(hash)}");\n`,
+    );
+    // Send what is meant for the published cache to the server here.
+    const redirect = `const { fetch } = globalThis;
+      globalThis.fetch = (url, init) =>
+        fetch(String(url).replace("https://cache.low.land", ${JSON.stringify(url)}), init);`;
+    const build = (store: string, ...args: string[]) =>
+      run([
+        ...["--import", `data:text/javascript,${encodeURIComponent(redirect)}`, cli, "build"],
+        ...["./published.ts", "-o", "-", "--store", join(root, store), ...args],
+      ]).done;
+
+    assert.deepEqual(await build("published-1"), { status: 0, stdout: "published", stderr: "" });
+    assert.deepEqual(requests.splice(0), [`/objects/${hash}`]);
+
+    assert.equal((await build("published-2", "--no-cache")).stdout, "published");
+    assert.deepEqual(requests.splice(0), ["/source"]);
+
+    status = 503;
+    const without = await build("published-3");
+    assert.equal(without.stdout, "published");
+    assert.match(
+      without.stderr,
+      /^lowland build: continuing without cache\.low\.land: GET .*: 503 Service Unavailable\n$/,
+    );
+    assert.equal(requests.at(-1), "/source");
   });
 
   it("stops at a signal and exits with its status", async (t) => {

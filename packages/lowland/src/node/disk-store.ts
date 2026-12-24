@@ -115,6 +115,13 @@ export function diskStore(
       }
       return adopt(path, hash);
     },
+    async discard(hash) {
+      const path = await file(hash);
+      if (!path) return;
+      const blob = await openAsBlob(path);
+      Object.defineProperty(blob, "path", { value: path });
+      if ((await platform.sha256Blob(blob)) !== hash) await fs.rm(path, { force: true });
+    },
     async getRef(key) {
       check_hash(key, "key");
       await ready;

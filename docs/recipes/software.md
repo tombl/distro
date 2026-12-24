@@ -54,7 +54,32 @@ In a browser, [download it](files.md#boot-a-downloaded-disk).
 
 ## Compile a program
 
-The SDK compiles C, C++, Rust and Go for the guest. It needs
+This needs only npm. It compiles in a machine with Clang, which it downloads
+once. Put your source in `src/hello.c`, and save this as `hello.mts`:
+
+```ts
+import { host } from "lowland/build";
+import * as pkgs from "lowland/pkgs";
+
+export default pkgs.lib.pkg(() => ({
+  name: "hello",
+  version: "1",
+  src: host(new URL("./src/", import.meta.url)),
+  build: `cc -O2 hello.c -o hello && install -Dm755 hello "$out/usr/bin/hello"`,
+}));
+```
+
+```sh
+npx lowland build ./hello.mts -o hello
+npx lowland image -f ./hello/usr/bin/hello:/bin/hello -o hello.erofs
+npx lowland run --image hello.erofs hello
+```
+
+[Package recipes](packages.md) covers dependencies and downloads.
+
+## Compile with the SDK
+
+The SDK compiles C, C++, Rust and Go for the guest on your own computer. It needs
 [Nix](https://nixos.org/download) with flakes, on Linux or with a
 [Linux builder](https://nixos.org/manual/nixpkgs/unstable/#sec-darwin-builder)
 on macOS.
@@ -125,7 +150,7 @@ libraries in `buildInputs`. Add packages to the image in `flake.nix`:
 ```nix
 image = wasmpkgs.mkImage {
   name = "hello";
-  packages = [ wasmpkgs.busybox wasmpkgs.jq hello ];
+  packages = [ wasmpkgs.busybox wasmpkgs.xz hello ];
   files."/etc/motd" = ./motd;
 };
 ```
@@ -140,4 +165,4 @@ npx lowland image -p ./result/hello-1.0-r0.apk -o hello.erofs
 ```
 
 Local packages are not signed, so install only ones you trust. Declare what a
-package needs at runtime with `passthru.apk.depends = [ "jq" ];`.
+package needs at runtime with `passthru.apk.depends = [ "ca-certificates" ];`.

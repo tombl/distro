@@ -2,13 +2,25 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  truncate,
+  writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
 import type { Executor } from "../../src/build/build.ts";
+import { disk } from "../../src/build/materialize.ts";
 import { diskStore } from "../../src/node/disk-store.ts";
 import * as b from "../../src/build/index.ts";
 import { packTree } from "../../src/erofs/index.ts";
@@ -163,6 +175,119 @@ test("dangling action refs fall through to later stores or rebuild, without publ
     await (await rebuilt.read("binary")).text(),
     await (await result.read("binary")).text(),
   );
+});
+
+test("a cached result with a missing directory, index or pack is rebuilt, and nothing else is", async () => {
+  const step = (label: string) =>
+    b.exec({ label, root: b.tree({ [`/${label}.c`]: b.file(label) }), argv: ["cc"] });
+  const [lib, other] = [step("lib"), step("other")];
+  const app = (argv: string) =>
+    b.exec({ label: "app", root: b.tree({ "/lib": lib, "/other": other }), argv: [argv] });
+  const objects = async (store: b.Store) => {
+    const { built } = await b.build(lib, { store, executor: compiler([]) });
+    assert.equal(built.kind, "tree");
+    return [built.hash, built.packs[0]!.index, built.packs[0]!.pack];
+  };
+  for (const [i, what] of ["directory", "index", "pack"].entries()) {
+    const kept = b.memoryStore();
+    const lost = new Set<string>();
+    const store: b.Store = {
+      ...kept,
+      get: async (hash) => (lost.has(hash) ? undefined : kept.get(hash)),
+      async put(blob, hash) {
+        const stored = await kept.put(blob, hash);
+        lost.delete(stored);
+        return stored;
+      },
+    };
+    const ran: string[] = [];
+    // Like a machine, this reads every file in a step's root.
+    const executor: Executor = {
+      identity: "compiler/1;cpus=4",
+      async run(step, context) {
+        await disk(step.root, context.store, context.trees);
+        ran.push(step.label!);
+        return compiler([]).run(step, context);
+      },
+    };
+    await b.build(app("one"), { store, executor });
+    assert.deepEqual(ran.splice(0).sort(), ["app", "lib", "other"]);
+    lost.add((await objects(kept))[i]!);
+    await b.build(app("two"), { store, executor });
+    assert.deepEqual(ran.splice(0), ["lib", "app"], what);
+    assert.equal(lost.size, 0);
+    await b.build(app("three"), { store, executor });
+    assert.deepEqual(ran, ["app"]);
+  }
+});
+
+// What a crash or a full disk leaves: an object whose name is right and
+// whose bytes stop early.
+test("a store repairs any object that was cut short, and keeps the others", async (t) => {
+  const dir = await temporary(t);
+  let requests = 0;
+  const server = createServer((_, res) => {
+    requests++;
+    res.end("a download");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const integrity = createHash("sha256").update("a download").digest("base64");
+  const image = b.file(packTree({ type: "directory", entries: {} }));
+  const step = b.exec({
+    root: b.tree({
+      "/": b.image(image),
+      "/input": b.file("input"),
+      "/download": b.fetch(`http://127.0.0.1:${port}/`, `sha256-${integrity}`),
+    }),
+    argv: ["cc"],
+  });
+  const build = async (name: string) => {
+    const keys: string[] = [];
+    const store = diskStore(join(dir, name));
+    const result = await b.build(step, { store, executor: compiler(keys), whole: true });
+    return { runs: keys.length, bytes: await (await result.read("binary")).text() };
+  };
+  const { bytes } = await build("intact");
+  const objects = await readdir(join(dir, "intact/objects"));
+  assert.ok(objects.length > 6);
+  for (const size of [0, 3]) {
+    for (const hash of objects) {
+      const name = `${hash}-${size}`;
+      await cp(join(dir, "intact"), join(dir, name), { recursive: true });
+      const path = join(dir, name, "objects", hash);
+      const magic = (await readFile(path)).subarray(0, 4).toString("latin1");
+      await truncate(path, size);
+      requests = 0;
+      const repaired = await build(name);
+      const what = `${JSON.stringify(magic)} cut to ${size} bytes`;
+      assert.equal(repaired.bytes, bytes, what);
+      assert.ok(repaired.runs <= 1, what);
+      assert.equal(requests, hash === sha256("a download") ? 1 : 0, what);
+      assert.deepEqual(await build(name), { runs: 0, bytes }, what);
+    }
+  }
+});
+
+test("a damaged copy of a remote object is copied again, not rebuilt", async (t) => {
+  const dir = await temporary(t);
+  const remote = b.memoryStore();
+  const keys: string[] = [];
+  const executor = compiler(keys);
+  const step = b.exec({ root: b.tree({}), argv: ["cc"] });
+  const { built } = await b.build(step, { store: remote, executor });
+  const store = b.overlayStore(diskStore(dir), remote);
+  const build = () => b.build(step, { store, executor, whole: true });
+  await build();
+  const { pack, index } = built.packs[0]!;
+  for (const hash of [(await remote.getRef(keys[0]!))!, pack, index]) {
+    await truncate(join(dir, "objects", hash), 3);
+    assert.match(await (await (await build()).read("binary")).text(), /^[0-9a-f]{64}$/);
+    const { size } = (await remote.get(hash))!;
+    assert.equal((await stat(join(dir, "objects", hash))).size, size);
+  }
+  assert.equal(keys.length, 1);
 });
 
 test("HTTP substitution defers output bytes, distinguishes holes from corruption and supports read-only hits", async (t) => {

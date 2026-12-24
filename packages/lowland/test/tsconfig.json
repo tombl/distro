@@ -10,6 +10,7 @@
   "include": [
     "../src/pkgs/*/tests/*.ts",
     "*.ts",
+    "kernel/*.ts",
     "machine/*.ts",
     "network/*.ts",
     "guest/*.ts",
@@ -18,9 +19,12 @@
     "erofs/*.ts",
     "build/*.ts",
     "pkgs/*.ts",
+    "pkgs/online/*.ts",
     "browser/*.ts",
     "node/*.ts",
+    "../ci/*.ts",
     "../bench/fs/*.ts",
+    "../bench/kernel/*.ts",
     "../bench/virtio/*.ts"
   ]
 }

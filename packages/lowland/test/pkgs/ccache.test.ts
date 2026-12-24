@@ -27,7 +27,11 @@ test("ccache runs a build's compilers from a cache kept by package name", () => 
   const env = Object.fromEntries(step.env);
   assert.equal(env.PATH, `/usr/lib/ccache:${BUILD_ENV.PATH}`);
   assert.equal(env.CCACHE_DIR, "/cache/ccache");
-  assert.ok(step.root.source.kind === "union" && step.root.source.trees.includes(recipe()));
+  assert.ok(step.root.source.kind === "merge");
+  const added = step.root.source.trees[1]!.source;
+  assert.ok(added.kind === "union");
+  const deps = added.trees[0]!.source;
+  assert.ok(deps.kind === "union" && deps.trees.includes(recipe().output));
 });
 
 test("packages can share a ccache by id", () => {

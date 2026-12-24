@@ -4,8 +4,8 @@ packages:
   - packages/bundle-check
   - packages/lowland
   - packages/browser-tests
-  - packages/runner
   - apps/site
+  - experiments/windows
 
 catalog:
   "@playwright/test": 1.64.1

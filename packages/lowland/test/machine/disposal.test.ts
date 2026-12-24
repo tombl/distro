@@ -35,7 +35,7 @@ test("closing() closes after the body and fails as `await using` does", async ()
 
 test("the package does without the global symbols and TypeScript's `using`", () => {
   const source = join(import.meta.dirname, "../../src");
-  for (const path of globSync("**/*.ts", { cwd: source })) {
+  for (const path of globSync("**/*.ts", { cwd: source, exclude: ["pkgs/*/tests/**"] })) {
     if (path === join("internal", "disposal.ts")) continue;
     const code = readFileSync(join(source, path), "utf8").replaceAll(/^\s*(\/\/|\/?\*).*$/gm, "");
     assert.doesNotMatch(code, /\bSymbol\.(asyncDispose|dispose)\b|^\s*(await )?using \w/m, path);

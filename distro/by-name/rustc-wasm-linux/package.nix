@@ -33,7 +33,7 @@
 let
   # The compiler that built llvm-toolchain-unwrapped; rustc_llvm's C++ shim
   # compiles against its headers and links its static libraries.
-  stdenv = pkgs.llvmPackages_22.stdenv;
+  stdenv = pkgs.llvmPackages_23.stdenv;
   host = stdenv.hostPlatform.rust.rustcTarget;
 
   stage0 = fenix.complete.withComponents [

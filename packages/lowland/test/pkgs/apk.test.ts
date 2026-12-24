@@ -3,7 +3,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build, file, memoryStore, tree } from "../../src/build/index.ts";
-import { lib } from "../../src/pkgs/index.ts";
+import * as pkgs from "../../src/pkgs/index.ts";
+
+const { lib } = pkgs;
 
 const data = lib.pkg(() => ({
   name: "data",
@@ -13,9 +15,10 @@ const data = lib.pkg(() => ({
 const base = lib.pkg(({ revision = 0 }) => ({
   name: "base",
   version: "2",
+  description: "Base system",
   license: "MIT",
   runtimeDeps: [data(), data()],
-  apk: { revision, description: "Base system", provides: ["virtual-base"], replaces: ["old-base"] },
+  apk: { revision, provides: ["virtual-base"], replaces: ["old-base"] },
 }));
 
 test("a group contributes its dependencies to the tree and only metadata to its APK", async () => {
@@ -41,6 +44,29 @@ test("a group contributes its dependencies to the tree and only metadata to its 
     "replaces:old-base",
     "version:2-r1",
   ]);
+});
+
+test("an APK needs a description and a license", () => {
+  assert.throws(() => lib.apk(data()), /^TypeError: data needs a description to be packed/);
+  const unlicensed = lib.pkg(() => ({ name: "app", version: "1", description: "An app" }));
+  assert.throws(() => lib.apk(unlicensed()), /^TypeError: app needs a license to be packed/);
+});
+
+test("every package here can be packed, with a description worth listing", () => {
+  const { lib: _, Package, ...recipes } = pkgs;
+  for (const recipe of Object.values(recipes)) {
+    const pkg: pkgs.lib.Package = recipe();
+    // Lists show it after the name.
+    const { name, description = "" } = pkg;
+    assert.ok(!description.toLowerCase().startsWith(name), `${name}: ${description}`);
+    assert.doesNotMatch(description, /\.$/, name);
+    for (const output of [pkg, ...Object.values(pkg)])
+      if (output instanceof Package) lib.apk(output);
+  }
+  assert.equal(
+    pkgs.bzip2().dev.description,
+    "Compress and decompress .bz2 files (development files)",
+  );
 });
 
 test("repository rejects invalid and duplicate names before running a machine", () => {

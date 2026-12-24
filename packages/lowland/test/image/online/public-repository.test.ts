@@ -11,7 +11,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { buildImage } from "../../../src/image/build.ts";
 import { fileStorage } from "../../../src/node/index.ts";
-import { jq_package } from "../assets.ts";
+import { jq_package } from "../../assets.ts";
 import { bootImage } from "../boot.ts";
 
 test("builds an image from the public repository and a local package", async (t) => {

@@ -1,4 +1,6 @@
+// server.ts builds its images with packages/lowland's sources, which need
+// tsconfig.base.json's web types.
 {
-  "extends": "../../tsconfig.node.json",
+  "extends": ["../../tsconfig.node.json", "../../tsconfig.base.json"],
   "include": ["*.ts"]
 }
