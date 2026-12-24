@@ -86,7 +86,8 @@ export class GuestSession {
   #lane_count = 0;
   #waiters: { resolve: (lane: VsockLane) => void; reject: (error: Error) => void }[] = [];
 
-  private constructor(device: VsockDevice, session: VsockConnection) {
+  /** Only `connect` calls this: the session must have passed its handshake. */
+  constructor(device: VsockDevice, session: VsockConnection) {
     this.#device = device;
     this.#session = session;
     void this.#watch();

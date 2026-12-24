@@ -101,7 +101,19 @@ Run the repository formatter before sending changes:
 nix fmt
 ```
 
-This runs the same formatter set as the flake's formatting check.
+This runs the same formatter set as the flake's formatting check. In
+`packages/lowland` it also checks the style:
+
+- `snake_case` for names that only the library uses, `camelCase` for names
+  that its users see. The check covers variables, functions, parameters and
+  `#private` names; it cannot tell which other members are public.
+- `#private` members, not the `private` keyword, and only TypeScript syntax
+  that can be erased.
+- No `@internal` tags. Code that is not public is not exported.
+
+`src/platform.ts` is the only file in the library that knows whether it runs in
+a browser or in Node. Tests are next to the code they test; most of them boot a
+machine and use the public API.
 
 ## Working on dependencies
 

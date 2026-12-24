@@ -80,7 +80,7 @@ export function ethernetNetwork(): EthernetNetwork {
   const learned = new Map<string, SwitchPort>();
   let closed = false;
 
-  function addPort(receive: (frame: Uint8Array) => void | PromiseLike<void>): EthernetPort {
+  function add_port(receive: (frame: Uint8Array) => void | PromiseLike<void>): EthernetPort {
     assert(!closed, "cannot add a port to a closed Ethernet network");
     const port: SwitchPort = { receive, closed: false };
     ports.add(port);
@@ -126,7 +126,7 @@ export function ethernetNetwork(): EthernetNetwork {
   }
 
   return {
-    addPort,
+    addPort: add_port,
     close() {
       if (closed) return;
       closed = true;
@@ -195,8 +195,8 @@ class VirtioNic extends VirtioDevice {
    */
   readonly #waiting = new Set<() => void>();
 
-  constructor(network: EthernetNetwork, macAddress: MacAddress) {
-    super({ id: 1, queues: 2, features: 1n << 5n, config: Uint8Array.from(macAddress) });
+  constructor(network: EthernetNetwork, mac_address: MacAddress) {
+    super({ id: 1, queues: 2, features: 1n << 5n, config: Uint8Array.from(mac_address) });
     this.#port = network.addPort((frame) => this.#receive(frame));
   }
 

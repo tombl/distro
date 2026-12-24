@@ -92,7 +92,7 @@ export const SeekMode = {
 
 export type SeekMode = (typeof SeekMode)[keyof typeof SeekMode];
 
-export function statToInfo(st: InstanceType<typeof Stat>): FileInfo {
+export function stat_to_info(st: InstanceType<typeof Stat>): FileInfo {
   const type = st.st_mode & S_IF.MT;
   return {
     isFile: type === S_IF.REG,
@@ -112,7 +112,7 @@ export function statToInfo(st: InstanceType<typeof Stat>): FileInfo {
   };
 }
 
-export function openFlags(options: OpenOptions = {}): number {
+export function open_flags(options: OpenOptions = {}): number {
   const wants_write = options.write ?? options.append ?? false;
   const wants_read = options.read ?? !wants_write;
   let flags = wants_read && wants_write ? O.RDWR : wants_write ? O.WRONLY : O.RDONLY;
@@ -214,7 +214,7 @@ export class FsFile implements AsyncDisposable {
     return this.#run(async () => {
       // fstatat64 needs a path; stat the fd through /proc/self/fd/N (the
       // agent mounts /proc at startup for exactly this and realPath).
-      return statToInfo(await fstatat64(this.#fd.session, `/proc/self/fd/${this.#fd.fd}`, 0));
+      return stat_to_info(await fstatat64(this.#fd.session, `/proc/self/fd/${this.#fd.fd}`, 0));
     });
   }
 

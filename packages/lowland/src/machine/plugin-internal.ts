@@ -23,12 +23,12 @@ function machine_plugin(input: MachinePluginInput): MachinePlugin {
 export async function configure_machine(
   args: readonly string[],
   inputs: readonly MachinePluginInput[],
-  bootConsole: ReadableStream<Uint8Array> = new ReadableStream(),
+  boot_console: ReadableStream<Uint8Array> = new ReadableStream(),
 ): Promise<ConfiguredMachine> {
   const configured_args = [...args];
   const devices: Device[] = [];
   const setup: MachineSetup = {
-    bootConsole,
+    bootConsole: boot_console,
     args: {
       add(...next) {
         configured_args.push(...next);

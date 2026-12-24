@@ -120,20 +120,20 @@ const linux_open = {
   readwrite: 0x2,
   create: 0x40,
   exclusive: 0x80,
-  noTerminal: 0x100,
+  no_terminal: 0x100,
   truncate: 0x200,
   append: 0x400,
   nonblocking: 0x800,
-  dataSync: 0x1000,
+  data_sync: 0x1000,
   direct: 0x4000,
-  largeFile: 0x8000,
+  large_file: 0x8000,
   directory: 0x10000,
-  noFollow: 0x20000,
-  noAtime: 0x40000,
-  closeOnExec: 0x80000,
+  no_follow: 0x20000,
+  no_atime: 0x40000,
+  close_on_exec: 0x80000,
   sync: 0x100000,
   path: 0x200000,
-  temporaryFile: 0x400000,
+  temporary_file: 0x400000,
 } as const;
 
 const host_constants = constants as unknown as Record<string, number | undefined>;
@@ -163,27 +163,27 @@ function translate_open_flags(flags: number) {
 
   map(linux_open.create, constants.O_CREAT, "O_CREAT");
   map(linux_open.exclusive, constants.O_EXCL, "O_EXCL");
-  map(linux_open.noTerminal, constants.O_NOCTTY, "O_NOCTTY");
+  map(linux_open.no_terminal, constants.O_NOCTTY, "O_NOCTTY");
   map(linux_open.truncate, constants.O_TRUNC, "O_TRUNC");
   map(linux_open.append, constants.O_APPEND, "O_APPEND");
   map(linux_open.nonblocking, constants.O_NONBLOCK, "O_NONBLOCK");
   if (remaining & linux_open.sync) {
-    remaining &= ~(linux_open.sync | linux_open.dataSync);
+    remaining &= ~(linux_open.sync | linux_open.data_sync);
     result |= constants.O_SYNC;
   } else {
-    map(linux_open.dataSync, host_constants.O_DSYNC, "O_DSYNC");
+    map(linux_open.data_sync, host_constants.O_DSYNC, "O_DSYNC");
   }
   map(linux_open.direct, host_constants.O_DIRECT, "O_DIRECT");
   map(linux_open.directory, constants.O_DIRECTORY, "O_DIRECTORY");
-  map(linux_open.noFollow, constants.O_NOFOLLOW, "O_NOFOLLOW");
-  map(linux_open.noAtime, host_constants.O_NOATIME, "O_NOATIME");
+  map(linux_open.no_follow, constants.O_NOFOLLOW, "O_NOFOLLOW");
+  map(linux_open.no_atime, host_constants.O_NOATIME, "O_NOATIME");
 
   // File descriptors never cross the JavaScript boundary, and Node already
   // opens its own descriptors close-on-exec. O_LARGEFILE is similarly a guest
   // ABI implementation detail rather than a host open mode.
-  remaining &= ~(linux_open.largeFile | linux_open.closeOnExec);
+  remaining &= ~(linux_open.large_file | linux_open.close_on_exec);
 
-  if (remaining & (linux_open.path | linux_open.temporaryFile)) {
+  if (remaining & (linux_open.path | linux_open.temporary_file)) {
     throw new FSError("EOPNOTSUPP", "unsupported Linux open mode");
   }
   if (remaining !== 0) {
@@ -198,7 +198,7 @@ function may_write(flags: number) {
     access === linux_open.writeonly ||
     access === linux_open.readwrite ||
     (flags &
-      (linux_open.create | linux_open.truncate | linux_open.append | linux_open.temporaryFile)) !==
+      (linux_open.create | linux_open.truncate | linux_open.append | linux_open.temporary_file)) !==
       0
   );
 }
@@ -497,11 +497,11 @@ export class NodeFS implements FS<Node, Handle> {
     }
   }
 
-  async fsync(_node: Node, handle: Handle, dataOnly: boolean) {
+  async fsync(_node: Node, handle: Handle, data_only: boolean) {
     if (!(handle instanceof Handle) || !handle.file) {
       throw new FSError("EBADF");
     }
-    await node_call(dataOnly ? handle.file.datasync() : handle.file.sync());
+    await node_call(data_only ? handle.file.datasync() : handle.file.sync());
   }
 
   async release(_node: Node, handle: Handle) {
@@ -568,11 +568,11 @@ export class NodeFS implements FS<Node, Handle> {
     });
   }
 
-  async rename(oldParent: Node, oldName: string, newParent: Node, newName: string) {
+  async rename(old_parent: Node, old_name: string, new_parent: Node, new_name: string) {
     this.#writable();
     await this.#path_operation(async () => {
-      const old_parts = [...this.#parts(oldParent), valid_name(oldName)];
-      const new_parts = [...this.#parts(newParent), valid_name(newName)];
+      const old_parts = [...this.#parts(old_parent), valid_name(old_name)];
+      const new_parts = [...this.#parts(new_parent), valid_name(new_name)];
       if (old_parts.join("/") === new_parts.join("/")) return;
       const source = await this.#validated_path(old_parts);
       await this.#stats(this.#node(old_parts));

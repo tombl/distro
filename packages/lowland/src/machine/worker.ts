@@ -87,12 +87,12 @@ const unavailable = () => {
 
 const { parent } = platform;
 assert(parent, "not in a worker");
-const postMessage = (message: WorkerMessage, transfer?: Transferable[]) =>
+const post = (message: WorkerMessage, transfer?: Transferable[]) =>
   parent.postMessage(message, transfer);
 
 /** Ends this worker. Kernel code must not run in it afterwards. */
 function quit(): void {
-  postMessage({ type: "worker_exit" });
+  post({ type: "worker_exit" });
   platform.exit();
 }
 
@@ -611,7 +611,7 @@ function report_spawn(
   Atomics.store(words, 0, status);
   if (instance) instance.exports.trigger_irq(irq);
   // Without a kernel instance, the page raises it.
-  else postMessage({ type: "trigger_irq", irq });
+  else post({ type: "trigger_irq", irq });
 }
 
 function start(init: InitMessage) {
@@ -691,7 +691,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
         }
 
         const direct = new MessageChannel();
-        postMessage(
+        post(
           {
             type: "spawn_worker",
             name,
@@ -718,22 +718,22 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
         return 0;
       },
       boot_console_write(message) {
-        postMessage({ type: "boot_console_write", message });
+        post({ type: "boot_console_write", message });
       },
       boot_console_close() {
-        postMessage({ type: "boot_console_close" });
+        post({ type: "boot_console_close" });
       },
       terminate_machine(reason) {
-        postMessage({ type: "terminate_machine", reason });
+        post({ type: "terminate_machine", reason });
       },
       run_on_main(fn, arg) {
-        postMessage({ type: "run_on_main", fn, arg });
+        post({ type: "run_on_main", fn, arg });
       },
       get_user_context() {
         return user.context;
       },
       worker_exit() {
-        postMessage({ type: "worker_exit" });
+        post({ type: "worker_exit" });
       },
     }),
     virtio: {

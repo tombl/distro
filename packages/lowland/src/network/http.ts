@@ -22,7 +22,7 @@ const TOKEN_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 export interface HttpHead {
   line: string;
   /** Header fields in wire order, before Fetch's Headers canonicalization. */
-  rawHeaders: readonly (readonly [string, string])[];
+  raw_headers: readonly (readonly [string, string])[];
   headers: Headers;
 }
 
@@ -32,7 +32,7 @@ function parse_head(text: string, strict_crlf: boolean): HttpHead {
   }
   const lines = strict_crlf ? text.split("\r\n") : text.split(OPTIONAL_CRLF_RE);
   const headers = new Headers();
-  const rawHeaders: [string, string][] = [];
+  const raw_headers: [string, string][] = [];
   for (const header of lines.slice(1)) {
     if (header === "") continue;
     const colon = header.indexOf(":");
@@ -47,10 +47,10 @@ function parse_head(text: string, strict_crlf: boolean): HttpHead {
       throw new Error(`malformed HTTP header: ${header}`);
     }
     const value = raw_value.trim();
-    rawHeaders.push([name, value]);
+    raw_headers.push([name, value]);
     headers.append(name, value);
   }
-  return { line: lines[0]!, rawHeaders, headers };
+  return { line: lines[0]!, raw_headers, headers };
 }
 
 /**
@@ -222,8 +222,8 @@ export function declared_body(headers: Headers): number | "chunked" | undefined 
 
 /** Validates framing from ordered wire fields before Headers combines them. */
 export function declared_raw_body(head: HttpHead): number | "chunked" | undefined {
-  const lengths = head.rawHeaders.filter(([name]) => name.toLowerCase() === "content-length");
-  const encodings = head.rawHeaders.filter(([name]) => name.toLowerCase() === "transfer-encoding");
+  const lengths = head.raw_headers.filter(([name]) => name.toLowerCase() === "content-length");
+  const encodings = head.raw_headers.filter(([name]) => name.toLowerCase() === "transfer-encoding");
   if (lengths.length > 1) throw new Error("HTTP message has duplicate content-length");
   if (encodings.length > 1) throw new Error("HTTP message has duplicate transfer-encoding");
   return declared_body(head.headers);

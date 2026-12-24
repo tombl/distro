@@ -155,7 +155,7 @@ function create_vsock_connection(
     return chunk;
   }
 
-  async function readExactly(length: number): Promise<Uint8Array> {
+  async function read_exactly(length: number): Promise<Uint8Array> {
     const out = new Uint8Array(length);
     let offset = 0;
     while (offset < length) {
@@ -199,7 +199,7 @@ function create_vsock_connection(
 
   const connection: VsockConnection = {
     read,
-    readExactly,
+    readExactly: read_exactly,
     write,
     close() {
       if (closed) return;

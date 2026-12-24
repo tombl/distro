@@ -20,7 +20,6 @@ const bus_device = Symbol("bus device");
 export interface Device extends MachinePluginProvider {
   /** Settles after the device has stopped and released its backend. */
   readonly closed: Promise<void>;
-  /** @internal */
   readonly [bus_device]: BusDevice;
 }
 

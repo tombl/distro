@@ -60,48 +60,48 @@ interface NodeParse {
 }
 
 class OraclePending {
-  private done = false;
-  private body_complete = false;
-  private request_seen = false;
-  private resolve!: (result: NodeParse) => void;
-  private readonly timer: ReturnType<typeof setTimeout>;
+  #done = false;
+  #body_complete = false;
+  #request_seen = false;
+  #resolve!: (result: NodeParse) => void;
+  readonly #timer: ReturnType<typeof setTimeout>;
   readonly result: Promise<NodeParse>;
 
   constructor() {
     this.result = new Promise((resolve) => {
-      this.resolve = resolve;
+      this.#resolve = resolve;
     });
-    this.timer = setTimeout(() => this.finish({ ok: false, timeout: true }), TIMEOUT_MS);
+    this.#timer = setTimeout(() => this.finish({ ok: false, timeout: true }), TIMEOUT_MS);
   }
 
   finish(result: NodeParse) {
-    if (this.done) return;
-    this.done = true;
-    clearTimeout(this.timer);
-    this.resolve(result);
+    if (this.#done) return;
+    this.#done = true;
+    clearTimeout(this.#timer);
+    this.#resolve(result);
   }
 
   /** A parse error after a complete request (e.g. data past Connection: close) must not override it. */
-  finishRejected() {
-    if (this.request_seen) {
+  finish_rejected() {
+    if (this.#request_seen) {
       // llhttp reports some failures only after delivering the request (e.g.
       // data past `Connection: close`); the message itself parsed. Only a
       // body that never completes is a rejection, so let its end event
       // settle the question first.
       setImmediate(() => {
-        if (!this.body_complete) this.finish({ ok: false });
+        if (!this.#body_complete) this.finish({ ok: false });
       });
       return;
     }
     this.finish({ ok: false });
   }
 
-  onRequest(request: IncomingMessage) {
-    this.request_seen = true;
+  on_request(request: IncomingMessage) {
+    this.#request_seen = true;
     const body: Buffer[] = [];
     request.on("data", (chunk: Buffer) => body.push(chunk));
     request.on("end", () => {
-      this.body_complete = true;
+      this.#body_complete = true;
       this.finish({
         ok: true,
         method: request.method!,
@@ -119,38 +119,38 @@ class OraclePending {
  * straggling close from a finished connection can never finish the next one.
  */
 class Oracle {
-  private readonly server = createServer();
-  private readonly queue: OraclePending[] = [];
-  private readonly bySocket = new Map<Duplex, OraclePending>();
-  private port = 0;
+  readonly #server = createServer();
+  readonly #queue: OraclePending[] = [];
+  readonly #by_socket = new Map<Duplex, OraclePending>();
+  #port = 0;
 
   async listen() {
-    this.server.on("request", (request) => {
-      this.bySocket.get(request.socket)?.onRequest(request);
+    this.#server.on("request", (request) => {
+      this.#by_socket.get(request.socket)?.on_request(request);
     });
-    this.server.on("clientError", (_error, socket) => {
-      this.bySocket.get(socket)?.finishRejected();
+    this.#server.on("clientError", (_error, socket) => {
+      this.#by_socket.get(socket)?.finish_rejected();
       socket.destroy();
     });
-    this.server.on("connection", (socket) => {
-      assert.equal(this.queue.length, 1, "oracle connections must be sequential");
-      const entry = this.queue.shift()!;
-      this.bySocket.set(socket, entry);
+    this.#server.on("connection", (socket) => {
+      assert.equal(this.#queue.length, 1, "oracle connections must be sequential");
+      const entry = this.#queue.shift()!;
+      this.#by_socket.set(socket, entry);
       socket.on("error", () => {});
       socket.on("close", () => {
-        this.bySocket.get(socket)?.finish({ ok: false });
-        this.bySocket.delete(socket);
+        this.#by_socket.get(socket)?.finish({ ok: false });
+        this.#by_socket.delete(socket);
       });
     });
-    this.server.listen(0, "127.0.0.1");
-    await once(this.server, "listening");
-    this.port = (this.server.address() as { port: number }).port;
+    this.#server.listen(0, "127.0.0.1");
+    await once(this.#server, "listening");
+    this.#port = (this.#server.address() as { port: number }).port;
   }
 
   parse(bytes: Uint8Array): Promise<NodeParse> {
     const entry = new OraclePending();
-    this.queue.push(entry);
-    const socket = net.connect(this.port, "127.0.0.1", () => {
+    this.#queue.push(entry);
+    const socket = net.connect(this.#port, "127.0.0.1", () => {
       socket.write(bytes);
       socket.end();
     });
@@ -163,8 +163,8 @@ class Oracle {
   }
 
   close() {
-    this.server.closeAllConnections();
-    this.server.close();
+    this.#server.closeAllConnections();
+    this.#server.close();
   }
 }
 

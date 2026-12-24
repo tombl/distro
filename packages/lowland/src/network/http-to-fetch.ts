@@ -79,7 +79,7 @@ async function exchange(
         await error_response(NOT_IMPLEMENTED);
         return;
       }
-      const hosts = head.rawHeaders.filter(([name]) => name.toLowerCase() === "host");
+      const hosts = head.raw_headers.filter(([name]) => name.toLowerCase() === "host");
       if (hosts.length !== 1) throw new Error("HTTP request requires one Host header");
       const framing = declared_raw_body(head);
       const expectation = (head.headers.get("expect") ?? "").toLowerCase();

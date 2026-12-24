@@ -40,14 +40,14 @@ class MemoryHandle {
 
 class MemoryFileSystem implements FS<MemoryNode, MemoryHandle> {
   readonly root = new MemoryNode("directory", 0o755);
-  handleGetattrs = 0;
+  handle_getattrs = 0;
   releases = 0;
   readdirs = 0;
-  directoryReleases = 0;
+  directory_releases = 0;
   destroys = 0;
-  destroyGate: Promise<void> | undefined;
-  directoryOpenWaiter: (() => void) | undefined;
-  readonly destroyStarted = Promise.withResolvers<void>();
+  destroy_gate: Promise<void> | undefined;
+  directory_open_waiter: (() => void) | undefined;
+  readonly destroy_started = Promise.withResolvers<void>();
 
   #node(node: MemoryNode) {
     assert(node instanceof MemoryNode);
@@ -65,7 +65,7 @@ class MemoryFileSystem implements FS<MemoryNode, MemoryHandle> {
   }
 
   getattr(node: MemoryNode, handle?: MemoryHandle): FSAttributes {
-    if (handle !== undefined) this.handleGetattrs += 1;
+    if (handle !== undefined) this.handle_getattrs += 1;
     const current = this.#node(node);
     return {
       mode: current.mode,
@@ -124,8 +124,8 @@ class MemoryFileSystem implements FS<MemoryNode, MemoryHandle> {
   }
 
   opendir(node: MemoryNode) {
-    this.directoryOpenWaiter?.();
-    this.directoryOpenWaiter = undefined;
+    this.directory_open_waiter?.();
+    this.directory_open_waiter = undefined;
     return new MemoryHandle(this.#directory(node));
   }
 
@@ -151,13 +151,13 @@ class MemoryFileSystem implements FS<MemoryNode, MemoryHandle> {
   fsync() {}
 
   releasedir() {
-    this.directoryReleases += 1;
+    this.directory_releases += 1;
   }
 
   async destroy() {
     this.destroys += 1;
-    this.destroyStarted.resolve();
-    await this.destroyGate;
+    this.destroy_started.resolve();
+    await this.destroy_gate;
   }
 
   mkdir(parent: MemoryNode, name: string, context: FSCreateContext) {
@@ -185,12 +185,12 @@ class MemoryFileSystem implements FS<MemoryNode, MemoryHandle> {
     directory.children.delete(name);
   }
 
-  rename(oldParent: MemoryNode, oldName: string, newParent: MemoryNode, newName: string) {
-    const old_directory = this.#directory(oldParent);
-    const node = old_directory.children.get(oldName);
+  rename(old_parent: MemoryNode, old_name: string, new_parent: MemoryNode, new_name: string) {
+    const old_directory = this.#directory(old_parent);
+    const node = old_directory.children.get(old_name);
     if (!node) throw new FSError("ENOENT");
-    old_directory.children.delete(oldName);
-    this.#directory(newParent).children.set(newName, node);
+    old_directory.children.delete(old_name);
+    this.#directory(new_parent).children.set(new_name, node);
   }
 }
 
@@ -217,7 +217,7 @@ guest_test("virtio-fs", async (_t, fixture) => {
 
   const open = await guest.fs.open(`${directory}/hello`);
   assert.equal((await open.stat()).size, 20);
-  assert.equal(backend.handleGetattrs > 0, true);
+  assert.equal(backend.handle_getattrs > 0, true);
   const first = new Uint8Array(5);
   assert.equal(await open.read(first), 5);
   assert.equal(new TextDecoder().decode(first), "hello");
@@ -246,14 +246,14 @@ guest_test("virtio-fs", async (_t, fixture) => {
   // readdir pagination path rather than only the first FUSE response.
   // Every third entry is a directory, so dirent types are checked on both
   // sides of every page boundary.
-  const pagedDirectory = new MemoryNode("directory", 0o755);
+  const paged_directory = new MemoryNode("directory", 0o755);
   for (let index = 0; index < 192; index += 1) {
-    pagedDirectory.children.set(
+    paged_directory.children.set(
       `entry-${index.toString().padStart(3, "0")}`,
       new MemoryNode(index % 3 === 0 ? "directory" : "file", 0o755),
     );
   }
-  backend.root.children.set("paged", pagedDirectory);
+  backend.root.children.set("paged", paged_directory);
   const read_paged = async () => {
     const result = new Map<string, boolean>();
     const readdirs = backend.readdirs;
@@ -266,13 +266,13 @@ guest_test("virtio-fs", async (_t, fixture) => {
     assert.equal(backend.readdirs, readdirs + 1);
     return result;
   };
-  const pagedEntries = await read_paged();
-  assert.equal(pagedEntries.size, 192);
-  for (const [name, isDirectory] of pagedEntries) {
-    assert.equal(isDirectory, pagedDirectory.children.get(name)!.kind === "directory", name);
+  const paged_entries = await read_paged();
+  assert.equal(paged_entries.size, 192);
+  for (const [name, is_directory] of paged_entries) {
+    assert.equal(is_directory, paged_directory.children.get(name)!.kind === "directory", name);
   }
   // A new handle lists the directory afresh rather than reusing a listing.
-  pagedDirectory.children.set("entry-192", new MemoryNode("file", 0o644));
+  paged_directory.children.set("entry-192", new MemoryNode("file", 0o644));
   assert.equal((await read_paged()).size, 193);
   backend.root.children.delete("paged");
 
@@ -288,14 +288,14 @@ guest_test("virtio-fs", async (_t, fixture) => {
 
   await guest.fs.mkdir("/tmp/shared/source/child", { recursive: true });
   await guest.fs.mkdir("/tmp/shared/destination");
-  const movedDirectoryOpened = Promise.withResolvers<void>();
-  backend.directoryOpenWaiter = movedDirectoryOpened.resolve;
-  const holdingMovedDirectory = await guest.exec([
+  const moved_directory_opened = Promise.withResolvers<void>();
+  backend.directory_open_waiter = moved_directory_opened.resolve;
+  const holding_moved_directory = await guest.exec([
     "sh",
     "-c",
     "exec 3< /tmp/shared/source/child; sleep 3600",
   ]);
-  await movedDirectoryOpened.promise;
+  await moved_directory_opened.promise;
   await guest.fs.rename("/tmp/shared/source/child", "/tmp/shared/destination/child");
   await guest.fs.writeFile("/tmp/getdents-inode", getdents_inode);
   await guest.fs.chmod("/tmp/getdents-inode", 0o755);
@@ -305,24 +305,24 @@ guest_test("virtio-fs", async (_t, fixture) => {
     "..",
     "/tmp/shared/destination",
   ]);
-  const dotdotStderr = new Response(dotdot.stderr).text();
-  const dotdotOutput = new Response(dotdot.stdout).text();
-  const dotdotStatus = await dotdot.status;
-  assert.equal(dotdotStatus.success, true, await dotdotStderr);
-  const [dotdotInode, destinationInode] = (await dotdotOutput).trim().split(" ").map(Number);
-  assert.equal(dotdotInode, destinationInode);
+  const dotdot_stderr = new Response(dotdot.stderr).text();
+  const dotdot_output = new Response(dotdot.stdout).text();
+  const dotdot_status = await dotdot.status;
+  assert.equal(dotdot_status.success, true, await dotdot_stderr);
+  const [dotdot_inode, destination_inode] = (await dotdot_output).trim().split(" ").map(Number);
+  assert.equal(dotdot_inode, destination_inode);
 
   await guest.fs.writeTextFile("/tmp/shared/held", "held open");
   const held = await guest.fs.open("/tmp/shared/held");
-  const directoryOpened = Promise.withResolvers<void>();
-  backend.directoryOpenWaiter = directoryOpened.resolve;
-  const holdingDirectory = await guest.exec(["sh", "-c", "exec 3< /tmp/shared; sleep 3600"]);
-  await directoryOpened.promise;
+  const directory_opened = Promise.withResolvers<void>();
+  backend.directory_open_waiter = directory_opened.resolve;
+  const holding_directory = await guest.exec(["sh", "-c", "exec 3< /tmp/shared; sleep 3600"]);
+  await directory_opened.promise;
   const releases = backend.releases;
-  const directoryReleases = backend.directoryReleases;
-  let finishDestroy!: () => void;
-  backend.destroyGate = new Promise((resolve) => {
-    finishDestroy = resolve;
+  const directory_releases = backend.directory_releases;
+  let finish_destroy!: () => void;
+  backend.destroy_gate = new Promise((resolve) => {
+    finish_destroy = resolve;
   });
   guest.machine.close();
   let closed = false;
@@ -330,18 +330,18 @@ guest_test("virtio-fs", async (_t, fixture) => {
     closed = true;
   });
   try {
-    await backend.destroyStarted.promise;
+    await backend.destroy_started.promise;
     assert.equal(closed, false);
     assert.equal(backend.releases, releases + 1);
-    assert.equal(backend.directoryReleases, directoryReleases + 2);
+    assert.equal(backend.directory_releases, directory_releases + 2);
     assert.equal(backend.destroys, 1);
   } finally {
-    finishDestroy();
+    finish_destroy();
   }
   await guest.machine.closed;
   guest.machine.close();
   assert.equal(backend.destroys, 1);
-  void holdingMovedDirectory;
+  void holding_moved_directory;
   void held;
-  void holdingDirectory;
+  void holding_directory;
 });

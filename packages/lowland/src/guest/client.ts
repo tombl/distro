@@ -31,9 +31,9 @@ import {
   type FileInfo,
   FsFile,
   type MkdirOptions,
-  openFlags,
+  open_flags,
   type OpenOptions,
-  statToInfo,
+  stat_to_info,
   type WriteFileOptions,
 } from "./file.ts";
 import { ChildProcess } from "./process.ts";
@@ -286,19 +286,19 @@ class GuestClient {
   #session: Promise<GuestSession> | null = null;
   #processes = 0;
   #process_waiters: (() => void)[] = [];
-  private readonly vsock: VsockDevice;
+  readonly #vsock: VsockDevice;
 
   constructor(vsock: VsockDevice) {
-    this.vsock = vsock;
+    this.#vsock = vsock;
   }
 
   // Lazy, memoized connect; cleared on failure so the next call retries. This
   // is what machine.ts's readiness loop depends on.
-  #connect(timeoutMs?: number): Promise<GuestSession> {
+  #connect(timeout_ms?: number): Promise<GuestSession> {
     if (!this.#session) {
       const attempt = GuestSession.connect(
-        this.vsock,
-        timeoutMs !== undefined ? { timeoutMs } : undefined,
+        this.#vsock,
+        timeout_ms !== undefined ? { timeoutMs: timeout_ms } : undefined,
       ).catch((error: unknown) => {
         if (this.#session === attempt) this.#session = null;
         throw error;
@@ -308,8 +308,8 @@ class GuestClient {
     return this.#session;
   }
 
-  async ping(timeoutMs = 5000) {
-    await getpid(await this.#connect(timeoutMs));
+  async ping(timeout_ms = 5000) {
+    await getpid(await this.#connect(timeout_ms));
   }
 
   async mount(source: string | null, target: string, options: MountOptions = {}) {
@@ -422,11 +422,11 @@ class GuestClient {
   }
 
   async stat(path: string) {
-    return statToInfo(await fstatat64(await this.#connect(), path, 0));
+    return stat_to_info(await fstatat64(await this.#connect(), path, 0));
   }
 
   async lstat(path: string) {
-    return statToInfo(await fstatat64(await this.#connect(), path, AT.SYMLINK_NOFOLLOW));
+    return stat_to_info(await fstatat64(await this.#connect(), path, AT.SYMLINK_NOFOLLOW));
   }
 
   async mkdir(path: string, options: MkdirOptions = {}) {
@@ -442,7 +442,7 @@ class GuestClient {
       } catch (error) {
         if (!(error instanceof SystemError && error.code === "EEXIST")) throw error;
         const info = await fstatat64(session, prefix, 0);
-        if (!statToInfo(info).isDirectory) {
+        if (!stat_to_info(info).isDirectory) {
           throw new SystemError(E.NOTDIR);
         }
       }
@@ -536,7 +536,7 @@ class GuestClient {
 
   async open(path: string, options: OpenOptions = {}) {
     const session = await this.#connect();
-    return new FsFile(await openat(session, path, openFlags(options), options.mode ?? 0o666));
+    return new FsFile(await openat(session, path, open_flags(options), options.mode ?? 0o666));
   }
 
   #acquire_process_slot(): Promise<() => void> {

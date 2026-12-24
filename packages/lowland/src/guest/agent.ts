@@ -92,7 +92,7 @@ export interface GuestAgent extends MachinePluginProvider {
 const readiness = new WeakMap<GuestAgent, (machine: Machine) => Promise<void>>();
 const machines_with_agent = new WeakSet<MachineSetup>();
 
-/** @internal Dependency hook for guest integrations whose booted work requires the agent. */
+/** Dependency hook for guest integrations whose booted work requires the agent. */
 export function wait_for_agent(agent: GuestAgent, machine: Machine): Promise<void> {
   const wait = readiness.get(agent);
   if (!wait) throw new TypeError("guest agent was not created by guestAgent()");

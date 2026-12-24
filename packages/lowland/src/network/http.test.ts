@@ -97,7 +97,7 @@ test("serialized heads parse back to the same headers", async () => {
     assert.equal(head.line, line);
     const expected = new Map<string, string>();
     for (const [name, value] of headers) expected.set(name.toLowerCase(), value.trim());
-    const actual = new Map(head.rawHeaders.map(([name, value]) => [name.toLowerCase(), value]));
+    const actual = new Map(head.raw_headers.map(([name, value]) => [name.toLowerCase(), value]));
     assert.deepEqual(actual, expected);
   }
 });

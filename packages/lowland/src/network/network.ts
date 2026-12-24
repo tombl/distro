@@ -320,7 +320,7 @@ async function configure_guest_network(agent: GuestAgent, address: string, gatew
 interface Attachment {
   readonly address: string;
   readonly ip: number;
-  readonly macAddress: MacAddress;
+  readonly mac_address: MacAddress;
   readonly device: EthernetDevice;
   close(): void;
 }
@@ -795,7 +795,7 @@ export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Netwo
       window,
     );
     flow.advertised_window = window;
-    await send_ip(flow.guest.macAddress, flow.peer_ip, flow.guest.ip, IpProtocol.TCP, segment);
+    await send_ip(flow.guest.mac_address, flow.peer_ip, flow.guest.ip, IpProtocol.TCP, segment);
   }
 
   function tcp_receive_window(flow: TcpFlow) {
@@ -1015,7 +1015,7 @@ export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Netwo
       flow.receive_sequence,
       TcpFlag.RST | TcpFlag.ACK,
     );
-    void send_ip(flow.guest.macAddress, flow.peer_ip, flow.guest.ip, IpProtocol.TCP, rst);
+    void send_ip(flow.guest.mac_address, flow.peer_ip, flow.guest.ip, IpProtocol.TCP, rst);
     close_tcp_flow(flow, error ?? new Error("TCP connection rejected"));
   }
 
@@ -1159,7 +1159,7 @@ export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Netwo
     const guest = attachments.get(ip.source);
     if (!guest) return;
     // The latest frame is authoritative if a guest's NIC address changed.
-    if (source_mac.some((byte, index) => byte !== guest.macAddress[index])) return;
+    if (source_mac.some((byte, index) => byte !== guest.mac_address[index])) return;
     const key = tcp_key(ip.source, segment.source_port, ip.destination, segment.destination_port);
     const flow = tcp_flows.get(key);
     if (!flow) {
@@ -1180,7 +1180,7 @@ export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Netwo
       const { hostname } = decode_dns_name(datagram.payload, 12);
       const response = dns_response(datagram.payload, await resolveDns(hostname));
       const udp = udp_datagram(53, datagram.source_port, response);
-      await send_ip(guest.macAddress, GATEWAY_IP, guest.ip, IpProtocol.UDP, udp);
+      await send_ip(guest.mac_address, GATEWAY_IP, guest.ip, IpProtocol.UDP, udp);
     } catch {
       // A malformed or failed DNS query behaves like an unreachable resolver.
     }
@@ -1394,7 +1394,7 @@ export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Netwo
     tcp_flows.set(key, flow);
     expire_tcp_handshake(flow, `timed out connecting to ${options.hostname}:${options.port}`);
     const syn = tcp_segment(GATEWAY_IP, guest.ip, port, options.port, initial, 0, TcpFlag.SYN);
-    void send_ip(guest.macAddress, GATEWAY_IP, guest.ip, IpProtocol.TCP, syn).catch((error) => {
+    void send_ip(guest.mac_address, GATEWAY_IP, guest.ip, IpProtocol.TCP, syn).catch((error) => {
       close_tcp_flow(flow, error);
     });
     if (options.signal) {
@@ -1463,7 +1463,7 @@ export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Netwo
       async write(payload) {
         if (flow.closed) throw new Error("UDP connection is closed");
         const datagram = udp_datagram(host_port, options.port, payload);
-        await send_ip(guest.macAddress, GATEWAY_IP, guest.ip, IpProtocol.UDP, datagram);
+        await send_ip(guest.mac_address, GATEWAY_IP, guest.ip, IpProtocol.UDP, datagram);
       },
       close,
       abort: close,
@@ -1491,13 +1491,13 @@ export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Netwo
       const suffix = next_address++;
       const address = `192.0.2.${suffix}`;
       const ip = ipv4_number(address);
-      const macAddress: MacAddress = [0x02, 0, 0, 0, 0, suffix];
-      const device = ethernetDevice(ethernet, { macAddress });
+      const mac_address: MacAddress = [0x02, 0, 0, 0, 0, suffix];
+      const device = ethernetDevice(ethernet, { macAddress: mac_address });
       let attached = true;
       const attachment: Attachment = {
         address,
         ip,
-        macAddress,
+        mac_address,
         device,
         close() {
           if (!attached) return;

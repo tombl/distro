@@ -26,7 +26,7 @@ interface Metadata {
   gid: number;
   atime: FSTimestamp;
   mtime: FSTimestamp;
-  mtimeOverride: boolean;
+  mtime_override: boolean;
   ctime: FSTimestamp;
 }
 
@@ -118,7 +118,7 @@ function default_metadata(kind: FileSystemHandle["kind"]): Metadata {
     gid: 0,
     atime: timestamp,
     mtime: timestamp,
-    mtimeOverride: false,
+    mtime_override: false,
     ctime: timestamp,
   };
 }
@@ -286,7 +286,7 @@ export class BrowserFS implements FS<Node, Handle> {
     if (current.handle.kind === "file") {
       const file = await opfs_call((current.handle as FileSystemFileHandle).getFile());
       size = BigInt(file.size);
-      if (!current.metadata.mtimeOverride) {
+      if (!current.metadata.mtime_override) {
         current.metadata.mtime = {
           seconds: BigInt(Math.floor(file.lastModified / 1000)),
           nanoseconds: (file.lastModified % 1000) * 1_000_000,
@@ -326,7 +326,7 @@ export class BrowserFS implements FS<Node, Handle> {
         }
         // Truncation changes the backing file, so its native timestamp becomes
         // authoritative unless this setattr also supplies an explicit mtime.
-        current.metadata.mtimeOverride = false;
+        current.metadata.mtime_override = false;
       }
       if (changes.mode !== undefined) {
         current.metadata.mode = (current.metadata.mode & 0o170000) | (changes.mode & 0o7777);
@@ -338,7 +338,7 @@ export class BrowserFS implements FS<Node, Handle> {
       }
       if (changes.mtime !== undefined) {
         current.metadata.mtime = changes.mtime === "now" ? now() : changes.mtime;
-        current.metadata.mtimeOverride = true;
+        current.metadata.mtime_override = true;
       }
       if (changes.ctime !== undefined) current.metadata.ctime = changes.ctime;
       else current.metadata.ctime = now();
@@ -420,7 +420,7 @@ export class BrowserFS implements FS<Node, Handle> {
         await opfs_call(writable.close());
       }
       current.metadata.mtime = now();
-      current.metadata.mtimeOverride = false;
+      current.metadata.mtime_override = false;
       current.metadata.ctime = current.metadata.mtime;
       return data.byteLength;
     });
@@ -522,21 +522,21 @@ export class BrowserFS implements FS<Node, Handle> {
     return output;
   }
 
-  rename(oldParent: Node, oldName: string, newParent: Node, newName: string) {
-    return this.#exclusive(() => this.#rename(oldParent, oldName, newParent, newName));
+  rename(old_parent: Node, old_name: string, new_parent: Node, new_name: string) {
+    return this.#exclusive(() => this.#rename(old_parent, old_name, new_parent, new_name));
   }
 
-  async #rename(oldParent: Node, oldName: string, newParent: Node, newName: string) {
-    oldName = valid_name(oldName);
-    newName = valid_name(newName);
-    const old_parent = this.#as_node(oldParent);
-    const new_parent = this.#as_node(newParent);
-    if (old_parent === new_parent && oldName === newName) return;
-    const source = await this.#lookup(old_parent, oldName);
+  async #rename(old_parent: Node, old_name: string, new_parent: Node, new_name: string) {
+    old_name = valid_name(old_name);
+    new_name = valid_name(new_name);
+    this.#as_node(old_parent);
+    this.#as_node(new_parent);
+    if (old_parent === new_parent && old_name === new_name) return;
+    const source = await this.#lookup(old_parent, old_name);
     if (!source) throw new FSError("ENOENT");
     const source_node = this.#as_node(source);
-    const old_parts = [...old_parent.parts, oldName];
-    const new_parts = [...new_parent.parts, newName];
+    const old_parts = [...old_parent.parts, old_name];
+    const new_parts = [...new_parent.parts, new_name];
     if (
       source_node.handle.kind === "directory" &&
       new_parts.slice(0, old_parts.length).join("/") === old_parts.join("/")
@@ -558,7 +558,7 @@ export class BrowserFS implements FS<Node, Handle> {
     const releases: (() => void)[] = [];
     try {
       for (const [, node] of moved) releases.push(await this.#acquire(node));
-      await this.#move(old_parent, oldName, new_parent, newName, source_node, moved);
+      await this.#move(old_parent, old_name, new_parent, new_name, source_node, moved);
     } finally {
       for (const release of releases) release();
     }
@@ -566,15 +566,15 @@ export class BrowserFS implements FS<Node, Handle> {
 
   async #move(
     old_parent: Node,
-    oldName: string,
+    old_name: string,
     new_parent: Node,
-    newName: string,
+    new_name: string,
     source_node: Node,
     moved: [string, Node][],
   ) {
-    const old_parts = [...old_parent.parts, oldName];
-    const new_parts = [...new_parent.parts, newName];
-    const existing = await this.#lookup(new_parent, newName);
+    const old_parts = [...old_parent.parts, old_name];
+    const new_parts = [...new_parent.parts, new_name];
+    const existing = await this.#lookup(new_parent, new_name);
     if (existing) {
       const existing_node = this.#as_node(existing);
       if (source_node.handle.kind === "directory" && existing_node.handle.kind !== "directory") {
@@ -589,7 +589,7 @@ export class BrowserFS implements FS<Node, Handle> {
       // similarly fundamental workflows. Keep the source until its replacement
       // has been copied so a failed operation still retains the new data.
       await opfs_call(
-        this.#directory(new_parent).removeEntry(newName, {
+        this.#directory(new_parent).removeEntry(new_name, {
           recursive: false,
         }),
       );
@@ -599,20 +599,20 @@ export class BrowserFS implements FS<Node, Handle> {
     const destination = this.#directory(new_parent);
     const cleanup_destination = () =>
       destination
-        .removeEntry(newName, {
+        .removeEntry(new_name, {
           recursive: source_node.handle.kind === "directory",
         })
         .catch(() => {});
     let copied: FileSystemHandle;
     try {
-      copied = await this.#copy(source_node.handle, destination, newName);
+      copied = await this.#copy(source_node.handle, destination, new_name);
     } catch (error) {
       await cleanup_destination();
       throw error;
     }
     try {
       await opfs_call(
-        this.#directory(old_parent).removeEntry(oldName, {
+        this.#directory(old_parent).removeEntry(old_name, {
           recursive: source_node.handle.kind === "directory",
         }),
       );

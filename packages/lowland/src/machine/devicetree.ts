@@ -77,9 +77,9 @@ export function generate_devicetree(
     align(bytes, 4);
     bytes.alloc(U32BE).value = FDT_BEGIN_NODE;
 
-    const encodedName = new TextEncoder().encode(name);
-    assert(encodedName.byteLength <= NODE_NAME_MAX_LEN, `property name too long: ${name}`);
-    bytes.append(encodedName);
+    const encoded_name = new TextEncoder().encode(name);
+    assert(encoded_name.byteLength <= NODE_NAME_MAX_LEN, `property name too long: ${name}`);
+    bytes.append(encoded_name);
     bytes.alloc(U8).value = 0;
     align(bytes, 4);
 

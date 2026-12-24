@@ -215,8 +215,8 @@ guest_test("session teardown", async (t) => {
         }
       }
 
-      const fifoPath = "/tmp/session-teardown-fifo";
-      const created = await spawn(first, ["mkfifo", fifoPath], "/tmp", [
+      const fifo_path = "/tmp/session-teardown-fifo";
+      const created = await spawn(first, ["mkfifo", fifo_path], "/tmp", [
         "PATH=/bin:/usr/bin:/sbin:/usr/sbin",
       ]);
       await created.stdin.close();
@@ -231,11 +231,11 @@ guest_test("session teardown", async (t) => {
         ["PATH=/bin:/usr/bin:/sbin:/usr/sbin"],
       );
       await child.stdin.close();
-      const orphanPid = Number(new TextDecoder().decode(await read(child.stdout, 64)).trim());
+      const orphan_pid = Number(new TextDecoder().decode(await read(child.stdout, 64)).trim());
       await reap(first, child.pid);
       await Promise.all([child.stdout.close(), child.stderr.close()]);
 
-      const blocked = openat(first, fifoPath, O.RDONLY, 0);
+      const blocked = openat(first, fifo_path, O.RDONLY, 0);
       await new Promise((resolve) => setTimeout(resolve, 50));
       assert.ok((await getpid(first)) > 1);
       first.close();
@@ -249,7 +249,7 @@ guest_test("session teardown", async (t) => {
         // abandoned session-owned file was closed.
         assert.ok(replacement.fd <= abandoned.fd);
         await replacement.close();
-        await assert.rejects(kill(second, orphanPid, 0), (error) => {
+        await assert.rejects(kill(second, orphan_pid, 0), (error) => {
           return error instanceof SystemError && error.code === "ESRCH";
         });
       } finally {
