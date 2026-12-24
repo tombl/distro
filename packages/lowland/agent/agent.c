@@ -616,14 +616,25 @@ static void *worker(void *fd_arg)
 	return NULL;
 }
 
-/* A lane whose thread cannot be created is closed before its handshake, and
- * the host may retry it later: thread pressure is not the session's end. */
+/* Held open so that a lane can be accepted, and so refused, when the host has
+ * opened as many descriptors as one process may have. */
+static int spare_fd = -1;
+
+/* A lane without a descriptor or a thread is closed before its handshake, and
+ * the host may retry it later: running out is not the session's end. */
 static int accept_lane(int listener, const pthread_attr_t *worker_attr)
 {
 	pthread_t thread;
 	int fd, rc;
 
 	fd = accept4(listener, NULL, NULL, SOCK_CLOEXEC);
+	if (fd == -1 && (errno == EMFILE || errno == ENFILE)) {
+		/* The lane stays queued until it is accepted. */
+		close(spare_fd);
+		close(accept4(listener, NULL, NULL, SOCK_CLOEXEC));
+		spare_fd = fcntl(listener, F_DUPFD_CLOEXEC, 0);
+		return 0;
+	}
 	if (fd == -1)
 		return errno == EINTR || errno == ECONNABORTED ? 0 : -1;
 	rc = pthread_create(&thread, worker_attr, worker, (void *)(intptr_t)fd);
@@ -747,6 +758,7 @@ static int session_worker(void *opaque)
 	epoll = epoll_create1(EPOLL_CLOEXEC);
 	if (epoll == -1)
 		_exit(1);
+	spare_fd = fcntl(lane_listener, F_DUPFD_CLOEXEC, 0);
 	store_u32(descriptor, epoll);
 	if (handshake(args->fd) || write_all(args->fd, descriptor, sizeof(descriptor)))
 		_exit(0);
