@@ -2,7 +2,11 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { copy_nonzero_pages, nonzero_runs } from "../../src/machine/nonzero-pages.ts";
+import {
+  copy_nonzero_pages,
+  nonzero_runs,
+  nonzero_runs_in_js,
+} from "../../src/machine/nonzero-pages.ts";
 
 const PAGE = 4096;
 
@@ -54,7 +58,9 @@ test("matches a byte-by-byte scan of random sparse memory", () => {
   let seed = 1;
   const random = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
   for (let i = 0; i < 300; i++) bytes[Math.floor(random() * bytes.length)] = 1 + (i % 255);
-  assert.deepEqual(nonzero_runs(memory, bytes.length), reference_runs(bytes, bytes.length));
+  const runs = reference_runs(bytes, bytes.length);
+  assert.deepEqual(nonzero_runs(memory, bytes.length), runs);
+  assert.deepEqual(nonzero_runs_in_js(memory, bytes.length), runs);
 });
 
 test("copies only the non-zero pages into a fresh memory", () => {
