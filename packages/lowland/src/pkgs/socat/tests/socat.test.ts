@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
-import { lib, ncurses, openssl, socat } from "../../index.ts";
+import { lib, openssl, socat } from "../../index.ts";
 
 // Several of socat's transfer buffers.
 const DATA = Array.from({ length: 400 }, (_, i) => `line ${i} the quick brown fox\n`).join("");
 
 async function start(t: TestContext) {
   const { options } = await fixture(t);
-  const guest = await boot(t, lib.install(socat(), openssl(), ncurses()), options);
+  const guest = await boot(t, lib.install(socat(), openssl()), options);
   await guest.text(["ip", "link", "set", "lo", "up"]);
   await guest.fs.writeTextFile("/tmp/data", DATA);
   return guest;
@@ -21,8 +21,9 @@ test("socat relays files and sockets", async (t) => {
   const guest = await start(t);
   const version = await guest.text(["socat", "-V"]);
   assert.match(version, /socat version 1\.8\.1\.3 /);
-  for (const feature of ["OPENSSL", "READLINE", "EXEC", "SYSTEM", "SHELL", "PTY", "UNIX", "VSOCK"])
+  for (const feature of ["OPENSSL", "EXEC", "SYSTEM", "SHELL", "PTY", "UNIX", "VSOCK"])
     assert.match(version, new RegExp(`#define WITH_${feature} 1`));
+  assert.match(version, /#undef WITH_READLINE/);
 
   await guest.text(["socat", "-u", "FILE:data", "CREATE:copy"]);
   assert.equal(await guest.fs.readTextFile("/tmp/copy"), DATA);

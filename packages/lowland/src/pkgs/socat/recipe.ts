@@ -10,8 +10,6 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(
   ({
     openssl = pkgs.openssl(),
-    readline = pkgs.readline(),
-    ncurses = pkgs.ncurses(),
     busybox = pkgs.busybox(),
     caCertificates = pkgs.caCertificates(),
   }) => ({
@@ -24,14 +22,15 @@ export default /* @__PURE__ */ lib.pkg(
     src: lib.source(pin, {
       patches: [host(new URL("./patches/clone-processes.patch", import.meta.url))],
     }),
-    buildDeps: [openssl.dev, readline, ncurses.dev],
+    buildDeps: [openssl.dev],
     // SYSTEM and SHELL addresses run /bin/sh. OPENSSL ones check the server
     // against the system's certificates.
     runtimeDeps: [busybox, caCertificates],
     cache: lib.ccache(),
+    // Readline is under the GPL's version 3 and socat is under version 2 alone.
     // The three wrappers need bash, and the "fork" option.
     build: `
-    ./configure --prefix=/usr --enable-openssl --enable-readline --disable-libwrap
+    ./configure --prefix=/usr --enable-openssl --disable-readline --disable-libwrap
     make -j"$CORES" progs
     make DESTDIR="$out" install
     rm "$out"/usr/bin/socat-*.sh
