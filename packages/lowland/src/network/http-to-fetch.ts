@@ -48,7 +48,8 @@ function request_url(host: string, target: string) {
   const origin = new URL(`https://${host}/`);
   if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash)
     throw new Error("invalid HTTP Host");
-  const url = new URL(target, origin);
+  // Joined as text: resolved, a target starting with `//` would name a host.
+  const url = new URL(origin.origin + target);
   if (url.origin !== origin.origin) throw new Error("invalid HTTP request target");
   return url;
 }

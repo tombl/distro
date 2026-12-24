@@ -202,6 +202,16 @@ describe("httpToFetch", () => {
     assert.ok(raw.endsWith("\r\n\r\nbody"));
   });
 
+  it("keeps a target that starts with two slashes as a path", async () => {
+    let url: string | undefined;
+    const handler = httpToFetch((request) => {
+      url = request.url;
+      return new Response("");
+    });
+    await exchange_raw(handler, "GET //v3.20/main HTTP/1.1\r\nHost: a.test\r\n\r\n");
+    assert.equal(url, "https://a.test//v3.20/main");
+  });
+
   it("answers what it cannot translate with an HTTP error", async () => {
     const never = httpToFetch(() => assert.fail("fetch must not run"));
     const status = async (...request: string[]) =>
