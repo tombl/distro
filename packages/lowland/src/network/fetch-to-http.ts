@@ -228,6 +228,4 @@ async function send_request(
   if (declared !== undefined && written !== declared) {
     throw new Error("request body does not match content-length");
   }
-  // Half-close: the server sees FIN after the complete request.
-  await writer.close();
 }

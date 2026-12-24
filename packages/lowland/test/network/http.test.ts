@@ -273,9 +273,25 @@ describe("httpToFetch", () => {
   });
 });
 
+/** Reads a request without a body, or with a chunked one, up to its last byte. */
+async function read_request(reader: ReadableStreamDefaultReader<Uint8Array>) {
+  let text = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error("the client left before its request ended");
+    text += decoder.decode(value, { stream: true });
+    const end = /\r\ntransfer-encoding: chunked\r\n/.test(text) ? "\r\n0\r\n\r\n" : "\r\n\r\n";
+    if (text.endsWith(end)) return text;
+  }
+}
+
 /** A fake HTTP server on the far end of one connection. */
 function server(
-  respond: (request: string, writer: WritableStreamDefaultWriter<Uint8Array>) => Promise<void>,
+  respond: (
+    request: string,
+    writer: WritableStreamDefaultWriter<Uint8Array>,
+    reader: ReadableStreamDefaultReader<Uint8Array>,
+  ) => Promise<void>,
 ) {
   const requests: string[] = [];
   const pairs: ReturnType<typeof connection_pair>[] = [];
@@ -285,10 +301,11 @@ function server(
     pairs.push(pair);
     signal.addEventListener("abort", () => pair.connection.close(), { once: true });
     void (async () => {
-      const request = await new Response(pair.session.readable).text();
+      const reader = pair.session.readable.getReader();
+      const request = await read_request(reader);
       requests.push(request);
       const writer = pair.session.writable.getWriter();
-      await respond(request, writer);
+      await respond(request, writer, reader);
     })().catch(() => {});
     return pair.connection;
   };
@@ -327,6 +344,21 @@ describe("fetchToHttp", () => {
     assert.equal(headers.get("x-hop"), null);
     assert.equal(headers.get("x-end"), "2");
     assert.equal(body, "2\r\nup\r\n4\r\nload\r\n0\r\n\r\n");
+  });
+
+  it("keeps its side open until the response ends", async () => {
+    // Go, nginx and Python servers take an earlier end for a client that left.
+    const { connect } = server(async (_request, writer, reader) => {
+      const left = reader.read().then(
+        () => true,
+        () => true,
+      );
+      const waited = new Promise<false>((resolve) => setTimeout(resolve, 20, false));
+      if (await Promise.race([left, waited])) return writer.close();
+      await writer.write(encoder.encode("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"));
+    });
+    const response = await fetchToHttp(connect)(new Request("http://a.test/"));
+    assert.equal(await response.text(), "ok");
   });
 
   it("reads a body to the end of the connection without framing", async () => {
