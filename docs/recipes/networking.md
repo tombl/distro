@@ -44,15 +44,27 @@ browser's cross-origin rules apply.
 
 ## Fetch from a server in the guest
 
-This continues from a `router`, `dhcp` and `nic` like the ones above, after a
-server in the guest starts listening on port 8080.
+This continues from a `router`, `dhcp`, `nic` and `guest` like the ones above.
+A connection fails until the server listens, so this tries again.
 
 ```js
 import { fetchToHttp } from "lowland/network";
 
+await guest.fs.writeTextFile("/tmp/index.html", "Hello\n");
+await using server = await guest.spawn(["httpd", "-f", "-p", "8080", "-h", "/tmp"]);
+
 const address = await dhcp.addressOf(nic, { signal: AbortSignal.timeout(10_000) });
-const handle = fetchToHttp(({ signal }) => router.connect(address, { port: 8080, signal }));
-const response = await handle(new Request("http://app.test/status"));
+const handle = fetchToHttp(async ({ signal }) => {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await router.connect(address, { port: 8080, signal });
+    } catch (error) {
+      if (tries === 50) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+});
+const response = await handle(new Request("http://app.test/"));
 console.log(await response.text());
 ```
 

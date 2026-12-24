@@ -125,3 +125,32 @@ test("a guest allowed one host reaches no other", async () => {
   assert.match(header, /^failed: .*403/s);
   assert.match(address, /^failed: .*unreachable/s);
 });
+
+test("the host fetches from a server in the guest", async () => {
+  const [program] = (await blocks("docs/recipes/start.md", "In Node.js")).slice(-1) as [string];
+  const [network] = (await blocks(
+    "docs/recipes/networking.md",
+    "Reach the web from a browser",
+  )) as [string];
+  const [server] = (await blocks(
+    "docs/recipes/networking.md",
+    "Fetch from a server in the guest",
+  )) as [string];
+  const output = await run_snippet(
+    network,
+    program.replace("[agent, disk]", "[agent, disk, nic]"),
+    server,
+  );
+  assert.match(output, /Hello\n/);
+});
+
+test("the import map has every entry point that runs in a page", async () => {
+  const [map] = (await blocks("docs/recipes/start.md", "In a web page without a bundler")) as [
+    string,
+  ];
+  const { imports } = JSON.parse(map.replace(/<.*>/g, ""));
+  for (const name of ["", "/machine", "/devices", "/network", "/guest", "/image", "/browser"]) {
+    const { default: built } = manifest.exports[`.${name}`];
+    assert.equal(imports[`lowland${name}`], built.replace("./", "/node_modules/lowland/"));
+  }
+});

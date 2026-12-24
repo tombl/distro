@@ -121,7 +121,9 @@ Serve `node_modules` from the page's own origin, with the same headers.
       "lowland/machine": "/node_modules/lowland/dist/machine/index.js",
       "lowland/devices": "/node_modules/lowland/dist/devices/index.js",
       "lowland/guest": "/node_modules/lowland/dist/guest/index.js",
-      "lowland/image": "/node_modules/lowland/dist/image/index.js"
+      "lowland/image": "/node_modules/lowland/dist/image/index.js",
+      "lowland/network": "/node_modules/lowland/dist/network/index.js",
+      "lowland/browser": "/node_modules/lowland/dist/browser/index.js"
     }
   }
 </script>
