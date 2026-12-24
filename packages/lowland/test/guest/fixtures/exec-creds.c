@@ -1,10 +1,13 @@
 #define _GNU_SOURCE
 
 #include <sched.h>
+#include <linux/capability.h>
+#include <linux/securebits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -22,6 +25,9 @@
  * <euid> <gid> <egid>`, run as root, clones a process that becomes
  * <caller-uid>, which clones a child that becomes <child-uid> (if given) and
  * execs `<image> check ...`. It exits with the image's status.
+ *
+ * `exec-creds system <step>...`, run as root, changes its own credentials step
+ * by step, then exits 0 if a command it gives system() runs.
  */
 
 #define STACK_SIZE (256 * 1024)
@@ -46,6 +52,53 @@ static int check(char **want)
 		return 0;
 	fprintf(stderr, "got uid %u euid %u gid %u egid %u, want %s %s %s %s\n",
 		uid, euid, gid, egid, want[0], want[1], want[2], want[3]);
+	return 1;
+}
+
+static int set_caps(unsigned int caps)
+{
+	struct __user_cap_header_struct header = {
+		.version = _LINUX_CAPABILITY_VERSION_3,
+	};
+	struct __user_cap_data_struct data[2] = {
+		{ .permitted = caps, .effective = caps },
+	};
+
+	return syscall(SYS_capset, &header, data);
+}
+
+static int take_step(const char *step)
+{
+	if (!strcmp(step, "keepcaps"))
+		return prctl(PR_SET_KEEPCAPS, 1, 0, 0, 0);
+	if (!strcmp(step, "noroot"))
+		return prctl(PR_SET_SECUREBITS, SECBIT_NOROOT, 0, 0, 0);
+	if (!strcmp(step, "user"))
+		return become(1000);
+	if (!strcmp(step, "one-cap"))
+		return set_caps(1U << CAP_NET_BIND_SERVICE);
+	if (!strcmp(step, "no-caps"))
+		return set_caps(0);
+	if (!strcmp(step, "userns"))
+		return unshare(CLONE_NEWUSER);
+	fprintf(stderr, "unknown step\n");
+	return -1;
+}
+
+static int run_system(char **steps)
+{
+	int status;
+
+	for (; *steps; steps++) {
+		if (take_step(*steps)) {
+			perror(*steps);
+			return 2;
+		}
+	}
+	status = system("exit 7");
+	if (WIFEXITED(status) && WEXITSTATUS(status) == 7)
+		return 0;
+	fprintf(stderr, "system() returned %#x\n", status);
 	return 1;
 }
 
@@ -116,6 +169,8 @@ int main(int argc, char **argv)
 
 	if (argc == 6 && !strcmp(argv[1], "check"))
 		return check(argv + 2);
+	if (argc >= 2 && !strcmp(argv[1], "system"))
+		return run_system(argv + 2);
 	if (argc != 10 || strcmp(argv[1], "run")) {
 		fprintf(stderr, "usage: see the comment in exec-creds.c\n");
 		return 2;

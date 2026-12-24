@@ -241,6 +241,23 @@ guest_test("processes", async (t, fixture) => {
           });
         }
       }
+      // system() execs from a vfork child. Every exec clears keepcaps, and
+      // root's capabilities depend on securebits and the user namespace.
+      for (const steps of [
+        [],
+        ["user"],
+        ["keepcaps"],
+        ["keepcaps", "user", "one-cap"],
+        ["keepcaps", "user", "no-caps"],
+        ["noroot"],
+        ["userns"],
+        ["user", "userns"],
+      ]) {
+        await t.test(`system() after ${steps.join(", ") || "nothing"}`, async () => {
+          const result = await guest.run([image, "system", ...steps]);
+          assert.deepEqual(result.status, succeeded, decode(result.stderr));
+        });
+      }
     });
 
     await t.test("reports fatal process signals", async () => {
