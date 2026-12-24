@@ -3,6 +3,7 @@
   linux,
   node-workspace,
   pkgs,
+  test-assets,
 }:
 
 let
@@ -154,6 +155,43 @@ let
 
   tests = {
     inherit unit;
+
+    guest.integration = node-workspace.mkTest {
+      name = "lowland-guest-integration-test";
+      paths = [
+        "packages/lowland/src/bytes"
+        "packages/lowland/src/devices"
+        "packages/lowland/src/guest"
+        "packages/lowland/src/internal"
+        "packages/lowland/src/machine"
+        "packages/lowland/src/network"
+        "packages/lowland/src/node"
+        "packages/lowland/src/virtio"
+        "packages/lowland/test/guest"
+      ];
+      built.assets = [
+        assets.kernel
+        assets.agent
+      ];
+      assets = test-assets.select [
+        "bash"
+        "boot.cpio"
+        "clone-released-memory"
+        "cpu-time"
+        "exec-creds"
+        "lifecycle.erofs"
+        "memory-zero"
+        "network-test"
+        "rootfs.erofs"
+        "rootfs.ext4"
+        "secureexec"
+        "spawn-exit"
+        "user-trap"
+      ];
+      command = ''
+        timeout --kill-after=5 900 pnpm --filter=lowland test:guest
+      '';
+    };
   };
 in
 dist
@@ -165,6 +203,15 @@ dist
     dist
     machine
     ;
+  # Root images for the guest tests; see
+  # distro/build-support/node/test-assets.nix.
+  testImages = {
+    rootfs = callPackage ./test-rootfs.nix { };
+    ext4Root = callPackage ./test-rootfs.nix {
+      format = "ext4";
+      size = "64M";
+    };
+  };
   tests = tests // {
     agent = agent.tests;
   };

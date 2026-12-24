@@ -100,16 +100,28 @@ static void send_tcp(unsigned short value, size_t length)
 }
 
 static void receive_tcp(unsigned short value, size_t length,
-			unsigned int delay_seconds)
+			const char *delay)
 {
 	unsigned char buffer[4096];
 	int listener = bind_socket(SOCK_STREAM, value);
+	int wait_for_input = strcmp(delay, "stdin") == 0;
+	if (wait_for_input) {
+		int size = 8192;
+
+		if (setsockopt(listener, SOL_SOCKET, SO_RCVBUF, &size, sizeof(size)) < 0)
+			die("setsockopt");
+	}
 	if (listen(listener, 1) < 0)
 		die("listen");
 	int fd = accept(listener, NULL, NULL);
 	if (fd < 0)
 		die("accept");
-	sleep(delay_seconds);
+	if (wait_for_input) {
+		if (getchar() == EOF)
+			die("waiting for reader");
+	} else {
+		sleep(byte_count(delay));
+	}
 	for (size_t offset = 0; offset < length;) {
 		size_t chunk = length - offset;
 		if (chunk > sizeof(buffer))
@@ -148,11 +160,11 @@ static void echo_udp(unsigned short value)
 	close(fd);
 }
 
-static int connect_tcp(const char *hostname, unsigned short value)
+static int connect_socket(int type, const char *hostname, unsigned short value)
 {
 	struct addrinfo hints = {
 		.ai_family = AF_INET,
-		.ai_socktype = SOCK_STREAM,
+		.ai_socktype = type,
 	};
 	struct addrinfo *addresses;
 	char service[6];
@@ -172,11 +184,11 @@ static int connect_tcp(const char *hostname, unsigned short value)
 	return fd;
 }
 
-static void request(const char *hostname, unsigned short value,
+static void request(int type, const char *hostname, unsigned short value,
 		    const char *message)
 {
 	char buffer[4096];
-	int fd = connect_tcp(hostname, value);
+	int fd = connect_socket(type, hostname, value);
 	size_t length = strlen(message);
 	size_t received = 0;
 	if (write(fd, message, length) != (ssize_t)length)
@@ -204,19 +216,20 @@ int main(int argc, char **argv)
 		send_tcp(port(argv[3]), byte_count(argv[4]));
 	else if (argc == 6 && strcmp(argv[1], "receive") == 0 &&
 		 strcmp(argv[2], "tcp") == 0)
-		receive_tcp(port(argv[3]), byte_count(argv[4]),
-			    byte_count(argv[5]));
+		receive_tcp(port(argv[3]), byte_count(argv[4]), argv[5]);
 	else if (argc == 4 && strcmp(argv[1], "listen") == 0 &&
 		 strcmp(argv[2], "udp") == 0)
 		echo_udp(port(argv[3]));
 	else if (argc == 5 && strcmp(argv[1], "connect") == 0)
-		request(argv[2], port(argv[3]), argv[4]);
+		request(SOCK_STREAM, argv[2], port(argv[3]), argv[4]);
+	else if (argc == 5 && strcmp(argv[1], "connect-udp") == 0)
+		request(SOCK_DGRAM, argv[2], port(argv[3]), argv[4]);
 	else {
 		fprintf(stderr,
 			"usage: network-test listen tcp PORT [BYTES] | "
-			"receive tcp PORT BYTES DELAY_SECONDS | "
+			"receive tcp PORT BYTES DELAY_SECONDS|stdin | "
 			"listen udp PORT | "
-			"connect HOST PORT MESSAGE\n");
+			"connect|connect-udp HOST PORT MESSAGE\n");
 		return 2;
 	}
 	return 0;
