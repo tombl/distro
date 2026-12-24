@@ -480,8 +480,18 @@ jobs:
       - browser-tests
       - site-tests
       - template
+    # Name each one: a build job with nothing to do would otherwise skip this.
     if: >-
-      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'skipped') &&
+      !cancelled() &&
+      needs.collect.result == 'success' &&
+      needs.unit.result == 'success' &&
+      needs.kernel-probes.result == 'success' &&
+      needs.guest-tests.result == 'success' &&
+      needs.npm-packages.result == 'success' &&
+      needs.package-tests.result == 'success' &&
+      needs.browser-tests.result == 'success' &&
+      needs.site-tests.result == 'success' &&
+      needs.template.result == 'success' &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
       github.event.pull_request.head.repo.full_name == 'tombl/distro')
     # Serialize index and site updates so the production head check stays valid.
@@ -649,8 +659,20 @@ jobs:
       - browser-tests
       - site-tests
       - template
+    # Name each one: a build job with nothing to do would otherwise skip this.
     if: >-
-      !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'skipped') &&
+      !cancelled() &&
+      needs.bootstrap.result == 'success' &&
+      needs.release-dry-run.result == 'success' &&
+      needs.collect.result == 'success' &&
+      needs.unit.result == 'success' &&
+      needs.kernel-probes.result == 'success' &&
+      needs.guest-tests.result == 'success' &&
+      needs.npm-packages.result == 'success' &&
+      needs.package-tests.result == 'success' &&
+      needs.browser-tests.result == 'success' &&
+      needs.site-tests.result == 'success' &&
+      needs.template.result == 'success' &&
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tombl/distro'
     runs-on: ubuntu-24.04
     permissions:
