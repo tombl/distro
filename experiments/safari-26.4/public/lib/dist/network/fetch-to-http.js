@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: MIT
+import { ByteReader, chunked_body, chunked_encoder, declared_body, declared_raw_body, eof_body, fixed_body, parse_status_line, serialize_head, strip_hop_by_hop, } from "./http.js";
+/**
+ * Turns an HTTP/1.1 server reached over TCP into a fetch-like handler: each
+ * call opens one connection with `connect`, streams the request in, and
+ * resolves to a streaming `Response`. Each call makes one connection attempt.
+ * If the server is not ready, the call rejects and the caller can retry.
+ *
+ * `connect` receives the request's signal, which also resets an established
+ * connection when the request is aborted.
+ *
+ * @example Serve a guest's web server to the host
+ * ```ts
+ * const address = await dhcp.addressOf(nic);
+ * const handler = fetchToHttp(({ signal }) =>
+ *   host.connect(address, { port: 8080, signal }),
+ * );
+ * const response = await handler(new Request("http://app.example/"));
+ * ```
+ */
+export function fetchToHttp(connect) {
+    return async (request) => {
+        request.signal.throwIfAborted();
+        const url = new URL(request.url);
+        const headers = new Headers(request.headers);
+        strip_hop_by_hop(headers, ["host"]);
+        // The real public host so absolute links the server generates stay correct.
+        headers.set("host", url.host);
+        headers.set("connection", "close");
+        const framing = declared_body(headers);
+        if (request.body && framing === undefined) {
+            headers.set("transfer-encoding", "chunked");
+        }
+        // As the Fetch standard does. Some servers answer 411 without it.
+        if (!request.body && framing === undefined && /^(POST|PUT)$/.test(request.method)) {
+            headers.set("content-length", "0");
+        }
+        const connection = await connect({ signal: request.signal });
+        let request_reader;
+        let sent;
+        try {
+            const writer = connection.writable.getWriter();
+            const line = `${request.method} ${url.pathname}${url.search} HTTP/1.1`;
+            const reader = new ByteReader(connection.readable);
+            let responded = false;
+            let send_error;
+            sent = send_request(writer, serialize_head(line, headers), request.body, typeof framing === "number" ? framing : undefined, framing === undefined && request.body !== null, (value) => {
+                request_reader = value;
+            });
+            // Keep parsing concurrently. An already-parsed final response is
+            // authoritative even when the server closes without reading the upload.
+            void sent.catch((error) => {
+                send_error = error;
+                if (!responded)
+                    connection.close();
+            });
+            let head;
+            try {
+                head = await reader.head();
+            }
+            catch (error) {
+                throw send_error ?? error;
+            }
+            let parsed = head && parse_status_line(head.line);
+            while (head && parsed.status < 200 && parsed.status !== 101) {
+                try {
+                    head = await reader.head();
+                }
+                catch (error) {
+                    throw send_error ?? error;
+                }
+                parsed = head && parse_status_line(head.line);
+            }
+            if (!head)
+                throw new Error("server closed the connection before responding");
+            const { status, text } = parsed;
+            if (status === 101)
+                throw new Error("HTTP protocol upgrades are not supported");
+            // A server may answer while it still reads the upload, so keep sending.
+            // If it never reads the rest, the end of the response body closes the
+            // connection, which fails the waiting write and cancels the upload.
+            responded = true;
+            const exposed = new Headers(head.headers);
+            strip_hop_by_hop(exposed);
+            const body = response_body(request.method, status, head, reader, connection);
+            return new Response(body, {
+                status,
+                statusText: text,
+                headers: exposed,
+            });
+        }
+        catch (error) {
+            // Ownership either transfers to the returned Response or ends here.
+            connection.close();
+            await request_reader?.cancel(error).catch(() => { });
+            await sent?.catch(() => { });
+            if (request.signal.aborted)
+                throw request.signal.reason;
+            throw error;
+        }
+    };
+}
+function response_body(method, status, head, reader, connection) {
+    if (method === "HEAD" || status === 204 || status === 205 || status === 304) {
+        connection.close();
+        return null;
+    }
+    const declared = declared_raw_body(head);
+    const body = declared === "chunked"
+        ? chunked_body(reader)
+        : declared === undefined
+            ? eof_body(reader)
+            : fixed_body(reader, declared);
+    return closing(body, connection);
+}
+/** Wraps a body so the connection closes once it ends, errors, or is cancelled. */
+function closing(body, connection) {
+    const reader = body.getReader();
+    const close = () => connection.close();
+    return new ReadableStream({
+        async pull(controller) {
+            try {
+                const { value, done } = await reader.read();
+                if (done) {
+                    close();
+                    controller.close();
+                }
+                else {
+                    controller.enqueue(value);
+                }
+            }
+            catch (error) {
+                close();
+                throw error;
+            }
+        },
+        async cancel(reason) {
+            // Cancel before closing: closing errors the connection's stream, and
+            // cancelling an errored stream rejects.
+            const cancelled = reader.cancel(reason);
+            close();
+            await cancelled.catch(() => { });
+        },
+    });
+}
+async function send_request(writer, head, body, declared, chunked, set_reader) {
+    await writer.write(head);
+    let written = 0;
+    if (body) {
+        const encoded = chunked ? body.pipeThrough(chunked_encoder()) : body;
+        const reader = encoded.getReader();
+        set_reader(reader);
+        try {
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done)
+                    break;
+                written += value.byteLength;
+                if (declared !== undefined && written > declared) {
+                    throw new Error("request body exceeds content-length");
+                }
+                await writer.write(value);
+            }
+        }
+        catch (error) {
+            await reader.cancel(error).catch(() => { });
+            throw error;
+        }
+        finally {
+            reader.releaseLock();
+            set_reader(undefined);
+        }
+    }
+    if (declared !== undefined && written !== declared) {
+        throw new Error("request body does not match content-length");
+    }
+}
