@@ -13,12 +13,7 @@ import {
   type IpPacket,
   type LinkPeer,
 } from "./inet.ts";
-import {
-  TcpFlag,
-  TcpFlow,
-  type TcpIncomingSegment,
-  type TcpOutgoingSegment,
-} from "./tcp-flow.ts";
+import { TcpFlag, TcpFlow, type TcpIncomingSegment, type TcpOutgoingSegment } from "./tcp-flow.ts";
 import type { Binding, TcpConnection, TcpHandler, TcpSession } from "./types.ts";
 
 class TcpHeader extends Struct({
@@ -201,15 +196,7 @@ export class TcpLayer<A extends IpAddress> {
           local,
           remote,
           IpProtocol.TCP,
-          tcp_segment(
-            this.ip,
-            local,
-            remote,
-            local_port,
-            remote_port,
-            segment,
-            size !== undefined,
-          ),
+          tcp_segment(this.ip, local, remote, local_port, remote_port, segment, size !== undefined),
           size,
         ),
       onClose: (ack) => {
@@ -376,7 +363,9 @@ export class TcpLayer<A extends IpAddress> {
       peerWindow: 0,
       handling: false,
     });
-    const handshake = flow.startConnect(`timed out connecting to ${this.ip.format(address)}:${port}`);
+    const handshake = flow.startConnect(
+      `timed out connecting to ${this.ip.format(address)}:${port}`,
+    );
     if (signal) flow.setExternalAbort(signal);
     return handshake;
   }

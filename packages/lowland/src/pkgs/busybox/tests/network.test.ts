@@ -20,7 +20,10 @@ test("network clients and servers talk over loopback", async (t) => {
     const state = { tcp: "0A", udp: "07" }[table];
     const local = `:${port.toString(16).toUpperCase()}`;
     for (;;) {
-      const sockets = (await guest.fs.readTextFile(`/proc/net/${table}`))
+      // A server on every address, IPv4 included, is only in the second file.
+      const tables = [`/proc/net/${table}`, `/proc/net/${table}6`];
+      const sockets = (await Promise.all(tables.map((path) => guest.fs.readTextFile(path))))
+        .join("\n")
         .split("\n")
         .map((line) => line.trim().split(/\s+/));
       if (sockets.some((fields) => fields[1]?.endsWith(local) && fields[3] === state)) break;

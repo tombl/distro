@@ -72,9 +72,14 @@ export async function boot(
     async listening(port: number) {
       const address = `:${port.toString(16).toUpperCase().padStart(4, "0")}`;
       for (;;) {
+        // A server on every address, IPv4 included, is only in the second file.
+        const tables = ["/proc/net/tcp", "/proc/net/tcp6"];
+        const sockets = await Promise.all(tables.map((path) => guest.fs.readTextFile(path)));
         // Each line has a number, the local and remote addresses, and the state.
-        const sockets = await guest.fs.readTextFile("/proc/net/tcp");
-        const fields = sockets.split("\n").map((line) => line.trim().split(/\s+/));
+        const fields = sockets
+          .join("\n")
+          .split("\n")
+          .map((line) => line.trim().split(/\s+/));
         if (fields.some(([, local, , state]) => local?.endsWith(address) && state === "0A")) return;
         t.signal.throwIfAborted();
         await setTimeout(50);

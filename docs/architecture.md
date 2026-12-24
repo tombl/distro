@@ -60,12 +60,14 @@ C++ exceptions and `setjmp`/`longjmp` both use WebAssembly exception handling in
 ## Networking
 
 The learning switch in `lowland/network` exchanges Ethernet frames through
-`addPort`. The virtio NIC in `lowland/devices` and the JavaScript IPv4 host
+`addPort`. The virtio NIC in `lowland/devices` and the JavaScript IP hosts
 use that same interface. Each sender supplies a port lifetime signal, so
 closing a port ends its peer sessions and releases its DHCP leases. The
 caller owns the switch and services. Each machine owns its NICs.
 
-An IPv4 host has one address and resolves on-link peers with ARP. It can
+An IPv4 host has one address and resolves on-link peers with ARP. An IPv6
+host uses neighbour discovery, and can announce itself as the router, so that
+guests configure themselves. Both share the same TCP and UDP. A host can
 listen for TCP, bind UDP ports and open connections. DHCP and DNS are
 ordinary UDP services. Forwarders can proxy other traffic sent through the
 host, including unbound local ports. Node adapters use real TCP and UDP

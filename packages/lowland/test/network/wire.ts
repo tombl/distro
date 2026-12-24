@@ -54,7 +54,13 @@ export function ipv4(
   return Uint8Array.from([...header, ...payload]);
 }
 
-export function ipv6(source: string, destination: string, next: number, payload: Uint8Array, hops = 255) {
+export function ipv6(
+  source: string,
+  destination: string,
+  next: number,
+  payload: Uint8Array,
+  hops = 255,
+) {
   return Uint8Array.from([
     ...[0x60, 0, 0, 0],
     ...u16(payload.byteLength),
@@ -71,7 +77,12 @@ export function ipv6_pseudo(source: string, destination: string, next: number, l
 }
 
 /** The checksum of a transport's message, as it goes in the header. */
-export function ipv6_checksum(source: string, destination: string, next: number, message: Uint8Array) {
+export function ipv6_checksum(
+  source: string,
+  destination: string,
+  next: number,
+  message: Uint8Array,
+) {
   return u16(checksum(ipv6_pseudo(source, destination, next, message.byteLength), message));
 }
 

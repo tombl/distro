@@ -16,7 +16,8 @@ const RAW = "fd00::ff:fe00:ee";
 const RAW_LOCAL = "fe80::ff:fe00:ee";
 const ROUTER_LOCAL = "fe80::ff:fe00:a";
 
-const mac_of = (group: string) => [0x33, 0x33, ...ipv6Bytes(group).slice(12)] as unknown as MacAddress;
+const mac_of = (group: string) =>
+  [0x33, 0x33, ...ipv6Bytes(group).slice(12)] as unknown as MacAddress;
 
 function icmp6(source: string, destination: string, type: number, body: number[]) {
   const message = Uint8Array.from([type, 0, 0, 0, ...body]);

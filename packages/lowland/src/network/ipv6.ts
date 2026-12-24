@@ -73,8 +73,7 @@ const ExtensionHeader = { HOP_BY_HOP: 0, FRAGMENT: 44, DESTINATION: 60 } as cons
 const ETHERNET_MTU = 1500;
 const HOP_LIMIT = 64;
 const MAX_PAYLOAD = 0xffff;
-const FRAGMENT_PAYLOAD =
-  Math.floor((ETHERNET_MTU - Ipv6Header.size - FragmentHeader.size) / 8) * 8;
+const FRAGMENT_PAYLOAD = Math.floor((ETHERNET_MTU - Ipv6Header.size - FragmentHeader.size) / 8) * 8;
 
 const LINK_LOCAL_PREFIX = 0xfe80n << 112n;
 const is_link_local = (address: bigint) => address >> 118n === 0xfe80n >> 6n;
@@ -171,14 +170,7 @@ export function ipv6Host(
       };
       fragment.append(payload.subarray(offset, end));
       await port.send(
-        ip_frame(
-          mac,
-          source,
-          destination,
-          ExtensionHeader.FRAGMENT,
-          fragment.array,
-          HOP_LIMIT,
-        ),
+        ip_frame(mac, source, destination, ExtensionHeader.FRAGMENT, fragment.array, HOP_LIMIT),
       );
     }
   }
@@ -257,7 +249,8 @@ export function ipv6Host(
   }
 
   function receive(frame: Uint8Array, signal: AbortSignal) {
-    if (closed || signal.aborted || frame.byteLength < EthernetHeader.size + Ipv6Header.size) return;
+    if (closed || signal.aborted || frame.byteLength < EthernetHeader.size + Ipv6Header.size)
+      return;
     const ethernet = new EthernetHeader(frame);
     if (ethernet.type !== EthernetType.IPv6) return;
     const source_mac = [...ethernet.source] as unknown as MacAddress;

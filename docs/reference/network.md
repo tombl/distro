@@ -29,9 +29,13 @@ import { … } from "lowland/network";
 - [`GuestWebSocketOptions`](#guestwebsocketoptions)
 - [`HttpHandler`](#httphandler)
 - [`httpToFetch()`](#httptofetch) · Serves each TCP session as one plaintext HTTP/1 exchange, translated into an HTTPS `Request` for the `Host` the client named and passed to `fetch`.
+- [`IPHost`](#iphost) · An IP peer on an Ethernet network.
 - [`ipv4Host()`](#ipv4host) · Puts an IPv4 host on an Ethernet network at `cidr`, e.g.
-- [`interface IPv4Host`](#interface-ipv4host) · An IPv4 peer on an Ethernet network.
+- [`type IPv4Host`](#type-ipv4host) · An IPv4 peer on an Ethernet network, created by [`ipv4Host`](#ipv4host).
 - [`IPv4HostOptions`](#ipv4hostoptions)
+- [`ipv6Host()`](#ipv6host) · Puts an IPv6 host on an Ethernet network at `cidr`, e.g.
+- [`interface IPv6Host`](#interface-ipv6host) · An IPv6 peer on an Ethernet network, created by [`ipv6Host`](#ipv6host).
+- [`IPv6HostOptions`](#ipv6hostoptions)
 - [`MacAddress`](#macaddress) · A MAC address as six bytes.
 - [`NetworkAddress`](#networkaddress) · An address on the virtual network.
 - [`TcpConnection`](#tcpconnection) · A TCP byte stream.
@@ -403,6 +407,79 @@ this handler however the network allows.
 host.listenTcp(80, httpToFetch((request) => fetch(request)));
 ```
 
+## IPHost
+
+```ts
+interface IPHost extends Disposable { … }
+```
+
+An IP peer on an Ethernet network. Owns its port and bindings.
+
+### IPHost.address
+
+```ts
+readonly address: string;
+```
+
+### IPHost.prefixLength
+
+```ts
+readonly prefixLength: number;
+```
+
+### IPHost.macAddress
+
+```ts
+readonly macAddress: MacAddress;
+```
+
+### IPHost.connect()
+
+```ts
+connect(address: string, options: TcpConnectOptions): Promise<TcpConnection>;
+connect(address: string, options: UdpConnectOptions): Promise<UdpConnection>;
+```
+
+Open a TCP connection to a numeric address on this subnet.
+
+### IPHost.listenTcp()
+
+```ts
+listenTcp(port: number, handler: TcpHandler): Binding;
+```
+
+Accept connections to a local TCP port.
+
+### IPHost.bindUdp()
+
+```ts
+bindUdp(port: number, handler: (packet: UdpDatagram) => void | PromiseLike<void>): Binding;
+```
+
+Receive datagrams to a local UDP port, including broadcasts.
+
+### IPHost.forwardTcp()
+
+```ts
+forwardTcp(handler: TcpHandler): Binding;
+```
+
+Handle TCP connections to other addresses sent through this host.
+
+### IPHost.forwardUdp()
+
+```ts
+forwardUdp(handler: UdpHandler): Binding;
+```
+
+Handle UDP flows to other addresses sent through this host.
+
+### IPHost.close()
+
+```ts
+close(): void;
+```
+
 ## ipv4Host()
 
 ```ts
@@ -418,78 +495,13 @@ It answers ARP and pings for its address and resolves on-link peers by ARP,
 speaks TCP and UDP to them, and can take over traffic that peers route
 through it: frames addressed to its MAC but to another IP.
 
-## interface IPv4Host
+## type IPv4Host
 
 ```ts
-interface IPv4Host extends Disposable { … }
+type IPv4Host = IPHost;
 ```
 
-An IPv4 peer on an Ethernet network. Owns its port and bindings.
-
-### IPv4Host.address
-
-```ts
-readonly address: string;
-```
-
-### IPv4Host.prefixLength
-
-```ts
-readonly prefixLength: number;
-```
-
-### IPv4Host.macAddress
-
-```ts
-readonly macAddress: MacAddress;
-```
-
-### IPv4Host.connect()
-
-```ts
-connect(address: string, options: TcpConnectOptions): Promise<TcpConnection>;
-connect(address: string, options: UdpConnectOptions): Promise<UdpConnection>;
-```
-
-Open a TCP connection to a numeric address on this subnet.
-
-### IPv4Host.listenTcp()
-
-```ts
-listenTcp(port: number, handler: TcpHandler): Binding;
-```
-
-Accept connections to a local TCP port.
-
-### IPv4Host.bindUdp()
-
-```ts
-bindUdp(port: number, handler: (packet: UdpDatagram) => void | PromiseLike<void>): Binding;
-```
-
-Receive datagrams to a local UDP port, including broadcasts.
-
-### IPv4Host.forwardTcp()
-
-```ts
-forwardTcp(handler: TcpHandler): Binding;
-```
-
-Handle TCP connections to other addresses sent through this host.
-
-### IPv4Host.forwardUdp()
-
-```ts
-forwardUdp(handler: UdpHandler): Binding;
-```
-
-Handle UDP flows to other addresses sent through this host.
-
-### IPv4Host.close()
-
-```ts
-close(): void;
-```
+An IPv4 peer on an Ethernet network, created by [`ipv4Host`](#ipv4host).
 
 ## IPv4HostOptions
 
@@ -504,6 +516,62 @@ macAddress?: MacAddress;
 ```
 
 The host's Ethernet address. Defaults to a random local unicast one.
+
+## ipv6Host()
+
+```ts
+function ipv6Host(
+  lan: EthernetNetwork,
+  cidr: string,
+  options: IPv6HostOptions = {},
+): IPv6Host;
+```
+
+Puts an IPv6 host on an Ethernet network at `cidr`, e.g. `fd00::1/64`. Like
+[`ipv4Host`](#ipv4host), it speaks TCP and UDP to on-link peers, answers pings, and can
+take over traffic that peers route through it. With `router`, guests on the
+network need no other configuration.
+
+## interface IPv6Host
+
+```ts
+interface IPv6Host extends IPHost { … }
+```
+
+An IPv6 peer on an Ethernet network, created by [`ipv6Host`](#ipv6host).
+
+### IPv6Host.addressOf()
+
+```ts
+addressOf(client: { readonly macAddress: MacAddress }): string;
+```
+
+The address that Linux gives a network card in this host's prefix, once
+the host is its router. Unlike a DHCP lease, it follows from the card.
+
+## IPv6HostOptions
+
+```ts
+interface IPv6HostOptions { … }
+```
+
+### IPv6HostOptions.macAddress
+
+```ts
+macAddress?: MacAddress;
+```
+
+The host's Ethernet address. Defaults to a random local unicast one.
+
+### IPv6HostOptions.router
+
+```ts
+router?: boolean;
+```
+
+Announces this host as the link's router. Guests then give themselves an
+address in its prefix, which has to be a /64, and send it their traffic
+for other networks.
 
 ## MacAddress
 

@@ -46,7 +46,11 @@ class PrefixInformation extends Struct({
   prefix: Ipv6Address,
 }) {}
 
-const NdpOption = { SOURCE_LINK_ADDRESS: 1, TARGET_LINK_ADDRESS: 2, PREFIX_INFORMATION: 3 } as const;
+const NdpOption = {
+  SOURCE_LINK_ADDRESS: 1,
+  TARGET_LINK_ADDRESS: 2,
+  PREFIX_INFORMATION: 3,
+} as const;
 const ROUTER = 0x8000_0000;
 const SOLICITED = 0x4000_0000;
 const OVERRIDE = 0x2000_0000;
@@ -58,12 +62,12 @@ export const NDP_HOP_LIMIT = 255;
 /** RFC 8319's longest lifetime, 18 hours, so a paused machine keeps its route. */
 const ROUTER_LIFETIME_SECONDS = 0xffff;
 
-export const ALL_NODES = 0xff02n << 112n | 1n;
-export const ALL_ROUTERS = 0xff02n << 112n | 2n;
+export const ALL_NODES = (0xff02n << 112n) | 1n;
+export const ALL_ROUTERS = (0xff02n << 112n) | 2n;
 
 /** The multicast group that everyone with an address like `address` joins. */
 export function solicited_node(address: bigint) {
-  return (0xff02n << 112n) | (0x1_ff00_0000n) | (address & 0xff_ffffn);
+  return (0xff02n << 112n) | 0x1_ff00_0000n | (address & 0xff_ffffn);
 }
 
 /** The Ethernet address of a multicast group. */
@@ -80,7 +84,7 @@ export function interface_id(mac: MacAddress) {
 
 /** Finds a link address among an NDP message's options. */
 function link_address(options: Uint8Array, type: number): MacAddress | undefined {
-  for (let offset = 0; offset + 8 <= options.byteLength; ) {
+  for (let offset = 0; offset + 8 <= options.byteLength;) {
     const length = options[offset + 1]! * 8;
     if (length === 0) return;
     if (options[offset] === type) {
@@ -150,8 +154,7 @@ export class Ndp {
     };
     // A sender that is still checking its own address has none to answer to.
     const anonymous = packet.source === 0n;
-    const flags =
-      (this.options.prefix ? ROUTER : 0) + (anonymous ? 0 : SOLICITED) + OVERRIDE;
+    const flags = (this.options.prefix ? ROUTER : 0) + (anonymous ? 0 : SOLICITED) + OVERRIDE;
     message.alloc(NeighbourMessage).value = { flags, target };
     this.link_option(message, NdpOption.TARGET_LINK_ADDRESS);
     if (anonymous) this.send(multicast_mac(ALL_NODES), target, ALL_NODES, message.array);
