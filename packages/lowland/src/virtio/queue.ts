@@ -7,6 +7,7 @@ export const TransportFeatures = {
   VERSION_1: 1n << 32n,
   RING_PACKED: 1n << 34n,
   INDIRECT_DESC: 1n << 28n,
+  EVENT_IDX: 1n << 29n,
 } as const;
 
 const DescriptorFlags = {
@@ -66,30 +67,85 @@ const flags_index = (memory: WebAssembly.Memory, descriptor_address: number) => 
   return [flags, (descriptor_address + FLAGS_OFFSET) >>> 1] as const;
 };
 
+/** Where a packed virtqueue is in the guest's memory. */
+export interface VirtqueueLayout {
+  readonly size: number;
+  readonly descriptors: number;
+  /** Written by the driver, to say when it wants an interrupt. */
+  readonly driver_event: number;
+  /** Written by the device, to say when it wants a notification. */
+  readonly device_event: number;
+}
+
+// Each side's event structure is a ring position, with the wrap counter in its
+// top bit, then these flags. Both halves are read and written as one word.
+const EventFlags = { ENABLE: 0, DISABLE: 1, DESC: 2 } as const;
+const WRAP = 1 << 15;
+
 export interface VirtqueueCompletion {
-  descriptor_address: number;
+  /** Ring index of the descriptor to write. */
+  index: number;
+  /** How many descriptors the chain took. */
+  count: number;
   id: number;
   written: number;
   flags: number;
 }
 
-export function publish_virtqueue_completion(
-  memory: WebAssembly.Memory,
-  completion: VirtqueueCompletion,
-) {
-  const descriptor = VirtqDescriptor.get(
-    new DataView(memory.buffer),
-    completion.descriptor_address,
-  );
-  descriptor.id = completion.id;
-  descriptor.len = completion.written;
-  Atomics.store(...flags_index(memory, completion.descriptor_address), completion.flags);
+/** Writes completions into the ring, and tells which ones to interrupt for. */
+export class CompletionWriter {
+  readonly #memory: WebAssembly.Memory;
+  readonly #layout: VirtqueueLayout;
+  /** Where the next completion goes once all of those are written. */
+  #next = 0;
+  #wrap = true;
+  /** Descriptors used since the last `take_interrupt()`. */
+  #used = 0;
+
+  constructor(memory: WebAssembly.Memory, layout: VirtqueueLayout) {
+    this.#memory = memory;
+    this.#layout = layout;
+  }
+
+  write({ index, count, id, written, flags }: VirtqueueCompletion) {
+    const { size, descriptors } = this.#layout;
+    const address = descriptors + VirtqDescriptor.size * index;
+    const descriptor = VirtqDescriptor.get(new DataView(this.#memory.buffer), address);
+    descriptor.id = id;
+    descriptor.len = written;
+    Atomics.store(...flags_index(this.#memory, address), flags);
+
+    // Chains released together are written last to first, but they leave no gap.
+    this.#next += count;
+    if (this.#next >= size) {
+      this.#next -= size;
+      this.#wrap = !this.#wrap;
+    }
+    this.#used += count;
+  }
+
+  /** Whether the driver wants an interrupt for what was written since the last call. */
+  take_interrupt(): boolean {
+    const { size, driver_event } = this.#layout;
+    const used = this.#used;
+    this.#used = 0;
+    // The driver enables interrupts and then looks for used descriptors, and
+    // both sides' accesses are sequentially consistent, so one of the two sees
+    // the other's.
+    const event = Atomics.load(new Uint32Array(this.#memory.buffer, driver_event, 1), 0);
+    const flags = event >>> 16;
+    if (flags !== EventFlags.DESC) return flags !== EventFlags.DISABLE;
+    const wrap = (event & WRAP) !== 0;
+    const position = (event & (WRAP - 1)) - (wrap === this.#wrap ? 0 : size);
+    return position < this.#next && position >= this.#next - used;
+  }
 }
 
 export class PackedVirtqueue implements Virtqueue {
   #memory: WebAssembly.Memory;
   #size: number;
   #desc_addr: number;
+  #event: Uint32Array;
   #publish: (completion: VirtqueueCompletion) => void;
   #is_current: () => boolean;
   #avail_wrap = true;
@@ -100,8 +156,7 @@ export class PackedVirtqueue implements Virtqueue {
 
   constructor(
     memory: WebAssembly.Memory,
-    size: number,
-    desc_addr: number,
+    { size, descriptors: desc_addr, device_event }: VirtqueueLayout,
     publish: (completion: VirtqueueCompletion) => void,
     is_current: () => boolean = () => true,
   ) {
@@ -110,6 +165,7 @@ export class PackedVirtqueue implements Virtqueue {
     this.#memory = memory;
     this.#size = size;
     this.#desc_addr = desc_addr;
+    this.#event = new Uint32Array(memory.buffer, device_event, 1);
     this.#publish = publish;
     this.#is_current = is_current;
   }
@@ -189,9 +245,38 @@ export class PackedVirtqueue implements Virtqueue {
     return this.#is_current() ? chain : null;
   }
 
+  get #usable() {
+    return this.#valid && this.#is_current();
+  }
+
+  // The guest notifies when it adds the descriptor this side last asked for.
+  // It asks only once the ring is empty, so what the guest adds while the
+  // device is still taking chains costs no notification.
   *[Symbol.iterator]() {
-    let chain;
-    while (this.#valid && this.#is_current() && (chain = this.#pop())) yield chain;
+    let empty = false;
+    try {
+      while (this.#usable) {
+        const chain = this.#pop();
+        if (chain) {
+          empty = false;
+          yield chain;
+        } else if (empty || !this.#usable) {
+          return;
+        } else {
+          // Look again after asking: the guest may have added a chain before
+          // it could see the request.
+          empty = true;
+          Atomics.store(
+            this.#event,
+            0,
+            (EventFlags.DESC << 16) | (this.#avail_wrap ? WRAP : 0) | this.#avail_idx,
+          );
+        }
+      }
+    } finally {
+      // The device stopped early, so it has to hear about the next chain.
+      if (!empty && this.#usable) Atomics.store(this.#event, 0, EventFlags.ENABLE << 16);
+    }
   }
 
   #advance() {
@@ -245,7 +330,8 @@ export class PackedVirtqueue implements Virtqueue {
     if (written > 0) flags |= DescriptorFlags.WRITE;
 
     const completion: VirtqueueCompletion = {
-      descriptor_address: this.#desc_addr + VirtqDescriptor.size * this.#used_idx,
+      index: this.#used_idx,
+      count: skip,
       id,
       written,
       flags,

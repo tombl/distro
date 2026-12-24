@@ -2,6 +2,8 @@
 // without a kernel. It reuses fixed buffers and allocates nothing per request,
 // so that what a benchmark measures is the device side.
 
+import type { VirtqueueLayout } from "../../src/virtio/queue.ts";
+
 const NEXT = 1 << 0;
 const WRITE = 1 << 1;
 const INDIRECT = 1 << 2;
@@ -36,6 +38,8 @@ export class Arena {
 export class DriverRing {
   readonly size: number;
   readonly address: number;
+  /** The driver's event structure stays zero: it wants every interrupt. */
+  readonly layout: VirtqueueLayout;
   readonly #u16: Uint16Array;
   readonly #u32: Uint32Array;
   readonly #tables: number[] = [];
@@ -58,6 +62,12 @@ export class DriverRing {
     this.#u32 = new Uint32Array(arena.memory.buffer);
     this.#skip = new Uint16Array(size);
     this.address = arena.alloc(size * DESCRIPTOR);
+    this.layout = {
+      size,
+      descriptors: this.address,
+      driver_event: arena.alloc(4),
+      device_event: arena.alloc(4),
+    };
     for (let id = 0; id < size; id++) {
       this.#tables.push(arena.alloc(table_length * DESCRIPTOR));
       this.#free.push(id);

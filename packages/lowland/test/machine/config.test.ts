@@ -121,7 +121,7 @@ test("a third-party driver works in guest memory and cannot publish after reset 
     descriptor.setBigUint64(0, 64n, true);
     descriptor.setUint32(8, 1, true);
     descriptor.setUint16(14, available, true);
-    imports.enable_vring(0, 0, 1, 0, 5);
+    imports.enable_vring(0, 0, 1, 0, 132, 136, 5);
     imports.notify(0, 0);
   };
 

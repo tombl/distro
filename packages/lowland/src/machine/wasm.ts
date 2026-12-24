@@ -281,7 +281,15 @@ export interface Imports {
      */
     reset(dev: number, done: number, irq: number): void;
 
-    enable_vring(dev: number, vq: number, size: number, desc_addr: number, irq: number): void;
+    enable_vring(
+      dev: number,
+      vq: number,
+      size: number,
+      desc_addr: number,
+      driver_event: number,
+      device_event: number,
+      irq: number,
+    ): void;
     disable_vring(dev: number, vq: number): void;
 
     notify(dev: number, vq: number): void;

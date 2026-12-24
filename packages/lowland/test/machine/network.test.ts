@@ -6,7 +6,7 @@ import { bootMachine } from "../../src/machine/index.ts";
 import { networkDevice, type NetworkDevice } from "../../src/devices/net.ts";
 import { ethernetNetwork } from "../../src/network/ethernet.ts";
 import type { MacAddress } from "../../src/internal/ethernet.ts";
-import { attach_devices, close_device } from "./virtio-fixture.ts";
+import { attach_devices, close_device, queue_layout } from "./virtio-fixture.ts";
 
 const BROADCAST: MacAddress = [0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
 const VIRTIO_NET_HEADER = 12;
@@ -165,7 +165,7 @@ test("a merged receive waits for enough buffers and publishes the head last", as
     view.setUint16(offset + 14, AVAIL | WRITE, true);
     transport.notify(0);
   }
-  transport.enable_queue(0, 2, RX_RING, 1);
+  transport.enable_queue(0, queue_layout(memory, 2, RX_RING), 1);
   post(0);
   const bytes = frame(device.macAddress, [2, 0, 0, 0, 0, 9], 42);
   await lan.addPort(() => {}).send(bytes);

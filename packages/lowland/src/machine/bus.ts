@@ -82,8 +82,15 @@ export class VirtioBus {
       set_features: (dev, features) => at(dev).set_features(features),
       setup: (dev, config_irq, config_addr, config_len) =>
         at(dev).setup(config_irq, config_addr >>> 0, config_len >>> 0),
-      enable_vring: (dev, vq, size, desc_addr, irq) =>
-        at(dev).enable_queue(vq, size, desc_addr >>> 0, irq),
+      enable_vring: (dev, vq, size, desc_addr, driver_event, device_event, irq) => {
+        const layout = {
+          size,
+          descriptors: desc_addr >>> 0,
+          driver_event: driver_event >>> 0,
+          device_event: device_event >>> 0,
+        };
+        at(dev).enable_queue(vq, layout, irq);
+      },
       disable_vring: (dev, vq) => at(dev).disable_queue(vq),
       notify: (dev, vq) => at(dev).notify(vq),
       reset: (dev, done, irq) => {

@@ -18,7 +18,7 @@ import {
   type VirtioDevice,
   workerDevice,
 } from "../../src/virtio/index.ts";
-import { PackedVirtqueue, publish_virtqueue_completion } from "../../src/virtio/queue.ts";
+import { CompletionWriter, PackedVirtqueue } from "../../src/virtio/queue.ts";
 import { device, type DeviceName } from "./devices.ts";
 import { Arena, DriverRing, type Segment } from "./ring.ts";
 import { environment, median, quantile, table } from "./stats.ts";
@@ -128,8 +128,9 @@ for (const [name, bytes, segments] of [
       bytes === 64
         ? [segment(arena, 64, false)]
         : block_request(arena, { write: true, bytes, segments });
-    const queue = new PackedVirtqueue(arena.memory, ring.size, ring.address, (completion) =>
-      publish_virtqueue_completion(arena.memory, completion),
+    const completions = new CompletionWriter(arena.memory, ring.layout);
+    const queue = new PackedVirtqueue(arena.memory, ring.layout, (completion) =>
+      completions.write(completion),
     );
     await measure("queue", name, { depth }, () => {
       for (let i = 0; i < depth; i++) ring.submit(chain);
@@ -183,7 +184,7 @@ function attach({ virtio }: VirtioDevice): Bench {
     connected,
     ring(vq, size = 256) {
       const ring = new DriverRing(arena, size);
-      connected.enable_queue(vq, ring.size, ring.address, 2 + vq);
+      connected.enable_queue(vq, ring.layout, 2 + vq);
       return ring;
     },
     irqs: () => irqs,

@@ -43,6 +43,15 @@ export function test_device({ id = 1, queues = [], stop, ...driver }: TestDevice
 // Acknowledges `reset_device`. Tests see only their devices' own interrupts.
 const RESET_IRQ = 0xffff;
 
+/**
+ * A ring with its event structures at the end of memory. The driver's stays
+ * zero: it wants every interrupt. Tests notify whether or not they are asked.
+ */
+export function queue_layout(memory: WebAssembly.Memory, size: number, descriptors = 0) {
+  const events = memory.buffer.byteLength - 8;
+  return { size, descriptors, driver_event: events, device_event: events + 4 };
+}
+
 export function attach_devices({
   devices,
   trigger_irq,
@@ -53,10 +62,18 @@ export function attach_devices({
   trigger_irq: (irq: number) => void;
   on_error: (error: unknown) => void;
 }) {
-  return new VirtioBus(devices).attach({
+  const imports = new VirtioBus(devices).attach({
     ...context,
     trigger_irq: (irq) => irq !== RESET_IRQ && trigger_irq(irq),
   });
+  return {
+    ...imports,
+    enable_vring(dev: number, vq: number, size: number, desc_addr: number, irq: number) {
+      const layout = queue_layout(context.memory, size, desc_addr);
+      const { driver_event, device_event } = layout;
+      imports.enable_vring(dev, vq, size, desc_addr, driver_event, device_event, irq);
+    },
+  };
 }
 
 /**

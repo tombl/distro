@@ -3,10 +3,11 @@
 import { assert } from "../internal/assert.ts";
 import {
   PackedVirtqueue,
-  publish_virtqueue_completion,
+  CompletionWriter,
   TransportFeatures,
   type Virtqueue,
   type VirtqueueCompletion,
+  type VirtqueueLayout,
 } from "./queue.ts";
 
 /** An uncompressed newc archive, or an archive that is still loading. */
@@ -30,7 +31,7 @@ export interface VirtioDevice extends Device {
 export interface ConnectedVirtioDevice {
   set_features(features: bigint): void;
   setup(config_irq: number, config_address: number, config_length: number): void;
-  enable_queue(vq: number, size: number, descriptor_address: number, irq: number): void;
+  enable_queue(vq: number, layout: VirtqueueLayout, irq: number): void;
   disable_queue(vq: number): void;
   notify(vq: number): void;
   /** Settles once the device has finished with the guest memory it was given. */
@@ -187,6 +188,7 @@ class DriverTransport implements VirtioTransport {
       TransportFeatures.VERSION_1 |
       TransportFeatures.RING_PACKED |
       TransportFeatures.INDIRECT_DESC |
+      TransportFeatures.EVENT_IDX |
       features;
   }
 
@@ -320,28 +322,29 @@ class DriverTransport implements VirtioTransport {
           this.#update_config();
         }
       },
-      enable_queue: (vq, size, descriptor_address, irq) => {
+      enable_queue: (vq, layout, irq) => {
         check_queue(vq);
         if (this.#stopped) return;
         const was_pending = pending.has(vq);
         disable_queue(vq);
         let armed = false;
+        const completions = new CompletionWriter(context.memory, layout);
         const queue = new PackedVirtqueue(
           context.memory,
-          size,
-          descriptor_address,
+          layout,
           (completion) => {
             if (context.publish_completion) {
               context.publish_completion(vq, irq, completion);
               return;
             }
-            publish_virtqueue_completion(context.memory, completion);
+            completions.write(completion);
             // Batch interrupts for completions published in one turn.
             if (armed) return;
             armed = true;
             queueMicrotask(() => {
               armed = false;
-              if (states[vq]?.queue === queue) context.trigger_irq(irq);
+              if (states[vq]?.queue !== queue) return;
+              if (completions.take_interrupt()) context.trigger_irq(irq);
             });
           },
           () => context.queue_is_current?.(vq) ?? true,

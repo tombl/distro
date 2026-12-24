@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileSystemDevice } from "../../src/devices/index.ts";
+import { queue_layout } from "./virtio-fixture.ts";
 import type { ConnectedVirtioDevice } from "../../src/virtio/device.ts";
 
 const FUSE_OPEN = 14;
@@ -35,7 +36,7 @@ async function request(
     ring.setUint32(index * 16 + 8, size, true);
     ring.setUint16(index * 16 + 14, (1 << 7) | flags, true);
   }
-  connection.enable_queue(1, 2, 0, 1);
+  connection.enable_queue(1, queue_layout(memory, 2), 1);
   connection.notify(1);
   while (!(ring.getUint16(14, true) & (1 << 15))) await new Promise(setImmediate);
   assert.equal(new DataView(memory.buffer, 0x200).getInt32(4, true), 0);

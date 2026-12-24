@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type FS, fileSystemDevice } from "../../src/devices/index.ts";
+import { queue_layout } from "./virtio-fixture.ts";
 
 const FUSE_OPEN = 14;
 const FUSE_READ = 15;
@@ -52,7 +53,7 @@ function client(filesystem: FS<Node, object>) {
     view.setBigUint64(16, 1n, true);
     buffer(body.byteLength, false).set(new Uint8Array(body));
     const writable = replies.map((size) => buffer(size, true));
-    connection.enable_queue(1, count, 0, 1);
+    connection.enable_queue(1, queue_layout(memory, count), 1);
     connection.notify(1);
     while (!(ring.getUint16(14, true) & (1 << 15))) await new Promise(setImmediate);
     const written = ring.getUint32(8, true);

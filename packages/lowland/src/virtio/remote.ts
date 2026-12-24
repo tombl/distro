@@ -10,7 +10,7 @@ import {
   type VirtioDevice,
   type VirtioConnectionContext,
 } from "./device.ts";
-import { publish_virtqueue_completion, type VirtqueueCompletion } from "./queue.ts";
+import { CompletionWriter, type VirtqueueCompletion, type VirtqueueLayout } from "./queue.ts";
 
 /*
  * The queue protocol deliberately has no request IDs. Transport operations
@@ -59,8 +59,7 @@ type DeviceMessage =
   | {
       type: "enable";
       vq: number;
-      size: number;
-      descriptor_address: number;
+      layout: VirtqueueLayout;
       irq: number;
       device_epoch: number;
       queue_epoch: number;
@@ -218,7 +217,8 @@ function connect_remote_device(
   );
   const control = new Int32Array(control_buffer);
   const queue_epochs = new Int32Array(transport.queues);
-  const enabled = new Uint8Array(transport.queues);
+  /** The queues the guest has enabled. */
+  const completions: (CompletionWriter | undefined)[] = [];
   let config_target: Uint8Array | undefined;
   let failed = false;
   let revoked = false;
@@ -240,14 +240,15 @@ function connect_remote_device(
     if (revoked && message.type !== "reset_done" && message.type !== "error") return;
     switch (message?.type) {
       case "complete": {
+        const queue = completions[message.vq];
         if (
-          !enabled[message.vq] ||
+          !queue ||
           Atomics.load(control, 0) !== message.device_epoch ||
           Atomics.load(control, 1 + message.vq) !== message.queue_epoch
         )
           return;
-        publish_virtqueue_completion(context.memory, message.completion);
-        context.trigger_irq(message.irq);
+        queue.write(message.completion);
+        if (queue.take_interrupt()) context.trigger_irq(message.irq);
         return;
       }
       case "config":
@@ -280,17 +281,16 @@ function connect_remote_device(
       config_target.set(transport.config);
       post_endpoint(endpoint, { type: "setup", config_irq, config_length } satisfies DeviceMessage);
     },
-    enable_queue(vq, size, descriptor_address, irq) {
+    enable_queue(vq, layout, irq) {
       assert(vq < transport.queues, `virtio device has no queue ${vq}`);
       Atomics.add(control, 1 + vq, 1);
       const queue_epoch = (queue_epochs[vq] = Atomics.load(control, 1 + vq));
       const device_epoch = Atomics.load(control, 0);
-      enabled[vq] = 1;
+      completions[vq] = new CompletionWriter(context.memory, layout);
       post_endpoint(endpoint, {
         type: "enable",
         vq,
-        size,
-        descriptor_address,
+        layout,
         irq,
         device_epoch,
         queue_epoch,
@@ -298,7 +298,7 @@ function connect_remote_device(
     },
     disable_queue(vq) {
       assert(vq < transport.queues, `virtio device has no queue ${vq}`);
-      enabled[vq] = 0;
+      completions[vq] = undefined;
       Atomics.add(control, 1 + vq, 1);
       post_endpoint(endpoint, { type: "disable", vq } satisfies DeviceMessage);
     },
@@ -311,7 +311,7 @@ function connect_remote_device(
       // and the rest of reset. The worker may still be touching guest memory
       // in place, though, so the guest waits for it to say it has finished.
       Atomics.add(control, 0, 1);
-      enabled.fill(0);
+      completions.length = 0;
       const done = new Promise<void>((resolve) => resets.push(resolve));
       post_endpoint(endpoint, { type: "reset" } satisfies DeviceMessage);
       return done;
@@ -326,7 +326,7 @@ function connect_remote_device(
       revoked = true;
       config_target = undefined;
       Atomics.add(control, 0, 1);
-      enabled.fill(0);
+      completions.length = 0;
     },
     release_resets() {
       for (const resolve of resets.splice(0)) resolve();
@@ -416,12 +416,7 @@ export function serveDevice(endpoint: Endpoint, { virtio: device }: VirtioDevice
         case "enable":
           device_epoch = message.device_epoch;
           queue_epochs[message.vq] = message.queue_epoch;
-          connected?.enable_queue(
-            message.vq,
-            message.size,
-            message.descriptor_address,
-            message.irq,
-          );
+          connected?.enable_queue(message.vq, message.layout, message.irq);
           return;
         case "disable":
           connected?.disable_queue(message.vq);
