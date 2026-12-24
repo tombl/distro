@@ -10,6 +10,7 @@ import {
 } from "./plugin.ts";
 import type { Device } from "./device.ts";
 import { assert, unreachable } from "../assert.ts";
+import { asyncDispose, dispose } from "../disposal.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
 import {
@@ -393,8 +394,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       memory: wasm_memory,
       closed: closed_promise.promise,
       close,
-      [Symbol.dispose]: close,
-      async [Symbol.asyncDispose]() {
+      [dispose]: close,
+      async [asyncDispose]() {
         close();
         await closed_promise.promise;
       },

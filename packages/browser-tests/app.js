@@ -77,6 +77,31 @@ globalThis.bootSmoke = () =>
     return { ...result, machineClosed: true };
   });
 
+globalThis.filesAndProcesses = () =>
+  withGuest(async (guest) => {
+    // What `await using` calls once esbuild or Babel compiled it.
+    const dispose = (object) => object[Symbol.for("Symbol.asyncDispose")]();
+
+    await guest.fs.writeTextFile("/tmp/a", "contents");
+    await guest.fs.copyFile("/tmp/a", "/tmp/b");
+    await guest.fs.truncate("/tmp/b", 4);
+    const names = [];
+    for await (const { name } of guest.fs.readDir("/tmp")) names.push(name);
+
+    const file = await guest.fs.open("/tmp/b");
+    const text = await new Response(file.readable).text();
+    await dispose(file);
+
+    const child = await guest.exec(["sleep", "1000"]);
+    await dispose(child);
+    return {
+      names,
+      text,
+      path: await guest.fs.realPath("/tmp/b"),
+      signal: (await child.status).signal,
+    };
+  });
+
 globalThis.opfsWorkerDiskRoundTrip = async () => {
   const directory = await navigator.storage.getDirectory();
   const name = "virtio-worker-round-trip.img";

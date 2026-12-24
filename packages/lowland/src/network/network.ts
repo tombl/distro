@@ -10,6 +10,7 @@ import {
   type MachinePlugin,
   type MachinePluginProvider,
 } from "../machine/plugin.ts";
+import { dispose } from "../disposal.ts";
 import { Bytes, FixedArray, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
 import { wait_for_agent, type GuestAgent } from "../guest/agent.ts";
 
@@ -1534,7 +1535,7 @@ export function createNetwork({ connectTcp, resolveDns }: NetworkOptions): Netwo
       gateway.close();
       ethernet.close();
     },
-    [Symbol.dispose]() {
+    [dispose]() {
       network.close();
     },
   };

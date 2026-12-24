@@ -37,6 +37,7 @@ let
       "packages/lowland/src/assert.ts"
       "packages/lowland/src/bytes"
       "packages/lowland/src/devices"
+      "packages/lowland/src/disposal.ts"
       "packages/lowland/src/machine"
       "packages/lowland/src/platform.ts"
       "packages/lowland/src/virtio"
