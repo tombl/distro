@@ -1,18 +1,21 @@
 # The kernel is a build-platform artifact: a wasm blob and headers. The
-# JavaScript host library lives in the repository's @lowland/kernel workspace
-# package. This derivation uses explicit tools because kbuild drives its own
-# cross setup rather than the wasm stdenv.
+# JavaScript host library is the machine layer of the repository's lowland
+# workspace package, packages/lowland/src/machine. This derivation uses
+# explicit tools because kbuild drives its own cross setup rather than the
+# wasm stdenv.
 {
   pkgs,
   lib,
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-10-27";
+    passthru.commitDate = "2026-12-24";
     owner = "tombl";
     repo = "linux";
-    rev = "4e884b98f8c63a62a7760ee5a9a4eef2f975d39e";
-    hash = "sha256-0cWtJanNPwKoTjOihv0065ThzxpH667l+RS472d7prw=";
+    # GitHub can fail to make an archive of a repository this large.
+    forceFetchGit = true;
+    rev = "a4b8232990ce55c08ec35566436bb20db322a20a";
+    hash = "sha256-/3VrA6R8yqiNCvg6u+xEqTC98qrGw5kYz0H6xqvKvjQ=";
   },
 }:
 
@@ -90,6 +93,11 @@ pkgs.stdenvNoCC.mkDerivation {
     mkdir -p $out
 
     make defconfig ${lib.optionalString debug "debug.config"}
+
+    # Let the kernel take its address from the host's DHCP service with
+    # ip=dhcp. Kept here so the kernel tree's defconfig stays untouched.
+    bash scripts/config --enable IP_PNP_DHCP
+    make olddefconfig
 
     make vmlinux.wasm${
       # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio

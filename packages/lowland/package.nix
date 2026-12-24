@@ -1,9 +1,20 @@
 {
+  linux,
   node-workspace,
   pkgs,
 }:
 
 let
+  # The files the package loads relative to its modules, from assets/, by
+  # role. Each name must match the `new URL("../../assets/…")` that loads it
+  # in packages/lowland/src, and nothing else names them.
+  assets = {
+    kernel = {
+      name = "vmlinux.wasm";
+      path = "${linux}/vmlinux.wasm";
+    };
+  };
+
   inherit ((builtins.fromJSON (builtins.readFile ./package.json))) version;
 
   # Every step runs pnpm in the workspace the source paths give.
@@ -35,11 +46,55 @@ let
       ++ nativeBuildInputs;
     };
 
-  # The compiled package. Tests are left to the checks, so a change to them
-  # rebuilds nothing that depends on the JavaScript.
+  # The machine and its devices alone, compiled without Node's types and unit-tested.
+  # vm-test boots kernels through it, so those checks rerun only when the
+  # machine or the kernel changes, not the rest of the package.
+  machine = workspaceBuild {
+    pname = "lowland-machine";
+    nativeBuildInputs = [ pkgs.wasm-tools ];
+    paths = [
+      "packages/lowland/package.json"
+      "packages/lowland/tsconfig.json"
+      "packages/lowland/scripts/bundle-worker.ts"
+      "packages/lowland/src/bytes"
+      "packages/lowland/src/devices"
+      "packages/lowland/src/internal"
+      "packages/lowland/src/machine"
+      "packages/lowland/src/virtio"
+      "packages/lowland/test/machine"
+      "packages/lowland/src/network/ethernet.ts"
+    ];
+    buildPhase = ''
+      runHook preBuild
+
+      cd packages/lowland
+      echo '{ "extends": "./tsconfig.json", "compilerOptions": { "types": [] }, "include": ["src/machine/**/*.ts", "src/devices/**/*.ts"] }' \
+        >tsconfig.machine.json
+      pnpm exec tsc -p tsconfig.machine.json
+      node scripts/bundle-worker.ts
+      pnpm run test:machine
+
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+
+      mkdir -p $out/assets
+      cp -r dist $out/dist
+      # Entry points outside this part fail to resolve.
+      cp package.json $out/package.json
+      cp ${assets.kernel.path} $out/assets/${assets.kernel.name}
+
+      runHook postInstall
+    '';
+  };
+
+  # The compiled package without its assets. Tests are left to the checks, so
+  # a change to them rebuilds nothing that depends on the JavaScript.
   dist = workspaceBuild {
     pname = "lowland-dist";
     paths = [
+      "packages/lowland/scripts/bundle-worker.ts"
       "packages/lowland/src"
       "packages/lowland/tsconfig.json"
       "packages/lowland/tsconfig.web.json"
@@ -94,6 +149,10 @@ let
 in
 dist
 // {
-  inherit dist;
+  inherit
+    assets
+    dist
+    machine
+    ;
   inherit tests;
 }
