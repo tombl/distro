@@ -358,9 +358,10 @@ describe("lowland run signals", () => {
     assert.deepEqual(kills, ["SIGINT"]);
   });
 
-  it("forwards no signal once the command has been reaped", async () => {
+  it("ends on a signal once the command has been reaped, without sending it", async () => {
     const kills: string[] = [];
-    // The command exits, but a descendant holds its output open.
+    // The command exits, but a descendant holds its output open and could
+    // write to it for ever.
     const output = new TransformStream<Uint8Array, Uint8Array>();
     const status = Promise.withResolvers<{ success: boolean; code: number; signal: null }>();
     const child = {
@@ -382,9 +383,18 @@ describe("lowland run signals", () => {
     process.emit("SIGINT");
     status.resolve({ success: true, code: 0, signal: null });
     await new Promise(setImmediate);
+    const writer = output.writable.getWriter();
+    const chatter = setInterval(
+      () => void writer.write(new Uint8Array()).catch(() => clearInterval(chatter)),
+      50,
+    );
+    const deadline = setTimeout(() => clearInterval(chatter), 5000);
+    const signalled = performance.now();
     process.emit("SIGINT");
-    await output.writable.close();
     assert.equal(await code, 0);
+    clearInterval(chatter);
+    clearTimeout(deadline);
+    assert.ok(performance.now() - signalled < 1000, "it waited for the descendant");
     assert.deepEqual(kills, ["SIGINT"]);
   });
 });

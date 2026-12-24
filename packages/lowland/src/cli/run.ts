@@ -531,8 +531,8 @@ const IDLE = Symbol("idle");
 
 /**
  * Copies a guest stream to a host stream until it ends, until the host
- * reader goes away, or until it stays idle for OUTPUT_GRACE_MS after
- * `exited` settles. Resolves to whether the host reader went away, and
+ * reader goes away, until `stop` aborts, or until it stays idle for
+ * OUTPUT_GRACE_MS after `exited` settles. Resolves to whether the host reader went away, and
  * rejects only when the host stream fails for another reason, such as a full
  * disk.
  */
@@ -554,6 +554,9 @@ async function forward_output(
     new Promise<ReadableStreamReadResult<Uint8Array> | typeof IDLE>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let settled = false;
+/** Signals lowland handles, because dying of one would leave the guest's disks unsynced. */
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
       const arm = () => {
         if (!settled) timer = setTimeout(resolve, OUTPUT_GRACE_MS, IDLE);
       };
@@ -567,8 +570,10 @@ async function forward_output(
     }).finally(() => (on_exit = undefined));
   try {
     for (;;) {
+  stop: AbortSignal,
       const result = await read();
       if (result === IDLE || result.done) return false;
+  stop.addEventListener("abort", () => void reader.cancel().catch(() => {}), { once: true });
       try {
         await write_host(target, result.value);
       } catch (error) {
@@ -602,9 +607,12 @@ export async function attach(child: ChildProcess, terminal: HostTerminal | undef
     () => (reaped = true),
     () => (reaped = true),
   );
-  const forwards = signals.map(
+  const forwards = SIGNALS.map(
     (signal) =>
-      [signal, () => void (reaped ? undefined : child.kill(signal).catch(() => {}))] as const,
+      [
+        signal,
+        () => (reaped ? stop_output.abort() : void child.kill(signal).catch(() => {})),
+      ] as const,
   );
   const on_resize = () => void child.resize(window_size(terminal!)).catch(() => {});
   const input = terminal?.input ?? process.stdin;
@@ -621,6 +629,7 @@ export async function attach(child: ChildProcess, terminal: HostTerminal | undef
     if (terminal) {
       terminal.input.setRawMode(true);
       raw = true;
+  const stop_output = new AbortController();
       disable_output_processing(terminal.input);
       // The window may have changed size since the terminal was created.
       on_resize();
@@ -634,13 +643,17 @@ export async function attach(child: ChildProcess, terminal: HostTerminal | undef
     // A terminal's stderr is empty: its output, standard error included, is
     // all on stdout.
     const output = Promise.all([
-      forward_output(child.stdout, process.stdout, child.status).then((broken) => {
-        // A pipe passes a reader that went away on to the writer as EPIPE,
-        // but a terminal stays open for its input, so its writer would block
-        // instead. Hang it up, as closing a terminal emulator would.
-        if (broken && terminal) void child.close().catch(() => {});
-      }),
-      terminal ? undefined : forward_output(child.stderr, process.stderr, child.status),
+      forward_output(child.stdout, process.stdout, child.status, stop_output.signal).then(
+        (broken) => {
+          // A pipe passes a reader that went away on to the writer as EPIPE,
+          // but a terminal stays open for its input, so its writer would block
+          // instead. Hang it up, as closing a terminal emulator would.
+          if (broken && terminal) void child.close().catch(() => {});
+        },
+      ),
+      terminal
+        ? undefined
+        : forward_output(child.stderr, process.stderr, child.status, stop_output.signal),
     ]);
     // Output that cannot be delivered ends the run, so the command must not
     // keep it waiting.
@@ -683,7 +696,7 @@ export async function execute(
   { terminal, create = startMachine }: ExecuteOptions = {},
 ): Promise<number> {
   let spawning = true;
-  let pending: "SIGINT" | "SIGTERM" | "SIGHUP" | undefined;
+  let pending: (typeof SIGNALS)[number] | undefined;
   let machine: RunMachine;
   try {
     machine = await create(parsed);
@@ -695,10 +708,7 @@ export async function execute(
   // flushed its disks. One that arrives while the command starts is kept
   // for it. While the command runs, attach() forwards signals to it.
   // Afterwards they are ignored, and the shutdown timeout bounds the wait.
-  const held = terminal
-    ? (["SIGINT", "SIGTERM", "SIGHUP"] as const)
-    : (["SIGINT", "SIGTERM"] as const);
-  const holds = held.map(
+  const holds = SIGNALS.map(
     (signal) =>
       [
         signal,

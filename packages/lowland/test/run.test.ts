@@ -227,6 +227,23 @@ describe("lowland run", () => {
     assert.deepEqual(read, { status: 0, stdout: "kept\n", stderr: "" });
   });
 
+  it("keeps a disk's data when its terminal window closes", async () => {
+    const path = await ext4_root(scratch.path);
+    const child = spawn(
+      process.execPath,
+      [cli, "run", "-v", `${path}:/data`, "sh", "-c"].concat(
+        "echo kept > /data/hangup; echo written; exec sleep 100",
+      ),
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    const closed = new Promise((resolve) => child.on("close", resolve));
+    await new Promise((resolve) => child.stdout.once("data", resolve));
+    child.kill("SIGHUP");
+    assert.equal(await closed, 129);
+    const read = await lowland(["run", "-v", `${path}:/data:ro`, "cat", "/data/hangup"]);
+    assert.equal(read.stdout, "kept\n", read.stderr);
+  });
+
   it("flushes a disk when a host reader closes the output early", async () => {
     const child = spawn(
       process.execPath,
