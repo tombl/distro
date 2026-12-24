@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { file, host, tree } from "../../build/value.ts";
+import { file, tree } from "../../build/value.ts";
 import * as pkgs from "../index.ts";
 import * as lib from "../lib/index.ts";
 import type { Package } from "../lib/index.ts";
@@ -61,9 +61,7 @@ export default /* @__PURE__ */ lib.pkg(
     // Most of its library is under either, but hashmap.c only under the GPL.
     license: "GPL-2.0-only AND MIT",
     src: tree({
-      "/": lib.source(pin, {
-        patches: [host(new URL("./patches/fragments-no-mmap.patch", import.meta.url))],
-      }),
+      "/": lib.source(pin),
       "/config.h": file(config(lz4 !== undefined)),
       "/Makefile": file(makefile(lz4 !== undefined)),
     }),

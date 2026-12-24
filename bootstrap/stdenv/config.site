@@ -1,9 +1,12 @@
-# wasm musl does not provide fork/vfork. The *_works forms are gnulib's
+# These link in wasm musl, and always fail. The *_works forms are gnulib's
 # runtime-probe cache names; both spellings are platform-wide facts.
 ac_cv_func_fork=no
 ac_cv_func_vfork=no
 ac_cv_func_fork_works=no
 ac_cv_func_vfork_works=no
+ac_cv_func_forkpty=no
+ac_cv_lib_util_forkpty=no
+: "${ac_cv_func_mmap=no}"
 ac_cv_func_mmap_fixed_mapped=no
 ac_cv_func_dlopen=no
 ac_cv_search_dlopen=no

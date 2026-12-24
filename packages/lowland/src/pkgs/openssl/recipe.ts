@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import { host } from "../../build/value.ts";
 import * as pkgs from "../index.ts";
 import * as lib from "../lib/index.ts";
 import pin from "./source.json" with { type: "json" };
@@ -22,9 +21,7 @@ export default /* @__PURE__ */ lib.pkg(
     version: pin.version,
     description: "TLS and cryptography library and command",
     license: "Apache-2.0",
-    src: lib.source(pin, {
-      patches: [host(new URL("./patches/speed-no-mlock-on-wasm.patch", import.meta.url))],
-    }),
+    src: lib.source(pin),
     buildDeps: [perl],
     runtimeDeps: [caCertificates],
     outputs: { dev: true },

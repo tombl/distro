@@ -29,11 +29,15 @@ test -n "$build_alias" || build_alias=wasm32-unknown-linux-musl
 # Autoconf adds -g, which would put debugging information in every program.
 : "\${CFLAGS=-O2}" "\${CXXFLAGS=-O2}"
 
-# musl declares fork() and vfork() but has neither.
+# fork(), mmap() and their relatives link, and always fail. Saying so lets a
+# program that asks use something else.
 ac_cv_func_fork=no
 ac_cv_func_vfork=no
 ac_cv_func_fork_works=no
 ac_cv_func_vfork_works=no
+ac_cv_func_forkpty=no
+ac_cv_lib_util_forkpty=no
+: "\${ac_cv_func_mmap=no}"
 ac_cv_func_mmap_fixed_mapped=no
 # dlopen() links, and always fails.
 ac_cv_func_dlopen=no

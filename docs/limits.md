@@ -20,9 +20,9 @@ such as Python, Git, SQLite and Vim, and
 | systemd or OpenRC as PID 1 | Start services with `guest.spawn()`, or [boot your own init](recipes/machines.md#boot-without-the-guest-agent). |
 | Servers that fork per connection, daemons that detach | The foreground, threaded or event-driven mode, such as `httpd -f`. |
 
-The SDK answers configure checks for these with "no", so many programs pick a
-fallback by themselves. Threads, signals, pipes, sockets, `epoll()`,
-pseudoterminals and C++ exceptions work.
+These functions exist, and always fail. The SDK answers configure checks for
+them with "no", so many programs pick a fallback by themselves. Threads,
+signals, pipes, sockets, `epoll()`, pseudoterminals and C++ exceptions work.
 
 **Loops cannot be interrupted.** A program receives signals only when it makes
 a system call. One stuck in a loop without system calls ignores even
