@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { blockDevice, bootMachine } from "../machine/index.ts";
 import { guestAgent, SystemError } from "./index.ts";
 import { ext4_root_device, root_device, wrong_root_device } from "../../test/assets.ts";
@@ -112,6 +113,24 @@ test("boots a writable ext4 system disk", async () => {
     assert.equal(await guest.fs.readTextFile("/persistent-write-test"), "writable\n");
     const probe = await guest.exec(["sh", "-c", "grep -q ' / ext4 rw' /proc/mounts"]);
     assert.deepEqual(await probe.status, { success: true, code: 0, signal: null });
+  } finally {
+    machine.close();
+    await machine.closed;
+  }
+});
+
+test("waits for a guest whose programs keep its only CPU busy", async () => {
+  const { agent: guest, machine } = await boot(root_device());
+  try {
+    await guest.exec(["sh", "-c", "sleep 1; exec awk 'BEGIN { while (1) i++ }'"]);
+    await setTimeout(2000);
+    // More calls at once than the client keeps connections for. Only the end of
+    // the machine ends them.
+    const calls = Array.from({ length: 8 }, () => guest.fs.stat("/tmp"));
+    const ended = Promise.all(calls.map((call) => assert.rejects(call, /closed/)));
+    await Promise.race([ended, setTimeout(6000)]);
+    machine.close();
+    await ended;
   } finally {
     machine.close();
     await machine.closed;
