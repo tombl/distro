@@ -15,7 +15,19 @@ import { setTimeout as delay } from "node:timers/promises";
 import { describe, it } from "node:test";
 import { createSocket, type Socket as UdpSocket } from "node:dgram";
 import type { TcpSession, UdpSession } from "../../src/network/types.ts";
+import { natNetwork } from "../../src/node/nat.ts";
 import { nodeTcpProxy, nodeUdpProxy, socket_readable } from "../../src/node/network.ts";
+
+import {
+  BROADCAST,
+  ethernet,
+  ipv4,
+  rawPort,
+  RST,
+  SYN,
+  tcp as tcp_segment,
+  udp as udp_datagram,
+} from "../network/wire.ts";
 
 const encoder = new TextEncoder();
 
@@ -434,5 +446,41 @@ describe("nodeUdpProxy", () => {
       await writer.write(encoder.encode("anyone?")).catch(() => {});
     }
     assert.equal(await settled(proxied), "rejected");
+  });
+});
+
+describe("natNetwork", () => {
+  it("keeps the host's loopback out of reach", async () => {
+    const server = createServer();
+    const port = await listen(server);
+    const datagrams = createSocket("udp4").bind(port, "127.0.0.1");
+    await once(datagrams, "listening");
+    let reached = 0;
+    server.on("connection", (socket) => (reached++, socket.destroy()));
+    datagrams.on("message", () => reached++);
+    const lan = natNetwork();
+    try {
+      const guest = rawPort(lan);
+      const mac = [2, 0, 0, 0, 0, 0xee] as const;
+      // An ARP request finds the gateway, 192.0.2.1.
+      const arp = [0, 1, 8, 0, 6, 4, 0, 1, ...mac, 192, 0, 2, 9, 0, 0, 0, 0, 0, 0, 192, 0, 2, 1];
+      await guest.send(ethernet(BROADCAST, mac, 0x0806, Uint8Array.from(arp)));
+      const { source: gateway } = await guest.next();
+      const send = (to: string, protocol: number, payload: Uint8Array) =>
+        guest.send(ethernet(gateway, mac, 0x0800, ipv4("192.0.2.9", to, protocol, payload)));
+      for (const [index, address] of ["127.0.0.1", "0.0.0.0"].entries()) {
+        await send(address, 17, udp_datagram(1000 + index, port, encoder.encode("hello")));
+        await send(address, 6, tcp_segment(1000 + index, port, 1, 0, SYN));
+        const reply = await guest.next((frame) => frame.tcp !== undefined);
+        assert.ok(reply.tcp!.flags & RST, `${address} answered`);
+      }
+      // Time for a datagram that got through to arrive.
+      await delay(50);
+      assert.equal(reached, 0);
+    } finally {
+      lan.close();
+      server.close();
+      datagrams.close();
+    }
   });
 });
