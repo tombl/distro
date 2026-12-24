@@ -24,7 +24,7 @@ let
         ln -s rustc root/usr/bin/rustdoc
         install -Dm644 -t root/$lib ${rustc}/$lib/*
         # The empty crate the standard library was built for.
-        rm root/$lib/libsysroot_build-*.rlib
+        rm root/$lib/libsysroot_build*.rlib
 
         # Uncompressed, for the reason given in seed.nix.
         mkfs.erofs --all-root --all-time -T 0 -U 00000000-0000-0000-0000-000000000000 -x-1 $out root

@@ -9,14 +9,13 @@ without a dynamic loader has no other way to run macros.
 ---
  library/proc_macro/src/bridge/client.rs  |   2 +-
  library/proc_macro/src/bridge/mod.rs     |   3 +
- library/proc_macro/src/bridge/process.rs | 234 +++++++++++++++++++++++
+ library/proc_macro/src/bridge/process.rs | 234 +++++++++++++++++++++++++++++++
  library/proc_macro/src/bridge/server.rs  |   2 +-
  library/proc_macro/src/lib.rs            |   2 +
  5 files changed, 241 insertions(+), 2 deletions(-)
- create mode 100644 library/proc_macro/src/bridge/process.rs
 
 diff --git a/library/proc_macro/src/bridge/client.rs b/library/proc_macro/src/bridge/client.rs
-index 48e6245..cbd7f2a 100644
+index 48e6245e..cbd7f2ab 100644
 --- a/library/proc_macro/src/bridge/client.rs
 +++ b/library/proc_macro/src/bridge/client.rs
 @@ -222,7 +222,7 @@ pub struct Client {
@@ -29,10 +28,10 @@ index 48e6245..cbd7f2a 100644
      // NB. the server can't do this because it may use a different std.
      static HIDE_PANICS_DURING_EXPANSION: Once = Once::new();
 diff --git a/library/proc_macro/src/bridge/mod.rs b/library/proc_macro/src/bridge/mod.rs
-index 8b60043..286a28d 100644
+index 0761549b..0c294946 100644
 --- a/library/proc_macro/src/bridge/mod.rs
 +++ b/library/proc_macro/src/bridge/mod.rs
-@@ -101,6 +101,9 @@ mod handle;
+@@ -100,6 +100,9 @@ mod handle;
  mod rpc;
  #[forbid(unsafe_code)]
  mod panic_message;
@@ -44,7 +43,7 @@ index 8b60043..286a28d 100644
  #[forbid(unsafe_code)]
 diff --git a/library/proc_macro/src/bridge/process.rs b/library/proc_macro/src/bridge/process.rs
 new file mode 100644
-index 0000000..7aca468
+index 00000000..7aca468d
 --- /dev/null
 +++ b/library/proc_macro/src/bridge/process.rs
 @@ -0,0 +1,234 @@
@@ -283,7 +282,7 @@ index 0000000..7aca468
 +    });
 +}
 diff --git a/library/proc_macro/src/bridge/server.rs b/library/proc_macro/src/bridge/server.rs
-index ff525c6..6a75fa8 100644
+index ff525c6c..6a75fa80 100644
 --- a/library/proc_macro/src/bridge/server.rs
 +++ b/library/proc_macro/src/bridge/server.rs
 @@ -97,7 +97,7 @@ macro_rules! define_dispatcher {
@@ -296,7 +295,7 @@ index ff525c6..6a75fa8 100644
  
                  let mut reader = &buf[..];
 diff --git a/library/proc_macro/src/lib.rs b/library/proc_macro/src/lib.rs
-index 2cba4b5..ec46580 100644
+index 5498982e..8e902942 100644
 --- a/library/proc_macro/src/lib.rs
 +++ b/library/proc_macro/src/lib.rs
 @@ -24,6 +24,8 @@

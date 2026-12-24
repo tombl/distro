@@ -1,8 +1,8 @@
 diff --git a/library/std/src/sys/pal/unix/mod.rs b/library/std/src/sys/pal/unix/mod.rs
-index 75a75ab..dff4a86 100644
+index e4a18794..0e5575fb 100644
 --- a/library/std/src/sys/pal/unix/mod.rs
 +++ b/library/std/src/sys/pal/unix/mod.rs
-@@ -298,6 +298,26 @@ pub fn cvt_nz(error: libc::c_int) -> io::Result<()> {
+@@ -297,6 +297,26 @@ pub fn cvt_nz(error: libc::c_int) -> io::Result<()> {
  // does not use C stdio, even a buggy libc::abort() is, in fact, safe.
  #[cfg_attr(miri, track_caller)] // even without panics, this helps for Miri backtraces
  pub fn abort_internal() -> ! {
@@ -30,7 +30,7 @@ index 75a75ab..dff4a86 100644
  }
  
 diff --git a/library/std/src/sys/process/unix/unix.rs b/library/std/src/sys/process/unix/unix.rs
-index 34bf78e..3dff446 100644
+index aa47fcb3..2f6e8465 100644
 --- a/library/std/src/sys/process/unix/unix.rs
 +++ b/library/std/src/sys/process/unix/unix.rs
 @@ -13,6 +13,20 @@ use libc::{gid_t, uid_t};

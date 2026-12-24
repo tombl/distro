@@ -262,6 +262,33 @@ let
         patch = ./object-native-file-wasm32-linux.patch;
       };
     };
+    libgit2_sys_0_18_7 = {
+      package = "libgit2-sys";
+      path = mkPatchedCrate {
+        name = "libgit2-sys";
+        version = "0.18.7+1.9.6";
+        hash = "sha256-I8c5HkufT/qxpiQiPMHXOF/5pnj0kHaK3XF95+ovTYk=";
+        patch = ./libgit2-sys-0.18.7-wasm32-linux.patch;
+      };
+    };
+    libz_sys_1_1_29 = {
+      package = "libz-sys";
+      path = mkPatchedCrate {
+        name = "libz-sys";
+        version = "1.1.29";
+        hash = "sha256-hbyWV3c4KLkO62Ja3/EO6sg8whu/2OI6A+qoozyeKNk=";
+        patch = ./libz-sys-1.1.29-wasm32-linux.patch;
+      };
+    };
+    object_0_39_1 = {
+      package = "object";
+      path = mkPatchedCrate {
+        name = "object";
+        version = "0.39.1";
+        hash = "sha256-LlpsCYx6O2VHN4CT9cwwvFT9NhznEeBSk6XMWJVic5s=";
+        patch = ./object-0.39.1-wasm32-linux.patch;
+      };
+    };
     dirs_6 = {
       package = "dirs";
       path = mkPatchedCrate {

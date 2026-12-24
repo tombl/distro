@@ -11,7 +11,7 @@ rustc finds its sysroot from its own path instead of the library's.
  2 files changed, 9 insertions(+), 2 deletions(-)
 
 diff --git a/compiler/rustc_driver/Cargo.toml b/compiler/rustc_driver/Cargo.toml
-index 5190971..1b9d72a 100644
+index 51909719..1b9d72ac 100644
 --- a/compiler/rustc_driver/Cargo.toml
 +++ b/compiler/rustc_driver/Cargo.toml
 @@ -4,7 +4,8 @@ version = "0.0.0"
@@ -25,21 +25,21 @@ index 5190971..1b9d72a 100644
  [dependencies]
  # tidy-alphabetical-start
 diff --git a/compiler/rustc_session/src/filesearch.rs b/compiler/rustc_session/src/filesearch.rs
-index bf1e1f5..9d141be 100644
+index 10c62d93..19a47967 100644
 --- a/compiler/rustc_session/src/filesearch.rs
 +++ b/compiler/rustc_session/src/filesearch.rs
-@@ -57,7 +57,13 @@ pub fn make_target_bin_path(sysroot: &Path, target_triple: &str) -> PathBuf {
-     sysroot.join(rustlib_path).join("bin")
- }
- 
+@@ -149,7 +149,13 @@ pub fn make_target_bin_path(sysroot: &Path, target_triple: &str) -> PathBuf {
+ /// Attempts to find the path to the dynamic library containing a function.
+ ///
+ /// SAFETY: `function` must be a valid pointer to some function.
 -#[cfg(unix)]
 +/// Without dynamic libraries the compiler is one executable, in `$sysroot/bin`.
 +#[cfg(all(unix, target_family = "wasm"))]
-+fn current_dll_path() -> Result<PathBuf, String> {
++pub unsafe fn dll_path(_function: *mut std::ffi::c_void) -> Result<PathBuf, String> {
 +    env::current_exe().map_err(|e| e.to_string())
 +}
 +
 +#[cfg(all(unix, not(target_family = "wasm")))]
- fn current_dll_path() -> Result<PathBuf, String> {
-     use std::sync::OnceLock;
- 
+ pub unsafe fn dll_path(function: *mut std::ffi::c_void) -> Result<PathBuf, String> {
+     use std::ffi::{CStr, OsStr};
+     use std::os::unix::prelude::*;

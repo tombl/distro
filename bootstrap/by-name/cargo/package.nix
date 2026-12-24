@@ -21,9 +21,9 @@ rustPlatform.buildRustPackage {
   inherit (rustc-wasm-linux) version src;
 
   unpackCmd = ''
-    tar -xJf $curSrc rustc-nightly-src/vendor rustc-nightly-src/src/tools/cargo
+    tar -xJf $curSrc rustc-${rustc-wasm-linux.version}-src/vendor rustc-${rustc-wasm-linux.version}-src/src/tools/cargo
   '';
-  sourceRoot = "rustc-nightly-src/src/tools/cargo";
+  sourceRoot = "rustc-${rustc-wasm-linux.version}-src/src/tools/cargo";
   cargoVendorDir = "../../../vendor";
   patches = [ ./ports.patch ];
 

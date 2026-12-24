@@ -147,6 +147,12 @@ const PORTS: readonly Port[] = [
     patches: ["libgit2-sys"],
   },
   {
+    name: "libgit2-sys",
+    version: "0.18.7+1.9.6",
+    checksum: "23c7391e4b9f4ffab1a624223cc1d7385ff9a678f490768add717de7ea2f4d89",
+    patches: ["libgit2-sys-0.18.7"],
+  },
+  {
     name: "libz-sys",
     version: "1.1.12",
     checksum: "d97137b25e321a73eef1418d1d5d2eda4d77e12813f8e6dead84bc52c5870a7b",
@@ -157,6 +163,12 @@ const PORTS: readonly Port[] = [
     version: "1.1.23",
     checksum: "15d118bbf3771060e7311cc7bb0545b01d08a8b4a7de949198dec1fa0ca1c0f7",
     patches: ["libz-sys"],
+  },
+  {
+    name: "libz-sys",
+    version: "1.1.29",
+    checksum: "85bc9657773828b90eeb625adff10eeac83cc21bbfd8e23a03eaa8a33c9e28d9",
+    patches: ["libz-sys-1.1.29"],
   },
   // The bindings for 32-bit RISC-V have the same types and values as this
   // platform's, for everything the rustix crate uses.
@@ -186,6 +198,12 @@ const PORTS: readonly Port[] = [
   },
   {
     name: "mio",
+    version: "1.2.1",
+    checksum: "02bd0af71c67b473010cbbc60715ee815645a4dc942899111f494b4b737d6fda",
+    patches: ["mio"],
+  },
+  {
+    name: "mio",
     version: "1.2.6",
     checksum: "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b",
     patches: ["mio-1.2.6"],
@@ -201,6 +219,12 @@ const PORTS: readonly Port[] = [
     version: "0.37.3",
     checksum: "ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe",
     patches: ["object"],
+  },
+  {
+    name: "object",
+    version: "0.39.1",
+    checksum: "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b",
+    patches: ["object-0.39.1"],
   },
   {
     name: "page_size",

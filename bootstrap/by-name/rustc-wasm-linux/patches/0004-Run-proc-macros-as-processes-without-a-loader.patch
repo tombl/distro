@@ -7,22 +7,23 @@ Subject: [PATCH 4/6] Run proc macros as processes without a loader
 executable. The compiler starts it at the first expansion and keeps it.
 This is the default on wasm Linux, which has no dynamic loader.
 ---
- compiler/rustc_builtin_macros/src/lib.rs      |   9 +-
- .../src/proc_macro_harness.rs                 |  40 ++++++-
- compiler/rustc_codegen_ssa/src/back/link.rs   |   5 +-
- compiler/rustc_expand/src/proc_macro.rs       | 104 ++++++++++++------
- compiler/rustc_interface/src/passes.rs        |   5 +-
- compiler/rustc_metadata/src/creader.rs        |  11 +-
- compiler/rustc_metadata/src/rmeta/decoder.rs  |   7 +-
- compiler/rustc_passes/src/entry.rs            |   2 +-
- compiler/rustc_session/src/config.rs          |   3 +
- compiler/rustc_session/src/options.rs         |   1 +
- compiler/rustc_session/src/output.rs          |   3 +
- compiler/rustc_session/src/session.rs         |  24 +++-
- 12 files changed, 166 insertions(+), 48 deletions(-)
+ compiler/rustc_builtin_macros/src/lib.rs           |   9 +-
+ .../rustc_builtin_macros/src/proc_macro_harness.rs |  40 +++++++--
+ compiler/rustc_codegen_ssa/src/back/link.rs        |   5 +-
+ compiler/rustc_expand/src/proc_macro.rs            | 100 +++++++++++++++------
+ compiler/rustc_expand_queries/src/derive.rs        |  12 ++-
+ compiler/rustc_interface/src/passes.rs             |   5 +-
+ compiler/rustc_metadata/src/creader.rs             |  11 ++-
+ compiler/rustc_metadata/src/rmeta/decoder.rs       |   7 +-
+ compiler/rustc_passes/src/entry.rs                 |   2 +-
+ compiler/rustc_session/src/config.rs               |   3 +
+ compiler/rustc_session/src/options.rs              |   1 +
+ compiler/rustc_session/src/output.rs               |   3 +
+ compiler/rustc_session/src/session.rs              |  24 ++++-
+ 13 files changed, 169 insertions(+), 53 deletions(-)
 
 diff --git a/compiler/rustc_builtin_macros/src/lib.rs b/compiler/rustc_builtin_macros/src/lib.rs
-index 78bf7d9..b68c21f 100644
+index c564e147..cda847ea 100644
 --- a/compiler/rustc_builtin_macros/src/lib.rs
 +++ b/compiler/rustc_builtin_macros/src/lib.rs
 @@ -15,7 +15,7 @@
@@ -34,7 +35,7 @@ index 78bf7d9..b68c21f 100644
  use rustc_span::sym;
  
  use crate::deriving::*;
-@@ -144,7 +144,12 @@ pub fn register_builtin_macros(resolver: &mut dyn ResolverExpand) {
+@@ -148,7 +148,12 @@ pub fn register_builtin_macros(resolver: &mut dyn ResolverExpand) {
      }
  
      let client = rustc_proc_macro::bridge::client::Client::expand1(rustc_proc_macro::quote);
@@ -49,28 +50,20 @@ index 78bf7d9..b68c21f 100644
      register(sym::contracts_requires, requires);
      let ensures = SyntaxExtensionKind::Attr(Arc::new(contracts::ExpandEnsures));
 diff --git a/compiler/rustc_builtin_macros/src/proc_macro_harness.rs b/compiler/rustc_builtin_macros/src/proc_macro_harness.rs
-index 32865f2..8852033 100644
+index 2fbce363..7f7e9ba2 100644
 --- a/compiler/rustc_builtin_macros/src/proc_macro_harness.rs
 +++ b/compiler/rustc_builtin_macros/src/proc_macro_harness.rs
-@@ -10,6 +10,7 @@ use rustc_expand::expand::{AstFragment, ExpansionConfig};
- use rustc_feature::Features;
- use rustc_hir::attrs::AttributeKind;
- use rustc_session::Session;
-+use rustc_session::config::CrateType;
- use rustc_span::hygiene::AstPass;
- use rustc_span::source_map::SourceMap;
- use rustc_span::{DUMMY_SP, Ident, Span, kw, sym};
-@@ -82,7 +83,8 @@ pub fn inject(
+@@ -82,7 +82,8 @@ pub fn inject(
          return;
      }
  
 -    let decls = mk_decls(&mut cx, &macros);
-+    let is_executable = sess.links_executable(CrateType::ProcMacro);
++    let is_executable = sess.opts.crate_types.iter().any(|&kind| sess.links_executable(kind));
 +    let decls = mk_decls(&mut cx, &macros, is_executable);
      krate.items.push(decls);
  }
  
-@@ -269,8 +271,14 @@ impl<'a> Visitor<'a> for CollectProcMacros<'a> {
+@@ -268,8 +269,14 @@ impl<'a> Visitor<'a> for CollectProcMacros<'a> {
  //              ProcMacro::custom_derive($name_trait2, &["attribute_name"], ::$name2);
  //              // ...
  //          ];
@@ -86,13 +79,13 @@ index 32865f2..8852033 100644
      let expn_id = cx.resolver.expansion_for_ast_pass(
          DUMMY_SP,
          AstPass::ProcMacroHarness,
-@@ -361,9 +369,31 @@ fn mk_decls(cx: &mut ExtCtxt<'_>, macros: &[ProcMacro]) -> Box<ast::Item> {
+@@ -360,9 +367,31 @@ fn mk_decls(cx: &mut ExtCtxt<'_>, macros: &[ProcMacro]) -> Box<ast::Item> {
          cx.attr_nested_word(sym::allow, sym::deprecated, span),
      ]);
  
--    let block = ast::ConstItemRhsKind::new_body(cx.expr_block(
+-    let block = cx.expr_block(
 -        cx.block(span, thin_vec![cx.stmt_item(span, krate), cx.stmt_item(span, decls_static)]),
--    ));
+-    );
 +    let mut stmts = thin_vec![cx.stmt_item(span, krate), cx.stmt_item(span, decls_static)];
 +    if is_executable {
 +        let serve = ["process", "serve"].map(|name| Ident::from_str_and_span(name, span));
@@ -112,20 +105,20 @@ index 32865f2..8852033 100644
 +            contract: None,
 +            body: Some(cx.block_expr(call)),
 +            define_opaque: None,
-+            eii_impls: ThinVec::new(),
++            eii_impl: None,
 +        }));
 +        let main_attr = cx.attr_word(sym::rustc_main, span);
 +        stmts.push(cx.stmt_item(span, cx.item(span, thin_vec![main_attr], main)));
 +    }
-+    let block = ast::ConstItemRhsKind::new_body(cx.expr_block(cx.block(span, stmts)));
++    let block = cx.expr_block(cx.block(span, stmts));
  
      let anon_constant = cx.item_const(
          span,
 diff --git a/compiler/rustc_codegen_ssa/src/back/link.rs b/compiler/rustc_codegen_ssa/src/back/link.rs
-index 105093e..0ca6745 100644
+index a9c9df94..6f9d593a 100644
 --- a/compiler/rustc_codegen_ssa/src/back/link.rs
 +++ b/compiler/rustc_codegen_ssa/src/back/link.rs
-@@ -2074,7 +2074,10 @@ fn exec_linker(
+@@ -2265,7 +2265,10 @@ fn exec_linker(
      }
  }
  
@@ -138,7 +131,7 @@ index 105093e..0ca6745 100644
          (CrateType::Executable, _, _) if sess.is_wasi_reactor() => LinkOutputKind::WasiReactorExe,
          (CrateType::Executable, false, RelocModel::Pic | RelocModel::Pie) => {
 diff --git a/compiler/rustc_expand/src/proc_macro.rs b/compiler/rustc_expand/src/proc_macro.rs
-index 105d2d7..056b034 100644
+index 5e01b851..450075f9 100644
 --- a/compiler/rustc_expand/src/proc_macro.rs
 +++ b/compiler/rustc_expand/src/proc_macro.rs
 @@ -1,10 +1,15 @@
@@ -146,10 +139,10 @@ index 105d2d7..056b034 100644
 +
  use rustc_ast as ast;
  use rustc_ast::tokenstream::TokenStream;
+ use rustc_data_structures::AtomicRef;
 +use rustc_data_structures::marker::IntoDynSyncSend;
  use rustc_data_structures::profiling::TimingGuard;
  use rustc_errors::ErrorGuaranteed;
- use rustc_middle::ty::{self, TyCtxt};
  use rustc_parse::parser::{AllowConstBlockItems, ForceCollect, Parser};
  use rustc_proc_macro as pm;
 +use rustc_proc_macro::bridge::PanicMessage;
@@ -279,13 +272,13 @@ index 105d2d7..056b034 100644
  }
  
  impl MultiItemModifier for DeriveProcMacro {
-@@ -178,13 +226,11 @@ pub(super) fn provide_derive_macro_expansion<'tcx>(
-     })
+@@ -156,13 +204,11 @@ impl MultiItemModifier for DeriveProcMacro {
+     }
  }
  
 -type DeriveClient = pm::bridge::client::Client;
 -
- fn expand_derive_macro(
+ pub fn expand_derive_macro(
      invoc_id: LocalExpnId,
      input: TokenStream,
      ecx: &mut ExtCtxt<'_>,
@@ -294,7 +287,7 @@ index 105d2d7..056b034 100644
  ) -> Result<TokenStream, ()> {
      let _timer =
          ecx.sess.prof.generic_activity_with_arg_recorder("expand_proc_macro", |recorder| {
-@@ -194,11 +240,7 @@ fn expand_derive_macro(
+@@ -172,11 +218,7 @@ pub fn expand_derive_macro(
              recorder.record_arg_with_span(ecx.sess.source_map(), event_arg, span);
          });
  
@@ -307,7 +300,30 @@ index 105d2d7..056b034 100644
          Ok(stream) => Ok(stream),
          Err(e) => {
              let invoc_expn_data = invoc_id.expn_data();
-@@ -220,13 +262,13 @@ fn expand_derive_macro(
+@@ -195,7 +237,7 @@ pub fn expand_derive_macro(
+ }
+ 
+ pub static EXPAND_DERIVE_MACRO_CACHED: AtomicRef<
+-    fn(LocalExpnId, TokenStream, &mut ExtCtxt<'_>, DeriveClient) -> Result<TokenStream, ()>,
++    fn(LocalExpnId, TokenStream, &mut ExtCtxt<'_>, ProcMacroClient) -> Result<TokenStream, ()>,
+ > = AtomicRef::new(
+     &(|_, _, _: &mut ExtCtxt<'_>, _| -> Result<_, _> {
+         panic!(
+diff --git a/compiler/rustc_expand_queries/src/derive.rs b/compiler/rustc_expand_queries/src/derive.rs
+index 1254013a..9d8d529e 100644
+--- a/compiler/rustc_expand_queries/src/derive.rs
++++ b/compiler/rustc_expand_queries/src/derive.rs
+@@ -1,22 +1,20 @@
+ use rustc_ast::tokenstream::TokenStream;
+ use rustc_expand::base::ExtCtxt;
++use rustc_expand::proc_macro::ProcMacroClient;
+ use rustc_middle::ty::{TyCtxt, tls};
+-use rustc_proc_macro as pm;
+ use rustc_span::LocalExpnId;
+ 
+-type DeriveClient = pm::bridge::client::Client;
+-
+ /// Stores the context necessary to expand a derive proc macro via a query.
  struct QueryDeriveExpandCtx {
      /// Type-erased version of `&mut ExtCtxt`
      expansion_ctx: *mut (),
@@ -323,7 +339,7 @@ index 105d2d7..056b034 100644
      where
          F: FnOnce() -> R,
      {
-@@ -239,7 +281,7 @@ impl QueryDeriveExpandCtx {
+@@ -29,7 +27,7 @@ impl QueryDeriveExpandCtx {
      /// Must be called while the `enter` function is active.
      fn with<F, R>(f: F) -> R
      where
@@ -332,12 +348,33 @@ index 105d2d7..056b034 100644
      {
          DERIVE_EXPAND_CTX.with(|ctx| {
              let ectx = {
+@@ -55,7 +53,7 @@ pub(crate) fn expand_derive_macro_cached(
+     invoc_id: LocalExpnId,
+     input: TokenStream,
+     ecx: &mut ExtCtxt<'_>,
+-    client: DeriveClient,
++    client: ProcMacroClient,
+ ) -> Result<TokenStream, ()> {
+     tls::with(|tcx| {
+         let input = &*tcx.arena.alloc(input);
 diff --git a/compiler/rustc_interface/src/passes.rs b/compiler/rustc_interface/src/passes.rs
-index f17f75d..be2cf96 100644
+index da0ebce5..3c80f2b1 100644
 --- a/compiler/rustc_interface/src/passes.rs
 +++ b/compiler/rustc_interface/src/passes.rs
-@@ -280,7 +280,10 @@ fn configure_and_expand(
-         feature_err(sess, sym::export_stable, DUMMY_SP, "`sdylib` crate type is unstable").emit();
+@@ -278,7 +278,10 @@ fn configure_and_expand(
+         }
+     }
+ 
+-    if is_proc_macro_crate && sess.target.is_like_wasm && !sess.opts.unstable_opts.wasm_proc_macros
++    if is_proc_macro_crate
++        && sess.target.is_like_wasm
++        && !sess.opts.unstable_opts.wasm_proc_macros
++        && !sess.links_executable(CrateType::ProcMacro)
+     {
+         sess.dcx().emit_err(diagnostics::UnstableWasmProcMacro);
+     }
+@@ -291,7 +294,10 @@ fn configure_and_expand(
+         sess.dcx().emit_err(diagnostics::CannotSanitizeProcMacro);
      }
  
 -    if is_proc_macro_crate && !sess.panic_strategy().unwinds() {
@@ -349,26 +386,26 @@ index f17f75d..be2cf96 100644
      }
  
 diff --git a/compiler/rustc_metadata/src/creader.rs b/compiler/rustc_metadata/src/creader.rs
-index bb91d85..fa7278e 100644
+index aea843ac..10c087d6 100644
 --- a/compiler/rustc_metadata/src/creader.rs
 +++ b/compiler/rustc_metadata/src/creader.rs
-@@ -13,6 +13,7 @@ use rustc_data_structures::svh::Svh;
+@@ -14,6 +14,7 @@ use rustc_data_structures::svh::Svh;
  use rustc_data_structures::sync::{self, FreezeReadGuard, FreezeWriteGuard};
  use rustc_data_structures::unord::UnordMap;
  use rustc_expand::base::SyntaxExtension;
 +use rustc_expand::proc_macro::ProcMacroClient;
- use rustc_hir as hir;
  use rustc_hir::def_id::{CrateNum, LOCAL_CRATE, LocalDefId, StableCrateId};
  use rustc_hir::definitions::Definitions;
-@@ -20,7 +21,6 @@ use rustc_index::IndexVec;
- use rustc_middle::bug;
+ use rustc_index::IndexVec;
+@@ -21,7 +22,6 @@ use rustc_lint_defs as lint;
+ use rustc_lint_defs::builtin::UNUSED_CRATE_DEPENDENCIES;
  use rustc_middle::ty::data_structures::IndexSet;
  use rustc_middle::ty::{TyCtxt, TyCtxtFeed};
 -use rustc_proc_macro::bridge::client::Client as ProcMacroClient;
+ use rustc_session::Session;
  use rustc_session::config::mitigation_coverage::DeniedPartialMitigationLevel;
  use rustc_session::config::{
-     CrateType, ExtendedTargetModifierInfo, ExternLocation, Externs, OptionsTargetModifiers,
-@@ -652,7 +652,11 @@ impl CStore {
+@@ -639,7 +639,11 @@ impl CStore {
                  None => (&source, &crate_root),
              };
              let dlsym_dylib = dlsym_source.dylib.as_ref().expect("no dylib for a proc-macro crate");
@@ -381,7 +418,7 @@ index bb91d85..fa7278e 100644
          } else {
              None
          };
-@@ -950,7 +954,8 @@ impl CStore {
+@@ -959,7 +963,8 @@ impl CStore {
          path: &Path,
          stable_crate_id: StableCrateId,
      ) -> Result<&'static [ProcMacroClient], CrateError> {
@@ -392,27 +429,27 @@ index bb91d85..fa7278e 100644
  
      fn inject_panic_runtime(&mut self, tcx: TyCtxt<'_>, krate: &ast::Crate) {
 diff --git a/compiler/rustc_metadata/src/rmeta/decoder.rs b/compiler/rustc_metadata/src/rmeta/decoder.rs
-index 91252ae..19455fd 100644
+index 27b36c23..ea0d034a 100644
 --- a/compiler/rustc_metadata/src/rmeta/decoder.rs
 +++ b/compiler/rustc_metadata/src/rmeta/decoder.rs
-@@ -14,7 +14,7 @@ use rustc_data_structures::owned_slice::OwnedSlice;
+@@ -16,7 +16,7 @@ use rustc_data_structures::owned_slice::OwnedSlice;
  use rustc_data_structures::sync::Lock;
  use rustc_data_structures::unhash::UnhashMap;
  use rustc_expand::base::{SyntaxExtension, SyntaxExtensionKind};
 -use rustc_expand::proc_macro::{AttrProcMacro, BangProcMacro, DeriveProcMacro};
 +use rustc_expand::proc_macro::{AttrProcMacro, BangProcMacro, DeriveProcMacro, ProcMacroClient};
+ use rustc_hir::Safety;
  use rustc_hir::def::Res;
  use rustc_hir::def_id::{CRATE_DEF_INDEX, LOCAL_CRATE};
- use rustc_hir::definitions::{DefPath, DefPathData};
-@@ -26,7 +26,6 @@ use rustc_middle::mir::interpret::{AllocDecodingSession, AllocDecodingState};
- use rustc_middle::ty::Visibility;
- use rustc_middle::ty::codec::TyDecoder;
- use rustc_middle::{bug, implement_ty_decoder};
+@@ -26,7 +26,6 @@ use rustc_middle::middle::lib_features::LibFeatures;
+ use rustc_middle::mir::interpret::{AllocDecodingSession, AllocDecodingState};
+ use rustc_middle::ty::codec::{TyDecoder, forward_all_decoder_methods_to};
+ use rustc_middle::ty::{RestrictionKind, Visibility};
 -use rustc_proc_macro::bridge::client::Client as ProcMacroClient;
  use rustc_serialize::opaque::MemDecoder;
  use rustc_serialize::{Decodable, Decoder};
  use rustc_session::config::TargetModifier;
-@@ -970,6 +969,10 @@ impl CrateRoot {
+@@ -975,6 +974,10 @@ impl CrateRoot {
          self.proc_macro_data.is_some()
      }
  
@@ -424,10 +461,10 @@ index 91252ae..19455fd 100644
          self.header.name
      }
 diff --git a/compiler/rustc_passes/src/entry.rs b/compiler/rustc_passes/src/entry.rs
-index 80cfe10..306987e 100644
+index 8f933bb7..1a44ce72 100644
 --- a/compiler/rustc_passes/src/entry.rs
 +++ b/compiler/rustc_passes/src/entry.rs
-@@ -21,7 +21,7 @@ struct EntryContext<'tcx> {
+@@ -23,7 +23,7 @@ struct EntryContext<'tcx> {
  }
  
  fn entry_fn(tcx: TyCtxt<'_>, (): ()) -> Option<(DefId, EntryFnType)> {
@@ -437,10 +474,10 @@ index 80cfe10..306987e 100644
          // No need to find a main function.
          return None;
 diff --git a/compiler/rustc_session/src/config.rs b/compiler/rustc_session/src/config.rs
-index 37488eb..e4ac394 100644
+index 753a4ed0..a79224c4 100644
 --- a/compiler/rustc_session/src/config.rs
 +++ b/compiler/rustc_session/src/config.rs
-@@ -3366,6 +3366,9 @@ pub enum ProcMacroExecutionStrategy {
+@@ -3569,6 +3569,9 @@ pub enum ProcMacroExecutionStrategy {
  
      /// Run the proc-macro code on a different thread.
      CrossThread,
@@ -451,10 +488,10 @@ index 37488eb..e4ac394 100644
  
  /// Which format to use for `-Z dump-mono-stats`
 diff --git a/compiler/rustc_session/src/options.rs b/compiler/rustc_session/src/options.rs
-index 5b71c04..1d115a2 100644
+index 0e067130..62f485aa 100644
 --- a/compiler/rustc_session/src/options.rs
 +++ b/compiler/rustc_session/src/options.rs
-@@ -2070,6 +2070,7 @@ pub mod parse {
+@@ -2080,6 +2080,7 @@ pub mod parse {
          *slot = match v {
              Some("same-thread") => ProcMacroExecutionStrategy::SameThread,
              Some("cross-thread") => ProcMacroExecutionStrategy::CrossThread,
@@ -463,10 +500,10 @@ index 5b71c04..1d115a2 100644
          };
          true
 diff --git a/compiler/rustc_session/src/output.rs b/compiler/rustc_session/src/output.rs
-index e2eb46c..613ede5 100644
+index 4824abae..ca6195e7 100644
 --- a/compiler/rustc_session/src/output.rs
 +++ b/compiler/rustc_session/src/output.rs
-@@ -129,6 +129,9 @@ pub fn filename_for_input(
+@@ -130,6 +130,9 @@ pub fn filename_for_input(
  
  /// Checks if target supports crate_type as output
  pub fn invalid_output_for_target(sess: &Session, crate_type: CrateType) -> bool {
@@ -477,10 +514,10 @@ index e2eb46c..613ede5 100644
          if !sess.target.dynamic_linking {
              return true;
 diff --git a/compiler/rustc_session/src/session.rs b/compiler/rustc_session/src/session.rs
-index 0cf75fe..fce5528 100644
+index 060e614e..b0fc3036 100644
 --- a/compiler/rustc_session/src/session.rs
 +++ b/compiler/rustc_session/src/session.rs
-@@ -622,6 +622,25 @@ impl Session {
+@@ -761,6 +761,25 @@ impl Session {
          self.opts.unstable_opts.split_lto_unit == Some(true)
      }
  
@@ -506,7 +543,7 @@ index 0cf75fe..fce5528 100644
      /// Check whether this compile session and crate type use static crt.
      pub fn crt_static(&self, crate_type: Option<CrateType>) -> bool {
          if !self.target.crt_static_respected {
-@@ -637,8 +656,9 @@ impl Session {
+@@ -776,8 +795,9 @@ impl Session {
          #[allow(rustc::bad_opt_access)]
          if found_positive || found_negative {
              found_positive

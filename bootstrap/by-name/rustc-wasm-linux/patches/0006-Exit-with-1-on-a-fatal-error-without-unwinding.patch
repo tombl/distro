@@ -16,7 +16,7 @@ raised, and exits with 1.
  5 files changed, 27 insertions(+), 2 deletions(-)
 
 diff --git a/Cargo.lock b/Cargo.lock
-index d5a3a99..ccbe34d 100644
+index b5fb5057..06de0ab5 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -4305,6 +4305,7 @@ dependencies = [
@@ -28,10 +28,10 @@ index d5a3a99..ccbe34d 100644
  ]
  
 diff --git a/compiler/rustc_interface/Cargo.toml b/compiler/rustc_interface/Cargo.toml
-index 9c11573..6dd538d 100644
+index cbf961f4..d1a0aa1d 100644
 --- a/compiler/rustc_interface/Cargo.toml
 +++ b/compiler/rustc_interface/Cargo.toml
-@@ -45,6 +45,7 @@ rustc_thread_pool = { path = "../rustc_thread_pool" }
+@@ -49,6 +49,7 @@ rustc_thread_pool = { path = "../rustc_thread_pool" }
  rustc_trait_selection = { path = "../rustc_trait_selection" }
  rustc_traits = { path = "../rustc_traits" }
  rustc_ty_utils = { path = "../rustc_ty_utils" }
@@ -40,10 +40,10 @@ index 9c11573..6dd538d 100644
  # tidy-alphabetical-end
  
 diff --git a/compiler/rustc_interface/src/callbacks.rs b/compiler/rustc_interface/src/callbacks.rs
-index b2ad70b..71dfb41 100644
+index 2b9170c8..df748c8a 100644
 --- a/compiler/rustc_interface/src/callbacks.rs
 +++ b/compiler/rustc_interface/src/callbacks.rs
-@@ -87,6 +87,7 @@ fn def_id_debug(def_id: rustc_hir::def_id::DefId, f: &mut fmt::Formatter<'_>) ->
+@@ -113,6 +113,7 @@ fn emit_bug_diagnostic(
  /// Sets up the callbacks in prior crates which we want to refer to the
  /// TyCtxt in.
  pub fn setup_callbacks() {
@@ -52,10 +52,10 @@ index b2ad70b..71dfb41 100644
      rustc_hir::def_id::DEF_ID_DEBUG.swap(&(def_id_debug as fn(_, &mut fmt::Formatter<'_>) -> _));
      rustc_errors::TRACK_DIAGNOSTIC.swap(&(track_diagnostic as _));
 diff --git a/compiler/rustc_interface/src/interface.rs b/compiler/rustc_interface/src/interface.rs
-index b0539b9..64317c4 100644
+index 3e73bdbf..72d45496 100644
 --- a/compiler/rustc_interface/src/interface.rs
 +++ b/compiler/rustc_interface/src/interface.rs
-@@ -365,6 +365,15 @@ pub struct Config {
+@@ -374,6 +374,15 @@ pub struct Config {
      pub using_internal_features: &'static std::sync::atomic::AtomicBool,
  }
  
@@ -71,7 +71,7 @@ index b0539b9..64317c4 100644
  // JUSTIFICATION: before session exists, only config
  #[allow(rustc::bad_opt_access)]
  pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Send) -> R {
-@@ -482,8 +491,11 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
+@@ -500,8 +509,11 @@ pub fn run_compiler<R: Send>(config: Config, f: impl FnOnce(&Compiler) -> R + Se
              // - Normal exit.
              // - Panic, e.g. triggered by `abort_if_errors` or a fatal error.
              //
@@ -86,7 +86,7 @@ index b0539b9..64317c4 100644
              compiler.sess.finish_diagnostics();
  
 diff --git a/compiler/rustc_span/src/fatal_error.rs b/compiler/rustc_span/src/fatal_error.rs
-index 5e2d826..91fcf4f 100644
+index 5e2d8268..91fcf4fd 100644
 --- a/compiler/rustc_span/src/fatal_error.rs
 +++ b/compiler/rustc_span/src/fatal_error.rs
 @@ -5,14 +5,24 @@ pub struct FatalError;

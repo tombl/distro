@@ -59,6 +59,11 @@ let
       version = "1.2.0";
       hash = "sha256-ULflsnqgKnS6yMPyP0SPjYf/EfktOqwabtNp7gjMVsE=";
     };
+    "1.2.1" = fetchCrateSource {
+      name = "mio";
+      version = "1.2.1";
+      hash = "sha256-Ar0K9xxntHMBDLvGBxXugVZFpNyUKJkRH0lLS3N9b9o=";
+    };
   };
 
   generator = pkgs.rustPlatform.buildRustPackage {
@@ -211,6 +216,11 @@ lib.addMetaAttrs { hydraPlatforms = [ ]; } linuxRawSys."0.12.1"
       alias = "mio_1_2_0";
       package = "mio";
       path = mio."1.2.0";
+    }
+    {
+      alias = "mio_1_2_1";
+      package = "mio";
+      path = mio."1.2.1";
     }
   ];
 }

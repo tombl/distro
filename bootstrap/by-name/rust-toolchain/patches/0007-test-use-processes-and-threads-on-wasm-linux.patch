@@ -1,6 +1,8 @@
+diff --git a/library/test/src/lib.rs b/library/test/src/lib.rs
+index 7eb632ba..9e2dada0 100644
 --- a/library/test/src/lib.rs
 +++ b/library/test/src/lib.rs
-@@ -650,7 +650,7 @@
+@@ -618,7 +618,7 @@ pub fn run_test(
  
      // Emscripten can catch panics but other wasm targets cannot
      let ignore_because_no_process_support = desc.should_panic != ShouldPanic::No
@@ -9,7 +11,7 @@
          && !cfg!(target_os = "emscripten");
  
      if force_ignore || desc.ignore || ignore_because_no_process_support {
-@@ -698,7 +698,7 @@
+@@ -666,7 +666,7 @@ pub fn run_test(
              // the test synchronously, regardless of the concurrency
              // level.
              let supports_threads = !cfg!(target_os = "emscripten")

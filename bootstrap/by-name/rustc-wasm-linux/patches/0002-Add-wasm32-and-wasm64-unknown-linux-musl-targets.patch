@@ -10,25 +10,21 @@ wasm32-wali-linux-musl in ABI (ordinary ILP32/LP64 C ABI, syscalls
 through musl rather than host imports), which the "wali" vendor now
 distinguishes.
 ---
- compiler/rustc_target/src/spec/base/mod.rs    |  1 +
- .../rustc_target/src/spec/base/wasm_linux.rs  | 82 +++++++++++++++++++
- compiler/rustc_target/src/spec/mod.rs         |  2 +
- .../spec/targets/wasm32_unknown_linux_musl.rs | 23 ++++++
- .../spec/targets/wasm64_unknown_linux_musl.rs | 25 ++++++
- src/doc/rustc/src/SUMMARY.md                  |  1 +
- src/doc/rustc/src/platform-support.md         |  2 +
- .../wasm-unknown-linux-musl.md                | 44 ++++++++++
+ compiler/rustc_target/src/spec/base/mod.rs         |  1 +
+ compiler/rustc_target/src/spec/base/wasm_linux.rs  | 82 ++++++++++++++++++++++
+ compiler/rustc_target/src/spec/mod.rs              |  2 +
+ .../src/spec/targets/wasm32_unknown_linux_musl.rs  | 23 ++++++
+ .../src/spec/targets/wasm64_unknown_linux_musl.rs  | 25 +++++++
+ src/doc/rustc/src/SUMMARY.md                       |  1 +
+ src/doc/rustc/src/platform-support.md              |  2 +
+ .../platform-support/wasm-unknown-linux-musl.md    | 44 ++++++++++++
  8 files changed, 180 insertions(+)
- create mode 100644 compiler/rustc_target/src/spec/base/wasm_linux.rs
- create mode 100644 compiler/rustc_target/src/spec/targets/wasm32_unknown_linux_musl.rs
- create mode 100644 compiler/rustc_target/src/spec/targets/wasm64_unknown_linux_musl.rs
- create mode 100644 src/doc/rustc/src/platform-support/wasm-unknown-linux-musl.md
 
 diff --git a/compiler/rustc_target/src/spec/base/mod.rs b/compiler/rustc_target/src/spec/base/mod.rs
 index 13f364f3..84e349b7 100644
 --- a/compiler/rustc_target/src/spec/base/mod.rs
 +++ b/compiler/rustc_target/src/spec/base/mod.rs
-@@ -36,6 +36,7 @@
+@@ -36,6 +36,7 @@ pub(crate) mod uefi_msvc;
  pub(crate) mod unikraft_linux_musl;
  pub(crate) mod vxworks;
  pub(crate) mod wasm;
@@ -125,10 +121,10 @@ index 00000000..7b27ff33
 +    }
 +}
 diff --git a/compiler/rustc_target/src/spec/mod.rs b/compiler/rustc_target/src/spec/mod.rs
-index a747b0ae..8ef77335 100644
+index 2d7cd049..a63ac571 100644
 --- a/compiler/rustc_target/src/spec/mod.rs
 +++ b/compiler/rustc_target/src/spec/mod.rs
-@@ -1651,7 +1651,9 @@ fn $module() {
+@@ -1519,7 +1519,9 @@ supported_targets! {
      ("wasm32-wasip3", wasm32_wasip3),
      ("wasm32-wasip1-threads", wasm32_wasip1_threads),
      ("wasm32-wali-linux-musl", wasm32_wali_linux_musl),
@@ -199,10 +195,10 @@ index 00000000..b2a8024c
 +    }
 +}
 diff --git a/src/doc/rustc/src/SUMMARY.md b/src/doc/rustc/src/SUMMARY.md
-index 3abeea4e..e422fc93 100644
+index f15c712c..9175538f 100644
 --- a/src/doc/rustc/src/SUMMARY.md
 +++ b/src/doc/rustc/src/SUMMARY.md
-@@ -145,6 +145,7 @@
+@@ -148,6 +148,7 @@
      - [wasm32-wasip2](platform-support/wasm32-wasip2.md)
      - [wasm32-wasip3](platform-support/wasm32-wasip3.md)
      - [wasm32-wali-linux-musl](platform-support/wasm32-wali-linux.md)
@@ -211,18 +207,18 @@ index 3abeea4e..e422fc93 100644
      - [wasm32-unknown-unknown](platform-support/wasm32-unknown-unknown.md)
      - [wasm32v1-none](platform-support/wasm32v1-none.md)
 diff --git a/src/doc/rustc/src/platform-support.md b/src/doc/rustc/src/platform-support.md
-index ce4d55c2..046f2a35 100644
+index c2a86d85..1576e338 100644
 --- a/src/doc/rustc/src/platform-support.md
 +++ b/src/doc/rustc/src/platform-support.md
-@@ -444,6 +444,8 @@ target | std | host | notes
+@@ -448,6 +448,8 @@ target | std | host | notes
  [`thumbv8m.main-nuttx-eabihf`](platform-support/nuttx.md) | ✓ |  | ARMv8M Mainline with NuttX, hardfloat
  [`wasm64-unknown-unknown`](platform-support/wasm64-unknown-unknown.md) | ? |  | WebAssembly
  [`wasm32-wali-linux-musl`](platform-support/wasm32-wali-linux.md) | ? |  | WebAssembly with [WALI](https://github.com/arjunr2/WALI)
 +[`wasm32-unknown-linux-musl`](platform-support/wasm-unknown-linux-musl.md) | ✓ |  | WebAssembly Linux (tombl/linux) with musl
 +[`wasm64-unknown-linux-musl`](platform-support/wasm-unknown-linux-musl.md) | ✓ |  | WebAssembly 64-bit Linux (tombl/linux) with musl
- [`wasm32-wasip3`](platform-support/wasm32-wasip3.md) | ✓ |  | WebAssembly with WASIp3
  [`x86_64-apple-tvos`](platform-support/apple-tvos.md) | ✓ |  | x86 64-bit tvOS
  [`x86_64-apple-watchos-sim`](platform-support/apple-watchos.md) | ✓ |  | x86 64-bit Apple WatchOS simulator
+ [`x86_64-lynx-lynxos178`](platform-support/lynxos178.md) |  |  | x86_64 LynxOS-178
 diff --git a/src/doc/rustc/src/platform-support/wasm-unknown-linux-musl.md b/src/doc/rustc/src/platform-support/wasm-unknown-linux-musl.md
 new file mode 100644
 index 00000000..e5ad63cf

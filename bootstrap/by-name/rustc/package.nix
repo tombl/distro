@@ -25,8 +25,10 @@ rustPlatform.buildRustPackage {
   patches = rustc-wasm-linux.patches ++ [ ./rustdoc.patch ];
 
   unpackCmd = ''
-    tar -xJf $curSrc --exclude=rustc-nightly-src/src/llvm-project \
-      --exclude=rustc-nightly-src/src/gcc --exclude=rustc-nightly-src/tests
+    tar -xJf $curSrc --exclude=rustc-${rustc-wasm-linux.version}-src/src/llvm-project \
+      --exclude=rustc-${rustc-wasm-linux.version}-src/src/gcc --exclude=rustc-${rustc-wasm-linux.version}-src/tests
+    # The compiler's documentation includes these.
+    tar -xJf $curSrc rustc-${rustc-wasm-linux.version}-src/tests/ui/attributes/doc_examples
   '';
   cargoVendorDir = "vendor";
 
