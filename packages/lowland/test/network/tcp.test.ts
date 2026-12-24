@@ -215,6 +215,43 @@ test("without a forwarding handler, routed SYNs are reset", async () => {
   assert.equal(reset.tcp!.acknowledgement, 101);
 });
 
+/** A raw guest's connection to port 80 of a new host at 192.0.2.1. */
+async function raw_connection(lan: EthernetNetwork) {
+  const raw = rawPort(lan);
+  const send = (
+    sequence: number,
+    acknowledgement: number,
+    flags: number,
+    payload?: Uint8Array<ArrayBuffer>,
+  ) =>
+    raw.send(
+      ethernet(
+        GATEWAY_MAC,
+        RAW_MAC,
+        0x0800,
+        ipv4("192.0.2.9", "192.0.2.1", 6, tcp(4000, 80, sequence, acknowledgement, flags, payload)),
+      ),
+    );
+  await send(100, 0, SYN);
+  const synack = await raw.next((frame) => !!frame.tcp);
+  return { raw, send, next: synack.tcp!.sequence + 1 };
+}
+
+test("data on the ACK that completes the handshake is delivered", async () => {
+  using lan = ethernetNetwork();
+  using host = ipv4Host(lan, "192.0.2.1/24", { macAddress: GATEWAY_MAC });
+  const received = Promise.withResolvers<string>();
+  using _ = host.listenTcp(80, async (session) => {
+    const { value } = await session.readable.getReader().read();
+    received.resolve(new TextDecoder().decode(value));
+  });
+  const { raw, send, next } = await raw_connection(lan);
+  await send(101, next, ACK, new TextEncoder().encode("hello"));
+  assert.equal(await received.promise, "hello");
+  const ack = await raw.next((frame) => !!frame.tcp);
+  assert.equal(ack.tcp!.acknowledgement, 106);
+});
+
 test("a session aborts when its peer's port closes", async () => {
   using lan = ethernetNetwork();
   using host = ipv4Host(lan, "192.0.2.1/24", { macAddress: GATEWAY_MAC });
