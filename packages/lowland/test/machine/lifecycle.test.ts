@@ -321,17 +321,50 @@ test("a CLONE_VM child's spare counts while it lives", { timeout: 5000 }, async 
   }
 });
 
-test("reused workers may grow the idle pool to twice its size", { timeout: 5000 }, async () => {
-  reset();
-  const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 1 } });
-  const [first, second] = [current(), await spawn()];
-  idle(first);
-  idle(second);
-  assert.equal(first.quit, false);
-  assert.equal(second.quit, true);
-  terminate(first, MachineTerminationReason.Clean);
-  await machine.exited;
-});
+test(
+  "workers wait until the machine has not needed them for a while",
+  { timeout: 5000 },
+  async (t) => {
+    reset();
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let now = 0;
+    t.mock.method(performance, "now", () => now);
+    const pass = (ms: number) => {
+      now += ms;
+      t.mock.timers.tick(ms);
+    };
+    const thread = () => {
+      current().handlers.on_message({
+        type: "spawn_worker",
+        name: "thread",
+        port: new MessageChannel().port1,
+        exec_in_place: false,
+      });
+      t.mock.timers.tick(0);
+      return current();
+    };
+    const machine = await bootMachine({ cpus: 1, runtime: { workerPool: 1 } });
+    const burst = [current(), ...Array.from({ length: 5 }, thread)];
+    const waiting = () => burst.filter((worker) => !worker.quit).length;
+    for (const worker of burst) idle(worker);
+    assert.equal(waiting(), 6);
+    // The machine needs three of them now and then: those stay, and the
+    // pool's one that is ready beside them.
+    for (let i = 0; i < 4; i++) {
+      pass(2500);
+      const busy = [thread(), thread(), thread()];
+      pass(2500);
+      for (const worker of busy) idle(worker);
+    }
+    assert.equal(waiting(), 4);
+    // Once it needs none, only the quiet pool stays.
+    for (let i = 0; i < 4; i++) pass(5000);
+    assert.equal(spawned.filter((worker) => !worker.quit).length, 1);
+    t.mock.timers.reset();
+    terminate(current(), MachineTerminationReason.Clean);
+    await machine.exited;
+  },
+);
 
 test("workerPool must be a whole number", async () => {
   for (const workerPool of [-1, 1.5, Number.NaN]) {

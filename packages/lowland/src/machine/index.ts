@@ -95,11 +95,11 @@ export interface BootMachineOptions {
      * a clone or exec takes a worker that is ready instead of waiting for one
      * to start. An idle worker has also made its instance of the kernel, so
      * the thread it gets starts at once. A worker whose thread ended returns to
-     * the pool for another, up to twice the pool's size. It first frees the dead
-     * user memories it holds if the pool's workers hold too many. An idle worker
-     * costs an engine isolate and a kernel instance, a few MB, so a machine that
-     * starts no threads for a few seconds keeps at most two. The default is the
-     * number of CPUs plus two; 0 turns the pool off.
+     * the pool for another, and ends once the machine has not needed it for a few
+     * seconds. It first frees the dead user memories it holds if the pool's workers
+     * hold too many. An idle worker costs an engine isolate and a kernel instance, a
+     * few MB, so a machine that starts no threads for a few seconds keeps at most
+     * two. The default is the number of CPUs plus two; 0 turns the pool off.
      */
     readonly workerPool?: number;
   };
@@ -197,16 +197,13 @@ const PAGE_SIZE = 0x10000;
 const MAX_CPUS = 64;
 
 /*
- * Workers whose threads ended return to the idle pool, which they may grow
- * to this many times its size: the pool refills as soon as a spawn takes a
- * worker, before that worker's thread ends.
+ * A worker whose thread ended waits for another, however many already do. It
+ * costs less than while it ran, and a build that ran this many threads at once
+ * will again. It goes once the machine has not needed it for this long. A
+ * machine that starts no thread at all keeps only a few, enough for a shell to
+ * run a command.
  */
-const REUSE_LIMIT = 2;
-/*
- * A machine that has started no thread for this long keeps only a few idle
- * workers, enough for a shell to run a command, until a spawn finds none left.
- */
-const POOL_QUIET_MS = 5000;
+const POOL_TRIM_MS = 5000;
 const QUIET_POOL_SIZE = 2;
 // Leave the final wasm32 page out so the physical-memory size fits in u32.
 const KERNEL_MEMORY_MAXIMUM_PAGES = 0xffff;
@@ -259,7 +256,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   let result: MachineExit | undefined;
   let exec_modules: ExecModules | undefined;
   let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
-  let quiet_timer: ReturnType<typeof setTimeout> | undefined;
+  let trim_timer: ReturnType<typeof setTimeout> | undefined;
 
   const kill = () => end({ reason: "kill" });
   const fail = (error: unknown) => end({ reason: "crash", error });
@@ -278,7 +275,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       return;
     }
     result = outcome;
-    clearTimeout(quiet_timer);
+    clearTimeout(trim_timer);
     writer?.releaseLock();
     writer = undefined;
     exec_modules?.clear();
@@ -467,7 +464,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                 // without its spare, then asks the longest idle workers to
                 // drop theirs until the spares fit too.
                 holding.set(worker, { memories: message.memories, spare: message.spare });
-                if (idle.length >= REUSE_LIMIT * target) {
+                if (pool_size === 0) {
                   holding.delete(worker);
                   worker.post({ type: "quit" } satisfies QuitMessage);
                 } else if (message.memories.length > 0 && !within_limit(false)) {
@@ -477,6 +474,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                   // The worker drops images when its thread cannot use them.
                   held.set(worker, new Set(message.exec_handles));
                   idle.push(worker);
+                  trim_timer ??= setTimeout(trim, POOL_TRIM_MS);
                   for (const other of idle) {
                     if (within_limit(true)) break;
                     const { memories, spare } = holding.get(other) ?? {};
@@ -527,18 +525,20 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // How many workers to keep started, and when a thread last took one.
     let target = pool_size;
     let last_start = 0;
-    const settle = () => {
-      const quiet = performance.now() - last_start;
-      if (quiet < POOL_QUIET_MS) {
-        quiet_timer = setTimeout(settle, POOL_QUIET_MS - quiet);
-        return;
-      }
-      quiet_timer = undefined;
-      target = Math.min(pool_size, QUIET_POOL_SIZE);
-      for (const worker of idle.splice(0, Math.max(0, idle.length - target))) {
+    // The fewest workers that waited at once since the last trim, all of
+    // which the machine did without.
+    let unused = 0;
+    const trim = () => {
+      const quiet = performance.now() - last_start >= POOL_TRIM_MS;
+      if (quiet) target = Math.min(pool_size, QUIET_POOL_SIZE);
+      // The longest idle workers, which nothing has taken.
+      for (const worker of idle.splice(0, Math.max(0, Math.min(unused, idle.length - target)))) {
         holding.delete(worker);
         worker.post({ type: "quit" } satisfies QuitMessage);
       }
+      unused = idle.length;
+      const settled = quiet && idle.length <= target;
+      trim_timer = settled ? undefined : setTimeout(trim, POOL_TRIM_MS);
     };
     const refill = () => {
       refilling = false;
@@ -556,8 +556,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       if (!current()) return;
       if (idle.length === 0) target = pool_size;
       last_start = performance.now();
-      quiet_timer ??= setTimeout(settle, POOL_QUIET_MS);
+      trim_timer ??= setTimeout(trim, POOL_TRIM_MS);
       const worker = idle.pop() ?? create_worker(name);
+      unused = Math.min(unused, idle.length);
       // Its thread takes its spare or drops it, but a CLONE_VM child keeps
       // it for an exec in place, as long as it lives: count it then.
       const reused = holding.get(worker);

@@ -138,11 +138,11 @@ readonly runtime?: {
    * a clone or exec takes a worker that is ready instead of waiting for one
    * to start. An idle worker has also made its instance of the kernel, so
    * the thread it gets starts at once. A worker whose thread ended returns to
-   * the pool for another, up to twice the pool's size. It first frees the dead
-   * user memories it holds if the pool's workers hold too many. An idle worker
-   * costs an engine isolate and a kernel instance, a few MB, so a machine that
-   * starts no threads for a few seconds keeps at most two. The default is the
-   * number of CPUs plus two; 0 turns the pool off.
+   * the pool for another, and ends once the machine has not needed it for a few
+   * seconds. It first frees the dead user memories it holds if the pool's workers
+   * hold too many. An idle worker costs an engine isolate and a kernel instance, a
+   * few MB, so a machine that starts no threads for a few seconds keeps at most
+   * two. The default is the number of CPUs plus two; 0 turns the pool off.
    */
   readonly workerPool?: number;
 };
