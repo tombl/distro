@@ -35,6 +35,9 @@ function expectOutput(page: Page, pattern: RegExp, options?: { timeout: number }
 async function run(input: Locator, command: string) {
   await input.focus();
   await input.page().keyboard.insertText(command);
+  // In Firefox this is a composition, whose length xterm reads in a timer. An
+  // Enter before that sends as many characters as the last command had.
+  await input.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
   await input.press("Enter");
 }
 
