@@ -3,6 +3,8 @@
 exec 2>&1
 export HOME=/work/home CBUILD=x86_64-alpine-linux-musl CHOST=wasm32-unknown-linux-musl CTARGET=wasm32-unknown-linux-musl
 export CARCH=wasm32 CTARGET_ARCH=wasm32 CBUILD_ARCH=x86_64 CLIBC=musl CROSS_COMPILE=wasm32-unknown-linux-musl-
+# Alpine's own switch for a cross build: no Python modules, no man pages made by running the program.
+export BOOTSTRAP=1
 export startdir=/aports/$REPO/$NAME srcdir=/work/src pkgbasedir=/work/pkg SRCDEST=/dl tmpdir=/tmp JOBS="$JOBS" MAKEFLAGS=-j$JOBS
 export CFLAGS="-O1" CXXFLAGS="-O1" CPPFLAGS="" LDFLAGS="" SOURCE_DATE_EPOCH=1766600000 TZ=UTC LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1
 export CMAKE_BUILD_PARALLEL_LEVEL=$JOBS SAMUFLAGS=-j$JOBS NINJAFLAGS=-j$JOBS XDG_DATA_DIRS=/usr/share

@@ -15,7 +15,7 @@ for p in gcc:cc g++:c++; do g=${p%:*}; real=$(readlink "$u/bin/$g"); ln -s "$rea
 meson=$(cat "$u/bin/meson"); rm "$u/bin/meson"
 sed "s,^exec \(.*\) setup --cross-file \([^ ]*\) ,case \" \$LW_FIX \" in *\" shared \"*) set -- -Db_staticpic=true \"\$@\" ;; esac\n&," <<< "$meson" > "$u/bin/meson"; chmod +x "$u/bin/meson"
 # CMake can't edit an RPATH in a WebAssembly file, and refuses to try.
-echo 'set(CMAKE_SKIP_RPATH ON)' > "$u/share/skip"; cat "$u/share/lowland.cmake" "$u/share/skip" > "$u/share/both"; mv -f "$u/share/both" "$u/share/lowland.cmake"; rm "$u/share/skip"
+echo 'set(CMAKE_SKIP_RPATH ON CACHE BOOL "")' > "$u/share/skip"; cat "$u/share/lowland.cmake" "$u/share/skip" > "$u/share/both"; mv -f "$u/share/both" "$u/share/lowland.cmake"; rm "$u/share/skip"
 # CMake looks for these by LLVM's names beside the compiler, and stops projects that ask for LTO if it finds neither.
 { cat "$u/share/lowland.cmake"; for l in C CXX; do for t in ar ranlib; do echo "set(CMAKE_${l}_COMPILER_${t^^} /usr/bin/$triple-$t)"; done; done; } > "$u/share/lowland.cmake.new"
 mv -f "$u/share/lowland.cmake.new" "$u/share/lowland.cmake"

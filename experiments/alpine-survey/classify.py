@@ -7,7 +7,7 @@ import json, pathlib, re, sys
 
 root = pathlib.Path(sys.argv[1]); tag = sys.argv[2] if len(sys.argv) > 2 else "base"
 info = json.loads((root / "meta/packages.json").read_text())["info"]
-ERROR = re.compile(r"(\berror:|^ERROR|\bERROR:|FATAL|fatal:|undefined symbol|not found|No such file|cannot |Cannot |Can't |CMake Error|Could NOT|command not found|Exec format|not supported|unsupported|Unknown |unrecognized|\*\*\* |Traceback|does not apply|Error \d+$)", re.I)
+ERROR = re.compile(r"(Cannot use the installed|Unable to determine|\berror:|^ERROR|\bERROR:|FATAL|fatal:|undefined symbol|not found|No such file|cannot |Cannot |Can't |CMake Error|Could NOT|command not found|Exec format|not supported|unsupported|Unknown |unrecognized|\*\*\* |Traceback|does not apply|Error \d+$)", re.I)
 NOISE = re.compile(r"Update the VERSION|Performing Test|-print-multi|-V' is missing|no input files|unknown argument '-(qversion|version)|^(checking|--|Checking|configure: (WARNING|loading|creating)|libtool: (warning|link|compile)|Run-time dep|Program |Library |Has header|Compiler for|Fetching|\s*\|)|[Ww]arning|WARN|ignoring|\.\.\. |\(cached\)|Werror|optional|--error|error\.[choS]|-error|error-|errors? +:")
 FORK = r"v?fork|forkpty|daemon|clone3?|__fork|pthread_atfork"
 MMAP = r"mmap(64)?|munmap|mprotect|mremap|madvise|msync|mlock(all)?|munlock(all)?|MAP_\w+|PROT_\w+|MS_\w+|MADV_\w+|MREMAP_\w+|shm_open|posix_madvise|mincore|memfd_create"
@@ -32,9 +32,13 @@ def classify(r, text):
     if r.get("code") == "timeout" and not seen: return "timeout", lines[-1] if lines else ""
     for i, l in seen:
         ctx = "\n".join(lines[max(0, i - 3): i + 12]); near = "\n".join(lines[i: i + 60])
-        if re.search(r"/usr/lib/\S+\.a\(.*undefined symbol", l): return "static link misses a library", l
+        if re.search(r"\.a\(.*undefined symbol: (?!fork|mmap|dl)", l): return "static link misses a library", l
         if "COMPILER_AR-NOTFOUND" in l or "COMPILER_RANLIB-NOTFOUND" in l: return "toolchain option", l
         if re.search(r"requires changing an RPATH", " ".join(lines[i:i+6])): return "toolchain option", "CMake: The install of the target requires changing an RPATH"
+        if re.search(r"Symbol versioning is not", l): return "assembly", l
+        if re.search(r"needs to know about your machine|Unable to determine architecture|Unknown ELF machine", l): return "no port for wasm32", l
+        if re.search(r"when cross compiling|Cannot use the installed version|--with-build-python|--with-cross-build", l): return "cannot cross-compile", l
+        if re.search(r"library was not found", l): return "missing dependency", l
         if re.search(r"emscripten", l): return "no port for wasm32", l
         if re.search(r"is missing, either", l): return "missing dependency", l
         if m := re.search(r"undeclared (?:function|identifier) '(\w+)'|undefined symbol: (\S+)|unknown type name '(\w+)'|use of undeclared (?:identifier|library function) '(\w+)'|call to undeclared library function '(\w+)'|incomplete .*type '(?:struct )?(\w+)'|no member named '(\w+)' in", l):

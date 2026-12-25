@@ -51,7 +51,7 @@ def fetch(name):
         else: return f"{f}: {err}"
 
 def fragment(dep):
-    for t in dict.fromkeys(("override", tag, extra_tag, "beneath")):
+    for t in dict.fromkeys(("override", tag, extra_tag, "fix-sdk", "fix-recipe", "beneath")):
         p = root / "res" / t / dep
         if (p / "ok").exists(): return p / "pkg"
 
