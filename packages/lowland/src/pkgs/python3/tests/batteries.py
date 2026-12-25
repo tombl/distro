@@ -257,6 +257,18 @@ r = subprocess.run(
 pid, _, pgrp = map(int, r.stdout.split())
 assert pgrp == pid, (pid, pgrp)
 
+# pty.spawn() gives the child a controlling terminal, and returns its status.
+import pty
+output = b""
+def read_terminal(fd):
+    global output
+    data = os.read(fd, 1024)
+    output += data
+    return data
+status = pty.spawn(["sh", "-c", "tty; echo opened >/dev/tty; exit 3"], read_terminal)
+assert os.waitstatus_to_exitcode(status) == 3, status
+assert b"/dev/pts/" in output and b"opened" in output, output
+
 # close_fds=True is the default. Use a high inheritable descriptor so normal
 # child startup cannot accidentally reuse its number and hide a leak.
 import fcntl

@@ -16,7 +16,7 @@ spawn equivalent (preexec_fn, uid/gid/groups, and umask) raise
 NotImplementedError rather than being silently ignored.
 
 os.spawnv() and its relatives, which os.py defines where there is a fork(), use
-os.posix_spawn() too.
+os.posix_spawn() too, and so does pty.spawn().
 
 The multiprocessing spawn context also calls _posixsubprocess directly to
 preserve its control-pipe descriptors. Fall back to os.posix_spawn there too:
@@ -108,6 +108,37 @@ mmap-dependent _posixshmem module.
          if not pid:
              # Child
              try:
+
+--- a/Lib/pty.py
++++ b/Lib/pty.py
+@@ -190,9 +190,24 @@
+         argv = (argv,)
+     sys.audit('pty.spawn', argv)
+ 
+-    pid, master_fd = fork()
+-    if pid == CHILD:
+-        os.execlp(argv[0], *argv)
++    if hasattr(os, 'fork'):
++        pid, master_fd = fork()
++        if pid == CHILD:
++            os.execlp(argv[0], *argv)
++    else:
++        # A session leader's first terminal becomes its controlling terminal.
++        master_fd, slave_fd = openpty()
++        try:
++            pid = os.posix_spawnp(argv[0], argv, os.environ, setsid=True,
++                file_actions=[
++                    (os.POSIX_SPAWN_OPEN, 0, os.ttyname(slave_fd), os.O_RDWR, 0),
++                    (os.POSIX_SPAWN_DUP2, 0, 1),
++                    (os.POSIX_SPAWN_DUP2, 0, 2)])
++        except:
++            close(master_fd)
++            raise
++        finally:
++            close(slave_fd)
+ 
+     try:
+         mode = tcgetattr(STDIN_FILENO)
 
 --- a/Lib/subprocess.py
 +++ b/Lib/subprocess.py
