@@ -35,6 +35,8 @@ def conv(name):
     if name in('machine.c','alui.c','alu1.c','alu2.c'): s=re.sub(r'(?<![\w>])(op|f)\(m, ',r'AluCall(\1, m, ',s)
     s=re.sub(r'\bcc_f\b','int',s).replace('kConditionCode[code]','code').replace('cc(m)','CcCall(cc, m)')
     s=s.replace('kStackOsz[Osz(rde)][Mode(rde)]','(Osz(rde) ? 2 : 8)').replace('kCallOsz[Osz(rde)][Mode(rde)]','8')
+    # a locked operation reads its register operand directly
+    s=re.sub(r'atomic_load_explicit\(\(_Atomic\(u(\d+)\) \*\)q, memory_order_relaxed\)',r'Get\1(q)',s)
     if name=='stack.c':
         s=s.replace('  u8 b[8];\n  void *p[2];','  static u8 b[8];\n  static void *p[2];')
         s=s.replace('PushN(A, ReadStackWord(RegRexbSrm(m, rde), osz)','PushN(A, osz == 8 ? Get64(RegRexbSrm(m, rde)) : Get16(RegRexbSrm(m, rde))')
