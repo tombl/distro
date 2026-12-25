@@ -123,14 +123,11 @@ export function allocate_shared_memory(
  * Read memory.buffer immediately before constructing a view so growth in
  * another worker is visible. Turn invalid bounds and host exceptions into an
  * ordinary failure result for kernel copy helpers.
- *
- * Omitting length returns the remainder of the current memory. Fork uses this
- * to derive the child's initial page count and bytes from the same view.
  */
 export function memory_bytes(
   memory: WebAssembly.Memory,
   address: number,
-  length?: number,
+  length: number,
 ): Uint8Array<ArrayBufferLike> | null {
   try {
     return new Uint8Array(memory.buffer, address, length);

@@ -2,6 +2,7 @@
 
 import { platform } from "../platform.ts";
 import { assert } from "../assert.ts";
+import { copy_nonzero_pages } from "./nonzero-pages.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import {
   allocate_shared_memory,
@@ -583,12 +584,9 @@ function take_user_context(init: InitMessage): UserContext | null | undefined {
   // here so the private backing store is owned by the destination isolate,
   // not the long-lived parent.
   try {
-    const source = memory_bytes(user.memory, 0);
-    if (!source) throw new RangeError("invalid source memory");
-    const copied = allocate_shared_memory(source.byteLength / 0x10000, user.maximum_pages);
-    const destination = memory_bytes(copied.memory, 0, source.byteLength);
-    if (!destination) throw new RangeError("invalid destination memory");
-    destination.set(source);
+    const pages = user.memory.buffer.byteLength / 0x10000;
+    const copied = allocate_shared_memory(pages, user.maximum_pages);
+    copy_nonzero_pages(user.memory, copied.memory);
     return { module: user.module, ...copied };
   } catch {
     return undefined;
