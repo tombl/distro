@@ -233,8 +233,11 @@ globalThis.execReservations = (depth) =>
     while (!stdout.includes("ready") && (await read()));
     // Only the last image is live now. Exec used to leave every earlier
     // image's memory reachable from the process's worker, which Chromium
-    // never collects, so the chain held one reservation per exec.
-    const during = await memoryHeadroom();
+    // never collects, so the chain held one reservation per exec. A worker
+    // that ended a moment ago may still be giving its reservation back.
+    const deadline = performance.now() + 10_000;
+    let during = await memoryHeadroom();
+    while (before - during > 2 && performance.now() < deadline) during = await memoryHeadroom();
     await child.stdin.close();
     while (await read());
     return { before, during, status: await child.status, stdout, stderr: await stderr };
@@ -388,6 +391,8 @@ globalThis.schedulerHandoffStress = () => runInstalledSystem("/scheduler-handoff
 globalThis.remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
 
 globalThis.posixSpawnHandoffStress = () => runInstalledSystem("/posix-spawn-stress.erofs", 1);
+
+globalThis.growWhileThreadsEnd = () => runInstalledSystem("/grow-while-threads-end.erofs", 4);
 
 globalThis.opfsVirtioFileSystem = async () => {
   const storage = await navigator.storage.getDirectory();

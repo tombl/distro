@@ -19,6 +19,7 @@ import {
   type UserWord,
   user_word_number,
 } from "./wasm.ts";
+import { exit_after_instances, keep_memory } from "./webkit-memories.ts";
 
 /** A compiled user image whose memory is not allocated yet. */
 interface ExecImage {
@@ -91,8 +92,10 @@ const post = (message: WorkerMessage, transfer?: Transferable[]) =>
 
 /** Ends this worker. Kernel code must not run in it afterwards. */
 function quit(): void {
-  post({ type: "worker_exit" });
-  platform.exit();
+  exit_after_instances(() => {
+    post({ type: "worker_exit" });
+    platform.exit();
+  });
 }
 
 function user_imports({
@@ -229,6 +232,7 @@ function user_imports({
         },
       },
     });
+    keep_memory(context.memory, created);
     return created;
   }
 
@@ -628,6 +632,7 @@ function start(init: InitMessage) {
   let instance: Instance;
   try {
     instance = new WebAssembly.Instance(vmlinux, worker_imports(init, user)) as Instance;
+    keep_memory(memory, instance);
   } catch (error) {
     if (spawn_wait === null) throw error;
     report_spawn(memory, spawn_wait, -12);
