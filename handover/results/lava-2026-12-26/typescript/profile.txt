@@ -1,0 +1,165 @@
+== guest, all (12.2 s of CPU in this run)
+6190 samples
+ 26.5% guest V8 interpreter handlers
+         3.0% JS:Builtins_InterpreterEntryTrampoline(unsigned int, unsigned int, unsigned int, unsigned int)-40227-turbofan
+         2.8% JS:Builtins_GetNamedPropertyHandler(unsigned int, unsigned int, unsigned int, unsigned int)-40497-turbofan
+         2.2% JS:Builtins_TestEqualStrictHandler(unsigned int, unsigned int, unsigned int, unsigned int)-41931-turbofan
+         1.5% JS:Builtins_WideHandler(unsigned int, unsigned int, unsigned int, unsigned int)-41292-turbofan
+         1.1% JS:Builtins_ShortStarHandler(unsigned int, unsigned int, unsigned int, unsigned int)-41053-turbofan
+         0.8% JS:Builtins_LdaImmutableContextSlotWideHandler(unsigned int, unsigned int, unsigned int, unsigned int)-41366-t
+ 15.3% Chrome C++
+         1.0% 0x614cf51cb000
+         0.8% 0x614cf51c8000
+         0.7% 0x614cf4753000
+         0.7% 0x614cf51ca000
+         0.7% 0x614cf51cc000
+         0.6% 0x614cf475d000
+ 13.1% optimized chunks turbofan
+        13.1% JS:wasm-function[0]-0-turbofan
+ 11.7% guest V8 other builtins
+         3.7% JS:Builtins_LoadIC_Megamorphic(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)-41473-tur
+         1.0% JS:Builtins_LoadICTrampoline_Megamorphic(unsigned int, unsigned int, unsigned int, unsigned int)-40578-turbofa
+         0.6% JS:Builtins_FindOrderedHashMapEntry(unsigned int, unsigned int, unsigned int)-40518-turbofan
+         0.6% JS:Builtins_LoadIC_Noninlined(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)-41745-turb
+         0.5% JS:Builtins_StoreIC_Megamorphic(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned
+         0.4% JS:Builtins_Call_ReceiverIsNullOrUndefined(unsigned int, unsigned int, unsigned int)-40189-turbofan
+  5.4% guest V8 call glue
+         3.6% JS:v8_Call_ReceiverIsAny(unsigned int, unsigned int, unsigned int, unsigned int)-40187-turbofan
+         1.4% JS:(anonymous namespace)::EnterInterpreter(unsigned int, unsigned int, unsigned int, unsigned int, unsigned in
+         0.3% JS:v8_Call_ReceiverIsNullOrUndefined(unsigned int, unsigned int, unsigned int, unsigned int)-40199-turbofan
+         0.0% JS:(anonymous namespace)::EnterInterpreter(unsigned int, unsigned int, unsigned int, unsigned int, unsigned in
+  5.3% guest V8 other C++
+         0.4% JS:v8::internal::DirectHandle<v8::internal::String> v8::internal::StringTable::LookupKey<v8::internal::Interna
+         0.3% JS:unsigned int v8::internal::StringHasher::HashSequentialString<unsigned char>(unsigned char const*, unsigned
+         0.2% JS:v8::internal::Handle<v8::internal::OrderedHashMap>::MaybeType v8::internal::OrderedHashTable<v8::internal::
+         0.2% JS:v8::internal::StringTable::LookupString(v8::internal::Isolate*, v8::internal::DirectHandle<v8::internal::St
+         0.2% JS:v8::internal::DirectHandle<v8::internal::String> v8::internal::StringTable::LookupKey<v8::internal::Sequent
+         0.1% JS:v8::internal::Factory::AllocateRaw(int, v8::internal::AllocationType, v8::internal::AllocationAlignment, v8
+  4.5% optimized chunks liftoff
+         4.5% JS:wasm-function[0]-0-liftoff
+  4.4% guest V8 parse + bytecode compile
+         0.7% JS:v8::internal::Scanner::Next()-32547-turbofan
+         0.1% JS:v8::internal::Variable* v8::internal::Scope::Lookup<(v8::internal::Scope::ScopeLookupMode)0>(v8::internal::
+         0.1% JS:v8::internal::AstRawString::Equal(v8::internal::AstRawString const*, v8::internal::AstRawString const*)-181
+         0.1% JS:v8::internal::AstValueFactory::GetString(unsigned int, bool, v8::base::Vector<unsigned char const>)-18157-t
+         0.1% JS:v8::internal::interpreter::BytecodeGenerator::VisitNoStackOverflowCheck(v8::internal::AstNode*)-26772-turbo
+         0.1% JS:v8::internal::ParserBase<v8::internal::PreParser>::ParsePrimaryExpression()-32357-turbofan
+  4.2% Chrome builtin
+         3.3% Builtin:WasmLiftoffFrameSetup
+         0.3% Builtin:CallIndirectIC
+         0.1% Builtin:CreateTypedArray
+         0.1% Builtin:TypedArrayPrototypeSet
+         0.0% Builtin:GetProperty
+         0.0% Builtin:ArrayIteratorPrototypeNext
+  4.0% other wasm (kernel, libc, node)
+         0.3% JS:__libc_malloc_impl-517-turbofan
+         0.2% JS:__libc_free-512-turbofan
+         0.2% JS:v8_barrier(unsigned int, unsigned int, unsigned int)-40151-turbofan
+         0.1% JS:alloc_slot-518-turbofan
+         0.1% JS:absl::Mutex::lock()-53305-turbofan
+         0.1% JS:operator new(unsigned long)-545-turbofan
+  3.8% libc/other
+         1.6% [unknown] ([unknown])
+         1.0% [unknown] (/tmp/perf-1018604.map)
+         0.4% __memmove_avx_unaligned_erms (/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/libc.so.6)
+         0.1% __memset_avx2_unaligned_erms (/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/libc.so.6)
+         0.1% pthread_getspecific@@GLIBC_2.34 (/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/libc.so.6)
+         0.1% __printf_buffer (/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/libc.so.6)
+  1.4% guest V8 GC/heap
+         0.3% JS:heap::base::SlotCallbackResult v8::internal::Scavenger::ScavengeObject<v8::internal::FullHeapObjectSlot>(v8
+         0.1% JS:v8::internal::WriteBarrier::GenerationalBarrierSlow(v8::internal::Tagged<v8::internal::HeapObject>, unsigne
+         0.1% JS:v8::internal::HeapObject::SizeFromMap(v8::internal::Tagged<v8::internal::Map>) const-31277-turbofan
+         0.1% JS:v8::internal::Scavenger::Process(v8::JobDelegate*)-25855-turbofan
+         0.1% JS:void v8::internal::BodyDescriptorBase::IteratePointers<v8::internal::ScavengerPromotedObjectVisitor>(v8::in
+         0.1% JS:v8::internal::Scavenger::ScavengePage(v8::internal::MutablePage*)-25854-turbofan
+  0.3% guest V8 TurboFan
+         0.1% JS:v8::internal::compiler::ZoneStats::ReturnZone(v8::internal::Zone*)-77240-turbofan
+         0.0% JS:v8::internal::compiler::CompilationDependencies::Commit(v8::internal::Handle<v8::internal::Code>)-57884-tur
+         0.0% JS:v8::internal::compiler::turboshaft::Pipeline::FinalizeCode(bool)-64465-liftoff
+         0.0% JS:v8::internal::compiler::MapRef::object() const-58192-liftoff
+         0.0% JS:v8::internal::compiler::Linkage::GetJSCallDescriptor(v8::internal::Zone*, bool, int, v8::base::Flags<v8::in
+         0.0% JS:v8::internal::compiler::RefsMap::InsertNew(unsigned long const&)-57847-turbofan
+  0.2% page JS
+         0.0% JS:+'write http://localhost:7310/_app/d14cfc07421ef502/lowland/dist/machine/worker.js:617:12
+         0.0% JS:*'return_address http://localhost:7310/_app/d14cfc07421ef502/lowland/dist/machine/worker.js:246:21
+         0.0% JS:+globals.<computed>.WebAssembly.Global.value http://localhost:7310/_app/d14cfc07421ef502/lowland/dist/machi
+         0.0% JS:*'get_now_nsec http://localhost:7310/_app/d14cfc07421ef502/lowland/dist/machine/worker.js:249:19
+         0.0% JS:+'read_offers http://localhost:7310/_app/d14cfc07421ef502/lowland/dist/machine/worker.js:371:21
+         0.0% JS:+'memory_bytes http://localhost:7310/_app/d14cfc07421ef502/lowland/dist/machine/worker.js:152:22
+
+== guest, interpreted (22.4 s)
+7687 samples
+ 67.5% guest V8 interpreter handlers
+         9.9% JS:Builtins_InterpreterEntryTrampoline(unsigned int, unsigned int, unsigned int, unsigned int)-40227-turbofan
+         7.2% JS:Builtins_TestEqualStrictHandler(unsigned int, unsigned int, unsigned int, unsigned int)-41931-turbofan
+         6.0% JS:Builtins_GetNamedPropertyHandler(unsigned int, unsigned int, unsigned int, unsigned int)-40497-turbofan
+         3.8% JS:Builtins_WideHandler(unsigned int, unsigned int, unsigned int, unsigned int)-41292-turbofan
+         3.4% JS:Builtins_ReturnHandler(unsigned int, unsigned int, unsigned int, unsigned int)-41302-turbofan
+         2.2% JS:Builtins_LdaSmiWideHandler(unsigned int, unsigned int, unsigned int, unsigned int)-42113-turbofan
+ 11.3% guest V8 call glue
+         7.3% JS:v8_Call_ReceiverIsAny(unsigned int, unsigned int, unsigned int, unsigned int)-40187-turbofan
+         3.3% JS:(anonymous namespace)::EnterInterpreter(unsigned int, unsigned int, unsigned int, unsigned int, unsigned in
+         0.6% JS:v8_Call_ReceiverIsNullOrUndefined(unsigned int, unsigned int, unsigned int, unsigned int)-40199-turbofan
+  7.4% guest V8 other builtins
+         1.4% JS:Builtins_LoadIC_Noninlined(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)-41745-turb
+         1.1% JS:Builtins_StoreIC(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)-40579-
+         0.4% JS:Builtins_StringPrototypeCodePointAt(unsigned int, unsigned int, unsigned int, unsigned int)-42088-turbofan
+         0.4% JS:Builtins_StringPrototypeCharCodeAt(unsigned int, unsigned int, unsigned int, unsigned int)-41558-turbofan
+         0.4% JS:Builtins_FindOrderedHashMapEntry(unsigned int, unsigned int, unsigned int)-40518-turbofan
+         0.3% JS:Builtins_ArrayPrototypePush(unsigned int, unsigned int, unsigned int, unsigned int)-40876-turbofan
+  3.1% guest V8 other C++
+         0.3% JS:v8::internal::DirectHandle<v8::internal::String> v8::internal::StringTable::LookupKey<v8::internal::Interna
+         0.2% JS:v8::internal::Accessors::ArrayLengthSetter(v8::Local<v8::Name>, v8::Local<v8::Value>, v8::PropertyCallbackI
+         0.1% JS:v8::internal::Factory::AllocateRaw(int, v8::internal::AllocationType, v8::internal::AllocationAlignment, v8
+         0.1% JS:v8::internal::DirectHandle<v8::internal::String> v8::internal::StringTable::LookupKey<v8::internal::Sequent
+         0.1% JS:unsigned int v8::internal::StringHasher::HashSequentialString<unsigned char>(unsigned char const*, unsigned
+         0.1% JS:v8::internal::String::LastIndexOf(v8::internal::Isolate*, v8::internal::DirectHandle<v8::internal::Object>,
+  2.8% Chrome C++
+         0.2% 0x56a5987f1000
+         0.2% 0x56a59c53c000
+         0.1% 0x56a59926b000
+         0.1% 0x56a59927b000
+         0.1% 0x56a5987fb000
+         0.1% 0x56a599270000
+  2.5% guest V8 parse + bytecode compile
+         0.3% JS:v8::internal::Scanner::Next()-32547-turbofan
+         0.1% JS:v8::internal::AstValueFactory::GetString(unsigned int, bool, v8::base::Vector<unsigned char const>)-18157-t
+         0.1% JS:v8::internal::Variable* v8::internal::Scope::Lookup<(v8::internal::Scope::ScopeLookupMode)0>(v8::internal::
+         0.1% JS:v8::internal::AstValueFactory::GetOneByteStringInternal(v8::base::Vector<unsigned char const>)-18155-turbof
+         0.1% JS:v8::internal::interpreter::BytecodeArrayWriter::EmitBytecode(v8::internal::interpreter::BytecodeNode const*
+         0.1% JS:v8::internal::ParserBase<v8::internal::PreParser>::ParseArguments(v8::internal::PreParserExpressionList*, b
+  2.1% Chrome builtin
+         1.7% Builtin:WasmLiftoffFrameSetup
+         0.2% Builtin:CallIndirectIC
+         0.0% Builtin:CallFunctionTemplate_CheckAccessAndCompatibleReceiver
+         0.0% Builtin:BigIntToI64
+         0.0% Builtin:CallApiCallbackOptimizedNoProfiling
+         0.0% Builtin:WasmMemoryGrow
+  1.6% other wasm (kernel, libc, node)
+         0.1% JS:__libc_malloc_impl-517-turbofan
+         0.1% JS:memcmp-1458-turbofan
+         0.0% JS:rcu_sched_clock_irq-2891-liftoff
+         0.0% JS:wasm_service_remote_request-232-turbofan
+         0.0% JS:wasm-to-js-<anonymous>-none
+         0.0% JS:absl::Mutex::unlock()-53327-turbofan
+  0.9% libc/other
+         0.3% [unknown] (/tmp/perf-1054144.map)
+         0.2% __memmove_avx_unaligned_erms (/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/libc.so.6)
+         0.1% [unknown] ([unknown])
+         0.0% __printf_buffer (/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/libc.so.6)
+         0.0% __memset_avx2_unaligned_erms (/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/libc.so.6)
+         0.0% pthread_mutex_trylock@@GLIBC_2.34 (/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/libc.so.6)
+  0.7% guest V8 GC/heap
+         0.2% JS:v8::internal::WriteBarrier::GenerationalBarrierSlow(v8::internal::Tagged<v8::internal::HeapObject>, unsigne
+         0.1% JS:heap::base::SlotCallbackResult v8::internal::Scavenger::ScavengeObject<v8::internal::FullHeapObjectSlot>(v8
+         0.0% JS:v8::internal::HeapObject::SizeFromMap(v8::internal::Tagged<v8::internal::Map>) const-31277-turbofan
+         0.0% JS:v8::internal::Scavenger::Process(v8::JobDelegate*)-25855-turbofan
+         0.0% JS:void v8::internal::BodyDescriptorBase::IteratePointers<v8::internal::ScavengerPromotedObjectVisitor>(v8::in
+         0.0% JS:std::__1::pair<unsigned long, unsigned long> v8::internal::MarkCompactCollector::ProcessMarkingWorklist<(v8
+  0.0% page JS
+         0.0% JS:*'return_address http://localhost:7300/_app/d14cfc07421ef502/lowland/dist/machine/worker.js:246:21
+         0.0% JS:*'get_now_nsec http://localhost:7300/_app/d14cfc07421ef502/lowland/dist/machine/worker.js:249:19
+  0.0% optimized chunks turbofan
+         0.0% JS:wasm-function[0]-0-turbofan
+  0.0% optimized chunks liftoff
+         0.0% JS:wasm-function[0]-0-liftoff

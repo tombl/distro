@@ -11,22 +11,22 @@ import { fileURLToPath } from "node:url";
 const [part = "all", rounds = "3"] = process.argv.slice(2);
 const check = fileURLToPath(new URL("check.cjs", import.meta.url));
 
-/** ms of CPU time that each thread of a process has used, by thread. */
+/** ms that each thread of a process has run, and has waited for a CPU. */
 function threads(pid) {
   const times = new Map();
   for (const thread of readdirSync(`/proc/${pid}/task`))
     try {
-      const [name, rest] = readFileSync(`/proc/${pid}/task/${thread}/stat`, "utf8").split(") ");
-      const fields = rest.split(" ");
-      times.set(thread, { name: name.replace(/^\d+ \(/, ""), ms: (Number(fields[11]) + Number(fields[12])) * 10 });
+      const name = readFileSync(`/proc/${pid}/task/${thread}/comm`, "utf8").trim();
+      const [ran, queued] = readFileSync(`/proc/${pid}/task/${thread}/schedstat`, "utf8").split(" ").map((ns) => Math.round(ns / 1e6));
+      times.set(thread, { name, ms: ran, queued });
     } catch {}
   return times;
 }
 /** The busiest threads between two readings. */
 function busiest(before, after) {
-  const used = [...after].map(([thread, { name, ms }]) => ({ name, ms: ms - (before.get(thread)?.ms ?? 0) }));
+  const used = [...after].map(([thread, { name, ms, queued }]) => ({ thread, name, ms: ms - (before.get(thread)?.ms ?? 0), queued: queued - (before.get(thread)?.queued ?? 0) }));
   const all = used.reduce((sum, { ms }) => sum + ms, 0);
-  return `all threads ${all} ms; ${used.sort((a, b) => b.ms - a.ms).slice(0, 6).map(({ name, ms }) => `${name} ${ms}`).join(", ")}`;
+  return `all threads ${all} ms; ${used.sort((a, b) => b.ms - a.ms).slice(0, 6).map(({ name, ms, queued }) => `${name} ${ms} (queued ${queued})`).join(", ")}`;
 }
 
 if (part === "native") {
@@ -44,19 +44,35 @@ if (part === "native") {
   }
   process.exit();
 }
-const { open, tab } = await import("./lib.mjs");
-const { browser, run, put } = await open(process.env.ENGINE ?? "chromium");
+const { open, tab, sleep } = await import("./lib.mjs");
+const { browser, page, terminal, focus, run, put } = await open(process.env.ENGINE ?? "chromium");
 await put("/tmp/check.cjs", readFileSync(check, "utf8"));
+await put("/tmp/trace.cjs", readFileSync(new URL("trace.cjs", import.meta.url), "utf8"));
 const lib = "/usr/lib/code/extensions/node_modules/typescript/lib/typescript.js";
 if (part === "opt") {
-  // How often V8 compiles and gives up again, and how long TurboFan takes.
-  await run(`node --trace-opt --trace-deopt /tmp/check.cjs ${lib} ${rounds} >/tmp/trace`, 400_000);
-  for (const [name, pattern] of [["compiled", "completed optimizing"], ["bailed out", "bailout (kind"], ["aborted", "aborted optimizing"]])
-    console.log(`guest, ${name}:`, (await run(`grep -c '${pattern}' /tmp/trace`)).match(/\d+$/)?.[0]);
+  await run(`echo | MARK=1 node --trace-opt --trace-deopt /tmp/check.cjs ${lib} ${rounds} >/tmp/trace`, 400_000);
+  console.log("guest, optimizing:", (await run("node /tmp/trace.cjs /tmp/trace")).match(/\{"rounds.*\}/)?.[0]);
 } else {
   const flags = part === "interpreted" ? "--no-opt" : "";
   const before = threads(tab());
-  const out = (await run(`node ${flags} /tmp/check.cjs ${lib} ${rounds}`, 400_000)).match(/\{"load.*\}/)?.[0];
+  await focus();
+  await page.keyboard.insertText(`clear; node ${flags} /tmp/check.cjs ${lib} ${rounds}`);
+  await page.keyboard.press("Enter");
+  if (process.env.PERF) {
+    // PERF=FILE profiles the busiest worker for ten seconds, from the second on.
+    const [skip, length] = (process.env.PERF_AT ?? "4,10").split(",");
+    await sleep(skip * 1000);
+    const start = threads(tab());
+    await sleep(1000);
+    const [hot] = [...threads(tab())]
+      .filter(([, { name }]) => name.startsWith("Dedicated"))
+      .sort((a, b) => b[1].ms - (start.get(b[0])?.ms ?? 0) - a[1].ms + (start.get(a[0])?.ms ?? 0));
+    spawn("perf", ["record", "-q", "-e", "cycles:u", "-F", "499", "-t", hot[0], "-o", process.env.PERF, "--", "sleep", length], { stdio: ["ignore", "ignore", "inherit"] });
+  }
+  // Its worker, and the CPU time it used, are gone once the program ends.
+  let out;
+  for (const end = Date.now() + 400_000; !out && Date.now() < end; await sleep(200))
+    out = /\{"load.*"heap":\d+\}/.exec((await terminal.evaluate(() => document.querySelector(".xterm-rows").innerText)).replace(/\s/g, ""))?.[0];
   console.log(`guest, ${part}:`, out, "|", busiest(before, threads(tab())));
 }
 await browser.close();
