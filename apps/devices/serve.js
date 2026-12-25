@@ -20,7 +20,8 @@ createServer((request, response) => {
   response.writeHead(200, {
     "Content-Type": types[extname(file)] ?? "application/octet-stream",
     "Content-Length": stat.size,
-    "Cache-Control": "no-cache",
+    // Every guest process starts a worker, which loads these scripts again.
+    "Cache-Control": path.startsWith("/lowland/") ? "max-age=3600" : "no-cache",
     "Cross-Origin-Embedder-Policy": "require-corp",
     "Cross-Origin-Opener-Policy": "same-origin",
   });
