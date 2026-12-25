@@ -20,7 +20,9 @@ type Request =
   | { type: "title"; title: string; icon?: string; resource?: string }
   | { type: "focus"; uninvited?: boolean }
   // This view, or one inside it, is about to ask a question.
-  | { type: "reveal" };
+  | { type: "reveal" }
+  // The views opened from this one end with it.
+  | { type: "owns-views" };
 
 const protocol = "lowland.window/1";
 
@@ -83,6 +85,9 @@ export function requestClose(view: LowlandView) {
   port.postMessage({ type: "request-close" });
   return true;
 }
+
+/** Whether a close would ask first, as with unsaved work. */
+export const guarded = (view: LowlandView) => close_handlers.has(view);
 
 // Pointer capture keeps coordinates relative to the source. Its embedder
 // can hit-test siblings without looking inside any of their documents.
@@ -183,6 +188,7 @@ export function connectView(
         }
         if (data.type === "display") host.listen(data.port);
         if (data.type === "destination") {
+          if (data.owner) receive({ type: "owns-views" });
           data.port.postMessage(await destination());
           data.port.close();
         }
@@ -226,7 +232,8 @@ export function connectView(
 
 export interface Session extends DisplayHost {
   showCommands(target?: Element, from?: From): void;
-  destination(): Promise<string | undefined>;
+  /** The address for views beside this one. An owner takes them along when it closes. */
+  destination(owner?: boolean): Promise<string | undefined>;
   title(title: string, icon?: string, resource?: string): void;
   drag(event: Drag): void;
   onDrag(handler: (event: Drag) => void): void;
@@ -307,14 +314,14 @@ export function session(present?: Presenter) {
       };
       const app: Session = {
         showCommands: (target, from) => showCommands(target, undefined, from),
-        destination: () =>
+        destination: (owner = false) =>
           new Promise((reply) => {
             const { port1, port2 } = new MessageChannel();
             port1.onmessage = ({ data }) => {
               port1.close();
               reply(data);
             };
-            port.postMessage({ type: "destination", port: port2 }, [port2]);
+            port.postMessage({ type: "destination", owner, port: port2 }, [port2]);
           }),
         listen: (channel) => port.postMessage({ type: "display", port: channel }, [channel]),
         title: (title, icon, resource) =>

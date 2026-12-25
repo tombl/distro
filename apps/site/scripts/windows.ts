@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Build the browser side of the guest applications:
 //   node scripts/windows.ts <directory>
+// Each app gets a page with its scripts and styles inlined, so it can serve
+// its own assets when embedded under another guest origin.
 import { build, type BuildOptions } from "esbuild";
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const [directory] = process.argv.slice(2);
@@ -18,11 +20,17 @@ const esbuild = (options: BuildOptions) =>
     format: "esm",
     // The checkout's compiler settings don't apply to these bundles.
     tsconfigRaw: {},
-    // Safari 26 freezes the whole page if a frame is removed during one.
+    // Reject a top-level await in anything that isn't wrapped by framed().
     supported: { "top-level-await": false },
     logLevel: "warning",
     ...options,
   });
+// Safari 26 freezes the whole page if a frame is removed during a top-level
+// await, so run each page's bundled script in an async function.
+async function framed(entry: string, options: BuildOptions = {}) {
+  const { text, inputs } = await bundle(entry, { supported: {}, ...options });
+  return { text: `(async () => {\n${text}})();\n`, inputs };
+}
 async function bundle(entry: string, options: BuildOptions = {}) {
   const { outputFiles, metafile } = await esbuild({
     entryPoints: [entry],
@@ -40,10 +48,39 @@ const css = async (path: string) => (await bundle(path, { loader: { ".svg": "dat
 const icons = await css("icons.css");
 const theme =
   ["theme.css", "lib/rows.css", "lib/menu.css"].map(read).join("") + (await css("palette.css"));
+const styles: Record<string, string> = {
+  "theme.css": theme,
+  "icons.css": icons,
+  "table.css": await css("lib/table.css"),
+  "return.css": await css("terminal/return.css"),
+  "xterm.css": read(modules + "/@xterm/xterm/css/xterm.css"),
+};
 
 function license(name: string, file: string, dir: string) {
   cpSync(`${modules}/${file}`, `${out}/${dir}/LICENSE.${name}`);
 }
+
+for (const app of ["terminal"]) {
+  const script = await framed(`${app}/${app}.ts`);
+  // Replace the comment line naming each asset. An HTML parser treats
+  // "<!--" inside a script specially, even in a string or regular expression.
+  const page = read(app + "/index.html").replace(
+    /^ *(?:\/\* (\S+\.css) \*\/|\/\/ (\S+\.js))\n/gm,
+    (_, style?: string) => {
+      if (!style) return script.text.replaceAll("<!--", "\\x3C!--");
+      if (!(style in styles)) throw Error(`${app}: unknown stylesheet ${style}`);
+      return styles[style]!;
+    },
+  );
+  mkdirSync(`${out}/${app}`, { recursive: true });
+  writeFileSync(`${out}/${app}/index.html`, page);
+  license("phosphor", "@phosphor-icons/core/LICENSE", app);
+}
+
+license("xterm", "@xterm/xterm/LICENSE", "terminal");
+license("fit", "@xterm/addon-fit/LICENSE", "terminal");
+license("search", "@xterm/addon-search/LICENSE", "terminal");
+license("web-links", "@xterm/addon-web-links/LICENSE", "terminal");
 
 // Modules and styles that guest pages import from the workspace's origin.
 const www = out + "/www";
@@ -69,3 +106,9 @@ await esbuild({
 writeFileSync(www + "/theme.css", theme);
 writeFileSync(www + "/icons.css", icons);
 license("phosphor", "@phosphor-icons/core/LICENSE", "www");
+
+const workspace = await framed("workspace/workspace.ts");
+mkdirSync(out + "/workspace", { recursive: true });
+writeFileSync(out + "/workspace/workspace.js", workspace.text);
+cpSync(root + "/workspace/index.html", out + "/workspace/index.html");
+writeFileSync(out + "/workspace/workspace.css", theme + icons + read("workspace/workspace.css"));

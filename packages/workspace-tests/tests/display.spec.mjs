@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { test, expect, app, button, nested, note, expect_blank_note } from "./guest.mjs";
+import { test, expect, app, button, nested, check_shell, shell_command, note, expect_blank_note } from "./guest.mjs";
 
 test("one guest program can be the whole session", async ({ page }) => {
   await page.goto("/?image=notes");
@@ -35,12 +35,172 @@ test("a different root manager boots without changing the host", async ({ page }
   await expect(nested(app(page), "System").locator("#kernel")).toHaveText(/^Linux .* wasm$/);
 });
 
+test("a missing relay reconnects without restarting Linux", async ({ page, baseURL }) => {
+  const relay = new URL("/_bridge/bridge.html", baseURL);
+  relay.port = String(Number(relay.port) + 2);
+  let attempts = 0;
+  await page.route(relay.href, route => ++attempts === 1 ? route.abort() : route.continue());
+  await page.goto("/");
+  const log = page.locator("pre[role=log]");
+  await expect(page).toHaveTitle("Workspaces · Lowland", { timeout: 45_000 });
+  expect(attempts).toBe(2);
+  await expect(log).toContainText("8081 · service worker connected");
+  expect((await log.textContent()).match(/Linux ready/g)).toHaveLength(1);
+});
+
 test("switching images in one tab binds the new VM before navigation", async ({ page }) => {
   await page.goto("/?image=notes");
   await expect_blank_note(note(app(page)));
   await page.goto("/?image=tiles");
   await expect(page).toHaveTitle("Tiles · Lowland", { timeout: 45_000 });
   await expect_blank_note(note(nested(app(page), "Notes")));
+});
+
+test("plain HTML written by the shell opens without a window client", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  const term = nested(desk, "Terminal");
+  await expect(term.locator(".xterm-rows")).toContainText("#", { timeout: 45_000 });
+  await term.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.type(
+    "echo '<h1>From Linux</h1><input type=range>' > /www/hello.html && view http://localhost:8081/hello.html",
+  );
+  await page.keyboard.press("Enter");
+  const frame = nested(desk, "http://localhost:8081/hello.html");
+  await expect(frame.getByRole("heading")).toHaveText("From Linux");
+  const slider = frame.getByRole("slider");
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("51");
+  await slider.press("Tab");
+  await expect(desk.locator("article").last().locator(".caption")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(slider).toBeFocused();
+  await expect(slider).toHaveValue("51");
+});
+
+test("vsock views outlive the callback and close from either end", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  const screen = term.locator(".xterm-rows");
+  const views = desk.locator("lowland-view");
+  async function run(command) {
+    await term.locator(".xterm-helper-textarea").focus();
+    await page.keyboard.type(command);
+    await page.keyboard.press("Enter");
+  }
+  await run("notes; echo returned-$((6*7))");
+  await expect(desk.locator('iframe[title="Notes"]')).toBeVisible();
+  await expect(screen).not.toContainText("returned-42");
+  await desk.locator("article .caption span").last().click({ button: "middle" });
+  await expect(screen).toContainText("returned-42");
+  await expect(views).toHaveCount(1);
+
+  await run(
+    "echo '<b>plain HTML</b>' >/www/demo.html; view http://localhost:8081/demo.html & pid=$!",
+  );
+  const plain = nested(desk, "http://localhost:8081/demo.html");
+  await expect(plain.locator("b")).toHaveText("plain HTML");
+  await run("kill $pid");
+  await expect(views).toHaveCount(1);
+  await run("exec notes");
+  await expect(desk.locator('iframe[title="Notes"]')).toBeVisible();
+  await desk.locator("article .caption span").last().click({ button: "middle" });
+  await expect(views).toHaveCount(0);
+});
+
+test("dynamic ports serve independent guest sites and ordinary form posts", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  async function run(command) {
+    await term.locator(".xterm-helper-textarea").focus();
+    await page.keyboard.type(command);
+    await page.keyboard.press("Enter");
+  }
+  const first = "http://localhost:39104/";
+  const second = "http://127.0.0.1:42813/";
+  await run(
+    "mkdir -p /tmp/a/cgi-bin /tmp/b; echo '<form method=post action=/cgi-bin/echo><input name=text value=hello><button>Send</button></form>' >/tmp/a/index.html",
+  );
+  await run(
+    "printf '#!/bin/sh\\necho Content-Type: text/plain\\necho\\nhead -c $CONTENT_LENGTH\\n' >/tmp/a/cgi-bin/echo; chmod +x /tmp/a/cgi-bin/echo; echo '<h1>Second</h1>' >/tmp/b/index.html",
+  );
+  await run("httpd -p 39104 -h /tmp/a && httpd -p 42813 -h /tmp/b && echo ready-$((70+3))");
+  await expect(term.locator(".xterm-rows")).toContainText("ready-73");
+  await run("view " + first + " &");
+  const a = nested(desk, first);
+  await expect(desk.locator("iframe").last()).toHaveAttribute("title", first);
+  await expect(a.locator("body")).toContainText("Send");
+  await expect(button(a, "Send")).toBeVisible();
+  await button(a, "Send").click();
+  await expect(a.locator("body")).toContainText("text=hello");
+  await run("view " + second + " &");
+  const b = nested(desk, second);
+  await expect(b.getByRole("heading")).toHaveText("Second");
+  expect(await a.locator("body").evaluate(() => location.origin)).not.toBe(
+    await b.locator("body").evaluate(() => location.origin),
+  );
+  await button(desk, "Close pane").last().click();
+  await expect(a.locator("body")).toContainText("text=hello");
+});
+
+test("form notes saves to Linux without replacing the editor or running scripts", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await page.keyboard.type("notes --form");
+  await page.keyboard.press("Enter");
+  const editor = nested(desk, "http://localhost:8081/cgi-bin/notes");
+  const field = note(editor);
+  const receipt = nested(editor, "Last save");
+  await expect_blank_note(field);
+  await expect(editor.locator('script:not([src^="/_bridge/"])')).toHaveCount(0);
+
+  const value = "\n<tag> & + = 你好 🪴\n</textarea><script>throw 1</script>\n\n";
+  for (const text of [value, "No trailing newline", ""]) {
+    const original = await field.elementHandle();
+    await field.fill(text);
+    await button(editor, "Save").click();
+    await expect(receipt.locator("body")).toContainText(
+      "Saved " + Buffer.byteLength(text) + " bytes",
+    );
+    expect(await original.evaluate((el) => el.isConnected)).toBe(true);
+    expect(await field.evaluate(async () => (await fetch("/cgi-bin/note")).text())).toBe(text);
+    const frame = await original.ownerFrame();
+    await frame.goto(frame.url());
+    await expect(field).toHaveValue(text);
+    await expect(editor.locator('script:not([src^="/_bridge/"])')).toHaveCount(0);
+  }
+});
+
+test("nested displays route children locally and unwind to the original shell", async ({
+  page,
+}) => {
+  await page.goto("/?image=term");
+  const outer = app(page);
+  await expect(outer.locator(".xterm-rows")).toContainText("#");
+  await shell_command(page, outer, "workspace; echo outer-$((3+4))");
+  const inner = outer.frameLocator('iframe[title^="http://localhost:8080/workspace/"]');
+  await check_shell(page, inner);
+  const middle = nested(inner, "Terminal");
+  await shell_command(page, middle, "workspace; echo inner-$((5+4))");
+  const last = nested(inner, "Workspaces");
+  await check_shell(page, last);
+  await shell_command(page, nested(last, "Terminal"), "notes");
+  await expect_blank_note(note(nested(last, "Notes")));
+  await expect(last.locator("article")).toHaveCount(2);
+  await expect(inner.locator("article")).toHaveCount(2);
+  await button(last, "Close pane").last().click();
+  await shell_command(page, nested(last, "Terminal"), "exit");
+  await expect(middle.locator(".xterm-rows")).toContainText("inner-9");
+  await shell_command(page, middle, "exit");
+  await expect(outer.locator(".xterm-rows")).toContainText("outer-7");
+  await expect(outer.locator(".shell-view")).toHaveCount(0);
 });
 
 test("a bare browser host can present guest HTTP without a guest manager", async ({ page }) => {

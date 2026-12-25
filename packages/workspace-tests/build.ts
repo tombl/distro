@@ -47,4 +47,10 @@ cpSync(`${bridge}/public`, `${out}/relay`, { recursive: true });
 symlinkSync(relative(`${out}/host`, `${root}/packages/lowland`), `${out}/host/lowland`);
 
 await write(lib.erofs(bare, { compression: "deflate" }), `${out}/host/images/bare.erofs`);
-for (const name of ["tiles", "notes"]) await write(image(name), `${out}/host/images/${name}.erofs`);
+for (const [name, command] of [
+  ["term", "terminal"],
+  ["workspace", "workspace"],
+  ["tiles", "tiles"],
+  ["notes", "notes"],
+] as const)
+  await write(image(command), `${out}/host/images/${name}.erofs`);

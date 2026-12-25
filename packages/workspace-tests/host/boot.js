@@ -9,7 +9,7 @@ import { serve } from "./display/display.js";
 import { connectView } from "./window.js";
 
 const main = document.querySelector("main");
-const name = new URL(location.href).searchParams.get("image") ?? "tiles";
+const name = new URL(location.href).searchParams.get("image") ?? "workspace";
 
 const memory_storage = (image) => ({
   capacity: image.byteLength,
