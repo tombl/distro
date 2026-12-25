@@ -1,12 +1,18 @@
-// Makes a harness build work on one origin:
-//   node bundle.mjs EXPERIMENTS/WINDOWS/BUILD/HOST EXPERIMENTS/WINDOWS/BUILD/RELAY OUT
-// OUT is static files, for serve.mjs here or any host that sends its headers.
+// Makes static files of a harness build:
+//   node bundle.mjs EXPERIMENTS/WINDOWS/BUILD/HOST EXPERIMENTS/WINDOWS/BUILD/RELAY OUT [ports]
+// With "ports", local.mjs serves OUT, on one port of this machine for the page
+// and one for each guest port, as the harness does. Otherwise all is on one
+// origin, for serve.mjs or any host that sends its headers. That doesn't work in
+// Firefox, where a page can't start isolated workers under the service worker it
+// then has: https://bugzilla.mozilla.org/show_bug.cgi?id=1613912
 // Files under _app/HASH/ never change, so browsers may keep them for good.
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-const [host, relay, site] = process.argv.slice(2);
+const [host, relay, to, mode] = process.argv.slice(2);
+const ports = mode === "ports";
+const site = ports ? `${to}/host` : to;
 const out = `${site}/_app/new`;
-rmSync(site, { recursive: true, force: true });
+rmSync(to, { recursive: true, force: true });
 mkdirSync(`${out}/lowland`, { recursive: true });
 for (const name of ["boot.js", "client.js", "display"])
   cpSync(`${host}/${name}`, `${out}/${name}`, { recursive: true });
@@ -14,10 +20,16 @@ for (const name of ["dist", "assets", "LICENSE"])
   cpSync(`${host}/lowland/${name}`, `${out}/lowland/${name}`, { recursive: true });
 mkdirSync(`${out}/images`);
 cpSync(`${host}/images/workspace.erofs`, `${out}/images/workspace.erofs`);
-cpSync(`${relay}/_bridge`, `${site}/_bridge`, { recursive: true });
-cpSync(`${relay}/index.html`, `${site}/_bridge/unavailable.html`);
-cpSync(new URL("http.js", import.meta.url), `${out}/http.js`);
-writeFileSync(`${out}/origins.json`, '{ "origins": { "8080": "", "8081": "" }, "dynamic": [] }\n');
+cpSync(new URL("fetch.js", import.meta.url), `${out}/fetch.js`);
+if (ports) {
+  cpSync(relay, `${to}/relay`, { recursive: true });
+  cpSync(`${host}/http.js`, `${out}/http.js`);
+} else {
+  cpSync(`${relay}/_bridge`, `${site}/_bridge`, { recursive: true });
+  cpSync(`${relay}/index.html`, `${site}/_bridge/unavailable.html`);
+  cpSync(new URL("http.js", import.meta.url), `${out}/http.js`);
+  writeFileSync(`${out}/origins.json`, '{ "origins": { "8080": "", "8081": "" }, "dynamic": [] }\n');
+}
 
 function edit(from, to, changes) {
   let text = readFileSync(from, "utf8");
@@ -28,13 +40,20 @@ function edit(from, to, changes) {
   writeFileSync(to, text);
 }
 edit(`${host}/boot.js`, `${out}/boot.js`, [
-  ['new Request(origins[key] + "/window.js")', 'new Request(location.origin + "/window.js")'],
-  ['new URL(origins[key]).host', "location.host"],
+  ['from "./http.js";', 'from "./http.js";\nimport { guestFetch } from "./fetch.js";'],
+  ["httpToFetch((request) => fetch(request))", "httpToFetch(guestFetch)"],
   ['fetch("/images/" + name + ".erofs")', 'fetch(new URL("images/" + name + ".erofs", import.meta.url))'],
-  ['fetch("/origins.json")', 'fetch(new URL("origins.json", import.meta.url))'],
+  ...(ports
+    ? // Earlier copies told browsers to keep /origins.json for good.
+      [['fetch("/origins.json")', 'fetch("/ports.json")']]
+    : [
+        ['new Request(origins[key] + "/window.js")', 'new Request(location.origin + "/window.js")'],
+        ["new URL(origins[key]).host", "location.host"],
+        ['fetch("/origins.json")', 'fetch(new URL("origins.json", import.meta.url))'],
+      ]),
 ]);
 edit(`${host}/window.js`, `${out}/window.js`, [['"../display/display.js"', '"./display/display.js"']]);
-edit(`${host}/display-host.js`, `${out}/display-host.js`, [
+edit(`${host}/display-host.js`, `${out}/display-host.js`, ports ? [] : [
   ["src.pathname = url.pathname;", 'src.pathname = src.pathname.replace(/\\/$/, "") + url.pathname;'],
 ]);
 
@@ -50,7 +69,26 @@ const imports = ["devices", "guest", "machine", "network"].map((name) => [
   `"/lowland/dist/${name}/index.js"`,
   `"${app}/lowland/dist/${name}/index.js"`,
 ]);
-edit(`${host}/index.html`, `${site}/index.html`, [...imports, ['"./boot.js"', `"${app}/boot.js"`]]);
+edit(`${host}/index.html`, `${site}/index.html`, [
+  ...imports,
+  // Earlier copies of the demo gave the page itself a service worker.
+  ...(ports
+    ? [
+        [
+          '  <script type="module">\n',
+          `  <script type="module">
+    for (const old of (await navigator.serviceWorker?.getRegistrations()) ?? []) await old.unregister();
+    if (navigator.serviceWorker?.controller) {
+      location.reload();
+      await new Promise(() => {});
+    }
+`,
+        ],
+      ]
+    : []),
+  ['"./boot.js"', `"${app}/boot.js"`],
+]);
+if (ports) process.exit();
 
 edit(`${relay}/_bridge_sw.js`, `${site}/_bridge_sw.js`, [
   [

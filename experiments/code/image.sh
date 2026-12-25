@@ -48,6 +48,7 @@ install -m644 "$guest/profile" "$root/etc/profile"
 printf '[color]\n  pager = false\n' >"$root/etc/gitconfig"
 printf 'root:x:0:0:root:/root:/bin/sh\n' >"$root/etc/passwd"
 printf 'root:x:0:\n' >"$root/etc/group"
+ln -sf /proc/net/pnp "$root/etc/resolv.conf" # what the kernel's DHCP client got
 printf '#!/bin/sh\nexec /usr/bin/workspace\n' >"$root/etc/session"
 # The demo: a Terminal starts in the project and says what to try. VS Code's own terminals don't.
 [ -z "${HINT-}" ] || printf '\nif [ "${TERM_PROGRAM-}" != vscode ]; then case $- in *i*) cd /root/project; cat <<"HINT"\n%s\nHINT\n;; esac; fi\n' "$HINT" >>"$root/etc/profile"
@@ -58,6 +59,13 @@ if [ $# = 2 ]; then
   mkdir -p "$root/usr/lib"
   cp -r "$1" "$root/usr/lib/code"
   cp -r "$2/." "$root"
+  # npm, from Node's own release.
+  if [ -n "${NPM-}" ]; then
+    cp -r "$NPM/." "$root"
+    # Plain HTTP, like low.land's apk repository: the page makes it HTTPS.
+    mkdir -p "$root/usr/etc"
+    echo 'registry=http://registry.npmjs.org/' >"$root/usr/etc/npmrc"
+  fi
   ln -sf /usr/bin/node "$root/usr/lib/code/node"
   install $code/code "$root/usr/bin/code"
   # Its AI features need Copilot's runtime, a Linux program that is left out.

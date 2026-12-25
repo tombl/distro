@@ -8,7 +8,14 @@ import {
 } from "lowland/devices";
 import { guestAgent, MountFlags } from "lowland/guest";
 import { bootMachine } from "lowland/machine";
-import { dhcpServer, ethernetNetwork, fetchToHttp, ipv4Host } from "lowland/network";
+import {
+  dhcpServer,
+  dnsServer,
+  ethernetNetwork,
+  fetchToHttp,
+  httpToFetch,
+  ipv4Host,
+} from "lowland/network";
 import { guestOrigins, siteHandler } from "./http.js";
 import { displayHost } from "./display-host.js";
 import { serve } from "./display/display.js";
@@ -21,7 +28,13 @@ const name = new URL(location.href).searchParams.get("image") ?? "workspace";
 export async function boot(image, output) {
   const lan = ethernetNetwork();
   const router = ipv4Host(lan, "192.0.2.1/24");
-  const dhcp = dhcpServer(router);
+  const dhcp = dhcpServer(router, { dns: [router.address] });
+  // As on low.land: the guest's plain HTTP goes out as the page's own HTTPS fetch.
+  const dns = dnsServer(router, () => [{ type: "A", data: router.address }]);
+  const http = router.listenTcp(
+    80,
+    httpToFetch((request) => fetch(request)),
+  );
   const nic = networkDevice(lan, { dhcp: true });
   const agent = guestAgent();
   const devices = [
@@ -33,6 +46,8 @@ export async function boot(image, output) {
   if (output) devices.push(consoleDevice(null, output()));
   const machine = await bootMachine({ cpus: 4, devices, bootConsole: output?.() });
   machine.exited.then(() => {
+    http.close();
+    dns.close();
     dhcp.close();
     router.close();
     lan.close();
