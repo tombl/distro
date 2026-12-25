@@ -7,21 +7,10 @@ import { testAsset } from "../../../scripts/test-assets.ts";
 import { network_test } from "../test/assets.ts";
 import { guest_test } from "../test/guest.ts";
 import { closed_input, collect, console_output, pattern_bytes } from "../test/helpers.ts";
+import { directory, file, list, symlink } from "../test/trees.ts";
 import { type ImageDirectory, type ImageNode, readImage, writeImage } from "./erofs.ts";
 import { type GuestAgent, guestAgent } from "./guest/index.ts";
 import { blockDevice, bootMachine, consoleDevice } from "./machine/index.ts";
-
-const file = (data: string | Uint8Array<ArrayBuffer>, mode?: number): ImageNode => ({
-  type: "file",
-  mode,
-  data: new Blob([data]),
-});
-const symlink = (target: string): ImageNode => ({ type: "symlink", target });
-const directory = (entries: Record<string, ImageNode>, mode?: number): ImageDirectory => ({
-  type: "directory",
-  mode,
-  entries: new Map(Object.entries(entries)),
-});
 
 /** A tree with the shapes that are laid out differently. */
 function sample() {
@@ -45,23 +34,6 @@ function sample() {
     ),
     sticky: directory({ nested: directory({ deep: directory({}) }) }, 0o1777),
   });
-}
-
-/** Every path of a tree, with what is there. */
-async function list(root: ImageDirectory) {
-  const found: Record<string, unknown> = {};
-  const visit = async (node: ImageNode, path: string) => {
-    if (node.type === "symlink") found[path] = node.target;
-    else if (node.type === "directory") {
-      found[path] = node.mode ?? 0o755;
-      for (const [name, child] of node.entries) await visit(child, `${path}/${name}`);
-    } else {
-      const data = Buffer.from(await node.data.arrayBuffer());
-      found[path] = [node.mode ?? 0o644, data.toString("base64")];
-    }
-  };
-  await visit(root, "");
-  return found;
 }
 
 test("an image holds the tree it was written from", async () => {
