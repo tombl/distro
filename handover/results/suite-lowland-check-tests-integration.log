@@ -1,0 +1,487 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this derivation will be built:
+  /nix/store/7g081b2y17mxlfrdy2wnilg88i7fysxz-lowland-integration-test-0.0.0.drv
+building '/nix/store/7g081b2y17mxlfrdy2wnilg88i7fysxz-lowland-integration-test-0.0.0.drv'...
+lowland-integration-test> Running phase: unpackPhase
+lowland-integration-test> unpacking source archive /nix/store/c2gs597xkf1nw8jyzaqdgfz0mwvh8avb-source
+lowland-integration-test> source root is source
+lowland-integration-test> Running phase: patchPhase
+lowland-integration-test> Running phase: updateAutotoolsGnuConfigScriptsPhase
+lowland-integration-test> Running phase: configurePhase
+lowland-integration-test> no configure script, doing nothing
+lowland-integration-test> Executing pnpmConfigHook
+lowland-integration-test> ~ /build/source
+lowland-integration-test> /build/source
+lowland-integration-test> Found 'pnpm' with version '11.27.0'
+lowland-integration-test> Using fetcherVersion: 4
+lowland-integration-test> Configuring pnpm store
+lowland-integration-test> Installing dependencies
+lowland-integration-test> Final pnpm config:
+lowland-integration-test> {
+lowland-integration-test>   "@jsr:registry": "https://npm.jsr.io/",
+lowland-integration-test>   "allowBuilds": {
+lowland-integration-test>     "esbuild": true
+lowland-integration-test>   },
+lowland-integration-test>   "catalog": {
+lowland-integration-test>     "@playwright/test": "1.64.1",
+lowland-integration-test>     "@types/node": "^26",
+lowland-integration-test>     "typescript": "^7.0.2"
+lowland-integration-test>   },
+lowland-integration-test>   "catalogs": {
+lowland-integration-test>     "default": {
+lowland-integration-test>       "@playwright/test": "1.64.1",
+lowland-integration-test>       "@types/node": "^26",
+lowland-integration-test>       "typescript": "^7.0.2"
+lowland-integration-test>     }
+lowland-integration-test>   },
+lowland-integration-test>   "linkWorkspacePackages": true,
+lowland-integration-test>   "packageImportMethod": "clone-or-copy",
+lowland-integration-test>   "packages": [
+lowland-integration-test>     "apps/bridge-site",
+lowland-integration-test>     "packages/browser-tests",
+lowland-integration-test>     "packages/lowland",
+lowland-integration-test>     "packages/runner"
+lowland-integration-test>   ],
+lowland-integration-test>   "pmOnFail": "ignore",
+lowland-integration-test>   "registries": {
+lowland-integration-test>     "https://npm.jsr.io/": {
+lowland-integration-test>       "scopes": [
+lowland-integration-test>         "@jsr"
+lowland-integration-test>       ]
+lowland-integration-test>     },
+lowland-integration-test>     "https://npm.pkg.github.com/": {
+lowland-integration-test>       "prefix": "gh"
+lowland-integration-test>     },
+lowland-integration-test>     "https://registry.npmjs.org/": {
+lowland-integration-test>       "scopes": [
+lowland-integration-test>         "@"
+lowland-integration-test>       ],
+lowland-integration-test>       "prefix": "npmjs"
+lowland-integration-test>     }
+lowland-integration-test>   },
+lowland-integration-test>   "registry": "https://registry.npmjs.org/",
+lowland-integration-test>   "reporter": "append-only",
+lowland-integration-test>   "storeDir": "/build/tmp.OoMWROz8ai",
+lowland-integration-test>   "trustLockfile": true,
+lowland-integration-test>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+lowland-integration-test> }
+lowland-integration-test> 
+lowland-integration-test> Scope: all 5 workspace projects
+lowland-integration-test> Lockfile is up to date, resolution step is skipped
+lowland-integration-test> Progress: resolved 1, reused 0, downloaded 0, added 0
+lowland-integration-test> Packages: +7
+lowland-integration-test> +
+lowland-integration-test> Packages are copied from the content-addressable store to the virtual store.
+lowland-integration-test>   Content-addressable store is at: /build/tmp.OoMWROz8ai/v11
+lowland-integration-test>   Virtual store is at:             node_modules/.pnpm
+lowland-integration-test> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+lowland-integration-test> 
+lowland-integration-test> Done in 985ms using pnpm v11.27.0
+lowland-integration-test> Patching scripts
+lowland-integration-test> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+lowland-integration-test> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-integration-test> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-integration-test> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-integration-test> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-integration-test> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland-integration-test> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland-integration-test> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-integration-test> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland-integration-test> Finished pnpmConfigHook
+lowland-integration-test> Running phase: buildPhase
+lowland-integration-test> $ pnpm wat && tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test
+lowland-integration-test> $ node wat.js
+lowland-integration-test> $ pnpm wat && node --test --test-concurrency=1 --test-timeout=120000 "src/**/*.test.ts"
+lowland-integration-test> $ node wat.js
+lowland-integration-test> ✔ a stale negative lookup does not detach a recreated directory's child (17.011621ms)
+lowland-integration-test> ✔ a stale negative lookup does not detach a concurrently created sibling (11.135375ms)
+lowland-integration-test> ✔ a write during a file rename reaches the renamed file (29.054026ms)
+lowland-integration-test> ✔ a write in flight when a rename starts reaches the renamed file (23.212769ms)
+lowland-integration-test> ✔ a write during a directory rename reaches the renamed descendant (23.585211ms)
+lowland-integration-test> virtio_blk virtio5: 1/0/0 default/read/poll queues
+lowland-integration-test> virtio_blk virtio5: [vdb] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+lowland-integration-test> virtio_blk virtio6: 1/0/0 default/read/poll queues
+lowland-integration-test> virtio_blk virtio6: [vdc] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> sh (38): drop_caches: 3
+lowland-integration-test> sh (42): drop_caches: 3
+lowland-integration-test> ✔ a disk keeps what the guest writes (4539.583574ms)
+lowland-integration-test> virtio_blk virtio5: 1/0/0 default/read/poll queues
+lowland-integration-test> virtio_blk virtio5: [vdb] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> I/O error, dev vdb, sector 4096 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2
+lowland-integration-test> I/O error, dev vdb, sector 4096 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+lowland-integration-test> Buffer I/O error on dev vdb, logical block 32, async page read
+lowland-integration-test> I/O error, dev vdb, sector 6144 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2
+lowland-integration-test> I/O error, dev vdb, sector 6144 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+lowland-integration-test> Buffer I/O error on dev vdb, logical block 48, async page read
+lowland-integration-test> I/O error, dev vdb, sector 0 op 0x1:(WRITE) flags 0x800 phys_seg 1 prio class 2
+lowland-integration-test> Buffer I/O error on dev vdb, logical block 0, lost async page write
+lowland-integration-test> ✔ a storage failure fails only its own request (3092.023777ms)
+lowland-integration-test> virtio_blk virtio5: 1/0/0 default/read/poll queues
+lowland-integration-test> virtio_blk virtio5: [vdb] 2048 512-byte logical blocks (1.05 MB/1.00 MiB)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> virtio_blk virtio5: 1/0/0 default/read/poll queues
+lowland-integration-test> virtio_blk virtio5: [vdb] 2048 512-byte logical blocks (1.05 MB/1.00 MiB)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:03, ipaddr=192.0.2.3, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.3, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ a disk can be used again once it has closed after a kill (5031.123406ms)
+lowland-integration-test> ✔ virtio block fails requests outside its sectors or segment limit (3.301337ms)
+lowland-integration-test> ✔ virtio block flushes only after earlier writes complete (1.133968ms)
+lowland-integration-test> ✔ a block request failure that closes the device lets the close finish (1.275611ms)
+lowland-integration-test> ✔ a block reset waits for in-flight storage to finish with guest memory (1.44016ms)
+lowland-integration-test> ✔ a block reset still waits for storage when the device closes meanwhile (1.087836ms)
+lowland-integration-test> ✔ a remote block reset waits for the worker to finish with guest memory (2.642037ms)
+lowland-integration-test> ✔ a remote block reset still waits for the worker when the device closes meanwhile (1.860176ms)
+lowland-integration-test> ✔ endless input is read only until the guest's buffers are full (5019.209614ms)
+lowland-integration-test> virtiofs virtio5: discovered new tag: test
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ virtio-fs (3502.653232ms)
+lowland-integration-test> ✔ a full network interface holds its senders, and closes regardless (6461.463428ms)
+lowland-integration-test> ✔ a connection ends one direction at a time, or with its machine (2785.663649ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ▶ guest
+lowland-integration-test>   ✔ configures the network (347.074769ms)
+lowland-integration-test>   ✔ runs and collects a command (137.990219ms)
+lowland-integration-test>   ✔ closes stdin for a collected command (68.883691ms)
+lowland-integration-test>   ✔ replaces the initramfs with the root it enters (24.95236ms)
+lowland-integration-test>   ✔ mounts devpts (138.716495ms)
+lowland-integration-test>   ✔ mounts /dev/shm (6.353944ms)
+lowland-integration-test> ✔ guest (3219.522351ms)
+lowland-integration-test> ✔ connect() gives up when it is aborted or the machine ends (1615.362073ms)
+lowland-integration-test> ✔ shutdown() keeps what an ext4 root was given (5057.096223ms)
+lowland-integration-test> ✔ reboot() keeps what an ext4 root was given (4518.747568ms)
+lowland-integration-test> ✔ enterRoot() leaves the guest as it was when it fails (1756.959571ms)
+lowland-integration-test> ✔ reports a failed command on a machine without a console (3567.775872ms)
+lowland-integration-test> ✔ waits for a guest whose programs keep its only CPU busy (9993.591269ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ▶ filesystem
+lowland-integration-test>   ✔ reads and writes text files (4.806181ms)
+lowland-integration-test>   ✔ stats files (1.586467ms)
+lowland-integration-test>   ✔ reads directories (3.429696ms)
+lowland-integration-test>   ✔ resolves symbolic links (5.917628ms)
+lowland-integration-test>   ✔ copies and renames files (10.404398ms)
+lowland-integration-test>   ✔ rejects copying a file onto itself (8.366729ms)
+lowland-integration-test>   ✔ changes file modes and sizes (5.340733ms)
+lowland-integration-test>   ✔ reads, writes, seeks, and syncs open files (5.176206ms)
+lowland-integration-test>   ✔ appends to open files (3.23566ms)
+lowland-integration-test>   ✔ finishes queued file operations before closing (3.51485ms)
+lowland-integration-test>   ✔ rejects a file in a recursive directory path (5.142499ms)
+lowland-integration-test>   ✔ keeps many file descriptors open (1064.354427ms)
+lowland-integration-test>   ✔ reads and writes large binary files (27.822961ms)
+lowland-integration-test>   ✔ reports missing files (1.472874ms)
+lowland-integration-test> ✔ filesystem (4034.952547ms)
+lowland-integration-test> virtiofs virtio5: discovered new tag: failing
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ reports why a write failed, not that closing failed too (2263.90695ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ▶ processes
+lowland-integration-test>   ✔ streams stdio and configures the environment (335.811854ms)
+lowland-integration-test>   ✔ runs processes concurrently with filesystem traffic (332.569541ms)
+lowland-integration-test>   ✔ kills processes with signals (69.580971ms)
+lowland-integration-test>   ✔ reports fatal process signals (69.506438ms)
+lowland-integration-test> error running user module: RuntimeError: unreachable
+lowland-integration-test>     at user-trap.__original_main (wasm://wasm/user-trap-cc8d5afe:wasm-function[5]:0x1c8)
+lowland-integration-test>     at user-trap._start (wasm://wasm/user-trap-cc8d5afe:wasm-function[4]:0x1b8)
+lowland-integration-test>     at call_start (file:///build/source/packages/lowland/src/machine/worker.ts:208:45)
+lowland-integration-test>     at call (file:///build/source/packages/lowland/src/machine/worker.ts:397:11)
+lowland-integration-test>     at vmlinux.o.run_user (wasm://wasm/vmlinux.o-01801c7e:wasm-function[188]:0x25508)
+lowland-integration-test>     at vmlinux.o.task_entry_inner (wasm://wasm/vmlinux.o-01801c7e:wasm-function[194]:0x25d47)
+lowland-integration-test>     at vmlinux.o.task_entry (wasm://wasm/vmlinux.o-01801c7e:wasm-function[193]:0x25b29)
+lowland-integration-test>     at start (file:///build/source/packages/lowland/src/machine/worker.ts:667:62)
+lowland-integration-test>     at MessagePort.message (file:///build/source/packages/lowland/src/machine/worker.ts:761:11)
+lowland-integration-test>     at [nodejs.internal.kHybridDispatch] (node:internal/event_target:872:20)
+lowland-integration-test>   ✔ isolates user module traps to the offending process (246.334215ms)
+lowland-integration-test> linux-guest-agent: spawning /tmp/processes/abi in /: Exec format error
+lowland-integration-test> linux-guest-agent: spawning /tmp/processes/abi in /: Exec format error
+lowland-integration-test> linux-guest-agent: spawning /tmp/processes/abi in /: Exec format error
+lowland-integration-test>   ✔ runs only programs built for this kernel's ABI (313.090702ms)
+lowland-integration-test>   ✔ reports explicit exit statuses (78.226761ms)
+lowland-integration-test>   ✔ resolves commands from the supplied PATH and cwd (84.04347ms)
+lowland-integration-test>   ✔ aborts processes (91.440266ms)
+lowland-integration-test>   ✔ settles buffered stdin before its descriptor is reused (656.724847ms)
+lowland-integration-test>   ✔ reaps adopted orphan processes (471.965496ms)
+lowland-integration-test> ✔ processes (5272.908185ms)
+lowland-integration-test> ✔ disconnecting ends everything the session started, and nothing else (2928.676742ms)
+lowland-integration-test> ▶ guest lifecycle terminates the host
+lowland-integration-test>   ✔ resolves after poweroff (4360.131204ms)
+lowland-integration-test>   ✔ rejects after a panic with diagnostics visible (3633.984638ms)
+lowland-integration-test> ✔ guest lifecycle terminates the host (7995.947551ms)
+lowland-integration-test> ✔ a booted hook failure closes the machine before bootMachine rejects (16.394867ms)
+lowland-integration-test> ✔ a machine boots with less memory where the engine cannot reserve 4 GiB (1847.831201ms)
+lowland-integration-test> ✔ plugins configure a machine, and finish booting, in array order (2151.382686ms)
+lowland-integration-test> ✔ a failed configuration releases what earlier plugins contributed (5.516602ms)
+lowland-integration-test> ✔ fork releases the CPU while its worker is queued (2834.178416ms)
+lowland-integration-test> ✔ exec releases the CPU while its worker is queued (2292.056555ms)
+lowland-integration-test> ✔ adapter agrees with node:http on the generated corpus (seed 24301, scale 1) (1274.638035ms)
+lowland-integration-test> ℹ corpus 1700 (valid 600, edge 500, mutant 600 per scale): 834 forwarded and matched, 674 both rejected, 6 token-method divergences, 186 stricter than node, 69 interim 100s, 0 oracle timeouts
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ▶ guest-fetch-handler
+lowland-integration-test>   ✔ serves a site over busybox httpd (473.006531ms)
+lowland-integration-test>   ✔ decodes a chunked response and discards trailers (460.358729ms)
+lowland-integration-test>   ✔ reads an HTTP/1.0 close-delimited response (528.862885ms)
+lowland-integration-test>   ✔ handles a 204 with no body (498.092897ms)
+lowland-integration-test>   ✔ serializes a bodyless GET (551.974556ms)
+lowland-integration-test>   ✔ serializes a POST with a content-length body (527.604323ms)
+lowland-integration-test>   ✔ sends the length of an empty POST, and its reply can be cancelled (517.214788ms)
+lowland-integration-test>   ✔ serializes a streamed body as chunked (535.876726ms)
+lowland-integration-test>   ✔ POST echo through httpd CGI (439.695207ms)
+lowland-integration-test>   ✔ returns an early final response without finishing the upload (357.95332ms)
+lowland-integration-test>   ✔ rejects an already-aborted request before connecting (1.493142ms)
+lowland-integration-test> ✔ guest-fetch-handler (7221.703388ms)
+lowland-integration-test> ✔ guestFetchHandler abort cancels a stalled request body (2.894233ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ resolves any name and reconstructs the request over fetch (2694.731104ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ streams a large response through with its bytes intact (2513.074679ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ streams concurrent large responses into one guest without loss (4583.003243ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ serializes a 502 when fetch rejects (2589.347399ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ keeps header bytes and paths as they are, and cancels a body it doesn't send (2440.047516ms)
+lowland-integration-test> ✔ streams request bodies larger than the former adapter cap (4.125181ms)
+lowland-integration-test> ✔ backpressures an upstream fetch response when the guest stops reading (52.370208ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ rejecting before first I/O refuses the pending guest connection (2447.287016ms)
+lowland-integration-test> ✔ message heads and lines have a maximum size (9.324964ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ▶ networking
+lowland-integration-test>   ✔ connects from the host over TCP (218.726734ms)
+lowland-integration-test>   ✔ backpressures guest TCP output until the host reads (1133.272332ms)
+lowland-integration-test>   ✔ keeps what the guest sent when a reset follows (205.783924ms)
+lowland-integration-test>   ✔ backpressures host TCP output until the guest reads (5285.748241ms)
+lowland-integration-test> TCP: request_sock_TCP: Possible SYN flooding on port 0.0.0.0:12007. Dropping request.
+lowland-integration-test>   ✔ waits for a guest that is too busy to accept (1334.273515ms)
+lowland-integration-test>   ✔ connects from the host over UDP (81.954661ms)
+lowland-integration-test>   ✔ transfers a maximum-size UDP datagram (108.379268ms)
+lowland-integration-test>   ✔ connects from the guest to the host (87.861958ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:03, ipaddr=192.0.2.3, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.3, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test>   ✔ connects between guests (2549.990196ms)
+lowland-integration-test> ✔ networking (13935.743182ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ▶ outbound TCP
+lowland-integration-test>   ✔ delivers a complete response, then FIN, without a reset (1435.611907ms)
+lowland-integration-test>   ✔ delivers a large response intact (1381.229202ms)
+lowland-integration-test>   ✔ delivers a response delimited by the server's FIN (325.039778ms)
+lowland-integration-test>   ✔ ends the session's readable when the guest closes first (77.969457ms)
+lowland-integration-test>   ✔ aborts the signal when the guest resets (81.094741ms)
+lowland-integration-test>   ✔ takes data from the guest at the host's pace (2390.421297ms)
+lowland-integration-test>   ✔ answers the guest's keepalives (5317.094704ms)
+lowland-integration-test>   ✔ aborts a gracefully closed session when the network closes (315.834164ms)
+lowland-integration-test> ✔ outbound TCP (14054.014924ms)
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ▶ TCP on a bad link
+lowland-integration-test>   ✔ any one segment is lost (7452.62031ms)
+lowland-integration-test>   ✔ any one segment is repeated (7171.275311ms)
+lowland-integration-test>   ✔ any one segment is late (6809.425635ms)
+lowland-integration-test>   ✔ every tenth segment is lost (1447.194055ms)
+lowland-integration-test>   ✔ one of many segments on their way is lost (1120.603025ms)
+lowland-integration-test>   ✔ the news that there is room again is lost (2967.274738ms)
+lowland-integration-test>   ✔ the host's reset is lost (1905.587123ms)
+lowland-integration-test>   ✔ the guest still has an old connection on the same ports (1240.738446ms)
+lowland-integration-test> ✔ TCP on a bad link (33075.797328ms)
+lowland-integration-test> virtiofs virtio5: discovered new tag: node-test
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ node virtio-fs adapter mounts in a guest (2861.900212ms)
+lowland-integration-test> virtiofs virtio5: discovered new tag: node-test
+lowland-integration-test> IP-Config: Complete:
+lowland-integration-test>      device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+lowland-integration-test>      host=192.0.2.2, domain=, nis-domain=(none)
+lowland-integration-test>      bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+lowland-integration-test> This architecture does not have kernel memory protection.
+lowland-integration-test> Run /init as init process
+lowland-integration-test> linux-guest-agent: ready on vsock port 1024
+lowland-integration-test> erofs (device vda): mounted with root inode @ nid 36.
+lowland-integration-test> ✔ a shared file opens while another program holds a lease on it (2298.074227ms)
+lowland-integration-test> ✔ node virtio-fs adapter rejects adversarial path components (2.954478ms)
+lowland-integration-test> ✔ node virtio-fs adapter exposes a final symlink without following it (7.766414ms)
+lowland-integration-test> ✔ node virtio-fs adapter never follows a final symlink for metadata operations (4.4475ms)
+lowland-integration-test> ✔ node virtio-fs adapter keeps open files distinct across unlink and recreate (5.766901ms)
+lowland-integration-test> ✔ node virtio-fs adapter preserves inode generations across replacement rename (6.190314ms)
+lowland-integration-test> ✔ node virtio-fs adapter enforces read-only shares in the backend (3.295676ms)
+lowland-integration-test> ✔ node virtio-fs adapter rejects Linux open modes it cannot implement (1.480945ms)
+lowland-integration-test> ✔ node virtio-fs adapter creates symbolic links (1.638992ms)
+lowland-integration-test> ✔ node virtio-fs adapter detects an ancestor replaced by a symlink (1.795564ms)
+lowland-integration-test> ✔ node virtio-fs adapter moves known descendants with a renamed directory (5.457681ms)
+lowland-integration-test> ✔ node virtio-fs adapter detaches the descendants of a replaced or removed name (6.120355ms)
+lowland-integration-test> ✔ finds WebKit older than Safari 27.3 by its user agent (2.104232ms)
+lowland-integration-test> ✔ a reset waits for the kick that holds guest memory, and drops what it had (10.224169ms)
+lowland-integration-test> ✔ a reader that never takes the output does not hold up a reset (13.657678ms)
+lowland-integration-test> ✔ a virtqueue rejects an indirect table longer than the queue (1.077555ms)
+lowland-integration-test> ✔ a worker-device failure after ready is observed before attachment (4.386024ms)
+lowland-integration-test> ℹ tests 139
+lowland-integration-test> ℹ suites 0
+lowland-integration-test> ℹ pass 139
+lowland-integration-test> ℹ fail 0
+lowland-integration-test> ℹ cancelled 0
+lowland-integration-test> ℹ skipped 0
+lowland-integration-test> ℹ todo 0
+lowland-integration-test> ℹ duration_ms 191272.060148
+lowland-integration-test> buildPhase completed in 3 minutes 15 seconds
+lowland-integration-test> Running phase: installPhase
+lowland-integration-test> Running phase: fixupPhase
+lowland-integration-test> shrinking RPATHs of ELF executables and libraries in /nix/store/ii684xh6w5c85f6hb48jsda3b4d4rpdb-lowland-integration-test-0.0.0
+lowland-integration-test> checking for references to /build/ in /nix/store/ii684xh6w5c85f6hb48jsda3b4d4rpdb-lowland-integration-test-0.0.0...
+lowland-integration-test> patching script interpreter paths in /nix/store/ii684xh6w5c85f6hb48jsda3b4d4rpdb-lowland-integration-test-0.0.0

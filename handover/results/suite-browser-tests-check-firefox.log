@@ -1,0 +1,208 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this derivation will be built:
+  /nix/store/k41zckvn78a7xyzbksnanrbyc5ajcbwh-browser-tests-firefox-0.0.0.drv
+building '/nix/store/k41zckvn78a7xyzbksnanrbyc5ajcbwh-browser-tests-firefox-0.0.0.drv'...
+browser-tests-firefox> Running phase: unpackPhase
+browser-tests-firefox> unpacking source archive /nix/store/qxmr78z9bf6n8b7as67y0kmdspq6vp2a-source
+browser-tests-firefox> source root is source
+browser-tests-firefox> Running phase: patchPhase
+browser-tests-firefox> Running phase: updateAutotoolsGnuConfigScriptsPhase
+browser-tests-firefox> Running phase: configurePhase
+browser-tests-firefox> no configure script, doing nothing
+browser-tests-firefox> Executing pnpmConfigHook
+browser-tests-firefox> ~ /build/source
+browser-tests-firefox> /build/source
+browser-tests-firefox> Found 'pnpm' with version '11.27.0'
+browser-tests-firefox> Using fetcherVersion: 4
+browser-tests-firefox> Configuring pnpm store
+browser-tests-firefox> Installing dependencies
+browser-tests-firefox> Final pnpm config:
+browser-tests-firefox> {
+browser-tests-firefox>   "@jsr:registry": "https://npm.jsr.io/",
+browser-tests-firefox>   "allowBuilds": {
+browser-tests-firefox>     "esbuild": true
+browser-tests-firefox>   },
+browser-tests-firefox>   "catalog": {
+browser-tests-firefox>     "@playwright/test": "1.64.1",
+browser-tests-firefox>     "@types/node": "^26",
+browser-tests-firefox>     "typescript": "^7.0.2"
+browser-tests-firefox>   },
+browser-tests-firefox>   "catalogs": {
+browser-tests-firefox>     "default": {
+browser-tests-firefox>       "@playwright/test": "1.64.1",
+browser-tests-firefox>       "@types/node": "^26",
+browser-tests-firefox>       "typescript": "^7.0.2"
+browser-tests-firefox>     }
+browser-tests-firefox>   },
+browser-tests-firefox>   "linkWorkspacePackages": true,
+browser-tests-firefox>   "packageImportMethod": "clone-or-copy",
+browser-tests-firefox>   "packages": [
+browser-tests-firefox>     "apps/bridge-site",
+browser-tests-firefox>     "packages/browser-tests",
+browser-tests-firefox>     "packages/lowland",
+browser-tests-firefox>     "packages/runner"
+browser-tests-firefox>   ],
+browser-tests-firefox>   "pmOnFail": "ignore",
+browser-tests-firefox>   "registries": {
+browser-tests-firefox>     "https://npm.jsr.io/": {
+browser-tests-firefox>       "scopes": [
+browser-tests-firefox>         "@jsr"
+browser-tests-firefox>       ]
+browser-tests-firefox>     },
+browser-tests-firefox>     "https://npm.pkg.github.com/": {
+browser-tests-firefox>       "prefix": "gh"
+browser-tests-firefox>     },
+browser-tests-firefox>     "https://registry.npmjs.org/": {
+browser-tests-firefox>       "scopes": [
+browser-tests-firefox>         "@"
+browser-tests-firefox>       ],
+browser-tests-firefox>       "prefix": "npmjs"
+browser-tests-firefox>     }
+browser-tests-firefox>   },
+browser-tests-firefox>   "registry": "https://registry.npmjs.org/",
+browser-tests-firefox>   "reporter": "append-only",
+browser-tests-firefox>   "storeDir": "/build/tmp.nfWRPMYtCy",
+browser-tests-firefox>   "trustLockfile": true,
+browser-tests-firefox>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+browser-tests-firefox> }
+browser-tests-firefox> 
+browser-tests-firefox> Scope: all 5 workspace projects
+browser-tests-firefox> Lockfile is up to date, resolution step is skipped
+browser-tests-firefox> Progress: resolved 1, reused 0, downloaded 0, added 0
+browser-tests-firefox> Packages: +7
+browser-tests-firefox> +
+browser-tests-firefox> Packages are copied from the content-addressable store to the virtual store.
+browser-tests-firefox>   Content-addressable store is at: /build/tmp.nfWRPMYtCy/v11
+browser-tests-firefox>   Virtual store is at:             node_modules/.pnpm
+browser-tests-firefox> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+browser-tests-firefox> 
+browser-tests-firefox> Done in 999ms using pnpm v11.27.0
+browser-tests-firefox> Patching scripts
+browser-tests-firefox> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+browser-tests-firefox> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-firefox> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-firefox> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-firefox> Finished pnpmConfigHook
+browser-tests-firefox> Running phase: buildPhase
+browser-tests-firefox> $ playwright test --list
+browser-tests-firefox> Listing tests:
+browser-tests-firefox>   [chromium] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox>   [chromium] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-firefox>   [chromium] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-firefox>   [chromium] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-firefox>   [chromium] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-firefox>   [chromium] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox>   [chromium] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-firefox>   [chromium] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-firefox>   [chromium] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-firefox>   [chromium] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-firefox>   [chromium] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-firefox>   [chromium] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox>   [chromium] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-firefox>   [chromium] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-firefox>   [chromium] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-firefox>   [chromium] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-firefox>   [firefox] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox>   [firefox] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-firefox>   [firefox] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-firefox>   [firefox] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-firefox>   [firefox] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-firefox>   [firefox] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox>   [firefox] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-firefox>   [firefox] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-firefox>   [firefox] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-firefox>   [firefox] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-firefox>   [firefox] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-firefox>   [firefox] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox>   [firefox] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-firefox>   [firefox] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-firefox>   [firefox] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-firefox>   [firefox] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-firefox>   [webkit] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox>   [webkit] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-firefox>   [webkit] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-firefox>   [webkit] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-firefox>   [webkit] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-firefox>   [webkit] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox>   [webkit] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-firefox>   [webkit] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-firefox>   [webkit] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-firefox>   [webkit] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-firefox>   [webkit] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-firefox>   [webkit] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox>   [webkit] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-firefox>   [webkit] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-firefox>   [webkit] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-firefox>   [webkit] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-firefox>   [service-worker] › service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+browser-tests-firefox>   [site-live] › site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+browser-tests-firefox>   [site-live] › site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+browser-tests-firefox> Total: 51 tests in 11 files
+browser-tests-firefox> $ playwright test --project=firefox --reporter=line
+browser-tests-firefox> 
+browser-tests-firefox> Running 16 tests using 1 worker
+browser-tests-firefox> 
+browser-tests-firefox> [1/16] [firefox] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox> [firefox] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox> Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+browser-tests-firefox> 
+browser-tests-firefox> [2/16] [firefox] › tests/boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-firefox> [3/16] [firefox] › tests/boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-firefox> [4/16] [firefox] › tests/boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-firefox> [5/16] [firefox] › tests/disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-firefox> [6/16] [firefox] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox> [firefox] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox> [browser] [JavaScript Warning: "WebAssembly.Memory failed to reserve a large virtual memory region. This may be due to low configured virtual memory limits on this system." {file: "blob:http://127.0.0.1:40751/5202a5f9-7058-4778-ab09-50ffa5f98a68" line: 4}]
+browser-tests-firefox> 
+browser-tests-firefox> [browser] [JavaScript Warning: "WebAssembly.Memory failed to reserve a large virtual memory region. This may be due to low configured virtual memory limits on this system." {file: "blob:http://127.0.0.1:40751/c0e8d7c1-9c4e-464a-ba22-75e1dba24da1" line: 4}]
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"exec-reservations","before":995,"during":994,"status":{"success":true,"code":0,"signal":null},"stdout":"ready\n","stderr":""}
+browser-tests-firefox> 
+browser-tests-firefox> [7/16] [firefox] › tests/grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-firefox> [8/16] [firefox] › tests/opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-firefox> [9/16] [firefox] › tests/opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-firefox> [10/16] [firefox] › tests/posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-firefox> [11/16] [firefox] › tests/remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-firefox> [12/16] [firefox] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox> [firefox] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"before","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"batch-0","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"batch-1","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"batch-2","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"after-close","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> [13/16] [firefox] › tests/remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-firefox> [14/16] [firefox] › tests/spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-firefox> [15/16] [firefox] › tests/virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-firefox> [16/16] [firefox] › tests/virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-firefox>   16 passed (2.2m)
+browser-tests-firefox> buildPhase completed in 2 minutes 18 seconds
+browser-tests-firefox> Running phase: installPhase
+browser-tests-firefox> Running phase: fixupPhase
+browser-tests-firefox> shrinking RPATHs of ELF executables and libraries in /nix/store/9b2k9v8l6s1xaxs2sz5aigjhdby29gk1-browser-tests-firefox-0.0.0
+browser-tests-firefox> checking for references to /build/ in /nix/store/9b2k9v8l6s1xaxs2sz5aigjhdby29gk1-browser-tests-firefox-0.0.0...
+browser-tests-firefox> patching script interpreter paths in /nix/store/9b2k9v8l6s1xaxs2sz5aigjhdby29gk1-browser-tests-firefox-0.0.0

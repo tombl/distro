@@ -1,0 +1,35 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[6.7s] 1 live, main served: build main, page files from server, root: overlay / overlay rw,relatime,lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work,uuid=on 0 0
+[19.4s]   installed to disk
+[24.7s] 1 installed, main served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[25.3s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): mounted filesystem 8d2f7c61-4c92-45ed-8ee9-14af8611ae63 r/w with ordered data mode. Quota mode: disabled.
+[27.3s]   wrote /root/keep.bin (8 MiB) sha256 d3c8cad0316f833ea6d0a038e157b0c70f80ed56d9b1cebc597d40ef0cc1ae30; lowland-boot lowland-boot-0.1798207341-r0 wasm32 {lowland-boot} (unknown) [installed]
+[27.6s] browser closed, server switched to the merged build on the same origin
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[32.6s] 2 before upgrade, merge served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[33.2s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem 8d2f7c61-4c92-45ed-8ee9-14af8611ae63 r/w with ordered data mode. Quota mode: disabled.
+[34.9s]   before and after apk update: /var/cache/apk: | total 5 | -rw-r--r--    1 0        0             4154 Dec 25 14:23 APKINDEX.5c960134.tar.gz | OK: 13.8 MiB in 5 packages | --- | tombl site demo repository [http://assets.low.land/apk/wasm32/Packages.adb] | OK: 40 distinct packages available | (1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798207951-r0) | OK: 13.8 MiB in 5 packages
+[80.3s]   APK UPGRADE HUNG for 45 s; last line: [syncing disks...]
+[85.2s]   after reload: build new, from disk true, lowland-boot-0.1798207341-r0 wasm32 {lowland-boot} (unknown) [installed] | /boot: | index.html  static      vendor |  | /boot/static: | wjv51n4s3qcnvcp5n96ri83f5i7mhwv0 | installed       lock            scripts.tar.gz  triggers
+[85.8s]   files intact: true
+[86.7s] 2 upgraded, merge served: build merge, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[87.0s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem 8d2f7c61-4c92-45ed-8ee9-14af8611ae63 r/w with ordered data mode. Quota mode: disabled.
+[87.7s] 3 file from main is intact on the merged build
+[88.5s]   wrote /root/new.bin (4 MiB) sha256 ad1bb4c5bc26cc410c8befa6eba90cf3375e2e84489d48c6cadeafc3214131f0, appended to keep.txt
+[93.2s] 4 after reload: build merge, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[93.6s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem 8d2f7c61-4c92-45ed-8ee9-14af8611ae63 r/w with ordered data mode. Quota mode: disabled.
+[94.8s] 4 old file, new file and the append all survive the reload
+[95.1s] FAIL page.goto: Download is starting
+Call log:
+  - navigating to "http://127.0.0.1:39417/rootfs.erofs.json?live=1", waiting until "load"
+
+    at /home/user/workspace/repo/.amp/in/orb-backup/upgrade-test.mjs:103:14 {
+  log: [
+    '  - navigating to "http://127.0.0.1:39417/rootfs.erofs.json?live=1", waiting until "load"'
+  ],
+  name: 'Error'
+}

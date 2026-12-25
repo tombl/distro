@@ -1,0 +1,108 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/0gjbngs0cw4d01s0py49cxlrbrg0rbgf-lowland-integration-test-0.0.0-env.drv'...
+virtio_blk virtio5: 1/0/0 default/read/poll queues
+virtio_blk virtio5: [vdb] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+virtio_blk virtio6: 1/0/0 default/read/poll queues
+virtio_blk virtio6: [vdc] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+sh (37): drop_caches: 3
+sh (41): drop_caches: 3
+✔ a disk keeps what the guest writes (3554.768091ms)
+virtio_blk virtio5: 1/0/0 default/read/poll queues
+virtio_blk virtio5: [vdb] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+I/O error, dev vdb, sector 4096 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2
+I/O error, dev vdb, sector 4096 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+Buffer I/O error on dev vdb, logical block 32, async page read
+I/O error, dev vdb, sector 6144 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2
+I/O error, dev vdb, sector 6144 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+Buffer I/O error on dev vdb, logical block 48, async page read
+I/O error, dev vdb, sector 0 op 0x1:(WRITE) flags 0x800 phys_seg 1 prio class 2
+Buffer I/O error on dev vdb, logical block 0, lost async page write
+✔ a storage failure fails only its own request (2492.252616ms)
+virtio_blk virtio5: 1/0/0 default/read/poll queues
+virtio_blk virtio5: [vdb] 2048 512-byte logical blocks (1.05 MB/1.00 MiB)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+virtio_blk virtio5: 1/0/0 default/read/poll queues
+virtio_blk virtio5: [vdb] 2048 512-byte logical blocks (1.05 MB/1.00 MiB)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:03, ipaddr=192.0.2.3, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.3, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ a disk can be used again once it has closed after a kill (4189.883087ms)
+✔ virtio block fails requests outside its sectors or segment limit (2.817558ms)
+✔ virtio block flushes only after earlier writes complete (1.023859ms)
+✔ a block request failure that closes the device lets the close finish (0.952197ms)
+✔ a block reset waits for in-flight storage to finish with guest memory (1.032565ms)
+✔ a block reset still waits for storage when the device closes meanwhile (0.778467ms)
+✔ a remote block reset waits for the worker to finish with guest memory (1.419328ms)
+✔ a remote block reset still waits for the worker when the device closes meanwhile (0.964343ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+▶ guest
+  ✔ configures the network (309.085242ms)
+  ✔ runs and collects a command (123.919277ms)
+  ✔ closes stdin for a collected command (77.674146ms)
+  ✔ replaces the initramfs with the root it enters (9.814105ms)
+  ✔ mounts devpts (123.435456ms)
+  ✔ mounts /dev/shm (3.91591ms)
+✔ guest (2896.084651ms)
+✔ connect() gives up when it is aborted or the machine ends (1489.775231ms)
+✔ shutdown() keeps what an ext4 root was given (3915.19288ms)
+✔ reboot() keeps what an ext4 root was given (4080.326909ms)
+✔ enterRoot() leaves the guest as it was when it fails (1501.12991ms)
+✔ reports a failed command on a machine without a console (3230.533768ms)
+✔ waits for a guest whose programs keep its only CPU busy (9641.462404ms)
+✔ a poweroff waits for devices to close, unless the plug is pulled (7220.950467ms)
+✔ a panic is a crash, with its diagnostics visible (3513.749158ms)
+✔ a boot that fails closes its devices, but not another machine's (1649.206201ms)
+✔ the caller's arguments follow the devices', and its signal pulls the plug (1654.219392ms)
+✔ a machine boots with less memory where the engine cannot reserve 4 GiB (1571.458951ms)
+✔ the kernel gets its address by DHCP (2475.455141ms)
+✔ a reset waits for the kick that holds guest memory, and drops what it had (8.333909ms)
+✔ a reader that never takes the output does not hold up a reset (11.143852ms)
+✔ a virtqueue rejects an indirect table longer than the queue (0.916091ms)
+✔ a worker-device failure after ready is observed before attachment (2.822512ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 56480.499665

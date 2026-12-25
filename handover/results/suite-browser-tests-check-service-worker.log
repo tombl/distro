@@ -1,0 +1,174 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this derivation will be built:
+  /nix/store/llly8imw9s1708dhk27qrx3b0043v53i-browser-tests-service-worker-0.0.0.drv
+building '/nix/store/llly8imw9s1708dhk27qrx3b0043v53i-browser-tests-service-worker-0.0.0.drv'...
+browser-tests-service-worker> Running phase: unpackPhase
+browser-tests-service-worker> unpacking source archive /nix/store/qxmr78z9bf6n8b7as67y0kmdspq6vp2a-source
+browser-tests-service-worker> source root is source
+browser-tests-service-worker> Running phase: patchPhase
+browser-tests-service-worker> Running phase: updateAutotoolsGnuConfigScriptsPhase
+browser-tests-service-worker> Running phase: configurePhase
+browser-tests-service-worker> no configure script, doing nothing
+browser-tests-service-worker> Executing pnpmConfigHook
+browser-tests-service-worker> ~ /build/source
+browser-tests-service-worker> /build/source
+browser-tests-service-worker> Found 'pnpm' with version '11.27.0'
+browser-tests-service-worker> Using fetcherVersion: 4
+browser-tests-service-worker> Configuring pnpm store
+browser-tests-service-worker> Installing dependencies
+browser-tests-service-worker> Final pnpm config:
+browser-tests-service-worker> {
+browser-tests-service-worker>   "@jsr:registry": "https://npm.jsr.io/",
+browser-tests-service-worker>   "allowBuilds": {
+browser-tests-service-worker>     "esbuild": true
+browser-tests-service-worker>   },
+browser-tests-service-worker>   "catalog": {
+browser-tests-service-worker>     "@playwright/test": "1.64.1",
+browser-tests-service-worker>     "@types/node": "^26",
+browser-tests-service-worker>     "typescript": "^7.0.2"
+browser-tests-service-worker>   },
+browser-tests-service-worker>   "catalogs": {
+browser-tests-service-worker>     "default": {
+browser-tests-service-worker>       "@playwright/test": "1.64.1",
+browser-tests-service-worker>       "@types/node": "^26",
+browser-tests-service-worker>       "typescript": "^7.0.2"
+browser-tests-service-worker>     }
+browser-tests-service-worker>   },
+browser-tests-service-worker>   "linkWorkspacePackages": true,
+browser-tests-service-worker>   "packageImportMethod": "clone-or-copy",
+browser-tests-service-worker>   "packages": [
+browser-tests-service-worker>     "apps/bridge-site",
+browser-tests-service-worker>     "packages/browser-tests",
+browser-tests-service-worker>     "packages/lowland",
+browser-tests-service-worker>     "packages/runner"
+browser-tests-service-worker>   ],
+browser-tests-service-worker>   "pmOnFail": "ignore",
+browser-tests-service-worker>   "registries": {
+browser-tests-service-worker>     "https://npm.jsr.io/": {
+browser-tests-service-worker>       "scopes": [
+browser-tests-service-worker>         "@jsr"
+browser-tests-service-worker>       ]
+browser-tests-service-worker>     },
+browser-tests-service-worker>     "https://npm.pkg.github.com/": {
+browser-tests-service-worker>       "prefix": "gh"
+browser-tests-service-worker>     },
+browser-tests-service-worker>     "https://registry.npmjs.org/": {
+browser-tests-service-worker>       "scopes": [
+browser-tests-service-worker>         "@"
+browser-tests-service-worker>       ],
+browser-tests-service-worker>       "prefix": "npmjs"
+browser-tests-service-worker>     }
+browser-tests-service-worker>   },
+browser-tests-service-worker>   "registry": "https://registry.npmjs.org/",
+browser-tests-service-worker>   "reporter": "append-only",
+browser-tests-service-worker>   "storeDir": "/build/tmp.FtgYA6TZ5v",
+browser-tests-service-worker>   "trustLockfile": true,
+browser-tests-service-worker>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+browser-tests-service-worker> }
+browser-tests-service-worker> 
+browser-tests-service-worker> Scope: all 5 workspace projects
+browser-tests-service-worker> Lockfile is up to date, resolution step is skipped
+browser-tests-service-worker> Progress: resolved 1, reused 0, downloaded 0, added 0
+browser-tests-service-worker> Packages: +7
+browser-tests-service-worker> +
+browser-tests-service-worker> Packages are copied from the content-addressable store to the virtual store.
+browser-tests-service-worker>   Content-addressable store is at: /build/tmp.FtgYA6TZ5v/v11
+browser-tests-service-worker>   Virtual store is at:             node_modules/.pnpm
+browser-tests-service-worker> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+browser-tests-service-worker> 
+browser-tests-service-worker> Done in 918ms using pnpm v11.27.0
+browser-tests-service-worker> Patching scripts
+browser-tests-service-worker> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+browser-tests-service-worker> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-service-worker> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-service-worker> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-service-worker> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-service-worker> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-service-worker> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-service-worker> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-service-worker> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-service-worker> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-service-worker> Finished pnpmConfigHook
+browser-tests-service-worker> Running phase: buildPhase
+browser-tests-service-worker> $ playwright test --list
+browser-tests-service-worker> Listing tests:
+browser-tests-service-worker>   [chromium] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-service-worker>   [chromium] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-service-worker>   [chromium] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-service-worker>   [chromium] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-service-worker>   [chromium] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-service-worker>   [chromium] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-service-worker>   [chromium] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-service-worker>   [chromium] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-service-worker>   [chromium] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-service-worker>   [chromium] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-service-worker>   [chromium] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-service-worker>   [chromium] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-service-worker>   [chromium] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-service-worker>   [chromium] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-service-worker>   [chromium] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-service-worker>   [chromium] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-service-worker>   [firefox] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-service-worker>   [firefox] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-service-worker>   [firefox] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-service-worker>   [firefox] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-service-worker>   [firefox] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-service-worker>   [firefox] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-service-worker>   [firefox] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-service-worker>   [firefox] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-service-worker>   [firefox] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-service-worker>   [firefox] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-service-worker>   [firefox] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-service-worker>   [firefox] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-service-worker>   [firefox] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-service-worker>   [firefox] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-service-worker>   [firefox] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-service-worker>   [firefox] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-service-worker>   [webkit] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-service-worker>   [webkit] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-service-worker>   [webkit] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-service-worker>   [webkit] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-service-worker>   [webkit] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-service-worker>   [webkit] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-service-worker>   [webkit] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-service-worker>   [webkit] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-service-worker>   [webkit] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-service-worker>   [webkit] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-service-worker>   [webkit] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-service-worker>   [webkit] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-service-worker>   [webkit] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-service-worker>   [webkit] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-service-worker>   [webkit] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-service-worker>   [webkit] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-service-worker>   [service-worker] › service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+browser-tests-service-worker>   [site-live] › site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+browser-tests-service-worker>   [site-live] › site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+browser-tests-service-worker> Total: 51 tests in 11 files
+browser-tests-service-worker> $ playwright test --project=service-worker --reporter=line
+browser-tests-service-worker> 
+browser-tests-service-worker> Running 1 test using 1 worker
+browser-tests-service-worker> 
+browser-tests-service-worker> [1/1] [service-worker] › tests/service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+browser-tests-service-worker> [service-worker] › tests/service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+browser-tests-service-worker> Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+browser-tests-service-worker> 
+browser-tests-service-worker>   1 passed (1.3s)
+browser-tests-service-worker> Running phase: installPhase
+browser-tests-service-worker> Running phase: fixupPhase
+browser-tests-service-worker> shrinking RPATHs of ELF executables and libraries in /nix/store/8pd1vd4038lv7nnq4pbs78mj8py5d0c4-browser-tests-service-worker-0.0.0
+browser-tests-service-worker> checking for references to /build/ in /nix/store/8pd1vd4038lv7nnq4pbs78mj8py5d0c4-browser-tests-service-worker-0.0.0...
+browser-tests-service-worker> patching script interpreter paths in /nix/store/8pd1vd4038lv7nnq4pbs78mj8py5d0c4-browser-tests-service-worker-0.0.0

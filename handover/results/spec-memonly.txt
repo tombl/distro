@@ -1,0 +1,172 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/lzgig6nqnyypv598ds9alhzhqz5vm2yc-site-0.0.0.drv'...
+building '/nix/store/pya34h9lf23j8iykl83ch0j8y9l5yypc-lowland-test-assets.drv'...
+building '/nix/store/cbr88zf481g124dqp3lh38q13sqjs5l4-browser-tests-site-live-0.0.0-env.drv'...
+$ playwright test --project=site-live --reporter=line -g 'blank persistent'
+[WebServer] (node:184555) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer] (node:184581) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 1 test using 1 worker
+
+(node:184648) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+[site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+
+  1) [site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system 
+
+    Error: expect(received).toMatch(expected)
+
+    Expected pattern: /ok\nnext\nsynced-ok$/m
+    Received string:  "random: crng init done
+    printk: legacy bootconsole [earlycon0] enabled
+    Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #6ef2b9e4 SMP 2026-12-25
+    Heap:   (ptrval) -> (ptrval) = 22400
+    Stack:  00000000 -> (ptrval) = 65536
+    Core count: 4
+    Zone ranges:
+      Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+    Movable zone start for each node
+    Early memory node ranges
+      node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+    Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+    On node 0, zone Normal: 1 pages in unavailable ranges
+    percpu: max_distance=0x40000 too large for vmalloc space 0x0
+    percpu: Embedded 1 pages/cpu s17972 r0 d47564 u65536
+    Kernel command line: console=hvc0 ip=192.0.2.2::192.0.2.1:255.255.255.0::eth0:off
+    printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+    Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+    Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+    Sorting __ex_table...
+    Built 1 zonelists, mobility grouping off.  Total pages: 65535
+    mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+    SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+    rcu: Hierarchical RCU implementation.
+    rcu:    RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=4.
+    rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+    rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+    NR_IRQS: 256
+    IRQs enabled
+    rcu: srcu_init: Setting srcu_struct sizes based on contention.
+    clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+    clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+    Console: colour dummy device 80x25
+    pid_max: default: 32768 minimum: 301
+    Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+    Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+    VFS: Finished mounting rootfs on nullfs
+    rcu: Hierarchical SRCU implementation.
+    rcu:    Max phase no-delay instances is 1000.
+    Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+    smp: Bringing up secondary CPUs ...
+    Hello from cpu 1!
+    Hello from cpu 2!
+    Hello from cpu 3!
+    smp: Brought up 1 node, 4 CPUs
+    Memory: 4180480K/4194240K available (7040K reserved, 0K cma-reserved)
+    devtmpfs: initialized
+    posixtimers hash table entries: 2048 (order: 0, 24576 bytes, linear)
+    futex hash table entries: 1024 (65536 bytes on 1 NUMA nodes, total 64 KiB, linear).
+    NET: Registered PF_NETLINK/PF_ROUTE protocol family
+    pps_core: LinuxPPS API ver. 1 registered
+    pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+    PTP clock support registered
+    clocksource: Switched to clocksource wasm
+    NET: Registered PF_INET protocol family
+    IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+    tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+    Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+    TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+    TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+    TCP: Hash tables configured (established 32768 bind 32768)
+    UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+    NET: Registered PF_UNIX/PF_LOCAL protocol family
+    Unpacking initramfs...
+    Freeing initrd memory: 128K
+    workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+    squashfs: version 4.0 (2009/01/31) Phillip Lougher
+    fuse: init (API version 7.45)
+    io scheduler mq-deadline registered
+    io scheduler kyber registered
+    NET: Registered PF_VSOCK protocol family
+    printk: legacy console [hvc0] enabled
+    printk: legacy bootconsole [earlycon0] disabled
+    virtio_blk virtio2: 1/0/0 default/read/poll queues
+    virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB)
+    virtiofs virtio4: discovered new tag: boot
+    IP-Config: Complete:
+         device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+         host=192.0.2.2, domain=, nis-domain=(none)
+         bootserver=p255.255.255.255,r rootserver=255.i255.255.255, roontpath=
+    tThis architecturfe does not have  kernel memory pr'otection.
+    rRun /init as iniet process
+    ady-%s\\n' 2j1j86kx
+    linux-guest-agent: ready on vsock port 1024
+    EXT4-fs (vda): mounted filesystem 27224f9e-fb08-4969-a434-eb92b99bc76e r/w with ordered data mode. Quota mode: disabled.
+        .--.      root@lowland
+       |o_o |     os      Linux 7.1.5 wasm
+       |:_/ |     uptime   0d 0h 0m
+      //   \\ \\    cpus     4
+     (|     | )   memory   59 MiB / 4089 MiB
+    /'\\_   _/`\\   shell    sh
+    \\___)=(___/   apk      add curl jq sqlite3, and more·
+    printf 'ready-%s\\n' 2j1j86kx
+    ~ # printf 'ready-%s\\n' 2j1j86kx
+    ready-2j1j86kx
+    ~ # printf 'ready-%s\\n' 2j1j86kx
+    ready-2j1j86kx
+    ~ # until grep -q ' /boot virtiofs ' /proc/mounts; do sleep 1; done; printf 'boot-%s\\n' mounted
+    boot-mounted
+    ~ # mount | grep ' on / type ext4 (rw'; printf 'installed-root-%s\\n' ready
+    /dev/vda on / type ext4 (rw,relatime)
+    installed-root-ready
+    ~ # test \"$PWD\" = /root && test \"$TERM\" = xterm-256color && grep -qx ID=lowland /etc/os-release && printf 'installed-env-%s\\n' ok
+    installed-env-ok
+    ~ # printf user-customized > /boot/index.html; apk --allow-untrusted fix --reinstall lowland-boot; grep -qx user-customized /boot/index.html
+     && test -f /boot/index.html.apk-new && printf 'protected-boot-%s\\n' ok
+    (1/1) Reinstalling lowland-boot (0.1798212761-r0)
+      Installing file to boot/index.html.apk-new
+    OK: 13.8 MiB in 5 packages
+    protected-boot-ok
+    ~ # echo unsaved > /root/unsaved
+    ~ # mv /boot/index.html.apk-new /boot/index.html && mkdir /tmp/next && cp -r /boot /tmp/next && cd /tmp/next/boot && old=$(ls static) && mv·
+    static/$old static/next && sed -i s/$old/next/g index.html && cd && apk mkpkg -I name:lowland-boot -I version:1 -F /tmp/next -o /tmp/next.ap
+    k && apk --allow-untrusted add /tmp/next.apk && printf 'upgraded-%s\\n' ok
+    (1/1) Upgrading lowland-boot (0.1798212761-r0 -> 1)
+    OK: 13.8 MiB in 5 packages
+    upgraded-ok
+    ~ # sync && ls /boot/static && printf 'synced-%s\\n' ok
+    "
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      23 | // whole line matches the output and never the echoed command.
+      24 | function expectOutput(page, pattern, options) {
+    > 25 |   return expect.poll(() => terminalText(page), options).toMatch(pattern);
+         |                                                         ^
+      26 | }
+      27 |
+      28 | async function run(input, command) {
+        at expectOutput (/home/user/workspace/repo/packages/browser-tests/tests/site-live.spec.js:25:57)
+        at /home/user/workspace/repo/packages/browser-tests/tests/site-live.spec.js:137:9
+
+    Error Context: test-results/site-live-boots-and-format-7387c-k-into-the-canonical-system-site-live/error-context.md
+
+
+  1 failed
+    [site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system 
+/home/user/workspace/repo/packages/browser-tests:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @lowland/browser-tests@ test: `playwright test --project=site-live --reporter=line -g 'blank persistent'`
+Exit status 1

@@ -1,0 +1,2615 @@
+From fa3101d6c15c9662d056bfd0dc63333acc3e099f Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 12:47:40 +0000
+Subject: [PATCH] lowland: let device drivers work on the guest's memory
+
+virtioDevice() builds a device from a VirtioDriver, for the devices that
+Lowland ships and for custom ones. It replaces the VirtioDevice class and its
+copying mode: the console, network, vsock and entropy devices now read and
+write guest memory in place, as disks and virtio-fs already did.
+
+A guest reset waits for the work that holds its memory. Each kick gets a
+signal that aborts when the guest takes the queue back, so a reader that never
+takes the console's output, or a network port that never takes a frame, does
+not hold up the reset.
+
+A device is now a plain record of its virtio transport, and device.closed is
+device.virtio.closed.
+---
+ CHANGELOG.md                                  |  14 +-
+ apps/site/index.html                          |   2 +-
+ apps/site/opfs-disk-worker.js                 |   2 +-
+ apps/site/opfs-disk-worker.nix                |   2 +-
+ packages/browser-tests/app.js                 |   4 +-
+ packages/lowland/README.md                    |  27 ++
+ packages/lowland/package.nix                  |   1 +
+ packages/lowland/src/abort.ts                 |  20 +
+ packages/lowland/src/devices/block.test.ts    |  44 ++-
+ packages/lowland/src/devices/block.ts         |  42 ++-
+ packages/lowland/src/devices/console.ts       |  83 ++--
+ packages/lowland/src/devices/entropy.ts       |  46 +--
+ packages/lowland/src/devices/fs.ts            |  35 +-
+ packages/lowland/src/devices/net.test.ts      |   4 +
+ packages/lowland/src/devices/net.ts           |  84 ++---
+ packages/lowland/src/devices/vsock.ts         | 135 ++++---
+ packages/lowland/src/machine/boot.ts          |   9 +-
+ packages/lowland/src/machine/bus.ts           |  25 +-
+ packages/lowland/src/machine/device.ts        |  33 --
+ packages/lowland/src/machine/index.ts         |  19 +-
+ packages/lowland/src/machine/plugin.test.ts   |   2 +-
+ packages/lowland/src/machine/plugin.ts        |   8 +-
+ packages/lowland/src/network/network.ts       |   2 +-
+ packages/lowland/src/virtio/device.test.ts    | 169 +++++----
+ packages/lowland/src/virtio/device.ts         | 357 ++++++++++--------
+ packages/lowland/src/virtio/index.ts          |  19 +
+ packages/lowland/src/virtio/queue.ts          | 154 ++------
+ .../lowland/src/{devices => virtio}/remote.ts |  72 ++--
+ packages/lowland/src/virtio/rx.ts             |  41 +-
+ packages/lowland/test/virtio.ts               |  38 +-
+ packages/runner/src/run.ts                    |   2 +-
+ 31 files changed, 791 insertions(+), 704 deletions(-)
+ create mode 100644 packages/lowland/src/abort.ts
+ delete mode 100644 packages/lowland/src/machine/device.ts
+ create mode 100644 packages/lowland/src/virtio/index.ts
+ rename packages/lowland/src/{devices => virtio}/remote.ts (89%)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ee2c8212..da0bcce7 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -35,12 +35,14 @@
+   system images from SquashFS to EROFS.
+ - One published package, `lowland`, holds the kernel, the machine and the guest
+   client.
+-- **Breaking:** the machine API no longer exposes its virtio layer. Custom
+-  devices built on `VirtioController`, `VirtioDriver`, `VirtioDeviceOptions`,
+-  `VirtqueueHandler`, and the `Virtqueue*` types are no longer supported, and
+-  `DeviceTreeNode` and `MachineSetup.deviceTree` are removed. Devices are typed
+-  as the opaque `Device`, and `VsockDevice.close()` is removed because the
+-  machine owns device lifetime. `BlockDeviceStorage` is renamed `BlockStorage`.
++- **Breaking:** `virtioDevice()` replaces `VirtioController` and
++  `VirtioDeviceOptions` for custom devices, with a new `VirtioDriver`. Drivers
++  work on the guest's own memory, and a guest reset waits for them.
++  `DeviceTreeNode` and `MachineSetup.deviceTree` are removed, and so is
++  `VsockDevice.close()`, because the machine owns device lifetime.
++  `BlockDeviceStorage` is renamed `BlockStorage`.
++- **Breaking:** a device is a plain record, and `device.closed` is now
++  `device.virtio.closed`.
+ - **Breaking:** the guest agent boots from an initramfs instead of a disk.
+   `bootMachine()` no longer waits for it: `agent.init(machine)` does, and
+   resolves to the `Guest` that has `exec`, `run`, `fs` and `mount`. The
+diff --git a/apps/site/index.html b/apps/site/index.html
+index ff86b1a8..b169826a 100644
+--- a/apps/site/index.html
++++ b/apps/site/index.html
+@@ -282,7 +282,7 @@
+         });
+         try {
+           const device = await devicePromise;
+-          void device.closed.finally(() => worker.terminate()).catch(() => {});
++          void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
+           return device;
+         } catch (error) {
+           worker.terminate();
+diff --git a/apps/site/opfs-disk-worker.js b/apps/site/opfs-disk-worker.js
+index 430afba1..6472d5f1 100644
+--- a/apps/site/opfs-disk-worker.js
++++ b/apps/site/opfs-disk-worker.js
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
+ import { blockDevice } from "lowland/devices/block.js";
+-import { serveDevice, serveDeviceError } from "lowland/devices/remote.js";
++import { serveDevice, serveDeviceError } from "lowland/virtio/remote.js";
+ 
+ const configuration = await new Promise((resolve) =>
+   addEventListener("message", (event) => resolve(event.data), { once: true }),
+diff --git a/apps/site/opfs-disk-worker.nix b/apps/site/opfs-disk-worker.nix
+index 6fcb0724..0ced3344 100644
+--- a/apps/site/opfs-disk-worker.nix
++++ b/apps/site/opfs-disk-worker.nix
+@@ -16,7 +16,7 @@ pkgs.stdenvNoCC.mkDerivation {
+       --format=esm \
+       --minify \
+       --alias:lowland/devices/block.js=${lowland.machine}/dist/devices/block.js \
+-      --alias:lowland/devices/remote.js=${lowland.machine}/dist/devices/remote.js \
++      --alias:lowland/virtio/remote.js=${lowland.machine}/dist/virtio/remote.js \
+       --outfile=$out/opfs-disk-worker.js
+   '';
+ }
+diff --git a/packages/browser-tests/app.js b/packages/browser-tests/app.js
+index 35dcaa69..45c2b17f 100644
+--- a/packages/browser-tests/app.js
++++ b/packages/browser-tests/app.js
+@@ -47,7 +47,7 @@ async function opfsDiskDevice(handle, capacity) {
+   });
+   try {
+     const device = await devicePromise;
+-    void device.closed.finally(() => worker.terminate()).catch(() => {});
++    void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
+     return device;
+   } catch (error) {
+     worker.terminate();
+@@ -132,6 +132,8 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
+         ),
+       { devices: [first] },
+     );
++    // The worker must let go of the file before another one opens it.
++    await first.virtio.closed;
+ 
+     const second = await opfsDiskDevice(handle);
+     const read = await withGuest(
+diff --git a/packages/lowland/README.md b/packages/lowland/README.md
+index e31dcfd6..1e71a023 100644
+--- a/packages/lowland/README.md
++++ b/packages/lowland/README.md
+@@ -79,6 +79,33 @@ await guest.enterRoot("/system");
+ `shutdown()` and `reboot()` stop every process, unmount the filesystems and end
+ the machine, so a disk keeps everything that was written to it.
+ 
++## Your own devices
++
++`virtioDevice()` makes a device for any virtio driver that the kernel has. Pass
++it to `bootMachine()` with the plugins. A device belongs to one machine only,
++and `device.virtio.closed` settles once it has released what it uses. This one
++is a source of randomness:
++
++```js
++import { virtioDevice } from "lowland/machine";
++
++const entropy = virtioDevice(() => ({
++  id: 4,
++  queues: 1,
++  kick(_index, queue) {
++    for (const chain of queue) {
++      let written = 0;
++      for (const { array } of chain) {
++        // `array` is the guest's own memory, which Web Crypto refuses.
++        array.set(crypto.getRandomValues(new Uint8Array(array.length)));
++        written += array.length;
++      }
++      chain.release(written);
++    }
++  },
++}));
++```
++
+ ## Networking
+ 
+ Networking is another plugin:
+diff --git a/packages/lowland/package.nix b/packages/lowland/package.nix
+index ec459d78..9f018d7f 100644
+--- a/packages/lowland/package.nix
++++ b/packages/lowland/package.nix
+@@ -31,6 +31,7 @@ let
+     pname = "lowland-machine";
+     inherit version;
+     src = node-workspace.sourceWithoutTests [
++      "packages/lowland/src/abort.ts"
+       "packages/lowland/src/assert.ts"
+       "packages/lowland/src/bytes"
+       "packages/lowland/src/devices"
+diff --git a/packages/lowland/src/abort.ts b/packages/lowland/src/abort.ts
+new file mode 100644
+index 00000000..dbdcd7f9
+--- /dev/null
++++ b/packages/lowland/src/abort.ts
+@@ -0,0 +1,20 @@
++// SPDX-License-Identifier: MIT
++
++/**
++ * Waits for `work`, but no longer than `signal`: false means the signal
++ * aborted first, and whatever became of the work is ignored.
++ */
++export async function finishes_before(signal: AbortSignal, work: Promise<unknown>) {
++  const { promise: aborted, resolve } = Promise.withResolvers<false>();
++  const abort = () => resolve(false);
++  if (signal.aborted) abort();
++  signal.addEventListener("abort", abort, { once: true });
++  try {
++    return await Promise.race([aborted, work.then(() => true)]);
++  } catch (error) {
++    if (signal.aborted) return false;
++    throw error;
++  } finally {
++    signal.removeEventListener("abort", abort);
++  }
++}
+diff --git a/packages/lowland/src/devices/block.test.ts b/packages/lowland/src/devices/block.test.ts
+index 298016f9..700d84b7 100644
+--- a/packages/lowland/src/devices/block.test.ts
++++ b/packages/lowland/src/devices/block.test.ts
+@@ -3,8 +3,8 @@
+ import assert from "node:assert/strict";
+ import test from "node:test";
+ import { guest_test, type TestGuest } from "../../test/guest.ts";
+-import { attach_devices, close_device } from "../../test/virtio.ts";
+-import { serveDevice, workerDevice } from "./remote.ts";
++import { attach_devices } from "../../test/virtio.ts";
++import { serveDevice, workerDevice } from "../virtio/index.ts";
+ import { blockDevice, type BlockStorage } from "./block.ts";
+ 
+ const MIB = 1024 * 1024;
+@@ -106,6 +106,36 @@ guest_test("a storage failure fails only its own request", async (_t, fixture) =
+   assert.equal((await read(8)).success, true);
+ });
+ 
++guest_test("a disk can be used again once it has closed after a kill", async (_t, fixture) => {
++  const bytes = new Uint8Array(MIB);
++  const started = Promise.withResolvers<void>();
++  const slow = Promise.withResolvers<void>();
++  const device = blockDevice({
++    ...memory_storage(bytes),
++    async write(offset, data) {
++      started.resolve();
++      await slow.promise;
++      bytes.set(data, offset);
++      return data.byteLength;
++    },
++  });
++  const guest = await fixture.spawn([device]);
++  await guest.exec(["sh", "-c", "yes | dd of=/dev/vdb bs=4096 count=1 iflag=fullblock conv=fsync"]);
++  await started.promise;
++
++  let closed = false;
++  void device.virtio.closed.then(() => (closed = true));
++  guest.machine.close();
++  await turns();
++  assert.equal(closed, false);
++  slow.resolve();
++  await device.virtio.closed;
++
++  const again = await fixture.spawn([blockDevice(memory_storage(bytes))]);
++  const { stdout } = await again.run(["head", "-c", "4096", "/dev/vdb"]);
++  assert.equal(new TextDecoder().decode(stdout), "y\n".repeat(2048));
++});
++
+ // The tests below need requests that Linux never sends, or a moment that a
+ // guest cannot choose, so they write the ring by hand.
+ 
+@@ -198,7 +228,7 @@ test("virtio block fails requests outside its sectors or segment limit", async (
+     calls.every((offset) => offset < 4096),
+     "storage only sees advertised sectors",
+   );
+-  await close_device(device);
++  await device.virtio.close();
+ });
+ 
+ test("virtio block flushes only after earlier writes complete", async () => {
+@@ -229,7 +259,7 @@ test("virtio block flushes only after earlier writes complete", async () => {
+   await turns();
+   assert.deepEqual(events, ["write started", "write done", "flush"]);
+   assert.equal(flush.status(), 0);
+-  await close_device(device);
++  await device.virtio.close();
+ });
+ 
+ test(
+@@ -245,7 +275,7 @@ test(
+       devices: [device],
+       trigger_irq() {},
+       on_error() {
+-        return (closing ??= close_device(device));
++        return (closing ??= device.virtio.close());
+       },
+     });
+     block_ring(memory).request(0, 0, [{ length: 512 }]);
+@@ -322,7 +352,7 @@ async function reset_during_slow_read(
+ 
+ async function local_block(storage: Parameters<typeof blockDevice>[0]) {
+   const { memory, device, imports } = block_machine(storage);
+-  return { memory, imports, close: () => close_device(device) };
++  return { memory, imports, close: () => device.virtio.close() };
+ }
+ 
+ async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
+@@ -342,7 +372,7 @@ async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
+     memory,
+     imports,
+     async close() {
+-      await close_device(device);
++      await device.virtio.close();
+       channel.port1.close();
+       channel.port2.close();
+     },
+diff --git a/packages/lowland/src/devices/block.ts b/packages/lowland/src/devices/block.ts
+index b048c1c5..f00307a6 100644
+--- a/packages/lowland/src/devices/block.ts
++++ b/packages/lowland/src/devices/block.ts
+@@ -2,9 +2,14 @@
+ 
+ import { Struct, U32LE, U64LE } from "../bytes/index.ts";
+ import { assert } from "../assert.ts";
+-import { type Device, public_handle } from "../machine/device.ts";
+-import { VirtioDevice } from "../virtio/device.ts";
+-import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
++import {
++  type VirtioContext,
++  type VirtioDevice,
++  virtioDevice,
++  type VirtioDriver,
++  type Virtqueue,
++  type VirtqueueChain,
++} from "../virtio/index.ts";
+ 
+ const BlockDeviceFeatures = {
+   SEG_MAX: 1n << 2n,
+@@ -132,32 +137,35 @@ async function settle<T>(operation: () => MaybePromise<T>): Promise<T | null> {
+   }
+ }
+ 
+-class BlockDevice extends VirtioDevice {
++class BlockDriver implements VirtioDriver {
++  readonly id = 2;
++  readonly queues = 1;
++  readonly features: bigint;
++  readonly config = new Uint8Array(BlockDeviceConfig.size);
++  readonly #context: VirtioContext;
+   readonly #storage: BlockStorage;
+   /** Writes in flight, which a flush must wait for. */
+   readonly #writes = new Set<Promise<number>>();
+   /** The advertised capacity in bytes: whole sectors only. */
+   readonly #capacity: bigint;
+ 
+-  constructor(storage: BlockStorage) {
+-    const config = new Uint8Array(BlockDeviceConfig.size);
+-    const fields = new BlockDeviceConfig(config);
++  constructor(context: VirtioContext, storage: BlockStorage) {
++    const fields = new BlockDeviceConfig(this.config);
+     const sectors = BigInt(Math.floor(storage.capacity / 512));
+     fields.capacity = sectors;
+     fields.seg_max = SEG_MAX;
+-    let features = BlockDeviceFeatures.SEG_MAX;
+-    if (storage.flush) features |= BlockDeviceFeatures.FLUSH;
+-    if (!storage.write) features |= BlockDeviceFeatures.RO;
+-    // Storage works on guest memory directly; a guest reset waits for it.
+-    super({ id: 2, queues: 1, features, config, views: true });
++    this.features = BlockDeviceFeatures.SEG_MAX;
++    if (storage.flush) this.features |= BlockDeviceFeatures.FLUSH;
++    if (!storage.write) this.features |= BlockDeviceFeatures.RO;
++    this.#context = context;
+     this.#storage = storage;
+     this.#capacity = sectors * 512n;
+   }
+ 
+-  protected kick(_vq: number, queue: Virtqueue) {
++  kick(_index: number, queue: Virtqueue) {
+     // Requests are independent: start each one now and let them complete in
+     // any order, rather than holding later chains behind slow storage.
+-    for (const chain of queue) this.spawn(this.#request(chain));
++    for (const chain of queue) this.#context.waitUntil(this.#request(chain));
+   }
+ 
+   async #request(chain: VirtqueueChain) {
+@@ -261,7 +269,7 @@ class BlockDevice extends VirtioDevice {
+     chain.release(n);
+   }
+ 
+-  protected close() {
++  close() {
+     return this.#storage.close?.();
+   }
+ }
+@@ -281,11 +289,11 @@ class BlockDevice extends VirtioDevice {
+  * })
+  * ```
+  */
+-export function blockDevice(storage: BlockStorage): Device {
++export function blockDevice(storage: BlockStorage): VirtioDevice {
+   // Byte offsets up to the capacity must be exact JavaScript numbers.
+   assert(
+     storage.capacity >= 0 && storage.capacity <= Number.MAX_SAFE_INTEGER,
+     "block storage capacity must be a safe integer number of bytes",
+   );
+-  return public_handle(new BlockDevice(storage), {});
++  return virtioDevice((context) => new BlockDriver(context, storage));
+ }
+diff --git a/packages/lowland/src/devices/console.ts b/packages/lowland/src/devices/console.ts
+index 134c4cfe..bf48ccdf 100644
+--- a/packages/lowland/src/devices/console.ts
++++ b/packages/lowland/src/devices/console.ts
+@@ -1,11 +1,16 @@
+ // SPDX-License-Identifier: MIT
+ 
+ import { Struct, U16LE } from "../bytes/index.ts";
++import { finishes_before } from "../abort.ts";
+ import { assert } from "../assert.ts";
+-import { type Device, public_handle } from "../machine/device.ts";
+-import { VirtioDevice } from "../virtio/device.ts";
+-import type { Virtqueue } from "../virtio/queue.ts";
+-import { RxQueue } from "../virtio/rx.ts";
++import {
++  RxQueue,
++  type VirtioContext,
++  type VirtioDevice,
++  virtioDevice,
++  type VirtioDriver,
++  type Virtqueue,
++} from "../virtio/index.ts";
+ 
+ const Features = {
+   SIZE: 1n << 0n,
+@@ -17,7 +22,7 @@ class ConsoleConfig extends Struct({
+ }) {}
+ 
+ /** A console device whose dimensions can be changed after boot. */
+-export interface ConsoleDevice extends Device {
++export interface ConsoleDevice extends VirtioDevice {
+   /**
+    * Changes the console's dimensions. The console boots at 80×24. The guest
+    * sees the new size and delivers `SIGWINCH` to the foreground process.
+@@ -25,10 +30,15 @@ export interface ConsoleDevice extends Device {
+   resize(columns: number, rows: number): void;
+ }
+ 
+-class VirtioConsole extends VirtioDevice {
++class ConsoleDriver implements VirtioDriver {
++  readonly id = 3;
++  readonly queues = 2;
++  readonly features = Features.SIZE;
++  readonly config = new Uint8Array(ConsoleConfig.size);
++  readonly #context: VirtioContext;
+   readonly #reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+   readonly #writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
+-  readonly #size: ConsoleConfig;
++  readonly #size = new ConsoleConfig(this.config);
+   readonly #rx = new RxQueue();
+   // Linux exposes the legacy console receive queue before hvc0 is ready to
+   // consume it. Its first transmit kick proves that the console handoff has
+@@ -38,22 +48,30 @@ class VirtioConsole extends VirtioDevice {
+   #reader_cancellation: Promise<void> | undefined;
+   #writer_abortion: Promise<void> | undefined;
+ 
+-  constructor(input: ReadableStream<Uint8Array> | null, output: WritableStream<Uint8Array> | null) {
+-    const config = new Uint8Array(ConsoleConfig.size);
+-    super({ id: 3, queues: 2, features: Features.SIZE, config });
+-    this.#size = new ConsoleConfig(config);
++  constructor(
++    context: VirtioContext,
++    input: ReadableStream<Uint8Array> | null,
++    output: WritableStream<Uint8Array> | null,
++  ) {
++    this.#context = context;
+     this.#size.columns = 80;
+     this.#size.rows = 24;
+     this.#reader = input?.getReader();
+     this.#writer = output?.getWriter();
++    context.signal.addEventListener("abort", () => {
++      this.#rx.close();
++      this.#opened.resolve();
++      this.#reader_cancellation = this.#reader?.cancel();
++      this.#writer_abortion = this.#writer?.abort();
++    });
+     if (this.#reader) this.#pump(this.#reader).catch(console.error);
+   }
+ 
+   async #receivable() {
+-    while (!this.stopped && !(this.#guest_ready && this.#rx.available > 0)) {
++    while (!this.#context.signal.aborted && !(this.#guest_ready && this.#rx.available > 0)) {
+       await (this.#guest_ready ? this.#rx.ready() : this.#opened.promise);
+     }
+-    return !this.stopped;
++    return !this.#context.signal.aborted;
+   }
+ 
+   // Input is read from the host stream only when the guest has a buffer for
+@@ -82,15 +100,15 @@ class VirtioConsole extends VirtioDevice {
+     }
+   }
+ 
+-  protected kick(vq: number, queue: Virtqueue) {
+-    if (vq === 0) {
+-      if (this.#reader) this.#rx.post(queue);
++  kick(index: number, queue: Virtqueue, signal: AbortSignal) {
++    if (index === 0) {
++      if (this.#reader) this.#rx.post(queue, signal);
+       return;
+     }
+-    return this.#transmit(queue);
++    return this.#transmit(queue, signal);
+   }
+ 
+-  async #transmit(queue: Virtqueue) {
++  async #transmit(queue: Virtqueue, signal: AbortSignal) {
+     if (!this.#guest_ready) {
+       this.#guest_ready = true;
+       this.#opened.resolve();
+@@ -99,31 +117,25 @@ class VirtioConsole extends VirtioDevice {
+       let n = 0;
+       for (const { array, writable } of chain) {
+         assert(!writable, "transmitter must be readable");
+-        await this.#writer?.write(array);
++        // The output may keep the chunk, so it gets a copy. Waiting until it is
++        // taken throttles the guest, but must not hold up a reset.
++        const written = this.#writer?.write(array.slice());
++        if (written && !(await finishes_before(signal, written))) return;
+         n += array.byteLength;
+       }
+       chain.release(n);
+     }
+   }
+ 
+-  protected reset() {
+-    // Receive descriptors belong to the old queue, but host input belongs to
+-    // the console and must survive the reset.
+-    this.#rx.reset();
++  reset() {
++    // Host input belongs to the console and survives the reset.
+     this.#guest_ready = false;
+     // Wake the pump so it waits on the replacement.
+     this.#opened.resolve();
+     this.#opened = Promise.withResolvers();
+   }
+ 
+-  protected stop() {
+-    this.#rx.close();
+-    this.#opened.resolve();
+-    this.#reader_cancellation ??= this.#reader?.cancel();
+-    this.#writer_abortion ??= this.#writer?.abort();
+-  }
+-
+-  protected async close() {
++  async close() {
+     const results = await Promise.allSettled([this.#reader_cancellation, this.#writer_abortion]);
+     const failure = results.find((result) => result.status === "rejected");
+     if (failure) throw failure.reason;
+@@ -141,7 +153,7 @@ class VirtioConsole extends VirtioDevice {
+     if (this.#size.columns === columns && this.#size.rows === rows) return;
+     this.#size.columns = columns;
+     this.#size.rows = rows;
+-    this.update_config();
++    this.#context.updateConfig();
+   }
+ }
+ 
+@@ -159,8 +171,7 @@ export function consoleDevice(
+   input: ReadableStream<Uint8Array> | null,
+   output: WritableStream<Uint8Array> | null,
+ ): ConsoleDevice {
+-  const device = new VirtioConsole(input, output);
+-  return public_handle(device, {
+-    resize: (columns: number, rows: number) => device.resize(columns, rows),
+-  });
++  let driver!: ConsoleDriver;
++  const device = virtioDevice((context) => (driver = new ConsoleDriver(context, input, output)));
++  return { ...device, resize: (columns, rows) => driver.resize(columns, rows) };
+ }
+diff --git a/packages/lowland/src/devices/entropy.ts b/packages/lowland/src/devices/entropy.ts
+index 4c58a67b..593ea513 100644
+--- a/packages/lowland/src/devices/entropy.ts
++++ b/packages/lowland/src/devices/entropy.ts
+@@ -1,34 +1,28 @@
+ // SPDX-License-Identifier: MIT
+ 
+ import { assert } from "../assert.ts";
+-import { type Device, public_handle } from "../machine/device.ts";
+-import { VirtioDevice } from "../virtio/device.ts";
+-import type { Virtqueue } from "../virtio/queue.ts";
++import { type VirtioDevice, virtioDevice } from "../virtio/index.ts";
+ 
+-class EntropyDevice extends VirtioDevice {
+-  constructor() {
+-    super({ id: 4, queues: 1 });
+-  }
+-
+-  protected kick(_vq: number, queue: Virtqueue) {
+-    for (const chain of queue) {
+-      let n = 0;
+-      for (const { array, writable } of chain) {
+-        assert(writable);
++/** A virtio entropy source, feeding the guest's randomness pool from `crypto.getRandomValues`. */
++export function entropyDevice(): VirtioDevice {
++  return virtioDevice(() => ({
++    id: 4,
++    queues: 1,
++    kick(_index, queue) {
++      for (const chain of queue) {
++        let n = 0;
++        for (const { array, writable } of chain) {
++          assert(writable);
+ 
+-        // can't use crypto.getRandomValues on a SharedArrayBuffer
+-        const arr = new Uint8Array(array.length);
+-        crypto.getRandomValues(arr);
+-        array.set(arr);
++          // can't use crypto.getRandomValues on a SharedArrayBuffer
++          const arr = new Uint8Array(array.length);
++          crypto.getRandomValues(arr);
++          array.set(arr);
+ 
+-        n += array.byteLength;
++          n += array.byteLength;
++        }
++        chain.release(n);
+       }
+-      chain.release(n);
+-    }
+-  }
+-}
+-
+-/** A virtio entropy source, feeding the guest's randomness pool from `crypto.getRandomValues`. */
+-export function entropyDevice(): Device {
+-  return public_handle(new EntropyDevice(), {});
++    },
++  }));
+ }
+diff --git a/packages/lowland/src/devices/fs.ts b/packages/lowland/src/devices/fs.ts
+index aed03ea5..77a18fb9 100644
+--- a/packages/lowland/src/devices/fs.ts
++++ b/packages/lowland/src/devices/fs.ts
+@@ -6,9 +6,12 @@
+ // little-endian and every fixed-layout struct is padded to a 64-bit boundary.
+ 
+ import { Bytes, FixedArray, Reader, Struct, U16LE, U32LE, U64LE, I32LE } from "../bytes/index.ts";
+-import { type Device, public_handle } from "../machine/device.ts";
+-import { VirtioDevice } from "../virtio/device.ts";
+-import type { Virtqueue, VirtqueueBuffer } from "../virtio/queue.ts";
++import {
++  type VirtioDevice,
++  virtioDevice,
++  type Virtqueue,
++  type VirtqueueBuffer,
++} from "../virtio/index.ts";
+ 
+ type MaybePromise<T> = T | PromiseLike<T>;
+ 
+@@ -648,7 +651,7 @@ function create_context(header: FuseInHeaderValue, mode: number, umask: number):
+ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNode, THandle>>(
+   filesystem: T & RequiresDurability<T>,
+   options: FSDeviceOptions,
+-): Device {
++): VirtioDevice {
+   const { tag, cache = true } = options;
+   const validity = cache ? 1n : 0n;
+   const encoded_tag = utf8_encoder.encode(tag);
+@@ -1198,18 +1201,14 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
+     }
+   }
+ 
+-  class FileSystemDevice extends VirtioDevice {
+-    protected kick(_vq: number, queue: Virtqueue) {
+-      return notify(queue);
+-    }
+-
+-    protected close() {
+-      return finalize();
+-    }
+-  }
+-  // 26 is the virtio-fs device ID: a high-priority queue and one request queue.
+-  // Replies are scattered straight into guest memory; a guest reset waits
+-  // for the request in flight. Requests are still copied out before the
+-  // filesystem sees them, so it never holds guest memory.
+-  return public_handle(new FileSystemDevice({ id: 26, queues: 2, config, views: true }), {});
++  return virtioDevice(() => ({
++    // The virtio-fs device ID, with a high-priority queue and one request queue.
++    id: 26,
++    queues: 2,
++    config,
++    // Requests are copied out before the filesystem sees them, so it never
++    // holds guest memory. Replies are scattered straight into it.
++    kick: (_index, queue) => notify(queue),
++    close: finalize,
++  }));
+ }
+diff --git a/packages/lowland/src/devices/net.test.ts b/packages/lowland/src/devices/net.test.ts
+index ac436a5a..3a7169f6 100644
+--- a/packages/lowland/src/devices/net.test.ts
++++ b/packages/lowland/src/devices/net.test.ts
+@@ -54,6 +54,10 @@ test("a full network interface holds its senders, and closes regardless", async
+   await stalled.send(frame(broadcast, [2, 0, 0, 0, 0, 9]));
+   await run(ping);
+   await taken.promise;
++  // Linux resets the interface as its driver lets go, and waits for that.
++  await run(`cd /sys/bus/virtio/drivers/virtio_net; nic=$(echo virtio*)
++    echo $nic >unbind; echo $nic >bind`);
++  assert.equal(await run("cat /sys/class/net/eth0/address"), "02:00:00:00:00:01\n");
+   machine.close();
+   await machine.closed;
+ });
+diff --git a/packages/lowland/src/devices/net.ts b/packages/lowland/src/devices/net.ts
+index 0b783de4..017e3290 100644
+--- a/packages/lowland/src/devices/net.ts
++++ b/packages/lowland/src/devices/net.ts
+@@ -1,11 +1,17 @@
+ // SPDX-License-Identifier: MIT
+ 
+ import { Bytes, FixedArray, Struct, U16BE, U16LE, U8 } from "../bytes/index.ts";
++import { finishes_before } from "../abort.ts";
+ import { assert } from "../assert.ts";
+-import { type Device, public_handle } from "../machine/device.ts";
+-import { VirtioDevice } from "../virtio/device.ts";
+-import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
+-import { RxQueue } from "../virtio/rx.ts";
++import {
++  RxQueue,
++  type VirtioContext,
++  type VirtioDevice,
++  virtioDevice,
++  type VirtioDriver,
++  type Virtqueue,
++  type VirtqueueChain,
++} from "../virtio/index.ts";
+ 
+ // Frames for the guest beyond this backlog make `receive` wait until they are
+ // delivered, which throttles a sender that awaits it.
+@@ -135,7 +141,7 @@ export function ethernetNetwork(): EthernetNetwork {
+ }
+ 
+ /** A virtio-net NIC attached to an Ethernet network. */
+-export interface EthernetDevice extends Device {
++export interface EthernetDevice extends VirtioDevice {
+   /** The NIC's MAC address. */
+   readonly macAddress: MacAddress;
+ }
+@@ -181,24 +187,29 @@ interface PendingFrame {
+   delivered?: PromiseWithResolvers<void>;
+ }
+ 
+-class VirtioNic extends VirtioDevice {
++class EthernetDriver implements VirtioDriver {
++  readonly id = 1;
++  readonly queues = 2;
++  readonly features = 1n << 5n;
++  readonly config: Uint8Array;
++  readonly #lifetime: AbortSignal;
+   readonly #port: EthernetPort;
+   readonly #rx = new RxQueue();
+   readonly #pending: PendingFrame[] = [];
+-  /**
+-   * Transmits waiting on a recipient, released when the guest's transmit
+-   * queue goes away so a stalled recipient cannot hold it. The recipient
+-   * keeps the frame.
+-   */
+-  readonly #waiting = new Set<() => void>();
+ 
+-  constructor(network: EthernetNetwork, mac_address: MacAddress) {
+-    super({ id: 1, queues: 2, features: 1n << 5n, config: Uint8Array.from(mac_address) });
++  constructor({ signal }: VirtioContext, network: EthernetNetwork, mac_address: MacAddress) {
++    this.config = Uint8Array.from(mac_address);
++    this.#lifetime = signal;
+     this.#port = network.addPort((frame) => this.#receive(frame));
++    signal.addEventListener("abort", () => {
++      this.#port.close();
++      this.#rx.close();
++      for (const { delivered } of this.#pending.splice(0)) delivered?.resolve();
++    });
+   }
+ 
+   #receive(frame: Uint8Array): void | Promise<void> {
+-    if (this.stopped || this.#pending.length >= MAX_PENDING_FRAMES) return;
++    if (this.#lifetime.aborted || this.#pending.length >= MAX_PENDING_FRAMES) return;
+     const pending: PendingFrame = { frame: frame.slice() };
+     this.#pending.push(pending);
+     this.#flush();
+@@ -216,16 +227,16 @@ class VirtioNic extends VirtioDevice {
+     }
+   }
+ 
+-  protected kick(vq: number, queue: Virtqueue) {
+-    if (vq === 0) {
+-      this.#rx.post(queue);
++  kick(index: number, queue: Virtqueue, signal: AbortSignal) {
++    if (index === 0) {
++      this.#rx.post(queue, signal);
+       this.#flush();
+       return;
+     }
+-    return this.#transmit(queue);
++    return this.#transmit(queue, signal);
+   }
+ 
+-  async #transmit(queue: Virtqueue) {
++  async #transmit(queue: Virtqueue, signal: AbortSignal) {
+     for (const chain of queue) {
+       const chunks: Uint8Array[] = [];
+       let length = 0;
+@@ -244,36 +255,12 @@ class VirtioNic extends VirtioDevice {
+         frame.append(chunk.subarray(source_offset));
+         source_offset = 0;
+       }
+-      // Holding the chain until the network accepts the frame throttles the guest.
+-      let abandon!: () => void;
+-      const abandoned = new Promise<boolean>((resolve) => (abandon = () => resolve(true)));
+-      this.#waiting.add(abandon);
+-      try {
+-        if (await Promise.race([this.#port.send(frame.array).then(() => false), abandoned])) return;
+-      } finally {
+-        this.#waiting.delete(abandon);
+-      }
++      // Holding the chain until the network accepts the frame throttles the
++      // guest, but a recipient that never does must not hold up a reset.
++      if (!(await finishes_before(signal, this.#port.send(frame.array)))) return;
+       chain.release(0);
+     }
+   }
+-
+-  protected reset() {
+-    // Frames already accepted for the guest survive; its buffers do not.
+-    this.#rx.reset();
+-    this.#abandon_transmits();
+-  }
+-
+-  #abandon_transmits() {
+-    for (const abandon of this.#waiting) abandon();
+-    this.#waiting.clear();
+-  }
+-
+-  protected stop() {
+-    this.#abandon_transmits();
+-    this.#port.close();
+-    this.#rx.close();
+-    for (const { delivered } of this.#pending.splice(0)) delivered?.resolve();
+-  }
+ }
+ 
+ /**
+@@ -292,5 +279,6 @@ export function ethernetDevice(
+       macAddress.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255),
+     "invalid MAC address",
+   );
+-  return public_handle(new VirtioNic(network, macAddress), { macAddress });
++  const device = virtioDevice((context) => new EthernetDriver(context, network, macAddress));
++  return { ...device, macAddress };
+ }
+diff --git a/packages/lowland/src/devices/vsock.ts b/packages/lowland/src/devices/vsock.ts
+index 843c637f..9d3aeaf5 100644
+--- a/packages/lowland/src/devices/vsock.ts
++++ b/packages/lowland/src/devices/vsock.ts
+@@ -2,10 +2,15 @@
+ 
+ import { Struct, U16LE, U32LE, U64LE } from "../bytes/index.ts";
+ import { assert } from "../assert.ts";
+-import { type Device, public_handle } from "../machine/device.ts";
+-import { VirtioDevice } from "../virtio/device.ts";
+-import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
+-import { RxQueue } from "../virtio/rx.ts";
++import {
++  RxQueue,
++  type VirtioContext,
++  type VirtioDevice,
++  virtioDevice,
++  type VirtioDriver,
++  type Virtqueue,
++  type VirtqueueChain,
++} from "../virtio/index.ts";
+ 
+ class VsockConfig extends Struct({ guest_cid: U64LE }) {}
+ 
+@@ -262,7 +267,7 @@ type VsockHandler = (connection: VsockConnection) => void | PromiseLike<void>;
+  * A virtio-vsock device: stream sockets between the guest and this process,
+  * addressed by port.
+  */
+-export interface VsockDevice extends Device {
++export interface VsockDevice extends VirtioDevice {
+   /** Connects to a vsock listener on `port` in the guest. */
+   connect(
+     port: number,
+@@ -296,7 +301,11 @@ function read_tx_packet(chain: VirtqueueChain) {
+   return { header, payload };
+ }
+ 
+-class VirtioVsock extends VirtioDevice {
++class VsockDriver implements VirtioDriver {
++  readonly id = 19;
++  readonly queues = 3;
++  readonly config = new Uint8Array(VsockConfig.size);
++  readonly #lifetime: AbortSignal;
+   readonly #guest_cid: bigint;
+   readonly #rx = new RxQueue();
+   // Packets are small and bounded by the peer's credit, so they queue here
+@@ -307,14 +316,22 @@ class VirtioVsock extends VirtioDevice {
+   readonly #connections = new Map<string, VsockConnectionState>();
+   readonly #listeners = new Map<number, VsockListenerState>();
+   readonly #local_ports = new Set<number>();
++  // A guest's reset ends their connections but does not wait for them. Closing
++  // the device does.
++  readonly #handlers = new Set<Promise<void>>();
+   #local_port_last = 0;
+   #guest_answered = false;
+ 
+-  constructor(guest_cid: bigint) {
+-    const config = new Uint8Array(VsockConfig.size);
+-    new VsockConfig(config).guest_cid = guest_cid;
+-    super({ id: 19, queues: 3, config });
++  constructor({ signal }: VirtioContext, guest_cid: bigint) {
++    new VsockConfig(this.config).guest_cid = guest_cid;
+     this.#guest_cid = guest_cid;
++    this.#lifetime = signal;
++    // Ending the connections unblocks the handlers that `close()` waits for.
++    signal.addEventListener("abort", () => {
++      for (const listener of this.#listeners.values()) listener.close();
++      this.#disconnect("vsock device closed while connecting");
++      this.#rx.close();
++    });
+   }
+ 
+   #allocate_port() {
+@@ -410,11 +427,11 @@ class VirtioVsock extends VirtioDevice {
+     const controller: VsockConnectionController = create_vsock_connection(
+       {
+         send: (op, flags, payload, fwd_cnt) => {
+-          if (this.stopped || !this.#current(key, controller)) return;
++          if (this.#lifetime.aborted || !this.#current(key, controller)) return;
+           this.#send_packet(local_port, peer_port, op, flags, payload, fwd_cnt);
+         },
+         close: () => {
+-          if (this.stopped || !this.#current(key, controller)) return;
++          if (this.#lifetime.aborted || !this.#current(key, controller)) return;
+           this.#send(
+             controller,
+             VsockOp.SHUTDOWN,
+@@ -431,7 +448,7 @@ class VirtioVsock extends VirtioDevice {
+ 
+   #abort(key: string, controller: VsockConnectionController) {
+     const state = this.#current(key, controller);
+-    if (state && !this.stopped) this.#send(controller, VsockOp.RST, 0, new Uint8Array());
++    if (state && !this.#lifetime.aborted) this.#send(controller, VsockOp.RST, 0, new Uint8Array());
+     controller.close_from_peer();
+     if (state) this.#remove(key, state);
+   }
+@@ -499,10 +516,10 @@ class VirtioVsock extends VirtioDevice {
+     }
+   }
+ 
+-  protected kick(vq: number, queue: Virtqueue) {
+-    switch (vq) {
++  kick(index: number, queue: Virtqueue, signal: AbortSignal) {
++    switch (index) {
+       case 0:
+-        this.#rx.post(queue);
++        this.#rx.post(queue, signal);
+         this.#flush();
+         break;
+       case 1:
+@@ -518,49 +535,23 @@ class VirtioVsock extends VirtioDevice {
+     }
+   }
+ 
+-  protected reset() {
+-    this.#rx.reset();
++  reset() {
+     this.#guest_answered = false;
+     this.#pending.length = 0;
++    this.#disconnect("vsock device reset while connecting");
++  }
++
++  #disconnect(reason: string) {
+     for (const state of this.#connections.values()) {
+-      if (!state.connected) {
+-        state.reject?.(new Error("vsock device reset while connecting"));
+-      }
++      if (!state.connected) state.reject?.(new Error(reason));
+       state.controller.close_from_peer();
+     }
+     this.#connections.clear();
+     this.#local_ports.clear();
+   }
+ 
+-  // Handlers are tracked work, so shutdown waits for them. Unbind every
+-  // listener and end every connection here, before that wait, so handlers
+-  // blocked on reads or credit can settle.
+-  // Cancellation comes first, so a failure delivering the resets cannot
+-  // leave a handler blocked and shutdown waiting on it forever.
+-  protected stop() {
+-    for (const listener of this.#listeners.values()) listener.close();
+-    const states = [...this.#connections.values()];
+-    this.#connections.clear();
+-    this.#local_ports.clear();
+-    for (const state of states) {
+-      if (!state.connected) {
+-        state.reject?.(new Error("vsock device closed while connecting"));
+-      }
+-      state.controller.close_from_peer();
+-    }
+-    let failure: { error: unknown } | undefined;
+-    for (const { controller } of states) {
+-      try {
+-        this.#send(controller, VsockOp.RST, 0, new Uint8Array());
+-      } catch (error) {
+-        failure ??= { error };
+-      }
+-    }
+-    if (failure) throw failure.error;
+-  }
+-
+-  protected close() {
+-    this.#rx.close();
++  async close() {
++    await Promise.all(this.#handlers);
+   }
+ 
+   // The kernel cannot interrupt a program that computes, so a late answer from a
+@@ -569,7 +560,7 @@ class VirtioVsock extends VirtioDevice {
+     port: number,
+     { timeoutMs = this.#guest_answered ? undefined : 5000 }: { timeoutMs?: number } = {},
+   ) {
+-    if (this.stopped) {
++    if (this.#lifetime.aborted) {
+       return Promise.reject(new Error("vsock device is closed"));
+     }
+     const { key, controller } = this.#connection(this.#allocate_port(), port);
+@@ -604,7 +595,7 @@ class VirtioVsock extends VirtioDevice {
+   }
+ 
+   listen(port: number, handler: VsockHandler): VsockListener {
+-    assert(!this.stopped, "vsock device is closed");
++    assert(!this.#lifetime.aborted, "vsock device is closed");
+     assert(
+       Number.isInteger(port) && port > 0 && port < EPHEMERAL_PORT_BASE,
+       "vsock listen ports must be integers in 1-1073741823",
+@@ -630,20 +621,20 @@ class VirtioVsock extends VirtioDevice {
+       close,
+       dispatch: (key, controller) => {
+         active += 1;
+-        this.spawn(
+-          (async () => {
+-            try {
+-              await handler(controller.connection);
+-              controller.connection.close();
+-            } catch (error) {
+-              console.error(`vsock handler on port ${port} failed`, error);
+-              this.#abort(key, controller);
+-            } finally {
+-              active -= 1;
+-              settle();
+-            }
+-          })(),
+-        );
++        const running = (async () => {
++          try {
++            await handler(controller.connection);
++            controller.connection.close();
++          } catch (error) {
++            console.error(`vsock handler on port ${port} failed`, error);
++            this.#abort(key, controller);
++          } finally {
++            active -= 1;
++            settle();
++          }
++        })();
++        this.#handlers.add(running);
++        void running.finally(() => this.#handlers.delete(running));
+       },
+     });
+ 
+@@ -656,9 +647,11 @@ class VirtioVsock extends VirtioDevice {
+  * guest, defaulting to 3.
+  */
+ export function vsockDevice({ guestCid = 3n }: { guestCid?: bigint } = {}): VsockDevice {
+-  const device = new VirtioVsock(guestCid);
+-  return public_handle(device, {
+-    connect: (port: number, options?: { timeoutMs?: number }) => device.connect(port, options),
+-    listen: (port: number, handler: VsockHandler) => device.listen(port, handler),
+-  });
++  let driver!: VsockDriver;
++  const device = virtioDevice((context) => (driver = new VsockDriver(context, guestCid)));
++  return {
++    ...device,
++    connect: (port, options) => driver.connect(port, options),
++    listen: (port, handler) => driver.listen(port, handler),
++  };
+ }
+diff --git a/packages/lowland/src/machine/boot.ts b/packages/lowland/src/machine/boot.ts
+index e7d0e71c..f8446295 100644
+--- a/packages/lowland/src/machine/boot.ts
++++ b/packages/lowland/src/machine/boot.ts
+@@ -8,7 +8,7 @@ import {
+   type MachinePluginInput,
+   type MachineSetup,
+ } from "./plugin.ts";
+-import type { Device } from "./device.ts";
++import type { VirtioDevice } from "../virtio/index.ts";
+ import { assert, unreachable } from "../assert.ts";
+ import { asyncDispose, dispose } from "../disposal.ts";
+ import { read_wasm_memories } from "./wasm_binary.ts";
+@@ -142,7 +142,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+     boot_console_controller.close();
+   };
+   const args = [...(options.args ?? [])];
+-  const devices: Device[] = [];
++  const devices: VirtioDevice[] = [];
+   const archives: ArrayBufferView[] = [];
+   const plugins: MachinePlugin[] = [];
+   // One object for the whole machine, so that plugins can recognise it.
+@@ -154,6 +154,10 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+   };
+   try {
+     for (const input of options.plugins ?? []) {
++      if ("virtio" in input) {
++        devices.push(input);
++        continue;
++      }
+       const plugin = machinePlugin in input ? input[machinePlugin]() : input;
+       plugins.push(plugin);
+       await plugin.configure(setup);
+@@ -206,6 +210,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+   const close = () => void finish();
+ 
+   try {
++    bus.validate();
+     const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
+     if (options.initcpio) archives.unshift(await options.initcpio);
+     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
+diff --git a/packages/lowland/src/machine/bus.ts b/packages/lowland/src/machine/bus.ts
+index b25d52f9..0a8b75a5 100644
+--- a/packages/lowland/src/machine/bus.ts
++++ b/packages/lowland/src/machine/bus.ts
+@@ -2,15 +2,26 @@
+ 
+ import type { DeviceTreeNode } from "./devicetree.ts";
+ import type { Imports } from "./wasm.ts";
+-import type { BusDevice } from "../virtio/device.ts";
+-import { type Device, device_of } from "./device.ts";
++import { claim_transport, type VirtioDevice, type VirtioTransport } from "../virtio/index.ts";
+ 
+ /** A machine's virtio devices, in device-tree order. */
+ export class VirtioBus {
+-  readonly #devices: readonly BusDevice[];
++  readonly #devices: VirtioTransport[] = [];
++  #taken = false;
+ 
+-  constructor(devices: readonly Device[]) {
+-    this.#devices = devices.map(device_of);
++  /**
++   * Takes ownership of every device it can, so that `close()` releases them
++   * all. Call `validate()` before using them.
++   */
++  constructor(devices: readonly VirtioDevice[]) {
++    for (const { virtio } of devices) {
++      if (claim_transport(virtio)) this.#devices.push(virtio);
++      else this.#taken = true;
++    }
++  }
++
++  validate() {
++    if (this.#taken) throw new TypeError("virtio device already belongs to a machine or worker");
+   }
+ 
+   /** The `virtio{i}` device-tree nodes, keyed by node name. */
+@@ -68,9 +79,9 @@ export class VirtioBus {
+     };
+   }
+ 
+-  /** Shuts every device down, rejecting with the first failure. */
++  /** Closes every device, rejecting with the first failure. */
+   async close(): Promise<void> {
+-    const results = await Promise.allSettled(this.#devices.map((device) => device.shutdown()));
++    const results = await Promise.allSettled(this.#devices.map((device) => device.close()));
+     const failure = results.find((result) => result.status === "rejected");
+     if (failure) throw failure.reason;
+   }
+diff --git a/packages/lowland/src/machine/device.ts b/packages/lowland/src/machine/device.ts
+deleted file mode 100644
+index f1c02822..00000000
+--- a/packages/lowland/src/machine/device.ts
++++ /dev/null
+@@ -1,33 +0,0 @@
+-// SPDX-License-Identifier: MIT
+-
+-import type { BusDevice } from "../virtio/device.ts";
+-import { machinePlugin, type MachinePlugin, type MachinePluginProvider } from "./plugin.ts";
+-
+-const bus_device = Symbol("bus device");
+-
+-/** A device that can be attached to a machine. */
+-export interface Device extends MachinePluginProvider {
+-  /** Settles after the device has stopped and released its backend. */
+-  readonly closed: Promise<void>;
+-  readonly [bus_device]: BusDevice;
+-}
+-
+-/** Builds the public handle for a device, merging in its device-specific API. */
+-export function public_handle<API extends object>(device: BusDevice, api: API): Device & API {
+-  const plugin: MachinePlugin = {
+-    configure(setup) {
+-      setup.devices.add(handle);
+-    },
+-  };
+-  const handle: Device & API = Object.freeze({
+-    ...api,
+-    closed: device.closed,
+-    [bus_device]: device,
+-    [machinePlugin]: () => plugin,
+-  });
+-  return handle;
+-}
+-
+-export function device_of(handle: Device): BusDevice {
+-  return handle[bus_device];
+-}
+diff --git a/packages/lowland/src/machine/index.ts b/packages/lowland/src/machine/index.ts
+index 7202e660..00dc8e21 100644
+--- a/packages/lowland/src/machine/index.ts
++++ b/packages/lowland/src/machine/index.ts
+@@ -2,10 +2,23 @@
+ 
+ export { bootMachine, type BootMachineOptions, type Machine, MachinePanicError } from "./boot.ts";
+ export { bootConsole } from "./plugin.ts";
+-export type { Device } from "./device.ts";
+ export { blockDevice, type BlockStorage } from "../devices/block.ts";
+-export type { Endpoint } from "../platform.ts";
+-export { serveDevice, serveDeviceError, workerDevice } from "../devices/remote.ts";
++export {
++  type Endpoint,
++  RxQueue,
++  serveDevice,
++  serveDeviceError,
++  type VirtioContext,
++  type VirtioDevice,
++  type VirtioDevice as Device,
++  virtioDevice,
++  type VirtioDriver,
++  type VirtioTransport,
++  type Virtqueue,
++  type VirtqueueBuffer,
++  type VirtqueueChain,
++  workerDevice,
++} from "../virtio/index.ts";
+ export { type ConsoleDevice, consoleDevice } from "../devices/console.ts";
+ export { entropyDevice } from "../devices/entropy.ts";
+ export {
+diff --git a/packages/lowland/src/machine/plugin.test.ts b/packages/lowland/src/machine/plugin.test.ts
+index 20e2e0e6..9094cfd2 100644
+--- a/packages/lowland/src/machine/plugin.test.ts
++++ b/packages/lowland/src/machine/plugin.test.ts
+@@ -68,7 +68,7 @@ test("a failed configuration releases what earlier plugins contributed", async (
+     }),
+     (error) => error === failure,
+   );
+-  await disk.closed;
++  await disk.virtio.closed;
+   assert.equal(closed, true);
+   // The boot console lets go of its output once its pipe has ended.
+   await new Promise((resolve) => setTimeout(resolve));
+diff --git a/packages/lowland/src/machine/plugin.ts b/packages/lowland/src/machine/plugin.ts
+index febfe197..b22f9f78 100644
+--- a/packages/lowland/src/machine/plugin.ts
++++ b/packages/lowland/src/machine/plugin.ts
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
+ import type { Machine } from "./boot.ts";
+-import type { Device } from "./device.ts";
++import type { VirtioDevice } from "../virtio/index.ts";
+ 
+ /** Returns the machine plugin represented by a higher-level object. */
+ export const machinePlugin: unique symbol = Symbol("machinePlugin");
+@@ -11,8 +11,8 @@ export interface MachinePluginProvider {
+   [machinePlugin](): MachinePlugin;
+ }
+ 
+-/** A machine plugin or an object that provides one. */
+-export type MachinePluginInput = MachinePlugin | MachinePluginProvider;
++/** A machine plugin, an object that provides one, or a device to attach. */
++export type MachinePluginInput = MachinePlugin | MachinePluginProvider | VirtioDevice;
+ 
+ /** Kernel command-line arguments accumulated while configuring a machine. */
+ export interface KernelArguments {
+@@ -23,7 +23,7 @@ export interface KernelArguments {
+ /** Devices accumulated while configuring a machine. */
+ export interface MachineDevices {
+   /** Attaches devices in device-tree order. */
+-  add(...devices: Device[]): void;
++  add(...devices: VirtioDevice[]): void;
+ }
+ 
+ /** Initramfs archives accumulated while configuring a machine. */
+diff --git a/packages/lowland/src/network/network.ts b/packages/lowland/src/network/network.ts
+index 8c17722e..9bc77331 100644
+--- a/packages/lowland/src/network/network.ts
++++ b/packages/lowland/src/network/network.ts
+@@ -845,7 +845,7 @@ function attach_guest(network: Network, agent: GuestAgent): NetworkAttachment {
+       setup.args.add(`ip=${attachment.address}::${network.gateway}:255.255.255.0::eth0:off`);
+     },
+   };
+-  void attachment.device.closed.finally(() => attachment.close()).catch(() => {});
++  void attachment.device.virtio.closed.finally(() => attachment.close()).catch(() => {});
+ 
+   function connect(options: Omit<TcpConnectOptions, "hostname">): Promise<TcpConnection>;
+   function connect(options: Omit<UdpConnectOptions, "hostname">): Promise<UdpConnection>;
+diff --git a/packages/lowland/src/virtio/device.test.ts b/packages/lowland/src/virtio/device.test.ts
+index e6f813c7..6ddb555a 100644
+--- a/packages/lowland/src/virtio/device.test.ts
++++ b/packages/lowland/src/virtio/device.test.ts
+@@ -5,110 +5,147 @@
+ 
+ import assert from "node:assert/strict";
+ import test from "node:test";
+-import { blockDevice } from "../devices/block.ts";
+-import { attach_devices, close_device, TestDevice } from "../../test/virtio.ts";
+-import { serveDevice, workerDevice } from "../devices/remote.ts";
++import { blockDevice, consoleDevice, ethernetDevice, ethernetNetwork } from "../machine/index.ts";
++import { attach_devices, test_device } from "../../test/virtio.ts";
++import { serveDevice, workerDevice } from "./index.ts";
+ 
+-test("virtio reset invalidates stale chains and pending notifications", async () => {
+-  const reset_memory = new WebAssembly.Memory({
+-    initial: 1,
+-    maximum: 1,
+-    shared: true,
+-  });
++const turns = async (n = 10) => {
++  for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve));
++};
++
++/** Memory for one-descriptor queues, with a word for a reset to set. */
++function test_memory() {
++  const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
++  const done = 1024;
++  return {
++    memory,
++    done,
++    reset_done: () => new Int32Array(memory.buffer, done, 1)[0] === 1,
++    /** Offers a buffer at `address`, in a ring of one descriptor at `ring`. */
++    offer(ring: number, address: number, bytes = new Uint8Array(1), writable = true) {
++      new Uint8Array(memory.buffer).set(bytes, address);
++      const descriptor = new DataView(memory.buffer, ring, 16);
++      descriptor.setBigUint64(0, BigInt(address), true);
++      descriptor.setUint32(8, bytes.byteLength, true);
++      descriptor.setUint16(12, 0, true);
++      descriptor.setUint16(14, (1 << 7) | (writable ? 1 << 1 : 0), true);
++      return { used: () => (descriptor.getUint16(14, true) & (1 << 15)) !== 0 };
++    },
++  };
++}
++
++test("a reset waits for the kick that holds guest memory, and drops what it had", async () => {
++  const { memory, done, reset_done, offer } = test_memory();
+   const work = Promise.withResolvers<void>();
+-  let notifications = 0;
++  const signals: AbortSignal[] = [];
+   let resets = 0;
+   let interrupts = 0;
+-  let complete_stale_chain!: () => void;
+-  const device = new TestDevice(
++  const device = test_device(
+     [
+-      async (queue) => {
+-        notifications += 1;
++      async (_index, queue, signal) => {
++        signals.push(signal);
+         const [chain] = queue;
+         assert(chain);
+-        if (notifications === 1) {
+-          const [buffer] = chain;
+-          assert(buffer?.writable);
+-          complete_stale_chain = () => {
+-            buffer.array[0] = 0xaa;
+-            chain.release(1);
+-          };
+-          await work.promise;
+-        } else {
+-          chain.release(1);
+-        }
++        if (signals.length === 1) await work.promise;
++        chain.release(1);
+       },
+     ],
+     () => (resets += 1),
+   );
+   const imports = attach_devices({
+-    memory: reset_memory,
+-    devices: [device.handle],
+-    trigger_irq() {
+-      interrupts += 1;
+-    },
++    memory,
++    devices: [device],
++    trigger_irq: () => (interrupts += 1),
+     on_error(error) {
+       throw error;
+     },
+   });
+-  const queue_descriptor = (ring: number, address: number) => {
+-    const descriptor = new DataView(reset_memory.buffer, ring, 16);
+-    descriptor.setBigUint64(0, BigInt(address), true);
+-    descriptor.setUint32(8, 1, true);
+-    descriptor.setUint16(12, 0, true);
+-    descriptor.setUint16(14, (1 << 7) | (1 << 1), true);
+-    return descriptor;
+-  };
+ 
+-  const stale_descriptor = queue_descriptor(0, 64);
++  const stale = offer(0, 64);
+   imports.enable_vring(0, 0, 1, 0, 1);
+   imports.notify(0, 0);
+   imports.notify(0, 0);
+-  assert.equal(notifications, 1);
++  assert.equal(signals.length, 1);
+ 
+-  imports.reset(0, 0);
+-  assert.equal(resets, 1);
++  imports.reset(0, done);
+   // Linux deletes each queue after resetting the device. This must remain
+   // harmless even though reset already invalidated and detached the queue.
+   imports.disable_vring(0, 0);
+-  complete_stale_chain();
+-  await Promise.resolve();
+-  assert.equal(new Uint8Array(reset_memory.buffer, 64, 1)[0], 0);
+-  assert.equal(stale_descriptor.getUint32(8, true), 1);
+-  assert.equal(stale_descriptor.getUint16(14, true), (1 << 7) | (1 << 1));
+-  assert.equal(interrupts, 0);
++  await turns();
++  assert.equal(signals[0]!.aborted, true);
++  assert.equal(reset_done(), false, "the kick may still use guest memory");
++  assert.equal(resets, 0);
+ 
+   work.resolve();
+-  for (let i = 0; i < 10; i++) await Promise.resolve();
+-  assert.equal(notifications, 1, "reset discarded the coalesced old kick");
++  await turns();
++  assert.equal(reset_done(), true);
++  assert.equal(resets, 1);
++  assert.equal(stale.used(), false, "a stale chain is not completed");
++  assert.equal(interrupts, 0);
++  assert.equal(signals.length, 1, "reset discarded the coalesced old kick");
+ 
+-  const restored_descriptor = queue_descriptor(128, 192);
++  const restored = offer(128, 192);
+   imports.enable_vring(0, 0, 1, 128, 2);
+   imports.notify(0, 0);
+-  for (let i = 0; i < 10; i++) {
+-    if (restored_descriptor.getUint16(14, true) & (1 << 15)) break;
+-    await Promise.resolve();
+-  }
+-  assert.equal(notifications, 2);
+-  assert.equal(restored_descriptor.getUint32(8, true), 1);
+-  assert.notEqual(restored_descriptor.getUint16(14, true) & (1 << 15), 0);
+-  await Promise.resolve();
++  await turns();
++  assert.equal(signals.length, 2);
++  assert.equal(restored.used(), true);
+   assert.equal(interrupts, 1);
++  await device.virtio.close();
++});
++
++test("a reader that never takes the output does not hold up a reset", async () => {
++  const taken: string[] = [];
++  const stall = (reader: string) => {
++    taken.push(reader);
++    return new Promise<void>(() => {});
++  };
++  const network = ethernetNetwork();
++  const nic = ethernetDevice(network);
++  // The switch waits only for a port that it knows, so this one says its
++  // address: all zeroes.
++  await network.addPort(() => stall("port")).send(new Uint8Array(14));
++  // After the 12-byte virtio header, a frame from another address to that one.
++  const frame = new Uint8Array(12 + 14);
++  frame[12 + 11] = 1;
++
++  const output = new WritableStream({ write: () => stall("console") });
++  for (const device of [consoleDevice(null, output), nic]) {
++    const { memory, done, reset_done, offer } = test_memory();
++    const imports = attach_devices({
++      memory,
++      devices: [device],
++      trigger_irq() {},
++      on_error(error) {
++        throw error;
++      },
++    });
++    const transmit = offer(0, 64, frame, false);
++    imports.enable_vring(0, 1, 1, 0, 1);
++    imports.notify(0, 1);
++    await turns();
++    assert.equal(transmit.used(), false, "the reader throttles the guest");
++    imports.reset(0, done);
++    await turns();
++    assert.equal(reset_done(), true);
++    assert.equal(transmit.used(), false);
++  }
++  assert.deepEqual(taken, ["console", "port"]);
+ });
+ 
+ test("a virtqueue rejects an indirect table longer than the queue", async () => {
+   const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+   let kicked = false;
+   const failure = Promise.withResolvers<unknown>();
+-  const device = new TestDevice([
+-    (queue) => {
++  const device = test_device([
++    (_index, queue) => {
+       kicked = true;
+       for (const _chain of queue);
+     },
+   ]);
+   const imports = attach_devices({
+     memory,
+-    devices: [device.handle],
++    devices: [device],
+     trigger_irq() {},
+     on_error: failure.resolve,
+   });
+@@ -121,7 +158,7 @@ test("a virtqueue rejects an indirect table longer than the queue", async () =>
+   imports.notify(0, 0);
+   assert.match(String(await failure.promise), /malformed indirect buffer/);
+   assert(kicked);
+-  await close_device(device.handle).catch(() => {});
++  await device.virtio.close().catch(() => {});
+ });
+ 
+ test("a worker-device failure after ready is observed before attachment", async () => {
+@@ -137,10 +174,10 @@ test("a worker-device failure after ready is observed before attachment", async
+     type: "error",
+     error: { name: "Error", message: "worker failed after ready" },
+   });
+-  await assert.rejects(device.closed, /worker failed after ready/);
+-  await assert.rejects(close_device(device), /worker failed after ready/);
++  await assert.rejects(device.virtio.closed, /worker failed after ready/);
++  await assert.rejects(device.virtio.close(), /worker failed after ready/);
+ 
+-  await close_device(served);
++  await served.virtio.close();
+   channel.port1.close();
+   channel.port2.close();
+ });
+diff --git a/packages/lowland/src/virtio/device.ts b/packages/lowland/src/virtio/device.ts
+index 69538941..c18ada50 100644
+--- a/packages/lowland/src/virtio/device.ts
++++ b/packages/lowland/src/virtio/device.ts
+@@ -9,6 +9,11 @@ import {
+   type VirtqueueCompletion,
+ } from "./queue.ts";
+ 
++/** Virtio hardware for one machine. Each transport belongs to a single machine. */
++export interface VirtioDevice {
++  readonly virtio: VirtioTransport;
++}
++
+ /** One attachment of a device to a machine's virtio bus. */
+ export interface ConnectedVirtioDevice {
+   set_features(features: bigint): void;
+@@ -34,152 +39,195 @@ export interface VirtioConnectionContext {
+   publish_config?(irq: number, config: Uint8Array, interrupt: boolean): void;
+ }
+ 
+-/**
+- * What the bus needs from a device. `VirtioDevice` implements it for devices
+- * on this thread; `workerDevice` implements it for a device in a worker.
+- */
+-export interface BusDevice {
++/** Live hardware, owned by the caller until handed to a machine or worker. */
++export interface VirtioTransport {
+   readonly id: number;
+   /** Every offered feature, including the transport's. */
+   readonly features: bigint;
+   readonly config: Uint8Array;
+   readonly queues: number;
++  /** Settles after outstanding work drains and the backend is released. */
+   readonly closed: Promise<void>;
++  /** Release unused hardware before handing it off. Idempotent. */
++  close(): Promise<void>;
++  /** For the machine or `serveDevice()` that owns the transport. */
+   attach(context: VirtioConnectionContext): ConnectedVirtioDevice;
+-  /** Idempotently stops the device and releases its backend. */
+-  shutdown(): Promise<void>;
+ }
+ 
+-export interface VirtioDeviceOptions {
++// A second owner must never shut down a live transport, even while the
++// first owner is loading the kernel or waiting for a worker to connect.
++const owned = new WeakSet<VirtioTransport>();
++
++export function claim_transport(transport: VirtioTransport) {
++  if (owned.has(transport)) return false;
++  owned.add(transport);
++  return true;
++}
++
++/** What the transport gives a driver, for as long as the device exists. */
++export interface VirtioContext {
++  /**
++   * Aborts when the device starts closing, for work that is not tied to a
++   * queue, such as reading a host stream. `close()` runs after it.
++   */
++  readonly signal: AbortSignal;
++  /**
++   * Keeps guest memory in place for work that outlives its kick, such as a
++   * request handled alongside later ones. A reset and a close wait for it to
++   * settle. A rejection crashes the machine, like a failed kick.
++   */
++  waitUntil(work: PromiseLike<unknown>): void;
++  /** Publishes the bytes now in the driver's `config` and interrupts the guest. */
++  updateConfig(): void;
++}
++
++/** Device-specific operations for {@link virtioDevice}. */
++export interface VirtioDriver {
+   /** The virtio device ID, such as 1 for net or 3 for console. */
+-  id: number;
+-  queues: number;
++  readonly id: number;
++  readonly queues: number;
+   /** Device-specific feature bits. The transport's are added automatically. */
+-  features?: bigint;
+-  /** The device's configuration space, at most 256 bytes. */
+-  config?: Uint8Array;
++  readonly features?: bigint;
++  /**
++   * The device's configuration space, at most 256 bytes. Change the bytes in
++   * place, then call `updateConfig()`. Its size is fixed.
++   */
++  readonly config?: Uint8Array;
+   /**
+-   * Present descriptors as views of guest memory instead of copies. A guest
+-   * reset then waits for the device's kicks and spawned work in flight, so
+-   * that work must stop touching its views when it settles.
++   * Drain available chains and release each with the byte count written.
++   * Kicks on the same queue are serialized and coalesced, so await host I/O
++   * here, never another kick on this queue. A thrown error crashes the machine.
++   *
++   * `signal` aborts when the guest takes the queue back, by a reset or because
++   * the device closes. The guest waits for the kick to settle, so stop waiting
++   * for anything that may never happen, such as a reader of the output.
+    */
+-  views?: boolean;
++  kick(index: number, queue: Virtqueue, signal: AbortSignal): void | PromiseLike<void>;
++  /** Forget guest state after a driver reset. No kick or `waitUntil` work is in flight. */
++  reset?(): void | PromiseLike<void>;
++  /** Release the backend, once, after the last kick and `waitUntil` work settles. */
++  close?(): void | PromiseLike<void>;
++}
++
++/**
++ * Build a device on the common virtio transport: feature negotiation, packed
++ * virtqueues, interrupts and orderly reset. The kernel must include a driver
++ * for the virtio ID and feature bits.
++ *
++ * Buffers are the guest's own memory. Use them only until the chain is
++ * released, or until the kick or `waitUntil` work holding them settles. Copy
++ * bytes to keep them, or to check them before acting on them, because the
++ * guest can change them at any time.
++ */
++export function virtioDevice(setup: (context: VirtioContext) => VirtioDriver): VirtioDevice {
++  return { virtio: new DriverTransport(setup) };
+ }
+ 
+ interface QueueState {
+-  queue?: PackedVirtqueue;
+-  /** A kernel notification arrived while its previous kick was in flight. */
+-  pending: boolean;
+-  notifying: boolean;
++  queue: PackedVirtqueue;
++  /** Aborted when the guest takes the queue back. */
++  lifetime: AbortController;
++}
++
++interface Attachment {
++  revoke(): void;
++  update_config?(): void;
+ }
+ 
+-/** The base of every device implemented on this side of the bus. */
+-export abstract class VirtioDevice implements BusDevice {
++class DriverTransport implements VirtioTransport {
+   readonly id: number;
+   readonly features: bigint;
+-  /** Mutate in place, then call `update_config()`. Its size is fixed. */
+   readonly config: Uint8Array;
+   readonly queues: number;
+   readonly closed: Promise<void>;
+ 
+-  #closed = Promise.withResolvers<void>();
+-  #stopped = false;
+-  #active = new Set<Promise<void>>();
+-  #attached: { config: Uint8Array; raise(): void } | undefined;
++  readonly #driver: VirtioDriver;
++  readonly #lifetime = new AbortController();
++  readonly #closed = Promise.withResolvers<void>();
++  /** Kicks, resets and `waitUntil` work, all of which may hold guest memory. */
++  readonly #active = new Set<Promise<void>>();
++  #attachment: Attachment | undefined;
+   #config_pending = false;
+-  #views: boolean;
+   #on_error: (error: unknown) => void = () => {};
+ 
+-  constructor({
+-    id,
+-    queues,
+-    features = 0n,
+-    config = new Uint8Array(),
+-    views = false,
+-  }: VirtioDeviceOptions) {
++  constructor(setup: (context: VirtioContext) => VirtioDriver) {
++    this.closed = this.#closed.promise;
++    // Lifecycle promises do not cause unhandled rejections merely because a
++    // consumer chooses not to observe them.
++    void this.closed.catch(() => {});
++    const driver = setup({
++      signal: this.#lifetime.signal,
++      waitUntil: (work) => this.#wait_until(work),
++      updateConfig: () => this.#update_config(),
++    });
++    const { id, queues, features = 0n, config = new Uint8Array() } = driver;
++    assert(Number.isInteger(id) && id > 0 && id <= 0xffffffff, "invalid virtio device ID");
++    assert(
++      Number.isInteger(queues) && queues >= 0 && queues <= 0xffff,
++      "invalid virtio queue count",
++    );
++    assert(config.byteLength <= 256, "virtio config exceeds 256 bytes");
++    this.#driver = driver;
+     this.id = id;
+-    this.#views = views;
+     this.queues = queues;
++    this.config = config;
+     this.features =
+       TransportFeatures.VERSION_1 |
+       TransportFeatures.RING_PACKED |
+       TransportFeatures.INDIRECT_DESC |
+       features;
+-    this.config = config;
+-    this.closed = this.#closed.promise;
+-    // Lifecycle promises do not cause unhandled rejections merely because a
+-    // consumer chooses not to observe them.
+-    void this.closed.catch(() => {});
+   }
+ 
+-  /**
+-   * Called when the guest notifies `vq`, once per kick, and settled before
+-   * the next kick on that queue is delivered: kicks that arrive meanwhile are
+-   * coalesced into one follow-up call. A kick must therefore never await
+-   * guest activity - more chains, or another kick - because kicks only reach
+-   * a settled handler. Host data that waits for guest buffers belongs in an
+-   * `RxQueue`. Awaiting host I/O is fine. Errors are reported to the machine.
+-   */
+-  protected abstract kick(vq: number, queue: Virtqueue): void | PromiseLike<void>;
+-
+-  /** The guest reset the device: drop guest-owned state, keep host state. */
+-  protected reset(): void {}
+-
+-  /** Synchronously starts whatever cancellation in-flight kicks need to settle. */
+-  protected stop(): void {}
+-
+-  /** Releases the backend, after in-flight kicks have settled. Called once. */
+-  protected close(): void | PromiseLike<void> {}
+-
+-  /** Whether the device has started shutting down. */
+-  protected get stopped() {
+-    return this.#stopped;
++  get #stopped() {
++    return this.#lifetime.signal.aborted;
+   }
+ 
+-  /** Publishes `config` to the guest and raises a config-change interrupt. */
+-  protected update_config() {
++  #update_config() {
+     if (this.#stopped) return;
+-    if (!this.#attached) {
+-      this.#config_pending = true;
+-      return;
+-    }
+-    this.#attached.config.set(this.config);
+-    this.#attached.raise();
++    if (this.#attachment?.update_config) this.#attachment.update_config();
++    else this.#config_pending = true;
+   }
+ 
+-  /**
+-   * Runs work that outlives its kick, such as a request processed
+-   * concurrently with later ones. Shutdown waits for it before `close()`, and
+-   * a failure is reported to the machine like a failed kick.
+-   */
+-  protected spawn(work: Promise<void>) {
+-    this.#active.add(work);
+-    // Leave the active set before reporting: the report may shut the device
+-    // down, and shutdown waits for the active set to empty.
+-    void work
+-      .finally(() => this.#active.delete(work))
++  #wait_until(work: PromiseLike<unknown>) {
++    const settled = Promise.resolve(work).then(() => {});
++    this.#active.add(settled);
++    // Leave the active set before reporting: the report may close the device,
++    // and closing waits for the active set to empty.
++    void settled
++      .finally(() => this.#active.delete(settled))
+       .catch((error) => {
+         this.#on_error(error);
+       });
+   }
+ 
+-  shutdown(): Promise<void> {
++  // Register before calling into the driver. Both kick and reset can
++  // reentrantly start a close, which must wait for the call to finish.
++  #track(run: () => void | PromiseLike<void>): Promise<void> {
++    const completion = Promise.withResolvers<void>();
++    this.#active.add(completion.promise);
++    try {
++      completion.resolve(run());
++    } catch (error) {
++      completion.reject(error);
++    }
++    return completion.promise.finally(() => this.#active.delete(completion.promise));
++  }
++
++  close(): Promise<void> {
+     if (this.#stopped) return this.closed;
+-    this.#stopped = true;
++    this.#on_error = () => {};
++    this.#lifetime.abort();
++    this.#attachment?.revoke();
++    this.#attachment = undefined;
+     void (async () => {
+       let failure: PromiseRejectedResult | undefined;
+-      try {
+-        this.stop();
+-      } catch (reason) {
+-        failure = { status: "rejected", reason };
+-      }
+-      // Work in flight may spawn more before it settles.
++      // Work in flight may start more before it settles.
+       while (this.#active.size > 0) {
+         const results = await Promise.allSettled(this.#active);
+         failure ??= results.find((result) => result.status === "rejected");
+       }
+       try {
+-        await this.close();
++        await this.#driver.close?.();
+       } catch (reason) {
+         failure ??= { status: "rejected", reason };
+       }
+@@ -188,46 +236,54 @@ export abstract class VirtioDevice implements BusDevice {
+     return this.closed;
+   }
+ 
+-  #dispatch(vq: number, queue: Virtqueue): Promise<void> | undefined {
+-    if (this.#stopped) return;
+-    const completion = Promise.withResolvers<void>();
+-    // Track the kick before running it, so a kick that reentrantly shuts the
+-    // device down is still awaited before close().
+-    this.#active.add(completion.promise);
+-    try {
+-      Promise.resolve(this.kick(vq, queue)).then(completion.resolve, completion.reject);
+-    } catch (error) {
+-      completion.reject(error);
+-    }
+-    void completion.promise.finally(() => this.#active.delete(completion.promise)).catch(() => {});
+-    return completion.promise;
+-  }
+-
+   attach(context: VirtioConnectionContext): ConnectedVirtioDevice {
+     assert(!this.#stopped, "cannot attach a closed virtio device");
+-    assert(!this.#attached, "virtio device is already attached");
++    assert(!this.#attachment, "virtio device is already attached");
+     this.#on_error = context.on_error;
+-    const queues = Array.from({ length: this.queues }, (): QueueState => ({
+-      pending: false,
+-      notifying: false,
+-    }));
++    const states: (QueueState | undefined)[] = [];
++    // Notifications outlive the queue they arrived on: Linux can notify a
++    // queue as it is enabled, and a kick can settle after its queue is gone.
++    const pending = new Set<number>();
++    const kicking = new Set<number>();
++    const check_queue = (vq: number) =>
++      assert(vq >= 0 && vq < this.queues, `virtio device has no queue ${vq}`);
+ 
+     const drain = async (vq: number) => {
+-      const state = queues[vq]!;
+-      if (state.notifying || !state.queue) return;
+-      state.notifying = true;
++      if (kicking.has(vq)) return;
++      kicking.add(vq);
+       try {
+-        do {
+-          state.pending = false;
+-          await this.#dispatch(vq, state.queue);
+-        } while (state.pending && state.queue);
+-      } catch (error) {
+-        context.on_error(error);
++        for (let state; pending.has(vq) && (state = states[vq]);) {
++          const { queue, lifetime } = state;
++          pending.delete(vq);
++          try {
++            await this.#track(() => this.#driver.kick(vq, queue, lifetime.signal));
++          } catch (error) {
++            // A kick that failed because it lost its queue is not a failure.
++            if (states[vq] !== state) continue;
++            context.on_error(error);
++            return;
++          }
++        }
+       } finally {
+-        state.notifying = false;
++        kicking.delete(vq);
+       }
+     };
+ 
++    const disable_queue = (vq: number) => {
++      pending.delete(vq);
++      const state = states[vq];
++      if (!state) return;
++      states[vq] = undefined;
++      state.queue.invalidate();
++      state.lifetime.abort();
++    };
++    const revoke = () => {
++      for (const vq of states.keys()) disable_queue(vq);
++      pending.clear();
++    };
++    const attachment: Attachment = { revoke };
++    this.#attachment = attachment;
++
+     return {
+       set_features: (features) => {
+         assert(
+@@ -236,26 +292,27 @@ export abstract class VirtioDevice implements BusDevice {
+         );
+       },
+       setup: (config_irq, config_address, config_length) => {
++        assert(config_length >= this.config.byteLength, "config space too small");
+         const config = context.config_target
+           ? context.config_target(config_length)
+           : new Uint8Array(context.memory.buffer, config_address, config_length);
+         config.set(this.config);
+-        this.#attached = {
+-          config,
+-          raise: () => {
+-            if (context.publish_config) context.publish_config(config_irq, config.slice(), true);
+-            else context.trigger_irq(config_irq);
+-          },
++        attachment.update_config = () => {
++          config.set(this.config);
++          if (context.publish_config) context.publish_config(config_irq, config.slice(), true);
++          else context.trigger_irq(config_irq);
+         };
+         context.publish_config?.(config_irq, config.slice(), false);
+         if (this.#config_pending) {
+           this.#config_pending = false;
+-          this.update_config();
++          this.#update_config();
+         }
+       },
+       enable_queue: (vq, size, descriptor_address, irq) => {
+-        const state = queues[vq]!;
+-        state.queue = undefined;
++        check_queue(vq);
++        if (this.#stopped) return;
++        const was_pending = pending.has(vq);
++        disable_queue(vq);
+         let armed = false;
+         const queue = new PackedVirtqueue(
+           context.memory,
+@@ -272,34 +329,30 @@ export abstract class VirtioDevice implements BusDevice {
+             armed = true;
+             queueMicrotask(() => {
+               armed = false;
+-              if (state.queue === queue) context.trigger_irq(irq);
++              if (states[vq]?.queue === queue) context.trigger_irq(irq);
+             });
+           },
+-          () => state.queue === queue && (context.queue_is_current?.(vq) ?? true),
+-          this.#views,
++          () => context.queue_is_current?.(vq) ?? true,
+         );
+-        state.queue = queue;
+-        if (state.pending) void drain(vq);
+-      },
+-      disable_queue: (vq) => {
+-        const state = queues[vq]!;
+-        state.queue = undefined;
+-        state.pending = false;
++        states[vq] = { queue, lifetime: new AbortController() };
++        if (!was_pending) return;
++        pending.add(vq);
++        void drain(vq);
+       },
++      disable_queue,
+       notify: (vq) => {
+-        queues[vq]!.pending = true;
++        check_queue(vq);
++        if (this.#stopped) return;
++        pending.add(vq);
+         void drain(vq);
+       },
+-      reset: () => {
+-        for (const state of queues) {
+-          state.queue = undefined;
+-          state.pending = false;
+-        }
+-        if (!this.#stopped) this.reset();
+-        // Copies keep stale work away from guest memory. Views do not, so
+-        // the guest must wait for the work that holds them.
+-        if (!this.#views) return Promise.resolve();
+-        return Promise.allSettled(this.#active).then(() => {});
++      reset: async () => {
++        revoke();
++        // The guest reuses its memory once this settles, so everything that
++        // may hold a buffer must have finished with it.
++        while (this.#active.size > 0) await Promise.allSettled(this.#active);
++        if (this.#stopped) return;
++        await this.#track(() => this.#driver.reset?.());
+       },
+     };
+   }
+diff --git a/packages/lowland/src/virtio/index.ts b/packages/lowland/src/virtio/index.ts
+new file mode 100644
+index 00000000..f4c33e24
+--- /dev/null
++++ b/packages/lowland/src/virtio/index.ts
+@@ -0,0 +1,19 @@
++// SPDX-License-Identifier: MIT
++
++// The virtio transport: what a device is, and how it reaches guest memory
++// from this thread or a worker. lowland/machine publishes it. It stands apart
++// so that the devices in lowland/devices do not load the machine, and with it
++// the kernel, into a bundle that never boots one.
++
++export {
++  type VirtioContext,
++  type VirtioDevice,
++  type VirtioDriver,
++  type VirtioTransport,
++  virtioDevice,
++} from "./device.ts";
++export type { Virtqueue, VirtqueueBuffer, VirtqueueChain } from "./queue.ts";
++export { RxQueue } from "./rx.ts";
++export { type Endpoint, serveDevice, serveDeviceError, workerDevice } from "./remote.ts";
++// For the machine's bus. lowland/machine does not publish it.
++export { claim_transport } from "./device.ts";
+diff --git a/packages/lowland/src/virtio/queue.ts b/packages/lowland/src/virtio/queue.ts
+index 2f8b4168..52867712 100644
+--- a/packages/lowland/src/virtio/queue.ts
++++ b/packages/lowland/src/virtio/queue.ts
+@@ -31,121 +31,31 @@ interface Descriptor {
+   flags: number;
+ }
+ 
+-/** One descriptor's view into the machine's memory. */
++/** One buffer of a chain, in place in the guest's memory. */
+ export interface VirtqueueBuffer {
+   /**
+-   * The descriptor's bytes: a private copy. A writable copy starts zeroed,
+-   * not with the guest's contents, and release writes back only the bytes it
+-   * reports as written. On a queue created with views it is guest memory
+-   * itself, which the device must stop touching once it releases the chain.
++   * The guest's own memory. Stop using it once the chain is released, or once
++   * the kick or `waitUntil` work holding it settles. The guest can change the
++   * bytes at any time, and APIs such as Web Crypto refuse shared memory: copy
++   * them with `slice()` first in both cases.
+    */
+-  readonly array: Uint8Array;
++  readonly array: Uint8Array<SharedArrayBuffer>;
+   /** Whether the guest driver allows the device to write to this buffer. */
+   readonly writable: boolean;
+ }
+ 
+-/** A chain of descriptors making up one request. */
++/** A request: the buffers the guest gives the device, until it is released. */
+ export interface VirtqueueChain extends Iterable<VirtqueueBuffer> {
+-  /** Completes the chain, reporting how many bytes the device wrote. */
++  /**
++   * Hands the buffers back, reporting how many bytes the device wrote from the
++   * start of the writable ones. Does nothing if the guest has reset the queue.
++   */
+   release(written: number): void;
+ }
+ 
+-/**
+- * A virtqueue, as seen by a device handler: iterate it to take the chains
+- * the guest queued for this kick. Each kick needs a fresh iteration - an
+- * iterator is single-shot and stays exhausted once the ring is empty, so
+- * never hold one across an `await`.
+- */
++/** The chains the guest has made available. Iterating takes them. */
+ export interface Virtqueue extends Iterable<VirtqueueChain> {}
+ 
+-class Chain implements VirtqueueChain {
+-  #buffers: VirtqueueBuffer[];
+-  #writable: { address: number; offset: number; length: number }[] = [];
+-  #writable_length = 0;
+-  #scratch: ArrayBuffer | undefined;
+-  #release: (written: number, outputs: VirtqueueOutput[]) => void;
+-
+-  constructor(
+-    memory: WebAssembly.Memory,
+-    desc: Descriptor[],
+-    views: boolean,
+-    release: (written: number, outputs: VirtqueueOutput[]) => void,
+-  ) {
+-    // Readable copies share one allocation in chain order, as do writable
+-    // ones, so adjacent descriptors are adjacent views a device can hand to
+-    // storage in one call.
+-    const readable = new ArrayBuffer(
+-      views
+-        ? 0
+-        : desc.reduce(
+-            (total, descriptor) =>
+-              descriptor.flags & DescriptorFlags.WRITE ? total : total + descriptor.len,
+-            0,
+-          ),
+-    );
+-    let readable_offset = 0;
+-    this.#buffers = desc.map((descriptor) => {
+-      const address = Number(descriptor.addr);
+-      const writable = (descriptor.flags & DescriptorFlags.WRITE) !== 0;
+-      // A view is safe across awaits only because reset waits for the
+-      // device to finish with it. Otherwise device work that outlives the
+-      // queue generation works on a copy, written back only when release
+-      // proves the chain is still valid.
+-      if (views) {
+-        return { array: new Uint8Array(memory.buffer, address, descriptor.len), writable };
+-      }
+-      if (writable) {
+-        // The device never reads a writable buffer's guest contents, so its
+-        // copy starts zeroed and is allocated only once the device touches
+-        // it. A console posts 256 receive buffers of 64 KiB; copying them
+-        // all in cost 16 MiB per kick.
+-        const span = { address, offset: this.#writable_length, length: descriptor.len };
+-        this.#writable.push(span);
+-        this.#writable_length += descriptor.len;
+-        let array: Uint8Array<ArrayBuffer> | undefined;
+-        const chain = this;
+-        return {
+-          get array() {
+-            return (array ??= new Uint8Array(chain.#allocate(), span.offset, span.length));
+-          },
+-          writable,
+-        };
+-      }
+-      const copy = new Uint8Array(readable, readable_offset, descriptor.len);
+-      readable_offset += descriptor.len;
+-      copy.set(new Uint8Array(memory.buffer, address, descriptor.len));
+-      return { array: copy, writable };
+-    });
+-    this.#release = release;
+-  }
+-
+-  #allocate() {
+-    return (this.#scratch ??= new ArrayBuffer(this.#writable_length));
+-  }
+-
+-  release(written: number) {
+-    // The device reports how many bytes it wrote from the start of the
+-    // writable buffers, and the driver may not rely on anything past them,
+-    // so only those are written back.
+-    const outputs: VirtqueueOutput[] = [];
+-    const scratch = this.#scratch;
+-    if (scratch) {
+-      for (const { address, offset, length } of this.#writable) {
+-        if (offset >= written) break;
+-        outputs.push({
+-          address,
+-          data: new Uint8Array(scratch, offset, Math.min(length, written - offset)),
+-        });
+-      }
+-    }
+-    this.#release(written, outputs);
+-  }
+-
+-  *[Symbol.iterator]() {
+-    yield* this.#buffers;
+-  }
+-}
+-
+ // The flags make a descriptor visible to the other side, so they are written
+ // with a release store after the rest of it and read with an acquire load
+ // before the rest of it. Descriptors are 16-byte aligned, so the flags are a
+@@ -156,27 +66,17 @@ const flags_index = (memory: WebAssembly.Memory, descriptor_address: number) =>
+   return [flags, (descriptor_address + FLAGS_OFFSET) >>> 1] as const;
+ };
+ 
+-export interface VirtqueueOutput {
+-  address: number;
+-  data: Uint8Array;
+-}
+-
+ export interface VirtqueueCompletion {
+   descriptor_address: number;
+   id: number;
+   written: number;
+   flags: number;
+-  outputs: VirtqueueOutput[];
+ }
+ 
+ export function publish_virtqueue_completion(
+   memory: WebAssembly.Memory,
+   completion: VirtqueueCompletion,
+ ) {
+-  for (const { address, data } of completion.outputs) {
+-    new Uint8Array(memory.buffer, address, data.byteLength).set(data);
+-  }
+-
+   const descriptor = VirtqDescriptor.get(
+     new DataView(memory.buffer),
+     completion.descriptor_address,
+@@ -192,19 +92,18 @@ export class PackedVirtqueue implements Virtqueue {
+   #desc_addr: number;
+   #publish: (completion: VirtqueueCompletion) => void;
+   #is_current: () => boolean;
+-  #views: boolean;
+   #avail_wrap = true;
+   #used_wrap = true;
+   #used_idx = 0;
+   #avail_idx = 0;
++  #valid = true;
+ 
+   constructor(
+     memory: WebAssembly.Memory,
+     size: number,
+     desc_addr: number,
+     publish: (completion: VirtqueueCompletion) => void,
+-    is_current: () => boolean,
+-    views: boolean,
++    is_current: () => boolean = () => true,
+   ) {
+     assert(size !== 0);
+     assert(desc_addr % VirtqDescriptor.size === 0, "packed ring must be 16-byte aligned");
+@@ -213,7 +112,10 @@ export class PackedVirtqueue implements Virtqueue {
+     this.#desc_addr = desc_addr;
+     this.#publish = publish;
+     this.#is_current = is_current;
+-    this.#views = views;
++  }
++
++  invalidate() {
++    this.#valid = false;
+   }
+ 
+   #descriptor(index: number) {
+@@ -273,18 +175,23 @@ export class PackedVirtqueue implements Virtqueue {
+       chain_desc = this.#indirect_descriptors(Number(desc.addr), count);
+     }
+ 
+-    const chain = new Chain(this.#memory, chain_desc, this.#views, (written, outputs) =>
+-      this.#release(id, skip, written, outputs),
+-    );
++    const buffers = chain_desc.map(({ addr, len, flags }): VirtqueueBuffer => ({
++      array: new Uint8Array(this.#memory.buffer as unknown as SharedArrayBuffer, Number(addr), len),
++      writable: (flags & DescriptorFlags.WRITE) !== 0,
++    }));
++    const chain: VirtqueueChain = {
++      release: (written) => this.#release(id, skip, written),
++      [Symbol.iterator]: () => buffers[Symbol.iterator](),
++    };
+     // A remote reset can revoke this queue while its descriptors are being
+-    // copied. Never expose a mixture of the old and replacement queue to the
++    // read. Never expose a mixture of the old and replacement queue to the
+     // device; advancing the stale cursor is harmless because reset replaces it.
+     return this.#is_current() ? chain : null;
+   }
+ 
+   *[Symbol.iterator]() {
+     let chain;
+-    while (this.#is_current() && (chain = this.#pop())) yield chain;
++    while (this.#valid && this.#is_current() && (chain = this.#pop())) yield chain;
+   }
+ 
+   #advance() {
+@@ -305,8 +212,8 @@ export class PackedVirtqueue implements Virtqueue {
+     return index;
+   }
+ 
+-  #release(id: number, skip: number, written: number, outputs: VirtqueueOutput[]) {
+-    if (!this.#is_current()) return;
++  #release(id: number, skip: number, written: number) {
++    if (!this.#valid || !this.#is_current()) return;
+ 
+     const desc = VirtqDescriptor.get(
+       new DataView(this.#memory.buffer),
+@@ -327,7 +234,6 @@ export class PackedVirtqueue implements Virtqueue {
+       id,
+       written,
+       flags,
+-      outputs,
+     };
+ 
+     this.#used_idx += skip;
+diff --git a/packages/lowland/src/devices/remote.ts b/packages/lowland/src/virtio/remote.ts
+similarity index 89%
+rename from packages/lowland/src/devices/remote.ts
+rename to packages/lowland/src/virtio/remote.ts
+index 7db3c9b2..b5f6dd97 100644
+--- a/packages/lowland/src/devices/remote.ts
++++ b/packages/lowland/src/virtio/remote.ts
+@@ -2,22 +2,23 @@
+ 
+ import { assert } from "../assert.ts";
+ import { type Endpoint, platform } from "../platform.ts";
+-import { type Device, device_of, public_handle } from "../machine/device.ts";
+-import type {
+-  BusDevice,
+-  ConnectedVirtioDevice,
+-  VirtioConnectionContext,
+-} from "../virtio/device.ts";
+-import { publish_virtqueue_completion, type VirtqueueCompletion } from "../virtio/queue.ts";
++import {
++  claim_transport,
++  type ConnectedVirtioDevice,
++  type VirtioConnectionContext,
++  type VirtioDevice,
++  type VirtioTransport,
++} from "./device.ts";
++import { publish_virtqueue_completion, type VirtqueueCompletion } from "./queue.ts";
++export type { Endpoint } from "../platform.ts";
+ 
+ /*
+  * The queue protocol deliberately has no request IDs. Transport operations
+  * flow to the worker in MessagePort order. Completions flow back in the other
+  * direction. Cross-direction queue coordination is the shared revocation array
+  * used by reset, plus one acknowledgement per reset once the worker has
+- * finished with guest memory. Copied descriptor payloads are transferred back,
+- * then committed to guest memory by the main thread; a device with views
+- * writes guest memory in place from the worker.
++ * finished with guest memory, which it reads and writes in place. Only the
++ * main thread publishes a completion, so none can pass a reset.
+  */
+ 
+ interface SerializedError {
+@@ -89,14 +90,14 @@ const deserialize_error = ({ name, message, stack }: SerializedError) => {
+  * caller needs to initialize a worker with other data, or serve several
+  * devices from one worker. Closing the device closes this protocol and its
+  * driver; ownership of the Worker or MessagePort remains with the caller. The
+- * caller must keep that endpoint alive until `device.closed` settles.
++ * caller must keep that endpoint alive until `device.virtio.closed` settles.
+  *
+  * @example
+  * ```ts
+  * const device = await workerDevice(new Worker("./disk-worker.js", { type: "module" }));
+  * ```
+  */
+-export function workerDevice(endpoint: Endpoint): Promise<Device> {
++export function workerDevice(endpoint: Endpoint): Promise<VirtioDevice> {
+   endpoint.start?.();
+ 
+   return new Promise((resolve, reject) => {
+@@ -124,7 +125,7 @@ export function workerDevice(endpoint: Endpoint): Promise<Device> {
+   });
+ }
+ 
+-function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): Device {
++function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): VirtioDevice {
+   const config = ready.config.slice();
+   const close_completion = Promise.withResolvers<void>();
+   void close_completion.promise.catch(() => {});
+@@ -169,7 +170,7 @@ function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): Device {
+     error: endpoint_failure,
+   });
+ 
+-  const transport: BusDevice = {
++  const transport: VirtioTransport = {
+     id: ready.device_id,
+     features: ready.features,
+     config,
+@@ -181,7 +182,7 @@ function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): Device {
+       connection = connect_remote_device(endpoint, transport, context);
+       return connection.device;
+     },
+-    shutdown() {
++    close() {
+       if (close_started) return close_completion.promise;
+       close_started = true;
+       connection?.revoke();
+@@ -189,12 +190,12 @@ function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): Device {
+       return close_completion.promise;
+     },
+   };
+-  return public_handle(transport, {});
++  return { virtio: transport };
+ }
+ 
+ function connect_remote_device(
+   endpoint: Endpoint,
+-  transport: BusDevice,
++  transport: VirtioTransport,
+   context: VirtioConnectionContext,
+ ) {
+   // Slot zero revokes the whole device; the remaining slots revoke individual
+@@ -307,8 +308,9 @@ function connect_remote_device(
+ }
+ 
+ /**
+- * Serves `device` over `endpoint` for `workerDevice` to attach to a machine.
+- * In a dedicated worker, the usual endpoint is `self`; a MessagePort is useful
++ * Takes ownership of the device and serves it over `endpoint` for
++ * `workerDevice` to attach to a machine. Only `virtio` is served: give kernel
++ * arguments and archives to the machine instead. In a dedicated worker, the usual endpoint is `self`; a MessagePort is useful
+  * when the worker needs other initialization or serves more than one device.
+  *
+  * @example
+@@ -316,8 +318,8 @@ function connect_remote_device(
+  * serveDevice(self, blockDevice(storage));
+  * ```
+  */
+-export function serveDevice(endpoint: Endpoint, handle: Device): void {
+-  const device = device_of(handle);
++export function serveDevice(endpoint: Endpoint, { virtio: device }: VirtioDevice): void {
++  assert(claim_transport(device), "virtio device already belongs to a machine or worker");
+   const description = {
+     device_id: device.id,
+     features: device.features,
+@@ -360,19 +362,14 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
+               Atomics.load(control!, 0) === device_epoch &&
+               Atomics.load(control!, 1 + vq) === queue_epochs[vq],
+             publish_completion: (vq, irq, completion) => {
+-              // A chain's outputs may share one buffer, which can be transferred once.
+-              const transfer = [...new Set(completion.outputs.map(({ data }) => data.buffer))];
+-              endpoint.postMessage(
+-                {
+-                  type: "complete",
+-                  vq,
+-                  irq,
+-                  device_epoch,
+-                  queue_epoch: queue_epochs[vq]!,
+-                  completion,
+-                } satisfies WorkerMessage,
+-                transfer,
+-              );
++              endpoint.postMessage({
++                type: "complete",
++                vq,
++                irq,
++                device_epoch,
++                queue_epoch: queue_epochs[vq]!,
++                completion,
++              } satisfies WorkerMessage);
+             },
+           });
+           return;
+@@ -400,14 +397,15 @@ export function serveDevice(endpoint: Endpoint, handle: Device): void {
+           return;
+         case "reset":
+           device_epoch = Atomics.load(control!, 0);
+-          void (connected?.reset() ?? Promise.resolve()).then(() =>
+-            endpoint.postMessage({ type: "reset_done" } satisfies WorkerMessage),
++          void (connected?.reset() ?? Promise.resolve()).then(
++            () => endpoint.postMessage({ type: "reset_done" } satisfies WorkerMessage),
++            send_error,
+           );
+           return;
+         case "close":
+           if (closing) return;
+           closing = true;
+-          void device.shutdown().then(
++          void device.close().then(
+             () => {
+               stop_listening();
+               endpoint.postMessage({ type: "closed" } satisfies WorkerMessage);
+diff --git a/packages/lowland/src/virtio/rx.ts b/packages/lowland/src/virtio/rx.ts
+index 4f3d8325..f8d049b0 100644
+--- a/packages/lowland/src/virtio/rx.ts
++++ b/packages/lowland/src/virtio/rx.ts
+@@ -4,18 +4,38 @@ import type { Virtqueue, VirtqueueChain } from "./queue.ts";
+ 
+ /**
+  * Receive buffers the guest has posted, waiting for host data. Host data and
+- * guest buffers arrive independently; a kick posts buffers here, and host
+- * producers wait on `ready()` until there is somewhere to put their data. That
+- * wait is the device's backpressure signal.
++ * guest buffers arrive independently: a kick posts buffers here, and whatever
++ * produces the data waits on `ready()` until there is somewhere to put it.
++ * That wait is the device's backpressure.
++ *
++ * @example
++ * ```ts
++ * const rx = new RxQueue();
++ * virtioDevice(({ signal }) => {
++ *   signal.addEventListener("abort", () => rx.close());
++ *   return { id, queues: 1, kick: (_index, queue, signal) => rx.post(queue, signal) };
++ * });
++ * ```
+  */
+ export class RxQueue {
+   #chains: VirtqueueChain[] = [];
+   #waiters: (() => void)[] = [];
++  #queue: AbortSignal | undefined;
+   #closed = false;
+ 
+-  /** Takes the chains from a receive-queue kick. */
+-  post(queue: Virtqueue) {
+-    if (this.#closed) return;
++  /**
++   * Takes the chains from a receive-queue kick. `signal` is the kick's own:
++   * the buffers are dropped when the guest takes the queue back.
++   */
++  post(queue: Virtqueue, signal: AbortSignal) {
++    if (this.#closed || signal.aborted) return;
++    if (signal !== this.#queue) {
++      this.#queue = signal;
++      this.#chains.length = 0;
++      signal.addEventListener("abort", () => {
++        if (this.#queue === signal) this.#chains.length = 0;
++      });
++    }
+     for (const chain of queue) this.#chains.push(chain);
+     if (this.#chains.length > 0) this.#wake();
+   }
+@@ -25,6 +45,10 @@ export class RxQueue {
+     return this.#chains.length;
+   }
+ 
++  get closed() {
++    return this.#closed;
++  }
++
+   /** Resolves once a chain is posted, or the queue closes. */
+   ready(): Promise<void> {
+     if (this.#chains.length > 0 || this.#closed) return Promise.resolve();
+@@ -42,11 +66,6 @@ export class RxQueue {
+     return true;
+   }
+ 
+-  /** Drops the posted chains, which belong to the guest's old queue. */
+-  reset() {
+-    this.#chains.length = 0;
+-  }
+-
+   /** Drops the posted chains and wakes every waiter, permanently. */
+   close() {
+     this.#closed = true;
+diff --git a/packages/lowland/test/virtio.ts b/packages/lowland/test/virtio.ts
+index 4215117f..91a6578d 100644
+--- a/packages/lowland/test/virtio.ts
++++ b/packages/lowland/test/virtio.ts
+@@ -1,32 +1,16 @@
+ // SPDX-License-Identifier: MIT
+ 
+ import { VirtioBus } from "../src/machine/bus.ts";
+-import { type Device, device_of, public_handle } from "../src/machine/device.ts";
+-import { VirtioDevice } from "../src/virtio/device.ts";
+-import type { Virtqueue } from "../src/virtio/queue.ts";
+-
+-export type TestQueueHandler = (queue: Virtqueue) => void | PromiseLike<void>;
++import { type VirtioDevice, virtioDevice, type VirtioDriver } from "../src/virtio/index.ts";
+ 
+ /** A device whose queues and reset are supplied by the test. */
+-export class TestDevice extends VirtioDevice {
+-  readonly #queues: readonly TestQueueHandler[];
+-  readonly #reset: () => unknown;
+-  readonly handle: Device;
+-
+-  constructor(queues: readonly TestQueueHandler[], reset: () => unknown = () => {}) {
+-    super({ id: 1, queues: queues.length });
+-    this.#queues = queues;
+-    this.#reset = reset;
+-    this.handle = public_handle(this, {});
+-  }
+-
+-  protected kick(vq: number, queue: Virtqueue) {
+-    return this.#queues[vq]!(queue);
+-  }
+-
+-  protected reset() {
+-    this.#reset();
+-  }
++export function test_device(queues: readonly VirtioDriver["kick"][], reset = () => {}) {
++  return virtioDevice(() => ({
++    id: 1,
++    queues: queues.length,
++    kick: (index, queue, signal) => queues[index]!(index, queue, signal),
++    reset,
++  }));
+ }
+ 
+ export function attach_devices({
+@@ -34,13 +18,9 @@ export function attach_devices({
+   ...context
+ }: {
+   memory: WebAssembly.Memory;
+-  devices: readonly Device[];
++  devices: readonly VirtioDevice[];
+   trigger_irq: (irq: number) => void;
+   on_error: (error: unknown) => void;
+ }) {
+   return new VirtioBus(devices).attach(context);
+ }
+-
+-export function close_device(device: Device) {
+-  return device_of(device).shutdown();
+-}
+diff --git a/packages/runner/src/run.ts b/packages/runner/src/run.ts
+index ae6e10b1..f9c6d0b4 100644
+--- a/packages/runner/src/run.ts
++++ b/packages/runner/src/run.ts
+@@ -147,7 +147,7 @@ for (const disk of args.disk) {
+   });
+   try {
+     const device = await workerDevice(worker);
+-    void device.closed.finally(() => worker.terminate()).catch(() => {});
++    void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
+     devices.push(device);
+   } catch (error) {
+     await worker.terminate();
+-- 
+2.55.0
+

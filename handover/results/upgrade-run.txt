@@ -1,0 +1,82 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[5.0s] 1 live, main served: build main, page files from server, root: overlay / overlay rw,relatime,lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work,uuid=on 0 0
+[14.5s]   installed to disk
+[18.7s] 1 installed, main served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[19.0s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): mounted filesystem 8d9f8294-ca3b-487f-9695-5ed0f322e23d r/w with ordered data mode. Quota mode: disabled.
+[20.4s]   wrote /root/keep.bin (8 MiB) sha256 6cef102ff91d5e141e7cd4d5aae474819d936370b3531e31bdb215eb452afb33; lowland-boot lowland-boot-0.1798207341-r0 wasm32 {lowland-boot} (unknown) [installed]
+[20.7s] browser closed, server switched to the merged build on the same origin
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[25.4s] 2 before upgrade, merge served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[25.7s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem 8d9f8294-ca3b-487f-9695-5ed0f322e23d r/w with ordered data mode. Quota mode: disabled.
+[26.9s]   before and after apk update: /var/cache/apk: | total 5 | -rw-r--r--    1 0        0             4154 Dec 25 14:17 APKINDEX.5c960134.tar.gz | OK: 13.8 MiB in 5 packages | --- | tombl site demo repository [http://assets.low.land/apk/wasm32/Packages.adb] | OK: 40 distinct packages available | (1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798207951-r0) | OK: 13.8 MiB in 5 packages
+[207.0s] FAIL Error: no /^b-m21x\n([\s\S]*?)\ne-m21x-(\d+)$/m; terminal ends with:
+67.1 MB/64.0 MiB)
+virtiofs virtio4: discovered new tag: boot
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+pThis architecturre does not have ikernel memory prnotection.
+tRun /init as inift process
+ 'ready-%s\n' r14r
+linux-guest-agent: ready on vsock port 1024
+EXT4-fs (vda): recovery complete
+EXT4-fs (vda): mounted filesystem 8d9f8294-ca3b-487f-9695-5ed0f322e23d r/w with ordered data mode. Quota mode: disabled.
+    .--.      root@lowland
+   |o_o |     os      Linux 7.1.5 wasm
+   |:_/ |     uptime   0d 0h 0m
+  //   \ \    cpus     4
+ (|     | )   memory   64 MiB / 4089 MiB
+/'\_   _/`\   shell    sh
+\___)=(___/   apk      add curl jq sqlite3, and more
+
+~ # printf 'ready-%s\n' r14r
+ready-r14r
+~ # printf 'ready-%s\n' r15r
+ready-r15r
+~ # printf '%s\n' b-m16x; until grep -q ' /boot virtiofs ' /proc/mounts; do sleep 1; done; printf '\ne-%s-%s\n' m16x $?
+b-m16x
+
+e-m16x-0
+~ # printf '%s\n' b-m17x; grep ' / ' /proc/mounts; printf '\ne-%s-%s\n' m17x $?
+b-m17x
+/dev/vda / ext4 rw,relatime 0 0
+
+e-m17x-0
+~ # printf '%s\n' b-m18x; dmesg | grep -iE 'ext4|vda|I/O error|corrupt|panic|BUG|WARN'; printf '\ne-%s-%s\n' m18x $?
+b-m18x
+virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB)
+EXT4-fs (vda): recovery complete
+EXT4-fs (vda): mounted filesystem 8d9f8294-ca3b-487f-9695-5ed0f322e23d r/w with ordered data mode. Quota mode: disabled.
+
+e-m18x-0
+~ # printf '%s\n' b-m19x; sha256sum /root/keep.bin; printf '\ne-%s-%s\n' m19x $?
+b-m19x
+6cef102ff91d5e141e7cd4d5aae474819d936370b3531e31bdb215eb452afb33  /root/keep.bin
+
+e-m19x-0
+~ # printf '%s\n' b-m20x; ls -l /var/cache/apk /etc/apk/cache 2>/dev/null; apk --allow-untrusted --simulate upgrade; echo ---; apk --allow-u
+ntrusted update; apk --allow-untrusted --simulate upgrade; printf '\ne-%s-%s\n' m20x $?
+b-m20x
+/var/cache/apk:
+total 5
+-rw-r--r--    1 0        0             4154 Dec 25 14:17 APKINDEX.5c960134.tar.gz
+OK: 13.8 MiB in 5 packages
+---
+tombl site demo repository [http://assets.low.land/apk/wasm32/Packages.adb]
+OK: 40 distinct packages available
+(1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798207951-r0)
+OK: 13.8 MiB in 5 packages
+
+e-m20x-0
+~ # printf '%s\n' b-m21x; apk --allow-untrusted upgrade; printf '\ne-%s-%s\n' m21x $?
+b-m21x
+(1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798207951-r0)
+[syncing disks...]
+    at until (file:///home/user/workspace/repo/.amp/in/orb-backup/upgrade-test.mjs:41:33)
+    at async sh (file:///home/user/workspace/repo/.amp/in/orb-backup/upgrade-test.mjs:50:13)
+    at async file:///home/user/workspace/repo/.amp/in/orb-backup/upgrade-test.mjs:82:14

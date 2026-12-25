@@ -1,0 +1,36 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/1r4acfrbw0c609hk02lfpw591vp2qfbz-site-0.0.0.drv'...
+copying path '/nix/store/6i4511j70kb01df1h56q52785sw9pay2-site-files-installed' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/5jsrn713c3gf0jcr27cqv6xkz1sflsqq-lowland-boot-0.1798212250.drv'...
+building '/nix/store/27j2y83f3iicikr2wq6zs0lani1qhgkx-apk-lowland-boot-0.1798212250-r0.drv'...
+building '/nix/store/l1qyjgyam6mkbq76bn4d2ayzy6va9vag-repository-apk-repository.drv'...
+building '/nix/store/qvl4i9nl6hb6l1zbazdd08mdwnd5kh4n-lowland-test-assets.drv'...
+building '/nix/store/hh69cvfryi4gqdsgcqysrbc9zn4y3qlg-browser-tests-site-live-0.0.0-env.drv'...
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[4.9s] 1 live, main served: build main, page files from server, root: overlay / overlay rw,relatime,lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work,uuid=on 0 0
+[13.2s]   installed to disk
+[17.0s] 1 installed, main served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[17.3s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): mounted filesystem c25a7971-8275-4429-a863-77cbd686e1ca r/w with ordered data mode. Quota mode: disabled.
+[25.4s]   old build, old service worker: 77.0 ms per program
+[26.8s]   wrote /root/keep.bin (8 MiB) sha256 3660d901a60de5cfde26882c04f1af4aee02f5359726fcaeffc6aff6f3dc00f1; lowland-boot lowland-boot-0.1798207341-r0 wasm32 {lowland-boot} (unknown) [installed]
+[27.3s] browser closed, server switched to the merged build on the same origin
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[33.2s] 2 before upgrade, merge served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[33.6s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem c25a7971-8275-4429-a863-77cbd686e1ca r/w with ordered data mode. Quota mode: disabled.
+[43.7s]   old build, new service worker: 93.1 ms per program
+[44.9s]   before and after apk update: /var/cache/apk: | total 5 | -rw-r--r--    1 0        0             4154 Dec 25 15:24 APKINDEX.5c960134.tar.gz | OK: 13.8 MiB in 5 packages | --- | tombl site demo repository [http://assets.low.land/apk/wasm32/Packages.adb] | OK: 40 distinct packages available | (1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798212250-r0) | OK: 13.8 MiB in 5 packages
+[57.0s]   apk upgrade (0): (1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798212250-r0) | OK: 13.8 MiB in 5 packages
+[57.3s]   caches: {"/static/axdi9br2kvlzyb7mi3pm97nvrfklxpwb":7}
+[102.9s]   45 s later, still running: wjv51n4s3qcnvcp5n96ri83f5i7mhwv0
+[107.1s] 2 upgraded, merge served: build merge, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[107.5s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem c25a7971-8275-4429-a863-77cbd686e1ca r/w with ordered data mode. Quota mode: disabled.
+[108.1s] 3 file from main is intact on the merged build
+[109.0s]   wrote /root/new.bin (4 MiB) sha256 33ecc795720fb0613bf4a6f0b4a85a7fbfc813a6d9dad17c8432866ba09c9790, appended to keep.txt
+[113.0s] 4 after reload: build merge, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[113.6s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem c25a7971-8275-4429-a863-77cbd686e1ca r/w with ordered data mode. Quota mode: disabled.
+[114.5s] 4 old file, new file and the append all survive the reload
+[121.4s] browser 156.0.8078.4; page errors: 0
+[121.5s] PASS

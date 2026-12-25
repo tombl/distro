@@ -1,0 +1,132 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this derivation will be built:
+  /nix/store/w2h3k2aarfy4vnlclcs5nypg8r5hl5xy-linux-runner-integration-test-0.0.0.drv
+building '/nix/store/w2h3k2aarfy4vnlclcs5nypg8r5hl5xy-linux-runner-integration-test-0.0.0.drv'...
+linux-runner-integration-test> Running phase: unpackPhase
+linux-runner-integration-test> unpacking source archive /nix/store/dzffvmjwr6dissz36q8zzrd49hl7r5bh-source
+linux-runner-integration-test> source root is source
+linux-runner-integration-test> Running phase: patchPhase
+linux-runner-integration-test> Running phase: updateAutotoolsGnuConfigScriptsPhase
+linux-runner-integration-test> Running phase: configurePhase
+linux-runner-integration-test> no configure script, doing nothing
+linux-runner-integration-test> Executing pnpmConfigHook
+linux-runner-integration-test> ~ /build/source
+linux-runner-integration-test> /build/source
+linux-runner-integration-test> Found 'pnpm' with version '11.27.0'
+linux-runner-integration-test> Using fetcherVersion: 4
+linux-runner-integration-test> Configuring pnpm store
+linux-runner-integration-test> Installing dependencies
+linux-runner-integration-test> Final pnpm config:
+linux-runner-integration-test> {
+linux-runner-integration-test>   "@jsr:registry": "https://npm.jsr.io/",
+linux-runner-integration-test>   "allowBuilds": {
+linux-runner-integration-test>     "esbuild": true
+linux-runner-integration-test>   },
+linux-runner-integration-test>   "catalog": {
+linux-runner-integration-test>     "@playwright/test": "1.64.1",
+linux-runner-integration-test>     "@types/node": "^26",
+linux-runner-integration-test>     "typescript": "^7.0.2"
+linux-runner-integration-test>   },
+linux-runner-integration-test>   "catalogs": {
+linux-runner-integration-test>     "default": {
+linux-runner-integration-test>       "@playwright/test": "1.64.1",
+linux-runner-integration-test>       "@types/node": "^26",
+linux-runner-integration-test>       "typescript": "^7.0.2"
+linux-runner-integration-test>     }
+linux-runner-integration-test>   },
+linux-runner-integration-test>   "linkWorkspacePackages": true,
+linux-runner-integration-test>   "packageImportMethod": "clone-or-copy",
+linux-runner-integration-test>   "packages": [
+linux-runner-integration-test>     "apps/bridge-site",
+linux-runner-integration-test>     "packages/browser-tests",
+linux-runner-integration-test>     "packages/lowland",
+linux-runner-integration-test>     "packages/runner"
+linux-runner-integration-test>   ],
+linux-runner-integration-test>   "pmOnFail": "ignore",
+linux-runner-integration-test>   "registries": {
+linux-runner-integration-test>     "https://npm.jsr.io/": {
+linux-runner-integration-test>       "scopes": [
+linux-runner-integration-test>         "@jsr"
+linux-runner-integration-test>       ]
+linux-runner-integration-test>     },
+linux-runner-integration-test>     "https://npm.pkg.github.com/": {
+linux-runner-integration-test>       "prefix": "gh"
+linux-runner-integration-test>     },
+linux-runner-integration-test>     "https://registry.npmjs.org/": {
+linux-runner-integration-test>       "scopes": [
+linux-runner-integration-test>         "@"
+linux-runner-integration-test>       ],
+linux-runner-integration-test>       "prefix": "npmjs"
+linux-runner-integration-test>     }
+linux-runner-integration-test>   },
+linux-runner-integration-test>   "registry": "https://registry.npmjs.org/",
+linux-runner-integration-test>   "reporter": "append-only",
+linux-runner-integration-test>   "storeDir": "/build/tmp.qh6mPalj1g",
+linux-runner-integration-test>   "trustLockfile": true,
+linux-runner-integration-test>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+linux-runner-integration-test> }
+linux-runner-integration-test> 
+linux-runner-integration-test> Scope: all 5 workspace projects
+linux-runner-integration-test> Lockfile is up to date, resolution step is skipped
+linux-runner-integration-test> Progress: resolved 1, reused 0, downloaded 0, added 0
+linux-runner-integration-test> Packages: +7
+linux-runner-integration-test> +
+linux-runner-integration-test> Packages are copied from the content-addressable store to the virtual store.
+linux-runner-integration-test>   Content-addressable store is at: /build/tmp.qh6mPalj1g/v11
+linux-runner-integration-test>   Virtual store is at:             node_modules/.pnpm
+linux-runner-integration-test> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+linux-runner-integration-test> 
+linux-runner-integration-test> Done in 1.1s using pnpm v11.27.0
+linux-runner-integration-test> Patching scripts
+linux-runner-integration-test> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+linux-runner-integration-test> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+linux-runner-integration-test> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+linux-runner-integration-test> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+linux-runner-integration-test> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+linux-runner-integration-test> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+linux-runner-integration-test> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+linux-runner-integration-test> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+linux-runner-integration-test> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+linux-runner-integration-test> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+linux-runner-integration-test> Finished pnpmConfigHook
+linux-runner-integration-test> Running phase: buildPhase
+linux-runner-integration-test> $ tsc --noEmit && tsc -p tests
+linux-runner-integration-test> $ node --test --test-concurrency=1
+linux-runner-integration-test> ✔ console preserves input queued before boot (2308.240401ms)
+linux-runner-integration-test> ✔ runner persists a virtio disk served by a filesystem worker (7456.216577ms)
+linux-runner-integration-test> ▶ runner follows the guest lifecycle
+linux-runner-integration-test>   ✔ PID 1 exit is a visible nonzero panic (2722.525591ms)
+linux-runner-integration-test>   ✔ explicit panic is visible and nonzero (2315.342658ms)
+linux-runner-integration-test>   ✔ poweroff is clean (2732.326049ms)
+linux-runner-integration-test>   ✔ panic closes a multi-CPU machine (4502.508072ms)
+linux-runner-integration-test>   ✔ panic bypasses a nonzero panic timeout (3105.835067ms)
+linux-runner-integration-test> ✔ runner follows the guest lifecycle (15382.311776ms)
+linux-runner-integration-test> ✔ runner mounts writable and read-only host shares (4835.032415ms)
+linux-runner-integration-test> ℹ tests 9
+linux-runner-integration-test> ℹ suites 0
+linux-runner-integration-test> ℹ pass 9
+linux-runner-integration-test> ℹ fail 0
+linux-runner-integration-test> ℹ cancelled 0
+linux-runner-integration-test> ℹ skipped 0
+linux-runner-integration-test> ℹ todo 0
+linux-runner-integration-test> ℹ duration_ms 30772.145383
+linux-runner-integration-test> buildPhase completed in 33 seconds
+linux-runner-integration-test> Running phase: installPhase
+linux-runner-integration-test> Running phase: fixupPhase
+linux-runner-integration-test> shrinking RPATHs of ELF executables and libraries in /nix/store/frnhig3albbcack0mpjqgy3kfrirckgk-linux-runner-integration-test-0.0.0
+linux-runner-integration-test> checking for references to /build/ in /nix/store/frnhig3albbcack0mpjqgy3kfrirckgk-linux-runner-integration-test-0.0.0...
+linux-runner-integration-test> patching script interpreter paths in /nix/store/frnhig3albbcack0mpjqgy3kfrirckgk-linux-runner-integration-test-0.0.0

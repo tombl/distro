@@ -1,0 +1,80 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[4.7s] 1 live, main served: build main, page files from server, root: overlay / overlay rw,relatime,lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work,uuid=on 0 0
+[13.6s]   installed to disk
+[17.7s] 1 installed, main served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[18.0s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): mounted filesystem 964858cb-25fb-42ad-adb8-7bdca282e704 r/w with ordered data mode. Quota mode: disabled.
+[19.5s]   wrote /root/keep.bin (8 MiB) sha256 addbe0901e427aeeec3797c1ae964fe7afe63c5ac8d02d882c2066793b075d26; lowland-boot lowland-boot-0.1798207341-r0 wasm32 {lowland-boot} (unknown) [installed]
+[19.8s] browser closed, server switched to the merged build on the same origin
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[24.3s] 2 before upgrade, merge served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[24.7s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem 964858cb-25fb-42ad-adb8-7bdca282e704 r/w with ordered data mode. Quota mode: disabled.
+[26.1s]   before and after apk update: /var/cache/apk: | total 5 | -rw-r--r--    1 0        0             4154 Dec 25 14:27 APKINDEX.5c960134.tar.gz | OK: 13.8 MiB in 5 packages | --- | tombl site demo repository [http://assets.low.land/apk/wasm32/Packages.adb] | OK: 40 distinct packages available | (1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798207951-r0) | OK: 13.8 MiB in 5 packages
+[65.2s] FAIL Error: no /^b-m20x\n([\s\S]*?)\ne-m20x-(\d+)$/m; terminal ends with:
+ction.
+tRun /init as inift process
+ 'ready-%s\n' r13r
+linux-guest-agent: ready on vsock port 1024
+EXT4-fs (vda): recovery complete
+EXT4-fs (vda): mounted filesystem 964858cb-25fb-42ad-adb8-7bdca282e704 r/w with ordered data mode. Quota mode: disabled.
+    .--.      root@lowland
+   |o_o |     os      Linux 7.1.5 wasm
+   |:_/ |     uptime   0d 0h 0m
+  //   \ \    cpus     4
+ (|     | )   memory   62 MiB / 4089 MiB
+/'\_   _/`\   shell    sh
+\___)=(___/   apk      add curl jq sqlite3, and more
+
+~ # printf 'ready-%s\n' r13r
+ready-r13r
+~ # printf '%s\n' b-m14x; until grep -q ' /boot virtiofs ' /proc/mounts; do sleep 1; done; printf '\ne-%s-%s\n' m14x $?
+b-m14x
+
+e-m14x-0
+~ # printf '%s\n' b-m15x; grep ' / ' /proc/mounts; printf '\ne-%s-%s\n' m15x $?
+b-m15x
+/dev/vda / ext4 rw,relatime 0 0
+
+e-m15x-0
+~ # printf '%s\n' b-m16x; dmesg | grep -iE 'ext4|vda|I/O error|corrupt|panic|BUG|WARN'; printf '\ne-%s-%s\n' m16x $?
+b-m16x
+virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB)
+EXT4-fs (vda): recovery complete
+EXT4-fs (vda): mounted filesystem 964858cb-25fb-42ad-adb8-7bdca282e704 r/w with ordered data mode. Quota mode: disabled.
+
+e-m16x-0
+~ # printf '%s\n' b-m17x; sha256sum /root/keep.bin; printf '\ne-%s-%s\n' m17x $?
+b-m17x
+addbe0901e427aeeec3797c1ae964fe7afe63c5ac8d02d882c2066793b075d26  /root/keep.bin
+
+e-m17x-0
+~ # printf '%s\n' b-m18x; ls -l /var/cache/apk /etc/apk/cache 2>/dev/null; apk --allow-untrusted --simulate upgrade; echo ---; apk --allow-u
+ntrusted update; apk --allow-untrusted --simulate upgrade; printf '\ne-%s-%s\n' m18x $?
+b-m18x
+/var/cache/apk:
+total 5
+-rw-r--r--    1 0        0             4154 Dec 25 14:27 APKINDEX.5c960134.tar.gz
+OK: 13.8 MiB in 5 packages
+---
+tombl site demo repository [http://assets.low.land/apk/wasm32/Packages.adb]
+OK: 40 distinct packages available
+(1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798207951-r0)
+OK: 13.8 MiB in 5 packages
+
+e-m18x-0
+~ # printf '%s\n' b-m19x; (apk --allow-untrusted upgrade; echo apk-done $? $(cut -d' ' -f1 /proc/uptime)) > /tmp/apk.log 2>&1 & true; printf
+ '\ne-%s-%s\n' m19x $?
+b-m19x
+
+e-m19x-0
+~ # printf '%s\n' b-m20x; for p in $(ls /proc | grep '^[0-9]*$'); do s=$(sed -n 's/^State:.//p' /proc/$p/status 2>/dev/null); case $s in D*)
+ echo $p $(cat /proc/$p/comm) $s wchan=$(cat /proc/$p/wchan 2>/dev/null) stack=$(cat /proc/$p/stack 2>/dev/null | tr '\n' ' ');; esac; done;
+ cat /tmp/apk.log; grep -E 'Dirty|Writeback:' /proc/meminfo; uptime; printf '\ne-%s-%s\n' m20x $?
+b-m20x
+
+    at until (file:///home/user/workspace/repo/.amp/in/orb-backup/upgrade-diag.mjs:56:33)
+    at async sh (file:///home/user/workspace/repo/.amp/in/orb-backup/upgrade-diag.mjs:65:13)
+    at async file:///home/user/workspace/repo/.amp/in/orb-backup/upgrade-diag.mjs:100:62

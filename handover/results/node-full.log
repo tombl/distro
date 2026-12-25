@@ -1,0 +1,369 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/i9b5pykjg4s2b2smv64y3qv6m7ywafjz-lowland-integration-test-0.0.0-env.drv'...
+Scope: all 5 workspace projects
+✓ Lockfile passes supply-chain policies (verified 2h ago)
+
+Done in 969ms using pnpm v11.13.1
+$ pnpm wat && tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test
+$ node wat.js
+✔ a stale negative lookup does not detach a recreated directory's child (14.106381ms)
+✔ a stale negative lookup does not detach a concurrently created sibling (11.942917ms)
+✔ a write during a file rename reaches the renamed file (31.79522ms)
+✔ a write in flight when a rename starts reaches the renamed file (23.556548ms)
+✔ a write during a directory rename reaches the renamed descendant (28.326141ms)
+virtio_blk virtio5: 1/0/0 default/read/poll queues
+virtio_blk virtio5: [vdb] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+virtio_blk virtio6: 1/0/0 default/read/poll queues
+virtio_blk virtio6: [vdc] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+sh (37): drop_caches: 3
+sh (41): drop_caches: 3
+✔ a disk keeps what the guest writes (4889.691486ms)
+virtio_blk virtio5: 1/0/0 default/read/poll queues
+virtio_blk virtio5: [vdb] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+I/O error, dev vdb, sector 4096 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2
+I/O error, dev vdb, sector 4096 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+Buffer I/O error on dev vdb, logical block 32, async page read
+I/O error, dev vdb, sector 6144 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2
+I/O error, dev vdb, sector 6144 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+Buffer I/O error on dev vdb, logical block 48, async page read
+I/O error, dev vdb, sector 0 op 0x1:(WRITE) flags 0x800 phys_seg 1 prio class 2
+Buffer I/O error on dev vdb, logical block 0, lost async page write
+✔ a storage failure fails only its own request (3373.234274ms)
+virtio_blk virtio5: 1/0/0 default/read/poll queues
+virtio_blk virtio5: [vdb] 2048 512-byte logical blocks (1.05 MB/1.00 MiB)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+virtio_blk virtio5: 1/0/0 default/read/poll queues
+virtio_blk virtio5: [vdb] 2048 512-byte logical blocks (1.05 MB/1.00 MiB)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:03, ipaddr=192.0.2.3, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.3, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ a disk can be used again once it has closed after a kill (5930.844048ms)
+✔ virtio block fails requests outside its sectors or segment limit (6.225908ms)
+✔ virtio block flushes only after earlier writes complete (4.209494ms)
+✔ a block request failure that closes the device lets the close finish (1.593184ms)
+✔ a block reset waits for in-flight storage to finish with guest memory (17.392544ms)
+✔ a block reset still waits for storage when the device closes meanwhile (1.224288ms)
+✔ a remote block reset waits for the worker to finish with guest memory (2.708692ms)
+✔ a remote block reset still waits for the worker when the device closes meanwhile (1.422763ms)
+✔ endless input is read only until the guest's buffers are full (5926.340848ms)
+virtiofs virtio5: discovered new tag: test
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ virtio-fs (3767.571445ms)
+✔ a full network interface holds its senders, and closes regardless (6976.697222ms)
+✔ a connection ends one direction at a time, or with its machine (2871.082076ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+▶ guest
+  ✔ configures the network (544.845814ms)
+  ✔ runs and collects a command (158.497429ms)
+  ✔ closes stdin for a collected command (84.531356ms)
+  ✔ replaces the initramfs with the root it enters (22.3254ms)
+  ✔ mounts devpts (257.044263ms)
+  ✔ mounts /dev/shm (6.70538ms)
+✔ guest (3948.487317ms)
+✔ connect() gives up when it is aborted or the machine ends (2158.882263ms)
+✔ shutdown() keeps what an ext4 root was given (5117.803601ms)
+✔ reboot() keeps what an ext4 root was given (7887.143023ms)
+✔ enterRoot() leaves the guest as it was when it fails (1876.713876ms)
+✔ reports a failed command on a machine without a console (3950.346352ms)
+✔ waits for a guest whose programs keep its only CPU busy (9887.094467ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+▶ filesystem
+  ✔ reads and writes text files (5.939836ms)
+  ✔ stats files (3.277861ms)
+  ✔ reads directories (4.682523ms)
+  ✔ resolves symbolic links (7.227786ms)
+  ✔ copies and renames files (15.704617ms)
+  ✔ rejects copying a file onto itself (6.210123ms)
+  ✔ changes file modes and sizes (5.942355ms)
+  ✔ reads, writes, seeks, and syncs open files (5.529136ms)
+  ✔ appends to open files (4.118065ms)
+  ✔ finishes queued file operations before closing (3.499453ms)
+  ✔ rejects a file in a recursive directory path (7.242733ms)
+  ✔ keeps many file descriptors open (1598.266201ms)
+  ✔ reads and writes large binary files (24.561371ms)
+  ✔ reports missing files (2.067983ms)
+✔ filesystem (4260.31921ms)
+virtiofs virtio5: discovered new tag: failing
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ reports why a write failed, not that closing failed too (1943.667821ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+▶ processes
+  ✔ streams stdio and configures the environment (354.242212ms)
+  ✔ runs processes concurrently with filesystem traffic (374.919807ms)
+  ✔ kills processes with signals (71.973342ms)
+  ✔ reports fatal process signals (85.383313ms)
+error running user module: RuntimeError: unreachable
+    at user-trap.__original_main (wasm://wasm/user-trap-cc8d5afe:wasm-function[5]:0x1c8)
+    at user-trap._start (wasm://wasm/user-trap-cc8d5afe:wasm-function[4]:0x1b8)
+    at call_start (file:///home/user/workspace/repo/packages/lowland/src/machine/worker.ts:208:45)
+    at call (file:///home/user/workspace/repo/packages/lowland/src/machine/worker.ts:397:11)
+    at vmlinux.o.run_user (wasm://wasm/vmlinux.o-017fdd96:wasm-function[185]:0x25254)
+    at vmlinux.o.task_entry_inner (wasm://wasm/vmlinux.o-017fdd96:wasm-function[191]:0x25a8b)
+    at vmlinux.o.task_entry (wasm://wasm/vmlinux.o-017fdd96:wasm-function[190]:0x2586d)
+    at start (file:///home/user/workspace/repo/packages/lowland/src/machine/worker.ts:667:62)
+    at MessagePort.message (file:///home/user/workspace/repo/packages/lowland/src/machine/worker.ts:761:11)
+    at [nodejs.internal.kHybridDispatch] (node:internal/event_target:872:20)
+  ✔ isolates user module traps to the offending process (226.259767ms)
+linux-guest-agent: spawning /tmp/processes/abi in /: Exec format error
+linux-guest-agent: spawning /tmp/processes/abi in /: Exec format error
+linux-guest-agent: spawning /tmp/processes/abi in /: Exec format error
+  ✔ runs only programs built for this kernel's ABI (275.287152ms)
+  ✔ reports explicit exit statuses (76.387251ms)
+  ✔ resolves commands from the supplied PATH and cwd (79.850406ms)
+  ✔ aborts processes (71.939011ms)
+  ✔ settles buffered stdin before its descriptor is reused (668.458067ms)
+  ✔ reaps adopted orphan processes (386.522949ms)
+✔ processes (5103.820456ms)
+✔ disconnecting ends everything the session started, and nothing else (2850.166853ms)
+✔ a poweroff waits for devices to close, unless the plug is pulled (8210.143689ms)
+✔ a panic is a crash, with its diagnostics visible (3737.766639ms)
+✔ a boot that fails closes its devices, but not another machine's (1807.799092ms)
+✔ the caller's arguments follow the devices', and its signal pulls the plug (1623.044297ms)
+✔ a machine boots with less memory where the engine cannot reserve 4 GiB (1692.031554ms)
+✔ fork releases the CPU while its worker is queued (2613.725447ms)
+✔ exec releases the CPU while its worker is queued (2251.027389ms)
+✔ adapter agrees with node:http on the generated corpus (seed 24301, scale 1) (1553.406975ms)
+ℹ corpus 1700 (valid 600, edge 500, mutant 600 per scale): 834 forwarded and matched, 674 both rejected, 6 token-method divergences, 186 stricter than node, 69 interim 100s, 0 oracle timeouts
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+▶ guest-fetch-handler
+  ✔ serves a site over busybox httpd (568.108993ms)
+  ✔ decodes a chunked response and discards trailers (540.348482ms)
+  ✔ reads an HTTP/1.0 close-delimited response (719.669998ms)
+  ✔ handles a 204 with no body (626.063503ms)
+  ✔ serializes a bodyless GET (499.720062ms)
+  ✔ serializes a POST with a content-length body (733.589082ms)
+  ✔ serializes a streamed body as chunked (575.071598ms)
+  ✔ POST echo through httpd CGI (430.364552ms)
+  ✔ returns an early final response without finishing the upload (377.101934ms)
+  ✔ rejects an already-aborted request before connecting (1.486397ms)
+✔ guest-fetch-handler (7668.161747ms)
+✔ guestFetchHandler abort cancels a stalled request body (2.519036ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ resolves any name and reconstructs the request over fetch (2769.344478ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ streams a large response through with its bytes intact (2976.36064ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ streams concurrent large responses into one guest without loss (5505.480621ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ serializes a 502 when fetch rejects (2693.214606ms)
+✔ streams request bodies larger than the former adapter cap (4.592375ms)
+✔ backpressures an upstream fetch response when the guest stops reading (51.907217ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ rejecting before first I/O refuses the pending guest connection (2374.565443ms)
+✔ message heads and lines have a maximum size (12.000867ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+▶ networking
+  ✔ connects from the host over TCP (192.750693ms)
+  ✔ backpressures guest TCP output until the host reads (1251.195782ms)
+  ✔ keeps what the guest sent when a reset follows (206.12526ms)
+  ✔ backpressures host TCP output until the guest reads (5405.983829ms)
+TCP: request_sock_TCP: Possible SYN flooding on port 0.0.0.0:12007. Dropping request.
+  ✔ waits for a guest that is too busy to accept (1327.86766ms)
+  ✔ connects from the host over UDP (71.351696ms)
+  ✔ transfers a maximum-size UDP datagram (109.35858ms)
+  ✔ connects from the guest to the host (80.916365ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:03, ipaddr=192.0.2.3, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.3, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+  ✔ connects between guests (2335.39315ms)
+✔ networking (13402.543251ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+▶ outbound TCP
+  ✔ delivers a complete response, then FIN, without a reset (1309.600769ms)
+  ✔ delivers a large response intact (3545.324242ms)
+  ✔ delivers a response delimited by the server's FIN (299.73762ms)
+  ✔ ends the session's readable when the guest closes first (74.317382ms)
+  ✔ aborts the signal when the guest resets (71.745108ms)
+  ✔ takes data from the guest at the host's pace (3939.546204ms)
+  ✔ answers the guest's keepalives (5321.589204ms)
+  ✔ aborts a gracefully closed session when the network closes (309.726872ms)
+✔ outbound TCP (17169.749232ms)
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+▶ TCP on a bad link
+  ✔ any one segment is lost (7720.762203ms)
+  ✔ any one segment is repeated (8486.902107ms)
+  ✔ any one segment is late (6794.956608ms)
+  ✔ every tenth segment is lost (3284.593085ms)
+  ✔ the news that there is room again is lost (1655.023682ms)
+  ✔ the host's reset is lost (1855.024515ms)
+  ✔ the guest still has an old connection on the same ports (1240.618685ms)
+✔ TCP on a bad link (33595.674186ms)
+virtiofs virtio5: discovered new tag: node-test
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ node virtio-fs adapter mounts in a guest (2497.920445ms)
+virtiofs virtio5: discovered new tag: node-test
+IP-Config: Complete:
+     device=eth0, hwaddr=02:00:00:00:00:02, ipaddr=192.0.2.2, mask=255.255.255.0, gw=192.0.2.1
+     host=192.0.2.2, domain=, nis-domain=(none)
+     bootserver=255.255.255.255, rootserver=255.255.255.255, rootpath=
+This architecture does not have kernel memory protection.
+Run /init as init process
+linux-guest-agent: ready on vsock port 1024
+erofs (device vda): mounted with root inode @ nid 36.
+✔ a shared file opens while another program holds a lease on it (2889.171289ms)
+✔ node virtio-fs adapter rejects adversarial path components (2.593254ms)
+✔ node virtio-fs adapter exposes a final symlink without following it (8.498129ms)
+✔ node virtio-fs adapter never follows a final symlink for metadata operations (3.459372ms)
+✔ node virtio-fs adapter keeps open files distinct across unlink and recreate (5.987869ms)
+✔ node virtio-fs adapter preserves inode generations across replacement rename (3.13114ms)
+✔ node virtio-fs adapter enforces read-only shares in the backend (2.42364ms)
+✔ node virtio-fs adapter rejects Linux open modes it cannot implement (1.302862ms)
+✔ node virtio-fs adapter creates symbolic links (2.359554ms)
+✔ node virtio-fs adapter detects an ancestor replaced by a symlink (1.480968ms)
+✔ node virtio-fs adapter moves known descendants with a renamed directory (3.491482ms)
+✔ node virtio-fs adapter detaches the descendants of a replaced or removed name (4.762069ms)
+✔ finds WebKit older than Safari 27.3 by its user agent (1.299798ms)
+✔ a reset waits for the kick that holds guest memory, and drops what it had (7.716612ms)
+✔ a reader that never takes the output does not hold up a reset (10.562822ms)
+✔ a virtqueue rejects an indirect table longer than the queue (1.125964ms)
+✔ a worker-device failure after ready is observed before attachment (2.496202ms)
+ℹ tests 134
+ℹ suites 0
+ℹ pass 134
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 207267.828429

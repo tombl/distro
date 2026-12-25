@@ -1,0 +1,30 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[4.7s] 1 live, main served: build main, page files from server, root: overlay / overlay rw,relatime,lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work,uuid=on 0 0
+[13.9s]   installed to disk
+[17.9s] 1 installed, main served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[18.2s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): mounted filesystem 1191a121-bdac-487c-aa9d-36deb5546992 r/w with ordered data mode. Quota mode: disabled.
+[19.6s]   wrote /root/keep.bin (8 MiB) sha256 73fdb907280ece6a6a448e322613398f939186198c432204876b965b753e48ed; lowland-boot lowland-boot-0.1798207341-r0 wasm32 {lowland-boot} (unknown) [installed]
+[20.0s] browser closed, server switched to the merged build on the same origin
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+[24.7s] 2 before upgrade, merge served: build main, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[25.0s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem 1191a121-bdac-487c-aa9d-36deb5546992 r/w with ordered data mode. Quota mode: disabled.
+[26.5s]   before and after apk update: /var/cache/apk: | total 5 | -rw-r--r--    1 0        0             4154 Dec 25 14:35 APKINDEX.5c960134.tar.gz | OK: 13.8 MiB in 5 packages | --- | tombl site demo repository [http://assets.low.land/apk/wasm32/Packages.adb] | OK: 40 distinct packages available | (1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798207951-r0) | OK: 13.8 MiB in 5 packages
+[37.2s]   BAD RESPONSE 404 /static/axdi9br2kvlzyb7mi3pm97nvrfklxpwb/dist/machine/worker.js
+[37.2s]   BAD RESPONSE 404 /static/axdi9br2kvlzyb7mi3pm97nvrfklxpwb/dist/machine/worker.js
+[71.7s]   APK UPGRADE HUNG for 45 s; last line: [syncing disks...]
+[76.8s]   after reload: build new, from disk true, lowland-boot-0.1798207341-r0 wasm32 {lowland-boot} (unknown) [installed] | /boot: | index.html  static      vendor |  | /boot/static: | wjv51n4s3qcnvcp5n96ri83f5i7mhwv0 | installed       lock            scripts.tar.gz  triggers
+[77.3s]   files intact: true
+[78.3s] 2 upgraded, merge served: build merge, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[78.6s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem 1191a121-bdac-487c-aa9d-36deb5546992 r/w with ordered data mode. Quota mode: disabled.
+[90.8s]   upgrade again on the new build: tombl site demo repository [http://assets.low.land/apk/wasm32/Packages.adb] | OK: 40 distinct packages available | (1/1) Upgrading lowland-boot (0.1798207341-r0 -> 0.1798207951-r0) | OK: 13.8 MiB in 5 packages | status 0 | lowland-boot-0.1798207951-r0 wasm32 {lowland-boot} (unknown) [installed] | OK: 13.8 MiB in 5 packages | wjv51n4s3qcnvcp5n96ri83f5i7mhwv0
+[90.8s] 3 file from main is intact on the merged build
+[91.7s]   wrote /root/new.bin (4 MiB) sha256 275c39b0db985a7bb001b09ba9afadd997b2e107765dfdbd85285b1a1e371ea0, appended to keep.txt
+[96.2s] 4 after reload: build merge, page files from disk (/boot), root: /dev/vda / ext4 rw,relatime 0 0
+[96.6s]   dmesg: virtio_blk virtio2: [vda] 131072 512-byte logical blocks (67.1 MB/64.0 MiB) | EXT4-fs (vda): recovery complete | EXT4-fs (vda): mounted filesystem 1191a121-bdac-487c-aa9d-36deb5546992 r/w with ordered data mode. Quota mode: disabled.
+[97.5s] 4 old file, new file and the append all survive the reload
+[105.3s] browser 156.0.8078.4; page errors: 0
+[105.5s] PASS

@@ -1,0 +1,151 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this derivation will be built:
+  /nix/store/jlfisv6bqnfs5s5mkvajc3px95nkv10m-bridge-site-firefox-0.0.0.drv
+building '/nix/store/jlfisv6bqnfs5s5mkvajc3px95nkv10m-bridge-site-firefox-0.0.0.drv'...
+bridge-site-firefox> Running phase: unpackPhase
+bridge-site-firefox> unpacking source archive /nix/store/2j9yqwq5gc9wfk7p64jjmr9crix68gjl-source
+bridge-site-firefox> source root is source
+bridge-site-firefox> Running phase: patchPhase
+bridge-site-firefox> Running phase: updateAutotoolsGnuConfigScriptsPhase
+bridge-site-firefox> Running phase: configurePhase
+bridge-site-firefox> no configure script, doing nothing
+bridge-site-firefox> Executing pnpmConfigHook
+bridge-site-firefox> ~ /build/source
+bridge-site-firefox> /build/source
+bridge-site-firefox> Found 'pnpm' with version '11.27.0'
+bridge-site-firefox> Using fetcherVersion: 4
+bridge-site-firefox> Configuring pnpm store
+bridge-site-firefox> Installing dependencies
+bridge-site-firefox> Final pnpm config:
+bridge-site-firefox> {
+bridge-site-firefox>   "@jsr:registry": "https://npm.jsr.io/",
+bridge-site-firefox>   "allowBuilds": {
+bridge-site-firefox>     "esbuild": true
+bridge-site-firefox>   },
+bridge-site-firefox>   "catalog": {
+bridge-site-firefox>     "@playwright/test": "1.64.1",
+bridge-site-firefox>     "@types/node": "^26",
+bridge-site-firefox>     "typescript": "^7.0.2"
+bridge-site-firefox>   },
+bridge-site-firefox>   "catalogs": {
+bridge-site-firefox>     "default": {
+bridge-site-firefox>       "@playwright/test": "1.64.1",
+bridge-site-firefox>       "@types/node": "^26",
+bridge-site-firefox>       "typescript": "^7.0.2"
+bridge-site-firefox>     }
+bridge-site-firefox>   },
+bridge-site-firefox>   "linkWorkspacePackages": true,
+bridge-site-firefox>   "packageImportMethod": "clone-or-copy",
+bridge-site-firefox>   "packages": [
+bridge-site-firefox>     "apps/bridge-site",
+bridge-site-firefox>     "packages/browser-tests",
+bridge-site-firefox>     "packages/lowland",
+bridge-site-firefox>     "packages/runner"
+bridge-site-firefox>   ],
+bridge-site-firefox>   "pmOnFail": "ignore",
+bridge-site-firefox>   "registries": {
+bridge-site-firefox>     "https://npm.jsr.io/": {
+bridge-site-firefox>       "scopes": [
+bridge-site-firefox>         "@jsr"
+bridge-site-firefox>       ]
+bridge-site-firefox>     },
+bridge-site-firefox>     "https://npm.pkg.github.com/": {
+bridge-site-firefox>       "prefix": "gh"
+bridge-site-firefox>     },
+bridge-site-firefox>     "https://registry.npmjs.org/": {
+bridge-site-firefox>       "scopes": [
+bridge-site-firefox>         "@"
+bridge-site-firefox>       ],
+bridge-site-firefox>       "prefix": "npmjs"
+bridge-site-firefox>     }
+bridge-site-firefox>   },
+bridge-site-firefox>   "registry": "https://registry.npmjs.org/",
+bridge-site-firefox>   "reporter": "append-only",
+bridge-site-firefox>   "storeDir": "/build/tmp.NMqKUlv6E3",
+bridge-site-firefox>   "trustLockfile": true,
+bridge-site-firefox>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+bridge-site-firefox> }
+bridge-site-firefox> 
+bridge-site-firefox> Scope: all 5 workspace projects
+bridge-site-firefox> Lockfile is up to date, resolution step is skipped
+bridge-site-firefox> Progress: resolved 1, reused 0, downloaded 0, added 0
+bridge-site-firefox> Packages: +7
+bridge-site-firefox> +
+bridge-site-firefox> Packages are copied from the content-addressable store to the virtual store.
+bridge-site-firefox>   Content-addressable store is at: /build/tmp.NMqKUlv6E3/v11
+bridge-site-firefox>   Virtual store is at:             node_modules/.pnpm
+bridge-site-firefox> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+bridge-site-firefox> 
+bridge-site-firefox> Done in 860ms using pnpm v11.27.0
+bridge-site-firefox> Patching scripts
+bridge-site-firefox> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+bridge-site-firefox> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-firefox> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-firefox> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-firefox> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-firefox> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+bridge-site-firefox> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+bridge-site-firefox> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-firefox> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+bridge-site-firefox> Finished pnpmConfigHook
+bridge-site-firefox> Running phase: buildPhase
+bridge-site-firefox> $ playwright test --list
+bridge-site-firefox> Listing tests:
+bridge-site-firefox>   [chromium] › bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+bridge-site-firefox>   [chromium] › bridge.spec.js:50:1 › echoes a posted request body
+bridge-site-firefox>   [chromium] › bridge.spec.js:71:1 › rejects a non-port origin without a VM
+bridge-site-firefox>   [chromium] › bridge.spec.js:84:1 › returns to the connecting page when the VM vanishes
+bridge-site-firefox>   [chromium] › bridge.spec.js:102:1 › waits for a busy VM page after the worker restarts
+bridge-site-firefox>   [chromium] › bridge.spec.js:130:1 › returns guest handler errors as plain text
+bridge-site-firefox>   [chromium] › bridge.spec.js:146:1 › close() tears down the provider iframe
+bridge-site-firefox>   [chromium] › guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+bridge-site-firefox>   [firefox] › bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+bridge-site-firefox>   [firefox] › bridge.spec.js:50:1 › echoes a posted request body
+bridge-site-firefox>   [firefox] › bridge.spec.js:71:1 › rejects a non-port origin without a VM
+bridge-site-firefox>   [firefox] › bridge.spec.js:84:1 › returns to the connecting page when the VM vanishes
+bridge-site-firefox>   [firefox] › bridge.spec.js:102:1 › waits for a busy VM page after the worker restarts
+bridge-site-firefox>   [firefox] › bridge.spec.js:130:1 › returns guest handler errors as plain text
+bridge-site-firefox>   [firefox] › bridge.spec.js:146:1 › close() tears down the provider iframe
+bridge-site-firefox>   [firefox] › guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+bridge-site-firefox> Total: 16 tests in 2 files
+bridge-site-firefox> $ playwright test --project=firefox --reporter=line
+bridge-site-firefox> 
+bridge-site-firefox> Running 8 tests using 1 worker
+bridge-site-firefox> 
+bridge-site-firefox> [1/8] [firefox] › tests/bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+bridge-site-firefox> [firefox] › tests/bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+bridge-site-firefox> Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+bridge-site-firefox> 
+bridge-site-firefox> [2/8] [firefox] › tests/bridge.spec.js:50:1 › echoes a posted request body
+bridge-site-firefox> [3/8] [firefox] › tests/bridge.spec.js:71:1 › rejects a non-port origin without a VM
+bridge-site-firefox> [4/8] [firefox] › tests/bridge.spec.js:84:1 › returns to the connecting page when the VM vanishes
+bridge-site-firefox> [5/8] [firefox] › tests/bridge.spec.js:102:1 › waits for a busy VM page after the worker restarts
+bridge-site-firefox> [6/8] [firefox] › tests/bridge.spec.js:130:1 › returns guest handler errors as plain text
+bridge-site-firefox> [7/8] [firefox] › tests/bridge.spec.js:146:1 › close() tears down the provider iframe
+bridge-site-firefox> [8/8] [firefox] › tests/guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+bridge-site-firefox> [firefox] › tests/guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+bridge-site-firefox> [browser] [JavaScript Warning: "This page is in Quirks Mode. Page layout may be impacted. For Standards Mode use “<!DOCTYPE html>”." {file: "http://8080.bridge.localhost:39273/" line: 0}]
+bridge-site-firefox> 
+bridge-site-firefox>   1 skipped
+bridge-site-firefox>   7 passed (36.0s)
+bridge-site-firefox> buildPhase completed in 39 seconds
+bridge-site-firefox> Running phase: installPhase
+bridge-site-firefox> Running phase: fixupPhase
+bridge-site-firefox> shrinking RPATHs of ELF executables and libraries in /nix/store/47pcmrqsflm351ksf0ci9hd5s1msl237-bridge-site-firefox-0.0.0
+bridge-site-firefox> checking for references to /build/ in /nix/store/47pcmrqsflm351ksf0ci9hd5s1msl237-bridge-site-firefox-0.0.0...
+bridge-site-firefox> patching script interpreter paths in /nix/store/47pcmrqsflm351ksf0ci9hd5s1msl237-bridge-site-firefox-0.0.0

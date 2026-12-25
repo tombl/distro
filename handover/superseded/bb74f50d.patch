@@ -1,0 +1,160 @@
+From bb74f50de192180eac0dd2a051df2860bdc7b23b Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 15:24:10 +0000
+Subject: [PATCH] site: keep a running system alive while apk upgrades it
+
+An installed system runs its page from /boot, through the service worker. An
+upgrade of lowland-boot deletes the build that is running, but every program
+that a guest starts loads the library's worker and its six imports again. The
+next program got a 404 for them, so the machine crashed and lost whatever was
+not on the disk yet.
+
+The service worker now keeps a copy of a build's modules when it first reads
+them, and uses it once the disk no longer has them. The site always serves the
+service worker itself, so this also covers the first upgrade of systems that
+are already installed.
+---
+ CHANGELOG.md                                  |  2 +
+ apps/site/service-worker.js                   | 39 +++++++++++++++++--
+ .../browser-tests/tests/site-live.spec.js     | 28 +++++++++++++
+ 3 files changed, 65 insertions(+), 4 deletions(-)
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 31ac0408..aeefa217 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -96,6 +96,8 @@
+ - HTTP between the host and guests handles headers with bytes outside ASCII,
+   paths that start with `//`, and a `Host` with a port. An empty POST or PUT to
+   a guest has a `Content-Length`.
++- Upgrading `lowland-boot` with `apk` on an installed system no longer crashes the
++  machine, which lost whatever was not on the disk yet.
+ - Safari before 27.3 no longer crashes the page when a program grows its memory
+   while its threads end.
+ - Fixed images losing the modes their `files` asked for: 0600 came out 0644,
+diff --git a/apps/site/service-worker.js b/apps/site/service-worker.js
+index 1b49c373..978eb076 100644
+--- a/apps/site/service-worker.js
++++ b/apps/site/service-worker.js
+@@ -16,11 +16,14 @@ const types = {
+ // support have the fix for https://bugs.webkit.org/show_bug.cgi?id=325840.
+ const pageDelay = 20;
+ 
++// Take over from an older worker while its pages still run: a page depends on nothing that is only
++// in this worker's memory.
++self.addEventListener("install", () => self.skipWaiting());
++
+ // Existing Firefox installations may still start this worker after the page
+ // becomes live-only. Retire their registration during the normal update cycle;
+ // see https://bugzilla.mozilla.org/show_bug.cgi?id=1613912.
+ if (navigator.userAgent.includes("Firefox/")) {
+-  self.addEventListener("install", () => self.skipWaiting());
+   self.addEventListener("activate", (event) => event.waitUntil(self.registration.unregister()));
+ }
+ 
+@@ -42,6 +45,28 @@ async function bootFile(pathname) {
+   return await (await directory.getFileHandle(parts.at(-1))).getFile();
+ }
+ 
++// Every program that a guest starts loads the library's modules again, but an upgrade in the guest
++// deletes the build that is running. So keep a copy of each build's modules, in a cache of its own.
++// The set only saves copying them again: the browser may stop this worker at any time.
++const kept = new Set();
++
++async function keepModule(build, url, response) {
++  kept.add(url);
++  try {
++    await (await caches.open(build)).put(url, response);
++    // A page opens the disk before it starts a machine, and only one page can have it open. So
++    // once a build starts a machine, no other build is running.
++    if (!url.endsWith("/machine/worker.js")) return;
++    for (const name of await caches.keys()) {
++      if (!name.startsWith("/static/") || name === build) continue;
++      await caches.delete(name);
++      kept.clear();
++    }
++  } catch {
++    kept.delete(url);
++  }
++}
++
+ async function liveRequest(event, url) {
+   if (url.searchParams.get("live") === "1") return true;
+   if (!event.clientId) return false;
+@@ -61,16 +86,18 @@ async function serve(event) {
+     return fetch(request);
+   }
+ 
++  const [build] = url.pathname.match(/^\/static\/[^/]+(?=\/.*\.js$)/) ?? [];
+   try {
+     const file = await bootFile(url.pathname);
+     if (!file) return fetch(request);
+-    let body = file;
++    // Read a module here, so that one deleted meanwhile comes from its copy.
++    let body = build ? await file.arrayBuffer() : file;
+     if (request.destination === "document") {
+       await new Promise((resolve) => setTimeout(resolve, pageDelay));
+       // WebKit can also lose a file on its way to the new process, so send its contents.
+       body = await file.arrayBuffer();
+     }
+-    return new Response(request.method === "HEAD" ? null : body, {
++    const response = new Response(request.method === "HEAD" ? null : body, {
+       headers: {
+         "Content-Type": contentType(file.name),
+         "Cross-Origin-Embedder-Policy": "require-corp",
+@@ -78,8 +105,12 @@ async function serve(event) {
+         "Cross-Origin-Resource-Policy": "same-origin",
+       },
+     });
++    if (build && request.method === "GET" && !kept.has(url.href)) {
++      event.waitUntil(keepModule(build, url.href, response.clone()));
++    }
++    return response;
+   } catch {
+-    return fetch(request);
++    return (build && (await caches.match(url.href).catch(() => {}))) || fetch(request);
+   }
+ }
+ 
+diff --git a/packages/browser-tests/tests/site-live.spec.js b/packages/browser-tests/tests/site-live.spec.js
+index 9c86bfbf..98c42211 100644
+--- a/packages/browser-tests/tests/site-live.spec.js
++++ b/packages/browser-tests/tests/site-live.spec.js
+@@ -114,6 +114,34 @@ test("boots and formats a blank persistent disk into the canonical system", asyn
+   );
+   await expectOutput(page, /^protected-boot-ok$/m, { timeout: 60_000 });
+ 
++  // An upgrade deletes the files of the build that is still running, and by
++  // then the site has a newer build too. Programs must keep starting, or
++  // whatever is not on the disk yet is lost.
++  await page
++    .context()
++    .route("**/static/**", (route) =>
++      route.request().serviceWorker() ? route.fulfill({ status: 404 }) : route.fallback(),
++    );
++  await run(installedInput, "echo unsaved > /root/unsaved");
++  await run(
++    installedInput,
++    "mv /boot/index.html.apk-new /boot/index.html && mkdir /tmp/next && cp -r /boot /tmp/next && cd /tmp/next/boot && old=$(ls static) && mv static/$old static/next && sed -i s/$old/next/g index.html && cd && apk mkpkg -I name:lowland-boot -I version:1 -F /tmp/next -o /tmp/next.apk && apk --allow-untrusted add /tmp/next.apk && printf 'upgraded-%s\\n' ok",
++  );
++  await expectOutput(page, /^upgraded-ok$/m, { timeout: 60_000 });
++
++  // The browser may stop the service worker whenever it is idle.
++  const devtools = await page.context().newCDPSession(page);
++  await devtools.send("ServiceWorker.enable");
++  await devtools.send("ServiceWorker.stopAllWorkers");
++  await run(installedInput, "sync && ls /boot/static && printf 'synced-%s\\n' ok");
++  await expectOutput(page, /ok\nnext\nsynced-ok$/m);
++
++  await page.reload();
++  const upgradedInput = await waitForGuest(page);
++  expect(await page.locator("script[type=importmap]").textContent()).toContain("/static/next/");
++  await run(upgradedInput, "cat /root/unsaved");
++  await expectOutput(page, /^unsaved$/m);
++
+   expect(rootfsRequests).toHaveLength(liveRootfsRequests);
+   expect(rootfsRequests.some((headers) => headers.range?.startsWith("bytes="))).toBe(true);
+ });
+-- 
+2.55.0
+

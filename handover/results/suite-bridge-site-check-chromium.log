@@ -1,0 +1,156 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this derivation will be built:
+  /nix/store/9dh1nw7gs4w0pj7h2mbwkbbvkrmr4j2f-bridge-site-chromium-0.0.0.drv
+building '/nix/store/9dh1nw7gs4w0pj7h2mbwkbbvkrmr4j2f-bridge-site-chromium-0.0.0.drv'...
+bridge-site-chromium> Running phase: unpackPhase
+bridge-site-chromium> unpacking source archive /nix/store/2j9yqwq5gc9wfk7p64jjmr9crix68gjl-source
+bridge-site-chromium> source root is source
+bridge-site-chromium> Running phase: patchPhase
+bridge-site-chromium> Running phase: updateAutotoolsGnuConfigScriptsPhase
+bridge-site-chromium> Running phase: configurePhase
+bridge-site-chromium> no configure script, doing nothing
+bridge-site-chromium> Executing pnpmConfigHook
+bridge-site-chromium> ~ /build/source
+bridge-site-chromium> /build/source
+bridge-site-chromium> Found 'pnpm' with version '11.27.0'
+bridge-site-chromium> Using fetcherVersion: 4
+bridge-site-chromium> Configuring pnpm store
+bridge-site-chromium> Installing dependencies
+bridge-site-chromium> Final pnpm config:
+bridge-site-chromium> {
+bridge-site-chromium>   "@jsr:registry": "https://npm.jsr.io/",
+bridge-site-chromium>   "allowBuilds": {
+bridge-site-chromium>     "esbuild": true
+bridge-site-chromium>   },
+bridge-site-chromium>   "catalog": {
+bridge-site-chromium>     "@playwright/test": "1.64.1",
+bridge-site-chromium>     "@types/node": "^26",
+bridge-site-chromium>     "typescript": "^7.0.2"
+bridge-site-chromium>   },
+bridge-site-chromium>   "catalogs": {
+bridge-site-chromium>     "default": {
+bridge-site-chromium>       "@playwright/test": "1.64.1",
+bridge-site-chromium>       "@types/node": "^26",
+bridge-site-chromium>       "typescript": "^7.0.2"
+bridge-site-chromium>     }
+bridge-site-chromium>   },
+bridge-site-chromium>   "linkWorkspacePackages": true,
+bridge-site-chromium>   "packageImportMethod": "clone-or-copy",
+bridge-site-chromium>   "packages": [
+bridge-site-chromium>     "apps/bridge-site",
+bridge-site-chromium>     "packages/browser-tests",
+bridge-site-chromium>     "packages/lowland",
+bridge-site-chromium>     "packages/runner"
+bridge-site-chromium>   ],
+bridge-site-chromium>   "pmOnFail": "ignore",
+bridge-site-chromium>   "registries": {
+bridge-site-chromium>     "https://npm.jsr.io/": {
+bridge-site-chromium>       "scopes": [
+bridge-site-chromium>         "@jsr"
+bridge-site-chromium>       ]
+bridge-site-chromium>     },
+bridge-site-chromium>     "https://npm.pkg.github.com/": {
+bridge-site-chromium>       "prefix": "gh"
+bridge-site-chromium>     },
+bridge-site-chromium>     "https://registry.npmjs.org/": {
+bridge-site-chromium>       "scopes": [
+bridge-site-chromium>         "@"
+bridge-site-chromium>       ],
+bridge-site-chromium>       "prefix": "npmjs"
+bridge-site-chromium>     }
+bridge-site-chromium>   },
+bridge-site-chromium>   "registry": "https://registry.npmjs.org/",
+bridge-site-chromium>   "reporter": "append-only",
+bridge-site-chromium>   "storeDir": "/build/tmp.WcqBDcb4MZ",
+bridge-site-chromium>   "trustLockfile": true,
+bridge-site-chromium>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+bridge-site-chromium> }
+bridge-site-chromium> 
+bridge-site-chromium> Scope: all 5 workspace projects
+bridge-site-chromium> Lockfile is up to date, resolution step is skipped
+bridge-site-chromium> Progress: resolved 1, reused 0, downloaded 0, added 0
+bridge-site-chromium> Packages: +7
+bridge-site-chromium> +
+bridge-site-chromium> Packages are copied from the content-addressable store to the virtual store.
+bridge-site-chromium>   Content-addressable store is at: /build/tmp.WcqBDcb4MZ/v11
+bridge-site-chromium>   Virtual store is at:             node_modules/.pnpm
+bridge-site-chromium> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+bridge-site-chromium> 
+bridge-site-chromium> Done in 936ms using pnpm v11.27.0
+bridge-site-chromium> Patching scripts
+bridge-site-chromium> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+bridge-site-chromium> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-chromium> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-chromium> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-chromium> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-chromium> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+bridge-site-chromium> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+bridge-site-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+bridge-site-chromium> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+bridge-site-chromium> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+bridge-site-chromium> Finished pnpmConfigHook
+bridge-site-chromium> Running phase: buildPhase
+bridge-site-chromium> $ playwright test --list
+bridge-site-chromium> Listing tests:
+bridge-site-chromium>   [chromium] › bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+bridge-site-chromium>   [chromium] › bridge.spec.js:50:1 › echoes a posted request body
+bridge-site-chromium>   [chromium] › bridge.spec.js:71:1 › rejects a non-port origin without a VM
+bridge-site-chromium>   [chromium] › bridge.spec.js:84:1 › returns to the connecting page when the VM vanishes
+bridge-site-chromium>   [chromium] › bridge.spec.js:102:1 › waits for a busy VM page after the worker restarts
+bridge-site-chromium>   [chromium] › bridge.spec.js:130:1 › returns guest handler errors as plain text
+bridge-site-chromium>   [chromium] › bridge.spec.js:146:1 › close() tears down the provider iframe
+bridge-site-chromium>   [chromium] › guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+bridge-site-chromium>   [firefox] › bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+bridge-site-chromium>   [firefox] › bridge.spec.js:50:1 › echoes a posted request body
+bridge-site-chromium>   [firefox] › bridge.spec.js:71:1 › rejects a non-port origin without a VM
+bridge-site-chromium>   [firefox] › bridge.spec.js:84:1 › returns to the connecting page when the VM vanishes
+bridge-site-chromium>   [firefox] › bridge.spec.js:102:1 › waits for a busy VM page after the worker restarts
+bridge-site-chromium>   [firefox] › bridge.spec.js:130:1 › returns guest handler errors as plain text
+bridge-site-chromium>   [firefox] › bridge.spec.js:146:1 › close() tears down the provider iframe
+bridge-site-chromium>   [firefox] › guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+bridge-site-chromium> Total: 16 tests in 2 files
+bridge-site-chromium> $ playwright test --project=chromium --reporter=line
+bridge-site-chromium> 
+bridge-site-chromium> Running 8 tests using 1 worker
+bridge-site-chromium> 
+bridge-site-chromium> [1/8] [chromium] › tests/bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+bridge-site-chromium> [chromium] › tests/bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+bridge-site-chromium> Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+bridge-site-chromium> 
+bridge-site-chromium> [2/8] [chromium] › tests/bridge.spec.js:50:1 › echoes a posted request body
+bridge-site-chromium> [3/8] [chromium] › tests/bridge.spec.js:71:1 › rejects a non-port origin without a VM
+bridge-site-chromium> [4/8] [chromium] › tests/bridge.spec.js:84:1 › returns to the connecting page when the VM vanishes
+bridge-site-chromium> [chromium] › tests/bridge.spec.js:84:1 › returns to the connecting page when the VM vanishes
+bridge-site-chromium> [browser] Failed to load resource: the server responded with a status of 503 ()
+bridge-site-chromium> 
+bridge-site-chromium> [5/8] [chromium] › tests/bridge.spec.js:102:1 › waits for a busy VM page after the worker restarts
+bridge-site-chromium> [6/8] [chromium] › tests/bridge.spec.js:130:1 › returns guest handler errors as plain text
+bridge-site-chromium> [chromium] › tests/bridge.spec.js:130:1 › returns guest handler errors as plain text
+bridge-site-chromium> [browser] Failed to load resource: the server responded with a status of 502 ()
+bridge-site-chromium> 
+bridge-site-chromium> [7/8] [chromium] › tests/bridge.spec.js:146:1 › close() tears down the provider iframe
+bridge-site-chromium> [8/8] [chromium] › tests/guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+bridge-site-chromium> [chromium] › tests/guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+bridge-site-chromium> [browser] Failed to load resource: the server responded with a status of 404 (Not Found)
+bridge-site-chromium> 
+bridge-site-chromium>   8 passed (33.7s)
+bridge-site-chromium> buildPhase completed in 37 seconds
+bridge-site-chromium> Running phase: installPhase
+bridge-site-chromium> Running phase: fixupPhase
+bridge-site-chromium> shrinking RPATHs of ELF executables and libraries in /nix/store/af79b61zi0rgxrpzhnyr2l24sanr2ysf-bridge-site-chromium-0.0.0
+bridge-site-chromium> checking for references to /build/ in /nix/store/af79b61zi0rgxrpzhnyr2l24sanr2ysf-bridge-site-chromium-0.0.0...
+bridge-site-chromium> patching script interpreter paths in /nix/store/af79b61zi0rgxrpzhnyr2l24sanr2ysf-bridge-site-chromium-0.0.0

@@ -1,0 +1,317 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+these 2 derivations will be built:
+  /nix/store/fwnm37sns0bg5s9avzf8mv9zyjj9n617-lowland-0.0.0.drv
+  /nix/store/z9nkf9c5j1vwawfgl2nvi9h8bd5ragc8-browser-tests-chromium-0.0.0.drv
+building '/nix/store/fwnm37sns0bg5s9avzf8mv9zyjj9n617-lowland-0.0.0.drv'...
+lowland> Running phase: unpackPhase
+lowland> unpacking source archive /nix/store/h5ha3hv3w5h7j9k3dq1w4ca14m7mahac-source
+lowland> source root is source
+lowland> Running phase: patchPhase
+lowland> Running phase: updateAutotoolsGnuConfigScriptsPhase
+lowland> Running phase: configurePhase
+lowland> no configure script, doing nothing
+lowland> Executing pnpmConfigHook
+lowland> ~ /build/source
+lowland> /build/source
+lowland> Found 'pnpm' with version '11.27.0'
+lowland> Using fetcherVersion: 4
+lowland> Configuring pnpm store
+lowland> Installing dependencies
+lowland> Final pnpm config:
+lowland> {
+lowland>   "@jsr:registry": "https://npm.jsr.io/",
+lowland>   "allowBuilds": {
+lowland>     "esbuild": true
+lowland>   },
+lowland>   "catalog": {
+lowland>     "@playwright/test": "1.64.1",
+lowland>     "@types/node": "^26",
+lowland>     "typescript": "^7.0.2"
+lowland>   },
+lowland>   "catalogs": {
+lowland>     "default": {
+lowland>       "@playwright/test": "1.64.1",
+lowland>       "@types/node": "^26",
+lowland>       "typescript": "^7.0.2"
+lowland>     }
+lowland>   },
+lowland>   "linkWorkspacePackages": true,
+lowland>   "packageImportMethod": "clone-or-copy",
+lowland>   "packages": [
+lowland>     "apps/bridge-site",
+lowland>     "packages/browser-tests",
+lowland>     "packages/lowland",
+lowland>     "packages/runner"
+lowland>   ],
+lowland>   "pmOnFail": "ignore",
+lowland>   "registries": {
+lowland>     "https://npm.jsr.io/": {
+lowland>       "scopes": [
+lowland>         "@jsr"
+lowland>       ]
+lowland>     },
+lowland>     "https://npm.pkg.github.com/": {
+lowland>       "prefix": "gh"
+lowland>     },
+lowland>     "https://registry.npmjs.org/": {
+lowland>       "scopes": [
+lowland>         "@"
+lowland>       ],
+lowland>       "prefix": "npmjs"
+lowland>     }
+lowland>   },
+lowland>   "registry": "https://registry.npmjs.org/",
+lowland>   "reporter": "append-only",
+lowland>   "storeDir": "/build/tmp.mCttdP3Eit",
+lowland>   "trustLockfile": true,
+lowland>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+lowland> }
+lowland> 
+lowland> Scope: all 5 workspace projects
+lowland> Lockfile is up to date, resolution step is skipped
+lowland> Progress: resolved 1, reused 0, downloaded 0, added 0
+lowland> Packages: +7
+lowland> +
+lowland> Packages are copied from the content-addressable store to the virtual store.
+lowland>   Content-addressable store is at: /build/tmp.mCttdP3Eit/v11
+lowland>   Virtual store is at:             node_modules/.pnpm
+lowland> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+lowland> 
+lowland> Done in 900ms using pnpm v11.27.0
+lowland> Patching scripts
+lowland> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+lowland> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> Finished pnpmConfigHook
+lowland> Running phase: buildPhase
+lowland> $ pnpm wat && tsc
+lowland> $ node wat.js
+lowland> Running phase: installPhase
+lowland> npm warn Unknown env config "platform". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> npm warn Unknown env config "arch". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> npm warn Unknown env config "platform". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> npm warn Unknown env config "arch". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> lowland: /nix/store/c051bh5bq1hx9pj56g442wndsv1c2gk8-lowland-0.0.0/package.tgz
+lowland> Running phase: fixupPhase
+lowland> shrinking RPATHs of ELF executables and libraries in /nix/store/c051bh5bq1hx9pj56g442wndsv1c2gk8-lowland-0.0.0
+lowland> checking for references to /build/ in /nix/store/c051bh5bq1hx9pj56g442wndsv1c2gk8-lowland-0.0.0...
+lowland> patching script interpreter paths in /nix/store/c051bh5bq1hx9pj56g442wndsv1c2gk8-lowland-0.0.0
+building '/nix/store/z9nkf9c5j1vwawfgl2nvi9h8bd5ragc8-browser-tests-chromium-0.0.0.drv'...
+browser-tests-chromium> Running phase: unpackPhase
+browser-tests-chromium> unpacking source archive /nix/store/qxmr78z9bf6n8b7as67y0kmdspq6vp2a-source
+browser-tests-chromium> source root is source
+browser-tests-chromium> Running phase: patchPhase
+browser-tests-chromium> Running phase: updateAutotoolsGnuConfigScriptsPhase
+browser-tests-chromium> Running phase: configurePhase
+browser-tests-chromium> no configure script, doing nothing
+browser-tests-chromium> Executing pnpmConfigHook
+browser-tests-chromium> ~ /build/source
+browser-tests-chromium> /build/source
+browser-tests-chromium> Found 'pnpm' with version '11.27.0'
+browser-tests-chromium> Using fetcherVersion: 4
+browser-tests-chromium> Configuring pnpm store
+browser-tests-chromium> Installing dependencies
+browser-tests-chromium> Final pnpm config:
+browser-tests-chromium> {
+browser-tests-chromium>   "@jsr:registry": "https://npm.jsr.io/",
+browser-tests-chromium>   "allowBuilds": {
+browser-tests-chromium>     "esbuild": true
+browser-tests-chromium>   },
+browser-tests-chromium>   "catalog": {
+browser-tests-chromium>     "@playwright/test": "1.64.1",
+browser-tests-chromium>     "@types/node": "^26",
+browser-tests-chromium>     "typescript": "^7.0.2"
+browser-tests-chromium>   },
+browser-tests-chromium>   "catalogs": {
+browser-tests-chromium>     "default": {
+browser-tests-chromium>       "@playwright/test": "1.64.1",
+browser-tests-chromium>       "@types/node": "^26",
+browser-tests-chromium>       "typescript": "^7.0.2"
+browser-tests-chromium>     }
+browser-tests-chromium>   },
+browser-tests-chromium>   "linkWorkspacePackages": true,
+browser-tests-chromium>   "packageImportMethod": "clone-or-copy",
+browser-tests-chromium>   "packages": [
+browser-tests-chromium>     "apps/bridge-site",
+browser-tests-chromium>     "packages/browser-tests",
+browser-tests-chromium>     "packages/lowland",
+browser-tests-chromium>     "packages/runner"
+browser-tests-chromium>   ],
+browser-tests-chromium>   "pmOnFail": "ignore",
+browser-tests-chromium>   "registries": {
+browser-tests-chromium>     "https://npm.jsr.io/": {
+browser-tests-chromium>       "scopes": [
+browser-tests-chromium>         "@jsr"
+browser-tests-chromium>       ]
+browser-tests-chromium>     },
+browser-tests-chromium>     "https://npm.pkg.github.com/": {
+browser-tests-chromium>       "prefix": "gh"
+browser-tests-chromium>     },
+browser-tests-chromium>     "https://registry.npmjs.org/": {
+browser-tests-chromium>       "scopes": [
+browser-tests-chromium>         "@"
+browser-tests-chromium>       ],
+browser-tests-chromium>       "prefix": "npmjs"
+browser-tests-chromium>     }
+browser-tests-chromium>   },
+browser-tests-chromium>   "registry": "https://registry.npmjs.org/",
+browser-tests-chromium>   "reporter": "append-only",
+browser-tests-chromium>   "storeDir": "/build/tmp.D9j5kvljKj",
+browser-tests-chromium>   "trustLockfile": true,
+browser-tests-chromium>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+browser-tests-chromium> }
+browser-tests-chromium> 
+browser-tests-chromium> Scope: all 5 workspace projects
+browser-tests-chromium> Lockfile is up to date, resolution step is skipped
+browser-tests-chromium> Progress: resolved 1, reused 0, downloaded 0, added 0
+browser-tests-chromium> Packages: +7
+browser-tests-chromium> +
+browser-tests-chromium> Packages are copied from the content-addressable store to the virtual store.
+browser-tests-chromium>   Content-addressable store is at: /build/tmp.D9j5kvljKj/v11
+browser-tests-chromium>   Virtual store is at:             node_modules/.pnpm
+browser-tests-chromium> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+browser-tests-chromium> 
+browser-tests-chromium> Done in 1s using pnpm v11.27.0
+browser-tests-chromium> Patching scripts
+browser-tests-chromium> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+browser-tests-chromium> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-chromium> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-chromium> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-chromium> Finished pnpmConfigHook
+browser-tests-chromium> Running phase: buildPhase
+browser-tests-chromium> $ playwright test --list
+browser-tests-chromium> Listing tests:
+browser-tests-chromium>   [chromium] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium>   [chromium] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-chromium>   [chromium] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-chromium>   [chromium] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-chromium>   [chromium] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-chromium>   [chromium] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium>   [chromium] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-chromium>   [chromium] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-chromium>   [chromium] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-chromium>   [chromium] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-chromium>   [chromium] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-chromium>   [chromium] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium>   [chromium] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-chromium>   [chromium] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-chromium>   [chromium] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-chromium>   [chromium] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-chromium>   [firefox] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium>   [firefox] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-chromium>   [firefox] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-chromium>   [firefox] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-chromium>   [firefox] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-chromium>   [firefox] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium>   [firefox] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-chromium>   [firefox] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-chromium>   [firefox] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-chromium>   [firefox] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-chromium>   [firefox] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-chromium>   [firefox] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium>   [firefox] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-chromium>   [firefox] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-chromium>   [firefox] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-chromium>   [firefox] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-chromium>   [webkit] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium>   [webkit] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-chromium>   [webkit] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-chromium>   [webkit] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-chromium>   [webkit] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-chromium>   [webkit] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium>   [webkit] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-chromium>   [webkit] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-chromium>   [webkit] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-chromium>   [webkit] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-chromium>   [webkit] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-chromium>   [webkit] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium>   [webkit] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-chromium>   [webkit] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-chromium>   [webkit] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-chromium>   [webkit] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-chromium>   [service-worker] › service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+browser-tests-chromium>   [site-live] › site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+browser-tests-chromium>   [site-live] › site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+browser-tests-chromium> Total: 51 tests in 11 files
+browser-tests-chromium> $ playwright test --project=chromium --reporter=line
+browser-tests-chromium> 
+browser-tests-chromium> Running 16 tests using 1 worker
+browser-tests-chromium> 
+browser-tests-chromium> [1/16] [chromium] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium> [chromium] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium> Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+browser-tests-chromium> 
+browser-tests-chromium> [2/16] [chromium] › tests/boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-chromium> [3/16] [chromium] › tests/boot.spec.js:18:3 › boots after agent.cpio failed to download
+browser-tests-chromium> [4/16] [chromium] › tests/boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-chromium> [5/16] [chromium] › tests/disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-chromium> [6/16] [chromium] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium> [chromium] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium> {"test":"exec-reservations","before":120,"during":119,"status":{"success":true,"code":0,"signal":null},"stdout":"ready\n","stderr":""}
+browser-tests-chromium> 
+browser-tests-chromium> [7/16] [chromium] › tests/grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-chromium> [8/16] [chromium] › tests/opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-chromium> [9/16] [chromium] › tests/opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-chromium> [10/16] [chromium] › tests/posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-chromium> [11/16] [chromium] › tests/remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-chromium> [12/16] [chromium] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium> [chromium] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"before","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"batch-0","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"batch-1","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"batch-2","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"after-close","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> [13/16] [chromium] › tests/remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-chromium> [14/16] [chromium] › tests/spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-chromium> [15/16] [chromium] › tests/virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-chromium> [16/16] [chromium] › tests/virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-chromium>   16 passed (1.4m)
+browser-tests-chromium> buildPhase completed in 1 minutes 29 seconds
+browser-tests-chromium> Running phase: installPhase
+browser-tests-chromium> Running phase: fixupPhase
+browser-tests-chromium> shrinking RPATHs of ELF executables and libraries in /nix/store/63pyhqganqnaxnxx19nz91fcgwjrrn0f-browser-tests-chromium-0.0.0
+browser-tests-chromium> checking for references to /build/ in /nix/store/63pyhqganqnaxnxx19nz91fcgwjrrn0f-browser-tests-chromium-0.0.0...
+browser-tests-chromium> patching script interpreter paths in /nix/store/63pyhqganqnaxnxx19nz91fcgwjrrn0f-browser-tests-chromium-0.0.0

@@ -1,0 +1,29 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/7ddm0fyz8xnx6am3g4xx2r2r1yla29q6-site-0.0.0.drv'...
+building '/nix/store/i4x3vq0c9qjv01ibnw9i8w07vrqdfxhf-lowland-boot-0.1798212761.drv'...
+building '/nix/store/b535v4fwmnif26gpfiq0as8ssxkirg7w-apk-lowland-boot-0.1798212761-r0.drv'...
+building '/nix/store/5njyf05damgmbbmg4g3r95jffwzsqzy8-repository-apk-repository.drv'...
+building '/nix/store/rd8gn3vyq08d872may7rc5yy5zzfavgh-lowland-test-assets.drv'...
+building '/nix/store/r7xa1mbnksb498qgdly2dp6adxqggvz2-browser-tests-site-live-0.0.0-env.drv'...
+$ playwright test --project=site-live --reporter=line -g 'blank persistent'
+[WebServer] (node:182793) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer] (node:182801) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 1 test using 1 worker
+
+(node:182808) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+[site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+
+  1 passed (49.7s)

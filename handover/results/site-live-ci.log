@@ -1,0 +1,913 @@
+﻿2026-12-25T14:05:00.8981178Z Current runner version: '2.338.2'
+2026-12-25T14:05:00.9002656Z ##[group]Runner Image Provisioner
+2026-12-25T14:05:00.9003554Z Hosted Compute Agent
+2026-12-25T14:05:00.9004059Z Version: 20261111.635
+2026-12-25T14:05:00.9004637Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-25T14:05:00.9005261Z Build Date: 2026-11-11T01:49:01Z
+2026-12-25T14:05:00.9005852Z Worker ID: {8d27870d-5703-43b6-9d8a-c8410870c3be}
+2026-12-25T14:05:00.9006523Z Region: eastus2
+2026-12-25T14:05:00.9006995Z Cloud: Azure
+2026-12-25T14:05:00.9007486Z ##[endgroup]
+2026-12-25T14:05:00.9008845Z ##[group]Operating System
+2026-12-25T14:05:00.9009383Z Ubuntu
+2026-12-25T14:05:00.9010063Z 24.04.5
+2026-12-25T14:05:00.9010715Z LTS
+2026-12-25T14:05:00.9011297Z ##[endgroup]
+2026-12-25T14:05:00.9012099Z ##[group]Runner Image
+2026-12-25T14:05:00.9012820Z Image: ubuntu-24.04
+2026-12-25T14:05:00.9013574Z Version: 20261129.29.1
+2026-12-25T14:05:00.9015130Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-25T14:05:00.9016523Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-25T14:05:00.9017345Z ##[endgroup]
+2026-12-25T14:05:00.9018356Z ##[group]GITHUB_TOKEN Permissions
+2026-12-25T14:05:00.9020068Z Contents: read
+2026-12-25T14:05:00.9020668Z Metadata: read
+2026-12-25T14:05:00.9021149Z ##[endgroup]
+2026-12-25T14:05:00.9023373Z Secret source: Actions
+2026-12-25T14:05:00.9024203Z Cache mode: write
+2026-12-25T14:05:00.9024816Z Prepare workflow directory
+2026-12-25T14:05:00.9295340Z Prepare all required actions
+2026-12-25T14:05:00.9352630Z Getting action download info
+2026-12-25T14:05:01.2244293Z Download action repository 'nixbuild/nix-quick-install-action@v35' (SHA:9f63be77f412a248c9d9a65a4c82cf066cdf8f0c)
+2026-12-25T14:05:01.4632320Z Download action repository 'cachix/cachix-action@v17' (SHA:38b082610b782e7e93e209c35fd730d399dee866)
+2026-12-25T14:05:01.6043399Z Download action repository 'actions/download-artifact@v4' (SHA:d3f86a106a0bac45b974a628896c90dbdf5c8093)
+2026-12-25T14:05:01.8819456Z Complete job name: Heavy check / browser-tests-check-site-live
+2026-12-25T14:05:01.9462551Z ##[group]Run nixbuild/nix-quick-install-action@v35
+2026-12-25T14:05:01.9463334Z with:
+2026-12-25T14:05:01.9463681Z   nix_version: 2.34.7
+2026-12-25T14:05:01.9466812Z   github_access_token: ***
+2026-12-25T14:05:01.9467343Z   nix_on_tmpfs: false
+2026-12-25T14:05:01.9467805Z   enable_kvm: true
+2026-12-25T14:05:01.9468476Z ##[endgroup]
+2026-12-25T14:05:01.9546888Z ##[start-action display=Install Nix in single-user mode;id=__nixbuild_nix-quick-install-action.__run]
+2026-12-25T14:05:01.9593354Z ##[group]Run /home/runner/work/_actions/nixbuild/nix-quick-install-action/v35/nix-quick-install.sh
+2026-12-25T14:05:01.9594390Z /home/runner/work/_actions/nixbuild/nix-quick-install-action/v35/nix-quick-install.sh
+2026-12-25T14:05:01.9636652Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-25T14:05:01.9637190Z env:
+2026-12-25T14:05:01.9637756Z   RELEASE_FILE: /home/runner/work/_actions/nixbuild/nix-quick-install-action/v35/RELEASE
+2026-12-25T14:05:01.9638428Z   NIX_VERSION: 2.34.7
+2026-12-25T14:05:01.9638796Z   NIX_CONF: 
+2026-12-25T14:05:01.9639133Z   NIX_ARCHIVES_URL: 
+2026-12-25T14:05:01.9639484Z   NIX_ON_TMPFS: false
+2026-12-25T14:05:01.9642764Z   GITHUB_ACCESS_TOKEN: ***
+2026-12-25T14:05:01.9643162Z   ENABLE_KVM: true
+2026-12-25T14:05:01.9643508Z ##[endgroup]
+2026-12-25T14:05:01.9849000Z KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"
+2026-12-25T14:05:02.0120343Z Enabled KVM
+2026-12-25T14:05:02.0202954Z Fetching nix archives from https://github.com/nixbuild/nix-quick-install-action/releases/download/v35/nix-2.34.7-x86_64-linux.tar.zstd
+2026-12-25T14:05:02.4403047Z installing 'nix-2.34.7'
+2026-12-25T14:05:02.4466037Z building '/nix/store/50vjg8jbwhlahg3ndgfwwp9s20vxm93q-user-environment.drv'...
+2026-12-25T14:05:02.4621307Z ##[end-action id=__nixbuild_nix-quick-install-action.__run;outcome=success;conclusion=success;duration_ms=507]
+2026-12-25T14:05:02.4786117Z ##[group]Run cachix/cachix-action@v17
+2026-12-25T14:05:02.4787090Z with:
+2026-12-25T14:05:02.4787740Z   name: linuxwasm
+2026-12-25T14:05:02.4790766Z   authToken: ***
+2026-12-25T14:05:02.4791499Z   skipPush: false
+2026-12-25T14:05:02.4792398Z   useDaemon: true
+2026-12-25T14:05:02.4793147Z   skipAddingSubstituter: false
+2026-12-25T14:05:02.4793991Z env:
+2026-12-25T14:05:02.4794947Z   NIX_PROFILES: /nix/var/nix/profiles/default /home/runner/.nix-profile
+2026-12-25T14:05:02.4796401Z   NIX_USER_PROFILE_DIR: /nix/var/nix/profiles/per-user/runner
+2026-12-25T14:05:02.4797676Z   NIX_SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+2026-12-25T14:05:02.4798702Z ##[endgroup]
+2026-12-25T14:05:02.6639984Z ##[group]Cachix: installing
+2026-12-25T14:05:02.6669852Z [command]/usr/bin/bash -c nix-env --quiet -j8 -iA cachix -f https://cachix.org/api/v1/install
+2026-12-25T14:05:03.3929129Z ##[endgroup]
+2026-12-25T14:05:03.3930408Z ##[group]Cachix: checking version
+2026-12-25T14:05:03.3931049Z [command]/home/runner/.nix-profile/bin/cachix --version
+2026-12-25T14:05:03.4246153Z cachix 1.15.0
+2026-12-25T14:05:03.4276833Z ##[endgroup]
+2026-12-25T14:05:03.4296332Z [command]/home/runner/.nix-profile/bin/cachix authtoken ***
+2026-12-25T14:05:03.4627823Z Written to /home/runner/.config/cachix/cachix.dhall
+2026-12-25T14:05:03.4691074Z ##[group]Cachix: using cache linuxwasm
+2026-12-25T14:05:03.4699242Z [command]/home/runner/.nix-profile/bin/cachix use linuxwasm
+2026-12-25T14:05:03.6730802Z No config at /etc/nix/nix.conf:
+2026-12-25T14:05:03.6731201Z 
+2026-12-25T14:05:03.6731488Z /etc/nix/nix.conf: openFile: does not exist (No such file or directory)
+2026-12-25T14:05:03.6732125Z 
+2026-12-25T14:05:03.6732414Z No config at /etc/nix/nix.conf:
+2026-12-25T14:05:03.6732755Z 
+2026-12-25T14:05:03.6733096Z /etc/nix/nix.conf: openFile: does not exist (No such file or directory)
+2026-12-25T14:05:03.6733536Z 
+2026-12-25T14:05:03.6734030Z Configured https://linuxwasm.cachix.org binary cache in /home/runner/.config/nix/nix.conf
+2026-12-25T14:05:03.6805799Z ##[endgroup]
+2026-12-25T14:05:03.7324316Z ##[group]Run actions/download-artifact@v4
+2026-12-25T14:05:03.7324796Z with:
+2026-12-25T14:05:03.7325122Z   name: heavy-derivations
+2026-12-25T14:05:03.7325564Z   path: /home/runner/work/_temp/heavy-derivations
+2026-12-25T14:05:03.7326047Z   merge-multiple: false
+2026-12-25T14:05:03.7326342Z   repository: tombl/distro
+2026-12-25T14:05:03.7326669Z   run-id: 51796332206
+2026-12-25T14:05:03.7326985Z env:
+2026-12-25T14:05:03.7327287Z   NIX_PROFILES: /nix/var/nix/profiles/default /home/runner/.nix-profile
+2026-12-25T14:05:03.7327769Z   NIX_USER_PROFILE_DIR: /nix/var/nix/profiles/per-user/runner
+2026-12-25T14:05:03.7328271Z   NIX_SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+2026-12-25T14:05:03.7328862Z   NIX_USER_CONF_FILES: /home/runner/work/_temp/cachixp8Zvh6/nix.conf:/home/runner/.config/nix/nix.conf:/etc/xdg/nix/nix.conf
+2026-12-25T14:05:03.7329388Z   CACHIX_DAEMON_DIR: /home/runner/work/_temp/cachixp8Zvh6
+2026-12-25T14:05:03.7329815Z ##[endgroup]
+2026-12-25T14:05:03.8798373Z Downloading single artifact
+2026-12-25T14:05:03.8938907Z (node:2146) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-25T14:05:03.8939919Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-25T14:05:04.0021464Z Preparing to download the following artifacts:
+2026-12-25T14:05:04.0022662Z - heavy-derivations (ID: 17852783108, Size: 3094993, Expected Digest: sha256:c228664f0f2f5b0dde904b0e921af51d5b46613c6d388fbe7ec5c1b0a0ddfb13)
+2026-12-25T14:05:04.1576312Z Redirecting to blob download url: https://productionresultssa19.blob.core.windows.net/actions-results/04168117-1fc7-8844-b299-150914a532a9/workflow-job-run-6df1ac73-d7ae-5d97-b6f1-d773afa9df4f/artifacts/1fba519b8d21fc34a4d2802172a1b927bdd2385eaba718610af188ed4a996a4d.zip
+2026-12-25T14:05:04.1577591Z Starting download of artifact to: /home/runner/work/_temp/heavy-derivations
+2026-12-25T14:05:04.1880683Z (node:2146) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+2026-12-25T14:05:04.2232257Z SHA256 digest of downloaded artifact is c228664f0f2f5b0dde904b0e921af51d5b46613c6d388fbe7ec5c1b0a0ddfb13
+2026-12-25T14:05:04.2233147Z Artifact download completed successfully.
+2026-12-25T14:05:04.2233639Z Total of 1 artifact(s) downloaded
+2026-12-25T14:05:04.2236543Z Download artifact has finished successfully
+2026-12-25T14:05:04.2370760Z ##[group]Run zstd --decompress --stdout "$RUNNER_TEMP/heavy-derivations/derivations.nar.zst" |
+2026-12-25T14:05:04.2371345Z zstd --decompress --stdout "$RUNNER_TEMP/heavy-derivations/derivations.nar.zst" |
+2026-12-25T14:05:04.2372001Z   nix-store --import >/dev/null
+2026-12-25T14:05:04.2372327Z nix build --no-link --print-build-logs "$DRV^*"
+2026-12-25T14:05:04.2414375Z shell: /usr/bin/bash -e {0}
+2026-12-25T14:05:04.2414634Z env:
+2026-12-25T14:05:04.2414949Z   NIX_PROFILES: /nix/var/nix/profiles/default /home/runner/.nix-profile
+2026-12-25T14:05:04.2415352Z   NIX_USER_PROFILE_DIR: /nix/var/nix/profiles/per-user/runner
+2026-12-25T14:05:04.2415693Z   NIX_SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+2026-12-25T14:05:04.2416183Z   NIX_USER_CONF_FILES: /home/runner/work/_temp/cachixp8Zvh6/nix.conf:/home/runner/.config/nix/nix.conf:/etc/xdg/nix/nix.conf
+2026-12-25T14:05:04.2416697Z   CACHIX_DAEMON_DIR: /home/runner/work/_temp/cachixp8Zvh6
+2026-12-25T14:05:04.2417168Z   DRV: /nix/store/si1rb1mrb3jr9imx44vy7jsnxhazh6a3-browser-tests-site-live-0.0.0.drv
+2026-12-25T14:05:04.2417561Z ##[endgroup]
+2026-12-25T14:05:08.6776312Z these 4 derivations will be built:
+2026-12-25T14:05:08.6777136Z   /nix/store/h0nc51g7jddrzyi7bxbfdgqf2cifvn33-lowland-test-assets.drv
+2026-12-25T14:05:08.6777882Z   /nix/store/js6naqg1vjw4kcm091ad9pqnina0fdh0-nodejs-26.12.1.drv
+2026-12-25T14:05:08.6778405Z   /nix/store/zbsqkrp4cw9igz7pfh6c3ay9p7rq8zvn-playwright-browsers.drv
+2026-12-25T14:05:08.6779175Z   /nix/store/si1rb1mrb3jr9imx44vy7jsnxhazh6a3-browser-tests-site-live-0.0.0.drv
+2026-12-25T14:05:08.6779917Z these 200 paths will be fetched (1007.4 MiB download, 2.5 GiB unpacked):
+2026-12-25T14:05:08.6780522Z   /nix/store/42f9bwnz7klk5sj2xplk9brihx1w12h3-abseil-cpp-20260817.0
+2026-12-25T14:05:08.6781140Z   /nix/store/3hk1ngk4hsk4s53v2s7sg096irdania4-acl-2.4.0
+2026-12-25T14:05:08.6781625Z   /nix/store/vskijpf1jr6ylfcac0yymwmgyd48qh45-ada-4.0.0
+2026-12-25T14:05:08.6786203Z   /nix/store/4kj51k0kzrbwx5m4h3fpjkkl5wc2gdbd-alsa-lib-1.2.16.1
+2026-12-25T14:05:08.6786867Z   /nix/store/l1l9kgbbgq92qi8zgnvlpvmx0fbr22sh-alsa-topology-conf-1.2.5.1
+2026-12-25T14:05:08.6787576Z   /nix/store/43crihl8i42yk2jb5ji9x3g4givl9wph-alsa-ucm-conf-1.2.16.1
+2026-12-25T14:05:08.6788220Z   /nix/store/f071zdsvhigzjm4c4xk4chvpfmkl0cvd-at-spi2-core-2.60.6
+2026-12-25T14:05:08.6788846Z   /nix/store/pnwvsvwppd1lsamcxmiw6g7fp1k1g2j0-attr-2.6.0
+2026-12-25T14:05:08.6789396Z   /nix/store/fgwmn1g1n1v3kw4nj7g6bl3n2g1wrpgr-audit-4.2.1-lib
+2026-12-25T14:05:08.6789940Z   /nix/store/8rxkbw9n3j1p52d1mzmd50jxyrv1xrf6-avahi-0.8
+2026-12-25T14:05:08.6790458Z   /nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20
+2026-12-25T14:05:08.6790988Z   /nix/store/5wvim8afrpal7hplba7hv58wdm2bh6y3-brotli-1.2.0-lib
+2026-12-25T14:05:08.6794005Z   /nix/store/b8g0didzv422qhw67dh67wldkc9wkpdf-brotli-1.2.0-lib
+2026-12-25T14:05:08.6794550Z   /nix/store/zx4ag3v11v9rl0iqvg6vzbpflzlg0dk2-bzip2-1.0.8
+2026-12-25T14:05:08.6795106Z   /nix/store/ai2km55ba8bxrn64xx7p9lgvrrzdzv43-bzip2-1.0.8-bin
+2026-12-25T14:05:08.6795668Z   /nix/store/ga4hbzf19rlshci0fdsdf7dha8xsmqj0-c-ares-1.34.8
+2026-12-25T14:05:08.6796180Z   /nix/store/3jf4p2dcb16lvj1q6jc595qwn6gf8ppk-cairo-1.18.4
+2026-12-25T14:05:08.6796702Z   /nix/store/cb987zkxvsv0490753ilrvn5yk7ylgxi-coreutils-9.12
+2026-12-25T14:05:08.6797255Z   /nix/store/kmg50f91xsyzx2nk6nlb78kb7c1rv11w-cracklib-2.10.3
+2026-12-25T14:05:08.6797819Z   /nix/store/m3mqq2v5pdzxgf74zv1mdwn07z9a5b0d-cryptsetup-2.8.8
+2026-12-25T14:05:08.6798677Z   /nix/store/w8r5qi0wrca9ia83z3q0dvhp15xx3jsn-cups-2.4.19-lib
+2026-12-25T14:05:08.6799223Z   /nix/store/p9i1b7jgfj4fl5bx557jnwbdsafl434i-curl-8.22.0
+2026-12-25T14:05:08.6799712Z   /nix/store/wz8h60wc57f240dr1f6z1d9qj9sg6548-db-4.8.30
+2026-12-25T14:05:08.6800310Z   /nix/store/xj28m1zm1qn3a0zjlvwcz0v4jlg0csi8-dbus-1.16.2-lib
+2026-12-25T14:05:08.6800917Z   /nix/store/hpj1833w18rih4aaaykq4s0r27jq7zlz-dconf-0.49.0-lib
+2026-12-25T14:05:08.6801474Z   /nix/store/mz1hvwkd5i24d93ihpdczqhn65mik69d-dejavu-fonts-2.37
+2026-12-25T14:05:08.6803584Z   /nix/store/cis3qxbpsfh0ppj31iyrzpyixfjgw9my-dejavu-fonts-minimal-2.37
+2026-12-25T14:05:08.6804304Z   /nix/store/9mpja553cbkr2rc37kzdg8zbbg2dyyvl-diffutils-3.12
+2026-12-25T14:05:08.6804980Z   /nix/store/bp7wkzmg9fkwf925z5ajr2dh6xszyczh-distro-pnpm-deps-pnpm-deps
+2026-12-25T14:05:08.6805405Z   /nix/store/nh6v5wa41gapkbzkg7nh32f0l6a95s26-dns-root-data-2025-04-14
+2026-12-25T14:05:08.6805940Z   /nix/store/77d0rlxs1c4sx71ss06vnmfpjcd5mm22-ed-1.22.6
+2026-12-25T14:05:08.6806465Z   /nix/store/bvfkqam1y3zmsb3k41iml0zwx13sknjl-elfutils-0.195
+2026-12-25T14:05:08.6807001Z   /nix/store/7rx5im6jbgyfhrl0lc0kyxd9yf14rdxc-expat-2.9.0
+2026-12-25T14:05:08.6807506Z   /nix/store/2qpmak7162vhqxjwfik4aqs9lff6sn7w-file-5.48
+2026-12-25T14:05:08.6808026Z   /nix/store/99v13ig4382mngi6ggf0csqi7rfa04j5-findutils-4.11.0
+2026-12-25T14:05:08.6808588Z   /nix/store/wv3n2jd5f80wq4qiphhd4k6yrlv25p8q-fontconfig-2.18.3
+2026-12-25T14:05:08.6809251Z   /nix/store/p3y4rk4gjnhs80339qq7jixjbhplqc16-fontconfig-2.18.3-lib
+2026-12-25T14:05:08.6809658Z   /nix/store/2g6xjpjkzi3g83slz71392l5bfpsr0kh-fonts.conf
+2026-12-25T14:05:08.6810102Z   /nix/store/acflz7lgbm5cqxd03f6hzaasp57q28yq-fonts.conf
+2026-12-25T14:05:08.6810658Z   /nix/store/zj7yb55h1zpmxmw6dp817n6y0370wji0-freetype-2.14.3
+2026-12-25T14:05:08.6811190Z   /nix/store/6a63xisb7didii1h4w4n82w6983p95ak-fribidi-1.0.17
+2026-12-25T14:05:08.6811685Z   /nix/store/h96s16mjssibkvk62pvmfm3lwfc3wnwp-gawk-5.4.1
+2026-12-25T14:05:08.6813357Z   /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib
+2026-12-25T14:05:08.6813942Z   /nix/store/3sj8msrsym648f35mk3gb3pp385hhk8r-gcc-16.2.0-libgcc
+2026-12-25T14:05:08.6814523Z   /nix/store/pfav6492acf7d8m41lggwqghpprkq9di-gdbm-1.26-lib
+2026-12-25T14:05:08.6815038Z   /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3
+2026-12-25T14:05:08.6815557Z   /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57
+2026-12-25T14:05:08.6816097Z   /nix/store/7whfqxz5vs4kn8jiybvdj5k7ib6h4442-gmp-with-cxx-6.3.0
+2026-12-25T14:05:08.6816678Z   /nix/store/vs4bjcgq2r93adg875isf55hyn29dk09-gmp-with-cxx-6.3.0
+2026-12-25T14:05:08.6817280Z   /nix/store/b01kc8kdswrnfzlqpq0y3q9akijvn620-gnu-config-2024-01-01
+2026-12-25T14:05:08.6817842Z   /nix/store/c3f45pxlb81gzz4w1nym7lpznfypva7s-gnugrep-3.12
+2026-12-25T14:05:08.6818347Z   /nix/store/8xz4d9wp4jy49mhl306wyg55096wis3p-gnumake-4.4.1
+2026-12-25T14:05:08.6818840Z   /nix/store/9wc73n5izv0m7ppjbibi4hbr68rba1lj-gnused-4.10
+2026-12-25T14:05:08.6819361Z   /nix/store/n318yf1q5vysgh2qn6fd1q8yjy9vmwvh-gnutar-1.35
+2026-12-25T14:05:08.6819877Z   /nix/store/wj12aprggq4q95sh3b6m4cj1pc2yrkgv-gnutls-3.8.13
+2026-12-25T14:05:08.6820431Z   /nix/store/f3zwjyjpb0qjjv1m1b8mszlskycl6r76-graphite2-1.3.15
+2026-12-25T14:05:08.6821078Z   /nix/store/cwaxgdj59phlv6hc6rfqfd7m3hdxvjly-gsettings-desktop-schemas-50.1
+2026-12-25T14:05:08.6822028Z   /nix/store/65sjy017bdrypxl0hb2pzbdshgq20lpf-gtest-1.18.0
+2026-12-25T14:05:08.6822553Z   /nix/store/rpswfv0ff4wap9anx7k1224x2m94pfcc-gzip-1.15
+2026-12-25T14:05:08.6823074Z   /nix/store/wny32h9l38jf8qw8rhhjfak9zbcgwkym-harfbuzz-14.5.1
+2026-12-25T14:05:08.6823642Z   /nix/store/qnwk2r737q9yc6m1532aq52q7z12nqqx-hdrhistogram_c-0.11.10
+2026-12-25T14:05:08.6824194Z   /nix/store/rr6dh94zg2nmyw3axxp5dz1c0rcwrd8a-hwdata-0.412
+2026-12-25T14:05:08.6824692Z   /nix/store/9wwqcw8hr8z47avkdcigdyhclkq62f0a-icu4c-78.3
+2026-12-25T14:05:08.6825214Z   /nix/store/z10rxaxcalb7dis6bjgkqi4604llmgyv-json-c-0.18
+2026-12-25T14:05:08.6825693Z   /nix/store/jk66bz3lrb948zi24hhyfy8wqvki1na3-kbd-2.9.0
+2026-12-25T14:05:08.6826223Z   /nix/store/29kicl00w0drvl3rajbv8ia6q5mijylg-kexec-tools-2.0.32
+2026-12-25T14:05:08.6828593Z   /nix/store/djf269aylbphr1ynvd52nh3dana5jh91-keyutils-1.6.3-lib
+2026-12-25T14:05:08.6829068Z   /nix/store/d03jsfz5lq08cc8s9f4bdnnxs91bb40r-kmod-31
+2026-12-25T14:05:08.6829594Z   /nix/store/lli1anw5ddf2qppf78vhp9l5bxlqgz52-kmod-31-lib
+2026-12-25T14:05:08.6830116Z   /nix/store/qbvmi6qgfw0ipjvfndy9f6k69rnip42m-krb5-1.22.2-lib
+2026-12-25T14:05:08.6830676Z   /nix/store/alal124kklhnav6h2d7444iz3z0kq0f2-libapparmor-5.0.2
+2026-12-25T14:05:08.6831456Z   /nix/store/wqqc647lmjjs970cyk7ai36qxbiwgzsv-libarchive-3.8.9-lib
+2026-12-25T14:05:08.6832212Z   /nix/store/g5r5v78yig5lf2srpcm1dwcnzs2g522v-libbpf-1.8.0
+2026-12-25T14:05:08.6832759Z   /nix/store/xqhm88f6dgkah58ksrsyclswal2c2mzk-libcap-ng-0.9.6
+2026-12-25T14:05:08.6833316Z   /nix/store/4v80m0p93sk0glz555sxasacf7hvxz9w-libcbor-0.14.0
+2026-12-25T14:05:08.6833838Z   /nix/store/rxbg8mp3ald16g03326z2sq6fd3b5jvj-libdaemon-0.14
+2026-12-25T14:05:08.6834428Z   /nix/store/7f5fa94bakvlwm4xn1hv0ig1yk1hgamv-libdatrie-2019-12-20-lib
+2026-12-25T14:05:08.6835156Z   /nix/store/05qiq1wpq0v63fhfsj851jkib1zjdsc1-libdisplay-info-0.4.0
+2026-12-25T14:05:08.6835729Z   /nix/store/f5bymphw4ci3j34w3iw63v32pqpkxkjf-libdrm-2.4.134
+2026-12-25T14:05:08.6836288Z   /nix/store/hbqm1ll9fkvsf66dhlfnv0wn081n2gya-libdrm-2.4.134-bin
+2026-12-25T14:05:08.6836871Z   /nix/store/bvfayc21wafivfm336sis18p2f5dq1s1-libdrm-2.4.134-dev
+2026-12-25T14:05:08.6837428Z   /nix/store/irdalsbs99v3gyc8wr0imfx4c449rhf2-libevent-2.1.13
+2026-12-25T14:05:08.6837896Z   /nix/store/pfds9zw10xksh0zr7qplqg1lj9avs2gz-libffi-3.8.0
+2026-12-25T14:05:08.6838424Z   /nix/store/ngx10bp7v6bxi29hww1k2bmzmy07qhs7-libfido2-1.17.0
+2026-12-25T14:05:08.6838976Z   /nix/store/wwfxbskbriy9w5cyabx4z2sdak6n6jvs-libglvnd-1.7.0
+2026-12-25T14:05:08.6839477Z   /nix/store/s9wx4l2z9yvy6lfvrxqkgjvw46vv91gj-libhwy-1.4.0
+2026-12-25T14:05:08.6840038Z   /nix/store/00fs4zz9c0jjcvs62wg39b91dydz7zqb-libidn2-2.3.8
+2026-12-25T14:05:08.6840601Z   /nix/store/vvi17a5j76749706ipn561p9g0467fxq-libmicrohttpd-1.0.10
+2026-12-25T14:05:08.6841295Z   /nix/store/ykj1kjkdb4ahqrb29w5n3ljxia1id5qm-libpciaccess-0.19
+2026-12-25T14:05:08.6841965Z   /nix/store/f0x9fvndvxhjcr6ggbl0di49ba5alfzm-libpng-apng-1.6.59
+2026-12-25T14:05:08.6842631Z   /nix/store/njx84z0ra0xj8498l67y4yczhkg7wca7-libpsl-0.21.5
+2026-12-25T14:05:08.6843293Z   /nix/store/qhkdylk9qqn0pslsw9hsbyp5g359m5mq-libpwquality-1.4.5-lib
+2026-12-25T14:05:08.6844034Z   /nix/store/gn6svwq2sl76fdvcypx6hnczll34ffyq-libseccomp-2.6.1-lib
+2026-12-25T14:05:08.6844550Z   /nix/store/slq0bpajkf5n95nhc0lm7a8f8vha8dw5-libselinux-3.11
+2026-12-25T14:05:08.6845210Z   /nix/store/hy7qsmyk9nbhcylcxbsf2aapsx8c6khb-libssh2-1.11.1
+2026-12-25T14:05:08.6845860Z   /nix/store/1imbrrc9cknszx9xfg1ivfaz0h3saprf-libtasn1-4.21.0
+2026-12-25T14:05:08.6846554Z   /nix/store/bbba3a3sfc4nxadx24g00fz4ga9csx5a-libthai-0.1.30
+2026-12-25T14:05:08.6847380Z   /nix/store/zhwqxiv3fcbrm8hhbzc7zaz2ar94ycrv-libtpms-0.10.2-unstable-2026-05-06
+2026-12-25T14:05:08.6848142Z   /nix/store/bx7jdvkba26sy20ryr4l617qqmzj9hff-libunistring-1.4.2
+2026-12-25T14:05:08.6848651Z   /nix/store/1g70k04n1887qkfn4xn26av35jwcd8n9-libuv-1.53.0
+2026-12-25T14:05:08.6849174Z   /nix/store/6zv6v5mq7njy12b84yamd3mpzz2qk5yf-libuv-1.53.0-dev
+2026-12-25T14:05:08.6849804Z   /nix/store/d6ygipmny4pw7h61b255yafbnvqjbmnx-libx11-1.8.14
+2026-12-25T14:05:08.6850367Z   /nix/store/anh1ib7l6ksrwr45kiwgz906vfi0vr5x-libxau-1.0.12
+2026-12-25T14:05:08.6850912Z   /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0
+2026-12-25T14:05:08.6851525Z   /nix/store/hkqzh1vx6kr4mis703ph6gmnl3790x9k-libxcb-keysyms-0.4.1
+2026-12-25T14:05:08.6852323Z   /nix/store/a4g87k8a55dj4pp8g03wjy04aighrfa4-libxcomposite-0.4.7
+2026-12-25T14:05:08.6852904Z   /nix/store/30qgvhl60m3lpnj99l3xjprk776qg3ik-libxcrypt-4.5.2
+2026-12-25T14:05:08.6853481Z   /nix/store/x0mrv10p8wk6h8znq6fkn6rgkgdwbgr3-libxdamage-1.1.7
+2026-12-25T14:05:08.6854068Z   /nix/store/zfls1iw1bpglz5w2lqg3b8mjay1hg7dr-libxdmcp-1.1.5
+2026-12-25T14:05:08.6854603Z   /nix/store/0c701ppqas1m3ldi0l7yzgbjqzc4i0xa-libxext-1.3.7
+2026-12-25T14:05:08.6855342Z   /nix/store/nmazql7qnldjj5bwaldiyaw2hgbz7aha-libxfixes-6.0.2
+2026-12-25T14:05:08.6855908Z   /nix/store/9nlj3zhc1gq14psanbj33mpz5bjcsfp4-libxft-2.3.9
+2026-12-25T14:05:08.6856427Z   /nix/store/3wp2a2rafjwa3amvbp66l9l529a7sbg9-libxi-1.8.4
+2026-12-25T14:05:08.6856980Z   /nix/store/mp9krn4yrm1hwh657y1aa2jv0x97fbin-libxkbcommon-1.13.2
+2026-12-25T14:05:08.6857550Z   /nix/store/m5s1ak7s1swmhmy64yqvya342g0603s7-libxml2-2.15.4
+2026-12-25T14:05:08.6858229Z   /nix/store/rn85i5gfri2zsalrvbcihqbb4g84sbsq-libxrandr-1.5.5
+2026-12-25T14:05:08.6858793Z   /nix/store/nrqgpz0cvlyd3kxl8sd858yn01l3l001-libxrender-0.9.13
+2026-12-25T14:05:08.6859371Z   /nix/store/v4j317f11g4px2cc4ad7cldqkn0wdbqz-libxshmfence-1.3.3
+2026-12-25T14:05:08.6859923Z   /nix/store/i16gl3mqqn816xfn1lmp5k6yiq1z75ka-libxtst-1.2.5
+2026-12-25T14:05:08.6860459Z   /nix/store/s54n8pfkbnw5g52y1ha9vpnnni4y7psr-libxxf86vm-1.1.7
+2026-12-25T14:05:08.6861004Z   /nix/store/6xqfv5lvb42x59imw1dwqy3wmwpws7hl-lief-1.0.0
+2026-12-25T14:05:08.6861548Z   /nix/store/18ykcs87zl2zxgdvjnl3zdzqcp7r2m44-linux-pam-1.7.2
+2026-12-25T14:05:08.6862251Z   /nix/store/kawnc9b3i2asg422vd4xvhpsry9flmh0-llhttp-9.4.3
+2026-12-25T14:05:08.6862784Z   /nix/store/mr6cbi3rdy6w5y4cd6875gf4y0pqn0jf-llvm-21.1.8-lib
+2026-12-25T14:05:08.6863358Z   /nix/store/0lalp8bqwbvxkrqmvsawagzx2w18w4h5-lm-sensors-3.6.2
+2026-12-25T14:05:08.6863896Z   /nix/store/6dvdar2gsd9x0amsx5lx842b5l91xllj-lndir-1.0.6
+2026-12-25T14:05:08.6864419Z   /nix/store/3pdar6fkzj8gx57g9x7xq41nsad8ab8p-lvm2-2.03.41-lib
+2026-12-25T14:05:08.6864999Z   /nix/store/7xkwycvjhvfyq2sjhq8yqf75y0afikaj-lz4-1.10.0-lib
+2026-12-25T14:05:08.6865533Z   /nix/store/hfxfmghrymgj3f5kzcpyfv4fvavglzj5-lzo-2.10
+2026-12-25T14:05:08.6866049Z   /nix/store/i68jrr4ixqmpb5dk5phddx7bnhlwqffs-mailcap-2.1.54
+2026-12-25T14:05:08.6866590Z   /nix/store/20d48zxzx014s43kdmc2zjksy1h3bhfk-merve-1.2.2
+2026-12-25T14:05:08.6867087Z   /nix/store/9cbhc0f707fmw0qg5fi5wxgyk7y3dznp-merve-1.2.2
+2026-12-25T14:05:08.6867585Z   /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5
+2026-12-25T14:05:08.6868158Z   /nix/store/b1l7xgbsd30sxxyg4ky013j2y4m4xrww-mesa-libgbm-26.1.3
+2026-12-25T14:05:08.6868743Z   /nix/store/qwzgw6wlb5ghsy3ph0x1p9mvf3mxwms5-mpdecimal-4.0.1
+2026-12-25T14:05:08.6869293Z   /nix/store/nh206cbbnzcl0pab6ym63sfsglgxazp6-nbytes-0.1.4
+2026-12-25T14:05:08.6869815Z   /nix/store/r9nlzwasmr1hgcbrfzcp2b2cz33scij2-ncurses-6.6
+2026-12-25T14:05:08.6870339Z   /nix/store/ffk5f7hpjjdd51vynphc766vnv6a161h-nettle-3.10.2
+2026-12-25T14:05:08.6870900Z   /nix/store/2aw3zp99m9jc250ajl42rhaankp2kjav-nghttp2-1.70.0-lib
+2026-12-25T14:05:08.6871469Z   /nix/store/p40lblcsw1qwzqja83rfdpq0l15w4xv7-nghttp3-1.18.0
+2026-12-25T14:05:08.6872315Z   /nix/store/2b7h6rnav6a0s6npjk8y76f6rjs86lvw-ngtcp2-1.23.0
+2026-12-25T14:05:08.6872902Z   /nix/store/fisi9algzl2pcxb2xfhgp2yw5mzjfdwg-nodejs-slim-24.21.0
+2026-12-25T14:05:08.6873533Z   /nix/store/3rpjkwq8xjqidv8xn6kh93y36r6hyn3p-nodejs-slim-26.12.1
+2026-12-25T14:05:08.6874159Z   /nix/store/5nr3j678a4v597ini1w3zv693y7bgicr-nodejs-slim-26.12.1-npm
+2026-12-25T14:05:08.6874733Z   /nix/store/wbikdcgx3q49lbvlcgscg0bb8xdkaiz7-nspr-4.40
+2026-12-25T14:05:08.6875246Z   /nix/store/a5diwsvrwyx715bb1i8hgbji0wyinpsc-nss-3.112.5
+2026-12-25T14:05:08.6875789Z   /nix/store/lazac5vw20j0pyahzbaxz8z8hyf7m9zf-openssl-3.5.9
+2026-12-25T14:05:08.6876363Z   /nix/store/gvglnxscmvx4mh9my0cy0xgi0l1z6l9s-openssl-3.5.9-bin
+2026-12-25T14:05:08.6876947Z   /nix/store/wps4g7kaj73d2zs53a5cfimw1bnb3c99-openssl-3.5.9-dev
+2026-12-25T14:05:08.6877569Z   /nix/store/5ff4xwxd1fcr0m0c8w3dnfi3wvzy9mjv-p11-kit-0.26.5
+2026-12-25T14:05:08.6878125Z   /nix/store/ki2kvwrf412v6dpvawn981qkljgkp6zz-pango-1.57.1
+2026-12-25T14:05:08.6878649Z   /nix/store/d5jz315vxbphknfawsrjs192ci9bc6df-patch-2.8
+2026-12-25T14:05:08.6879200Z   /nix/store/dl38pix4jvabi5smb9wywhp6pimmpva6-patchelf-0.19.2
+2026-12-25T14:05:08.6879782Z   /nix/store/vh1bd92ajxwfavcmqsixyxrbg7mbdjqj-pciutils-3.15.0
+2026-12-25T14:05:08.6880332Z   /nix/store/p5dwcn4wpyjmhnnzj6iwwwjynyc6yif0-pcre2-10.49
+2026-12-25T14:05:08.6880904Z   /nix/store/5klggq4viaanvn5sgnk71ar1hclv1gk7-pcsclite-2.4.1-lib
+2026-12-25T14:05:08.6881650Z   /nix/store/hdkn50x441a5r9l2i3p0wmjk8kb98bs8-pixman-0.46.4
+2026-12-25T14:05:08.6882418Z   /nix/store/54v4lgbn7fr4qgkw98rd0as82ym7j9ag-playwright-chromium
+2026-12-25T14:05:08.6883135Z   /nix/store/njr943r36lzagx4r31d4c6bfm71j3kjs-playwright-chromium-headless-shell
+2026-12-25T14:05:08.6883803Z   /nix/store/8y3fqrkjh5q06l36xb4wm2hins8bjq9m-pnpm-11.27.0
+2026-12-25T14:05:08.6884507Z   /nix/store/9cn8xnchkb3iskvzvkyd9cwlprxzw3wx-pnpm-config-hook
+2026-12-25T14:05:08.6885240Z   /nix/store/m27950v147ga4008dr5xwnjq22ysr49q-publicsuffix-list-0-unstable-2026-09-02
+2026-12-25T14:05:08.6885934Z   /nix/store/xahxrjs30p3mw0a42bqg9ikgkikskw8m-python3-3.14.8
+2026-12-25T14:05:08.6886475Z   /nix/store/jbfv21xy9i681ba417khn554xwmcfzyg-qrencode-4.1.1
+2026-12-25T14:05:08.6887008Z   /nix/store/j9436i4mh2hlhnlqlk59fq5dc2sprs4i-readline-8.3p3
+2026-12-25T14:05:08.6887636Z   /nix/store/5j6x8z0pngqkal8idcyips0xv28wnqpg-repository-apk-repository
+2026-12-25T14:05:08.6888286Z   /nix/store/i3gz6v86drjzzf5q9887q5zcll0ybygv-simdjson-4.6.11
+2026-12-25T14:05:08.6888830Z   /nix/store/3barrjjyf8n1yacihmf0p6f6767qvr0y-simdutf-9.2.1
+2026-12-25T14:05:08.6889364Z   /nix/store/ipvlam9lg83ixb54hg90gsr0vy0yqrlj-site-0.0.0
+2026-12-25T14:05:08.6889868Z   /nix/store/z8a1qfphcr795b7f5n2lq5h0h7vwqyyi-site-assets
+2026-12-25T14:05:08.6890383Z   /nix/store/xrzzvmqkmx68f6yj1hy16gjvc1r2bmr8-sqlite-3.53.3
+2026-12-25T14:05:08.6890962Z   /nix/store/xf1fm4aas18n1d6nva1dqmnwnqzjkm12-sqlite-3.53.3-bin
+2026-12-25T14:05:08.6891540Z   /nix/store/kyiv69yxcf24qga5qs3sw3rfz90djnpw-sqlite-3.53.3-dev
+2026-12-25T14:05:08.6892250Z   /nix/store/c3k15jk20fccs90qgffdwzhxy15b5fdj-stdenv-linux-no-cc
+2026-12-25T14:05:08.6892629Z   /nix/store/avshcbcrykiffn4vlhmz848ab69wbp9n-systemd-262
+2026-12-25T14:05:08.6892971Z   /nix/store/sqhzxndf435ylw3d2mgaa493vh78izgr-systemd-minimal-262
+2026-12-25T14:05:08.6893349Z   /nix/store/cgzr5afjdbx30j7g44z2h92i8h3828k2-systemd-minimal-libs-262
+2026-12-25T14:05:08.6893747Z   /nix/store/9bfaa7njpg0sda95wlkq3fqm9pp8mv79-temporal_capi-0.2.6
+2026-12-25T14:05:08.6894098Z   /nix/store/l5w7843yw9c27hxcdrl4pnqxkmb0n8qg-tpm2-tss-4.2.0
+2026-12-25T14:05:08.6894430Z   /nix/store/fsrw69w5mx838p7xydbdvywhwl6wnbjw-tzdata-2026e
+2026-12-25T14:05:08.6894783Z   /nix/store/pm0iwmyzwhnlkb92knzwj58avriy7i7q-unbound-1.26.1-lib
+2026-12-25T14:05:08.6895225Z   /nix/store/yj2m2q5r6ncrb0hnm5w2xagvd7fvrhsj-update-autotools-gnu-config-scripts-hook
+2026-12-25T14:05:08.6895718Z   /nix/store/zsvigijjqf64yym31xg8y8ab37q1bdkg-util-linux-minimal-2.42.4-lib
+2026-12-25T14:05:08.6896164Z   /nix/store/9b21b18iq20d67isg1bwhik42rifzpvs-util-linux-minimal-2.42.4-login
+2026-12-25T14:05:08.6896607Z   /nix/store/qqwfnfl9mxbq498b3nwg68id0f8izrja-util-linux-minimal-2.42.4-mount
+2026-12-25T14:05:08.6897043Z   /nix/store/zrr9acf2m60fkzdhrk434wf69sfgavl6-util-linux-minimal-2.42.4-swap
+2026-12-25T14:05:08.6897431Z   /nix/store/sf6wz1qpa6k6agr0v5ms9ssm476705kb-uvwasi-0.0.23
+2026-12-25T14:05:08.6897798Z   /nix/store/la62431p5qf1ggr3rdzql9dksv5fhicc-vulkan-loader-1.4.363.0
+2026-12-25T14:05:08.6898158Z   /nix/store/8vz293r6dqfci9p6m955yziz2agxx990-wayland-1.26.0
+2026-12-25T14:05:08.6898530Z   /nix/store/zwmhfnx4xb9bvk47jmx699rhh3dm4fki-writable-tmpdir-as-home-hook
+2026-12-25T14:05:08.6898924Z   /nix/store/pkkjnyk4z46n18fkyqwlg24p272apb69-xgcc-16.2.0-libgcc
+2026-12-25T14:05:08.6899300Z   /nix/store/ghnpw9rvjiz7iski1gl7ifmkrvf8pkrx-xkeyboard-config-2.48
+2026-12-25T14:05:08.6899652Z   /nix/store/3xaspbv6nwvihmc3ybmlv0wjjksvpamq-xz-5.8.4
+2026-12-25T14:05:08.6899984Z   /nix/store/nflpm51il93hxh2rba6dvz59kaff0i7v-xz-5.8.4-bin
+2026-12-25T14:05:08.6900303Z   /nix/store/ji36842higmp6b06hbbpmzbd59g1c07c-zlib-1.3.2
+2026-12-25T14:05:08.6900621Z   /nix/store/a76rmqrp6l3w6h9pppfwzb3s6dzi0y4g-zlib-1.3.2-dev
+2026-12-25T14:05:08.6900973Z   /nix/store/hka7hr5qp0n92dmfv6gdigcabx9dai9r-zlib-1.3.2-static
+2026-12-25T14:05:08.6901309Z   /nix/store/f5r77q40xh7rj30dfkajv8y6jwbf4xh2-zstd-1.5.7
+2026-12-25T14:05:08.6901619Z   /nix/store/yqgkjczmmxsp6l26nwriry7h3kq981vi-zstd-1.5.7-bin
+2026-12-25T14:05:08.6902344Z   /nix/store/l9f17m3j280r2gmb7gksl4r1dycxylin-zstd-1.5.7-dev
+2026-12-25T14:05:08.8950053Z copying path '/nix/store/bp7wkzmg9fkwf925z5ajr2dh6xszyczh-distro-pnpm-deps-pnpm-deps' from 'https://linuxwasm.cachix.org'...
+2026-12-25T14:05:08.9000172Z copying path '/nix/store/cis3qxbpsfh0ppj31iyrzpyixfjgw9my-dejavu-fonts-minimal-2.37' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9028861Z copying path '/nix/store/zwmhfnx4xb9bvk47jmx699rhh3dm4fki-writable-tmpdir-as-home-hook' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9039585Z copying path '/nix/store/3sj8msrsym648f35mk3gb3pp385hhk8r-gcc-16.2.0-libgcc' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9041067Z copying path '/nix/store/b01kc8kdswrnfzlqpq0y3q9akijvn620-gnu-config-2024-01-01' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9044393Z copying path '/nix/store/i68jrr4ixqmpb5dk5phddx7bnhlwqffs-mailcap-2.1.54' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9057280Z copying path '/nix/store/fsrw69w5mx838p7xydbdvywhwl6wnbjw-tzdata-2026e' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9058781Z copying path '/nix/store/pkkjnyk4z46n18fkyqwlg24p272apb69-xgcc-16.2.0-libgcc' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9075997Z copying path '/nix/store/rr6dh94zg2nmyw3axxp5dz1c0rcwrd8a-hwdata-0.412' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9086020Z copying path '/nix/store/bx7jdvkba26sy20ryr4l617qqmzj9hff-libunistring-1.4.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9087259Z copying path '/nix/store/5j6x8z0pngqkal8idcyips0xv28wnqpg-repository-apk-repository' from 'https://linuxwasm.cachix.org'...
+2026-12-25T14:05:08.9088387Z copying path '/nix/store/hka7hr5qp0n92dmfv6gdigcabx9dai9r-zlib-1.3.2-static' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9115252Z copying path '/nix/store/m27950v147ga4008dr5xwnjq22ysr49q-publicsuffix-list-0-unstable-2026-09-02' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9116777Z copying path '/nix/store/z8a1qfphcr795b7f5n2lq5h0h7vwqyyi-site-assets' from 'https://linuxwasm.cachix.org'...
+2026-12-25T14:05:08.9123008Z copying path '/nix/store/l1l9kgbbgq92qi8zgnvlpvmx0fbr22sh-alsa-topology-conf-1.2.5.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9129649Z copying path '/nix/store/cwaxgdj59phlv6hc6rfqfd7m3hdxvjly-gsettings-desktop-schemas-50.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9180116Z copying path '/nix/store/nh6v5wa41gapkbzkg7nh32f0l6a95s26-dns-root-data-2025-04-14' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9207834Z copying path '/nix/store/ghnpw9rvjiz7iski1gl7ifmkrvf8pkrx-xkeyboard-config-2.48' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9212732Z copying path '/nix/store/yj2m2q5r6ncrb0hnm5w2xagvd7fvrhsj-update-autotools-gnu-config-scripts-hook' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9338475Z copying path '/nix/store/mz1hvwkd5i24d93ihpdczqhn65mik69d-dejavu-fonts-2.37' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9397687Z copying path '/nix/store/acflz7lgbm5cqxd03f6hzaasp57q28yq-fonts.conf' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9398916Z copying path '/nix/store/wv3n2jd5f80wq4qiphhd4k6yrlv25p8q-fontconfig-2.18.3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9512025Z copying path '/nix/store/00fs4zz9c0jjcvs62wg39b91dydz7zqb-libidn2-2.3.8' from 'https://cache.nixos.org'...
+2026-12-25T14:05:08.9925963Z copying path '/nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.0313507Z copying path '/nix/store/2g6xjpjkzi3g83slz71392l5bfpsr0kh-fonts.conf' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1356644Z copying path '/nix/store/3hk1ngk4hsk4s53v2s7sg096irdania4-acl-2.4.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1364447Z copying path '/nix/store/pnwvsvwppd1lsamcxmiw6g7fp1k1g2j0-attr-2.6.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1366079Z copying path '/nix/store/7rx5im6jbgyfhrl0lc0kyxd9yf14rdxc-expat-2.9.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1367627Z copying path '/nix/store/77d0rlxs1c4sx71ss06vnmfpjcd5mm22-ed-1.22.6' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1368843Z copying path '/nix/store/5wvim8afrpal7hplba7hv58wdm2bh6y3-brotli-1.2.0-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1370026Z copying path '/nix/store/6a63xisb7didii1h4w4n82w6983p95ak-fribidi-1.0.17' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1371453Z copying path '/nix/store/b8g0didzv422qhw67dh67wldkc9wkpdf-brotli-1.2.0-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1372900Z copying path '/nix/store/zx4ag3v11v9rl0iqvg6vzbpflzlg0dk2-bzip2-1.0.8' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1374114Z copying path '/nix/store/ga4hbzf19rlshci0fdsdf7dha8xsmqj0-c-ares-1.34.8' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1375293Z copying path '/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1384369Z copying path '/nix/store/h96s16mjssibkvk62pvmfm3lwfc3wnwp-gawk-5.4.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1386001Z copying path '/nix/store/pfav6492acf7d8m41lggwqghpprkq9di-gdbm-1.26-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1392643Z copying path '/nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1572362Z copying path '/nix/store/8xz4d9wp4jy49mhl306wyg55096wis3p-gnumake-4.4.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1575409Z copying path '/nix/store/4v80m0p93sk0glz555sxasacf7hvxz9w-libcbor-0.14.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1580456Z copying path '/nix/store/9wc73n5izv0m7ppjbibi4hbr68rba1lj-gnused-4.10' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1581662Z copying path '/nix/store/djf269aylbphr1ynvd52nh3dana5jh91-keyutils-1.6.3-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1582943Z copying path '/nix/store/rpswfv0ff4wap9anx7k1224x2m94pfcc-gzip-1.15' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1584081Z copying path '/nix/store/z10rxaxcalb7dis6bjgkqi4604llmgyv-json-c-0.18' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1585263Z copying path '/nix/store/alal124kklhnav6h2d7444iz3z0kq0f2-libapparmor-5.0.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1586463Z copying path '/nix/store/xqhm88f6dgkah58ksrsyclswal2c2mzk-libcap-ng-0.9.6' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1587642Z copying path '/nix/store/ai2km55ba8bxrn64xx7p9lgvrrzdzv43-bzip2-1.0.8-bin' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1702482Z copying path '/nix/store/n318yf1q5vysgh2qn6fd1q8yjy9vmwvh-gnutar-1.35' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1723285Z copying path '/nix/store/rxbg8mp3ald16g03326z2sq6fd3b5jvj-libdaemon-0.14' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1762560Z copying path '/nix/store/7f5fa94bakvlwm4xn1hv0ig1yk1hgamv-libdatrie-2019-12-20-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1890298Z copying path '/nix/store/05qiq1wpq0v63fhfsj851jkib1zjdsc1-libdisplay-info-0.4.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1915637Z copying path '/nix/store/irdalsbs99v3gyc8wr0imfx4c449rhf2-libevent-2.1.13' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1932724Z copying path '/nix/store/pfds9zw10xksh0zr7qplqg1lj9avs2gz-libffi-3.8.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.1963376Z copying path '/nix/store/njx84z0ra0xj8498l67y4yczhkg7wca7-libpsl-0.21.5' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2014383Z copying path '/nix/store/gn6svwq2sl76fdvcypx6hnczll34ffyq-libseccomp-2.6.1-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2079641Z copying path '/nix/store/ykj1kjkdb4ahqrb29w5n3ljxia1id5qm-libpciaccess-0.19' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2122829Z copying path '/nix/store/fgwmn1g1n1v3kw4nj7g6bl3n2g1wrpgr-audit-4.2.1-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2132701Z copying path '/nix/store/1imbrrc9cknszx9xfg1ivfaz0h3saprf-libtasn1-4.21.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2162657Z copying path '/nix/store/bbba3a3sfc4nxadx24g00fz4ga9csx5a-libthai-0.1.30' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2166456Z copying path '/nix/store/1g70k04n1887qkfn4xn26av35jwcd8n9-libuv-1.53.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2167682Z copying path '/nix/store/anh1ib7l6ksrwr45kiwgz906vfi0vr5x-libxau-1.0.12' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2170591Z copying path '/nix/store/30qgvhl60m3lpnj99l3xjprk776qg3ik-libxcrypt-4.5.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2172799Z copying path '/nix/store/f5bymphw4ci3j34w3iw63v32pqpkxkjf-libdrm-2.4.134' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2178494Z copying path '/nix/store/zfls1iw1bpglz5w2lqg3b8mjay1hg7dr-libxdmcp-1.1.5' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2180614Z copying path '/nix/store/m5s1ak7s1swmhmy64yqvya342g0603s7-libxml2-2.15.4' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2181613Z copying path '/nix/store/kawnc9b3i2asg422vd4xvhpsry9flmh0-llhttp-9.4.3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2182787Z copying path '/nix/store/v4j317f11g4px2cc4ad7cldqkn0wdbqz-libxshmfence-1.3.3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2183848Z copying path '/nix/store/0lalp8bqwbvxkrqmvsawagzx2w18w4h5-lm-sensors-3.6.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2184902Z copying path '/nix/store/7xkwycvjhvfyq2sjhq8yqf75y0afikaj-lz4-1.10.0-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2185694Z copying path '/nix/store/6dvdar2gsd9x0amsx5lx842b5l91xllj-lndir-1.0.6' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2186601Z copying path '/nix/store/hfxfmghrymgj3f5kzcpyfv4fvavglzj5-lzo-2.10' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2187632Z copying path '/nix/store/qwzgw6wlb5ghsy3ph0x1p9mvf3mxwms5-mpdecimal-4.0.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2188591Z copying path '/nix/store/wz8h60wc57f240dr1f6z1d9qj9sg6548-db-4.8.30' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2189634Z copying path '/nix/store/7whfqxz5vs4kn8jiybvdj5k7ib6h4442-gmp-with-cxx-6.3.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2190856Z copying path '/nix/store/vs4bjcgq2r93adg875isf55hyn29dk09-gmp-with-cxx-6.3.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2214003Z copying path '/nix/store/f3zwjyjpb0qjjv1m1b8mszlskycl6r76-graphite2-1.3.15' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2225064Z copying path '/nix/store/65sjy017bdrypxl0hb2pzbdshgq20lpf-gtest-1.18.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2229170Z copying path '/nix/store/9wwqcw8hr8z47avkdcigdyhclkq62f0a-icu4c-78.3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2253549Z copying path '/nix/store/s9wx4l2z9yvy6lfvrxqkgjvw46vv91gj-libhwy-1.4.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2297068Z copying path '/nix/store/6zv6v5mq7njy12b84yamd3mpzz2qk5yf-libuv-1.53.0-dev' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2359263Z copying path '/nix/store/hbqm1ll9fkvsf66dhlfnv0wn081n2gya-libdrm-2.4.134-bin' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2384835Z copying path '/nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2395227Z copying path '/nix/store/6xqfv5lvb42x59imw1dwqy3wmwpws7hl-lief-1.0.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2401536Z copying path '/nix/store/20d48zxzx014s43kdmc2zjksy1h3bhfk-merve-1.2.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2402790Z copying path '/nix/store/nh206cbbnzcl0pab6ym63sfsglgxazp6-nbytes-0.1.4' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2403806Z copying path '/nix/store/r9nlzwasmr1hgcbrfzcp2b2cz33scij2-ncurses-6.6' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2404801Z copying path '/nix/store/ffk5f7hpjjdd51vynphc766vnv6a161h-nettle-3.10.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2405965Z copying path '/nix/store/2aw3zp99m9jc250ajl42rhaankp2kjav-nghttp2-1.70.0-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2407516Z copying path '/nix/store/p40lblcsw1qwzqja83rfdpq0l15w4xv7-nghttp3-1.18.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2454447Z copying path '/nix/store/wbikdcgx3q49lbvlcgscg0bb8xdkaiz7-nspr-4.40' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2479528Z copying path '/nix/store/cb987zkxvsv0490753ilrvn5yk7ylgxi-coreutils-9.12' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2483303Z copying path '/nix/store/lazac5vw20j0pyahzbaxz8z8hyf7m9zf-openssl-3.5.9' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2484675Z copying path '/nix/store/42f9bwnz7klk5sj2xplk9brihx1w12h3-abseil-cpp-20260817.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2485826Z copying path '/nix/store/d5jz315vxbphknfawsrjs192ci9bc6df-patch-2.8' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2486543Z copying path '/nix/store/5ff4xwxd1fcr0m0c8w3dnfi3wvzy9mjv-p11-kit-0.26.5' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2537281Z copying path '/nix/store/bvfayc21wafivfm336sis18p2f5dq1s1-libdrm-2.4.134-dev' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2622776Z copying path '/nix/store/dl38pix4jvabi5smb9wywhp6pimmpva6-patchelf-0.19.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2624155Z copying path '/nix/store/d6ygipmny4pw7h61b255yafbnvqjbmnx-libx11-1.8.14' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2682868Z copying path '/nix/store/hkqzh1vx6kr4mis703ph6gmnl3790x9k-libxcb-keysyms-0.4.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2732818Z copying path '/nix/store/p5dwcn4wpyjmhnnzj6iwwwjynyc6yif0-pcre2-10.49' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.2746456Z copying path '/nix/store/5klggq4viaanvn5sgnk71ar1hclv1gk7-pcsclite-2.4.1-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3072446Z copying path '/nix/store/jbfv21xy9i681ba417khn554xwmcfzyg-qrencode-4.1.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3102957Z copying path '/nix/store/99v13ig4382mngi6ggf0csqi7rfa04j5-findutils-4.11.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3217063Z copying path '/nix/store/9mpja553cbkr2rc37kzdg8zbbg2dyyvl-diffutils-3.12' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3280524Z copying path '/nix/store/hdkn50x441a5r9l2i3p0wmjk8kb98bs8-pixman-0.46.4' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3324191Z copying path '/nix/store/i3gz6v86drjzzf5q9887q5zcll0ybygv-simdjson-4.6.11' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3334331Z copying path '/nix/store/c3f45pxlb81gzz4w1nym7lpznfypva7s-gnugrep-3.12' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3335409Z copying path '/nix/store/slq0bpajkf5n95nhc0lm7a8f8vha8dw5-libselinux-3.11' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3376732Z copying path '/nix/store/b1l7xgbsd30sxxyg4ky013j2y4m4xrww-mesa-libgbm-26.1.3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3377800Z copying path '/nix/store/3barrjjyf8n1yacihmf0p6f6767qvr0y-simdutf-9.2.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3385105Z copying path '/nix/store/9bfaa7njpg0sda95wlkq3fqm9pp8mv79-temporal_capi-0.2.6' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3653419Z copying path '/nix/store/zhwqxiv3fcbrm8hhbzc7zaz2ar94ycrv-libtpms-0.10.2-unstable-2026-05-06' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3659243Z copying path '/nix/store/qbvmi6qgfw0ipjvfndy9f6k69rnip42m-krb5-1.22.2-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3660601Z copying path '/nix/store/2b7h6rnav6a0s6npjk8y76f6rjs86lvw-ngtcp2-1.23.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3678747Z copying path '/nix/store/gvglnxscmvx4mh9my0cy0xgi0l1z6l9s-openssl-3.5.9-bin' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3783007Z copying path '/nix/store/zsvigijjqf64yym31xg8y8ab37q1bdkg-util-linux-minimal-2.42.4-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3828979Z copying path '/nix/store/vskijpf1jr6ylfcac0yymwmgyd48qh45-ada-4.0.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3841091Z copying path '/nix/store/pm0iwmyzwhnlkb92knzwj58avriy7i7q-unbound-1.26.1-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3909197Z copying path '/nix/store/a4g87k8a55dj4pp8g03wjy04aighrfa4-libxcomposite-0.4.7' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3950660Z copying path '/nix/store/nrqgpz0cvlyd3kxl8sd858yn01l3l001-libxrender-0.9.13' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.3983367Z copying path '/nix/store/0c701ppqas1m3ldi0l7yzgbjqzc4i0xa-libxext-1.3.7' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4048158Z copying path '/nix/store/nmazql7qnldjj5bwaldiyaw2hgbz7aha-libxfixes-6.0.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4133506Z copying path '/nix/store/9cbhc0f707fmw0qg5fi5wxgyk7y3dznp-merve-1.2.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4208029Z copying path '/nix/store/sf6wz1qpa6k6agr0v5ms9ssm476705kb-uvwasi-0.0.23' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4221915Z copying path '/nix/store/9b21b18iq20d67isg1bwhik42rifzpvs-util-linux-minimal-2.42.4-login' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4223395Z copying path '/nix/store/la62431p5qf1ggr3rdzql9dksv5fhicc-vulkan-loader-1.4.363.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4224615Z copying path '/nix/store/8vz293r6dqfci9p6m955yziz2agxx990-wayland-1.26.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4225753Z copying path '/nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4226980Z copying path '/nix/store/wj12aprggq4q95sh3b6m4cj1pc2yrkgv-gnutls-3.8.13' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4230805Z copying path '/nix/store/3xaspbv6nwvihmc3ybmlv0wjjksvpamq-xz-5.8.4' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4232092Z copying path '/nix/store/ji36842higmp6b06hbbpmzbd59g1c07c-zlib-1.3.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4233202Z copying path '/nix/store/f5r77q40xh7rj30dfkajv8y6jwbf4xh2-zstd-1.5.7' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4234368Z copying path '/nix/store/3wp2a2rafjwa3amvbp66l9l529a7sbg9-libxi-1.8.4' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4235517Z copying path '/nix/store/wwfxbskbriy9w5cyabx4z2sdak6n6jvs-libglvnd-1.7.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4236675Z copying path '/nix/store/x0mrv10p8wk6h8znq6fkn6rgkgdwbgr3-libxdamage-1.1.7' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4237832Z copying path '/nix/store/rn85i5gfri2zsalrvbcihqbb4g84sbsq-libxrandr-1.5.5' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4239010Z copying path '/nix/store/mp9krn4yrm1hwh657y1aa2jv0x97fbin-libxkbcommon-1.13.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4240176Z copying path '/nix/store/kmg50f91xsyzx2nk6nlb78kb7c1rv11w-cracklib-2.10.3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4241332Z copying path '/nix/store/s54n8pfkbnw5g52y1ha9vpnnni4y7psr-libxxf86vm-1.1.7' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4271203Z copying path '/nix/store/2qpmak7162vhqxjwfik4aqs9lff6sn7w-file-5.48' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4322517Z copying path '/nix/store/qnwk2r737q9yc6m1532aq52q7z12nqqx-hdrhistogram_c-0.11.10' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4384880Z copying path '/nix/store/hy7qsmyk9nbhcylcxbsf2aapsx8c6khb-libssh2-1.11.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4445800Z copying path '/nix/store/f0x9fvndvxhjcr6ggbl0di49ba5alfzm-libpng-apng-1.6.59' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4457743Z copying path '/nix/store/29kicl00w0drvl3rajbv8ia6q5mijylg-kexec-tools-2.0.32' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4458916Z copying path '/nix/store/i16gl3mqqn816xfn1lmp5k6yiq1z75ka-libxtst-1.2.5' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4460028Z copying path '/nix/store/mr6cbi3rdy6w5y4cd6875gf4y0pqn0jf-llvm-21.1.8-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4575088Z copying path '/nix/store/jk66bz3lrb948zi24hhyfy8wqvki1na3-kbd-2.9.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4576421Z copying path '/nix/store/d03jsfz5lq08cc8s9f4bdnnxs91bb40r-kmod-31' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4612401Z copying path '/nix/store/wqqc647lmjjs970cyk7ai36qxbiwgzsv-libarchive-3.8.9-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4623125Z copying path '/nix/store/lli1anw5ddf2qppf78vhp9l5bxlqgz52-kmod-31-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4634131Z copying path '/nix/store/zj7yb55h1zpmxmw6dp817n6y0370wji0-freetype-2.14.3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4692931Z copying path '/nix/store/vvi17a5j76749706ipn561p9g0467fxq-libmicrohttpd-1.0.10' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4732911Z copying path '/nix/store/p9i1b7jgfj4fl5bx557jnwbdsafl434i-curl-8.22.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4734293Z copying path '/nix/store/wps4g7kaj73d2zs53a5cfimw1bnb3c99-openssl-3.5.9-dev' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4735531Z copying path '/nix/store/ipvlam9lg83ixb54hg90gsr0vy0yqrlj-site-0.0.0' from 'https://linuxwasm.cachix.org'...
+2026-12-25T14:05:09.4736743Z copying path '/nix/store/xrzzvmqkmx68f6yj1hy16gjvc1r2bmr8-sqlite-3.53.3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4737917Z copying path '/nix/store/xf1fm4aas18n1d6nva1dqmnwnqzjkm12-sqlite-3.53.3-bin' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4828495Z copying path '/nix/store/43crihl8i42yk2jb5ji9x3g4givl9wph-alsa-ucm-conf-1.2.16.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4863320Z copying path '/nix/store/cgzr5afjdbx30j7g44z2h92i8h3828k2-systemd-minimal-libs-262' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4953157Z copying path '/nix/store/qqwfnfl9mxbq498b3nwg68id0f8izrja-util-linux-minimal-2.42.4-mount' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.4954361Z copying path '/nix/store/vh1bd92ajxwfavcmqsixyxrbg7mbdjqj-pciutils-3.15.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5022837Z copying path '/nix/store/bvfkqam1y3zmsb3k41iml0zwx13sknjl-elfutils-0.195' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5072789Z copying path '/nix/store/l5w7843yw9c27hxcdrl4pnqxkmb0n8qg-tpm2-tss-4.2.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5142801Z copying path '/nix/store/p3y4rk4gjnhs80339qq7jixjbhplqc16-fontconfig-2.18.3-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5244390Z copying path '/nix/store/zrr9acf2m60fkzdhrk434wf69sfgavl6-util-linux-minimal-2.42.4-swap' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5302943Z copying path '/nix/store/a76rmqrp6l3w6h9pppfwzb3s6dzi0y4g-zlib-1.3.2-dev' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5303843Z copying path '/nix/store/yqgkjczmmxsp6l26nwriry7h3kq981vi-zstd-1.5.7-bin' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5304561Z copying path '/nix/store/nflpm51il93hxh2rba6dvz59kaff0i7v-xz-5.8.4-bin' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5465659Z copying path '/nix/store/ngx10bp7v6bxi29hww1k2bmzmy07qhs7-libfido2-1.17.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5583267Z copying path '/nix/store/18ykcs87zl2zxgdvjnl3zdzqcp7r2m44-linux-pam-1.7.2' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5645691Z copying path '/nix/store/3pdar6fkzj8gx57g9x7xq41nsad8ab8p-lvm2-2.03.41-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5647051Z copying path '/nix/store/9nlj3zhc1gq14psanbj33mpz5bjcsfp4-libxft-2.3.9' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5813474Z copying path '/nix/store/hpj1833w18rih4aaaykq4s0r27jq7zlz-dconf-0.49.0-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5838287Z copying path '/nix/store/a5diwsvrwyx715bb1i8hgbji0wyinpsc-nss-3.112.5' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5853023Z copying path '/nix/store/wny32h9l38jf8qw8rhhjfak9zbcgwkym-harfbuzz-14.5.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5854318Z copying path '/nix/store/g5r5v78yig5lf2srpcm1dwcnzs2g522v-libbpf-1.8.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5855530Z copying path '/nix/store/3jf4p2dcb16lvj1q6jc595qwn6gf8ppk-cairo-1.18.4' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5856959Z copying path '/nix/store/j9436i4mh2hlhnlqlk59fq5dc2sprs4i-readline-8.3p3' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.5859782Z copying path '/nix/store/fisi9algzl2pcxb2xfhgp2yw5mzjfdwg-nodejs-slim-24.21.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6011419Z copying path '/nix/store/3rpjkwq8xjqidv8xn6kh93y36r6hyn3p-nodejs-slim-26.12.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6013553Z copying path '/nix/store/kyiv69yxcf24qga5qs3sw3rfz90djnpw-sqlite-3.53.3-dev' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6034555Z copying path '/nix/store/m3mqq2v5pdzxgf74zv1mdwn07z9a5b0d-cryptsetup-2.8.8' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6063260Z copying path '/nix/store/c3k15jk20fccs90qgffdwzhxy15b5fdj-stdenv-linux-no-cc' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6177342Z copying path '/nix/store/sqhzxndf435ylw3d2mgaa493vh78izgr-systemd-minimal-262' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6357470Z copying path '/nix/store/xahxrjs30p3mw0a42bqg9ikgkikskw8m-python3-3.14.8' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6413029Z copying path '/nix/store/l9f17m3j280r2gmb7gksl4r1dycxylin-zstd-1.5.7-dev' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6493278Z copying path '/nix/store/qhkdylk9qqn0pslsw9hsbyp5g359m5mq-libpwquality-1.4.5-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6636984Z copying path '/nix/store/4kj51k0kzrbwx5m4h3fpjkkl5wc2gdbd-alsa-lib-1.2.16.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6709576Z copying path '/nix/store/ki2kvwrf412v6dpvawn981qkljgkp6zz-pango-1.57.1' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.6873401Z copying path '/nix/store/9cn8xnchkb3iskvzvkyd9cwlprxzw3wx-pnpm-config-hook' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.7182332Z copying path '/nix/store/avshcbcrykiffn4vlhmz848ab69wbp9n-systemd-262' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.8927017Z copying path '/nix/store/xj28m1zm1qn3a0zjlvwcz0v4jlg0csi8-dbus-1.16.2-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.9512002Z copying path '/nix/store/f071zdsvhigzjm4c4xk4chvpfmkl0cvd-at-spi2-core-2.60.6' from 'https://cache.nixos.org'...
+2026-12-25T14:05:09.9513565Z copying path '/nix/store/8rxkbw9n3j1p52d1mzmd50jxyrv1xrf6-avahi-0.8' from 'https://cache.nixos.org'...
+2026-12-25T14:05:10.0136344Z copying path '/nix/store/w8r5qi0wrca9ia83z3q0dvhp15xx3jsn-cups-2.4.19-lib' from 'https://cache.nixos.org'...
+2026-12-25T14:05:10.2333924Z copying path '/nix/store/8y3fqrkjh5q06l36xb4wm2hins8bjq9m-pnpm-11.27.0' from 'https://cache.nixos.org'...
+2026-12-25T14:05:10.2373740Z copying path '/nix/store/njr943r36lzagx4r31d4c6bfm71j3kjs-playwright-chromium-headless-shell' from 'https://cache.nixos.org'...
+2026-12-25T14:05:10.2443132Z copying path '/nix/store/5nr3j678a4v597ini1w3zv693y7bgicr-nodejs-slim-26.12.1-npm' from 'https://cache.nixos.org'...
+2026-12-25T14:05:10.4352977Z copying path '/nix/store/54v4lgbn7fr4qgkw98rd0as82ym7j9ag-playwright-chromium' from 'https://cache.nixos.org'...
+2026-12-25T14:05:10.5923282Z building '/nix/store/js6naqg1vjw4kcm091ad9pqnina0fdh0-nodejs-26.12.1.drv'...
+2026-12-25T14:05:11.2083672Z building '/nix/store/h0nc51g7jddrzyi7bxbfdgqf2cifvn33-lowland-test-assets.drv'...
+2026-12-25T14:05:12.1002694Z copying path '/nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5' from 'https://cache.nixos.org'...
+2026-12-25T14:05:13.8411259Z building '/nix/store/zbsqkrp4cw9igz7pfh6c3ay9p7rq8zvn-playwright-browsers.drv'...
+2026-12-25T14:05:15.2582516Z building '/nix/store/si1rb1mrb3jr9imx44vy7jsnxhazh6a3-browser-tests-site-live-0.0.0.drv'...
+2026-12-25T14:05:15.3028094Z browser-tests-site-live> Running phase: unpackPhase
+2026-12-25T14:05:15.3060199Z browser-tests-site-live> unpacking source archive /nix/store/qxmr78z9bf6n8b7as67y0kmdspq6vp2a-source
+2026-12-25T14:05:15.3108351Z browser-tests-site-live> source root is source
+2026-12-25T14:05:15.3177570Z browser-tests-site-live> Running phase: patchPhase
+2026-12-25T14:05:15.3224766Z browser-tests-site-live> Running phase: updateAutotoolsGnuConfigScriptsPhase
+2026-12-25T14:05:15.3992187Z browser-tests-site-live> Running phase: configurePhase
+2026-12-25T14:05:15.4130526Z browser-tests-site-live> no configure script, doing nothing
+2026-12-25T14:05:15.4134703Z browser-tests-site-live> Executing pnpmConfigHook
+2026-12-25T14:05:15.4135704Z browser-tests-site-live> ~ /nix/var/nix/builds/nix-2170-655943720/source
+2026-12-25T14:05:15.9199201Z browser-tests-site-live> /nix/var/nix/builds/nix-2170-655943720/source
+2026-12-25T14:05:15.9199881Z browser-tests-site-live> Found 'pnpm' with version '11.27.0'
+2026-12-25T14:05:15.9215400Z browser-tests-site-live> Using fetcherVersion: 4
+2026-12-25T14:05:15.9216271Z browser-tests-site-live> Configuring pnpm store
+2026-12-25T14:05:20.0470835Z browser-tests-site-live> Installing dependencies
+2026-12-25T14:05:20.0481199Z browser-tests-site-live> Final pnpm config:
+2026-12-25T14:05:20.4119621Z browser-tests-site-live> {
+2026-12-25T14:05:20.4120514Z browser-tests-site-live>   "@jsr:registry": "https://npm.jsr.io/",
+2026-12-25T14:05:20.4121159Z browser-tests-site-live>   "allowBuilds": {
+2026-12-25T14:05:20.4121572Z browser-tests-site-live>     "esbuild": true
+2026-12-25T14:05:20.4122122Z browser-tests-site-live>   },
+2026-12-25T14:05:20.4122461Z browser-tests-site-live>   "catalog": {
+2026-12-25T14:05:20.4122766Z browser-tests-site-live>     "@playwright/test": "1.64.1",
+2026-12-25T14:05:20.4123117Z browser-tests-site-live>     "@types/node": "^26",
+2026-12-25T14:05:20.4123392Z browser-tests-site-live>     "typescript": "^7.0.2"
+2026-12-25T14:05:20.4123653Z browser-tests-site-live>   },
+2026-12-25T14:05:20.4123874Z browser-tests-site-live>   "catalogs": {
+2026-12-25T14:05:20.4124111Z browser-tests-site-live>     "default": {
+2026-12-25T14:05:20.4124389Z browser-tests-site-live>       "@playwright/test": "1.64.1",
+2026-12-25T14:05:20.4124700Z browser-tests-site-live>       "@types/node": "^26",
+2026-12-25T14:05:20.4124982Z browser-tests-site-live>       "typescript": "^7.0.2"
+2026-12-25T14:05:20.4125243Z browser-tests-site-live>     }
+2026-12-25T14:05:20.4125456Z browser-tests-site-live>   },
+2026-12-25T14:05:20.4125711Z browser-tests-site-live>   "linkWorkspacePackages": true,
+2026-12-25T14:05:20.4126069Z browser-tests-site-live>   "packageImportMethod": "clone-or-copy",
+2026-12-25T14:05:20.4126385Z browser-tests-site-live>   "packages": [
+2026-12-25T14:05:20.4126650Z browser-tests-site-live>     "apps/bridge-site",
+2026-12-25T14:05:20.4126935Z browser-tests-site-live>     "packages/browser-tests",
+2026-12-25T14:05:20.4127215Z browser-tests-site-live>     "packages/lowland",
+2026-12-25T14:05:20.4127468Z browser-tests-site-live>     "packages/runner"
+2026-12-25T14:05:20.4127708Z browser-tests-site-live>   ],
+2026-12-25T14:05:20.4127933Z browser-tests-site-live>   "pmOnFail": "ignore",
+2026-12-25T14:05:20.4128176Z browser-tests-site-live>   "registries": {
+2026-12-25T14:05:20.4128449Z browser-tests-site-live>     "https://npm.jsr.io/": {
+2026-12-25T14:05:20.4128723Z browser-tests-site-live>       "scopes": [
+2026-12-25T14:05:20.4128962Z browser-tests-site-live>         "@jsr"
+2026-12-25T14:05:20.4129190Z browser-tests-site-live>       ]
+2026-12-25T14:05:20.4129406Z browser-tests-site-live>     },
+2026-12-25T14:05:20.4129680Z browser-tests-site-live>     "https://npm.pkg.github.com/": {
+2026-12-25T14:05:20.4130003Z browser-tests-site-live>       "prefix": "gh"
+2026-12-25T14:05:20.4130249Z browser-tests-site-live>     },
+2026-12-25T14:05:20.4130612Z browser-tests-site-live>     "https://registry.npmjs.org/": {
+2026-12-25T14:05:20.4131066Z browser-tests-site-live>       "scopes": [
+2026-12-25T14:05:20.4131477Z browser-tests-site-live>         "@"
+2026-12-25T14:05:20.4131934Z browser-tests-site-live>       ],
+2026-12-25T14:05:20.4132258Z browser-tests-site-live>       "prefix": "npmjs"
+2026-12-25T14:05:20.4132507Z browser-tests-site-live>     }
+2026-12-25T14:05:20.4132715Z browser-tests-site-live>   },
+2026-12-25T14:05:20.4133000Z browser-tests-site-live>   "registry": "https://registry.npmjs.org/",
+2026-12-25T14:05:20.4133656Z browser-tests-site-live>   "reporter": "append-only",
+2026-12-25T14:05:20.4134033Z browser-tests-site-live>   "storeDir": "/nix/var/nix/builds/nix-2170-655943720/tmp.RpcB0SEmPL",
+2026-12-25T14:05:20.4134415Z browser-tests-site-live>   "trustLockfile": true,
+2026-12-25T14:05:20.4134759Z browser-tests-site-live>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+2026-12-25T14:05:20.4135082Z browser-tests-site-live> }
+2026-12-25T14:05:20.4214799Z browser-tests-site-live> 
+2026-12-25T14:05:20.7940556Z browser-tests-site-live> Scope: all 5 workspace projects
+2026-12-25T14:05:21.0809199Z browser-tests-site-live> Lockfile is up to date, resolution step is skipped
+2026-12-25T14:05:21.0905327Z browser-tests-site-live> Progress: resolved 1, reused 0, downloaded 0, added 0
+2026-12-25T14:05:21.0992737Z browser-tests-site-live> Packages: +7
+2026-12-25T14:05:21.1002495Z browser-tests-site-live> +
+2026-12-25T14:05:21.2309259Z browser-tests-site-live> Packages are copied from the content-addressable store to the virtual store.
+2026-12-25T14:05:21.2336393Z browser-tests-site-live>   Content-addressable store is at: /nix/var/nix/builds/nix-2170-655943720/tmp.RpcB0SEmPL/v11
+2026-12-25T14:05:21.2342947Z browser-tests-site-live>   Virtual store is at:             node_modules/.pnpm
+2026-12-25T14:05:22.0919975Z browser-tests-site-live> Progress: resolved 7, reused 7, downloaded 0, added 4
+2026-12-25T14:05:23.0923467Z browser-tests-site-live> Progress: resolved 7, reused 7, downloaded 0, added 6
+2026-12-25T14:05:23.6605376Z browser-tests-site-live> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+2026-12-25T14:05:23.8933554Z browser-tests-site-live> 
+2026-12-25T14:05:24.1424676Z browser-tests-site-live> Done in 3.6s using pnpm v11.27.0
+2026-12-25T14:05:24.1595862Z browser-tests-site-live> Patching scripts
+2026-12-25T14:05:24.1597202Z browser-tests-site-live> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+2026-12-25T14:05:24.1674303Z browser-tests-site-live> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+2026-12-25T14:05:24.1767676Z browser-tests-site-live> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+2026-12-25T14:05:24.1869176Z browser-tests-site-live> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+2026-12-25T14:05:24.1956214Z browser-tests-site-live> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+2026-12-25T14:05:24.2283453Z browser-tests-site-live> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+2026-12-25T14:05:24.2379676Z browser-tests-site-live> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+2026-12-25T14:05:24.2456938Z browser-tests-site-live> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+2026-12-25T14:05:24.2534520Z browser-tests-site-live> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+2026-12-25T14:05:24.2615659Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.2693135Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.2769159Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.2850628Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.2927869Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.3004193Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.3082206Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.3158103Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.3233771Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.3309201Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+2026-12-25T14:05:24.3397431Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+2026-12-25T14:05:24.3473714Z browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+2026-12-25T14:05:24.3540548Z browser-tests-site-live> Finished pnpmConfigHook
+2026-12-25T14:05:24.3555992Z browser-tests-site-live> Running phase: buildPhase
+2026-12-25T14:05:24.7927099Z browser-tests-site-live> $ playwright test --list
+2026-12-25T14:05:25.4139582Z browser-tests-site-live> Listing tests:
+2026-12-25T14:05:25.4141193Z browser-tests-site-live>   [chromium] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+2026-12-25T14:05:25.4142273Z browser-tests-site-live>   [chromium] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+2026-12-25T14:05:25.4143119Z browser-tests-site-live>   [chromium] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+2026-12-25T14:05:25.4144414Z browser-tests-site-live>   [chromium] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+2026-12-25T14:05:25.4152285Z browser-tests-site-live>   [chromium] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+2026-12-25T14:05:25.4153582Z browser-tests-site-live>   [chromium] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+2026-12-25T14:05:25.4155248Z browser-tests-site-live>   [chromium] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+2026-12-25T14:05:25.4156526Z browser-tests-site-live>   [chromium] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+2026-12-25T14:05:25.4157665Z browser-tests-site-live>   [chromium] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+2026-12-25T14:05:25.4158861Z browser-tests-site-live>   [chromium] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+2026-12-25T14:05:25.4159982Z browser-tests-site-live>   [chromium] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+2026-12-25T14:05:25.4161104Z browser-tests-site-live>   [chromium] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+2026-12-25T14:05:25.4162377Z browser-tests-site-live>   [chromium] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+2026-12-25T14:05:25.4163571Z browser-tests-site-live>   [chromium] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+2026-12-25T14:05:25.4164370Z browser-tests-site-live>   [chromium] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+2026-12-25T14:05:25.4165029Z browser-tests-site-live>   [chromium] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+2026-12-25T14:05:25.4165685Z browser-tests-site-live>   [firefox] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+2026-12-25T14:05:25.4166276Z browser-tests-site-live>   [firefox] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+2026-12-25T14:05:25.4166827Z browser-tests-site-live>   [firefox] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+2026-12-25T14:05:25.4167363Z browser-tests-site-live>   [firefox] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+2026-12-25T14:05:25.4168002Z browser-tests-site-live>   [firefox] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+2026-12-25T14:05:25.4168672Z browser-tests-site-live>   [firefox] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+2026-12-25T14:05:25.4169338Z browser-tests-site-live>   [firefox] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+2026-12-25T14:05:25.4169984Z browser-tests-site-live>   [firefox] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+2026-12-25T14:05:25.4170645Z browser-tests-site-live>   [firefox] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+2026-12-25T14:05:25.4171312Z browser-tests-site-live>   [firefox] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+2026-12-25T14:05:25.4172386Z browser-tests-site-live>   [firefox] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+2026-12-25T14:05:25.4173286Z browser-tests-site-live>   [firefox] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+2026-12-25T14:05:25.4174082Z browser-tests-site-live>   [firefox] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+2026-12-25T14:05:25.4174737Z browser-tests-site-live>   [firefox] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+2026-12-25T14:05:25.4175344Z browser-tests-site-live>   [firefox] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+2026-12-25T14:05:25.4176169Z browser-tests-site-live>   [firefox] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+2026-12-25T14:05:25.4176787Z browser-tests-site-live>   [webkit] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+2026-12-25T14:05:25.4177384Z browser-tests-site-live>   [webkit] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+2026-12-25T14:05:25.4178053Z browser-tests-site-live>   [webkit] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+2026-12-25T14:05:25.4178588Z browser-tests-site-live>   [webkit] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+2026-12-25T14:05:25.4179189Z browser-tests-site-live>   [webkit] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+2026-12-25T14:05:25.4179855Z browser-tests-site-live>   [webkit] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+2026-12-25T14:05:25.4180818Z browser-tests-site-live>   [webkit] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+2026-12-25T14:05:25.4181960Z browser-tests-site-live>   [webkit] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+2026-12-25T14:05:25.4183126Z browser-tests-site-live>   [webkit] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+2026-12-25T14:05:25.4184269Z browser-tests-site-live>   [webkit] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+2026-12-25T14:05:25.4185331Z browser-tests-site-live>   [webkit] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+2026-12-25T14:05:25.4186391Z browser-tests-site-live>   [webkit] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+2026-12-25T14:05:25.4187453Z browser-tests-site-live>   [webkit] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+2026-12-25T14:05:25.4188533Z browser-tests-site-live>   [webkit] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+2026-12-25T14:05:25.4189559Z browser-tests-site-live>   [webkit] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+2026-12-25T14:05:25.4190556Z browser-tests-site-live>   [webkit] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+2026-12-25T14:05:25.4191860Z browser-tests-site-live>   [service-worker] › service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+2026-12-25T14:05:25.4193130Z browser-tests-site-live>   [site-live] › site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+2026-12-25T14:05:25.4194329Z browser-tests-site-live>   [site-live] › site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+2026-12-25T14:05:25.4195106Z browser-tests-site-live> Total: 51 tests in 11 files
+2026-12-25T14:05:25.8520006Z browser-tests-site-live> $ playwright test --project=site-live --reporter=line
+2026-12-25T14:05:26.5552976Z browser-tests-site-live> 
+2026-12-25T14:05:26.5553489Z browser-tests-site-live> Running 2 tests using 1 worker
+2026-12-25T14:05:26.5553981Z browser-tests-site-live> 
+2026-12-25T14:05:26.9163192Z browser-tests-site-live> [1/2] [site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+2026-12-25T14:05:26.9564765Z browser-tests-site-live> [site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+2026-12-25T14:05:26.9565874Z browser-tests-site-live> Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+2026-12-25T14:05:26.9566710Z browser-tests-site-live> 
+2026-12-25T14:05:47.7782344Z browser-tests-site-live> [2/2] [site-live] › tests/site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+2026-12-25T14:05:50.4992384Z browser-tests-site-live>   2 passed (24.2s)
+2026-12-25T14:05:50.5509164Z browser-tests-site-live> Running phase: installPhase
+2026-12-25T14:05:50.5559535Z browser-tests-site-live> Running phase: fixupPhase
+2026-12-25T14:05:50.5672844Z browser-tests-site-live> shrinking RPATHs of ELF executables and libraries in /nix/store/0j55ihssfy4x8c4kzs8b8knnclxi73dc-browser-tests-site-live-0.0.0
+2026-12-25T14:05:50.5690561Z browser-tests-site-live> checking for references to /nix/var/nix/builds/nix-2170-655943720/ in /nix/store/0j55ihssfy4x8c4kzs8b8knnclxi73dc-browser-tests-site-live-0.0.0...
+2026-12-25T14:05:50.5757089Z browser-tests-site-live> patching script interpreter paths in /nix/store/0j55ihssfy4x8c4kzs8b8knnclxi73dc-browser-tests-site-live-0.0.0
+2026-12-25T14:05:50.9861562Z Post job cleanup.
+2026-12-25T14:05:51.0450602Z ##[group]Cachix: push
+2026-12-25T14:05:51.0484489Z [2026-12-25 14:05:03][Info] Starting Cachix Daemon
+2026-12-25T14:05:51.0484968Z [2026-12-25 14:05:03][Info] Configuration:
+2026-12-25T14:05:51.0485456Z PID: 2135
+2026-12-25T14:05:51.0485797Z Socket: /home/runner/work/_temp/cachixp8Zvh6/daemon.sock
+2026-12-25T14:05:51.0486206Z Workers: 8
+2026-12-25T14:05:51.0486462Z Cache name: linuxwasm
+2026-12-25T14:05:51.0486796Z Cache URI: https://linuxwasm.cachix.org
+2026-12-25T14:05:51.0487386Z Cache public keys: ["linuxwasm.cachix.org-1:+z2SehaESo/3sYp7afTgyXBHUkSj/Y+BokzAkWZEmeM="]
+2026-12-25T14:05:51.0488004Z Cache is public: True
+2026-12-25T14:05:51.0488283Z Compression: ZSTD
+2026-12-25T14:05:51.0489224Z [2026-12-25 14:05:11][Info] Skipping /nix/store/xrzzvmqkmx68f6yj1hy16gjvc1r2bmr8-sqlite-3.53.3
+2026-12-25T14:05:51.0490344Z [2026-12-25 14:05:11][Info] Skipping /nix/store/wps4g7kaj73d2zs53a5cfimw1bnb3c99-openssl-3.5.9-dev
+2026-12-25T14:05:51.0491620Z [2026-12-25 14:05:11][Info] Skipping /nix/store/vskijpf1jr6ylfcac0yymwmgyd48qh45-ada-4.0.0
+2026-12-25T14:05:51.0492975Z [2026-12-25 14:05:11][Info] Skipping /nix/store/z8a1qfphcr795b7f5n2lq5h0h7vwqyyi-site-assets
+2026-12-25T14:05:51.0494031Z [2026-12-25 14:05:11][Info] Skipping /nix/store/ipvlam9lg83ixb54hg90gsr0vy0yqrlj-site-0.0.0
+2026-12-25T14:05:51.0494953Z [2026-12-25 14:05:11][Info] Skipping /nix/store/5j6x8z0pngqkal8idcyips0xv28wnqpg-repository-apk-repository
+2026-12-25T14:05:51.0495845Z [2026-12-25 14:05:11][Info] Skipping /nix/store/sf6wz1qpa6k6agr0v5ms9ssm476705kb-uvwasi-0.0.23
+2026-12-25T14:05:51.0496653Z [2026-12-25 14:05:11][Info] Skipping /nix/store/s9wx4l2z9yvy6lfvrxqkgjvw46vv91gj-libhwy-1.4.0
+2026-12-25T14:05:51.0497180Z [2026-12-25 14:05:11][Info] Skipping /nix/store/qnwk2r737q9yc6m1532aq52q7z12nqqx-hdrhistogram_c-0.11.10
+2026-12-25T14:05:51.0497689Z [2026-12-25 14:05:11][Info] Skipping /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57
+2026-12-25T14:05:51.0498170Z [2026-12-25 14:05:11][Info] Skipping /nix/store/pkkjnyk4z46n18fkyqwlg24p272apb69-xgcc-16.2.0-libgcc
+2026-12-25T14:05:51.0498651Z [2026-12-25 14:05:11][Info] Skipping /nix/store/pfds9zw10xksh0zr7qplqg1lj9avs2gz-libffi-3.8.0
+2026-12-25T14:05:51.0499107Z [2026-12-25 14:05:11][Info] Skipping /nix/store/p40lblcsw1qwzqja83rfdpq0l15w4xv7-nghttp3-1.18.0
+2026-12-25T14:05:51.0499561Z [2026-12-25 14:05:11][Info] Skipping /nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20
+2026-12-25T14:05:51.0500002Z [2026-12-25 14:05:11][Info] Skipping /nix/store/nh206cbbnzcl0pab6ym63sfsglgxazp6-nbytes-0.1.4
+2026-12-25T14:05:51.0500451Z [2026-12-25 14:05:11][Info] Skipping /nix/store/lazac5vw20j0pyahzbaxz8z8hyf7m9zf-openssl-3.5.9
+2026-12-25T14:05:51.0500882Z [2026-12-25 14:05:11][Info] Skipping /nix/store/kawnc9b3i2asg422vd4xvhpsry9flmh0-llhttp-9.4.3
+2026-12-25T14:05:51.0501310Z [2026-12-25 14:05:11][Info] Skipping /nix/store/ji36842higmp6b06hbbpmzbd59g1c07c-zlib-1.3.2
+2026-12-25T14:05:51.0501946Z [2026-12-25 14:05:11][Info] Skipping /nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1
+2026-12-25T14:05:51.0502732Z [2026-12-25 14:05:11][Info] Skipping /nix/store/i3gz6v86drjzzf5q9887q5zcll0ybygv-simdjson-4.6.11
+2026-12-25T14:05:51.0503261Z [2026-12-25 14:05:11][Info] Skipping /nix/store/hka7hr5qp0n92dmfv6gdigcabx9dai9r-zlib-1.3.2-static
+2026-12-25T14:05:51.0504060Z [2026-12-25 14:05:11][Info] Skipping /nix/store/gvglnxscmvx4mh9my0cy0xgi0l1z6l9s-openssl-3.5.9-bin
+2026-12-25T14:05:51.0504541Z [2026-12-25 14:05:11][Info] Skipping /nix/store/ga4hbzf19rlshci0fdsdf7dha8xsmqj0-c-ares-1.34.8
+2026-12-25T14:05:51.0504995Z [2026-12-25 14:05:11][Info] Skipping /nix/store/f5r77q40xh7rj30dfkajv8y6jwbf4xh2-zstd-1.5.7
+2026-12-25T14:05:51.0505446Z [2026-12-25 14:05:11][Info] Skipping /nix/store/bx7jdvkba26sy20ryr4l617qqmzj9hff-libunistring-1.4.2
+2026-12-25T14:05:51.0505962Z [2026-12-25 14:05:11][Info] Skipping /nix/store/a76rmqrp6l3w6h9pppfwzb3s6dzi0y4g-zlib-1.3.2-dev
+2026-12-25T14:05:51.0506597Z [2026-12-25 14:05:11][Info] Skipping /nix/store/9wwqcw8hr8z47avkdcigdyhclkq62f0a-icu4c-78.3
+2026-12-25T14:05:51.0507036Z [2026-12-25 14:05:11][Info] Skipping /nix/store/9cbhc0f707fmw0qg5fi5wxgyk7y3dznp-merve-1.2.2
+2026-12-25T14:05:51.0507510Z [2026-12-25 14:05:11][Info] Skipping /nix/store/9bfaa7njpg0sda95wlkq3fqm9pp8mv79-temporal_capi-0.2.6
+2026-12-25T14:05:51.0507982Z [2026-12-25 14:05:11][Info] Skipping /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib
+2026-12-25T14:05:51.0508494Z [2026-12-25 14:05:11][Info] Skipping /nix/store/6zv6v5mq7njy12b84yamd3mpzz2qk5yf-libuv-1.53.0-dev
+2026-12-25T14:05:51.0509020Z [2026-12-25 14:05:11][Info] Skipping /nix/store/6xqfv5lvb42x59imw1dwqy3wmwpws7hl-lief-1.0.0
+2026-12-25T14:05:51.0509457Z [2026-12-25 14:05:11][Info] Skipping /nix/store/65sjy017bdrypxl0hb2pzbdshgq20lpf-gtest-1.18.0
+2026-12-25T14:05:51.0509918Z [2026-12-25 14:05:11][Info] Skipping /nix/store/5wvim8afrpal7hplba7hv58wdm2bh6y3-brotli-1.2.0-lib
+2026-12-25T14:05:51.0510409Z [2026-12-25 14:05:11][Info] Skipping /nix/store/5nr3j678a4v597ini1w3zv693y7bgicr-nodejs-slim-26.12.1-npm
+2026-12-25T14:05:51.0510906Z [2026-12-25 14:05:11][Info] Skipping /nix/store/42f9bwnz7klk5sj2xplk9brihx1w12h3-abseil-cpp-20260817.0
+2026-12-25T14:05:51.0511384Z [2026-12-25 14:05:11][Info] Skipping /nix/store/3sj8msrsym648f35mk3gb3pp385hhk8r-gcc-16.2.0-libgcc
+2026-12-25T14:05:51.0512064Z [2026-12-25 14:05:11][Info] Skipping /nix/store/3rpjkwq8xjqidv8xn6kh93y36r6hyn3p-nodejs-slim-26.12.1
+2026-12-25T14:05:51.0512541Z [2026-12-25 14:05:11][Info] Skipping /nix/store/3barrjjyf8n1yacihmf0p6f6767qvr0y-simdutf-9.2.1
+2026-12-25T14:05:51.0512989Z [2026-12-25 14:05:11][Info] Skipping /nix/store/2b7h6rnav6a0s6npjk8y76f6rjs86lvw-ngtcp2-1.23.0
+2026-12-25T14:05:51.0513453Z [2026-12-25 14:05:11][Info] Skipping /nix/store/2aw3zp99m9jc250ajl42rhaankp2kjav-nghttp2-1.70.0-lib
+2026-12-25T14:05:51.0514018Z [2026-12-25 14:05:11][Info] Skipping /nix/store/1g70k04n1887qkfn4xn26av35jwcd8n9-libuv-1.53.0
+2026-12-25T14:05:51.0514477Z [2026-12-25 14:05:11][Info] Skipping /nix/store/00fs4zz9c0jjcvs62wg39b91dydz7zqb-libidn2-2.3.8
+2026-12-25T14:05:51.0514947Z [2026-12-25 14:05:11][Info] Pushing /nix/store/016r4wpy3zn8nd1v2awlwdl748nc1bjh-lowland-test-assets
+2026-12-25T14:05:51.0515383Z [2026-12-25 14:05:11][Info] Push job bac9e886-72e6-4f34-94f5-42d51ea5322a finished in 0s
+2026-12-25T14:05:51.0515822Z [2026-12-25 14:05:12][Info] Pushed /nix/store/016r4wpy3zn8nd1v2awlwdl748nc1bjh-lowland-test-assets
+2026-12-25T14:05:51.0516285Z [2026-12-25 14:05:12][Info] Push job 40ea357f-e53d-456a-a7bf-77a89869f439 finished in 1.165396952s
+2026-12-25T14:05:51.0516741Z [2026-12-25 14:05:13][Info] Skipping /nix/store/zx4ag3v11v9rl0iqvg6vzbpflzlg0dk2-bzip2-1.0.8
+2026-12-25T14:05:51.0517254Z [2026-12-25 14:05:13][Info] Skipping /nix/store/zsvigijjqf64yym31xg8y8ab37q1bdkg-util-linux-minimal-2.42.4-lib
+2026-12-25T14:05:51.0517817Z [2026-12-25 14:05:13][Info] Skipping /nix/store/zrr9acf2m60fkzdhrk434wf69sfgavl6-util-linux-minimal-2.42.4-swap
+2026-12-25T14:05:51.0518330Z [2026-12-25 14:05:13][Info] Skipping /nix/store/zj7yb55h1zpmxmw6dp817n6y0370wji0-freetype-2.14.3
+2026-12-25T14:05:51.0518861Z [2026-12-25 14:05:13][Info] Skipping /nix/store/zhwqxiv3fcbrm8hhbzc7zaz2ar94ycrv-libtpms-0.10.2-unstable-2026-05-06
+2026-12-25T14:05:51.0519398Z [2026-12-25 14:05:13][Info] Skipping /nix/store/zfls1iw1bpglz5w2lqg3b8mjay1hg7dr-libxdmcp-1.1.5
+2026-12-25T14:05:51.0520033Z [2026-12-25 14:05:13][Info] Skipping /nix/store/z10rxaxcalb7dis6bjgkqi4604llmgyv-json-c-0.18
+2026-12-25T14:05:51.0520494Z [2026-12-25 14:05:13][Info] Skipping /nix/store/ykj1kjkdb4ahqrb29w5n3ljxia1id5qm-libpciaccess-0.19
+2026-12-25T14:05:51.0520950Z [2026-12-25 14:05:13][Info] Skipping /nix/store/xrzzvmqkmx68f6yj1hy16gjvc1r2bmr8-sqlite-3.53.3
+2026-12-25T14:05:51.0521407Z [2026-12-25 14:05:13][Info] Skipping /nix/store/xqhm88f6dgkah58ksrsyclswal2c2mzk-libcap-ng-0.9.6
+2026-12-25T14:05:51.0522073Z [2026-12-25 14:05:13][Info] Skipping /nix/store/xj28m1zm1qn3a0zjlvwcz0v4jlg0csi8-dbus-1.16.2-lib
+2026-12-25T14:05:51.0522704Z [2026-12-25 14:05:13][Info] Skipping /nix/store/x0mrv10p8wk6h8znq6fkn6rgkgdwbgr3-libxdamage-1.1.7
+2026-12-25T14:05:51.0523155Z [2026-12-25 14:05:13][Info] Skipping /nix/store/wz8h60wc57f240dr1f6z1d9qj9sg6548-db-4.8.30
+2026-12-25T14:05:51.0523593Z [2026-12-25 14:05:13][Info] Skipping /nix/store/wwfxbskbriy9w5cyabx4z2sdak6n6jvs-libglvnd-1.7.0
+2026-12-25T14:05:51.0524075Z [2026-12-25 14:05:13][Info] Skipping /nix/store/wv3n2jd5f80wq4qiphhd4k6yrlv25p8q-fontconfig-2.18.3
+2026-12-25T14:05:51.0524562Z [2026-12-25 14:05:13][Info] Skipping /nix/store/wqqc647lmjjs970cyk7ai36qxbiwgzsv-libarchive-3.8.9-lib
+2026-12-25T14:05:51.0525030Z [2026-12-25 14:05:13][Info] Skipping /nix/store/wny32h9l38jf8qw8rhhjfak9zbcgwkym-harfbuzz-14.5.1
+2026-12-25T14:05:51.0525470Z [2026-12-25 14:05:13][Info] Skipping /nix/store/wj12aprggq4q95sh3b6m4cj1pc2yrkgv-gnutls-3.8.13
+2026-12-25T14:05:51.0525902Z [2026-12-25 14:05:13][Info] Skipping /nix/store/wbikdcgx3q49lbvlcgscg0bb8xdkaiz7-nspr-4.40
+2026-12-25T14:05:51.0526328Z [2026-12-25 14:05:13][Info] Skipping /nix/store/w8r5qi0wrca9ia83z3q0dvhp15xx3jsn-cups-2.4.19-lib
+2026-12-25T14:05:51.0526785Z [2026-12-25 14:05:13][Info] Skipping /nix/store/vvi17a5j76749706ipn561p9g0467fxq-libmicrohttpd-1.0.10
+2026-12-25T14:05:51.0527253Z [2026-12-25 14:05:13][Info] Skipping /nix/store/vs4bjcgq2r93adg875isf55hyn29dk09-gmp-with-cxx-6.3.0
+2026-12-25T14:05:51.0527748Z [2026-12-25 14:05:13][Info] Skipping /nix/store/vh1bd92ajxwfavcmqsixyxrbg7mbdjqj-pciutils-3.15.0
+2026-12-25T14:05:51.0528246Z [2026-12-25 14:05:13][Info] Skipping /nix/store/sqhzxndf435ylw3d2mgaa493vh78izgr-systemd-minimal-262
+2026-12-25T14:05:51.0528721Z [2026-12-25 14:05:13][Info] Skipping /nix/store/slq0bpajkf5n95nhc0lm7a8f8vha8dw5-libselinux-3.11
+2026-12-25T14:05:51.0529167Z [2026-12-25 14:05:13][Info] Skipping /nix/store/rxbg8mp3ald16g03326z2sq6fd3b5jvj-libdaemon-0.14
+2026-12-25T14:05:51.0529605Z [2026-12-25 14:05:13][Info] Skipping /nix/store/rr6dh94zg2nmyw3axxp5dz1c0rcwrd8a-hwdata-0.412
+2026-12-25T14:05:51.0530050Z [2026-12-25 14:05:13][Info] Skipping /nix/store/rn85i5gfri2zsalrvbcihqbb4g84sbsq-libxrandr-1.5.5
+2026-12-25T14:05:51.0530565Z [2026-12-25 14:05:13][Info] Skipping /nix/store/qqwfnfl9mxbq498b3nwg68id0f8izrja-util-linux-minimal-2.42.4-mount
+2026-12-25T14:05:51.0531098Z [2026-12-25 14:05:13][Info] Skipping /nix/store/qhkdylk9qqn0pslsw9hsbyp5g359m5mq-libpwquality-1.4.5-lib
+2026-12-25T14:05:51.0531594Z [2026-12-25 14:05:13][Info] Skipping /nix/store/qbvmi6qgfw0ipjvfndy9f6k69rnip42m-krb5-1.22.2-lib
+2026-12-25T14:05:51.0532134Z [2026-12-25 14:05:13][Info] Skipping /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57
+2026-12-25T14:05:51.0532563Z [2026-12-25 14:05:13][Info] Skipping /nix/store/pnwvsvwppd1lsamcxmiw6g7fp1k1g2j0-attr-2.6.0
+2026-12-25T14:05:51.0533026Z [2026-12-25 14:05:13][Info] Skipping /nix/store/pm0iwmyzwhnlkb92knzwj58avriy7i7q-unbound-1.26.1-lib
+2026-12-25T14:05:51.0533489Z [2026-12-25 14:05:13][Info] Skipping /nix/store/pkkjnyk4z46n18fkyqwlg24p272apb69-xgcc-16.2.0-libgcc
+2026-12-25T14:05:51.0533931Z [2026-12-25 14:05:13][Info] Skipping /nix/store/pfds9zw10xksh0zr7qplqg1lj9avs2gz-libffi-3.8.0
+2026-12-25T14:05:51.0534373Z [2026-12-25 14:05:13][Info] Skipping /nix/store/p9i1b7jgfj4fl5bx557jnwbdsafl434i-curl-8.22.0
+2026-12-25T14:05:51.0534797Z [2026-12-25 14:05:13][Info] Skipping /nix/store/p5dwcn4wpyjmhnnzj6iwwwjynyc6yif0-pcre2-10.49
+2026-12-25T14:05:51.0535376Z [2026-12-25 14:05:13][Info] Skipping /nix/store/p40lblcsw1qwzqja83rfdpq0l15w4xv7-nghttp3-1.18.0
+2026-12-25T14:05:51.0535863Z [2026-12-25 14:05:13][Info] Skipping /nix/store/p3y4rk4gjnhs80339qq7jixjbhplqc16-fontconfig-2.18.3-lib
+2026-12-25T14:05:51.0536338Z [2026-12-25 14:05:13][Info] Skipping /nix/store/nrqgpz0cvlyd3kxl8sd858yn01l3l001-libxrender-0.9.13
+2026-12-25T14:05:51.0536778Z [2026-12-25 14:05:13][Info] Skipping /nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20
+2026-12-25T14:05:51.0537216Z [2026-12-25 14:05:13][Info] Skipping /nix/store/nmazql7qnldjj5bwaldiyaw2hgbz7aha-libxfixes-6.0.2
+2026-12-25T14:05:51.0537657Z [2026-12-25 14:05:13][Info] Skipping /nix/store/njx84z0ra0xj8498l67y4yczhkg7wca7-libpsl-0.21.5
+2026-12-25T14:05:51.0538273Z [2026-12-25 14:05:13][Info] Skipping /nix/store/njr943r36lzagx4r31d4c6bfm71j3kjs-playwright-chromium-headless-shell
+2026-12-25T14:05:51.0538843Z [2026-12-25 14:05:13][Info] Skipping /nix/store/nh6v5wa41gapkbzkg7nh32f0l6a95s26-dns-root-data-2025-04-14
+2026-12-25T14:05:51.0539321Z [2026-12-25 14:05:13][Info] Skipping /nix/store/ngx10bp7v6bxi29hww1k2bmzmy07qhs7-libfido2-1.17.0
+2026-12-25T14:05:51.0539788Z [2026-12-25 14:05:13][Info] Skipping /nix/store/mp9krn4yrm1hwh657y1aa2jv0x97fbin-libxkbcommon-1.13.2
+2026-12-25T14:05:51.0540242Z [2026-12-25 14:05:13][Info] Skipping /nix/store/m5s1ak7s1swmhmy64yqvya342g0603s7-libxml2-2.15.4
+2026-12-25T14:05:51.0540689Z [2026-12-25 14:05:13][Info] Skipping /nix/store/m3mqq2v5pdzxgf74zv1mdwn07z9a5b0d-cryptsetup-2.8.8
+2026-12-25T14:05:51.0541228Z [2026-12-25 14:05:13][Info] Skipping /nix/store/m27950v147ga4008dr5xwnjq22ysr49q-publicsuffix-list-0-unstable-2026-09-02
+2026-12-25T14:05:51.0541901Z [2026-12-25 14:05:13][Info] Skipping /nix/store/lli1anw5ddf2qppf78vhp9l5bxlqgz52-kmod-31-lib
+2026-12-25T14:05:51.0542357Z [2026-12-25 14:05:13][Info] Skipping /nix/store/lazac5vw20j0pyahzbaxz8z8hyf7m9zf-openssl-3.5.9
+2026-12-25T14:05:51.0542835Z [2026-12-25 14:05:13][Info] Skipping /nix/store/la62431p5qf1ggr3rdzql9dksv5fhicc-vulkan-loader-1.4.363.0
+2026-12-25T14:05:51.0543305Z [2026-12-25 14:05:13][Info] Skipping /nix/store/l5w7843yw9c27hxcdrl4pnqxkmb0n8qg-tpm2-tss-4.2.0
+2026-12-25T14:05:51.0543791Z [2026-12-25 14:05:13][Info] Skipping /nix/store/l1l9kgbbgq92qi8zgnvlpvmx0fbr22sh-alsa-topology-conf-1.2.5.1
+2026-12-25T14:05:51.0544281Z [2026-12-25 14:05:13][Info] Skipping /nix/store/kmg50f91xsyzx2nk6nlb78kb7c1rv11w-cracklib-2.10.3
+2026-12-25T14:05:51.0544719Z [2026-12-25 14:05:13][Info] Skipping /nix/store/ki2kvwrf412v6dpvawn981qkljgkp6zz-pango-1.57.1
+2026-12-25T14:05:51.0545142Z [2026-12-25 14:05:13][Info] Skipping /nix/store/jk66bz3lrb948zi24hhyfy8wqvki1na3-kbd-2.9.0
+2026-12-25T14:05:51.0545559Z [2026-12-25 14:05:13][Info] Skipping /nix/store/ji36842higmp6b06hbbpmzbd59g1c07c-zlib-1.3.2
+2026-12-25T14:05:51.0545987Z [2026-12-25 14:05:13][Info] Skipping /nix/store/jbfv21xy9i681ba417khn554xwmcfzyg-qrencode-4.1.1
+2026-12-25T14:05:51.0546426Z [2026-12-25 14:05:13][Info] Skipping /nix/store/irdalsbs99v3gyc8wr0imfx4c449rhf2-libevent-2.1.13
+2026-12-25T14:05:51.0546873Z [2026-12-25 14:05:13][Info] Skipping /nix/store/i16gl3mqqn816xfn1lmp5k6yiq1z75ka-libxtst-1.2.5
+2026-12-25T14:05:51.0547308Z [2026-12-25 14:05:13][Info] Skipping /nix/store/hy7qsmyk9nbhcylcxbsf2aapsx8c6khb-libssh2-1.11.1
+2026-12-25T14:05:51.0547753Z [2026-12-25 14:05:13][Info] Skipping /nix/store/hpj1833w18rih4aaaykq4s0r27jq7zlz-dconf-0.49.0-lib
+2026-12-25T14:05:51.0548216Z [2026-12-25 14:05:13][Info] Skipping /nix/store/hka7hr5qp0n92dmfv6gdigcabx9dai9r-zlib-1.3.2-static
+2026-12-25T14:05:51.0548657Z [2026-12-25 14:05:13][Info] Skipping /nix/store/hfxfmghrymgj3f5kzcpyfv4fvavglzj5-lzo-2.10
+2026-12-25T14:05:51.0549093Z [2026-12-25 14:05:13][Info] Skipping /nix/store/hdkn50x441a5r9l2i3p0wmjk8kb98bs8-pixman-0.46.4
+2026-12-25T14:05:51.0549563Z [2026-12-25 14:05:13][Info] Skipping /nix/store/hbqm1ll9fkvsf66dhlfnv0wn081n2gya-libdrm-2.4.134-bin
+2026-12-25T14:05:51.0550051Z [2026-12-25 14:05:13][Info] Skipping /nix/store/gn6svwq2sl76fdvcypx6hnczll34ffyq-libseccomp-2.6.1-lib
+2026-12-25T14:05:51.0550584Z [2026-12-25 14:05:13][Info] Skipping /nix/store/ghnpw9rvjiz7iski1gl7ifmkrvf8pkrx-xkeyboard-config-2.48
+2026-12-25T14:05:51.0551191Z [2026-12-25 14:05:13][Info] Skipping /nix/store/g5r5v78yig5lf2srpcm1dwcnzs2g522v-libbpf-1.8.0
+2026-12-25T14:05:51.0551638Z [2026-12-25 14:05:13][Info] Skipping /nix/store/fgwmn1g1n1v3kw4nj7g6bl3n2g1wrpgr-audit-4.2.1-lib
+2026-12-25T14:05:51.0552172Z [2026-12-25 14:05:13][Info] Skipping /nix/store/ffk5f7hpjjdd51vynphc766vnv6a161h-nettle-3.10.2
+2026-12-25T14:05:51.0552602Z [2026-12-25 14:05:13][Info] Skipping /nix/store/f5r77q40xh7rj30dfkajv8y6jwbf4xh2-zstd-1.5.7
+2026-12-25T14:05:51.0553042Z [2026-12-25 14:05:13][Info] Skipping /nix/store/f5bymphw4ci3j34w3iw63v32pqpkxkjf-libdrm-2.4.134
+2026-12-25T14:05:51.0553592Z [2026-12-25 14:05:13][Info] Skipping /nix/store/f3zwjyjpb0qjjv1m1b8mszlskycl6r76-graphite2-1.3.15
+2026-12-25T14:05:51.0554075Z [2026-12-25 14:05:13][Info] Skipping /nix/store/f0x9fvndvxhjcr6ggbl0di49ba5alfzm-libpng-apng-1.6.59
+2026-12-25T14:05:51.0554567Z [2026-12-25 14:05:13][Info] Skipping /nix/store/f071zdsvhigzjm4c4xk4chvpfmkl0cvd-at-spi2-core-2.60.6
+2026-12-25T14:05:51.0555048Z [2026-12-25 14:05:13][Info] Skipping /nix/store/djf269aylbphr1ynvd52nh3dana5jh91-keyutils-1.6.3-lib
+2026-12-25T14:05:51.0555501Z [2026-12-25 14:05:13][Info] Skipping /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3
+2026-12-25T14:05:51.0555951Z [2026-12-25 14:05:13][Info] Skipping /nix/store/d6ygipmny4pw7h61b255yafbnvqjbmnx-libx11-1.8.14
+2026-12-25T14:05:51.0556384Z [2026-12-25 14:05:13][Info] Skipping /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0
+2026-12-25T14:05:51.0556806Z [2026-12-25 14:05:13][Info] Skipping /nix/store/d03jsfz5lq08cc8s9f4bdnnxs91bb40r-kmod-31
+2026-12-25T14:05:51.0557309Z [2026-12-25 14:05:13][Info] Skipping /nix/store/cwaxgdj59phlv6hc6rfqfd7m3hdxvjly-gsettings-desktop-schemas-50.1
+2026-12-25T14:05:51.0557863Z [2026-12-25 14:05:13][Info] Skipping /nix/store/cis3qxbpsfh0ppj31iyrzpyixfjgw9my-dejavu-fonts-minimal-2.37
+2026-12-25T14:05:51.0558390Z [2026-12-25 14:05:13][Info] Skipping /nix/store/cgzr5afjdbx30j7g44z2h92i8h3828k2-systemd-minimal-libs-262
+2026-12-25T14:05:51.0558874Z [2026-12-25 14:05:13][Info] Skipping /nix/store/cb987zkxvsv0490753ilrvn5yk7ylgxi-coreutils-9.12
+2026-12-25T14:05:51.0559329Z [2026-12-25 14:05:13][Info] Skipping /nix/store/bx7jdvkba26sy20ryr4l617qqmzj9hff-libunistring-1.4.2
+2026-12-25T14:05:51.0559788Z [2026-12-25 14:05:13][Info] Skipping /nix/store/bvfkqam1y3zmsb3k41iml0zwx13sknjl-elfutils-0.195
+2026-12-25T14:05:51.0560242Z [2026-12-25 14:05:13][Info] Skipping /nix/store/bvfayc21wafivfm336sis18p2f5dq1s1-libdrm-2.4.134-dev
+2026-12-25T14:05:51.0560690Z [2026-12-25 14:05:13][Info] Skipping /nix/store/bbba3a3sfc4nxadx24g00fz4ga9csx5a-libthai-0.1.30
+2026-12-25T14:05:51.0561147Z [2026-12-25 14:05:13][Info] Skipping /nix/store/b8g0didzv422qhw67dh67wldkc9wkpdf-brotli-1.2.0-lib
+2026-12-25T14:05:51.0561604Z [2026-12-25 14:05:13][Info] Skipping /nix/store/b1l7xgbsd30sxxyg4ky013j2y4m4xrww-mesa-libgbm-26.1.3
+2026-12-25T14:05:51.0562228Z [2026-12-25 14:05:13][Info] Skipping /nix/store/avshcbcrykiffn4vlhmz848ab69wbp9n-systemd-262
+2026-12-25T14:05:51.0562672Z [2026-12-25 14:05:13][Info] Skipping /nix/store/anh1ib7l6ksrwr45kiwgz906vfi0vr5x-libxau-1.0.12
+2026-12-25T14:05:51.0563127Z [2026-12-25 14:05:13][Info] Skipping /nix/store/alal124kklhnav6h2d7444iz3z0kq0f2-libapparmor-5.0.2
+2026-12-25T14:05:51.0563594Z [2026-12-25 14:05:13][Info] Skipping /nix/store/acflz7lgbm5cqxd03f6hzaasp57q28yq-fonts.conf
+2026-12-25T14:05:51.0564034Z [2026-12-25 14:05:13][Info] Skipping /nix/store/a5diwsvrwyx715bb1i8hgbji0wyinpsc-nss-3.112.5
+2026-12-25T14:05:51.0564485Z [2026-12-25 14:05:13][Info] Skipping /nix/store/a4g87k8a55dj4pp8g03wjy04aighrfa4-libxcomposite-0.4.7
+2026-12-25T14:05:51.0564958Z [2026-12-25 14:05:13][Info] Skipping /nix/store/9nlj3zhc1gq14psanbj33mpz5bjcsfp4-libxft-2.3.9
+2026-12-25T14:05:51.0565465Z [2026-12-25 14:05:13][Info] Skipping /nix/store/9b21b18iq20d67isg1bwhik42rifzpvs-util-linux-minimal-2.42.4-login
+2026-12-25T14:05:51.0565966Z [2026-12-25 14:05:13][Info] Skipping /nix/store/8vz293r6dqfci9p6m955yziz2agxx990-wayland-1.26.0
+2026-12-25T14:05:51.0566524Z [2026-12-25 14:05:13][Info] Skipping /nix/store/8rxkbw9n3j1p52d1mzmd50jxyrv1xrf6-avahi-0.8
+2026-12-25T14:05:51.0566965Z [2026-12-25 14:05:13][Info] Skipping /nix/store/7xkwycvjhvfyq2sjhq8yqf75y0afikaj-lz4-1.10.0-lib
+2026-12-25T14:05:51.0567430Z [2026-12-25 14:05:13][Info] Skipping /nix/store/7whfqxz5vs4kn8jiybvdj5k7ib6h4442-gmp-with-cxx-6.3.0
+2026-12-25T14:05:51.0567873Z [2026-12-25 14:05:13][Info] Skipping /nix/store/7rx5im6jbgyfhrl0lc0kyxd9yf14rdxc-expat-2.9.0
+2026-12-25T14:05:51.0568348Z [2026-12-25 14:05:13][Info] Skipping /nix/store/7f5fa94bakvlwm4xn1hv0ig1yk1hgamv-libdatrie-2019-12-20-lib
+2026-12-25T14:05:51.0568944Z [2026-12-25 14:05:13][Info] Skipping /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib
+2026-12-25T14:05:51.0569386Z [2026-12-25 14:05:13][Info] Skipping /nix/store/6a63xisb7didii1h4w4n82w6983p95ak-fribidi-1.0.17
+2026-12-25T14:05:51.0569843Z [2026-12-25 14:05:13][Info] Skipping /nix/store/5klggq4viaanvn5sgnk71ar1hclv1gk7-pcsclite-2.4.1-lib
+2026-12-25T14:05:51.0570301Z [2026-12-25 14:05:13][Info] Skipping /nix/store/5ff4xwxd1fcr0m0c8w3dnfi3wvzy9mjv-p11-kit-0.26.5
+2026-12-25T14:05:51.0570770Z [2026-12-25 14:05:13][Info] Skipping /nix/store/54v4lgbn7fr4qgkw98rd0as82ym7j9ag-playwright-chromium
+2026-12-25T14:05:51.0571494Z [2026-12-25 14:05:13][Info] Skipping /nix/store/4v80m0p93sk0glz555sxasacf7hvxz9w-libcbor-0.14.0
+2026-12-25T14:05:51.0572172Z [2026-12-25 14:05:13][Info] Skipping /nix/store/4kj51k0kzrbwx5m4h3fpjkkl5wc2gdbd-alsa-lib-1.2.16.1
+2026-12-25T14:05:51.0572926Z [2026-12-25 14:05:13][Info] Skipping /nix/store/43crihl8i42yk2jb5ji9x3g4givl9wph-alsa-ucm-conf-1.2.16.1
+2026-12-25T14:05:51.0573511Z [2026-12-25 14:05:13][Info] Skipping /nix/store/3xaspbv6nwvihmc3ybmlv0wjjksvpamq-xz-5.8.4
+2026-12-25T14:05:51.0574169Z [2026-12-25 14:05:13][Info] Skipping /nix/store/3wp2a2rafjwa3amvbp66l9l529a7sbg9-libxi-1.8.4
+2026-12-25T14:05:51.0574730Z [2026-12-25 14:05:13][Info] Skipping /nix/store/3sj8msrsym648f35mk3gb3pp385hhk8r-gcc-16.2.0-libgcc
+2026-12-25T14:05:51.0575288Z [2026-12-25 14:05:13][Info] Skipping /nix/store/3pdar6fkzj8gx57g9x7xq41nsad8ab8p-lvm2-2.03.41-lib
+2026-12-25T14:05:51.0575955Z [2026-12-25 14:05:13][Info] Skipping /nix/store/3jf4p2dcb16lvj1q6jc595qwn6gf8ppk-cairo-1.18.4
+2026-12-25T14:05:51.0576498Z [2026-12-25 14:05:13][Info] Skipping /nix/store/3hk1ngk4hsk4s53v2s7sg096irdania4-acl-2.4.0
+2026-12-25T14:05:51.0587091Z [2026-12-25 14:05:13][Info] Skipping /nix/store/30qgvhl60m3lpnj99l3xjprk776qg3ik-libxcrypt-4.5.2
+2026-12-25T14:05:51.0587624Z [2026-12-25 14:05:13][Info] Skipping /nix/store/2b7h6rnav6a0s6npjk8y76f6rjs86lvw-ngtcp2-1.23.0
+2026-12-25T14:05:51.0588111Z [2026-12-25 14:05:13][Info] Skipping /nix/store/2aw3zp99m9jc250ajl42rhaankp2kjav-nghttp2-1.70.0-lib
+2026-12-25T14:05:51.0588609Z [2026-12-25 14:05:13][Info] Skipping /nix/store/29kicl00w0drvl3rajbv8ia6q5mijylg-kexec-tools-2.0.32
+2026-12-25T14:05:51.0589100Z [2026-12-25 14:05:13][Info] Skipping /nix/store/1kfw8danh48a92c67dwq8l1hl8qd79vf-playwright-browsers
+2026-12-25T14:05:51.0589581Z [2026-12-25 14:05:13][Info] Skipping /nix/store/1imbrrc9cknszx9xfg1ivfaz0h3saprf-libtasn1-4.21.0
+2026-12-25T14:05:51.0590037Z [2026-12-25 14:05:13][Info] Skipping /nix/store/18ykcs87zl2zxgdvjnl3zdzqcp7r2m44-linux-pam-1.7.2
+2026-12-25T14:05:51.0590501Z [2026-12-25 14:05:13][Info] Skipping /nix/store/0c701ppqas1m3ldi0l7yzgbjqzc4i0xa-libxext-1.3.7
+2026-12-25T14:05:51.0590942Z [2026-12-25 14:05:13][Info] Skipping /nix/store/00fs4zz9c0jjcvs62wg39b91dydz7zqb-libidn2-2.3.8
+2026-12-25T14:05:51.0591353Z [2026-12-25 14:05:13][Info] Push job 77fb1e32-0f68-4248-894e-70f4d1949253 finished in 0s
+2026-12-25T14:05:51.5496141Z [command]/home/runner/.nix-profile/bin/cachix daemon stop --socket /home/runner/work/_temp/cachixp8Zvh6/daemon.sock
+2026-12-25T14:05:51.5611981Z [2026-12-25 14:05:51][Info] Pushing /nix/store/0j55ihssfy4x8c4kzs8b8knnclxi73dc-browser-tests-site-live-0.0.0
+2026-12-25T14:05:51.5901574Z [2026-12-25 14:05:51][Info] Shutting down daemon...
+2026-12-25T14:05:51.5902563Z [2026-12-25 14:05:51][Info] Remaining store paths: 1
+2026-12-25T14:05:52.6775184Z [2026-12-25 14:05:52][Info] Pushed /nix/store/0j55ihssfy4x8c4kzs8b8knnclxi73dc-browser-tests-site-live-0.0.0
+2026-12-25T14:05:52.6776822Z [2026-12-25 14:05:52][Info] Push job 86517878-e9b7-4aea-9574-a2a3261b56cf finished in 1.11576259s
+2026-12-25T14:05:53.0900827Z [2026-12-25 14:05:53][Info] Daemon shut down. Exiting.
+2026-12-25T14:05:53.8413373Z ##[endgroup]
+2026-12-25T14:05:53.8531438Z Cleaning up orphan processes
+2026-12-25T14:05:53.8852355Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/download-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
