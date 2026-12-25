@@ -96,8 +96,40 @@ again. Only then does the outer `catch __c_longjmp` see it and go back to
 
 `WebAssemblyLowerEmscriptenEHSjLj.cpp` arranges it so: it makes existing cleanups
 unwind to its `longjmp()` handler. Our LLVM fork, at `6b041328fe84`, doesn't
-change that file, so the bug is upstream's. I didn't test an unpatched LLVM build
-or a newer release.
+change that file, and unmodified LLVM fails the same way (below), so the bug is
+upstream's.
+
+## Upstream LLVM has it too
+
+Unmodified LLVM 22.1.8, 23.1.8 and main at `55c7c8bb24eb` (25 December 2026) all
+behave like this repository's clang, at `-O0`, `-O1` and `-O2`, with both
+encodings of WebAssembly exceptions. To repeat that in Node, without a guest:
+
+```sh
+cd bugs/llvm-setjmp-destructors
+./fetch.sh   # downloads the compilers into build/llvm, about 3.5 GB
+./matrix.sh  # setjmp.cc, small.cc and noexcept.cc with every compiler
+SRCS="cross split" OPTS="0 2" ./matrix.sh
+./shape.sh
+```
+
+The scripts need x86-64 Linux, Node, Python 3, a native `g++`, `xz` and `zstd`.
+Set `LLVM_DIR` to keep the downloads somewhere else.
+
+- `small.cc` is the smallest program, and `min.ll` the smallest LLVM IR.
+- `noexcept.cc` has no destructors. Its function is `noexcept`, and the jump
+  calls `std::terminate()` instead of returning to `setjmp()`.
+- `cross.cc` jumps across a separate `noexcept` function, which also aborts. The
+  fix that `shape.sh` tries wouldn't cover it.
+- `ccleanup.c` is the same bug in C, with `__attribute__((cleanup))`. Only this
+  repository's clang compiles it; upstream's stops with a fatal error.
+- `split.cc` is a workaround: `setjmp()` moves to a function that owns nothing.
+  Compiling with `-fno-exceptions` also works, if nothing needs exceptions.
+- `shape.sh` compares native, today's output and a possible fix on `shape.cc`.
+  `shape.py` makes the fix by editing the pass's output, so that each cleanup is
+  preceded by a check for the `longjmp()`. The four lines that still differ from
+  native are jumps that leave the function past a live object, which C++ leaves
+  undefined. `shim.c` lets 22 and 23 link with main's runtime.
 
 ## Where it showed up
 
