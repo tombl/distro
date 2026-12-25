@@ -31,6 +31,7 @@ let
     pname = "lowland-machine";
     inherit version;
     src = node-workspace.sourceWithoutTests [
+      "packages/lowland/scripts/copy-patches.ts"
       "packages/lowland/src/assert.ts"
       "packages/lowland/src/bytes"
       "packages/lowland/src/devices"
@@ -71,6 +72,7 @@ let
     src = node-workspace.sourceWithoutTests [
       "packages/lowland/LICENSE"
       "packages/lowland/README.md"
+      "packages/lowland/scripts/copy-patches.ts"
       "packages/lowland/src"
       "packages/lowland/tsconfig.json"
       "packages/lowland/wat.js"
@@ -109,6 +111,8 @@ let
     ];
     built = { };
     nativeBuildInputs = [
+      # A test compares images with those of these tools.
+      pkgs.erofs-utils
       # A test holds a file lease, which Node cannot take.
       pkgs.python3
       pkgs.wasm-tools
@@ -126,7 +130,7 @@ let
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
       cp ${agent.initramfs} packages/lowland/agent.cpio
       pnpm --filter=lowland check
-      timeout --kill-after=5 300 pnpm --filter=lowland test
+      timeout --kill-after=5 480 pnpm --filter=lowland test
     '';
   };
 in
