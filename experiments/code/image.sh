@@ -4,7 +4,7 @@
 #   experiments/code/image.sh [VSCODE-TREE NODE-ROOT]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-build() { nix build --log-format raw --no-link --print-out-paths -f experiments/code "$1" 2>/dev/null; }
+. experiments/code/nix.sh
 out=experiments/windows/build/host/images
 assets=packages/lowland/assets
 web=apps/site/build/windows

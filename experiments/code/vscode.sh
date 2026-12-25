@@ -6,7 +6,7 @@
 set -euo pipefail
 from=$(realpath "$1") out=$(realpath -m "$2")
 cd "$(dirname "$0")/../.."
-build() { nix build --log-format raw --no-link --print-out-paths -f experiments/code "$1" 2>/dev/null; }
+. experiments/code/nix.sh
 
 chmod -R u+w "$out" 2>/dev/null || true
 rm -rf "$out"
@@ -23,4 +23,10 @@ cp -r "$(build addons)/." "$out/node_modules/"
 chmod -R u+w "$out"
 # The loader looks for bin/linux-<process.arch>.
 install -D "$(build ripgrep)/bin/rg" "$out/node_modules/@vscode/ripgrep-universal/bin/linux-wasm32/rg"
+# code-server's remote CLI looks for its own release's folders. This is the same
+# script for a tree on its own, by the name that `code` runs.
+sed -e '/^ROOT=/d' -e 's/^VSROOT=/ROOT=/' -e 's/\$VSROOT/$ROOT/' -e 's/"code-server"/"code"/' \
+  -e 's|^"${NODE_EXEC_PATH[^"]*"|"$ROOT/node"|' \
+  "$from/bin/remote-cli/code-server" >"$out/bin/remote-cli/code"
+chmod 755 "$out/bin/remote-cli/code"
 du -sh "$out"

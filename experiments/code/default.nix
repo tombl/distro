@@ -48,6 +48,15 @@ rec {
         old.buildPhase;
   });
 
+  # Kernel memory that grows by an eighth, not to twice its size.
+  linux-eighth = linux.overrideAttrs (old: {
+    buildPhase = ''
+      substituteInPlace arch/wasm/mm/page.c \
+        --replace-fail 'min(2 * current_pages, max_pfn)' 'min(current_pages + current_pages / 8, max_pfn)'
+    ''
+    + old.buildPhase;
+  });
+
   agent = (wasmpkgs.callPackage ../../bootstrap/guest-agent.nix { }).initramfs;
 
   # What packages.ts builds, as one package.

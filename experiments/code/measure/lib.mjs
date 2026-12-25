@@ -1,5 +1,6 @@
 // Runs the demo bundle in a browser, and commands in its Terminal.
 import { spawn } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import * as playwright from "playwright";
 
@@ -19,7 +20,10 @@ export async function open(engine) {
     server.once("exit", () => reject(new Error("serve.mjs stopped")));
   });
   const executablePath = process.env[engine === "firefox" ? "FIREFOX" : "CHROME"];
-  const browser = await playwright[engine].launch(executablePath ? { executablePath } : {});
+  const browser = await playwright[engine].launch({
+    ...(executablePath ? { executablePath } : {}),
+    args: engine === "chromium" && process.env.JS_FLAGS ? ["--js-flags=" + process.env.JS_FLAGS] : [],
+  });
   const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
   const errors = [];
   page.on("console", (message) => message.type() === "error" && errors.push(message.text().slice(0, 300)));
@@ -71,3 +75,18 @@ export async function open(engine) {
   return { browser, page, terminal, errors, frame, focus, run, put };
 }
 export const tree = ".explorer-folders-view .monaco-list-row";
+
+const field = (pid, name) =>
+  Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0);
+/** This run's Chromium renderer with the most private memory. */
+export function tab() {
+  const parents = new Map();
+  const renderers = [];
+  for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name)))
+    try {
+      parents.set(pid, readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ")[1]);
+      if (readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("type=renderer")) renderers.push(pid);
+    } catch {}
+  const mine = (pid) => pid === String(process.pid) || (parents.has(pid) && mine(parents.get(pid)));
+  return renderers.filter(mine).sort((a, b) => field(b, "VmData") - field(a, "VmData"))[0];
+}
