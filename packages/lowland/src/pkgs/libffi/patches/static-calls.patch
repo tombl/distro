@@ -1,0 +1,29 @@
+Use a backend without JavaScript on wasm32 Linux: src/wasm/static.c, which the
+recipe adds. Upstream's needs Emscripten, and names the plain wasm32 ABI without
+implementing it. Both allocate their own closures.
+
+--- a/configure.host
++++ b/configure.host
+@@ -265,6 +265,11 @@
+ 	SOURCES="ffi.c elfbsd.S"
+ 	;;
+ 
++  wasm32-*-linux*)
++	TARGET=wasm32; TARGETDIR=wasm
++	SOURCES="static.c"
++	;;
++
+   wasm32-*-*)
+ 	TARGET=wasm32; TARGETDIR=wasm
+ 	SOURCES="ffi.c"
+--- a/src/closures.c
++++ b/src/closures.c
+@@ -31,7 +31,7 @@
+ #define _GNU_SOURCE 1
+ #endif
+ 
+-#ifndef __EMSCRIPTEN__
++#ifndef __wasm__
+ 
+ #include <fficonfig.h>
+ #include <ffi.h>
