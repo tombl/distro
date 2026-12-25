@@ -56,7 +56,8 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   // which forks.
   env: { ac_cv_func_daemon: "yes" },
   build: `
-    ./configure --prefix=/usr --sbindir=/usr/bin --disable-zlib --disable-pam \
+    # --enable-static, as its hardening makes programs dynamic where -pie links.
+    ./configure --prefix=/usr --sbindir=/usr/bin --enable-static --disable-zlib --disable-pam \
       --disable-lastlog --disable-wtmp --disable-utmp --disable-loginfunc
     make -j"$CORES"
     make DESTDIR="$out" install

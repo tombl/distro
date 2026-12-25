@@ -40,7 +40,10 @@ stdenv.mkDerivation (finalAttrs: {
   # No compression (optional; avoids a zlib link dep) and no PAM (default).
   # The utmp/wtmp/lastlog login records are pty-session bookkeeping we do not
   # reach, and the guest has no such databases.
+  dontDisableStatic = true;
   configureFlags = [
+    # Its hardening makes the programs dynamic wherever -pie links.
+    "--enable-static"
     "--disable-zlib"
     "--disable-pam"
     "--disable-lastlog"
