@@ -244,9 +244,9 @@ export interface UsbAttachment {
 }
 
 /**
- * Plugs a USB device, such as one from `navigator.usb.requestDevice()`, into
- * the guest. The guest's own drivers and programs such as `lsusb` see an
- * ordinary USB device.
+ * Plugs a USB device into the guest. The device can come from
+ * `navigator.usb.requestDevice()` or from `serialUsbDevice()`. The guest's own
+ * drivers and programs such as `lsusb` see an ordinary USB device.
  */
 export type AttachUsb = (device: UsbDevice) => Promise<UsbAttachment>;
 

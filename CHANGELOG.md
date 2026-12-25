@@ -24,6 +24,8 @@
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
 - `guest.attachUsb()` plugs a USB device that a page holds through WebUSB into
   the guest, where ordinary drivers and programs use it.
+- `serialUsbDevice()` presents a WebSerial port as a USB modem for
+  `guest.attachUsb()`, which gives the guest a `/dev/ttyACM0`.
 
 ### Changed
 

@@ -1,6 +1,7 @@
 export { MountFlags, ProtocolError, SystemError, UnmountFlags } from "./abi.ts";
 export { guestAgent, type GuestAgent, type RunResult } from "./agent.ts";
 export type { UsbDevice } from "../usb/device.ts";
+export { type SerialPortLike, serialUsbDevice } from "../usb/serial.ts";
 export {
   type AttachUsb,
   type Exec,
