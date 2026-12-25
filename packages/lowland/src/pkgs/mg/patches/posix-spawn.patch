@@ -1,0 +1,188 @@
+Start programs with posix_spawn() rather than fork().
+
+musl has no fork() on this platform. mg only forks to run a program and put
+what it writes in a buffer: for a region, and for dired's listings and copies.
+
+It also includes <utmp.h>, where musl and glibc both declare login_tty().
+
+diff --git a/dired.c b/dired.c
+index 5cb747c..75b26b4 100644
+--- a/dired.c
++++ b/dired.c
+@@ -18,6 +18,7 @@
+ #include <fcntl.h>
+ #include <limits.h>
+ #include <signal.h>
++#include <spawn.h>
+ #include <stdarg.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -614,6 +615,8 @@ d_exec(int space, struct buffer *bp, const char *input, const char *cmd, ...)
+ {
+ 	char	 buf[BUFSIZ];
+ 	va_list	 ap;
++	extern char **environ;
++	posix_spawn_file_actions_t actions;
+ 	struct	 sigaction olda, newa;
+ 	char	**argv = NULL, *cp;
+ 	FILE	*fin;
+@@ -665,44 +668,40 @@ d_exec(int space, struct buffer *bp, const char *input, const char *cmd, ...)
+ 	if (sigaction(SIGCHLD, &newa, NULL) == -1)
+ 		goto out;
+ 
+-	if ((pid = fork()) == -1) {
++	posix_spawn_file_actions_init(&actions);
++	posix_spawn_file_actions_addclose(&actions, fds[0]);
++	posix_spawn_file_actions_adddup2(&actions, infd, STDIN_FILENO);
++	posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
++	posix_spawn_file_actions_adddup2(&actions, fds[1], STDERR_FILENO);
++	posix_spawn_file_actions_addclose(&actions, fds[1]);
++	ret = posix_spawnp(&pid, argv[0], &actions, NULL, argv, environ);
++	posix_spawn_file_actions_destroy(&actions);
++	if (ret != 0) {
+ 		dobeep();
+-		ewprintf("Can't fork");
++		ewprintf("Can't run %s: %s", argv[0], strerror(ret));
++		ret = FALSE;
+ 		goto out;
+ 	}
+ 
+-	switch (pid) {
+-	case 0: /* Child */
+-		close(fds[0]);
+-		dup2(infd, STDIN_FILENO);
+-		dup2(fds[1], STDOUT_FILENO);
+-		dup2(fds[1], STDERR_FILENO);
+-		if (execvp(argv[0], argv) == -1)
+-			ewprintf("Can't exec %s: %s", argv[0], strerror(errno));
+-		exit(1);
+-		break;
+-	default: /* Parent */
+-		close(infd);
+-		close(fds[1]);
+-		infd = fds[1] = -1;
+-		if ((fin = fdopen(fds[0], "r")) == NULL)
+-			goto out;
+-		while (fgets(buf, sizeof(buf), fin) != NULL) {
+-			cp = strrchr(buf, *bp->b_nlchr);
+-			if (cp == NULL && !feof(fin)) {	/* too long a line */
+-				int c;
+-				addlinef(bp, "%*s%s...", space, "", buf);
+-				while ((c = getc(fin)) != EOF &&
+-				    c != *bp->b_nlchr)
+-					;
+-				continue;
+-			} else if (cp)
+-				*cp = '\0';
+-			addlinef(bp, "%*s%s", space, "", buf);
+-		}
+-		fclose(fin);
+-		break;
++	close(infd);
++	close(fds[1]);
++	infd = fds[1] = -1;
++	if ((fin = fdopen(fds[0], "r")) == NULL)
++		goto out;
++	while (fgets(buf, sizeof(buf), fin) != NULL) {
++		cp = strrchr(buf, *bp->b_nlchr);
++		if (cp == NULL && !feof(fin)) {	/* too long a line */
++			int c;
++			addlinef(bp, "%*s%s...", space, "", buf);
++			while ((c = getc(fin)) != EOF &&
++			    c != *bp->b_nlchr)
++				;
++			continue;
++		} else if (cp)
++			*cp = '\0';
++		addlinef(bp, "%*s%s", space, "", buf);
+ 	}
++	fclose(fin);
+ 	ret = (TRUE);
+ 
+ out:
+diff --git a/main.c b/main.c
+index bbc8fb9..4a43dd2 100644
+--- a/main.c
++++ b/main.c
+@@ -18,6 +18,7 @@
+ #include <unistd.h>
+ #if defined(__linux__) || defined(__CYGWIN__)
+ #include <pty.h>
++#include <utmp.h>
+ #elif defined(__OpenBSD__) || defined(__NetBSD__) || defined(__APPLE__)
+ #include <util.h>
+ #else
+diff --git a/region.c b/region.c
+index afed531..f9492a1 100644
+--- a/region.c
++++ b/region.c
+@@ -18,6 +18,7 @@
+ #include <paths.h>
+ #include <poll.h>
+ #include <signal.h>
++#include <spawn.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -508,8 +509,9 @@ int
+ pipeio(const char* const path, char* const argv[], char* const text, int len,
+     struct buffer *outbp)
+ {
++	extern char **environ;
++	posix_spawn_file_actions_t actions;
+ 	int s[2], ret;
+-	char *err;
+ 	pid_t pid;
+ 
+ 	if (socketpair(AF_UNIX, SOCK_STREAM, PF_UNSPEC, s) == -1) {
+@@ -518,34 +520,24 @@ pipeio(const char* const path, char* const argv[], char* const text, int len,
+ 		return (FALSE);
+ 	}
+ 
+-	switch((pid = fork())) {
+-	case -1:
+-		dobeep();
+-		ewprintf("Can't fork");
+-		return (FALSE);
+-	case 0:
+-		/* Child process */
++	posix_spawn_file_actions_init(&actions);
++	posix_spawn_file_actions_addclose(&actions, s[0]);
++	posix_spawn_file_actions_adddup2(&actions, s[1], STDIN_FILENO);
++	posix_spawn_file_actions_adddup2(&actions, s[1], STDOUT_FILENO);
++	posix_spawn_file_actions_adddup2(&actions, s[1], STDERR_FILENO);
++	posix_spawn_file_actions_addclose(&actions, s[1]);
++	ret = posix_spawn(&pid, path, &actions, NULL, argv, environ);
++	posix_spawn_file_actions_destroy(&actions);
++	close(s[1]);
++	if (ret != 0) {
+ 		close(s[0]);
+-		if (dup2(s[1], STDIN_FILENO) == -1)
+-			_exit(1);
+-		if (dup2(s[1], STDOUT_FILENO) == -1)
+-			_exit(1);
+-		if (dup2(s[1], STDERR_FILENO) == -1)
+-			_exit(1);
+-
+-		execv(path, argv);
+-		err = strerror(errno);
+-		write(s[1], err, strlen(err));
+-		_exit(1);
+-	default:
+-		/* Parent process */
+-		close(s[1]);
+-		ret = iomux(s[0], text, len, outbp);
+-		waitpid(pid, NULL, 0); /* Collect child to prevent zombies */
+-
+-		return (ret);
++		dobeep();
++		ewprintf("Can't run %s: %s", path, strerror(ret));
++		return (FALSE);
+ 	}
+-	return (FALSE);
++	ret = iomux(s[0], text, len, outbp);
++	waitpid(pid, NULL, 0); /* Collect child to prevent zombies */
++	return (ret);
+ }
+ 
+ /*

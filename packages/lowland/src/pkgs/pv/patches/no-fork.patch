@@ -1,0 +1,36 @@
+Report an error instead of calling fork().
+
+musl has no fork() on this platform. pv only calls it to monitor a command (-M),
+and to find a process by name (-d =NAME).
+
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -465,7 +465,7 @@
+ }
+ 
+ 	/* Create a process to run the command. */
+-	command_pid = (pid_t) fork();
++	errno = ENOSYS, command_pid = -1;
+ 	if (command_pid < 0) {
+ 		pv_perror("%s", "fork");
+ 		close_if_open(pipefd_cmd_in[0]);
+@@ -573,7 +573,7 @@
+ 	out_monitor_pid = -1;
+ 	if (PV_SIDE_BOTH == opts->side) {
+ 		in_monitor_pid = (pid_t) getpid();
+-		out_monitor_pid = (pid_t) fork();
++		errno = ENOSYS, out_monitor_pid = -1;
+ 		if (out_monitor_pid < 0) {
+ 			pv_perror("%s", "fork");
+ 			close_if_open(pipefd_in_to_out[0]);
+--- a/src/main/options.c
++++ b/src/main/options.c
+@@ -201,7 +201,7 @@
+ 	}
+ 
+ 	/* Subprocess in which to run pgrep. */
+-	pid = (pid_t) fork();
++	errno = ENOSYS, pid = -1;
+ 	if (pid < 0) {
+ 		/* Fork failure - error return. */
+ 		pv_perror("%s", "fork");

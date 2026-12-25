@@ -1,0 +1,9 @@
+{
+  "version": "7.3",
+  "url": "https://github.com/ibara/mg/releases/download/mg-7.3/mg-7.3.tar.gz",
+  "integrity": "sha256-H9Uv7tmpa5PvFsKOxP9sslr4VULslJhnv/rd7iA9HpU=",
+  "queue": {
+    "url": "https://raw.githubusercontent.com/tmux/tmux/3.8a/compat/queue.h",
+    "integrity": "sha256-TyeiSyRDhIqGwrtA6unxFgkJa4ynr/RRUnVM3ZXxNi4="
+  }
+}
