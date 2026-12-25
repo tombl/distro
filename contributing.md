@@ -128,6 +128,11 @@ WebAssembly module is a `.wat` file: `pnpm wat` in `packages/lowland` compiles
 each to a TypeScript module beside it, `name.wat.ts`, that exports the bytes.
 `pnpm check`, `pnpm build` and `pnpm test` do that first; `node --test` does not.
 
+The API reference comes from the JSDoc in the source. After `pnpm build` in
+`packages/lowland`, `pnpm check` in `docs` writes it to `docs/reference`, which
+Git ignores. It fails if an export has no documentation or a link goes nowhere.
+`pnpm test` there runs the code in the guides and in the package's README.
+
 ## Working on dependencies
 
 Each source is pinned by the package that owns it. Override the package's `src`

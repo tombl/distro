@@ -64,6 +64,7 @@ export interface Pin {
   readonly update?: Readonly<Record<string, unknown>>;
 }
 
+/** Options for {@link source}. */
 export interface SourceOptions {
   /** Patches applied with `patch -p1`, in order. */
   readonly patches?: readonly Artifact[];

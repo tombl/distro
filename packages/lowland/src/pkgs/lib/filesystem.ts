@@ -5,6 +5,7 @@ import e2fsprogs from "../e2fsprogs/recipe.ts";
 import erofs_utils from "../erofs-utils/recipe.ts";
 import { BUILD_ENV, shell } from "./seed.ts";
 
+/** Options for {@link cpio} and the other filesystem images. */
 export interface FilesystemOptions {
   /** A root with the packing tools on its PATH. Defaults to a package that has them. */
   readonly root?: Artifact;
@@ -20,8 +21,8 @@ const pack = (label: string, root: Artifact, contents: Artifact, argv: readonly 
   });
 
 /**
- * An uncompressed initramfs holding a tree: a newc cpio archive for
- * `bootMachine`'s `initramfs`. The kernel starts `/init` in it. The same tree
+ * An uncompressed initramfs holding a tree: a newc cpio archive, for
+ * `bootMachine` to boot from. The kernel starts `/init` in it. The same tree
  * gives the same bytes, with every file owned by root and dated 1980.
  */
 export function cpio(contents: Artifact, options: FilesystemOptions = {}): Artifact {
@@ -36,6 +37,7 @@ export function cpio(contents: Artifact, options: FilesystemOptions = {}): Artif
   ]);
 }
 
+/** Options for {@link erofs}. */
 export interface ErofsOptions extends FilesystemOptions {
   /**
    * Compress files with Deflate or LZMA. LZMA images are smaller and slower to
@@ -71,6 +73,7 @@ export function erofs(contents: Artifact, options: ErofsOptions = {}): Artifact 
   ]);
 }
 
+/** Options for {@link ext4}. */
 export interface Ext4Options extends FilesystemOptions {
   /** The disk's capacity in bytes, a multiple of 1024: `64 * 1024 ** 2`. */
   readonly size: number;

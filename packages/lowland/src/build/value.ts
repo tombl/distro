@@ -13,11 +13,13 @@ import { type Hash, check_hash } from "./tree.ts";
 
 export { BUILD_CPUS, BUILD_DATE } from "./config.ts";
 
+/** Options for {@link file}. */
 export interface FileOptions {
   /** Permission bits for the file wherever it is placed. Defaults to 0o644. */
   readonly mode?: number;
 }
 
+/** What {@link exec} runs. */
 export interface ExecOptions {
   /** The root filesystem the command runs in: an artifact that builds to a tree. */
   readonly root: Artifact;

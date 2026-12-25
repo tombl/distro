@@ -172,8 +172,9 @@ function keep_tail() {
   };
 }
 
-/** A caller already streaming the log can report the summary alone. */
+/** A step's command failed. The message has the end of what it wrote. */
 export class CommandFailure extends Error {
+  /** The message without the log, for a caller that has shown it already. */
   readonly summary: string;
 
   constructor(step: Step, reason: string, tail: string) {

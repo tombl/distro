@@ -21,14 +21,18 @@ export interface FileInfo {
   readonly isSymlink: boolean;
   /** Size in bytes. */
   readonly size: number;
+  /** When the contents last changed. */
   readonly mtime: Date | null;
+  /** When it was last read. */
   readonly atime: Date | null;
   /** Always `null`; the guest does not track creation time. */
   readonly birthtime: Date | null;
   readonly dev: number;
+  /** The inode number, which is unique on its `dev`. */
   readonly ino: number;
   /** The full mode, including the file type bits. */
   readonly mode: number;
+  /** How many hard links it has. */
   readonly nlink: number;
   readonly uid: number;
   readonly gid: number;
@@ -73,6 +77,7 @@ export interface WriteFileOptions {
   createNew?: boolean;
   /** Permission bits for a created file. */
   mode?: number;
+  /** Aborting stops writing. What is written already stays. */
   signal?: AbortSignal;
 }
 
@@ -137,9 +142,12 @@ export class FsFile implements AsyncDisposable {
   #close?: Promise<void>;
   readonly #fd: GuestFd;
 
-  /** The file as a byte stream, read from the current offset to the end. */
+  /**
+   * The file as a byte stream, read from the current offset to the end. Reading
+   * to the end closes the file.
+   */
   readonly readable: ReadableStream<Uint8Array>;
-  /** The file as a byte sink; each write goes to the current offset. */
+  /** The file as a byte sink. Each write goes to the current offset. Closing it closes the file. */
   readonly writable: WritableStream<Uint8Array>;
 
   constructor(fd: GuestFd) {
@@ -202,10 +210,15 @@ export class FsFile implements AsyncDisposable {
     });
   }
 
+  /**
+   * Writes at the current offset, and resolves to how many bytes that was. It
+   * can be fewer than `buffer` has: `writable` writes everything.
+   */
   write(buffer: Uint8Array): Promise<number> {
     return this.#run(() => write(this.#fd, buffer.subarray(0, CHUNK)));
   }
 
+  /** Moves the offset, and resolves to the new one from the start of the file. */
   seek(offset: number | bigint, whence: SeekMode): Promise<number> {
     return this.#run(async () => Number(await llseek(this.#fd, BigInt(offset), whence)));
   }
@@ -235,6 +248,7 @@ export class FsFile implements AsyncDisposable {
     return (this.#close ??= this.#tail.then(() => this.#fd.close()));
   }
 
+  /** Closes the file. */
   async [asyncDispose](): Promise<void> {
     await this.close();
   }

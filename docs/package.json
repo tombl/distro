@@ -1,0 +1,16 @@
+{
+  "name": "@lowland/docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p test && typedoc",
+    "test": "node --test --test-timeout=120000 \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "lowland": "workspace:*",
+    "typedoc": "0.28.20",
+    "typedoc-plugin-markdown": "4.14.1",
+    "typescript": "6.0.3"
+  }
+}

@@ -7,6 +7,7 @@ import { BUILD_ENV, shell } from "./seed.ts";
 
 const arch = "wasm32";
 
+/** Options for {@link apk}. */
 export interface ApkBuildOptions {
   /** Tools for packaging. Defaults to the seed's BusyBox and apk-tools. */
   readonly root?: Artifact;
@@ -86,7 +87,9 @@ done < /tmp/urls
 rmdir staging
 `;
 
+/** Options for `apk.repository()`. */
 export interface RepositoryOptions extends ApkBuildOptions {
+  /** What the index calls the repository. */
   readonly description?: string;
   /** Other unsigned APKs indexed by their original, unhashed filenames. */
   readonly files?: Readonly<Record<string, Artifact>>;

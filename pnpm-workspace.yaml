@@ -1,6 +1,7 @@
 packages:
   - apps/bridge-site
   - apps/site
+  - docs
   - packages/browser-tests
   - packages/lowland
   - packages/runner

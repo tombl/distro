@@ -97,8 +97,13 @@ export interface VirtioContext {
 
 /** Device-specific operations for {@link virtioDevice}. */
 export interface VirtioDriver {
-  /** The virtio device ID, such as 1 for net or 3 for console. */
+  /**
+   * The virtio device ID. Lowland's kernel has drivers for 1 (net), 2 (block),
+   * 3 (console), 4 (entropy), 19 (vsock) and 26 (filesystem). It ignores
+   * devices of any other kind.
+   */
   readonly id: number;
+  /** How many virtqueues the device has. */
   readonly queues: number;
   /** Device-specific feature bits. The transport's are added automatically. */
   readonly features?: bigint;

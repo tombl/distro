@@ -17,6 +17,7 @@ function missing(error: unknown): undefined {
 
 /** A store kept in a directory: `objects/<hash>`, `refs/<key>` and `tmp/`. */
 export interface DiskStore extends Store {
+  /** Where the store is. */
   readonly directory: URL;
   file(hash: Hash): Promise<URL | undefined>;
   /**

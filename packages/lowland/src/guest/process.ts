@@ -278,6 +278,7 @@ export class ChildProcess implements AsyncDisposable {
     if (failed) throw failed.reason;
   }
 
+  /** Does what `close()` does. */
   async [asyncDispose](): Promise<void> {
     await this.close();
   }

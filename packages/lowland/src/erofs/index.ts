@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MIT
 
-// EROFS images in JavaScript, in Node and browsers: read an image's tree and
-// where its files' bytes lie, write reproducible layers, and lay out one disk
-// whose metadata points at file data in other segments.
+/**
+ * EROFS images in JavaScript, in Node and browsers: read an image's tree and
+ * where its files' bytes lie, write reproducible layers, and lay out one disk
+ * whose metadata points at file data in other segments.
+ *
+ * @module
+ */
 
 export {
   type ImageEntry,
