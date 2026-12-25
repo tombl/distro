@@ -25,6 +25,7 @@ const WEB: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "dirs",
   "filetime",
   "gix-config-value",
+  "indicatif",
   "instant",
   "is_executable",
   "mio",
@@ -82,6 +83,13 @@ const PORTS: readonly Port[] = [
     name: "criterion",
     version: "0.8.2",
     checksum: "950046b2aa2492f9a536f5f4f9a3de7b9e2476e575e05bd6c333371add4d98f3",
+  },
+  // It wants a write-ahead log for its database, and here goes on without one.
+  {
+    name: "delta-tui",
+    version: "0.1.41",
+    checksum: "94e1ec2d511fc95f58595badab929a296cc424417593ad174e595aa2f99f3611",
+    patches: ["delta-tui"],
   },
   {
     name: "dirs",
@@ -254,6 +262,12 @@ const PORTS: readonly Port[] = [
     patches: ["libgit2-sys-0.18.7"],
   },
   {
+    name: "libgit2-sys",
+    version: "0.18.8+1.9.7",
+    checksum: "7f7c568b25d7489bc3fb2988ed69ab111d2944d2f5fec3d5c987fe545ea97b50",
+    patches: ["libgit2-sys-0.18.7"],
+  },
+  {
     name: "libz-sys",
     version: "1.1.12",
     checksum: "d97137b25e321a73eef1418d1d5d2eda4d77e12813f8e6dead84bc52c5870a7b",
@@ -365,6 +379,13 @@ const PORTS: readonly Port[] = [
     version: "1.1.4",
     checksum: "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190",
     patches: ["rustix"],
+  },
+  // For a Cargo.lock whose libc is older than rustix 1.1.7 asks for.
+  {
+    name: "rustix",
+    version: "1.1.5",
+    checksum: "891efababe418670775f199f0d233d84843c227a0949a883ce15b37c78d6629d",
+    patches: ["rustix-1.1.7"],
   },
   {
     name: "rustix",

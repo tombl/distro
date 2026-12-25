@@ -9,7 +9,7 @@ import { bat, busybox, git, lib } from "../../index.ts";
 test("bat shows files, with highlighting and Git changes", async (t) => {
   const { options } = await fixture(t);
   const guest = await boot(t, lib.install(busybox(), bat(), git()), options, { cpus: 2 });
-  assert.equal(await guest.text(["bat", "--version"]), "bat 0.26.1\n");
+  assert.equal(await guest.text(["bat", "--version"]), "bat 0.27.0\n");
   await guest.sh("printf 'fn main() {}\\n' > main.rs");
   assert.equal(await guest.text(["bat", "main.rs"]), "fn main() {}\n");
   // Color 81 is this theme's for keywords.

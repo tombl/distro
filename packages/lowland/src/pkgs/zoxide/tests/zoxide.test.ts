@@ -9,7 +9,7 @@ import { busybox, lib, zoxide } from "../../index.ts";
 test("zoxide goes to the directories used most", async (t) => {
   const { options } = await fixture(t);
   const guest = await boot(t, lib.install(busybox(), zoxide()), options);
-  assert.equal(await guest.text(["zoxide", "--version"]), "zoxide 0.10.0\n");
+  assert.equal(await guest.text(["zoxide", "--version"]), "zoxide 0.11.0\n");
   await guest.sh("mkdir -p /root work/project other/project");
   assert.equal(
     await guest.sh(`

@@ -1,0 +1,12 @@
+--- a/src/threads/db.rs
++++ b/src/threads/db.rs
+@@ -246,7 +246,8 @@
+     let mode = connection
+         .pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get::<_, String>(0))
+         .map_err(|e| sql_error(path, e))?;
+-    if !mode.eq_ignore_ascii_case("wal") {
++    // SQLite's write-ahead log needs shared memory, which this platform lacks.
++    if !mode.eq_ignore_ascii_case("wal") && !cfg!(target_family = "wasm") {
+         return Err(Error::Threads(format!(
+             "Couldn't use {}: its journal mode is {mode}, and couldn't be made WAL",
+             path.display()
