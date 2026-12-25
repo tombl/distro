@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { testAsset, testAssets } from "../../scripts/test-assets.ts";
+import { testAsset } from "../../scripts/test-assets.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const types = {
@@ -17,8 +17,9 @@ const types = {
 
 // `node server.js` serves this package: the scenario page, the workspace
 // packages it imports, and the Nix-built images it boots. `node server.js
-// --site` serves the deployed site from the test assets instead.
+// --site` serves the site that `node apps/site/build.ts deploy` made instead.
 const site = process.argv.includes("--site");
+const deploy = join(here, "../../deploy");
 
 const assets = new Set([
   "boot.cpio",
@@ -38,7 +39,7 @@ const assets = new Set([
 // requests to the candidate repository, and still fetches other assets
 // from assets.low.land directly.
 async function siteServiceWorker() {
-  const source = await readFile(await testAsset("site/service-worker.js"), "utf8");
+  const source = await readFile(join(deploy, "site/service-worker.js"), "utf8");
   const patched = source
     .replace("  const { request } = event;", "  let { request } = event;")
     .replace(
@@ -62,10 +63,7 @@ async function siteServiceWorker() {
 async function resolve(relative) {
   if (site) {
     if (relative === "service-worker.js") return { contents: await siteServiceWorker() };
-    const directory = await testAssets();
-    return relative.startsWith("apk/")
-      ? join(directory, relative)
-      : join(directory, "site", relative);
+    return join(deploy, relative.startsWith("apk/") ? relative : join("site", relative));
   }
   if (assets.has(relative)) return testAsset(relative);
   if (relative === "service-worker.js") return join(here, "../../apps/site/service-worker.js");

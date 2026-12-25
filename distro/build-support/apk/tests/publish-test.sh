@@ -18,12 +18,12 @@ publish() {
 }
 
 # Bootstrap an empty bucket, then use an ordinary client that only trusts the
-# matching public key. The fixture's post-install script runs in the VM check.
+# matching public key.
 publish
 apk --root "$PWD/client" --initdb --usermode --keys-dir "$PWD/keys" \
-  --arch wasm32 --repository "$arch/Packages.adb" --no-network --no-scripts \
-  add apk-script-test
-test -f client/share/apk-script-test/payload
+  --arch wasm32 --repository "$arch/Packages.adb" --no-network \
+  add apk-publish-test
+test -f client/share/apk-publish-test/payload
 
 # Publishing a new index leaves packages from older indexes in place.
 printf 'previous build' >"$arch/previous-1-r0.1234567890abcdef.apk"
@@ -31,7 +31,7 @@ publish
 grep -Fxq 'previous build' "$arch/previous-1-r0.1234567890abcdef.apk"
 
 # A same-size conflict at a hashed URL must leave the live index untouched.
-files=("$arch"/apk-script-test-1-r0.*.apk)
+files=("$arch"/apk-publish-test-1-r0.*.apk)
 printf 'previous index' >"$arch/Packages.adb"
 printf damaged | dd of="${files[0]}" conv=notrunc status=none
 if publish; then

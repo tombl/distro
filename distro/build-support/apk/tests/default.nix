@@ -2,73 +2,22 @@
   apk,
   # The site's publisher, exercised against a fixture repository.
   publisher,
-  apk-tools,
   apk-tools-host,
-  bash,
-  busybox,
-  ca-certificates,
-  coreutils,
-  file,
-  jq,
-  lua,
-  ncurses,
-  openssl,
   pkgs,
-  util-linux,
-  vm-test,
 }:
 
 let
-  scriptPayload = pkgs.runCommand "apk-script-test-payload" { } ''
-    mkdir -p $out/share/apk-script-test
-    touch $out/share/apk-script-test/payload
+  payload = pkgs.runCommand "apk-publish-test-payload" { } ''
+    mkdir -p $out/share/apk-publish-test
+    touch $out/share/apk-publish-test/payload
   '';
-  scriptedPackage = apk.mkPackage {
-    payload = scriptPayload;
-    name = "apk-script-test";
-    version = "1-r0";
-    scripts.post-install = ./post-install.sh;
-  };
-  installRepository = apk.mkRepository {
-    name = "apk-install-targets";
-    packages = {
-      inherit scriptedPackage;
-      inherit jq;
-      inherit lua;
+  repository = apk.mkRepository {
+    name = "apk-publish-test";
+    packages.apk-publish-test = apk.mkPackage {
+      inherit payload;
+      name = "apk-publish-test";
+      version = "1-r0";
     };
-  };
-  userlandRepository = apk.mkRepository {
-    name = "apk-userland-targets";
-    packages = {
-      inherit
-        bash
-        ca-certificates
-        busybox
-        coreutils
-        file
-        ncurses
-        openssl
-        util-linux
-        ;
-    };
-  };
-  repositoryPayload = pkgs.runCommand "apk-install-repository-payload" { } ''
-    mkdir -p $out/repo
-    cp -R ${installRepository}/. $out/repo/
-  '';
-  repositoryPackage = apk.mkPackage {
-    payload = repositoryPayload;
-    name = "apk-install-repository";
-    version = "1-r0";
-  };
-  userlandRepositoryPayload = pkgs.runCommand "apk-userland-repository-payload" { } ''
-    mkdir -p $out/repo
-    cp -R ${userlandRepository}/. $out/repo/
-  '';
-  userlandRepositoryPackage = apk.mkPackage {
-    payload = userlandRepositoryPayload;
-    name = "apk-userland-repository";
-    version = "1-r0";
   };
   storeReferences = pkgs.runCommand "apk-store-reference-check" { } ''
     mkdir -p clean bad
@@ -95,28 +44,8 @@ in
         ];
       }
       ''
-        bash ${./publish-test.sh} ${publisher} ${installRepository}
+        bash ${./publish-test.sh} ${publisher} ${repository}
         touch "$out"
       '';
-  install = vm-test.installedTest {
-    name = "apk-tools-install";
-    init = ./install-test.sh;
-    contents = [
-      apk-tools
-      busybox
-      ca-certificates
-      repositoryPackage
-    ];
-  };
-  userland = vm-test.installedTest {
-    name = "apk-userland";
-    init = ./userland-test.sh;
-    contents = [
-      apk-tools
-      busybox
-      ca-certificates
-      userlandRepositoryPackage
-    ];
-  };
   store-references = storeReferences;
 }

@@ -4,7 +4,7 @@ compatibility_date = "2026-08-07"
 preview_urls = true
 
 [assets]
-directory = "../../deploy"
+directory = "../../deploy/site"
 
 [[routes]]
 pattern = "low.land"

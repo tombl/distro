@@ -43,7 +43,8 @@ let
     };
 in
 # The suite runs from the source tree, so the package itself is only the
-# owner of its checks, one per project in playwright.config.js.
+# owner of its checks, one per project in playwright.config.js. CI runs
+# site-live by itself, on the site that apps/site/build.ts makes.
 pkgs.runCommand "browser-tests" { } "mkdir $out"
 // {
   tests = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
@@ -52,14 +53,6 @@ pkgs.runCommand "browser-tests" { } "mkdir $out"
       service-worker = check {
         project = "service-worker";
         browser = "chromium";
-      };
-      site-live = check {
-        project = "site-live";
-        browser = "chromium";
-        assets = [
-          "apk"
-          "site"
-        ];
       };
     }
   );

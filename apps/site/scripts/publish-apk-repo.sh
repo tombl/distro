@@ -1,10 +1,10 @@
 #!/usr/bin/env -S nix develop .#ci --command bash
 # shellcheck shell=bash
-# Publish the Nix-built index with a CI signature. The key never enters the
-# Nix store. The offline publication check passes a small fixture repository.
+# Publish a repository, deploy/apk from build.ts, with a CI signature. The
+# offline publication check passes a small one of its own.
 set -euo pipefail
 
-repo=${1:-$(nix build --no-link --print-out-paths .#site.repository)}
+repo=${1:?usage: publish-apk-repo.sh repository}
 remote="r2:${R2_BUCKET:?set R2_BUCKET to the R2 bucket name}/apk/wasm32"
 
 work=$(mktemp -d)

@@ -23,10 +23,11 @@ projects with their own served roots:
 
 - `service-worker` exercises the site's service worker, served from
   `apps/site/service-worker.js`.
-- `site-live` runs against the built site (`node server.js --site`), installing
-  from the candidate apk repository rather than production.
+- `site-live` runs against the site in `deploy/` (`node server.js --site`), which
+  `node apps/site/build.ts deploy` builds, and installs from its apk repository
+  rather than production. CI runs it after building the site.
 
-Each project is an ordinary flake check that runs the same `pnpm test` in the
+Every other project is an ordinary flake check that runs the same `pnpm test` in the
 Nix build sandbox, with nixpkgs' browser builds and only the assets it needs:
 
 ```console

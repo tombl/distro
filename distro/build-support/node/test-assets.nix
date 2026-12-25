@@ -81,10 +81,6 @@ let
     "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
     "grow-while-threads-end.erofs" = basic-init.growWhileThreadsEndDisk;
     "opfs-disk-worker.js" = "${site.opfsDiskWorker}/opfs-disk-worker.js";
-
-    # The deployed site, and the candidate repository it installs from.
-    inherit site;
-    apk = site.repository;
   };
 
   select = names: pkgs.linkFarm "lowland-test-assets" (lib.getAttrs names assets);
