@@ -27,10 +27,10 @@
  * @returns {{ close(): void }}
  */
 export function serveGuest({ hub, fetch }) {
-  const hubUrl = new URL(hub);
+  const hub_url = new URL(hub);
   // Everything after the first host label, e.g. ".localhost.low.land", shared by
   // the hub and every guest origin.
-  const suffix = hubUrl.hostname.slice(hubUrl.hostname.indexOf("."));
+  const suffix = hub_url.hostname.slice(hub_url.hostname.indexOf("."));
 
   /** @type {Map<string, { close(): void }>} full guest origin -> its binding */
   const bindings = new Map();
@@ -41,14 +41,14 @@ export function serveGuest({ hub, fetch }) {
   let provider = null;
 
   /** @param {string} origin @returns {number | null} guest TCP port, if in-family */
-  function portFor(origin) {
+  function port_for(origin) {
     let url;
     try {
       url = new URL(origin);
     } catch {
       return null;
     }
-    if (url.protocol !== hubUrl.protocol || url.port !== hubUrl.port) return null;
+    if (url.protocol !== hub_url.protocol || url.port !== hub_url.port) return null;
     const dot = url.hostname.indexOf(".");
     if (dot < 0 || url.hostname.slice(dot) !== suffix) return null;
     const label = url.hostname.slice(0, dot);
@@ -59,33 +59,33 @@ export function serveGuest({ hub, fetch }) {
 
   /** @param {string} origin full guest origin the hub relayed a demand for */
   function bind(origin) {
-    const port = portFor(origin);
+    const port = port_for(origin);
     // Validate then key the map by full origin; duplicate demands are no-ops, so
     // a lost or repeated broadcast is harmless.
     if (port === null || bindings.has(origin)) return;
-    bindings.set(origin, connectBridge({ origin, fetch: fetch(port) }));
+    bindings.set(origin, connect_bridge({ origin, fetch: fetch(port) }));
   }
 
   /** @param {MessageEvent} event */
-  function onMessage(event) {
-    if (event.source !== provider?.contentWindow || event.origin !== hubUrl.origin) return;
+  function on_message(event) {
+    if (event.source !== provider?.contentWindow || event.origin !== hub_url.origin) return;
     if (event.data?.version !== 1 || event.data.type !== "demand") return;
     bind(event.data.origin);
   }
 
-  navigator.locks.request(`linux-bridge-provider:${hubUrl.origin}`, { mode: "exclusive" }, () => {
+  navigator.locks.request(`linux-bridge-provider:${hub_url.origin}`, { mode: "exclusive" }, () => {
     if (closed) return;
     // Hold the lock (and stay the provider) until close() resolves this promise.
     return new Promise((resolve) => {
       release = resolve;
       provider = document.createElement("iframe");
       provider.hidden = true;
-      provider.src = `${hubUrl.origin}/_bridge/provider.html`;
+      provider.src = `${hub_url.origin}/_bridge/provider.html`;
       provider.addEventListener("load", () => {
         // Hand the provider our origin so it posts demands only back to us.
-        provider?.contentWindow?.postMessage({ version: 1, type: "hello" }, hubUrl.origin);
+        provider?.contentWindow?.postMessage({ version: 1, type: "hello" }, hub_url.origin);
       });
-      window.addEventListener("message", onMessage);
+      window.addEventListener("message", on_message);
       document.body.appendChild(provider);
     });
   });
@@ -93,7 +93,7 @@ export function serveGuest({ hub, fetch }) {
   return {
     close() {
       closed = true;
-      window.removeEventListener("message", onMessage);
+      window.removeEventListener("message", on_message);
       provider?.remove();
       provider = null;
       for (const binding of bindings.values()) binding.close();
@@ -115,7 +115,7 @@ export function serveGuest({ hub, fetch }) {
  * @param {(request: import("lowland/network").GuestRequest) => Promise<Response>} options.fetch serves the guest
  * @returns {{ close(): void }}
  */
-function connectBridge({ origin, fetch }) {
+function connect_bridge({ origin, fetch }) {
   const iframe = document.createElement("iframe");
   iframe.hidden = true;
   iframe.src = `${origin}/_bridge/bridge.html`;
@@ -160,7 +160,7 @@ function connectBridge({ origin, fetch }) {
   }
 
   /** @param {MessageEvent} event */
-  function onMessage(event) {
+  function on_message(event) {
     if (event.source !== iframe.contentWindow) return;
     if (event.data?.type !== "bridge:ready") return;
     // A fresh channel per ready covers both startup and service-worker restarts.
@@ -169,12 +169,12 @@ function connectBridge({ origin, fetch }) {
     iframe.contentWindow.postMessage({ type: "bridge:port" }, origin, [channel.port2]);
   }
 
-  window.addEventListener("message", onMessage);
+  window.addEventListener("message", on_message);
   document.body.appendChild(iframe);
 
   return {
     close() {
-      window.removeEventListener("message", onMessage);
+      window.removeEventListener("message", on_message);
       port?.close();
       iframe.remove();
     },

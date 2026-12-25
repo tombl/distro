@@ -7,7 +7,7 @@ const configuration = await new Promise((resolve) =>
   addEventListener("message", (event) => resolve(event.data), { once: true }),
 );
 
-async function openAccessHandle(handle) {
+async function open_access_handle(handle) {
   // A navigation may start the replacement worker while the old page's worker
   // is still releasing its exclusive OPFS lock. Retry only that lock conflict;
   // every other initialization error must remain visible to workerDevice().
@@ -24,7 +24,7 @@ async function openAccessHandle(handle) {
 // A setup failure, such as the disk being open in another tab, must reach
 // workerDevice() on the page with its name and message.
 try {
-  const access = await openAccessHandle(configuration.handle);
+  const access = await open_access_handle(configuration.handle);
   if (configuration.capacity !== undefined) access.truncate(configuration.capacity);
   const capacity = access.getSize();
 

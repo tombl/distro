@@ -7,10 +7,10 @@
     "typescript/consistent-type-imports": ["error", { "fixStyle": "inline-type-imports" }],
     "typescript/no-explicit-any": "error",
     "typescript/no-import-type-side-effects": "error",
+    "unicorn/no-array-for-each": "error",
 
     "lowland/no-internal-tag": "error",
     "lowland/no-private-keyword": "error",
-    "lowland/snake-case": "error",
 
     // HTTP forbids control characters, so its patterns name them.
     "no-control-regex": "off",

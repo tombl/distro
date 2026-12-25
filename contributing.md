@@ -103,11 +103,12 @@ nix fmt
 ```
 
 This runs the same formatter set as the flake's formatting check. In
-`packages/lowland` it also checks the style:
+`packages/lowland` it also checks the style, except the names, which
+`pnpm check` checks, in `apps` and `scripts` too:
 
-- `snake_case` for names that only the library uses, `camelCase` for names
-  that its users see. The check covers variables, functions, parameters and
-  `#private` names; it cannot tell which other members are public.
+- `camelCase` for names that users see in the published `.d.ts` files, members
+  and options included. `snake_case` for all other names and for parameters. No
+  alias changes a name from one to the other.
 - `#private` members, not the `private` keyword, and only TypeScript syntax
   that can be erased.
 - No `@internal` tags. Code that is not public is not exported.
