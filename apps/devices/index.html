@@ -61,6 +61,15 @@
       .try + button:not(.try) {
         margin-top: 0.4rem;
       }
+      .warning {
+        padding: 0.6rem 0.75rem;
+        border: 1px solid light-dark(#d9a400, #8a6a00);
+        border-radius: 0.25rem;
+        background: light-dark(#fff6d6, #332900);
+      }
+      .warning code {
+        white-space: nowrap;
+      }
       .status {
         color: var(--quiet);
         font-size: 0.9rem;
@@ -98,6 +107,10 @@
       <p>
         Lend a device to the Linux on the right. Your browser asks which one. The commands below
         type themselves into the terminal.
+      </p>
+      <p class="warning">
+        <strong>Commands you type in Linux can write to a real device.</strong>
+        <code>dfu-util -D</code> overwrites its firmware. Opening a serial port may restart a board.
       </p>
       <p class="status" id="machine">Starting Linux…</p>
       <section data-kind="serial">
