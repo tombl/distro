@@ -1,6 +1,6 @@
 # Guest windows
 
-This is the browser harness for the guest apps.
+This is the browser harness for the [guest apps](../../apps/site/src/windows/readme.md).
 Start at the repository root, with the kernel and guest agent
 [in place](../../contributing.md#building-and-running).
 

@@ -1,3 +1,5 @@
+@import "/theme.css";
+
 .notes header,
 .notes footer {
   background: transparent;

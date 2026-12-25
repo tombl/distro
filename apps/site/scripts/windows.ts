@@ -2,7 +2,7 @@
 // Build the browser side of the guest applications:
 //   node scripts/windows.ts <directory>
 import { build, type BuildOptions } from "esbuild";
-import { cpSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const [directory] = process.argv.slice(2);
@@ -11,6 +11,7 @@ const out = resolve(directory);
 const root = resolve(import.meta.dirname, "../src/windows");
 const modules = resolve(import.meta.dirname, "../node_modules");
 
+const read = (path: string) => readFileSync(resolve(root, path), "utf8");
 const esbuild = (options: BuildOptions) =>
   build({
     absWorkingDir: root,
@@ -37,6 +38,8 @@ async function bundle(entry: string, options: BuildOptions = {}) {
 // Only referenced SVGs enter the image.
 const css = async (path: string) => (await bundle(path, { loader: { ".svg": "dataurl" } })).text;
 const icons = await css("icons.css");
+const theme =
+  ["theme.css", "lib/rows.css", "lib/menu.css"].map(read).join("") + (await css("palette.css"));
 
 function license(name: string, file: string, dir: string) {
   cpSync(`${modules}/${file}`, `${out}/${dir}/LICENSE.${name}`);
@@ -52,9 +55,17 @@ await esbuild({
 });
 await esbuild({ entryPoints: ["../display/display.ts"], outdir: www + "/display" });
 await esbuild({
-  entryPoints: ["icons.ts"],
+  entryPoints: [
+    "palette.ts",
+    "icons.ts",
+    "lib/listbox.ts",
+    "lib/table.ts",
+    "lib/menu.ts",
+    "lib/inline.ts",
+  ],
   outbase: root,
   outdir: www,
 });
+writeFileSync(www + "/theme.css", theme);
 writeFileSync(www + "/icons.css", icons);
 license("phosphor", "@phosphor-icons/core/LICENSE", "www");
