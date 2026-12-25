@@ -1,0 +1,10 @@
+import { writeFileSync, rmSync } from "node:fs"; import { createRequire } from "node:module";
+const e = process.argv[2], pw = createRequire(process.cwd() + "/packages/browser-tests/package.json")("@playwright/test");
+rmSync("/tmp/slept", { force: true });
+const b = await pw[e].launch({ env: { ...process.env, LD_PRELOAD: new URL("jump.so", import.meta.url).pathname } });
+const p = await b.newPage(); const f = () => p.evaluate(() => [Date.now(), performance.timeOrigin, performance.now()]);
+const a = await f(); const h = Date.now(); writeFileSync("/tmp/slept", ""); const c = await f(); rmSync("/tmp/slept");
+console.log(e, "Date jump", Math.round((c[0] - a[0]) / 1000), "origin jump", Math.round((c[1] - a[1]) / 1000));
+import { execSync } from "node:child_process";
+console.log(execSync("for p in $(pgrep -f 'playwright-browsers|MiniBrowser|WPE|WebKit' ); do echo \"$p $(tr '\\0' ' ' </proc/$p/cmdline | cut -c1-90) maps=$(grep -c jump.so /proc/$p/maps 2>/dev/null)\"; done").toString());
+await b.close();

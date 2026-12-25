@@ -1,0 +1,25 @@
+wasm: read the clock on syscalls only when a timer is due
+
+Nothing interrupts a busy task, so every entry to the kernel from user
+mode reads the host clock to see whether the cpu's timer deadline has
+passed. That read is a call to performance.now() through a JavaScript
+import, and it is most of the cost of a cheap syscall.
+
+Spawn one timer thread instead: a worker of the kernel's own that sleeps
+until 500 us before the earliest deadline armed on any cpu, and then
+marks it due. A syscall reads the clock only while its cpu's deadline is
+marked due, and otherwise pays one load.
+
+This makes a busy task's timers depend on the host waking that thread on
+time. The 500 us lead covers a normal wake-up, but the host sometimes
+wakes a thread some milliseconds late, and then the timer is late too.
+Such late timers were rare before, and are now several times as common.
+
+Idle cpus still wait for their own deadline, and remote memory waits
+still poll the clock every time. Until the thread runs, or if it never
+starts, every deadline is marked due, so every syscall reads the clock as
+before.
+
+A cpu that arms a deadline earlier than the one the thread sleeps for
+wakes it with an atomic notify; with the periodic tick that is about once
+per tick. The thread costs one worker per machine.

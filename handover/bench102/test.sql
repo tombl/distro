@@ -1,0 +1,7 @@
+CREATE TABLE t(id INTEGER PRIMARY KEY, k INTEGER, s TEXT);
+WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<40000) INSERT INTO t SELECT x, (x*7919)%10007, printf('row-%d', x) FROM c;
+CREATE INDEX i ON t(k);
+SELECT count(*), sum(k), max(s) FROM t WHERE k BETWEEN 100 AND 5000;
+SELECT k%10, count(*), sum(length(s)) FROM t GROUP BY 1 ORDER BY 1;
+UPDATE t SET s = s || '-x' WHERE k%3=0;
+SELECT sum(length(s)) FROM t;

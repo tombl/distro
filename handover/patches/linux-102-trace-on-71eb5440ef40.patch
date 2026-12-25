@@ -1,0 +1,70 @@
+diff --git a/arch/wasm/kernel/irq.c b/arch/wasm/kernel/irq.c
+index 3fd5028aa1c1..f3f7093d3ad4 100644
+--- a/arch/wasm/kernel/irq.c
++++ b/arch/wasm/kernel/irq.c
+@@ -67,6 +67,9 @@ static atomic_t timer_seq;
+ static atomic64_t timer_wake = ATOMIC64_INIT(U64_MAX);
+ /* Until the timer thread runs, every deadline is marked TIMER_DUE. */
+ static bool timer_thread_ready;
++/* TRACE */
++static volatile u64 tr_arm, tr_notify, tr_wake, tr_target, tr_mark, tr_deadline, tr_seen, tr_seen_at;
++static volatile int tr_ret;
+ 
+ void wasm_set_timer_deadline(u64 deadline_ns)
+ {
+@@ -83,9 +86,13 @@ void wasm_set_timer_deadline(u64 deadline_ns)
+ 	 * The bump makes a timer thread that has not slept yet scan again; the
+ 	 * notify wakes one sleeping past the new deadline.
+ 	 */
++	tr_arm = wasm_kernel_get_now_nsec();
+ 	atomic_inc(&timer_seq);
+ 	if (deadline_ns < atomic64_read(&timer_wake))
++	{
++		tr_notify = tr_arm;
+ 		__builtin_wasm_memory_atomic_notify(&timer_seq.counter, 1);
++	}
+ }
+ 
+ u64 wasm_get_timer_deadline(void)
+@@ -151,6 +158,11 @@ void wasm_timer_poll(void)
+ 	deadline = atomic64_read(timer) & ~TIMER_DUE;
+ 	if (deadline &&
+ 	    (s64)(wasm_kernel_get_now_nsec() - deadline) >= 0) {
++		s64 late = wasm_kernel_get_now_nsec() - deadline;
++		if (late > 2000000)
++			printk_deferred("LATE %lld us: arm %lld seen %lld(%d) notify %lld wake %lld(ret %d) target %lld mark %lld same %d\n", late / 1000,
++				(s64)(tr_arm - deadline) / 1000, (s64)(tr_seen_at - deadline) / 1000, tr_seen == deadline, (s64)(tr_notify - deadline) / 1000, (s64)(tr_wake - deadline) / 1000, tr_ret,
++				tr_target ? (s64)(tr_target - deadline) / 1000 : 0, (s64)(tr_mark - deadline) / 1000, tr_deadline == deadline);
+ 		atomic64_set(timer, 0);
+ 		pend_irq(this_cpu_ptr(&irq_pending), TIMER_IRQ);
+ 	}
+@@ -197,10 +209,17 @@ static void noinline_for_stack timer_thread_loop(void)
+ 
+ 			if (!deadline || deadline & TIMER_DUE)
+ 				continue;
++			if (tr_seen != deadline) {
++				tr_seen = deadline;
++				tr_seen_at = now;
++			}
+ 			if ((s64)(deadline - TIMER_DUE_LEAD_NS - now) <= 0)
+ 				/* fails if the cpu armed a new deadline meanwhile */
++			{
++				tr_mark = now; tr_deadline = deadline;
+ 				atomic64_cmpxchg(timer, deadline,
+ 						 deadline | TIMER_DUE);
++			}
+ 			else
+ 				wake = min(wake, deadline);
+ 		}
+@@ -208,8 +227,10 @@ static void noinline_for_stack timer_thread_loop(void)
+ 		atomic64_set(&timer_wake, wake);
+ 		if (wake != U64_MAX)
+ 			timeout_ns = wake - TIMER_DUE_LEAD_NS - now;
+-		__builtin_wasm_memory_atomic_wait32(&timer_seq.counter, seq,
++		tr_target = wake == U64_MAX ? 0 : wake - TIMER_DUE_LEAD_NS;
++		tr_ret = __builtin_wasm_memory_atomic_wait32(&timer_seq.counter, seq,
+ 						    timeout_ns);
++		tr_wake = wasm_kernel_get_now_nsec();
+ 	}
+ }
+ 

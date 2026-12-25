@@ -1,0 +1,4 @@
+import { readFileSync } from "node:fs"; const g = {};
+for (const l of readFileSync(process.argv[2], "utf8").trim().split("\n")) { const r = JSON.parse(l); if (r.mode !== "late") continue; const c = { n: 0, 1: 0, 3: 0, 7: 0, worst: 0 };
+  for (const x of r.out) { const [n, v] = x.split(" "); if (!n.startsWith("timer")) continue; const e = v / 1e6 - n.slice(6) / 1000; c.n++; for (const t of [1, 3, 7]) if (e > t) c[t]++; c.worst = Math.max(c.worst, e); } (g[r.engine + " " + r.build] ??= []).push(c); }
+for (const k in g) { const a = g[k], s = (f) => a.reduce((t, c) => t + c[f], 0), rng = (f) => `[${Math.min(...a.map((c) => c[f]))}–${Math.max(...a.map((c) => c[f]))}]`; console.log(k, "boots", a.length, "n", s("n"), "per boot", a[0].n, "| >1", s(1), (s(1) / s("n") * 100).toFixed(2) + "%", rng(1), "| >3", s(3), rng(3), "| >7", s(7), rng(7), "| worst", Math.max(...a.map((c) => c.worst)).toFixed(1)); }

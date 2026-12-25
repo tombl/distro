@@ -1,0 +1,19 @@
+diff --git a/distro/by-name/linux/package.nix b/distro/by-name/linux/package.nix
+index db2416a2..82e36e39 100644
+--- a/distro/by-name/linux/package.nix
++++ b/distro/by-name/linux/package.nix
+@@ -6,13 +6,7 @@
+   lib,
+   debug,
+   llvm-toolchain-unwrapped,
+-  src ? pkgs.fetchFromGitHub {
+-    passthru.commitDate = "2026-12-25";
+-    owner = "tombl";
+-    repo = "linux";
+-    rev = "396bee589df8613625eb292552750afa99855f76";
+-    hash = "sha256-VpPk/HiSOX4+CmuvPavMdbjZ92vXUPWN3/N9k8shL4Q=";
+-  },
++  src ? (builtins.fetchGit { url = "file:///home/user/workspace/repos/linux"; rev = "01625166d6822382ec28cc79aecb24e503b6105b"; allRefs = true; shallow = true; }) // { commitDate = "2026-12-25"; },
+ }:
+ 
+ let

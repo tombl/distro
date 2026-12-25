@@ -1,0 +1,14 @@
+diff --git a/packages/lowland/test/guest/exec-cache.test.ts b/packages/lowland/test/guest/exec-cache.test.ts
+index b12eda6e..1bec4307 100644
+--- a/packages/lowland/test/guest/exec-cache.test.ts
++++ b/packages/lowland/test/guest/exec-cache.test.ts
+@@ -125,6 +125,9 @@ async function settled(guest: Guest, machine: Machine) {
+  * starts the program is a hit either way.
+  */
+ async function cache(guest: Guest, machine: Machine, path: string): Promise<string> {
++  // The kernel doesn't cache a file that changed within the last clock tick,
++  // which is 10 ms long.
++  await new Promise((resolve) => setTimeout(resolve, 50));
+   const first = await which(guest, path);
+   assert.equal(await which(guest, path), first);
+   const { misses } = await stats(guest, machine);
