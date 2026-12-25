@@ -21,6 +21,9 @@ const BlockDeviceFeatures = {
 // descriptors let a request carry more than the ring holds.
 const SEG_MAX = 128;
 
+// The device ID is NUL-padded ASCII, unterminated when it fills all 20 bytes.
+const ID_BYTES = 20;
+
 class BlockDeviceConfig extends Struct({ capacity: U64LE, size_max: U32LE, seg_max: U32LE }) {}
 
 class BlockDeviceRequest extends Struct({
@@ -77,6 +80,28 @@ export interface BlockStorage {
   close?(): MaybePromise<void>;
   /** Total size in bytes. */
   capacity: number;
+}
+
+/** Options for {@link blockDevice}. */
+export interface BlockDeviceOptions {
+  /**
+   * The disk's serial number, which the guest reads from
+   * `/sys/block/vdX/serial`. It identifies the disk regardless of the order
+   * the guest discovered its devices in: the guest agent links the disk at
+   * `/dev/disk/by-id/virtio-<serial>`. At most 20 characters from
+   * `[0-9A-Za-z#+.:=@_-]`, so that it can name a file. Defaults to empty.
+   */
+  serial?: string;
+}
+
+function encode_serial(serial: string) {
+  assert(
+    /^[0-9A-Za-z#+.:=@_-]{0,20}$/.test(serial),
+    "block device serial must be at most 20 characters from [0-9A-Za-z#+.:=@_-]",
+  );
+  const id = new Uint8Array(ID_BYTES);
+  id.set(new TextEncoder().encode(serial));
+  return id;
 }
 
 /** Merges segments that are adjacent in memory into single views. */
@@ -148,8 +173,9 @@ class BlockDriver implements VirtioDriver {
   readonly #writes = new Set<Promise<number>>();
   /** The advertised capacity in bytes: whole sectors only. */
   readonly #capacity: bigint;
+  readonly #id: Uint8Array;
 
-  constructor(context: VirtioContext, storage: BlockStorage) {
+  constructor(context: VirtioContext, storage: BlockStorage, id: Uint8Array) {
     const fields = new BlockDeviceConfig(this.config);
     const sectors = BigInt(Math.floor(storage.capacity / 512));
     fields.capacity = sectors;
@@ -160,6 +186,7 @@ class BlockDriver implements VirtioDriver {
     this.#context = context;
     this.#storage = storage;
     this.#capacity = sectors * 512n;
+    this.#id = id;
   }
 
   kick(_index: number, queue: Virtqueue) {
@@ -259,6 +286,15 @@ class BlockDriver implements VirtioDriver {
         break;
       }
       case BlockDeviceRequestType.GET_ID:
+        assert(
+          data.every((desc) => desc.writable),
+          "data must be writable when GET_ID",
+        );
+        for (const segment of segments) {
+          const piece = this.#id.subarray(n, n + segment.byteLength);
+          segment.set(piece);
+          n += piece.byteLength;
+        }
         break;
       default:
         console.error("unknown request type", request.type);
@@ -279,21 +315,25 @@ class BlockDriver implements VirtioDriver {
  *
  * @example Serve a read-only root filesystem image
  * ```ts
- * blockDevice({
- *   capacity: rootfs.byteLength,
- *   read(offset, target) {
- *     const source = rootfs.subarray(offset, offset + target.byteLength);
- *     target.set(source);
- *     return source.byteLength;
+ * blockDevice(
+ *   {
+ *     capacity: rootfs.byteLength,
+ *     read(offset, target) {
+ *       const source = rootfs.subarray(offset, offset + target.byteLength);
+ *       target.set(source);
+ *       return source.byteLength;
+ *     },
  *   },
- * })
+ *   { serial: "root" },
+ * )
  * ```
  */
-export function blockDevice(storage: BlockStorage): VirtioDevice {
+export function blockDevice(storage: BlockStorage, options: BlockDeviceOptions = {}): VirtioDevice {
   // Byte offsets up to the capacity must be exact JavaScript numbers.
   assert(
     storage.capacity >= 0 && storage.capacity <= Number.MAX_SAFE_INTEGER,
     "block storage capacity must be a safe integer number of bytes",
   );
-  return virtioDevice((context) => new BlockDriver(context, storage));
+  const id = encode_serial(options.serial ?? "");
+  return virtioDevice((context) => new BlockDriver(context, storage, id));
 }

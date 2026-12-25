@@ -34,6 +34,9 @@
 - `ps`, `top`, `getrusage()` and `/proc/PID/status` show how much memory each
   process has.
 - Guests can ping the gateway of a `createNetwork()` network.
+- `blockDevice()` takes a `serial`. The guest agent links the disk at
+  `/dev/disk/by-id/virtio-<serial>`, a name that doesn't depend on the order of
+  the devices as `/dev/vda` does.
 
 ### Changed
 

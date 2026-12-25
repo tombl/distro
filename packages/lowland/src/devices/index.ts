@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-export { blockDevice, type BlockStorage } from "./block.ts";
+export { blockDevice, type BlockDeviceOptions, type BlockStorage } from "./block.ts";
 export { type ConsoleDevice, consoleDevice } from "./console.ts";
 export { entropyDevice } from "./entropy.ts";
 export {
