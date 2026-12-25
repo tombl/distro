@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": true,
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "build/modules"
+  },
+  "include": ["src/scripts/site.ts"]
+}

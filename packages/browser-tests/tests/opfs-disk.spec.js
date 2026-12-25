@@ -1,4 +1,4 @@
-import { expect, test } from "./opfs.js";
+import { expect, test } from "./opfs.ts";
 
 test("persists a virtio block device through an OPFS worker", async ({ page }) => {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));

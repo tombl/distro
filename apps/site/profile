@@ -1,0 +1,5 @@
+export EDITOR="${EDITOR-edit}" PAGER="${PAGER-preview}"
+
+if [ -d /boot/.installing ] && [ ! -d /run/lowland-install ]; then
+  echo 'Installation interrupted. Open Installer or run install-lowland --retry.'
+fi
