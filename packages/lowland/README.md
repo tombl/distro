@@ -142,6 +142,52 @@ failed rename can leave a partial destination or both names. Use `cache: false`
 for directories modified outside the guest; this disables metadata and name
 caching, but not the guest's data page cache.
 
+## Building from recipes
+
+Save this as `./system.mts` in a project that depends on `lowland`.
+
+```ts
+import { file, tree } from "lowland/build";
+
+export const message = file("Hello from Lowland\n");
+export default tree({ "/etc/motd": message });
+```
+
+```sh
+npx lowland build ./system.mts
+npx lowland build ./system.mts -o root
+npx lowland build ./system.mts message -o -
+```
+
+The first command builds and caches the tree. The second creates
+`root/etc/motd`. The third prints the named file's bytes. The CLI resolves
+modules from the current directory and runs them on the host. Import only
+code you trust. Use `--store DIR` to keep a store across weekly cache
+rotation or share it with `diskStore(DIR)`.
+
+### Using the JavaScript API
+
+`lowland/build` describes files and trees in JavaScript, and builds them into a
+content-addressed store. Creating a description does no I/O. `build()` does the
+work, and reuses what the store already has.
+
+```js
+import { build, file, host, tree, union } from "lowland/build";
+import { diskStore } from "lowland/node";
+
+const app = tree({ "/usr/bin/app": host(new URL("./app", import.meta.url)) });
+const config = tree({ "/etc/motd": file("Hello from Lowland\n") });
+
+const result = await build(union(app, config), { store: diskStore() });
+const motd = await result.read("/etc/motd");
+console.log(await motd.text());
+```
+
+`diskStore()` keeps results in `~/.cache/lowland/build` by default.
+`memoryStore()` from `lowland/build` keeps them in memory. Pass
+`await result.disk()` to `blockDevice` to attach a tree to a machine as a
+read-only EROFS disk, without writing an image file.
+
 ## License
 
 The TypeScript and JavaScript sources are available under the MIT license. The
