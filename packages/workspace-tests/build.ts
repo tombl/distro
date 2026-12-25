@@ -11,11 +11,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { transformSync } from "esbuild";
 import { lib } from "../lowland/src/pkgs/index.ts";
 import { bare } from "../../apps/site/src/display/images.ts";
 import { write } from "../../scripts/build.ts";
-import { image } from "./images.ts";
+import { write_test_repository } from "../../scripts/test-repository.ts";
+import { image, repository } from "./images.ts";
 
 const [directory, ...extra] = process.argv.slice(2);
 if (!directory || extra.length) throw new Error("usage: build.ts DIRECTORY");
@@ -46,6 +48,8 @@ writeFileSync(
 cpSync(`${bridge}/public`, `${out}/relay`, { recursive: true });
 symlinkSync(relative(`${out}/host`, `${root}/packages/lowland`), `${out}/host/lowland`);
 
+await write_test_repository(repository, `${out}/repository`);
+const signed = pathToFileURL(`${out}/repository/`);
 await write(lib.erofs(bare, { compression: "deflate" }), `${out}/host/images/bare.erofs`);
 for (const [name, command] of [
   ["term", "terminal"],
@@ -53,4 +57,4 @@ for (const [name, command] of [
   ["tiles", "tiles"],
   ["notes", "notes"],
 ] as const)
-  await write(image(command), `${out}/host/images/${name}.erofs`);
+  await write(image(command, signed), `${out}/host/images/${name}.erofs`);

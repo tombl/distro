@@ -80,7 +80,17 @@ function license(name: string, file: string, dir: string) {
   cpSync(`${modules}/${file}`, `${out}/${dir}/LICENSE.${name}`);
 }
 
-for (const app of ["edit", "files", "pick", "plot", "preview", "terminal"]) {
+for (const app of [
+  "edit",
+  "files",
+  "installer",
+  "packages",
+  "pick",
+  "plot",
+  "preview",
+  "processes",
+  "terminal",
+]) {
   // Preview loads its CodeMirror reader on demand.
   const script = await framed(`${app}/${app}.ts`, { external: ["./reader.js"] });
   // Replace the comment line naming each asset. An HTML parser treats

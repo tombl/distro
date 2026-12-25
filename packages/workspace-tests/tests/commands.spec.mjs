@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: MIT
-import { test, expect, app, button, nested, check_shell, choose_command, shell_command } from "./guest.mjs";
+import {
+  test,
+  expect,
+  app,
+  button,
+  nested,
+  check_shell,
+  choose_command,
+  shell_command,
+} from "./guest.mjs";
 
 const field = (root) => root.getByRole("combobox", { name: "Search commands" });
 const action = (root, label) => root.getByRole("option").filter({ hasText: label });
@@ -187,6 +196,31 @@ test("late application results cannot replace a pressed command", async ({ page 
   await page.mouse.up();
   await expect(desk.locator(".palette")).toHaveCount(0);
   expect(await gate.evaluate(({ choice }) => choice)).toMatchObject({ label: "Clear sort" });
+});
+
+test("an app that finishes loading leaves an open command menu alone", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "clear; sleep 1; files & sleep 4; processes &");
+  await button(desk, "Commands").click();
+  await field(desk).pressSequentially("edi");
+  for (const name of ["Files", "Processes"]) {
+    const view = nested(desk, name);
+    await expect(view.locator("body")).toBeAttached();
+    await page.waitForTimeout(600);
+    await expect(field(desk)).toBeFocused();
+    await expect(field(desk)).toHaveValue("edi");
+  }
+  await page.keyboard.type("t");
+  await expect(field(desk)).toHaveValue("edit");
+  // An app nobody has used yet still gets the first click.
+  const path = nested(desk, "Processes").getByRole("searchbox").or(
+    nested(desk, "Processes").getByRole("textbox"),
+  );
+  await path.first().click();
+  await expect(field(desk)).toHaveCount(0);
+  await expect(path.first()).toBeFocused();
 });
 
 test("clicking back into a pane dismisses commands without reclaiming focus", async ({ page }) => {

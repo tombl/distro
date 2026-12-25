@@ -73,12 +73,18 @@
         <dd id="uptime"></dd>
       </div>
     </dl>
+    <button data-icon="open" hidden>Processes</button>
     <output></output>
     <script type="module">
-      import { session } from "/window.js";
+      import { launch, session } from "/window.js";
+      const button = document.querySelector("button");
       const error = document.querySelector("output");
-      session().then((app) => {
+      session().then(async (app) => {
         app.title("System", "system");
+        const address = await app.destination();
+        if (!address) return;
+        button.onclick = () => launch("/cgi-bin/new-processes", address);
+        button.hidden = false;
       });
       async function refresh() {
         try {

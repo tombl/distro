@@ -1,6 +1,44 @@
 // SPDX-License-Identifier: MIT
 import { test, expect, app, button, nested, check_shell, shell_command } from "./guest.mjs";
 
+test("a package can add and remove a launcher without reloading the workspace", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const desk = app(page);
+  const term = nested(desk, "Terminal");
+  await check_shell(page, desk);
+  const apps = desk.getByRole("group", { name: "Applications" });
+  const search = desk.getByRole("combobox");
+  await page.keyboard.press("Control+Shift+Space");
+  await expect(search).toBeFocused();
+  await expect(apps.getByRole("option")).toHaveText(["Edit", "Files", "Packages", "Preview", "Processes", "Terminal"]);
+  await search.press("Escape");
+  await expect(term.locator(".xterm-helper-textarea")).toBeFocused();
+
+  const file = "/usr/share/applications/example.Monitor.desktop";
+  await shell_command(
+    page,
+    term,
+    "printf '[Desktop Entry]\\nType=Application\\nName=Monitor\\nExec=processes\\n' > " +
+      file +
+      " && echo ready-$((3+7))",
+  );
+  await expect(term.locator(".xterm-rows")).toContainText("ready-10");
+  await button(desk, "Commands").click();
+  await expect(apps.getByRole("option")).toHaveText(["Edit", "Files", "Monitor", "Packages", "Preview", "Processes", "Terminal"]);
+  await search.fill("monitor");
+  await expect(apps.getByRole("option", { selected: true })).toHaveText("Monitor");
+  await search.press("Enter");
+  await expect(nested(desk, "Processes").locator("tbody tr").first()).toBeVisible();
+  await button(desk.locator("article.active"), "Close pane").click();
+  await expect(term.locator(".xterm-helper-textarea")).toBeFocused();
+  await shell_command(page, term, "rm " + file + " && echo gone-$((5+6))");
+  await expect(term.locator(".xterm-rows")).toContainText("gone-11");
+  await button(desk, "Commands").click();
+  await expect(apps.getByRole("option")).toHaveText(["Edit", "Files", "Packages", "Preview", "Processes", "Terminal"]);
+});
+
 test("xdg-open honours a hidden file handler and passes a literal path", async ({ page }) => {
   await page.goto("/");
   const desk = app(page);

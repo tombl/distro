@@ -138,6 +138,23 @@ export const pick = application("pick", { description: "Choose one line and prin
 
 export const plot = application("plot", { description: "Chart columns of numbers, live" });
 
+export const processes = application("processes", {
+  description: "Find a busy program and stop it",
+  entry: "land.low.Processes.desktop",
+});
+
+export const packages = application("packages", {
+  description: "Browse, install and update packages",
+  entry: "land.low.Packages.desktop",
+  runtimeDeps: [pkgs.apkTools, desktop_entries],
+});
+
+export const installer = application("installer", {
+  description: "Install Lowland on a disk in this browser",
+  entry: "land.low.Installer.desktop",
+  runtimeDeps: [pkgs.busybox],
+});
+
 export const open = lib.pkg(() => ({
   ...metadata,
   name: "open",

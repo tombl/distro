@@ -1,5 +1,66 @@
 // SPDX-License-Identifier: MIT
-import { test, expect, app, button, nested, check_shell, choose_command, shell_command } from "./guest.mjs";
+import {
+  test,
+  expect,
+  app,
+  button,
+  nested,
+  check_shell,
+  choose_command,
+  shell_command,
+} from "./guest.mjs";
+
+test("workspace tools consume guest data and follow the system palette", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  await expect(term.locator("aside")).toHaveCount(0);
+  const tool = desk.locator("article").last().frameLocator("iframe");
+  await shell_command(
+    page,
+    term,
+    "printf 'Name\\tCount\\n<one>\\t10\\ntwo\\t2\\n' | table; test ! -e /tmp/table.* && echo cleaned-$((11+22))",
+  );
+  const rows = tool.locator("tbody tr");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("<one>");
+  await button(tool, "Count").click();
+  await expect(rows.first()).toContainText("two");
+  await expect(tool.getByRole("searchbox")).toHaveCount(0);
+  await rows.last().locator("td").first().click();
+  const palette = async () =>
+    Promise.all(
+      [desk.locator("body"), term.locator("body"), tool.locator("body")].map((el) =>
+        el.evaluate((node) => getComputedStyle(node).backgroundColor),
+      ),
+    );
+  const light = await palette();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect
+    .poll(async () => (await palette()).every((color, i) => color !== light[i]))
+    .toBe(true);
+  await expect(rows.first()).toContainText("two");
+  await expect(rows.last().locator("button")).toHaveAttribute("aria-pressed", "true");
+  await button(desk.locator("article").last(), "Close pane").click();
+  await expect(desk.locator("article")).toHaveCount(1);
+  await expect(term.locator(".xterm-rows")).toContainText("cleaned-33");
+  await shell_command(page, term, "processes");
+  await expect(tool.locator("thead")).toContainText("PID");
+  await expect(rows.first().locator("td").first()).toHaveText("1");
+  await expect(tool.locator("tbody")).toContainText("httpd");
+  await tool.getByRole("searchbox").fill("HTTPD");
+  await expect(rows.first()).toContainText("httpd");
+  await choose_command(desk, "Pause updates");
+  await expect(button(tool, "Resume")).toBeVisible();
+  await choose_command(desk, "Resume updates");
+  await expect(button(tool, "Resume")).toBeHidden();
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(palette).toEqual(light);
+  await expect(tool.getByRole("searchbox")).toHaveValue("HTTPD");
+  await expect(rows.first()).toContainText("httpd");
+});
 
 test("pick preserves pipe records and cancels without writing", async ({ page }) => {
   await page.goto("/");

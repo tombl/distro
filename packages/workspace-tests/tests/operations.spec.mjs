@@ -86,6 +86,44 @@ test("deleting a folder never follows a nested bind mount", async ({ page }) => 
   await expect(row(files, "kept")).toBeVisible();
 });
 
+test("inspect and end the intended guest job even across polls", async ({ page }) => {
+  const desk = await start(page, "sleep 127 & processes");
+  const proc = nested(desk, "Processes");
+  const search = proc.getByRole("searchbox");
+  await expect(proc.locator("tbody")).toContainText("sleep");
+  await search.fill("sleep 127");
+  const job = proc.getByRole("button", { name: "sleep", exact: true });
+  await job.click();
+  const panel = proc.locator("aside");
+  await expect(panel).toContainText("sleep 127");
+  await expect(panel).toContainText("/root");
+  await expect(panel).toContainText("/dev/pts/");
+  const key = await proc.locator("tbody tr").getAttribute("data-key");
+  expect(
+    await proc.locator("body").evaluate(async (_, key) => {
+      const response = await fetch("/end", {
+        method: "POST",
+        body: key.split(":")[0] + ":99999999",
+      });
+      return response.status;
+    }, key),
+  ).toBe(409);
+  await expect(proc.locator("tbody")).toContainText("%");
+  await expect(job).toBeFocused();
+  await panel.getByText("End process").click();
+  const decision = proc.locator(".decision");
+  await decision.getByText("Cancel").click();
+  await expect(job).toBeVisible();
+  await panel.getByText("End process").click();
+  await decision.getByText("End process").click();
+  await expect(job).toHaveCount(0);
+  await expect(panel).toBeHidden();
+  await search.fill("");
+  await proc.locator("tbody tr").first().click();
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText("End process")).toBeHidden();
+});
+
 test("a stale confirmation cannot remove a replacement file", async ({ page }) => {
   const desk = await start(page, "files");
   const files = nested(desk, "Files");

@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: MIT
-import { test, expect, app, button, nested, check_shell, shell_command, note, expect_blank_note } from "./guest.mjs";
+import {
+  test,
+  expect,
+  app,
+  button,
+  nested,
+  check_shell,
+  shell_command,
+  note,
+  expect_blank_note,
+} from "./guest.mjs";
 
 test("one guest program can be the whole session", async ({ page }) => {
   await page.goto("/?image=notes");
@@ -22,6 +32,34 @@ test("one guest program can be the whole session", async ({ page }) => {
     const disk = await note(notes).evaluate(async () => (await fetch("/cgi-bin/note")).text());
     expect(disk).toBe(text);
   }
+});
+
+test("a nested manager uses the same file and the same window messages", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Workspaces · Lowland");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await page.keyboard.type("notes &");
+  await page.keyboard.press("Enter");
+  const notes = nested(desk, "Notes");
+  await expect_blank_note(note(notes));
+  const body = "A note saved by the first manager.";
+  await note(notes).click();
+  await note(notes).fill(body);
+  await expect(desk.getByText("Notes •", { exact: true })).toBeVisible();
+  await button(notes, "Save").click();
+  await expect(notes.getByRole("status")).toHaveText("Saved in this session");
+  await button(desk.locator("article").last(), "Close pane").click();
+  await nested(desk, "Terminal").locator(".xterm-helper-textarea").focus();
+  await page.keyboard.type("tiles");
+  await page.keyboard.press("Enter");
+  const tiles = nested(desk, "Tiles");
+  await expect(note(nested(tiles, "Notes"))).toHaveValue(body);
+  await button(tiles, "Close Notes").click();
+  await button(nested(tiles, "System"), "Processes").click();
+  await expect(nested(tiles, "Processes").locator("tbody")).toContainText("httpd");
+  await button(tiles, "Notes").click();
+  await expect(note(nested(tiles, "Notes"))).toHaveValue(body);
 });
 
 test("a different root manager boots without changing the host", async ({ page }) => {

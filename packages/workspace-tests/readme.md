@@ -24,6 +24,7 @@ preview README.md
 edit notes.txt
 ls /etc | pick
 seq 100 | awk '{print $1, sin($1/6), cos($1/6)}' | plot
+processes
 sqlite3 -header -csv :memory: < guide/commands.sql | preview -t csv
 ```
 

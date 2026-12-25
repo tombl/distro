@@ -2,5 +2,5 @@
 // types.
 {
   "extends": ["../tsconfig.node.json", "../tsconfig.base.json"],
-  "include": ["build.ts", "apk-*.ts"]
+  "include": ["build.ts", "apk-*.ts", "test-repository.ts"]
 }

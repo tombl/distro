@@ -25,6 +25,7 @@ Each arrow marked vsock carries a URL and a lifetime. The browser maps the
 guest port to an origin, and a service worker relays HTTP to the guest. The
 workspace owns the split. The page knows only the session and the relay.
 
+
 Include the [view package](../../../../packages/lowland/src/pkgs/view/recipe.ts) alongside
 BusyBox in an image, as [images.ts](images.ts) does, or install it with
 `apk add view`. The example assumes
@@ -128,7 +129,8 @@ the same kernel as its display uses `unix:/DIRECTORY/display-N` instead. The
 path is absolute, at most 107 bytes of letters, digits, `.`, `_`, `-` and
 `/`, with no component that is empty or starts with a dot. Clients reject
 anything else, because a page can choose the address a program uses.
-`displayHost` takes an `address` option to name such a transport. The first vsock listener defaults to 7000, configurable with `firstPort`. Each new listener
+`displayHost` takes an `address` option to name such a transport, as
+[the native helper](../../scripts/native.ts) does. The first vsock listener defaults to 7000, configurable with `firstPort`. Each new listener
 uses the next port. Reserve a non-overlapping range for the VM.
 
 A client writes one UTF-8 HTTP URL followed by LF, up to 8192 bytes including

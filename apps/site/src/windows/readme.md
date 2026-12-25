@@ -34,6 +34,8 @@ last command. Neither JavaScript nor launcher registration is required.
 | [plot](plot) | `plot [file]` | Inspect numeric samples while a producer is running |
 | [preview](preview) | `preview [-t extension] [file]` | Read a file or a pipe, with optional rendering |
 | [edit](edit) | `edit file` | Edit one document and save it back to Linux |
+| [processes](processes) | `processes` | Find a busy program, inspect it or request that it stop |
+| [packages](packages) | `packages [name]` | Browse, install, update and remove packages with `apk` |
 
 [open](open) dispatches a directory to Files and a file or pipe to Preview.
 Use `view` directly to present a live URL. [packages.ts](packages.ts)
@@ -44,6 +46,38 @@ HTML and TypeScript. The small C programs use [lib/http.h](lib/http.h)
 for a port-zero listener, bounded requests and writes. Each process owns
 the routes it serves. [lib](lib) also holds the shared CodeMirror setup,
 file detection, [listboxes](lib/listbox.ts) and table controls. Apps bundle their own assets.
+
+## Develop on Linux without a VM
+
+The apps are ordinary Linux programs. Run `pnpm install` once at the repo
+root, then from `apps/site`:
+
+```sh
+node scripts/native-build.ts            # every app, or name some
+node scripts/native.ts files /tmp       # opens your browser
+node scripts/native.ts --watch files /tmp
+```
+
+[native.ts](../../scripts/native.ts) sets `LOWLAND_DISPLAY` to a Unix socket,
+runs the command with the built apps first on `PATH`, and exits with its
+status. Its page shows the program's windows side by side. Closing the page
+closes them. `--watch` rebuilds an app you have built when you save it, and starts
+the command again in the same page. `--no-open` only prints the URL. A shell works as the
+command too, for running several apps in turn.
+
+The build needs `cc`, `esbuild`, `git` and OpenSSL's headers, and
+fetches the pinned sources it lacks into `build/native/src`. On NixOS, build
+Terminal inside `nix-shell -p openssl`. Installer only makes sense in a guest.
+
+Native apps act on your own files as you. They listen on loopback, unlike in
+a guest, and refuse requests from other sites. Other users of the computer
+can still connect to them.
+
+Terminal starts a login shell, which reads your computer's own profile. If
+that replaces `PATH`, run `terminal bash` to keep the built apps on it.
+
+[native.test.ts](../../scripts/native.test.ts) drives the built apps. Run it
+with `node --test`. Set `CHROMIUM` to use an installed browser.
 
 ## Who owns a view
 
@@ -259,6 +293,11 @@ short extension list. Unknown files use `application/octet-stream`. Use
   with Ctrl+Shift+F, or use ⌘C, ⌘V and ⌘F on a Mac. Ctrl+C always reaches
   the program. Ctrl/⌘-click a link to open a browser tab. A guest
   `localhost` address opens at its public `PORT.localhost.low.land` name.
+- **Processes** reads Linux `/proc`. Filter by name or command line,
+  sort by CPU, then select a row to see its parent, working directory and
+  open files. CPU measures the change in user and system ticks between
+  samples. One fully occupied core is 100%. **End process** requests a
+  graceful exit with SIGTERM via a pidfd. The process may continue running.
 - **Files** uses the process working directory. Enter opens a directory or
   file, Backspace goes up, and typing selects a name. Returning to the list
   from a shell or editor refreshes the directory and keeps the selection.
