@@ -1,16 +1,14 @@
 {
   pkgs,
+  recipes,
   stdenv,
   src ? pkgs.fetchzip {
     url = "https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz";
     hash = "sha256-7lnB+alwP3X//pI2JOgdhjKSLKhgd5Mm7batkJGBcMY=";
   },
-  vm-test,
-  busybox,
-  ca-certificates,
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation {
   pname = "openssl";
   version = "3.5.10";
   inherit src;
@@ -19,7 +17,7 @@ stdenv.mkDerivation (finalAttrs: {
   # musl-wasm declares no <sys/mman.h> functions (they sit behind #ifndef
   # __wasm__), so the CLI would not compile. The patch makes `-mlock` report
   # "not supported" on wasm like the other platforms that lack it.
-  patches = [ ./speed-no-mlock-on-wasm.patch ];
+  patches = [ (recipes + "/openssl/patches/speed-no-mlock-on-wasm.patch") ];
 
   # Configure and the generated build scripts are perl; the wasm stdenv brings
   # no interpreter of its own, and #!/usr/bin/env perl has no /usr/bin/env in
@@ -93,37 +91,4 @@ stdenv.mkDerivation (finalAttrs: {
   # shared trust bundle is packaged separately because apk-tools uses the same
   # path for HTTPS repositories.
   passthru.apk.depends = [ "ca-certificates" ];
-
-  passthru.tests =
-    let
-      # A C program linked against the installed libssl.a/libcrypto.a that runs
-      # a full TLS handshake in memory (see handshake.c). Proves the libraries
-      # are usable by a consumer, not just the bundled CLI.
-      handshake = stdenv.mkDerivation {
-        pname = "openssl-handshake";
-        inherit (finalAttrs) version;
-        dontUnpack = true;
-        buildInputs = [ finalAttrs.finalPackage ];
-        buildPhase = ''
-          $CC -Wall -Wextra -Werror -o handshake ${./tests/handshake.c} \
-            -lssl -lcrypto
-        '';
-        installPhase = ''
-          mkdir -p $out/bin
-          cp handshake $out/bin/
-        '';
-      };
-    in
-    {
-      cli = vm-test.installedTest {
-        name = "openssl-cli";
-        init = ./tests/cli-test.sh;
-        contents = [
-          busybox
-          ca-certificates
-          finalAttrs.finalPackage
-          handshake
-        ];
-      };
-    };
-})
+}

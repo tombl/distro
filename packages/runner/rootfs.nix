@@ -1,8 +1,6 @@
 {
-  apk-tools,
   basic-init,
   busybox,
-  ca-certificates,
   mkImage,
   vm-test,
 }:
@@ -11,7 +9,6 @@ let
   package = mkImage {
     name = "runner-rootfs";
     packages = [
-      apk-tools
       basic-init
       busybox
     ];
@@ -30,10 +27,8 @@ package
     name = "runner-rootfs";
     init = ./rootfs-smoke-test.sh;
     contents = [
-      apk-tools
       basic-init
       busybox
-      ca-certificates
     ];
     files = {
       "/bin/basic-init" = "${basic-init}/bin/init";

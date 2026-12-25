@@ -6,6 +6,8 @@
   lib,
   debug,
   llvm-toolchain-unwrapped,
+  busybox,
+  vm-test,
   src ? pkgs.fetchFromGitHub {
     passthru.commitDate = "2026-12-25";
     owner = "tombl";
@@ -55,6 +57,60 @@ pkgs.stdenvNoCC.mkDerivation {
     # In CI, make the store path depend on the recipe as well as the hash.
     # An old cached output could otherwise hide a change to the UAPI.
     tests.headers = pkgs.testers.invalidateFetcherByDrvHash pkgs.stdenvNoCC.mkDerivation headerAttrs;
+
+    # Mounts compressed images in the guest kernel and compares them with an
+    # uncompressed one. Big physical clusters decompress to several pages,
+    # and 256 KiB ones also span several pages of compressed data even with
+    # 64 KiB pages; both take LZ4 off its single-page path, which needs
+    # vmap() with an MMU and contiguous buffers without one.
+    tests.erofs = vm-test.installedTest {
+      name = "linux-erofs";
+      init = ./erofs-test.sh;
+      contents = [ busybox ];
+      # One global decompression buffer per CPU.
+      cpus = 2;
+      disks =
+        let
+          images =
+            pkgs.runCommand "erofs-compressed-images"
+              {
+                nativeBuildInputs = [ pkgs.erofs-utils ];
+              }
+              ''
+                mkdir -p tree/nested $out
+                seq 1 500000 >tree/numbers
+                # Long runs decompress to megabytes from one physical cluster.
+                head -c 16777216 /dev/zero >tree/zeros
+                # Incompressible data is kept in uncompressed extents.
+                LC_ALL=C awk 'BEGIN {
+                  srand(1)
+                  for (i = 0; i < 262144; i++) printf "%c", int(rand() * 256)
+                }' >tree/random
+                printf 'hello\n' >tree/nested/hello
+                : >tree/empty
+                ln -s nested/hello tree/link
+
+                build() {
+                  mkfs.erofs "$@" --all-root -T0 -U clear -x-1 tree
+                }
+                build $out/plain.img
+                build -zlz4 $out/lz4.img
+                build -zlz4 -C262144 $out/lz4-pcluster.img
+                build -zlz4hc,12 -C65536 -Eztailpacking $out/lz4hc-tailpacking.img
+                build -zdeflate,level=9 -C65536 -Eztailpacking $out/deflate.img
+                build -zlzma -C65536 $out/lzma.img
+              '';
+        in
+        # The order the guest script expects, starting at /dev/vdb.
+        map (name: "${images}/${name}.img") [
+          "plain"
+          "lz4"
+          "lz4hc-tailpacking"
+          "deflate"
+          "lzma"
+          "lz4-pcluster"
+        ];
+    };
   };
 
   # The output is wasm: nixpkgs' fixup would strip nothing.

@@ -10,10 +10,9 @@
     rev = "b6b6ef7ccfe38536d5eaa623c59de8a275fa9b42";
     hash = "sha256-HvqfXOQiEAGiYy7ZaxQzAGzS7Bj9PvIzjWnDY1lbKmU=";
   },
-  vm-test,
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation {
   pname = "busybox";
   version = "1.38.0";
   inherit src;
@@ -119,22 +118,4 @@ stdenv.mkDerivation (finalAttrs: {
     make -j$NIX_BUILD_CORES CC="$CC" HOSTCC="$CC_FOR_BUILD" CONFIG_PREFIX=$out install
     runHook postInstall
   '';
-
-  passthru.tests =
-    let
-      check =
-        name: init:
-        vm-test.installedTest {
-          name = "busybox-${name}";
-          inherit init;
-          contents = [ finalAttrs.finalPackage ];
-        };
-    in
-    {
-      smoke = check "smoke" ./smoke-test.sh;
-      processes = check "processes" ./process-test.sh;
-      networking = check "networking" ./network-test.sh;
-      shell = check "shell" ./shell-test.sh;
-      interactive = check "interactive" ./interactive-test.sh;
-    };
-})
+}

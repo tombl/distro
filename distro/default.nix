@@ -11,7 +11,6 @@
 {
   pkgs,
   debug ? false,
-  sourceVersion ? "0",
 }:
 
 let
@@ -30,34 +29,49 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
   let
     inherit (self) callPackage;
     # The APK package, repository, and system-install machinery. It is private:
-    # images go through mkImage, and only the repositories and their tests
-    # index packages directly.
+    # images go through mkImage, and only the tests index packages directly.
     apk = callPackage ./build-support/apk {
       tools = self.apk-tools-host;
     };
 
     packages = lib.mapAttrs (_: file: callPackage file { }) byName;
 
-    isPublished =
-      package:
-      lib.isDerivation package
-      && lib.meta.availableOn self.platform.system package
-      && (package.meta.hydraPlatforms or null) != [ ];
-
     # Everything that is not a package: the stdenv, the functions packages
-    # call, the repository, and the JavaScript packages and applications built
-    # from this repository's own source.
+    # call, and the JavaScript packages and applications built from this
+    # repository's own source.
     scope = {
-      inherit debug sourceVersion;
+      inherit debug;
       platform = callPackage ./stdenv/platform.nix { };
 
-      # The host's apk-tools, on the guest package's source, so the indexes and
-      # images built here are exactly what the guest's apk reads.
-      apk-tools-src = self.apk-tools.src;
-      apk-tools-host = pkgs.apk-tools.overrideAttrs (_old: {
-        version = "3.0.5";
-        src = self.apk-tools-src;
-      });
+      # The recipes of the guest's packages, which share patches with the few
+      # that Nix still builds as well.
+      recipes = ../packages/lowland/src/pkgs;
+
+      # The host's apk-tools, on the source of the guest's recipe, so the
+      # images and signed indexes made here are exactly what the guest's apk
+      # reads.
+      apk-tools-host =
+        pkgs.apk-tools.overrideAttrs (_old: {
+          version = "3.0.5";
+          src = pkgs.fetchzip {
+            url = "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/b5a31c0d865342ad80be10d68f1bb3d3ad9b0866/apk-tools-b5a31c0d865342ad80be10d68f1bb3d3ad9b0866.tar.gz";
+            hash = "sha256-iuJFgsn4yfQYqichMVhnOHFYj+5xPZYnXaCW0ZkKbRU=";
+          };
+        })
+        // {
+          tests = {
+            inherit
+              (callPackage ./build-support/apk/tests {
+                inherit apk;
+                publisher = ../apps/site/scripts/publish-apk-repo.sh;
+              })
+              publish
+              store-references
+              ;
+            image-modes = (callPackage ./build-support/image/tests { }).modes;
+            image-resolver = (callPackage ./build-support/image/tests { }).resolver;
+          };
+        };
 
       # The toolchain assembly. The compilers, libc, and runtimes it combines
       # build with the build platform's stdenv and explicit flags, because they
@@ -93,34 +107,6 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
         scope = self;
       };
 
-      # The distro's APK repository: every by-name package that runs on the
-      # guest, unless its metadata opts out. Build-machine tools are not
-      # available on the guest platform (`meta.badPlatforms`); test suites,
-      # libraries the stdenv links, and sources set `meta.hydraPlatforms = [ ]`.
-      # The site publishes it with its own boot files added.
-      repository =
-        apk.mkRepository {
-          name = "repository";
-          description = "Lowland packages";
-          packages = lib.filterAttrs (_: isPublished) (lib.mapAttrs (name: _: self.${name}) byName);
-        }
-        // {
-          tests = {
-            inherit
-              (callPackage ./build-support/apk/tests {
-                inherit apk;
-                publisher = ../apps/site/scripts/publish-apk-repo.sh;
-              })
-              install
-              publish
-              store-references
-              userland
-              ;
-            image-modes = (callPackage ./build-support/image/tests { }).modes;
-            image-resolver = (callPackage ./build-support/image/tests { }).resolver;
-          };
-        };
-
       node-workspace = callPackage ./build-support/node/workspace.nix { };
       playwright = callPackage ./build-support/node/playwright.nix { };
 
@@ -138,9 +124,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
 
       # Deployables: apps/<name>, which see the JavaScript packages too.
       apps = lib.makeScope self.jsPackages.newScope (apps: {
-        site = apps.callPackage ../apps/site/package.nix {
-          inherit (apk) mkRepository;
-        };
+        site = apps.callPackage ../apps/site/package.nix { };
         bridge-site = apps.callPackage ../apps/bridge-site/package.nix { };
       });
     };

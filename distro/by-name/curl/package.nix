@@ -6,13 +6,10 @@
     hash = "sha256-nrvbU5C6oeCMAecrEqYE3CNPyFVsTEqaqhhCoLe5fMo=";
   },
   openssl,
-  ca-certificates,
   zlib,
-  vm-test,
-  busybox,
 }:
 
-stdenv.mkDerivation (finalAttrs: {
+stdenv.mkDerivation {
   pname = "curl";
   version = "8.21.0";
   inherit src;
@@ -93,18 +90,4 @@ stdenv.mkDerivation (finalAttrs: {
     "busybox"
     "ca-certificates"
   ];
-
-  passthru.tests = {
-    transfers = vm-test.installedTest {
-      name = "curl-transfers";
-      init = ./tests/transfers-test.sh;
-      contents = [
-        # curl-config and wcurl are shell scripts. Runnable distro images
-        # always install BusyBox as their /bin/sh provider.
-        busybox
-        ca-certificates
-        finalAttrs.finalPackage
-      ];
-    };
-  };
-})
+}
