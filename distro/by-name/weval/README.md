@@ -11,15 +11,16 @@ that runs on Linux on WebAssembly, and only output the new functions.
    what the linker made. Keep `linked.wasm`. weval finds the interpreter's
    function by an export or by its name. Programs with `tmap()` have no exports,
    so keep the names: no `-s`, and `--no-wasm-opt` if Clang finds a `wasm-opt`.
-3. The process calls `weval_request()` for each function it wants, and its whole
-   memory is written to a file.
+3. The process calls `weval_request()` for each function it wants, and writes its
+   memory to a file with `weval_write_memory()` of `weval-chunk.h`.
 4. `weval chunk -i linked.wasm --memory memory -o chunk --addresses addresses`
    specializes. With `--serve`, it stays and takes more requests from its input.
-5. The process loads `chunk`, whose functions take consecutive slots of the
-   function table. `addresses` has a little-endian 32-bit address for each of
-   them, where the process stores the function's pointer.
+5. The process loads `chunk` with `weval_load_chunk()`, which stores a function
+   pointer where each request asked for one. It uses `tmap()`: the functions take
+   consecutive slots of the function table. `addresses` has a little-endian 32-bit
+   address for each of them, where its pointer goes.
 
-`tests/chunk.mjs` does all of this in Node.
+`tests/chunk.mjs` does all of this in Node, without `weval-chunk.h`.
 
 ## What to know
 
