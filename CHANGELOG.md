@@ -24,6 +24,8 @@
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
 - Programs can share in-memory files with `memfd_create()` and seal them. They
   use them with `read()` and `write()`, as there is no `mmap()`.
+- Programs can wait for files to change with inotify, as GNU `tail -f` and
+  file watchers do. Changes the host makes in a shared folder raise no events.
 - A guest booted with `ip=dhcp` gets its address and gateway by DHCP before init
   starts.
 - `ps`, `top`, `getrusage()` and `/proc/PID/status` show how much memory each
