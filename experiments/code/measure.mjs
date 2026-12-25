@@ -1,6 +1,7 @@
 // Times VS Code in a page, or in a pane of the workspace, wherever it runs:
 //   [COMMAND='cd project; code .'] node experiments/code/measure.mjs ENGINE URL
 // The project is packages/lowland, with Git.
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const { default: playwright } = await import(
   createRequire(new URL("../../packages/browser-tests/package.json", import.meta.url)).resolve(
@@ -34,12 +35,33 @@ async function pick(text) {
   await code.locator(".quick-input-list .monaco-list-row").first().waitFor();
 }
 
+// The browser's processes, with shared pages counted once. A guest's memory is
+// the page's.
+function memory(pid = String(process.pid), parents = null) {
+  if (!parents) {
+    parents = new Map();
+    for (const id of readdirSync("/proc").filter((name) => /^\d+$/.test(name)))
+      try {
+        const parent = readFileSync(`/proc/${id}/stat`, "utf8").split(") ").at(-1).split(" ")[1];
+        parents.set(parent, [...(parents.get(parent) ?? []), id]);
+      } catch {}
+  }
+  let total = 0;
+  for (const child of parents.get(pid) ?? []) {
+    try {
+      total += Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${child}/smaps_rollup`, "utf8"))[1]);
+    } catch {}
+    total += memory(child, parents) * 1024;
+  }
+  return Math.round(total / 1024);
+}
+
+let terminal;
 let code = page.mainFrame();
 // With COMMAND, URL is the workspace, and its Terminal runs that first.
 if (process.env.COMMAND) {
   await page.goto(url);
   const deadline = performance.now() + 60_000;
-  let terminal;
   while (!terminal) {
     if (performance.now() > deadline) throw new Error("no terminal");
     for (const frame of page.frames())
@@ -47,6 +69,7 @@ if (process.env.COMMAND) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   await new Promise((resolve) => setTimeout(resolve, 3000));
+  results["browser before, MB"] = memory();
   await terminal.locator(".xterm-screen").first().click();
   await page.keyboard.type(process.env.COMMAND);
 }
@@ -130,11 +153,27 @@ await page.keyboard.press(`${mod}+Shift+F`);
 const query = code.locator(".search-view .search-container textarea").first();
 await query.waitFor();
 await query.fill("function");
-await time("search the project", async () => {
+// The count rises as results arrive, so this is the time of its last change.
+{
+  const messages = code.locator(".search-view .messages");
+  const started = performance.now();
+  let [text, first, last] = ["", 0, 0];
   await page.keyboard.press("Enter");
-  return shown(code.locator(".search-view .messages", { hasText: /\d+ results? in \d+ files?/ }));
-});
-results["search found"] = await code.locator(".search-view .messages").innerText().catch(() => "");
+  while (performance.now() - started < 120_000) {
+    const now = await messages.innerText().catch(() => "");
+    if (/\d+ results? in/.test(now) && now !== text) {
+      text = now;
+      last = performance.now() - started;
+      first ||= last;
+    }
+    if (last && performance.now() - started - last > 5000) break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  results["search, first results"] = Math.round(first);
+  results["search, all results"] = Math.round(last);
+  results["search found"] = text;
+  console.error("search", first, last, text);
+}
 
 await code.locator(".editor-instance .view-lines").first().click();
 await time("open a terminal", async () => {
@@ -146,6 +185,36 @@ await time("run a command", async () => {
   await page.keyboard.press("Enter");
   return shown(code.locator(".xterm-rows", { hasText: "42x" }));
 });
+// Upstream's remote CLI, which asks this window through its socket.
+await time("code FILE in its terminal", async () => {
+  await page.keyboard.type("code README.md");
+  await page.keyboard.press("Enter");
+  return shown(code.locator(".tabs-container .tab.active", { hasText: "README.md" }));
+});
+results["browser after, MB"] = memory();
+if (process.env.COMMAND) {
+  const panes = () => page.frames().filter((frame) => frame.url().includes("folder=")).length;
+  results["panes before the second"] = panes();
+  await terminal.locator(".xterm-screen").first().click();
+  await page.keyboard.type("code .");
+  await time("second code . to file tree", async () => {
+    await page.keyboard.press("Enter");
+    return async ({ timeout }) => {
+      const end = performance.now() + timeout;
+      for (;;) {
+        for (const frame of page.frames())
+          if (
+            frame !== code &&
+            (await frame.locator(".explorer-folders-view .monaco-list-row").count().catch(() => 0))
+          )
+            return;
+        if (performance.now() > end) throw new Error("no second file tree");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+  });
+  results["browser with two, MB"] = memory();
+}
 if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
 console.log(JSON.stringify(results, null, 2));
 await browser.close();
