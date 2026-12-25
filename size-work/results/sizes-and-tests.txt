@@ -1,0 +1,86 @@
+origin-wasm ok 110s 5611183
+own-wasm-opt ok 114s 4625065
+origin-wasm                    5611183   1905185   1522665
+own-wasm-opt                   4625065   1718105   1398962
+own-wasm-opt: 91 passed, 0 failed in 1304s: 
+TESTED
+Error: Service size-campaign2 is not running.
+Error: Service size-campaign2 is not running.
+own-sparse-irq ok 117s 5549951
+origin-wasm ok 115s 5612518
+own-wasm-opt ok 109s 4626180
+own-wasm-opt: 3 passed, 0 failed in 312s: 
+BROWSERS123
+own-sparse-irq: 91 passed, 0 failed in 938s: 
+READY127
+x-irq1024 ok 131s 5810330
+x-irq1024-sparse ok 132s 5550083
+origin-wasm                    5612518   1905651   1522877
+own-wasm-opt                   4626180   1718912   1399131
+own-sparse-irq                 5549951   1906139   1523342
+x-irq1024                      5810330   1906979   1523976
+x-irq1024-sparse               5550083   1906161   1524491
+SIZED127
+own-one-percpu-section ok 252s 5599314
+own-merge-data-segments ok 155s 5349666
+START6
+own-no-unusable-drivers ok 103s 5473758
+x-no-unusable-all ok 111s 5308057
+START7
+own-oz ok 103s 5314015
+own-bug-out-of-line ok 98s 5568468
+own-no-host-return-address ok 99s 5606265
+x-six ok 100s 4138626
+origin-wasm                    5612518   1905651   1522877
+own-no-unusable-drivers        5473758   1854395   1481654
+x-no-unusable-all              5308057   1789914   1428754
+own-oz                         5314015   1845020   1488515
+own-bug-out-of-line            5568468   1891706   1514917
+own-no-host-return-address     5606265   1904564   1523022
+x-six                          4138626   1595529   1316376
+SIZED7
+own-no-unusable-drivers: 19 passed, 0 failed in 414s: 
+own-oz: 19 passed, 0 failed in 407s: 
+own-bug-out-of-line: 19 passed, 0 failed in 425s: 
+own-no-host-return-address: 19 passed, 0 failed in 408s: 
+TESTED7
+x-six: 91 passed, 0 failed in 994s: 
+DONE7
+START8
+x-six-today ok 161s 4007292
+x-today ok 110s 5620786
+x-today-oz ok 101s 5321441
+x-today                        5620786   1909104   1525605
+x-today-oz                     5321441   1848658   1491285
+x-six-today                    4007292   1538284   1269063
+BUILT8
+x-six-today: 1 passed, 0 failed in 100s: 
+x-six-today: 1 passed, 0 failed in 115s: 
+x-six-today: 1 passed, 0 failed in 88s: 
+BROWSERS8
+START9
+x-oz-guarded ok 121s 5321441
+x-oz-plain ok 112s 5319303
+x-today                        5620786   1909104   1525605
+x-today-oz                     5321441   1848658   1491285
+x-oz-guarded                   5321441   1848658   1491285
+x-oz-plain                     5319303   1847627   1490988
+BUILT9
+START10
+x-today ok 106s 5620786
+own-sparse-irq ok 103s 5558219
+x-167 ok 110s 5818598
+x-127-167 ok 106s 5558351
+x-today                        5620786   1909104   1525605
+own-sparse-irq                 5558219   1908292   1525948
+x-167                          5818598   1910386   1525697
+x-127-167                      5558351   1908413   1527198
+x-today: 1 passed, 0 failed in 20s: 
+vm-test-basic-init-boot> Memory: 4181952K/4194240K available (8000K reserved, 0K cma-reserved)
+own-sparse-irq: 1 passed, 0 failed in 12s: 
+vm-test-basic-init-boot> Memory: 4182016K/4194240K available (7936K reserved, 0K cma-reserved)
+x-167: 1 passed, 0 failed in 11s: 
+vm-test-basic-init-boot> Memory: 4181568K/4194240K available (8192K reserved, 0K cma-reserved)
+x-127-167: 1 passed, 0 failed in 12s: 
+vm-test-basic-init-boot> Memory: 4181824K/4194240K available (7936K reserved, 0K cma-reserved)
+SIZED127B

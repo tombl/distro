@@ -1,0 +1,41 @@
+From 44b36593c93a46396b5840bf38cabbecb49caadc Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Thu, 24 Dec 2026 17:43:30 +0800
+Subject: [PATCH] wasm: compile for the smallest size
+
+Use -Oz where CC_OPTIMIZE_FOR_SIZE asks for -Os. The image gets smaller, and
+system calls get faster. Files that set their own level keep it, such as
+lib/lz4 with -O3.
+
+Clang 19 can't link the kernel with -Oz: it keeps the call to
+__scoped_seqlock_bug(), which is there to catch compilers that don't see
+that it is unreachable. Clang 22 removes it, so use -Oz from there on.
+---
+ arch/wasm/Makefile | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/arch/wasm/Makefile b/arch/wasm/Makefile
+index 298ba145c690..c707be16285c 100644
+--- a/arch/wasm/Makefile
++++ b/arch/wasm/Makefile
+@@ -7,6 +7,17 @@ aflags-y += -D__DISABLE_EXPORTS
+ ldflags-y += --import-memory --max-memory=4294967296 --shared-memory --no-merge-data-segments --export-table
+ 
+ KBUILD_CFLAGS += $(cflags-y)
++
++# Use -Oz instead of -Os, but not in files that ask for a level of their own.
++# This comes after their flags, so it would win; $$ delays the check until each
++# file is compiled. Clang 19 can't link the kernel with -Oz, because it keeps
++# calls that it should prove unreachable.
++ifdef CONFIG_CC_OPTIMIZE_FOR_SIZE
++ifeq ($(call clang-min-version, 220000),y)
++KBUILD_CFLAGS_KERNEL += $$(if $$(filter-out -Os,$$(filter -O%,$$(_c_flags))),,-Oz)
++endif
++endif
++
+ KBUILD_AFLAGS += $(aflags-y)
+ KBUILD_LDFLAGS += $(ldflags-y)
+ 
+-- 
+2.55.0
+
