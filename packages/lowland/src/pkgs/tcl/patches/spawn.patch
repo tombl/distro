@@ -1,0 +1,46 @@
+Start programs with posix_spawnp() whatever the libc, when there is no fork().
+
+Tcl only trusts posix_spawnp() in glibc 2.24 and later. With any other libc,
+such as musl, or if it fails, Tcl uses fork(). The error posix_spawnp() returns
+says what that would find out.
+
+--- a/unix/tclUnixPipe.c
++++ b/unix/tclUnixPipe.c
+@@ -496,7 +496,7 @@
+ #endif
+ 
+ #ifdef HAVE_POSIX_SPAWNP
+-#ifdef _CS_GNU_LIBC_VERSION
++#if defined(_CS_GNU_LIBC_VERSION) && !defined(NO_FORK)
+     if (use_spawn < 0) {
+ 	char conf[32], *p;
+ 	int major = 0, minor = 0;
+@@ -555,8 +555,13 @@
+ 	 */
+     }
+     if (status != 0) {
++#ifdef NO_FORK
++	pid = -1;
++	childErrno = status;
++#else
+ 	pid = fork();
+ 	childErrno = errno;
++#endif
+     }
+ #else
+     pid = fork();
+@@ -613,8 +618,14 @@
+ #ifdef HAVE_POSIX_SPAWNP
+ 	errno = childErrno;
+ #endif
++#ifdef NO_FORK
++	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
++		"couldn't execute \"%.150s\": %s", argv[0],
++		Tcl_PosixError(interp)));
++#else
+ 	Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+ 		"couldn't fork child process: %s", Tcl_PosixError(interp)));
++#endif
+ 	goto error;
+     }
+ 
