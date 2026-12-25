@@ -115,7 +115,8 @@ class Terminal {
       if (end >= 0) ended.resolve();
     };
     await this.device.resize(size.columns, size.rows);
-    const script = `exec <${this.#path} >${this.#path} 2>&1
+    // One descriptor for both directions, as from getty: tmux writes to its input.
+    const script = `exec <>${this.#path} >&0 2>&1
 until [ "$(${HELPER} stty size)" = "${size.rows} ${size.columns}" ]; do ${HELPER} usleep 1000; done
 ${HELPER} stty sane
 exec "$@"`;
