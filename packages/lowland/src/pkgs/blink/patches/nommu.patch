@@ -1,0 +1,2021 @@
+diff --git a/blink/biosrom.c b/blink/biosrom.c
+index 76aed03..8ca32ef 100644
+--- a/blink/biosrom.c
++++ b/blink/biosrom.c
+@@ -202,7 +202,7 @@ void LoadBios(struct Machine *m, const char *biosprog) {
+              kDefBios[i].size);
+     }
+   }
+-#ifndef DISABLE_ROM
++#if !defined(DISABLE_ROM) && defined(HAVE_MMAP)
+   // try to protect the BIOS ROM area
+   // BeginStore() & EndStore() will avoid scribbling in this area of
+   // memory: so writes to the guest ROM area are effectively ignored
+diff --git a/blink/blink.c b/blink/blink.c
+index dac31ca..9f7b1e5 100644
+--- a/blink/blink.c
++++ b/blink/blink.c
+@@ -43,6 +43,7 @@
+ #include "map.h"
+ #include "overlays.h"
+ #include "pml4t.h"
++#include "respawn.h"
+ #include "signal.h"
+ #include "sigwinch.h"
+ #include "stats.h"
+@@ -93,7 +94,11 @@ Toolchain: " BUILD_TOOLCHAIN "\n\
+ Revision: #" BLINK_COMMITS " " BLINK_GITSHA "\n\
+ Config: ./configure MODE=" BUILD_MODE " " CONFIG_ARGUMENTS "\n"
+ 
++#ifdef FORK_WITH_CLONE
++#define OPTS "hvjemZs0d:L:C:F:"
++#else
+ #define OPTS "hvjemZs0d:L:C:"
++#endif
+ 
+ _Alignas(1) static const char USAGE[] =
+     " [-" OPTS "] PROG [ARGS...]\n"
+@@ -136,6 +141,9 @@ _Alignas(1) static const char USAGE[] =
+ 
+ extern char **environ;
+ static bool FLAG_nojit;
++#ifdef FORK_WITH_CLONE
++static int FLAG_forkfd = -1;  // where Respawn() describes its guest
++#endif
+ static char g_pathbuf[PATH_MAX];
+ 
+ static void OnSigSys(int sig) {
+@@ -347,6 +355,11 @@ static void GetOpts(int argc, char *argv[]) {
+             "error: overlays and vfs support were both disabled\n");
+ #endif
+         break;
++#ifdef FORK_WITH_CLONE
++      case 'F':
++        FLAG_forkfd = atoi(optarg_);
++        break;
++#endif
+       case 'v':
+         PrintVersion();
+       case 'h':
+@@ -437,6 +450,10 @@ int main(int argc, char *argv[]) {
+ #endif
+   HandleSigs();
+   InitBus();
++#ifdef FORK_WITH_CLONE
++  if (FLAG_forkfd != -1)
++    ResumeFork(FLAG_forkfd, Exec);
++#endif
+   if (!Commandv(argv[optind_], g_pathbuf, sizeof(g_pathbuf))) {
+     WriteErrorString(argv[0]);
+     WriteErrorString(": command not found: ");
+diff --git a/blink/blinkenlights.c b/blink/blinkenlights.c
+index 524cb66..0024c96 100644
+--- a/blink/blinkenlights.c
++++ b/blink/blinkenlights.c
+@@ -3863,9 +3863,8 @@ int VirtualMachine(int argc, char *argv[]) {
+     LoadProgram(m, codepath, codepath, argv + optind_ - 1 + FLAG_zero, environ,
+                 FLAG_bios);
+     if (m->system->codesize) {
+-      ophits = (unsigned long *)AllocateBig(
+-          m->system->codesize * sizeof(unsigned long), PROT_READ | PROT_WRITE,
+-          MAP_ANONYMOUS_ | MAP_PRIVATE, -1, 0);
++      ophits = (unsigned long *)AllocateZeroed(m->system->codesize *
++                                               sizeof(unsigned long));
+     }
+     ScrollMemoryViews();
+     AddStdFd(&m->system->fds, 0);
+diff --git a/blink/builtin.h b/blink/builtin.h
+index 70cf32f..fee1eec 100644
+--- a/blink/builtin.h
++++ b/blink/builtin.h
+@@ -236,7 +236,12 @@
+ #define printf_attr(n)
+ #endif
+ 
+-#ifdef __x86_64__
++// guest processes fork by copying our memory with clone()
++#if defined(HAVE_CLONE) && !defined(HAVE_FORK)
++#define FORK_WITH_CLONE
++#endif
++
++#if defined(__x86_64__) || defined(__wasm__)
+ #define CAN_64BIT 1
+ #elif LONG_BIT >= 64
+ #define CAN_64BIT 1
+diff --git a/blink/bus.c b/blink/bus.c
+index 13f0fc6..140093e 100644
+--- a/blink/bus.c
++++ b/blink/bus.c
+@@ -31,25 +31,21 @@
+ #include "thread.h"
+ #include "tsan.h"
+ 
+-#ifdef HAVE_PTHREAD_PROCESS_SHARED
+-#define BUS_MEMORY MAP_SHARED
+-#else
+-#define BUS_MEMORY MAP_PRIVATE
+-#endif
+-
+ struct Bus *g_bus;
+ 
+ void InitBus(void) {
+   unsigned i;
+   pthread_condattr_t_ cattr;
+   pthread_mutexattr_t_ mattr;
+-#ifndef HAVE_PTHREAD_PROCESS_SHARED
+-  if (g_bus)
+-    FreeBig(g_bus, sizeof(*g_bus));
+-#endif
++#ifdef HAVE_PTHREAD_PROCESS_SHARED
+   unassert(g_bus =
+                (struct Bus *)AllocateBig(sizeof(*g_bus), PROT_READ | PROT_WRITE,
+-                                         BUS_MEMORY | MAP_ANONYMOUS_, -1, 0));
++                                         MAP_SHARED | MAP_ANONYMOUS_, -1, 0));
++#else
++  if (g_bus)
++    FreeBig(g_bus, sizeof(*g_bus));
++  unassert(g_bus = (struct Bus *)AllocateZeroed(sizeof(*g_bus)));
++#endif
+   unassert(!pthread_condattr_init(&cattr));
+   unassert(!pthread_mutexattr_init(&mattr));
+ #ifdef HAVE_PTHREAD_PROCESS_SHARED
+diff --git a/blink/debug2.c b/blink/debug2.c
+index 2521f33..2d918a8 100644
+--- a/blink/debug2.c
++++ b/blink/debug2.c
+@@ -95,9 +95,7 @@ static bool LoadElfFile(struct System *s, struct FileMap *fm, const char *path,
+       ELF_LOGF("%s: open failed: %s", path, DescribeHostErrno(errno));
+     return false;
+   }
+-  if (VfsFstat(fd, &st) != -1 &&
+-      (map = Mmap(0, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0, "debug")) !=
+-          MAP_FAILED) {
++  if (VfsFstat(fd, &st) != -1 && (map = LoadFile(fd, st.st_size, "debug"))) {
+     if (st.st_size >= sizeof(Elf64_Ehdr_) && READ32(map) == READ32("\177ELF") &&
+         GetFileMapSkew((Elf64_Ehdr_ *)map, st.st_size, fm, &skew)) {
+       if (unwindonly) {
+@@ -112,9 +110,9 @@ static bool LoadElfFile(struct System *s, struct FileMap *fm, const char *path,
+     } else {
+       ELF_LOGF("%s: not a valid elf image", path);
+     }
+-    unassert(!Munmap(map, st.st_size));
++    UnloadFile(map, st.st_size);
+   } else {
+-    ELF_LOGF("%s: mmap failed: %s", path, DescribeHostErrno(errno));
++    ELF_LOGF("%s: load failed: %s", path, DescribeHostErrno(errno));
+   }
+   unassert(!VfsClose(fd));
+   return ok;
+@@ -186,8 +184,7 @@ static bool LoadApeSymbols(struct System *s, struct FileMap *fm) {
+     return false;
+   }
+   if (VfsFstat(fd, &st) != -1 && st.st_size >= 4096 &&
+-      (map = Mmap(0, st.st_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0,
+-                  "debug")) != MAP_FAILED) {
++      (map = LoadFile(fd, st.st_size, "debug"))) {
+     ehdr = (Elf64_Ehdr_ *)map;
+     if (READ64(map) == READ64("MZqFpD='") ||
+         READ64(map) == READ64("jartsr='")) {
+@@ -212,7 +209,7 @@ static bool LoadApeSymbols(struct System *s, struct FileMap *fm) {
+         }
+       }
+     }
+-    unassert(!Munmap(map, st.st_size));
++    UnloadFile(map, st.st_size);
+   }
+   unassert(!VfsClose(fd));
+   return isape;
+diff --git a/blink/describeprot.c b/blink/describeprot.c
+index e58ecf6..bfa71fa 100644
+--- a/blink/describeprot.c
++++ b/blink/describeprot.c
+@@ -19,6 +19,7 @@
+ #include <string.h>
+ #include <sys/mman.h>
+ #include "debug.h"
++#include "linux.h"
+ #include "thread.h"
+ #include "util.h"
+ 
+@@ -30,25 +31,25 @@ const char *DescribeProt(int prot) {
+     return "PROT_NONE";
+   p = buf;
+   gotsome = false;
+-  if (prot & PROT_READ) {
++  if (prot & PROT_READ_LINUX) {
+     if (gotsome)
+       *p++ = '|';
+     p = stpcpy(p, "PROT_READ");
+-    prot &= ~PROT_READ;
++    prot &= ~PROT_READ_LINUX;
+     gotsome = true;
+   }
+-  if (prot & PROT_WRITE) {
++  if (prot & PROT_WRITE_LINUX) {
+     if (gotsome)
+       *p++ = '|';
+     p = stpcpy(p, "PROT_WRITE");
+-    prot &= ~PROT_WRITE;
++    prot &= ~PROT_WRITE_LINUX;
+     gotsome = true;
+   }
+-  if (prot & PROT_EXEC) {
++  if (prot & PROT_EXEC_LINUX) {
+     if (gotsome)
+       *p++ = '|';
+     p = stpcpy(p, "PROT_EXEC");
+-    prot &= ~PROT_EXEC;
++    prot &= ~PROT_EXEC_LINUX;
+     gotsome = true;
+   }
+   if (prot) {
+diff --git a/blink/ioctl.c b/blink/ioctl.c
+index c23bf39..303f32b 100644
+--- a/blink/ioctl.c
++++ b/blink/ioctl.c
+@@ -134,7 +134,7 @@ static int IoctlSiocgifconf(struct Machine *m, int systemfd, i64 ifconf_addr) {
+   if (!(ifconf_linuxp = (const struct ifconf_linux *)SchlepRW(
+             m, ifconf_addr, sizeof(*ifconf_linuxp))) ||
+       !IsValidMemory(m, Read64(ifconf_linuxp->buf), Read32(ifconf_linuxp->len),
+-                     PROT_WRITE)) {
++                     PROT_WRITE_LINUX)) {
+     return efault();
+   }
+   bufsize = MIN(16384, Read32(ifconf_linuxp->len));
+@@ -184,7 +184,7 @@ static int IoctlSiocgifaddr(struct Machine *m, int systemfd, i64 ifreq_addr,
+   struct ifreq ifreq;
+   struct ifreq_linux ifreq_linux;
+   if (!IsValidMemory(m, ifreq_addr, sizeof(ifreq_linux),
+-                     PROT_READ | PROT_WRITE)) {
++                     PROT_READ_LINUX | PROT_WRITE_LINUX)) {
+     return efault();
+   }
+   CopyFromUserRead(m, &ifreq_linux, ifreq_addr, sizeof(ifreq_linux));
+diff --git a/blink/iovs.c b/blink/iovs.c
+index 864d2b8..4aa3f66 100644
+--- a/blink/iovs.c
++++ b/blink/iovs.c
+@@ -24,6 +24,7 @@
+ #include "endian.h"
+ #include "errno.h"
+ #include "limits.h"
++#include "linux.h"
+ #include "log.h"
+ #include "machine.h"
+ #include "macros.h"
+@@ -97,11 +98,11 @@ int AppendIovsReal(struct Machine *m, struct Iovs *ib, i64 addr, u64 size,
+     return einval();
+   need = 0;
+   mask = 0;
+-  if (prot & PROT_READ) {
++  if (prot & PROT_READ_LINUX) {
+     mask |= PAGE_U;
+     need |= PAGE_U;
+   }
+-  if (prot & PROT_WRITE) {
++  if (prot & PROT_WRITE_LINUX) {
+     mask |= PAGE_RW;
+     need |= PAGE_RW;
+   }
+diff --git a/blink/loader.c b/blink/loader.c
+index 53d1162..cb1d891 100644
+--- a/blink/loader.c
++++ b/blink/loader.c
+@@ -33,6 +33,7 @@
+ #include "end.h"
+ #include "endian.h"
+ #include "flags.h"
++#include "linux.h"
+ #include "log.h"
+ #include "machine.h"
+ #include "macros.h"
+@@ -64,11 +65,12 @@ static void LoaderCopy(struct Machine *m, i64 vaddr, size_t amt, void *image,
+            vaddr + amt, offset, offset + amt);
+   base = ROUNDDOWN(vaddr, 4096);
+   if ((memory_might_be_write_protected =
+-           (prot & (PROT_READ | PROT_WRITE)) != (PROT_READ | PROT_WRITE) ||
++           (prot & (PROT_READ_LINUX | PROT_WRITE_LINUX)) !=
++               (PROT_READ_LINUX | PROT_WRITE_LINUX) ||
+            (!IsJitDisabled(&m->system->jit) &&
+-            prot == (PROT_READ | PROT_WRITE | PROT_EXEC)))) {
++            prot == (PROT_READ_LINUX | PROT_WRITE_LINUX | PROT_EXEC_LINUX)))) {
+     unassert(!ProtectVirtual(m->system, base, vaddr + amt - base,
+-                             PROT_READ | PROT_WRITE, false));
++                             PROT_READ_LINUX | PROT_WRITE_LINUX, false));
+   }
+   unassert(!CopyToUser(m, vaddr, (u8 *)image + offset, amt));
+   if (memory_might_be_write_protected) {
+@@ -97,9 +99,9 @@ static i64 LoadElfLoadSegment(struct Machine *m, const char *path, void *image,
+   u64 key = (flags & PF_R_ ? PAGE_U : 0) |   //
+             (flags & PF_W_ ? PAGE_RW : 0) |  //
+             (flags & PF_X_ ? 0 : PAGE_XD);
+-  int prot = (flags & PF_R_ ? PROT_READ : 0) |   //
+-             (flags & PF_W_ ? PROT_WRITE : 0) |  //
+-             (flags & PF_X_ ? PROT_EXEC : 0);
++  int prot = (flags & PF_R_ ? PROT_READ_LINUX : 0) |   //
++             (flags & PF_W_ ? PROT_WRITE_LINUX : 0) |  //
++             (flags & PF_X_ ? PROT_EXEC_LINUX : 0);
+ 
+   SYS_LOGF("PT_LOAD %c%c%c [%" PRIx64 ",%" PRIx64 ") %s",  //
+            (flags & PF_R_ ? 'R' : '.'),                    //
+@@ -451,9 +453,7 @@ static bool LoadElf(struct Machine *m,  //
+     SYS_LOGF("LoadInterpreter %s", elf->interpreter);
+     if ((fd = VfsOpen(AT_FDCWD, elf->interpreter, O_RDONLY, 0)) == -1 ||
+         (VfsFstat(fd, &st) == -1 || !st.st_size) ||
+-        (ehdri = (Elf64_Ehdr_ *)Mmap(0, st.st_size, PROT_READ | PROT_WRITE,
+-                                     MAP_PRIVATE, fd, 0, "loader")) ==
+-            MAP_FAILED ||
++        !(ehdri = (Elf64_Ehdr_ *)LoadFile(fd, st.st_size, "loader")) ||
+         !IsSupportedExecutable(elf->interpreter, ehdri, st.st_size)) {
+       WriteErrorString(elf->interpreter);
+       WriteErrorString(": failed to load interpreter (errno ");
+@@ -478,7 +478,7 @@ static bool LoadElf(struct Machine *m,  //
+           break;
+       }
+     }
+-    unassert(!Munmap(ehdri, st.st_size));
++    UnloadFile(ehdri, st.st_size);
+     unassert(!VfsClose(fd));
+   }
+   return execstack;
+@@ -762,8 +762,7 @@ void LoadProgram(struct Machine *m, char *execfn, char *prog, char **args,
+     SYS_LOGF("LoadProgram %s", prog);
+     if ((fd = VfsOpen(AT_FDCWD, prog, O_RDONLY, 0)) == -1 ||
+         VfsFstat(fd, &st) == -1 || CheckExecutableFile(m, prog, &st) == -1 ||
+-        (map = Mmap(0, (mapsize = st.st_size), PROT_READ | PROT_WRITE,
+-                    MAP_PRIVATE, fd, 0, "loader")) == MAP_FAILED) {
++        !(map = LoadFile(fd, (mapsize = st.st_size), "loader"))) {
+       WriteErrorString(prog);
+       WriteErrorString(": failed to load executable (errno ");
+       FormatInt64(tmp, errno);
+@@ -786,7 +785,7 @@ error: unsupported executable; we need:\n\
+       // turns out it's a shell script
+       if (isfirst) {
+         // start over using the shebang interpreter instead
+-        unassert(!VfsMunmap(map, mapsize));
++        UnloadFile(map, mapsize);
+         unassert(!VfsClose(fd));
+         isfirst = false;
+       } else {
+@@ -866,7 +865,7 @@ error: unsupported executable; we need:\n\
+   elf->prog = strdup(elf->prog);
+   free(elf->exe);
+   elf->exe = GetAbsolutePath(elf->prog);
+-  unassert(!VfsMunmap(map, mapsize));
++  UnloadFile(map, mapsize);
+   unassert(!VfsClose(fd));
+   m->system->loaded = true;
+ #ifndef DISABLE_VFS
+@@ -890,12 +889,12 @@ static bool CanEmulateImpl(struct Machine *m, char **prog, char ***argv,
+     VfsClose(fd);
+     return false;
+   }
+-  img = VfsMmap(0, st.st_size, PROT_READ, MAP_SHARED, fd, 0);
++  img = LoadFile(fd, st.st_size, "loader");
+   VfsClose(fd);
+-  if (img == MAP_FAILED)
++  if (!img)
+     goto CantEmulate;
+   res = !!CanEmulateData(m, prog, argv, isfirst, (char *)img, st.st_size);
+-  unassert(!VfsMunmap(img, st.st_size));
++  UnloadFile(img, st.st_size);
+   return res;
+ }
+ 
+diff --git a/blink/machine.h b/blink/machine.h
+index 970df43..a5ed3c0 100644
+--- a/blink/machine.h
++++ b/blink/machine.h
+@@ -121,8 +121,9 @@
+ #define FILEMAP_CONTAINER(e)  DLL_CONTAINER(struct FileMap, elem, e)
+ #define HOSTPAGE_CONTAINER(e) DLL_CONTAINER(struct HostPage, elem, e)
+ 
+-#if defined(NOLINEAR) || defined(__SANITIZE_THREAD__) || \
+-    defined(__CYGWIN__) || defined(__NetBSD__) || defined(__FILC__)
++#if defined(NOLINEAR) || defined(__SANITIZE_THREAD__) ||               \
++    defined(__CYGWIN__) || defined(__NetBSD__) || defined(__FILC__) || \
++    !defined(HAVE_MMAP)
+ #define CanHaveLinearMemory() false
+ #else
+ #define CanHaveLinearMemory() CAN_64BIT
+@@ -526,6 +527,7 @@ i64 ReserveVirtual(struct System *, i64, i64, u64, int, i64, bool, bool);
+ char *FormatPml4t(struct Machine *);
+ i64 FindVirtual(struct System *, i64, i64);
+ int FreeVirtual(struct System *, i64, i64);
++int DiscardVirtual(struct System *, i64, i64);
+ void CleanseMemory(struct System *, size_t);
+ void LoadArgv(struct Machine *, char *, char *, char **, char **, u8[16]);
+ _Noreturn void HaltMachine(struct Machine *, int);
+@@ -707,7 +709,10 @@ void SetMxcsr(struct Machine *, u32);
+ u32 GetMxcsr(struct Machine *);
+ 
+ void FreeBig(void *, size_t);
++#ifdef HAVE_MMAP
+ void *AllocateBig(size_t, int, int, int, off_t);
++#endif
++void *AllocateZeroed(size_t);
+ 
+ u64 MaskAddress(u32, u64);
+ i64 GetIp(struct Machine *);
+diff --git a/blink/map.c b/blink/map.c
+index 84f87ec..b865d0b 100644
+--- a/blink/map.c
++++ b/blink/map.c
+@@ -36,7 +36,10 @@
+ #include "vfs.h"
+ 
+ static long GetSystemPageSize(void) {
+-#ifdef __EMSCRIPTEN__
++#if !defined(HAVE_MMAP)
++  // guest pages are only ever allocated by us
++  return 4096;
++#elif defined(__EMSCRIPTEN__)
+   // "pages" in Emscripten only refer to the granularity the memory
+   // buffer can be grown at but does not affect functions like mmap
+   return 4096;
+@@ -52,6 +55,7 @@ static long GetSystemPageSize(void) {
+ #endif
+ }
+ 
++#ifdef HAVE_MMAP
+ static void *PortableMmap(void *addr,     //
+                           size_t length,  //
+                           int prot,       //
+@@ -96,9 +100,12 @@ static void *PortableMmap(void *addr,     //
+ #endif
+   return res;
+ }
++#endif /* HAVE_MMAP */
+ 
+ static int GetBitsInAddressSpace(void) {
+-#ifdef __EMSCRIPTEN__
++#ifndef HAVE_MMAP
++  return 48;  // guest addresses are never used as host ones
++#elif defined(__EMSCRIPTEN__)
+   return 32;
+ #else
+   int i;
+@@ -204,6 +211,45 @@ void InitMap(void) {
+   FLAG_stacktop = ScaleAddress(kStackTop);
+ }
+ 
++// gets a private writable copy of what a file has now
++void *LoadFile(int fd, size_t size, const char *owner) {
++#ifdef HAVE_MMAP
++  void *res = Mmap(0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0, owner);
++  return res != MAP_FAILED ? res : 0;
++#else
++  char *res;
++  size_t got;
++  ssize_t rc;
++  if (!size) {
++    errno = EINVAL;
++    return 0;
++  }
++  if (!(res = (char *)calloc(1, size)))
++    return 0;
++  for (got = 0; got < size; got += rc) {
++    if (!(rc = pread(fd, res + got, size - got, got)))
++      break;
++    if (rc == -1) {
++      if (errno != EINTR) {
++        free(res);
++        return 0;
++      }
++      rc = 0;
++    }
++  }
++  return res;
++#endif
++}
++
++void UnloadFile(void *data, size_t size) {
++#ifdef HAVE_MMAP
++  unassert(!Munmap(data, size));
++#else
++  free(data);
++#endif
++}
++
++#ifdef HAVE_MMAP
+ void *Mmap(void *addr,     //
+            size_t length,  //
+            int prot,       //
+@@ -296,3 +342,4 @@ int Msync(void *addr,     //
+ #endif
+   return res;
+ }
++#endif /* HAVE_MMAP */
+diff --git a/blink/map.h b/blink/map.h
+index fcbe9d1..558701e 100644
+--- a/blink/map.h
++++ b/blink/map.h
+@@ -1,12 +1,14 @@
+ #ifndef BLINK_MAP_H_
+ #define BLINK_MAP_H_
+ #include <errno.h>
+-#include <sys/mman.h>
+ #include "builtin.h"
++#ifdef HAVE_MMAP
++#include <sys/mman.h>
++#endif
+ #include "thread.h"
+ #include "types.h"
+ 
+-#ifndef MAP_NORESERVE
++#if defined(HAVE_MMAP) && !defined(MAP_NORESERVE)
+ #define MAP_NORESERVE 0
+ #endif
+ 
+@@ -19,6 +21,7 @@
+   __builtin___clear_cache((char *)(addr), (char *)(addr) + (size));
+ #endif
+ 
++#ifdef HAVE_MMAP
+ #ifdef HAVE_MAP_ANONYMOUS
+ #define MAP_ANONYMOUS_ MAP_ANONYMOUS
+ #else
+@@ -43,6 +46,7 @@
+ #define MAP_DEMAND 0
+ #define MAP_DENIED 0
+ #endif
++#endif /* HAVE_MMAP */
+ 
+ // from the xnu codebase
+ #define _COMM_PAGE_START_ADDRESS      UINT64_C(0x0000000FFFFFC000)
+@@ -51,10 +55,14 @@
+ #define _COMM_PAGE_APRR_WRITE_DISABLE (_COMM_PAGE_START_ADDRESS + 0x118)
+ 
+ void InitMap(void);
++void OverridePageSize(long);
++void *LoadFile(int, size_t, const char *);
++void UnloadFile(void *, size_t);
++#ifdef HAVE_MMAP
+ int Munmap(void *, size_t);
+ int Msync(void *, size_t, int, const char *);
+ void *Mmap(void *, size_t, int, int, int, off_t, const char *);
+ int Mprotect(void *, size_t, int, const char *);
+-void OverridePageSize(long);
++#endif
+ 
+ #endif /* BLINK_MAP_H_ */
+diff --git a/blink/memory.c b/blink/memory.c
+index 5b6ab74..f7c5563 100644
+--- a/blink/memory.c
++++ b/blink/memory.c
+@@ -358,17 +358,18 @@ bool IsValidMemory(struct Machine *m, i64 virt, i64 size, int prot) {
+   size += virt & 4095;
+   virt &= -4096;
+   unassert(m->mode.omode == XED_MODE_LONG);
+-  unassert(prot && !(prot & ~(PROT_READ | PROT_WRITE | PROT_EXEC)));
++  unassert(prot &&
++           !(prot & ~(PROT_READ_LINUX | PROT_WRITE_LINUX | PROT_EXEC_LINUX)));
+   need = mask = 0;
+-  if (prot & PROT_READ) {
++  if (prot & PROT_READ_LINUX) {
+     mask |= PAGE_U;
+     need |= PAGE_U;
+   }
+-  if (prot & PROT_WRITE) {
++  if (prot & PROT_WRITE_LINUX) {
+     mask |= PAGE_RW;
+     need |= PAGE_RW;
+   }
+-  if (prot & PROT_EXEC) {
++  if (prot & PROT_EXEC_LINUX) {
+     mask |= PAGE_XD;
+   }
+   if (ckd_add(&pe, virt, size)) {
+diff --git a/blink/memorymalloc.c b/blink/memorymalloc.c
+index 29e29d1..177dc1e 100644
+--- a/blink/memorymalloc.c
++++ b/blink/memorymalloc.c
+@@ -35,6 +35,7 @@
+ #include "macros.h"
+ #include "map.h"
+ #include "pml4t.h"
++#include "preadv.h"
+ #include "random.h"
+ #include "thread.h"
+ #include "timespec.h"
+@@ -132,13 +133,33 @@ static void FreeFileMap(struct FileMap *fm) {
+ void FreeBig(void *p, size_t n) {
+   if (!p)
+     return;
++#ifdef HAVE_MMAP
+   unassert(!Munmap(p, n));
++#else
++  free(p);
++#endif
+ }
+ 
++#ifdef HAVE_MMAP
+ void *AllocateBig(size_t n, int prot, int flags, int fd, off_t off) {
+   void *p = Mmap(0, n, prot, flags, fd, off, "big");
+   return p != MAP_FAILED ? p : 0;
+ }
++#endif
++
++// gets private page-aligned memory. it's given back with FreeBig()
++void *AllocateZeroed(size_t n) {
++#ifdef HAVE_MMAP
++  return AllocateBig(n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS_,
++                     -1, 0);
++#else
++  void *p;
++  n = ROUNDUP(n, 4096);
++  if ((p = aligned_alloc(4096, n)))
++    memset(p, 0, n);
++  return p;
++#endif
++}
+ 
+ static void FreePageTable(struct System *s, u8 *page) {
+   FreeAnonymousPage(s, page);
+@@ -188,7 +209,7 @@ static void FreeHostPages(struct System *s) {
+ #endif
+     s->cr3 = 0;
+   } else if (s->real) {
+-    Munmap(s->real, ROUNDUP(kRealSize, FLAG_pagesize));
++    FreeBig(s->real, ROUNDUP(kRealSize, FLAG_pagesize));
+   }
+   s->real = 0;
+ }
+@@ -244,9 +265,7 @@ struct System *NewSystem(struct XedMachineMode mode) {
+   memset(s, 0, sizeof(*s));
+   s->mode = mode;
+   if (s->mode.omode == XED_MODE_REAL) {
+-    u8 *real = (u8 *)Mmap(NULL, ROUNDUP(kRealSize, FLAG_pagesize),
+-                          PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS_,
+-                          -1, 0, "real");
++    u8 *real = (u8 *)AllocateZeroed(ROUNDUP(kRealSize, FLAG_pagesize));
+     if (!real) {
+       free(s);
+       enomem();
+@@ -501,8 +520,7 @@ u64 AllocateAnonymousPage(struct System *s) {
+     UNLOCK(&g_allocator.lock);
+   }
+   n = 64;
+-  page = (u8 *)AllocateBig(n * 4096, PROT_READ | PROT_WRITE,
+-                           MAP_ANONYMOUS_ | MAP_PRIVATE, -1, 0);
++  page = (u8 *)AllocateZeroed(n * 4096);
+   if (!page)
+     return -1;
+   LOCK(&g_allocator.lock);
+@@ -666,7 +684,6 @@ static bool FreePage(struct System *s, i64 virt, u64 entry, u64 size,
+                      bool *executable_code_was_made_non_executable,
+                      long *rss_delta) {
+   u8 *page;
+-  long pagesize;
+   unassert(entry & PAGE_V);
+   if (entry & PAGE_FILE)
+     UnmarkFilePage(s, virt);
+@@ -685,10 +702,11 @@ static bool FreePage(struct System *s, i64 virt, u64 entry, u64 size,
+     FreeAnonymousPage(s, page);
+     --*rss_delta;
+     return false;
++#ifdef HAVE_MMAP
+   } else if ((entry & (PAGE_HOST | PAGE_MAP | PAGE_MUG)) ==
+              (PAGE_HOST | PAGE_MAP | PAGE_MUG)) {
+     u8 *real, *mug;
+-    pagesize = FLAG_pagesize;
++    long pagesize = FLAG_pagesize;
+     real = mug = FindHostPage(entry);
+     while ((uintptr_t)mug & (pagesize - 1))
+       mug -= 4096;
+@@ -706,6 +724,7 @@ static bool FreePage(struct System *s, i64 virt, u64 entry, u64 size,
+     s->memstat.committed -= 1;
+     --*rss_delta;
+     return true;  // call is responsible for freeing
++#endif
+   } else if (entry & PAGE_RSRV) {
+     s->memstat.reserved -= 1;
+     return false;
+@@ -824,7 +843,11 @@ static int FailDueToHostAlignment(i64 virt, long pagesize, const char *kind) {
+   return einval();
+ }
+ 
++#ifdef HAVE_MMAP
+ static int DetermineHostProtection(int prot) {
++  _Static_assert(PROT_READ == PROT_READ_LINUX, "");
++  _Static_assert(PROT_WRITE == PROT_WRITE_LINUX, "");
++  _Static_assert(PROT_EXEC == PROT_EXEC_LINUX, "");
+   int sysprot;
+   // blink never executes guest memory on metal
+   sysprot = prot & ~PROT_EXEC;
+@@ -842,23 +865,32 @@ static int DetermineHostProtection(int prot) {
+   }
+   return sysprot;
+ }
++#endif
+ 
+ static bool IsAnyAccessible(struct System *, i64, i64);
+ 
+ i64 ReserveVirtual(struct System *s, i64 virt, i64 size, u64 flags, int fd,
+                    i64 offset, bool shared, bool fixedmap) {
+   u8 *mi;
+-  int demand;
+-  int method;
++  int prot;
+   i64 result;
+   bool mutated;
+-  void *got, *want;
+-  long i, pagesize;
+-  int prot, sysprot;
++  long pagesize;
+   long vss_delta, rss_delta;
+   i64 ti, pt, end, pages, level, entry;
+   bool executable_code_was_made_non_executable;
+   struct ContiguousMemoryRanges ranges;
++#ifdef HAVE_MMAP
++  long i;
++  int demand;
++  int method;
++  int sysprot;
++  void *got, *want;
++#else
++  int iovlen = 0;
++  struct iovec iov[64];
++  unassert(!shared);
++#endif
+ 
+   // we determine these
+   unassert(!(flags & PAGE_TA));
+@@ -869,7 +901,9 @@ i64 ReserveVirtual(struct System *s, i64 virt, i64 size, u64 flags, int fd,
+ 
+   // determine memory protection
+   prot = GetProtection(flags);
++#ifdef HAVE_MMAP
+   sysprot = DetermineHostProtection(prot);
++#endif
+ 
+   MEM_LOGF("ReserveVirtual(%#" PRIx64 ", %#" PRIx64 ", %s)", virt, size,
+            DescribeProt(prot));
+@@ -915,6 +949,7 @@ i64 ReserveVirtual(struct System *s, i64 virt, i64 size, u64 flags, int fd,
+   mutated = false;
+   executable_code_was_made_non_executable = false;
+   pages = ROUNDUP(size, 4096) / 4096;
++#ifdef HAVE_MMAP
+   if (HasLinearMapping() && FLAG_vabits <= 47) {
+     if (fixedmap) {
+       method = MAP_FIXED;
+@@ -1002,6 +1037,21 @@ i64 ReserveVirtual(struct System *s, i64 virt, i64 size, u64 flags, int fd,
+     vss_delta += pages;
+     s->memstat.reserved += pages;
+   }
++#else
++  memset(&ranges, 0, sizeof(ranges));
++  RemoveVirtual(s, virt, size, &ranges,
++                &executable_code_was_made_non_executable, &mutated, &vss_delta,
++                &rss_delta);
++  vss_delta += pages;
++  if (fd != -1) {
++    // files are copied into anonymous pages
++    flags |= PAGE_HOST;
++    s->memstat.committed += pages;
++  } else {
++    flags |= PAGE_RSRV;
++    s->memstat.reserved += pages;
++  }
++#endif
+ 
+   MEM_LOGF("reserving virtual [%#" PRIx64 ",%#" PRIx64 ") w/ %" PRId64 " kb",
+            virt, virt + size, size / 1024);
+@@ -1029,6 +1079,7 @@ i64 ReserveVirtual(struct System *s, i64 virt, i64 size, u64 flags, int fd,
+         continue;
+       }
+       for (;;) {
++#ifdef HAVE_MMAP
+         u64 real;
+         if (flags & PAGE_MAP) {
+           if (flags & PAGE_MUG) {
+@@ -1067,6 +1118,23 @@ i64 ReserveVirtual(struct System *s, i64 virt, i64 size, u64 flags, int fd,
+         } else {
+           entry = flags | PAGE_V;
+         }
++#else
++        if (fd != -1) {
++          if ((entry = AllocateAnonymousPage(s)) == -1)
++            PanicDueToMmap();
++          iov[iovlen].iov_base = FindHostPage(entry);
++          iov[iovlen].iov_len = 4096;
++          if (++iovlen == ARRAYLEN(iov) || virt + 4096 >= end) {
++            if (preadv(fd, iov, iovlen, offset) == -1)
++              PanicDueToMmap();
++            offset += iovlen * 4096;
++            iovlen = 0;
++          }
++          entry = (entry & PAGE_TA) | flags | PAGE_V;
++        } else {
++          entry = flags | PAGE_V;
++        }
++#endif
+         for (;;) {
+           pt = LoadPte(mi);
+           if (pt & PAGE_LOCKS) {
+@@ -1127,9 +1195,52 @@ StartOver:
+   return virt;
+ }
+ 
++// makes anonymous pages zero again by giving back their memory
++int DiscardVirtual(struct System *s, i64 virt, i64 size) {
++  u8 *mi;
++  u64 pt;
++  int rc, level;
++  struct FileMap *fm;
++  long rss_delta = 0;
++  i64 end = virt + size;
++  bool executable_code_was_made_non_executable = false;
++  unassert(!HasLinearMapping());
++  for (rc = 0; virt < end; virt += 4096) {
++    for (pt = s->cr3, level = 39;; level -= 9) {
++      mi = GetPageAddress(s, pt, level == 39) + ((virt >> level) & 511) * 8;
++      pt = LoadPte(mi);
++      if (!(pt & PAGE_V) || level == 12)
++        break;
++    }
++    if (!(pt & PAGE_V)) {
++      rc = enomem();  // but do the rest
++      continue;
++    }
++    if ((pt & (PAGE_HOST | PAGE_MAP)) != PAGE_HOST)
++      continue;  // never touched, or mapped by the host
++    if ((pt & PAGE_FILE) && (fm = GetFileMap(s, virt)) && fm->offset != -1) {
++      rc = einval();  // it was copied from a file we no longer have
++      continue;
++    }
++    for (;;) {
++      if (pt & PAGE_LOCKS) {
++        WaitForPageToNotBeLocked(s, virt, mi);
++      } else if (CasPte(mi, pt, (pt & ~(PAGE_TA | PAGE_HOST)) | PAGE_RSRV)) {
++        break;
++      }
++      pt = LoadPte(mi);
++    }
++    s->memstat.reserved += 1;
++    FreePage(s, virt, pt & ~PAGE_FILE, 4096,
++             &executable_code_was_made_non_executable, &rss_delta);
++  }
++  s->rss += rss_delta;
++  InvalidateSystem(s, !!rss_delta, executable_code_was_made_non_executable);
++  return rc;
++}
++
+ int FreeVirtual(struct System *s, i64 virt, i64 size) {
+-  int rc;
+-  long i;
++  int rc = 0;
+   bool mutated;
+   long vss_delta, rss_delta;
+   bool executable_code_was_made_non_executable;
+@@ -1147,7 +1258,8 @@ int FreeVirtual(struct System *s, i64 virt, i64 size) {
+   RemoveVirtual(s, virt, size, &ranges,
+                 &executable_code_was_made_non_executable, &mutated, &vss_delta,
+                 &rss_delta);
+-  for (rc = i = 0; i < ranges.i; ++i) {
++#ifdef HAVE_MMAP
++  for (long i = 0; i < ranges.i; ++i) {
+     if (Munmap(ToHost(ranges.p[i].a), ranges.p[i].b - ranges.p[i].a)) {
+       LOGF("failed to %s subrange"
+            " [%" PRIx64 ",%" PRIx64 ") within requested range"
+@@ -1158,6 +1270,7 @@ int FreeVirtual(struct System *s, i64 virt, i64 size) {
+     }
+   }
+   free(ranges.p);
++#endif
+   s->vss += vss_delta;
+   s->rss += rss_delta;
+   s->memchurn -= vss_delta;
+@@ -1168,22 +1281,22 @@ int FreeVirtual(struct System *s, i64 virt, i64 size) {
+ int GetProtection(u64 key) {
+   int prot = 0;
+   if (key & PAGE_U)
+-    prot |= PROT_READ;
++    prot |= PROT_READ_LINUX;
+   if (key & PAGE_RW)
+-    prot |= PROT_WRITE;
++    prot |= PROT_WRITE_LINUX;
+   if (!(key & PAGE_XD))
+-    prot |= PROT_EXEC;
++    prot |= PROT_EXEC_LINUX;
+   return prot;
+ }
+ 
+ u64 SetProtection(int prot) {
+   u64 key = 0;
+   // x86 page tables can't express execute-only or write-only memory
+-  if (prot & (PROT_READ | PROT_WRITE | PROT_EXEC))
++  if (prot & (PROT_READ_LINUX | PROT_WRITE_LINUX | PROT_EXEC_LINUX))
+     key |= PAGE_U;
+-  if (prot & PROT_WRITE)
++  if (prot & PROT_WRITE_LINUX)
+     key |= PAGE_RW;
+-  if (~prot & PROT_EXEC)
++  if (~prot & PROT_EXEC_LINUX)
+     key |= PAGE_XD;
+   return key;
+ }
+@@ -1263,10 +1376,9 @@ int ProtectVirtual(struct System *s, i64 virt, i64 size, int prot,
+                    bool hostonly) {
+   u8 *mi;
+   int rc;
+-  int sysprot;
+   u64 pt, pt2, key;
+-  long i, pagesize;
+-  i64 a, b, ti, end, level, orig_virt;
++  long pagesize;
++  i64 ti, end, level, orig_virt;
+   bool executable_code_was_made_non_executable;
+   struct ContiguousMemoryRanges ranges;
+   MEM_LOGF("protecting virtual [%#" PRIx64 ",%#" PRIx64 ") w/ %s", virt,
+@@ -1283,7 +1395,8 @@ int ProtectVirtual(struct System *s, i64 virt, i64 size, int prot,
+     return enomem();
+   }
+   key = SetProtection(prot);
+-  sysprot = DetermineHostProtection(prot);
++#ifdef HAVE_MMAP
++  int sysprot = DetermineHostProtection(prot);
+   // in linear mode, the guest might try to do something like
+   // set a 4096 byte guard page to PROT_NONE at the bottom of
+   // its 64kb stack. if the host operating system has a 64 kb
+@@ -1295,6 +1408,7 @@ int ProtectVirtual(struct System *s, i64 virt, i64 size, int prot,
+     unassert(!hostonly);  // caller should know better
+     sysprot = PROT_READ | PROT_WRITE;
+   }
++#endif
+   memset(&ranges, 0, sizeof(ranges));
+   executable_code_was_made_non_executable = false;
+   for (rc = 0, end = virt + size;;) {
+@@ -1312,6 +1426,7 @@ int ProtectVirtual(struct System *s, i64 virt, i64 size, int prot,
+         if (!(pt & PAGE_V)) {
+           goto MemoryDisappeared;
+         }
++#ifdef HAVE_MMAP
+         if (HasLinearMapping() && (pt & (PAGE_HOST | PAGE_MAP | PAGE_MUG)) ==
+                                       (PAGE_HOST | PAGE_MAP)) {
+           AddPageToRanges(&ranges, virt, end);
+@@ -1327,6 +1442,7 @@ int ProtectVirtual(struct System *s, i64 virt, i64 size, int prot,
+             rc = -1;
+           }
+         }
++#endif
+         if (!hostonly) {
+           for (;;) {
+             pt2 = (pt & ~(PAGE_U | PAGE_RW | PAGE_XD)) | key;
+@@ -1357,8 +1473,10 @@ int ProtectVirtual(struct System *s, i64 virt, i64 size, int prot,
+     }
+   }
+ FinishedCrawling:
++#ifdef HAVE_MMAP
+   if (HasLinearMapping()) {
+-    for (i = 0; i < ranges.i; ++i) {
++    for (long i = 0; i < ranges.i; ++i) {
++      i64 a, b;
+       a = ROUNDDOWN(ranges.p[i].a, pagesize);
+       b = ranges.p[i].b;
+       if (Mprotect(ToHost(a), b - a, sysprot, "linear")) {
+@@ -1372,6 +1490,7 @@ FinishedCrawling:
+     }
+     free(ranges.p);
+   }
++#endif
+   if (!hostonly) {
+ #ifdef HAVE_JIT
+     if (HasLinearMapping() && !IsJitDisabled(&s->jit)) {
+@@ -1394,6 +1513,7 @@ MemoryDisappeared:
+   return enomem();
+ }
+ 
++#ifdef HAVE_MMAP
+ int SyncVirtual(struct System *s, i64 virt, i64 size, int sysflags) {
+   int rc;
+   u8 *mi;
+@@ -1482,6 +1602,7 @@ MemoryDisappeared:
+   }
+   return enomem();
+ }
++#endif /* HAVE_MMAP */
+ 
+ // @asyncsignalsafe
+ static i64 FindGuestAddr(struct System *s, uintptr_t hp, u64 pt, long lvl,
+diff --git a/blink/pipe.c b/blink/pipe.c
+index c1bcc34..4273c81 100644
+--- a/blink/pipe.c
++++ b/blink/pipe.c
+@@ -27,6 +27,7 @@
+ #include "endian.h"
+ #include "errno.h"
+ #include "fds.h"
++#include "linux.h"
+ #include "log.h"
+ #include "ndelay.h"
+ #include "syscall.h"
+@@ -46,7 +47,7 @@ int SysPipe2(struct Machine *m, i64 pipefds_addr, i32 flags) {
+     LOGF("%s() unsupported flags: %d", "pipe2", flags & ~supported);
+     return einval();
+   }
+-  if (!IsValidMemory(m, pipefds_addr, sizeof(fds_linux), PROT_WRITE)) {
++  if (!IsValidMemory(m, pipefds_addr, sizeof(fds_linux), PROT_WRITE_LINUX)) {
+     return efault();
+   }
+   if (!(lim = GetFileDescriptorLimit(m->system)))
+diff --git a/blink/respawn.c b/blink/respawn.c
+new file mode 100644
+index 0000000..00a2dce
+--- /dev/null
++++ b/blink/respawn.c
+@@ -0,0 +1,302 @@
++#include "respawn.h"
++#ifdef FORK_WITH_CLONE
++// fork() by starting another blink and telling it everything about the guest:
++// its registers, open files, signal handlers, mappings and pages. Unlike
++// clone() this also works while the guest has other threads.
++#include <errno.h>
++#include <fcntl.h>
++#include <signal.h>
++#include <spawn.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/wait.h>
++#include <unistd.h>
++#include "assert.h"
++#include "bus.h"
++#include "dll.h"
++#include "endian.h"
++#include "flag.h"
++#include "linux.h"
++#include "machine.h"
++#include "macros.h"
++#include "signal.h"
++#include "util.h"
++#include "xlat.h"
++
++#define PUT(x) fwrite(&(x), sizeof(x), 1, f)
++#define GET(x) unassert(fread(&(x), sizeof(x), 1, f) == 1)
++
++struct Run {
++  i64 virt;
++  i64 count;  // 0 ends the list
++  u64 flags;  // the page table entry without its address or locks
++};
++
++extern char **environ;
++
++static void PutStr(FILE *f, const char *s) {
++  int n = s ? strlen(s) : -1;
++  PUT(n);
++  if (n > 0)
++    fwrite(s, 1, n, f);
++}
++
++static char *GetStr(FILE *f) {
++  int n;
++  char *s;
++  GET(n);
++  if (n < 0)
++    return 0;
++  unassert(s = (char *)calloc(1, n + 1));
++  unassert(fread(s, 1, n, f) == n);
++  return s;
++}
++
++static void PutRun(FILE *f, struct System *s, struct Run *r, u8 **host) {
++  i64 i;
++  if (!r->count)
++    return;
++  PUT(*r);
++  if (r->flags & PAGE_HOST)
++    for (i = 0; i < r->count; ++i)
++      fwrite(host[i], 4096, 1, f);
++  r->count = 0;
++}
++
++static void PutPages(FILE *f, struct System *s, struct Run *r, u8 **host,
++                     u64 table, int level, i64 virt) {
++  int i;
++  i64 v;
++  u64 pte, flags;
++  u8 *entries = GetPageAddress(s, table, level == 39);
++  for (i = 0; i < 512; ++i) {
++    if (!((pte = LoadPte(entries + i * 8)) & PAGE_V))
++      continue;
++    v = virt | (i64)i << level;
++    if (level > 12) {
++      PutPages(f, s, r, host, pte, level - 9, v);
++      continue;
++    }
++    v = (i64)((u64)v << 16) >> 16;
++    flags = pte & ~(PAGE_TA | PAGE_LOCKS);
++    if (r->count == 512 || r->flags != flags || r->virt + r->count * 4096 != v)
++      PutRun(f, s, r, host);
++    if (!r->count) {
++      r->virt = v;
++      r->flags = flags;
++    }
++    host[r->count++] = flags & PAGE_HOST ? FindHostPage(pte) : 0;
++  }
++}
++
++static void PutState(FILE *f, struct Machine *m) {
++  int n;
++  struct Fd *fd;
++  struct Dll *e;
++  struct FileMap *fm;
++  struct Run r = {0};
++  u8 *host[512];
++  struct System *s = m->system;
++  fwrite(m, offsetof(struct Machine, opcache), 1, f);
++  fwrite(s, sizeof(*s), 1, f);
++  PutStr(f, s->elf.prog);
++  PutStr(f, s->elf.exe);
++  PutStr(f, s->elf.execfn);
++  PutStr(f, s->elf.interpreter);
++  n = CountFds(&s->fds);
++  PUT(n);
++  for (e = dll_last(s->fds.list); e; e = dll_prev(s->fds.list, e)) {
++    fd = FD_CONTAINER(e);
++    PUT(*fd);
++    PutStr(f, fd->path);
++  }
++  for (n = 0, e = dll_first(s->filemaps); e; e = dll_next(s->filemaps, e))
++    ++n;
++  PUT(n);
++  for (e = dll_last(s->filemaps); e; e = dll_prev(s->filemaps, e)) {
++    fm = FILEMAP_CONTAINER(e);
++    PUT(*fm);
++    PutStr(f, fm->path);
++    fwrite(fm->present, 8, ROUNDUP(ROUNDUP(fm->size, 4096) / 4096, 64) / 64, f);
++  }
++  PutPages(f, s, &r, host, s->cr3, 39, 0);
++  PutRun(f, s, &r, host);
++  PUT(r);
++}
++
++// Returns the child's pid. The caller holds the locks on the guest's state.
++int Respawn(struct Machine *m, u64 args[3]) {
++  FILE *f;
++  bool ok;
++  char arg[12];
++  int pid, err, fds[2];
++  struct Dll *e;
++  struct Fd *fd;
++  posix_spawn_file_actions_t fa;
++  char *argv[] = {(char *)"blink",
++                  (char *)"-C",
++                  (char *)FLAG_overlays,
++                  (char *)"-F",
++                  arg,
++                  m->system->elf.prog,
++                  0};
++  if (pipe2(fds, O_CLOEXEC) == -1)
++    return -1;
++  fcntl(fds[1], F_SETPIPE_SZ, 1024 * 1024);  // so we needn't wait for the child
++  snprintf(arg, sizeof(arg), "%d", fds[0]);
++  unassert(!posix_spawn_file_actions_init(&fa));
++  posix_spawn_file_actions_adddup2(&fa, fds[0], fds[0]);
++  // a file closed on exec has to survive this one
++  for (e = dll_first(m->system->fds.list); e;
++       e = dll_next(m->system->fds.list, e)) {
++    fd = FD_CONTAINER(e);
++    if (fd->oflags & O_CLOEXEC)
++      posix_spawn_file_actions_adddup2(&fa, fd->fildes, fd->fildes);
++  }
++  err = posix_spawn(&pid, "/proc/self/exe", &fa, 0, argv, environ);
++  posix_spawn_file_actions_destroy(&fa);
++  close(fds[0]);
++  if (err) {
++    close(fds[1]);
++    errno = err;
++    return -1;
++  }
++  unassert(f = fdopen(fds[1], "w"));
++  fwrite(args, 8, 3, f);
++  PutState(f, m);
++  ok = !ferror(f);
++  if (fclose(f) || !ok) {
++    kill(pid, SIGKILL);
++    waitpid(pid, 0, 0);
++    errno = EAGAIN;
++    return -1;
++  }
++  return pid;
++}
++
++static void GetPages(FILE *f, struct System *s) {
++  i64 i;
++  u8 *slot;
++  u64 table;
++  int level;
++  struct Run r;
++  for (;;) {
++    GET(r);
++    if (!r.count)
++      break;
++    unassert(ReserveVirtual(s, r.virt, r.count * 4096,
++                            r.flags & ~(PAGE_V | PAGE_HOST | PAGE_RSRV), -1, 0,
++                            false, true) != -1);
++    if (!(r.flags & PAGE_HOST))
++      continue;
++    for (i = 0; i < r.count; ++i, r.virt += 4096) {
++      for (table = s->cr3, level = 39;; level -= 9) {
++        slot = GetPageAddress(s, table, level == 39) +
++               ((r.virt >> level) & 511) * 8;
++        if (level == 12)
++          break;
++        table = LoadPte(slot);
++      }
++      unassert((table = AllocateAnonymousPage(s)) != -1);
++      unassert(fread(FindHostPage(table), 4096, 1, f) == 1);
++      StorePte(slot, (table & PAGE_TA) | r.flags);
++    }
++    s->memstat.committed += r.count;
++    s->memstat.reserved -= r.count;
++  }
++}
++
++// Makes the machine another blink described on a pipe, ready to run.
++struct Machine *Resume(int pipefd, u64 args[3]) {
++  FILE *f;
++  int i, n, sig;
++  struct Fd fd, *fd2;
++  struct FileMap fm, *fm2;
++  struct sigaction sa;
++  struct Machine *m, *m2;
++  struct System *s, *s2;
++  unassert(f = fdopen(pipefd, "r"));
++  unassert(m = NewMachine(NewSystem(XED_MACHINE_MODE_LONG), 0));
++  unassert(m2 = (struct Machine *)malloc(sizeof(*m2)));
++  unassert(s2 = (struct System *)malloc(sizeof(*s2)));
++  s = m->system;
++  unassert(fread(args, 8, 3, f) == 3);
++  unassert(fread(m2, offsetof(struct Machine, opcache), 1, f) == 1);
++  GET(*s2);
++  // the guest's part of the machine
++  m->ip = m2->ip;
++  m->flags = m2->flags;
++  memcpy(m->beg, m2->beg, sizeof(m->beg));
++  memcpy(m->xmm, m2->xmm, sizeof(m->xmm));
++  memcpy(m->ymmh, m2->ymmh, sizeof(m->ymmh));
++  memcpy(m->seg, m2->seg, sizeof(m->seg));
++  m->fpu = m2->fpu;
++  SetMxcsr(m, m2->mxcsr);
++  m->sigmask = m2->sigmask;
++  m->sigaltstack = m2->sigaltstack;
++  m->robust_list = m2->robust_list;
++  m->ctid = m2->ctid;
++  // the guest's part of the system
++  s->isfork = true;
++  s->iscosmo = s2->iscosmo;
++  s->efer = s2->efer;
++  s->cr0 = s2->cr0;
++  s->cr4 = s2->cr4;
++  s->brk = s2->brk;
++  s->brkcur = s2->brkcur;
++  s->automap = s2->automap;
++  s->codestart = s2->codestart;
++  s->codesize = s2->codesize;
++  memcpy(s->hands, s2->hands, sizeof(s->hands));
++  memcpy(s->rlim, s2->rlim, sizeof(s->rlim));
++  s->elf = s2->elf;
++  s->elf.prog = GetStr(f);
++  s->elf.exe = GetStr(f);
++  s->elf.execfn = GetStr(f);
++  s->elf.interpreter = GetStr(f);
++  g_progname = strdup(s->elf.prog);
++  GET(n);
++  for (; n; --n) {
++    GET(fd);
++    unassert(fd2 = AddFd(&s->fds, fd.fildes, fd.oflags));
++    fd2->socktype = fd.socktype;
++    fd2->norestart = fd.norestart;
++    fd2->linkable = fd.linkable;
++    memcpy(&fd2->saddr, &fd.saddr, sizeof(fd.saddr));
++    fd2->path = GetStr(f);
++    if (fd.oflags & O_CLOEXEC)
++      fcntl(fd.fildes, F_SETFD, FD_CLOEXEC);
++  }
++  GET(n);
++  for (; n; --n) {
++    GET(fm);
++    fm.path = GetStr(f);
++    unassert(fm2 = AddFileMap(s, fm.virt, fm.size, fm.path, fm.offset));
++    free(fm.path);
++    fm2->pages = fm.pages;
++    i = ROUNDUP(ROUNDUP(fm.size, 4096) / 4096, 64) / 64;
++    unassert(fread(fm2->present, 8, i, f) == i);
++  }
++  unassert((s->cr3 = AllocatePageTable(s)) != -1);
++  GetPages(f, s);
++  s->loaded = true;
++  fclose(f);
++  for (i = 1; i <= 64; ++i) {
++    if (Read64(s->hands[i - 1].handler) > SIG_IGN_LINUX &&
++        !(s->blinksigs & ((u64)1 << (i - 1))) && (sig = XlatSignal(i)) != -1) {
++      sigfillset(&sa.sa_mask);
++      sa.sa_flags = SA_SIGINFO;
++      if (Read64(s->hands[i - 1].flags) & SA_NOCLDSTOP_LINUX)
++        sa.sa_flags |= SA_NOCLDSTOP;
++      if (Read64(s->hands[i - 1].flags) & SA_NOCLDWAIT_LINUX)
++        sa.sa_flags |= SA_NOCLDWAIT;
++      sa.sa_sigaction = OnSignal;
++      sigaction(sig, &sa, 0);
++    }
++  }
++  free(m2);
++  free(s2);
++  return m;
++}
++#endif /* FORK_WITH_CLONE */
+diff --git a/blink/respawn.h b/blink/respawn.h
+new file mode 100644
+index 0000000..50d4633
+--- /dev/null
++++ b/blink/respawn.h
+@@ -0,0 +1,9 @@
++#ifndef BLINK_RESPAWN_H_
++#define BLINK_RESPAWN_H_
++#include "machine.h"
++
++int Respawn(struct Machine *, u64[3]);
++struct Machine *Resume(int, u64[3]);
++void ResumeFork(int, int (*)(char *, char *, char **, char **));
++
++#endif /* BLINK_RESPAWN_H_ */
+diff --git a/blink/statfs.c b/blink/statfs.c
+index 3562575..6ac6527 100644
+--- a/blink/statfs.c
++++ b/blink/statfs.c
+@@ -241,7 +241,7 @@ static int SysStatfsImpl(struct Machine *m, uintptr_t arg, i64 addr,
+   int rc;
+   struct statfs vfs;
+   struct statfs_linux sf;
+-  if (!IsValidMemory(m, addr, sizeof(sf), PROT_WRITE))
++  if (!IsValidMemory(m, addr, sizeof(sf), PROT_WRITE_LINUX))
+     return efault();
+   RESTARTABLE(rc = thunk(arg, &vfs));
+   if (rc != -1) {
+@@ -262,7 +262,7 @@ static int SysStatfsImpl(struct Machine *m, uintptr_t arg, i64 addr,
+   int rc;
+   struct statvfs vfs;
+   struct statfs_linux sf;
+-  if (!IsValidMemory(m, addr, sizeof(sf), PROT_WRITE))
++  if (!IsValidMemory(m, addr, sizeof(sf), PROT_WRITE_LINUX))
+     return efault();
+   RESTARTABLE(rc = thunk(arg, &vfs));
+   if (rc != -1) {
+diff --git a/blink/strace.c b/blink/strace.c
+index 91dd659..6b075c9 100644
+--- a/blink/strace.c
++++ b/blink/strace.c
+@@ -154,7 +154,7 @@ static const struct DescribeFlagz kRenameFlags[] = {
+ };
+ #endif
+ 
+-#ifdef HAVE_FORK
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
+ static const struct DescribeFlagz kWaitFlags[] = {
+     {WNOHANG_LINUX, "WNOHANG"},          //
+     {WUNTRACED_LINUX, "WUNTRACED"},      //
+@@ -464,7 +464,7 @@ void Strace(struct Machine *m, const char *func, bool isentry, const char *fmt,
+                       "", arg);
+         APPEND("%s", tmp);
+       }
+-#ifdef HAVE_FORK
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
+     } else if (c == I32_WAITFLAGS[0]) {
+       DescribeFlagz(tmp, sizeof(tmp), kWaitFlags, ARRAYLEN(kWaitFlags), "",
+                     arg);
+diff --git a/blink/syscall.c b/blink/syscall.c
+index 77bb45d..07011a1 100644
+--- a/blink/syscall.c
++++ b/blink/syscall.c
+@@ -71,6 +71,7 @@
+ #include "pml4t.h"
+ #include "preadv.h"
+ #include "random.h"
++#include "respawn.h"
+ #include "signal.h"
+ #include "stats.h"
+ #include "strace.h"
+@@ -406,6 +407,70 @@ _Noreturn void SysExit(struct Machine *m, int rc) {
+ #endif
+ }
+ 
++#ifdef FORK_WITH_CLONE
++// makes this machine what a forked child should find, having copied m
++static void BecomeChild(struct Machine *m, u64 flags, u64 stack, u64 ctid) {
++  u8 tid[4];
++  Write32(tid, m->tid);
++  if (flags & CLONE_CHILD_SETTID_LINUX)
++    CopyToUserWrite(m, ctid, tid, 4);
++  m->ctid = flags & CLONE_CHILD_CLEARTID_LINUX ? ctid : 0;
++  if (stack)
++    Put64(m->sp, stack);
++  Put64(m->ax, 0);
++}
++
++struct Forked {
++  struct Machine *m;
++  u64 flags, stack, ctid;
++};
++
++// runs in the child, on a new stack and a copy of all our memory. the
++// guest is only data in that memory, so just go on interpreting it.
++static int OnFork(void *arg) {
++  struct Forked *f = (struct Forked *)arg;
++  struct Machine *m = f->m;
++  g_machine = m;
++  InitBus();
++  m->tid = m->system->pid = getpid();
++  m->thread = pthread_self();
++  m->system->isfork = true;
++  RemoveOtherThreads(m->system);
++  BecomeChild(m, f->flags, f->stack, f->ctid);
++  Blink(m);
++}
++
++static int Fork(struct Machine *m, u64 flags, u64 stack, u64 ctid) {
++  int pid;
++  char *mem;
++  u64 args[3] = {flags, stack, ctid};
++  size_t size = 256 * 1024;
++  struct Forked f = {m, flags, stack, ctid};
++  if (!(mem = (char *)malloc(size)))
++    return enomem();
++  pid = clone(OnFork, mem + size, SIGCHLD, &f);
++  free(mem);
++  if (pid != -1 || errno != EOPNOTSUPP)
++    return pid;
++  // the guest has other threads, which clone() can't leave behind
++  LOCK(&m->system->sig_lock);
++  LOCK(&m->system->mmap_lock);
++  LOCK(&m->system->fds.lock);
++  pid = Respawn(m, args);
++  UNLOCK(&m->system->fds.lock);
++  UNLOCK(&m->system->mmap_lock);
++  UNLOCK(&m->system->sig_lock);
++  return pid;
++}
++
++void ResumeFork(int fd, int exec(char *, char *, char **, char **)) {
++  u64 args[3];
++  struct Machine *m = g_machine = Resume(fd, args);
++  m->system->exec = exec;
++  BecomeChild(m, args[0], args[1], args[2]);
++  Blink(m);
++}
++#else
+ static int Fork(struct Machine *m, u64 flags, u64 stack, u64 ctid) {
+   int pid, newpid = 0;
+   _Atomic(int) *ctid_ptr;
+@@ -496,6 +561,7 @@ static int Fork(struct Machine *m, u64 flags, u64 stack, u64 ctid) {
+   }
+   return pid;
+ }
++#endif
+ 
+ static int SysFork(struct Machine *m) {
+   return Fork(m, 0, 0, 0);
+@@ -562,11 +628,11 @@ static int SysSpawn(struct Machine *m, u64 flags, u64 stack, u64 ptid, u64 ctid,
+   }
+   if (((flags & CLONE_PARENT_SETTID_LINUX) &&
+        ((ptid & (sizeof(int) - 1)) ||
+-        !IsValidMemory(m, ptid, 4, PROT_READ | PROT_WRITE) ||
++        !IsValidMemory(m, ptid, 4, PROT_READ_LINUX | PROT_WRITE_LINUX) ||
+         !(ptid_ptr = (_Atomic(int) *)LookupAddress(m, ptid)))) ||
+       ((flags & CLONE_CHILD_SETTID_LINUX) &&
+        ((ctid & (sizeof(int) - 1)) ||
+-        !IsValidMemory(m, ctid, 4, PROT_READ | PROT_WRITE) ||
++        !IsValidMemory(m, ctid, 4, PROT_READ_LINUX | PROT_WRITE_LINUX) ||
+         !(ctid_ptr = (_Atomic(int) *)LookupAddress(m, ctid))))) {
+     LOGF("bad clone() ptid / ctid pointers: %#" PRIx64, flags);
+     return efault();
+@@ -623,7 +689,7 @@ static bool IsForkOrVfork(u64 flags) {
+ static int SysClone(struct Machine *m, u64 flags, u64 stack, u64 ptid, u64 ctid,
+                     u64 tls, u64 func) {
+   if (IsForkOrVfork(flags)) {
+-#ifdef HAVE_FORK
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
+     return Fork(m, flags, stack, ctid);
+ #else
+     LOGF("forking support disabled");
+@@ -932,7 +998,7 @@ static i32 SysGetRobustList(struct Machine *m, int pid, i64 head_ptr_addr,
+ static i32 SysSetRobustList(struct Machine *m, i64 head_addr, u64 len) {
+   if (len != sizeof(struct robust_list_linux))
+     return einval();
+-  if (!IsValidMemory(m, head_addr, len, PROT_READ | PROT_WRITE))
++  if (!IsValidMemory(m, head_addr, len, PROT_READ_LINUX | PROT_WRITE_LINUX))
+     return -1;
+   m->robust_list = head_addr;
+   return 0;
+@@ -1106,28 +1172,26 @@ static int SysArchPrctl(struct Machine *m, int op, i64 addr) {
+ 
+ static u64 Prot2Page(int prot) {
+   u64 key = 0;
+-  if (prot & ~(PROT_READ | PROT_WRITE | PROT_EXEC))
++  if (prot & ~(PROT_READ_LINUX | PROT_WRITE_LINUX | PROT_EXEC_LINUX))
+     return einval();
+-  if (prot & PROT_READ)
++  if (prot & PROT_READ_LINUX)
+     key |= PAGE_U;
+-  if (prot & PROT_WRITE)
++  if (prot & PROT_WRITE_LINUX)
+     key |= PAGE_RW | PAGE_U;
+-  if (~prot & PROT_EXEC)
++  if (~prot & PROT_EXEC_LINUX)
+     key |= PAGE_XD;
+   return key;
+ }
+ 
+ static int SysMprotect(struct Machine *m, i64 addr, u64 size, int prot) {
+-  _Static_assert(PROT_READ == 1, "");
+-  _Static_assert(PROT_WRITE == 2, "");
+-  _Static_assert(PROT_EXEC == 4, "");
+   int rc;
+   int unsupported;
+   if (size > NUMERIC_MAX(size_t))
+     return eoverflow();
+   if (!IsValidAddrSize(addr, size))
+     return einval();
+-  if ((unsupported = prot & ~(PROT_READ | PROT_WRITE | PROT_EXEC))) {
++  if ((unsupported =
++           prot & ~(PROT_READ_LINUX | PROT_WRITE_LINUX | PROT_EXEC_LINUX))) {
+     LOGF("unsupported mprotect() protection: %#x", unsupported);
+     return einval();
+   }
+@@ -1141,6 +1205,23 @@ static int SysMprotect(struct Machine *m, i64 addr, u64 size, int prot) {
+ }
+ 
+ static int SysMadvise(struct Machine *m, i64 addr, u64 len, int advice) {
++  int rc;
++  if (advice == MADV_DONTNEED_LINUX && !HasLinearMapping()) {
++    if (addr & 4095)
++      return einval();
++    if (!len)
++      return 0;
++    len = ROUNDUP(len, 4096);
++    if (!IsValidAddrSize(addr, len))
++      return einval();
++    BEGIN_NO_PAGE_FAULTS;
++    LOCK(&m->system->mmap_lock);
++    rc = DiscardVirtual(m->system, addr, len);
++    unassert(CheckMemoryInvariants(m->system));
++    UNLOCK(&m->system->mmap_lock);
++    END_NO_PAGE_FAULTS;
++    return rc;
++  }
+   switch (advice) {
+     case MADV_NORMAL_LINUX:
+     case MADV_RANDOM_LINUX:
+@@ -1293,6 +1374,13 @@ static i64 SysMmapImpl(struct Machine *m, i64 virt, i64 size, int prot,
+          m->system->vss, GetMaxVss(m->system), size);
+     return enomem();
+   }
++#ifndef HAVE_MMAP
++  // files are copied, and other processes have their own memory
++  if (flags & MAP_SHARED_LINUX) {
++    errno = ENODEV;
++    return -1;
++  }
++#endif
+   if (flags & MAP_ANONYMOUS_LINUX) {
+     fildes = -1;
+     if ((flags & MAP_TYPE_LINUX) == MAP_FILE_LINUX) {
+@@ -1307,14 +1395,23 @@ static i64 SysMmapImpl(struct Machine *m, i64 virt, i64 size, int prot,
+     if ((oflags = GetOflags(m, fildes)) == -1)
+       return -1;
+     if ((oflags & O_ACCMODE) == O_WRONLY ||  //
+-        ((prot & PROT_WRITE) &&              //
++        ((prot & PROT_WRITE_LINUX) &&        //
+          (oflags & O_APPEND)) ||             //
+-        ((prot & PROT_WRITE) &&              //
++        ((prot & PROT_WRITE_LINUX) &&        //
+          (flags & MAP_SHARED_LINUX) &&       //
+          (oflags & O_ACCMODE) != O_RDWR)) {  //
+       errno = EACCES;
+       return -1;
+     }
++#ifndef HAVE_MMAP
++    struct stat st;
++    if (VfsFstat(fildes, &st) == -1)
++      return -1;
++    if (!S_ISREG(st.st_mode) && !S_ISBLK(st.st_mode)) {
++      errno = ENODEV;
++      return -1;
++    }
++#endif
+   }
+   newautomap = -1;
+   fixedmap = false;
+@@ -1383,12 +1480,9 @@ static i64 SysMremap(struct Machine *m, i64 old_address, u64 old_size,
+   return enomem();
+ }
+ 
++#ifdef HAVE_MMAP
+ static int XlatMsyncFlags(int flags) {
+   int sysflags;
+-  if (flags & ~(MS_ASYNC_LINUX | MS_SYNC_LINUX | MS_INVALIDATE_LINUX)) {
+-    LOGF("unsupported msync() flags %#x", flags);
+-    return einval();
+-  }
+   // According to POSIX, either MS_SYNC or MS_ASYNC must be specified
+   // in flags, and indeed failure to include one of these flags will
+   // cause msync() to fail on some systems. However, Linux permits a
+@@ -1415,13 +1509,23 @@ static int XlatMsyncFlags(int flags) {
+ #endif
+   return sysflags;
+ }
++#endif
+ 
+ static int SysMsync(struct Machine *m, i64 virt, u64 size, int flags) {
+   if (size > NUMERIC_MAX(size_t))
+     return eoverflow();
+-  if ((flags = XlatMsyncFlags(flags)) == -1)
+-    return -1;
+-  return SyncVirtual(m->system, virt, size, flags);
++  if (flags & ~(MS_ASYNC_LINUX | MS_SYNC_LINUX | MS_INVALIDATE_LINUX)) {
++    LOGF("unsupported msync() flags %#x", flags);
++    return einval();
++  }
++#ifdef HAVE_MMAP
++  return SyncVirtual(m->system, virt, size, XlatMsyncFlags(flags));
++#else
++  // no mapping is shared, so there's nothing to write
++  if (!IsValidAddrSize(virt, size))
++    return einval();
++  return IsFullyMapped(m->system, virt, size) ? 0 : enomem();
++#endif
+ }
+ 
+ static int SysDup1(struct Machine *m, i32 fildes) {
+@@ -1688,7 +1792,7 @@ static int SysSocketpair(struct Machine *m, i32 family, i32 type, i32 protocol,
+     return -1;
+   if (CheckSocketProtocol(family, type, protocol) == -1)
+     return -1;
+-  if (!IsValidMemory(m, pipefds_addr, sizeof(fds_linux), PROT_WRITE))
++  if (!IsValidMemory(m, pipefds_addr, sizeof(fds_linux), PROT_WRITE_LINUX))
+     return -1;
+   if (!(lim = GetFileDescriptorLimit(m->system)))
+     return emfile();
+@@ -2144,7 +2248,7 @@ static i64 SysSendto(struct Machine *m,  //
+     msg.msg_name = &ss;
+   }
+   InitIovs(&iv);
+-  if ((rc = AppendIovsReal(m, &iv, bufaddr, buflen, PROT_READ)) != -1) {
++  if ((rc = AppendIovsReal(m, &iv, bufaddr, buflen, PROT_READ_LINUX)) != -1) {
+     msg.msg_iov = iv.p;
+     msg.msg_iovlen = iv.i;
+     INTERRUPTIBLE(!norestart, rc = VfsSendmsg(fildes, &msg, hostflags));
+@@ -2179,7 +2283,7 @@ static i64 SysRecvfrom(struct Machine *m,  //
+     msg.msg_namelen = sizeof(addr);
+   }
+   InitIovs(&iv);
+-  if ((rc = AppendIovsReal(m, &iv, bufaddr, buflen, PROT_WRITE)) != -1) {
++  if ((rc = AppendIovsReal(m, &iv, bufaddr, buflen, PROT_WRITE_LINUX)) != -1) {
+     msg.msg_iov = iv.p;
+     msg.msg_iovlen = iv.i;
+     INTERRUPTIBLE(!norestart, rc = VfsRecvmsg(fildes, &msg, hostflags));
+@@ -2246,7 +2350,7 @@ static i64 SysSendmsg(struct Machine *m, i32 fildes, i64 msgaddr, i32 flags) {
+     return -1;
+   }
+   InitIovs(&iv);
+-  if ((rc = AppendIovsGuest(m, &iv, iovaddr, iovlen, PROT_READ)) != -1) {
++  if ((rc = AppendIovsGuest(m, &iv, iovaddr, iovlen, PROT_READ_LINUX)) != -1) {
+     msg.msg_iov = iv.p;
+     msg.msg_iovlen = iv.i;
+     INTERRUPTIBLE(!norestart, rc = VfsSendmsg(fildes, &msg, flags));
+@@ -2287,7 +2391,7 @@ static i64 SysRecvmsg(struct Machine *m, i32 fildes, i64 msgaddr, i32 flags) {
+ #endif
+   }
+   InitIovs(&iv);
+-  if ((rc = AppendIovsGuest(m, &iv, iovaddr, iovlen, PROT_WRITE)) != -1) {
++  if ((rc = AppendIovsGuest(m, &iv, iovaddr, iovlen, PROT_WRITE_LINUX)) != -1) {
+     msg.msg_iov = iv.p;
+     msg.msg_iovlen = iv.i;
+     if (Read64(gm.name)) {
+@@ -2472,7 +2576,7 @@ static int GetsockoptInt32(struct Machine *m, i32 fd, int level, int optname,
+   if (!(psize = (u8 *)SchlepRW(m, optvalsizeaddr, 4)))
+     return -1;
+   optvalsize_linux = Read32(psize);
+-  if (!IsValidMemory(m, optvaladdr, optvalsize_linux, PROT_WRITE))
++  if (!IsValidMemory(m, optvaladdr, optvalsize_linux, PROT_WRITE_LINUX))
+     return -1;
+   optvalsize = sizeof(val);
+   if ((rc = VfsGetsockopt(fd, level, optname, &val, &optvalsize)) != -1) {
+@@ -2511,7 +2615,7 @@ static int GetsockoptLinger(struct Machine *m, i32 fd, i64 optvaladdr,
+   if (!(psize = (u8 *)SchlepRW(m, optvalsizeaddr, 4)))
+     return -1;
+   optvalsize_linux = Read32(psize);
+-  if (!IsValidMemory(m, optvaladdr, optvalsize_linux, PROT_WRITE))
++  if (!IsValidMemory(m, optvaladdr, optvalsize_linux, PROT_WRITE_LINUX))
+     return -1;
+   optvalsize = sizeof(hl);
+   if ((rc = VfsGetsockopt(fd, SOL_SOCKET, SO_LINGER_, &hl, &optvalsize)) !=
+@@ -2706,7 +2810,7 @@ static i64 SysRead(struct Machine *m, i32 fildes, i64 addr, u64 size) {
+     return ebadf();
+   if (size) {
+     InitIovs(&iv);
+-    if ((rc = AppendIovsReal(m, &iv, addr, size, PROT_WRITE)) != -1) {
++    if ((rc = AppendIovsReal(m, &iv, addr, size, PROT_WRITE_LINUX)) != -1) {
+       INTERRUPTIBLE(!norestart, rc = readv_impl(fildes, iv.p, iv.i));
+       if (rc != -1)
+         SetWriteAddr(m, addr, rc);
+@@ -2745,7 +2849,7 @@ static i64 SysWrite(struct Machine *m, i32 fildes, i64 addr, u64 size) {
+     return ebadf();
+   if (size) {
+     InitIovs(&iv);
+-    if ((rc = AppendIovsReal(m, &iv, addr, size, PROT_READ)) != -1) {
++    if ((rc = AppendIovsReal(m, &iv, addr, size, PROT_READ_LINUX)) != -1) {
+       INTERRUPTIBLE(!norestart, rc = writev_impl(fildes, iv.p, iv.i));
+       if (rc != -1)
+         SetReadAddr(m, addr, rc);
+@@ -2797,7 +2901,7 @@ static i64 SysPread(struct Machine *m, i32 fildes, i64 addr, u64 size,
+     return -1;
+   if (size) {
+     InitIovs(&iv);
+-    if ((rc = AppendIovsReal(m, &iv, addr, size, PROT_WRITE)) != -1) {
++    if ((rc = AppendIovsReal(m, &iv, addr, size, PROT_WRITE_LINUX)) != -1) {
+       RESTARTABLE(rc = VfsPreadv(fildes, iv.p, iv.i, offset));
+       if (rc != -1)
+         SetWriteAddr(m, addr, rc);
+@@ -2820,7 +2924,7 @@ static i64 SysPwrite(struct Machine *m, i32 fildes, i64 addr, u64 size,
+     return -1;
+   if (size) {
+     InitIovs(&iv);
+-    if ((rc = AppendIovsReal(m, &iv, addr, size, PROT_READ)) != -1) {
++    if ((rc = AppendIovsReal(m, &iv, addr, size, PROT_READ_LINUX)) != -1) {
+ #ifndef __linux
+       // linux ignores the offset when the file was opened with O_APPEND
+       // and appends the data instead, whereas the bsds honor the offset.
+@@ -2881,7 +2985,8 @@ static i64 SysPreadv2(struct Machine *m, i32 fildes, i64 iovaddr, u32 iovlen,
+     return ebadf();
+   if (iovlen) {
+     InitIovs(&iv);
+-    if ((rc = AppendIovsGuest(m, &iv, iovaddr, iovlen, PROT_WRITE)) != -1) {
++    if ((rc = AppendIovsGuest(m, &iv, iovaddr, iovlen, PROT_WRITE_LINUX)) !=
++        -1) {
+       if (iv.i) {
+         if (offset == -1) {
+           INTERRUPTIBLE(!norestart, rc = readv_impl(fildes, iv.p, iv.i));
+@@ -2935,7 +3040,8 @@ static i64 SysPwritev2(struct Machine *m, i32 fildes, i64 iovaddr, u32 iovlen,
+     return ebadf();
+   if (iovlen) {
+     InitIovs(&iv);
+-    if ((rc = AppendIovsGuest(m, &iv, iovaddr, iovlen, PROT_READ)) != -1) {
++    if ((rc = AppendIovsGuest(m, &iv, iovaddr, iovlen, PROT_READ_LINUX)) !=
++        -1) {
+       if (iv.i) {
+         if (offset == -1) {
+           INTERRUPTIBLE(!norestart, rc = writev_impl(fildes, iv.p, iv.i));
+@@ -3091,7 +3197,7 @@ static i64 Getdents(struct Machine *m, i32 fildes, i64 addr, i64 size,
+     return einval();
+   if ((fd->oflags & O_DIRECTORY) != O_DIRECTORY)
+     return enotdir();
+-  if (!IsValidMemory(m, addr, size, PROT_WRITE))
++  if (!IsValidMemory(m, addr, size, PROT_WRITE_LINUX))
+     return -1;
+   if (VfsFstat(fildes, &st) || !st.st_nlink)
+     return enoent();
+@@ -3466,9 +3572,9 @@ static int SysGetCpu(struct Machine *m, i64 opt_out_cpu_addr,
+   u8 i32buf[4];
+   int rc, cpu, node;
+   if ((opt_out_cpu_addr &&
+-       !IsValidMemory(m, opt_out_cpu_addr, 4, PROT_WRITE)) ||
++       !IsValidMemory(m, opt_out_cpu_addr, 4, PROT_WRITE_LINUX)) ||
+       (opt_out_node_addr &&
+-       !IsValidMemory(m, opt_out_node_addr, 4, PROT_WRITE)))
++       !IsValidMemory(m, opt_out_node_addr, 4, PROT_WRITE_LINUX)))
+     return -1;
+   rc = GetCpu(&cpu, &node);
+   if (rc != -1) {
+@@ -3753,7 +3859,7 @@ static int SysFcntlSetownEx(struct Machine *m, i32 fildes, i64 addr) {
+ static int SysFcntlGetownEx(struct Machine *m, i32 fildes, i64 addr) {
+   int rc;
+   struct f_owner_ex_linux gowner;
+-  if (!IsValidMemory(m, addr, sizeof(gowner), PROT_WRITE))
++  if (!IsValidMemory(m, addr, sizeof(gowner), PROT_WRITE_LINUX))
+     return -1;
+ #ifdef HAVE_F_GETOWN_EX
+   int type;
+@@ -4163,10 +4269,12 @@ static int SysWait4(struct Machine *m, int pid, i64 opt_out_wstatus_addr,
+   struct rusage_linux grusage;
+   if ((options = XlatWait(options)) == -1)
+     return -1;
+-  if ((opt_out_wstatus_addr && !IsValidMemory(m, opt_out_wstatus_addr,
+-                                              sizeof(gwstatusb), PROT_WRITE)) ||
++  if ((opt_out_wstatus_addr &&
++       !IsValidMemory(m, opt_out_wstatus_addr, sizeof(gwstatusb),
++                      PROT_WRITE_LINUX)) ||
+       (opt_out_rusage_addr &&
+-       !IsValidMemory(m, opt_out_rusage_addr, sizeof(grusage), PROT_WRITE))) {
++       !IsValidMemory(m, opt_out_rusage_addr, sizeof(grusage),
++                      PROT_WRITE_LINUX))) {
+     return -1;
+   }
+ #ifdef HAVE_WAIT4
+@@ -4305,10 +4413,10 @@ static int SysPrlimit(struct Machine *m, i32 pid, i32 resource,
+ #ifndef TINY
+   if ((old_rlimit_addr &&
+        !IsValidMemory(m, old_rlimit_addr, sizeof(struct rlimit_linux),
+-                      PROT_WRITE)) &&
++                      PROT_WRITE_LINUX)) &&
+       (new_rlimit_addr &&
+        !IsValidMemory(m, new_rlimit_addr, sizeof(struct rlimit_linux),
+-                      PROT_READ))) {
++                      PROT_READ_LINUX))) {
+     return -1;
+   }
+ #endif
+@@ -4397,7 +4505,7 @@ static int SysSigaction(struct Machine *m, int sig, i64 act, i64 old,
+     return einval();
+   if (sig == SIGKILL_LINUX || sig == SIGSTOP_LINUX)
+     return einval();
+-  if (old && !IsValidMemory(m, old, sizeof(hand), PROT_WRITE))
++  if (old && !IsValidMemory(m, old, sizeof(hand), PROT_WRITE_LINUX))
+     return -1;
+   memset(&hand, 0, sizeof(hand));
+   if (act) {
+@@ -4424,7 +4532,7 @@ static int SysSigaction(struct Machine *m, int sig, i64 act, i64 old,
+           LOGF("sigaction() flags missing SA_RESTORER");
+           return einval();
+         }
+-        if (!IsValidMemory(m, Read64(hand.restorer), 1, PROT_EXEC)) {
++        if (!IsValidMemory(m, Read64(hand.restorer), 1, PROT_EXEC_LINUX)) {
+           LOGF("sigaction() SA_RESTORER at %" PRIx64 " isn't executable",
+                Read64(hand.restorer));
+           return -1;
+@@ -4578,7 +4686,7 @@ static int SysSetitimer(struct Machine *m, int which, i64 neuaddr,
+   const struct itimerval_linux *git = 0;
+   if ((neuaddr && !(git = (const struct itimerval_linux *)SchlepR(
+                         m, neuaddr, sizeof(*git)))) ||
+-      (oldaddr && !IsValidMemory(m, oldaddr, sizeof(gold), PROT_WRITE))) {
++      (oldaddr && !IsValidMemory(m, oldaddr, sizeof(gold), PROT_WRITE_LINUX))) {
+     return -1;
+   }
+   if (git) {
+@@ -4646,7 +4754,7 @@ static int SysNanosleep(struct Machine *m, i64 req, i64 rem) {
+   const struct timespec_linux *gtp;
+   struct timespec ts, now, deadline;
+   now = GetTime();
+-  if ((rem && !IsValidMemory(m, rem, sizeof(gtp), PROT_WRITE)) ||
++  if ((rem && !IsValidMemory(m, rem, sizeof(gtp), PROT_WRITE_LINUX)) ||
+       !(gtp = (const struct timespec_linux *)SchlepR(m, req, sizeof(*gtp)))) {
+     return -1;
+   }
+@@ -4838,7 +4946,7 @@ static int SysSigaltstack(struct Machine *m, i64 newaddr, i64 oldaddr) {
+         return enomem();
+       }
+       if (!IsValidMemory(m, Read64(ss->sp), Read64(ss->size),
+-                         PROT_READ | PROT_WRITE)) {
++                         PROT_READ_LINUX | PROT_WRITE_LINUX)) {
+         LOGF("sigaltstack ss_sp=%#" PRIx64 " ss_size=%#" PRIx64
+              " didn't exist with read+write permission",
+              Read64(ss->sp), Read64(ss->size));
+@@ -5821,7 +5929,7 @@ static i32 SysGetgroups(struct Machine *m, i32 size, i64 addr) {
+     ngroups_max = sysconf(_SC_NGROUPS_MAX);
+ #endif
+     size = MIN(size, ngroups_max);
+-    if (!IsValidMemory(m, addr, (size_t)size * 4, PROT_WRITE))
++    if (!IsValidMemory(m, addr, (size_t)size * 4, PROT_WRITE_LINUX))
+       return -1;
+     if (!(group = (gid_t *)AddToFreeList(m, malloc(size * sizeof(gid_t))))) {
+       return -1;
+@@ -6185,7 +6293,7 @@ static i32 EpollPwait(struct Machine *m, i32 epfd, i64 eventsaddr,
+   }
+   if (!IsValidMemory(m, eventsaddr,
+                      maxevents * sizeof(struct epoll_event_linux),
+-                     PROT_WRITE) ||
++                     PROT_WRITE_LINUX) ||
+       !(events = (struct epoll_event *)AddToFreeList(
+             m, calloc(maxevents, sizeof(struct epoll_event)))) ||
+       !(gevents = (struct epoll_event_linux *)AddToFreeList(
+@@ -6455,14 +6563,14 @@ void OpSyscall(P) {
+     SYSCALL(5, 0x036, "setsockopt", SysSetsockopt, STRACE_5);
+     SYSCALL(5, 0x037, "getsockopt", SysGetsockopt, STRACE_5);
+ #endif /* DISABLE_SOCKETS */
+-#ifdef HAVE_FORK
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
+     SYSCALL(0, 0x039, "fork", SysFork, STRACE_FORK);
+ #ifndef DISABLE_NONPOSIX
+     SYSCALL(0, 0x03A, "vfork", SysVfork, STRACE_VFORK);
+ #endif
+     SYSCALL(4, 0x03D, "wait4", SysWait4, STRACE_WAIT4);
+     SYSCALL(2, 0x03E, "kill", SysKill, STRACE_KILL);
+-#endif /* HAVE_FORK */
++#endif /* HAVE_FORK || HAVE_CLONE */
+ #ifdef HAVE_THREADS
+     SYSCALL(6, 0x0CA, "futex", SysFutex, STRACE_FUTEX);
+ #endif
+diff --git a/blink/tunables.h b/blink/tunables.h
+index 87a920e..4d2ee29 100644
+--- a/blink/tunables.h
++++ b/blink/tunables.h
+@@ -16,7 +16,7 @@
+ #define LINUX_VERSION       MKVERSION(LINUX_MAJOR, LINUX_MINOR, LINUX_PATCH)
+ #define BLINK_VERSION       MKVERSION(BLINK_MAJOR, BLINK_MINOR, BLINK_PATCH)
+ 
+-#if CAN_64BIT
++#if CAN_64BIT && defined(HAVE_MMAP)
+ // with linear memory, guest addresses are moved up by a random 4gb-aligned
+ // amount chosen once per process in InitMap(). this way the guest program
+ // can't collide with the blink executable, even if they're linked at the
+diff --git a/config.h.in b/config.h.in
+index 106956c..19f9781 100644
+--- a/config.h.in
++++ b/config.h.in
+@@ -19,6 +19,8 @@
+ #define DISABLE_NANFIX  // use --enable-nanfix for x86 nan semantics
+ 
+ // #define HAVE_FORK
++// #define HAVE_MMAP
++// #define HAVE_CLONE
+ // #define HAVE_SYNC
+ // #define HAVE_DUP3
+ // #define HAVE_PIPE2
+diff --git a/configure b/configure
+index 1ffcc03..cfd7562 100755
+--- a/configure
++++ b/configure
+@@ -659,10 +659,13 @@ fi
+ 
+ if [ -z "${DISABLE_FORK}" ]; then
+   ( config fork "checking for fork()... " uncomment "#define HAVE_FORK" ) &
++  ( config clone "checking for clone()... " uncomment "#define HAVE_CLONE" ) &
+ else
+   echo "checking for fork()... disabled"
+ fi
+ 
++( config mmap "checking for mmap()... " uncomment "#define HAVE_MMAP" ) &
++
+ if [ -z "${POSIX}" ]; then
+   ( config dup3 "checking for dup3()... " uncomment "#define HAVE_DUP3" ) &
+   ( config pipe2 "checking for pipe2()... " uncomment "#define HAVE_PIPE2" ) &
+diff --git a/tool/config/clone.c b/tool/config/clone.c
+new file mode 100644
+index 0000000..a89b302
+--- /dev/null
++++ b/tool/config/clone.c
+@@ -0,0 +1,31 @@
++// checks if clone() can start a process with a copy of our memory
++#include <sched.h>
++#include <signal.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++static volatile int g_value = 1;
++static _Alignas(16) char g_stack[65536];
++
++static int Child(void *arg) {
++  g_value = 2;
++  return *(int *)arg;
++}
++
++int main(int argc, char *argv[]) {
++  int ws, code = 42;
++  pid_t pid, rc;
++  pid = clone(Child, g_stack + sizeof(g_stack), SIGCHLD, &code);
++  if (pid == -1)
++    return 1;
++  rc = waitpid(pid, &ws, 0);
++  if (rc != pid)
++    return 2;
++  if (!WIFEXITED(ws))
++    return 3;
++  if (WEXITSTATUS(ws) != 42)
++    return 4;
++  if (g_value != 1)
++    return 5;
++  return 0;
++}
+diff --git a/tool/config/mmap.c b/tool/config/mmap.c
+new file mode 100644
+index 0000000..a9c2c4e
+--- /dev/null
++++ b/tool/config/mmap.c
+@@ -0,0 +1,25 @@
++// checks if mmap() works
++#include <stdio.h>
++#include <sys/mman.h>
++#include <unistd.h>
++
++int main(int argc, char *argv[]) {
++  FILE *f;
++  char *p;
++  long z = sysconf(_SC_PAGESIZE);
++  if (!(f = tmpfile()))
++    return 1;
++  if (ftruncate(fileno(f), z))
++    return 2;
++  p = (char *)mmap(0, z, PROT_READ | PROT_WRITE, MAP_SHARED, fileno(f), 0);
++  if (p == MAP_FAILED)
++    return 3;
++  p[0] = 1;
++  if (msync(p, z, MS_SYNC))
++    return 4;
++  if (mprotect(p, z, PROT_READ))
++    return 5;
++  if (munmap(p, z))
++    return 6;
++  return 0;
++}
