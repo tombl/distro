@@ -27,8 +27,113 @@ coreutils/tests/sort/sort-compress.sh	PASS	FAIL	fork
 coreutils/tests/touch/not-owner.sh	SKIP	PASS	native
 diffutils/brief-vs-stat-zero-kernel-lies	PASS	SKIP	kernel
 gawk/intformat	PASS	FAIL	cast
+git/t3302-notes-index-expensive: 3 - notes timing with /usr/bin/time	SKIP	PASS	native
+git/t4205-log-pretty-formats: 117 - log --pretty with overflowing wrapping directive	PASS	SKIP	long
+git/t4205-log-pretty-formats: 118 - log --pretty with overflowing padding directive	PASS	SKIP	long
 git/t5000-tar-tree: 82 - set up repository with huge blob	PASS	SKIP	long
 git/t5000-tar-tree: 83 - generate tar with huge size	PASS	SKIP	long
+git/t7527-builtin-fsmonitor: 1 - explicit daemon start and stop	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 10 - status implicitly starts daemon	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 11 - edit some files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 12 - create some files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 13 - delete some files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 14 - rename some files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 15 - rename directory	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 16 - file changes to directory	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 17 - directory changes to a file	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 18 - rapid nested directory creation	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 19 - flush cached data	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 2 - implicit daemon start	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 20 - setup worktree base	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 21 - worktree with .git file	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 22 - cleanup worktrees	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 23 - Matrix: setup for untracked-cache,fsmonitor matrix	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 24 - Matrix[uc:false] disable untracked cache	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 25 - Matrix[uc:false][fsm:false] disable fsmonitor	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 26 - Matrix[uc:false][fsm:false] edit_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 27 - Matrix[uc:false][fsm:false] delete_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 28 - Matrix[uc:false][fsm:false] create_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 29 - Matrix[uc:false][fsm:false] rename_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 3 - implicit daemon stop (delete .git)	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 30 - Matrix[uc:false][fsm:false] file_to_directory	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 31 - Matrix[uc:false][fsm:false] directory_to_file	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 32 - Matrix[uc:false][fsm:false] move_directory_contents_deeper	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 33 - Matrix[uc:false][fsm:false] move_directory_up	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 34 - Matrix[uc:false][fsm:false] move_directory	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 35 - Matrix[uc:false][fsm:true] enable fsmonitor	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 36 - Matrix[uc:false][fsm:true] edit_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 37 - Matrix[uc:false][fsm:true] delete_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 38 - Matrix[uc:false][fsm:true] create_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 39 - Matrix[uc:false][fsm:true] rename_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 4 - implicit daemon stop (rename .git)	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 40 - Matrix[uc:false][fsm:true] file_to_directory	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 41 - Matrix[uc:false][fsm:true] directory_to_file	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 42 - Matrix[uc:false][fsm:true] move_directory_contents_deeper	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 43 - Matrix[uc:false][fsm:true] move_directory_up	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 44 - Matrix[uc:false][fsm:true] move_directory	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 45 - Matrix[uc:false][fsm:true] disable fsmonitor at end	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 46 - Matrix[uc:true] enable untracked cache	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 47 - Matrix[uc:true][fsm:false] disable fsmonitor	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 48 - Matrix[uc:true][fsm:true] enable fsmonitor	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 49 - Matrix[uc:true][fsm:true] edit_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 5 - implicit daemon stop (rename GIT~1)	SKIP	missing	inotify
+git/t7527-builtin-fsmonitor: 50 - Matrix[uc:true][fsm:true] delete_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 51 - Matrix[uc:true][fsm:true] create_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 52 - Matrix[uc:true][fsm:true] rename_files	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 53 - Matrix[uc:true][fsm:true] file_to_directory	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 54 - Matrix[uc:true][fsm:true] directory_to_file	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 55 - Matrix[uc:true][fsm:true] move_directory_contents_deeper	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 56 - Matrix[uc:true][fsm:true] move_directory_up	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 57 - Matrix[uc:true][fsm:true] move_directory	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 58 - Matrix[uc:true][fsm:true] disable fsmonitor at end	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 59 - unicode in repo root path: u_c3_a6__	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 6 - implicit daemon stop (rename GIT~2)	SKIP	missing	inotify
+git/t7527-builtin-fsmonitor: 60 - unicode in repo root path: u_e2_99_ab__	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 61 - submodule setup	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 62 - submodule always visited	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 63 - submodule absorbgitdirs implicitly starts daemon	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 64 - submodule implicitly starts daemon by pull	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 65 - case insensitive+preserving	SKIP	missing	inotify
+git/t7527-builtin-fsmonitor: 66 - Unicode nfc/nfd	SKIP	missing	inotify
+git/t7527-builtin-fsmonitor: 67 - split-index and FSMonitor work well together	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 68 - fsmonitor subdir case wrong on disk	SKIP	missing	inotify
+git/t7527-builtin-fsmonitor: 69 - fsmonitor file case wrong on disk	SKIP	missing	inotify
+git/t7527-builtin-fsmonitor: 7 - cannot start multiple daemons	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 8 - setup	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: 9 - update-index implicitly starts daemon	PASS	missing	inotify
+git/t7527-builtin-fsmonitor: all	missing	SKIP	inotify
+git/t7900-maintenance: - timed out	missing	FAIL	background
+git/t7900-maintenance: 72 - --detach holds maintenance lock until daemonized child exits	PASS	missing	background
+git/t7900-maintenance: 73 - --detach causes maintenance to run in background	PASS	missing	background
+git/t7900-maintenance: 74 - repacking loose objects is quiet	PASS	missing	background
+git/t7900-maintenance: 75 - maintenance aborts with existing lock file	PASS	missing	background
+git/t9210-scalar: 10 - scalar register --no-maintenance	PASS	FAIL	inotify
+git/t9210-scalar: 12 - scalar clone	PASS	FAIL	inotify
+git/t9210-scalar: 13 - scalar clone --no-... opts	PASS	FAIL	inotify
+git/t9210-scalar: 14 - scalar reconfigure	PASS	FAIL	inotify
+git/t9210-scalar: 15 - scalar reconfigure --all with includeIf.onbranch	PASS	FAIL	inotify
+git/t9210-scalar: 16 - scalar reconfigure --all with detached HEADs	PASS	FAIL	inotify
+git/t9210-scalar: 17 - `reconfigure -a` removes stale config entries	PASS	FAIL	inotify
+git/t9210-scalar: 2 - scalar invoked on enlistment root	PASS	FAIL	inotify
+git/t9210-scalar: 20 - scalar supports -c/-C	PASS	FAIL	inotify
+git/t9210-scalar: 22 - scalar diagnose	PASS	FAIL	inotify
+git/t9210-scalar: 3 - scalar invoked on enlistment src repo	PASS	FAIL	inotify
+git/t9210-scalar: 4 - scalar invoked when enlistment root and repo are the same	PASS	FAIL	inotify
+git/t9210-scalar: 7 - scalar register starts fsmon daemon	PASS	FAIL	inotify
+git/t9210-scalar: 8 - scalar register warns when background maintenance fails	PASS	FAIL	inotify
+git/t9210-scalar: 9 - scalar unregister	PASS	FAIL	inotify
+git/t9211-scalar-clone: 11 - progress without tty	PASS	FAIL	inotify
+git/t9211-scalar-clone: 12 - scalar clone warns when background maintenance fails	PASS	FAIL	inotify
+git/t9211-scalar-clone: 13 - scalar clone --no-maintenance	PASS	FAIL	inotify
+git/t9211-scalar-clone: 14 - `scalar clone --no-src`	PASS	FAIL	inotify
+git/t9211-scalar-clone: 2 - creates content in enlistment root	PASS	FAIL	inotify
+git/t9211-scalar-clone: 3 - with spaces	PASS	FAIL	inotify
+git/t9211-scalar-clone: 4 - partial clone if supported by server	PASS	FAIL	inotify
+git/t9211-scalar-clone: 5 - fall back on full clone if partial unsupported	PASS	FAIL	inotify
+git/t9211-scalar-clone: 6 - initializes sparse-checkout by default	PASS	FAIL	inotify
+git/t9211-scalar-clone: 7 - --full-clone does not create sparse-checkout	PASS	FAIL	inotify
+git/t9211-scalar-clone: 8 - --single-branch clones HEAD only	PASS	FAIL	inotify
+git/t9211-scalar-clone: 9 - --no-single-branch clones all branches	PASS	FAIL	inotify
 grep/stack-overflow	PASS	FAIL	stack
 make/misc/fopen-fail	FAIL	PASS	native
 tar/174 storing sparse file using seek method	PASS	SKIP	ramfs
