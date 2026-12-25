@@ -1,9 +1,9 @@
 # A linker script for the kernel
 
-wasm-ld can read a linker script with 632 new lines, or 722 with a lexer of its
-own, and the kernel then links and boots with upstream's `vmlinux.lds.h` unedited. `sections.pl`,
-`sections.json`, wasm2wat, `chosen.sections`, `init_sections()` and the per-cpu
-remap are gone, on 7.1.5 and on Linux 7.4.
+wasm-ld can read a linker script with 722 new lines, and the kernel then links and
+boots with upstream's `vmlinux.lds.h` unedited. `sections.pl`, `sections.json`,
+wasm2wat, `chosen.sections`, `init_sections()` and the per-cpu remap are gone, on
+7.1.5 and on Linux 7.4.
 
 It is smaller than #120 and #122 together and equally fast. In distro, 156 of 157
 checks pass with it, including the guest suite in Node and the browser suites in
@@ -11,18 +11,17 @@ Chromium, Firefox and WebKit. The other, `formatting`, failed only on the scratc
 package that supplied the prebuilt kernel, and passes on the branch itself. The
 kernel was prebuilt because no toolchain with this wasm-ld is pinned yet.
 
-This is a prototype on branches in three repositories. Two decisions are open:
-which lexer to use, and how the kernel repository's own CI gets a linker that
-reads scripts.
+This is a prototype on branches in three repositories. Tom has decided that
+wasm-ld gets its own lexer, and that the kernel repository's CI goes away.
 
 | Repository | Branch | What it holds |
 | --- | --- | --- |
-| tombl/llvm-project | `lld/wasm-linker-script` | Script support, on `wasm-linux-23` |
-| tombl/llvm-project | `lld/wasm-linker-script-own-lexer` | The same, with a private lexer and `lld/ELF` untouched |
+| tombl/llvm-project | `lld/linker-script` | Script support with its own lexer, on `wasm-linux-23` |
 | tombl/linux | `wasm-linker-script` | The script, on `wasm` 1924d3a0aac8 |
+| tombl/linux | `ci/remove` | The removal of the CI workflow, on `wasm` |
 | tombl/distro | `kernel/linker-script` | The host without section addresses |
 
-## Lexer: write our own, 90 lines, and leave ELF alone
+## Lexer: our own, 90 lines, with ELF left alone
 
 The first report proposed moving ELF's lexer to `lld/Common`. That was based on
 an estimate that a private lexer costs 60 lines. We have now written both, and
@@ -100,8 +99,8 @@ output sections while it parses.
 
 Ours is 191 lines of `LinkerScript.cpp`, counted from code. The rest of that
 file and its header, 350 lines, places the data. With the hooks in the driver,
-the writer and the garbage collector, `lld/wasm` grows by 632 lines, plus 475
-lines of tests.
+the writer, the garbage collector and the lexer, `lld/wasm` grows by 722 lines,
+plus 475 lines of tests.
 
 It accepts `SECTIONS`, output sections with `AT()` and `ALIGN()`, assignments,
 `.`, `ALIGN`, `ADDR`, `KEEP`, `SORT`, `SORT_BY_NAME`, `SORT_BY_ALIGNMENT`,
@@ -232,8 +231,7 @@ section, and neither is stored in the file.
 | --- | --- | --- |
 | linux | 645 | 136 |
 | distro | 15 | 2 |
-| llvm-project, `lld/wasm` and its docs | 6 | 668 |
-| llvm-project, the lexer move | 26 | 28 |
+| llvm-project, `lld/wasm` and its docs | 6 | 758 |
 | llvm-project, tests | 0 | 475 |
 
 | linux file | Removed | Added |
@@ -271,8 +269,11 @@ initramfs. The import `boot.get_initramfs` is gone, and none was added.
 
 ## Things to know before landing it
 
-- **The kernel repository's CI would break.** It builds with stock LLVM 19 from
-  nixpkgs, whose wasm-ld has no `-T`.
+- **The kernel repository's CI goes first.** It builds with stock LLVM 19 from
+  nixpkgs, whose wasm-ld has no `-T`. The `ci` ruleset on `wasm` requires its
+  `build` check, so that rule has to go when the workflow does.
+- `flake.nix` in the kernel repository uses the same LLVM 19, so `nix build` there
+  stops working when the script lands.
 - #90 also touches `sections.*`, so it needs a rebase if this lands first.
 - Freeing init memory now works, and returns 128 KB after boot.
 - `clear_warn_once` looked for `.data.once`, but the section is `.data..once`. The
