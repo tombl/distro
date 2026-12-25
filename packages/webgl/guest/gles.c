@@ -6,6 +6,7 @@
 #include <string.h>
 #include <time.h>
 #include "gl.h"
+#define GL_GLEXT_PROTOTYPES
 #include <GLES2/gl2ext.h>
 
 #define BATCH_SIZE (256 * 1024)
@@ -495,6 +496,16 @@ GL_APICALL GLboolean GL_APIENTRY glUnmapBuffer(GLenum target)
 	return GL_TRUE;
 }
 
+GL_APICALL void *GL_APIENTRY glMapBufferOES(GLenum target, GLenum access)
+{
+	GLint size = 0;
+	(void)access;
+	glGetBufferParameteriv(target, GL_BUFFER_SIZE, &size);
+	return glMapBufferRange(target, 0, size, GL_MAP_WRITE_BIT);
+}
+
+GL_APICALL GLboolean GL_APIENTRY glUnmapBufferOES(GLenum target) { return glUnmapBuffer(target); }
+
 GL_APICALL void GL_APIENTRY glGetBufferPointerv(GLenum target, GLenum pname, void **params)
 {
 	struct gl_mapping *map = mapping(target);
@@ -693,6 +704,8 @@ void gl_swap(struct gl_context *gl, GLuint surface)
 }
 
 static const struct { const char *name; void *proc; } procs[] = {
+	{ "glMapBufferOES", (void *)glMapBufferOES },
+	{ "glUnmapBufferOES", (void *)glUnmapBufferOES },
 #include "procs.gen.h"
 };
 

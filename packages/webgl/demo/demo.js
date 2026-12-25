@@ -9,7 +9,11 @@ const params = new URLSearchParams(location.search);
 const canvas = document.querySelector("#screen");
 const element = document.querySelector("#log");
 const log = (text) => { element.textContent += text; };
-const bytes = async (path) => new Uint8Array(await (await fetch(path)).arrayBuffer());
+const bytes = async (path) => {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+};
 
 const { lg } = await create();
 const gl = lg.init(canvas);
@@ -81,6 +85,12 @@ globalThis.run = async (program, env = "", args = []) => {
   const [status] = await Promise.all([child.status, pipe(child.stdout), pipe(child.stderr)]);
   log(`${program}: ${JSON.stringify(status)}\n`);
   return { status, output };
+};
+globalThis.unpack = async (archive, directory) => {
+  await agent.fs.writeFile("/tmp/archive.tar", await bytes(`/build/${archive}`));
+  const { status, stderr } = await agent.run(["sh", "-c",
+    `mkdir -p ${directory} && tar -C ${directory} -xf /tmp/archive.tar && rm /tmp/archive.tar`]);
+  if (!status.success) throw new Error(new TextDecoder().decode(stderr));
 };
 globalThis.ready = true;
 if (params.has("run")) await globalThis.run(params.get("run"), params.get("env") ?? "", params.getAll("arg"));

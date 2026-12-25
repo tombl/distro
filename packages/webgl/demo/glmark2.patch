@@ -1,0 +1,74 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index 3d6fff8..9d65ea6 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -49,6 +49,8 @@
+ #include "native-state-win32.h"
+ #elif GLMARK2_USE_NULL
+ #include "native-state-null.h"
++#elif GLMARK2_USE_FBDEV
++#include "native-state-fbdev.h"
+ #endif
+ 
+ #if GLMARK2_USE_EGL
+@@ -174,6 +176,8 @@ main(int argc, char *argv[])
+     NativeStateWin32 native_state;
+ #elif GLMARK2_USE_NULL
+     NativeStateNull native_state;
++#elif GLMARK2_USE_FBDEV
++    NativeStateFbdev native_state;
+ #endif
+ 
+     if (!Options::parse_args(argc, argv))
+diff --git a/src/native-state-fbdev.h b/src/native-state-fbdev.h
+new file mode 100644
+index 0000000..45c3005
+--- /dev/null
++++ b/src/native-state-fbdev.h
+@@ -0,0 +1,29 @@
++#ifndef GLMARK2_NATIVE_STATE_FBDEV_H_
++#define GLMARK2_NATIVE_STATE_FBDEV_H_
++
++#include "native-state-null.h"
++
++/* One full-screen window, described by the EGL library's fbdev_window. */
++class NativeStateFbdev : public NativeStateNull
++{
++public:
++    bool create_window(WindowProperties const& properties) override
++    {
++        if (!NativeStateNull::create_window(properties))
++            return false;
++        window_.width = properties.width;
++        window_.height = properties.height;
++        return true;
++    }
++
++    void* window(WindowProperties& properties) override
++    {
++        NativeStateNull::window(properties);
++        return &window_;
++    }
++
++private:
++    struct { unsigned short width, height; } window_;
++};
++
++#endif /* GLMARK2_NATIVE_STATE_FBDEV_H_ */
+diff --git a/src/shared-library.cpp b/src/shared-library.cpp
+index 8fd6292..3de0b27 100644
+--- a/src/shared-library.cpp
++++ b/src/shared-library.cpp
+@@ -25,6 +25,12 @@
+ 
+ #if defined(WIN32)
+ #include <windows.h>
++#elif GLMARK2_USE_FBDEV
++/* EGL and GLES are linked in. */
++extern "C" void *eglGetProcAddress(const char *);
++#define dlopen(name, flags) (static_cast<void*>(this))
++#define dlclose(handle)
++#define dlsym(handle, symbol) eglGetProcAddress(symbol)
+ #else
+ #include <dlfcn.h>
+ #endif

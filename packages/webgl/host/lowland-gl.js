@@ -222,7 +222,93 @@ addToLibrary({
     GL.syncs[id] = sync;
   },
   lgShaderSource__deps: ["$GL"],
-  lgShaderSource: (shader, source) => GLctx.shaderSource(GL.shaders[shader], UTF8ToString(source)),
+  lgShaderSource: (name, source) => {
+    const shader = GL.shaders[name];
+    shader.original = UTF8ToString(source);
+    shader.translated = false;
+    GLctx.shaderSource(shader, shader.original);
+  },
+  // WebGL limits loops and indexing in GLSL ES 1.00 to what its specification
+  // requires, while OpenGL ES drivers take more, so compile old shaders as
+  // GLSL ES 3.00. The original is the fallback when the translation fails.
+  $lg_translate: (shader) => {
+    const source = shader.original;
+    const version = /^\s*#version\s+(\d+)/m.exec(source);
+    if (version && version[1] !== "100") return null;
+    // Names that 3.00 reserves. Renaming a uniform would hide it.
+    const code = source.replace(/\/\*[^]*?\*\/|\/\/.*/g, "");
+    if (/\b(texture|sample|flat|smooth|centroid|layout|switch|case|default|uint)\b/.test(code)) return null;
+    const fragment = GLctx.getShaderParameter(shader, 0x8b4f) === 0x8b30;
+    const defines = ["#version 300 es", "#define texture2D texture", "#define textureCube texture",
+      "#define texture2DProj textureProj", "#define texture2DLod textureLod",
+      "#define texture2DLodEXT textureLod", "#define texture2DProjLod textureProjLod",
+      "#define textureCubeLod textureLod", "#define textureCubeLodEXT textureLod",
+      "#define texture2DGradEXT textureGrad", "#define lg_derivatives 1"];
+    if (fragment) {
+      defines.push("#define varying in", "#define gl_FragDepthEXT gl_FragDepth");
+      if (/\bgl_FragData\b/.test(code)) {
+        const count = 1 + Math.max(0, ...[...code.matchAll(/\bgl_FragData\s*\[\s*(\d+)/g)].map((m) => +m[1]));
+        defines.push("#define gl_FragData lg_FragData", `out highp vec4 lg_FragData[${count}];`);
+      } else {
+        defines.push("#define gl_FragColor lg_FragColor", "out highp vec4 lg_FragColor;");
+      }
+    } else {
+      defines.push("#define attribute in", "#define varying out");
+    }
+    const body = source.replace(/^\s*#version.*$/m, "").replace(/^\s*#extension.*$/gm, "")
+      .replace(/\bGL_OES_standard_derivatives\b/g, "lg_derivatives");
+    return `${defines.join("\n")}\n#line 1\n${body}`;
+  },
+  glCompileShader__deps: ["$GL", "$lg_translate"],
+  glCompileShader: (name) => {
+    const shader = GL.shaders[name];
+    const translated = shader.original && lg_translate(shader);
+    shader.translated = !!translated;
+    if (translated) GLctx.shaderSource(shader, translated);
+    GLctx.compileShader(shader);
+  },
+  $lg_untranslate: (shader) => {
+    console.debug("GLSL translation dropped:", GLctx.getShaderInfoLog(shader));
+    shader.translated = false;
+    GLctx.shaderSource(shader, shader.original);
+    GLctx.compileShader(shader);
+  },
+  glLinkProgram__deps: ["$GL", "$lg_untranslate"],
+  glLinkProgram: (name) => {
+    const program = GL.programs[name];
+    // Both stages must be the same version.
+    const shaders = GLctx.getAttachedShaders(program);
+    const old = (shader) => !shader.translated && !/^\s*#version\s+300/m.test(shader.original);
+    if (shaders.some(old)) for (const shader of shaders) if (shader.translated) lg_untranslate(shader);
+    GLctx.linkProgram(program);
+    // As in Emscripten's glLinkProgram: forget the old uniform locations.
+    program.uniformLocsById = 0;
+    program.uniformSizeAndIdsByName = {};
+  },
+  // Emscripten counts UTF-16 units, not bytes, in the lengths.
+  glGetShaderiv__deps: ["$GL", "$lg_untranslate"],
+  glGetShaderiv: (name, pname, out) => {
+    const shader = GL.shaders[name];
+    const text = pname === 0x8b84 ? GLctx.getShaderInfoLog(shader)
+      : pname === 0x8b88 ? shader.original : null;
+    if (pname === 0x8b81 && shader.translated && !GLctx.getShaderParameter(shader, pname))
+      lg_untranslate(shader);
+    HEAP32[out >> 2] = pname === 0x8b84 || pname === 0x8b88
+      ? (text ? lengthBytesUTF8(text) + 1 : 0)
+      : Number(GLctx.getShaderParameter(shader, pname));
+  },
+  glGetShaderSource: (name, size, length, out) => {
+    const written = stringToUTF8(GL.shaders[name].original ?? "", out, size);
+    if (length) HEAP32[length >> 2] = written;
+  },
+  $lg_sized: (internal, format, type) => {
+    if (internal !== format) return internal;
+    if (format === 0x1902) return type === 0x1403 ? 0x81a5 : type === 0x1405 ? 0x81a6 : 0x8cac;
+    if (format === 0x84f9) return 0x88f0;
+    if (type === 0x1406 || type === 0x8d61)
+      return ({ 0x1908: [0x8814, 0x881a], 0x1907: [0x8815, 0x881b] })[format]?.[type === 0x1406 ? 0 : 1] ?? internal;
+    return internal;
+  },
   lgTransformFeedbackVaryings__deps: ["$GL"],
   lgTransformFeedbackVaryings: (program, mode, size, names) => {
     const list = [];
@@ -235,6 +321,12 @@ addToLibrary({
   lgGetStringi__deps: ["glGetStringi", "$stringToUTF8"],
   lgGetStringi: (name, index, size, out) => {
     stringToUTF8(UTF8ToString(_glGetStringi(name, index)), out, size);
+  },
+  // What guest/gles.c adds.
+  $webglGetExtensions: () => {
+    const names = getEmscriptenSupportedExtensions(GLctx);
+    return [...names, ...names.map((name) => `GL_${name}`), "GL_OES_mapbuffer",
+      "GL_OES_depth_texture", "GL_OES_standard_derivatives"];
   },
   lgGetBufferSubData: (target, offset, size, out) =>
     GLctx.getBufferSubData(target, offset, HEAPU8, out, size),

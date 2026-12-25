@@ -219,6 +219,8 @@ function host_case({ name, ret, args, opcode }) {
     if (kind === "q") return `(HEAP32[${at()}] ? p * 4 : 0) + HEAP32[${at()}]`;
     return `lg_out(reply, HEAP32[${at()}])`;
   });
+  // OpenGL ES 2 extensions pass unsized formats, which WebGL2 wants sized.
+  if (name === "glTexImage2D") values[2] = `lg_sized(${values[2]}, ${values[6]}, ${values[7]})`;
   const call = `_${name}(${values.join(", ")})`;
   const body = ret === "void" ? `${call};` : `HEAP32[reply >> 2] = ${call};`;
   return `      case ${opcode}: ${body}${STATE.has(name) ? ` if (record) lg.record(lg.client, "${name}", p, header >>> 10);` : ""} break;`;
@@ -248,16 +250,23 @@ addToLibrary({
   // Runs the commands in words [p, end). Results go to \`reply\`, a byte
   // address. Returns the number of commands run. \`record\` remembers those
   // that set state.
-  $lg_decode__deps: ["$lg", "$lg_state_key", "$lg_pointer", "$lg_out", "$lg_u64", ${guest_names.map((n) => `"${n}"`).join(", ")}],
+  $lg_decode__deps: ["$lg", "$lg_state_key", "$lg_pointer", "$lg_out", "$lg_u64", "$lg_sized", ${guest_names.map((n) => `"${n}"`).join(", ")}],
   $lg_decode: (p, end, reply, record) => {
     let count = 0;
-    for (; p < end; count++) {
+    while (p < end) try {
+      for (; p < end; count++) {
       const header = HEAPU32[p];
       switch (header & 1023) {
 ${commands.map(host_case).join("\n")}
       default: throw new Error(\`unknown GL command \${header & 1023}\`);
       }
       p += header >>> 10;
+      }
+    } catch (error) {
+      // WebGL throws when given an object of the wrong kind or none.
+      if (!(error instanceof TypeError)) throw error;
+      GL.recordError(0x0502);
+      p += HEAPU32[p] >>> 10;
     }
     return count;
   },

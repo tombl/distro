@@ -226,11 +226,10 @@ EGLBoolean eglMakeCurrent(EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLC
 	current_surface = surface;
 	if (!context)
 		return EGL_TRUE;
-	if (surface && !surface->owner) {
+	if (surface && surface->owner != context) {
+		/* The other context may be gone, so its contents are lost. */
 		surface->owner = context;
 		gl_surface(surface->id, surface->width, surface->height, 0);
-	} else if (surface && surface->owner != context) {
-		return fail(EGL_BAD_MATCH);
 	}
 	gl_bind_surface(surface ? surface->id : 0);
 	if (surface && !gl_current()->had_surface) {
