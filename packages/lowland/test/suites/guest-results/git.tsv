@@ -1,0 +1,16 @@
+# git 2.55.0, for expected.tsv: the tests whose result differs in a guest, in
+# the first quarter of the suite (--shard 1/4, 262 of 1046 scripts). The other
+# three quarters have not run in a guest.
+# guest: 8582 PASS, 450 SKIP, 55 XFAIL. native: 8584 PASS, 448 SKIP, 55 XFAIL.
+#
+# At the 120 s limit 16 scripts were killed. They passed with --limit 1800:
+# t0000 t0027 t1092 t1450 t1510 t3305 t3426 t4137 t5324 t5411 t5516 t5520 t5572
+# t5616 t6423 t7003. With three at once those 16 took 24 minutes. t0027 was the
+# slowest, with about 10 minutes.
+#
+# Causes:
+#   long  It is for a long of 64 bits.
+#
+# test	native	lowland	cause
+git/t5000-tar-tree: 82 - set up repository with huge blob	PASS	SKIP	long
+git/t5000-tar-tree: 83 - generate tar with huge size	PASS	SKIP	long
