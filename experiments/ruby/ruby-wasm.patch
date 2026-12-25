@@ -1,0 +1,430 @@
+diff --git a/cont.c b/cont.c
+index 0cce78a..5d2547b 100644
+--- a/cont.c
++++ b/cont.c
+@@ -481,6 +481,13 @@ fiber_pool_allocate_memory(size_t * count, size_t stride)
+         }
+ #else
+         errno = 0;
++#ifdef __wasm__
++        void * base;
++        errno = posix_memalign(&base, RB_PAGE_SIZE, (*count)*stride);
++        if (!errno) return base;
++        *count = (*count) >> 1;
++        continue;
++#else
+         size_t mmap_size = (*count)*stride;
+         void * base = mmap(NULL, mmap_size, PROT_READ | PROT_WRITE, FIBER_STACK_FLAGS, -1, 0);
+ 
+@@ -498,6 +505,7 @@ fiber_pool_allocate_memory(size_t * count, size_t stride)
+ #endif
+             return base;
+         }
++#endif
+ #endif
+     }
+ 
+@@ -565,8 +573,8 @@ fiber_pool_expand(struct fiber_pool * fiber_pool, size_t count)
+             errno = error;
+             return NULL;
+         }
+-#elif defined(__wasi__)
+-        // wasi-libc's mprotect emulation doesn't support PROT_NONE.
++#elif defined(__wasm__)
++        // There is no memory protection.
+         (void)page;
+ #else
+         if (mprotect(page, RB_PAGE_SIZE, PROT_NONE) < 0) {
+@@ -653,6 +661,8 @@ fiber_pool_allocation_free(struct fiber_pool_allocation * allocation)
+ 
+ #ifdef _WIN32
+     VirtualFree(allocation->base, 0, MEM_RELEASE);
++#elif defined(__wasm__)
++    free(allocation->base);
+ #else
+     munmap(allocation->base, allocation->stride * allocation->count);
+ #endif
+@@ -795,7 +805,7 @@ fiber_pool_stack_free(struct fiber_pool_stack * stack)
+     // In addition, it's actually slightly desirable to not do anything here,
+     // but that results in higher memory usage.
+ 
+-#ifdef __wasi__
++#ifdef __wasm__
+     // WebAssembly doesn't support madvise, so we just don't do anything.
+ #elif VM_CHECK_MODE > 0 && defined(MADV_DONTNEED)
+     if (!advice) advice = MADV_DONTNEED;
+@@ -1595,7 +1605,7 @@ cont_restore_thread(rb_context_t *cont)
+             rb_raise(rb_eRuntimeError, "can't call across trace_func");
+         }
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+         if (th->ec->tag != sec->tag) {
+             /* find the lowest common ancestor tag of the current EC and the saved EC */
+ 
+diff --git a/eval_intern.h b/eval_intern.h
+index 91808f1..804100b 100644
+--- a/eval_intern.h
++++ b/eval_intern.h
+@@ -33,7 +33,7 @@ pass_passed_block_handler(rb_execution_context_t *ec)
+ #endif
+ 
+ #include <stdio.h>
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ # include "wasm/setjmp.h"
+ #else
+ # include <setjmp.h>
+diff --git a/gc.c b/gc.c
+index 8b67d5f..f1f986e 100644
+--- a/gc.c
++++ b/gc.c
+@@ -19,7 +19,7 @@
+ # include "ruby/ruby.h"
+ #endif
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ # include "wasm/setjmp.h"
+ # include "wasm/machine.h"
+ #else
+@@ -2884,7 +2884,7 @@ rb_gc_location(VALUE value)
+     return gc_location_internal(rb_gc_get_objspace(), value);
+ }
+ 
+-#if defined(__wasm__)
++#if defined(__EMSCRIPTEN__) || defined(__wasi__)
+ 
+ 
+ static VALUE *rb_stack_range_tmp[2];
+diff --git a/gc/default/default.c b/gc/default/default.c
+index 0ea63f4..1f6ec0c 100644
+--- a/gc/default/default.c
++++ b/gc/default/default.c
+@@ -170,7 +170,7 @@ static RB_THREAD_LOCAL_SPECIFIER int malloc_increase_local;
+ #endif
+ 
+ #ifndef GC_CAN_COMPILE_COMPACTION
+-#if defined(__wasi__) /* WebAssembly doesn't support signals */
++#if defined(__wasm__) /* WebAssembly doesn't support signals */
+ # define GC_CAN_COMPILE_COMPACTION 0
+ #else
+ # define GC_CAN_COMPILE_COMPACTION 1
+@@ -3170,7 +3170,7 @@ protect_page_body(struct heap_page_body *body, DWORD protect)
+     DWORD old_protect;
+     return VirtualProtect(body, HEAP_PAGE_SIZE, protect, &old_protect) != 0;
+ }
+-#elif defined(__wasi__)
++#elif defined(__wasm__)
+ // wasi-libc's mprotect emulation does not support PROT_NONE
+ enum {HEAP_PAGE_LOCK, HEAP_PAGE_UNLOCK};
+ #define protect_page_body(body, protect) 1
+diff --git a/include/ruby/ruby.h b/include/ruby/ruby.h
+index ca794bc..eb6cb1b 100644
+--- a/include/ruby/ruby.h
++++ b/include/ruby/ruby.h
+@@ -434,7 +434,7 @@ __extension__({ \
+     RUBY__ASAN_DEFAULT_OPTIONS \
+     /* RUBY_GLOBAL_SETUP end */
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ int rb_wasm_rt_start(int (*)(int, char **), int, char **);
+ # define ruby_start_main rb_wasm_rt_start
+ #else
+diff --git a/io.c b/io.c
+index cdfa370..a0b5535 100644
+--- a/io.c
++++ b/io.c
+@@ -7892,7 +7892,7 @@ static int
+ is_popen_fork(VALUE prog)
+ {
+     if (RSTRING_LEN(prog) == 1 && RSTRING_PTR(prog)[0] == '-') {
+-#if !defined(HAVE_WORKING_FORK)
++#if !defined(HAVE_WORKING_FORK) || defined(CANNOT_FORK_WITH_PTHREAD)
+         rb_raise(rb_eNotImpError,
+                  "fork() function is unimplemented on this machine");
+ #else
+diff --git a/io_buffer.c b/io_buffer.c
+index 5bf7b75..0229f7e 100644
+--- a/io_buffer.c
++++ b/io_buffer.c
+@@ -71,6 +71,12 @@ io_buffer_map_memory(size_t size, int flags)
+     if (!base) {
+         rb_sys_fail("io_buffer_map_memory:VirtualAlloc");
+     }
++#elif defined(__wasm__)
++    // No other process can share it: that takes a fork.
++    void * base;
++    int err = posix_memalign(&base, RUBY_IO_BUFFER_PAGE_SIZE, size);
++    if (err) rb_syserr_fail(err, "io_buffer_map_memory:posix_memalign");
++    memset(base, 0, size);
+ #else
+     int mmap_flags = MAP_ANONYMOUS;
+     if (flags & RB_IO_BUFFER_SHARED) {
+@@ -132,6 +138,9 @@ io_buffer_map_file(struct rb_io_buffer *buffer, int descriptor, size_t size, rb_
+     }
+ 
+     buffer->mapping = mapping;
++#elif defined(__wasm__)
++    void *base = NULL;
++    rb_notimplement();
+ #else
+     int protect = PROT_READ, access = 0;
+ 
+@@ -244,6 +253,8 @@ io_buffer_free(struct rb_io_buffer *buffer)
+             else {
+                 VirtualFree(buffer->base, 0, MEM_RELEASE);
+             }
++#elif defined(__wasm__)
++            free(buffer->base);
+ #else
+             munmap(buffer->base, buffer->size);
+ #endif
+diff --git a/prism/defines.h b/prism/defines.h
+index 8ed23be..4125804 100644
+--- a/prism/defines.h
++++ b/prism/defines.h
+@@ -125,7 +125,7 @@
+ #   define PRISM_HAS_MMAP
+ #else
+ #   include <unistd.h>
+-#   ifdef _POSIX_MAPPED_FILES
++#   if defined(_POSIX_MAPPED_FILES) && !defined(__wasm__)
+ #       define PRISM_HAS_MMAP
+ #   endif
+ #endif
+diff --git a/prism/util/pm_string.c b/prism/util/pm_string.c
+index a7493c4..2819068 100644
+--- a/prism/util/pm_string.c
++++ b/prism/util/pm_string.c
+@@ -157,7 +157,7 @@ pm_string_mapped_init(pm_string_t *string, const char *filepath) {
+ 
+     *string = (pm_string_t) { .type = PM_STRING_MAPPED, .source = source, .length = (size_t) file_size };
+     return PM_STRING_INIT_SUCCESS;
+-#elif defined(_POSIX_MAPPED_FILES)
++#elif defined(PRISM_HAS_MMAP)
+     // Open the file for reading
+     int fd = open(filepath, O_RDONLY);
+     if (fd == -1) {
+@@ -373,7 +373,7 @@ pm_string_free(pm_string_t *string) {
+     } else if (string->type == PM_STRING_MAPPED && string->length) {
+ #if defined(_WIN32)
+         UnmapViewOfFile(memory);
+-#elif defined(_POSIX_MAPPED_FILES)
++#elif defined(PRISM_HAS_MMAP)
+         munmap(memory, string->length);
+ #endif
+ #endif /* PRISM_HAS_MMAP */
+diff --git a/prism_compile.c b/prism_compile.c
+index 30406b1..2856f4e 100644
+--- a/prism_compile.c
++++ b/prism_compile.c
+@@ -11306,7 +11306,7 @@ pm_read_file(pm_string_t *string, const char *filepath)
+ 
+     *string = (pm_string_t) { .type = PM_STRING_MAPPED, .source = source, .length = (size_t) file_size };
+     return PM_STRING_INIT_SUCCESS;
+-#elif defined(_POSIX_MAPPED_FILES)
++#elif defined(_POSIX_MAPPED_FILES) && !defined(__wasm__)
+     // Open the file for reading
+     const int open_mode = O_RDONLY | O_NONBLOCK;
+     int fd = open(filepath, open_mode);
+diff --git a/process.c b/process.c
+index e692206..4093f4b 100644
+--- a/process.c
++++ b/process.c
+@@ -58,6 +58,10 @@
+ # include <vfork.h>
+ #endif
+ 
++#ifdef __wasm__
++# include <sched.h>
++#endif
++
+ #ifdef HAVE_SYS_PARAM_H
+ # include <sys/param.h>
+ #endif
+@@ -1619,7 +1623,11 @@ COMPILER_WARNING_IGNORED(-Wdeprecated-declarations)
+ static inline rb_pid_t
+ rb_fork(void)
+ {
++#ifdef __wasm__
++    return -1; /* rb_fork_ruby(), its one caller, has raised */
++#else
+     return fork();
++#endif
+ }
+ COMPILER_WARNING_POP
+ 
+@@ -4019,6 +4027,36 @@ disable_child_handler_fork_child(struct child_handler_disabler_state *old, char
+     return 0;
+ }
+ 
++/* The child of a fork that only runs +chfunc+, which execs. */
++struct fork_child {
++    int *ep;
++    int (*chfunc)(void*, char *, size_t);
++    void *charg;
++    char *errmsg;
++    size_t errmsg_buflen;
++    struct child_handler_disabler_state *old;
++};
++
++NORETURN(static int fork_child_main(void *arg));
++static int
++fork_child_main(void *arg)
++{
++    const struct fork_child *c = arg;
++    int ret;
++    close(c->ep[0]);
++    ret = disable_child_handler_fork_child(c->old, c->errmsg, c->errmsg_buflen); /* async-signal-safe */
++    if (ret == 0) {
++        ret = c->chfunc(c->charg, c->errmsg, c->errmsg_buflen);
++        if (!ret) _exit(EXIT_SUCCESS);
++    }
++    send_child_error(c->ep[1], c->errmsg, c->errmsg_buflen);
++#if EXIT_SUCCESS == 127
++    _exit(EXIT_FAILURE);
++#else
++    _exit(127);
++#endif
++}
++
+ static rb_pid_t
+ retry_fork_async_signal_safe(struct rb_process_status *status, int *ep,
+         int (*chfunc)(void*, char *, size_t), void *charg,
+@@ -4034,6 +4072,17 @@ retry_fork_async_signal_safe(struct rb_process_status *status, int *ep,
+         prefork();
+         disable_child_handler_before_fork(&old);
+ 
++        struct fork_child child = {ep, chfunc, charg, errmsg, errmsg_buflen, &old};
++#ifdef __wasm__
++        /* vfork(), except that the child starts in a function, on its own stack. */
++        enum { child_stack_size = 256 * 1024 };
++        char *child_stack = malloc(child_stack_size);
++        pid = child_stack ?
++            clone(fork_child_main, child_stack + child_stack_size, CLONE_VM | CLONE_VFORK | SIGCHLD, &child) : -1;
++        err = errno;
++        free(child_stack);
++        errno = err;
++#else
+         // Older versions of ASAN does not work with vfork
+         // See https://github.com/google/sanitizers/issues/925
+ #if defined(HAVE_WORKING_VFORK) && !defined(RUBY_ASAN_ENABLED)
+@@ -4044,21 +4093,8 @@ retry_fork_async_signal_safe(struct rb_process_status *status, int *ep,
+ #else
+         pid = rb_fork();
+ #endif
+-        if (pid == 0) {/* fork succeed, child process */
+-            int ret;
+-            close(ep[0]);
+-            ret = disable_child_handler_fork_child(&old, errmsg, errmsg_buflen); /* async-signal-safe */
+-            if (ret == 0) {
+-                ret = chfunc(charg, errmsg, errmsg_buflen);
+-                if (!ret) _exit(EXIT_SUCCESS);
+-            }
+-            send_child_error(ep[1], errmsg, errmsg_buflen);
+-#if EXIT_SUCCESS == 127
+-            _exit(EXIT_FAILURE);
+-#else
+-            _exit(127);
++        if (pid == 0) fork_child_main(&child); /* fork succeed, child process */
+ #endif
+-        }
+         err = errno;
+         disable_child_handler_fork_parent(&old);
+         if (0 < pid) /* fork succeed, parent process */
+@@ -4146,6 +4182,9 @@ rb_fork_async_signal_safe(int *status,
+ rb_pid_t
+ rb_fork_ruby(int *status)
+ {
++#ifdef CANNOT_FORK_WITH_PTHREAD
++    rb_notimplement();
++#endif
+     if (UNLIKELY(!rb_ractor_main_p())) {
+         rb_raise(rb_eRactorIsolationError, "can not fork from non-main Ractors");
+     }
+@@ -6959,7 +6998,7 @@ proc_setmaxgroups(VALUE obj, VALUE val)
+ #define proc_setmaxgroups rb_f_notimplement
+ #endif
+ 
+-#if defined(HAVE_DAEMON) || (defined(HAVE_WORKING_FORK) && defined(HAVE_SETSID))
++#if (defined(HAVE_DAEMON) || (defined(HAVE_WORKING_FORK) && defined(HAVE_SETSID))) && !defined(CANNOT_FORK_WITH_PTHREAD)
+ static int rb_daemon(int nochdir, int noclose);
+ 
+ /*
+diff --git a/thread_pthread.c b/thread_pthread.c
+index 51cbb7f..6f557bc 100644
+--- a/thread_pthread.c
++++ b/thread_pthread.c
+@@ -1926,6 +1926,11 @@ size_t pthread_get_stacksize_np(pthread_t);
+ #   define MAINSTACKADDR_AVAILABLE 0
+ # endif
+ #endif
++#ifdef __wasm__
++/* musl's pthread_getattr_np() has no answer for the main thread, but the linker does. */
++extern char __stack_low[], __stack_high[];
++# define get_main_stack(addr, size) (*(addr) = __stack_high, *(size) = __stack_high - __stack_low, 0)
++#endif
+ #if MAINSTACKADDR_AVAILABLE && !defined(get_main_stack)
+ # define get_main_stack(addr, size) get_stack(addr, size)
+ #endif
+diff --git a/time.c b/time.c
+index 78c3d52..d0de57c 100644
+--- a/time.c
++++ b/time.c
+@@ -215,7 +215,9 @@ divmodv(VALUE n, VALUE d, VALUE *q, VALUE *r)
+ # define INT64toNUM(x) LL2NUM(x)
+ #endif
+ 
+-#if defined(HAVE_UINT64_T) && SIZEOF_LONG*2 <= SIZEOF_UINT64_T
++/* On wasm, a VALUE kept in a 64-bit integer is invisible to the GC:
++ * Binaryen's --spill-pointers spills only 32-bit locals. */
++#if defined(HAVE_UINT64_T) && SIZEOF_LONG*2 <= SIZEOF_UINT64_T && !defined(__wasm__)
+     typedef uint64_t uwideint_t;
+     typedef int64_t wideint_t;
+     typedef uint64_t WIDEVALUE;
+diff --git a/vm.c b/vm.c
+index 7521bd4..4794ff2 100644
+--- a/vm.c
++++ b/vm.c
+@@ -2766,7 +2766,7 @@ static inline VALUE
+ vm_exec_loop(rb_execution_context_t *ec, enum ruby_tag_type state, struct rb_vm_tag *tag, VALUE result);
+ 
+ // for non-Emscripten Wasm build, use vm_exec with optimized setjmp for runtime performance
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ 
+ struct rb_vm_exec_context {
+     rb_execution_context_t *const ec;
+@@ -2803,7 +2803,7 @@ vm_exec(rb_execution_context_t *ec)
+ 
+     _tag.retval = Qnil;
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+     struct rb_vm_exec_context ctx = {
+         .ec = ec,
+         .tag = &_tag,
+diff --git a/vm_core.h b/vm_core.h
+index 3b30ad9..d76c219 100644
+--- a/vm_core.h
++++ b/vm_core.h
+@@ -102,7 +102,7 @@ extern int ruby_assert_critical_section_entered;
+ #define RUBY_ASSERT_CRITICAL_SECTION_LEAVE()
+ #endif
+ 
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ # include "wasm/setjmp.h"
+ #else
+ # include <setjmp.h>
+@@ -959,7 +959,7 @@ typedef void *rb_jmpbuf_t[5];
+   `RB_VM_TAG_JMPBUF_GET` transforms a `rb_vm_tag_jmpbuf_t` into a
+   `rb_jmpbuf_t` to be passed to `rb_setjmp/rb_longjmp`.
+ */
+-#if defined(__wasm__) && !defined(__EMSCRIPTEN__)
++#if defined(__wasi__)
+ /*
+   WebAssembly target with Asyncify-based SJLJ needs
+   to capture the execution context by unwind/rewind-ing
