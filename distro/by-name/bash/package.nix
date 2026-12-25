@@ -85,6 +85,7 @@ stdenv.mkDerivation (finalAttrs: {
     ./wasm-coproc-clone.patch
     ./wasm-null-command-clone.patch
     ./wasm-launch-sigint.patch
+    ./wasm-child-redirection-jump.patch
   ];
 
   depsBuildBuild = [ pkgs.stdenv.cc ];
