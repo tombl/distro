@@ -31,6 +31,7 @@ const unpublished = new Set([
     "just",
     "ripgrep",
     "sd",
+    "tokei",
     "uutils",
     "zoxide",
   ],

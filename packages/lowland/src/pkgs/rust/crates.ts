@@ -29,6 +29,7 @@ const WEB: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "is_executable",
   "mio",
   "page_size",
+  "slug",
   "sysinfo",
   "tokio",
 ]);
