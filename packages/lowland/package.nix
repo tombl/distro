@@ -136,6 +136,7 @@ let
       timeout --kill-after=5 480 pnpm --filter=lowland test
       pnpm --filter=lowland build
       pnpm --filter=@lowland/docs check
+      pnpm --filter=@lowland/docs test
     '';
   };
 in
