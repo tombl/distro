@@ -163,6 +163,34 @@ test("keeps header bytes and paths as they are, and cancels a body it doesn't se
   assert.equal(cancelled, true);
 });
 
+test("takes an HTTP/1.0 request without a Host to be for the address it was sent to", async () => {
+  const urls: string[] = [];
+  const network = hostFetchNetwork({
+    async fetch(request) {
+      urls.push(request.url);
+      return new Response("ok");
+    },
+  });
+  const status = async (request: string) => {
+    const output = new TransformStream<Uint8Array, Uint8Array>();
+    const [response] = await Promise.all([
+      collect(output.readable),
+      network.connectTcp({
+        target: { hostname: "10.0.0.7", port: 8080 },
+        readable: new Blob([request]).stream(),
+        writable: output.writable,
+        signal: new AbortController().signal,
+      }),
+    ]);
+    return decoder.decode(response).split(" ")[1];
+  };
+  assert.equal(await status("GET /health HTTP/1.0\r\n\r\n"), "200");
+  assert.equal(await status("GET /health HTTP/1.0\r\nHost: a.test\r\n\r\n"), "200");
+  assert.equal(await status("GET / HTTP/1.0\r\nHost: a.test\r\nHost: b.test\r\n\r\n"), "400");
+  assert.equal(await status("GET / HTTP/1.1\r\n\r\n"), "400");
+  assert.deepEqual(urls, ["https://10.0.0.7:8080/health", "https://a.test/health"]);
+});
+
 test("streams request bodies larger than the former adapter cap", async () => {
   const length = 17 * 1024 * 1024;
   let received = 0;

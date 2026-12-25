@@ -98,6 +98,8 @@
   id, and using it failed with `EBADF`.
 - A guest that sends faster than the host reads no longer has to send most of
   its data again, and its TCP keepalives are answered.
+- `hostFetchNetwork()` accepts HTTP/1.0 requests without a `Host`, such as
+  HAProxy's health checks, instead of answering 400.
 - A lost TCP segment is sent again, so connections no longer hang when a guest
   is too busy to accept them or drops a frame.
 - HTTP between the host and guests handles headers with bytes outside ASCII,
