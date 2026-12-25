@@ -109,11 +109,11 @@ let
   moduleDefinedMemory =
     pkgs.runCommand "module-defined-memory.wasm"
       {
-        nativeBuildInputs = [ pkgs.wabt ];
+        nativeBuildInputs = [ pkgs.wasm-tools ];
       }
       ''
         mkdir -p $out/bin
-        wat2wasm ${./tests/module-defined-memory.wat} -o $out/bin/module-defined-memory
+        wasm-tools parse ${./tests/module-defined-memory.wat} -o $out/bin/module-defined-memory
         chmod 0755 $out/bin/module-defined-memory
       '';
 
@@ -125,13 +125,13 @@ let
   vforkExecModules =
     pkgs.runCommand "vfork-exec-modules"
       {
-        nativeBuildInputs = [ pkgs.wabt ];
+        nativeBuildInputs = [ pkgs.wasm-tools ];
       }
       ''
         mkdir -p $out/bin
-        wat2wasm --enable-threads ${./tests/data-past-memory.wat} -o $out/bin/data-past-memory
-        wat2wasm --enable-threads ${./tests/start-syscall.wat} -o $out/bin/start-syscall
-        wat2wasm --enable-threads ${./tests/start-trap.wat} -o $out/bin/start-trap
+        wasm-tools parse ${./tests/data-past-memory.wat} -o $out/bin/data-past-memory
+        wasm-tools parse ${./tests/start-syscall.wat} -o $out/bin/start-syscall
+        wasm-tools parse ${./tests/start-trap.wat} -o $out/bin/start-trap
         chmod 0755 $out/bin/*
       '';
 

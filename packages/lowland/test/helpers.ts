@@ -1,10 +1,3 @@
-import { execFileSync } from "node:child_process";
-
-/** Assembles WebAssembly text with wasm-tools, which `nix develop` provides. */
-export function wat(source: string) {
-  return new Uint8Array(execFileSync("wasm-tools", ["parse"], { input: source }));
-}
-
 export function closed_input() {
   return new ReadableStream<Uint8Array>({
     start(controller) {
