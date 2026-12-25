@@ -220,6 +220,7 @@ in
       clone-signals = installedCheck { name = "clone-signals"; };
       clone-tid = installedCheck { name = "clone-tid"; };
       clone-tls = installedCheck { name = "clone-tls"; };
+      clone3-unsupported = installedCheck { name = "clone3-unsupported"; };
       credentials = installedCheck { name = "credentials"; };
       cwd = installedCheck { name = "cwd"; };
       cxx-exceptions = installedCheck {
@@ -237,8 +238,14 @@ in
       malloc = installedCheck { name = "malloc"; };
       malloc-failure = installedCheck { name = "malloc-failure"; };
       malloc-thread = installedCheck { name = "malloc-thread"; };
+      memfd = installedCheck { name = "memfd"; };
       memory-abi = memoryAbiCheck;
       named-semaphore = namedSemaphoreCheck;
+      proc-busy-args = installedCheck {
+        name = "proc-busy-args";
+        # One CPU computes while the test reads /proc on the other.
+        cpus = 2;
+      };
       proc-self-mem = installedCheck { name = "proc-self-mem"; };
       posix-spawn-stress = posixSpawnStressCheck;
       ptrace = installedCheck { name = "ptrace"; };
