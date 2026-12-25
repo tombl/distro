@@ -1,21 +1,31 @@
-gnulib's savewd falls back to forking a subprocess to "save" the working
-directory when open (".", O_SEARCH) fails. wasm has no fork(), so treat a
-platform without a working fork the same way this code already treats native
-Windows: never enter the forking path (open + O_SEARCH always succeeds on this
-kernel, so the optimization is never needed).
+gnulib's savewd forks to "save" a working directory that it cannot open, and the
+child does the work that needs another directory. There is no fork(), so save an
+unreadable directory with O_PATH, and report one that cannot be entered again as
+on native Windows. "mkdir -p /a/b c/d" and "install -d" need this.
 
 --- a/lib/savewd.c
 +++ b/lib/savewd.c
 @@ -39,7 +39,7 @@
  # include "fcntl--.h"
  #endif
-
+ 
 -#if defined _WIN32 && !defined __CYGWIN__
 +#if (defined _WIN32 && !defined __CYGWIN__) || !HAVE_WORKING_FORK
  # define fork() (assure (false), -1)
  #endif
-
-@@ -66,7 +66,7 @@
+ 
+@@ -55,6 +55,10 @@
+       /* Save the working directory, or prepare to fall back if possible.  */
+       {
+         int fd = open (".", O_SEARCH);
++        /* gnulib's O_SEARCH needs permission to read ".".  This doesn't,
++           and is enough for fchdir.  */
++        if (fd < 0 && errno == EACCES)
++          fd = open (".", O_PATH);
+         if (0 <= fd)
+           {
+             wd->state = FD_STATE;
+@@ -66,7 +70,7 @@
             Although there is also no point on systems that support O_SEARCH,
             macOS 12.6 APFS open (".", O_SEARCH) incorrectly fails if "." is
             mode 311, so do not attempt to optimize for O_SEARCH != O_RDONLY.  */
