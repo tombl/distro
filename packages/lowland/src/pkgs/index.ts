@@ -27,6 +27,7 @@ export { default as jq } from "./jq/recipe.ts";
 export { default as less } from "./less/recipe.ts";
 export { default as libarchive } from "./libarchive/recipe.ts";
 export { default as libuv } from "./libuv/recipe.ts";
+export { default as lighttpd } from "./lighttpd/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
