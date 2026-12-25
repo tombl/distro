@@ -13,6 +13,8 @@
 
 #include "src/common/globals.h"
 
+#if V8_HOST_ARCH_WASM32
+
 // On hosts that are WebAssembly themselves, V8 can't make machine code. There
 // the "instructions" of a WasmCode are a record from which a function of a
 // WebAssembly module can be made, and the kernel adds that to the process:
@@ -20,11 +22,8 @@
 //   word 0      the table slot of the function, or 0 before it is loaded
 //   word 1      the offset of the record
 //   word 2...   one word per call, whose address is the call's pc
-//   the record  numbers of types, patches, locals, bytes of code, and bytes of
-//               code of the function that all traps call (0: there is none);
-//               the type of that one; each type as its size and bytes; each
-//               patch as its kind, position in the code and value; the types of
-//               the locals; and the code of both functions
+//   the record  the number of patches and the size of the module; each patch as
+//               its kind, position in the module and value; and the module
 //
 // The code pointer table holds an address in V8's jump table or of such a
 // record until the function is first called, and its table slot after that.
@@ -58,5 +57,7 @@ void UnloadWasmCode(WasmCode* code);
 Address ThrowCantCompile(int argc, Address* argv, Isolate* isolate);
 
 }  // namespace v8::internal::wasm
+
+#endif  // V8_HOST_ARCH_WASM32
 
 #endif  // V8_WASM_WASM_CHUNK_LOADER_H_

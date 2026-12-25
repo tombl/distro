@@ -702,6 +702,10 @@ class CppEmitter {
         const WordBinopOp& b = op.Cast<WordBinopOp>();
         using K = WordBinopOp::Kind;
         const char* o = nullptr;
+        auto set_word32 = [&](const std::string& value) {
+          CHECK_EQ(b.rep, WordRepresentation::Word32());
+          return Set(op, value);
+        };
         switch (b.kind) {
           case K::kAdd: o = "+"; break;
           case K::kMul: o = "*"; break;
@@ -709,24 +713,20 @@ class CppEmitter {
           case K::kBitwiseAnd: o = "&"; break;
           case K::kBitwiseOr: o = "|"; break;
           case K::kBitwiseXor: o = "^"; break;
-          default: CHECK_EQ(b.rep, WordRepresentation::Word32());
-        }
-        switch (b.kind) {
           case K::kSignedMulOverflownBits:
-            return Set(op, "(u32)(((i64)(i32)" + in(0) + " * (i32)" + in(1) +
-                               ") >> 32)");
+            return set_word32("(u32)(((i64)(i32)" + in(0) + " * (i32)" + in(1) +
+                              ") >> 32)");
           case K::kUnsignedMulOverflownBits:
-            return Set(op, "(u32)(((u64)" + in(0) + " * " + in(1) + ") >> 32)");
+            return set_word32("(u32)(((u64)" + in(0) + " * " + in(1) +
+                              ") >> 32)");
           case K::kSignedDiv:
-            return Set(op, "v8_sdiv(" + in(0) + ", " + in(1) + ")");
+            return set_word32("v8_sdiv(" + in(0) + ", " + in(1) + ")");
           case K::kUnsignedDiv:
-            return Set(op, "v8_udiv(" + in(0) + ", " + in(1) + ")");
+            return set_word32("v8_udiv(" + in(0) + ", " + in(1) + ")");
           case K::kSignedMod:
-            return Set(op, "v8_smod(" + in(0) + ", " + in(1) + ")");
+            return set_word32("v8_smod(" + in(0) + ", " + in(1) + ")");
           case K::kUnsignedMod:
-            return Set(op, "v8_umod(" + in(0) + ", " + in(1) + ")");
-          default:
-            break;
+            return set_word32("v8_umod(" + in(0) + ", " + in(1) + ")");
         }
         return Set(op, in(0) + " " + o + " " + in(1));
       }

@@ -66,7 +66,7 @@ index cf7dd4d63653..87b631a986fc 100644
    const BytecodeOffset osr_offset_ = BytecodeOffset::None();
  
 diff --git a/deps/v8/src/compiler/pipeline.cc b/deps/v8/src/compiler/pipeline.cc
-index 61b6e7ab7483..54c58f1d8429 100644
+index 61b6e7ab7483..6db09eba0f9c 100644
 --- a/deps/v8/src/compiler/pipeline.cc
 +++ b/deps/v8/src/compiler/pipeline.cc
 @@ -88,6 +88,7 @@
@@ -77,30 +77,34 @@ index 61b6e7ab7483..54c58f1d8429 100644
  #include "src/compiler/type-narrowing-reducer.h"
  #include "src/compiler/typed-optimization.h"
  #include "src/compiler/value-numbering-reducer.h"
-@@ -490,6 +491,10 @@ TurbofanPipelineStatistics* CreatePipelineStatistics(
+@@ -490,6 +491,12 @@ TurbofanPipelineStatistics* CreatePipelineStatistics(
    turboshaft_data->InitializeCodegenComponent(osr_helper);
    // Run Turboshaft instruction selection.
    if (!turboshaft_pipeline.PrepareForInstructionSelection()) return false;
++#if V8_HOST_ARCH_WASM32
 +  if (turboshaft::WritesWasm(turboshaft_data->info()->code_kind())) {
 +    return turboshaft::WriteWasmFunction(turboshaft_data,
 +                                         linkage->GetIncomingDescriptor());
 +  }
++#endif  // V8_HOST_ARCH_WASM32
    if (!turboshaft_pipeline.SelectInstructions(linkage)) return false;
    // We can release the graph now.
    turboshaft_data->ClearGraphComponent();
-@@ -749,6 +754,10 @@ PipelineCompilationJob::Status PipelineCompilationJob::PrepareJobImpl(
+@@ -749,6 +756,12 @@ PipelineCompilationJob::Status PipelineCompilationJob::PrepareJobImpl(
  
    if (compilation_info()->is_osr()) data_.InitializeOsrHelper();
  
++#if V8_HOST_ARCH_WASM32
 +  if (turboshaft::WritesWasm(compilation_info()->code_kind())) {
 +    turboshaft::PrepareWasmFunction(compilation_info());
 +  }
++#endif  // V8_HOST_ARCH_WASM32
 +
    // InitializeHeapBroker() and CreateGraph() may already use
    // IsPendingAllocation.
    isolate->heap()->PublishMainThreadPendingAllocations();
 diff --git a/deps/v8/src/compiler/turboshaft/register-allocation-phase.h b/deps/v8/src/compiler/turboshaft/register-allocation-phase.h
-index 196a06a66a9d..809da134f4da 100644
+index 196a06a66a9d..db9cc4995054 100644
 --- a/deps/v8/src/compiler/turboshaft/register-allocation-phase.h
 +++ b/deps/v8/src/compiler/turboshaft/register-allocation-phase.h
 @@ -12,6 +12,7 @@
@@ -111,13 +115,15 @@ index 196a06a66a9d..809da134f4da 100644
  #include "src/compiler/turboshaft/value-numbering-reducer.h"
  
  namespace v8::internal::compiler::turboshaft {
-@@ -208,6 +209,9 @@ struct FinalizeCodePhase {
+@@ -208,6 +209,11 @@ struct FinalizeCodePhase {
    static constexpr bool kOutputIsTraceableGraph = false;
  
    void Run(PipelineData* data, Zone* temp_zone) {
++#if V8_HOST_ARCH_WASM32
 +    if (WritesWasm(data->info()->code_kind())) {
 +      return data->set_code(FinishWasmFunction(data));
 +    }
++#endif  // V8_HOST_ARCH_WASM32
      CodeGenerator* code_generator = data->code_generator();
      DCHECK_NOT_NULL(code_generator);
      data->set_code(code_generator->FinalizeCode());
@@ -137,6 +143,38 @@ index 7c70e4c38b72..2e517bb00a8c 100644
  
    // Where the deopt exit occurred *in the outermost frame*, i.e in the
    // function we generated OSR'd code for. If the deopt occurred in an inlined
+diff --git a/deps/v8/src/diagnostics/disassembler.cc b/deps/v8/src/diagnostics/disassembler.cc
+index 7e67442633df..95e18c27fca7 100644
+--- a/deps/v8/src/diagnostics/disassembler.cc
++++ b/deps/v8/src/diagnostics/disassembler.cc
+@@ -38,7 +38,8 @@
+ namespace v8 {
+ namespace internal {
+ 
+-#ifdef ENABLE_DISASSEMBLER
++// There are no machine instructions to disassemble on a WebAssembly host.
++#if defined(ENABLE_DISASSEMBLER) && !V8_HOST_ARCH_WASM32
+ 
+ class V8NameConverter : public disasm::NameConverter {
+  public:
+@@ -509,7 +510,7 @@ int Disassembler::Decode(Isolate* isolate, std::ostream& os, uint8_t* begin,
+   }
+ }
+ 
+-#else  // ENABLE_DISASSEMBLER
++#else  // defined(ENABLE_DISASSEMBLER) && !V8_HOST_ARCH_WASM32
+ 
+ int Disassembler::Decode(Isolate* isolate, std::ostream& os, uint8_t* begin,
+                          uint8_t* end, CodeReference code, Address current_pc,
+@@ -517,7 +518,7 @@ int Disassembler::Decode(Isolate* isolate, std::ostream& os, uint8_t* begin,
+   return 0;
+ }
+ 
+-#endif  // ENABLE_DISASSEMBLER
++#endif  // defined(ENABLE_DISASSEMBLER) && !V8_HOST_ARCH_WASM32
+ 
+ }  // namespace internal
+ }  // namespace v8
 diff --git a/deps/v8/src/execution/arm/simulator-arm.h b/deps/v8/src/execution/arm/simulator-arm.h
 index 304483f149fd..5d7d4e2b0239 100644
 --- a/deps/v8/src/execution/arm/simulator-arm.h
@@ -170,10 +208,10 @@ index 16a8b927eaa3..a7f9239bc9a1 100644
  
    //  ===  TurbofanJSFrame ===
 diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
-index 701dd2d1ada3..7ea4dd14ced4 100644
+index 419b13f8a89a..ac2f8cb33f76 100644
 --- a/deps/v8/src/flags/flag-definitions.h
 +++ b/deps/v8/src/flags/flag-definitions.h
-@@ -1352,6 +1352,11 @@ DEFINE_INT(deopt_every_n_times, 0,
+@@ -1366,6 +1366,11 @@ DEFINE_INT(deopt_every_n_times, 0,
             "deoptimize every n times a deopt point is passed")
  DEFINE_BOOL(print_deopt_stress, false, "print number of possible deopt points")
  
@@ -186,10 +224,10 @@ index 701dd2d1ada3..7ea4dd14ced4 100644
  #ifdef V8_ENABLE_TURBOFAN
  #define V8_ENABLE_TURBOFAN_BOOL true
 diff --git a/deps/v8/src/heap/mark-compact.cc b/deps/v8/src/heap/mark-compact.cc
-index adf8f97f3b54..b8435751ab3e 100644
+index 730dec8a6f7f..70044abc3e0c 100644
 --- a/deps/v8/src/heap/mark-compact.cc
 +++ b/deps/v8/src/heap/mark-compact.cc
-@@ -5926,7 +5926,7 @@ void MarkCompactCollector::UpdatePointersInPointerTables() {
+@@ -5930,7 +5930,7 @@ void MarkCompactCollector::UpdatePointersInPointerTables() {
              code_object_was_relocated ? relocated_code
                                        : Tagged<Object>(code_address));
          bool instruction_stream_was_relocated =
@@ -198,7 +236,7 @@ index adf8f97f3b54..b8435751ab3e 100644
          if (code_object_was_relocated || instruction_stream_was_relocated) {
            Address old_entrypoint = jdt.GetEntrypoint(handle);
            // Ensure tiering trampolines are not overwritten here.
-@@ -5937,7 +5937,7 @@ void MarkCompactCollector::UpdatePointersInPointerTables() {
+@@ -5941,7 +5941,7 @@ void MarkCompactCollector::UpdatePointersInPointerTables() {
    }
              BUILTIN_LIST_BASE_TIERING(CASE)
  #undef CASE

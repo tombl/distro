@@ -14,8 +14,10 @@ async function start(t: TestContext) {
     lib.install(node(), busybox()),
     tree({
       "/batteries.mjs": file("batteries.mjs"),
+      "/contexts.mjs": file("contexts.mjs"),
       "/hot.mjs": file("hot.mjs"),
       "/regexps.mjs": file("regexps.mjs"),
+      "/snapshot.cjs": file("snapshot.cjs"),
       "/webassembly.mjs": file("webassembly.mjs"),
       "/types.ts": file("types.ts"),
     }),
@@ -44,6 +46,17 @@ test("compiled regular expressions match what the interpreter does", async (t) =
   const [sum, compiled] = (await run("--regexp-interpret-all")).trim().split(" ");
   assert.equal(compiled, "0/26");
   assert.equal(await run(), `${sum} 26/26\n`);
+});
+
+test("a program starts from a snapshot that was made after its functions were compiled", async (t) => {
+  const guest = await start(t);
+  await guest.sh("node --snapshot-blob /tmp/blob --build-snapshot /snapshot.cjs");
+  assert.equal(await guest.text(["node", "--snapshot-blob", "/tmp/blob"]), "20000 right-left\n");
+});
+
+test("contexts that nothing refers to are freed", async (t) => {
+  const guest = await start(t);
+  assert.equal(await guest.text(["node", "--expose-gc", "/contexts.mjs"]), "100\n");
 });
 
 test("WebAssembly works, with fetch(), which needs it", async (t) => {

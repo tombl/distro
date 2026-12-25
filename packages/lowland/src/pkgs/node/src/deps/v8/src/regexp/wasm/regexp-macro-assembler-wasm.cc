@@ -4,26 +4,27 @@
 
 #include "src/regexp/wasm/regexp-macro-assembler-wasm.h"
 
-#include <algorithm>
 #include <string.h>
 
+#include <algorithm>
+
+#include "src/base/vector.h"
 #include "src/codegen/external-reference.h"
+#include "src/codegen/wasm-chunk.h"
 #include "src/execution/isolate.h"
 #include "src/execution/stack-guard.h"
 #include "src/heap/factory.h"
 #include "src/objects/code-inl.h"
 #include "src/objects/fixed-array-inl.h"
 #include "src/regexp/regexp-stack.h"
-#include "src/regexp/special-case.h"
+#include "src/wasm/wasm-module-builder.h"
 
 #if V8_HOST_ARCH_WASM32
 
 namespace v8 {
 namespace internal {
 
-using wasm_chunk::Bytes;
-using wasm_chunk::kI32;
-using wasm_chunk::kI64;
+using namespace wasm;  // NOLINT(build/namespaces)
 
 /*
  * The generated function keeps everything that the machine code versions keep
@@ -42,52 +43,13 @@ using wasm_chunk::kI64;
 
 namespace {
 
-enum : uint8_t {
-  kUnreachable = 0x00,
-  kBlock = 0x02,
-  kLoop = 0x03,
-  kIf = 0x04,
-  kEnd = 0x0b,
-  kBr = 0x0c,
-  kBrIf = 0x0d,
-  kBrTable = 0x0e,
-  kReturn = 0x0f,
-  kCallIndirect = 0x11,
-  kSelect = 0x1b,
-  kLocalGet = 0x20,
-  kLocalSet = 0x21,
-  kLocalTee = 0x22,
-  kI32Load = 0x28,
-  kI32Load8U = 0x2d,
-  kI32Load16U = 0x2f,
-  kI32Store = 0x36,
-  kI32Const = 0x41,
-  kI64Const = 0x42,
-  kI32Eqz = 0x45,
-  kI32Eq = 0x46,
-  kI32Ne = 0x47,
-  kI32LtS = 0x48,
-  kI32LtU = 0x49,
-  kI32GtS = 0x4a,
-  kI32GtU = 0x4b,
-  kI32LeS = 0x4c,
-  kI32LeU = 0x4d,
-  kI32GeS = 0x4e,
-  kI32GeU = 0x4f,
-  kI32Add = 0x6a,
-  kI32Sub = 0x6b,
-  kI32And = 0x71,
-  kI32Xor = 0x73,
-  kI32ShrS = 0x75,
-  kI64ShrU = 0x88,
-  kI32WrapI64 = 0xa7,
-  kI64ExtendI32U = 0xad,
-  kAtomicPrefix = 0xfe,
-  kI32AtomicLoad = 0x10,
-};
-
 // More would mostly cost time in the engine's compiler.
 constexpr int kMaxRegisters = 2000;
+
+// Optimizing a larger function takes the engine seconds and up to gigabytes of
+// memory. Ordinary Unicode properties stay below 100 KB; /\p{RGI_Emoji}/v has
+// 500 KB and is no faster compiled.
+constexpr uint32_t kMaxFunctionSize = 256 * KB;
 
 // Called from generated code when an interrupt is pending. Returns the subject,
 // which may have moved, and the end of its characters in the upper half, or 0
@@ -96,12 +58,10 @@ uint64_t HandleInterrupts(Isolate* isolate, int start_index, int call_origin,
                           Address subject, uint32_t byte_length,
                           const uint8_t* input_end) {
   const uint8_t* input_start = input_end - byte_length;
-  // There is no return address to update: tables slots don't move.
-  Address return_address = kNullAddress;
   int result = NativeRegExpMacroAssembler::CheckStackGuardState(
       isolate, start_index, static_cast<RegExp::CallOrigin>(call_origin),
-      &return_address, Tagged<InstructionStream>(), &subject, &input_start,
-      &input_end, 0);
+      /*return_address=*/nullptr, Tagged<InstructionStream>(), &subject,
+      &input_start, &input_end, 0);
   if (result != 0) return uint64_t{static_cast<uint32_t>(result)} << 32;
   return uint64_t{reinterpret_cast<Address>(input_end)} << 32 | subject;
 }
@@ -135,8 +95,15 @@ int CompareLatin1IgnoreCase(Address a, Address b, size_t byte_length,
 }
 
 template <typename T>
-constexpr uint8_t TypeOf() {
-  return sizeof(T) == 8 ? kI64 : kI32;
+constexpr ValueType TypeOf() {
+  return sizeof(T) == 8 ? kWasmI64 : kWasmI32;
+}
+
+const FunctionSig* CodeSignature(Zone* zone, int parameter_count) {
+  FunctionSig::Builder builder(zone, 1, parameter_count);
+  builder.AddReturn(kWasmI32);
+  for (int i = 0; i < parameter_count; ++i) builder.AddParam(kWasmI32);
+  return builder.Get();
 }
 
 }  // namespace
@@ -152,16 +119,20 @@ constexpr uint8_t TypeOf() {
 class RegExpMacroAssemblerWasm::Layout {
  public:
   explicit Layout(RegExpMacroAssemblerWasm* masm)
-      : masm_(masm), blocks_(masm->blocks_), root_(static_cast<int>(blocks_.size())) {}
+      : masm_(masm),
+        out_(masm->out_),
+        blocks_(masm->blocks_),
+        root_(static_cast<int>(blocks_.size())),
+        recorded_(base::OwnedCopyOf(out_->code())) {}
 
-  Bytes Run() {
+  void Run() {
     do {
       Order();
       FindDominators();
     } while (AddTargets());
     FindChildren();
+    out_->DeleteCodeAfter(0);
     Emit();
-    return std::move(out_);
   }
 
  private:
@@ -170,7 +141,7 @@ class RegExpMacroAssemblerWasm::Layout {
     int dominator = -1;
     int forward_edges = 0;
     bool is_loop = false;
-    int label = -1;       // The index of its block in labels_ while that is open.
+    int label = -1;  // The index of its block in labels_ while that is open.
     int loop_label = -1;  // The same for its loop.
     std::vector<int> children;
   };
@@ -201,7 +172,8 @@ class RegExpMacroAssemblerWasm::Layout {
       if (visited[node]) return;
       visited[node] = true;
       stack.push_back({node, {}});
-      ForEachSuccessor(node, [&](int s) { stack.back().successors.push_back(s); });
+      ForEachSuccessor(node,
+                       [&](int s) { stack.back().successors.push_back(s); });
     };
     visit(root_);
     while (!stack.empty()) {
@@ -280,7 +252,8 @@ class RegExpMacroAssemblerWasm::Layout {
 
   void FindChildren() {
     for (int node : order_) {
-      if (node != root_) nodes_[nodes_[node].dominator].children.push_back(node);
+      if (node != root_)
+        nodes_[nodes_[node].dominator].children.push_back(node);
       ForEachSuccessor(node, [&](int s) {
         if (!IsBackward(node, s)) {
           ++nodes_[s].forward_edges;
@@ -304,18 +277,16 @@ class RegExpMacroAssemblerWasm::Layout {
     return last.to;
   }
 
-  void Open(uint8_t op) {
-    out_.push_back(op);
-    out_.push_back(wasm_chunk::kVoid);
+  void Open(WasmOpcode op) {
+    out_->EmitWithU8(op, kVoidCode);
     ++labels_;
   }
   void Close() {
-    out_.push_back(kEnd);
+    out_->Emit(kExprEnd);
     --labels_;
   }
-  void EmitBr(uint8_t op, int label, int nesting) {
-    out_.push_back(op);
-    wasm_chunk::AppendU32(&out_, labels_ - 1 - label + nesting);
+  void EmitBr(WasmOpcode op, int label, int nesting) {
+    out_->EmitWithU32V(op, labels_ - 1 - label + nesting);
   }
 
   void Emit() {
@@ -332,7 +303,7 @@ class RegExpMacroAssemblerWasm::Layout {
       Node& node = nodes_[id];
       if (node.is_loop) {
         node.loop_label = labels_;
-        Open(kLoop);
+        Open(kExprLoop);
         work.push_back(-1);
       }
       int inlined = InlineSuccessor(id);
@@ -341,7 +312,7 @@ class RegExpMacroAssemblerWasm::Layout {
         int child = node.children[i];
         if (child == inlined) continue;
         nodes_[child].label = labels_;
-        Open(kBlock);
+        Open(kExprBlock);
         work.push_back(child);
         work.push_back(-1);
       }
@@ -352,26 +323,25 @@ class RegExpMacroAssemblerWasm::Layout {
       }
       if (inlined >= 0) work.push_back(inlined);
     }
-    out_.push_back(kUnreachable);
+    out_->Emit(kExprUnreachable);
+    out_->Emit(kExprEnd);
   }
 
   void EmitDispatch() {
     const std::vector<int>& targets = masm_->targets_;
-    out_.push_back(kLocalGet);
-    wasm_chunk::AppendU32(&out_, kTarget);
-    out_.push_back(kBrTable);
-    wasm_chunk::AppendU32(&out_, static_cast<uint32_t>(targets.size() - 1));
+    out_->EmitGetLocal(kTarget);
+    out_->EmitWithU32V(kExprBrTable, static_cast<uint32_t>(targets.size() - 1));
     for (int target : targets) {
-      wasm_chunk::AppendU32(&out_, labels_ - 1 - nodes_[target].label);
+      out_->EmitU32V(labels_ - 1 - nodes_[target].label);
     }
   }
 
   void EmitCode(int id) {
     const Block& block = blocks_[id];
-    const Bytes& code = masm_->code_;
     size_t position = block.start;
     auto copy_to = [&](size_t end) {
-      out_.insert(out_.end(), code.begin() + position, code.begin() + end);
+      out_->EmitCode(recorded_.begin() + position,
+                     static_cast<uint32_t>(end - position));
       position = end;
     };
     int inlined = InlineSuccessor(id);
@@ -379,46 +349,44 @@ class RegExpMacroAssemblerWasm::Layout {
       const Branch& branch = masm_->branches_[i];
       copy_to(branch.position);
       if (branch.to == kDispatch) {
-        EmitBr(kBr, nodes_[root_].loop_label, branch.nesting);
+        EmitBr(kExprBr, nodes_[root_].loop_label, branch.nesting);
         continue;
       }
       if (branch.to == inlined) continue;
-      uint8_t op = branch.is_conditional ? kBrIf : kBr;
+      WasmOpcode op = branch.is_conditional ? kExprBrIf : kExprBr;
       const Node& to = nodes_[branch.to];
       if (!IsBackward(id, branch.to)) {
         EmitBr(op, to.label, branch.nesting);
       } else if (Dominates(branch.to, id)) {
         EmitBr(op, to.loop_label, branch.nesting);
       } else {
-        if (branch.is_conditional) {
-          out_.push_back(kIf);
-          out_.push_back(wasm_chunk::kVoid);
-        }
-        out_.push_back(kI32Const);
-        wasm_chunk::AppendI64(&out_, blocks_[branch.to].target);
-        out_.push_back(kLocalSet);
-        wasm_chunk::AppendU32(&out_, kTarget);
-        EmitBr(kBr, nodes_[root_].loop_label,
+        if (branch.is_conditional) out_->EmitWithU8(kExprIf, kVoidCode);
+        out_->EmitI32Const(blocks_[branch.to].target);
+        out_->EmitSetLocal(kTarget);
+        EmitBr(kExprBr, nodes_[root_].loop_label,
                branch.nesting + branch.is_conditional);
-        if (branch.is_conditional) out_.push_back(kEnd);
+        if (branch.is_conditional) out_->Emit(kExprEnd);
       }
     }
     copy_to(block.end);
   }
 
   RegExpMacroAssemblerWasm* const masm_;
+  WasmFunctionBuilder* const out_;
   const std::vector<Block>& blocks_;
   const int root_;
+  const base::OwnedVector<const uint8_t> recorded_;
   std::vector<Node> nodes_;
   std::vector<int> order_;
   int labels_ = 0;
-  Bytes out_;
 };
 
 RegExpMacroAssemblerWasm::RegExpMacroAssemblerWasm(Isolate* isolate, Zone* zone,
                                                    Mode mode,
                                                    int registers_to_save)
     : NativeRegExpMacroAssembler(isolate, zone, mode),
+      module_(zone->New<WasmModuleBuilder>(zone)),
+      out_(module_->AddFunction(CodeSignature(zone, kParameterCount))),
       num_registers_(registers_to_save),
       num_saved_registers_(registers_to_save) {
   DCHECK_EQ(0, registers_to_save % 2);
@@ -438,76 +406,47 @@ RegExpMacroAssemblerWasm::~RegExpMacroAssemblerWasm() {
 
 // --- Instructions ------------------------------------------------------------
 
-void RegExpMacroAssemblerWasm::I32Const(int32_t value) {
-  Op(kI32Const);
-  wasm_chunk::AppendI64(&code_, value);
-}
-
-void RegExpMacroAssemblerWasm::I64Const(int64_t value) {
-  Op(kI64Const);
-  wasm_chunk::AppendI64(&code_, value);
-}
-
-void RegExpMacroAssemblerWasm::Get(uint32_t local) {
-  Op(kLocalGet);
-  U32(local);
-}
-
-void RegExpMacroAssemblerWasm::Set(uint32_t local) {
-  Op(kLocalSet);
-  U32(local);
-}
-
-void RegExpMacroAssemblerWasm::Tee(uint32_t local) {
-  Op(kLocalTee);
-  U32(local);
-}
-
 void RegExpMacroAssemblerWasm::AddTo(uint32_t local, int by) {
-  Get(local);
-  I32Const(by);
-  Op(kI32Add);
-  Set(local);
+  out_->EmitGetLocal(local);
+  out_->EmitI32Const(by);
+  out_->Emit(kExprI32Add);
+  out_->EmitSetLocal(local);
 }
 
 void RegExpMacroAssemblerWasm::Load32(uint32_t offset) {
-  Op(kI32Load);
-  U32(2);
-  U32(offset);
+  out_->Emit(kExprI32LoadMem);
+  out_->EmitU32V(2);
+  out_->EmitU32V(offset);
 }
 
 void RegExpMacroAssemblerWasm::Store32(uint32_t offset) {
-  Op(kI32Store);
-  U32(2);
-  U32(offset);
+  out_->Emit(kExprI32StoreMem);
+  out_->EmitU32V(2);
+  out_->EmitU32V(offset);
 }
 
 void RegExpMacroAssemblerWasm::LoadAt(Address address) {
-  I32Const(static_cast<int32_t>(address));
+  out_->EmitI32Const(static_cast<int32_t>(address));
   Load32();
 }
 
 void RegExpMacroAssemblerWasm::If() {
-  Op(kIf);
-  Op(wasm_chunk::kVoid);
+  out_->EmitWithU8(kExprIf, kVoidCode);
   ++nesting_;
 }
 
 void RegExpMacroAssemblerWasm::End() {
-  Op(kEnd);
+  out_->Emit(kExprEnd);
   --nesting_;
 }
 
 template <typename R, typename... Args>
 void RegExpMacroAssemblerWasm::Call(R (*function)(Args...)) {
-  Bytes type = wasm_chunk::MakeType({TypeOf<Args>()...}, {TypeOf<R>()});
-  auto it = std::find(types_.begin(), types_.end(), type);
-  uint32_t index = static_cast<uint32_t>(it - types_.begin());
-  if (it == types_.end()) types_.push_back(type);
-  I32Const(static_cast<int32_t>(reinterpret_cast<Address>(function)));
-  Op(kCallIndirect);
-  U32(index);
-  U32(0);
+  const FunctionSig* type =
+      FunctionSig::Build(zone(), {TypeOf<R>()}, {TypeOf<Args>()...});
+  out_->EmitI32Const(static_cast<int32_t>(reinterpret_cast<Address>(function)));
+  out_->EmitWithU32V(kExprCallIndirect, module_->AddSignature(type, true));
+  out_->EmitU32V(0);
 }
 
 // --- Control flow ------------------------------------------------------------
@@ -534,7 +473,7 @@ void RegExpMacroAssemblerWasm::Bind(Label* label) {
   int block = BlockOf(label);
   if (block_ >= 0) Jump(block);
   label->bind_to(block);
-  blocks_[block].start = code_.size();
+  blocks_[block].start = out_->GetPosition();
   blocks_[block].first_branch = branches_.size();
   blocks_[block].is_bound = true;
   block_ = block;
@@ -542,10 +481,10 @@ void RegExpMacroAssemblerWasm::Bind(Label* label) {
 
 void RegExpMacroAssemblerWasm::Jump(int block) {
   if (block_ < 0) return;
-  branches_.push_back({code_.size(), block, false, nesting_});
+  branches_.push_back({out_->GetPosition(), block, false, nesting_});
   if (nesting_ > 0) return;
   // What follows, up to the next label, can't be reached.
-  blocks_[block_].end = code_.size();
+  blocks_[block_].end = out_->GetPosition();
   blocks_[block_].last_branch = branches_.size();
   block_ = -1;
 }
@@ -556,11 +495,11 @@ void RegExpMacroAssemblerWasm::GoTo(Label* label) {
 
 void RegExpMacroAssemblerWasm::BranchIf(Label* to) {
   int block = BlockOf(to ? to : &backtrack_label_);
-  branches_.push_back({code_.size(), block, true, nesting_});
+  branches_.push_back({out_->GetPosition(), block, true, nesting_});
 }
 
 void RegExpMacroAssemblerWasm::BranchIfNot(Label* to) {
-  Op(kI32Eqz);
+  out_->Emit(kExprI32Eqz);
   BranchIf(to);
 }
 
@@ -569,8 +508,8 @@ void RegExpMacroAssemblerWasm::Backtrack() { GoTo(&backtrack_label_); }
 
 void RegExpMacroAssemblerWasm::Fail() {
   if (!global()) {
-    I32Const(FAILURE);
-    Set(kResult);
+    out_->EmitI32Const(FAILURE);
+    out_->EmitSetLocal(kResult);
   }
   GoTo(&exit_label_);
 }
@@ -588,10 +527,10 @@ uint32_t RegExpMacroAssemblerWasm::RegisterLocal(int reg) {
 }
 
 void RegExpMacroAssemblerWasm::Compare(uint32_t local, int32_t constant,
-                                       uint8_t op) {
-  Get(local);
-  I32Const(constant);
-  Op(op);
+                                       WasmOpcode op) {
+  out_->EmitGetLocal(local);
+  out_->EmitI32Const(constant);
+  out_->Emit(op);
 }
 
 void RegExpMacroAssemblerWasm::AdvanceCurrentPosition(int by) {
@@ -603,100 +542,100 @@ void RegExpMacroAssemblerWasm::AdvanceRegister(int reg, int by) {
 }
 
 void RegExpMacroAssemblerWasm::SetRegister(int reg, int to) {
-  I32Const(to);
-  Set(RegisterLocal(reg));
+  out_->EmitI32Const(to);
+  out_->EmitSetLocal(RegisterLocal(reg));
 }
 
 void RegExpMacroAssemblerWasm::ClearRegisters(int reg_from, int reg_to) {
   for (int reg = reg_from; reg <= reg_to; ++reg) {
-    Get(kStringStartMinusOne);
-    Set(RegisterLocal(reg));
+    out_->EmitGetLocal(kStringStartMinusOne);
+    out_->EmitSetLocal(RegisterLocal(reg));
   }
 }
 
 void RegExpMacroAssemblerWasm::WriteCurrentPositionToRegister(int reg,
                                                               int cp_offset) {
-  Get(kPosition);
+  out_->EmitGetLocal(kPosition);
   if (cp_offset != 0) {
-    I32Const(cp_offset * char_size());
-    Op(kI32Add);
+    out_->EmitI32Const(cp_offset * char_size());
+    out_->Emit(kExprI32Add);
   }
-  Set(RegisterLocal(reg));
+  out_->EmitSetLocal(RegisterLocal(reg));
 }
 
 void RegExpMacroAssemblerWasm::ReadCurrentPositionFromRegister(int reg) {
-  Get(RegisterLocal(reg));
-  Set(kPosition);
+  out_->EmitGetLocal(RegisterLocal(reg));
+  out_->EmitSetLocal(kPosition);
 }
 
 // Position-independent, as the stack can move when it grows.
 void RegExpMacroAssemblerWasm::WriteStackPointerToRegister(int reg) {
-  LoadAt(ExternalReference::address_of_regexp_stack_memory_top_address(
-             isolate())
-             .address());
-  Get(kStackPointer);
-  Op(kI32Sub);
-  Set(RegisterLocal(reg));
+  LoadAt(
+      ExternalReference::address_of_regexp_stack_memory_top_address(isolate())
+          .address());
+  out_->EmitGetLocal(kStackPointer);
+  out_->Emit(kExprI32Sub);
+  out_->EmitSetLocal(RegisterLocal(reg));
 }
 
 void RegExpMacroAssemblerWasm::ReadStackPointerFromRegister(int reg) {
-  LoadAt(ExternalReference::address_of_regexp_stack_memory_top_address(
-             isolate())
-             .address());
-  Get(RegisterLocal(reg));
-  Op(kI32Sub);
-  Set(kStackPointer);
+  LoadAt(
+      ExternalReference::address_of_regexp_stack_memory_top_address(isolate())
+          .address());
+  out_->EmitGetLocal(RegisterLocal(reg));
+  out_->Emit(kExprI32Sub);
+  out_->EmitSetLocal(kStackPointer);
 }
 
 void RegExpMacroAssemblerWasm::IfRegisterGE(int reg, int comparand,
                                             Label* if_ge) {
-  Compare(RegisterLocal(reg), comparand, kI32GeS);
+  Compare(RegisterLocal(reg), comparand, kExprI32GeS);
   BranchIf(if_ge);
 }
 
 void RegExpMacroAssemblerWasm::IfRegisterLT(int reg, int comparand,
                                             Label* if_lt) {
-  Compare(RegisterLocal(reg), comparand, kI32LtS);
+  Compare(RegisterLocal(reg), comparand, kExprI32LtS);
   BranchIf(if_lt);
 }
 
 void RegExpMacroAssemblerWasm::IfRegisterEqPos(int reg, Label* if_eq) {
-  Get(RegisterLocal(reg));
-  Get(kPosition);
-  Op(kI32Eq);
+  out_->EmitGetLocal(RegisterLocal(reg));
+  out_->EmitGetLocal(kPosition);
+  out_->Emit(kExprI32Eq);
   BranchIf(if_eq);
 }
 
 void RegExpMacroAssemblerWasm::Push(uint32_t local) {
-  Get(kStackPointer);
-  I32Const(-RegExpStack::kSlotSize);
-  Op(kI32Add);
-  Tee(kStackPointer);
-  Get(local);
+  out_->EmitGetLocal(kStackPointer);
+  out_->EmitI32Const(-RegExpStack::kSlotSize);
+  out_->Emit(kExprI32Add);
+  out_->EmitTeeLocal(kStackPointer);
+  out_->EmitGetLocal(local);
   Store32();
 }
 
 // Leaves the value on the wasm stack.
 void RegExpMacroAssemblerWasm::Pop() {
-  Get(kStackPointer);
+  out_->EmitGetLocal(kStackPointer);
   Load32();
   AddTo(kStackPointer, RegExpStack::kSlotSize);
 }
 
 void RegExpMacroAssemblerWasm::CheckStackLimit() {
-  Get(kStackPointer);
+  out_->EmitGetLocal(kStackPointer);
   LoadAt(ExternalReference::address_of_regexp_stack_limit_address(isolate())
              .address());
-  Op(kI32LeU);
+  out_->Emit(kExprI32LeU);
   If();
-  Get(kIsolate);
-  Get(kStackPointer);
+  out_->EmitGetLocal(kIsolate);
+  out_->EmitGetLocal(kStackPointer);
   Call(&GrowBacktrackStack);
-  Tee(kStackPointer);
-  Op(kI32Eqz);
+  out_->EmitTeeLocal(kStackPointer);
+  out_->Emit(kExprI32Eqz);
   If();
-  I32Const(EXCEPTION);
-  Set(kResult);
+  out_->EmitI32Const(EXCEPTION);
+  out_->EmitSetLocal(kResult);
   GoTo(&return_label_);
   End();
   End();
@@ -705,8 +644,8 @@ void RegExpMacroAssemblerWasm::CheckStackLimit() {
 void RegExpMacroAssemblerWasm::PushBacktrack(Label* label) {
   int block = BlockOf(label);
   AddTarget(block);
-  I32Const(blocks_[block].target);
-  Set(kTemp0);
+  out_->EmitI32Const(blocks_[block].target);
+  out_->EmitSetLocal(kTemp0);
   Push(kTemp0);
   CheckStackLimit();
 }
@@ -724,20 +663,20 @@ void RegExpMacroAssemblerWasm::PushRegister(int reg,
 
 void RegExpMacroAssemblerWasm::PopCurrentPosition() {
   Pop();
-  Set(kPosition);
+  out_->EmitSetLocal(kPosition);
 }
 
 void RegExpMacroAssemblerWasm::PopRegister(int reg) {
   Pop();
-  Set(RegisterLocal(reg));
+  out_->EmitSetLocal(RegisterLocal(reg));
 }
 
 void RegExpMacroAssemblerWasm::CheckFixedLengthLoop(
     Label* on_tos_equals_current_position) {
-  Get(kStackPointer);
+  out_->EmitGetLocal(kStackPointer);
   Load32();
-  Get(kPosition);
-  Op(kI32Eq);
+  out_->EmitGetLocal(kPosition);
+  out_->Emit(kExprI32Eq);
   If();
   AddTo(kStackPointer, RegExpStack::kSlotSize);
   GoTo(on_tos_equals_current_position);
@@ -749,51 +688,51 @@ void RegExpMacroAssemblerWasm::CheckFixedLengthLoop(
 void RegExpMacroAssemblerWasm::LoadCurrentCharacterUnchecked(int cp_offset,
                                                              int characters) {
   int offset = cp_offset * char_size();
-  Get(kInputEnd);
-  Get(kPosition);
-  Op(kI32Add);
+  out_->EmitGetLocal(kInputEnd);
+  out_->EmitGetLocal(kPosition);
+  out_->Emit(kExprI32Add);
   if (offset < 0) {
-    I32Const(offset);
-    Op(kI32Add);
+    out_->EmitI32Const(offset);
+    out_->Emit(kExprI32Add);
     offset = 0;
   }
   switch (characters * char_size()) {
     case 1:
-      Op(kI32Load8U);
+      out_->Emit(kExprI32LoadMem8U);
       break;
     case 2:
-      Op(kI32Load16U);
+      out_->Emit(kExprI32LoadMem16U);
       break;
     case 4:
-      Op(kI32Load);
+      out_->Emit(kExprI32LoadMem);
       break;
     default:
       UNREACHABLE();
   }
-  U32(0);  // It may be unaligned.
-  U32(offset);
-  Set(kCharacter);
+  out_->EmitU32V(0);  // It may be unaligned.
+  out_->EmitU32V(offset);
+  out_->EmitSetLocal(kCharacter);
 }
 
 void RegExpMacroAssemblerWasm::CheckPosition(int cp_offset,
                                              Label* on_outside_input) {
   if (cp_offset >= 0) {
-    Compare(kPosition, -cp_offset * char_size(), kI32GeS);
+    Compare(kPosition, -cp_offset * char_size(), kExprI32GeS);
   } else {
-    Get(kPosition);
-    I32Const(cp_offset * char_size());
-    Op(kI32Add);
-    Get(kStringStartMinusOne);
-    Op(kI32LeS);
+    out_->EmitGetLocal(kPosition);
+    out_->EmitI32Const(cp_offset * char_size());
+    out_->Emit(kExprI32Add);
+    out_->EmitGetLocal(kStringStartMinusOne);
+    out_->Emit(kExprI32LeS);
   }
   BranchIf(on_outside_input);
 }
 
 void RegExpMacroAssemblerWasm::SetCurrentPositionFromEnd(int by) {
-  Compare(kPosition, -by * char_size(), kI32LtS);
+  Compare(kPosition, -by * char_size(), kExprI32LtS);
   If();
-  I32Const(-by * char_size());
-  Set(kPosition);
+  out_->EmitI32Const(-by * char_size());
+  out_->EmitSetLocal(kPosition);
   // On RegExp code entry (where this operation is used), the character before
   // the current position is expected to be already loaded.
   // We have advanced the position, so it's safe to read backwards.
@@ -802,88 +741,88 @@ void RegExpMacroAssemblerWasm::SetCurrentPositionFromEnd(int by) {
 }
 
 void RegExpMacroAssemblerWasm::CheckAtStart(int cp_offset, Label* on_at_start) {
-  Get(kPosition);
-  I32Const((cp_offset - 1) * char_size());
-  Op(kI32Add);
-  Get(kStringStartMinusOne);
-  Op(kI32Eq);
+  out_->EmitGetLocal(kPosition);
+  out_->EmitI32Const((cp_offset - 1) * char_size());
+  out_->Emit(kExprI32Add);
+  out_->EmitGetLocal(kStringStartMinusOne);
+  out_->Emit(kExprI32Eq);
   BranchIf(on_at_start);
 }
 
 void RegExpMacroAssemblerWasm::CheckNotAtStart(int cp_offset,
                                                Label* on_not_at_start) {
-  Get(kPosition);
-  I32Const((cp_offset - 1) * char_size());
-  Op(kI32Add);
-  Get(kStringStartMinusOne);
-  Op(kI32Ne);
+  out_->EmitGetLocal(kPosition);
+  out_->EmitI32Const((cp_offset - 1) * char_size());
+  out_->Emit(kExprI32Add);
+  out_->EmitGetLocal(kStringStartMinusOne);
+  out_->Emit(kExprI32Ne);
   BranchIf(on_not_at_start);
 }
 
 void RegExpMacroAssemblerWasm::CheckCharacter(uint32_t c, Label* on_equal) {
-  Compare(kCharacter, c, kI32Eq);
+  Compare(kCharacter, c, kExprI32Eq);
   BranchIf(on_equal);
 }
 
 void RegExpMacroAssemblerWasm::CheckNotCharacter(uint32_t c,
                                                  Label* on_not_equal) {
-  Compare(kCharacter, c, kI32Ne);
+  Compare(kCharacter, c, kExprI32Ne);
   BranchIf(on_not_equal);
 }
 
 void RegExpMacroAssemblerWasm::CheckCharacterAfterAnd(uint32_t c, uint32_t mask,
                                                       Label* on_equal) {
-  Compare(kCharacter, mask, kI32And);
-  I32Const(c);
-  Op(kI32Eq);
+  Compare(kCharacter, mask, kExprI32And);
+  out_->EmitI32Const(c);
+  out_->Emit(kExprI32Eq);
   BranchIf(on_equal);
 }
 
 void RegExpMacroAssemblerWasm::CheckNotCharacterAfterAnd(uint32_t c,
                                                          uint32_t mask,
                                                          Label* on_not_equal) {
-  Compare(kCharacter, mask, kI32And);
-  I32Const(c);
-  Op(kI32Ne);
+  Compare(kCharacter, mask, kExprI32And);
+  out_->EmitI32Const(c);
+  out_->Emit(kExprI32Ne);
   BranchIf(on_not_equal);
 }
 
 void RegExpMacroAssemblerWasm::CheckNotCharacterAfterMinusAnd(
     base::uc16 c, base::uc16 minus, base::uc16 mask, Label* on_not_equal) {
-  Compare(kCharacter, minus, kI32Sub);
-  I32Const(mask);
-  Op(kI32And);
-  I32Const(c);
-  Op(kI32Ne);
+  Compare(kCharacter, minus, kExprI32Sub);
+  out_->EmitI32Const(mask);
+  out_->Emit(kExprI32And);
+  out_->EmitI32Const(c);
+  out_->Emit(kExprI32Ne);
   BranchIf(on_not_equal);
 }
 
 void RegExpMacroAssemblerWasm::CheckCharacterLT(base::uc16 limit,
                                                 Label* on_less) {
-  Compare(kCharacter, limit, kI32LtU);
+  Compare(kCharacter, limit, kExprI32LtU);
   BranchIf(on_less);
 }
 
 void RegExpMacroAssemblerWasm::CheckCharacterGT(base::uc16 limit,
                                                 Label* on_greater) {
-  Compare(kCharacter, limit, kI32GtU);
+  Compare(kCharacter, limit, kExprI32GtU);
   BranchIf(on_greater);
 }
 
 void RegExpMacroAssemblerWasm::CheckCharacterInRange(base::uc16 from,
                                                      base::uc16 to,
                                                      Label* on_in_range) {
-  Compare(kCharacter, from, kI32Sub);
-  I32Const(to - from);
-  Op(kI32LeU);
+  Compare(kCharacter, from, kExprI32Sub);
+  out_->EmitI32Const(to - from);
+  out_->Emit(kExprI32LeU);
   BranchIf(on_in_range);
 }
 
 void RegExpMacroAssemblerWasm::CheckCharacterNotInRange(
     base::uc16 from, base::uc16 to, Label* on_not_in_range) {
-  Compare(kCharacter, from, kI32Sub);
-  I32Const(to - from);
-  Op(kI32GtU);
+  Compare(kCharacter, from, kExprI32Sub);
+  out_->EmitI32Const(to - from);
+  out_->Emit(kExprI32GtU);
   BranchIf(on_not_in_range);
 }
 
@@ -895,16 +834,16 @@ void RegExpMacroAssemblerWasm::CheckBitInTable(Handle<ByteArray> table,
   for (int i = 0; i < kTableSize; ++i) {
     if (table->get(i)) bits[i / 64] |= uint64_t{1} << (i % 64);
   }
-  I64Const(static_cast<int64_t>(bits[1]));
-  I64Const(static_cast<int64_t>(bits[0]));
-  Compare(kCharacter, 64, kI32And);
-  Op(kSelect);
-  Get(kCharacter);
-  Op(kI64ExtendI32U);
-  Op(kI64ShrU);  // By the character modulo 64.
-  Op(kI32WrapI64);
-  I32Const(1);
-  Op(kI32And);
+  out_->EmitI64Const(static_cast<int64_t>(bits[1]));
+  out_->EmitI64Const(static_cast<int64_t>(bits[0]));
+  Compare(kCharacter, 64, kExprI32And);
+  out_->Emit(kExprSelect);
+  out_->EmitGetLocal(kCharacter);
+  out_->Emit(kExprI64UConvertI32);
+  out_->Emit(kExprI64ShrU);  // By the character modulo 64.
+  out_->Emit(kExprI32ConvertI64);
+  out_->EmitI32Const(1);
+  out_->Emit(kExprI32And);
   BranchIf(on_bit_set);
 }
 
@@ -961,10 +900,10 @@ void RegExpMacroAssemblerWasm::CheckSpecialClassRanges(
         // The map only covers Latin-1.
         CheckCharacterGT('z', is_word ? on_no_match : &done);
       }
-      Get(kCharacter);
-      Op(kI32Load8U);
-      U32(0);
-      U32(static_cast<uint32_t>(word_character_map_address()));
+      out_->EmitGetLocal(kCharacter);
+      out_->Emit(kExprI32LoadMem8U);
+      out_->EmitU32V(0);
+      out_->EmitU32V(static_cast<uint32_t>(word_character_map_address()));
       if (is_word) {
         BranchIfNot(on_no_match);
       } else {
@@ -981,8 +920,7 @@ void RegExpMacroAssemblerWasm::CheckSpecialClassRanges(
 void RegExpMacroAssemblerWasm::CheckNotBackReference(int start_reg,
                                                      bool read_backward,
                                                      Label* on_no_match) {
-  CheckNotBackReference(start_reg, read_backward, &CompareBytes,
-                        on_no_match);
+  CheckNotBackReference(start_reg, read_backward, &CompareBytes, on_no_match);
 }
 
 void RegExpMacroAssemblerWasm::CheckNotBackReferenceIgnoreCase(
@@ -998,56 +936,56 @@ void RegExpMacroAssemblerWasm::CheckNotBackReference(
     int start_reg, bool read_backward,
     int (*compare)(Address, Address, size_t, Isolate*), Label* on_no_match) {
   constexpr uint32_t kLength = kTemp0;
-  Get(RegisterLocal(start_reg + 1));
-  Get(RegisterLocal(start_reg));
-  Op(kI32Sub);
-  Tee(kLength);
+  out_->EmitGetLocal(RegisterLocal(start_reg + 1));
+  out_->EmitGetLocal(RegisterLocal(start_reg));
+  out_->Emit(kExprI32Sub);
+  out_->EmitTeeLocal(kLength);
   // The capture registers are either both set or both cleared. If the length is
   // zero, the capture is either empty or cleared, and matches in both cases.
   If();
   // Are there enough characters left?
   if (read_backward) {
-    Get(kPosition);
-    Get(kStringStartMinusOne);
-    Get(kLength);
-    Op(kI32Add);
-    Op(kI32LeS);
+    out_->EmitGetLocal(kPosition);
+    out_->EmitGetLocal(kStringStartMinusOne);
+    out_->EmitGetLocal(kLength);
+    out_->Emit(kExprI32Add);
+    out_->Emit(kExprI32LeS);
   } else {
-    Get(kPosition);
-    Get(kLength);
-    Op(kI32Add);
-    I32Const(0);
-    Op(kI32GtS);
+    out_->EmitGetLocal(kPosition);
+    out_->EmitGetLocal(kLength);
+    out_->Emit(kExprI32Add);
+    out_->EmitI32Const(0);
+    out_->Emit(kExprI32GtS);
   }
   BranchIf(on_no_match);
-  Get(kInputEnd);
-  Get(RegisterLocal(start_reg));
-  Op(kI32Add);
-  Get(kInputEnd);
-  Get(kPosition);
-  Op(kI32Add);
+  out_->EmitGetLocal(kInputEnd);
+  out_->EmitGetLocal(RegisterLocal(start_reg));
+  out_->Emit(kExprI32Add);
+  out_->EmitGetLocal(kInputEnd);
+  out_->EmitGetLocal(kPosition);
+  out_->Emit(kExprI32Add);
   if (read_backward) {
-    Get(kLength);
-    Op(kI32Sub);
+    out_->EmitGetLocal(kLength);
+    out_->Emit(kExprI32Sub);
   }
-  Get(kLength);
-  Get(kIsolate);
+  out_->EmitGetLocal(kLength);
+  out_->EmitGetLocal(kIsolate);
   Call(compare);
   BranchIfNot(on_no_match);
-  Get(kPosition);
-  Get(kLength);
-  Op(read_backward ? kI32Sub : kI32Add);
-  Set(kPosition);
+  out_->EmitGetLocal(kPosition);
+  out_->EmitGetLocal(kLength);
+  out_->Emit(read_backward ? kExprI32Sub : kExprI32Add);
+  out_->EmitSetLocal(kPosition);
   End();
 }
 
 // --- The rest of the function ------------------------------------------------
 
 void RegExpMacroAssemblerWasm::StoreStackPointer() {
-  I32Const(static_cast<int32_t>(
+  out_->EmitI32Const(static_cast<int32_t>(
       ExternalReference::address_of_regexp_stack_stack_pointer(isolate())
           .address()));
-  Get(kStackPointer);
+  out_->EmitGetLocal(kStackPointer);
   Store32();
 }
 
@@ -1055,43 +993,42 @@ void RegExpMacroAssemblerWasm::CheckInterrupts() {
   // To request an interrupt is to set the stack limit to an address that every
   // stack pointer is below: StackGuard::kInterruptLimit. The code uses no stack
   // of V8's itself.
-  I32Const(
+  out_->EmitI32Const(
       static_cast<int32_t>(isolate()->stack_guard()->address_of_jslimit()));
-  Op(kAtomicPrefix);
-  Op(kI32AtomicLoad);
-  U32(2);
-  U32(0);
-  I32Const(-8);
-  Op(kI32GeU);
+  out_->EmitWithPrefix(kExprI32AtomicLoad);
+  out_->EmitU32V(2);
+  out_->EmitU32V(0);
+  out_->EmitI32Const(-8);
+  out_->Emit(kExprI32GeU);
   If();
   StoreStackPointer();
-  Get(kIsolate);
-  Get(kStartIndex);
-  Get(kCallOrigin);
-  Get(kSubject);
-  Get(kInputLength);
-  Get(kInputEnd);
+  out_->EmitGetLocal(kIsolate);
+  out_->EmitGetLocal(kStartIndex);
+  out_->EmitGetLocal(kCallOrigin);
+  out_->EmitGetLocal(kSubject);
+  out_->EmitGetLocal(kInputLength);
+  out_->EmitGetLocal(kInputEnd);
   Call(&HandleInterrupts);
-  Tee(kTemp64);
-  I64Const(32);
-  Op(kI64ShrU);
-  Op(kI32WrapI64);
-  Set(kTemp0);
-  Get(kTemp64);
-  Op(kI32WrapI64);
-  Tee(kSubject);
-  Op(kI32Eqz);
+  out_->EmitTeeLocal(kTemp64);
+  out_->EmitI64Const(32);
+  out_->Emit(kExprI64ShrU);
+  out_->Emit(kExprI32ConvertI64);
+  out_->EmitSetLocal(kTemp0);
+  out_->EmitGetLocal(kTemp64);
+  out_->Emit(kExprI32ConvertI64);
+  out_->EmitTeeLocal(kSubject);
+  out_->Emit(kExprI32Eqz);
   If();
-  Get(kTemp0);
-  Set(kResult);
+  out_->EmitGetLocal(kTemp0);
+  out_->EmitSetLocal(kResult);
   GoTo(&return_label_);
   End();
-  Get(kTemp0);
-  Set(kInputEnd);
+  out_->EmitGetLocal(kTemp0);
+  out_->EmitSetLocal(kInputEnd);
   // Another regexp may have grown the stack.
   LoadAt(ExternalReference::address_of_regexp_stack_stack_pointer(isolate())
              .address());
-  Set(kStackPointer);
+  out_->EmitSetLocal(kStackPointer);
   End();
 }
 
@@ -1099,34 +1036,34 @@ void RegExpMacroAssemblerWasm::EmitEntry() {
   Bind(&entry_label_);
   LoadAt(ExternalReference::address_of_regexp_stack_stack_pointer(isolate())
              .address());
-  Set(kStackPointer);
-  LoadAt(ExternalReference::address_of_regexp_stack_memory_top_address(
-             isolate())
-             .address());
-  Get(kStackPointer);
-  Op(kI32Sub);
-  Set(kStackBase);
-  Get(kInputEnd);
-  Get(kInputLength);
-  Op(kI32Sub);
-  Set(kInputLength);
+  out_->EmitSetLocal(kStackPointer);
+  LoadAt(
+      ExternalReference::address_of_regexp_stack_memory_top_address(isolate())
+          .address());
+  out_->EmitGetLocal(kStackPointer);
+  out_->Emit(kExprI32Sub);
+  out_->EmitSetLocal(kStackBase);
+  out_->EmitGetLocal(kInputEnd);
+  out_->EmitGetLocal(kInputLength);
+  out_->Emit(kExprI32Sub);
+  out_->EmitSetLocal(kInputLength);
   CheckInterrupts();
 
-  I32Const(0);
-  Get(kInputLength);
-  Op(kI32Sub);
-  Tee(kPosition);
+  out_->EmitI32Const(0);
+  out_->EmitGetLocal(kInputLength);
+  out_->Emit(kExprI32Sub);
+  out_->EmitTeeLocal(kPosition);
   for (int i = 0; i < char_size(); ++i) {
-    Get(kStartIndex);
-    Op(kI32Sub);
+    out_->EmitGetLocal(kStartIndex);
+    out_->Emit(kExprI32Sub);
   }
-  I32Const(char_size());
-  Op(kI32Sub);
-  Set(kStringStartMinusOne);
+  out_->EmitI32Const(char_size());
+  out_->Emit(kExprI32Sub);
+  out_->EmitSetLocal(kStringStartMinusOne);
   // The character before the start, or a newline.
-  I32Const('\n');
-  Set(kCharacter);
-  Get(kStartIndex);
+  out_->EmitI32Const('\n');
+  out_->EmitSetLocal(kCharacter);
+  out_->EmitGetLocal(kStartIndex);
   If();
   LoadCurrentCharacterUnchecked(-1, 1);
   End();
@@ -1141,21 +1078,21 @@ void RegExpMacroAssemblerWasm::EmitSuccess() {
   Bind(&success_label_);
   for (int i = 0; i < num_saved_registers_; ++i) {
     // From a position to an index.
-    Get(kOutput);
-    Get(RegisterLocal(i));
-    Get(kInputLength);
-    Op(kI32Add);
+    out_->EmitGetLocal(kOutput);
+    out_->EmitGetLocal(RegisterLocal(i));
+    out_->EmitGetLocal(kInputLength);
+    out_->Emit(kExprI32Add);
     if (mode() == UC16) {
-      I32Const(1);
-      Op(kI32ShrS);
+      out_->EmitI32Const(1);
+      out_->Emit(kExprI32ShrS);
     }
-    Get(kStartIndex);
-    Op(kI32Add);
+    out_->EmitGetLocal(kStartIndex);
+    out_->Emit(kExprI32Add);
     Store32(i * kIntSize);
   }
   if (!global()) {
-    I32Const(SUCCESS);
-    Set(kResult);
+    out_->EmitI32Const(SUCCESS);
+    out_->EmitSetLocal(kResult);
     GoTo(&exit_label_);
     return;
   }
@@ -1163,24 +1100,24 @@ void RegExpMacroAssemblerWasm::EmitSuccess() {
   AddTo(kSuccesses, 1);
   // Is there room for another set of captures?
   AddTo(kOutputSize, -num_saved_registers_);
-  Compare(kOutputSize, num_saved_registers_, kI32LtS);
+  Compare(kOutputSize, num_saved_registers_, kExprI32LtS);
   BranchIf(&exit_label_);
   AddTo(kOutput, num_saved_registers_ * kIntSize);
-  LoadAt(ExternalReference::address_of_regexp_stack_memory_top_address(
-             isolate())
-             .address());
-  Get(kStackBase);
-  Op(kI32Sub);
-  Set(kStackPointer);
+  LoadAt(
+      ExternalReference::address_of_regexp_stack_memory_top_address(isolate())
+          .address());
+  out_->EmitGetLocal(kStackBase);
+  out_->Emit(kExprI32Sub);
+  out_->EmitSetLocal(kStackPointer);
 
   Label restart;
   if (global_with_zero_length_check()) {
-    Get(kPosition);
-    Get(RegisterLocal(0));
-    Op(kI32Ne);
+    out_->EmitGetLocal(kPosition);
+    out_->EmitGetLocal(RegisterLocal(0));
+    out_->Emit(kExprI32Ne);
     BranchIf(&restart);
     // An empty match at the end is the last one.
-    Get(kPosition);
+    out_->EmitGetLocal(kPosition);
     BranchIfNot(&exit_label_);
     Label advance;
     Bind(&advance);
@@ -1201,11 +1138,11 @@ DirectHandle<HeapObject> RegExpMacroAssemblerWasm::GetCode(
   CheckInterrupts();
   if (has_backtrack_limit()) {
     AddTo(kBacktracks, 1);
-    Compare(kBacktracks, backtrack_limit(), kI32Eq);
+    Compare(kBacktracks, backtrack_limit(), kExprI32Eq);
     If();
     if (can_fallback()) {
-      I32Const(FALLBACK_TO_EXPERIMENTAL);
-      Set(kResult);
+      out_->EmitI32Const(FALLBACK_TO_EXPERIMENTAL);
+      out_->EmitSetLocal(kResult);
       GoTo(&return_label_);
     } else {
       // Can't fallback, so we treat it as a failed match.
@@ -1214,48 +1151,48 @@ DirectHandle<HeapObject> RegExpMacroAssemblerWasm::GetCode(
     End();
   }
   Pop();
-  Set(kTarget);
+  out_->EmitSetLocal(kTarget);
   Jump(kDispatch);
 
   Bind(&exit_label_);
   if (global()) {
-    Get(kSuccesses);
-    Set(kResult);
+    out_->EmitGetLocal(kSuccesses);
+    out_->EmitSetLocal(kResult);
   }
   Bind(&return_label_);
-  LoadAt(ExternalReference::address_of_regexp_stack_memory_top_address(
-             isolate())
-             .address());
-  Get(kStackBase);
-  Op(kI32Sub);
-  Set(kStackPointer);
+  LoadAt(
+      ExternalReference::address_of_regexp_stack_memory_top_address(isolate())
+          .address());
+  out_->EmitGetLocal(kStackBase);
+  out_->Emit(kExprI32Sub);
+  out_->EmitSetLocal(kStackPointer);
   StoreStackPointer();
-  Get(kResult);
-  Op(kReturn);
-  blocks_[block_].end = code_.size();
+  out_->EmitGetLocal(kResult);
+  out_->Emit(kExprReturn);
+  blocks_[block_].end = out_->GetPosition();
   blocks_[block_].last_branch = branches_.size();
   block_ = -1;
 
   if (num_registers_ > kMaxRegisters) return {};
-  uint32_t own = static_cast<uint32_t>(types_.size());
-  types_.push_back(wasm_chunk::MakeType(Bytes(kParameterCount, kI32), {kI32}));
-  std::vector<wasm_chunk::Function> functions(1);
-  functions[0].type = own;
-  functions[0].locals.assign(kTemp64 - kParameterCount, kI32);
-  functions[0].locals.push_back(kI64);
-  functions[0].locals.resize(kRegisterZero - kParameterCount + num_registers_,
-                             kI32);
-  functions[0].code = Layout(this).Run();
-  Bytes module = wasm_chunk::BuildModule(types_, &functions);
-  Address slot = wasm_chunk::Load(module, 1);
+  for (int i = kParameterCount; i < kTemp64; ++i) out_->AddLocal(kWasmI32);
+  out_->AddLocal(kWasmI64);
+  for (int i = 0; i < num_registers_; ++i) out_->AddLocal(kWasmI32);
+  Layout(this).Run();
+  if (out_->GetPosition() > kMaxFunctionSize) return {};
+  ZoneBuffer module(zone());
+  wasm_chunk::WriteModule(module_, &module);
+  Address slot = wasm_chunk::Load(base::VectorOf(module), 1);
   if (slot == kNullAddress) return {};
 
-  // Callers call a Code's entry as a C function. That of a builtin is a slot, so
-  // this makes another one like that of the interpreter.
-  IndirectHandle<Code> code = indirect_handle(
-      isolate()->factory()->NewCodeObjectForEmbeddedBuiltin(
-          BUILTIN_CODE(isolate(), RegExpInterpreterTrampoline), slot),
-      isolate());
+  // Callers call a Code's entry as a C function, which is what the slot is.
+  // There are no instructions on the heap.
+  IndirectHandle<Code> code = isolate()->factory()->NewCode({
+      .kind = CodeKind::REGEXP,
+      .builtin = Builtin::kNoBuiltinId,
+      .osr_offset = BytecodeOffset::None(),
+      .source_position_table = isolate()->factory()->empty_trusted_byte_array(),
+      .instruction_start = slot,
+  });
   wasm_chunk::UnloadWithCode(isolate(), code, slot, 1, module.size());
   return code;
 }

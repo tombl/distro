@@ -12,13 +12,17 @@ const PATCHES = [
   "01-build",
   "02-uv",
   "03-v8-platform",
-  "04-v8-builtins",
-  "05-v8-turbofan",
-  "06-v8-flags",
-  "07-build-link",
-  "08-v8-wasm",
-  "09-v8-regexp",
-  "10-icu",
+  "04-v8-memory",
+  "05-v8-stack",
+  "06-v8-builtins",
+  "07-v8-wasm-builder",
+  "08-v8-turbofan",
+  "09-v8-flags",
+  "10-build-link",
+  "11-v8-types",
+  "12-v8-wasm",
+  "13-v8-regexp",
+  "14-icu",
 ];
 
 // Files that Node doesn't have, at their path in its tree.
@@ -35,7 +39,6 @@ const FILES = [
   "deps/v8/src/compiler/turboshaft/wasm-writer.cc",
   "deps/v8/src/compiler/turboshaft/wasm-writer.h",
   "deps/v8/src/execution/arm/wasm-host-call.h",
-  "deps/v8/src/heap/base/asm/wasm32/push_registers.cc",
   "deps/v8/src/regexp/wasm/regexp-macro-assembler-wasm.cc",
   "deps/v8/src/regexp/wasm/regexp-macro-assembler-wasm.h",
   "deps/v8/src/wasm/wasm-chunk-loader.cc",
@@ -46,10 +49,6 @@ const FILES = [
 const UNUSED = [
   ...["openssl/openssl", "openssl/config", "LIEF", "crates", "zlib"].map(
     (name) => `*/deps/${name}`,
-  ),
-  // The build of V8 reads test/torque.
-  ...["mjsunit", "unittests", "webkit", "inspector", "message"].map(
-    (name) => `*/deps/v8/test/${name}`,
   ),
   ...["fixtures", "parallel", "sequential", "es-module", "wpt"].map((name) => `*/test/${name}`),
   ...["*/doc/api", "*/doc/changelogs"],
@@ -119,7 +118,8 @@ export default /* @__PURE__ */ lib.pkg(
     env: ENV,
     build: `${CONFIGURE}
     make -j"$CORES" -C out BUILDTYPE=Release node
-    make install DESTDIR="$out"
+    # What "make install" runs once it has also built Node's own tests.
+    python3 tools/install.py install --dest-dir "$out" --prefix /usr
   `,
   }),
 );

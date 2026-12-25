@@ -8,7 +8,6 @@ Loading a module takes as long as thousands of the interpreter's steps. So on
 wasm hosts a regexp tiers up after 4096 steps, not on its second use, and
 global replaces don't compile at once.
 
-
 diff --git a/deps/v8/BUILD.gn b/deps/v8/BUILD.gn
 index e702ee92a645..c29f32dbff67 100644
 --- a/deps/v8/BUILD.gn
@@ -42,10 +41,10 @@ index af88468b0653..1f3bfe3a0239 100644
  };
  
 diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
-index 506ddbdcc407..c5c57e0d6b8c 100644
+index f98a94eed4c7..ec5300112e20 100644
 --- a/deps/v8/src/flags/flag-definitions.h
 +++ b/deps/v8/src/flags/flag-definitions.h
-@@ -938,8 +938,7 @@ DEFINE_STRING(
+@@ -948,8 +948,7 @@ DEFINE_STRING(
      "default or cpuid")
  
  // On a WebAssembly host, functions are modules of their own. They aren't in the
@@ -53,9 +52,9 @@ index 506ddbdcc407..c5c57e0d6b8c 100644
 -// be called with their exact type.
 +// code space, and C++ functions can only be called with their exact type.
  #if V8_HOST_ARCH_WASM32
- #define V8_NATIVE_CODE_BOOL false
- #else
-@@ -3302,8 +3301,7 @@ DEFINE_BOOL(regexp_optimization, true, "generate optimized regexp code")
+ // Flags for code that can't exist on such a host: there they are always off.
+ #define DEFINE_NATIVE_CODE_BOOL(nam, def, cmt) \
+@@ -3318,8 +3317,7 @@ DEFINE_BOOL(regexp_optimization, true, "generate optimized regexp code")
  DEFINE_BOOL(regexp_unroll, true, "unroll small {} repeats when optimizing")
  DEFINE_BOOL(regexp_quick_check, true,
              "generate quickcheck code when optimizing")
@@ -65,7 +64,7 @@ index 506ddbdcc407..c5c57e0d6b8c 100644
  #ifdef V8_TARGET_BIG_ENDIAN
  #define REGEXP_PEEPHOLE_OPTIMIZATION_BOOL false
  #else
-@@ -3313,9 +3311,14 @@ DEFINE_BOOL(regexp_tier_up, true,
+@@ -3329,9 +3327,14 @@ DEFINE_BOOL(regexp_tier_up, true,
              "enable regexp interpreter and tier up to the compiler after the "
              "number of executions set by the tier up ticks flag")
  DEFINE_NEG_IMPLICATION(regexp_interpret_all, regexp_tier_up)
@@ -83,17 +82,10 @@ index 506ddbdcc407..c5c57e0d6b8c 100644
              "enable peephole optimization for regexp bytecode")
  DEFINE_BOOL(regexp_results_cache, true, "enable the regexp results cache")
 diff --git a/deps/v8/src/objects/js-regexp.cc b/deps/v8/src/objects/js-regexp.cc
-index 31ebbdf22126..bd79a19b927e 100644
+index 31ebbdf22126..c1d95cd27c40 100644
 --- a/deps/v8/src/objects/js-regexp.cc
 +++ b/deps/v8/src/objects/js-regexp.cc
-@@ -409,18 +409,20 @@ bool IrRegExpData::MarkedForTierUp() {
- }
- 
- void IrRegExpData::ResetLastTierUpTick() {
-+  // An execution that has to start again hasn't ticked.
-+  if (JSRegExp::kTierUpTicksAreSteps) return;
-   DCHECK(v8_flags.regexp_tier_up);
-   int tier_up_ticks = ticks_until_tier_up();
+@@ -414,13 +414,13 @@ void IrRegExpData::ResetLastTierUpTick() {
    set_ticks_until_tier_up(tier_up_ticks + 1);
  }
  
@@ -144,34 +136,121 @@ index e24caf2c14c5..174cf0a6f39c 100644
    void MarkTierUpForNextExec();
    bool ShouldProduceBytecode();
  
+diff --git a/deps/v8/src/regexp/arm/regexp-macro-assembler-arm.h b/deps/v8/src/regexp/arm/regexp-macro-assembler-arm.h
+index c3eea58b1981..9460575b9ecf 100644
+--- a/deps/v8/src/regexp/arm/regexp-macro-assembler-arm.h
++++ b/deps/v8/src/regexp/arm/regexp-macro-assembler-arm.h
+@@ -89,7 +89,9 @@ class V8_EXPORT_PRIVATE RegExpMacroAssemblerARM
+   void RecordComment(std::string_view comment) override {
+     masm_->RecordComment(comment);
+   }
++#if !V8_HOST_ARCH_WASM32
+   MacroAssembler* masm() override { return masm_.get(); }
++#endif
+ 
+   // Called from RegExp if the stack-guard is triggered.
+   // If the code object is relocated, the return address is fixed before
+diff --git a/deps/v8/src/regexp/regexp-bytecode-generator.h b/deps/v8/src/regexp/regexp-bytecode-generator.h
+index 168b37f44c89..689df058feef 100644
+--- a/deps/v8/src/regexp/regexp-bytecode-generator.h
++++ b/deps/v8/src/regexp/regexp-bytecode-generator.h
+@@ -212,7 +212,9 @@ class V8_EXPORT_PRIVATE RegExpBytecodeGenerator : public RegExpMacroAssembler,
+                     Label* on_greater_or_equal) override;
+   void IfRegisterEqPos(int register_index, Label* on_equal) override;
+   void RecordComment(std::string_view comment) override {}
++#if !V8_HOST_ARCH_WASM32
+   MacroAssembler* masm() override { return nullptr; }
++#endif
+ 
+   IrregexpImplementation Implementation() override;
+   DirectHandle<HeapObject> GetCode(DirectHandle<String> source,
 diff --git a/deps/v8/src/regexp/regexp-code-generator.cc b/deps/v8/src/regexp/regexp-code-generator.cc
-index f69582293660..86a366e95355 100644
+index f69582293660..09693b156fea 100644
 --- a/deps/v8/src/regexp/regexp-code-generator.cc
 +++ b/deps/v8/src/regexp/regexp-code-generator.cc
-@@ -57,7 +57,10 @@ RegExpCodeGenerator::Result RegExpCodeGenerator::Assemble(
+@@ -57,7 +57,9 @@ RegExpCodeGenerator::Result RegExpCodeGenerator::Assemble(
    iter_.reset();
    VisitBytecodes();
    if (has_unsupported_bytecode_) return Result::UnsupportedBytecode();
 -  DirectHandle<Code> code = CheckedCast<Code>(masm_->GetCode(source, flags));
 +  DirectHandle<HeapObject> object = masm_->GetCode(source, flags);
-+  // The code can't be loaded.
-+  if (object.is_null()) return Result::UnsupportedBytecode();
++  if (object.is_null()) return Result::NoNativeCode();
 +  DirectHandle<Code> code = CheckedCast<Code>(object);
    return Result{code};
  }
  
+@@ -86,7 +88,7 @@ auto RegExpCodeGenerator::GetArgumentValuesAsTuple() {
+       filtered_ops);
+ }
+ 
+-#ifdef V8_CODE_COMMENTS
++#if defined(V8_CODE_COMMENTS) && !V8_HOST_ARCH_WASM32
+ 
+ #define VISIT_COMMENT(bc)                                                  \
+   std::stringstream comment_stream;                                        \
+@@ -551,11 +553,13 @@ Label* RegExpCodeGenerator::GetLabel(uint32_t offset) const {
+   return &labels_[offset];
+ }
+ 
++#if !V8_HOST_ARCH_WASM32
+ MacroAssembler* RegExpCodeGenerator::NativeMasm() {
+   MacroAssembler* masm = masm_->masm();
+   DCHECK_NOT_NULL(masm);
+   return masm;
+ }
++#endif
+ 
+ }  // namespace internal
+ }  // namespace v8
+diff --git a/deps/v8/src/regexp/regexp-code-generator.h b/deps/v8/src/regexp/regexp-code-generator.h
+index 4650cd2f7e95..ad6868e822dc 100644
+--- a/deps/v8/src/regexp/regexp-code-generator.h
++++ b/deps/v8/src/regexp/regexp-code-generator.h
+@@ -28,6 +28,8 @@ class RegExpCodeGenerator final {
+       return Result(RegExpError::kUnsupportedBytecode);
+     }
+ 
++    static Result NoNativeCode() { return Result(RegExpError::kNoNativeCode); }
++
+     bool Succeeded() const { return error_ == RegExpError::kNone; }
+     RegExpError error() const { return error_; }
+     DirectHandle<Code> code() const { return code_; }
+@@ -59,7 +61,9 @@ class RegExpCodeGenerator final {
+   template <RegExpBytecode bc>
+   void Visit();
+   Label* GetLabel(uint32_t offset) const;
++#if !V8_HOST_ARCH_WASM32
+   MacroAssembler* NativeMasm();
++#endif
+ 
+   Isolate* isolate_;
+   Zone zone_;
 diff --git a/deps/v8/src/regexp/regexp-compiler.cc b/deps/v8/src/regexp/regexp-compiler.cc
-index 7a9d7aead90c..34f4c2fc2baa 100644
+index 7a9d7aead90c..bcf18f0a29cd 100644
 --- a/deps/v8/src/regexp/regexp-compiler.cc
 +++ b/deps/v8/src/regexp/regexp-compiler.cc
 @@ -372,6 +372,7 @@ RegExpCompiler::CompilationResult RegExpCompiler::Assemble(
    if (IsRegExpTooBig()) return ReportError();
  
    DirectHandle<HeapObject> code = macro_assembler_->GetCode(pattern, flags_);
-+  if (code.is_null()) return CompilationResult::RegExpTooBig();
++  if (code.is_null()) return CompilationResult(RegExpError::kNoNativeCode);
    isolate->IncreaseTotalRegexpCodeGenerated(code);
    work_list_ = nullptr;
  
+diff --git a/deps/v8/src/regexp/regexp-error.h b/deps/v8/src/regexp/regexp-error.h
+index d3e5c2e51a9b..368d41705c5f 100644
+--- a/deps/v8/src/regexp/regexp-error.h
++++ b/deps/v8/src/regexp/regexp-error.h
+@@ -46,7 +46,8 @@ namespace internal {
+   T(InvalidCharacterInClass, "Invalid character in character class")      \
+   T(NegatedCharacterClassWithStrings,                                     \
+     "Negated character class may contain strings")                        \
+-  T(UnsupportedBytecode, "Unsupported Bytecode")
++  T(UnsupportedBytecode, "Unsupported Bytecode")                          \
++  T(NoNativeCode, "Cannot be compiled to native code")
+ 
+ enum class RegExpError : uint32_t {
+ #define TEMPLATE(NAME, STRING) k##NAME,
 diff --git a/deps/v8/src/regexp/regexp-interpreter.cc b/deps/v8/src/regexp/regexp-interpreter.cc
 index fa1a8f4ca727..3b6a5a30fe73 100644
 --- a/deps/v8/src/regexp/regexp-interpreter.cc
@@ -292,22 +371,79 @@ index e6657c8717fc..00b9b44bbfb3 100644
   private:
    static int Match(Isolate* isolate, Tagged<IrRegExpData> regexp_data,
 diff --git a/deps/v8/src/regexp/regexp-macro-assembler-arch.h b/deps/v8/src/regexp/regexp-macro-assembler-arch.h
-index 9f51800b47de..bb52e95af096 100644
+index 9f51800b47de..98ea68e2f5cc 100644
 --- a/deps/v8/src/regexp/regexp-macro-assembler-arch.h
 +++ b/deps/v8/src/regexp/regexp-macro-assembler-arch.h
-@@ -6,6 +6,7 @@
- #define V8_REGEXP_REGEXP_MACRO_ASSEMBLER_ARCH_H_
+@@ -7,6 +7,10 @@
  
  #include "src/regexp/regexp-macro-assembler.h"
-+#include "src/regexp/wasm/regexp-macro-assembler-wasm.h"
  
++#if V8_HOST_ARCH_WASM32
++#include "src/regexp/wasm/regexp-macro-assembler-wasm.h"
++#endif
++
  #if V8_TARGET_ARCH_IA32
  #include "src/regexp/ia32/regexp-macro-assembler-ia32.h"
+ static constexpr bool kUnalignedReadSupported = true;
+diff --git a/deps/v8/src/regexp/regexp-macro-assembler-tracer.h b/deps/v8/src/regexp/regexp-macro-assembler-tracer.h
+index da36f781e64f..fb77299a2e08 100644
+--- a/deps/v8/src/regexp/regexp-macro-assembler-tracer.h
++++ b/deps/v8/src/regexp/regexp-macro-assembler-tracer.h
+@@ -113,7 +113,9 @@ class RegExpMacroAssemblerTracer: public RegExpMacroAssembler {
+   void RecordComment(std::string_view comment) override {
+     assembler_->RecordComment(comment);
+   }
++#if !V8_HOST_ARCH_WASM32
+   MacroAssembler* masm() override { return assembler_->masm(); }
++#endif
+ 
+   void set_global_mode(GlobalMode mode) override;
+   void set_slow_safe(bool ssc) override;
+diff --git a/deps/v8/src/regexp/regexp-macro-assembler.cc b/deps/v8/src/regexp/regexp-macro-assembler.cc
+index 67ece5f387c7..d0d1a9a92080 100644
+--- a/deps/v8/src/regexp/regexp-macro-assembler.cc
++++ b/deps/v8/src/regexp/regexp-macro-assembler.cc
+@@ -447,9 +447,12 @@ int NativeRegExpMacroAssembler::CheckStackGuardState(
+     Address* subject, const uint8_t** input_start, const uint8_t** input_end,
+     uintptr_t gap) {
+   DisallowGarbageCollection no_gc;
+-  Address old_pc = PointerAuthentication::AuthenticatePC(return_address, 0);
+-  DCHECK_LE(re_code->instruction_start(), old_pc);
+-  DCHECK_LE(old_pc, re_code->code(kAcquireLoad)->instruction_end());
++  Address old_pc = kNullAddress;
++  if (return_address != nullptr) {
++    old_pc = PointerAuthentication::AuthenticatePC(return_address, 0);
++    DCHECK_LE(re_code->instruction_start(), old_pc);
++    DCHECK_LE(old_pc, re_code->code(kAcquireLoad)->instruction_end());
++  }
+ 
+   StackLimitCheck check(isolate);
+   bool js_has_overflowed = check.JsHasOverflowed(gap);
+@@ -497,7 +500,8 @@ int NativeRegExpMacroAssembler::CheckStackGuardState(
+     // We are not using operator == here because it does a slow DCHECK
+     // CheckObjectComparisonAllowed() which might crash when trying to access
+     // the page header of the stale pointer.
+-    if (!code_handle->SafeEquals(re_code)) {  // Return address no longer valid
++    if (return_address != nullptr &&
++        !code_handle->SafeEquals(re_code)) {  // Return address no longer valid
+       // Overwrite the return address on the stack.
+       intptr_t delta = code_handle->address() - re_code.address();
+       Address new_pc = old_pc + delta;
 diff --git a/deps/v8/src/regexp/regexp-macro-assembler.h b/deps/v8/src/regexp/regexp-macro-assembler.h
-index 7bb2bad0854b..cbe89eab084c 100644
+index 7bb2bad0854b..a05d2a130181 100644
 --- a/deps/v8/src/regexp/regexp-macro-assembler.h
 +++ b/deps/v8/src/regexp/regexp-macro-assembler.h
-@@ -244,6 +244,7 @@ class RegExpMacroAssembler {
+@@ -228,7 +228,9 @@ class RegExpMacroAssembler {
+   virtual void ClearRegisters(int reg_from, int reg_to) = 0;
+   virtual void WriteStackPointerToRegister(int reg) = 0;
+   virtual void RecordComment(std::string_view comment) = 0;
++#if !V8_HOST_ARCH_WASM32
+   virtual MacroAssembler* masm() = 0;
++#endif
+ 
+   // Check that we are not in the middle of a surrogate pair.
+   void CheckNotInSurrogatePair(int cp_offset, Label* on_failure);
+@@ -244,6 +246,7 @@ class RegExpMacroAssembler {
    V(S390)                       \
    V(PPC)                        \
    V(X64)                        \
@@ -315,8 +451,18 @@ index 7bb2bad0854b..cbe89eab084c 100644
    V(Bytecode)
  
    enum IrregexpImplementation {
+@@ -416,7 +419,8 @@ class NativeRegExpMacroAssembler: public RegExpMacroAssembler {
+   // Called from generated code.
+   static Address GrowStack(Isolate* isolate);
+ 
+-  // Called from generated code.
++  // Called from generated code. {return_address} is null if that isn't on the
++  // heap, and then there is no {re_code}.
+   static int CheckStackGuardState(Isolate* isolate, int start_index,
+                                   RegExp::CallOrigin call_origin,
+                                   Address* return_address,
 diff --git a/deps/v8/src/regexp/regexp.cc b/deps/v8/src/regexp/regexp.cc
-index 9614ea3d29f5..600a93fdb688 100644
+index 9614ea3d29f5..e0f76e4edfd1 100644
 --- a/deps/v8/src/regexp/regexp.cc
 +++ b/deps/v8/src/regexp/regexp.cc
 @@ -767,7 +767,10 @@ std::unique_ptr<RegExpMacroAssembler> CreateNativeMacroAssembler(
@@ -331,19 +477,31 @@ index 9614ea3d29f5..600a93fdb688 100644
    macro_assembler.reset(
        new RegExpMacroAssemblerIA32(isolate, zone, mode, output_register_count));
  #elif V8_TARGET_ARCH_X64
-@@ -883,6 +886,11 @@ bool RegExpImpl::CompileIrregexpFromBytecode(
-     // We only expect unsupported bytecodes here if assembling failed.
-     // This is an internal error, so we won't raise an exception.
-     DCHECK_EQ(result.error(), RegExpError::kUnsupportedBytecode);
-+#if V8_HOST_ARCH_WASM32
+@@ -879,6 +882,11 @@ bool RegExpImpl::CompileIrregexpFromBytecode(
+   DirectHandle<String> pattern(re_data->source(), isolate);
+   pattern = String::Flatten(isolate, pattern);
+   auto result = code_gen.Assemble(pattern, flags);
++  if (result.error() == RegExpError::kNoNativeCode) {
 +    // Compiling it from source wouldn't go better, so it stays interpreted.
 +    re_data->set_ticks_until_tier_up(Smi::kMaxValue);
 +    return true;
-+#endif
-     return false;
-   }
-   re_data->set_code(is_one_byte, *result.code());
-@@ -1042,8 +1050,9 @@ std::optional<int> RegExpImpl::IrregexpExec(
++  }
+   if (!result.Succeeded()) {
+     // We only expect unsupported bytecodes here if assembling failed.
+     // This is an internal error, so we won't raise an exception.
+@@ -1004,7 +1012,10 @@ int RegExpImpl::IrregexpExecRaw(Isolate* isolate,
+       if (result == IrregexpInterpreter::RETRY) {
+         // The string has changed representation, and we must restart the
+         // match. We need to reset the tier up to start over with compilation.
+-        if (v8_flags.regexp_tier_up) regexp_data->ResetLastTierUpTick();
++        // An execution that counts its steps hasn't ticked yet.
++        if (v8_flags.regexp_tier_up && !JSRegExp::kTierUpTicksAreSteps) {
++          regexp_data->ResetLastTierUpTick();
++        }
+         is_one_byte = String::IsOneByteRepresentationUnderneath(*subject);
+         EnsureCompiledIrregexp(isolate, regexp_data, subject, is_one_byte);
+       } else {
+@@ -1042,8 +1053,9 @@ std::optional<int> RegExpImpl::IrregexpExec(
              "RegExpImpl::IrregexpExec\n");
        }
  #endif

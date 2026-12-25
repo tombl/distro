@@ -4,9 +4,11 @@
 
 #include "src/wasm/wasm-chunk-loader.h"
 
+#include "src/base/memory.h"
 #include "src/codegen/external-reference.h"
 #include "src/codegen/wasm-chunk.h"
 #include "src/execution/isolate.h"
+#include "src/wasm/leb-helper.h"
 #include "src/wasm/module-compiler.h"
 #include "src/wasm/wasm-code-manager.h"
 #include "src/wasm/wasm-code-pointer-table-inl.h"
@@ -22,56 +24,27 @@ namespace v8::internal::wasm {
 
 namespace {
 
-using wasm_chunk::Bytes;
-
-// Reads a record, whose layout is in the header.
-class Reader {
- public:
-  explicit Reader(const WasmCode* code)
-      : start_(code->instructions().begin()), at_(start_ + Word(4)) {}
-  uint32_t Next() {
-    uint32_t value;
-    memcpy(&value, at_, 4);
-    at_ += 4;
-    return value;
-  }
-  Bytes Take(size_t size) {
-    Bytes bytes(at_, at_ + size);
-    at_ += size;
-    return bytes;
-  }
-
- private:
-  uint32_t Word(int offset) const {
-    uint32_t value;
-    memcpy(&value, start_ + offset, 4);
-    return value;
-  }
-  const uint8_t* const start_;
-  const uint8_t* at_;
-};
-
 uint32_t* SlotOf(const WasmCode* code) {
   return reinterpret_cast<uint32_t*>(code->instruction_start());
 }
 
-Bytes MakeModule(const WasmCode* code) {
-  Reader reader(code);
-  uint32_t type_count = reader.Next(), patch_count = reader.Next(),
-           locals_size = reader.Next(), size = reader.Next(),
-           trap_size = reader.Next(), trap_type = reader.Next();
-  std::vector<Bytes> types(type_count);
-  for (Bytes& type : types) type = reader.Take(reader.Next());
-  std::vector<uint32_t> patches(3 * patch_count);
-  for (uint32_t& word : patches) word = reader.Next();
-  // The first type is the function's own.
-  std::vector<wasm_chunk::Function> functions = {
-      {0, reader.Take(locals_size), reader.Take(size)}};
-  if (trap_size) functions.push_back({trap_type, {}, reader.Take(trap_size)});
+// Copies the module out of a record, whose layout is in the header, and fills
+// in what wasn't known when it was compiled.
+base::OwnedVector<uint8_t> MakeModule(const WasmCode* code) {
+  const uint8_t* instructions = code->instructions().begin();
+  auto word = [](const uint8_t* at) {
+    return base::ReadUnalignedValue<uint32_t>(reinterpret_cast<Address>(at));
+  };
+  const uint8_t* record = instructions + word(instructions + 4);
+  uint32_t patch_count = word(record), size = word(record + 4);
+  const uint8_t* patches = record + 8;
+  base::OwnedVector<uint8_t> module =
+      base::OwnedCopyOf(base::VectorOf(patches + 12 * patch_count, size));
   NativeModule* native_module = code->native_module();
-  for (uint32_t i = 0; i < patches.size(); i += 3) {
-    uint32_t position = patches[i + 1], value = patches[i + 2];
-    switch (static_cast<WasmCodePatch>(patches[i])) {
+  for (uint32_t i = 0; i < patch_count; ++i) {
+    const uint8_t* patch = patches + 12 * i;
+    uint32_t value = word(patch + 8);
+    switch (static_cast<WasmCodePatch>(word(patch))) {
       case WasmCodePatch::kPc:
         value += static_cast<uint32_t>(code->instruction_start());
         break;
@@ -85,23 +58,17 @@ Bytes MakeModule(const WasmCode* code) {
         value = native_module->GetCodePointerHandle(value).value();
         break;
     }
-    // A padded LEB128 of a signed number.
-    uint8_t* at = position < size ? &functions[0].code[position]
-                                  : &functions[1].code[position - size];
-    int32_t rest = static_cast<int32_t>(value);
-    for (int b = 0; b < 5; ++b) {
-      at[b] = (rest & 0x7f) | (b < 4 ? 0x80 : 0);
-      rest >>= 7;
-    }
+    LEBHelper::write_padded_i32v(module.begin() + word(patch + 4),
+                                 static_cast<int32_t>(value));
   }
-  return wasm_chunk::BuildModule(types, &functions);
+  return module;
 }
 
 void Load(WasmCode* code) {
   static base::LazyMutex mutex = LAZY_MUTEX_INITIALIZER;
   base::MutexGuard guard(mutex.Pointer());
   if (base::AsAtomic32::Acquire_Load(SlotOf(code)) != 0) return;
-  Address slot = wasm_chunk::Load(MakeModule(code), 1);
+  Address slot = wasm_chunk::Load(MakeModule(code).as_vector(), 1);
   if (slot == kNullAddress) {
     FATAL("can't load WebAssembly function %d", code->index());
   }
@@ -156,14 +123,6 @@ void UnloadWasmCode(WasmCode* code) {
   }
 }
 
-}  // namespace v8::internal::wasm
-
-#else
-
-namespace v8::internal::wasm {
-uint32_t LoadWasmCode(uint32_t*) { UNREACHABLE(); }
-Address ThrowCantCompile(int, Address*, Isolate*) { UNREACHABLE(); }
-void UnloadWasmCode(WasmCode*) { UNREACHABLE(); }
 }  // namespace v8::internal::wasm
 
 #endif  // V8_HOST_ARCH_WASM32

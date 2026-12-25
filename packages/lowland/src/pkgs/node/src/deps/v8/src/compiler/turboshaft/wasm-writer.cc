@@ -34,16 +34,16 @@
 #include "src/execution/isolate.h"
 #include "src/objects/deoptimization-data-inl.h"
 #include "src/roots/roots-inl.h"
-#if V8_ENABLE_WEBASSEMBLY
+
+#if V8_HOST_ARCH_WASM32
+
 #include "src/codegen/source-position-table.h"
 #include "src/wasm/function-compiler.h"
 #include "src/wasm/wasm-chunk-loader.h"
 #include "src/wasm/wasm-engine.h"
+#include "src/wasm/wasm-module-builder.h"
 #include "src/wasm/wasm-objects.h"
 #include "src/wasm/wasm-opcodes.h"
-#endif  // V8_ENABLE_WEBASSEMBLY
-
-#if V8_HOST_ARCH_WASM32
 
 // From src/builtins/cpp/prelude.h. mksnapshot doesn't have these.
 #define WEAK __attribute__((weak))
@@ -63,10 +63,11 @@ WEAK uint32_t v8_deoptimize(uint32_t kind, uint32_t from, uint32_t r0,
 WEAK double v8_f64_mod(double a, double b);
 WEAK double v8_f64_pow(double a, double b);
 WEAK double v8_f64_atan2(double a, double b);
-#define FOR_EACH_LIBM(V)                                                   \
-  V(Log) V(Log2) V(Log10) V(Log1p) V(Expm1) V(Exp) V(Sin) V(Cos) V(Tan)    \
-  V(Asin) V(Acos) V(Atan) V(Sinh) V(Cosh) V(Tanh) V(Asinh) V(Acosh)        \
-  V(Atanh) V(Cbrt)
+#define FOR_EACH_LIBM(V)                                                 \
+  V(Log)                                                                 \
+  V(Log2) V(Log10) V(Log1p) V(Expm1) V(Exp) V(Sin) V(Cos) V(Tan) V(Asin) \
+      V(Acos) V(Atan) V(Sinh) V(Cosh) V(Tanh) V(Asinh) V(Acosh) V(Atanh) \
+          V(Cbrt)
 #define V(name) WEAK double v8_f64_##name(double x);
 FOR_EACH_LIBM(V)
 #undef V
@@ -76,7 +77,17 @@ namespace v8::internal::compiler::turboshaft {
 
 namespace {
 
-using namespace wasm_chunk;  // NOLINT(build/namespaces)
+using wasm::FunctionSig;
+using wasm::kWasmF32;
+using wasm::kWasmF64;
+using wasm::kWasmI32;
+using wasm::kWasmI64;
+using wasm::kWasmS128;
+using wasm::ValueType;
+using wasm::ValueTypeCode;
+using enum wasm::ValueTypeCode;
+using enum wasm::WasmOpcode;
+using wasm::WasmOpcode;
 
 // MemoryChunk::FlagsOffset(), which only the assemblers can use.
 constexpr uint32_t kMemoryChunkFlagsOffset = 0;
@@ -98,13 +109,14 @@ struct Patch {
   // The last two are only in WebAssembly functions: the entry of a function in
   // the code pointer table, and its index there.
   enum Kind { kCall, kEager, kLazy, kConstant, kEntry, kPointer } kind;
-  size_t position;
+  size_t position;  // In the function, and in the module once that is written.
   int index;
+  uint32_t function = 0;  // Of the module.
 };
 
 struct WasmFunction : OptimizedCompilationInfo::WasmFunctionBase {
-  explicit WasmFunction(Zone* zone) : translations(zone) {}
-  Bytes module;
+  explicit WasmFunction(Zone* zone) : module(zone), translations(zone) {}
+  wasm::ZoneBuffer module;
   std::vector<Patch> patches;
   FrameTranslationBuilder translations;
   std::vector<DeoptimizationLiteral> literals;
@@ -122,15 +134,8 @@ struct WasmFunction : OptimizedCompilationInfo::WasmFunctionBase {
     double number;
   };
   std::vector<Constant> constants;
-#if V8_ENABLE_WEBASSEMBLY
-  // Of a function that threads share.
-  std::vector<Bytes> types;
-  Bytes locals, code;
-  // The second function, which all traps call, starts here if there is one.
-  size_t size = 0;
-  uint32_t trap_type = 0;
-  std::vector<SourcePosition> positions;  // Of the calls.
-#endif  // V8_ENABLE_WEBASSEMBLY
+  // Of the calls in a function that threads share.
+  std::vector<SourcePosition> positions;
 };
 
 // Code that threads share gets this address from its caller, since each thread
@@ -169,34 +174,32 @@ int StackParameterCount(const CallDescriptor* d) {
   return count;
 }
 
-constexpr uint8_t kV128 = 0x7b;
-
-uint8_t TypeOf(MachineRepresentation rep) {
+ValueType TypeOf(MachineRepresentation rep) {
   switch (rep) {
     case MachineRepresentation::kSimd128:
-      return kV128;
+      return kWasmS128;
     case MachineRepresentation::kWord64:
-      return kI64;
+      return kWasmI64;
     case MachineRepresentation::kFloat32:
-      return kF32;
+      return kWasmF32;
     case MachineRepresentation::kFloat64:
-      return kF64;
+      return kWasmF64;
     default:
-      return kI32;
+      return kWasmI32;
   }
 }
-uint8_t TypeOf(RegisterRepresentation rep) {
+ValueType TypeOf(RegisterRepresentation rep) {
   switch (rep.value()) {
     case RegisterRepresentation::Enum::kSimd128:
-      return kV128;
+      return kWasmS128;
     case RegisterRepresentation::Enum::kWord64:
-      return kI64;
+      return kWasmI64;
     case RegisterRepresentation::Enum::kFloat32:
-      return kF32;
+      return kWasmF32;
     case RegisterRepresentation::Enum::kFloat64:
-      return kF64;
+      return kWasmF64;
     default:
-      return kI32;
+      return kWasmI32;
   }
 }
 
@@ -211,8 +214,11 @@ class WasmWriter {
     CodeKind kind = info_->code_kind();
     js_linkage_ = kind == CodeKind::TURBOFAN_JS;
     shared_ = !js_linkage_ && kind != CodeKind::JS_TO_WASM_FUNCTION;
-    raw_base_ = js_linkage_ ? -16 : shared_ ? -12 : -8;
-    if (shared_) parameters_ = 1 + WasmParameterCount(descriptor);
+    raw_base_ = (js_linkage_ ? StandardFrameConstants::kArgCOffset
+                 : shared_   ? WasmFrameConstants::kWasmInstanceDataOffset
+                           : CommonFrameConstants::kContextOrFrameTypeOffset) -
+                kSystemPointerSize;
+    AddFunction();
   }
 
   std::unique_ptr<WasmFunction> Write() {
@@ -223,33 +229,23 @@ class WasmWriter {
     if (!failed_) AssignLocals();
     if (!failed_) LayOutFrame();
     if (!failed_) {
-#if V8_ENABLE_WEBASSEMBLY
-      if (shared_) TypeIndex(OwnType());  // The first one.
-#endif  // V8_ENABLE_WEBASSEMBLY
       EmitPrologue();
       EmitTree(graph_.StartBlock());
-      Op(0x00);  // unreachable
+      out_->Emit(kExprUnreachable);
+      out_->Emit(kExprEnd);
     }
     if (failed_) {
       if (v8_flags.trace_opt || v8_flags.trace_deopt) {
         PrintF("[wasm-writer: giving up on %s: %s]\n",
                info_->GetDebugName().get(), why_.c_str());
       }
-#if V8_ENABLE_WEBASSEMBLY
       if (info_->code_kind() == CodeKind::WASM_FUNCTION) {
         WriteThrowingFunction();
         return std::move(function_);
       }
-#endif  // V8_ENABLE_WEBASSEMBLY
       return nullptr;
     }
-#if V8_ENABLE_WEBASSEMBLY
-    if (shared_) {
-      FinishShared();
-      return std::move(function_);
-    }
-#endif  // V8_ENABLE_WEBASSEMBLY
-    BuildModule();
+    WriteModule();
     return std::move(function_);
   }
 
@@ -257,7 +253,7 @@ class WasmWriter {
   struct Variable {
     RegisterRepresentation rep;
     uint32_t local;  // Several variables can have the same one.
-    int tagged;  // The index among the tagged ones, or -1.
+    int tagged;      // The index among the tagged ones, or -1.
   };
   static constexpr uint32_t kNoLocal = ~0u;
   using Set = std::vector<uint64_t>;
@@ -267,88 +263,62 @@ class WasmWriter {
     failed_ = true;
   }
 
-  // --- Bytes -----------------------------------------------------------------
+  // --- Instructions ----------------------------------------------------------
 
-  void Op(uint8_t op) { code_.push_back(op); }
-  void U32(uint32_t value) { AppendU32(&code_, value); }
-  void I32Const(int32_t value) {
-    Op(0x41);
-    AppendI64(&code_, value);
-  }
-  void I64Const(int64_t value) {
-    Op(0x42);
-    AppendI64(&code_, value);
-  }
-  void F64Const(uint64_t bits) {
-    Op(0x44);
-    for (int i = 0; i < 8; ++i) Op(bits >> (8 * i));
-  }
-  void F32Const(uint32_t bits) {
-    Op(0x43);
-    for (int i = 0; i < 4; ++i) Op(bits >> (8 * i));
+  // The {n}th opcode of a group.
+  static constexpr WasmOpcode Plus(WasmOpcode group, int n) {
+    return static_cast<WasmOpcode>(group + n);
   }
   void PatchedConst(Patch::Kind kind, int index) {
-    Op(0x41);
-    function_->patches.push_back({kind, code_.size(), index});
-    for (int i = 0; i < 5; ++i) Op(0);
+    function_->patches.push_back(
+        {kind, out_->GetPosition() + 1, index, out_->func_index()});
+    static constexpr uint8_t kPlaceholder[wasm::kPaddedVarInt32Size] = {};
+    out_->Emit(kExprI32Const);
+    out_->EmitCode(kPlaceholder, wasm::kPaddedVarInt32Size);
   }
-  void Get(uint32_t local) {
-    Op(0x20);
-    U32(local);
+  void Memory(WasmOpcode opcode, uint32_t align, uint32_t offset) {
+    if (opcode > 0xff) {
+      out_->EmitWithPrefix(opcode);
+      out_->EmitU32V(align);
+    } else {
+      out_->EmitWithU32V(opcode, align);
+    }
+    out_->EmitU32V(offset);
   }
-  void SetLocal(uint32_t local) {
-    Op(0x21);
-    U32(local);
-  }
-  void Tee(uint32_t local) {
-    Op(0x22);
-    U32(local);
-  }
-  void Memory(uint8_t op, int align, uint32_t offset) {
-    Op(op);
-    U32(align);
-    U32(offset);
-  }
-  void Load32(uint32_t offset) { Memory(0x28, 2, offset); }
-  void Store32(uint32_t offset) { Memory(0x36, 2, offset); }
+  void Load32(uint32_t offset) { Memory(kExprI32LoadMem, 2, offset); }
+  void Store32(uint32_t offset) { Memory(kExprI32StoreMem, 2, offset); }
 
-  uint32_t NewLocal(uint8_t type) {
-    locals_.push_back(type);
-    return parameters_ + static_cast<uint32_t>(locals_.size()) - 1;
-  }
-  uint32_t AcquireTemp(uint8_t type) {
-    std::vector<uint32_t>& free = free_temps_[type];
-    if (free.empty()) return NewLocal(type);
+  uint32_t AcquireTemp(ValueType type) {
+    std::vector<uint32_t>& free = free_temps_[type.value_type_code()];
+    if (free.empty()) return out_->AddLocal(type);
     uint32_t local = free.back();
     free.pop_back();
     return local;
   }
-  void ReleaseTemp(uint8_t type, uint32_t local) {
-    free_temps_[type].push_back(local);
+  void ReleaseTemp(ValueType type, uint32_t local) {
+    free_temps_[type.value_type_code()].push_back(local);
   }
 
-  uint32_t TypeIndex(const Bytes& type) {
-    auto [it, inserted] =
-        types_.insert({type, static_cast<uint32_t>(types_.size())});
-    if (inserted) type_order_.push_back(type);
-    return it->second;
+  const FunctionSig* Signature(std::initializer_list<ValueType> returns,
+                               std::initializer_list<ValueType> parameters) {
+    return FunctionSig::Build(info_->zone(), returns, parameters);
   }
-  void CallSlot(uint32_t slot, const Bytes& type) {
-    I32Const(slot);
+  void CallSlot(uint32_t slot, const FunctionSig* type) {
+    out_->EmitI32Const(slot);
     CallIndirect(type);
   }
-  void CallIndirect(const Bytes& type, bool tail = false) {
-    Op(tail ? 0x13 : 0x11);
-    U32(TypeIndex(type));
-    U32(0);
+  void CallIndirect(const FunctionSig* type, bool tail = false) {
+    out_->EmitWithU32V(tail ? kExprReturnCallIndirect : kExprCallIndirect,
+                       module_->AddSignature(type, true));
+    out_->EmitU32V(0);
   }
 
   // The base of the addresses below. JavaScript functions belong to a thread.
   void ThreadBase() {
     if (shared_) {
-      Get(0);
+      out_->EmitGetLocal(0);
     } else {
-      I32Const(0);
+      out_->EmitI32Const(0);
     }
   }
   uint32_t SpAddress() const {
@@ -359,10 +329,10 @@ class WasmWriter {
   }
   void PushRoot() {
     if (shared_) {
-      Get(0);
+      out_->EmitGetLocal(0);
       Load32(ThreadOffset(&v8_root));
     } else {
-      I32Const(static_cast<int32_t>(isolate_->isolate_root()));
+      out_->EmitI32Const(static_cast<int32_t>(isolate_->isolate_root()));
     }
   }
 
@@ -370,8 +340,8 @@ class WasmWriter {
 
   base::Vector<const RegisterRepresentation> Outputs(const Operation& op) {
     if (const CallOp* call = op.TryCast<CallOp>()) return call->results_rep();
-    if (op.Is<MakeTupleOp>() || op.Is<ProjectionOp>() || op.Is<DidntThrowOp>() ||
-        op.Is<ConstantOp>()) {
+    if (op.Is<MakeTupleOp>() || op.Is<ProjectionOp>() ||
+        op.Is<DidntThrowOp>() || op.Is<ConstantOp>()) {
       return {};
     }
     return op.outputs_rep();
@@ -388,8 +358,9 @@ class WasmWriter {
       for (const Operation& op : graph_.operations(block)) {
         auto reps = Outputs(op);
         for (size_t i = 0; i < reps.size(); ++i) {
-          int tagged =
-              reps[i] == RegisterRepresentation::Tagged() ? tagged_count_++ : -1;
+          int tagged = reps[i] == RegisterRepresentation::Tagged()
+                           ? tagged_count_++
+                           : -1;
           if (i == 0) {
             first_variable_[graph_.Index(op).id()] =
                 static_cast<int>(variables_.size());
@@ -434,7 +405,7 @@ class WasmWriter {
     return graph_.Get(Resolve(index).first).TryCast<ConstantOp>();
   }
 
-  // --- Folding -----------------------------------------------------------------
+  // --- Folding ---------------------------------------------------------------
 
   // An operation with one use is written where it is used, if that is in the
   // same block and nothing in between could change its value.
@@ -450,7 +421,6 @@ class WasmWriter {
       case Opcode::kTaggedBitcast:
       case Opcode::kSelect:
       case Opcode::kBitcastWord32PairToFloat64:
-#if V8_ENABLE_WEBASSEMBLY
       case Opcode::kSimd128Constant:
       case Opcode::kSimd128Binop:
       case Opcode::kSimd128Unary:
@@ -461,7 +431,6 @@ class WasmWriter {
       case Opcode::kSimd128ExtractLane:
       case Opcode::kSimd128ReplaceLane:
       case Opcode::kSimd128Shuffle:
-#endif  // V8_ENABLE_WEBASSEMBLY
         return true;
       case Opcode::kLoad:
         return !op.Cast<LoadOp>().kind.is_atomic;
@@ -471,10 +440,8 @@ class WasmWriter {
   }
   static bool Writes(const Operation& op) {
     return op.Is<StoreOp>() || op.Is<CallOp>() || op.Is<AtomicRMWOp>() ||
-#if V8_ENABLE_WEBASSEMBLY
-           op.Is<Simd128LaneMemoryOp>() ||
-#endif  // V8_ENABLE_WEBASSEMBLY
-           op.Is<AtomicWord32PairOp>() || op.Is<MemoryBarrierOp>();
+           op.Is<Simd128LaneMemoryOp>() || op.Is<AtomicWord32PairOp>() ||
+           op.Is<MemoryBarrierOp>();
   }
   static bool IsAlias(const Operation& op) {
     return op.Is<ProjectionOp>() || op.Is<MakeTupleOp>() ||
@@ -529,7 +496,7 @@ class WasmWriter {
            uses_[graph_.Index(op).id()] == 0;
   }
 
-  // --- Liveness ----------------------------------------------------------------
+  // --- Liveness --------------------------------------------------------------
 
   // The variables that are read where an input is used.
   template <typename F>
@@ -551,15 +518,15 @@ class WasmWriter {
       if (variables_[v].tagged >= 0) Add(live, variables_[v].tagged);
     });
   }
-  static void Add(Set* set, int i) { (*set)[i / 64] |= uint64_t{1} << (i % 64); }
-  static bool Has(const Set& set, int i) {
-    return set[i / 64] >> (i % 64) & 1;
+  static void Add(Set* set, int i) {
+    (*set)[i / 64] |= uint64_t{1} << (i % 64);
   }
+  static bool Has(const Set& set, int i) { return set[i / 64] >> (i % 64) & 1; }
 
   void Transfer(const Operation& op, Set* live) const {
     uint32_t id = graph_.Index(op).id();
-    if (folded_[id] || op.Is<PhiOp>() || op.Is<FrameStateOp>() ||
-        IsAlias(op) || op.Is<CheckExceptionOp>() || IsUnused(op)) {
+    if (folded_[id] || op.Is<PhiOp>() || op.Is<FrameStateOp>() || IsAlias(op) ||
+        op.Is<CheckExceptionOp>() || IsUnused(op)) {
       if (op.Is<PhiOp>()) Kill(op, live);
       return;
     }
@@ -639,7 +606,7 @@ class WasmWriter {
     }
   }
 
-  // --- Locals ------------------------------------------------------------------
+  // --- Locals ----------------------------------------------------------------
 
   // Engines take time and memory for every local at every merge, so variables
   // that aren't live at the same time share them, as in a linear scan register
@@ -661,9 +628,8 @@ class WasmWriter {
       block_end[block.index().id()] = position;
     }
     auto use = [&](OpIndex input, int at) {
-      ForEachVariable(input, [&](int v) {
-        ranges[v].end = std::max(ranges[v].end, at);
-      });
+      ForEachVariable(
+          input, [&](int v) { ranges[v].end = std::max(ranges[v].end, at); });
     };
     position = 0;
     for (const Block& block : graph_.blocks()) {
@@ -732,17 +698,17 @@ class WasmWriter {
     using Active = std::pair<int, int>;  // The end and the variable.
     std::priority_queue<Active, std::vector<Active>, std::greater<Active>>
         active;
-    std::map<uint8_t, std::vector<uint32_t>> free;
+    std::map<ValueTypeCode, std::vector<uint32_t>> free;
     for (int v : order) {
       while (!active.empty() && active.top().first < ranges[v].start) {
         const Variable& done = variables_[active.top().second];
-        free[TypeOf(done.rep)].push_back(done.local);
+        free[TypeOf(done.rep).value_type_code()].push_back(done.local);
         active.pop();
       }
-      uint8_t type = TypeOf(variables_[v].rep);
-      std::vector<uint32_t>& locals = free[type];
+      ValueType type = TypeOf(variables_[v].rep);
+      std::vector<uint32_t>& locals = free[type.value_type_code()];
       if (locals.empty()) {
-        variables_[v].local = NewLocal(type);
+        variables_[v].local = out_->AddLocal(type);
       } else {
         auto local = locals.end() - 1;
         if (ranges[v].hint >= 0) {
@@ -757,17 +723,21 @@ class WasmWriter {
     }
   }
 
-  // --- The frame -----------------------------------------------------------------
+  // --- The frame -------------------------------------------------------------
 
   // From the entry stack pointer down: return address, fp (which v8_fp points
   // to), context, function, argument count, size of the raw part, raw part,
   // spilled tagged values and outgoing arguments. Addresses are relative to the
   // lowest one, since loads and stores can't have negative offsets.
-  int FromFp(int offset) const { return frame_size_ - 8 + offset; }
+  int FromFp(int offset) const {
+    return frame_size_ - CommonFrameConstants::kFixedFrameSizeAboveFp + offset;
+  }
   int RawSlot(int i) const {
     return FromFp(raw_base_) - stack_slot_bytes_ - 8 * (i + 1);
   }
-  int SpillSlot(int i) const { return FromFp(raw_base_) - raw_size_ - 4 * (i + 1); }
+  int SpillSlot(int i) const {
+    return FromFp(raw_base_) - raw_size_ - 4 * (i + 1);
+  }
   int TranslationSlot(int offset) const {
     return (frame_size_ - offset) / 4 - 1;
   }
@@ -799,12 +769,12 @@ class WasmWriter {
       for (const Operation& op : graph_.operations(block)) {
         if (op.Is<CheckExceptionOp>()) catches_ = true;
         if (const CallOp* call = op.TryCast<CallOp>()) {
-          catches_ |= call->descriptor->lazy_deopt_on_throw ==
-                      LazyDeoptOnThrow::kYes;
+          catches_ |=
+              call->descriptor->lazy_deopt_on_throw == LazyDeoptOnThrow::kYes;
           if (!IsPlainC(call->descriptor->descriptor)) {
-            outgoing = std::max<int>(
-                outgoing, reloads_[&op].size() + spill_only_[&op].size() +
-                              StackArguments(*call));
+            outgoing = std::max<int>(outgoing, reloads_[&op].size() +
+                                                   spill_only_[&op].size() +
+                                                   StackArguments(*call));
           }
           if (call->HasFrameState()) {
             raw_values = std::max<int>(
@@ -812,11 +782,11 @@ class WasmWriter {
                 RawValues(call->frame_state().value(), false).size());
           }
         } else if (const DeoptimizeIfOp* d = op.TryCast<DeoptimizeIfOp>()) {
-          raw_values = std::max<int>(
-              raw_values, RawValues(d->frame_state(), true).size());
+          raw_values = std::max<int>(raw_values,
+                                     RawValues(d->frame_state(), true).size());
         } else if (const DeoptimizeOp* d = op.TryCast<DeoptimizeOp>()) {
-          raw_values = std::max<int>(
-              raw_values, RawValues(d->frame_state(), true).size());
+          raw_values = std::max<int>(raw_values,
+                                     RawValues(d->frame_state(), true).size());
         } else if (const StackSlotOp* s = op.TryCast<StackSlotOp>()) {
           // The garbage collector doesn't look there. WebAssembly has them only
           // to pass references to C functions that don't allocate.
@@ -831,45 +801,46 @@ class WasmWriter {
     // is at least as large as the one that the engine is likely to need.
     int engine = 128 + 8 * std::min<int>(variables_.size(), 64);
     raw_size_ = std::max(stack_slot_bytes_ + 8 * raw_values, engine);
-    frame_size_ = 8 - raw_base_ + raw_size_ + 4 * outgoing;
+    frame_size_ = CommonFrameConstants::kFixedFrameSizeAboveFp - raw_base_ +
+                  raw_size_ + 4 * outgoing;
     function_->stack_slots = frame_size_ / 4;
-    function_->parameters =
-        static_cast<int>(descriptor_->ParameterSlotCount());
+    function_->parameters = static_cast<int>(descriptor_->ParameterSlotCount());
   }
 
   void EmitPrologue() {
-    low_ = NewLocal(kI32);
-    parent_fp_ = NewLocal(kI32);
-    exception_ = NewLocal(kI32);
+    low_ = out_->AddLocal(kWasmI32);
+    parent_fp_ = out_->AddLocal(kWasmI32);
+    exception_ = out_->AddLocal(kWasmI32);
     if (catches_) {
-      native_sp_ = NewLocal(kI32);
-      CallSlot(FunctionSlot(v8_get_native_sp), MakeType({}, {kI32}));
-      SetLocal(native_sp_);
+      native_sp_ = out_->AddLocal(kWasmI32);
+      CallSlot(FunctionSlot(v8_get_native_sp), Signature({kWasmI32}, {}));
+      out_->EmitSetLocal(native_sp_);
     }
     if (info_->is_osr()) return EmitOsrPrologue();
     ThreadBase();
     Load32(SpAddress());
-    I32Const(frame_size_);
-    Op(0x6b);
-    SetLocal(low_);
+    out_->EmitI32Const(frame_size_);
+    out_->Emit(kExprI32Sub);
+    out_->EmitSetLocal(low_);
     ThreadBase();
     Load32(FpAddress());
-    SetLocal(parent_fp_);
+    out_->EmitSetLocal(parent_fp_);
     auto store = [&](int offset, uint32_t local) {
-      Get(low_);
-      Get(local);
+      out_->EmitGetLocal(low_);
+      out_->EmitGetLocal(local);
       Store32(FromFp(offset));
     };
-    store(0, parent_fp_);
+    store(CommonFrameConstants::kCallerFPOffset, parent_fp_);
     if (js_linkage_) {
-      store(-4, 3);  // context
-      store(-8, 0);  // function
-      store(-12, 2);  // argc
+      store(StandardFrameConstants::kContextOffset, 3);
+      store(StandardFrameConstants::kFunctionOffset, 0);
+      store(StandardFrameConstants::kArgCOffset, 2);
     } else {
-      Get(low_);
-      I32Const(StackFrame::TypeToMarker(info_->GetOutputStackFrameType()));
-      Store32(FromFp(-4));
-      if (shared_) store(-8, 1);  // instance
+      out_->EmitGetLocal(low_);
+      out_->EmitI32Const(
+          StackFrame::TypeToMarker(info_->GetOutputStackFrameType()));
+      Store32(FromFp(CommonFrameConstants::kContextOrFrameTypeOffset));
+      if (shared_) store(WasmFrameConstants::kWasmInstanceDataOffset, 1);
     }
     StoreRawSize(false);
     SetFp();
@@ -879,20 +850,20 @@ class WasmWriter {
   void EmitOsrPrologue() {
     ThreadBase();
     Load32(FpAddress());
-    I32Const(FromFp(0));
-    Op(0x6b);
-    SetLocal(low_);
-    Get(low_);
-    Load32(FromFp(0));
-    SetLocal(parent_fp_);
+    out_->EmitI32Const(FromFp(0));
+    out_->Emit(kExprI32Sub);
+    out_->EmitSetLocal(low_);
+    out_->EmitGetLocal(low_);
+    Load32(FromFp(CommonFrameConstants::kCallerFPOffset));
+    out_->EmitSetLocal(parent_fp_);
     int parameters = static_cast<int>(descriptor_->JSParameterCount());
     for (const Block& block : graph_.blocks()) {
       for (const Operation& op : graph_.operations(block)) {
         const OsrValueOp* value = op.TryCast<OsrValueOp>();
         if (!value || uses_[graph_.Index(op).id()] == 0) continue;
-        Get(low_);
+        out_->EmitGetLocal(low_);
         if (value->index == Linkage::kOsrContextSpillSlotIndex) {
-          Load32(FromFp(-4));
+          Load32(FromFp(StandardFrameConstants::kContextOffset));
         } else if (value->index < parameters) {
           Load32(frame_size_ + 4 * StackSlot(descriptor_, value->index + 1));
         } else {
@@ -905,42 +876,41 @@ class WasmWriter {
     StoreRawSize(false);
   }
   void StoreRawSize(bool handler) {
-    Get(low_);
-    I32Const(raw_size_ | (handler ? kCppFrameHasHandler : 0));
+    out_->EmitGetLocal(low_);
+    out_->EmitI32Const(raw_size_ | (handler ? kCppFrameHasHandler : 0));
     Store32(FromFp(raw_base_));
   }
   void SetFp() {
     ThreadBase();
-    Get(low_);
-    I32Const(FromFp(0));
-    Op(0x6a);
+    out_->EmitGetLocal(low_);
+    out_->EmitI32Const(FromFp(0));
+    out_->Emit(kExprI32Add);
     Store32(FpAddress());
   }
   void Leave() {
     ThreadBase();
-    Get(low_);
-    I32Const(frame_size_);
-    Op(0x6a);
+    out_->EmitGetLocal(low_);
+    out_->EmitI32Const(frame_size_);
+    out_->Emit(kExprI32Add);
     Store32(SpAddress());
     ThreadBase();
-    Get(parent_fp_);
+    out_->EmitGetLocal(parent_fp_);
     Store32(FpAddress());
   }
 
-  // --- Control flow --------------------------------------------------------------
+  // --- Control flow ----------------------------------------------------------
 
   struct Label {
     enum Kind { kOther, kBlock, kLoop } kind;
     uint32_t block;
   };
-  void Open(uint8_t op, Label label = {Label::kOther, 0}) {
-    Op(op);
-    Op(kVoid);
+  void Open(WasmOpcode op, Label label = {Label::kOther, 0}) {
+    out_->EmitWithU8(op, kVoidCode);
     labels_.push_back(label);
   }
-  void Else() { Op(0x05); }
+  void Else() { out_->Emit(kExprElse); }
   void Close() {
-    Op(0x0b);
+    out_->Emit(kExprEnd);
     labels_.pop_back();
   }
 
@@ -960,7 +930,7 @@ class WasmWriter {
     // The last merge comes after everything else, so it isn't nested. A long
     // function is a chain of those.
     for (const Block* block = &root; block && !failed_;) {
-      if (block->IsLoop()) Open(0x03, {Label::kLoop, block->index().id()});
+      if (block->IsLoop()) Open(kExprLoop, {Label::kLoop, block->index().id()});
       base::SmallVector<const Block*, 8> merges;
       for (const Block* child : block->Children()) {
         if (IsMerge(*child)) merges.push_back(child);
@@ -970,7 +940,7 @@ class WasmWriter {
                   return a->index() > b->index();
                 });
       for (const Block* m : merges) {
-        Open(0x02, {Label::kBlock, m->index().id()});
+        Open(kExprBlock, {Label::kBlock, m->index().id()});
       }
       EmitBlock(*block);
       const Block* last = nullptr;
@@ -1000,14 +970,14 @@ class WasmWriter {
       Push(phi->input(predecessor));
       targets.push_back(variables_[v].local);
     }
-    for (size_t i = targets.size(); i-- > 0;) SetLocal(targets[i]);
+    for (size_t i = targets.size(); i-- > 0;) out_->EmitSetLocal(targets[i]);
     bool backedge = IsBackedge(from, to);
     if (!backedge && !IsMerge(to)) return EmitTree(to);
     Label::Kind kind = backedge ? Label::kLoop : Label::kBlock;
     for (size_t i = labels_.size(); i-- > 0;) {
       if (labels_[i].kind == kind && labels_[i].block == to.index().id()) {
-        Op(0x0c);
-        U32(static_cast<uint32_t>(labels_.size() - 1 - i));
+        out_->EmitWithU32V(kExprBr,
+                           static_cast<uint32_t>(labels_.size() - 1 - i));
         return;
       }
     }
@@ -1023,16 +993,16 @@ class WasmWriter {
     if (previous && !failed_) EmitStatement(block, *previous, nullptr);
   }
 
-  // --- Constants -------------------------------------------------------------------
+  // --- Constants -------------------------------------------------------------
 
   void PushObject(IndirectHandle<HeapObject> object) {
     if (HeapLayout::InReadOnlySpace(*object)) {
-      return I32Const(static_cast<int32_t>((*object).ptr()));
+      return out_->EmitI32Const(static_cast<int32_t>((*object).ptr()));
     }
     std::vector<WasmFunction::Constant>& constants = function_->constants;
     size_t i = 0;
-    while (i < constants.size() && (constants[i].object.is_null() ||
-                                    *constants[i].object != *object)) {
+    while (i < constants.size() &&
+           (constants[i].object.is_null() || *constants[i].object != *object)) {
       ++i;
     }
     if (i == constants.size()) constants.push_back({object, 0});
@@ -1046,32 +1016,35 @@ class WasmWriter {
   void PushConstant(const ConstantOp& op) {
     switch (op.kind) {
       case ConstantOp::Kind::kWord32:
-        return I32Const(op.word32());
+        return out_->EmitI32Const(op.word32());
       case ConstantOp::Kind::kWord64:
-        return I64Const(op.word64());
+        return out_->EmitI64Const(op.word64());
       case ConstantOp::Kind::kFloat32:
-        return F32Const(op.float32().get_bits());
+        return out_->EmitF32Const(
+            base::bit_cast<float>(op.float32().get_bits()));
       case ConstantOp::Kind::kFloat64:
-        return F64Const(op.float64().get_bits());
+        return out_->EmitF64Const(
+            base::bit_cast<double>(op.float64().get_bits()));
       case ConstantOp::Kind::kSmi:
-        return I32Const(static_cast<int32_t>(op.smi().ptr()));
+        return out_->EmitI32Const(static_cast<int32_t>(op.smi().ptr()));
       case ConstantOp::Kind::kTaggedIndex:
-        return I32Const(static_cast<int32_t>(
+        return out_->EmitI32Const(static_cast<int32_t>(
             TaggedIndex::FromIntptr(op.tagged_index()).ptr()));
       case ConstantOp::Kind::kExternal:
         if (IsRootRelative(op)) {
           PushRoot();
-          I32Const(static_cast<int32_t>(
+          out_->EmitI32Const(static_cast<int32_t>(
               op.external_reference().offset_from_root_register()));
-          return Op(0x6a);
+          return out_->Emit(kExprI32Add);
         }
-        return I32Const(
+        return out_->EmitI32Const(
             static_cast<int32_t>(AddressOf(op.external_reference())));
       case ConstantOp::Kind::kNumber: {
         double value = op.number().get_scalar();
         int32_t smi;
         if (DoubleToSmiInteger(value, &smi)) {
-          return I32Const(static_cast<int32_t>(Smi::FromInt(smi).ptr()));
+          return out_->EmitI32Const(
+              static_cast<int32_t>(Smi::FromInt(smi).ptr()));
         }
         function_->constants.push_back({{}, value});
         return LoadConstant(function_->constants.size() - 1);
@@ -1083,7 +1056,7 @@ class WasmWriter {
       case ConstantOp::Kind::kRelocatableWasmIndirectCallTarget:
         return PatchedConst(Patch::kPointer, static_cast<int>(op.integral()));
       case ConstantOp::Kind::kRelocatableWasmCanonicalSignatureId:
-        return I32Const(static_cast<int32_t>(op.integral()));
+        return out_->EmitI32Const(static_cast<int32_t>(op.integral()));
       default:
         return Fail("constant " + op.ToString());
     }
@@ -1094,13 +1067,13 @@ class WasmWriter {
            op.external_reference().IsIsolateFieldId();
   }
   uint32_t AddressOf(ExternalReference reference) {
-    return static_cast<uint32_t>(
-        reference.IsIsolateFieldId()
-            ? isolate_->isolate_root() + reference.offset_from_root_register()
-            : reference.address());
+    return static_cast<uint32_t>(reference.IsIsolateFieldId()
+                                     ? isolate_->isolate_root() +
+                                           reference.offset_from_root_register()
+                                     : reference.address());
   }
 
-  // --- Expressions -------------------------------------------------------------------
+  // --- Expressions -----------------------------------------------------------
 
   void Push(OpIndex input) {
     auto [index, output] = Resolve(input);
@@ -1112,7 +1085,7 @@ class WasmWriter {
     if (folded_[index.id()]) return PushOperation(op);
     int v = first_variable_[index.id()];
     if (v < 0) return Fail("value of " + op.ToString());
-    Get(variables_[v + output].local);
+    out_->EmitGetLocal(variables_[v + output].local);
   }
 
   // What to add to the operands of a load or store. Leaves the rest on the
@@ -1125,33 +1098,34 @@ class WasmWriter {
                   (constant->kind == ConstantOp::Kind::kExternal ||
                    constant->kind == ConstantOp::Kind::kWord32);
     if (folded && !IsRootRelative(*constant)) {
-      I32Const(0);
+      out_->EmitI32Const(0);
       return offset + (constant->kind == ConstantOp::Kind::kExternal
                            ? AddressOf(constant->external_reference())
                            : constant->word32());
     }
     if (folded && IsRootRelative(*constant)) {
       PushRoot();
-      return offset + static_cast<uint32_t>(
-                          constant->external_reference().offset_from_root_register());
+      return offset +
+             static_cast<uint32_t>(
+                 constant->external_reference().offset_from_root_register());
     }
     if (!shared_ && !index.valid() &&
         graph_.Get(base).Is<LoadRootRegisterOp>()) {
-      I32Const(0);
+      out_->EmitI32Const(0);
       return static_cast<uint32_t>(isolate_->isolate_root()) + offset;
     }
     Push(base);
     if (index.valid()) {
       Push(index.value());
       if (scale) {
-        I32Const(scale);
-        Op(0x74);
+        out_->EmitI32Const(scale);
+        out_->Emit(kExprI32Shl);
       }
-      Op(0x6a);
+      out_->Emit(kExprI32Add);
     }
     if (offset < 0) {
-      I32Const(offset);
-      Op(0x6a);
+      out_->EmitI32Const(offset);
+      out_->Emit(kExprI32Add);
       return 0;
     }
     return offset;
@@ -1160,23 +1134,22 @@ class WasmWriter {
   void EmitLoad(MemoryRepresentation rep, uint32_t offset) {
     switch (rep.value()) {
       case MemoryRepresentation::Enum::kInt8:
-        return Memory(0x2c, 0, offset);
+        return Memory(kExprI32LoadMem8S, 0, offset);
       case MemoryRepresentation::Enum::kUint8:
-        return Memory(0x2d, 0, offset);
+        return Memory(kExprI32LoadMem8U, 0, offset);
       case MemoryRepresentation::Enum::kInt16:
-        return Memory(0x2e, 1, offset);
+        return Memory(kExprI32LoadMem16S, 1, offset);
       case MemoryRepresentation::Enum::kUint16:
-        return Memory(0x2f, 1, offset);
+        return Memory(kExprI32LoadMem16U, 1, offset);
       case MemoryRepresentation::Enum::kInt64:
       case MemoryRepresentation::Enum::kUint64:
-        return Memory(0x29, 3, offset);
+        return Memory(kExprI64LoadMem, 3, offset);
       case MemoryRepresentation::Enum::kFloat32:
-        return Memory(0x2a, 2, offset);
+        return Memory(kExprF32LoadMem, 2, offset);
       case MemoryRepresentation::Enum::kFloat64:
-        return Memory(0x2b, 3, offset);
+        return Memory(kExprF64LoadMem, 3, offset);
       case MemoryRepresentation::Enum::kSimd128:
-        Op(0xfd);
-        return Memory(0x00, 4, offset);
+        return Memory(kExprS128LoadMem, 4, offset);
       case MemoryRepresentation::Enum::kFloat16:
       case MemoryRepresentation::Enum::kSimd256:
         return Fail("load representation");
@@ -1188,20 +1161,19 @@ class WasmWriter {
     switch (rep.value()) {
       case MemoryRepresentation::Enum::kInt8:
       case MemoryRepresentation::Enum::kUint8:
-        return Memory(0x3a, 0, offset);
+        return Memory(kExprI32StoreMem8, 0, offset);
       case MemoryRepresentation::Enum::kInt16:
       case MemoryRepresentation::Enum::kUint16:
-        return Memory(0x3b, 1, offset);
+        return Memory(kExprI32StoreMem16, 1, offset);
       case MemoryRepresentation::Enum::kInt64:
       case MemoryRepresentation::Enum::kUint64:
-        return Memory(0x37, 3, offset);
+        return Memory(kExprI64StoreMem, 3, offset);
       case MemoryRepresentation::Enum::kFloat32:
-        return Memory(0x38, 2, offset);
+        return Memory(kExprF32StoreMem, 2, offset);
       case MemoryRepresentation::Enum::kFloat64:
-        return Memory(0x39, 3, offset);
+        return Memory(kExprF64StoreMem, 3, offset);
       case MemoryRepresentation::Enum::kSimd128:
-        Op(0xfd);
-        return Memory(0x0b, 4, offset);
+        return Memory(kExprS128StoreMem, 4, offset);
       case MemoryRepresentation::Enum::kFloat16:
       case MemoryRepresentation::Enum::kSimd256:
         return Fail("store representation");
@@ -1214,17 +1186,17 @@ class WasmWriter {
   struct Operands {
     uint32_t a, b;
   };
-  Operands PushBoth(const Operation& op, uint8_t type) {
+  Operands PushBoth(const Operation& op, ValueType type) {
     Push(op.input(0));
     Operands t;
     t.a = AcquireTemp(type);
-    SetLocal(t.a);
+    out_->EmitSetLocal(t.a);
     Push(op.input(1));
     t.b = AcquireTemp(type);
-    SetLocal(t.b);
+    out_->EmitSetLocal(t.b);
     return t;
   }
-  void Release(Operands t, uint8_t type) {
+  void Release(Operands t, ValueType type) {
     ReleaseTemp(type, t.a);
     ReleaseTemp(type, t.b);
   }
@@ -1233,54 +1205,54 @@ class WasmWriter {
     using K = WordBinopOp::Kind;
     bool is_signed = b.kind == K::kSignedDiv || b.kind == K::kSignedMod;
     bool mod = b.kind == K::kSignedMod || b.kind == K::kUnsignedMod;
-    uint8_t op = b.kind == K::kSignedDiv     ? 0x6d
-                 : b.kind == K::kUnsignedDiv ? 0x6e
-                 : b.kind == K::kSignedMod   ? 0x6f
-                                             : 0x70;
+    WasmOpcode op = b.kind == K::kSignedDiv     ? kExprI32DivS
+                    : b.kind == K::kUnsignedDiv ? kExprI32DivU
+                    : b.kind == K::kSignedMod   ? kExprI32RemS
+                                                : kExprI32RemU;
     const ConstantOp* divisor = AsConstant(b.right());
     if (divisor && divisor->kind == ConstantOp::Kind::kWord32 &&
         divisor->word32() != 0 && divisor->word32() != 0xffffffffu) {
       Push(b.left());
       Push(b.right());
-      return Op(op);
+      return out_->Emit(op);
     }
     // As on ARM, dividing by zero gives zero and nothing traps.
-    Operands t = PushBoth(b, kI32);
+    Operands t = PushBoth(b, kWasmI32);
     if (mod) {
-      Get(t.a);
+      out_->EmitGetLocal(t.a);
     } else {
-      I32Const(0);
+      out_->EmitI32Const(0);
     }
     if (is_signed && !mod) {
-      I32Const(0);
-      Get(t.a);
-      Op(0x6b);
-      Get(t.a);
-      Get(t.b);
-      I32Const(1);
-      Get(t.b);
-      I32Const(1);
-      Op(0x6a);
-      I32Const(1);
-      Op(0x4b);  // b is neither -1 nor 0
-      Op(0x1b);
-      Op(op);
-      Get(t.b);
-      I32Const(-1);
-      Op(0x46);
-      Op(0x1b);
+      out_->EmitI32Const(0);
+      out_->EmitGetLocal(t.a);
+      out_->Emit(kExprI32Sub);
+      out_->EmitGetLocal(t.a);
+      out_->EmitGetLocal(t.b);
+      out_->EmitI32Const(1);
+      out_->EmitGetLocal(t.b);
+      out_->EmitI32Const(1);
+      out_->Emit(kExprI32Add);
+      out_->EmitI32Const(1);
+      out_->Emit(kExprI32GtU);  // b is neither -1 nor 0
+      out_->Emit(kExprSelect);
+      out_->Emit(op);
+      out_->EmitGetLocal(t.b);
+      out_->EmitI32Const(-1);
+      out_->Emit(kExprI32Eq);
+      out_->Emit(kExprSelect);
     } else {
-      Get(t.a);
-      Get(t.b);
-      I32Const(1);
-      Get(t.b);
-      Op(0x1b);
-      Op(op);
+      out_->EmitGetLocal(t.a);
+      out_->EmitGetLocal(t.b);
+      out_->EmitI32Const(1);
+      out_->EmitGetLocal(t.b);
+      out_->Emit(kExprSelect);
+      out_->Emit(op);
     }
-    Get(t.b);
-    Op(0x45);
-    Op(0x1b);
-    Release(t, kI32);
+    out_->EmitGetLocal(t.b);
+    out_->Emit(kExprI32Eqz);
+    out_->Emit(kExprSelect);
+    Release(t, kWasmI32);
   }
 
   static uint32_t Slot(const void* function) {
@@ -1292,14 +1264,14 @@ class WasmWriter {
   }
 
   void PushOperation(const Operation& op) {
-    auto binary = [&](uint8_t code) {
+    auto binary = [&](WasmOpcode code) {
       Push(op.input(0));
       Push(op.input(1));
-      Op(code);
+      out_->Emit(code);
     };
-    auto unary = [&](uint8_t code) {
+    auto unary = [&](WasmOpcode code) {
       Push(op.input(0));
-      Op(code);
+      out_->Emit(code);
     };
     switch (op.opcode) {
       case Opcode::kTaggedBitcast:
@@ -1310,37 +1282,56 @@ class WasmWriter {
         using K = WordBinopOp::Kind;
         if (wide) {
           switch (b.kind) {
-            case K::kAdd: return binary(0x7c);
-            case K::kSub: return binary(0x7d);
-            case K::kMul: return binary(0x7e);
-            case K::kBitwiseAnd: return binary(0x83);
-            case K::kBitwiseOr: return binary(0x84);
-            case K::kBitwiseXor: return binary(0x85);
-            case K::kSignedDiv: return binary(0x7f);
-            case K::kUnsignedDiv: return binary(0x80);
-            case K::kSignedMod: return binary(0x81);
-            case K::kUnsignedMod: return binary(0x82);
-            default: return Fail(op.ToString());
+            case K::kAdd:
+              return binary(kExprI64Add);
+            case K::kSub:
+              return binary(kExprI64Sub);
+            case K::kMul:
+              return binary(kExprI64Mul);
+            case K::kBitwiseAnd:
+              return binary(kExprI64And);
+            case K::kBitwiseOr:
+              return binary(kExprI64Ior);
+            case K::kBitwiseXor:
+              return binary(kExprI64Xor);
+            case K::kSignedDiv:
+              return binary(kExprI64DivS);
+            case K::kUnsignedDiv:
+              return binary(kExprI64DivU);
+            case K::kSignedMod:
+              return binary(kExprI64RemS);
+            case K::kUnsignedMod:
+              return binary(kExprI64RemU);
+            default:
+              return Fail(op.ToString());
           }
         }
         switch (b.kind) {
-          case K::kAdd: return binary(0x6a);
-          case K::kSub: return binary(0x6b);
-          case K::kMul: return binary(0x6c);
-          case K::kBitwiseAnd: return binary(0x71);
-          case K::kBitwiseOr: return binary(0x72);
-          case K::kBitwiseXor: return binary(0x73);
+          case K::kAdd:
+            return binary(kExprI32Add);
+          case K::kSub:
+            return binary(kExprI32Sub);
+          case K::kMul:
+            return binary(kExprI32Mul);
+          case K::kBitwiseAnd:
+            return binary(kExprI32And);
+          case K::kBitwiseOr:
+            return binary(kExprI32Ior);
+          case K::kBitwiseXor:
+            return binary(kExprI32Xor);
           case K::kSignedMulOverflownBits:
           case K::kUnsignedMulOverflownBits: {
-            uint8_t extend = b.kind == K::kSignedMulOverflownBits ? 0xac : 0xad;
+            WasmOpcode extend = b.kind == K::kSignedMulOverflownBits
+                                    ? kExprI64SConvertI32
+                                    : kExprI64UConvertI32;
             Push(b.left());
-            Op(extend);
+            out_->Emit(extend);
             Push(b.right());
-            Op(extend);
-            Op(0x7e);
-            I64Const(32);
-            Op(0x88);
-            return Op(0xa7);
+            out_->Emit(extend);
+            out_->Emit(kExprI64Mul);
+            out_->EmitI64Const(32);
+            out_->Emit(kExprI64ShrU);
+            return out_->Emit(kExprI32ConvertI64);
           }
           default:
             return PushDivision(b);
@@ -1351,29 +1342,34 @@ class WasmWriter {
         if (s.rep == WordRepresentation::Word64()) {
           Push(s.left());
           Push(s.right());
-          Op(0xad);  // The amount is a Word32.
+          out_->Emit(kExprI64UConvertI32);  // The amount is a Word32.
           switch (s.kind) {
             case ShiftOp::Kind::kShiftRightArithmeticShiftOutZeros:
-            case ShiftOp::Kind::kShiftRightArithmetic: return Op(0x87);
-            case ShiftOp::Kind::kShiftRightLogical: return Op(0x88);
-            case ShiftOp::Kind::kShiftLeft: return Op(0x86);
-            case ShiftOp::Kind::kRotateRight: return Op(0x8a);
-            case ShiftOp::Kind::kRotateLeft: return Op(0x89);
+            case ShiftOp::Kind::kShiftRightArithmetic:
+              return out_->Emit(kExprI64ShrS);
+            case ShiftOp::Kind::kShiftRightLogical:
+              return out_->Emit(kExprI64ShrU);
+            case ShiftOp::Kind::kShiftLeft:
+              return out_->Emit(kExprI64Shl);
+            case ShiftOp::Kind::kRotateRight:
+              return out_->Emit(kExprI64Ror);
+            case ShiftOp::Kind::kRotateLeft:
+              return out_->Emit(kExprI64Rol);
           }
           UNREACHABLE();
         }
         switch (s.kind) {
           case ShiftOp::Kind::kShiftRightArithmeticShiftOutZeros:
           case ShiftOp::Kind::kShiftRightArithmetic:
-            return binary(0x75);
+            return binary(kExprI32ShrS);
           case ShiftOp::Kind::kShiftRightLogical:
-            return binary(0x76);
+            return binary(kExprI32ShrU);
           case ShiftOp::Kind::kShiftLeft:
-            return binary(0x74);
+            return binary(kExprI32Shl);
           case ShiftOp::Kind::kRotateRight:
-            return binary(0x78);
+            return binary(kExprI32Ror);
           case ShiftOp::Kind::kRotateLeft:
-            return binary(0x77);
+            return binary(kExprI32Rol);
         }
         UNREACHABLE();
       }
@@ -1384,22 +1380,23 @@ class WasmWriter {
             case WordUnaryOp::Kind::kReverseBytes: {
               // Of a vector with the word in each half.
               Push(op.input(0));
-              Op(0xfd);
-              U32(18);  // i64x2.splat
-              Op(0xfd);
-              U32(12);  // v128.const
-              for (int i = 16; i-- > 0;) Op(i % 8);
-              Op(0xfd);
-              U32(14);  // i8x16.swizzle
-              Op(0xfd);
-              U32(29);  // i64x2.extract_lane
-              return Op(0);
+              out_->EmitWithPrefix(kExprI64x2Splat);
+              out_->EmitWithPrefix(kExprS128Const);
+              for (int i = 16; i-- > 0;) out_->EmitByte(i % 8);
+              out_->EmitWithPrefix(kExprI8x16Swizzle);
+              out_->EmitWithPrefix(kExprI64x2ExtractLane);
+              return out_->EmitByte(0);
             }
-            case WordUnaryOp::Kind::kCountLeadingZeros: return unary(0x79);
-            case WordUnaryOp::Kind::kCountTrailingZeros: return unary(0x7a);
-            case WordUnaryOp::Kind::kPopCount: return unary(0x7b);
-            case WordUnaryOp::Kind::kSignExtend8: return unary(0xc2);
-            case WordUnaryOp::Kind::kSignExtend16: return unary(0xc3);
+            case WordUnaryOp::Kind::kCountLeadingZeros:
+              return unary(kExprI64Clz);
+            case WordUnaryOp::Kind::kCountTrailingZeros:
+              return unary(kExprI64Ctz);
+            case WordUnaryOp::Kind::kPopCount:
+              return unary(kExprI64Popcnt);
+            case WordUnaryOp::Kind::kSignExtend8:
+              return unary(kExprI64SExtendI8);
+            case WordUnaryOp::Kind::kSignExtend16:
+              return unary(kExprI64SExtendI16);
           }
           UNREACHABLE();
         }
@@ -1407,25 +1404,30 @@ class WasmWriter {
           case WordUnaryOp::Kind::kReverseBytes: {
             // (rotl(x, 8) & 0x00ff00ff) | (rotr(x, 8) & 0xff00ff00)
             Push(op.input(0));
-            uint32_t t = AcquireTemp(kI32);
-            Tee(t);
-            I32Const(8);
-            Op(0x77);
-            I32Const(0x00ff00ff);
-            Op(0x71);
-            Get(t);
-            I32Const(8);
-            Op(0x78);
-            I32Const(0xff00ff00);
-            Op(0x71);
-            ReleaseTemp(kI32, t);
-            return Op(0x72);
+            uint32_t t = AcquireTemp(kWasmI32);
+            out_->EmitTeeLocal(t);
+            out_->EmitI32Const(8);
+            out_->Emit(kExprI32Rol);
+            out_->EmitI32Const(0x00ff00ff);
+            out_->Emit(kExprI32And);
+            out_->EmitGetLocal(t);
+            out_->EmitI32Const(8);
+            out_->Emit(kExprI32Ror);
+            out_->EmitI32Const(0xff00ff00);
+            out_->Emit(kExprI32And);
+            ReleaseTemp(kWasmI32, t);
+            return out_->Emit(kExprI32Ior);
           }
-          case WordUnaryOp::Kind::kCountLeadingZeros: return unary(0x67);
-          case WordUnaryOp::Kind::kCountTrailingZeros: return unary(0x68);
-          case WordUnaryOp::Kind::kPopCount: return unary(0x69);
-          case WordUnaryOp::Kind::kSignExtend8: return unary(0xc0);
-          case WordUnaryOp::Kind::kSignExtend16: return unary(0xc1);
+          case WordUnaryOp::Kind::kCountLeadingZeros:
+            return unary(kExprI32Clz);
+          case WordUnaryOp::Kind::kCountTrailingZeros:
+            return unary(kExprI32Ctz);
+          case WordUnaryOp::Kind::kPopCount:
+            return unary(kExprI32Popcnt);
+          case WordUnaryOp::Kind::kSignExtend8:
+            return unary(kExprI32SExtendI8);
+          case WordUnaryOp::Kind::kSignExtend16:
+            return unary(kExprI32SExtendI16);
         }
         UNREACHABLE();
       }
@@ -1436,18 +1438,19 @@ class WasmWriter {
                   : c.rep == RegisterRepresentation::Float32() ? 1
                   : c.rep == RegisterRepresentation::Word64()  ? 2
                                                                : 3;
-        static constexpr uint8_t kCodes[4][5] = {
-            {0x61, 0x63, 0x65, 0, 0},
-            {0x5b, 0x5d, 0x5f, 0, 0},
-            {0x51, 0x53, 0x57, 0x54, 0x58},
-            {0x46, 0x48, 0x4c, 0x49, 0x4d}};
+        static constexpr WasmOpcode kCodes[4][5] = {
+            {kExprF64Eq, kExprF64Lt, kExprF64Le},
+            {kExprF32Eq, kExprF32Lt, kExprF32Le},
+            {kExprI64Eq, kExprI64LtS, kExprI64LeS, kExprI64LtU, kExprI64LeU},
+            {kExprI32Eq, kExprI32LtS, kExprI32LeS, kExprI32LtU, kExprI32LeU}};
         const ConstantOp* right = AsConstant(c.right());
         if (row == 3 && c.kind == ComparisonOp::Kind::kEqual && right &&
             right->kind == ConstantOp::Kind::kWord32 && right->word32() == 0) {
-          return unary(0x45);
+          return unary(kExprI32Eqz);
         }
         switch (c.kind) {
-          case ComparisonOp::Kind::kEqual: return binary(kCodes[row][0]);
+          case ComparisonOp::Kind::kEqual:
+            return binary(kCodes[row][0]);
           case ComparisonOp::Kind::kSignedLessThan:
             return binary(kCodes[row][1]);
           case ComparisonOp::Kind::kSignedLessThanOrEqual:
@@ -1462,52 +1465,65 @@ class WasmWriter {
       case Opcode::kFloatBinop: {
         const FloatBinopOp& b = op.Cast<FloatBinopOp>();
         using K = FloatBinopOp::Kind;
-        int d = b.rep == FloatRepresentation::Float32() ? 0xa0 - 0x92 : 0;
+        bool narrow = b.rep == FloatRepresentation::Float32();
         switch (b.kind) {
-          case K::kAdd: return binary(0xa0 - d);
-          case K::kSub: return binary(0xa1 - d);
-          case K::kMul: return binary(0xa2 - d);
-          case K::kDiv: return binary(0xa3 - d);
-          case K::kMin: return binary(0xa4 - d);
-          case K::kMax: return binary(0xa5 - d);
-          default: break;
+          case K::kAdd:
+            return binary(narrow ? kExprF32Add : kExprF64Add);
+          case K::kSub:
+            return binary(narrow ? kExprF32Sub : kExprF64Sub);
+          case K::kMul:
+            return binary(narrow ? kExprF32Mul : kExprF64Mul);
+          case K::kDiv:
+            return binary(narrow ? kExprF32Div : kExprF64Div);
+          case K::kMin:
+            return binary(narrow ? kExprF32Min : kExprF64Min);
+          case K::kMax:
+            return binary(narrow ? kExprF32Max : kExprF64Max);
+          default:
+            break;
         }
-        if (d) return Fail(op.ToString());
+        if (narrow) return Fail(op.ToString());
         Push(b.left());
         Push(b.right());
         return CallSlot(FunctionSlot(b.kind == K::kMod     ? v8_f64_mod
                                      : b.kind == K::kPower ? v8_f64_pow
                                                            : v8_f64_atan2),
-                        MakeType({kF64, kF64}, {kF64}));
+                        Signature({kWasmF64}, {kWasmF64, kWasmF64}));
       }
       case Opcode::kFloatUnary: {
         const FloatUnaryOp& u = op.Cast<FloatUnaryOp>();
         using K = FloatUnaryOp::Kind;
         bool narrow = u.rep == FloatRepresentation::Float32();
-        int d = narrow ? 0x99 - 0x8b : 0;
         switch (u.kind) {
-          case K::kAbs: return unary(0x99 - d);
-          case K::kNegate: return unary(0x9a - d);
-          case K::kRoundUp: return unary(0x9b - d);
-          case K::kRoundDown: return unary(0x9c - d);
-          case K::kRoundToZero: return unary(0x9d - d);
-          case K::kRoundTiesEven: return unary(0x9e - d);
-          case K::kSqrt: return unary(0x9f - d);
+          case K::kAbs:
+            return unary(narrow ? kExprF32Abs : kExprF64Abs);
+          case K::kNegate:
+            return unary(narrow ? kExprF32Neg : kExprF64Neg);
+          case K::kRoundUp:
+            return unary(narrow ? kExprF32Ceil : kExprF64Ceil);
+          case K::kRoundDown:
+            return unary(narrow ? kExprF32Floor : kExprF64Floor);
+          case K::kRoundToZero:
+            return unary(narrow ? kExprF32Trunc : kExprF64Trunc);
+          case K::kRoundTiesEven:
+            return unary(narrow ? kExprF32NearestInt : kExprF64NearestInt);
+          case K::kSqrt:
+            return unary(narrow ? kExprF32Sqrt : kExprF64Sqrt);
           case K::kSilenceNaN: {
-            uint8_t type = narrow ? kF32 : kF64;
+            ValueType type = narrow ? kWasmF32 : kWasmF64;
             Push(op.input(0));
             uint32_t t = AcquireTemp(type);
-            Tee(t);
+            out_->EmitTeeLocal(t);
             if (narrow) {
-              F32Const(0x7fc00000);
+              out_->EmitF32Const(std::numeric_limits<float>::quiet_NaN());
             } else {
-              F64Const(0x7ff8000000000000);
+              out_->EmitF64Const(std::numeric_limits<double>::quiet_NaN());
             }
-            Get(t);
-            Get(t);
-            Op(narrow ? 0x5b : 0x61);
+            out_->EmitGetLocal(t);
+            out_->EmitGetLocal(t);
+            out_->Emit(narrow ? kExprF32Eq : kExprF64Eq);
             ReleaseTemp(type, t);
-            return Op(0x1b);
+            return out_->Emit(kExprSelect);
           }
           default:
             break;
@@ -1516,27 +1532,27 @@ class WasmWriter {
         Push(op.input(0));
         uint32_t slot = 0;
         switch (u.kind) {
-#define V(name)                             \
-  case K::k##name:                          \
-    slot = FunctionSlot(v8_f64_##name);     \
+#define V(name)                         \
+  case K::k##name:                      \
+    slot = FunctionSlot(v8_f64_##name); \
     break;
           FOR_EACH_LIBM(V)
 #undef V
           default:
             return Fail(op.ToString());
         }
-        return CallSlot(slot, MakeType({kF64}, {kF64}));
+        return CallSlot(slot, Signature({kWasmF64}, {kWasmF64}));
       }
       case Opcode::kChange:
         return PushChange(op.Cast<ChangeOp>());
       case Opcode::kBitcastWord32PairToFloat64:
         PushPair(op.input(1), op.input(0));
-        return Op(0xbf);
+        return out_->Emit(kExprF64ReinterpretI64);
       case Opcode::kSelect: {
         Push(op.input(1));
         Push(op.input(2));
         Push(op.input(0));
-        return Op(0x1b);
+        return out_->Emit(kExprSelect);
       }
       case Opcode::kLoad: {
         const LoadOp& l = op.Cast<LoadOp>();
@@ -1545,18 +1561,13 @@ class WasmWriter {
                                     l.offset, l.kind.tagged_base));
       }
       default:
-#if V8_ENABLE_WEBASSEMBLY
         return PushSimd(op);
-#else
-        return Fail(op.ToString());
-#endif  // V8_ENABLE_WEBASSEMBLY
     }
   }
 
-#if V8_ENABLE_WEBASSEMBLY
   // The operations have the names of the instructions they come from.
   static wasm::WasmOpcode SimdOpcode(const Operation& op) {
-#define SAME(name)  \
+#define SAME(name)    \
   case Kind::k##name: \
     return wasm::kExpr##name;
 #define SPLAT(name)   \
@@ -1677,7 +1688,7 @@ class WasmWriter {
   }
 
   void PushSimd(const Operation& op) {
-    uint32_t opcode = SimdOpcode(op);
+    WasmOpcode opcode = SimdOpcode(op);
     if (opcode == wasm::kExprUnreachable) return Fail(op.ToString());
     const auto* ternary = op.TryCast<Simd128TernaryOp>();
     if (ternary && IsSelect(ternary->kind)) {
@@ -1688,35 +1699,38 @@ class WasmWriter {
     } else {
       for (OpIndex input : op.inputs()) Push(input);
     }
-    Op(0xfd);
-    // The prefix is the first byte, and the index the other one or three digits.
-    U32(opcode > 0xffff ? opcode & 0xfff : opcode & 0xff);
+    out_->EmitWithPrefix(opcode);
     if (const auto* constant = op.TryCast<Simd128ConstantOp>()) {
-      for (uint8_t byte : constant->value) Op(byte);
+      out_->EmitCode(constant->value, kSimd128Size);
     } else if (const auto* shuffle = op.TryCast<Simd128ShuffleOp>()) {
       // Of the ones that set fewer lanes, nobody reads the others.
-      for (uint8_t lane : shuffle->shuffle) Op(lane);
+      out_->EmitCode(shuffle->shuffle, kSimd128Size);
     } else if (const auto* extract = op.TryCast<Simd128ExtractLaneOp>()) {
-      Op(extract->lane);
+      out_->EmitByte(extract->lane);
     } else if (const auto* replace = op.TryCast<Simd128ReplaceLaneOp>()) {
-      Op(replace->lane);
+      out_->EmitByte(replace->lane);
     }
   }
-#endif  // V8_ENABLE_WEBASSEMBLY
 
   void PushPair(OpIndex low, OpIndex high) {
     Push(low);
-    Op(0xad);
+    out_->Emit(kExprI64UConvertI32);
     Push(high);
-    Op(0xad);
-    I64Const(32);
-    Op(0x86);
-    Op(0x84);
+    out_->Emit(kExprI64UConvertI32);
+    out_->EmitI64Const(32);
+    out_->Emit(kExprI64Shl);
+    out_->Emit(kExprI64Ior);
   }
 
   void Saturate(bool from_f64, bool is_signed, bool wide) {
-    Op(0xfc);
-    U32((wide ? 4 : 0) + (from_f64 ? 2 : 0) + (is_signed ? 0 : 1));
+    out_->EmitWithPrefix(wide ? from_f64    ? is_signed ? kExprI64SConvertSatF64
+                                                        : kExprI64UConvertSatF64
+                                : is_signed ? kExprI64SConvertSatF32
+                                            : kExprI64UConvertSatF32
+                         : from_f64  ? is_signed ? kExprI32SConvertSatF64
+                                                 : kExprI32UConvertSatF64
+                         : is_signed ? kExprI32SConvertSatF32
+                                     : kExprI32UConvertSatF32);
   }
 
   void PushChange(const ChangeOp& c) {
@@ -1727,58 +1741,60 @@ class WasmWriter {
     switch (c.kind) {
       case K::kFloatConversion:
         if (c.from == c.to) return;
-        return Op(from64 ? 0xb6 : 0xbb);
+        return out_->Emit(from64 ? kExprF32ConvertF64 : kExprF64ConvertF32);
       case K::kSignedToFloat:
-        if (c.from == R::Word64()) return Op(to64 ? 0xb9 : 0xb4);
-        return Op(to64 ? 0xb7 : 0xb2);
+        if (c.from == R::Word64())
+          return out_->Emit(to64 ? kExprF64SConvertI64 : kExprF32SConvertI64);
+        return out_->Emit(to64 ? kExprF64SConvertI32 : kExprF32SConvertI32);
       case K::kUnsignedToFloat:
-        if (c.from == R::Word64()) return Op(to64 ? 0xba : 0xb5);
-        return Op(to64 ? 0xb8 : 0xb3);
+        if (c.from == R::Word64())
+          return out_->Emit(to64 ? kExprF64UConvertI64 : kExprF32UConvertI64);
+        return out_->Emit(to64 ? kExprF64UConvertI32 : kExprF32UConvertI32);
       case K::kZeroExtend:
-        return Op(0xad);
+        return out_->Emit(kExprI64UConvertI32);
       case K::kSignExtend:
-        return Op(0xac);
+        return out_->Emit(kExprI64SConvertI32);
       case K::kTruncate:
-        return Op(0xa7);
+        return out_->Emit(kExprI32ConvertI64);
       case K::kExtractLowHalf:
-        Op(0xbd);
-        return Op(0xa7);
+        out_->Emit(kExprI64ReinterpretF64);
+        return out_->Emit(kExprI32ConvertI64);
       case K::kExtractHighHalf:
-        Op(0xbd);
-        I64Const(32);
-        Op(0x88);
-        return Op(0xa7);
+        out_->Emit(kExprI64ReinterpretF64);
+        out_->EmitI64Const(32);
+        out_->Emit(kExprI64ShrU);
+        return out_->Emit(kExprI32ConvertI64);
       case K::kSignedFloatTruncateOverflowToMin:
         return Saturate(from64, true, c.to == R::Word64());
       case K::kUnsignedFloatTruncateOverflowToMin:
         return Saturate(from64, false, c.to == R::Word64());
       case K::kJSFloatTruncate: {
         // The low half of a wider conversion, unless even that is too narrow.
-        uint32_t x = AcquireTemp(kF64), t = AcquireTemp(kI64);
-        Tee(x);
+        uint32_t x = AcquireTemp(kWasmF64), t = AcquireTemp(kWasmI64);
+        out_->EmitTeeLocal(x);
         Saturate(true, true, true);
-        Tee(t);
-        I64Const(std::numeric_limits<int64_t>::max());
-        Op(0x7d);
-        I64Const(2);
-        Op(0x54);
-        Op(0x04);
-        Op(kI32);
-        Get(x);
-        CallSlot(FunctionSlot(v8_js_truncate_slow), MakeType({kF64}, {kI32}));
+        out_->EmitTeeLocal(t);
+        out_->EmitI64Const(std::numeric_limits<int64_t>::max());
+        out_->Emit(kExprI64Sub);
+        out_->EmitI64Const(2);
+        out_->Emit(kExprI64LtU);
+        out_->EmitWithU8(kExprIf, kI32Code);
+        out_->EmitGetLocal(x);
+        CallSlot(FunctionSlot(v8_js_truncate_slow),
+                 Signature({kWasmI32}, {kWasmF64}));
         Else();
-        Get(t);
-        Op(0xa7);
-        Op(0x0b);
-        ReleaseTemp(kF64, x);
-        ReleaseTemp(kI64, t);
+        out_->EmitGetLocal(t);
+        out_->Emit(kExprI32ConvertI64);
+        out_->Emit(kExprEnd);
+        ReleaseTemp(kWasmF64, x);
+        ReleaseTemp(kWasmI64, t);
         return;
       }
       case K::kBitcast:
-        if (c.from == R::Float32()) return Op(0xbc);
-        if (c.to == R::Float32()) return Op(0xbe);
-        if (from64) return Op(0xbd);
-        if (to64) return Op(0xbf);
+        if (c.from == R::Float32()) return out_->Emit(kExprI32ReinterpretF32);
+        if (c.to == R::Float32()) return out_->Emit(kExprF32ReinterpretI32);
+        if (from64) return out_->Emit(kExprI64ReinterpretF64);
+        if (to64) return out_->Emit(kExprF64ReinterpretI64);
         return;
       default:
         break;
@@ -1786,10 +1802,11 @@ class WasmWriter {
     Fail(c.ToString());
   }
 
-  // --- Statements --------------------------------------------------------------------
+  // --- Statements ------------------------------------------------------------
 
   void Set2(const Operation& op, int output = 0) {
-    SetLocal(variables_[first_variable_[graph_.Index(op).id()] + output].local);
+    out_->EmitSetLocal(
+        variables_[first_variable_[graph_.Index(op).id()] + output].local);
   }
   uint32_t LocalOf(const Operation& op, int output) {
     return variables_[first_variable_[graph_.Index(op).id()] + output].local;
@@ -1819,103 +1836,104 @@ class WasmWriter {
         const ParameterOp& p = op.Cast<ParameterOp>();
         size_t input = p.parameter_index + 1;
         if (shared_) {
-          Get(static_cast<uint32_t>(input));
+          out_->EmitGetLocal(static_cast<uint32_t>(input));
         } else if (IsStackInput(descriptor_, input)) {
-          Get(low_);
+          out_->EmitGetLocal(low_);
           Load32(frame_size_ + 4 * StackSlot(descriptor_, input));
         } else {
           int parameter = 0;
           for (size_t i = 0; i < input; ++i) {
             if (!IsStackInput(descriptor_, i)) ++parameter;
           }
-          Get(parameter);
+          out_->EmitGetLocal(parameter);
         }
         return Set2(op);
       }
       case Opcode::kFrameConstant:
         switch (op.Cast<FrameConstantOp>().kind) {
           case FrameConstantOp::Kind::kStackCheckOffset:
-            I32Const(0);
+            out_->EmitI32Const(0);
             break;
           case FrameConstantOp::Kind::kFramePointer:
-            Get(low_);
-            I32Const(FromFp(0));
-            Op(0x6a);
+            out_->EmitGetLocal(low_);
+            out_->EmitI32Const(FromFp(0));
+            out_->Emit(kExprI32Add);
             break;
           case FrameConstantOp::Kind::kParentFramePointer:
-            Get(parent_fp_);
+            out_->EmitGetLocal(parent_fp_);
             break;
         }
         return Set2(op);
       case Opcode::kStackSlot:
-        Get(low_);
-        I32Const(FromFp(raw_base_) - stack_slots_[graph_.Index(op).id()]);
-        Op(0x6a);
-        I32Const(~7);
-        Op(0x71);
+        out_->EmitGetLocal(low_);
+        out_->EmitI32Const(FromFp(raw_base_) -
+                           stack_slots_[graph_.Index(op).id()]);
+        out_->Emit(kExprI32Add);
+        out_->EmitI32Const(~7);
+        out_->Emit(kExprI32And);
         return Set2(op);
       case Opcode::kStackPointerGreaterThan:
-        Get(low_);
+        out_->EmitGetLocal(low_);
         Push(op.input(0));
-        Op(0x4b);
+        out_->Emit(kExprI32GtU);
         return Set2(op);
       case Opcode::kOverflowCheckedBinop: {
         const OverflowCheckedBinopOp& b = op.Cast<OverflowCheckedBinopOp>();
         using K = OverflowCheckedBinopOp::Kind;
         if (b.rep != WordRepresentation::Word32()) return Fail(op.ToString());
         if (b.kind == K::kSignedMul) {
-          uint32_t t = AcquireTemp(kI64);
+          uint32_t t = AcquireTemp(kWasmI64);
           Push(b.left());
-          Op(0xac);
+          out_->Emit(kExprI64SConvertI32);
           Push(b.right());
-          Op(0xac);
-          Op(0x7e);
-          Tee(t);
-          Op(0xa7);
-          Tee(LocalOf(op, 0));
-          Op(0xac);
-          Get(t);
-          Op(0x52);
-          ReleaseTemp(kI64, t);
+          out_->Emit(kExprI64SConvertI32);
+          out_->Emit(kExprI64Mul);
+          out_->EmitTeeLocal(t);
+          out_->Emit(kExprI32ConvertI64);
+          out_->EmitTeeLocal(LocalOf(op, 0));
+          out_->Emit(kExprI64SConvertI32);
+          out_->EmitGetLocal(t);
+          out_->Emit(kExprI64Ne);
+          ReleaseTemp(kWasmI64, t);
           return Set2(op, 1);
         }
         bool sub = b.kind == K::kSignedSub;
-        Operands t = PushBoth(op, kI32);
+        Operands t = PushBoth(op, kWasmI32);
         uint32_t r = LocalOf(op, 0);
-        Get(t.a);
-        Get(t.b);
-        Op(sub ? 0x6b : 0x6a);
-        SetLocal(r);
+        out_->EmitGetLocal(t.a);
+        out_->EmitGetLocal(t.b);
+        out_->Emit(sub ? kExprI32Sub : kExprI32Add);
+        out_->EmitSetLocal(r);
         // Overflow: the sign of the result is wrong.
-        Get(t.a);
-        Get(r);
-        Op(0x73);
-        Get(sub ? t.a : t.b);
-        Get(sub ? t.b : r);
-        Op(0x73);
-        Op(0x71);
-        I32Const(0);
-        Op(0x48);
-        Release(t, kI32);
+        out_->EmitGetLocal(t.a);
+        out_->EmitGetLocal(r);
+        out_->Emit(kExprI32Xor);
+        out_->EmitGetLocal(sub ? t.a : t.b);
+        out_->EmitGetLocal(sub ? t.b : r);
+        out_->Emit(kExprI32Xor);
+        out_->Emit(kExprI32And);
+        out_->EmitI32Const(0);
+        out_->Emit(kExprI32LtS);
+        Release(t, kWasmI32);
         return Set2(op, 1);
       }
       case Opcode::kOverflowCheckedUnary: {
         // The absolute value.
         Push(op.input(0));
-        uint32_t t = AcquireTemp(kI32), r = LocalOf(op, 0);
-        SetLocal(t);
-        I32Const(0);
-        Get(t);
-        Op(0x6b);
-        Get(t);
-        Get(t);
-        I32Const(0);
-        Op(0x48);
-        Op(0x1b);
-        Tee(r);
-        I32Const(0);
-        Op(0x48);
-        ReleaseTemp(kI32, t);
+        uint32_t t = AcquireTemp(kWasmI32), r = LocalOf(op, 0);
+        out_->EmitSetLocal(t);
+        out_->EmitI32Const(0);
+        out_->EmitGetLocal(t);
+        out_->Emit(kExprI32Sub);
+        out_->EmitGetLocal(t);
+        out_->EmitGetLocal(t);
+        out_->EmitI32Const(0);
+        out_->Emit(kExprI32LtS);
+        out_->Emit(kExprSelect);
+        out_->EmitTeeLocal(r);
+        out_->EmitI32Const(0);
+        out_->Emit(kExprI32LtS);
+        ReleaseTemp(kWasmI32, t);
         return Set2(op, 1);
       }
       case Opcode::kWord32PairBinop: {
@@ -1924,13 +1942,15 @@ class WasmWriter {
         PushPair(op.input(0), op.input(1));
         if (b.kind == K::kAdd || b.kind == K::kSub || b.kind == K::kMul) {
           PushPair(op.input(2), op.input(3));
-          Op(b.kind == K::kAdd ? 0x7c : b.kind == K::kSub ? 0x7d : 0x7e);
+          out_->Emit(b.kind == K::kAdd   ? kExprI64Add
+                     : b.kind == K::kSub ? kExprI64Sub
+                                         : kExprI64Mul);
         } else {
           Push(op.input(2));
-          Op(0xad);
-          Op(b.kind == K::kShiftLeft              ? 0x86
-             : b.kind == K::kShiftRightArithmetic ? 0x87
-                                                  : 0x88);
+          out_->Emit(kExprI64UConvertI32);
+          out_->Emit(b.kind == K::kShiftLeft              ? kExprI64Shl
+                     : b.kind == K::kShiftRightArithmetic ? kExprI64ShrS
+                                                          : kExprI64ShrU);
         }
         return SetPair(LocalOf(op, 0), LocalOf(op, 1));
       }
@@ -1943,27 +1963,25 @@ class WasmWriter {
         bool is_signed =
             c.kind == TryChangeOp::Kind::kSignedFloatTruncateOverflowUndefined;
         Push(op.input(0));
-        uint32_t x = AcquireTemp(kF64);
-        Tee(x);
-        F64Const(base::bit_cast<uint64_t>(is_signed ? -2147483649.0 : -1.0));
-        Op(0x64);
-        Get(x);
-        F64Const(base::bit_cast<uint64_t>(is_signed ? 2147483648.0
-                                                    : 4294967296.0));
-        Op(0x63);
-        Op(0x71);
+        uint32_t x = AcquireTemp(kWasmF64);
+        out_->EmitTeeLocal(x);
+        out_->EmitF64Const(is_signed ? -2147483649.0 : -1.0);
+        out_->Emit(kExprF64Gt);
+        out_->EmitGetLocal(x);
+        out_->EmitF64Const(is_signed ? 2147483648.0 : 4294967296.0);
+        out_->Emit(kExprF64Lt);
+        out_->Emit(kExprI32And);
         Set2(op, 1);
-        Get(x);
+        out_->EmitGetLocal(x);
         Saturate(true, is_signed, false);
-        ReleaseTemp(kF64, x);
+        ReleaseTemp(kWasmF64, x);
         return Set2(op, 0);
       }
       case Opcode::kLoad: {  // Atomic ones.
         const LoadOp& l = op.Cast<LoadOp>();
-        uint32_t offset =
-            PushAddress(l.base(), l.index(), l.element_size_log2, l.offset,
-                        l.kind.tagged_base);
-        Atomic(0x10, l.loaded_rep, l.result_rep, offset);
+        uint32_t offset = PushAddress(l.base(), l.index(), l.element_size_log2,
+                                      l.offset, l.kind.tagged_base);
+        Atomic(kExprI32AtomicLoad, l.loaded_rep, l.result_rep, offset);
         return Set2(op);
       }
       case Opcode::kAtomicRMW:
@@ -1971,19 +1989,17 @@ class WasmWriter {
         return Set2(op);
       case Opcode::kStore:
         return EmitStoreOperation(op.Cast<StoreOp>());
-#if V8_ENABLE_WEBASSEMBLY
       case Opcode::kSimd128LoadTransform: {
         // The kinds are in the order of the instructions.
         using K = Simd128LoadTransformOp::TransformKind;
         const auto& l = op.Cast<Simd128LoadTransformOp>();
-        static_assert(static_cast<int>(K::k64Splat) + 1 ==
-                      (wasm::kExprS128Load64Splat & 0xff));
+        static_assert(static_cast<int>(K::k64Splat) ==
+                      kExprS128Load64Splat - kExprS128Load8x8S);
         int kind = static_cast<int>(l.transform_kind);
         uint32_t offset = PushAddress(l.base(), l.index(), 0, l.offset, false);
-        Op(0xfd);
-        Memory(l.transform_kind == K::k32Zero   ? 0x5c
-               : l.transform_kind == K::k64Zero ? 0x5d
-                                                : kind + 1,
+        Memory(l.transform_kind == K::k32Zero   ? kExprS128Load32Zero
+               : l.transform_kind == K::k64Zero ? kExprS128Load64Zero
+                                                : Plus(kExprS128Load8x8S, kind),
                0, offset);
         return Set2(op);
       }
@@ -1992,26 +2008,25 @@ class WasmWriter {
         bool load = l.mode == Simd128LaneMemoryOp::Mode::kLoad;
         uint32_t offset = PushAddress(l.base(), l.index(), 0, l.offset, false);
         Push(l.value());
-        Op(0xfd);
-        Memory((load ? 0x54 : 0x58) + static_cast<int>(l.lane_kind), 0, offset);
-        Op(l.lane);
+        Memory(Plus(load ? kExprS128Load8Lane : kExprS128Store8Lane,
+                    static_cast<int>(l.lane_kind)),
+               0, offset);
+        out_->EmitByte(l.lane);
         return load ? Set2(op) : void();
       }
-#endif  // V8_ENABLE_WEBASSEMBLY
       case Opcode::kMemoryBarrier:
-        Op(0xfe);
-        Op(0x03);
-        return Op(0x00);
+        out_->EmitWithPrefix(kExprAtomicFence);
+        return out_->EmitByte(0);
       case Opcode::kCall:
         return EmitCall(block, op.Cast<CallOp>(), next);
       case Opcode::kCatchBlockBegin:
-        Get(exception_);
+        out_->EmitGetLocal(exception_);
         return Set2(op);
       case Opcode::kDeoptimizeIf: {
         const DeoptimizeIfOp& d = op.Cast<DeoptimizeIfOp>();
         Push(d.condition());
-        if (d.negated) Op(0x45);
-        Open(0x04);
+        if (d.negated) out_->Emit(kExprI32Eqz);
+        Open(kExprIf);
         EmitEagerDeopt(d.frame_state(), d.parameters);
         return Close();
       }
@@ -2025,7 +2040,7 @@ class WasmWriter {
       case Opcode::kBranch: {
         const BranchOp& b = op.Cast<BranchOp>();
         Push(b.condition());
-        Open(0x04);
+        Open(kExprIf);
         Branch(block, *b.if_true);
         Else();
         Branch(block, *b.if_false);
@@ -2040,33 +2055,31 @@ class WasmWriter {
         if (r.return_values().size() < count) return Fail("return");
         for (size_t i = 0; i < count; ++i) Push(r.return_values()[i]);
         Leave();
-        return Op(0x0f);
+        return out_->Emit(kExprReturn);
       }
-#if V8_ENABLE_WEBASSEMBLY
       case Opcode::kTrapIf:
         return EmitTrapIf(op.Cast<TrapIfOp>());
       case Opcode::kTailCall:
         return EmitTailCall(op.Cast<TailCallOp>());
-#endif  // V8_ENABLE_WEBASSEMBLY
       case Opcode::kUnreachable:
       case Opcode::kDebugBreak:
-        return Op(0x00);
+        return out_->Emit(kExprUnreachable);
       default:
         return Fail(op.ToString());
     }
   }
 
   void SetPair(uint32_t low, uint32_t high) {
-    uint32_t t = AcquireTemp(kI64);
-    Tee(t);
-    Op(0xa7);
-    SetLocal(low);
-    Get(t);
-    I64Const(32);
-    Op(0x88);
-    Op(0xa7);
-    SetLocal(high);
-    ReleaseTemp(kI64, t);
+    uint32_t t = AcquireTemp(kWasmI64);
+    out_->EmitTeeLocal(t);
+    out_->Emit(kExprI32ConvertI64);
+    out_->EmitSetLocal(low);
+    out_->EmitGetLocal(t);
+    out_->EmitI64Const(32);
+    out_->Emit(kExprI64ShrU);
+    out_->Emit(kExprI32ConvertI64);
+    out_->EmitSetLocal(high);
+    ReleaseTemp(kWasmI64, t);
   }
 
   void EmitSwitch(const Block& block, const SwitchOp& s) {
@@ -2081,16 +2094,15 @@ class WasmWriter {
         range < 4 * static_cast<int64_t>(s.cases.size()) + 16) {
       // One label for each case, and the default outside of them.
       uint32_t n = static_cast<uint32_t>(s.cases.size());
-      for (uint32_t i = 0; i <= n; ++i) Open(0x02);
+      for (uint32_t i = 0; i <= n; ++i) Open(kExprBlock);
       Push(s.input());
-      I32Const(low);
-      Op(0x6b);
-      Op(0x0e);
-      U32(static_cast<uint32_t>(range));
+      out_->EmitI32Const(low);
+      out_->Emit(kExprI32Sub);
+      out_->EmitWithU32V(kExprBrTable, static_cast<uint32_t>(range));
       std::vector<uint32_t> table(range, n);
       for (uint32_t i = 0; i < n; ++i) table[s.cases[i].value - low] = i;
-      for (uint32_t t : table) U32(t);
-      U32(n);
+      for (uint32_t t : table) out_->EmitU32V(t);
+      out_->EmitU32V(n);
       for (uint32_t i = 0; i < n; ++i) {
         Close();
         Branch(block, *s.cases[i].destination);
@@ -2099,33 +2111,33 @@ class WasmWriter {
       return Branch(block, *s.default_case);
     }
     Push(s.input());
-    uint32_t t = AcquireTemp(kI32);
-    SetLocal(t);
+    uint32_t t = AcquireTemp(kWasmI32);
+    out_->EmitSetLocal(t);
     for (const SwitchOp::Case& c : s.cases) {
-      Get(t);
-      I32Const(c.value);
-      Op(0x46);
-      Open(0x04);
+      out_->EmitGetLocal(t);
+      out_->EmitI32Const(c.value);
+      out_->Emit(kExprI32Eq);
+      Open(kExprIf);
       Branch(block, *c.destination);
       Close();
     }
-    ReleaseTemp(kI32, t);
+    ReleaseTemp(kWasmI32, t);
     Branch(block, *s.default_case);
   }
 
   // Atomic instructions come in groups of seven, for two sizes of values and
   // five narrower ones in memory.
-  void Atomic(uint8_t group, MemoryRepresentation rep,
+  void Atomic(WasmOpcode group, MemoryRepresentation rep,
               RegisterRepresentation value, uint32_t offset) {
     bool wide = value == RegisterRepresentation::Word64();
     int size = rep.SizeInBytesLog2();
     int full = wide ? 3 : 2;
     if (size > full) return Fail("atomic representation");
-    Op(0xfe);
-    Memory(group + (size == full ? wide : (wide ? 4 : 2) + size), size, offset);
+    Memory(Plus(group, size == full ? wide : (wide ? 4 : 2) + size), size,
+           offset);
     // They zero-extend.
-    if (group != 0x17 && size < full && IsNarrowSigned(rep)) {
-      Op((wide ? 0xc2 : 0xc0) + size);
+    if (group != kExprI32AtomicStore && size < full && IsNarrowSigned(rep)) {
+      out_->Emit(Plus(wide ? kExprI64SExtendI8 : kExprI32SExtendI8, size));
     }
   }
   static bool IsNarrowSigned(MemoryRepresentation rep) {
@@ -2142,19 +2154,20 @@ class WasmWriter {
     }
     Push(op.base());
     Push(op.index());
-    Op(0x6a);
-    uint8_t group = 0x48;
+    out_->Emit(kExprI32Add);
+    WasmOpcode group = kExprI32AtomicCompareExchange;
     if (op.bin_op == B::kCompareExchange) {
       bool wide = op.in_out_rep == RegisterRepresentation::Word64();
       Push(op.expected().value());
       if (op.memory_rep.SizeInBytes() < (wide ? 8 : 4)) {
         uint64_t mask = (uint64_t{1} << (8 * op.memory_rep.SizeInBytes())) - 1;
-        wide ? I64Const(mask) : I32Const(static_cast<int32_t>(mask));
-        Op(wide ? 0x83 : 0x71);
+        wide ? out_->EmitI64Const(mask)
+             : out_->EmitI32Const(static_cast<int32_t>(mask));
+        out_->Emit(wide ? kExprI64And : kExprI32And);
       }
     } else {
       static_assert(static_cast<int>(B::kExchange) == 5);
-      group = 0x1e + 7 * static_cast<uint8_t>(op.bin_op);
+      group = Plus(kExprI32AtomicAdd, 7 * static_cast<int>(op.bin_op));
     }
     Push(op.value());
     Atomic(group, op.memory_rep, op.in_out_rep, 0);
@@ -2167,16 +2180,16 @@ class WasmWriter {
                    s.write_barrier != WriteBarrierKind::kAssertNoWriteBarrier;
     uint32_t address = 0, value = 0;
     if (barrier) {
-      address = AcquireTemp(kI32);
-      Tee(address);
+      address = AcquireTemp(kWasmI32);
+      out_->EmitTeeLocal(address);
     }
     Push(s.value());
     if (barrier) {
-      value = AcquireTemp(kI32);
-      Tee(value);
+      value = AcquireTemp(kWasmI32);
+      out_->EmitTeeLocal(value);
     }
     if (s.kind.is_atomic) {
-      Atomic(0x17, s.stored_rep,
+      Atomic(kExprI32AtomicStore, s.stored_rep,
              s.stored_rep.SizeInBytes() == 8 ? RegisterRepresentation::Word64()
                                              : RegisterRepresentation::Word32(),
              offset);
@@ -2185,44 +2198,44 @@ class WasmWriter {
     }
     if (!barrier) return;
     // Most values aren't in a page that anybody tracks pointers to or from.
-    Get(value);
-    I32Const(1);
-    Op(0x71);
-    Open(0x04);
-    uint32_t object = AcquireTemp(kI32);
+    out_->EmitGetLocal(value);
+    out_->EmitI32Const(1);
+    out_->Emit(kExprI32And);
+    Open(kExprIf);
+    uint32_t object = AcquireTemp(kWasmI32);
     Push(s.base());
-    Tee(object);
-    I32Const(static_cast<int32_t>(~MemoryChunk::GetAlignmentMaskForAssembler()));
-    Op(0x71);
+    out_->EmitTeeLocal(object);
+    out_->EmitI32Const(
+        static_cast<int32_t>(~MemoryChunk::GetAlignmentMaskForAssembler()));
+    out_->Emit(kExprI32And);
     Load32(kMemoryChunkFlagsOffset);
-    I32Const(static_cast<int32_t>(
-        MemoryChunk::kPointersFromHereAreInterestingMask));
-    Op(0x71);
-    Open(0x04);
-    Get(object);
-    Get(address);
+    out_->EmitI32Const(
+        static_cast<int32_t>(MemoryChunk::kPointersFromHereAreInterestingMask));
+    out_->Emit(kExprI32And);
+    Open(kExprIf);
+    out_->EmitGetLocal(object);
+    out_->EmitGetLocal(address);
     if (offset) {
-      I32Const(offset);
-      Op(0x6a);
+      out_->EmitI32Const(offset);
+      out_->Emit(kExprI32Add);
     }
-    Get(value);
+    out_->EmitGetLocal(value);
     CallSlot(s.write_barrier == WriteBarrierKind::kEphemeronKeyWriteBarrier
                  ? FunctionSlot(v8_ephemeron_barrier)
                  : FunctionSlot(v8_barrier),
-             MakeType({kI32, kI32, kI32}, {}));
+             Signature({}, {kWasmI32, kWasmI32, kWasmI32}));
     Close();
     Close();
-    ReleaseTemp(kI32, object);
-    ReleaseTemp(kI32, address);
-    ReleaseTemp(kI32, value);
+    ReleaseTemp(kWasmI32, object);
+    ReleaseTemp(kWasmI32, address);
+    ReleaseTemp(kWasmI32, value);
   }
 
-  // --- Calls ---------------------------------------------------------------------------
+  // --- Calls -----------------------------------------------------------------
 
   // Whether this calls a WebAssembly function or an import, and not a builtin.
   // Those get all their arguments as parameters.
   bool IsWasmCall(const CallOp& op) const {
-#if V8_ENABLE_WEBASSEMBLY
     switch (op.descriptor->descriptor->kind()) {
       case CallDescriptor::kCallWasmFunction: {
         const ConstantOp* constant = AsConstant(op.callee());
@@ -2235,7 +2248,6 @@ class WasmWriter {
       default:
         break;
     }
-#endif  // V8_ENABLE_WEBASSEMBLY
     return false;
   }
   int StackArguments(const CallOp& op) const {
@@ -2246,9 +2258,16 @@ class WasmWriter {
   // parameters stand for. Call sites may narrow or widen a builtin's own
   // descriptor, and list its parameters in another order.
   struct Callee {
-    Bytes parameters, results;
+    std::vector<ValueType> parameters, results;
     std::vector<LinkageLocation> locations;
   };
+  const FunctionSig* Signature(const Callee& callee) {
+    FunctionSig::Builder builder(info_->zone(), callee.results.size(),
+                                 callee.parameters.size());
+    for (ValueType type : callee.results) builder.AddReturn(type);
+    for (ValueType type : callee.parameters) builder.AddParam(type);
+    return builder.Get();
+  }
   Callee CalleeOf(const CallDescriptor* d, bool with_target) {
     Callee callee;
     for (size_t i = with_target ? 0 : 1; i < d->InputCount(); ++i) {
@@ -2259,7 +2278,7 @@ class WasmWriter {
     if (d->ReturnCount() == 1) {
       callee.results.push_back(TypeOf(d->GetReturnType(0).representation()));
     } else if (d->ReturnCount() == 2) {
-      callee.results.push_back(kI64);
+      callee.results.push_back(kWasmI64);
     } else if (d->ReturnCount() > 2) {
       Fail("results");
     }
@@ -2273,12 +2292,10 @@ class WasmWriter {
                                                    CallDescriptor::kNoFlags),
                       true);
     }
-    return CalleeOf(
-        Linkage::GetStubCallDescriptor(info_->zone(), i,
-                                       i.GetStackParameterCount(),
-                                       CallDescriptor::kNoFlags,
-                                       Operator::kNoProperties),
-        false);
+    return CalleeOf(Linkage::GetStubCallDescriptor(
+                        info_->zone(), i, i.GetStackParameterCount(),
+                        CallDescriptor::kNoFlags, Operator::kNoProperties),
+                    false);
   }
 
   void EmitRawValues(OpIndex state, bool eager,
@@ -2289,15 +2306,24 @@ class WasmWriter {
         ++i;
         continue;
       }
-      Get(low_);
-      Get(variables_[v].local);
+      out_->EmitGetLocal(low_);
+      out_->EmitGetLocal(variables_[v].local);
       int offset = RawSlot(i++);
-      switch (TypeOf(variables_[v].rep)) {
-        case kI32: Store32(offset); break;
-        case kI64: Memory(0x37, 3, offset); break;
-        case kF32: Memory(0x38, 2, offset); break;
-        case kF64: Memory(0x39, 3, offset); break;
-        default: UNREACHABLE();
+      switch (TypeOf(variables_[v].rep).kind()) {
+        case wasm::kI32:
+          Store32(offset);
+          break;
+        case wasm::kI64:
+          Memory(kExprI64StoreMem, 3, offset);
+          break;
+        case wasm::kF32:
+          Memory(kExprF32StoreMem, 2, offset);
+          break;
+        case wasm::kF64:
+          Memory(kExprF64StoreMem, 3, offset);
+          break;
+        default:
+          UNREACHABLE();
       }
     }
   }
@@ -2360,31 +2386,28 @@ class WasmWriter {
   }
 
   int NewCall(const Operation& op) {
-#if V8_ENABLE_WEBASSEMBLY
     if (shared_) {
       function_->positions.push_back(
           graph_.source_positions()[graph_.Index(op)]);
     }
-#endif  // V8_ENABLE_WEBASSEMBLY
     return function_->calls++;
   }
 
   static constexpr uint32_t kThrown = 3;
 
   void ReturnCallDeoptimizer() {
-    I32Const(FunctionSlot(v8_deoptimize));
-    Op(0x13);
-    U32(TypeIndex(MakeType({kI32, kI32, kI32, kI32}, {kI32})));
-    U32(0);
+    out_->EmitI32Const(FunctionSlot(v8_deoptimize));
+    CallIndirect(
+        Signature({kWasmI32}, {kWasmI32, kWasmI32, kWasmI32, kWasmI32}), true);
   }
 
   void EmitEagerDeopt(OpIndex state, const DeoptimizeParameters* parameters) {
     EmitRawValues(state, true);
     std::vector<int> raw = RawValues(state, true);
-    I32Const(static_cast<int>(DeoptimizeKind::kEager));
+    out_->EmitI32Const(static_cast<int>(DeoptimizeKind::kEager));
     PatchedConst(Patch::kEager, static_cast<int>(function_->eager.size()));
-    I32Const(0);
-    I32Const(0);
+    out_->EmitI32Const(0);
+    out_->EmitI32Const(0);
     ReturnCallDeoptimizer();
     function_->eager.push_back(
         {Translate(state, parameters->feedback(), 0, true,
@@ -2399,6 +2422,21 @@ class WasmWriter {
     return graph_.Get(state)
         .Cast<FrameStateOp>()
         .data->frame_state_info.bailout_id();
+  }
+
+  // What the callee and the stack walker need: where the callee's frame begins,
+  // from low_, and which call this is.
+  void StoreSpAndPc(int sp, int call) {
+    ThreadBase();
+    out_->EmitGetLocal(low_);
+    if (sp) {
+      out_->EmitI32Const(sp);
+      out_->Emit(kExprI32Add);
+    }
+    Store32(SpAddress());
+    out_->EmitGetLocal(low_);
+    PatchedConst(Patch::kCall, call);
+    Store32(FromFp(CommonFrameConstants::kCallerPCOffset));
   }
 
   void EmitCall(const Block& block, const CallOp& op, const Operation* next) {
@@ -2416,29 +2454,20 @@ class WasmWriter {
     if (!c_call) {
       call = NewCall(op);
       for (size_t i = 0; i < spills.size(); ++i) {
-        Get(low_);
-        Get(variables_[spills[i]].local);
+        out_->EmitGetLocal(low_);
+        out_->EmitGetLocal(variables_[spills[i]].local);
         Store32(SpillSlot(static_cast<int>(i)));
       }
       bool wasm_call = IsWasmCall(op);
-      int sp = SpillSlot(static_cast<int>(spills.size()) + StackArguments(op) -
-                         1);
+      int sp =
+          SpillSlot(static_cast<int>(spills.size()) + StackArguments(op) - 1);
       for (size_t i = 0; i < op.arguments().size(); ++i) {
         if (wasm_call || !IsStackInput(d, i + 1)) continue;
-        Get(low_);
+        out_->EmitGetLocal(low_);
         Push(op.arguments()[i]);
         Store32(sp + 4 * StackSlot(d, i + 1));
       }
-      ThreadBase();
-      Get(low_);
-      if (sp) {
-        I32Const(sp);
-        Op(0x6a);
-      }
-      Store32(SpAddress());
-      Get(low_);
-      PatchedConst(Patch::kCall, call);
-      Store32(FromFp(4));
+      StoreSpAndPc(sp, call);
     }
     // Before the call, since a catch block may be written inside of it.
     int exit = static_cast<int>(function_->lazy.size());
@@ -2447,9 +2476,8 @@ class WasmWriter {
       OpIndex state = op.frame_state().value();
       const FrameStateInfo& info =
           graph_.Get(state).Cast<FrameStateOp>().data->frame_state_info;
-      size_t results = info.state_combine().IsOutputIgnored()
-                           ? 0
-                           : op.results_rep().size();
+      size_t results =
+          info.state_combine().IsOutputIgnored() ? 0 : op.results_rep().size();
       function_->lazy.push_back(
           {Translate(state, FeedbackSource(), static_cast<int>(results), false,
                      [&](int v) {
@@ -2470,28 +2498,26 @@ class WasmWriter {
     bool handler = check || deopt_on_throw;
     if (handler) {
       StoreRawSize(true);
-      Open(0x02);
-      Open(0x06);  // try
+      Open(kExprBlock);
+      Open(kExprTry);  // try
       EmitCallInstruction(op, d);
-      Op(0x0c);
-      U32(1);
-      Op(0x19);  // catch_all
-      Get(low_);
-      I32Const(FromFp(0));
-      Op(0x6a);
-      CallSlot(FunctionSlot(v8_handles), MakeType({kI32}, {kI32}));
-      Op(0x45);
-      Open(0x04);
-      Op(0x09);  // rethrow
-      U32(1);
+      out_->EmitWithU32V(kExprBr, 1);
+      out_->Emit(kExprCatchAll);
+      out_->EmitGetLocal(low_);
+      out_->EmitI32Const(FromFp(0));
+      out_->Emit(kExprI32Add);
+      CallSlot(FunctionSlot(v8_handles), Signature({kWasmI32}, {kWasmI32}));
+      out_->Emit(kExprI32Eqz);
+      Open(kExprIf);
+      out_->EmitWithU32V(kExprRethrow, 1);
       Close();
       Close();
-      Get(native_sp_);
-      CallSlot(FunctionSlot(v8_set_native_sp), MakeType({kI32}, {}));
+      out_->EmitGetLocal(native_sp_);
+      CallSlot(FunctionSlot(v8_set_native_sp), Signature({}, {kWasmI32}));
       SetFp();
       StoreRawSize(false);
-      CallSlot(FunctionSlot(v8_take_exception), MakeType({}, {kI32}));
-      SetLocal(exception_);
+      CallSlot(FunctionSlot(v8_take_exception), Signature({kWasmI32}, {}));
+      out_->EmitSetLocal(exception_);
       if (deopt_on_throw) {
         EmitLazyDeopt(op, exit, exception_, exception_, kThrown);
       } else {
@@ -2509,8 +2535,9 @@ class WasmWriter {
     if (c_call) return;
     if (op.HasFrameState()) {
       auto result = [&](size_t i) {
-        return i < op.results_rep().size() ? LocalOf(op, static_cast<int>(i))
-                                           : exception_;
+        if (i >= op.results_rep().size()) return exception_;
+        if (TypeOf(op.results_rep()[i]) != kWasmI32) return kNoLocal;
+        return LocalOf(op, static_cast<int>(i));
       };
       EmitLazyCheck(op, call, exit, result(0), result(1),
                     static_cast<uint32_t>(DeoptimizeKind::kLazy));
@@ -2520,203 +2547,184 @@ class WasmWriter {
 
   void EmitReloads(const std::vector<int>& spills, size_t count) {
     for (size_t i = 0; i < count; ++i) {
-      Get(low_);
+      out_->EmitGetLocal(low_);
       Load32(SpillSlot(static_cast<int>(i)));
-      SetLocal(variables_[spills[i]].local);
+      out_->EmitSetLocal(variables_[spills[i]].local);
     }
   }
 
   // If V8 has deoptimized the function during the call, it has changed the pc
   // in the frame to the one of the exit.
-  void EmitLazyCheck(const CallOp& op, int call, int exit, uint32_t r0, uint32_t r1,
-                     uint32_t kind) {
-    Get(low_);
-    Load32(FromFp(4));
+  void EmitLazyCheck(const CallOp& op, int call, int exit, uint32_t r0,
+                     uint32_t r1, uint32_t kind) {
+    out_->EmitGetLocal(low_);
+    Load32(FromFp(CommonFrameConstants::kCallerPCOffset));
     PatchedConst(Patch::kCall, call);
-    Op(0x47);
-    Open(0x04);
+    out_->Emit(kExprI32Ne);
+    Open(kExprIf);
     EmitLazyDeopt(op, exit, r0, r1, kind);
     Close();
   }
+  // Without a local for a result that isn't a word.
   void EmitLazyDeopt(const CallOp& op, int exit, uint32_t r0, uint32_t r1,
                      uint32_t kind) {
     EmitRawValues(op.frame_state().value(), false);
-    I32Const(kind);
+    out_->EmitI32Const(kind);
     PatchedConst(Patch::kLazy, exit);
     for (uint32_t r : {r0, r1}) {
-      if (locals_[r - parameters_] == kI32) {
-        Get(r);
+      if (r == kNoLocal) {
+        out_->EmitI32Const(0);
       } else {
-        I32Const(0);
+        out_->EmitGetLocal(r);
       }
     }
     ReturnCallDeoptimizer();
   }
 
-#if V8_ENABLE_WEBASSEMBLY
   // Pushes the arguments of a call to a WebAssembly function or an import, and
   // its table slot. The code pointer table has that once the function is
   // loaded, and an address in V8's jump table or of its code until then.
   template <typename Op1>
-  Bytes PushWasmCall(const Op1& op, const CallDescriptor* d) {
-    Bytes parameters, results;
-    parameters.reserve(op.arguments().size() + 1);
-    parameters.push_back(kI32);
+  const FunctionSig* PushWasmCall(const Op1& op, const CallDescriptor* d) {
     if (shared_) {
-      Get(0);
+      out_->EmitGetLocal(0);
     } else {
-      I32Const(info_->wasm().sp_address - ThreadOffset(&v8_sp));
+      out_->EmitI32Const(info_->wasm().sp_address - ThreadOffset(&v8_sp));
     }
-    for (size_t i = 0; i < op.arguments().size(); ++i) {
-      parameters.push_back(TypeOf(d->GetInputType(i + 1).representation()));
-      Push(op.arguments()[i]);
-    }
-    for (size_t i = 0; i < d->ReturnCount(); ++i) {
-      results.push_back(TypeOf(d->GetReturnType(i).representation()));
-    }
-    uint32_t entry = AcquireTemp(kI32), slot = AcquireTemp(kI32);
+    for (OpIndex argument : op.arguments()) Push(argument);
+    uint32_t entry = AcquireTemp(kWasmI32), slot = AcquireTemp(kWasmI32);
     const ConstantOp* constant = AsConstant(op.callee());
     if (constant && constant->kind == ConstantOp::Kind::kRelocatableWasmCall) {
       PatchedConst(Patch::kEntry, static_cast<int>(constant->integral()));
     } else {
       Push(op.callee());
-      I32Const(base::bits::WhichPowerOfTwo(
+      out_->EmitI32Const(base::bits::WhichPowerOfTwo(
           WasmCodePointer::kWasmCodePointerTableEntrySize));
-      Op(0x74);
-      if (Address base = ExternalReference::wasm_code_pointer_table().address()) {
-        I32Const(static_cast<int32_t>(base));
-        Op(0x6a);
+      out_->Emit(kExprI32Shl);
+      if (Address base =
+              ExternalReference::wasm_code_pointer_table().address()) {
+        out_->EmitI32Const(static_cast<int32_t>(base));
+        out_->Emit(kExprI32Add);
       }
     }
-    Tee(entry);
+    out_->EmitTeeLocal(entry);
     Load32(0);
-    Tee(slot);
-    I32Const(wasm::kFirstUnloadedCodeAddress);
-    Op(0x4f);
-    Open(0x04);
-    Get(entry);
-    CallSlot(FunctionSlot(wasm::LoadWasmCode), MakeType({kI32}, {kI32}));
-    SetLocal(slot);
+    out_->EmitTeeLocal(slot);
+    out_->EmitI32Const(wasm::kFirstUnloadedCodeAddress);
+    out_->Emit(kExprI32GeU);
+    Open(kExprIf);
+    out_->EmitGetLocal(entry);
+    CallSlot(FunctionSlot(wasm::LoadWasmCode),
+             Signature({kWasmI32}, {kWasmI32}));
+    out_->EmitSetLocal(slot);
     Close();
-    Get(slot);
-    ReleaseTemp(kI32, entry);
-    ReleaseTemp(kI32, slot);
-    return MakeType(parameters, results);
+    out_->EmitGetLocal(slot);
+    ReleaseTemp(kWasmI32, entry);
+    ReleaseTemp(kWasmI32, slot);
+    return SharedSignature(d, op.arguments().size());
   }
 
   void EmitTailCall(const TailCallOp& op) {
     const CallDescriptor* d = op.descriptor->descriptor;
     if (!shared_ || !d->IsAnyWasmFunctionCall()) return Fail(op.ToString());
-    Bytes type = PushWasmCall(op, d);
+    const FunctionSig* type = PushWasmCall(op, d);
     Leave();
     CallIndirect(type, true);
   }
 
   void EmitTrapIf(const TrapIfOp& op) {
     Push(op.condition());
-    if (op.negated) Op(0x45);
-    Open(0x04);
+    if (op.negated) out_->Emit(kExprI32Eqz);
+    Open(kExprIf);
     int call = NewCall(op);
-    ThreadBase();
-    Get(low_);
     Builtin builtin = static_cast<Builtin>(op.trap_id);
     if (shared_) {
-      I32Const(call);
-      I32Const(static_cast<int32_t>(CppBuiltinStart(builtin)));
-      Op(0x10);  // call
-      U32(1);
-      traps_ = true;
+      ThreadBase();
+      out_->EmitGetLocal(low_);
+      out_->EmitI32Const(call);
+      out_->EmitI32Const(static_cast<int32_t>(CppBuiltinStart(builtin)));
+      if (!trap_function_) {
+        trap_function_ = module_->AddFunction(
+            Signature({}, {kWasmI32, kWasmI32, kWasmI32, kWasmI32}));
+      }
+      out_->EmitWithU32V(kExprCallFunction, trap_function_->func_index());
     } else {
-      I32Const(SpillSlot(-1));
-      Op(0x6a);
-      Store32(SpAddress());
-      Get(low_);
-      PatchedConst(Patch::kCall, call);
-      Store32(FromFp(4));
+      StoreSpAndPc(SpillSlot(-1), call);
       Callee callee = BuiltinCallee(builtin, nullptr);
-      for (size_t i = 0; i < callee.parameters.size(); ++i) I32Const(0);
-      I32Const(static_cast<int32_t>(CppBuiltinStart(builtin)));
-      CallIndirect(MakeType(callee.parameters, callee.results));
+      for (size_t i = 0; i < callee.parameters.size(); ++i)
+        out_->EmitI32Const(0);
+      out_->EmitI32Const(static_cast<int32_t>(CppBuiltinStart(builtin)));
+      CallIndirect(Signature(callee));
     }
-    Op(0x00);
+    out_->Emit(kExprUnreachable);
     Close();
   }
 
   // A function can have thousands of traps, so what they have in common is in a
-  // second one: (thread base, low_, number of the call, function of the builtin).
+  // second one: (thread base, low_, number of the call, function of the
+  // builtin).
   void WriteTrapFunction() {
-    function_->trap_type = TypeIndex(MakeType({kI32, kI32, kI32, kI32}, {}));
-    Get(0);
-    Get(1);
-    I32Const(SpillSlot(-1));
-    Op(0x6a);
+    out_ = trap_function_;
+    out_->EmitGetLocal(0);
+    out_->EmitGetLocal(1);
+    out_->EmitI32Const(SpillSlot(-1));
+    out_->Emit(kExprI32Add);
     Store32(SpAddress());
-    Get(1);
+    out_->EmitGetLocal(1);
     PatchedConst(Patch::kCall, 0);
-    Get(2);
-    I32Const(kPcSize);
-    Op(0x6c);
-    Op(0x6a);
-    Store32(FromFp(4));
+    out_->EmitGetLocal(2);
+    out_->EmitI32Const(kPcSize);
+    out_->Emit(kExprI32Mul);
+    out_->Emit(kExprI32Add);
+    Store32(FromFp(CommonFrameConstants::kCallerPCOffset));
     // They all have the same signature.
     Callee callee = BuiltinCallee(Builtin::kThrowWasmTrapUnreachable, nullptr);
-    for (size_t i = 0; i < callee.parameters.size(); ++i) I32Const(0);
-    Get(3);
-    CallIndirect(MakeType(callee.parameters, callee.results));
-    Op(0x00);
+    for (size_t i = 0; i < callee.parameters.size(); ++i) out_->EmitI32Const(0);
+    out_->EmitGetLocal(3);
+    CallIndirect(Signature(callee));
+    out_->Emit(kExprUnreachable);
+    out_->Emit(kExprEnd);
   }
 
   // Nothing else can run a WebAssembly function, so one that can't be compiled
   // throws when it is called.
   void WriteThrowingFunction() {
     function_ = std::make_unique<WasmFunction>(info_->zone());
-    types_.clear();
-    type_order_.clear();
-    locals_.clear();
-    code_.clear();
-    failed_ = catches_ = traps_ = false;
+    AddFunction();
+    failed_ = catches_ = false;
     raw_size_ = 8;
-    frame_size_ = 8 - raw_base_ + raw_size_;
+    frame_size_ =
+        CommonFrameConstants::kFixedFrameSizeAboveFp - raw_base_ + raw_size_;
     function_->stack_slots = frame_size_ / 4;
     function_->positions.push_back(SourcePosition::Unknown());
     function_->calls = 1;
-    TypeIndex(OwnType());
     EmitPrologue();
-    ThreadBase();
-    Get(low_);
-    Store32(SpAddress());
-    Get(low_);
-    PatchedConst(Patch::kCall, 0);
-    Store32(FromFp(4));
-    I32Const(FunctionSlot(wasm::ThrowCantCompile));
-    I32Const(0);
-    Get(1);
+    StoreSpAndPc(0, 0);
+    out_->EmitI32Const(FunctionSlot(wasm::ThrowCantCompile));
+    out_->EmitI32Const(0);
+    out_->EmitGetLocal(1);
     Load32(WasmTrustedInstanceData::kNativeContextOffset - kHeapObjectTag);
     CallSlot(static_cast<uint32_t>(CppBuiltinStart(Builtin::kWasmCEntry)),
-             MakeType({kI32, kI32, kI32}, {kI32}));
-    Op(0x00);
-    FinishShared();
+             Signature({kWasmI32}, {kWasmI32, kWasmI32, kWasmI32}));
+    out_->Emit(kExprUnreachable);
+    out_->Emit(kExprEnd);
+    WriteModule();
   }
 
-  void FinishShared() {
-    function_->size = code_.size();
-    if (traps_) WriteTrapFunction();
-    function_->types = std::move(type_order_);
-    function_->locals = std::move(locals_);
-    function_->code = std::move(code_);
-  }
-  Bytes OwnType() const {
-    Bytes parameters = {kI32}, results;
-    for (uint32_t i = 0; i < WasmParameterCount(descriptor_); ++i) {
-      parameters.push_back(
-          TypeOf(descriptor_->GetParameterType(i).representation()));
+  // Of code that threads share: the thread base comes first.
+  const FunctionSig* SharedSignature(const CallDescriptor* d,
+                                     size_t parameter_count) {
+    FunctionSig::Builder builder(info_->zone(), d->ReturnCount(),
+                                 parameter_count + 1);
+    builder.AddParam(kWasmI32);
+    for (size_t i = 0; i < parameter_count; ++i) {
+      builder.AddParam(TypeOf(d->GetParameterType(i).representation()));
     }
-    for (size_t i = 0; i < descriptor_->ReturnCount(); ++i) {
-      results.push_back(TypeOf(descriptor_->GetReturnType(i).representation()));
+    for (size_t i = 0; i < d->ReturnCount(); ++i) {
+      builder.AddReturn(TypeOf(d->GetReturnType(i).representation()));
     }
-    return MakeType(parameters, results);
+    return builder.Get();
   }
-#endif  // V8_ENABLE_WEBASSEMBLY
 
   // The builtin that a call's target stands for.
   Builtin BuiltinOf(OpIndex callee, const CallDescriptor* d) {
@@ -2739,7 +2747,6 @@ class WasmWriter {
   }
 
   void EmitCallInstruction(const CallOp& op, const CallDescriptor* d) {
-#if V8_ENABLE_WEBASSEMBLY
     if (IsWasmCall(op)) {
       CallIndirect(PushWasmCall(op, d));
       for (size_t i = d->ReturnCount(); i-- > 0;) {
@@ -2747,13 +2754,11 @@ class WasmWriter {
       }
       return;
     }
-#endif  // V8_ENABLE_WEBASSEMBLY
     Builtin builtin = BuiltinOf(op.callee(), d);
     bool with_target = d->IsJSFunctionCall();
-    Callee callee = builtin != Builtin::kNoBuiltinId
-                        ? BuiltinCallee(builtin, d)
-                        : CalleeOf(d, with_target);
-    if (IsPlainC(d) && d->ReturnCount() == 0) callee.results = {kI32};
+    Callee callee = builtin != Builtin::kNoBuiltinId ? BuiltinCallee(builtin, d)
+                                                     : CalleeOf(d, with_target);
+    if (IsPlainC(d) && d->ReturnCount() == 0) callee.results = {kWasmI32};
     if (IsPlainC(d)) {
       for (OpIndex argument : op.arguments()) Push(argument);
     } else {
@@ -2769,13 +2774,13 @@ class WasmWriter {
           Push(i == 0 ? op.callee() : op.arguments()[i - 1]);
         }
         if (!found) {
-          if (callee.parameters[p] != kI32) return Fail("missing argument");
-          I32Const(0);
+          if (callee.parameters[p] != kWasmI32) return Fail("missing argument");
+          out_->EmitI32Const(0);
         }
       }
     }
     if (builtin != Builtin::kNoBuiltinId) {
-      I32Const(static_cast<int32_t>(CppBuiltinStart(builtin)));
+      out_->EmitI32Const(static_cast<int32_t>(CppBuiltinStart(builtin)));
     } else {
       switch (d->kind()) {
         case CallDescriptor::kCallCodeObject:
@@ -2789,8 +2794,8 @@ class WasmWriter {
           // The entry point in the dispatch table.
           Push(op.callee());
           Load32(JSFunction::kDispatchHandleOffset - kHeapObjectTag);
-          I32Const(kJSDispatchTableEntrySizeLog2);
-          Op(0x74);
+          out_->EmitI32Const(kJSDispatchTableEntrySizeLog2);
+          out_->Emit(kExprI32Shl);
           uint32_t base = static_cast<uint32_t>(
               shared_ ? GetPlatformVirtualAddressSpace()->base()
                       : isolate_->js_dispatch_table_base_address());
@@ -2801,28 +2806,28 @@ class WasmWriter {
           return Fail(std::string("call to ") + d->debug_name());
       }
     }
-    CallIndirect(MakeType(callee.parameters, callee.results));
+    CallIndirect(Signature(callee));
     size_t results = op.results_rep().size();
     if (callee.results.empty()) {
       for (size_t i = 0; i < results; ++i) {
-        I32Const(0);
+        out_->EmitI32Const(0);
         Set2(op, static_cast<int>(i));
       }
     } else if (results == 0) {
-      Op(0x1a);
+      out_->Emit(kExprDrop);
     } else if (results == 2) {
-      if (callee.results[0] != kI64) return Fail("results");
+      if (callee.results[0] != kWasmI64) return Fail("results");
       SetPair(LocalOf(op, 0), LocalOf(op, 1));
     } else {
-      if (callee.results[0] == kI64 &&
+      if (callee.results[0] == kWasmI64 &&
           op.results_rep()[0] != RegisterRepresentation::Word64()) {
-        Op(0xa7);
+        out_->Emit(kExprI32ConvertI64);
       }
       Set2(op);
     }
   }
 
-  // --- Deoptimization data ---------------------------------------------------------------
+  // --- Deoptimization data ---------------------------------------------------
 
   int Literal(DeoptimizationLiteral literal) {
     auto& all = function_->literals;
@@ -2881,8 +2886,9 @@ class WasmWriter {
   int Translate(OpIndex state, const FeedbackSource& feedback, int results,
                 bool eager, F offset_of) {
     FrameTranslationBuilder& t = function_->translations;
-    int index = t.BeginTranslation(CountFrames(state, false),
-                                   CountFrames(state, true), feedback.IsValid());
+    int index =
+        t.BeginTranslation(CountFrames(state, false), CountFrames(state, true),
+                           feedback.IsValid());
     if (feedback.IsValid()) {
       t.AddUpdateFeedback(Literal(DeoptimizationLiteral(feedback.vector)),
                           feedback.slot.ToInt());
@@ -2940,8 +2946,8 @@ class WasmWriter {
                                                   parameters);
         break;
       case FrameStateType::kJavaScriptBuiltinContinuationWithCatch:
-        t.BeginJavaScriptBuiltinContinuationWithCatchFrame(
-            info.bailout_id(), literal, parameters);
+        t.BeginJavaScriptBuiltinContinuationWithCatchFrame(info.bailout_id(),
+                                                           literal, parameters);
         break;
       default:
         return Fail("frame state");
@@ -3059,8 +3065,9 @@ class WasmWriter {
                 Tagged<Smi>(static_cast<Address>(word)).value())));
           }
           if (rep == MachineRepresentation::kBit) {
-            return TranslateLiteral(DeoptimizationLiteral(IndirectHandle<Object>(
-                isolate_->factory()->ToBoolean(word != 0))));
+            return TranslateLiteral(
+                DeoptimizationLiteral(IndirectHandle<Object>(
+                    isolate_->factory()->ToBoolean(word != 0))));
           }
           return TranslateLiteral(DeoptimizationLiteral(
               type == MachineType::Uint32()
@@ -3083,10 +3090,9 @@ class WasmWriter {
         case K::kHeapObject:
         case K::kTrustedHeapObject: {
           RootIndex root;
-          if (!IsAnyTagged(rep) ||
-              (isolate_->roots_table().IsRootHandle(constant->handle(),
-                                                    &root) &&
-               root == RootIndex::kOptimizedOut)) {
+          if (!IsAnyTagged(rep) || (isolate_->roots_table().IsRootHandle(
+                                        constant->handle(), &root) &&
+                                    root == RootIndex::kOptimizedOut)) {
             return t.StoreOptimizedOut();
           }
           return TranslateLiteral(DeoptimizationLiteral(
@@ -3127,18 +3133,24 @@ class WasmWriter {
     t.StoreStackSlot(slot);
   }
 
-  // --- The module --------------------------------------------------------------------------
+  // --- The module ------------------------------------------------------------
 
-  void BuildModule() {
-    uint32_t own =
-        TypeIndex(MakeType({kI32, kI32, kI32, kI32}, {kI32}));
-    std::vector<Function> functions = {
-        {own, std::move(locals_), std::move(code_)}};
-    function_->module = wasm_chunk::BuildModule(type_order_, &functions);
-    for (Patch& p : function_->patches) p.position += functions[0].code_at;
+  // Starts a module with this function, which gets the table slot.
+  void AddFunction() {
+    module_ = info_->zone()->New<wasm::WasmModuleBuilder>(info_->zone());
+    trap_function_ = nullptr;
+    out_ = module_->AddFunction(
+        shared_
+            ? SharedSignature(descriptor_, WasmParameterCount(descriptor_))
+            : Signature({kWasmI32}, {kWasmI32, kWasmI32, kWasmI32, kWasmI32}));
+  }
+  void WriteModule() {
+    if (trap_function_) WriteTrapFunction();
+    ZoneVector<size_t> code_offsets(info_->zone());
+    wasm_chunk::WriteModule(module_, &function_->module, &code_offsets);
+    for (Patch& p : function_->patches) p.position += code_offsets[p.function];
   }
 
-  uint32_t parameters_ = 4;
   // Whether this is a JavaScript function, and whether it is one that threads
   // share. JavaScript can also call wrappers of WebAssembly functions, which
   // belong to an isolate but have the frame of a stub.
@@ -3166,15 +3178,15 @@ class WasmWriter {
   int raw_size_ = 0;
   int frame_size_ = 0;
 
-  Bytes code_;
-  std::vector<uint8_t> locals_;
-  std::map<uint8_t, std::vector<uint32_t>> free_temps_;
+  wasm::WasmModuleBuilder* module_ = nullptr;
+  wasm::WasmFunctionBuilder* out_ = nullptr;  // The function being written.
+  // A second one, which all traps call.
+  wasm::WasmFunctionBuilder* trap_function_ = nullptr;
+  std::map<ValueTypeCode, std::vector<uint32_t>> free_temps_;
   uint32_t low_ = 0, parent_fp_ = 0, exception_ = 0, native_sp_ = 0;
-  bool catches_ = false, traps_ = false;
+  bool catches_ = false;
   std::vector<Label> labels_;
   int depth_ = 0;
-  std::map<Bytes, uint32_t> types_;
-  std::vector<Bytes> type_order_;
 };
 
 DirectHandle<DeoptimizationData> NewDeoptimizationData(
@@ -3183,7 +3195,8 @@ DirectHandle<DeoptimizationData> NewDeoptimizationData(
   int count = static_cast<int>(f->eager.size() + f->lazy.size());
   if (count == 0 && !info->is_osr()) return DeoptimizationData::Empty(isolate);
   Factory* factory = isolate->factory();
-  DirectHandle<DeoptimizationData> data = DeoptimizationData::New(isolate, count);
+  DirectHandle<DeoptimizationData> data =
+      DeoptimizationData::New(isolate, count);
   DirectHandle<DeoptimizationFrameTranslation> translations =
       f->translations.ToFrameTranslation(
           isolate->main_thread_local_isolate()->factory());
@@ -3316,10 +3329,8 @@ MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData* data) {
       .set_is_turbofanned()
       .set_stack_slots(f->stack_slots)
       .set_osr_offset(info->osr_offset())
-      .set_deoptimization_data(
-          indirect_handle(NewDeoptimizationData(isolate, info, f.get(),
-                                                deopt_start),
-                          isolate));
+      .set_deoptimization_data(indirect_handle(
+          NewDeoptimizationData(isolate, info, f.get(), deopt_start), isolate));
   if (info->function_context_specializing()) {
     builder.set_is_context_specialized();
   }
@@ -3331,8 +3342,8 @@ MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData* data) {
   for (RelocIterator it(*code,
                         RelocInfo::ModeMask(RelocInfo::FULL_EMBEDDED_OBJECT));
        !it.done(); it.next()) {
-    constants.push_back(static_cast<uint32_t>(
-        it.rinfo()->constant_pool_entry_address()));
+    constants.push_back(
+        static_cast<uint32_t>(it.rinfo()->constant_pool_entry_address()));
   }
   CHECK_EQ(constants.size(), f->constants.size());
   for (const Patch& p : f->patches) {
@@ -3345,38 +3356,23 @@ MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData* data) {
         value += deopt_start + (p.index + 1) * 2 * kInstrSize;
         break;
       case Patch::kLazy:
-        value += deopt_start +
-                 (static_cast<int>(f->eager.size()) + p.index + 1) * 2 *
-                     kInstrSize;
+        value +=
+            deopt_start +
+            (static_cast<int>(f->eager.size()) + p.index + 1) * 2 * kInstrSize;
         break;
       case Patch::kConstant:
         value = constants[p.index];
         break;
     }
-    int64_t rest = static_cast<int32_t>(value);
-    for (int i = 0; i < 5; ++i) {
-      f->module[p.position + i] =
-          (rest & 0x7f) | (i < 4 ? 0x80 : 0);
-      rest >>= 7;
-    }
+    wasm::LEBHelper::write_padded_i32v(f->module.begin() + p.position,
+                                       static_cast<int32_t>(value));
   }
-  Address slot = Load(f->module, 1);
+  Address slot = wasm_chunk::Load(base::VectorOf(f->module), 1);
   if (slot == kNullAddress) return {};
   *reinterpret_cast<uint32_t*>(start) = static_cast<uint32_t>(slot);
-  UnloadWithCode(isolate, code, slot, 1, f->module.size());
+  wasm_chunk::UnloadWithCode(isolate, code, slot, 1, f->module.size());
   return code;
 }
-
-}  // namespace v8::internal::compiler::turboshaft
-
-#if V8_ENABLE_WEBASSEMBLY
-namespace v8::internal::compiler::turboshaft {
-
-namespace {
-void Append32(Bytes* out, uint32_t value) {
-  for (int i = 0; i < 4; ++i) out->push_back(value >> (8 * i));
-}
-}  // namespace
 
 wasm::WasmCompilationResult FinishSharedWasmFunction(
     OptimizedCompilationInfo* info) {
@@ -3386,39 +3382,29 @@ wasm::WasmCompilationResult FinishSharedWasmFunction(
 
   // Table slot, padding, a word for the pc of each call, and then what
   // wasm::LoadWasmCode needs.
-  Bytes code;
+  Zone zone(wasm::GetWasmEngine()->allocator(), ZONE_NAME);
+  wasm::ZoneBuffer code(&zone, f->module.size() + 1024);
   int calls = std::max(f->calls, 1);
-  for (int i = 0; i < 2 + calls + 1; ++i) Append32(&code, 0);
-  size_t size_at = 4;
-  uint32_t record = static_cast<uint32_t>(code.size());
-  for (int i = 0; i < 4; ++i) code[size_at + i] = record >> (8 * i);
-  Append32(&code, static_cast<uint32_t>(f->types.size()));
-  Append32(&code, static_cast<uint32_t>(f->patches.size()));
-  Append32(&code, static_cast<uint32_t>(f->locals.size()));
-  Append32(&code, static_cast<uint32_t>(f->size));
-  Append32(&code, static_cast<uint32_t>(f->code.size() - f->size));
-  Append32(&code, f->trap_type);
-  for (const Bytes& type : f->types) {
-    Append32(&code, static_cast<uint32_t>(type.size()));
-    code.insert(code.end(), type.begin(), type.end());
-  }
+  code.write_u32(0);
+  code.write_u32((2 + calls + 1) * kPcSize);  // Where the record is.
+  for (int i = 0; i < calls + 1; ++i) code.write_u32(0);
+  code.write_u32(static_cast<uint32_t>(f->patches.size()));
+  code.write_u32(static_cast<uint32_t>(f->module.size()));
   for (const Patch& p : f->patches) {
     using K = wasm::WasmCodePatch;
     K kind = p.kind == Patch::kCall    ? K::kPc
              : p.kind == Patch::kEntry ? K::kEntry
                                        : K::kPointer;
     CHECK(kind != K::kPointer || p.kind == Patch::kPointer);
-    Append32(&code, static_cast<uint32_t>(kind));
-    Append32(&code, static_cast<uint32_t>(p.position));
-    Append32(&code, p.kind == Patch::kCall ? kCallPcs + kPcSize * (p.index + 1)
-                                           : p.index);
+    code.write_u32(static_cast<uint32_t>(kind));
+    code.write_u32(static_cast<uint32_t>(p.position));
+    code.write_u32(p.kind == Patch::kCall ? kCallPcs + kPcSize * (p.index + 1)
+                                          : p.index);
   }
-  code.insert(code.end(), f->locals.begin(), f->locals.end());
-  code.insert(code.end(), f->code.begin(), f->code.end());
-  while (code.size() % kPcSize) code.push_back(0);
+  code.write(f->module.begin(), f->module.size());
+  while (code.size() % kPcSize) code.write_u8(0);
 
   // The position of a call is looked up just before its pc.
-  Zone zone(wasm::GetWasmEngine()->allocator(), ZONE_NAME);
   SourcePositionTableBuilder positions(
       &zone, SourcePositionTableBuilder::RECORD_SOURCE_POSITIONS);
   for (size_t i = 0; i < f->positions.size(); ++i) {
@@ -3430,7 +3416,7 @@ wasm::WasmCompilationResult FinishSharedWasmFunction(
   int size = static_cast<int>(code.size());
   wasm::WasmCompilationResult result;
   result.instr_buffer = NewAssemblerBuffer(size);
-  memcpy(result.instr_buffer->start(), code.data(), size);
+  memcpy(result.instr_buffer->start(), code.begin(), size);
   CodeDesc& desc = result.code_desc;
   desc.buffer = result.instr_buffer->start();
   desc.buffer_size = result.instr_buffer->size();
@@ -3448,21 +3434,6 @@ wasm::WasmCompilationResult FinishSharedWasmFunction(
   return result;
 }
 
-}  // namespace v8::internal::compiler::turboshaft
-#endif  // V8_ENABLE_WEBASSEMBLY
-
-#else
-
-namespace v8::internal::compiler::turboshaft {
-#if V8_ENABLE_WEBASSEMBLY
-wasm::WasmCompilationResult FinishSharedWasmFunction(
-    OptimizedCompilationInfo*) {
-  UNREACHABLE();
-}
-#endif  // V8_ENABLE_WEBASSEMBLY
-void PrepareWasmFunction(OptimizedCompilationInfo*) { UNREACHABLE(); }
-bool WriteWasmFunction(PipelineData*, const CallDescriptor*) { UNREACHABLE(); }
-MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData*) { UNREACHABLE(); }
 }  // namespace v8::internal::compiler::turboshaft
 
 #endif  // V8_HOST_ARCH_WASM32

@@ -648,10 +648,10 @@ index 80159a5766ff..0a23f84a0450 100644
    set_jslimit(SimulatorStack::JsLimitFromCLimit(isolate, limit));
  #ifdef USE_SIMULATOR
 diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
-index 15d4341ff84b..701dd2d1ada3 100644
+index abb02cb0efd5..419b13f8a89a 100644
 --- a/deps/v8/src/flags/flag-definitions.h
 +++ b/deps/v8/src/flags/flag-definitions.h
-@@ -3544,6 +3544,9 @@ DEFINE_BOOL(cet_compatible, V8_CET_SHADOW_STACK_BOOL,
+@@ -3558,6 +3558,9 @@ DEFINE_BOOL(cet_compatible, V8_CET_SHADOW_STACK_BOOL,
              "Generate Intel CET compatible code")
  
  // mksnapshot.cc
@@ -727,7 +727,7 @@ index a740d5d8f38c..b5e11f01bf5d 100644
    const uint8_t* result = RawCode() + desc.instruction_offset;
    DCHECK_LT(result, code_ + code_size_);
 diff --git a/deps/v8/src/snapshot/embedded/embedded-data.cc b/deps/v8/src/snapshot/embedded/embedded-data.cc
-index 6323ee498259..e240aef26495 100644
+index 5ef77bd28225..196df720182f 100644
 --- a/deps/v8/src/snapshot/embedded/embedded-data.cc
 +++ b/deps/v8/src/snapshot/embedded/embedded-data.cc
 @@ -4,6 +4,9 @@
@@ -918,7 +918,7 @@ index b76fae8470cb..87cecb8f5744 100644
    // a linker warning/error. C++ compilers add these automatically, but
    // compiling assembly requires the .note.GNU-stack section to be inserted
 diff --git a/tools/v8_gypfiles/v8.gyp b/tools/v8_gypfiles/v8.gyp
-index 824e0b31e404..0dda9112934e 100644
+index 824e0b31e404..cd4cceef504d 100644
 --- a/tools/v8_gypfiles/v8.gyp
 +++ b/tools/v8_gypfiles/v8.gyp
 @@ -427,7 +427,6 @@
@@ -970,15 +970,3 @@ index 824e0b31e404..0dda9112934e 100644
          ['want_separate_host_toolset', {
            'dependencies': [
              'generate_bytecode_builtins_list#target',
-@@ -2207,6 +2233,11 @@
-                   '<(V8_ROOT)/src/heap/base/asm/arm/push_registers_asm.cc',
-                 ],
-               }],
-+              ['_toolset == "host" and host_arch == "wasm32" or _toolset == "target" and target_arch=="wasm32"', {
-+                'sources': [
-+                  '<(V8_ROOT)/src/heap/base/asm/wasm32/push_registers.cc',
-+                ],
-+              }],
-               ['_toolset == "host" and host_arch == "arm64" or _toolset == "target" and target_arch=="arm64"', {
-                 'sources': [
-                   '<(V8_ROOT)/src/heap/base/asm/arm64/push_registers_asm.cc',

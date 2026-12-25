@@ -1,0 +1,738 @@
+v8-stack: don't scan the stack where it hides pointers
+
+WebAssembly keeps locals out of memory, so a conservative stack scan can
+miss an object that native code uses. Add V8_CAN_SCAN_STACK. When it is 0,
+a garbage collection that starts while native code runs keeps every
+object of the C++ heap. The next one that starts from a task frees them.
+
+diff --git a/deps/v8/include/cppgc/heap.h b/deps/v8/include/cppgc/heap.h
+index 02ee12eaba09..1a1578a7a2dc 100644
+--- a/deps/v8/include/cppgc/heap.h
++++ b/deps/v8/include/cppgc/heap.h
+@@ -43,10 +43,12 @@ class V8_EXPORT Heap {
+    * Specifies whether conservative stack scanning is supported.
+    */
+   enum class StackSupport : uint8_t {
++#if V8_CAN_SCAN_STACK
+     /**
+      * Conservative stack scan is supported.
+      */
+     kSupportsConservativeStackScan,
++#endif  // V8_CAN_SCAN_STACK
+     /**
+      * Conservative stack scan is not supported. Embedders may use this option
+      * when using custom infrastructure that is unsupported by the library.
+@@ -134,7 +136,11 @@ class V8_EXPORT Heap {
+      * not supported by the Platform, the embedder must take care of invoking
+      * the GC through `ForceGarbageCollectionSlow()`.
+      */
++#if V8_CAN_SCAN_STACK
+     StackSupport stack_support = StackSupport::kSupportsConservativeStackScan;
++#else   // !V8_CAN_SCAN_STACK
++    StackSupport stack_support = StackSupport::kNoConservativeStackScan;
++#endif  // V8_CAN_SCAN_STACK
+ 
+     /**
+      * Specifies which types of marking are supported by the heap.
+diff --git a/deps/v8/include/v8config.h b/deps/v8/include/v8config.h
+index 2bb967160d02..21b22249dce1 100644
+--- a/deps/v8/include/v8config.h
++++ b/deps/v8/include/v8config.h
+@@ -923,6 +923,14 @@ V8 shared library set USING_V8_SHARED.
+ #define V8_HAS_VIRTUAL_MEMORY 1
+ #endif
+ 
++// Whether a stack scan finds all pointers that native code holds. WebAssembly
++// keeps locals and return addresses out of its memory.
++#if V8_HOST_ARCH_WASM32
++#define V8_CAN_SCAN_STACK 0
++#else
++#define V8_CAN_SCAN_STACK 1
++#endif
++
+ // Target architecture detection. This corresponds to the architecture for which
+ // V8's JIT will generate code (the last stage of the canadian cross-compiler).
+ // The macros may be set externally. If not, detect in the same way as the host
+diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
+index 8d2df0c8697f..abb02cb0efd5 100644
+--- a/deps/v8/src/flags/flag-definitions.h
++++ b/deps/v8/src/flags/flag-definitions.h
+@@ -508,6 +508,9 @@ DEFINE_BOOL_READONLY(
+ // Direct handles require conservative stack scanning.
+ DEFINE_BOOL_READONLY(conservative_stack_scanning, true,
+                      "use conservative stack scanning")
++#elif !V8_CAN_SCAN_STACK
++DEFINE_BOOL_READONLY(conservative_stack_scanning, false,
++                     "use conservative stack scanning")
+ #else
+ DEFINE_EXPERIMENTAL_FEATURE(conservative_stack_scanning,
+                             "use conservative stack scanning")
+@@ -526,6 +529,7 @@ DEFINE_BOOL_READONLY(direct_handle, V8_ENABLE_DIRECT_HANDLE_BOOL,
+ // break the correctness of the GC.
+ DEFINE_NEG_NEG_IMPLICATION(conservative_stack_scanning, direct_handle)
+ 
++#if V8_CAN_SCAN_STACK
+ DEFINE_BOOL(scavenger_conservative_object_pinning, false,
+             "Objects reachable from the native stack during "
+             "scavenge will be pinned and "
+@@ -546,6 +550,12 @@ DEFINE_BOOL(stress_scavenger_conservative_object_pinning_random, false,
+             "references to treat conservatively")
+ DEFINE_IMPLICATION(stress_scavenger_conservative_object_pinning_random,
+                    stress_scavenger_conservative_object_pinning)
++#else
++DEFINE_BOOL_READONLY(scavenger_conservative_object_pinning, false,
++                     "Objects reachable from the native stack during "
++                     "scavenge will be pinned and "
++                     "won't move.")
++#endif  // V8_CAN_SCAN_STACK
+ 
+ DEFINE_BOOL(scavenger_precise_object_pinning, false,
+             "Objects reachable from handles during scavenge "
+diff --git a/deps/v8/src/heap/base/stack.cc b/deps/v8/src/heap/base/stack.cc
+index d348c569c8c6..9950c0f45f5d 100644
+--- a/deps/v8/src/heap/base/stack.cc
++++ b/deps/v8/src/heap/base/stack.cc
+@@ -14,11 +14,13 @@
+ namespace heap::base {
+ 
+ // Function with architecture-specific implementation:
++#if V8_CAN_SCAN_STACK
+ // Pushes all callee-saved registers to the stack and invokes the callback,
+ // passing the supplied pointers (stack and argument) and the intended stack
+ // marker.
+ extern "C" void PushAllRegistersAndIterateStack(
+     Stack* stack, void* argument, Stack::IterateStackCallback callback);
++#endif  // V8_CAN_SCAN_STACK
+ 
+ // static
+ bool Stack::IsOnStack(const void* slot) {
+@@ -41,6 +43,7 @@ bool Stack::IsOnStack(const void* slot) {
+          slot <= v8::base::Stack::GetStackStartUnchecked();
+ }
+ 
++#if V8_CAN_SCAN_STACK
+ namespace {
+ 
+ #ifdef V8_USE_ADDRESS_SANITIZER
+@@ -203,6 +206,8 @@ void Stack::IterateBackgroundStacks(StackVisitor* visitor) const {
+   }
+ }
+ 
++#endif  // V8_CAN_SCAN_STACK
++
+ #ifdef DEBUG
+ // static
+ bool Stack::IsOnCurrentStack(const void* ptr) {
+@@ -215,8 +220,12 @@ bool Stack::IsOnCurrentStack(const void* ptr) {
+ 
+ void Stack::TrampolineCallbackHelper(void* argument,
+                                      IterateStackCallback callback) {
++#if V8_CAN_SCAN_STACK
+   PushAllRegistersAndIterateStack(this, argument, callback);
+   // TODO(chromium:1056170): Add support for SIMD and/or filtering.
++#else   // !V8_CAN_SCAN_STACK
++  callback(this, argument, v8::base::Stack::GetCurrentStackPosition());
++#endif  // V8_CAN_SCAN_STACK
+ }
+ 
+ }  // namespace heap::base
+diff --git a/deps/v8/src/heap/base/stack.h b/deps/v8/src/heap/base/stack.h
+index b1faca6b483b..41fb428796b6 100644
+--- a/deps/v8/src/heap/base/stack.h
++++ b/deps/v8/src/heap/base/stack.h
+@@ -50,6 +50,7 @@ class V8_EXPORT_PRIVATE Stack final {
+   // considers the ASAN stack and SafeStack.
+   static bool IsOnStack(const void* slot);
+ 
++#if V8_CAN_SCAN_STACK
+   // Word-aligned iteration of the stack, starting at the `stack_marker_`
+   // and going to the stack start. Slot values are passed on to `visitor`.
+   void IteratePointersUntilMarker(StackVisitor* visitor) const;
+@@ -61,6 +62,7 @@ class V8_EXPORT_PRIVATE Stack final {
+ 
+   // Iterate just the background stacks, if any.
+   void IterateBackgroundStacks(StackVisitor* visitor) const;
++#endif  // V8_CAN_SCAN_STACK
+ 
+   // Push callee-saved registers to the stack, set the stack marker to the
+   // current stack top and invoke the callback.
+@@ -94,11 +96,13 @@ class V8_EXPORT_PRIVATE Stack final {
+ 
+   using IterateStackCallback = void (*)(Stack*, void*, const void*);
+ 
++#if V8_CAN_SCAN_STACK
+   // This method combines SetMarkerAndCallback with pointer iteration, including
+   // background stacks. Callee-saved registers are pushed to the stack and then
+   // a word-aligned iteration of the stack is performed. Slot values are passed
+   // on to `visitor`. To be used for testing.
+   void IteratePointersForTesting(StackVisitor* visitor);
++#endif  // V8_CAN_SCAN_STACK
+ 
+   bool IsMarkerSet() const { return current_segment_.top != nullptr; }
+   bool IsMarkerSetForBackgroundThread(ThreadId thread) const {
+@@ -113,9 +117,11 @@ class V8_EXPORT_PRIVATE Stack final {
+   // mutex for background_stacks_.
+   bool HasBackgroundStacks() const { return !background_stacks_.empty(); }
+ 
++#if V8_CAN_SCAN_STACK
+   void SetScanSimulatorCallback(StackVisitorCallback callback) {
+     scan_simulator_callback_ = callback;
+   }
++#endif  // V8_CAN_SCAN_STACK
+ 
+   // Stack segments that may contain pointers and should be scanned.
+   struct Segment {
+@@ -215,14 +221,18 @@ class V8_EXPORT_PRIVATE Stack final {
+     }
+   }
+ 
++#if V8_CAN_SCAN_STACK
+   void IteratePointersInSegment(StackVisitor* visitor, Segment segment) const;
++#endif  // V8_CAN_SCAN_STACK
+ 
+   Segment current_segment_;
+ 
+   mutable v8::base::Mutex lock_;
+   std::map<ThreadId, Segment> background_stacks_;
+ 
++#if V8_CAN_SCAN_STACK
+   StackVisitorCallback scan_simulator_callback_ = nullptr;
++#endif  // V8_CAN_SCAN_STACK
+ };
+ 
+ }  // namespace heap::base
+diff --git a/deps/v8/src/heap/cppgc-js/cpp-heap.cc b/deps/v8/src/heap/cppgc-js/cpp-heap.cc
+index 08e14397a644..550ad29b13de 100644
+--- a/deps/v8/src/heap/cppgc-js/cpp-heap.cc
++++ b/deps/v8/src/heap/cppgc-js/cpp-heap.cc
+@@ -339,9 +339,11 @@ class UnifiedHeapMarker final : public cppgc::internal::MarkerBase {
+  protected:
+   cppgc::Visitor& visitor() final { return marking_visitor_; }
+ 
++#if V8_CAN_SCAN_STACK
+   ::heap::base::StackVisitor& stack_visitor() final {
+     return conservative_marking_visitor_;
+   }
++#endif  // V8_CAN_SCAN_STACK
+ 
+   cppgc::internal::ConcurrentMarkerBase& concurrent_marker() final {
+     return concurrent_marker_;
+@@ -521,8 +523,12 @@ CppHeap::CppHeap(
+     cppgc::Heap::SweepingType sweeping_support)
+     : cppgc::internal::HeapBase(
+           std::make_shared<CppgcPlatformAdapter>(platform), custom_spaces,
++#if V8_CAN_SCAN_STACK
+           cppgc::internal::HeapBase::StackSupport::
+               kSupportsConservativeStackScan,
++#else   // !V8_CAN_SCAN_STACK
++          cppgc::internal::HeapBase::StackSupport::kNoConservativeStackScan,
++#endif  // V8_CAN_SCAN_STACK
+           marking_support, sweeping_support, *this),
+       minor_gc_heap_growing_(
+           std::make_unique<MinorGCHeapGrowing>(*stats_collector())),
+@@ -629,8 +635,10 @@ void CppHeap::AttachIsolate(Isolate* isolate) {
+   CHECK_NULL(isolate_);
+   isolate_ = isolate;
+   heap_ = isolate->heap();
++#if V8_CAN_SCAN_STACK
+   stack_->SetScanSimulatorCallback(
+       Isolate::IterateRegistersAndStackOfSimulator);
++#endif  // V8_CAN_SCAN_STACK
+   static_cast<CppgcPlatformAdapter*>(platform())
+       ->SetIsolate(reinterpret_cast<v8::Isolate*>(isolate_));
+   if (auto* heap_profiler = heap()->heap_profiler()) {
+@@ -909,6 +917,29 @@ void CppHeap::EnterProcessGlobalAtomicPause() {
+   marker_->To<UnifiedHeapMarker>().EnterProcessGlobalAtomicPause();
+ }
+ 
++#if !V8_CAN_SCAN_STACK
++namespace {
++
++class TracedHandlesMarkingVisitor final : public RootVisitor {
++ public:
++  explicit TracedHandlesMarkingVisitor(
++      UnifiedHeapConservativeMarkingVisitor& visitor)
++      : visitor_(visitor) {}
++
++  void VisitRootPointers(Root root, const char* description,
++                         FullObjectSlot start, FullObjectSlot end) final {
++    for (FullObjectSlot p = start; p < end; ++p) {
++      visitor_.TraceConservativelyIfNeeded(p.ToVoidPtr());
++    }
++  }
++
++ private:
++  UnifiedHeapConservativeMarkingVisitor& visitor_;
++};
++
++}  // namespace
++#endif  // !V8_CAN_SCAN_STACK
++
+ void CppHeap::EnterFinalPause(cppgc::EmbedderStackState stack_state) {
+   CHECK(!IsGCForbidden());
+   // Enter atomic pause even if tracing is not initialized. This is needed to
+@@ -925,6 +956,14 @@ void CppHeap::EnterFinalPause(cppgc::EmbedderStackState stack_state) {
+             heap, *GetV8MarkingWorklists(isolate_, *collection_type_),
+             *collection_type_));
+   }
++#if !V8_CAN_SCAN_STACK
++  // References on the stack may be the only ones to their handles, so keep all
++  // handles until the next garbage collection without a stack.
++  if (isolate_ && stack_state == StackState::kMayContainHeapPointers) {
++    TracedHandlesMarkingVisitor visitor(marker.conservative_visitor());
++    isolate_->traced_handles()->Iterate(&visitor);
++  }
++#endif  // !V8_CAN_SCAN_STACK
+   marker.EnterAtomicPause(stack_state);
+   compactor_.CancelIfShouldNotCompact(MarkingType::kAtomic, stack_state);
+ }
+diff --git a/deps/v8/src/heap/cppgc-js/cpp-snapshot.cc b/deps/v8/src/heap/cppgc-js/cpp-snapshot.cc
+index 7d57c6b98e0e..fddd3b3494af 100644
+--- a/deps/v8/src/heap/cppgc-js/cpp-snapshot.cc
++++ b/deps/v8/src/heap/cppgc-js/cpp-snapshot.cc
+@@ -1078,6 +1078,7 @@ void CppGraphBuilderImpl::Run() {
+     cpp_heap_.GetStrongCrossThreadPersistentRegion().Iterate(
+         root_object_visitor);
+   }
++#if V8_CAN_SCAN_STACK
+   // Only add stack roots in case the callback is not run from generating a
+   // snapshot without stack. This avoids adding false-positive edges when
+   // conservatively scanning the stack.
+@@ -1089,6 +1090,7 @@ void CppGraphBuilderImpl::Run() {
+                                             root_object_visitor);
+     cpp_heap_.stack()->IteratePointersUntilMarker(&stack_visitor);
+   }
++#endif  // V8_CAN_SCAN_STACK
+   // Connect each `CppHeapExternalObject` to its corresponding cpp object.
+   for (Tagged<CppHeapExternalObject> object : cpp_heap_external_objects_) {
+     AddEdgeForCppHeapExternalObject(object);
+diff --git a/deps/v8/src/heap/cppgc/gc-invoker.cc b/deps/v8/src/heap/cppgc/gc-invoker.cc
+index b25b10894f4d..2a71e757949c 100644
+--- a/deps/v8/src/heap/cppgc/gc-invoker.cc
++++ b/deps/v8/src/heap/cppgc/gc-invoker.cc
+@@ -99,15 +99,14 @@ GCInvoker::GCInvokerImpl::~GCInvokerImpl() {
+ void GCInvoker::GCInvokerImpl::CollectGarbage(GCConfig config) {
+   DCHECK_EQ(config.marking_type, cppgc::Heap::MarkingType::kAtomic);
+   if ((config.stack_state == StackState::kNoHeapPointers) ||
+-      (stack_support_ ==
+-       cppgc::Heap::StackSupport::kSupportsConservativeStackScan)) {
++      (stack_support_ != cppgc::Heap::StackSupport::kNoConservativeStackScan)) {
+     collector_->CollectGarbage(config);
+   } else if (platform_->GetForegroundTaskRunner() &&
+              platform_->GetForegroundTaskRunner()->NonNestableTasksEnabled()) {
+     if (!gc_task_handle_) {
+       // Force a precise GC since it will run in a non-nestable task.
+       config.stack_state = StackState::kNoHeapPointers;
+-      DCHECK_NE(cppgc::Heap::StackSupport::kSupportsConservativeStackScan,
++      DCHECK_EQ(cppgc::Heap::StackSupport::kNoConservativeStackScan,
+                 stack_support_);
+       gc_task_handle_ = GCTask::Post(
+           collector_, platform_->GetForegroundTaskRunner().get(), config);
+@@ -118,8 +117,7 @@ void GCInvoker::GCInvokerImpl::CollectGarbage(GCConfig config) {
+ void GCInvoker::GCInvokerImpl::StartIncrementalGarbageCollection(
+     GCConfig config) {
+   DCHECK_NE(config.marking_type, cppgc::Heap::MarkingType::kAtomic);
+-  if ((stack_support_ !=
+-       cppgc::Heap::StackSupport::kSupportsConservativeStackScan) &&
++  if ((stack_support_ == cppgc::Heap::StackSupport::kNoConservativeStackScan) &&
+       (!platform_->GetForegroundTaskRunner() ||
+        !platform_->GetForegroundTaskRunner()->NonNestableTasksEnabled())) {
+     // In this configuration the GC finalization can only be triggered through
+diff --git a/deps/v8/src/heap/cppgc/marker.cc b/deps/v8/src/heap/cppgc/marker.cc
+index 3904e18e06a6..2dbe9d979a97 100644
+--- a/deps/v8/src/heap/cppgc/marker.cc
++++ b/deps/v8/src/heap/cppgc/marker.cc
+@@ -121,8 +121,8 @@ MarkerBase::IncrementalMarkingTask::Post(cppgc::TaskRunner* runner,
+   // guarantees that either non-nestable tasks or conservative stack
+   // scanning are supported. This is required so that the incremental
+   // task can safely finalize GC if needed.
+-  DCHECK_IMPLIES(marker->heap().stack_support() !=
+-                     HeapBase::StackSupport::kSupportsConservativeStackScan,
++  DCHECK_IMPLIES(marker->heap().stack_support() ==
++                     HeapBase::StackSupport::kNoConservativeStackScan,
+                  runner->NonNestableTasksEnabled());
+ 
+   const bool non_nestable_tasks_enabled = runner->NonNestableTasksEnabled();
+@@ -487,6 +487,32 @@ void MarkerBase::ProcessWeakness() {
+   DCHECK(marking_worklists_.marking_worklist()->IsEmpty());
+ }
+ 
++#if !V8_CAN_SCAN_STACK
++namespace {
++
++class AllObjectsVisitor final : private HeapVisitor<AllObjectsVisitor> {
++  friend class HeapVisitor<AllObjectsVisitor>;
++
++ public:
++  explicit AllObjectsVisitor(ConservativeTracingVisitor& visitor)
++      : visitor_(visitor) {}
++
++  using HeapVisitor<AllObjectsVisitor>::Traverse;
++
++ private:
++  bool VisitHeapObjectHeader(HeapObjectHeader& header) {
++    if (!header.IsFree()) {
++      visitor_.TraceConservativelyIfNeeded(header);
++    }
++    return true;
++  }
++
++  ConservativeTracingVisitor& visitor_;
++};
++
++}  // namespace
++#endif  // !V8_CAN_SCAN_STACK
++
+ void MarkerBase::VisitLocalRoots(StackState stack_state) {
+   StatsCollector::EnabledScope stats_scope(heap().stats_collector(),
+                                            StatsCollector::kMarkVisitRoots);
+@@ -505,9 +531,15 @@ void MarkerBase::VisitLocalRoots(StackState stack_state) {
+   if (stack_state != StackState::kNoHeapPointers) {
+     StatsCollector::DisabledScope stack_stats_scope(
+         heap().stats_collector(), StatsCollector::kMarkVisitStack);
++#if V8_CAN_SCAN_STACK
+     heap().stack()->SetMarkerIfNeededAndCallback([this]() {
+       heap().stack()->IteratePointersUntilMarker(&stack_visitor());
+     });
++#else   // !V8_CAN_SCAN_STACK
++    // Any object may be in use, so keep them all until the next garbage
++    // collection without a stack.
++    AllObjectsVisitor(conservative_visitor()).Traverse(heap().raw_heap());
++#endif  // V8_CAN_SCAN_STACK
+   }
+ 
+ #if defined(CPPGC_YOUNG_GENERATION)
+diff --git a/deps/v8/src/heap/cppgc/marker.h b/deps/v8/src/heap/cppgc/marker.h
+index c245f1026d85..f4f2afd99eb2 100644
+--- a/deps/v8/src/heap/cppgc/marker.h
++++ b/deps/v8/src/heap/cppgc/marker.h
+@@ -165,7 +165,9 @@ class V8_EXPORT_PRIVATE MarkerBase {
+ 
+   virtual cppgc::Visitor& visitor() = 0;
+   virtual ConservativeTracingVisitor& conservative_visitor() = 0;
++#if V8_CAN_SCAN_STACK
+   virtual heap::base::StackVisitor& stack_visitor() = 0;
++#endif  // V8_CAN_SCAN_STACK
+   virtual ConcurrentMarkerBase& concurrent_marker() = 0;
+   virtual heap::base::IncrementalMarkingSchedule& schedule() = 0;
+ 
+@@ -219,9 +221,11 @@ class V8_EXPORT_PRIVATE Marker final : public MarkerBase {
+     return conservative_marking_visitor_;
+   }
+ 
++#if V8_CAN_SCAN_STACK
+   heap::base::StackVisitor& stack_visitor() final {
+     return conservative_marking_visitor_;
+   }
++#endif  // V8_CAN_SCAN_STACK
+ 
+   ConcurrentMarkerBase& concurrent_marker() final { return concurrent_marker_; }
+ 
+diff --git a/deps/v8/src/heap/cppgc/marking-verifier.cc b/deps/v8/src/heap/cppgc/marking-verifier.cc
+index 88da9ba3d5ce..d589a0b0bd93 100644
+--- a/deps/v8/src/heap/cppgc/marking-verifier.cc
++++ b/deps/v8/src/heap/cppgc/marking-verifier.cc
+@@ -67,7 +67,8 @@ void MarkingVerifierBase::Run(StackState stack_state,
+ // more likely with checking compressed pointers on stack.
+ // TODO(chromium:1325007): Investigate if Oilpan verification can be moved
+ // before V8 compaction or compaction never runs with stack.
+-#if !defined(THREAD_SANITIZER) && !defined(CPPGC_POINTER_COMPRESSION)
++#if V8_CAN_SCAN_STACK && !defined(THREAD_SANITIZER) && \
++    !defined(CPPGC_POINTER_COMPRESSION)
+   if (stack_state == StackState::kMayContainHeapPointers) {
+     in_construction_objects_ = &in_construction_objects_stack_;
+     heap_.stack()->IteratePointersUntilMarker(this);
+diff --git a/deps/v8/src/heap/heap.cc b/deps/v8/src/heap/heap.cc
+index 223bc69f00ab..9ac40f0b5d55 100644
+--- a/deps/v8/src/heap/heap.cc
++++ b/deps/v8/src/heap/heap.cc
+@@ -4713,9 +4713,11 @@ void Heap::IterateRoots(RootVisitor* v, base::EnumSet<SkipRoot> options,
+     if (!options.contains(SkipRoot::kStack)) {
+       ClearStaleLeftTrimmedPointerVisitor left_trim_visitor(this, v);
+       IterateStackRoots(&left_trim_visitor);
++#if V8_CAN_SCAN_STACK
+       if (!options.contains(SkipRoot::kConservativeStack)) {
+         IterateConservativeStackRoots(v, roots_mode);
+       }
++#endif  // V8_CAN_SCAN_STACK
+       v->Synchronize(VisitorSynchronization::kStackRoots);
+     }
+ 
+@@ -4829,6 +4831,7 @@ void Heap::IterateBuiltins(RootVisitor* v) {
+ 
+ void Heap::IterateStackRoots(RootVisitor* v) { isolate_->Iterate(v); }
+ 
++#if V8_CAN_SCAN_STACK
+ void Heap::IterateConservativeStackRoots(RootVisitor* root_visitor,
+                                          IterateRootsMode roots_mode) {
+   const StackScanMode stack_scan_mode =
+@@ -4866,6 +4869,7 @@ void Heap::IterateConservativeStackRoots(
+   }
+   stack().IterateBackgroundStacks(stack_visitor);
+ }
++#endif  // V8_CAN_SCAN_STACK
+ 
+ void Heap::IterateRootsForPrecisePinning(RootVisitor* visitor) {
+   IterateStackRoots(visitor);
+@@ -7914,6 +7918,7 @@ CodePageMemoryModificationScopeForDebugging::
+ 
+ #endif
+ 
++#if V8_CAN_SCAN_STACK
+ ConservativePinningScope::ConservativePinningScope(Heap* heap) : heap_(heap) {
+   DCHECK(::heap::base::Stack::IsOnCurrentStack(this));
+   DCHECK(!heap_->selective_stack_scan_start_address_.has_value());
+@@ -7936,6 +7941,7 @@ ConservativePinningScope::~ConservativePinningScope() {
+   DCHECK(heap_->selective_stack_scan_start_address_.has_value());
+   heap_->selective_stack_scan_start_address_.reset();
+ }
++#endif  // V8_CAN_SCAN_STACK
+ 
+ #include "src/objects/object-macros-undef.h"
+ 
+diff --git a/deps/v8/src/heap/heap.h b/deps/v8/src/heap/heap.h
+index 05af1a7a481e..bd5025c2cd20 100644
+--- a/deps/v8/src/heap/heap.h
++++ b/deps/v8/src/heap/heap.h
+@@ -201,6 +201,7 @@ enum class GCFlag : uint8_t {
+   kLastResort = 1 << 2,
+ };
+ 
++#if V8_CAN_SCAN_STACK
+ // Temporarily enables CSS to conservatively scan the stack starting from the
+ // current frame. This scope should not yet be used in production!
+ class V8_EXPORT_PRIVATE ConservativePinningScope {
+@@ -216,6 +217,7 @@ class V8_EXPORT_PRIVATE ConservativePinningScope {
+  private:
+   Heap* const heap_;
+ };
++#endif  // V8_CAN_SCAN_STACK
+ 
+ using GCFlags = base::Flags<GCFlag, uint8_t>;
+ DEFINE_OPERATORS_FOR_FLAGS(GCFlags)
+@@ -378,20 +380,24 @@ class Heap final {
+     if (v8_flags.scavenger_conservative_object_pinning) {
+       return StackScanMode::kFull;
+     }
++#if V8_CAN_SCAN_STACK
+     if (selective_stack_scan_start_address_.has_value()) {
+       DCHECK(IsGCWithStack());
+       return StackScanMode::kSelective;
+     }
++#endif  // V8_CAN_SCAN_STACK
+     return StackScanMode::kNone;
+   }
+   StackScanMode ConservativeStackScanningModeForMajorGC() const {
+     if (v8_flags.conservative_stack_scanning) {
+       return StackScanMode::kFull;
+     }
++#if V8_CAN_SCAN_STACK
+     if (selective_stack_scan_start_address_.has_value()) {
+       DCHECK(IsGCWithStack());
+       return StackScanMode::kSelective;
+     }
++#endif  // V8_CAN_SCAN_STACK
+     return StackScanMode::kNone;
+   }
+ 
+@@ -1043,11 +1049,13 @@ class Heap final {
+ 
+   void IterateStackRoots(RootVisitor* v);
+ 
++#if V8_CAN_SCAN_STACK
+   void IterateConservativeStackRoots(
+       RootVisitor* root_visitor,
+       IterateRootsMode roots_mode = IterateRootsMode::kMainIsolate);
+   void IterateConservativeStackRoots(::heap::base::StackVisitor* stack_visitor,
+                                      StackScanMode stack_scan_mode);
++#endif  // V8_CAN_SCAN_STACK
+ 
+   void IterateRootsForPrecisePinning(RootVisitor* visitor);
+ 
+@@ -2443,9 +2451,11 @@ class Heap final {
+       perfetto::NamedTrack{"InputHandling", 0, tracing_track_},
+       "IsInputHandling"};
+ 
++#if V8_CAN_SCAN_STACK
+   // On-stack address used for selective consevative stack scanning. No value
+   // means that selective conservative stack scanning is not enabled.
+   std::optional<const void*> selective_stack_scan_start_address_;
++#endif  // V8_CAN_SCAN_STACK
+ 
+   // The amount of physical memory on the device passed in by the embedder. If
+   // no value was provided this will be 0.
+diff --git a/deps/v8/src/heap/local-heap.cc b/deps/v8/src/heap/local-heap.cc
+index 98d9a4b0c7a6..138fec902717 100644
+--- a/deps/v8/src/heap/local-heap.cc
++++ b/deps/v8/src/heap/local-heap.cc
+@@ -92,7 +92,9 @@ LocalHeap::LocalHeap(Heap* heap, ThreadKind kind,
+     Isolate::SetCurrent(heap_->isolate());
+     LocalHeap::SetCurrent(this);
+   }
++#if V8_CAN_SCAN_STACK
+   stack_.SetScanSimulatorCallback(Isolate::IterateRegistersAndStackOfSimulator);
++#endif  // V8_CAN_SCAN_STACK
+ }
+ 
+ LocalHeap::~LocalHeap() {
+diff --git a/deps/v8/src/heap/mark-compact.cc b/deps/v8/src/heap/mark-compact.cc
+index adf8f97f3b54..730dec8a6f7f 100644
+--- a/deps/v8/src/heap/mark-compact.cc
++++ b/deps/v8/src/heap/mark-compact.cc
+@@ -1966,6 +1966,7 @@ void MarkCompactCollector::MarkRoots(RootVisitor* root_visitor) {
+   }
+ }
+ 
++#if V8_CAN_SCAN_STACK
+ void MarkCompactCollector::MarkRootsFromConservativeStack(
+     RootVisitor* root_visitor) {
+   TRACE_GC(heap_->tracer(), GCTracer::Scope::CONSERVATIVE_STACK_SCANNING);
+@@ -1987,6 +1988,7 @@ void MarkCompactCollector::MarkRootsFromConservativeStack(
+   }
+   in_conservative_stack_scanning_ = false;
+ }
++#endif  // V8_CAN_SCAN_STACK
+ 
+ void MarkCompactCollector::MarkObjectsFromClientHeaps() {
+   Isolate* const isolate = heap_->isolate();
+@@ -2605,10 +2607,12 @@ void MarkCompactCollector::MarkLiveObjects() {
+     parallel_marking_ = false;
+   }
+ 
++#if V8_CAN_SCAN_STACK
+   {
+     TRACE_GC(heap_->tracer(), GCTracer::Scope::MC_MARK_ROOTS);
+     MarkRootsFromConservativeStack(&root_visitor);
+   }
++#endif  // V8_CAN_SCAN_STACK
+ 
+   {
+     TRACE_GC(heap_->tracer(), GCTracer::Scope::MC_MARK_FULL_CLOSURE_SERIAL);
+diff --git a/deps/v8/src/heap/mark-compact.h b/deps/v8/src/heap/mark-compact.h
+index fda172226725..3c16fd7f304c 100644
+--- a/deps/v8/src/heap/mark-compact.h
++++ b/deps/v8/src/heap/mark-compact.h
+@@ -222,7 +222,9 @@ class MarkCompactCollector final {
+   void MarkRoots(RootVisitor* root_visitor);
+ 
+   // Mark the stack roots and all objects reachable from them.
++#if V8_CAN_SCAN_STACK
+   void MarkRootsFromConservativeStack(RootVisitor* root_visitor);
++#endif  // V8_CAN_SCAN_STACK
+ 
+   // Mark all objects that are directly referenced from one of the clients
+   // heaps.
+diff --git a/deps/v8/src/heap/minor-mark-sweep.cc b/deps/v8/src/heap/minor-mark-sweep.cc
+index 6c80b8a81653..16307ed6ca68 100644
+--- a/deps/v8/src/heap/minor-mark-sweep.cc
++++ b/deps/v8/src/heap/minor-mark-sweep.cc
+@@ -651,6 +651,7 @@ void MinorMarkSweepCollector::MarkRoots(
+   }
+ }
+ 
++#if V8_CAN_SCAN_STACK
+ namespace {
+ class MinorMSConservativeStackVisitor
+     : public ConservativeStackVisitorBase<MinorMSConservativeStackVisitor> {
+@@ -691,6 +692,7 @@ void MinorMarkSweepCollector::MarkRootsFromConservativeStack(
+ 
+   heap_->IterateConservativeStackRoots(&stack_visitor, stack_scan_mode);
+ }
++#endif  // V8_CAN_SCAN_STACK
+ 
+ void MinorMarkSweepCollector::MarkLiveObjects() {
+   TRACE_GC(heap_->tracer(), GCTracer::Scope::MINOR_MS_MARK);
+@@ -735,11 +737,13 @@ void MinorMarkSweepCollector::MarkLiveObjects() {
+     FinishConcurrentMarking();
+   }
+ 
++#if V8_CAN_SCAN_STACK
+   {
+     TRACE_GC(heap_->tracer(),
+              GCTracer::Scope::MINOR_MS_MARK_CONSERVATIVE_STACK);
+     MarkRootsFromConservativeStack(root_visitor);
+   }
++#endif  // V8_CAN_SCAN_STACK
+ 
+   {
+     TRACE_GC(heap_->tracer(), GCTracer::Scope::MINOR_MS_MARK_CLOSURE);
+diff --git a/deps/v8/src/heap/minor-mark-sweep.h b/deps/v8/src/heap/minor-mark-sweep.h
+index dbb9cad1d958..6cebb6b6933a 100644
+--- a/deps/v8/src/heap/minor-mark-sweep.h
++++ b/deps/v8/src/heap/minor-mark-sweep.h
+@@ -205,8 +205,10 @@ class MinorMarkSweepCollector final {
+   V8_EXPORT_PRIVATE void DrainMarkingWorklist();
+   void MarkRootsFromTracedHandles(
+       YoungGenerationRootMarkingVisitor& root_visitor);
++#if V8_CAN_SCAN_STACK
+   void MarkRootsFromConservativeStack(
+       YoungGenerationRootMarkingVisitor& root_visitor);
++#endif  // V8_CAN_SCAN_STACK
+   void EvacuateExternalPointerReferences(MutablePage* p);
+ 
+   void TraceFragmentation();
+diff --git a/deps/v8/src/heap/scavenger.cc b/deps/v8/src/heap/scavenger.cc
+index 17699b1e04b8..20779f254f09 100644
+--- a/deps/v8/src/heap/scavenger.cc
++++ b/deps/v8/src/heap/scavenger.cc
+@@ -977,6 +977,7 @@ class V8_NODISCARD ScopedFullHeapCrashKey {
+ 
+ namespace {
+ 
++#if V8_CAN_SCAN_STACK
+ // A conservative stack scanning visitor implementation that:
+ // 1) Filters out non-young objects, and
+ // 2) Use the marking bitmap as a temporary object start bitmap.
+@@ -1060,6 +1061,7 @@ class YoungGenerationConservativeStackVisitor
+   friend class ConservativeStackVisitorBase<
+       YoungGenerationConservativeStackVisitor>;
+ };
++#endif  // V8_CAN_SCAN_STACK
+ 
+ template <typename ConcreteVisitor>
+ class ObjectPinningVisitorBase : public RootVisitor {
+@@ -1133,6 +1135,7 @@ class ObjectPinningVisitorBase : public RootVisitor {
+   PinnedObjects& pinned_objects_;
+ };
+ 
++#if V8_CAN_SCAN_STACK
+ class ConservativeObjectPinningVisitor final
+     : public ObjectPinningVisitorBase<ConservativeObjectPinningVisitor> {
+  public:
+@@ -1148,6 +1151,7 @@ class ConservativeObjectPinningVisitor final
+ 
+   friend class ObjectPinningVisitorBase<ConservativeObjectPinningVisitor>;
+ };
++#endif  // V8_CAN_SCAN_STACK
+ 
+ class PreciseObjectPinningVisitor final
+     : public ObjectPinningVisitorBase<PreciseObjectPinningVisitor> {
+@@ -1176,6 +1180,7 @@ class PreciseObjectPinningVisitor final
+   friend class ObjectPinningVisitorBase<PreciseObjectPinningVisitor>;
+ };
+ 
++#if V8_CAN_SCAN_STACK
+ // A visitor for treating precise references conservatively (by passing them to
+ // the conservative stack visitor). This visitor is used for streesing object
+ // pinning in Scavenger.
+@@ -1237,6 +1242,7 @@ void PinObjectsConservative(Heap* heap, Scavenger& scavenger,
+     heap->IterateRootsForPrecisePinning(&handles_visitor);
+   }
+ }
++#endif  // V8_CAN_SCAN_STACK
+ 
+ void PinObjectsPrecise(Heap* heap, Scavenger& scavenger,
+                        PinnedObjects& pinned_objects) {
+@@ -1711,10 +1717,12 @@ void ScavengerCollector::CollectGarbage() {
+   // later find that we need to pin X, it will be too late to undo the
+   // moving.
+ 
++#if V8_CAN_SCAN_STACK
+   if (is_using_conservative_stack_scanning) [[unlikely]] {
+     PinObjectsConservative(heap_, main_thread_scavenger, pinned_objects,
+                            stack_scan_mode);
+   }
++#endif  // V8_CAN_SCAN_STACK
+ 
+   if (is_using_precise_pinning) [[unlikely]] {
+     PinObjectsPrecise(heap_, main_thread_scavenger, pinned_objects);

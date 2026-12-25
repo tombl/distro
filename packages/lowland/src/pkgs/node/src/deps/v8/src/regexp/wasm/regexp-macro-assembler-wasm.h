@@ -8,11 +8,16 @@
 #include <vector>
 
 #include "src/codegen/label.h"
-#include "src/codegen/wasm-chunk.h"
 #include "src/regexp/regexp-macro-assembler.h"
+#include "src/wasm/wasm-opcodes.h"
 
 namespace v8 {
 namespace internal {
+
+namespace wasm {
+class WasmFunctionBuilder;
+class WasmModuleBuilder;
+}  // namespace wasm
 
 // Writes a regular expression as a WebAssembly function with the signature of
 // native regexp code. See the implementation for how.
@@ -63,7 +68,7 @@ class RegExpMacroAssemblerWasm final : public NativeRegExpMacroAssembler {
                                Label* on_no_match) override;
   void ClearRegisters(int reg_from, int reg_to) override;
   void Fail() override;
-  // The Code, or null if it can't be loaded.
+  // The Code, or null if there are too many registers or it can't be loaded.
   DirectHandle<HeapObject> GetCode(DirectHandle<String> source,
                                    RegExpFlags flags) override;
   void GoTo(Label* label) override;
@@ -73,7 +78,6 @@ class RegExpMacroAssemblerWasm final : public NativeRegExpMacroAssembler {
   IrregexpImplementation Implementation() override;
   void LoadCurrentCharacterUnchecked(int cp_offset,
                                      int character_count) override;
-  MacroAssembler* masm() override { return nullptr; }
   void PopCurrentPosition() override;
   void PopRegister(int register_index) override;
   void PushBacktrack(Label* label) override;
@@ -108,8 +112,8 @@ class RegExpMacroAssemblerWasm final : public NativeRegExpMacroAssembler {
     kParameterCount,
     kPosition = kParameterCount,  // From the end, in bytes, so negative.
     kCharacter,
-    kStackPointer,         // The backtrack stack's.
-    kStackBase,            // What that was on entry, as a distance from the top.
+    kStackPointer,  // The backtrack stack's.
+    kStackBase,     // What that was on entry, as a distance from the top.
     kStringStartMinusOne,  // The position before the first character.
     kTarget,               // The index in targets_ to go on from.
     kResult,
@@ -138,13 +142,6 @@ class RegExpMacroAssemblerWasm final : public NativeRegExpMacroAssembler {
   };
   class Layout;
 
-  void Op(uint8_t op) { code_.push_back(op); }
-  void U32(uint32_t value) { wasm_chunk::AppendU32(&code_, value); }
-  void I32Const(int32_t value);
-  void I64Const(int64_t value);
-  void Get(uint32_t local);
-  void Set(uint32_t local);
-  void Tee(uint32_t local);
   void AddTo(uint32_t local, int by);
   void Load32(uint32_t offset = 0);
   void Store32(uint32_t offset = 0);
@@ -163,7 +160,7 @@ class RegExpMacroAssemblerWasm final : public NativeRegExpMacroAssembler {
   void Jump(int block);
 
   uint32_t RegisterLocal(int reg);
-  void Compare(uint32_t local, int32_t constant, uint8_t op);
+  void Compare(uint32_t local, int32_t constant, wasm::WasmOpcode op);
   void Push(uint32_t local);
   void CheckStackLimit();
   void Pop();
@@ -175,8 +172,8 @@ class RegExpMacroAssemblerWasm final : public NativeRegExpMacroAssembler {
                              int (*compare)(Address, Address, size_t, Isolate*),
                              Label* on_no_match);
 
-  wasm_chunk::Bytes code_;
-  std::vector<wasm_chunk::Bytes> types_;
+  wasm::WasmModuleBuilder* const module_;
+  wasm::WasmFunctionBuilder* const out_;  // The code in the recorded order.
   std::vector<Block> blocks_;
   std::vector<Branch> branches_;
   std::vector<int> targets_;  // The blocks that kTarget can name.

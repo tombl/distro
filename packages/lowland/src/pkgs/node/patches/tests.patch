@@ -1,0 +1,101 @@
+diff --git a/deps/v8/test/unittests/wasm/leb-helper-unittest.cc b/deps/v8/test/unittests/wasm/leb-helper-unittest.cc
+index ae1235723d8f..88238560f611 100644
+--- a/deps/v8/test/unittests/wasm/leb-helper-unittest.cc
++++ b/deps/v8/test/unittests/wasm/leb-helper-unittest.cc
+@@ -188,6 +188,22 @@ TEST_F(LEBHelperTest, WriteAndDecode_i64v) {
+     CheckEncodeDecode_i64v(base::bit_cast<int64_t>(val));
+   }
+ }
++
++TEST_F(LEBHelperTest, WriteAndDecode_padded_i32v) {
++  for (int32_t val : {0, 1, -1, 63, 64, -64, -65, 1 << 27, -(1 << 28),
++                      std::numeric_limits<int32_t>::max(),
++                      std::numeric_limits<int32_t>::min()}) {
++    uint8_t buffer[kPaddedVarInt32Size];
++    LEBHelper::write_padded_i32v(buffer, val);
++    Decoder decoder(buffer, buffer + kPaddedVarInt32Size);
++    auto [result, length] =
++        decoder.read_i32v<Decoder::FullValidationTag>(buffer);
++    EXPECT_TRUE(decoder.ok());
++    EXPECT_EQ(val, result);
++    EXPECT_EQ(kPaddedVarInt32Size, length);
++  }
++}
++
+ }  // namespace wasm
+ }  // namespace internal
+ }  // namespace v8
+diff --git a/deps/v8/test/unittests/wasm/wasm-module-builder-unittest.cc b/deps/v8/test/unittests/wasm/wasm-module-builder-unittest.cc
+index cb26e713f3e1..eb011e7be6b1 100644
+--- a/deps/v8/test/unittests/wasm/wasm-module-builder-unittest.cc
++++ b/deps/v8/test/unittests/wasm/wasm-module-builder-unittest.cc
+@@ -8,6 +8,7 @@
+ 
+ #include "src/objects/objects-inl.h"
+ #include "src/wasm/function-body-decoder.h"
++#include "src/wasm/module-decoder.h"
+ #include "src/wasm/wasm-module-builder.h"
+ 
+ #include "test/common/wasm/test-signatures.h"
+@@ -32,6 +33,61 @@ TEST_F(WasmModuleBuilderTest, Regression_647329) {
+   buffer.write(data, kSize);
+ }
+ 
++TEST_F(WasmModuleBuilderTest, ImportsOfTablesAndMemories) {
++  WasmModuleBuilder builder(zone());
++  EXPECT_EQ(0u, builder.AddMemoryImport(base::CStrVector("m"), 2, 65536, true,
++                                        base::CStrVector("env")));
++  EXPECT_EQ(0u, builder.AddTableImport(base::CStrVector("t"), kWasmFuncRef, 3,
++                                       base::CStrVector("env")));
++  // Exports count from the first one that isn't imported.
++  builder.AddExport(base::CStrVector("m"), kExternalMemory,
++                    builder.AddMemory(1));
++  builder.AddExport(base::CStrVector("t"), kExternalTable,
++                    builder.AddTable(kWasmFuncRef, 1));
++  ZoneBuffer buffer(zone());
++  builder.WriteTo(&buffer);
++
++  WasmDetectedFeatures detected_features;
++  ModuleResult result = DecodeWasmModule(
++      WasmEnabledFeatures::All(), base::VectorOf(buffer.begin(), buffer.size()),
++      true, kWasmOrigin, &detected_features);
++  ASSERT_TRUE(result.ok()) << result.error().message();
++  const WasmModule* module = result.value().get();
++  ASSERT_EQ(2u, module->memories.size());
++  EXPECT_TRUE(module->memories[0].imported);
++  EXPECT_TRUE(module->memories[0].is_shared);
++  EXPECT_EQ(2u, module->memories[0].initial_pages);
++  EXPECT_EQ(65536u, module->memories[0].maximum_pages);
++  EXPECT_FALSE(module->memories[1].imported);
++  EXPECT_TRUE(module->memories[1].exported);
++  ASSERT_EQ(2u, module->tables.size());
++  EXPECT_TRUE(module->tables[0].imported);
++  EXPECT_EQ(3u, module->tables[0].initial_size);
++  EXPECT_FALSE(module->tables[1].imported);
++  EXPECT_TRUE(module->tables[1].exported);
++}
++
++TEST_F(WasmModuleBuilderTest, CodeOffsets) {
++  TestSignatures sigs;
++  WasmModuleBuilder builder(zone());
++  WasmFunctionBuilder* functions[] = {builder.AddFunction(sigs.i_v()),
++                                      builder.AddFunction(sigs.i_v())};
++  functions[0]->AddLocal(kWasmI32);
++  functions[0]->EmitI32Const(1);
++  functions[0]->Emit(kExprEnd);
++  functions[1]->EmitI32Const(300);
++  functions[1]->Emit(kExprEnd);
++  ZoneBuffer buffer(zone());
++  ZoneVector<size_t> code_offsets(zone());
++  builder.WriteTo(&buffer, &code_offsets);
++  ASSERT_EQ(2u, code_offsets.size());
++  for (int i : {0, 1}) {
++    base::Vector<const uint8_t> code = functions[i]->code();
++    EXPECT_EQ(code,
++              base::VectorOf(buffer.begin() + code_offsets[i], code.size()));
++  }
++}
++
+ }  // namespace wasm
+ }  // namespace internal
+ }  // namespace v8

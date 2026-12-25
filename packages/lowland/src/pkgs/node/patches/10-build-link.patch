@@ -30,7 +30,7 @@ index c47050a52285..f3d21eb2e040 100644
              " -Wl,--end-group", ""
          )
 diff --git a/tools/v8_gypfiles/v8.gyp b/tools/v8_gypfiles/v8.gyp
-index 0dda9112934e..58d2028e219e 100644
+index cd4cceef504d..ebf60a50cb96 100644
 --- a/tools/v8_gypfiles/v8.gyp
 +++ b/tools/v8_gypfiles/v8.gyp
 @@ -1441,7 +1441,7 @@
