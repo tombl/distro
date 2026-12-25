@@ -34,8 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ios: ['27.0', '27.3']
-        runner: [1, 2]
+        ios: ['27.0']
+        runner: [1, 2, 3]
     runs-on: xcode-27
     timeout-minutes: 75
     steps:

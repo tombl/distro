@@ -28,7 +28,8 @@ createServer(async (request, response) => {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const totals = {};
 let agent = "";
-async function run(id, lib, mode, of) {
+async function run(name, lib, mode, of) {
+  let id = name;
   let last = "nothing", last_at = Date.now(), started = 0, done = false, crashed = false;
   const results = [];
   on_report = (r) => {
@@ -38,7 +39,15 @@ async function run(id, lib, mode, of) {
     if (r.kind === "result") results.push(r.text);
     if (r.kind === "done") done = true;
   };
-  open(`http://localhost:5180/?id=${id}&lib=${lib}&mode=${mode}&of=${of}`);
+  // A simulator can take minutes to open its first page.
+  for (let tries = 0; !started && tries < 6; tries++) {
+    if (tries) quit(); // a page that opens late must not run beside the next
+    id = `${name}-${tries}`;
+    try { open(`http://localhost:5180/?id=${id}&lib=${lib}&mode=${mode}&of=${of}`); } catch (error) { console.log(`openurl: ${error.status}`); }
+    for (let i = 0; !started && i < 45; i++) await sleep(1000);
+  }
+  if (!started) return console.log(`IOS ${mode} ${lib}: never opened, not counted`);
+  last_at = Date.now();
   while (!done && !crashed && Date.now() - last_at < 90_000) await sleep(250);
   quit();
   const end = done ? "finished" : crashed ? "PAGE CRASHED" : "PAGE FROZE";
