@@ -93,7 +93,7 @@ interface Ipv4HostOptions {
   readonly mac_address: MacAddress;
   /**
    * Handles every TCP connection that a guest opens through the host, or to
-   * the host itself.
+   * a port of the host that nothing listens on.
    */
   connectTcp(session: TcpSession): void | PromiseLike<void>;
 }
@@ -108,7 +108,7 @@ export function ipv4_host(link: Ipv4Link, { ip, mac_address, connectTcp }: Ipv4H
     mac_address,
     send: (frame) => switch_port.send(frame),
   });
-  const { receive_tcp, connect_tcp, abort_tcp_flows } = tcp_endpoint({
+  const { receive_tcp, listen_tcp, connect_tcp, abort_tcp_flows } = tcp_endpoint({
     ip,
     allocate_port,
     resolve,
@@ -354,5 +354,5 @@ export function ipv4_host(link: Ipv4Link, { ip, mac_address, connectTcp }: Ipv4H
     }
   });
 
-  return { bind_udp, connect_tcp, connect_udp };
+  return { bind_udp, listen_tcp, connect_tcp, connect_udp };
 }

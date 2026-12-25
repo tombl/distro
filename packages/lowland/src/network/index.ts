@@ -1,3 +1,4 @@
+export type { DnsRecord, DnsRecordType, DnsResolver } from "./dns.ts";
 export { guestFetchHandler, type GuestRequest } from "./fetch-to-http.ts";
 export { hostFetchNetwork } from "./http-to-fetch.ts";
 export type { NetworkAddress } from "./ip.ts";
