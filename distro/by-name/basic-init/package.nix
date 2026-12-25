@@ -267,6 +267,11 @@ in
         source = "tests/thread-local-destructors.cpp";
       };
       threads = installedCheck { name = "threads"; };
+      thread-trap = installedCheck {
+        name = "thread-trap";
+        # Optimized, so that its recursion leaves the stack in linear memory alone.
+        extraFlags = "-O2";
+      };
       syscall-64bit-args = installedCheck {
         name = "syscall-64bit-args";
         # The test grows its memory past 2 GiB for pointers with the sign bit set.

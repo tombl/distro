@@ -67,3 +67,6 @@
   transfers and resets reliable.
 - A block storage call that throws or rejects fails only its request, which
   the guest sees as EIO, instead of stopping the machine.
+- Fixed a process hanging when one of its threads crashed, such as by
+  overflowing the call stack, while others were waiting. A crash in any thread
+  now kills the whole process with `SIGSEGV`.
