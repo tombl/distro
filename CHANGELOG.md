@@ -22,6 +22,8 @@
   read-write and read-only host directory shares.
 - Multi-process workloads support `posix_spawn()`, private user memory, and
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
+- The kernel has `binfmt_misc`, so a guest can register an emulator and start
+  programs for other CPUs by name.
 - Programs can share in-memory files with `memfd_create()` and seal them. They
   use them with `read()` and `write()`, as there is no `mmap()`.
 - Programs can wait for files to change with inotify, as GNU `tail -f` and
