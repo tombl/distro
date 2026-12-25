@@ -51,6 +51,10 @@ let
     "-DLIBCXX_USE_COMPILER_RT=ON"
     "-DLIBCXXABI_ENABLE_SHARED=OFF"
     "-DLIBCXXABI_USE_COMPILER_RT=ON"
+    # musl has no __cxa_thread_atexit_impl. CMake's check finds every function,
+    # as CMAKE_TRY_COMPILE_TARGET_TYPE keeps it from linking. Without it,
+    # libc++abi runs thread_local destructors itself.
+    "-DLIBCXXABI_HAS_CXA_THREAD_ATEXIT_IMPL=OFF"
     # On wasm libunwind is only Unwind-wasm.c: the personality-call glue and
     # _Unwind_RaiseException as a wasm `throw`. Folding it into libc++abi.a
     # keeps the driver's -lc++ -lc++abi link line sufficient.
