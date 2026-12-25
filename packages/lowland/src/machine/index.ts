@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 
-export { bootMachine, type BootMachineOptions, type Machine, MachinePanicError } from "./boot.ts";
+export {
+  bootMachine,
+  type BootMachineOptions,
+  type Machine,
+  type MachineExit,
+  MachinePanicError,
+} from "./boot.ts";
 export { bootConsole } from "./plugin.ts";
 export { blockDevice, type BlockStorage } from "../devices/block.ts";
 export {

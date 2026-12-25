@@ -83,8 +83,9 @@ async function withGuest(scenario, options) {
   try {
     return await scenario(guest);
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
+    // Its disks may still be writing, and scenarios use their files again.
+    await Promise.all((options?.devices ?? []).map((device) => device.virtio.closed));
   }
 }
 
@@ -141,8 +142,6 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
         ),
       { devices: [first] },
     );
-    // The worker must let go of the file before another one opens it.
-    await first.virtio.closed;
 
     const second = await opfsDiskDevice(handle);
     const read = await withGuest(
@@ -357,8 +356,7 @@ globalThis.closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
   lifecycleGuest = undefined;
-  machine.close();
-  await machine.closed;
+  await machine.close();
 };
 
 async function runInstalledSystem(name, cpus) {
@@ -405,10 +403,11 @@ async function runInstalledSystem(name, cpus) {
     plugins: [bootConsole(outputStream()), root, consoleDevice(input, outputStream()), vsock],
     initcpio,
   });
-  const stop = await machine.closed.then(
-    () => "poweroff",
-    (error) => (error instanceof MachinePanicError ? "panic" : { error }),
-  );
+  const exit = await machine.exited;
+  let stop = "poweroff";
+  if (exit.reason === "crash") {
+    stop = exit.error instanceof MachinePanicError ? "panic" : { error: exit.error };
+  }
   const { outcome, reason } = decide(status, stop);
   if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
 }

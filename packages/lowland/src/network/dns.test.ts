@@ -33,8 +33,7 @@ async function run_all<Name extends string>(resolver: DnsResolver, commands: Rec
     return Object.fromEntries(await Promise.all(results)) as Record<Name, string>;
   } finally {
     network.close();
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 }
 
