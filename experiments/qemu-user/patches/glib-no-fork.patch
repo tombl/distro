@@ -1,0 +1,48 @@
+diff --git a/glib/gbacktrace.c b/glib/gbacktrace.c
+index f309746..e21b908 100644
+--- a/glib/gbacktrace.c
++++ b/glib/gbacktrace.c
+@@ -64,6 +64,11 @@
+ 
+ #include "gbacktrace.h"
+ 
++#ifdef __wasm__
++/* No fork: only what posix_spawn() can start can be started. */
++#define fork() (errno = ENOSYS, (pid_t) -1)
++#endif
++
+ #include "gtypes.h"
+ #include "gmain.h"
+ #include "gprintfint.h"
+diff --git a/glib/gspawn-posix.c b/glib/gspawn-posix.c
+index f6c86c3..cc28e91 100644
+--- a/glib/gspawn-posix.c
++++ b/glib/gspawn-posix.c
+@@ -55,6 +55,11 @@
+ #endif
+ 
+ #include "gspawn.h"
++
++#ifdef __wasm__
++/* No fork: only what posix_spawn() can start can be started. */
++#define fork() (errno = ENOSYS, (pid_t) -1)
++#endif
+ #include "gspawn-private.h"
+ #include "gthread.h"
+ #include "gtrace-private.h"
+diff --git a/glib/gtestutils.c b/glib/gtestutils.c
+index 867604d..87fb428 100644
+--- a/glib/gtestutils.c
++++ b/glib/gtestutils.c
+@@ -21,6 +21,11 @@
+ #include "config.h"
+ 
+ #include "gtestutils.h"
++
++#ifdef __wasm__
++/* No fork: only what posix_spawn() can start can be started. */
++#define fork() (errno = ENOSYS, (pid_t) -1)
++#endif
+ #include "gfileutils.h"
+ 
+ #include <sys/types.h>
