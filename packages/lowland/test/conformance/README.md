@@ -49,7 +49,7 @@ Most likely to matter to a real program first.
 | tmpfs | tmpfs is the simple one for kernels without an MMU: no size limit or option checks. |
 | direct | `vmsplice()` needs to pin the program's memory, which the kernel can't, and fails with `EFAULT`. |
 | altstack | `sigaltstack()` fails with `ENOSYS`: handlers run on the stack the engine manages. |
-| sysvipc | System V message queues, semaphores and shared memory are off in the kernel. |
+| sysvipc | `shmget()` fails with `ENOSYS`: a program can only address its own memory, so two can't share a segment. |
 | clone3 | `clone3()` stops the machine. |
 | maps | `/proc/self/maps` is empty. |
 | limit | It needs more than the 256 MiB a process gets. |

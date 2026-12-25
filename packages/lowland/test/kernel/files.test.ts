@@ -73,3 +73,9 @@ test("O_DIRECT moves data", async (t) => {
   });
   await assertPassed(machine, direct_io);
 });
+
+test("System V semaphores and message queues work, and shared memory says it doesn't", async (t) => {
+  const sysv_ipc = await probe(t, "sysv-ipc");
+  await using machine = await bootMachine({ cpus: 1, ...sysv_ipc });
+  await assertPassed(machine, sysv_ipc);
+});
