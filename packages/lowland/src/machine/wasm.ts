@@ -127,6 +127,10 @@ export const OfferKind = {
   Table: 2,
   /** A global that holds a number. */
   Number: 3,
+  /** A mutable global that all code in a thread shares, by number. */
+  Global: 4,
+  /** An exception tag, likewise. */
+  Tag: 5,
 } as const;
 
 /** Values for the kernel.terminate_machine guest/host ABI. */
@@ -190,7 +194,7 @@ export interface Imports {
     /** Whether this worker holds a module. */
     module_held(handle: number): number;
     /** Makes the space of an exec in place, which space_enter() enters. */
-    space_new(handle: number, minimum_pages: number, maximum_pages: number): number;
+    space_new(handles: number, count: number, minimum_pages: number, maximum_pages: number): number;
     space_enter(): void;
     /** Drops what an exec that failed made, and ends its successor. */
     space_drop(): void;

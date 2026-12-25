@@ -134,6 +134,14 @@ function quit(): void {
   });
 }
 
+/** What the instances in a worker's space share, besides its memory. */
+interface Linkage {
+  table: WebAssembly.Table;
+  /** By the kernel's numbers for them, as the tags are. */
+  globals: WebAssembly.Global[];
+  tags: WebAssembly.Tag[];
+}
+
 /** sizeof(struct wasm_offer) in asm/wasm_imports.h. */
 const WASM_OFFER_SIZE = 16;
 
@@ -145,8 +153,8 @@ function read_offers(
   {
     functions,
     memory,
-    table,
-  }: { functions: WebAssembly.Table; memory: WebAssembly.Memory; table: WebAssembly.Table },
+    linkage: { table, globals, tags },
+  }: { functions: WebAssembly.Table; memory: WebAssembly.Memory; linkage: Linkage },
 ): WebAssembly.Imports {
   const bytes = new Uint8Array(kernel_memory.buffer);
   const read_name = (address: number) =>
@@ -162,6 +170,13 @@ function read_offers(
         return table;
       case OfferKind.Number:
         return value;
+      case OfferKind.Global:
+        return (globals[value] ??= new WebAssembly.Global({ value: "i32", mutable: true }, 0));
+      case OfferKind.Tag:
+        // TypeScript's types do not have a tag as an import.
+        return (tags[value] ??= new WebAssembly.Tag({
+          parameters: ["i32"],
+        })) as unknown as WebAssembly.ImportValue;
       default:
         throw new Error(`unknown kind of import: ${kind}`);
     }
@@ -206,8 +221,12 @@ function user_imports({
   const WASM_HANDLER_RETURNED = 0;
   const WASM_HANDLER_ESCAPED = 1;
 
-  const new_table = () => new WebAssembly.Table({ initial: 0, element: "anyfunc" });
-  let table = new_table();
+  const new_linkage = (): Linkage => ({
+    table: new WebAssembly.Table({ initial: 0, element: "anyfunc" }),
+    globals: [],
+    tags: [],
+  });
+  let linkage = new_linkage();
   /** The bytes of a module that the kernel has yet to pass in full. */
   let compiling: Uint8Array<ArrayBuffer> | null = null;
   let compiled: { handle: number; module: WebAssembly.Module } | null = null;
@@ -307,7 +326,7 @@ function user_imports({
 
   // Looks up a guest function pointer the kernel is about to call.
   function user_function(fn: UserWord): Function {
-    const f = table.get(user_word_number(fn));
+    const f = linkage.table.get(user_word_number(fn));
     assert(typeof f === "function", "Invalid function pointer");
     return f;
   }
@@ -343,10 +362,11 @@ function user_imports({
       module_held(handle) {
         return find_module(handle >>> 0) ? 1 : 0;
       },
-      space_new(handle, minimum_pages, maximum_pages) {
+      space_new(handles, count, minimum_pages, maximum_pages) {
+        const wanted = new Uint32Array(kernel_memory.buffer, handles >>> 0, count >>> 0);
         try {
           next = {
-            modules: pick_modules([handle >>> 0], find_module),
+            modules: pick_modules(wanted, find_module),
             ...allocate_shared_memory(minimum_pages >>> 0, maximum_pages >>> 0),
           };
           return 0;
@@ -360,7 +380,7 @@ function user_imports({
         next = null;
         compiled = null;
         page_modules.clear();
-        table = new_table();
+        linkage = new_linkage();
         // An escape from the replaced image has nowhere to go.
         escape = null;
       },
@@ -374,11 +394,12 @@ function user_imports({
         const module = find_module(handle >>> 0);
         if (!module) return ENOENT;
         try {
+          const { table } = linkage;
           table.grow(Math.max(0, (table_size >>> 0) - table.length));
           const imports = read_offers(kernel_memory, offers >>> 0, count >>> 0, {
             functions: get_kernel_instance().exports.__indirect_function_table,
             memory: context!.memory,
-            table,
+            linkage,
           });
           const instance = make_room(() => new WebAssembly.Instance(module, imports));
           keep_memory(context!.memory, instance);
@@ -389,6 +410,7 @@ function user_imports({
         }
       },
       clear(slot, slots) {
+        const { table } = linkage;
         const end = Math.min((slot >>> 0) + (slots >>> 0), table.length);
         for (let i = slot >>> 0; i < end; i++) table.set(i, null);
       },
@@ -409,7 +431,7 @@ function user_imports({
       },
       call(slot, arg) {
         try {
-          table.get(user_word_number(slot))(arg);
+          linkage.table.get(user_word_number(slot))(arg);
           console.warn("a thread's entry point returned without exiting");
         } catch (error) {
           if (error === HALT_USER) return 1;
@@ -675,14 +697,14 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
         let missing: number[] = [];
         if (user_memory === UserMemory.Exec) {
           // From the kernel's struct wasm_spawn_wait.
-          const [, , handle, minimum_pages, maximum_pages] = new Uint32Array(
+          const [, , list, count, minimum_pages, maximum_pages] = new Uint32Array(
             memory.buffer,
             spawn_wait!,
-            5,
+            6,
           );
-          const handles = [handle!];
+          const handles = new Uint32Array(memory.buffer, list, count);
           const modules = pick_modules(handles, user.find_module);
-          missing = handles.filter((handle) => !modules.has(handle));
+          missing = [...handles].filter((handle) => !modules.has(handle));
           exec = {
             modules,
             minimum_pages: minimum_pages!,

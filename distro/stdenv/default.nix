@@ -17,7 +17,7 @@ let
     bintools = llvm-toolchain;
     libc = sysroot;
     inherit stdenvNoCC;
-    # Static-only target: there is no program interpreter.
+    # Programs are static by default, and Clang names the loader of the others.
     sharedLibraryLoader = null;
   };
 

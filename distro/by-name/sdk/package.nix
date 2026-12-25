@@ -37,7 +37,8 @@ let
       ac_tool_prefix=${triple}-
     fi
     cross_compiling=yes
-    # Static-only target: libtool otherwise tries to build shared libraries.
+    # Programs are static unless a package asks for more, but Libtool would build
+    # each library twice.
     : ''${enable_shared=no}
     # What Autoconf finds out by running a program. In a cross build it assumes the
     # worst, and AC_FUNC_SETPGRP of Autoconf 2.69 stops. Its programs gave these
@@ -209,8 +210,7 @@ let
         set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
         set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
         set(BUILD_SHARED_LIBS OFF CACHE BOOL "")
-        # There are no shared libraries to find, and CMake can only edit an RPATH
-        # in an ELF file.
+        # CMake can only edit an RPATH in an ELF file.
         set(CMAKE_SKIP_RPATH ON CACHE BOOL "")
         EOF
 
