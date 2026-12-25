@@ -108,8 +108,9 @@ let
   integration = node-workspace.mkTest {
     name = "lowland-integration-test";
     paths = [
+      "apps/site/build.ts"
       "packages/lowland"
-      "scripts/lint-rules.ts"
+      "scripts"
     ];
     built = { };
     nativeBuildInputs = [

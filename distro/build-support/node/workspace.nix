@@ -22,23 +22,32 @@ rec {
   # package rebuilds (and everything downstream retests) only when its own
   # inputs change rather than on every commit. Packages keep their Nix recipe
   # beside their source; the recipe is not an input of the build it describes.
-  source = sourceWhere (_: true);
-
-  # The same without the tests that sit beside the code, which a build does
-  # not read.
-  sourceWithoutTests = sourceWhere (file: !file.hasExt "test.ts");
-
-  sourceWhere =
-    keep: paths:
+  source =
+    paths:
     lib.fileset.toSource {
       inherit root;
-      fileset = lib.fileset.unions (
-        [ manifests ]
-        ++ map (
-          path: lib.fileset.fileFilter (file: !file.hasExt "nix" && keep file) (root + "/${path}")
-        ) paths
+      fileset = filesWhere (_: true) paths;
+    };
+
+  # The same without the tests that sit beside the code, which a build does
+  # not read, and without the distro's packages, which are not in the npm one.
+  sourceWithoutTests =
+    paths:
+    lib.fileset.toSource {
+      inherit root;
+      fileset = lib.fileset.difference (filesWhere (file: !file.hasExt "test.ts") paths) (
+        root + "/packages/lowland/src/pkgs"
       );
     };
+
+  filesWhere =
+    keep: paths:
+    lib.fileset.unions (
+      [ manifests ]
+      ++ map (
+        path: lib.fileset.fileFilter (file: !file.hasExt "nix" && keep file) (root + "/${path}")
+      ) paths
+    );
 
   # Shell that puts Nix-built workspace packages where `pnpm build` and
   # `pnpm artifacts` would leave them in a checkout.

@@ -5,6 +5,6 @@
     "noEmit": true,
     "rootDir": "../../.."
   },
-  "include": ["**/*.ts", "../src/**/*.test.ts", "../../../scripts/lint-rules.ts"],
+  "include": ["**/*.ts", "../src/**/*.test.ts", "../../../scripts/*.ts", "../../../apps/site/*.ts"],
   "exclude": []
 }
