@@ -1,14 +1,20 @@
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -105,7 +105,10 @@
+@@ -106,7 +106,16 @@
 
  // WebAssembly does not have a specific allocation granularity.
  // The page size works well.
 -#[cfg(all(not(target_os = "emscripten"), any(target_arch = "wasm32", target_arch = "wasm64")))]
 +#[cfg(all(
-+    not(any(target_os = "emscripten", target_os = "linux")),
-+    any(target_arch = "wasm32", target_arch = "wasm64")
++    not(target_os = "emscripten"),
++    any(target_arch = "wasm32", target_arch = "wasm64"),
++    not(all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland"
++    ))
 +))]
  #[inline]
  fn get_granularity_helper() -> usize {

@@ -1,11 +1,52 @@
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -334,6 +334,7 @@
+@@ -134,9 +134,11 @@
+
+ // We have to do it here because we load macros
+ #[cfg(all(target_arch = "wasm32", not(target_os = "emscripten"),
++          not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
+           feature = "wasm-bindgen"))]
+ extern crate wasm_bindgen;
+ #[cfg(all(target_arch = "wasm32", not(target_os = "emscripten"),
++          not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
+           not(feature = "wasm-bindgen"),
+           feature = "stdweb"))]
+ #[macro_use] extern crate stdweb;
+@@ -318,6 +320,7 @@
+     cfg(all(
+         target_arch = "wasm32",
+         not(target_os = "emscripten"),
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
+         feature = "wasm-bindgen"
+     )),
+     wasm32_bindgen
+@@ -327,6 +330,7 @@
+     cfg(all(
+         target_arch = "wasm32",
+         not(target_os = "emscripten"),
++        not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
+         not(feature = "wasm-bindgen"),
+         feature = "stdweb",
+     )),
+@@ -337,6 +341,7 @@
  #[cfg(all(
      target_arch = "wasm32",
      not(target_os = "emscripten"),
-+    not(target_os = "linux"),
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland")),
      not(feature = "wasm-bindgen"),
      not(feature = "stdweb"),
  ))]
+@@ -386,7 +391,11 @@
+
+ // Due to rustwasm/wasm-bindgen#201 this can't be defined in the inner os
+ // modules, so hack around it for now and place it at the root.
+-#[cfg(all(feature = "wasm-bindgen", target_arch = "wasm32"))]
++#[cfg(all(
++    feature = "wasm-bindgen",
++    target_arch = "wasm32",
++    not(all(target_os = "linux", target_env = "musl", target_vendor = "lowland"))
++))]
+ #[doc(hidden)]
+ #[allow(missing_debug_implementations)]
+ pub mod __wbg_shims {

@@ -1,12 +1,13 @@
 diff --git a/build.rs b/build.rs
 --- a/build.rs
 +++ b/build.rs
-@@ -118,7 +118,7 @@
+@@ -108,7 +108,8 @@
          .file("src/zlib/uncompr.c")
          .file("src/zlib/zutil.c");
 
 -    if !cfg!(feature = "libc") || target.starts_with("wasm32") {
-+    if !cfg!(feature = "libc") || (target.starts_with("wasm32") && target != "wasm32-lowland-linux-musl") {
++    let wasm_without_libc = target.starts_with("wasm32") && target != "wasm32-lowland-linux-musl";
++    if !cfg!(feature = "libc") || wasm_without_libc {
          cfg.define("Z_SOLO", None);
      } else {
          cfg.file("src/zlib/gzclose.c")
