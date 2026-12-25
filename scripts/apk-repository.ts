@@ -27,6 +27,7 @@ const unpublished = new Set([
     "dust",
     "eza",
     "fd",
+    "helix",
     "hyperfine",
     "jj",
     "just",
