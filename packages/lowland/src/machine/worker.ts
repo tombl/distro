@@ -390,8 +390,11 @@ function wait_for_next_fork({ next_fork: next, ...init }: InitMessage): boolean 
   const settle = (from: number, to: number) =>
     Atomics.compareExchange(next, NEXT_FORK_STATE, from, to);
   if (settle(NEXT_FORK_NONE, NEXT_FORK_WAITING) !== NEXT_FORK_NONE) return false;
-  const waited = Atomics.waitAsync(next, NEXT_FORK_STATE, NEXT_FORK_WAITING, NEXT_FORK_WAIT_MS);
+  // Not a timeout of waitAsync(): with one, WebKit can lose the parent's wake.
+  const timeout = setTimeout(() => Atomics.notify(next, NEXT_FORK_STATE), NEXT_FORK_WAIT_MS);
+  const waited = Atomics.waitAsync(next, NEXT_FORK_STATE, NEXT_FORK_WAITING);
   void Promise.resolve(waited.value).then(() => {
+    clearTimeout(timeout);
     if (settle(NEXT_FORK_WAITING, NEXT_FORK_NONE) !== NEXT_FORK_TAKEN) {
       next_user = null;
       post_offer();
