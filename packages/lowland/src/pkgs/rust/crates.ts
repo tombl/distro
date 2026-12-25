@@ -281,6 +281,12 @@ const PORTS: readonly Port[] = [
   },
   {
     name: "linux-raw-sys",
+    version: "0.9.2",
+    checksum: "6db9c683daf087dc577b7506e9695b3d556a9f3849903fa28186283afd6809e9",
+    patches: ["linux-raw-sys-0.4", "linux-raw-sys-0.9"],
+  },
+  {
+    name: "linux-raw-sys",
     version: "0.11.0",
     checksum: "df1d3c3b53da64cf5760482273a98e575c651a67eec7f77df96b5b642de8f039",
     patches: ["linux-raw-sys"],
@@ -348,6 +354,13 @@ const PORTS: readonly Port[] = [
     checksum: "fdb5bc1ae2baa591800df16c9ca78619bf65c0488b41b96ccec5d11220d8c154",
     patches: ["rustix-1.1.7", "rustix-0.38"],
   },
+  // For linux-raw-sys 0.9, which a Cargo.lock with rustix 1.0 has.
+  {
+    name: "rustix",
+    version: "1.0.7",
+    checksum: "c71e83d6afe7ff64890ec6b71d6a69bb8a610ab78ce364b3352876bb4c801266",
+    patches: ["rustix"],
+  },
   {
     name: "rustix",
     version: "1.1.2",
@@ -412,6 +425,13 @@ const PORTS: readonly Port[] = [
     name: "tokio",
     version: "1.55.0",
     checksum: "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e",
+  },
+  // It declares a C function without its result. A WebAssembly program stops there.
+  {
+    name: "tree-house-bindings",
+    version: "0.2.1",
+    checksum: "3f1646788fe0afdbf8e191b5d0f558df7333d8857665a67053c532ec811e6086",
+    patches: ["tree-house-bindings"],
   },
 ];
 
