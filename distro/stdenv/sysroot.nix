@@ -3,6 +3,7 @@
   pkgs,
   platform,
   llvm-runtimes,
+  musl-loader,
   sysroot-base,
 }:
 
@@ -16,4 +17,6 @@ pkgs.runCommand "sysroot" { } ''
   cp -r ${llvm-runtimes}/include/${platform.targetTriple}/c++ $out/include/${platform.multiarchTriple}/
   cp -r ${llvm-runtimes}/share/libc++ $out/share/
   cp ${llvm-runtimes}/lib/${platform.targetTriple}/* $out/lib/
+  # What -shared and -pie link with. Programs are static without them.
+  cp ${musl-loader}/lib/ld-musl-wasm32.so.1 $out/lib/libc.so
 ''
