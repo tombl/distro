@@ -170,8 +170,8 @@ await using machine = await bootMachine({
 
 The screen stays off until a program sets a mode or turns it on, for example
 with `echo 0 >/sys/class/graphics/fb0/blank`. `display.resize()` changes the
-size that the display prefers; the guest decides when to follow. There is no 3D
-acceleration.
+size that the display prefers; the guest decides when to follow. 3D needs a
+`renderer`, which runs the guest's 3D commands. This package doesn't include one.
 
 The display drivers are in a second kernel, `vmlinux-display.wasm`, which only
 machines with a display load.

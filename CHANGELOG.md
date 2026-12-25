@@ -37,7 +37,7 @@
 - `inputDevices()` gives a guest a keyboard, a pointer and a touchscreen, and
   `forwardInput()` in `lowland/browser/input` drives them from a page.
 - `gpuDevice()` gives a guest a display, and `canvasSink()` in
-  `lowland/browser/display` shows it on a canvas.
+  `lowland/browser/display` shows it on a canvas. A `renderer` adds 3D.
 
 ### Changed
 

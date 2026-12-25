@@ -25,6 +25,8 @@ export {
   type GpuDevice,
   gpuDevice,
   type GpuDeviceOptions,
+  type GpuRenderer,
+  type GuestBuffer,
   type Picture,
 } from "../devices/gpu.ts";
 export {
