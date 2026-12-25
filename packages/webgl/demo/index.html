@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>GL from a Linux guest</title>
+<style>
+  body {
+    margin: 0;
+    background: #181818;
+    color: #ddd;
+    font: 13px/1.4 monospace;
+  }
+  canvas {
+    display: block;
+    margin: 0 auto;
+    background: #000;
+  }
+  pre {
+    margin: 12px;
+    white-space: pre-wrap;
+  }
+</style>
+<canvas id="screen" width="640" height="360"></canvas>
+<pre id="rate"></pre>
+<pre id="log"></pre>
+<script type="module" src="demo.js"></script>

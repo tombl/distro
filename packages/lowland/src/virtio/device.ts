@@ -16,6 +16,8 @@ export interface ConnectedVirtioDevice {
   enable_queue(vq: number, size: number, descriptor_address: number, irq: number): void;
   disable_queue(vq: number): void;
   notify(vq: number): void;
+  /** The driver wrote to the config space. Absent if the device ignores that. */
+  config_written?(): void;
   /** Settles once the device has finished with the guest memory it was given. */
   reset(): Promise<void>;
 }
@@ -121,6 +123,12 @@ export abstract class VirtioDevice implements BusDevice {
    * `RxQueue`. Awaiting host I/O is fine. Errors are reported to the machine.
    */
   protected abstract kick(vq: number, queue: Virtqueue): void | PromiseLike<void>;
+
+  /**
+   * The driver wrote to its config space, which `config` now holds. Changes
+   * made to `config` here are what the driver reads next.
+   */
+  protected config_written(): void {}
 
   /** The guest reset the device: drop guest-owned state, keep host state. */
   protected reset(): void {}
@@ -289,6 +297,13 @@ export abstract class VirtioDevice implements BusDevice {
       notify: (vq) => {
         queues[vq]!.pending = true;
         void drain(vq);
+      },
+      config_written: () => {
+        if (!this.#attached || this.#stopped) return;
+        const { config } = this.#attached;
+        this.config.set(config.subarray(0, this.config.length));
+        this.config_written();
+        config.set(this.config);
       },
       reset: () => {
         for (const state of queues) {

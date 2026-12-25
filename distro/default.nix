@@ -142,6 +142,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
           inherit (apk) mkRepository;
         };
         bridge-site = apps.callPackage ../apps/bridge-site/package.nix { };
+        gl-demo = apps.callPackage ../packages/webgl/package.nix { };
       });
     };
 
