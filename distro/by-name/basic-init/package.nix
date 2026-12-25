@@ -194,6 +194,7 @@ in
       ;
     tests = {
       auxv = installedCheck { name = "auxv"; };
+      binfmt-misc = installedCheck { name = "binfmt-misc"; };
       boot = installedCheck { name = "boot"; };
       brk = installedCheck { name = "brk"; };
       cancellation = installedCheck { name = "cancellation"; };
