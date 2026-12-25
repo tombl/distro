@@ -4,6 +4,7 @@
 export * as lib from "./lib/index.ts";
 export { default as apkTools } from "./apk-tools/recipe.ts";
 export { default as bash } from "./bash/recipe.ts";
+export { default as bison } from "./bison/recipe.ts";
 export { default as btop } from "./btop/recipe.ts";
 export { default as busybox } from "./busybox/recipe.ts";
 export { default as bzip2 } from "./bzip2/recipe.ts";
