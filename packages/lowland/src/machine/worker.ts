@@ -8,7 +8,7 @@ import {
   EXEC_IMAGE_MINIMUM_PAGES,
   EXEC_IMAGE_WORDS,
 } from "./exec-cache.ts";
-import { after_instances, outlive_instance } from "./instances.ts";
+import { after_instances, allocate, outlive_instance } from "./instances.ts";
 import { copy_nonzero_pages } from "./nonzero-pages.ts";
 import { getBuiltinModule, platform } from "./platform.ts";
 import { zero_memory } from "./scrub.ts";
@@ -176,6 +176,7 @@ function quit(): void {
   prewarmed = null;
   received = null;
   drop_spare();
+  stop_collecting();
   after_instances(() => {
     // Messages posted after platform.quit() are not guaranteed to arrive.
     postMessage({ type: "worker_exit" });
@@ -186,6 +187,14 @@ function quit(): void {
 /** The page's answer to worker_idle when it does not want the worker. */
 export interface QuitMessage {
   type: "quit";
+}
+
+/**
+ * The page's answer to worker_idle when it wants the worker, but not the
+ * memories: the worker offers itself again once it holds none, or quits.
+ */
+export interface ReleaseMessage {
+  type: "release";
 }
 
 /** The page's answer to worker_idle when it wants the worker, not its spare. */
@@ -206,11 +215,13 @@ let thread_ended = false;
 /*
  * Only a garbage collection frees a user memory. A memory costs its engine
  * little heap, so collections are rare in a worker that runs kernel code,
- * and V8 may keep the dead memories of many past threads in a reused worker,
- * with their pages and their reservations of address space. The page bounds
- * what its workers hold. A worker tracks each user memory it has referenced,
- * its threads' own and those borrowed from a parent, until the engine
- * collects it, and reports what it holds as it goes idle and as it collects.
+ * and a reused worker would keep the dead memories of many past threads, with
+ * their pages and their reservations of address space, for as long as its
+ * next thread lives. The page bounds what its workers hold: past that, it asks
+ * each worker that goes idle to collect. A worker tracks each user memory it
+ * has referenced, its threads' own and those borrowed from a parent, until the
+ * engine collects it, and reports what it holds as it goes idle and as it
+ * collects.
  */
 const held = new Set<WeakRef<WebAssembly.Memory>>();
 const tracked = new WeakSet<WebAssembly.Memory>();
@@ -218,6 +229,7 @@ let report_collections = false;
 let report_queued = false;
 const collection = new FinalizationRegistry<WeakRef<WebAssembly.Memory>>((ref) => {
   held.delete(ref);
+  on_collected?.();
   // Only an idle worker runs this callback, as a busy one is in the kernel.
   // One report covers all a collection freed.
   if (!report_collections || report_queued) return;
@@ -246,8 +258,7 @@ function track(memory: WebAssembly.Memory): void {
  * another, so the next spawn does not wait for it.
  *
  * The spare counts among the memories the worker holds, and an idle worker
- * drops it after platform.spare_memory_idle_ms, or when the page asks, so
- * that the page can keep other workers instead. A CLONE_VM child keeps it
+ * frees it after SPARE_IDLE_MS, or when the page asks. A CLONE_VM child keeps it
  * for an exec in place; one that is a thread of its parent never execs in
  * place, so it keeps the spare for its whole life.
  */
@@ -260,6 +271,8 @@ let spare: { memory: WebAssembly.Memory; maximum_pages: number } | null = null;
 let spare_timeout: ReturnType<typeof setTimeout> | undefined;
 /** Zeroing a memory reads all of it: past this size, a new one costs less. */
 const SPARE_MAXIMUM_BYTES = 32 * 2 ** 20;
+/** A burst of spawns reuses its spares within milliseconds. */
+const SPARE_IDLE_MS = 1000;
 
 /** Keeps a thread's memory for the next, if it died with the thread. */
 function keep_spare(context: UserContext | null): void {
@@ -280,6 +293,13 @@ function keep_spare(context: UserContext | null): void {
 function drop_spare(): void {
   clearTimeout(spare_timeout);
   spare = null;
+}
+
+/** Frees an idle worker's spare. */
+function release_spare(): void {
+  drop_spare();
+  // A worker the page asked to collect waits for this memory too.
+  if (!on_collected) collect(() => {});
 }
 
 /**
@@ -333,11 +353,59 @@ function holding(): Held {
   return { memories, spare: spare && memory_id(spare.memory) };
 }
 
+/** Whether this worker holds a memory that no thread will use again. */
+function holds_dead(): boolean {
+  return [...held].some((ref) => {
+    const memory = ref.deref();
+    return memory && memory !== spare?.memory && memory !== received?.memory;
+  });
+}
+
+/** How often to ask for a collection before giving up, and how far apart. */
+const COLLECT_ATTEMPTS = 10;
+const COLLECT_RETRY_MS = 10;
+let collect_timeout: ReturnType<typeof setTimeout> | undefined;
+let on_collected: (() => void) | null = null;
+
+/**
+ * Has the engine collect the worker's dead memories, then calls back. That
+ * takes some 5 ms, mostly on the engine's own threads, but it needs this
+ * worker's event loop: a thread that starts meanwhile would stop it halfway.
+ */
+function collect(done: () => void): void {
+  stop_collecting();
+  if (!holds_dead()) return done();
+  const finish = () => {
+    stop_collecting();
+    done();
+  };
+  let attempts = 0;
+  const attempt = () => {
+    if (attempts++ === COLLECT_ATTEMPTS) return finish();
+    allocate();
+    collect_timeout = setTimeout(attempt, COLLECT_RETRY_MS);
+  };
+  on_collected = () => {
+    if (!holds_dead()) finish();
+  };
+  // WeakRef.deref() keeps a memory alive until the task that called it ends.
+  collect_timeout = setTimeout(attempt, 0);
+}
+
+function stop_collecting(): void {
+  clearTimeout(collect_timeout);
+  on_collected = null;
+}
+
 /** Offers this worker and its kernel instance, now free of the ended thread. */
 function offer(kernel: Kernel): void {
   thread_ended = false;
   kernel.unbind();
   prewarmed = kernel;
+  post_offer();
+}
+
+function post_offer(): void {
   report_collections = true;
   postMessage({ type: "worker_idle", ...holding(), exec_handles: [...exec_modules.keys()] });
 }
@@ -1175,6 +1243,7 @@ function start(init: InitMessage, user_context: UserContext | null) {
   if (init.machine) machine = init.machine;
   assert(machine, "a thread without the kernel");
   clearTimeout(spare_timeout);
+  stop_collecting();
   let kernel = prewarmed;
   prewarmed = null;
   report_collections = false;
@@ -1242,9 +1311,7 @@ function start(init: InitMessage, user_context: UserContext | null) {
     if (thread_ended) {
       keep_spare(user.context);
       // Or the spare of a past thread, which a CLONE_VM child kept.
-      if (spare && Number.isFinite(platform.spare_memory_idle_ms)) {
-        spare_timeout = setTimeout(drop_spare, platform.spare_memory_idle_ms);
-      }
+      if (spare) spare_timeout = setTimeout(release_spare, SPARE_IDLE_MS);
       offer(kernel);
     }
   }
@@ -1351,6 +1418,7 @@ listen_endpoint(endpoint, {
       | ForwardedInitMessage
       | PrewarmMessage
       | QuitMessage
+      | ReleaseMessage
       | DropSpareMessage;
 
     if (message.type === "quit") {
@@ -1358,8 +1426,16 @@ listen_endpoint(endpoint, {
       return;
     }
 
-    if (message.type === "drop_spare") {
+    if (message.type === "release") {
+      report_collections = false;
       drop_spare();
+      received = null;
+      collect(() => (holds_dead() ? quit() : post_offer()));
+      return;
+    }
+
+    if (message.type === "drop_spare") {
+      release_spare();
       return;
     }
 
