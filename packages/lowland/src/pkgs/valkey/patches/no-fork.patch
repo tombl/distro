@@ -1,0 +1,1093 @@
+Build without fork(), and save and replicate from threads.
+
+Valkey has threads that write a snapshot, or send it to a replica, and they are
+now the only choice. What still needs a forked child is compiled out, and asking
+for it is an error that says so: rewriting the append-only file, moving slots
+between nodes of a cluster, and debugging a script without blocking the server.
+clone() can't stand in for these, as it copies no process that has threads. It
+does start the daemon, before there are any, and Sentinel starts its scripts with
+posix_spawn().
+
+The built-in Lua engine comes from a list of static modules, because dlsym()
+finds nothing in a static program.
+
+diff --git a/src/aof.c b/src/aof.c
+index e75f2a3..3b26ff4 100644
+--- a/src/aof.c
++++ b/src/aof.c
+@@ -964,6 +964,7 @@ void stopAppendOnly(void) {
+     server.aof_buf = sdsempty();
+ }
+ 
++#ifdef HAVE_FORK
+ /* Called when the user switches from "appendonly no" to "appendonly yes"
+  * at runtime using the CONFIG command. */
+ int startAppendOnly(void) {
+@@ -1010,6 +1011,7 @@ int startAppendOnly(void) {
+     }
+     return C_OK;
+ }
++#endif /* HAVE_FORK */
+ 
+ /* Try to restart AOF after replica full sync by adopting `server.rdb_filename`
+  * as the new BASE file (RDB preamble mode), avoiding a redundant AOFRW.
+@@ -2744,6 +2746,7 @@ werr:
+  * AOF background rewrite
+  * ------------------------------------------------------------------------- */
+ 
++#ifdef HAVE_FORK
+ /* This is how rewriting of the append only file in background works:
+  *
+  * 1) The user calls BGREWRITEAOF
+@@ -2827,8 +2830,10 @@ int rewriteAppendOnlyFileBackground(void) {
+     }
+     return C_OK; /* unreached */
+ }
++#endif /* HAVE_FORK */
+ 
+ void bgrewriteaofCommand(client *c) {
++#ifdef HAVE_FORK
+     if (server.child_type == CHILD_TYPE_AOF) {
+         addReplyError(c, "Background append only file rewriting already in progress");
+     } else if (hasActiveSaveOrChild() || server.in_exec) {
+@@ -2844,6 +2849,9 @@ void bgrewriteaofCommand(client *c) {
+         addReplyError(c, "Can't execute an AOF background rewriting. "
+                          "Please check the server logs for more information.");
+     }
++#else
++    addReplyError(c, "An AOF can't be rewritten in background on this platform");
++#endif
+ }
+ 
+ /* Note that we may call this function in signal handler 'sigShutdownHandler',
+diff --git a/src/cluster_migrateslots.c b/src/cluster_migrateslots.c
+index 10dfb7f..9145991 100644
+--- a/src/cluster_migrateslots.c
++++ b/src/cluster_migrateslots.c
+@@ -103,16 +103,20 @@ static slotMigrationJob *createSlotImportJob(client *c,
+                                              char *name,
+                                              list *slot_ranges,
+                                              serverDb **dbarray);
++#ifdef HAVE_FORK
+ static int connectSlotExportJob(slotMigrationJob *job);
++#endif
+ static const char *slotMigrationJobStateToString(slotMigrationJobState state);
+ static void updateSlotMigrationJobState(slotMigrationJob *job,
+                                         slotMigrationJobState state);
+ static void sendSyncSlotsMessage(slotMigrationJob *job, const char *subcommand);
+ static void proceedWithSlotMigration(slotMigrationJob *job);
++#ifdef HAVE_FORK
+ static slotMigrationJob *createSlotExportJob(clusterNode *target_node,
+                                              list *slot_ranges,
+                                              sds auth_user,
+                                              sds auth_password);
++#endif
+ static bool isSlotExportPauseTimedOut(slotMigrationJob *job);
+ static void freeSlotMigrationJobAuth(slotMigrationJob *job);
+ static void resetSlotMigrationJob(slotMigrationJob *job);
+@@ -1342,6 +1346,9 @@ void clusterCommandMigrateSlots(client *c) {
+ 
+     if (validateSlotMigrationCanStartOrReply(c) == C_ERR) return;
+ 
++#ifndef HAVE_FORK
++    addReplyError(c, "Slots can't be exported on this platform, which has no fork(). Use CLUSTER SETSLOT and MIGRATE");
++#else
+     int curr_index = 2;
+     list *new_slot_migrations = listCreate();
+     listSetFreeMethod(new_slot_migrations, freeSlotMigrationJob);
+@@ -1464,6 +1471,7 @@ cleanup:
+         memset(auth_pass, 0, sdslen(auth_pass));
+         sdsfree(auth_pass);
+     }
++#endif
+ }
+ 
+ slotMigrationJob *clusterLookupMigrationJob(sds name) {
+@@ -1514,6 +1522,7 @@ void slotExportConnectHandler(connection *conn) {
+     proceedWithSlotMigration(job);
+ }
+ 
++#ifdef HAVE_FORK
+ /* Connect the given job to the target node. The created connection will have
+  * the job as private data. */
+ int connectSlotExportJob(slotMigrationJob *job) {
+@@ -1544,6 +1553,7 @@ int connectSlotExportJob(slotMigrationJob *job) {
+     connSetPrivateData(job->conn, job);
+     return C_OK;
+ }
++#endif /* HAVE_FORK */
+ 
+ /* Proceed with a previously started connection. If no problems have occurred,
+  * C_OK is returned and completed is set. C_ERR will be returned if an issue was
+@@ -1778,6 +1788,7 @@ void clusterCommandSyncSlotsRequestFailover(client *c) {
+                                 SLOT_EXPORT_FAILOVER_GRANTED);
+ }
+ 
++#ifdef HAVE_FORK
+ /* Predicate function supplied to rewriteAppendOnlyFileRio to filter to only
+  * slots in this migration. */
+ bool shouldRewriteHashtableIndex(int didx, hashtable *ht, void *privdata) {
+@@ -1809,6 +1820,7 @@ int childSnapshotForSyncSlot(rio *aof, slotMigrationJob *job) {
+     rioWriteBulkString(aof, "SNAPSHOT-EOF", 12);
+     return C_OK;
+ }
++#endif /* HAVE_FORK */
+ 
+ /* Kill the slot migration child using SIGUSR1 (so that the parent will know
+  * the child did not exit for an error, but because we wanted), and performs
+@@ -1833,6 +1845,7 @@ void killSlotMigrationChild(void) {
+     kill(server.child_pid, SIGUSR1);
+ }
+ 
++#ifdef HAVE_FORK
+ /* Begin the snapshot for the provided job in a child process. */
+ int slotExportJobBeginSnapshotToTargetSocket(slotMigrationJob *job) {
+     if (hasActiveChildProcess()) return C_ERR;
+@@ -1910,6 +1923,7 @@ int slotExportJobBeginSnapshotToTargetSocket(slotMigrationJob *job) {
+     }
+     return C_OK; /* Unreached. */
+ }
++#endif /* HAVE_FORK */
+ 
+ /* When a background slot migration terminates, call the right handler. */
+ void backgroundSlotMigrationDoneHandler(int exitcode, int bysignal) {
+@@ -2102,6 +2116,7 @@ size_t clusterGetTotalSlotExportBufferMemory(void) {
+     return result;
+ }
+ 
++#ifdef HAVE_FORK
+ /* Create a slot export job with the given target and slot ranges. */
+ slotMigrationJob *createSlotExportJob(clusterNode *target_node,
+                                       list *slot_ranges,
+@@ -2125,6 +2140,7 @@ slotMigrationJob *createSlotExportJob(clusterNode *target_node,
+     job->auth_password = auth_password;
+     return job;
+ }
++#endif /* HAVE_FORK */
+ 
+ /* Read a response to the SYNCSLOTS ESTABLISH response, accumulating it in a
+  * buffer, and moving to the next stage of the migration if the response is a
+@@ -2245,6 +2261,7 @@ void proceedWithSlotMigration(slotMigrationJob *job) {
+             /* Waiting for the primary to inform us of the result */
+             return;
+ 
++#ifdef HAVE_FORK
+         /* Exporting states */
+         case SLOT_EXPORT_CONNECTING: {
+             int status = C_OK;
+@@ -2394,6 +2411,9 @@ void proceedWithSlotMigration(slotMigrationJob *job) {
+                 finishSlotMigrationJob(job, SLOT_MIGRATION_JOB_SUCCESS, NULL);
+             }
+             return;
++#else
++        default: serverPanic("Slots can't be exported without fork()");
++#endif
+ 
+         /* Terminal states */
+         case SLOT_MIGRATION_JOB_SUCCESS:
+diff --git a/src/config.c b/src/config.c
+index b0d438c..a1bb1a0 100644
+--- a/src/config.c
++++ b/src/config.c
+@@ -186,7 +186,10 @@ configEnum rdb_compression_enum[] = {{"no", RDB_COMPRESSION_NO},
+                                      {"zstd", RDB_COMPRESSION_ZSTD},
+                                      {NULL, 0}};
+ 
+-configEnum forkless_policy_enum[] = {{"require-fork", FORKLESS_POLICY_REQUIRE_FORK},
++configEnum forkless_policy_enum[] = {
++#ifdef HAVE_FORK
++                                     {"require-fork", FORKLESS_POLICY_REQUIRE_FORK},
++#endif
+                                      {"prefer-forkless", FORKLESS_POLICY_PREFER_FORKLESS},
+                                      {NULL, 0}};
+ 
+@@ -672,7 +675,7 @@ void loadServerConfigFromString(sds config) {
+         err = "replicaof directive not allowed in cluster mode";
+         goto loaderr;
+     }
+-    if (server.forkless_policy != FORKLESS_POLICY_REQUIRE_FORK && !server.forkless_infrastructure_enabled) {
++    if (server.forkless_policy == FORKLESS_POLICY_PREFER_FORKLESS && !server.forkless_infrastructure_enabled) {
+         err = "'forkless-policy prefer-forkless' can only be selected when the server was started with "
+               "'forkless-infrastructure-enabled yes'";
+         goto loaderr;
+@@ -2483,12 +2486,25 @@ static void numericConfigRewrite(standardConfig *config, const char *name, struc
+     {.type = SPECIAL_CONFIG,                                                           \
+      embedCommonConfig(name, alias, modifiable) embedConfigInterface(NULL, setfn, getfn, rewritefn, applyfn)}
+ 
++static int isValidForklessInfrastructure(int val, const char **err) {
++#ifndef HAVE_FORK
++    if (!val) {
++        *err = "'forkless-infrastructure-enabled' can't be turned off on a platform without fork()";
++        return 0;
++    }
++#else
++    UNUSED(val);
++    UNUSED(err);
++#endif
++    return 1;
++}
++
+ static int isValidForklessPolicy(int val, const char **err) {
+     /* During startup config parsing the directives are applied one by one, so
+      * forkless-infrastructure-enabled may not have been read yet when this
+      * value is set. We will check it when loading the config string */
+     if (reading_config_file) return 1;
+-    if (val != FORKLESS_POLICY_REQUIRE_FORK && !server.forkless_infrastructure_enabled) {
++    if (val == FORKLESS_POLICY_PREFER_FORKLESS && !server.forkless_infrastructure_enabled) {
+         *err = "'prefer-forkless' can only be selected when the server was started with "
+                "'forkless-infrastructure-enabled yes'";
+         return 0;
+@@ -2498,11 +2514,13 @@ static int isValidForklessPolicy(int val, const char **err) {
+ 
+ static int updateForklessPolicy(const char **err) {
+     UNUSED(err);
++#ifdef HAVE_FORK
+     if (server.forkless_policy == FORKLESS_POLICY_PREFER_FORKLESS && !moduleAllModulesHandleForkless()) {
+         serverLog(LL_WARNING, "forkless-policy is 'prefer-forkless' but a loaded module does not declare "
+                               "VALKEYMODULE_OPTIONS_HANDLE_FORKLESS; forkless operations will fall "
+                               "back to fork.");
+     }
++#endif
+     return 1;
+ }
+ 
+@@ -2797,10 +2815,15 @@ static int updateAppendOnly(const char **err) {
+     if (!server.aof_enabled && server.aof_state != AOF_OFF) {
+         stopAppendOnly();
+     } else if (server.aof_enabled && server.aof_state == AOF_OFF) {
++#ifdef HAVE_FORK
+         if (startAppendOnly() == C_ERR) {
+             *err = "Unable to turn on AOF. Check server logs.";
+             return 0;
+         }
++#else
++        *err = "On this platform AOF can only be turned on when the server starts";
++        return 0;
++#endif
+     }
+     return 1;
+ }
+@@ -3487,7 +3510,7 @@ standardConfig static_configs[] = {
+     createBoolConfig("replica-ignore-maxmemory", "slave-ignore-maxmemory", MODIFIABLE_CONFIG, server.repl_replica_ignore_maxmemory, 1, NULL, NULL),
+     createBoolConfig("jemalloc-bg-thread", NULL, MODIFIABLE_CONFIG, server.jemalloc_bg_thread, 1, NULL, updateJemallocBgThread),
+     createBoolConfig("activedefrag", NULL, DEBUG_CONFIG | MODIFIABLE_CONFIG, server.active_defrag_enabled, CONFIG_ACTIVE_DEFRAG_DEFAULT, isValidActiveDefrag, NULL),
+-    createBoolConfig("forkless-infrastructure-enabled", NULL, IMMUTABLE_CONFIG, server.forkless_infrastructure_enabled, 0, NULL, NULL),
++    createBoolConfig("forkless-infrastructure-enabled", NULL, IMMUTABLE_CONFIG, server.forkless_infrastructure_enabled, CONFIG_FORKLESS_INFRASTRUCTURE_DEFAULT, isValidForklessInfrastructure, NULL),
+     createBoolConfig("syslog-enabled", NULL, IMMUTABLE_CONFIG, server.syslog_enabled, 0, NULL, NULL),
+     createBoolConfig("cluster-enabled", NULL, IMMUTABLE_CONFIG, server.cluster_enabled, 0, NULL, NULL),
+     createBoolConfig("appendonly", NULL, MODIFIABLE_CONFIG | DENY_LOADING_CONFIG, server.aof_enabled, 0, NULL, updateAppendOnly),
+@@ -3572,7 +3595,7 @@ standardConfig static_configs[] = {
+     createEnumConfig("rdbcompression", NULL, MODIFIABLE_CONFIG, rdb_compression_enum, server.rdb_compression, RDB_COMPRESSION_YES, isValidRdbCompression, NULL),
+     createEnumConfig("cluster-replica-no-failover", "cluster-slave-no-failover", MODIFIABLE_CONFIG, cluster_replica_no_failover_enum, server.cluster_replica_no_failover, CLUSTER_REPLICA_NO_FAILOVER_NO, NULL, updateClusterFlags), /* Failover by default. */
+     createEnumConfig("repl-compression", NULL, MODIFIABLE_CONFIG, repl_compression_enum, server.repl_compression, REPL_COMPRESSION_NO, isValidReplCompression, NULL),
+-    createEnumConfig("forkless-policy", NULL, MODIFIABLE_CONFIG, forkless_policy_enum, server.forkless_policy, FORKLESS_POLICY_REQUIRE_FORK, isValidForklessPolicy, updateForklessPolicy),
++    createEnumConfig("forkless-policy", NULL, MODIFIABLE_CONFIG, forkless_policy_enum, server.forkless_policy, CONFIG_FORKLESS_POLICY_DEFAULT, isValidForklessPolicy, updateForklessPolicy),
+ 
+     /* Integer configs */
+     createIntConfig("databases", NULL, IMMUTABLE_CONFIG, 1, INT_MAX, server.config_databases, 16, INTEGER_CONFIG, NULL, NULL),
+diff --git a/src/config.h b/src/config.h
+index 580b0ae..7c69cee 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -55,6 +55,12 @@
+ #define valkey_stat stat
+ #endif
+ 
++/* Test for fork(). WebAssembly can't copy a running stack, so it only has
++ * clone(), which starts the child in a function. */
++#ifndef __wasm__
++#define HAVE_FORK 1
++#endif
++
+ /* Test for proc filesystem */
+ #ifdef __linux__
+ #define HAVE_PROC_STAT 1
+diff --git a/src/debug.c b/src/debug.c
+index 4829657..df4598c 100644
+--- a/src/debug.c
++++ b/src/debug.c
+@@ -567,7 +567,11 @@ void debugCommand(client *c) {
+         /* Compiler gives warnings about writing to a random address
+          * e.g "*((char*)-1) = 'x';". As a workaround, we map a read-only area
+          * and try to write there to trigger segmentation fault. */
++#ifdef __wasm__
++        char *p = (char *)-1; /* Past the end of memory. */
++#else
+         char *p = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE | MAP_ANON, -1, 0);
++#endif
+         *p = 'x';
+     } else if (!strcasecmp(objectGetVal(c->argv[1]), "panic")) {
+         serverPanic("DEBUG PANIC called at Unix time %lld", (long long)time(NULL));
+diff --git a/src/eval.c b/src/eval.c
+index 1525f53..248fa93 100644
+--- a/src/eval.c
++++ b/src/eval.c
+@@ -806,11 +806,15 @@ void scriptCommand(client *c) {
+             scriptingEngineDebuggerDisable(c);
+             addReply(c, shared.ok);
+         } else if (!strcasecmp(objectGetVal(c->argv[2]), "yes")) {
++#ifdef HAVE_FORK
+             if (scriptingEngineDebuggerEnable(c, en, &err) != C_OK) {
+                 addReplyErrorSds(c, err);
+                 return;
+             }
+             addReply(c, shared.ok);
++#else
++            addReplyError(c, "Only synchronous debugging is available on this platform. Use SCRIPT DEBUG SYNC");
++#endif
+         } else if (!strcasecmp(objectGetVal(c->argv[2]), "sync")) {
+             if (scriptingEngineDebuggerEnable(c, en, &err) != C_OK) {
+                 addReplyErrorSds(c, err);
+diff --git a/src/module.c b/src/module.c
+index 8072925..1bfecf5 100644
+--- a/src/module.c
++++ b/src/module.c
+@@ -12719,6 +12719,7 @@ int VM_ScanKeyRawBorrowed(ValkeyModuleKey *key, ValkeyModuleScanCursor *cursor,
+  * ## Module fork API
+  * -------------------------------------------------------------------------- */
+ 
++#ifdef HAVE_FORK
+ /* Create a background child process with the current frozen snapshot of the
+  * main process where you can do some processing in the background without
+  * affecting / freezing the traffic and no need for threads and GIL locking.
+@@ -12767,6 +12768,7 @@ int VM_ExitFromChild(int retcode) {
+     exitFromChild(retcode);
+     return VALKEYMODULE_OK;
+ }
++#endif /* HAVE_FORK */
+ 
+ /* Kill the active module forked child, if there is one active and the
+  * pid matches, and returns C_OK. Otherwise, if there is no active module
+@@ -12787,6 +12789,7 @@ int TerminateModuleForkChild(int child_pid, int wait) {
+     return C_OK;
+ }
+ 
++#ifdef HAVE_FORK
+ /* Can be used to kill the forked child process from the parent process.
+  * child_pid would be the return value of ValkeyModule_Fork. */
+ int VM_KillForkChild(int child_pid) {
+@@ -12796,6 +12799,7 @@ int VM_KillForkChild(int child_pid) {
+     else
+         return VALKEYMODULE_ERR;
+ }
++#endif /* HAVE_FORK */
+ 
+ void ModuleForkDoneHandler(int exitcode, int bysignal) {
+     serverLog(LL_NOTICE, "Module fork exited pid: %ld, retcode: %d, bysignal: %d", (long)server.child_pid, exitcode,
+@@ -13964,11 +13968,7 @@ static int moduleInitPostOnLoadResolved(ModuleLoadFunc onload,
+         return C_ERR;
+     }
+ 
+-    if (is_static && handle) {
+-        dlclose(handle);
+-        handle = NULL;
+-    }
+-
++#ifdef HAVE_FORK
+     /* 'prefer-forkless' allows a non-forkless module but will always fall back to fork */
+     if (server.forkless_policy == FORKLESS_POLICY_PREFER_FORKLESS &&
+         !(ctx.module->options & VALKEYMODULE_OPTIONS_HANDLE_FORKLESS)) {
+@@ -13976,6 +13976,13 @@ static int moduleInitPostOnLoadResolved(ModuleLoadFunc onload,
+                               "with forkless-policy 'prefer-forkless', forkless operations will fall back to fork.",
+                   is_static ? "Static " : "", display_name);
+     }
++#else
++    if (!(ctx.module->options & VALKEYMODULE_OPTIONS_HANDLE_FORKLESS)) {
++        serverLog(LL_WARNING, "%sModule %s does not declare VALKEYMODULE_OPTIONS_HANDLE_FORKLESS; "
++                              "there are no background saves while it is loaded.",
++                  is_static ? "Static " : "", display_name);
++    }
++#endif
+ 
+     /* Module loaded! Register it. */
+     listAddNodeTail(modules, ctx.module);
+@@ -14105,52 +14112,39 @@ int moduleLoad(const char *path, void **module_argv, int module_argc, int is_loa
+     return moduleInitPostOnLoadResolved(onload, handle, path, module_argv, module_argc, is_loadex, 0, errmsg);
+ }
+ 
+-/* Resolve a symbol from a statically linked module. The symbol is looked up
+- * by constructing the name "<symbol_name>_<module_name>" and searching for it
+- * in the current process via dlopen(NULL)/dlsym(). On success, '*out' is set
+- * to the symbol address, '*handle' is set to the dlopen handle, and C_OK is
+- * returned. On failure C_ERR is returned and an appropriate warning is logged. */
+-static int moduleLoadStaticSymbol(void **out, void **handle, const char *symbol_name, const char *module_name) {
+-    char symbol_full_name[128];
+-    int n = snprintf(symbol_full_name, sizeof(symbol_full_name), "%s_%s", symbol_name, module_name);
+-    if (n >= (int)sizeof(symbol_full_name)) {
+-        serverLog(LL_WARNING, "Module name is too long");
+-        return C_ERR;
++#if defined(LUA_ENABLED) && STATIC_LUA
++int ValkeyModule_OnLoad_lua(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int argc);
++int ValkeyModule_OnUnload_lua(ValkeyModuleCtx *ctx);
++#endif
++
++/* The modules that are linked into the executable. They are listed, rather than
++ * searched for with dlsym(), because a static executable can't search itself. */
++typedef struct staticModule {
++    const char *name;
++    int (*onload)(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int argc);
++    int (*onunload)(ValkeyModuleCtx *ctx);
++} staticModule;
++
++static const staticModule staticModules[] = {
++#if defined(LUA_ENABLED) && STATIC_LUA
++    {"lua", ValkeyModule_OnLoad_lua, ValkeyModule_OnUnload_lua},
++#endif
++    {NULL, NULL, NULL},
++};
++
++/* Find a statically linked module by name. If there is none, a warning is
++ * logged and NULL is returned. */
++static const staticModule *moduleFindStatic(const char *module_name) {
++    for (const staticModule *module = staticModules; module->name; module++) {
++        if (!strcmp(module->name, module_name)) return module;
+     }
+-
+-    /* Open a handle to self */
+-    *handle = dlopen(NULL, RTLD_NOW);
+-    if (*handle == NULL) {
+-        char *error = dlerror();
+-        if (error == NULL) error = "Unknown error";
+-
+-        serverLog(LL_WARNING, "Failed to load static module: %s. %s", module_name, error);
+-        return C_ERR;
+-    }
+-
+-    *out = dlsym(*handle, symbol_full_name);
+-    if (*out == NULL) {
+-        char *error = dlerror();
+-        if (error == NULL) error = "Unknown error";
+-
+-        serverLog(LL_WARNING,
+-                  "Failed to load static module: %s. Could not load method: %s. %s", module_name,
+-                  symbol_full_name, error);
+-        dlclose(*handle);
+-        return C_ERR;
+-    }
+-    return C_OK;
++    serverLog(LL_WARNING, "There is no static module named %s", module_name);
++    return NULL;
+ }
+ 
+ /* Load a statically linked module and initialize it. This is the static
+  * counterpart of moduleLoad(): instead of dlopen()ing a shared object from
+- * a file path, it resolves the module's entry point from the running
+- * executable itself.
+- *
+- * The entry point is located by constructing the symbol name
+- * "ValkeyModule_OnLoad_<module_name>" and resolving it with
+- * moduleLoadStaticSymbol(). For example, a module named "mymodule" must
+- * provide a function called ValkeyModule_OnLoad_mymodule.
++ * a file path, it takes the module's entry point from staticModules.
+  *
+  * Once the entry point is found, the function creates a temporary module
+  * context, invokes the OnLoad callback, and on success registers the module
+@@ -14162,12 +14156,9 @@ static int moduleLoadStaticSymbol(void **out, void **handle, const char *symbol_
+  *
+  * On success C_OK is returned, otherwise C_ERR is returned. */
+ int moduleLoadStatic(const char *module_name, void **module_argv, int module_argc, int is_loadex) {
+-    ModuleLoadFunc onload;
+-    void *handle = NULL;
+-    if (moduleLoadStaticSymbol((void **)&onload, &handle, "ValkeyModule_OnLoad", module_name) != C_OK) {
+-        return C_ERR;
+-    }
+-    return moduleInitPostOnLoadResolved(onload, handle, module_name, module_argv, module_argc,
++    const staticModule *module = moduleFindStatic(module_name);
++    if (module == NULL) return C_ERR;
++    return moduleInitPostOnLoadResolved((ModuleLoadFunc)module->onload, NULL, module_name, module_argv, module_argc,
+                                         is_loadex, 1, NULL);
+ }
+ 
+@@ -14205,7 +14196,9 @@ static int moduleUnloadInternal(struct ValkeyModule *module, const char **errmsg
+     /* Give module a chance to clean up. */
+     ModuleUnLoadFunc onunload = NULL;
+     if (module->is_static_module == 1) {
+-        if (moduleLoadStaticSymbol((void **)&onunload, &module->handle, "ValkeyModule_OnUnload", module->name) != C_OK) {
++        const staticModule *static_module = moduleFindStatic(module->name);
++        if (static_module) onunload = (ModuleUnLoadFunc)static_module->onunload;
++        if (onunload == NULL) {
+             serverLog(LL_WARNING, "Module %s OnUnload failed. Unload canceled.", module->name);
+             errno = ECANCELED;
+             return C_ERR;
+@@ -14984,6 +14977,14 @@ int VM_RdbLoad(ValkeyModuleCtx *ctx, ValkeyModuleRdbStream *stream, int flags) {
+         return VALKEYMODULE_ERR;
+     }
+ 
++#ifndef HAVE_FORK
++    /* The AOF couldn't be rewritten after the load. */
++    if (server.aof_enabled) {
++        errno = ENOTSUP;
++        return VALKEYMODULE_ERR;
++    }
++#endif
++
+     /* Drop replicas if exist. */
+     disconnectReplicas();
+     freeReplicationBacklog();
+@@ -15015,7 +15016,9 @@ int VM_RdbLoad(ValkeyModuleCtx *ctx, ValkeyModuleRdbStream *stream, int flags) {
+ 
+     /* Here we need to decide whether to enable the AOF based on the aof_enabled,
+      * since the previous stopAppendOnly sets aof_state to AOF_OFF. */
++#ifdef HAVE_FORK
+     if (server.aof_enabled) startAppendOnly();
++#endif
+ 
+     if (ret != RDB_OK) {
+         errno = (ret == RDB_NOT_EXIST) ? ENOENT : EIO;
+@@ -16075,10 +16078,12 @@ void moduleRegisterCoreAPI(void) {
+     REGISTER_API(CommandFilterArgReplace);
+     REGISTER_API(CommandFilterArgDelete);
+     REGISTER_API(CommandFilterGetClientId);
++#ifdef HAVE_FORK
+     REGISTER_API(Fork);
+     REGISTER_API(SendChildHeartbeat);
+     REGISTER_API(ExitFromChild);
+     REGISTER_API(KillForkChild);
++#endif
+     REGISTER_API(RegisterInfoFunc);
+     REGISTER_API(InfoAddSection);
+     REGISTER_API(InfoBeginDictField);
+diff --git a/src/rdb.c b/src/rdb.c
+index abfd172..1908d58 100644
+--- a/src/rdb.c
++++ b/src/rdb.c
+@@ -1640,6 +1640,7 @@ int rdbWriteEofMarkEnd(rio *rdb, const char *eofmark) {
+     return C_OK;
+ }
+ 
++#ifdef HAVE_FORK
+ static int rdbSaveRioWithEOFMark(int req, int rdbver, rio *rdb, int *error, rdbSaveInfo *rsi, compressionAlgo compression_algo) {
+     char eofmark[RDB_EOF_MARK_SIZE];
+ 
+@@ -1662,6 +1663,7 @@ werr: /* Write error. */
+     stopSaving(0);
+     return C_ERR;
+ }
++#endif
+ 
+ static int rdbCompressionWrite(void *ctx, const uint8_t *data, size_t len) {
+     return rioWriteRaw((rio *)ctx, data, len) ? C_OK : C_ERR;
+@@ -1858,25 +1860,39 @@ int isSaveInProgress(void) {
+ /* Choose the background save method based on configuration. Returns forkless
+  * only when it is configured, the infrastructure is enabled, and every loaded
+  * module can handle a forkless save. Otherwise fall back to a fork-based save
+- * and log why, so the fallback is not silent. */
++ * and log why, so the fallback is not silent. Without fork() there is nothing to
++ * fall back to, and RDB_BGSAVE_TYPE_NONE is returned. */
+ int resolveBgsaveType(void) {
++#ifdef HAVE_FORK
+     if (server.forkless_policy != FORKLESS_POLICY_PREFER_FORKLESS) return RDB_BGSAVE_TYPE_FORK;
++#endif
+ 
+     /* forkless-policy can only be set to prefer-forkless when the infrastructure
+      * is enabled (enforced by config validation), so it must be enabled here. */
+     serverAssert(server.forkless_infrastructure_enabled);
+ 
+     if (!moduleAllModulesHandleForkless()) {
++#ifdef HAVE_FORK
+         server.stat_forkless_fallbacks_module++;
+         serverLog(LL_WARNING, "Falling back to fork-based save: forkless is configured but a loaded "
+                               "module has not declared VALKEYMODULE_OPTIONS_HANDLE_FORKLESS");
+         return RDB_BGSAVE_TYPE_FORK;
++#else
++        serverLog(LL_WARNING, "Can't save in background: a loaded module has not declared "
++                              "VALKEYMODULE_OPTIONS_HANDLE_FORKLESS");
++        return RDB_BGSAVE_TYPE_NONE;
++#endif
+     }
+     /* A forkless save currently doesn't include slot import state or importing keys. */
+     if (clusterIsAnySlotImporting()) {
++#ifdef HAVE_FORK
+         server.stat_forkless_fallbacks_slot_import++;
+         serverLog(LL_NOTICE, "Falling back to fork-based save: a slot import is in progress");
+         return RDB_BGSAVE_TYPE_FORK;
++#else
++        serverLog(LL_NOTICE, "Can't save in background: a slot import is in progress");
++        return RDB_BGSAVE_TYPE_NONE;
++#endif
+     }
+     return RDB_BGSAVE_TYPE_FORKLESS;
+ }
+@@ -1886,12 +1902,19 @@ int rdbStartBgsave(int bgsave_type) {
+     if (bgsave_type == RDB_BGSAVE_TYPE_FORKLESS) {
+         return forklessSaveToDisk(server.rdb_filename);
+     } else {
++#ifdef HAVE_FORK
+         rdbSaveInfo rsi, *rsiptr;
+         rsiptr = rdbPopulateSaveInfo(&rsi);
+         return rdbSaveBackground(REPLICA_REQ_NONE, server.rdb_filename, rsiptr, RDBFLAGS_NONE);
++#else
++        server.lastbgsave_status = C_ERR;
++        server.lastbgsave_try = time(NULL);
++        return C_ERR;
++#endif
+     }
+ }
+ 
++#ifdef HAVE_FORK
+ int rdbSaveBackground(int req, char *filename, rdbSaveInfo *rsi, int rdbflags) {
+     pid_t childpid;
+ 
+@@ -1928,6 +1951,7 @@ int rdbSaveBackground(int req, char *filename, rdbSaveInfo *rsi, int rdbflags) {
+     }
+     return C_OK; /* unreached */
+ }
++#endif /* HAVE_FORK */
+ 
+ /* Note that we may call this function in signal handle 'sigShutdownHandler',
+  * so we need guarantee all functions we call are async-signal-safe.
+@@ -4438,6 +4462,7 @@ void killRDBChild(void) {
+      * - rdbRemoveTempFile */
+ }
+ 
++#ifdef HAVE_FORK
+ /* Spawn an RDB child that writes the RDB to the sockets of the replicas
+  * that are currently in REPLICA_STATE_WAIT_BGSAVE_START state. */
+ int rdbSaveToReplicasSockets(int req, int rdbver, compressionAlgo compr, rdbSaveInfo *rsi) {
+@@ -4618,6 +4643,7 @@ int rdbSaveToReplicasSockets(int req, int rdbver, compressionAlgo compr, rdbSave
+     }
+     return C_OK; /* Unreached. */
+ }
++#endif /* HAVE_FORK */
+ 
+ void saveCommand(client *c) {
+     if (isSaveInProgress()) {
+@@ -4679,9 +4705,6 @@ void bgsaveCommand(client *c) {
+         }
+     }
+ 
+-    rdbSaveInfo rsi, *rsiptr;
+-    rsiptr = rdbPopulateSaveInfo(&rsi);
+-
+     if (isSaveInProgress()) {
+         addReplyError(c, "Background save already in progress");
+     } else if (hasActiveChildProcess() || server.in_exec) {
+@@ -4699,13 +4722,7 @@ void bgsaveCommand(client *c) {
+                              "Use BGSAVE SCHEDULE in order to schedule a BGSAVE whenever "
+                              "possible.");
+         }
+-    } else if (resolveBgsaveType() == RDB_BGSAVE_TYPE_FORKLESS) {
+-        if (forklessSaveToDisk(server.rdb_filename) == C_OK) {
+-            addReplyStatus(c, "Background saving started");
+-        } else {
+-            addReplyErrorObject(c, shared.err);
+-        }
+-    } else if (rdbSaveBackground(REPLICA_REQ_NONE, server.rdb_filename, rsiptr, RDBFLAGS_NONE) == C_OK) {
++    } else if (rdbStartBgsave(resolveBgsaveType()) == C_OK) {
+         addReplyStatus(c, "Background saving started");
+     } else {
+         addReplyErrorObject(c, shared.err);
+diff --git a/src/rdb.h b/src/rdb.h
+index 45c54a1..a03a429 100644
+--- a/src/rdb.h
++++ b/src/rdb.h
+@@ -231,10 +231,14 @@ int rdbLoadLenByRef(rio *rdb, int *isencoded, uint64_t *lenptr);
+ int rdbGetObjectType(robj *o, int rdbver);
+ int rdbLoadObjectType(rio *rdb);
+ int rdbLoad(char *filename, rdbSaveInfo *rsi, int rdbflags);
++#ifdef HAVE_FORK
+ int rdbSaveBackground(int req, char *filename, rdbSaveInfo *rsi, int rdbflags);
++#endif
+ int rdbStartBgsave(int bgsave_type);
+ int resolveBgsaveType(void);
++#ifdef HAVE_FORK
+ int rdbSaveToReplicasSockets(int req, int rdbver, compressionAlgo compr, rdbSaveInfo *rsi);
++#endif
+ void rdbRemoveTempFile(pid_t childpid, int from_signal);
+ int rdbSaveToFile(const char *filename);
+ compressionAlgo rdbCompressionAlgorithm(rdb_compression_mode mode);
+diff --git a/src/replication.c b/src/replication.c
+index d824f86..40f511a 100644
+--- a/src/replication.c
++++ b/src/replication.c
+@@ -1389,10 +1389,21 @@ int startBgsaveForReplication(int mincapa, int req, int rdbver) {
+             reason = "cohort needs stream compression";
+         }
+         if (reason != NULL) {
++#ifdef HAVE_FORK
+             serverLog(LL_NOTICE, "Falling back to fork-based save for SYNC: %s", reason);
+             chosen_save_type = RDB_BGSAVE_TYPE_FORK;
++#else
++            fail_msg = reason;
++            goto error;
++#endif
+         }
+     }
++#ifndef HAVE_FORK
++    if (chosen_save_type == RDB_BGSAVE_TYPE_NONE) {
++        fail_msg = "Can't save in background";
++        goto error;
++    }
++#endif
+ 
+     serverLog(LL_NOTICE, "Starting BGSAVE for SYNC with target: %s using: %s, compression: %s, method: %s",
+               (socket_target) ? "replicas sockets" : "disk",
+@@ -1421,6 +1432,7 @@ int startBgsaveForReplication(int mincapa, int req, int rdbver) {
+                 goto error;
+             }
+         }
++#ifdef HAVE_FORK
+     } else if (socket_target) {
+         if (rdbSaveToReplicasSockets(req, rdbver, sync_compression_algo, rsiptr) == C_ERR) {
+             fail_msg = "Can't start the child process for a diskless full sync";
+@@ -1436,6 +1448,7 @@ int startBgsaveForReplication(int mincapa, int req, int rdbver) {
+             fail_msg = "Can't start the child process for a disk-based full sync";
+             goto error;
+         }
++#endif
+     }
+     if (server.debug_pause_after_fork) debugPauseProcess();
+ 
+@@ -2659,6 +2672,7 @@ void replicationCreatePrimaryClient(connection *conn, int dbid) {
+  * the replica cannot be considered reliable and exists with an
+  * error. */
+ void restartAOFAfterSYNC(void) {
++#ifdef HAVE_FORK
+     unsigned int tries, max_tries = 10;
+     for (tries = 0; tries < max_tries; ++tries) {
+         if (startAppendOnly() == C_OK) break;
+@@ -2671,6 +2685,11 @@ void restartAOFAfterSYNC(void) {
+                               "its primary, but the AOF can't be turned on. Exiting now.");
+         exit(1);
+     }
++#else
++    serverLog(LL_WARNING, "FATAL: this replica instance finished the synchronization with its primary, but "
++                          "the AOF can't be rewritten in background on this platform. Exiting now.");
++    exit(1);
++#endif
+ }
+ 
+ static int useDisklessLoad(void) {
+diff --git a/src/scripting_engine.c b/src/scripting_engine.c
+index ac39486..125e3fb 100644
+--- a/src/scripting_engine.c
++++ b/src/scripting_engine.c
+@@ -654,6 +654,7 @@ int scriptingEngineDebuggerStartSession(client *c) {
+     ds.conn = c->conn;
+     ds.maxlen = DS_MAX_LEN_DEFAULT;
+     ds.maxlen_hint_sent = 0;
++#ifdef HAVE_FORK
+     ds.forked = !c->flag.lua_debug_sync;
+     if (ds.forked) {
+         pid_t cp = serverFork(CHILD_TYPE_LDB);
+@@ -681,9 +682,9 @@ int scriptingEngineDebuggerStartSession(client *c) {
+             ds.conn = NULL;     /* The session belongs to the child. */
+             return 0;
+         }
+-    } else {
+-        serverLog(LL_NOTICE, "%s synchronous debugging eval session started", SERVER_TITLE);
+     }
++#endif
++    if (!ds.forked) serverLog(LL_NOTICE, "%s synchronous debugging eval session started", SERVER_TITLE);
+ 
+     /* Setup our debugging session. */
+     connBlock(ds.conn);
+diff --git a/src/sentinel.c b/src/sentinel.c
+index 9d16480..bec086f 100644
+--- a/src/sentinel.c
++++ b/src/sentinel.c
+@@ -41,6 +41,7 @@
+ #include <sys/socket.h>
+ #include <sys/wait.h>
+ #include <fcntl.h>
++#include <spawn.h>
+ #include <libgen.h>
+ 
+ extern char **environ;
+@@ -872,7 +873,20 @@ void sentinelRunPendingScripts(void) {
+         sj->flags |= SENTINEL_SCRIPT_RUNNING;
+         sj->start_time = mstime();
+         sj->retry_num++;
++#ifdef HAVE_FORK
+         pid = valkey_fork();
++#else
++        int err = posix_spawn(&pid, sj->argv[0], NULL, NULL, sj->argv, environ);
++        if (err == EAGAIN || err == ENOMEM) {
++            pid = -1;
++        } else if (err != 0) {
++            /* The script can't be executed: don't retry. */
++            sentinelEvent(LL_WARNING, "-script-error", NULL, "%s %d %d", sj->argv[0], 0, 2);
++            listDelNode(sentinel.scripts_queue, ln);
++            sentinelReleaseScriptJob(sj);
++            continue;
++        }
++#endif
+ 
+         if (pid == -1) {
+             /* Parent (fork error).
+@@ -881,12 +895,14 @@ void sentinelRunPendingScripts(void) {
+             sentinelEvent(LL_WARNING, "-script-error", NULL, "%s %d %d", sj->argv[0], 99, 0);
+             sj->flags &= ~SENTINEL_SCRIPT_RUNNING;
+             sj->pid = 0;
++#ifdef HAVE_FORK
+         } else if (pid == 0) {
+             /* Child */
+             connTypeCleanupAll();
+             execve(sj->argv[0], sj->argv, environ);
+             /* If we are here an error occurred. */
+             _exit(2); /* Don't retry execution. */
++#endif
+         } else {
+             sentinel.running_scripts++;
+             sj->pid = pid;
+diff --git a/src/server.c b/src/server.c
+index f40b888..8bd7a44 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -66,6 +66,7 @@
+ 
+ #include <time.h>
+ #include <signal.h>
++#include <sched.h>
+ #include <sys/wait.h>
+ #include <errno.h>
+ #include <stdarg.h>
+@@ -1693,6 +1694,7 @@ long long serverCron(struct aeEventLoop *eventLoop, long long id, void *clientDa
+     /* Handle background operations on databases. */
+     databasesCron();
+ 
++#ifdef HAVE_FORK
+     /* Start a scheduled AOF rewrite if this was requested by the user while
+      * a BGSAVE was in progress. We don't start the rewrite if there is an
+      * active child process (to avoid multiple concurrent fork children) or if
+@@ -1700,6 +1702,7 @@ long long serverCron(struct aeEventLoop *eventLoop, long long id, void *clientDa
+     if (!hasActiveSaveOrChild() && server.aof_rewrite_scheduled && !aofRewriteLimited()) {
+         rewriteAppendOnlyFileBackground();
+     }
++#endif
+ 
+     /* Check if a background saving or AOF rewrite in progress terminated. */
+     int had_child = hasActiveChildProcess();
+@@ -1730,6 +1733,7 @@ long long serverCron(struct aeEventLoop *eventLoop, long long id, void *clientDa
+             }
+         }
+ 
++#ifdef HAVE_FORK
+         /* Trigger an AOF rewrite if needed. Avoid starting while another child process
+          * is active. Also avoid when forkless save is in progress to prevent potential copy-on-write. */
+         if (server.aof_state == AOF_ON && !hasActiveSaveOrChild() && server.aof_rewrite_perc &&
+@@ -1741,6 +1745,7 @@ long long serverCron(struct aeEventLoop *eventLoop, long long id, void *clientDa
+                 rewriteAppendOnlyFileBackground();
+             }
+         }
++#endif
+     }
+     /* Just for the sake of defensive programming, to avoid forgetting to
+      * call this function when needed. */
+@@ -2453,7 +2458,7 @@ void initServerConfig(void) {
+     for (j = 0; j < CONFIG_DEFAULT_BINDADDR_COUNT; j++) server.bindaddr[j] = zstrdup(default_bindaddr[j]);
+     memset(server.listeners, 0x00, sizeof(server.listeners));
+     server.active_expire_enabled = 1;
+-    server.forkless_infrastructure_enabled = 0;
++    server.forkless_infrastructure_enabled = CONFIG_FORKLESS_INFRASTRUCTURE_DEFAULT;
+     server.lazy_expire_disabled = 0;
+     server.skip_checksum_validation = 0;
+     server.loading = 0;
+@@ -7361,11 +7366,13 @@ void createPidFile(void) {
+     }
+ }
+ 
+-void daemonize(void) {
++static void runServer(int argc, char **argv, int background);
++
++/* The part of daemonize() that runs in the child. */
++static void daemonDetach(void) {
+     int fd;
+ 
+-    if (valkey_fork() != 0) exit(0); /* parent exits */
+-    setsid();                        /* create a new session */
++    setsid(); /* create a new session */
+ 
+     /* Every output goes to /dev/null. If the server is daemonized but
+      * the 'logfile' is set to 'stdout' in the configuration file
+@@ -7376,8 +7383,49 @@ void daemonize(void) {
+         dup2(fd, STDERR_FILENO);
+         if (fd > STDERR_FILENO) close(fd);
+     }
++
++    /* We need to reset server.pid after daemonize(); otherwise, the
++     * log printing role will always be the child. */
++    server.pid = getpid();
+ }
+ 
++#ifdef HAVE_FORK
++/* Run the server in a child process, and exit from this one. */
++static void daemonize(int argc, char **argv) {
++    if (valkey_fork() != 0) exit(0); /* parent exits */
++    daemonDetach();
++    runServer(argc, argv, 1);
++}
++#else
++typedef struct {
++    int argc;
++    char **argv;
++} daemonArgs;
++
++static int daemonMain(void *arg) {
++    daemonArgs *args = arg;
++
++    daemonDetach();
++    runServer(args->argc, args->argv, 1);
++    return 0;
++}
++
++/* Run the server in a child process, and exit from this one. The child has its
++ * own copy of this process's memory, as after fork(), but it needs a stack. */
++static void daemonize(int argc, char **argv) {
++    daemonArgs args = {argc, argv};
++    void *stack;
++
++    /* Not zmalloc(), which would count the stack as memory used by the dataset. */
++    if (posix_memalign(&stack, 16, VALKEY_THREAD_STACK_SIZE) != 0 ||
++        clone(daemonMain, (char *)stack + VALKEY_THREAD_STACK_SIZE, SIGCHLD, &args) == -1) {
++        serverLog(LL_WARNING, "Can't run as a daemon: %s", strerror(errno));
++        exit(1);
++    }
++    exit(0); /* parent exits */
++}
++#endif
++
+ sds getVersion(void) {
+     sds version = sdscatprintf(sdsempty(), "v=%s sha=%s:%d malloc=%s bits=%d build=%llx", VALKEY_VERSION,
+                                serverGitSHA1(), atoi(serverGitDirty()) > 0, ZMALLOC_LIB, sizeof(long) == 4 ? 32 : 64,
+@@ -7513,6 +7561,7 @@ void setupSignalHandlers(void) {
+     setupDebugSigHandlers();
+ }
+ 
++#ifdef HAVE_FORK
+ /* This is the signal handler for children process. It is currently useful
+  * in order to track the SIGUSR1, that we send to a child in order to terminate
+  * it in a clean way, without the parent detecting an error and stop
+@@ -7630,6 +7679,7 @@ int serverFork(int purpose) {
+     }
+     return childpid;
+ }
++#endif /* HAVE_FORK */
+ 
+ void sendChildCowInfo(childInfoType info_type, char *pname) {
+     sendChildInfoGeneric(info_type, 0, 0, -1, pname);
+@@ -8172,12 +8222,14 @@ __attribute__((weak)) int main(int argc, char **argv) {
+     /* Daemonize if needed */
+     server.supervised = serverIsSupervised(server.supervised_mode);
+     int background = server.daemonize && !server.supervised;
+-    if (background) {
+-        /* We need to reset server.pid after daemonize(); otherwise, the
+-         * log printing role will always be the child. */
+-        daemonize();
+-        server.pid = getpid();
+-    }
++    if (background) daemonize(argc, argv);
++    runServer(argc, argv, 0);
++    return 0;
++}
++
++/* The rest of main(), which daemonize() runs in a child process. */
++static void runServer(int argc, char **argv, int background) {
++    int j;
+ 
+     serverLog(LL_NOTICE, "oO0OoO0OoO0Oo Valkey is starting oO0OoO0OoO0Oo");
+     serverLog(LL_NOTICE, "Valkey version=%s, bits=%d, commit=%s, modified=%d, pid=%d, just started", VALKEY_VERSION,
+@@ -8191,6 +8243,12 @@ __attribute__((weak)) int main(int argc, char **argv) {
+     } else {
+         serverLog(LL_NOTICE, "Configuration loaded");
+     }
++#ifndef HAVE_FORK
++    if (server.aof_enabled && server.aof_rewrite_perc) {
++        serverLog(LL_WARNING, "WARNING: The AOF can't be rewritten in background on this platform, so it only grows. "
++                              "Set auto-aof-rewrite-percentage to 0 to turn this warning off.");
++    }
++#endif
+ 
+     initServer();
+     if (background || server.pidfile) createPidFile();
+@@ -8277,7 +8335,6 @@ __attribute__((weak)) int main(int argc, char **argv) {
+ 
+     aeMain(server.el);
+     aeDeleteEventLoop(server.el);
+-    return 0;
+ }
+ 
+ /*
+diff --git a/src/server.h b/src/server.h
+index 8d35933..de6eae6 100644
+--- a/src/server.h
++++ b/src/server.h
+@@ -95,11 +95,13 @@
+ #include <sys/types.h>
+ static_assert(sizeof(off_t) >= 8, "off_t must be 64-bit; ensure _FILE_OFFSET_BITS=64 is in effect before system headers");
+ 
++#ifdef HAVE_FORK
+ #ifdef USE_LTTNG
+ #define valkey_fork() do_fork()
+ #else
+ #define valkey_fork() fork()
+ #endif
++#endif
+ 
+ #define dismissMemory zmadvise_dontneed
+ 
+@@ -179,6 +181,13 @@ struct ValkeyModule;
+ #define LOADING_PROCESS_EVENTS_INTERVAL_DEFAULT 100 /* Default: 0.1 seconds */
+ #if !defined(DEBUG_FORCE_DEFRAG)
+ #define CONFIG_ACTIVE_DEFRAG_DEFAULT 0
++#ifdef HAVE_FORK
++#define CONFIG_FORKLESS_INFRASTRUCTURE_DEFAULT 0
++#define CONFIG_FORKLESS_POLICY_DEFAULT FORKLESS_POLICY_REQUIRE_FORK
++#else
++#define CONFIG_FORKLESS_INFRASTRUCTURE_DEFAULT 1
++#define CONFIG_FORKLESS_POLICY_DEFAULT FORKLESS_POLICY_PREFER_FORKLESS
++#endif
+ #else
+ #define CONFIG_ACTIVE_DEFRAG_DEFAULT 1
+ #endif
+@@ -700,7 +709,9 @@ typedef enum {
+ 
+ /* Policy for server.forkless_policy */
+ typedef enum {
+-    FORKLESS_POLICY_REQUIRE_FORK,   /* Always fork; never use forkless. */
++#ifdef HAVE_FORK
++    FORKLESS_POLICY_REQUIRE_FORK, /* Always fork; never use forkless. */
++#endif
+     FORKLESS_POLICY_PREFER_FORKLESS /* Forkless, falling back to fork when it cannot be served. */
+ } forklessPolicy;
+ 
+@@ -3543,10 +3554,14 @@ void flushAppendOnlyFile(int force);
+ void feedAppendOnlyFile(int dictid, robj **argv, int argc);
+ sds catAppendOnlyGenericCommand(sds dst, int argc, robj **argv);
+ void aofRemoveTempFile(pid_t childpid, int from_signal);
++#ifdef HAVE_FORK
+ int rewriteAppendOnlyFileBackground(void);
++#endif
+ int loadAppendOnlyFiles(aofManifest *am);
+ void stopAppendOnly(void);
++#ifdef HAVE_FORK
+ int startAppendOnly(void);
++#endif
+ int restartAOFWithSyncRdb(void);
+ void backgroundRewriteDoneHandler(int exitcode, int bysignal);
+ void killAppendOnlyChild(void);
+@@ -3568,7 +3583,9 @@ void sendChildInfo(childInfoType info_type, size_t keys, char *pname);
+ void receiveChildInfo(void);
+ 
+ /* Fork helpers */
++#ifdef HAVE_FORK
+ int serverFork(int purpose);
++#endif
+ int hasActiveChildProcess(void);
+ int isSaveInProgress(void);
+ int hasActiveSaveOrChild(void);
+diff --git a/src/valkeymodule.h b/src/valkeymodule.h
+index 704a7fb..480efb2 100644
+--- a/src/valkeymodule.h
++++ b/src/valkeymodule.h
+@@ -1461,7 +1461,9 @@ typedef struct ValkeyModuleReplyHandlersV1 {
+ #endif
+ 
+ #ifndef VALKEYMODULE_ATTR_COMMON
+-#if defined(__GNUC__) && !(defined(__clang__) && defined(__cplusplus))
++#ifdef __wasm__ /* Clang has no common symbols there. */
++#define VALKEYMODULE_ATTR_COMMON __attribute__((weak))
++#elif defined(__GNUC__) && !(defined(__clang__) && defined(__cplusplus))
+ #define VALKEYMODULE_ATTR_COMMON __attribute__((__common__))
+ #else
+ #define VALKEYMODULE_ATTR_COMMON
