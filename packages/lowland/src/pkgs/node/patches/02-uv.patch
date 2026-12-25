@@ -1,0 +1,186 @@
+uv: start processes without fork(), and run without mmap()
+
+diff --git a/deps/uv/src/unix/linux.c b/deps/uv/src/unix/linux.c
+index 110964884ddc..d7aca942803f 100644
+--- a/deps/uv/src/unix/linux.c
++++ b/deps/uv/src/unix/linux.c
+@@ -44,6 +44,18 @@
+ #include <sys/epoll.h>
+ #include <sys/inotify.h>
+ #include <sys/mman.h>
++#ifdef __wasm__
++/* There is no mmap(). uv__use_io_uring() keeps these from being reached. */
++# define mmap(...) MAP_FAILED
++# define munmap(...) ((void) 0)
++# define PROT_READ 0
++# define PROT_WRITE 0
++# define MAP_SHARED 0
++# define MAP_POPULATE 0
++# ifndef MAP_FAILED
++#  define MAP_FAILED ((void*) -1)
++# endif
++#endif
+ #include <sys/param.h>
+ #include <sys/prctl.h>
+ #include <sys/socket.h>
+@@ -453,7 +465,9 @@ int uv__io_uring_register(int fd, unsigned opcode, void* arg, unsigned nargs) {
+ 
+ 
+ static int uv__use_io_uring(uint32_t flags) {
+-#if defined(__ANDROID_API__)
++#if defined(__wasm__)
++  return 0;  /* The rings are only reachable through mmap(). */
++#elif defined(__ANDROID_API__)
+   return 0;  /* Possibly available but blocked by seccomp. */
+ #elif defined(__arm__) && __SIZEOF_POINTER__ == 4
+   /* See https://github.com/libuv/libuv/issues/4158. */
+diff --git a/deps/uv/src/unix/process.c b/deps/uv/src/unix/process.c
+index 539e7d9417d3..449d6be815cf 100644
+--- a/deps/uv/src/unix/process.c
++++ b/deps/uv/src/unix/process.c
+@@ -26,6 +26,9 @@
+ #include <stdlib.h>
+ #include <assert.h>
+ #include <errno.h>
++#ifdef __wasm__
++# include <sched.h>
++#endif
+ #include <signal.h>
+ #include <string.h>
+ 
+@@ -816,6 +819,50 @@ error:
+ }
+ #endif
+ 
++#ifdef __wasm__
++/* There is no fork(). Start the child on its own stack in our memory, like
++ * posix_spawn() does, and wait until it calls execve(). */
++struct uv__clone_args {
++  const uv_process_options_t* options;
++  int stdio_count;
++  int (*pipes)[2];
++  int error_fd;
++};
++
++static int uv__clone_child(void* arg) {
++  struct uv__clone_args* a = arg;
++  uv__process_child_init(a->options, a->stdio_count, a->pipes, a->error_fd);
++  abort();
++}
++
++static pid_t uv__clone(const uv_process_options_t* options,
++                       int stdio_count,
++                       int (*pipes)[2],
++                       int error_fd) {
++  struct uv__clone_args args = { options, stdio_count, NULL, error_fd };
++  enum { stack_size = 64 * 1024 };
++  char** env = environ;
++  char* memory;
++  pid_t pid;
++
++  /* The child changes environ and its copy of the pipes. */
++  memory = uv__malloc(stack_size + stdio_count * sizeof(*pipes));
++  if (memory == NULL) {
++    errno = ENOMEM;
++    return -1;
++  }
++  args.pipes = (void*) (memory + stack_size);
++  memcpy(args.pipes, pipes, stdio_count * sizeof(*pipes));
++  pid = clone(uv__clone_child,
++              memory + stack_size,
++              CLONE_VM | CLONE_VFORK | SIGCHLD,
++              &args);
++  environ = env;
++  uv__free(memory);
++  return pid;
++}
++#endif
++
+ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+                                          int stdio_count,
+                                          int (*pipes)[2],
+@@ -838,6 +885,9 @@ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+   if (pthread_sigmask(SIG_BLOCK, &signewset, &sigoldset) != 0)
+     abort();
+ 
++#ifdef __wasm__
++  *pid = uv__clone(options, stdio_count, pipes, error_fd);
++#else
+   *pid = fork();
+ 
+   if (*pid == 0) {
+@@ -845,6 +895,7 @@ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+     uv__process_child_init(options, stdio_count, pipes, error_fd);
+     abort();
+   }
++#endif
+ 
+   if (pthread_sigmask(SIG_SETMASK, &sigoldset, NULL) != 0)
+     abort();
+diff --git a/deps/uv/src/unix/thread.c b/deps/uv/src/unix/thread.c
+index 001b6d744ba8..ccdf6cfa572b 100644
+--- a/deps/uv/src/unix/thread.c
++++ b/deps/uv/src/unix/thread.c
+@@ -135,6 +135,25 @@ int uv_thread_detach(uv_thread_t *tid) {
+ }
+ 
+ 
++#ifdef __wasm__
++/* A function has to be called with the type it was defined with. */
++struct uv__thread_start {
++  void (*entry)(void* arg);
++  void* arg;
++};
++
++
++static void* uv__thread_start(void* arg) {
++  struct uv__thread_start start;
++
++  start = *(struct uv__thread_start*) arg;
++  uv__free(arg);
++  start.entry(start.arg);
++  return NULL;
++}
++#endif
++
++
+ int uv_thread_create_ex(uv_thread_t* tid,
+                         const uv_thread_options_t* params,
+                         void (*entry)(void *arg),
+@@ -146,11 +165,15 @@ int uv_thread_create_ex(uv_thread_t* tid,
+   size_t stack_size;
+   size_t min_stack_size;
+ 
++#ifdef __wasm__
++  struct uv__thread_start* start;
++#else
+   /* Used to squelch a -Wcast-function-type warning. */
+   union {
+     void (*in)(void*);
+     void* (*out)(void*);
+   } f;
++#endif
+ 
+   stack_size =
+       params->flags & UV_THREAD_HAS_STACK_SIZE ? params->stack_size : 0;
+@@ -177,8 +200,20 @@ int uv_thread_create_ex(uv_thread_t* tid,
+       abort();
+   }
+ 
++#ifdef __wasm__
++  err = ENOMEM;
++  start = uv__malloc(sizeof(*start));
++  if (start != NULL) {
++    start->entry = entry;
++    start->arg = arg;
++    err = pthread_create(tid, attr, uv__thread_start, start);
++    if (err)
++      uv__free(start);
++  }
++#else
+   f.in = entry;
+   err = pthread_create(tid, attr, f.out, arg);
++#endif
+ 
+   if (attr != NULL)
+     pthread_attr_destroy(attr);

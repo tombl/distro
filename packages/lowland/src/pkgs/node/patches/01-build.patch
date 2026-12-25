@@ -1,0 +1,93 @@
+build: compile Node for WebAssembly
+
+diff --git a/common.gypi b/common.gypi
+index 87281135b6ce..0a8de75914a1 100644
+--- a/common.gypi
++++ b/common.gypi
+@@ -122,7 +122,7 @@
+         'v8_base': '<(PRODUCT_DIR)/libv8_snapshot.a',
+       }],
+       # V8 pointer compression only supports 64bit architectures.
+-      ['target_arch in "arm ia32 mips mipsel"', {
++      ['target_arch in "arm ia32 mips mipsel wasm32"', {
+         'v8_enable_pointer_compression': 0,
+         'v8_enable_pointer_compression_shared_cage': 0,
+         'v8_enable_31bit_smis_on_64bit_arch': 0,
+diff --git a/configure.py b/configure.py
+index ecd325186ac7..bb56dbb31924 100755
+--- a/configure.py
++++ b/configure.py
+@@ -47,7 +47,8 @@ parser = argparse.ArgumentParser()
+ valid_os = ('win', 'mac', 'solaris', 'freebsd', 'openbsd', 'linux',
+             'android', 'aix', 'cloudabi', 'os400', 'ios', 'openharmony')
+ valid_arch = ('arm', 'arm64', 'ia32', 'mips', 'mipsel', 'mips64el',
+-              'ppc64', 'x64', 'x86', 'x86_64', 's390x', 'riscv64', 'loong64')
++              'ppc64', 'x64', 'x86', 'x86_64', 's390x', 'riscv64', 'loong64',
++              'wasm32')
+ valid_arm_float_abi = ('soft', 'softfp', 'hard')
+ valid_arm_fpu = ('vfp', 'vfpv3', 'vfpv3-d16', 'neon')
+ valid_mips_arch = ('loongson', 'r1', 'r2', 'r6', 'rx')
+@@ -1838,6 +1839,7 @@ def host_arch_cc():
+     '__s390x__'   : 's390x',
+     '__riscv'     : 'riscv',
+     '__loongarch64': 'loong64',
++    '__wasm32__'  : 'wasm32',
+   }
+ 
+   rtn = 'ia32' # default
+@@ -2307,6 +2309,15 @@ def configure_v8(o, configs):
+   set_configuration_variable(configs, 'v8_enable_v8_checks', release=0, debug=1)
+ 
+   o['variables']['v8_enable_webassembly'] = 0 if options.v8_lite_mode else 1
++  if o['variables']['target_arch'] == 'wasm32':
++    # V8 has no WebAssembly port. It generates code for ARM, as for its
++    # simulator, and src/builtins/cpp and wasm-writer.cc run it in other ways.
++    o['variables']['v8_target_arch'] = 'arm'
++    o['variables']['arm_version'] = '7'
++    o['variables']['arm_fpu'] = 'neon'
++    o['variables']['arm_float_abi'] = 'hard'
++    o['variables']['v8_enable_webassembly'] = 0
++    o['variables']['v8_enable_sparkplug'] = 0
+   o['variables']['v8_enable_javascript_promise_hooks'] = 1
+   o['variables']['v8_enable_lite_mode'] = 1 if options.v8_lite_mode else 0
+   is_gdbjit_supported_arch = (
+diff --git a/deps/simdjson/simdjson.h b/deps/simdjson/simdjson.h
+index a27a5d4f94a3..8824838356ac 100644
+--- a/deps/simdjson/simdjson.h
++++ b/deps/simdjson/simdjson.h
+@@ -623,7 +623,7 @@ using std::size_t;
+ // available in the current translation unit. Users may test this macro to
+ // conditionally compile code that depends on padded_memory_map.
+ #ifndef SIMDJSON_HAS_PADDED_MEMORY_MAP
+-  #if defined(__unix__) || defined(__APPLE__) || defined(__linux__)
++  #if (defined(__unix__) || defined(__APPLE__) || defined(__linux__)) && !defined(__wasm__)
+     #define SIMDJSON_HAS_PADDED_MEMORY_MAP 1
+   #elif defined(_WINDOWS_) && defined(SIMDJSON_ENABLE_MEMORY_FILE_MAPPING_ON_WINDOWS) && SIMDJSON_ENABLE_MEMORY_FILE_MAPPING_ON_WINDOWS
+     #define SIMDJSON_HAS_PADDED_MEMORY_MAP 1
+diff --git a/deps/sqlite/sqlite.gyp b/deps/sqlite/sqlite.gyp
+index db57db1f4acd..1ab41d93bbc5 100644
+--- a/deps/sqlite/sqlite.gyp
++++ b/deps/sqlite/sqlite.gyp
+@@ -13,6 +13,9 @@
+         'GCC_SYMBOLS_PRIVATE_EXTERN': 'YES',  # -fvisibility=hidden
+       },
+       'defines': [
++        # Both need mmap().
++        'SQLITE_OMIT_WAL=1',
++        'SQLITE_MAX_MMAP_SIZE=0',
+         'SQLITE_DEFAULT_MEMSTATUS=0',
+         'SQLITE_ENABLE_COLUMN_METADATA',
+         'SQLITE_ENABLE_DBSTAT_VTAB',
+diff --git a/src/node.cc b/src/node.cc
+index e6a1c7d577ce..c0dee320a7df 100644
+--- a/src/node.cc
++++ b/src/node.cc
+@@ -481,7 +481,7 @@ void RegisterSignalHandler(int signal,
+   struct sigaction sa;
+   memset(&sa, 0, sizeof(sa));
+   sa.sa_sigaction = handler;
+-  sa.sa_flags = reset_handler ? SA_RESETHAND : 0;
++  sa.sa_flags = SA_SIGINFO | (reset_handler ? SA_RESETHAND : 0);
+   sigfillset(&sa.sa_mask);
+   CHECK_EQ(sigaction(signal, &sa, nullptr), 0);
+ }

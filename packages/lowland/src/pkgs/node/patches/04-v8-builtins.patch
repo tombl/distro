@@ -1,0 +1,984 @@
+v8-builtins: write V8's builtins as C++
+
+diff --git a/deps/v8/BUILD.gn b/deps/v8/BUILD.gn
+index 560d4d42a94f..d9e62b7c9980 100644
+--- a/deps/v8/BUILD.gn
++++ b/deps/v8/BUILD.gn
+@@ -5445,6 +5445,7 @@ v8_compiler_sources = [
+   "src/compiler/turboshaft/build-graph-phase.cc",
+   "src/compiler/turboshaft/code-elimination-and-simplification-phase.cc",
+   "src/compiler/turboshaft/copying-phase.cc",
++  "src/compiler/turboshaft/cpp-emitter.cc",
+   "src/compiler/turboshaft/csa-branch-elimination-phase.cc",
+   "src/compiler/turboshaft/csa-early-machine-optimization-phase.cc",
+   "src/compiler/turboshaft/csa-effects-computation.cc",
+diff --git a/deps/v8/src/builtins/setup-builtins-internal.cc b/deps/v8/src/builtins/setup-builtins-internal.cc
+index 5c958ad4740a..d4fd265fa058 100644
+--- a/deps/v8/src/builtins/setup-builtins-internal.cc
++++ b/deps/v8/src/builtins/setup-builtins-internal.cc
+@@ -18,6 +18,7 @@
+ #include "src/compiler/code-assembler.h"
+ #include "src/compiler/pipeline.h"
+ #include "src/compiler/turboshaft/builtin-compiler.h"
++#include "src/compiler/turboshaft/cpp-emitter.h"
+ #include "src/compiler/turboshaft/phase.h"
+ #include "src/execution/isolate.h"
+ #include "src/handles/handles-inl.h"
+@@ -594,6 +595,8 @@ void SetupIsolateDelegate::SetupBuiltinsInternal(
+                *generated_builtins[Builtins::ToInt(builtin)]);
+   }
+ 
++  compiler::turboshaft::WriteCppBuiltins(isolate);
++
+   ReplacePlaceholders(isolate);
+ 
+   builtins->MarkInitialized();
+diff --git a/deps/v8/src/codegen/external-reference.cc b/deps/v8/src/codegen/external-reference.cc
+index 45fd753aad08..005c67692c5b 100644
+--- a/deps/v8/src/codegen/external-reference.cc
++++ b/deps/v8/src/codegen/external-reference.cc
+@@ -58,6 +58,15 @@
+ #include "src/objects/intl-objects.h"
+ #endif  // V8_INTL_SUPPORT
+ 
++#include "src/builtins/cpp/cpp-builtins.h"
++
++#if V8_HOST_ARCH_WASM32
++#include "src/execution/arm/wasm-host-call.h"
++#define HOST_FUNCTION_ADDR(f) HostFunctionAddress<+(f)>(+(f))
++#else
++#define HOST_FUNCTION_ADDR(f) FUNCTION_ADDR(f)
++#endif
++
+ namespace v8 {
+ namespace internal {
+ 
+@@ -452,13 +461,13 @@ struct IsValidExternalReferenceType<Result (Class::*)(Args...)> {
+ #define FUNCTION_REFERENCE(Name, Target)                                   \
+   ExternalReference ExternalReference::Name() {                            \
+     static_assert(IsValidExternalReferenceType<decltype(&Target)>::value); \
+-    return ExternalReference(Redirect(FUNCTION_ADDR(Target)));             \
++    return ExternalReference(Redirect(HOST_FUNCTION_ADDR(Target)));             \
+   }
+ 
+ #define FUNCTION_REFERENCE_WITH_TYPE(Name, Target, Type)                   \
+   ExternalReference ExternalReference::Name() {                            \
+     static_assert(IsValidExternalReferenceType<decltype(&Target)>::value); \
+-    return ExternalReference(Redirect(FUNCTION_ADDR(Target), Type));       \
++    return ExternalReference(Redirect(HOST_FUNCTION_ADDR(Target), Type));       \
+   }
+ 
+ uint32_t fp64_to_fp16_raw_bits(double input) { return DoubleToFloat16(input); }
+@@ -566,6 +575,7 @@ ExternalReference::runtime_function_table_address_for_unittests(
+ // static
+ Address ExternalReference::Redirect(Address external_function, Type type) {
+ #ifdef USE_SIMULATOR
++  if (UsesCppBuiltins()) return external_function;
+   return SimulatorBase::RedirectExternalReference(external_function, type);
+ #else
+   return external_function;
+@@ -575,6 +585,7 @@ Address ExternalReference::Redirect(Address external_function, Type type) {
+ // static
+ Address ExternalReference::UnwrapRedirection(Address redirection_trampoline) {
+ #ifdef USE_SIMULATOR
++  if (UsesCppBuiltins()) return redirection_trampoline;
+   return SimulatorBase::UnwrapRedirection(redirection_trampoline);
+ #else
+   return redirection_trampoline;
+@@ -1222,7 +1233,7 @@ ExternalReference ExternalReference::ieee754_sin_function() {
+                 decltype(&base::ieee754::fdlibm_sin)>::value);
+   auto* f = v8_flags.use_libm_trig_functions ? base::ieee754::libm_sin
+                                              : base::ieee754::fdlibm_sin;
+-  return ExternalReference(Redirect(FUNCTION_ADDR(f), BUILTIN_FP_CALL));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(f), BUILTIN_FP_CALL));
+ }
+ ExternalReference ExternalReference::ieee754_cos_function() {
+   static_assert(
+@@ -1231,7 +1242,7 @@ ExternalReference ExternalReference::ieee754_cos_function() {
+                 decltype(&base::ieee754::fdlibm_cos)>::value);
+   auto* f = v8_flags.use_libm_trig_functions ? base::ieee754::libm_cos
+                                              : base::ieee754::fdlibm_cos;
+-  return ExternalReference(Redirect(FUNCTION_ADDR(f), BUILTIN_FP_CALL));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(f), BUILTIN_FP_CALL));
+ }
+ #else
+ FUNCTION_REFERENCE_WITH_TYPE(ieee754_sin_function, base::ieee754::sin,
+@@ -1289,8 +1300,8 @@ FUNCTION_REFERENCE(refill_math_random, MathRandom::RefillCache)
+ 
+ template <typename SubjectChar, typename PatternChar>
+ ExternalReference ExternalReference::search_string_raw() {
+-  auto f = SearchStringRaw<SubjectChar, PatternChar>;
+-  return ExternalReference(Redirect(FUNCTION_ADDR(f)));
++  constexpr auto f = SearchStringRaw<SubjectChar, PatternChar>;
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(f)));
+ }
+ 
+ FUNCTION_REFERENCE(jsarray_array_join_concat_to_sequential_string,
+@@ -1676,7 +1687,7 @@ FUNCTION_REFERENCE(call_enqueue_microtask_function,
+ 
+ ExternalReference ExternalReference::int64_mul_high_function() {
+   return ExternalReference(
+-      Redirect(FUNCTION_ADDR(base::bits::SignedMulHigh64)));
++      Redirect(HOST_FUNCTION_ADDR(base::bits::SignedMulHigh64)));
+ }
+ 
+ static int64_t atomic_pair_load(intptr_t address) {
+@@ -1684,7 +1695,7 @@ static int64_t atomic_pair_load(intptr_t address) {
+ }
+ 
+ ExternalReference ExternalReference::atomic_pair_load_function() {
+-  return ExternalReference(Redirect(FUNCTION_ADDR(atomic_pair_load)));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(atomic_pair_load)));
+ }
+ 
+ static void atomic_pair_store(intptr_t address, int value_low, int value_high) {
+@@ -1694,7 +1705,7 @@ static void atomic_pair_store(intptr_t address, int value_low, int value_high) {
+ }
+ 
+ ExternalReference ExternalReference::atomic_pair_store_function() {
+-  return ExternalReference(Redirect(FUNCTION_ADDR(atomic_pair_store)));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(atomic_pair_store)));
+ }
+ 
+ static int64_t atomic_pair_add(intptr_t address, int value_low,
+@@ -1706,7 +1717,7 @@ static int64_t atomic_pair_add(intptr_t address, int value_low,
+ }
+ 
+ ExternalReference ExternalReference::atomic_pair_add_function() {
+-  return ExternalReference(Redirect(FUNCTION_ADDR(atomic_pair_add)));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(atomic_pair_add)));
+ }
+ 
+ static int64_t atomic_pair_sub(intptr_t address, int value_low,
+@@ -1718,7 +1729,7 @@ static int64_t atomic_pair_sub(intptr_t address, int value_low,
+ }
+ 
+ ExternalReference ExternalReference::atomic_pair_sub_function() {
+-  return ExternalReference(Redirect(FUNCTION_ADDR(atomic_pair_sub)));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(atomic_pair_sub)));
+ }
+ 
+ static int64_t atomic_pair_and(intptr_t address, int value_low,
+@@ -1730,7 +1741,7 @@ static int64_t atomic_pair_and(intptr_t address, int value_low,
+ }
+ 
+ ExternalReference ExternalReference::atomic_pair_and_function() {
+-  return ExternalReference(Redirect(FUNCTION_ADDR(atomic_pair_and)));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(atomic_pair_and)));
+ }
+ 
+ static int64_t atomic_pair_or(intptr_t address, int value_low, int value_high) {
+@@ -1741,7 +1752,7 @@ static int64_t atomic_pair_or(intptr_t address, int value_low, int value_high) {
+ }
+ 
+ ExternalReference ExternalReference::atomic_pair_or_function() {
+-  return ExternalReference(Redirect(FUNCTION_ADDR(atomic_pair_or)));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(atomic_pair_or)));
+ }
+ 
+ static int64_t atomic_pair_xor(intptr_t address, int value_low,
+@@ -1753,7 +1764,7 @@ static int64_t atomic_pair_xor(intptr_t address, int value_low,
+ }
+ 
+ ExternalReference ExternalReference::atomic_pair_xor_function() {
+-  return ExternalReference(Redirect(FUNCTION_ADDR(atomic_pair_xor)));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(atomic_pair_xor)));
+ }
+ 
+ static int64_t atomic_pair_exchange(intptr_t address, int value_low,
+@@ -1765,7 +1776,7 @@ static int64_t atomic_pair_exchange(intptr_t address, int value_low,
+ }
+ 
+ ExternalReference ExternalReference::atomic_pair_exchange_function() {
+-  return ExternalReference(Redirect(FUNCTION_ADDR(atomic_pair_exchange)));
++  return ExternalReference(Redirect(HOST_FUNCTION_ADDR(atomic_pair_exchange)));
+ }
+ 
+ static uint64_t atomic_pair_compare_exchange(intptr_t address,
+diff --git a/deps/v8/src/codegen/external-reference.h b/deps/v8/src/codegen/external-reference.h
+index 25121bcc2fc9..7ffa0307b5c2 100644
+--- a/deps/v8/src/codegen/external-reference.h
++++ b/deps/v8/src/codegen/external-reference.h
+@@ -700,7 +700,12 @@ class ExternalReference {
+  private:
+   // IsolateFieldId's are encoded as `id + kFirstIsolateFieldIdValue` in order
+   // to avoid clash between first IsolateFieldId and kNullAddress.
++#if V8_HOST_ARCH_WASM32
++  // Function pointers are small numbers here, so these have to be large.
++  static constexpr Address kFirstIsolateFieldIdValue = 0xffff0000;
++#else
+   static constexpr Address kFirstIsolateFieldIdValue = 1;
++#endif
+ 
+   static constexpr bool IsIsolateFieldId(Address value) {
+     return (value >= kFirstIsolateFieldIdValue &&
+diff --git a/deps/v8/src/compiler/turboshaft/pipelines.cc b/deps/v8/src/compiler/turboshaft/pipelines.cc
+index 36913c10825e..3aacb1789e31 100644
+--- a/deps/v8/src/compiler/turboshaft/pipelines.cc
++++ b/deps/v8/src/compiler/turboshaft/pipelines.cc
+@@ -2,6 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "src/compiler/turboshaft/cpp-emitter.h"
+ #include "src/compiler/turboshaft/pipelines.h"
+ 
+ #include "src/compiler/pipeline-data-inl.h"
+@@ -126,6 +127,9 @@ bool Pipeline::AllocateRegisters(const RegisterConfiguration* config,
+ 
+   // Perform instruction selection and register allocation.
+   if (!PrepareForInstructionSelection(profile)) return false;
++  if (EmitsCppBuiltins()) {
++    EmitCppBuiltin(data(), linkage->GetIncomingDescriptor());
++  }
+   if (!SelectInstructions(linkage)) return false;
+   if (!AllocateRegisters(linkage->GetIncomingDescriptor())) return false;
+   if (!AssembleCode(linkage)) return false;
+diff --git a/deps/v8/src/execution/arm/simulator-arm.cc b/deps/v8/src/execution/arm/simulator-arm.cc
+index 2ca91992b121..780d66095117 100644
+--- a/deps/v8/src/execution/arm/simulator-arm.cc
++++ b/deps/v8/src/execution/arm/simulator-arm.cc
+@@ -2,8 +2,13 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "src/builtins/cpp/cpp-builtins.h"
+ #include "src/execution/arm/simulator-arm.h"
+ 
++#include <unordered_map>
++
++#include "src/execution/arm/wasm-host-call.h"
++
+ #include "src/base/logging.h"
+ 
+ #if defined(USE_SIMULATOR)
+@@ -33,6 +38,11 @@
+ #include "src/utils/utils.h"
+ 
+ // Only build the simulator if not compiling for real ARM hardware.
++#if V8_HOST_ARCH_WASM32
++// The machine registers of the C++ builtins. See builtins/cpp/prelude.h.
++__thread uint32_t v8_sp, v8_fp, v8_root;
++#endif
++
+ namespace v8 {
+ namespace internal {
+ 
+@@ -741,6 +751,7 @@ Simulator::Simulator(Isolate* isolate) : isolate_(isolate) {
+ 
+   // Enabling deadlock detection while simulating is too slow.
+   SetMutexDeadlockDetectionMode(absl::OnDeadlockCycle::kIgnore);
++  if (UsesCppBuiltins() && !v8_sp) v8_sp = static_cast<uint32_t>(StackBase());
+ }
+ 
+ Simulator::~Simulator() {
+@@ -1707,17 +1718,43 @@ using SimulatorRuntimeFPTaggedCall = double (*)(int32_t arg0, int32_t arg1,
+ using SimulatorRuntimeDirectApiCall = void (*)(int32_t arg0);
+ 
+ // This signature supports direct call to accessor/interceptor getter callback.
+-using SimulatorRuntimeDirectGetterCall = int32_t (*)(int32_t arg0,
+-                                                     int32_t arg1);
++#if V8_HOST_ARCH_WASM32
++using SimulatorAccessorResult = void;
++#else
++using SimulatorAccessorResult = int32_t;
++#endif
++using SimulatorRuntimeDirectGetterCall =
++    SimulatorAccessorResult (*)(int32_t arg0, int32_t arg1);
+ 
+ // This signature supports direct call to accessor/interceptor setter callback.
+-using SimulatorRuntimeDirectSetterCall = int32_t (*)(int32_t arg0, int32_t arg1,
+-                                                     int32_t arg2);
++using SimulatorRuntimeDirectSetterCall =
++    SimulatorAccessorResult (*)(int32_t arg0, int32_t arg1, int32_t arg2);
+ 
+ // Separate for fine-grained UBSan blocklisting. Casting any given C++
+ // function to {SimulatorRuntimeCall} is undefined behavior; but since
+ // the target function can indeed be any function that's exposed via
+ // the "fast C call" mechanism, we can't reconstruct its signature here.
++#if V8_HOST_ARCH_WASM32
++namespace {
++base::Mutex host_calls_mutex;
++std::unordered_map<Address, HostCall>& HostCalls() {
++  static base::LeakyObject<std::unordered_map<Address, HostCall>> calls;
++  return *calls.get();
++}
++}  // namespace
++
++void RegisterHostCall(Address function, HostCall call) {
++  base::MutexGuard guard(&host_calls_mutex);
++  HostCalls()[function] = call;
++}
++
++HostCall LookupHostCall(Address function) {
++  base::MutexGuard guard(&host_calls_mutex);
++  auto it = HostCalls().find(function);
++  return it == HostCalls().end() ? nullptr : it->second;
++}
++#endif  // V8_HOST_ARCH_WASM32
++
+ int64_t UnsafeGenericFunctionCall(intptr_t function, int32_t arg0, int32_t arg1,
+                                   int32_t arg2, int32_t arg3, int32_t arg4,
+                                   int32_t arg5, int32_t arg6, int32_t arg7,
+@@ -1743,6 +1780,30 @@ void Simulator::SoftwareInterrupt(Instruction* instr) {
+       bool stack_aligned =
+           (get_register(sp) & (v8_flags.sim_stack_alignment - 1)) == 0;
+       Redirection* redirection = Redirection::FromInstruction(instr);
++#if V8_HOST_ARCH_WASM32
++      if (HostCall call = LookupHostCall(
++              reinterpret_cast<Address>(redirection->external_function()))) {
++        CHECK(stack_aligned);
++        double d[8];
++        for (int i = 0; i < 8; i++) d[i] = get_double_from_d_register(i).get_scalar();
++        int32_t return_address = get_register(lr);
++        HostCallResult result =
++            call(reinterpret_cast<Address>(redirection->external_function()),
++                 {&registers_[0],
++                  reinterpret_cast<const int32_t*>(get_register(sp)), d});
++        if (result.kind == HostCallResult::kDouble) {
++          SetFpResult(result.d);
++        } else if (result.kind != HostCallResult::kNone) {
++          set_register(r0, static_cast<int32_t>(result.i));
++          if (result.kind == HostCallResult::kPair) {
++            set_register(r1, static_cast<int32_t>(result.i >> 32));
++          }
++        }
++        set_register(lr, return_address);
++        set_pc(return_address);
++        break;
++      }
++#endif
+       int32_t arg0 = get_register(r0);
+       int32_t arg1 = get_register(r1);
+       int32_t arg2 = get_register(r2);
+@@ -1939,7 +2000,12 @@ void Simulator::SoftwareInterrupt(Instruction* instr) {
+         CHECK(stack_aligned);
+         SimulatorRuntimeDirectGetterCall target =
+             reinterpret_cast<SimulatorRuntimeDirectGetterCall>(external);
+-        int32_t iresult = target(arg0, arg1);
++        int32_t iresult = 0;
++#if V8_HOST_ARCH_WASM32
++        target(arg0, arg1);
++#else
++        iresult = target(arg0, arg1);
++#endif
+ #ifdef DEBUG
+         TrashCallerSaveRegisters();
+ #endif
+@@ -1963,7 +2029,12 @@ void Simulator::SoftwareInterrupt(Instruction* instr) {
+         CHECK(stack_aligned);
+         SimulatorRuntimeDirectSetterCall target =
+             reinterpret_cast<SimulatorRuntimeDirectSetterCall>(external);
+-        int32_t iresult = target(arg0, arg1, arg2);
++        int32_t iresult = 0;
++#if V8_HOST_ARCH_WASM32
++        target(arg0, arg1, arg2);
++#else
++        iresult = target(arg0, arg1, arg2);
++#endif
+ #ifdef DEBUG
+         TrashCallerSaveRegisters();
+ #endif
+@@ -2001,10 +2072,20 @@ void Simulator::SoftwareInterrupt(Instruction* instr) {
+           PrintF("\n");
+         }
+         CHECK(stack_aligned);
++#if V8_HOST_ARCH_WASM32
++        // Runtime functions and C++ builtins: (int argc, Address* argv, Isolate*).
++        int64_t result =
++            redirection->type() == ExternalReference::BUILTIN_CALL_PAIR
++                ? reinterpret_cast<int64_t (*)(int32_t, int32_t, int32_t)>(
++                      external)(arg0, arg1, arg2)
++                : reinterpret_cast<int32_t (*)(int32_t, int32_t, int32_t)>(
++                      external)(arg0, arg1, arg2);
++#else
+         int64_t result = UnsafeGenericFunctionCall(
+             external, arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8,
+             arg9, arg10, arg11, arg12, arg13, arg14, arg15, arg16, arg17, arg18,
+             arg19);
++#endif
+ #ifdef DEBUG
+         TrashCallerSaveRegisters();
+ #endif
+@@ -6436,6 +6517,11 @@ intptr_t Simulator::CallFPImpl(Address entry, double d0, double d1) {
+ }
+ 
+ uintptr_t Simulator::PushAddress(uintptr_t address) {
++  if (UsesCppBuiltins()) {
++    v8_sp -= sizeof(uintptr_t);
++    *reinterpret_cast<uintptr_t*>(v8_sp) = address;
++    return v8_sp;
++  }
+   int new_sp = get_register(sp) - sizeof(uintptr_t);
+   uintptr_t* stack_slot = reinterpret_cast<uintptr_t*>(new_sp);
+   *stack_slot = address;
+@@ -6444,6 +6530,11 @@ uintptr_t Simulator::PushAddress(uintptr_t address) {
+ }
+ 
+ uintptr_t Simulator::PopAddress() {
++  if (UsesCppBuiltins()) {
++    uintptr_t address = *reinterpret_cast<uintptr_t*>(v8_sp);
++    v8_sp += sizeof(uintptr_t);
++    return address;
++  }
+   int current_sp = get_register(sp);
+   uintptr_t* stack_slot = reinterpret_cast<uintptr_t*>(current_sp);
+   uintptr_t address = *stack_slot;
+diff --git a/deps/v8/src/execution/arm/simulator-arm.h b/deps/v8/src/execution/arm/simulator-arm.h
+index 553f3023a363..304483f149fd 100644
+--- a/deps/v8/src/execution/arm/simulator-arm.h
++++ b/deps/v8/src/execution/arm/simulator-arm.h
+@@ -21,6 +21,7 @@
+ #include "src/base/hashmap.h"
+ #include "src/base/lazy-instance.h"
+ #include "src/base/platform/mutex.h"
++#include "src/builtins/cpp/cpp-builtins.h"
+ #include "src/codegen/arm/constants-arm.h"
+ #include "src/execution/simulator-base.h"
+ #include "src/utils/allocation.h"
+@@ -235,7 +236,10 @@ class Simulator : public SimulatorBase {
+   void set_pc(int32_t value);
+   V8_EXPORT_PRIVATE int32_t get_pc() const;
+ 
+-  Address get_sp() const { return static_cast<Address>(get_register(sp)); }
++  Address get_sp() const {
++    if (UsesCppBuiltins()) return v8_sp;
++    return static_cast<Address>(get_register(sp));
++  }
+ 
+   // Accessor to the internal simulator stack area. Adds a safety
+   // margin to prevent overflows (kAdditionalStackMargin).
+diff --git a/deps/v8/src/execution/frames.cc b/deps/v8/src/execution/frames.cc
+index f587dd49e36d..16a8b927eaa3 100644
+--- a/deps/v8/src/execution/frames.cc
++++ b/deps/v8/src/execution/frames.cc
+@@ -9,6 +9,7 @@
+ #include <optional>
+ #include <sstream>
+ 
++#include "src/builtins/cpp/cpp-builtins.h"
+ #include "src/api/api-arguments.h"
+ #include "src/api/api-natives.h"
+ #include "src/base/bits.h"
+@@ -355,6 +356,41 @@ void StackFrameIteratorBase::SetNewFrame(StackFrame::Type type) {
+   frame_ = nullptr;
+ }
+ 
++namespace {
++
++// A native return address says where the caller is. Generated C++ can't have
++// one, so each of its frames says which builtin it belongs to instead.
++Address* CppPcAddress(Address fp) {
++  return reinterpret_cast<Address*>(fp + CommonFrameConstants::kCallerPCOffset);
++}
++
++// In a frame of generated C++, a word with the size of the untagged part
++// follows the fixed part. All the slots below that are tagged.
++uint32_t* CppRawSize(Address fp, bool js_linkage) {
++  return reinterpret_cast<uint32_t*>(
++      fp - (js_linkage ? 4 : 2) * kSystemPointerSize);
++}
++
++bool CppHasHandler(Address fp, bool js_linkage) {
++  return *CppRawSize(fp, js_linkage) & kCppFrameHasHandler;
++}
++
++void IterateCppFrame(RootVisitor* v, Address sp, Address fp, bool js_linkage) {
++  uint32_t* raw = CppRawSize(fp, js_linkage);
++  Address limit =
++      reinterpret_cast<Address>(raw) - (*raw & ~kCppFrameHasHandler);
++  v->VisitRootPointers(Root::kStackRoots, nullptr, FullObjectSlot(sp),
++                       FullObjectSlot(limit));
++  if (js_linkage) {
++    v->VisitRootPointers(
++        Root::kStackRoots, nullptr,
++        FullObjectSlot(fp + StandardFrameConstants::kFunctionOffset),
++        FullObjectSlot(fp));
++  }
++}
++
++}  // namespace
++
+ // -------------------------------------------------------------------------
+ 
+ void TypedFrameWithJSLinkage::Iterate(RootVisitor* v) const {
+@@ -1150,6 +1186,7 @@ void ExitFrame::ComputeCallerState(State* state) const {
+   state->fp = Memory<Address>(fp() + ExitFrameConstants::kCallerFPOffset);
+   state->pc_address = ResolveReturnAddressLocation(
+       reinterpret_cast<Address*>(fp() + ExitFrameConstants::kCallerPCOffset));
++  if (UsesCppBuiltins()) state->pc_address = CppPcAddress(state->fp);
+   state->callee_pc = kNullAddress;
+   if (V8_EMBEDDED_CONSTANT_POOL_BOOL) {
+     state->constant_pool_address = reinterpret_cast<Address*>(
+@@ -1233,6 +1270,7 @@ void ExitFrame::FillState(Address fp, Address sp, State* state) {
+   state->fp = fp;
+   state->pc_address = ResolveReturnAddressLocation(
+       reinterpret_cast<Address*>(sp - 1 * kPCOnStackSize));
++  if (UsesCppBuiltins()) state->pc_address = CppPcAddress(fp);
+   state->callee_pc = kNullAddress;
+   // The constant pool recorded in the exit frame is not associated
+   // with the pc in this state (the return address into a C entry
+@@ -1586,6 +1624,14 @@ int CommonFrame::ComputeExpressionsCount() const {
+ 
+ void CommonFrame::ComputeCallerState(State* state) const {
+   state->fp = caller_fp();
++  if (UsesCppBuiltins()) {
++    state->sp = caller_sp();
++    state->pc_address = CppPcAddress(state->fp);
++    state->callee_fp = fp();
++    state->callee_pc = maybe_unauthenticated_pc();
++    state->constant_pool_address = nullptr;
++    return;
++  }
+ #if V8_ENABLE_WEBASSEMBLY
+   if (state->fp == kNullAddress) {
+     // An empty FP signals the first frame of a stack segment. The caller is
+@@ -2060,6 +2106,7 @@ void TypedFrame::IterateParamsOfGenericWasmToJSWrapper(RootVisitor* v) const {
+ #endif  // V8_ENABLE_WEBASSEMBLY
+ 
+ void TypedFrame::Iterate(RootVisitor* v) const {
++  if (UsesCppBuiltins()) return IterateCppFrame(v, sp(), fp(), false);
+   DCHECK(!iterator_->IsStackFrameIteratorForProfiler());
+ 
+   //  ===  TypedFrame ===
+@@ -2357,6 +2404,7 @@ Tagged<HeapObject> TurbofanStubWithContextFrame::unchecked_code() const {
+ }
+ 
+ void CommonFrame::IterateTurbofanJSOptimizedFrame(RootVisitor* v) const {
++  if (UsesCppBuiltins()) return IterateCppFrame(v, sp(), fp(), true);
+   DCHECK(!iterator_->IsStackFrameIteratorForProfiler());
+ 
+   //  ===  TurbofanJSFrame ===
+@@ -2456,6 +2504,7 @@ Tagged<HeapObject> StubFrame::unchecked_code() const {
+ }
+ 
+ int StubFrame::LookupExceptionHandlerInTable() {
++  if (UsesCppBuiltins()) return CppHasHandler(fp(), false) ? 0 : -1;
+   Tagged<Code> code;
+   int pc_offset = -1;
+   std::tie(code, pc_offset) = LookupCodeAndOffset();
+@@ -3386,6 +3435,7 @@ FrameSummaries OptimizedJSFrame::SummarizeFull(Tagged<DeoptimizationData> data,
+ 
+ int OptimizedJSFrame::LookupExceptionHandlerInTable(
+     int* data, HandlerTable::CatchPrediction* prediction) {
++  if (UsesCppBuiltins()) return CppHasHandler(fp(), true) ? 0 : -1;
+   // We cannot perform exception prediction on optimized code. Instead, we need
+   // to use FrameSummary to find the corresponding code offset in unoptimized
+   // code to perform prediction there.
+diff --git a/deps/v8/src/execution/simulator.h b/deps/v8/src/execution/simulator.h
+index 8a6eb8e02c64..4364031f8ae5 100644
+--- a/deps/v8/src/execution/simulator.h
++++ b/deps/v8/src/execution/simulator.h
+@@ -164,6 +164,24 @@ class GeneratedCode {
+   }
+ 
+ #ifdef USE_SIMULATOR
++  template <typename T>
++  using AsWord = uintptr_t;
++  template <typename T>
++  static uintptr_t ToWord(T arg) {
++    if constexpr (std::is_pointer_v<T>) {
++      return reinterpret_cast<uintptr_t>(arg);
++    } else {
++      return static_cast<uintptr_t>(arg);
++    }
++  }
++  static Return Convert(uintptr_t word) {
++    if constexpr (std::is_pointer_v<Return>) {
++      return reinterpret_cast<Return>(word);
++    } else if constexpr (!std::is_void_v<Return>) {
++      return Return(word);
++    }
++  }
++
+   // Defined in simulator-base.h.
+   Return Call(Args... args) {
+ // Starboard is a platform abstraction interface that also include Windows
+@@ -176,6 +194,15 @@ class GeneratedCode {
+         "yet.");
+ #endif  // defined(V8_TARGET_OS_WIN) && !defined(V8_OS_WIN) &&
+         // !defined(V8_OS_STARBOARD) && !defined(V8_TARGET_ARCH_ARM)
++#if V8_TARGET_ARCH_ARM
++    if (UsesCppBuiltins()) {
++      // The machine stack still belongs to the simulator object.
++      Simulator::current(isolate_);
++      isolate_->stack_guard()->AdjustStackLimitForSimulator();
++      return Convert(reinterpret_cast<uintptr_t (*)(AsWord<Args>...)>(fn_ptr_)(
++          ToWord(args)...));
++    }
++#endif
+     return Simulator::current(isolate_)->template Call<Return>(
+         reinterpret_cast<Address>(fn_ptr_), args...);
+   }
+diff --git a/deps/v8/src/execution/stack-guard.cc b/deps/v8/src/execution/stack-guard.cc
+index 80159a5766ff..0a23f84a0450 100644
+--- a/deps/v8/src/execution/stack-guard.cc
++++ b/deps/v8/src/execution/stack-guard.cc
+@@ -53,7 +53,22 @@ void StackGuard::update_interrupt_requests_and_stack_limits(
+   }
+ }
+ 
++namespace {
++#if V8_HOST_ARCH_WASM32
++// A WebAssembly engine keeps most of each frame on a stack of its own, about as
++// large as --stack-size assumes in every thread, whatever the embedder asked
++// for. V8 can only see the rest, so it may use only a part of its limit.
++uintptr_t ClampStackLimit(uintptr_t limit) {
++  return std::max<uintptr_t>(
++      limit, base::Stack::GetStackStart() - v8_flags.stack_size * KB / 4);
++}
++#else
++uintptr_t ClampStackLimit(uintptr_t limit) { return limit; }
++#endif
++}  // namespace
++
+ void StackGuard::SetStackLimit(uintptr_t limit) {
++  limit = ClampStackLimit(limit);
+   ExecutionAccess access(isolate_);
+   SetStackLimitInternal(access, limit,
+                         SimulatorStack::JsLimitFromCLimit(isolate_, limit));
+@@ -248,7 +263,8 @@ void StackGuard::ThreadLocal::Initialize(Isolate* isolate,
+                                          const ExecutionAccess& lock) {
+   const uintptr_t kLimitSize = v8_flags.stack_size * KB;
+   DCHECK_GT(base::Stack::GetStackStart(), kLimitSize);
+-  uintptr_t limit = base::Stack::GetStackStart() - kLimitSize;
++  uintptr_t limit =
++      ClampStackLimit(base::Stack::GetStackStart() - kLimitSize);
+   real_jslimit_ = SimulatorStack::JsLimitFromCLimit(isolate, limit);
+   set_jslimit(SimulatorStack::JsLimitFromCLimit(isolate, limit));
+ #ifdef USE_SIMULATOR
+diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
+index 15d4341ff84b..701dd2d1ada3 100644
+--- a/deps/v8/src/flags/flag-definitions.h
++++ b/deps/v8/src/flags/flag-definitions.h
+@@ -3544,6 +3544,9 @@ DEFINE_BOOL(cet_compatible, V8_CET_SHADOW_STACK_BOOL,
+             "Generate Intel CET compatible code")
+ 
+ // mksnapshot.cc
++DEFINE_STRING(cpp_builtins_src, nullptr,
++              "Directory for the builtins as C++, in place of machine code. "
++              "(mksnapshot only)")
+ DEFINE_STRING(embedded_src, nullptr,
+               "Path for the generated embedded data file. (mksnapshot only)")
+ DEFINE_STRING(
+diff --git a/deps/v8/src/runtime/runtime-internal.cc b/deps/v8/src/runtime/runtime-internal.cc
+index 86666601a6db..26d2a7ec134c 100644
+--- a/deps/v8/src/runtime/runtime-internal.cc
++++ b/deps/v8/src/runtime/runtime-internal.cc
+@@ -21,6 +21,10 @@
+ #include "src/runtime/runtime-utils.h"
+ #include "src/utils/ostreams.h"
+ 
++#if V8_HOST_ARCH_WASM32
++#include <sched.h>
++#endif
++
+ namespace v8 {
+ namespace internal {
+ 
+@@ -376,6 +380,14 @@ RUNTIME_FUNCTION(Runtime_StackGuardWithGap) {
+ 
+ namespace {
+ 
++// WebAssembly code can't be interrupted from outside, so the kernel only gets
++// to deliver signals and run other threads when a busy loop calls into it.
++void YieldToKernel() {
++#if V8_HOST_ARCH_WASM32
++  sched_yield();
++#endif
++}
++
+ Tagged<Object> BytecodeBudgetInterruptWithStackCheck(Isolate* isolate,
+                                                      RuntimeArguments& args,
+                                                      CodeKind code_kind) {
+@@ -383,6 +395,7 @@ Tagged<Object> BytecodeBudgetInterruptWithStackCheck(Isolate* isolate,
+   DCHECK_EQ(1, args.length());
+   DirectHandle<JSFunction> function = args.at<JSFunction>(0);
+   TRACE_EVENT0("v8.execute", "V8.BytecodeBudgetInterruptWithStackCheck");
++  YieldToKernel();
+ 
+   // Check for stack interrupts here so that we can fold the interrupt check
+   // into bytecode budget interrupts.
+@@ -411,6 +424,7 @@ Tagged<Object> BytecodeBudgetInterrupt(Isolate* isolate, RuntimeArguments& args,
+   function->TraceOptimizationStatus("budget from %s",
+                                     CodeKindToString(code_kind));
+   TRACE_EVENT0("v8.execute", "V8.BytecodeBudgetInterrupt");
++  YieldToKernel();
+ 
+   isolate->tiering_manager()->OnInterruptTick(function, code_kind);
+   return ReadOnlyRoots(isolate).undefined_value();
+diff --git a/deps/v8/src/snapshot/embedded/embedded-data-inl.h b/deps/v8/src/snapshot/embedded/embedded-data-inl.h
+index a740d5d8f38c..b5e11f01bf5d 100644
+--- a/deps/v8/src/snapshot/embedded/embedded-data-inl.h
++++ b/deps/v8/src/snapshot/embedded/embedded-data-inl.h
+@@ -8,11 +8,14 @@
+ #include "src/snapshot/embedded/embedded-data.h"
+ // Include the non-inl header before the rest of the headers.
+ 
++#include "src/builtins/cpp/cpp-builtins.h"
++
+ namespace v8 {
+ namespace internal {
+ 
+ Address EmbeddedData::InstructionStartOf(Builtin builtin) const {
+   DCHECK(Builtins::IsBuiltinId(builtin));
++  if (UsesCppBuiltins()) return CppBuiltinStart(builtin);
+   const struct LayoutDescription& desc = LayoutDescription(builtin);
+   const uint8_t* result = RawCode() + desc.instruction_offset;
+   DCHECK_LT(result, code_ + code_size_);
+diff --git a/deps/v8/src/snapshot/embedded/embedded-data.cc b/deps/v8/src/snapshot/embedded/embedded-data.cc
+index 6323ee498259..e240aef26495 100644
+--- a/deps/v8/src/snapshot/embedded/embedded-data.cc
++++ b/deps/v8/src/snapshot/embedded/embedded-data.cc
+@@ -4,6 +4,9 @@
+ 
+ #include "src/snapshot/embedded/embedded-data.h"
+ 
++#include <unordered_map>
++
++#include "src/builtins/cpp/cpp-builtins.h"
+ #include "src/codegen/assembler-inl.h"
+ #include "src/codegen/callable.h"
+ #include "src/snapshot/embedded/embedded-data-inl.h"
+@@ -13,6 +16,18 @@
+ namespace v8 {
+ namespace internal {
+ 
++Builtin LookupCppBuiltin(Address address) {
++  static const std::unordered_map<Address, Builtin>* table = [] {
++    auto* map = new std::unordered_map<Address, Builtin>;
++    for (Builtin b = Builtins::kFirst; b <= Builtins::kLast; ++b) {
++      map->emplace(CppBuiltinStart(b), b);
++    }
++    return map;
++  }();
++  auto it = table->find(address);
++  return it == table->end() ? Builtin::kNoBuiltinId : it->second;
++}
++
+ Builtin EmbeddedData::TryLookupCode(Address address) const {
+   if (!IsInCodeRange(address)) return Builtin::kNoBuiltinId;
+ 
+@@ -42,6 +57,9 @@ bool OffHeapInstructionStream::PcIsOffHeap(Isolate* isolate, Address pc) {
+   // Mksnapshot calls this while the embedded blob is not available yet.
+   if (isolate->embedded_blob_code() == nullptr) return false;
+   DCHECK_NOT_NULL(Isolate::CurrentEmbeddedBlobCode());
++  if (UsesCppBuiltins()) {
++    return LookupCppBuiltin(pc) != Builtin::kNoBuiltinId;
++  }
+ 
+   if (EmbeddedData::FromBlob(isolate).IsInCodeRange(pc)) return true;
+   return isolate->is_short_builtin_calls_enabled() &&
+@@ -54,6 +72,10 @@ bool OffHeapInstructionStream::TryGetAddressForHashing(
+   // Mksnapshot calls this while the embedded blob is not available yet.
+   if (isolate->embedded_blob_code() == nullptr) return false;
+   DCHECK_NOT_NULL(Isolate::CurrentEmbeddedBlobCode());
++  if (UsesCppBuiltins()) {
++    *hashable_address = static_cast<uint32_t>(address);
++    return true;
++  }
+ 
+   EmbeddedData d = EmbeddedData::FromBlob(isolate);
+   if (d.IsInCodeRange(address)) {
+@@ -77,6 +99,7 @@ Builtin OffHeapInstructionStream::TryLookupCode(Isolate* isolate,
+   // Mksnapshot calls this while the embedded blob is not available yet.
+   if (isolate->embedded_blob_code() == nullptr) return Builtin::kNoBuiltinId;
+   DCHECK_NOT_NULL(Isolate::CurrentEmbeddedBlobCode());
++  if (UsesCppBuiltins()) return LookupCppBuiltin(address);
+ 
+   Builtin builtin = EmbeddedData::FromBlob(isolate).TryLookupCode(address);
+ 
+diff --git a/deps/v8/src/snapshot/embedded/embedded-file-writer.cc b/deps/v8/src/snapshot/embedded/embedded-file-writer.cc
+index 21a5abd27509..33da577acbe9 100644
+--- a/deps/v8/src/snapshot/embedded/embedded-file-writer.cc
++++ b/deps/v8/src/snapshot/embedded/embedded-file-writer.cc
+@@ -8,6 +8,7 @@
+ #include <cinttypes>
+ 
+ #include "src/codegen/source-position-table.h"
++#include "src/compiler/turboshaft/cpp-emitter.h"
+ #include "src/flags/flags.h"  // For ENABLE_CONTROL_FLOW_INTEGRITY_BOOL
+ #include "src/objects/code-inl.h"
+ #include "src/snapshot/embedded/embedded-data-inl.h"
+@@ -126,6 +127,7 @@ void EmbeddedFileWriter::WriteBuiltin(PlatformEmbeddedFileWriterBase* w,
+ 
+ void EmbeddedFileWriter::WriteBuiltinLabels(PlatformEmbeddedFileWriterBase* w,
+                                             std::string name) const {
++  if (compiler::turboshaft::EmitsCppBuiltins()) return;
+   w->DeclareLabel(name.c_str());
+ }
+ 
+@@ -159,10 +161,17 @@ void EmbeddedFileWriter::WriteCodeSection(PlatformEmbeddedFileWriterBase* w,
+   w->DeclareLabel(EmbeddedBlobCodeSymbol().c_str());
+ 
+   static_assert(Builtins::kAllBuiltinsAreIsolateIndependent);
+-  for (ReorderedBuiltinIndex embedded_index = 0;
+-       embedded_index < Builtins::kBuiltinCount; embedded_index++) {
+-    Builtin builtin = blob->GetBuiltinId(embedded_index);
+-    WriteBuiltin(w, blob, builtin);
++  if (compiler::turboshaft::EmitsCppBuiltins()) {
++    // Nothing runs or reads the instructions, but the blob needs an address.
++    WriteDirectiveOrSeparator(w, 0, kLong);
++    w->HexLiteral(0);
++    w->Newline();
++  } else {
++    for (ReorderedBuiltinIndex embedded_index = 0;
++         embedded_index < Builtins::kBuiltinCount; embedded_index++) {
++      Builtin builtin = blob->GetBuiltinId(embedded_index);
++      WriteBuiltin(w, blob, builtin);
++    }
+   }
+   w->AlignToPageSizeIfNeeded();
+   w->DeclareLabelEpilogue();
+diff --git a/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.cc b/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.cc
+index d0e0d049eee4..c412d48af73e 100644
+--- a/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.cc
++++ b/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.cc
+@@ -108,6 +108,8 @@ EmbeddedTargetArch ToEmbeddedTargetArch(const char* s) {
+     return EmbeddedTargetArch::kIA32;
+   } else if (string == "x64") {
+     return EmbeddedTargetArch::kX64;
++  } else if (string == "wasm32") {
++    return EmbeddedTargetArch::kWasm32;
+   } else {
+     return EmbeddedTargetArch::kGeneric;
+   }
+diff --git a/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.h b/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.h
+index 7291bbcde994..2dc810c3fa40 100644
+--- a/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.h
++++ b/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-base.h
+@@ -45,6 +45,7 @@ enum class EmbeddedTargetArch {
+   kArm64,
+   kIA32,
+   kX64,
++  kWasm32,
+   kGeneric,  // Everything not covered above falls in here.
+ };
+ 
+diff --git a/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-generic.cc b/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-generic.cc
+index b76fae8470cb..87cecb8f5744 100644
+--- a/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-generic.cc
++++ b/deps/v8/src/snapshot/embedded/platform-embedded-file-writer-generic.cc
+@@ -33,6 +33,11 @@ const char* DirectiveAsString(DataDirective directive) {
+ }  // namespace
+ 
+ void PlatformEmbeddedFileWriterGeneric::SectionText() {
++  if (target_arch_ == EmbeddedTargetArch::kWasm32) {
++    // Foreign instructions are data here.
++    fprintf(fp_, ".section .rodata.v8_embedded_code,\"\",@\n");
++    return;
++  }
+   if (target_os_ == EmbeddedTargetOs::kChromeOS) {
+     fprintf(fp_, ".section .text.hot.embedded\n");
+   } else {
+@@ -41,6 +46,10 @@ void PlatformEmbeddedFileWriterGeneric::SectionText() {
+ }
+ 
+ void PlatformEmbeddedFileWriterGeneric::SectionRoData() {
++  if (target_arch_ == EmbeddedTargetArch::kWasm32) {
++    fprintf(fp_, ".section .rodata.v8_embedded_data,\"\",@\n");
++    return;
++  }
+   fprintf(fp_, ".section .rodata\n");
+ }
+ 
+@@ -58,6 +67,10 @@ void PlatformEmbeddedFileWriterGeneric::DeclareSymbolGlobal(const char* name) {
+   // These symbols are not visible outside of the final binary, this allows for
+   // reduced binary size, and less work for the dynamic linker.
+   fprintf(fp_, ".hidden %s\n", name);
++  if (target_arch_ == EmbeddedTargetArch::kWasm32) {
++    fprintf(fp_, ".type %s,@object\n", name);
++    fprintf(fp_, ".size %s, 1\n", name);
++  }
+ }
+ 
+ void PlatformEmbeddedFileWriterGeneric::AlignToCodeAlignment() {
+@@ -120,6 +133,7 @@ void PlatformEmbeddedFileWriterGeneric::SourceInfo(int fileid,
+ 
+ void PlatformEmbeddedFileWriterGeneric::DeclareFunctionBegin(const char* name,
+                                                              uint32_t size) {
++  if (target_arch_ == EmbeddedTargetArch::kWasm32) return;
+ #if V8_ENABLE_DRUMBRAKE
+   if (IsDrumBrakeInstructionHandler(name)) {
+     DeclareSymbolGlobal(name);
+@@ -147,6 +161,7 @@ void PlatformEmbeddedFileWriterGeneric::FilePrologue() {}
+ 
+ void PlatformEmbeddedFileWriterGeneric::DeclareExternalFilename(
+     int fileid, const char* filename) {
++  if (target_arch_ == EmbeddedTargetArch::kWasm32) return;
+   // Replace any Windows style paths (backslashes) with forward
+   // slashes.
+   std::string fixed_filename(filename);
+@@ -155,6 +170,7 @@ void PlatformEmbeddedFileWriterGeneric::DeclareExternalFilename(
+ }
+ 
+ void PlatformEmbeddedFileWriterGeneric::FileEpilogue() {
++  if (target_arch_ == EmbeddedTargetArch::kWasm32) return;
+   // Omitting this section can imply an executable stack, which is usually
+   // a linker warning/error. C++ compilers add these automatically, but
+   // compiling assembly requires the .note.GNU-stack section to be inserted
+diff --git a/tools/v8_gypfiles/v8.gyp b/tools/v8_gypfiles/v8.gyp
+index 824e0b31e404..0dda9112934e 100644
+--- a/tools/v8_gypfiles/v8.gyp
++++ b/tools/v8_gypfiles/v8.gyp
+@@ -427,7 +427,6 @@
+               # mksnapshot needs to know which target OS to use at runtime.  It's weird,
+               # but the target OS is really <(OS).
+               '--target_os=<(OS)',
+-              '--target_arch=<(v8_target_arch)',
+               '--startup_src', '<(INTERMEDIATE_DIR)/snapshot.cc',
+               '--embedded_variant', 'Default',
+               '--embedded_src', '<(INTERMEDIATE_DIR)/embedded.S',
+@@ -442,6 +441,24 @@
+           ],
+           'process_outputs_as_sources': 1,
+           'conditions': [
++            ['target_arch=="wasm32"', {
++              # The builtins as C++, which is compiled with the snapshot.
++              'variables': {
++                'mksnapshot_flags': [
++                  '--target_arch=wasm32',
++                  '--cpp_builtins_src', '<(INTERMEDIATE_DIR)',
++                ],
++              },
++              'outputs': [
++                '<(INTERMEDIATE_DIR)/builtins-gen.h',
++                '<(INTERMEDIATE_DIR)/builtins-table.cc',
++                "<!@(<(python) -c 'for i in range(64): print(\"<(INTERMEDIATE_DIR)/builtins-%d.cc\" % i)')",
++              ],
++            }, {
++              'variables': {
++                'mksnapshot_flags': ['--target_arch=<(v8_target_arch)'],
++              },
++            }],
+             ['v8_random_seed', {
+               'variables': {
+                 'mksnapshot_flags': ['--random-seed', '<(v8_random_seed)'],
+@@ -507,6 +524,15 @@
+             '<(perfetto_gyp_file):perfetto_sdk',
+           ],
+         }],
++        ['target_arch=="wasm32"', {
++          'sources': ['<(V8_ROOT)/src/builtins/cpp/hand-written.cc'],
++          # For the header that mksnapshot writes.
++          'include_dirs': ['<(INTERMEDIATE_DIR)'],
++          # Builtins end in tail calls, and unwind with exceptions.
++          'cflags': ['-mtail-call'],
++          'cflags_cc!': ['-fno-exceptions'],
++          'cflags_cc': ['-fexceptions'],
++        }],
+         ['want_separate_host_toolset', {
+           'dependencies': [
+             'generate_bytecode_builtins_list#target',
+@@ -2207,6 +2233,11 @@
+                   '<(V8_ROOT)/src/heap/base/asm/arm/push_registers_asm.cc',
+                 ],
+               }],
++              ['_toolset == "host" and host_arch == "wasm32" or _toolset == "target" and target_arch=="wasm32"', {
++                'sources': [
++                  '<(V8_ROOT)/src/heap/base/asm/wasm32/push_registers.cc',
++                ],
++              }],
+               ['_toolset == "host" and host_arch == "arm64" or _toolset == "target" and target_arch=="arm64"', {
+                 'sources': [
+                   '<(V8_ROOT)/src/heap/base/asm/arm64/push_registers_asm.cc',

@@ -1,0 +1,551 @@
+v8-platform: run V8 on a WebAssembly host
+
+diff --git a/deps/v8/include/v8config.h b/deps/v8/include/v8config.h
+index d8978c286b9d..ea51952aa921 100644
+--- a/deps/v8/include/v8config.h
++++ b/deps/v8/include/v8config.h
+@@ -907,6 +907,9 @@ V8 shared library set USING_V8_SHARED.
+ #else
+ #error "Cannot detect Riscv's bitwidth"
+ #endif
++#elif defined(__wasm32__)
++#define V8_HOST_ARCH_WASM32 1
++#define V8_HOST_ARCH_32_BIT 1
+ #else
+ #error "Host architecture was not detected as supported by v8"
+ #endif
+@@ -943,6 +946,8 @@ V8 shared library set USING_V8_SHARED.
+ #elif __riscv_xlen == 32
+ #define V8_TARGET_ARCH_RISCV32 1
+ #endif
++#elif V8_HOST_ARCH_WASM32
++#define V8_TARGET_ARCH_ARM 1
+ #else
+ #error Target architecture was not detected as supported by v8
+ #endif
+@@ -991,7 +996,7 @@ V8 shared library set USING_V8_SHARED.
+      !(V8_HOST_ARCH_X64 && V8_HOST_ARCH_32_BIT))
+ #error Target architecture x32 is only supported on x64 host with x32 support
+ #endif
+-#if (V8_TARGET_ARCH_ARM && !(V8_HOST_ARCH_IA32 || V8_HOST_ARCH_ARM))
++#if (V8_TARGET_ARCH_ARM && !(V8_HOST_ARCH_IA32 || V8_HOST_ARCH_ARM || V8_HOST_ARCH_WASM32))
+ #error Target architecture arm is only supported on arm and ia32 host
+ #endif
+ #if (V8_TARGET_ARCH_ARM64 && !(V8_HOST_ARCH_X64 || V8_HOST_ARCH_ARM64))
+diff --git a/deps/v8/src/base/platform/platform-linux.cc b/deps/v8/src/base/platform/platform-linux.cc
+index f8f536ecf14c..a29fd66a2b33 100644
+--- a/deps/v8/src/base/platform/platform-linux.cc
++++ b/deps/v8/src/base/platform/platform-linux.cc
+@@ -61,6 +61,7 @@ void OS::SignalCodeMovingGC() {
+   // it. This injects a GC marker into the stream of events generated
+   // by the kernel and allows us to synchronize V8 code log and the
+   // kernel log.
++#if !V8_HOST_ARCH_WASM32
+   long size = sysconf(_SC_PAGESIZE);  // NOLINT(runtime/int)
+   FILE* f = fopen(OS::GetGCFakeMMapFile(), "w+");
+   if (f == nullptr) {
+@@ -72,11 +73,15 @@ void OS::SignalCodeMovingGC() {
+   DCHECK_NE(MAP_FAILED, addr);
+   Free(addr, size);
+   fclose(f);
++#endif
+ }
+ 
+ void OS::AdjustSchedulingParams() {}
+ 
+ void* OS::RemapShared(void* old_address, void* new_address, size_t size) {
++#if V8_HOST_ARCH_WASM32
++  return nullptr;
++#else
+   void* result =
+       mremap(old_address, 0, size, MREMAP_FIXED | MREMAP_MAYMOVE, new_address);
+ 
+@@ -85,6 +90,7 @@ void* OS::RemapShared(void* old_address, void* new_address, size_t size) {
+   }
+   DCHECK(result == new_address);
+   return result;
++#endif
+ }
+ 
+ std::optional<OS::MemoryRange> OS::GetFirstFreeMemoryRangeWithin(
+@@ -203,6 +209,9 @@ std::vector<OS::SharedLibraryAddress> OS::GetSharedLibraryAddresses() {
+ // static
+ bool OS::RemapPages(const void* address, size_t size, void* new_address,
+                     MemoryPermission access) {
++#if V8_HOST_ARCH_WASM32
++  return false;
++#else
+   uintptr_t address_addr = reinterpret_cast<uintptr_t>(address);
+ 
+   DCHECK(IsAligned(address_addr, AllocatePageSize()));
+@@ -269,6 +278,7 @@ bool OS::RemapPages(const void* address, size_t size, void* new_address,
+   }
+ 
+   return true;
++#endif
+ }
+ 
+ SignalSafeMapsParser::SignalSafeMapsParser(int fd, bool should_close_fd)
+diff --git a/deps/v8/src/base/platform/platform-posix.cc b/deps/v8/src/base/platform/platform-posix.cc
+index 9363910367eb..8510863c1d65 100644
+--- a/deps/v8/src/base/platform/platform-posix.cc
++++ b/deps/v8/src/base/platform/platform-posix.cc
+@@ -7,7 +7,10 @@
+ // Linux, MacOS, FreeBSD, OpenBSD, NetBSD and QNX.
+ 
+ #include <errno.h>
++#include <map>
+ #include <limits.h>
++
++#include <memory>
+ #include <pthread.h>
+ 
+ #include "src/base/fpu.h"
+@@ -20,6 +23,13 @@
+ #include <signal.h>
+ #include <stdio.h>
+ #include <sys/mman.h>
++#if V8_HOST_ARCH_WASM32 && !defined(PROT_NONE)
++// musl declares no mmap() here, and nothing enforces these.
++#define PROT_NONE 0
++#define PROT_READ 1
++#define PROT_WRITE 2
++#define PROT_EXEC 4
++#endif
+ #include <sys/stat.h>
+ #include <sys/time.h>
+ #include <sys/types.h>
+@@ -140,6 +150,7 @@ const int kMmapFdOffset = 0;
+ 
+ enum class PageType { kShared, kPrivate };
+ 
++#if !V8_HOST_ARCH_WASM32
+ int GetFlagsForMemoryPermission(OS::MemoryPermission access, PageType page_type,
+                                 std::optional<SharedMemoryHandle> handle,
+                                 bool fixed = false) {
+@@ -213,6 +224,7 @@ void* Allocate(void* hint, size_t size, OS::MemoryPermission access,
+   return result;
+ }
+ 
++#endif  // !V8_HOST_ARCH_WASM32
+ #endif  // !V8_OS_FUCHSIA && !V8_OS_ZOS
+ 
+ }  // namespace
+@@ -473,6 +485,100 @@ void* OS::GetRandomMmapAddr() {
+ // TODO(bbudge) Move Cygwin and Fuchsia stuff into platform-specific files.
+ #if !V8_OS_CYGWIN && !V8_OS_FUCHSIA
+ #if !V8_OS_ZOS
++#if V8_HOST_ARCH_WASM32
++// There is no mmap() and no memory protection: a process has one flat memory.
++// Regions come from malloc(), and stay committed and accessible until freed.
++// V8 trims regions, so remember what each one still covers and free it once
++// nothing is left.
++namespace {
++struct Region {
++  size_t size;
++  size_t live;
++};
++using RegionMap = std::map<uintptr_t, Region>;
++DEFINE_LAZY_LEAKY_OBJECT_GETTER(RegionMap, Regions)
++LazyMutex regions_mutex = LAZY_MUTEX_INITIALIZER;
++}  // namespace
++
++// static
++void* OS::Allocate(void* hint, size_t size, size_t alignment,
++                   MemoryPermission access,
++                   std::optional<SharedMemoryHandle> handle) {
++  if (handle.has_value()) return nullptr;
++  void* result;
++  if (posix_memalign(&result, std::max(alignment, AllocatePageSize()), size)) {
++    return nullptr;
++  }
++  memset(result, 0, size);
++  MutexGuard guard(regions_mutex.Pointer());
++  (*Regions())[reinterpret_cast<uintptr_t>(result)] = {size, size};
++  return result;
++}
++
++// static
++void* OS::AllocateShared(size_t size, MemoryPermission access) {
++  return Allocate(nullptr, size, AllocatePageSize(), access);
++}
++
++// static
++void OS::Free(void* address, size_t size) {
++  uintptr_t start = reinterpret_cast<uintptr_t>(address);
++  MutexGuard guard(regions_mutex.Pointer());
++  auto it = Regions()->upper_bound(start);
++  CHECK(it != Regions()->begin());
++  --it;
++  CHECK_LE(start + size, it->first + it->second.size);
++  CHECK_LE(size, it->second.live);
++  it->second.live -= size;
++  if (it->second.live) return;
++  free(reinterpret_cast<void*>(it->first));
++  Regions()->erase(it);
++}
++
++// static
++void* OS::AllocateShared(void* hint, size_t size, MemoryPermission access,
++                         SharedMemoryHandle handle, uint64_t offset) {
++  return nullptr;
++}
++
++// static
++void OS::FreeShared(void* address, size_t size) { Free(address, size); }
++
++// static
++void OS::Release(void* address, size_t size) { Free(address, size); }
++
++// static
++bool OS::SetPermissions(void* address, size_t size, MemoryPermission access) {
++  return true;
++}
++
++// static
++void OS::SetDataReadOnly(void* address, size_t size) {}
++
++// static
++bool OS::SetMemoryRegionName(const void* address, size_t size,
++                             const char* name) {
++  return false;
++}
++
++// static
++bool OS::RecommitPages(void* address, size_t size, MemoryPermission access) {
++  return true;
++}
++
++// static
++bool OS::DiscardSystemPages(void* address, size_t size) {
++  // Callers rely on discarded pages reading as zero.
++  memset(address, 0, size);
++  return true;
++}
++
++// static
++bool OS::DecommitPages(void* address, size_t size) {
++  memset(address, 0, size);
++  return true;
++}
++#else  // !V8_HOST_ARCH_WASM32
+ // static
+ void* OS::Allocate(void* hint, size_t size, size_t alignment,
+                    MemoryPermission access,
+@@ -698,6 +804,7 @@ bool OS::DecommitPages(void* address, size_t size) {
+   CHECK_EQ(ret, address);
+   return true;
+ }
++#endif  // V8_HOST_ARCH_WASM32
+ #endif  // !defined(_AIX)
+ #endif  // !V8_OS_ZOS
+ 
+@@ -834,6 +941,8 @@ void OS::DebugBreak() {
+   asm("break 0");
+ #elif V8_HOST_ARCH_PPC64
+   asm("twge 2,2");
++#elif V8_HOST_ARCH_WASM32
++  __builtin_trap();
+ #elif V8_HOST_ARCH_IA32
+   asm("int $3");
+ #elif V8_HOST_ARCH_X64
+@@ -852,6 +961,40 @@ void OS::DebugBreak() {
+ #endif
+ }
+ 
++#if V8_HOST_ARCH_WASM32
++// Without mmap, a file can be read into memory but not written through it.
++namespace {
++class ReadFileCopy final : public OS::MemoryMappedFile {
++ public:
++  explicit ReadFileCopy(size_t size) : memory_(malloc(size)), size_(size) {}
++  ~ReadFileCopy() final { free(memory_); }
++  void* memory() const final { return memory_; }
++  size_t size() const final { return size_; }
++
++ private:
++  void* const memory_;
++  size_t const size_;
++};
++}  // namespace
++
++OS::MemoryMappedFile* OS::MemoryMappedFile::open(const char* name,
++                                                 FileMode mode) {
++  struct stat statbuf;
++  if (mode != FileMode::kReadOnly || stat(name, &statbuf) != 0 ||
++      !S_ISREG(statbuf.st_mode)) {
++    return nullptr;
++  }
++  FILE* file = fopen(name, "r");
++  if (!file) return nullptr;
++  auto copy = std::make_unique<ReadFileCopy>(statbuf.st_size);
++  bool ok = fread(copy->memory(), 1, copy->size(), file) == copy->size();
++  fclose(file);
++  return ok ? copy.release() : nullptr;
++}
++OS::MemoryMappedFile* OS::MemoryMappedFile::create(const char*, size_t, void*) {
++  return nullptr;
++}
++#else
+ #if !V8_OS_ZOS
+ class PosixMemoryMappedFile final : public OS::MemoryMappedFile {
+  public:
+@@ -923,6 +1066,7 @@ PosixMemoryMappedFile::~PosixMemoryMappedFile() {
+   fclose(file_);
+ }
+ #endif  // !V8_OS_ZOS
++#endif  // V8_HOST_ARCH_WASM32
+ 
+ int OS::GetCurrentProcessId() {
+   return static_cast<int>(getpid());
+@@ -1185,17 +1329,25 @@ bool AddressSpaceReservation::AllocateShared(void* address, size_t size,
+                                              SharedMemoryHandle handle,
+                                              uint64_t offset) {
+   DCHECK(Contains(address, size));
++#if V8_HOST_ARCH_WASM32
++  return false;
++#else
+   int prot = GetProtectionFromMemoryPermission(access);
+   int fd = handle.GetPlatformHandle();
+   return mmap(address, size, prot, MAP_SHARED | MAP_FIXED, fd, offset) !=
+          MAP_FAILED;
++#endif
+ }
+ #endif  // !defined(V8_OS_DARWIN)
+ 
+ bool AddressSpaceReservation::FreeShared(void* address, size_t size) {
+   DCHECK(Contains(address, size));
++#if V8_HOST_ARCH_WASM32
++  return false;
++#else
+   return mmap(address, size, PROT_NONE, MAP_FIXED | MAP_ANONYMOUS | MAP_PRIVATE,
+               -1, 0) == address;
++#endif
+ }
+ #endif  // !V8_OS_ZOS
+ 
+diff --git a/deps/v8/src/d8/d8-posix.cc b/deps/v8/src/d8/d8-posix.cc
+index e50dde0e3aab..7ff319bf54be 100644
+--- a/deps/v8/src/d8/d8-posix.cc
++++ b/deps/v8/src/d8/d8-posix.cc
+@@ -461,6 +461,10 @@ void Shell::System(const v8::FunctionCallbackInfo<v8::Value>& info) {
+     return;
+   }
+ 
++#if V8_HOST_ARCH_WASM32
++  isolate->ThrowError("system() needs fork.");
++  return;
++#else
+   pid_t pid = fork();
+   if (pid == 0) {  // Child process.
+     ExecSubprocess(exec_error_fds, stdout_fds, exec_args);
+@@ -490,6 +494,7 @@ void Shell::System(const v8::FunctionCallbackInfo<v8::Value>& info) {
+   }
+ 
+   info.GetReturnValue().Set(accumulator);
++#endif
+ }
+ 
+ void Shell::ChangeDirectory(const v8::FunctionCallbackInfo<v8::Value>& info) {
+diff --git a/deps/v8/src/d8/d8.cc b/deps/v8/src/d8/d8.cc
+index 1c33ca83c369..bfb5034d1e0e 100644
+--- a/deps/v8/src/d8/d8.cc
++++ b/deps/v8/src/d8/d8.cc
+@@ -105,7 +105,7 @@
+ #include "unicode/locid.h"
+ #endif  // V8_INTL_SUPPORT
+ 
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && !defined(V8_HOST_ARCH_WASM32)
+ #include <sys/mman.h>  // For MultiMappedAllocator.
+ #endif
+ 
+@@ -280,7 +280,7 @@ class MockArrayBufferAllocatiorWithLimit : public MockArrayBufferAllocator {
+   std::atomic<size_t> space_left_;
+ };
+ 
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && !defined(V8_HOST_ARCH_WASM32)
+ 
+ // This is a mock allocator variant that provides a huge virtual allocation
+ // backed by a small real allocation that is repeatedly mapped. If you create an
+@@ -6484,7 +6484,7 @@ bool Shell::SetOptions(int argc, char* argv[]) {
+   options.mock_arraybuffer_allocator = i::v8_flags.mock_arraybuffer_allocator;
+   options.mock_arraybuffer_allocator_limit =
+       i::v8_flags.mock_arraybuffer_allocator_limit;
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && !defined(V8_HOST_ARCH_WASM32)
+   options.multi_mapped_mock_allocator = i::v8_flags.multi_mapped_mock_allocator;
+ #endif  // V8_OS_LINUX
+ 
+@@ -7249,7 +7249,7 @@ int Shell::Main(int argc, char* argv[]) {
+       memory_limit >= options.mock_arraybuffer_allocator_limit
+           ? memory_limit
+           : std::numeric_limits<size_t>::max());
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && !defined(V8_HOST_ARCH_WASM32)
+   MultiMappedAllocator multi_mapped_mock_allocator;
+ #endif  // V8_OS_LINUX
+   if (options.mock_arraybuffer_allocator) {
+@@ -7258,7 +7258,7 @@ int Shell::Main(int argc, char* argv[]) {
+     } else {
+       Shell::array_buffer_allocator = &mock_arraybuffer_allocator;
+     }
+-#ifdef V8_OS_LINUX
++#if defined(V8_OS_LINUX) && !defined(V8_HOST_ARCH_WASM32)
+   } else if (options.multi_mapped_mock_allocator) {
+     Shell::array_buffer_allocator = &multi_mapped_mock_allocator;
+ #endif  // V8_OS_LINUX
+diff --git a/deps/v8/src/diagnostics/perf-jit.cc b/deps/v8/src/diagnostics/perf-jit.cc
+index 8c7a8cc7ede1..684f6ffe88e3 100644
+--- a/deps/v8/src/diagnostics/perf-jit.cc
++++ b/deps/v8/src/diagnostics/perf-jit.cc
+@@ -129,7 +129,7 @@ static const char kStringTerminator[] = {'\0'};
+ // GetFileMutex().
+ int PerfJitLogger::process_id_ = 0;
+ uint64_t PerfJitLogger::reference_count_ = 0;
+-#if !V8_OS_DARWIN
++#if !V8_OS_DARWIN && !V8_HOST_ARCH_WASM32
+ void* PerfJitLogger::marker_address_ = nullptr;
+ #endif  // !V8_OS_DARWIN
+ uint64_t PerfJitLogger::code_index_ = 0;
+@@ -162,7 +162,7 @@ void PerfJitLogger::OpenJitDumpFile() {
+   // On macOS, don't call OpenMarkerFile because samply has already detected
+   // the file path during the call to `open` above (it interposes `open` with
+   // a preloaded library), and because the mmap call can be slow.
+-#if !V8_OS_DARWIN
++#if !V8_OS_DARWIN && !V8_HOST_ARCH_WASM32
+   long page_size = sysconf(_SC_PAGESIZE);  // NOLINT(runtime/int)
+   CHECK_NE(-1, page_size);
+ 
+@@ -185,7 +185,7 @@ void PerfJitLogger::CloseJitDumpFile() {
+   base::Fclose(perf_output_handle_);
+   perf_output_handle_ = nullptr;
+ 
+-#if !V8_OS_DARWIN
++#if !V8_OS_DARWIN && !V8_HOST_ARCH_WASM32
+   long page_size = sysconf(_SC_PAGESIZE);  // NOLINT(runtime/int)
+   CHECK_NE(-1, page_size);
+   munmap(marker_address_, page_size);
+diff --git a/deps/v8/third_party/abseil-cpp/absl/base/internal/direct_mmap.h b/deps/v8/third_party/abseil-cpp/absl/base/internal/direct_mmap.h
+index 1beb2ee4e52e..84caa022687b 100644
+--- a/deps/v8/third_party/abseil-cpp/absl/base/internal/direct_mmap.h
++++ b/deps/v8/third_party/abseil-cpp/absl/base/internal/direct_mmap.h
+@@ -20,7 +20,7 @@
+ 
+ #include "absl/base/config.h"
+ 
+-#ifdef ABSL_HAVE_MMAP
++#if defined(ABSL_HAVE_MMAP) && !defined(__wasm__)
+ 
+ #include <sys/mman.h>
+ 
+diff --git a/deps/v8/third_party/abseil-cpp/absl/base/internal/low_level_alloc.cc b/deps/v8/third_party/abseil-cpp/absl/base/internal/low_level_alloc.cc
+index a5bd71da6de5..dd11ea884332 100644
+--- a/deps/v8/third_party/abseil-cpp/absl/base/internal/low_level_alloc.cc
++++ b/deps/v8/third_party/abseil-cpp/absl/base/internal/low_level_alloc.cc
+@@ -435,6 +435,9 @@ bool LowLevelAlloc::DeleteArena(Arena *arena) {
+     munmap_result = VirtualFree(region, 0, MEM_RELEASE);
+     ABSL_RAW_CHECK(munmap_result != 0,
+                    "LowLevelAlloc::DeleteArena: VitualFree failed");
++#elif defined(__wasm__)
++    munmap_result = 0;
++    free(region);
+ #else
+ #ifndef ABSL_LOW_LEVEL_ALLOC_ASYNC_SIGNAL_SAFE_MISSING
+     if ((arena->flags & LowLevelAlloc::kAsyncSignalSafe) == 0) {
+@@ -582,6 +585,9 @@ static void *DoAllocWithArena(size_t request, LowLevelAlloc::Arena *arena) {
+       new_pages = VirtualAlloc(nullptr, new_pages_size,
+                                MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+       ABSL_RAW_CHECK(new_pages != nullptr, "VirtualAlloc failed");
++#elif defined(__wasm__)
++      new_pages = aligned_alloc(arena->pagesize, new_pages_size);
++      ABSL_RAW_CHECK(new_pages != nullptr, "aligned_alloc failed");
+ #else
+ #ifndef ABSL_LOW_LEVEL_ALLOC_ASYNC_SIGNAL_SAFE_MISSING
+       if ((arena->flags & LowLevelAlloc::kAsyncSignalSafe) != 0) {
+diff --git a/deps/v8/third_party/abseil-cpp/absl/base/internal/poison.cc b/deps/v8/third_party/abseil-cpp/absl/base/internal/poison.cc
+index c639c9666286..3110182abc53 100644
+--- a/deps/v8/third_party/abseil-cpp/absl/base/internal/poison.cc
++++ b/deps/v8/third_party/abseil-cpp/absl/base/internal/poison.cc
+@@ -27,7 +27,7 @@
+ #include <sanitizer/asan_interface.h>
+ #elif defined(ABSL_HAVE_MEMORY_SANITIZER)
+ #include <sanitizer/msan_interface.h>
+-#elif defined(ABSL_HAVE_MMAP)
++#elif defined(ABSL_HAVE_MMAP) && !defined(__wasm__)
+ #include <sys/mman.h>
+ #endif
+ 
+@@ -64,7 +64,7 @@ void* InitializePoisonedPointerInternal() {
+ #elif defined(ABSL_HAVE_MEMORY_SANITIZER)
+   data = malloc(block_size);
+   __msan_poison(data, block_size);
+-#elif defined(ABSL_HAVE_MMAP)
++#elif defined(ABSL_HAVE_MMAP) && !defined(__wasm__)
+   data = DirectMmap(nullptr, block_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS,
+                     -1, 0);
+   if (data == MAP_FAILED) return GetBadPointerInternal();
+diff --git a/deps/v8/third_party/abseil-cpp/absl/debugging/failure_signal_handler.cc b/deps/v8/third_party/abseil-cpp/absl/debugging/failure_signal_handler.cc
+index 16609f171ee9..a940590c9303 100644
+--- a/deps/v8/third_party/abseil-cpp/absl/debugging/failure_signal_handler.cc
++++ b/deps/v8/third_party/abseil-cpp/absl/debugging/failure_signal_handler.cc
+@@ -30,7 +30,7 @@
+ #include <TargetConditionals.h>
+ #endif
+ 
+-#ifdef ABSL_HAVE_MMAP
++#if defined(ABSL_HAVE_MMAP) && !defined(__wasm__)
+ #include <sys/mman.h>
+ #if defined(MAP_ANON) && !defined(MAP_ANONYMOUS)
+ #define MAP_ANONYMOUS MAP_ANON
+@@ -175,7 +175,7 @@ static bool SetupAlternateStackOnce() {
+   memset(&sigstk, 0, sizeof(sigstk));
+   sigstk.ss_size = stack_size;
+ 
+-#ifdef ABSL_HAVE_MMAP
++#if defined(ABSL_HAVE_MMAP) && !defined(__wasm__)
+ #ifndef MAP_STACK
+ #define MAP_STACK 0
+ #endif
+diff --git a/deps/v8/third_party/abseil-cpp/absl/debugging/internal/examine_stack.cc b/deps/v8/third_party/abseil-cpp/absl/debugging/internal/examine_stack.cc
+index cc24ebd076f7..a3dc0b6d63ea 100644
+--- a/deps/v8/third_party/abseil-cpp/absl/debugging/internal/examine_stack.cc
++++ b/deps/v8/third_party/abseil-cpp/absl/debugging/internal/examine_stack.cc
+@@ -22,7 +22,7 @@
+ 
+ #include "absl/base/config.h"
+ 
+-#ifdef ABSL_HAVE_MMAP
++#if defined(ABSL_HAVE_MMAP) && !defined(__wasm__)
+ #include <sys/mman.h>
+ #if defined(MAP_ANON) && !defined(MAP_ANONYMOUS)
+ #define MAP_ANONYMOUS MAP_ANON
+@@ -56,7 +56,7 @@ ABSL_CONST_INIT SymbolizeUrlEmitter debug_stack_trace_hook = nullptr;
+ 
+ // Async-signal safe mmap allocator.
+ void* Allocate(size_t num_bytes) {
+-#ifdef ABSL_HAVE_MMAP
++#if defined(ABSL_HAVE_MMAP) && !defined(__wasm__)
+   void* p = ::mmap(nullptr, num_bytes, PROT_READ | PROT_WRITE,
+                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+   return p == MAP_FAILED ? nullptr : p;
+@@ -67,7 +67,7 @@ void* Allocate(size_t num_bytes) {
+ }
+ 
+ void Deallocate(void* p, size_t size) {
+-#ifdef ABSL_HAVE_MMAP
++#if defined(ABSL_HAVE_MMAP) && !defined(__wasm__)
+   ::munmap(p, size);
+ #else
+   (void)p;
+@@ -202,6 +202,9 @@ void* GetProgramCounter(void* const vuc) {
+     return reinterpret_cast<void*>(context->uc_mcontext.cr0_hi);
+ #elif defined(__loongarch__)
+     return reinterpret_cast<void*>(context->uc_mcontext.__pc);
++#elif defined(__wasm__)
++    // WebAssembly has no program counter.
++    static_cast<void>(context);
+ #else
+ #error "Undefined Architecture."
+ #endif
