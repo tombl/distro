@@ -1,4 +1,4 @@
-icu: write the data as wasm assembly
+icu: write the data as wasm assembly, and run without mmap()
 
 genccode's header for GCC has ELF sections. The same header with the types
 that LLVM's assembler wants for wasm keeps the full data out of the C
@@ -39,3 +39,18 @@ index e2ecf079647b..a0c2766c060c 100644
      {"gcc-darwin",
          /*"\t.section __TEXT,__text,regular,pure_instructions\n"
          "\t.section __TEXT,__picsymbolstub1,symbol_stubs,pure_instructions,32\n"*/
+diff --git a/tools/icu/icu-generic.gyp b/tools/icu/icu-generic.gyp
+index c4e8c6fbb9f8..5ceac1e21ef2 100644
+--- a/tools/icu/icu-generic.gyp
++++ b/tools/icu/icu-generic.gyp
+@@ -40,6 +40,10 @@
+           # (saves some space)
+           'UCONFIG_NO_BREAK_ITERATION=0',
+         ],
++        'conditions': [
++          # Read data files with stdio: musl has no mmap() for WebAssembly.
++          [ 'target_arch=="wasm32"', { 'defines': [ 'U_HAVE_MMAP=0' ] }],
++        ],
+       }
+     },
+     {
