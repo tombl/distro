@@ -56,4 +56,35 @@ int main() { std::cout << crc32(0, reinterpret_cast<const Bytef *>("123456789"),
     // CRC-32's published check value, 0xcbf43926.
     assert.equal(await guest.text(["/tmp/app/build/app"]), "3421780262\n");
   });
+
+  // Each library needs the other, so one pass over them in order isn't enough.
+  await t.test("libraries that need each other", async () => {
+    await guest.fs.mkdir("/tmp/pair");
+    for (const [name, text] of [
+      [
+        "meson.build",
+        `project('pair', 'c')
+even = static_library('even', 'even.c', 'half.c')
+odd = static_library('odd', 'odd.c')
+executable('pair', 'main.c', link_with: [even, odd])
+`,
+      ],
+      ["even.c", "int odd(int n);\nint even(int n) { return n ? odd(n - 1) : 1; }\n"],
+      ["half.c", "int half(int n) { return n / 2; }\n"],
+      [
+        "odd.c",
+        "int even(int n);\nint half(int n);\nint odd(int n) { return n ? even(n - 1) : half(1); }\n",
+      ],
+      [
+        "main.c",
+        `#include <stdio.h>
+int even(int n);
+int main(void) { printf("%d %d\\n", even(6), even(7)); }
+`,
+      ],
+    ] as const)
+      await guest.fs.writeTextFile(`/tmp/pair/${name}`, text);
+    await guest.sh("cd pair; meson setup build; ninja -C build");
+    assert.equal(await guest.text(["/tmp/pair/build/pair"]), "1 0\n");
+  });
 });
