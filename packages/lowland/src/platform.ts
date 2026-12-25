@@ -51,6 +51,8 @@ interface Platform {
   listen(endpoint: Endpoint, handlers: EndpointHandlers): () => void;
   /** Whether machine/webkit-memories.ts has a crash to work around. */
   readonly growth_can_crash: boolean;
+  /** Whether performance.timeOrigin follows the wall clock instead of staying fixed. */
+  readonly time_origin_moves: boolean;
 }
 
 const as_error = (value: unknown, fallback: string) =>
@@ -62,15 +64,21 @@ async function fetch_ok(url: URL): Promise<Response> {
   return response;
 }
 
+function is_webkit(user_agent: string): boolean {
+  // Chromium names AppleWebKit too. Every other browser that does is WebKit.
+  return user_agent.includes("AppleWebKit/") && !/Chrom(e|ium)\//.test(user_agent);
+}
+
 /** Whether a browser is WebKit older than Safari 27.3, or WebKit of an unknown version. */
 export function is_webkit_before_27_3(user_agent: string): boolean {
-  // Chromium names AppleWebKit too. Every other browser that does is WebKit.
-  if (!user_agent.includes("AppleWebKit/") || /Chrom(e|ium)\//.test(user_agent)) return false;
+  if (!is_webkit(user_agent)) return false;
   // Some iOS browsers, web views and pages installed on the home screen leave
   // out the version, so they count as older even on 27.3 and later.
   const [, major, minor] = /\bVersion\/(\d+)\.(\d+)/.exec(user_agent) ?? [];
   return !(Number(major) > 27 || (Number(major) === 27 && Number(minor) >= 3));
 }
+
+const user_agent = globalThis.navigator?.userAgent ?? "";
 
 const web: Platform = {
   async read(url) {
@@ -109,7 +117,8 @@ const web: Platform = {
       target.removeEventListener("error", on_error);
     };
   },
-  growth_can_crash: is_webkit_before_27_3(globalThis.navigator?.userAgent ?? ""),
+  growth_can_crash: is_webkit_before_27_3(user_agent),
+  time_origin_moves: is_webkit(user_agent),
 };
 
 // The parts of Node used here, typed by hand so that the types of a library
@@ -165,6 +174,7 @@ function node(process: NodeProcess): Platform {
       };
     },
     growth_can_crash: false,
+    time_origin_moves: false,
   };
 }
 
