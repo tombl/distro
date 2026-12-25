@@ -32,4 +32,4 @@
     sh handover/run.sh bash handover/speed.sh 9 | tee speed.txt; python3 handover/median.py speed.txt
     nix build .#checks.x86_64-linux.lowland-check-tests-integration -L  # guest suite; run timing-sensitive suites alone
 
-The scripts use `network_on()`, `attach()` and `createNetwork()`, which PR 6 deletes. Results are in `handover/results.md`. `move.py`, `change.py`, `body*.py`, `limit.patch` and `pr.md` only record how #709 was made.
+The scripts use `network_on()`, `attach()` and `createNetwork()`, which PR 6 deletes. Results are in `handover/measurements.md`. `move.py`, `change.py`, `body*.py`, `limit.patch` and `pr.md` only record how #709 was made.
