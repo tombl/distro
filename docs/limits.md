@@ -17,6 +17,7 @@ such as Python, Git, SQLite and Vim, and
 | `fork()`, `vfork()` | `posix_spawn()`, `system()` or `popen()`. To run code in a child, call `clone()` with a function. Without `CLONE_VM` that works only from a single-threaded process, and fails with `EOPNOTSUPP` otherwise. |
 | `mmap()`, `munmap()`, `mprotect()` | `malloc()` and `read()`. |
 | `dlopen()`, shared libraries | Static linking. |
+| `sigaltstack()` | It fails with `ENOSYS`, and signal handlers run on the thread's own stack. GLib's test suite has three cases that need it: `alternate-stack` under `/glib-unix/sighup`, `/glib-unix/sigterm` and `/glib-unix/sighup_again`. |
 | systemd or OpenRC as PID 1 | Start services with `guest.spawn()`, or [boot your own init](recipes/machines.md#boot-without-the-guest-agent). |
 | Servers that fork per connection, daemons that detach | The foreground, threaded or event-driven mode, such as `httpd -f`. |
 
