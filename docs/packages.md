@@ -75,7 +75,8 @@ Everything goes in `/usr`. `/bin`, `/sbin` and `/usr/sbin` are links to
 build that installs a file under one of these links fails.
 
 A program can use 256 MiB of memory unless its recipe sets `maxMemory`, in
-bytes.
+bytes. The files a build writes, in `/tmp` and everywhere else, can take about
+3.6 GiB together. Past that it fails with `No space left on device`.
 
 | Expression | Contains |
 | --- | --- |

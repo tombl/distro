@@ -142,19 +142,23 @@ async function mount_root(guest: Guest, caches: readonly { path: string; tag?: s
     }
     return target;
   }
+  // These share the overlay's tmpfs, so that together they stay in its limit.
+  async function scratch(path: string, mode: number) {
+    const source = `/rw/scratch${path}`;
+    await guest.fs.mkdir(source, { recursive: true });
+    await guest.fs.chmod(source, mode);
+    await guest.mount(source, await directory(path), { flags: MountFlags.BIND });
+  }
   for (const path of ["/dev", "/sys", "/proc"]) await directory(path);
   for (const [path, mode] of [
-    ["/run", "0755"],
-    ["/tmp", "1777"],
+    ["/run", 0o755],
+    ["/tmp", 0o1777],
   ] as const) {
-    if (!caches.some((cache) => cache.path === path)) {
-      await guest.mount("tmpfs", await directory(path), { type: "tmpfs", data: `mode=${mode}` });
-    }
+    if (!caches.some((cache) => cache.path === path)) await scratch(path, mode);
   }
   for (const { path, tag } of caches) {
-    const target = await directory(path);
-    if (tag) await guest.mount(tag, target, { type: "virtiofs" });
-    else await guest.mount("tmpfs", target, { type: "tmpfs" });
+    if (tag) await guest.mount(tag, await directory(path), { type: "virtiofs" });
+    else await scratch(path, 0o1777);
   }
   await guest.enterRoot("/system");
 }
