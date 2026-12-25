@@ -73,8 +73,7 @@ export default /* @__PURE__ */ lib.pkg(
       tools/all_errnos tools/all_syscalls
     sed -i -E 's/@BUILD_(CHCPU|CORESCHED|LDATTACH|LSIPC|RTCWAKE|UCLAMPSET)_TRUE@/#/' Makefile.in
     ./configure --prefix=/usr --bindir=/usr/bin --sbindir=/usr/bin \
-      --disable-shared --disable-nls --without-systemd --without-udev \
-      --disable-makeinstall-chown \
+      --without-systemd --without-udev --disable-makeinstall-chown \
       --disable-swapon --disable-eject --disable-zramctl --disable-rfkill \
       --disable-wdctl --disable-hwclock --disable-chmem \
       --disable-ipcmk --disable-ipcrm --disable-ipcs

@@ -44,7 +44,7 @@ export default /* @__PURE__ */ lib.pkg(
     // package has.
     build: `
     ./configure --prefix=/usr --with-tlib=ncurses --enable-fail-if-missing \\
-      --without-x --disable-netbeans --disable-channel --disable-cscope --disable-nls
+      --without-x --disable-netbeans --disable-channel --disable-cscope
     make -j"$CORES"
     make -C src DESTDIR="$out" STRIP=true installvimbin installtools installruntime
   `,

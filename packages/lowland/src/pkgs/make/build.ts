@@ -19,8 +19,7 @@ export const make = /* @__PURE__ */ pkg(() => ({
   // No dlopen(), which the load directive needs. Tracking dependencies takes a
   // make to set up.
   build: `
-    ./configure --prefix=/usr --disable-nls --disable-load \\
-      --disable-dependency-tracking
+    ./configure --prefix=/usr --disable-load --disable-dependency-tracking
     sh ./build.sh
     ./make DESTDIR="$out" install
   `,

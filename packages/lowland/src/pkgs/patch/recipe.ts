@@ -13,7 +13,7 @@ export default /* @__PURE__ */ pkg(() => ({
   apk: { replaces: ["busybox"] },
   src: source(pin),
   build: `
-    ./configure --prefix=/usr --disable-nls
+    ./configure --prefix=/usr
     make -j"$CORES"
     make DESTDIR="$out" install
   `,

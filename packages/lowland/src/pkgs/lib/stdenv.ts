@@ -29,6 +29,14 @@ test -n "$build_alias" || build_alias=wasm32-unknown-linux-musl
 # Autoconf adds -g, which would put debugging information in every program.
 : "\${CFLAGS=-O2}" "\${CXXFLAGS=-O2}"
 
+# Settings are in /etc and state is in /var. Autoconf puts both under /usr.
+test "$sysconfdir" != '\${prefix}/etc' || sysconfdir=/etc
+test "$localstatedir" != '\${prefix}/var' || localstatedir=/var
+
+# Libraries are static, as there is no dynamic loading. Programs speak English
+# only, as in Alpine: the translations of coreutils alone are 6 MB.
+: "\${enable_shared=no}" "\${enable_nls=no}"
+
 # musl declares fork() and vfork() but has neither.
 ac_cv_func_fork=no
 ac_cv_func_vfork=no

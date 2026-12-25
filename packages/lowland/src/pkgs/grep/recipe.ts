@@ -17,7 +17,7 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   cache: lib.ccache(),
   // SUBDIRS leaves out gnulib's own tests, which need mmap().
   build: `
-    ./configure --prefix=/usr --disable-nls
+    ./configure --prefix=/usr
     make -j"$CORES" SUBDIRS="lib doc src"
     make DESTDIR="$out" SUBDIRS="lib doc src" install
   `,

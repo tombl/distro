@@ -15,7 +15,7 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   // SUBDIRS leaves out gnulib's own tests, which need mmap(). Without perl,
   // make would replace the manual page with a stub.
   build: `
-    ./configure --prefix=/usr --disable-nls
+    ./configure --prefix=/usr
     make -j"$CORES" SUBDIRS=. dist_man_MANS=
     make DESTDIR="$out" SUBDIRS=. dist_man_MANS= install
     install -Dm644 doc/sed.1 "$out/usr/share/man/man1/sed.1"

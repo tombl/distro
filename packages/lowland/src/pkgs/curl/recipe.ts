@@ -33,7 +33,7 @@ export default /* @__PURE__ */ lib.pkg(
     // configure stops unless it finds libpsl or is told to do without. The
     // certificates are one file, so there is no directory of them.
     build: `
-    ./configure --prefix=/usr --disable-shared --with-openssl --without-libpsl \
+    ./configure --prefix=/usr --with-openssl --without-libpsl \
       --with-ca-bundle=/etc/ssl/cert.pem --without-ca-path
     # That variable names copies of everything for curl's own tests.
     make -j"$CORES" noinst_LTLIBRARIES=

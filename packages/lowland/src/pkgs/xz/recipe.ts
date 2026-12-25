@@ -23,7 +23,7 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   // The sandboxes need system calls the kernel lacks. Alpine leaves out the
   // documents too. The manual pages aren't among them.
   build: `
-    ./configure --prefix=/usr --disable-shared --disable-nls --disable-sandbox --disable-doc
+    ./configure --prefix=/usr --disable-sandbox --disable-doc
     make -j"$CORES"
     make DESTDIR="$out" install
     mkdir -p "$dev/usr"
