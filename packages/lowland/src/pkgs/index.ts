@@ -26,6 +26,7 @@ export { default as less } from "./less/recipe.ts";
 export { default as libjpegTurbo } from "./libjpeg-turbo/recipe.ts";
 export { default as libpng } from "./libpng/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
+export { default as m4 } from "./m4/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
