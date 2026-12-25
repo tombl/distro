@@ -1,0 +1,63 @@
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -110,7 +110,6 @@
+  "cfg-if",
+  "constant_time_eq",
+  "cpufeatures",
+- "memmap2",
+  "rayon-core",
+  "serde",
+ ]
+@@ -684,15 +683,6 @@
+ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+ 
+ [[package]]
+-name = "memmap2"
+-version = "0.9.12"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+-dependencies = [
+- "libc",
+-]
+-
+-[[package]]
+ name = "nix"
+ version = "0.32.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -18,7 +18,7 @@
+ members = [".", "crates/*"]
+ 
+ [dependencies]
+-blake3 = { version = "1.5.0", features = ["mmap", "rayon", "serde"] }
++blake3 = { version = "1.5.0", features = ["rayon", "serde"] }
+ camino = { version = "1.0.4", features = ["serde1"] }
+ chrono = "0.4.38"
+ clap = { version = "4.0.0", features = ["derive", "env", "string", "wrap_help"] }
+--- a/src/function.rs
++++ b/src/function.rs
+@@ -215,8 +215,8 @@
+ fn blake3_file(context: Context, path: &str) -> StringResult {
+   let path = context.execution_context.working_directory().join(path);
+   let mut hasher = blake3::Hasher::new();
+-  hasher
+-    .update_mmap_rayon(&path)
++  File::open(&path)
++    .and_then(|file| hasher.update_reader(file).map(|_| ()))
+     .map_err(|err| format!("failed to hash `{path}`: {err}"))?;
+   Ok(hasher.finalize().to_string())
+ }
+--- a/src/hash.rs
++++ b/src/hash.rs
+@@ -7,8 +7,8 @@
+   pub(crate) fn file(path: &Utf8Path) -> RunResult<Self> {
+     let mut hasher = blake3::Hasher::new();
+ 
+-    hasher
+-      .update_mmap_rayon(path)
++    File::open(path)
++      .and_then(|file| hasher.update_reader(file).map(|_| ()))
+       .map_err(|source| Error::FilesystemIo {
+         source,
+         path: path.into(),
