@@ -69,8 +69,25 @@ EGLBoolean eglInitialize(EGLDisplay dpy, EGLint *major, EGLint *minor)
 
 EGLBoolean eglTerminate(EGLDisplay dpy) { (void)dpy; return EGL_TRUE; }
 EGLBoolean eglReleaseThread(void) { return EGL_TRUE; }
-EGLBoolean eglBindAPI(EGLenum api) { return api == EGL_OPENGL_ES_API ? EGL_TRUE : fail(EGL_BAD_PARAMETER); }
-EGLenum eglQueryAPI(void) { return EGL_OPENGL_ES_API; }
+
+/* gl4es implements desktop GL in an OpenGL ES context. */
+#ifdef GL4ES
+#define API_BITS (EGL_OPENGL_ES2_BIT | EGL_OPENGL_ES3_BIT | EGL_OPENGL_BIT)
+#else
+#define API_BITS (EGL_OPENGL_ES2_BIT | EGL_OPENGL_ES3_BIT)
+#endif
+static _Thread_local EGLenum bound_api = EGL_OPENGL_ES_API;
+
+EGLBoolean eglBindAPI(EGLenum api)
+{
+	if (api != EGL_OPENGL_ES_API && (api != EGL_OPENGL_API || !(API_BITS & EGL_OPENGL_BIT)))
+		return fail(EGL_BAD_PARAMETER);
+	bound_api = api;
+	return EGL_TRUE;
+}
+
+EGLenum eglQueryAPI(void) { return bound_api; }
+
 
 EGLBoolean eglSwapInterval(EGLDisplay dpy, EGLint interval)
 {
@@ -114,7 +131,7 @@ EGLBoolean eglGetConfigAttrib(EGLDisplay dpy, EGLConfig config, EGLint attribute
 	case EGL_CONFIG_CAVEAT: case EGL_TRANSPARENT_TYPE: *value = EGL_NONE; break;
 	case EGL_COLOR_BUFFER_TYPE: *value = EGL_RGB_BUFFER; break;
 	case EGL_SURFACE_TYPE: *value = EGL_WINDOW_BIT | EGL_PBUFFER_BIT; break;
-	case EGL_RENDERABLE_TYPE: case EGL_CONFORMANT: *value = EGL_OPENGL_ES2_BIT | EGL_OPENGL_ES3_BIT; break;
+	case EGL_RENDERABLE_TYPE: case EGL_CONFORMANT: *value = API_BITS; break;
 	case EGL_MAX_SWAP_INTERVAL: *value = 1; break;
 	case EGL_MAX_PBUFFER_WIDTH: case EGL_MAX_PBUFFER_HEIGHT: *value = 4096; break;
 	case EGL_MAX_PBUFFER_PIXELS: *value = 4096 * 4096; break;

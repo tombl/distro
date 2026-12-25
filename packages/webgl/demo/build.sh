@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the demo programs. Needs ../build.sh's environment, its output, and
 # MESA_DEMOS, a checkout of mesa-demos, which is used unmodified.
+# shellcheck disable=SC2086
 set -eu
 cd "$(dirname "$0")"
 cc="$GUEST_CC -O2 -I$GL_HEADERS -I$GBM_HEADERS -I$MESA_DEMOS/src/util -I$MESA_DEMOS/src/egl/eglut -I$MESA_DEMOS/src/egl/eglut/wsi -DHAVE_SINCOS=1 -D_GNU_SOURCE"

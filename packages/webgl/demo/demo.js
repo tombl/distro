@@ -1,6 +1,7 @@
 // Boots a guest and draws its GL streams on the canvas.
 //   ?run=es2gears&env=WIDTH=640,FRAMES=100
-//   ?clients=es2gears-wayland starts a compositor
+//   The default is a Wayland compositor with some clients. Drag the gears.
+//   ?clients=es2gears-wayland picks the clients, ?bare starts nothing
 //   vsync=0 lets frames run free; gpu=0 leaves out virtio-gpu, so vsock carries GL
 import { blockDevice, bootMachine, gpuDevice, inputDevices } from "/lowland/dist/machine/index.js";
 import { guestAgent } from "/lowland/dist/guest/index.js";
@@ -11,7 +12,9 @@ const GL_PORT = 7070;
 const params = new URLSearchParams(location.search);
 const canvas = document.querySelector("#screen");
 const element = document.querySelector("#log");
-const log = (text) => { element.textContent += text; };
+const log = (text) => {
+  element.textContent += text;
+};
 const bytes = async (path) => {
   const response = await fetch(path);
   if (!response.ok) throw new Error(`${path}: ${response.status}`);
@@ -26,7 +29,10 @@ if (gpu) {
   const { glRenderer } = await import("/host/renderer.js");
   const { renderer, sink, ...rest } = await glRenderer(canvas, { vsync });
   ({ lg, gl } = rest);
-  const size = { width: Number(params.get("width") ?? 1280), height: Number(params.get("height") ?? 720) };
+  const size = {
+    width: Number(params.get("width") ?? 1280),
+    height: Number(params.get("height") ?? 720),
+  };
   const input = (globalThis.input = inputDevices());
   forwardInput(canvas, input);
   devices.push(gpuDevice({ ...size, sink, renderer }), input.keyboard, input.pointer);
@@ -35,6 +41,12 @@ if (gpu) {
   gl = lg.init(canvas);
 }
 globalThis.lg = lg;
+let shown = 0;
+setInterval(() => {
+  document.title = document.querySelector("#rate").textContent =
+    `${lg.frames - shown} frames per second`;
+  shown = lg.frames;
+}, 1000);
 const info = gl.getExtension("WEBGL_debug_renderer_info");
 log(`host: ${gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)}\n`);
 
@@ -90,33 +102,57 @@ globalThis.run = async (program, env = "", args = []) => {
   const path = `/tmp/${program}`;
   await agent.fs.writeFile(path, await bytes(`/build/${program}`), { mode: 0o755 });
   await agent.fs.chmod(path, 0o755);
-  const child = await agent.exec(["env", "EGL_STATS=1", ...env.split(",").filter(Boolean), path, ...args]);
+  const child = await agent.exec([
+    "env",
+    "EGL_STATS=1",
+    ...env.split(",").filter(Boolean),
+    path,
+    ...args,
+  ]);
   let output = "";
-  const pipe = (stream) => stream.pipeTo(new WritableStream({
-    write(chunk) {
-      const text = new TextDecoder().decode(chunk.slice());
-      output += text;
-      log(text);
-    },
-  }));
+  const pipe = (stream) =>
+    stream.pipeTo(
+      new WritableStream({
+        write(chunk) {
+          const text = new TextDecoder().decode(chunk.slice());
+          output += text;
+          log(text);
+        },
+      }),
+    );
   const [status] = await Promise.all([child.status, pipe(child.stdout), pipe(child.stderr)]);
   log(`${program}: ${JSON.stringify(status)}\n`);
   return { status, output };
 };
 globalThis.unpack = async (archive, directory) => {
   await agent.fs.writeFile("/tmp/archive.tar", await bytes(`/build/${archive}`));
-  const { status, stderr } = await agent.run(["sh", "-c",
-    `mkdir -p ${directory} && tar -C ${directory} -xf /tmp/archive.tar && rm /tmp/archive.tar`]);
+  const { status, stderr } = await agent.run([
+    "sh",
+    "-c",
+    `mkdir -p ${directory} && tar -C ${directory} -xf /tmp/archive.tar && rm /tmp/archive.tar`,
+  ]);
   if (!status.success) throw new Error(new TextDecoder().decode(stderr));
 };
 // Starts a Wayland compositor on the display, with `clients` as a shell command.
 globalThis.compositor = async (clients, env = "") => {
   await unpack("wayland.tar", "/tmp/wayland");
-  const child = await agent.exec(["env", "XDG_RUNTIME_DIR=/tmp", "LIBSEAT_BACKEND=noop",
-    "WLR_RENDERER=gles2", "XKB_CONFIG_ROOT=/tmp/wayland/xkb", "PATH=/tmp/wayland/bin:/bin",
-    ...env.split(",").filter(Boolean), "sh", "-c", 'mkdir -p /dev/shm && mount -t tmpfs shm /dev/shm; exec tinywl -s "$0" 2>/tmp/tinywl.log', `(${clients}) 2>&1`]);
+  const child = await agent.exec([
+    "env",
+    "XDG_RUNTIME_DIR=/tmp",
+    "LIBSEAT_BACKEND=noop",
+    "WLR_RENDERER=gles2",
+    "XKB_CONFIG_ROOT=/tmp/wayland/xkb",
+    "PATH=/tmp/wayland/bin:/bin",
+    ...env.split(",").filter(Boolean),
+    "sh",
+    "-c",
+    'mkdir -p /dev/shm && mount -t tmpfs shm /dev/shm; exec tinywl -s "$0" 2>/tmp/tinywl.log',
+    `(${clients}) 2>&1`,
+  ]);
   for (const stream of [child.stdout, child.stderr])
-    stream.pipeTo(new WritableStream({ write: (chunk) => log(new TextDecoder().decode(chunk.slice())) }));
+    stream.pipeTo(
+      new WritableStream({ write: (chunk) => log(new TextDecoder().decode(chunk.slice())) }),
+    );
   child.status.then((status) => log(`tinywl: ${JSON.stringify(status)}\n`));
 };
 globalThis.sh = async (command) => {
@@ -124,5 +160,12 @@ globalThis.sh = async (command) => {
   return new TextDecoder().decode(stdout);
 };
 globalThis.ready = true;
+if (!params.has("run") && !params.has("bare"))
+  params.set(
+    "clients",
+    params.get("clients") ??
+      "glmark2-es2-wayland --data-path /tmp/wayland/glmark2 -s 640x480 --swap-mode fifo --run-forever & sleep 2; weston-simple-shm & sleep 1; es2gears-wayland",
+  );
 if (params.has("clients")) await compositor(params.get("clients"), params.get("env") ?? "");
-if (params.has("run")) await globalThis.run(params.get("run"), params.get("env") ?? "", params.getAll("arg"));
+if (params.has("run"))
+  await globalThis.run(params.get("run"), params.get("env") ?? "", params.getAll("arg"));

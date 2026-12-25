@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds glmark2-es2 and its data. Needs build.sh's environment and output,
 # GUEST_CXX, ZLIB (a guest zlib), and GLMARK2, a checkout with glmark2.patch.
+# shellcheck disable=SC2086,SC2010,SC2046
 set -eu
 cd "$(dirname "$0")/../build"
 mkdir -p glmark2

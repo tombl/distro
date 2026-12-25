@@ -10,8 +10,19 @@ addToLibrary({
   $lg__deps: ["$GL", "$lg_decode", "$lg_names", "$lg_state_key", "malloc", "glUseProgram"],
   $lg__postset: "Module['lg'] = lg;",
   $lg: {
-    TABLES: ["buffers", "programs", "framebuffers", "renderbuffers", "textures", "shaders", "vaos",
-      "queries", "samplers", "transformFeedbacks", "syncs"],
+    TABLES: [
+      "buffers",
+      "programs",
+      "framebuffers",
+      "renderbuffers",
+      "textures",
+      "shaders",
+      "vaos",
+      "queries",
+      "samplers",
+      "transformFeedbacks",
+      "syncs",
+    ],
     STAGING: 17 << 20,
     REPLY: 32 << 20,
     client: null,
@@ -20,9 +31,16 @@ addToLibrary({
 
     init(canvas) {
       const handle = GL.createContext(canvas, {
-        majorVersion: 2, minorVersion: 0, alpha: false, depth: false, stencil: false,
-        antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true,
-        powerPreference: "high-performance", enableExtensionsByDefault: true,
+        majorVersion: 2,
+        minorVersion: 0,
+        alpha: false,
+        depth: false,
+        stencil: false,
+        antialias: false,
+        premultipliedAlpha: true,
+        preserveDrawingBuffer: true,
+        powerPreference: "high-performance",
+        enableExtensionsByDefault: true,
       });
       if (!handle) throw new Error("WebGL2 is not available");
       GL.makeContextCurrent(handle);
@@ -36,8 +54,17 @@ addToLibrary({
       const tables = Object.fromEntries(lg.TABLES.map((name) => [name, []]));
       // `state` maps a piece of context state to the last command that set it,
       // oldest first. `vao` stands in for the default vertex array.
-      const client = { tables, state: new Map(), units: new Map(), unit: 0x84c0, surfaces: new Map(),
-        surface: null, resources: new Set(), vao: GLctx.createVertexArray(), program: 0 };
+      const client = {
+        tables,
+        state: new Map(),
+        units: new Map(),
+        unit: 0x84c0,
+        surfaces: new Map(),
+        surface: null,
+        resources: new Set(),
+        vao: GLctx.createVertexArray(),
+        program: 0,
+      };
       client.vao.name = 0;
       return client;
     },
@@ -98,8 +125,18 @@ addToLibrary({
         gl.bindBuffer(target, null);
       gl.currentPixelPackBufferBinding = gl.currentPixelUnpackBufferBinding = 0;
       gl.bindRenderbuffer(0x8d41, null);
-      for (const [pname, value] of [[0x0d05, 4], [0x0d02, 0], [0x0d03, 0], [0x0d04, 0], [0x0cf5, 4],
-        [0x0cf2, 0], [0x0cf3, 0], [0x0cf4, 0], [0x806d, 0], [0x806e, 0]])
+      for (const [pname, value] of [
+        [0x0d05, 4],
+        [0x0d02, 0],
+        [0x0d03, 0],
+        [0x0d04, 0],
+        [0x0cf5, 4],
+        [0x0cf2, 0],
+        [0x0cf3, 0],
+        [0x0cf4, 0],
+        [0x806d, 0],
+        [0x806e, 0],
+      ])
         gl.pixelStorei(pname, value);
       GL.unpackAlignment = 4;
       GL.unpackRowLength = 0;
@@ -163,7 +200,8 @@ addToLibrary({
     // Resources: textures that clients share. Row 0 is the top of the image.
     create_resource(id, width, height) {
       const gl = GLctx;
-      const texture = gl.createTexture(), framebuffer = gl.createFramebuffer();
+      const texture = gl.createTexture(),
+        framebuffer = gl.createFramebuffer();
       const bound = gl.getParameter(0x8069);
       gl.bindTexture(0x0de1, texture);
       gl.texStorage2D(0x0de1, 1, 0x8058, width, height);
@@ -203,8 +241,18 @@ addToLibrary({
       if (scissor) gl.disable(0x0c11);
       gl.bindFramebuffer(0x8ca8, from);
       gl.bindFramebuffer(0x8ca9, to);
-      gl.blitFramebuffer(0, 0, width, height, 0, flip ? height : 0, width, flip ? 0 : height,
-        0x4000, 0x2600);
+      gl.blitFramebuffer(
+        0,
+        0,
+        width,
+        height,
+        0,
+        flip ? height : 0,
+        width,
+        flip ? 0 : height,
+        0x4000,
+        0x2600,
+      );
       if (scissor) gl.enable(0x0c11);
     },
     show(framebuffer, width, height, flip) {
@@ -224,16 +272,26 @@ addToLibrary({
         if (lg.picture) lg.destroy_resource(-1);
         lg.create_resource(-1, width, height);
         lg.picture = { width, height };
-        x = y = 0, w = width, h = height;
+        ((x = y = 0), (w = width), (h = height));
       }
-      const gl = GLctx, { texture, framebuffer } = lg.resources.get(-1);
+      const gl = GLctx,
+        { texture, framebuffer } = lg.resources.get(-1);
       gl.activeTexture(0x84c0);
       gl.bindTexture(0x0de1, texture);
       gl.pixelStorei(0x0cf2, width);
       gl.pixelStorei(0x0cf3, y);
       gl.pixelStorei(0x0cf4, x);
-      gl.texSubImage2D(0x0de1, 0, x, y, w, h, 0x1908, 0x1401,
-        new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+      gl.texSubImage2D(
+        0x0de1,
+        0,
+        x,
+        y,
+        w,
+        h,
+        0x1908,
+        0x1401,
+        new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+      );
       for (const pname of [0x0cf2, 0x0cf3, 0x0cf4]) gl.pixelStorei(pname, 0);
       gl.bindTexture(0x0de1, null);
       lg.show(framebuffer, width, height, true);
@@ -242,13 +300,24 @@ addToLibrary({
     destroy(client) {
       lg.enter(client);
       const gl = GLctx;
-      const kinds = { buffers: "Buffer", programs: "Program", framebuffers: "Framebuffer",
-        renderbuffers: "Renderbuffer", textures: "Texture", shaders: "Shader", vaos: "VertexArray",
-        queries: "Query", samplers: "Sampler", transformFeedbacks: "TransformFeedback", syncs: "Sync" };
+      const kinds = {
+        buffers: "Buffer",
+        programs: "Program",
+        framebuffers: "Framebuffer",
+        renderbuffers: "Renderbuffer",
+        textures: "Texture",
+        shaders: "Shader",
+        vaos: "VertexArray",
+        queries: "Query",
+        samplers: "Sampler",
+        transformFeedbacks: "TransformFeedback",
+        syncs: "Sync",
+      };
       client.state.clear();
       for (const texture of client.tables.textures) if (texture) lg.release(texture);
       client.tables.textures.length = 0;
-      for (const { image } of client.tables.renderbuffers.filter(Boolean)) if (image) lg.release(image);
+      for (const { image } of client.tables.renderbuffers.filter(Boolean))
+        if (image) lg.release(image);
       for (const [table, kind] of Object.entries(kinds))
         for (const id in client.tables[table])
           if (client.tables[table][id]) gl[`delete${kind}`](client.tables[table][id]);
@@ -285,17 +354,53 @@ addToLibrary({
   // What to remember about each command: 1 keys on its name alone, a prefix
   // keys on its first argument too.
   $lg_state_key: {
-    glEnable: "cap", glDisable: "cap", glHint: "hint", glPixelStorei: "ps", glBindBuffer: "buf",
-    glBindFramebuffer: "fb", glBindRenderbuffer: 1, glBindSampler: "smp", glBindBufferBase: "ubo",
-    glBindBufferRange: "ubo", glBlendColor: 1, glBlendEquation: 1, glBlendEquationSeparate: 1,
-    glBlendFunc: 1, glBlendFuncSeparate: 1, glClearColor: 1, glClearDepthf: 1, glClearStencil: 1,
-    glColorMask: 1, glCullFace: 1, glDepthFunc: 1, glDepthMask: 1, glDepthRangef: 1, glFrontFace: 1,
-    glLineWidth: 1, glPolygonOffset: 1, glSampleCoverage: 1, glScissor: 1, glViewport: 1,
-    glUseProgram: 1, glBindVertexArray: 1, glActiveTexture: 1, glBindTexture: 1, glStencilFunc: 1,
-    glStencilFuncSeparate: "sf", glStencilMask: 1, glStencilMaskSeparate: "sm", glStencilOp: 1,
-    glStencilOpSeparate: "so", glVertexAttrib1f: "va", glVertexAttrib2f: "va",
-    glVertexAttrib3f: "va", glVertexAttrib4f: "va", glVertexAttrib1fv: "va", glVertexAttrib2fv: "va",
-    glVertexAttrib3fv: "va", glVertexAttrib4fv: "va",
+    glEnable: "cap",
+    glDisable: "cap",
+    glHint: "hint",
+    glPixelStorei: "ps",
+    glBindBuffer: "buf",
+    glBindFramebuffer: "fb",
+    glBindRenderbuffer: 1,
+    glBindSampler: "smp",
+    glBindBufferBase: "ubo",
+    glBindBufferRange: "ubo",
+    glBlendColor: 1,
+    glBlendEquation: 1,
+    glBlendEquationSeparate: 1,
+    glBlendFunc: 1,
+    glBlendFuncSeparate: 1,
+    glClearColor: 1,
+    glClearDepthf: 1,
+    glClearStencil: 1,
+    glColorMask: 1,
+    glCullFace: 1,
+    glDepthFunc: 1,
+    glDepthMask: 1,
+    glDepthRangef: 1,
+    glFrontFace: 1,
+    glLineWidth: 1,
+    glPolygonOffset: 1,
+    glSampleCoverage: 1,
+    glScissor: 1,
+    glViewport: 1,
+    glUseProgram: 1,
+    glBindVertexArray: 1,
+    glActiveTexture: 1,
+    glBindTexture: 1,
+    glStencilFunc: 1,
+    glStencilFuncSeparate: "sf",
+    glStencilMask: 1,
+    glStencilMaskSeparate: "sm",
+    glStencilOp: 1,
+    glStencilOpSeparate: "so",
+    glVertexAttrib1f: "va",
+    glVertexAttrib2f: "va",
+    glVertexAttrib3f: "va",
+    glVertexAttrib4f: "va",
+    glVertexAttrib1fv: "va",
+    glVertexAttrib2fv: "va",
+    glVertexAttrib3fv: "va",
+    glVertexAttrib4fv: "va",
   },
 
   // Objects take the names the guest chose.
@@ -317,7 +422,9 @@ addToLibrary({
   glGenTransformFeedbacks: (n, names) =>
     lg.generate(n, names, GL.transformFeedbacks, "createTransformFeedback"),
   lgCreateShader__deps: ["$GL"],
-  lgCreateShader: (type, id) => { GL.shaders[id] = GLctx.createShader(type); },
+  lgCreateShader: (type, id) => {
+    GL.shaders[id] = GLctx.createShader(type);
+  },
   lgCreateProgram__deps: ["$GL"],
   lgCreateProgram: (id) => {
     const program = GLctx.createProgram();
@@ -345,7 +452,9 @@ addToLibrary({
   // requires, while OpenGL ES drivers take more, so compile old shaders as
   // GLSL ES 3.00. The original is the fallback when the translation fails.
   // External textures are ordinary ones here.
-  $lg_target: (p) => { if (HEAP32[p + 1] === 0x8d65) HEAP32[p + 1] = 0x0de1; },
+  $lg_target: (p) => {
+    if (HEAP32[p + 1] === 0x8d65) HEAP32[p + 1] = 0x0de1;
+  },
   // WebGL has no BGRA, so swaps the channels of an upload's inline pixels.
   $lg_bgra: (p, length) => {
     if (HEAP32[p + 7] !== 0x80e1) return;
@@ -364,17 +473,28 @@ addToLibrary({
     if (version && version[1] !== "100") return null;
     // Names that 3.00 reserves. Renaming a uniform would hide it.
     const code = source.replace(/\/\*[^]*?\*\/|\/\/.*/g, "");
-    if (/\b(texture|sample|flat|smooth|centroid|layout|switch|case|default|uint)\b/.test(code)) return null;
+    if (/\b(texture|sample|flat|smooth|centroid|layout|switch|case|default|uint)\b/.test(code))
+      return null;
     const fragment = GLctx.getShaderParameter(shader, 0x8b4f) === 0x8b30;
-    const defines = ["#version 300 es", "#define texture2D texture", "#define textureCube texture",
-      "#define texture2DProj textureProj", "#define texture2DLod textureLod",
-      "#define texture2DLodEXT textureLod", "#define texture2DProjLod textureProjLod",
-      "#define textureCubeLod textureLod", "#define textureCubeLodEXT textureLod",
-      "#define texture2DGradEXT textureGrad", "#define samplerExternalOES sampler2D", "#define lg_derivatives 1"];
+    const defines = [
+      "#version 300 es",
+      "#define texture2D texture",
+      "#define textureCube texture",
+      "#define texture2DProj textureProj",
+      "#define texture2DLod textureLod",
+      "#define texture2DLodEXT textureLod",
+      "#define texture2DProjLod textureProjLod",
+      "#define textureCubeLod textureLod",
+      "#define textureCubeLodEXT textureLod",
+      "#define texture2DGradEXT textureGrad",
+      "#define samplerExternalOES sampler2D",
+      "#define lg_derivatives 1",
+    ];
     if (fragment) {
       defines.push("#define varying in", "#define gl_FragDepthEXT gl_FragDepth");
       if (/\bgl_FragData\b/.test(code)) {
-        const count = 1 + Math.max(0, ...[...code.matchAll(/\bgl_FragData\s*\[\s*(\d+)/g)].map((m) => +m[1]));
+        const count =
+          1 + Math.max(0, ...[...code.matchAll(/\bgl_FragData\s*\[\s*(\d+)/g)].map((m) => +m[1]));
         defines.push("#define gl_FragData lg_FragData", `out highp vec4 lg_FragData[${count}];`);
       } else {
         defines.push("#define gl_FragColor lg_FragColor", "out highp vec4 lg_FragColor;");
@@ -382,7 +502,9 @@ addToLibrary({
     } else {
       defines.push("#define attribute in", "#define varying out");
     }
-    const body = source.replace(/^\s*#version.*$/m, "").replace(/^\s*#extension.*$/gm, "")
+    const body = source
+      .replace(/^\s*#version.*$/m, "")
+      .replace(/^\s*#extension.*$/gm, "")
       .replace(/\bGL_OES_standard_derivatives\b/g, "lg_derivatives");
     return `${defines.join("\n")}\n#line 1\n${body}`;
   },
@@ -406,7 +528,8 @@ addToLibrary({
     // Both stages must be the same version.
     const shaders = GLctx.getAttachedShaders(program);
     const old = (shader) => !shader.translated && !/^\s*#version\s+300/m.test(shader.original);
-    if (shaders.some(old)) for (const shader of shaders) if (shader.translated) lg_untranslate(shader);
+    if (shaders.some(old))
+      for (const shader of shaders) if (shader.translated) lg_untranslate(shader);
     GLctx.linkProgram(program);
     // As in Emscripten's glLinkProgram: forget the old uniform locations.
     program.uniformLocsById = 0;
@@ -416,13 +539,16 @@ addToLibrary({
   glGetShaderiv__deps: ["$GL", "$lg_untranslate"],
   glGetShaderiv: (name, pname, out) => {
     const shader = GL.shaders[name];
-    const text = pname === 0x8b84 ? GLctx.getShaderInfoLog(shader)
-      : pname === 0x8b88 ? shader.original : null;
+    const text =
+      pname === 0x8b84 ? GLctx.getShaderInfoLog(shader) : pname === 0x8b88 ? shader.original : null;
     if (pname === 0x8b81 && shader.translated && !GLctx.getShaderParameter(shader, pname))
       lg_untranslate(shader);
-    HEAP32[out >> 2] = pname === 0x8b84 || pname === 0x8b88
-      ? (text ? lengthBytesUTF8(text) + 1 : 0)
-      : Number(GLctx.getShaderParameter(shader, pname));
+    HEAP32[out >> 2] =
+      pname === 0x8b84 || pname === 0x8b88
+        ? text
+          ? lengthBytesUTF8(text) + 1
+          : 0
+        : Number(GLctx.getShaderParameter(shader, pname));
   },
   glGetShaderSource: (name, size, length, out) => {
     const written = stringToUTF8(GL.shaders[name].original ?? "", out, size);
@@ -433,7 +559,10 @@ addToLibrary({
     if (format === 0x1902) return type === 0x1403 ? 0x81a5 : type === 0x1405 ? 0x81a6 : 0x8cac;
     if (format === 0x84f9) return 0x88f0;
     if (type === 0x1406 || type === 0x8d61)
-      return ({ 0x1908: [0x8814, 0x881a], 0x1907: [0x8815, 0x881b] })[format]?.[type === 0x1406 ? 0 : 1] ?? internal;
+      return (
+        { 0x1908: [0x8814, 0x881a], 0x1907: [0x8815, 0x881b] }[format]?.[type === 0x1406 ? 0 : 1] ??
+        internal
+      );
     return internal;
   },
   lgTransformFeedbackVaryings__deps: ["$GL"],
@@ -444,7 +573,9 @@ addToLibrary({
     GLctx.transformFeedbackVaryings(GL.programs[program], list, mode);
   },
   lgGetString__deps: ["glGetString", "$stringToUTF8"],
-  lgGetString: (name, size, out) => { stringToUTF8(UTF8ToString(_glGetString(name)), out, size); },
+  lgGetString: (name, size, out) => {
+    stringToUTF8(UTF8ToString(_glGetString(name)), out, size);
+  },
   lgGetStringi__deps: ["glGetStringi", "$stringToUTF8"],
   lgGetStringi: (name, index, size, out) => {
     stringToUTF8(UTF8ToString(_glGetStringi(name, index)), out, size);
@@ -452,9 +583,17 @@ addToLibrary({
   // What guest/gles.c adds.
   $webglGetExtensions: () => {
     const names = getEmscriptenSupportedExtensions(GLctx);
-    return [...names, ...names.map((name) => `GL_${name}`), "GL_OES_mapbuffer",
-      "GL_OES_depth_texture", "GL_OES_standard_derivatives", "GL_OES_EGL_image", "GL_OES_EGL_image_external",
-      "GL_EXT_texture_format_BGRA8888", "GL_EXT_unpack_subimage"];
+    return [
+      ...names,
+      ...names.map((name) => `GL_${name}`),
+      "GL_OES_mapbuffer",
+      "GL_OES_depth_texture",
+      "GL_OES_standard_derivatives",
+      "GL_OES_EGL_image",
+      "GL_OES_EGL_image_external",
+      "GL_EXT_texture_format_BGRA8888",
+      "GL_EXT_unpack_subimage",
+    ];
   },
   lgGetBufferSubData: (target, offset, size, out) =>
     GLctx.getBufferSubData(target, offset, HEAPU8, out, size),
@@ -469,7 +608,10 @@ addToLibrary({
   // Framebuffer 0 and vertex array 0 are the client's own objects.
   glBindFramebuffer__deps: ["$lg"],
   glBindFramebuffer: (target, name) =>
-    GLctx.bindFramebuffer(target, name ? GL.framebuffers[name] : (lg.client.surface?.framebuffer ?? null)),
+    GLctx.bindFramebuffer(
+      target,
+      name ? GL.framebuffers[name] : (lg.client.surface?.framebuffer ?? null),
+    ),
   glBindVertexArray__deps: ["$lg"],
   glBindVertexArray: (name) => GLctx.bindVertexArray(name ? GL.vaos[name] : lg.client.vao),
   glDeleteVertexArrays__deps: ["$lg"],
@@ -496,11 +638,18 @@ addToLibrary({
     lg.rebind();
   },
   glDrawBuffers__deps: ["$lg"],
-  glDrawBuffers: (n, names) => GLctx.drawBuffers(
-    Array.from(HEAP32.subarray(names >> 2, (names >> 2) + n), (name) => (name === 0x0405 ? 0x8ce0 : name))),
+  glDrawBuffers: (n, names) =>
+    GLctx.drawBuffers(
+      Array.from(HEAP32.subarray(names >> 2, (names >> 2) + n), (name) =>
+        name === 0x0405 ? 0x8ce0 : name,
+      ),
+    ),
   glReadBuffer: (name) => GLctx.readBuffer(name === 0x0405 ? 0x8ce0 : name),
-  $lg_attachments: (n, names) => Array.from(HEAP32.subarray(names >> 2, (names >> 2) + n), (name) =>
-    ({ 0x1800: 0x8ce0, 0x1801: 0x8d00, 0x1802: 0x8d20 })[name] ?? name),
+  $lg_attachments: (n, names) =>
+    Array.from(
+      HEAP32.subarray(names >> 2, (names >> 2) + n),
+      (name) => ({ 0x1800: 0x8ce0, 0x1801: 0x8d00, 0x1802: 0x8d20 })[name] ?? name,
+    ),
   glInvalidateFramebuffer__deps: ["$lg_attachments"],
   glInvalidateFramebuffer: (target, n, names) =>
     GLctx.invalidateFramebuffer(target, lg_attachments(n, names)),
@@ -509,10 +658,16 @@ addToLibrary({
   lgSurface__deps: ["$lg"],
   lgSurface: (id, width, height) => {
     const gl = GLctx;
-    const surface = { width, height, framebuffer: gl.createFramebuffer(),
-      texture: gl.createTexture(), depth: gl.createRenderbuffer() };
+    const surface = {
+      width,
+      height,
+      framebuffer: gl.createFramebuffer(),
+      texture: gl.createTexture(),
+      depth: gl.createRenderbuffer(),
+    };
     surface.framebuffer.name = 0;
-    const texture = gl.getParameter(0x8069), renderbuffer = gl.getParameter(0x8ca7);
+    const texture = gl.getParameter(0x8069),
+      renderbuffer = gl.getParameter(0x8ca7);
     gl.bindTexture(0x0de1, surface.texture);
     gl.texStorage2D(0x0de1, 1, 0x8058, width, height);
     gl.texParameteri(0x0de1, 0x2801, 0x2601);

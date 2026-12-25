@@ -6,6 +6,7 @@
 #   WAYLAND    libwayland's prefix; WAYLAND_PROTOCOLS and wayland-scanner in PATH
 #              (libwayland-egl is left out without it)
 #   GUEST_CC, GUEST_AR, EMCC
+# shellcheck disable=SC2016
 set -eu
 cd "$(dirname "$0")"
 out=${1:-build}
