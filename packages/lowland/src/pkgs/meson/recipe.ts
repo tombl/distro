@@ -12,7 +12,10 @@ export default /* @__PURE__ */ lib.pkg(
     description: "Configure and build C and C++ projects",
     license: "Apache-2.0",
     src: lib.source(pin, {
-      patches: [host(new URL("./patches/wasm-machine.patch", import.meta.url))],
+      patches: [
+        host(new URL("./patches/wasm-machine.patch", import.meta.url)),
+        host(new URL("./patches/link-groups.patch", import.meta.url)),
+      ],
     }),
     buildDeps: [python3],
     runtimeDeps: [ninja, pkgconf, python3],
