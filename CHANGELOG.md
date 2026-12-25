@@ -70,3 +70,5 @@
 - Fixed a process hanging when one of its threads crashed, such as by
   overflowing the call stack, while others were waiting. A crash in any thread
   now kills the whole process with `SIGSEGV`.
+- Fixed device interrupts and new programs waiting for a program that computes on
+  one CPU while another CPU could take them.

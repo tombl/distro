@@ -153,6 +153,51 @@ test("waits for a guest whose programs keep its only CPU busy", async () => {
   }
 });
 
+// The kernel can't interrupt a program that makes no system calls, so an
+// interrupt sent to its CPU waits for as long as it computes.
+for (const other of ["idle", "in system calls"]) {
+  test(`answers while a program keeps one CPU busy and the other is ${other}`, async () => {
+    const agent = guestAgent();
+    const machine = await bootMachine({ cpus: 2, plugins: [root_device(), agent] });
+    try {
+      // The CPU that gets the interrupt for a packet from the host. The agent
+      // must run on the other one, or it would wait for that CPU itself.
+      const { stdout } = await agent.run([
+        "sh",
+        "-ec",
+        `irq=$(awk '/-rx$/ { sub(":", "", $1); print $1; exit }' /proc/interrupts)
+        cpu=$(cat /proc/irq/$irq/smp_affinity_list)
+        taskset -a -p -c $((1 - cpu)) 1 >&2
+        echo $cpu`,
+      ]);
+      const cpu = Number(new TextDecoder().decode(stdout).trim() || NaN);
+      assert.ok(cpu === 0 || cpu === 1);
+      if (other !== "idle") {
+        await agent.exec([
+          "taskset",
+          "-c",
+          `${1 - cpu}`,
+          "dd",
+          "if=/dev/zero",
+          "of=/dev/null",
+          "bs=1",
+        ]);
+      }
+      const compute = `sleep 1; exec taskset -c ${cpu} awk 'BEGIN { while (1) i++ }'`;
+      await agent.exec(["sh", "-c", compute]);
+      await setTimeout(2000);
+
+      // More calls at once than the client keeps connections for.
+      const calls = Array.from({ length: 8 }, () => agent.fs.stat("/tmp"));
+      const answered = Promise.all(calls).then(() => true);
+      assert.equal(await Promise.race([answered, setTimeout(10_000, false)]), true);
+    } finally {
+      machine.close();
+      await machine.closed;
+    }
+  });
+}
+
 test("rejects a system disk with the wrong label", async () => {
   await assert.rejects(() => boot(wrong_root_device()));
 });
