@@ -113,6 +113,8 @@ let
     ];
     built = { };
     nativeBuildInputs = [
+      # A test compares images with those of these tools.
+      pkgs.erofs-utils
       # A test holds a file lease, which Node cannot take.
       pkgs.python3
       pkgs.wasm-tools
