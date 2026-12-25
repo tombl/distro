@@ -1,0 +1,16 @@
+idle guest                         0.03 cores  1003 MB
+status 137, busy processes left: 0
+3 s after killing loop 1           1.04 cores  1004 MB
+status 137, busy processes left: 0
+3 s after killing loop 2           2.05 cores  1012 MB
+machine closed                     2.04 cores  870 MB
+page closed                        0.00 cores  107 MB
+
+idle guest                         0.02 cores  725 MB
+status 137, busy processes left: 0
+3 s after killing loop 1           0.00 cores  752 MB
+status 137, busy processes left: 0
+3 s after killing loop 2           0.00 cores  756 MB
+machine closed                     0.00 cores  653 MB
+page closed                        0.00 cores  304 MB
+END

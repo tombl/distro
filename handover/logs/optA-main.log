@@ -1,0 +1,54 @@
+#be70ec94
+0
+✖ answers while programs keep its only CPU busy (30031.800648ms)
+✖ signals end a program that computes (30012.856263ms)
+✖ powers off while a program that ignores SIGTERM computes (30007.886447ms)
+✖ failing tests:
+✖ answers while programs keep its only CPU busy (30031.800648ms)
+  'test timed out after 30000ms'
+✖ signals end a program that computes (30012.856263ms)
+  'test timed out after 30000ms'
+✖ powers off while a program that ignores SIGTERM computes (30007.886447ms)
+  'test timed out after 30000ms'
+== chromium
+exit 1
+      2     Error: page.evaluate: Test timeout of 60000ms exceeded.
+      2     Test timeout of 60000ms exceeded.
+      1     [chromium] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel ───
+      1     [chromium] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others ────────────────
+      1   1) [chromium] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel ──
+      1   2 failed
+      1   2) [chromium] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others ───────────────
+      1 [1/2] [chromium] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+      1 [2/2] [chromium] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+      1 [chromium] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+      1 [chromium] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+== firefox
+exit 1
+      2     Error: page.evaluate: Test timeout of 60000ms exceeded.
+      2     Test timeout of 60000ms exceeded.
+      1     [firefox] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel ────
+      1     [firefox] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others ─────────────────
+      1   1) [firefox] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel ───
+      1   2 failed
+      1   2) [firefox] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others ────────────────
+      1 [1/2] [firefox] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+      1 [2/2] [firefox] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+      1 [firefox] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+      1 [firefox] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+== webkit
+exit 1
+      2     Error: page.evaluate: Test timeout of 60000ms exceeded.
+      2     Test timeout of 60000ms exceeded.
+      1     [webkit] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel ─────
+      1     [webkit] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others ──────────────────
+      1   1) [webkit] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel ────
+      1   2 failed
+      1   2) [webkit] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others ─────────────────
+      1 [1/2] [webkit] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+      1 [2/2] [webkit] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+      1 [webkit] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+      1 [webkit] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+#510c97b9
+25ca595 lowland: end programs that compute
+MAIN DONE

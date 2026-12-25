@@ -1,0 +1,14 @@
+typecheck 0
+✔ answers while programs keep its only CPU busy (6110.636912ms)
+✔ signals end a program that computes (3269.886806ms)
+✔ powers off while a program that ignores SIGTERM computes (6055.925227ms)
+== chromium
+exit 1
+  2 failed
+== firefox
+exit 0
+  2 passed (29.2s)
+== webkit
+exit 0
+  2 passed (24.1s)
+OPTA DONE

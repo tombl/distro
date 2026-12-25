@@ -1,0 +1,26 @@
+== chromium
+exit 0
+  3 passed (41.8s)
+== firefox
+exit 0
+  3 passed (1.0m)
+== webkit
+exit 0
+  3 passed (50.1s)
+CASES DONE
+== node killBusyDisk 4
+exit 0
+shared memory: ok
+vm test status: {"exit":0}
+vm test passed
+== node busyCpuDisk 1
+exit 0
+compute: 7100.3 ms
+vm test status: {"exit":0}
+vm test passed
+== node busyCpuDisk 2
+exit 0
+compute: 7360.1 ms
+vm test status: {"exit":0}
+vm test passed
+ALL DONE

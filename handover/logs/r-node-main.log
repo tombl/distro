@@ -1,0 +1,18 @@
+FAIL kill -9, 2 cpus                   15014 ms  close 69  HUNG
+FAIL kill -9, 1 cpu                    15004 ms  close 81  HUNG
+FAIL kill -TERM, 2 cpus                15000 ms  close 61  HUNG
+FAIL kill -ABRT, 2 cpus                15001 ms  close 55  HUNG
+FAIL Ctrl-C in bash, 2 cpus            40005 ms  close 64  HUNG
+FAIL timeout 2 busy                    15003 ms  close 58  HUNG
+FAIL subprocess.run(timeout=2)         30004 ms  close 66  HUNG
+FAIL 2 loops on 2 cpus                 15001 ms  close 57  HUNG
+ok   2 threads take turns, 2 cpus        162 ms  close 54  2 threads, 20 rounds: 47 ms
+FAIL 3 threads take turns, 2 cpus      15002 ms  close 58  HUNG
+FAIL 2 threads take turns, 1 cpu       15007 ms  close 46  HUNG
+ok   2 threads take turns, 4 cpus        224 ms  close 89  2 threads, 20 rounds: 47 ms
+FAIL OCaml-like domain, 1 cpu          15001 ms  close 69  HUNG
+FAIL OCaml-like domain, 2 cpus         15008 ms  close 56  HUNG
+ok   OCaml-like domain, 4 cpus          2053 ms  close 85  domain, 20 rounds: 1956 ms
+ok   fresh pairs                       20781 ms  close 54  all 1221  main 2-1220 cpu 0-0 switches 2+3 thread 29-637 cpu 1-1 switches 0+0 | all 1224  main 2-1224 cpu 0-0 switches 1+1 thread 40-646 cpu 1-1 switches 0+1 | all 1212  main 1-1211 cpu 0-0 switches 1+1 thread 26-632 cpu 1-1 switches 0+0 | all 1215  main 2-1214 cpu 0-0 switches 1+1 thread 28-633 cpu 1-1 switches 0+1 | all 1206  main 2-1206 cpu 0-0 switches 1+1 thread 38-644 cpu 1-1 switches 0+1 | all 1222  main 2-1222 cpu 0-0 switches 1+0 thread 28-640 cpu 1-1 switches 0+0 | all 1226  main 2-1226 cpu 0-0 switches 1+0 thread 30-642 cpu 1-1 switches 0+1 | all 1250  main 2-1249 cpu 0-0 switches 1+1 thread 28-641 cpu 1-1 switches 0+1 | all 1212  main 2-1212 cpu 0-0 switches 1+0 thread 28-639 cpu 1-1 switches 0+1 | all 1224  main 2-1223 cpu 0-0 switches 1+0 thread 39-648 cpu 1-1 switches 0+1 | all 1220  main 2-1220 cpu 0-0 switches 1+0 thread 27-638 cpu 1-1 switches 0+1 | all 1214  main 2-1214 cpu 0-0 switches 1+1 thread 36-649 cpu 1-1 switches 0+1 | all 1218  main 2-1218 cpu 0-0 switches 1+0 thread 27-635 cpu 1-1 switches 0+0 | all 1215  main 2-1215 cpu 0-0 switches 1+0 thread 29-639 cpu 1-1 switches 0+1 | all 1214  main 3-1214 cpu 0-0 switches 1+0 thread 29-636 cpu 1-1 switches 0+1 | all 1210  main 2-1209 cpu 0-0 switches 1+1 thread 29-634 cpu 1-1 switches 0+1
+ok   single fresh                       5303 ms  close 56  all 1214 single switches 2+1 | all 1236 single switches 1+1 | all 1229 single switches 1+1 | all 1208 single switches 1+1
+END

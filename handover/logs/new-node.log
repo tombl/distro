@@ -1,0 +1,17 @@
+ok   kill -9, 2 cpus                     783 ms  close 50  137 | Killed
+ok   kill -9, 1 cpu                     1059 ms  close 40  137 | Killed
+ok   kill -TERM, 2 cpus                  940 ms  close 56  143 | Terminated
+ok   kill -ABRT, 2 cpus                  941 ms  close 46  134 | Aborted
+ok   Ctrl-C in bash, 2 cpus             1362 ms  close 55  ctrl-c ok 8 ms
+ok   timeout 2 busy                     2239 ms  close 54  143 | Terminated
+ok   subprocess.run(timeout=2)          2435 ms  close 52  TimeoutExpired after 2.05 s
+ok   2 loops on 2 cpus                  1807 ms  close 56  listed | 137 | 137 | Killed
+ok   2 threads take turns, 2 cpus        154 ms  close 51  2 threads, 20 rounds: 33 ms
+ok   3 threads take turns, 2 cpus        284 ms  close 52  3 threads, 20 rounds: 168 ms
+ok   2 threads take turns, 1 cpu         277 ms  close 37  2 threads, 20 rounds: 156 ms
+ok   2 threads take turns, 4 cpus        154 ms  close 69  2 threads, 20 rounds: 44 ms
+ok   spin for a flag, 1 cpu              344 ms  close 38  flag after 233 ms
+ok   kill -9 of spinning threads         907 ms  close 50  137 | Killed
+ok   LIMIT handler runs                 1774 ms  close 49  still-running | 137 | Killed
+ok   LIMIT SIGSTOP                      2544 ms  close 50  R | 137 | Killed
+ok   files survive                      4138 ms  close -  "off" | 1310720 | 1

@@ -1,0 +1,26 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/pwrlf5skmn6x976f4w5yzsp55d2axkda-browser-tests-chromium-0.0.0-env.drv'...
+$ playwright test --project=chromium --reporter=line kill-busy.spec.js
+[WebServer] (node:939837) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer] (node:939845) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 2 tests using 1 worker
+
+(node:939852) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/2] [chromium] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+[chromium] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+
+[2/2] [chromium] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+  2 passed (22.4s)

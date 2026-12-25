@@ -1,0 +1,12 @@
+idle guest                         0.24 cores  1000 MB
+status 137, busy processes left: 0
+3 s after killing loop 1           0.06 cores  980 MB
+status 137, busy processes left: 0
+3 s after killing loop 2           0.02 cores  981 MB
+machine closed                     0.00 cores  889 MB
+page closed                        0.03 cores  557 MB
+END ff
+webkit 0 kills: 300 programs in 22861 ms (each 50: 4376, 3840, 3693, 3835, 3553, 3563), longest time the page did not respond 29 ms
+webkit 2 kills: 300 programs in 23551 ms (each 50: 4005, 3758, 3700, 3983, 4130, 3976), longest time the page did not respond 25 ms
+webkit 5 kills: 300 programs in 28781 ms (each 50: 4539, 4619, 4823, 4829, 5073, 4898), longest time the page did not respond 34 ms
+END all

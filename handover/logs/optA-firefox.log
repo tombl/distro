@@ -1,0 +1,26 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/w566vnw9x311ys21nh6nnakdnrq7cvs5-browser-tests-firefox-0.0.0-env.drv'...
+$ playwright test --project=firefox --reporter=line kill-busy.spec.js
+[WebServer] (node:935202) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer] (node:935210) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 2 tests using 1 worker
+
+(node:935217) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/2] [firefox] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+[firefox] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+
+[2/2] [firefox] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+  2 passed (29.2s)

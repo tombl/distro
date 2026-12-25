@@ -1,0 +1,15 @@
+lowland: end programs that compute
+
+A program in a loop without system calls could not be killed: SIGKILL,
+Ctrl-C and timeout did nothing, and sync, shutdown and everything else that
+needed its CPU waited for it. The kernel now lets another worker act for a
+task that runs user code, see tombl/linux.
+
+That needs two things from the host. Each worker gets a name, which the
+kernel uses to say which one a killed task has left behind, and the page can
+end that worker. The page has to know when none of its code can run any more,
+because the memory it writes to may be used again. A browser does not report
+that, so each worker holds a web lock, which it loses only when it has ended.
+
+The test that expected calls to wait for a guest that computes now expects
+answers.

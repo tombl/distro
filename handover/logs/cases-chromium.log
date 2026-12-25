@@ -1,0 +1,39 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+copying path '/nix/store/lcdh6adjdpqj2qxgyr5vam95praaawds-basic-init-grow-while-threads-end-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/abclb85wxqgblf7gjrxf3ymzvsq1qlnr-basic-init-posix-spawn-stress-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/x2cc7g9hsqqwqfmfipxqnsn9wyxmkxjp-basic-init-remote-memory-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/rni756k451xnlwliqfjfcn3b71m7bkqp-basic-init-scheduler-handoff-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/asw5gsh0xa8cy8jj2srcwzkvz1lhqd79-basic-init-busy-cpu-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/fiaapz02i8kz1xqgbr9llsp6aj9yy0dn-basic-init-kill-busy-system.erofs' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/86qs4yizkmzi27qrvhyqykflp2z80msg-lowland-test-assets.drv'...
+building '/nix/store/5sw01c2j35z56xh939ka3k5vls46qp05-browser-tests-chromium-0.0.0-env.drv'...
+Scope: all 5 workspace projects
+✓ Lockfile passes supply-chain policies (verified 5h ago)
+Lockfile is up to date, resolution step is skipped
+Already up to date
+
+Done in 906ms using pnpm v11.13.1
+$ playwright test --project=chromium --reporter=line busy-cases.spec.js
+[WebServer] (node:962392) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer] (node:962400) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 3 tests using 1 worker
+
+(node:962407) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/3] [chromium] › tests/busy-cases.spec.js:10:1 › kill-busy.c
+[chromium] › tests/busy-cases.spec.js:10:1 › kill-busy.c
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+
+[2/3] [chromium] › tests/busy-cases.spec.js:15:3 › busy-cpu.c on 1 cpus
+[3/3] [chromium] › tests/busy-cases.spec.js:15:3 › busy-cpu.c on 2 cpus
+  3 passed (41.8s)

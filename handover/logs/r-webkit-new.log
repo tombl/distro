@@ -1,0 +1,22 @@
+ok   kill -9, 2 cpus                    1000 ms  close 11  137 | Killed
+ok   kill -9, 1 cpu                     1269 ms  close 12  137 | Killed
+ok   kill -TERM, 2 cpus                 1333 ms  close 15  143 | Terminated
+ok   kill -ABRT, 2 cpus                 1244 ms  close 5  134 | Aborted
+ok   Ctrl-C in bash, 2 cpus             1796 ms  close 10  ctrl-c ok 6 ms
+ok   timeout 2 busy                     2677 ms  close 15  143 | Terminated
+ok   subprocess.run(timeout=2)          2768 ms  close 8  TimeoutExpired after 2.10 s
+ok   2 loops on 2 cpus                  2564 ms  close 6  listed | 137 | 137 | Killed
+ok   2 threads take turns, 2 cpus        389 ms  close 7  2 threads, 20 rounds: 83 ms
+ok   3 threads take turns, 2 cpus        569 ms  close 7  3 threads, 20 rounds: 372 ms
+ok   2 threads take turns, 1 cpu         484 ms  close 10  2 threads, 20 rounds: 268 ms
+ok   2 threads take turns, 4 cpus        293 ms  close 11  2 threads, 20 rounds: 83 ms
+ok   OCaml-like domain, 1 cpu           4657 ms  close 9  domain, 20 rounds: 4442 ms
+ok   OCaml-like domain, 2 cpus          4819 ms  close 11  domain, 20 rounds: 4514 ms
+ok   OCaml-like domain, 4 cpus          2253 ms  close 8  domain, 20 rounds: 2056 ms
+ok   spin for a flag, 1 cpu              525 ms  close 4  flag after 300 ms
+ok   kill -9 of spinning threads        1560 ms  close 10  137 | Killed
+FAIL memory grows as killed end        58001 ms  close 28  HUNG
+ok   LIMIT handler runs                 2470 ms  close 5  still-running | 137 | Killed
+ok   LIMIT SIGSTOP                      2690 ms  close 15  R | 137 | Killed
+ok   files survive                      4798 ms  close -  "off" | 1310720 | 1
+END webkit 1

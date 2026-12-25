@@ -1,0 +1,22 @@
+FAIL OCaml-like domain, 1 cpu           6006 ms  close 50  HUNG
+FAIL OCaml-like domain, 1 cpu           6000 ms  close 45  HUNG
+FAIL OCaml-like domain, 1 cpu           6003 ms  close 49  HUNG
+FAIL OCaml-like domain, 1 cpu           6001 ms  close 46  HUNG
+FAIL OCaml-like domain, 1 cpu           6002 ms  close 50  HUNG
+FAIL OCaml-like domain, 2 cpus          6003 ms  close 60  HUNG
+FAIL OCaml-like domain, 2 cpus          6002 ms  close 54  HUNG
+FAIL OCaml-like domain, 2 cpus          6002 ms  close 61  HUNG
+FAIL OCaml-like domain, 2 cpus          6003 ms  close 66  HUNG
+FAIL OCaml-like domain, 2 cpus          6003 ms  close 55  HUNG
+ok   OCaml-like domain, 4 cpus          2132 ms  close 72  domain, 20 rounds: 2005 ms
+ok   OCaml-like domain, 4 cpus          2106 ms  close 78  domain, 20 rounds: 1968 ms
+ok   OCaml-like domain, 4 cpus          2130 ms  close 81  domain, 20 rounds: 2003 ms
+ok   OCaml-like domain, 4 cpus          2092 ms  close 78  domain, 20 rounds: 1998 ms
+ok   OCaml-like domain, 4 cpus          2095 ms  close 85  domain, 20 rounds: 1969 ms
+ok   2 threads take turns, 2 cpus        273 ms  close 67  2 threads, 20 rounds: 94 ms
+ok   2 threads take turns, 2 cpus        178 ms  close 58  2 threads, 20 rounds: 42 ms
+ok   2 threads take turns, 2 cpus        202 ms  close 55  2 threads, 20 rounds: 57 ms
+ok   2 threads take turns, 2 cpus        180 ms  close 52  2 threads, 20 rounds: 33 ms
+ok   2 threads take turns, 2 cpus        163 ms  close 55  2 threads, 20 rounds: 49 ms
+FAIL kill -ABRT, 2 cpus                 6007 ms  close 70  HUNG
+END

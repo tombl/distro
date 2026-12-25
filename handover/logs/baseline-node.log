@@ -1,0 +1,17 @@
+FAIL kill -9, 2 cpus                   15016 ms  close 60  HUNG
+FAIL kill -9, 1 cpu                    15000 ms  close 43  HUNG
+FAIL kill -TERM, 2 cpus                15002 ms  close 56  HUNG
+FAIL kill -QUIT, 2 cpus                15001 ms  close 49  HUNG
+FAIL Ctrl-C in bash, 2 cpus            40002 ms  close 43  HUNG
+FAIL timeout 2 busy                    15004 ms  close 61  HUNG
+FAIL subprocess.run(timeout=2)         30005 ms  close 58  HUNG
+FAIL 2 loops on 2 cpus                 15001 ms  close 67  HUNG
+ok   2 threads take turns, 2 cpus        207 ms  close 51  2 threads, 20 rounds: 48 ms
+FAIL 3 threads take turns, 2 cpus      15002 ms  close 53  HUNG
+FAIL 2 threads take turns, 1 cpu       15003 ms  close 46  HUNG
+ok   2 threads take turns, 4 cpus        396 ms  close 49  2 threads, 20 rounds: 107 ms
+FAIL spin for a flag, 1 cpu            15000 ms  close 45  HUNG
+FAIL kill -9 of spinning threads       15002 ms  close 61  HUNG
+FAIL LIMIT handler runs                15004 ms  close 67  HUNG
+FAIL LIMIT SIGSTOP                     15002 ms  close 43  HUNG
+FAIL files survive                     15000 ms  close -  "HUNG" | 0

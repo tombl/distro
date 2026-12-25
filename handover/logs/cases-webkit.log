@@ -1,0 +1,26 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/696x0vg6l0n9ylhkz5fg3dsyzxqdnc1w-browser-tests-webkit-0.0.0-env.drv'...
+$ playwright test --project=webkit --reporter=line busy-cases.spec.js
+[WebServer] (node:967160) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer] (node:967170) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 3 tests using 1 worker
+
+(node:967177) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/3] [webkit] › tests/busy-cases.spec.js:10:1 › kill-busy.c
+[webkit] › tests/busy-cases.spec.js:10:1 › kill-busy.c
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+
+[2/3] [webkit] › tests/busy-cases.spec.js:15:3 › busy-cpu.c on 1 cpus
+[3/3] [webkit] › tests/busy-cases.spec.js:15:3 › busy-cpu.c on 2 cpus
+  3 passed (50.1s)

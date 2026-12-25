@@ -1,0 +1,74 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/iifygpm702hd77gjgxwqqc4qwv68wpch-browser-tests-webkit-0.0.0-env.drv'...
+$ playwright test --project=webkit --reporter=line kill-busy.spec.js --timeout=60000
+[WebServer] (node:953905) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer] (node:953913) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+
+Running 2 tests using 1 worker
+
+(node:953922) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/2] [webkit] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+[webkit] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+
+  1) [webkit] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel ────
+
+    Test timeout of 60000ms exceeded.
+
+    Error: page.evaluate: Test timeout of 60000ms exceeded.
+
+       9 |
+      10 | test("signals end programs that never enter the kernel", async ({ page }) => {
+    > 11 |   const { stdout, status } = await page.evaluate(() => globalThis.killBusy());
+         |                                         ^
+      12 |   expect(stdout).toBe("KILL 137\nTERM 143\ntimeout 143\nraces 30\n");
+      13 |   expect(status).toEqual({ code: 0, signal: null, success: true });
+      14 | });
+        at /home/user/workspace/repo/packages/browser-tests/tests/kill-busy.spec.js:11:41
+
+    Error Context: test-results/kill-busy-signals-end-programs-that-never-enter-the-kernel-webkit/error-context.md
+
+
+(node:956347) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[2/2] [webkit] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+[webkit] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+
+  2) [webkit] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others ─────────────────
+
+    Test timeout of 60000ms exceeded.
+
+    Error: page.evaluate: Test timeout of 60000ms exceeded.
+
+      15 |
+      16 | test("loops leave time on a cpu to others", async ({ page }) => {
+    > 17 |   const { stdout, status } = await page.evaluate(() => globalThis.shareBusyCpu());
+         |                                         ^
+      18 |   expect(stdout).toBe("program\nunmount\nsync\ncaches\n49999995000000\n137\n137\n");
+      19 |   expect(status).toEqual({ code: 0, signal: null, success: true });
+      20 | });
+        at /home/user/workspace/repo/packages/browser-tests/tests/kill-busy.spec.js:17:41
+
+    Error Context: test-results/kill-busy-loops-leave-time-on-a-cpu-to-others-webkit/error-context.md
+
+
+  2 failed
+    [webkit] › tests/kill-busy.spec.js:10:1 › signals end programs that never enter the kernel ─────
+    [webkit] › tests/kill-busy.spec.js:16:1 › loops leave time on a cpu to others ──────────────────
+/home/user/workspace/repo/packages/browser-tests:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] @lowland/browser-tests@ test: `playwright test --project=webkit --reporter=line kill-busy.spec.js --timeout=60000`
+Exit status 1

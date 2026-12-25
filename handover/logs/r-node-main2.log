@@ -1,0 +1,4 @@
+FAIL spin for a flag, 1 cpu            15002 ms  close 47  HUNG
+FAIL kill -9 of spinning threads       15015 ms  close 88  HUNG
+FAIL files survive                     15001 ms  close -  "HUNG" | 0
+END

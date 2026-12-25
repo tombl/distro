@@ -1,0 +1,10 @@
+== main
+tty=True loops=0 shell=True: ended with 143 after 114 ms
+tty=True loops=2 shell=True: ended with 143 after 114 ms
+tty=False loops=0 shell=True: ended with -15 after 64 ms
+tty=False loops=2 shell=True: ended with -15 after 64 ms
+== new
+tty=True loops=0 shell=True: ended with 143 after 115 ms
+tty=True loops=2 shell=True: ended with 143 after 165 ms
+tty=False loops=0 shell=True: ended with -15 after 64 ms
+tty=False loops=2 shell=True: ended with -15 after 64 ms

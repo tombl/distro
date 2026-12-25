@@ -1,0 +1,53 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+make: Entering directory '/home/user/workspace/repos/linux-pin'
+make[1]: Entering directory '/home/user/workspace/kbuild/pin'
+  CC      arch/wasm/kernel/user_mode.o
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/kernel/user_mode.c:39:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/entry-common.h:6:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq-entry-common.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/syscalls.h:95:
+In file included from /home/user/workspace/repos/linux-pin/include/trace/syscall.h:7:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/trace_events.h:9:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/hardirq.h:11:
+In file included from ./arch/wasm/include/generated/asm/hardirq.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/asm-generic/hardirq.h:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq.h:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/io.h:12:
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/include/asm/io.h:59:
+/home/user/workspace/repos/linux-pin/include/asm-generic/io.h:1209:55: warning: performing pointer arithmetic on a null pointer has undefined behavior [-Wnull-pointer-arithmetic]
+ 1209 |         return (port > MMIO_UPPER_LIMIT) ? NULL : PCI_IOBASE + port;
+      |                                                   ~~~~~~~~~~ ^
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/kernel/user_mode.c:39:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/entry-common.h:6:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq-entry-common.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/syscalls.h:95:
+In file included from /home/user/workspace/repos/linux-pin/include/trace/syscall.h:7:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/trace_events.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/perf_event.h:53:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/security.h:35:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bpf.h:32:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/memcontrol.h:23:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/writeback.h:13:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/blk_types.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bvec.h:10:
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:234:63: warning: parameter 'vaddr' set but not used [-Wunused-but-set-parameter]
+  234 | static inline void clear_user_pages(void *addr, unsigned long vaddr,
+      |                                                               ^
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:235:16: warning: parameter 'page' set but not used [-Wunused-but-set-parameter]
+  235 |                 struct page *page, unsigned int npages)
+      |                              ^
+3 warnings generated.
+  AR      arch/wasm/kernel/built-in.a
+  AR      arch/wasm/built-in.a
+  AR      built-in.a
+  AR      vmlinux.a
+  LD      vmlinux.o
+  WAT     arch/wasm/vmlinux.wat
+  GEN     arch/wasm/sections.json
+  OBJCOPY vmlinux.wasm
+make[1]: Leaving directory '/home/user/workspace/kbuild/pin'
+make: Leaving directory '/home/user/workspace/repos/linux-pin'

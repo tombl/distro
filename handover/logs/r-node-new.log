@@ -1,0 +1,25 @@
+ok   kill -9, 2 cpus                     946 ms  close 57  137 | Killed
+ok   kill -9, 1 cpu                      931 ms  close 42  137 | Killed
+ok   kill -TERM, 2 cpus                 1001 ms  close 81  143 | Terminated
+ok   kill -ABRT, 2 cpus                  945 ms  close 53  134 | Aborted
+ok   Ctrl-C in bash, 2 cpus             1420 ms  close 59  ctrl-c ok 9 ms
+ok   timeout 2 busy                     2245 ms  close 51  143 | Terminated
+ok   subprocess.run(timeout=2)          2416 ms  close 57  TimeoutExpired after 2.05 s
+ok   2 loops on 2 cpus                  1780 ms  close 55  listed | 137 | 137 | Killed
+ok   2 threads take turns, 2 cpus        149 ms  close 54  2 threads, 20 rounds: 38 ms
+ok   3 threads take turns, 2 cpus        292 ms  close 56  3 threads, 20 rounds: 180 ms
+ok   2 threads take turns, 1 cpu         276 ms  close 45  2 threads, 20 rounds: 160 ms
+ok   2 threads take turns, 4 cpus        153 ms  close 75  2 threads, 20 rounds: 33 ms
+ok   OCaml-like domain, 1 cpu           4553 ms  close 40  domain, 20 rounds: 4457 ms
+ok   OCaml-like domain, 2 cpus          5402 ms  close 60  domain, 20 rounds: 5278 ms
+ok   OCaml-like domain, 4 cpus          2032 ms  close 70  domain, 20 rounds: 1950 ms
+ok   fresh pairs                       20952 ms  close 60  all 1229  main 1-1229 cpu 0-0 switches 2+3 thread 30-637 cpu 1-1 switches 0+1 | all 1209  main 1-1208 cpu 0-0 switches 1+2 thread 45-651 cpu 1-1 switches 0+2 | all 1221  main 2-1221 cpu 0-0 switches 1+2 thread 31-636 cpu 1-1 switches 0+3 | all 1213  main 2-1212 cpu 0-0 switches 1+4 thread 40-649 cpu 1-1 switches 0+4 | all 1239  main 2-1238 cpu 0-0 switches 1+2 thread 30-636 cpu 1-1 switches 0+2 | all 1214  main 2-1214 cpu 0-0 switches 1+1 thread 31-637 cpu 1-1 switches 0+3 | all 1217  main 2-1216 cpu 0-0 switches 1+2 thread 30-650 cpu 1-1 switches 0+4 | all 1210  main 2-1210 cpu 0-0 switches 1+1 thread 30-638 cpu 1-1 switches 0+5 | all 1207  main 2-1207 cpu 0-0 switches 1+1 thread 29-636 cpu 1-1 switches 0+3 | all 1266  main 2-1266 cpu 0-0 switches 1+2 thread 29-634 cpu 1-1 switches 0+3 | all 1236  main 1-1236 cpu 0-0 switches 1+0 thread 31-652 cpu 1-1 switches 0+3 | all 1214  main 2-1214 cpu 0-0 switches 1+3 thread 33-641 cpu 1-1 switches 0+2 | all 1216  main 2-1216 cpu 0-1 switches 1+2 thread 42-652 cpu 1-1 switches 0+5 | all 1231  main 2-1231 cpu 0-0 switches 1+4 thread 31-657 cpu 1-1 switches 0+2 | all 1243  main 3-1242 cpu 0-0 switches 1+2 thread 42-658 cpu 1-1 switches 0+2 | all 1217  main 2-1216 cpu 0-0 switches 1+2 thread 32-647 cpu 1-1 switches 0+1
+ok   single fresh                       5299 ms  close 55  all 1242 single switches 2+1 | all 1238 single switches 1+2 | all 1212 single switches 1+1 | all 1228 single switches 1+4
+ok   original pairs                    15492 ms  close 57  all 1405  main 2-1393  thread 29-1404 | all 2436  main 2-1967  thread 38-2435 | all 2778  main 2-2555  thread 39-2777 | all 2322  main 1-2241  thread 30-2321 | all 3425  main 2-3425  thread 32-3151 | all 2544  main 1-2127  thread 30-2543
+ok   few fresh                          5346 ms  close 63  all 1234  main 2-1233 cpu 0-0 switches 2+4 thread 29-640 cpu 1-1 switches 0+1 | all 1221  main 1-1220 cpu 0-0 switches 1+2 thread 32-642 cpu 1-1 switches 0+2 | all 1236  main 2-1236 cpu 0-0 switches 1+5 thread 41-648 cpu 1-1 switches 0+3 | all 1217  main 2-1217 cpu 0-0 switches 1+4 thread 31-638 cpu 1-1 switches 0+2
+ok   pair of computing threads          5815 ms  close 60  all 1207  main 1-1206 cpu 1-1 switches 5+6 thread 30-639 cpu 0-0 switches 0+1 | all 644  main 1-610 cpu 1-1 switches 5+7 thread 32-643 cpu 0-0 switches 0+3 | all 639  main 1-609 cpu 1-1 switches 6+11 thread 30-638 cpu 0-0 switches 0+4 | all 651  main 0-609 cpu 1-1 switches 7+13 thread 35-650 cpu 0-0 switches 0+4 | all 641  main 0-608 cpu 1-1 switches 8+17 thread 33-640 cpu 0-0 switches 0+5 | all 644  main 0-609 cpu 1-1 switches 9+20 thread 33-644 cpu 0-0 switches 0+4 | all 638  main 0-613 cpu 1-1 switches 10+24 thread 31-638 cpu 0-0 switches 0+6 | all 636  main 0-609 cpu 1-1 switches 11+28 thread 30-636 cpu 0-0 switches 0+6
+ok   spin for a flag, 1 cpu              373 ms  close 49  flag after 250 ms
+ok   kill -9 of spinning threads        1116 ms  close 55  137 | Killed
+ok   LIMIT handler runs                 2087 ms  close 54  still-running | 137 | Killed
+ok   LIMIT SIGSTOP                      1925 ms  close 58  R | 137 | Killed
+ok   files survive                      3910 ms  close -  "off" | 1310720 | 1

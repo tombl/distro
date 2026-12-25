@@ -1,0 +1,2 @@
+main "STILL RUNNING after 10 s" 10012 ms
+repo {"success":false,"code":0,"signal":"SIGTERM"} 39 ms

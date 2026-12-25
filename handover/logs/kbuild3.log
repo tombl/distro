@@ -1,0 +1,12 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+make: Entering directory '/home/user/workspace/repos/linux-pin'
+make[1]: Entering directory '/home/user/workspace/kbuild/pin'
+  WAT     arch/wasm/vmlinux.wat
+  GEN     arch/wasm/sections.json
+  OBJCOPY vmlinux.wasm
+make[1]: Leaving directory '/home/user/workspace/kbuild/pin'
+make: Leaving directory '/home/user/workspace/repos/linux-pin'

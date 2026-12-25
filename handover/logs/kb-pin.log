@@ -1,0 +1,221 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+make: Entering directory '/home/user/workspace/repos/linux-pin'
+make[1]: Entering directory '/home/user/workspace/kbuild/pin'
+  CC      kernel/bounds.s
+  CC      arch/wasm/kernel/asm-offsets.s
+  CC      kernel/sched/rq-offsets.s
+In file included from /home/user/workspace/repos/linux-pin/kernel/sched/rq-offsets.c:5:
+In file included from /home/user/workspace/repos/linux-pin/kernel/sched/sched.h:28:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/cgroup_api.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/cgroup.h:27:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/kernel_stat.h:8:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/interrupt.h:11:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/hardirq.h:11:
+In file included from ./arch/wasm/include/generated/asm/hardirq.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/asm-generic/hardirq.h:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq.h:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/io.h:12:
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/include/asm/io.h:59:
+/home/user/workspace/repos/linux-pin/include/asm-generic/io.h:1209:55: warning: performing pointer arithmetic on a null pointer has undefined behavior [-Wnull-pointer-arithmetic]
+ 1209 |         return (port > MMIO_UPPER_LIMIT) ? NULL : PCI_IOBASE + port;
+      |                                                   ~~~~~~~~~~ ^
+In file included from /home/user/workspace/repos/linux-pin/kernel/sched/rq-offsets.c:5:
+In file included from /home/user/workspace/repos/linux-pin/kernel/sched/sched.h:47:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/memcontrol.h:23:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/writeback.h:13:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/blk_types.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bvec.h:10:
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:234:63: warning: parameter 'vaddr' set but not used [-Wunused-but-set-parameter]
+  234 | static inline void clear_user_pages(void *addr, unsigned long vaddr,
+      |                                                               ^
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:235:16: warning: parameter 'page' set but not used [-Wunused-but-set-parameter]
+  235 |                 struct page *page, unsigned int npages)
+      |                              ^
+3 warnings generated.
+  CC      security/commoncap.o
+  CC      ipc/mqueue.o
+  CC      init/main.o
+  CC      ipc/msgutil.o
+  CC      arch/wasm/kernel/binfmt_wasm.o
+  CC      kernel/fork.o
+  CC      mm/filemap.o
+  CC      fs/open.o
+In file included from /home/user/workspace/repos/linux-pin/ipc/mqueue.c:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/pagemap.h:11:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/highmem.h:12:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/hardirq.h:11:
+In file included from ./arch/wasm/include/generated/asm/hardirq.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/asm-generic/hardirq.h:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq.h:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/io.h:12:
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/include/asm/io.h:59:
+/home/user/workspace/repos/linux-pin/include/asm-generic/io.h:1209:55: warning: performing pointer arithmetic on a null pointer has undefined behavior [-Wnull-pointer-arithmetic]
+ 1209 |         return (port > MMIO_UPPER_LIMIT) ? NULL : PCI_IOBASE + port;
+      |                                                   ~~~~~~~~~~ ^
+In file included from /home/user/workspace/repos/linux-pin/init/main.c:22:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/syscalls.h:95:
+In file included from /home/user/workspace/repos/linux-pin/include/trace/syscall.h:7:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/trace_events.h:9:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/hardirq.h:11:
+In file included from ./arch/wasm/include/generated/asm/hardirq.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/asm-generic/hardirq.h:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq.h:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/io.h:12:
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/include/asm/io.h:59:
+/home/user/workspace/repos/linux-pin/include/asm-generic/io.h:1209:55: warning: performing pointer arithmetic on a null pointer has undefined behavior [-Wnull-pointer-arithmetic]
+ 1209 |         return (port > MMIO_UPPER_LIMIT) ? NULL : PCI_IOBASE + port;
+      |                                                   ~~~~~~~~~~ ^
+In file included from /home/user/workspace/repos/linux-pin/ipc/mqueue.c:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/pagemap.h:11:
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:234:63: warning: parameter 'vaddr' set but not used [-Wunused-but-set-parameter]
+  234 | static inline void clear_user_pages(void *addr, unsigned long vaddr,
+      |                                                               ^
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:235:16: warning: parameter 'page' set but not used [-Wunused-but-set-parameter]
+  235 |                 struct page *page, unsigned int npages)
+      |                              ^
+In file included from /home/user/workspace/repos/linux-pin/kernel/fork.c:34:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/mempolicy.h:16:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/pagemap.h:11:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/highmem.h:12:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/hardirq.h:11:
+In file included from ./arch/wasm/include/generated/asm/hardirq.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/asm-generic/hardirq.h:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq.h:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/io.h:12:
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/include/asm/io.h:59:
+/home/user/workspace/repos/linux-pin/include/asm-generic/io.h:1209:55: warning: performing pointer arithmetic on a null pointer has undefined behavior [-Wnull-pointer-arithmetic]
+ 1209 |         return (port > MMIO_UPPER_LIMIT) ? NULL : PCI_IOBASE + port;
+      |                                                   ~~~~~~~~~~ ^
+In file included from /home/user/workspace/repos/linux-pin/kernel/fork.c:34:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/mempolicy.h:16:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/pagemap.h:11:
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:234:63: warning: parameter 'vaddr' set but not used [-Wunused-but-set-parameter]
+  234 | static inline void clear_user_pages(void *addr, unsigned long vaddr,
+      |                                                               ^
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:235:16: warning: parameter 'page' set but not used [-Wunused-but-set-parameter]
+  235 |                 struct page *page, unsigned int npages)
+      |                              ^
+In file included from /home/user/workspace/repos/linux-pin/init/main.c:22:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/syscalls.h:95:
+In file included from /home/user/workspace/repos/linux-pin/include/trace/syscall.h:7:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/trace_events.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/perf_event.h:53:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/security.h:35:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bpf.h:32:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/memcontrol.h:23:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/writeback.h:13:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/blk_types.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bvec.h:10:
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:234:63: warning: parameter 'vaddr' set but not used [-Wunused-but-set-parameter]
+  234 | static inline void clear_user_pages(void *addr, unsigned long vaddr,
+      |                                                               ^
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:235:16: warning: parameter 'page' set but not used [-Wunused-but-set-parameter]
+  235 |                 struct page *page, unsigned int npages)
+      |                              ^
+In file included from /home/user/workspace/repos/linux-pin/security/commoncap.c:9:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/lsm_hooks.h:29:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/security.h:35:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bpf.h:32:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/memcontrol.h:13:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/cgroup.h:27:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/kernel_stat.h:8:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/interrupt.h:11:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/hardirq.h:11:
+In file included from ./arch/wasm/include/generated/asm/hardirq.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/asm-generic/hardirq.h:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq.h:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/io.h:12:
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/include/asm/io.h:59:
+/home/user/workspace/repos/linux-pin/include/asm-generic/io.h:1209:55: warning: performing pointer arithmetic on a null pointer has undefined behavior [-Wnull-pointer-arithmetic]
+ 1209 |         return (port > MMIO_UPPER_LIMIT) ? NULL : PCI_IOBASE + port;
+      |                                                   ~~~~~~~~~~ ^
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/kernel/binfmt_wasm.c:8:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/highmem.h:12:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/hardirq.h:11:
+In file included from ./arch/wasm/include/generated/asm/hardirq.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/asm-generic/hardirq.h:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq.h:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/io.h:12:
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/include/asm/io.h:59:
+/home/user/workspace/repos/linux-pin/include/asm-generic/io.h:1209:55: warning: performing pointer arithmetic on a null pointer has undefined behavior [-Wnull-pointer-arithmetic]
+ 1209 |         return (port > MMIO_UPPER_LIMIT) ? NULL : PCI_IOBASE + port;
+      |                                                   ~~~~~~~~~~ ^
+In file included from /home/user/workspace/repos/linux-pin/security/commoncap.c:9:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/lsm_hooks.h:29:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/security.h:35:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bpf.h:32:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/memcontrol.h:23:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/writeback.h:13:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/blk_types.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bvec.h:10:
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:234:63: warning: parameter 'vaddr' set but not used [-Wunused-but-set-parameter]
+  234 | static inline void clear_user_pages(void *addr, unsigned long vaddr,
+      |                                                               ^
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:235:16: warning: parameter 'page' set but not used [-Wunused-but-set-parameter]
+  235 |                 struct page *page, unsigned int npages)
+      |                              ^
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/kernel/binfmt_wasm.c:8:
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:234:63: warning: parameter 'vaddr' set but not used [-Wunused-but-set-parameter]
+  234 | static inline void clear_user_pages(void *addr, unsigned long vaddr,
+      |                                                               ^
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:235:16: warning: parameter 'page' set but not used [-Wunused-but-set-parameter]
+  235 |                 struct page *page, unsigned int npages)
+      |                              ^
+In file included from /home/user/workspace/repos/linux-pin/mm/filemap.c:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/kernel_stat.h:8:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/interrupt.h:11:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/hardirq.h:11:
+In file included from ./arch/wasm/include/generated/asm/hardirq.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/asm-generic/hardirq.h:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq.h:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/io.h:12:
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/include/asm/io.h:59:
+/home/user/workspace/repos/linux-pin/include/asm-generic/io.h:1209:55: warning: performing pointer arithmetic on a null pointer has undefined behavior [-Wnull-pointer-arithmetic]
+ 1209 |         return (port > MMIO_UPPER_LIMIT) ? NULL : PCI_IOBASE + port;
+      |                                                   ~~~~~~~~~~ ^
+In file included from /home/user/workspace/repos/linux-pin/ipc/msgutil.c:9:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/security.h:35:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bpf.h:32:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/memcontrol.h:13:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/cgroup.h:27:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/kernel_stat.h:8:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/interrupt.h:11:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/hardirq.h:11:
+In file included from ./arch/wasm/include/generated/asm/hardirq.h:1:
+In file included from /home/user/workspace/repos/linux-pin/include/asm-generic/hardirq.h:17:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/irq.h:20:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/io.h:12:
+In file included from /home/user/workspace/repos/linux-pin/arch/wasm/include/asm/io.h:59:
+/home/user/workspace/repos/linux-pin/include/asm-generic/io.h:1209:55: warning: performing pointer arithmetic on a null pointer has undefined behavior [-Wnull-pointer-arithmetic]
+ 1209 |         return (port > MMIO_UPPER_LIMIT) ? NULL : PCI_IOBASE + port;
+      |                                                   ~~~~~~~~~~ ^
+In file included from /home/user/workspace/repos/linux-pin/mm/filemap.c:23:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/swap.h:9:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/memcontrol.h:23:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/writeback.h:13:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/blk_types.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bvec.h:10:
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:234:63: warning: parameter 'vaddr' set but not used [-Wunused-but-set-parameter]
+  234 | static inline void clear_user_pages(void *addr, unsigned long vaddr,
+      |                                                               ^
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:235:16: warning: parameter 'page' set but not used [-Wunused-but-set-parameter]
+  235 |                 struct page *page, unsigned int npages)
+      |                              ^
+In file included from /home/user/workspace/repos/linux-pin/ipc/msgutil.c:9:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/security.h:35:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bpf.h:32:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/memcontrol.h:23:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/writeback.h:13:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/blk_types.h:10:
+In file included from /home/user/workspace/repos/linux-pin/include/linux/bvec.h:10:
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:234:63: warning: parameter 'vaddr' set but not used [-Wunused-but-set-parameter]
+  234 | static inline void clear_user_pages(void *addr, unsigned long vaddr,
+      |                                                               ^
+/home/user/workspace/repos/linux-pin/include/linux/highmem.h:235:16: warning: parameter 'page' set but not used [-Wunused-but-set-parameter]
+  235 |                 struct page *page, unsigned int npages)
+      |                              ^
+3 warnings generated.

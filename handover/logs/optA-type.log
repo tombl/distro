@@ -1,0 +1,95 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+$ pnpm --filter=lowland build && pnpm --recursive check
+$ pnpm wat && tsc
+$ node wat.js
+Scope: 4 of 5 workspace projects
+packages/lowland check$ pnpm wat && tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test
+packages/lowland check: $ node wat.js
+packages/lowland check: Done
+apps/bridge-site check$ playwright test --list
+packages/browser-tests check$ playwright test --list
+packages/runner check$ tsc --noEmit && tsc -p tests
+packages/runner check: Done
+apps/bridge-site check: Listing tests:
+apps/bridge-site check:   [chromium] › bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+apps/bridge-site check:   [chromium] › bridge.spec.js:50:1 › echoes a posted request body
+apps/bridge-site check:   [chromium] › bridge.spec.js:71:1 › rejects a non-port origin without a VM
+apps/bridge-site check:   [chromium] › bridge.spec.js:84:1 › returns to the connecting page when the VM vanishes
+apps/bridge-site check:   [chromium] › bridge.spec.js:102:1 › waits for a busy VM page after the worker restarts
+apps/bridge-site check:   [chromium] › bridge.spec.js:130:1 › returns guest handler errors as plain text
+apps/bridge-site check:   [chromium] › bridge.spec.js:146:1 › close() tears down the provider iframe
+apps/bridge-site check:   [chromium] › guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+apps/bridge-site check:   [firefox] › bridge.spec.js:33:1 › binds an origin nothing pre-declared on a cold navigation
+apps/bridge-site check:   [firefox] › bridge.spec.js:50:1 › echoes a posted request body
+apps/bridge-site check:   [firefox] › bridge.spec.js:71:1 › rejects a non-port origin without a VM
+apps/bridge-site check:   [firefox] › bridge.spec.js:84:1 › returns to the connecting page when the VM vanishes
+apps/bridge-site check:   [firefox] › bridge.spec.js:102:1 › waits for a busy VM page after the worker restarts
+apps/bridge-site check:   [firefox] › bridge.spec.js:130:1 › returns guest handler errors as plain text
+apps/bridge-site check:   [firefox] › bridge.spec.js:146:1 › close() tears down the provider iframe
+apps/bridge-site check:   [firefox] › guest.spec.js:8:1 › serves a page from busybox httpd inside a real guest
+apps/bridge-site check: Total: 16 tests in 2 files
+apps/bridge-site check: Done
+packages/browser-tests check: Listing tests:
+packages/browser-tests check:   [chromium] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+packages/browser-tests check:   [chromium] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+packages/browser-tests check:   [chromium] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+packages/browser-tests check:   [chromium] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+packages/browser-tests check:   [chromium] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+packages/browser-tests check:   [chromium] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+packages/browser-tests check:   [chromium] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+packages/browser-tests check:   [chromium] › kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+packages/browser-tests check:   [chromium] › kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+packages/browser-tests check:   [chromium] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+packages/browser-tests check:   [chromium] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+packages/browser-tests check:   [chromium] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+packages/browser-tests check:   [chromium] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+packages/browser-tests check:   [chromium] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+packages/browser-tests check:   [chromium] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+packages/browser-tests check:   [chromium] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+packages/browser-tests check:   [chromium] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+packages/browser-tests check:   [chromium] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+packages/browser-tests check:   [firefox] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+packages/browser-tests check:   [firefox] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+packages/browser-tests check:   [firefox] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+packages/browser-tests check:   [firefox] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+packages/browser-tests check:   [firefox] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+packages/browser-tests check:   [firefox] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+packages/browser-tests check:   [firefox] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+packages/browser-tests check:   [firefox] › kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+packages/browser-tests check:   [firefox] › kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+packages/browser-tests check:   [firefox] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+packages/browser-tests check:   [firefox] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+packages/browser-tests check:   [firefox] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+packages/browser-tests check:   [firefox] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+packages/browser-tests check:   [firefox] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+packages/browser-tests check:   [firefox] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+packages/browser-tests check:   [firefox] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+packages/browser-tests check:   [firefox] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+packages/browser-tests check:   [firefox] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+packages/browser-tests check:   [webkit] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+packages/browser-tests check:   [webkit] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+packages/browser-tests check:   [webkit] › boot.spec.js:18:3 › boots after agent.cpio failed to download
+packages/browser-tests check:   [webkit] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+packages/browser-tests check:   [webkit] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+packages/browser-tests check:   [webkit] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+packages/browser-tests check:   [webkit] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+packages/browser-tests check:   [webkit] › kill-busy.spec.js:10:1 › signals end programs that never enter the kernel
+packages/browser-tests check:   [webkit] › kill-busy.spec.js:16:1 › loops leave time on a cpu to others
+packages/browser-tests check:   [webkit] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+packages/browser-tests check:   [webkit] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+packages/browser-tests check:   [webkit] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+packages/browser-tests check:   [webkit] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+packages/browser-tests check:   [webkit] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+packages/browser-tests check:   [webkit] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+packages/browser-tests check:   [webkit] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+packages/browser-tests check:   [webkit] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+packages/browser-tests check:   [webkit] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+packages/browser-tests check:   [service-worker] › service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+packages/browser-tests check:   [site-live] › site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+packages/browser-tests check:   [site-live] › site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+packages/browser-tests check: Total: 57 tests in 12 files
+packages/browser-tests check: Done

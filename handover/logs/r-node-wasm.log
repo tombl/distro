@@ -1,0 +1,22 @@
+ok   kill -9, 2 cpus                    1081 ms  close 59  137 | Killed
+ok   kill -9, 1 cpu                     1233 ms  close 47  137 | Killed
+ok   kill -TERM, 2 cpus                  959 ms  close 50  143 | Terminated
+ok   kill -ABRT, 2 cpus                  925 ms  close 44  134 | Aborted
+ok   Ctrl-C in bash, 2 cpus             1653 ms  close 63  ctrl-c ok 6 ms
+ok   timeout 2 busy                     2465 ms  close 56  143 | Terminated
+ok   subprocess.run(timeout=2)          2959 ms  close 45  TimeoutExpired after 2.10 s
+ok   2 loops on 2 cpus                  2402 ms  close 49  listed | 137 | 137 | Killed
+ok   2 threads take turns, 2 cpus        375 ms  close 51  2 threads, 20 rounds: 98 ms
+ok   3 threads take turns, 2 cpus        611 ms  close 54  3 threads, 20 rounds: 330 ms
+ok   2 threads take turns, 1 cpu         315 ms  close 43  2 threads, 20 rounds: 170 ms
+ok   2 threads take turns, 4 cpus        181 ms  close 68  2 threads, 20 rounds: 36 ms
+ok   OCaml-like domain, 1 cpu           4478 ms  close 41  domain, 20 rounds: 4366 ms
+ok   OCaml-like domain, 2 cpus          4823 ms  close 53  domain, 20 rounds: 4712 ms
+ok   OCaml-like domain, 4 cpus          2122 ms  close 75  domain, 20 rounds: 2003 ms
+ok   spin for a flag, 1 cpu              346 ms  close 44  flag after 247 ms
+ok   kill -9 of spinning threads        1007 ms  close 49  137 | Killed
+ok   memory grows as killed end        28129 ms  close 75  245.0 | 485.1 | 713.3 | 237.4 | 512.6 | 708.6 | 235.1 | 724.1 | 730.9 | 241.9 | 488.4 | 277.8 | 568.3 | 303.2 | 773.7 | 341.8 | 746.9 | 959.9 | 308.6 | 714.1 | 861.4 | 293.5 | 973.6 | 234.6 | 475.9 | 795.8 | 480	/tmp/t | finished | sh: can't kill pid 54: No such process | sh: can't kill pid 55: No such process | sh: can't kill pid 56: No such process | sh: can't kill pid 69: No such process | sh: can't kill pid 70: No such process | sh: can't kill pid 71: No such process | sh: can't kill pid 84: No such process | sh: can't kill pid 85: No such process | sh: can't kill pid 86: No such process | sh: can't kill pid 100: No such process | sh: can't kill pid 101: No such process | sh: can't kill pid 115: No such process | sh: can't kill pid 116: No such process | sh: can't kill pid 130: No such process | sh: can't kill pid 131: No such process | sh: can't kill pid 145: No such process | sh: can't kill pid 146: No such process | sh: can't kill pid 147: No such process | sh: can't kill pid 160: No such process | sh: can't kill pid 161: No such process | sh: can't kill pid 162: No such process | sh: can't kill pid 175: No such process | sh: can't kill pid 176: No such process | sh: can't kill pid 190: No such process | sh: can't kill pid 191: No such process | sh: can't kill pid 192: No such process
+ok   LIMIT handler runs                 2308 ms  close 54  still-running | 137 | Killed
+ok   LIMIT SIGSTOP                      2259 ms  close 56  R | 137 | Killed
+ok   files survive                      3764 ms  close -  "off" | 1310720 | 1
+END 0

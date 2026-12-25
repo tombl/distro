@@ -1,0 +1,751 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+evaluation warning: stdenv.isLinux is deprecated, use stdenv.hostPlatform.isLinux instead
+evaluation warning: stdenv.isDarwin is deprecated, use stdenv.hostPlatform.isDarwin instead
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+these 23 derivations will be built:
+  /nix/store/rz1276bmnq9gc3in5whq4xz0iak9g6lz-rust-smoke-threads-test-system-apk-repository.drv
+  /nix/store/cfxiga3653q2yisab0sdwfp987jwvrm0-rust-smoke-threads-test-system-image.sh.drv
+  /nix/store/abnr7adqd51m21g6lw5jl8a9gc10z6lr-rust-smoke-threads-test-system.ext4.drv
+  /nix/store/0x826y8bp5gwjrjbm32szlvg6mgssr8m-vm-test-rust-smoke-threads.drv
+  /nix/store/8gdpc48v10f5a9ydy4fygx9m9vr7q9rd-rust-smoke-spawn-test-system-apk-repository.drv
+  /nix/store/k5zy99z45hdp2738l8z6sxin3h8y64p4-rust-smoke-spawn-test-system-image.sh.drv
+  /nix/store/1qn0kvrdf0mljs8wbzfrkhwd41cwhbrp-rust-smoke-spawn-test-system.ext4.drv
+  /nix/store/1zz1aybhjylidjl5ajxp5z7ip8fmp8jw-apk-basic-init-clone-no-vm-0.0.0-r0.drv
+  /nix/store/2wwa1zdd7asw39z9v6fawa85zg2kvvkc-treefmt-check.drv
+  /nix/store/6w7pn465ipqxg7gn5x1nmd99bx2k8q6r-basic-init-clone-proc-reader-test-system-apk-repository.drv
+  /nix/store/wy4dgi4715idn8z0k33s0gh2zk4q17wj-basic-init-clone-no-vm-test-system-apk-repository.drv
+  /nix/store/vi1z7izgh4g3b1yl5j68wcw8pkdcqsg3-basic-init-clone-no-vm-test-system-image.sh.drv
+  /nix/store/vic4jlc3kbi3bjm9b0jjdwl8sniq4qhq-basic-init-clone-no-vm-test-system.ext4.drv
+  /nix/store/7n7by2nm5r8ws8cjy5lfs8jf0fv7npjr-vm-test-basic-init-clone-no-vm.drv
+  /nix/store/har3pwlv2qhy62p9ki07xyasv9pqnmm7-basic-init-clone-proc-reader-test-system-image.sh.drv
+  /nix/store/v6s1cyil8ng3yhz9w6719wqi1fsdfig4-basic-init-clone-proc-reader-test-system.ext4.drv
+  /nix/store/ff7wr6b0zzlz4xj7pjr6lhyxbqna7ff5-vm-test-basic-init-clone-proc-reader.drv
+  /nix/store/p8r5g1acvrcrnz8w6lxj0gxyqcax1k76-vm-test-rust-smoke-spawn.drv
+  /nix/store/piwdi4fvhadpijj14fidvr3mvcffxyvc-runner-rootfs-test-system-image.sh.drv
+  /nix/store/pvizmjv31m6lp5ma4bj0n74ckccgyaid-vm-test-apk-userland.drv
+  /nix/store/scgkmk86kjm58fvj4yj8sk4wr10666iy-vm-test-sdk-run.drv
+  /nix/store/z4ck546w3hlxlysysbdqk7n880yv8581-runner-rootfs-test-system.ext4.drv
+  /nix/store/w1sbrfc9in200cqw7ngah8rxh8nfwvhl-vm-test-runner-rootfs.drv
+these 8 paths will be fetched (24.2 MiB download, 512.0 MiB unpacked):
+  /nix/store/r5rafic7ni1zwg5gvg6f6dxx0dzbv2g5-apk-publish-check
+  /nix/store/yf0pbjwfy5syxhca0w733crfxjb7hhw1-apk-store-reference-check
+  /nix/store/27hilia0d0z9d7qcpsvnxwajj2wppzfz-apk-userland-test-system.ext4
+  /nix/store/jrav3gd3gp357a8gjphrlfjc37y40zxi-image-modes-check
+  /nix/store/4qryl9kicwzmk0ly3x0yxp4w6zd5b0v5-image-resolver-check
+  /nix/store/c0vg1wlkc8281nicc9f5na7g6496g9mj-linux-guest-agent-abi-check-static-wasm32-unknown-linux-musl-0.0.0
+  /nix/store/asxfzqrrs1kxk7sj57vczn30cpy2c1zx-sdk-run-test-system.ext4
+  /nix/store/dv107dj1qqjc7pfq8wq0mh9dyyihw2pm-vm-test-protocol-check
+copying path '/nix/store/yf0pbjwfy5syxhca0w733crfxjb7hhw1-apk-store-reference-check' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/r5rafic7ni1zwg5gvg6f6dxx0dzbv2g5-apk-publish-check' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/jrav3gd3gp357a8gjphrlfjc37y40zxi-image-modes-check' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/4qryl9kicwzmk0ly3x0yxp4w6zd5b0v5-image-resolver-check' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/c0vg1wlkc8281nicc9f5na7g6496g9mj-linux-guest-agent-abi-check-static-wasm32-unknown-linux-musl-0.0.0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/dv107dj1qqjc7pfq8wq0mh9dyyihw2pm-vm-test-protocol-check' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/2wwa1zdd7asw39z9v6fawa85zg2kvvkc-treefmt-check.drv'...
+copying path '/nix/store/27hilia0d0z9d7qcpsvnxwajj2wppzfz-apk-userland-test-system.ext4' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/asxfzqrrs1kxk7sj57vczn30cpy2c1zx-sdk-run-test-system.ext4' from 'https://linuxwasm.cachix.org'...
+treefmt-check> traversed 551 files
+treefmt-check> emitted 551 files for processing
+treefmt-check> formatted 551 files (0 changed) in 3.793s
+building '/nix/store/piwdi4fvhadpijj14fidvr3mvcffxyvc-runner-rootfs-test-system-image.sh.drv'...
+runner-rootfs-test-system-image.sh> structuredAttrs is enabled
+building '/nix/store/6w7pn465ipqxg7gn5x1nmd99bx2k8q6r-basic-init-clone-proc-reader-test-system-apk-repository.drv'...
+basic-init-clone-proc-reader-test-system-apk-repository> WARNING: staging/basic-init-clone-proc-reader-0.0.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+basic-init-clone-proc-reader-test-system-apk-repository> Index has 1 packages (of which 1 are new)
+building '/nix/store/8gdpc48v10f5a9ydy4fygx9m9vr7q9rd-rust-smoke-spawn-test-system-apk-repository.drv'...
+rust-smoke-spawn-test-system-apk-repository> WARNING: staging/busybox-1.37.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+rust-smoke-spawn-test-system-apk-repository> WARNING: staging/rust-smoke-0.0.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+rust-smoke-spawn-test-system-apk-repository> Index has 2 packages (of which 2 are new)
+building '/nix/store/rz1276bmnq9gc3in5whq4xz0iak9g6lz-rust-smoke-threads-test-system-apk-repository.drv'...
+rust-smoke-threads-test-system-apk-repository> WARNING: staging/busybox-1.37.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+rust-smoke-threads-test-system-apk-repository> WARNING: staging/rust-smoke-0.0.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+rust-smoke-threads-test-system-apk-repository> Index has 2 packages (of which 2 are new)
+building '/nix/store/k5zy99z45hdp2738l8z6sxin3h8y64p4-rust-smoke-spawn-test-system-image.sh.drv'...
+rust-smoke-spawn-test-system-image.sh> structuredAttrs is enabled
+building '/nix/store/har3pwlv2qhy62p9ki07xyasv9pqnmm7-basic-init-clone-proc-reader-test-system-image.sh.drv'...
+basic-init-clone-proc-reader-test-system-image.sh> structuredAttrs is enabled
+building '/nix/store/1qn0kvrdf0mljs8wbzfrkhwd41cwhbrp-rust-smoke-spawn-test-system.ext4.drv'...
+rust-smoke-spawn-test-system.ext4> (1/2) Installing busybox (1.37.0-r0)
+rust-smoke-spawn-test-system.ext4> 7  0%                                             87 15% #######                                     87 31% ##############                              87 47% #####################                       87 63% ############################                87 69% ##############################              8(2/2) Installing rust-smoke (0.0.0-r0)
+rust-smoke-spawn-test-system.ext4> 7 69% ##############################              87 77% #################################           87 92% ########################################    87100% ############################################8OK: 1583 KiB in 2 packages
+building '/nix/store/v6s1cyil8ng3yhz9w6719wqi1fsdfig4-basic-init-clone-proc-reader-test-system.ext4.drv'...
+basic-init-clone-proc-reader-test-system.ext4> (1/1) Installing basic-init-clone-proc-reader (0.0.0-r0)
+basic-init-clone-proc-reader-test-system.ext4> 7  0%                                             87 21% #########                                   87100% ############################################8OK: 37 KiB in 1 packages
+building '/nix/store/p8r5g1acvrcrnz8w6lxj0gxyqcax1k76-vm-test-rust-smoke-spawn.drv'...
+vm-test-rust-smoke-spawn> random: crng init done
+vm-test-rust-smoke-spawn> printk: legacy bootconsole [earlycon0] enabled
+vm-test-rust-smoke-spawn> Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #97d129c1 SMP 2026-12-25
+vm-test-rust-smoke-spawn> Heap: (ptrval) -> (ptrval) = 22416
+vm-test-rust-smoke-spawn> Stack:        00000000 -> (ptrval) = 65536
+vm-test-rust-smoke-spawn> Core count: 4
+vm-test-rust-smoke-spawn> Zone ranges:
+vm-test-rust-smoke-spawn>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-rust-smoke-spawn> Movable zone start for each node
+vm-test-rust-smoke-spawn> Early memory node ranges
+vm-test-rust-smoke-spawn>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-rust-smoke-spawn> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-rust-smoke-spawn> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-rust-smoke-spawn> percpu: max_distance=0x40000 too large for vmalloc space 0x0
+vm-test-rust-smoke-spawn> percpu: Embedded 1 pages/cpu s18036 r0 d47500 u65536
+vm-test-rust-smoke-spawn> Kernel command line: console=hvc0
+vm-test-rust-smoke-spawn> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-rust-smoke-spawn> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-rust-smoke-spawn> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-rust-smoke-spawn> Sorting __ex_table...
+vm-test-rust-smoke-spawn> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-rust-smoke-spawn> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-rust-smoke-spawn> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+vm-test-rust-smoke-spawn> rcu: Hierarchical RCU implementation.
+vm-test-rust-smoke-spawn> rcu:  RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=4.
+vm-test-rust-smoke-spawn> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-rust-smoke-spawn> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+vm-test-rust-smoke-spawn> NR_IRQS: 256
+vm-test-rust-smoke-spawn> IRQs enabled
+vm-test-rust-smoke-spawn> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-rust-smoke-spawn> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-rust-smoke-spawn> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-rust-smoke-spawn> Console: colour dummy device 80x25
+vm-test-rust-smoke-spawn> pid_max: default: 32768 minimum: 301
+vm-test-rust-smoke-spawn> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-rust-smoke-spawn> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-rust-smoke-spawn> VFS: Finished mounting rootfs on nullfs
+vm-test-rust-smoke-spawn> rcu: Hierarchical SRCU implementation.
+vm-test-rust-smoke-spawn> rcu:  Max phase no-delay instances is 1000.
+vm-test-rust-smoke-spawn> Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+vm-test-rust-smoke-spawn> smp: Bringing up secondary CPUs ...
+vm-test-rust-smoke-spawn> Hello from cpu 1!
+vm-test-rust-smoke-spawn> Hello from cpu 2!
+vm-test-rust-smoke-spawn> Hello from cpu 3!
+vm-test-rust-smoke-spawn> smp: Brought up 1 node, 4 CPUs
+vm-test-rust-smoke-spawn> Memory: 4178624K/4194240K available (8192K reserved, 0K cma-reserved)
+vm-test-rust-smoke-spawn> devtmpfs: initialized
+vm-test-rust-smoke-spawn> posixtimers hash table entries: 2048 (order: 0, 24576 bytes, linear)
+vm-test-rust-smoke-spawn> futex hash table entries: 1024 (65536 bytes on 1 NUMA nodes, total 64 KiB, linear).
+vm-test-rust-smoke-spawn> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-rust-smoke-spawn> pps_core: LinuxPPS API ver. 1 registered
+vm-test-rust-smoke-spawn> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-rust-smoke-spawn> PTP clock support registered
+vm-test-rust-smoke-spawn> clocksource: Switched to clocksource wasm
+vm-test-rust-smoke-spawn> NET: Registered PF_INET protocol family
+vm-test-rust-smoke-spawn> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-rust-smoke-spawn> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-rust-smoke-spawn> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-rust-smoke-spawn> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-rust-smoke-spawn> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-rust-smoke-spawn> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-rust-smoke-spawn> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-rust-smoke-spawn> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-rust-smoke-spawn> Unpacking initramfs...
+vm-test-rust-smoke-spawn> Freeing initrd memory: 1216K
+vm-test-rust-smoke-spawn> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-rust-smoke-spawn> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-rust-smoke-spawn> fuse: init (API version 7.45)
+vm-test-rust-smoke-spawn> io scheduler mq-deadline registered
+vm-test-rust-smoke-spawn> io scheduler kyber registered
+vm-test-rust-smoke-spawn> NET: Registered PF_VSOCK protocol family
+vm-test-rust-smoke-spawn> printk: legacy console [hvc0] enabled
+vm-test-rust-smoke-spawn> printk: legacy bootconsole [earlycon0] disabled
+vm-test-rust-smoke-spawn> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-rust-smoke-spawn> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-rust-smoke-spawn> This architecture does not have kernel memory protection.
+vm-test-rust-smoke-spawn> Run /init as init process
+vm-test-rust-smoke-spawn> erofs (device vda): cannot find valid erofs superblock
+vm-test-rust-smoke-spawn> EXT4-fs (vda): mounted filesystem 17e300de-b06d-40c2-97c2-322ddeedacf5 r/w with ordered data mode. Quota mode: disabled.
+vm-test-rust-smoke-spawn> ok: PATH changed
+vm-test-rust-smoke-spawn> ok: PATH relative to the child's directory
+vm-test-rust-smoke-spawn> ok: PATH without the program
+vm-test-rust-smoke-spawn> ok: user and group
+vm-test-rust-smoke-spawn> ok: group
+vm-test-rust-smoke-spawn> ok: pre_exec
+vm-test-rust-smoke-spawn> ok: pre_exec returning an error
+vm-test-rust-smoke-spawn> ok: pre_exec getting a signal
+vm-test-rust-smoke-spawn> ok: pre_exec panicking
+vm-test-rust-smoke-spawn> ok: 16 children from one of 4 threads
+vm-test-rust-smoke-spawn> ok: 16 children from one of 4 threads
+vm-test-rust-smoke-spawn> ok: 16 children from one of 4 threads
+vm-test-rust-smoke-spawn> ok: 16 children from one of 4 threads
+vm-test-rust-smoke-spawn> ok: user, beside setuid()
+vm-test-rust-smoke-spawn> ok: parent's user
+vm-test-rust-smoke-spawn> ok: parent isn't panicking
+vm-test-rust-smoke-spawn> ok: parent's panic hook
+vm-test-rust-smoke-spawn> ok: parent's signal handler
+vm-test-rust-smoke-spawn> ok: every thread's user, after exec() failed
+vm-test-rust-smoke-spawn> ok: parent's environment
+vm-test-rust-smoke-spawn> SPAWN OK, 1197957 looks at the environment
+vm-test-rust-smoke-spawn> vm test status: {"exit":0}
+vm-test-rust-smoke-spawn> vm test passed
+building '/nix/store/ff7wr6b0zzlz4xj7pjr6lhyxbqna7ff5-vm-test-basic-init-clone-proc-reader.drv'...
+vm-test-basic-init-clone-proc-reader> random: crng init done
+vm-test-basic-init-clone-proc-reader> printk: legacy bootconsole [earlycon0] enabled
+vm-test-basic-init-clone-proc-reader> Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #97d129c1 SMP 2026-12-25
+vm-test-basic-init-clone-proc-reader> Heap:     (ptrval) -> (ptrval) = 22416
+vm-test-basic-init-clone-proc-reader> Stack:    00000000 -> (ptrval) = 65536
+vm-test-basic-init-clone-proc-reader> Core count: 2
+vm-test-basic-init-clone-proc-reader> Zone ranges:
+vm-test-basic-init-clone-proc-reader>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-clone-proc-reader> Movable zone start for each node
+vm-test-basic-init-clone-proc-reader> Early memory node ranges
+vm-test-basic-init-clone-proc-reader>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-clone-proc-reader> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-clone-proc-reader> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-basic-init-clone-proc-reader> percpu: max_distance=0x20000 too large for vmalloc space 0x0
+vm-test-basic-init-clone-proc-reader> percpu: Embedded 1 pages/cpu s18036 r0 d47500 u65536
+vm-test-basic-init-clone-proc-reader> Kernel command line: console=hvc0
+vm-test-basic-init-clone-proc-reader> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-basic-init-clone-proc-reader> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-basic-init-clone-proc-reader> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-basic-init-clone-proc-reader> Sorting __ex_table...
+vm-test-basic-init-clone-proc-reader> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-basic-init-clone-proc-reader> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-basic-init-clone-proc-reader> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+vm-test-basic-init-clone-proc-reader> rcu: Hierarchical RCU implementation.
+vm-test-basic-init-clone-proc-reader> rcu:      RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=2.
+vm-test-basic-init-clone-proc-reader> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-basic-init-clone-proc-reader> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+vm-test-basic-init-clone-proc-reader> NR_IRQS: 256
+vm-test-basic-init-clone-proc-reader> IRQs enabled
+vm-test-basic-init-clone-proc-reader> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-basic-init-clone-proc-reader> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-basic-init-clone-proc-reader> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-basic-init-clone-proc-reader> Console: colour dummy device 80x25
+vm-test-basic-init-clone-proc-reader> pid_max: default: 32768 minimum: 301
+vm-test-basic-init-clone-proc-reader> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-clone-proc-reader> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-clone-proc-reader> VFS: Finished mounting rootfs on nullfs
+vm-test-basic-init-clone-proc-reader> rcu: Hierarchical SRCU implementation.
+vm-test-basic-init-clone-proc-reader> rcu:      Max phase no-delay instances is 1000.
+vm-test-basic-init-clone-proc-reader> Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+vm-test-basic-init-clone-proc-reader> smp: Bringing up secondary CPUs ...
+vm-test-basic-init-clone-proc-reader> Hello from cpu 1!
+vm-test-basic-init-clone-proc-reader> smp: Brought up 1 node, 2 CPUs
+vm-test-basic-init-clone-proc-reader> Memory: 4180672K/4194240K available (8064K reserved, 0K cma-reserved)
+vm-test-basic-init-clone-proc-reader> devtmpfs: initialized
+vm-test-basic-init-clone-proc-reader> posixtimers hash table entries: 1024 (order: 0, 12288 bytes, linear)
+vm-test-basic-init-clone-proc-reader> futex hash table entries: 512 (32768 bytes on 1 NUMA nodes, total 32 KiB, linear).
+vm-test-basic-init-clone-proc-reader> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-basic-init-clone-proc-reader> pps_core: LinuxPPS API ver. 1 registered
+vm-test-basic-init-clone-proc-reader> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-basic-init-clone-proc-reader> PTP clock support registered
+vm-test-basic-init-clone-proc-reader> clocksource: Switched to clocksource wasm
+vm-test-basic-init-clone-proc-reader> NET: Registered PF_INET protocol family
+vm-test-basic-init-clone-proc-reader> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-basic-init-clone-proc-reader> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-basic-init-clone-proc-reader> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-basic-init-clone-proc-reader> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-basic-init-clone-proc-reader> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-basic-init-clone-proc-reader> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-basic-init-clone-proc-reader> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-basic-init-clone-proc-reader> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-basic-init-clone-proc-reader> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-basic-init-clone-proc-reader> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-basic-init-clone-proc-reader> fuse: init (API version 7.45)
+vm-test-basic-init-clone-proc-reader> Unpacking initramfs...
+vm-test-basic-init-clone-proc-reader> Freeing initrd memory: 1216K
+vm-test-basic-init-clone-proc-reader> io scheduler mq-deadline registered
+vm-test-basic-init-clone-proc-reader> io scheduler kyber registered
+vm-test-basic-init-clone-proc-reader> NET: Registered PF_VSOCK protocol family
+vm-test-basic-init-clone-proc-reader> printk: legacy console [hvc0] enabled
+vm-test-basic-init-clone-proc-reader> printk: legacy bootconsole [earlycon0] disabled
+vm-test-basic-init-clone-proc-reader> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-basic-init-clone-proc-reader> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-basic-init-clone-proc-reader> This architecture does not have kernel memory protection.
+vm-test-basic-init-clone-proc-reader> Run /init as init process
+vm-test-basic-init-clone-proc-reader> erofs (device vda): cannot find valid erofs superblock
+vm-test-basic-init-clone-proc-reader> EXT4-fs (vda): mounted filesystem feeebfcb-4f35-4f1d-89bf-134e69225d9d r/w with ordered data mode. Quota mode: disabled.
+vm-test-basic-init-clone-proc-reader> vm test status: {"exit":0}
+vm-test-basic-init-clone-proc-reader> vm test passed
+building '/nix/store/cfxiga3653q2yisab0sdwfp987jwvrm0-rust-smoke-threads-test-system-image.sh.drv'...
+rust-smoke-threads-test-system-image.sh> structuredAttrs is enabled
+building '/nix/store/1zz1aybhjylidjl5ajxp5z7ip8fmp8jw-apk-basic-init-clone-no-vm-0.0.0-r0.drv'...
+building '/nix/store/abnr7adqd51m21g6lw5jl8a9gc10z6lr-rust-smoke-threads-test-system.ext4.drv'...
+rust-smoke-threads-test-system.ext4> (1/2) Installing busybox (1.37.0-r0)
+rust-smoke-threads-test-system.ext4> 7  0%                                             87 15% #######                                     87 31% ##############                              87 47% #####################                       87 63% ############################                87 69% ##############################              8(2/2) Installing rust-smoke (0.0.0-r0)
+rust-smoke-threads-test-system.ext4> 7 69% ##############################              87 77% #################################           87 92% ########################################    87100% ############################################8OK: 1583 KiB in 2 packages
+building '/nix/store/wy4dgi4715idn8z0k33s0gh2zk4q17wj-basic-init-clone-no-vm-test-system-apk-repository.drv'...
+basic-init-clone-no-vm-test-system-apk-repository> WARNING: staging/basic-init-clone-no-vm-0.0.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+basic-init-clone-no-vm-test-system-apk-repository> Index has 1 packages (of which 1 are new)
+building '/nix/store/0x826y8bp5gwjrjbm32szlvg6mgssr8m-vm-test-rust-smoke-threads.drv'...
+vm-test-rust-smoke-threads> random: crng init done
+vm-test-rust-smoke-threads> printk: legacy bootconsole [earlycon0] enabled
+vm-test-rust-smoke-threads> Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #97d129c1 SMP 2026-12-25
+vm-test-rust-smoke-threads> Heap:       (ptrval) -> (ptrval) = 22416
+vm-test-rust-smoke-threads> Stack:      00000000 -> (ptrval) = 65536
+vm-test-rust-smoke-threads> Core count: 2
+vm-test-rust-smoke-threads> Zone ranges:
+vm-test-rust-smoke-threads>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-rust-smoke-threads> Movable zone start for each node
+vm-test-rust-smoke-threads> Early memory node ranges
+vm-test-rust-smoke-threads>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-rust-smoke-threads> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-rust-smoke-threads> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-rust-smoke-threads> percpu: max_distance=0x20000 too large for vmalloc space 0x0
+vm-test-rust-smoke-threads> percpu: Embedded 1 pages/cpu s18036 r0 d47500 u65536
+vm-test-rust-smoke-threads> Kernel command line: console=hvc0
+vm-test-rust-smoke-threads> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-rust-smoke-threads> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-rust-smoke-threads> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-rust-smoke-threads> Sorting __ex_table...
+vm-test-rust-smoke-threads> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-rust-smoke-threads> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-rust-smoke-threads> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+vm-test-rust-smoke-threads> rcu: Hierarchical RCU implementation.
+vm-test-rust-smoke-threads> rcu:        RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=2.
+vm-test-rust-smoke-threads> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-rust-smoke-threads> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+vm-test-rust-smoke-threads> NR_IRQS: 256
+vm-test-rust-smoke-threads> IRQs enabled
+vm-test-rust-smoke-threads> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-rust-smoke-threads> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-rust-smoke-threads> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-rust-smoke-threads> Console: colour dummy device 80x25
+vm-test-rust-smoke-threads> pid_max: default: 32768 minimum: 301
+vm-test-rust-smoke-threads> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-rust-smoke-threads> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-rust-smoke-threads> VFS: Finished mounting rootfs on nullfs
+vm-test-rust-smoke-threads> rcu: Hierarchical SRCU implementation.
+vm-test-rust-smoke-threads> rcu:        Max phase no-delay instances is 1000.
+vm-test-rust-smoke-threads> Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+vm-test-rust-smoke-threads> smp: Bringing up secondary CPUs ...
+vm-test-rust-smoke-threads> Hello from cpu 1!
+vm-test-rust-smoke-threads> smp: Brought up 1 node, 2 CPUs
+vm-test-rust-smoke-threads> Memory: 4180672K/4194240K available (8064K reserved, 0K cma-reserved)
+vm-test-rust-smoke-threads> devtmpfs: initialized
+vm-test-rust-smoke-threads> posixtimers hash table entries: 1024 (order: 0, 12288 bytes, linear)
+vm-test-rust-smoke-threads> futex hash table entries: 512 (32768 bytes on 1 NUMA nodes, total 32 KiB, linear).
+vm-test-rust-smoke-threads> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-rust-smoke-threads> pps_core: LinuxPPS API ver. 1 registered
+vm-test-rust-smoke-threads> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-rust-smoke-threads> PTP clock support registered
+vm-test-rust-smoke-threads> clocksource: Switched to clocksource wasm
+vm-test-rust-smoke-threads> NET: Registered PF_INET protocol family
+vm-test-rust-smoke-threads> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-rust-smoke-threads> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-rust-smoke-threads> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-rust-smoke-threads> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-rust-smoke-threads> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-rust-smoke-threads> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-rust-smoke-threads> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-rust-smoke-threads> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-rust-smoke-threads> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-rust-smoke-threads> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-rust-smoke-threads> fuse: init (API version 7.45)
+vm-test-rust-smoke-threads> Unpacking initramfs...
+vm-test-rust-smoke-threads> Freeing initrd memory: 1216K
+vm-test-rust-smoke-threads> io scheduler mq-deadline registered
+vm-test-rust-smoke-threads> io scheduler kyber registered
+vm-test-rust-smoke-threads> NET: Registered PF_VSOCK protocol family
+vm-test-rust-smoke-threads> printk: legacy console [hvc0] enabled
+vm-test-rust-smoke-threads> printk: legacy bootconsole [earlycon0] disabled
+vm-test-rust-smoke-threads> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-rust-smoke-threads> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-rust-smoke-threads> This architecture does not have kernel memory protection.
+vm-test-rust-smoke-threads> Run /init as init process
+vm-test-rust-smoke-threads> erofs (device vda): cannot find valid erofs superblock
+vm-test-rust-smoke-threads> EXT4-fs (vda): mounted filesystem af837d22-dd36-4076-bbc3-fcda9cd88e94 r/w with ordered data mode. Quota mode: disabled.
+vm-test-rust-smoke-threads> hello from rust on wasm linux!
+vm-test-rust-smoke-threads> args: ["rust-smoke", "one", "two", "three"]
+vm-test-rust-smoke-threads> spawning 4 threads x 10000 mutex increments...
+vm-test-rust-smoke-threads> recv: worker-2 finished, tls=10000
+vm-test-rust-smoke-threads> recv: worker-0 finished, tls=10000
+vm-test-rust-smoke-threads> recv: worker-3 finished, tls=10000
+vm-test-rust-smoke-threads> recv: worker-1 finished, tls=10000
+vm-test-rust-smoke-threads> joined all: sum=6 mutex_count=40000 atomic_count=40000
+vm-test-rust-smoke-threads> thread-local destructors run: 4
+vm-test-rust-smoke-threads> sleep(100ms) took 100.87ms
+vm-test-rust-smoke-threads> park_timeout(100ms) took 100.715ms
+vm-test-rust-smoke-threads> scoped threads: sum=10
+vm-test-rust-smoke-threads> testing std::process::Command through posix_spawn...
+vm-test-rust-smoke-threads> PROCESS OK
+vm-test-rust-smoke-threads> total elapsed: 4.024115s
+vm-test-rust-smoke-threads> THREADS OK
+vm-test-rust-smoke-threads> vm test status: {"exit":0}
+vm-test-rust-smoke-threads> vm test passed
+building '/nix/store/vi1z7izgh4g3b1yl5j68wcw8pkdcqsg3-basic-init-clone-no-vm-test-system-image.sh.drv'...
+basic-init-clone-no-vm-test-system-image.sh> structuredAttrs is enabled
+building '/nix/store/scgkmk86kjm58fvj4yj8sk4wr10666iy-vm-test-sdk-run.drv'...
+vm-test-sdk-run> random: crng init done
+vm-test-sdk-run> printk: legacy bootconsole [earlycon0] enabled
+vm-test-sdk-run> Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #97d129c1 SMP 2026-12-25
+vm-test-sdk-run> Heap:  (ptrval) -> (ptrval) = 22416
+vm-test-sdk-run> Stack: 00000000 -> (ptrval) = 65536
+vm-test-sdk-run> Core count: 1
+vm-test-sdk-run> Zone ranges:
+vm-test-sdk-run>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-sdk-run> Movable zone start for each node
+vm-test-sdk-run> Early memory node ranges
+vm-test-sdk-run>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-sdk-run> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-sdk-run> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-sdk-run> percpu: max_distance=0x10000 too large for vmalloc space 0x0
+vm-test-sdk-run> percpu: Embedded 1 pages/cpu s18036 r0 d47500 u65536
+vm-test-sdk-run> Kernel command line: console=hvc0
+vm-test-sdk-run> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-sdk-run> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-sdk-run> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-sdk-run> Sorting __ex_table...
+vm-test-sdk-run> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-sdk-run> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-sdk-run> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+vm-test-sdk-run> rcu: Hierarchical RCU implementation.
+vm-test-sdk-run> rcu:   RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=1.
+vm-test-sdk-run> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-sdk-run> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+vm-test-sdk-run> NR_IRQS: 256
+vm-test-sdk-run> IRQs enabled
+vm-test-sdk-run> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-sdk-run> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-sdk-run> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-sdk-run> Console: colour dummy device 80x25
+vm-test-sdk-run> pid_max: default: 32768 minimum: 301
+vm-test-sdk-run> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-sdk-run> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-sdk-run> VFS: Finished mounting rootfs on nullfs
+vm-test-sdk-run> rcu: Hierarchical SRCU implementation.
+vm-test-sdk-run> rcu:   Max phase no-delay instances is 1000.
+vm-test-sdk-run> smp: Bringing up secondary CPUs ...
+vm-test-sdk-run> smp: Brought up 1 node, 1 CPU
+vm-test-sdk-run> Memory: 4181888K/4194240K available (8000K reserved, 0K cma-reserved)
+vm-test-sdk-run> devtmpfs: initialized
+vm-test-sdk-run> posixtimers hash table entries: 512 (order: 0, 6144 bytes, linear)
+vm-test-sdk-run> futex hash table entries: 256 (16384 bytes on 1 NUMA nodes, total 16 KiB, linear).
+vm-test-sdk-run> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-sdk-run> pps_core: LinuxPPS API ver. 1 registered
+vm-test-sdk-run> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-sdk-run> PTP clock support registered
+vm-test-sdk-run> clocksource: Switched to clocksource wasm
+vm-test-sdk-run> NET: Registered PF_INET protocol family
+vm-test-sdk-run> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-sdk-run> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-sdk-run> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-sdk-run> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-sdk-run> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-sdk-run> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-sdk-run> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-sdk-run> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-sdk-run> Unpacking initramfs...
+vm-test-sdk-run> Freeing initrd memory: 1216K
+vm-test-sdk-run> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-sdk-run> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-sdk-run> fuse: init (API version 7.45)
+vm-test-sdk-run> io scheduler mq-deadline registered
+vm-test-sdk-run> io scheduler kyber registered
+vm-test-sdk-run> NET: Registered PF_VSOCK protocol family
+vm-test-sdk-run> printk: legacy console [hvc0] enabled
+vm-test-sdk-run> printk: legacy bootconsole [earlycon0] disabled
+vm-test-sdk-run> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-sdk-run> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-sdk-run> This architecture does not have kernel memory protection.
+vm-test-sdk-run> Run /init as init process
+vm-test-sdk-run> erofs (device vda): cannot find valid erofs superblock
+vm-test-sdk-run> EXT4-fs (vda): mounted filesystem cb838ba0-7cfe-430b-9eec-5d4d4bc683b1 r/w with ordered data mode. Quota mode: disabled.
+vm-test-sdk-run> vm test status: {"exit":0}
+vm-test-sdk-run> vm test passed
+building '/nix/store/vic4jlc3kbi3bjm9b0jjdwl8sniq4qhq-basic-init-clone-no-vm-test-system.ext4.drv'...
+basic-init-clone-no-vm-test-system.ext4> (1/1) Installing basic-init-clone-no-vm (0.0.0-r0)
+basic-init-clone-no-vm-test-system.ext4> 7  0%                                             87 21% #########                                   87100% ############################################8OK: 36 KiB in 1 packages
+building '/nix/store/pvizmjv31m6lp5ma4bj0n74ckccgyaid-vm-test-apk-userland.drv'...
+vm-test-apk-userland> random: crng init done
+vm-test-apk-userland> printk: legacy bootconsole [earlycon0] enabled
+vm-test-apk-userland> Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #97d129c1 SMP 2026-12-25
+vm-test-apk-userland> Heap:     (ptrval) -> (ptrval) = 22416
+vm-test-apk-userland> Stack:    00000000 -> (ptrval) = 65536
+vm-test-apk-userland> Core count: 1
+vm-test-apk-userland> Zone ranges:
+vm-test-apk-userland>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-apk-userland> Movable zone start for each node
+vm-test-apk-userland> Early memory node ranges
+vm-test-apk-userland>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-apk-userland> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-apk-userland> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-apk-userland> percpu: max_distance=0x10000 too large for vmalloc space 0x0
+vm-test-apk-userland> percpu: Embedded 1 pages/cpu s18036 r0 d47500 u65536
+vm-test-apk-userland> Kernel command line: console=hvc0
+vm-test-apk-userland> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-apk-userland> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-apk-userland> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-apk-userland> Sorting __ex_table...
+vm-test-apk-userland> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-apk-userland> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-apk-userland> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+vm-test-apk-userland> rcu: Hierarchical RCU implementation.
+vm-test-apk-userland> rcu:      RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=1.
+vm-test-apk-userland> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-apk-userland> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+vm-test-apk-userland> NR_IRQS: 256
+vm-test-apk-userland> IRQs enabled
+vm-test-apk-userland> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-apk-userland> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-apk-userland> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-apk-userland> Console: colour dummy device 80x25
+vm-test-apk-userland> pid_max: default: 32768 minimum: 301
+vm-test-apk-userland> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-apk-userland> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-apk-userland> VFS: Finished mounting rootfs on nullfs
+vm-test-apk-userland> rcu: Hierarchical SRCU implementation.
+vm-test-apk-userland> rcu:      Max phase no-delay instances is 1000.
+vm-test-apk-userland> smp: Bringing up secondary CPUs ...
+vm-test-apk-userland> smp: Brought up 1 node, 1 CPU
+vm-test-apk-userland> Memory: 4181888K/4194240K available (8000K reserved, 0K cma-reserved)
+vm-test-apk-userland> devtmpfs: initialized
+vm-test-apk-userland> posixtimers hash table entries: 512 (order: 0, 6144 bytes, linear)
+vm-test-apk-userland> futex hash table entries: 256 (16384 bytes on 1 NUMA nodes, total 16 KiB, linear).
+vm-test-apk-userland> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-apk-userland> pps_core: LinuxPPS API ver. 1 registered
+vm-test-apk-userland> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-apk-userland> PTP clock support registered
+vm-test-apk-userland> clocksource: Switched to clocksource wasm
+vm-test-apk-userland> NET: Registered PF_INET protocol family
+vm-test-apk-userland> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-apk-userland> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-apk-userland> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-apk-userland> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-apk-userland> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-apk-userland> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-apk-userland> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-apk-userland> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-apk-userland> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-apk-userland> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-apk-userland> fuse: init (API version 7.45)
+vm-test-apk-userland> Unpacking initramfs...
+vm-test-apk-userland> Freeing initrd memory: 1216K
+vm-test-apk-userland> io scheduler mq-deadline registered
+vm-test-apk-userland> io scheduler kyber registered
+vm-test-apk-userland> NET: Registered PF_VSOCK protocol family
+vm-test-apk-userland> printk: legacy console [hvc0] enabled
+vm-test-apk-userland> printk: legacy bootconsole [earlycon0] disabled
+vm-test-apk-userland> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-apk-userland> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-apk-userland> This architecture does not have kernel memory protection.
+vm-test-apk-userland> Run /init as init process
+vm-test-apk-userland> erofs (device vda): cannot find valid erofs superblock
+vm-test-apk-userland> EXT4-fs (vda): mounted filesystem ab39b298-bb7b-4235-a52b-0a3baae81c9d r/w with ordered data mode. Quota mode: disabled.
+vm-test-apk-userland> (1/6) Installing ncurses (6.6-r0)
+vm-test-apk-userland> 7  0%                                                                           87  1%                                                                           87  1% #                                                                         87  2% #                                                                         87  3% ##                                                                        8(2/6) Installing bash (5.3-r0)
+vm-test-apk-userland> 7  3% ##                                                                        87  4% ###                                                                       87  5% ###                                                                       87  5% ####                                                                      87  6% ####                                                                      87  7% #####                                                                     87  8% ######                                                                    87  9% #######                                                                   8(3/6) Installing coreutils (9.7-r0)
+vm-test-apk-userland> 7  9% #######                                                                   87 10% #######                                                                   87 10% ########                                                                  87 11% ########                                                                  87 12% ########                                                                  87 12% #########                                                                 87 13% #########                                                                 87 13% ##########                                                                87 14% ##########                                                                87 15% ###########                                                               87 16% ############                                                              87 17% ############                                                              87 18% #############                                                             87 19% ##############                                                            87 20% ###############                                                           87 21% ###############                                                           87 21% ################                                                          87 22% ################                                                          87 23% #################                                                         87 24% #################                                                         87 24% ##################                                                        87 25% ##################                                                        87 26% ###################                                                       87 27% ####################                                                      87 28% #####################                                                     87 29% #####################                                                     87 30% ######################                                                    87 31% #######################                                                   87 32% #######################                                                   87 32% ########################                                                  87 33% ########################                                                  87 33% #########################                                                 87 34% #########################                                                 8(4/6) Installing file (5.48-r0)
+vm-test-apk-userland> 7 34% #########################                                                 87 35% #########################                                                 87 35% ##########################                                                87 36% ##########################                                                87 36% ###########################                                               87 37% ###########################                                               8(5/6) Installing openssl (3.5.7-r0)
+vm-test-apk-userland> 7 37% ###########################                                               87 37% ############################                                              87 38% ############################                                              87 39% ############################                                              87 39% #############################                                             87 40% #############################                                             87 40% ##############################                                            87 41% ##############################                                            87 42% ###############################                                           87 43% ################################                                          87 44% ################################                                          87 45% #################################                                         87 46% ##################################                                        87 47% ###################################                                       87 48% ###################################                                       87 48% ####################################                                      87 49% ####################################                                      87 50% #####################################                                     87 51% #####################################                                     87 51% ######################################                                    87 52% ######################################                                    87 53% #######################################                                   87 54% ########################################                                  87 55% #########################################                                 87 56% #########################################                                 87 57% ##########################################                                87 58% ###########################################                               8(6/6) Installing util-linux (2.42.2-r0)
+vm-test-apk-userland> 7 58% ###########################################                               87 59% ###########################################                               87 59% ############################################                              87 60% ############################################                              87 61% #############################################                             87 62% ##############################################                            87 63% ###############################################                           87 64% ###############################################                           87 65% ################################################                          87 66% #################################################                         87 67% #################################################                         87 67% ##################################################                        87 68% ##################################################                        87 68% ###################################################                       87 69% ###################################################                       87 70% ###################################################                       87 70% ####################################################                      87 71% ####################################################                      87 72% #####################################################                     87 73% ######################################################                    87 74% #######################################################                   87 75% #######################################################                   87 75% ########################################################                  87 76% ########################################################                  87 77% #########################################################                 87 78% #########################################################                 87 78% ##########################################################                87 79% ##########################################################                87 79% ###########################################################               87 80% ###########################################################               87 81% ############################################################              87 82% ############################################################              87 82% #############################################################             87 83% #############################################################             87 84% ##############################################################            87 85% ###############################################################           87 86% ###############################################################           87 86% ################################################################          87 87% ################################################################          87 88% #################################################################         87 89% #################################################################         87 89% ##################################################################        87 90% ##################################################################        87 90% ###################################################################       87 91% ###################################################################       87 92% ####################################################################      87 93% #####################################################################     87 94% #####################################################################     87 95% ######################################################################    87 96% #######################################################################   87 97% ########################################################################  87 98% ########################################################################  87 98% ######################################################################### 87 99% ######################################################################### 87100% ##########################################################################87[syncing disks...]8OK: 91.7 MiB in 10 packages
+vm-test-apk-userland> (1/1) Purging util-linux (2.42.2-r0)
+vm-test-apk-userland> 7  0%                                                                           87 89% ##################################################################        87100% ##########################################################################87[syncing disks...]8OK: 70.6 MiB in 9 packages
+vm-test-apk-userland> (1/1) Reinstalling coreutils (9.7-r0)
+vm-test-apk-userland> 7  0%                                                                           87  2% #                                                                         87  5% ###                                                                       87  7% #####                                                                     87 10% #######                                                                   87 12% #########                                                                 87 15% ###########                                                               87 17% #############                                                             87 20% ##############                                                            87 22% ################                                                          87 25% ##################                                                        87 27% ####################                                                      87 30% ######################                                                    87 32% ########################                                                  87 35% ##########################                                                87 37% ###########################                                               87 40% #############################                                             87 42% ###############################                                           87 45% #################################                                         87 47% ###################################                                       87 50% #####################################                                     87 52% #######################################                                   87 55% ########################################                                  87 57% ##########################################                                87 60% ############################################                              87 62% ##############################################                            87 65% ################################################                          87 67% ##################################################                        87 70% ####################################################                      87 72% #####################################################                     87 75% #######################################################                   87 77% #########################################################                 87 80% ###########################################################               87 82% #############################################################             87 85% ###############################################################           87 88% #################################################################         87 90% ##################################################################        87 93% ####################################################################      87 95% ######################################################################    87 98% ########################################################################  87 98% ######################################################################### 87100% ##########################################################################87[syncing disks...]8OK: 70.6 MiB in 9 packages
+vm-test-apk-userland> vm test status: {"exit":0}
+vm-test-apk-userland> vm test passed
+building '/nix/store/7n7by2nm5r8ws8cjy5lfs8jf0fv7npjr-vm-test-basic-init-clone-no-vm.drv'...
+vm-test-basic-init-clone-no-vm> random: crng init done
+vm-test-basic-init-clone-no-vm> printk: legacy bootconsole [earlycon0] enabled
+vm-test-basic-init-clone-no-vm> Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #97d129c1 SMP 2026-12-25
+vm-test-basic-init-clone-no-vm> Heap:   (ptrval) -> (ptrval) = 22416
+vm-test-basic-init-clone-no-vm> Stack:  00000000 -> (ptrval) = 65536
+vm-test-basic-init-clone-no-vm> Core count: 1
+vm-test-basic-init-clone-no-vm> Zone ranges:
+vm-test-basic-init-clone-no-vm>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-clone-no-vm> Movable zone start for each node
+vm-test-basic-init-clone-no-vm> Early memory node ranges
+vm-test-basic-init-clone-no-vm>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-clone-no-vm> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-clone-no-vm> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-basic-init-clone-no-vm> percpu: max_distance=0x10000 too large for vmalloc space 0x0
+vm-test-basic-init-clone-no-vm> percpu: Embedded 1 pages/cpu s18036 r0 d47500 u65536
+vm-test-basic-init-clone-no-vm> Kernel command line: console=hvc0
+vm-test-basic-init-clone-no-vm> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-basic-init-clone-no-vm> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-basic-init-clone-no-vm> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-basic-init-clone-no-vm> Sorting __ex_table...
+vm-test-basic-init-clone-no-vm> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-basic-init-clone-no-vm> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-basic-init-clone-no-vm> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+vm-test-basic-init-clone-no-vm> rcu: Hierarchical RCU implementation.
+vm-test-basic-init-clone-no-vm> rcu:    RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=1.
+vm-test-basic-init-clone-no-vm> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-basic-init-clone-no-vm> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+vm-test-basic-init-clone-no-vm> NR_IRQS: 256
+vm-test-basic-init-clone-no-vm> IRQs enabled
+vm-test-basic-init-clone-no-vm> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-basic-init-clone-no-vm> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-basic-init-clone-no-vm> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-basic-init-clone-no-vm> Console: colour dummy device 80x25
+vm-test-basic-init-clone-no-vm> pid_max: default: 32768 minimum: 301
+vm-test-basic-init-clone-no-vm> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-clone-no-vm> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-clone-no-vm> VFS: Finished mounting rootfs on nullfs
+vm-test-basic-init-clone-no-vm> rcu: Hierarchical SRCU implementation.
+vm-test-basic-init-clone-no-vm> rcu:    Max phase no-delay instances is 1000.
+vm-test-basic-init-clone-no-vm> smp: Bringing up secondary CPUs ...
+vm-test-basic-init-clone-no-vm> smp: Brought up 1 node, 1 CPU
+vm-test-basic-init-clone-no-vm> Memory: 4181888K/4194240K available (8000K reserved, 0K cma-reserved)
+vm-test-basic-init-clone-no-vm> devtmpfs: initialized
+vm-test-basic-init-clone-no-vm> posixtimers hash table entries: 512 (order: 0, 6144 bytes, linear)
+vm-test-basic-init-clone-no-vm> futex hash table entries: 256 (16384 bytes on 1 NUMA nodes, total 16 KiB, linear).
+vm-test-basic-init-clone-no-vm> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-basic-init-clone-no-vm> pps_core: LinuxPPS API ver. 1 registered
+vm-test-basic-init-clone-no-vm> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-basic-init-clone-no-vm> PTP clock support registered
+vm-test-basic-init-clone-no-vm> clocksource: Switched to clocksource wasm
+vm-test-basic-init-clone-no-vm> NET: Registered PF_INET protocol family
+vm-test-basic-init-clone-no-vm> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-basic-init-clone-no-vm> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-basic-init-clone-no-vm> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-basic-init-clone-no-vm> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-basic-init-clone-no-vm> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-basic-init-clone-no-vm> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-basic-init-clone-no-vm> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-basic-init-clone-no-vm> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-basic-init-clone-no-vm> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-basic-init-clone-no-vm> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-basic-init-clone-no-vm> fuse: init (API version 7.45)
+vm-test-basic-init-clone-no-vm> Unpacking initramfs...
+vm-test-basic-init-clone-no-vm> Freeing initrd memory: 1216K
+vm-test-basic-init-clone-no-vm> io scheduler mq-deadline registered
+vm-test-basic-init-clone-no-vm> io scheduler kyber registered
+vm-test-basic-init-clone-no-vm> NET: Registered PF_VSOCK protocol family
+vm-test-basic-init-clone-no-vm> printk: legacy console [hvc0] enabled
+vm-test-basic-init-clone-no-vm> printk: legacy bootconsole [earlycon0] disabled
+vm-test-basic-init-clone-no-vm> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-basic-init-clone-no-vm> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-basic-init-clone-no-vm> This architecture does not have kernel memory protection.
+vm-test-basic-init-clone-no-vm> Run /init as init process
+vm-test-basic-init-clone-no-vm> erofs (device vda): cannot find valid erofs superblock
+vm-test-basic-init-clone-no-vm> EXT4-fs (vda): mounted filesystem 8e775230-bdd1-4ed8-b880-a4b4efc7696f r/w with ordered data mode. Quota mode: disabled.
+vm-test-basic-init-clone-no-vm> vm test status: {"exit":0}
+vm-test-basic-init-clone-no-vm> vm test passed
+building '/nix/store/z4ck546w3hlxlysysbdqk7n880yv8581-runner-rootfs-test-system.ext4.drv'...
+runner-rootfs-test-system.ext4> (1/4) Installing ca-certificates (3.131.1-r0)
+runner-rootfs-test-system.ext4> 7  0%                                             87  5% ##                                          87  6% ##                                          8(2/4) Installing apk-tools (3.0.5-r0)
+runner-rootfs-test-system.ext4> 7  6% ##                                          87  8% ###                                         87 13% #####                                       87 18% ########                                    87 23% ##########                                  87 28% ############                                87 33% ##############                              87 38% ################                            87 43% ###################                         87 48% #####################                       87 53% #######################                     87 58% #########################                   87 63% ############################                87 68% ##############################              87 70% ##############################              8(3/4) Installing basic-init (0.0.0-r0)
+runner-rootfs-test-system.ext4> 7 70% ##############################              87 72% ################################            87 73% ################################            8(4/4) Installing busybox (1.37.0-r0)
+runner-rootfs-test-system.ext4> 7 73% ################################            87 75% #################################           87 80% ###################################         87 85% #####################################       87 90% #######################################     87 95% ##########################################  87 97% ##########################################  87100% ############################################8OK: 6296 KiB in 4 packages
+building '/nix/store/w1sbrfc9in200cqw7ngah8rxh8nfwvhl-vm-test-runner-rootfs.drv'...
+vm-test-runner-rootfs> random: crng init done
+vm-test-runner-rootfs> printk: legacy bootconsole [earlycon0] enabled
+vm-test-runner-rootfs> Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #97d129c1 SMP 2026-12-25
+vm-test-runner-rootfs> Heap:    (ptrval) -> (ptrval) = 22416
+vm-test-runner-rootfs> Stack:   00000000 -> (ptrval) = 65536
+vm-test-runner-rootfs> Core count: 1
+vm-test-runner-rootfs> Zone ranges:
+vm-test-runner-rootfs>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-runner-rootfs> Movable zone start for each node
+vm-test-runner-rootfs> Early memory node ranges
+vm-test-runner-rootfs>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-runner-rootfs> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-runner-rootfs> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-runner-rootfs> percpu: max_distance=0x10000 too large for vmalloc space 0x0
+vm-test-runner-rootfs> percpu: Embedded 1 pages/cpu s18036 r0 d47500 u65536
+vm-test-runner-rootfs> Kernel command line: console=hvc0
+vm-test-runner-rootfs> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-runner-rootfs> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-runner-rootfs> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-runner-rootfs> Sorting __ex_table...
+vm-test-runner-rootfs> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-runner-rootfs> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-runner-rootfs> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+vm-test-runner-rootfs> rcu: Hierarchical RCU implementation.
+vm-test-runner-rootfs> rcu:     RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=1.
+vm-test-runner-rootfs> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-runner-rootfs> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+vm-test-runner-rootfs> NR_IRQS: 256
+vm-test-runner-rootfs> IRQs enabled
+vm-test-runner-rootfs> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-runner-rootfs> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-runner-rootfs> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-runner-rootfs> Console: colour dummy device 80x25
+vm-test-runner-rootfs> pid_max: default: 32768 minimum: 301
+vm-test-runner-rootfs> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-runner-rootfs> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-runner-rootfs> VFS: Finished mounting rootfs on nullfs
+vm-test-runner-rootfs> rcu: Hierarchical SRCU implementation.
+vm-test-runner-rootfs> rcu:     Max phase no-delay instances is 1000.
+vm-test-runner-rootfs> smp: Bringing up secondary CPUs ...
+vm-test-runner-rootfs> smp: Brought up 1 node, 1 CPU
+vm-test-runner-rootfs> Memory: 4181888K/4194240K available (8000K reserved, 0K cma-reserved)
+vm-test-runner-rootfs> devtmpfs: initialized
+vm-test-runner-rootfs> posixtimers hash table entries: 512 (order: 0, 6144 bytes, linear)
+vm-test-runner-rootfs> futex hash table entries: 256 (16384 bytes on 1 NUMA nodes, total 16 KiB, linear).
+vm-test-runner-rootfs> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-runner-rootfs> pps_core: LinuxPPS API ver. 1 registered
+vm-test-runner-rootfs> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-runner-rootfs> PTP clock support registered
+vm-test-runner-rootfs> clocksource: Switched to clocksource wasm
+vm-test-runner-rootfs> NET: Registered PF_INET protocol family
+vm-test-runner-rootfs> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-runner-rootfs> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-runner-rootfs> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-runner-rootfs> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-runner-rootfs> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-runner-rootfs> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-runner-rootfs> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-runner-rootfs> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-runner-rootfs> Unpacking initramfs...
+vm-test-runner-rootfs> Freeing initrd memory: 1216K
+vm-test-runner-rootfs> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-runner-rootfs> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-runner-rootfs> fuse: init (API version 7.45)
+vm-test-runner-rootfs> io scheduler mq-deadline registered
+vm-test-runner-rootfs> io scheduler kyber registered
+vm-test-runner-rootfs> NET: Registered PF_VSOCK protocol family
+vm-test-runner-rootfs> printk: legacy console [hvc0] enabled
+vm-test-runner-rootfs> printk: legacy bootconsole [earlycon0] disabled
+vm-test-runner-rootfs> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-runner-rootfs> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-runner-rootfs> This architecture does not have kernel memory protection.
+vm-test-runner-rootfs> Run /init as init process
+vm-test-runner-rootfs> erofs (device vda): cannot find valid erofs superblock
+vm-test-runner-rootfs> EXT4-fs (vda): mounted filesystem cbd55463-7eac-4fd6-be83-0b91f5946afb r/w with ordered data mode. Quota mode: disabled.
+vm-test-runner-rootfs> vm test status: {"exit":0}
+vm-test-runner-rootfs> vm test passed
+END 0 10:59:58

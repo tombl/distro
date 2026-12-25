@@ -1,0 +1,199 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/hw705hd6c3n3fl6g1gysxpvzksc5p28w-basic-init-busy-cpu-static-wasm32-unknown-linux-musl-0.0.0.drv'...
+building '/nix/store/p9gss08swwz6jz2fyny25adgdb589b38-basic-init-grow-while-threads-end-static-wasm32-unknown-linux-musl-0.0.0.drv'...
+building '/nix/store/bgcrm2l4i2g1hhmiz2wq4kwq0h709z05-basic-init-kill-busy-static-wasm32-unknown-linux-musl-0.0.0.drv'...
+building '/nix/store/31mqkvnba1m1nqyk7xavhfkf3kzlbfnn-apk-basic-init-grow-while-threads-end-0.0.0-r0.drv'...
+building '/nix/store/4bdnqqxib55kgwkphbkc8sw8ah6l2zwz-basic-init-posix-spawn-stress-static-wasm32-unknown-linux-musl-0.0.0.drv'...
+building '/nix/store/c0gaf89vrf3s5g6ypv14klvnd63fc29z-basic-init-grow-while-threads-end-system-apk-repository.drv'...
+building '/nix/store/80ixx3g9n9xlmfirqqgw5fps53lpn288-basic-init-remote-memory-static-wasm32-unknown-linux-musl-0.0.0.drv'...
+building '/nix/store/msv31j39x9scbjbs490qqdpl9avsb46z-basic-init-grow-while-threads-end-system-image.sh.drv'...
+building '/nix/store/3s3sa5rpybcsqqmhz6ib8fzbjd0q89ly-apk-basic-init-remote-memory-0.0.0-r0.drv'...
+building '/nix/store/mwkikj5ak65a04pqllr5m00rg77mhni7-basic-init-scheduler-handoff-static-wasm32-unknown-linux-musl-0.0.0.drv'...
+building '/nix/store/6qkhgwf3vv7k061jg8zwyqp8d6bflbi6-basic-init-remote-memory-system-apk-repository.drv'...
+building '/nix/store/ryhgr6dlfkkk86in1aw7jv6jwal2w45c-apk-basic-init-scheduler-handoff-0.0.0-r0.drv'...
+building '/nix/store/dv78n7nwdq8g0wknccyc9cplcq0c69b3-apk-basic-init-busy-cpu-0.0.0-r0.drv'...
+building '/nix/store/5rza3sk3l1i96d40p8vszpvqz35yhsj3-basic-init-scheduler-handoff-system-apk-repository.drv'...
+building '/nix/store/ksab8xvpl2k1j8qn0is3l5p2gzg30v3d-apk-basic-init-posix-spawn-stress-0.0.0-r0.drv'...
+building '/nix/store/zndn9acnkqm9w32klni94n2dffvh062q-apk-basic-init-kill-busy-0.0.0-r0.drv'...
+building '/nix/store/2hi4biwfrzpivwdcylrk84vjdgw71gs3-basic-init-posix-spawn-stress-system-apk-repository.drv'...
+building '/nix/store/qh5dn7y0nhyajz9gcm6mj608i263dzjf-basic-init-kill-busy-system-apk-repository.drv'...
+building '/nix/store/qxm3i9mb9z2lllv2zd03cyj57rfs81l5-basic-init-posix-spawn-stress-system-image.sh.drv'...
+building '/nix/store/yiliw142w8i54mhy89s9wl1gp2mb27v6-basic-init-kill-busy-system-image.sh.drv'...
+building '/nix/store/20lwx9hx5y13w5jv3387983p5rzhlp53-basic-init-posix-spawn-stress-system.erofs.drv'...
+building '/nix/store/d5sak1ai8xipf86kf4plzb6viq2gpxay-basic-init-kill-busy-system.erofs.drv'...
+building '/nix/store/pnc6m7qlb5wj7w6layaf0ckscbgpmczv-basic-init-grow-while-threads-end-system.erofs.drv'...
+building '/nix/store/qrnypkwwjqdqlh8msqi5jnvdbz7198pf-basic-init-remote-memory-system-image.sh.drv'...
+building '/nix/store/50vdkb345c22gradn4yka7zkxibm5xbg-basic-init-busy-cpu-system-apk-repository.drv'...
+building '/nix/store/5cyy454rvlcpn3g0vbd9j9svnw9vikjz-basic-init-remote-memory-system.erofs.drv'...
+building '/nix/store/0j7s50zbwkb8m86kdsk6g5rnnlbnmjwh-basic-init-busy-cpu-system-image.sh.drv'...
+building '/nix/store/3kp3a3lydhkwkajx64bmxznnc61gcdbl-basic-init-scheduler-handoff-system-image.sh.drv'...
+building '/nix/store/iy00dpk1qhv3lskb61q877q61zfaf1hd-basic-init-busy-cpu-system.erofs.drv'...
+building '/nix/store/h43d1jsclz9g5mag945qppggpxibgw0j-basic-init-scheduler-handoff-system.erofs.drv'...
+building '/nix/store/9v2dlawplhpa9jckfhsspv4q1q0fpm1p-lowland-test-assets.drv'...
+building '/nix/store/shrd2l8sl6q4df0gaq893y5q0namrrqb-browser-tests-webkit-0.0.0-env.drv'...
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  45 s {"main":{"ok":1},"repo":{}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  46 s {"main":{"ok":1},"repo":{"ok":1}}
+repo ok  46 s {"main":{"ok":1},"repo":{"ok":2}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  46 s {"main":{"ok":2},"repo":{"ok":2}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  46 s {"main":{"ok":2},"repo":{"ok":3}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main HUNG at guest 8 booted 81 s {"main":{"ok":2,"HUNG":1},"repo":{"ok":3}}
+page answers: 2
+KEPT for inspection
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  43 s {"main":{"ok":3,"HUNG":1},"repo":{"ok":3}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  43 s {"main":{"ok":4,"HUNG":1},"repo":{"ok":3}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  44 s {"main":{"ok":4,"HUNG":1},"repo":{"ok":4}}
+repo ok  44 s {"main":{"ok":4,"HUNG":1},"repo":{"ok":5}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  44 s {"main":{"ok":5,"HUNG":1},"repo":{"ok":5}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  50 s {"main":{"ok":5,"HUNG":1},"repo":{"ok":6}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  47 s {"main":{"ok":6,"HUNG":1},"repo":{"ok":6}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  47 s {"main":{"ok":6,"HUNG":1},"repo":{"ok":7}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  46 s {"main":{"ok":7,"HUNG":1},"repo":{"ok":7}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  47 s {"main":{"ok":7,"HUNG":1},"repo":{"ok":8}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  47 s {"main":{"ok":8,"HUNG":1},"repo":{"ok":8}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":8,"HUNG":1},"repo":{"ok":9}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  48 s {"main":{"ok":9,"HUNG":1},"repo":{"ok":9}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  47 s {"main":{"ok":10,"HUNG":1},"repo":{"ok":9}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  49 s {"main":{"ok":10,"HUNG":1},"repo":{"ok":10}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  47 s {"main":{"ok":11,"HUNG":1},"repo":{"ok":10}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  49 s {"main":{"ok":11,"HUNG":1},"repo":{"ok":11}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  49 s {"main":{"ok":11,"HUNG":1},"repo":{"ok":12}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  49 s {"main":{"ok":12,"HUNG":1},"repo":{"ok":12}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  48 s {"main":{"ok":13,"HUNG":1},"repo":{"ok":12}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  49 s {"main":{"ok":13,"HUNG":1},"repo":{"ok":13}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":13,"HUNG":1},"repo":{"ok":14}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  49 s {"main":{"ok":14,"HUNG":1},"repo":{"ok":14}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  49 s {"main":{"ok":14,"HUNG":1},"repo":{"ok":15}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  48 s {"main":{"ok":15,"HUNG":1},"repo":{"ok":15}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  48 s {"main":{"ok":16,"HUNG":1},"repo":{"ok":15}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  49 s {"main":{"ok":16,"HUNG":1},"repo":{"ok":16}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":16,"HUNG":1},"repo":{"ok":17}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  47 s {"main":{"ok":17,"HUNG":1},"repo":{"ok":17}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":17,"HUNG":1},"repo":{"ok":18}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  47 s {"main":{"ok":18,"HUNG":1},"repo":{"ok":18}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  48 s {"main":{"ok":19,"HUNG":1},"repo":{"ok":18}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  49 s {"main":{"ok":19,"HUNG":1},"repo":{"ok":19}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  48 s {"main":{"ok":20,"HUNG":1},"repo":{"ok":19}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  49 s {"main":{"ok":20,"HUNG":1},"repo":{"ok":20}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":20,"HUNG":1},"repo":{"ok":21}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  47 s {"main":{"ok":21,"HUNG":1},"repo":{"ok":21}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  47 s {"main":{"ok":22,"HUNG":1},"repo":{"ok":21}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":22,"HUNG":1},"repo":{"ok":22}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  47 s {"main":{"ok":23,"HUNG":1},"repo":{"ok":22}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  49 s {"main":{"ok":23,"HUNG":1},"repo":{"ok":23}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  49 s {"main":{"ok":24,"HUNG":1},"repo":{"ok":23}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  50 s {"main":{"ok":24,"HUNG":1},"repo":{"ok":24}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":24,"HUNG":1},"repo":{"ok":25}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  50 s {"main":{"ok":25,"HUNG":1},"repo":{"ok":25}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  50 s {"main":{"ok":25,"HUNG":1},"repo":{"ok":26}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  50 s {"main":{"ok":26,"HUNG":1},"repo":{"ok":26}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  48 s {"main":{"ok":27,"HUNG":1},"repo":{"ok":26}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  50 s {"main":{"ok":27,"HUNG":1},"repo":{"ok":27}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":27,"HUNG":1},"repo":{"ok":28}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  48 s {"main":{"ok":28,"HUNG":1},"repo":{"ok":28}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":28,"HUNG":1},"repo":{"ok":29}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  48 s {"main":{"ok":29,"HUNG":1},"repo":{"ok":29}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  54 s {"main":{"ok":29,"HUNG":1},"repo":{"ok":30}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  53 s {"main":{"ok":30,"HUNG":1},"repo":{"ok":30}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  53 s {"main":{"ok":31,"HUNG":1},"repo":{"ok":30}}
+repo ok  54 s {"main":{"ok":31,"HUNG":1},"repo":{"ok":31}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  53 s {"main":{"ok":32,"HUNG":1},"repo":{"ok":31}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  55 s {"main":{"ok":32,"HUNG":1},"repo":{"ok":32}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  49 s {"main":{"ok":33,"HUNG":1},"repo":{"ok":32}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  51 s {"main":{"ok":33,"HUNG":1},"repo":{"ok":33}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  49 s {"main":{"ok":34,"HUNG":1},"repo":{"ok":33}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  50 s {"main":{"ok":34,"HUNG":1},"repo":{"ok":34}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  49 s {"main":{"ok":35,"HUNG":1},"repo":{"ok":34}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  50 s {"main":{"ok":35,"HUNG":1},"repo":{"ok":35}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  46 s {"main":{"ok":36,"HUNG":1},"repo":{"ok":35}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":36,"HUNG":1},"repo":{"ok":36}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+main ok  46 s {"main":{"ok":37,"HUNG":1},"repo":{"ok":36}}
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+repo ok  48 s {"main":{"ok":37,"HUNG":1},"repo":{"ok":37}}
+main ok  46 s {"main":{"ok":38,"HUNG":1},"repo":{"ok":37}}
+repo ok  47 s {"main":{"ok":38,"HUNG":1},"repo":{"ok":38}}
+main ok  36 s {"main":{"ok":39,"HUNG":1},"repo":{"ok":38}}
+repo ok  37 s {"main":{"ok":39,"HUNG":1},"repo":{"ok":39}}
+repo ok  36 s {"main":{"ok":39,"HUNG":1},"repo":{"ok":40}}
+END {"main":{"ok":39,"HUNG":1},"repo":{"ok":40}}

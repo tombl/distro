@@ -1,0 +1,22 @@
+ok   kill -9, 2 cpus                    1421 ms  close 13  137 | Killed
+ok   kill -9, 1 cpu                     1353 ms  close 2  137 | Killed
+ok   kill -TERM, 2 cpus                 1272 ms  close 7  143 | Terminated
+ok   kill -ABRT, 2 cpus                 1114 ms  close 6  134 | Aborted
+ok   Ctrl-C in bash, 2 cpus             2107 ms  close 15  ctrl-c ok 105 ms
+ok   timeout 2 busy                     2798 ms  close 5  143 | Terminated
+ok   subprocess.run(timeout=2)          2805 ms  close 6  TimeoutExpired after 2.17 s
+ok   2 loops on 2 cpus                  2676 ms  close 7  listed | 137 | 137 | Killed
+ok   2 threads take turns, 2 cpus        788 ms  close 5  2 threads, 20 rounds: 315 ms
+ok   3 threads take turns, 2 cpus        646 ms  close 8  3 threads, 20 rounds: 316 ms
+ok   2 threads take turns, 1 cpu         624 ms  close 2  2 threads, 20 rounds: 326 ms
+ok   2 threads take turns, 4 cpus        502 ms  close 5  2 threads, 20 rounds: 125 ms
+ok   OCaml-like domain, 1 cpu           5063 ms  close 2  domain, 20 rounds: 4764 ms
+ok   OCaml-like domain, 2 cpus          4720 ms  close 2  domain, 20 rounds: 4407 ms
+ok   OCaml-like domain, 4 cpus          2446 ms  close 3  domain, 20 rounds: 2072 ms
+ok   spin for a flag, 1 cpu              615 ms  close 3  flag after 308 ms
+ok   kill -9 of spinning threads        1216 ms  close 4  137 | Killed
+FAIL memory grows as killed end        58013 ms  close 4  HUNG
+ok   LIMIT handler runs                 2436 ms  close 7  still-running | 137 | Killed
+ok   LIMIT SIGSTOP                      2964 ms  close 4  R | 137 | Killed
+ok   files survive                      4924 ms  close -  "off" | 1310720 | 1
+END firefox 1

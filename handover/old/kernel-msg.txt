@@ -1,0 +1,27 @@
+wasm: interrupt cpus that run user code
+
+Nothing interrupts Wasm code, so a program in a loop without system
+calls kept its cpu for ever. SIGKILL did not end it, nor did a thread of
+its process that called exit or execve. No other task of that cpu ran,
+and whatever waited for the cpu hung, such as sync() for the work it
+queues on each cpu, or anything that needs an RCU grace period.
+
+A worker in user code uses nothing of the kernel's, so another worker
+can be its task for a while. It takes the interrupts of the task's cpu,
+lets the scheduler run other tasks there, and hands the task back, or
+runs its exit if a signal ended it. One bit in thread_info.flags says
+who has the task. The user code runs on meanwhile, and waits if it
+enters the kernel.
+
+SIGKILL starts this at once. For a cpu that has ignored its tick for
+100 ms, a watchdog does: a worker of its own that belongs to no cpu, and
+sleeps while all cpus are idle. The workers that take interrupts are
+kept for the next one, as a program that computes needs one every 100 ms.
+
+A task can now lose its cpu in user code, so whoever reads its memory
+must give up its own cpu for it to get to its next system call.
+
+Signal handlers and SIGSTOP still wait for the next system call.
+
+This needs two host functions: kernel.worker_id() names a worker, and
+kernel.end_worker() ends another one, whatever it is running.

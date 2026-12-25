@@ -1,0 +1,36 @@
+46:  const machine = await bootMachine({ cpus: 1, plugins: [root_device(), agent, ...plugins] });
+building '/nix/store/dlbkq71d5138dx5gdhajj25a9kzvhzfh-lowland-integration-test-0.0.0-env.drv'...
+✖ powers off while a program that ignores SIGTERM computes (30031.983715ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 0
+ℹ cancelled 1
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30400.468098
+
+✖ failing tests:
+
+test at src/guest/agent.test.ts:158:1
+✖ powers off while a program that ignores SIGTERM computes (30031.983715ms)
+  'test timed out after 30000ms'
+exit 1
+46:  const machine = await bootMachine({ cpus: 2, plugins: [root_device(), agent, ...plugins] });
+building '/nix/store/clzn4vw7kvjpy546z9lcf5jw0mdxi2fh-lowland-integration-test-0.0.0-env.drv'...
+✖ powers off while a program that ignores SIGTERM computes (30019.99215ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 0
+ℹ cancelled 1
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30373.570669
+
+✖ failing tests:
+
+test at src/guest/agent.test.ts:158:1
+✖ powers off while a program that ignores SIGTERM computes (30019.99215ms)
+  'test timed out after 30000ms'
+exit 1
