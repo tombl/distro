@@ -54,6 +54,10 @@ int mlock(const void *, size_t);
 int munlock(const void *, size_t);
 int mincore(void *, size_t, unsigned char *);
 
+void *shmat(int, const void *, int);
+int shmdt(const void *);
+int shmget(key_t, size_t, int);
+
 pid_t fork(void);
 pid_t vfork(void);
 

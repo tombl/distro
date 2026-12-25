@@ -130,6 +130,7 @@ stdenv.mkDerivation (finalAttrs: {
     # clones on wasm; signalfd stays upstream.
     ./uuidd-callback-clone.patch
     ./test-fd-events.patch
+    ./lsfd-no-shared-memory.patch
   ];
 
   configureFlags = [
