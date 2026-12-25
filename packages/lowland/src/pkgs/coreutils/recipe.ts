@@ -5,7 +5,7 @@ import * as lib from "../lib/index.ts";
 import pin from "./source.json" with { type: "json" };
 
 // Everything but stdbuf, which works by loading a shared library into the
-// program it runs. sort has no --compress-program, as that needs fork().
+// program it runs.
 export default /* @__PURE__ */ lib.pkg(() => ({
   name: "coreutils",
   version: pin.version,
@@ -17,6 +17,7 @@ export default /* @__PURE__ */ lib.pkg(() => ({
     patches: [
       host(new URL("./patches/savewd-no-fork.patch", import.meta.url)),
       host(new URL("./patches/install-posix-spawn.patch", import.meta.url)),
+      host(new URL("./patches/sort-posix-spawn.patch", import.meta.url)),
       host(new URL("./patches/split-posix-spawn.patch", import.meta.url)),
       host(new URL("./patches/timeout-posix-spawn.patch", import.meta.url)),
     ],
