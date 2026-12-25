@@ -2,6 +2,7 @@ import { createReadStream, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { testAsset, testAssets } from "../../scripts/test-assets.ts";
 
@@ -89,6 +90,9 @@ const isolation = {
 };
 
 const server = createServer(async (request, response) => {
+  // WebKit moves an isolated page to a new process, and can cancel it for good if the reply comes
+  // within a few milliseconds.
+  if (request.headers["sec-fetch-dest"] === "document") await sleep(20);
   const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   const relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
   if (relative.startsWith("..") || relative.startsWith("/")) {
