@@ -1,0 +1,10 @@
+{
+  "clang": {
+    "url": "https://github.com/tombl/distro/releases/download/seed/clang-23e93e5444f5.erofs",
+    "integrity": "sha256-I+k+VET1qP38xK5Q/wCCHjMkL2tTT5IpRdeJ7x3hpuw="
+  },
+  "busybox": {
+    "url": "https://github.com/tombl/distro/releases/download/seed/busybox-c4ff59f70872.erofs",
+    "integrity": "sha256-xP9Z9whyazaQKbP6koxm2OspcU03nPglsQ2zAlvI+tU="
+  }
+}
