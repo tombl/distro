@@ -24,9 +24,9 @@ rec {
 
   # Autoconf answers for probes that lie under cross-compilation: AC_FUNC_MMAP
   # hard-codes yes for linux hosts though wasm has no mmap, and musl's static
-  # dlopen stub links though dynamic loading can never work, so configures
-  # enable code paths that fail at compile time or runtime. A site file states
-  # the platform truth once for every port, whether built by the stdenv or the
-  # SDK.
+  # dlopen stub links though it always fails, so configures enable code paths
+  # that fail at compile time or runtime. A package that links its programs
+  # with -pie overrides the answers for dlopen. A site file states the platform
+  # truth once for every port, whether built by the stdenv or the SDK.
   configSite = ./config.site;
 }

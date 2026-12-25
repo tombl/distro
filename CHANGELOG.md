@@ -39,6 +39,9 @@
 - Programs can run code that they were not linked with: `tmap()` from
   `<sys/tmap.h>` maps a WebAssembly module from a file or from memory onto
   slots of the function table, which every thread of the process shares.
+- Programs can use shared libraries and `dlopen()`. Link a library with
+  `-shared` and a program with `-pie`; it then needs the `musl-loader` package,
+  and `libcxx` if it is written in C++. Programs are still static by default.
 
 ### Changed
 

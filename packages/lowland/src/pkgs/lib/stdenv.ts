@@ -35,7 +35,8 @@ ac_cv_func_vfork=no
 ac_cv_func_fork_works=no
 ac_cv_func_vfork_works=no
 ac_cv_func_mmap_fixed_mapped=no
-# dlopen() links, and always fails.
+# dlopen() links in a static program too, where it always fails. A package that
+# links with -pie overrides these.
 ac_cv_func_dlopen=no
 ac_cv_search_dlopen=no
 ac_cv_lib_dl_dlopen=no
