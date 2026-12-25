@@ -1,0 +1,479 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:52:43 +0800
+Subject: [PATCH] Keep the module loaded between specializations
+
+With --serve, 'weval chunk' answers one request after another. Getting an
+interpreter's function ready can take longer than specializing it.
+---
+ src/chunk.rs  |  26 ++++++-------
+ src/eval.rs   |  42 ++++++++++++--------
+ src/image.rs  |  18 ++++++---
+ src/main.rs   |  50 ++++++++++++++++++------
+ src/module.rs | 106 +++++++++++++++++++++++++++++++-------------------
+ 5 files changed, 156 insertions(+), 86 deletions(-)
+
+diff --git a/src/chunk.rs b/src/chunk.rs
+index 3a790e3..60ea3f8 100644
+--- a/src/chunk.rs
++++ b/src/chunk.rs
+@@ -12,7 +12,7 @@ use crate::directive::Directive;
+ use crate::intrinsics::find_global_data_by_exported_func;
+ use anyhow::{anyhow, bail, Context};
+ use fxhash::FxHashMap as HashMap;
+-use std::collections::BTreeMap;
++use std::collections::BTreeSet;
+ use waffle::{
+     entity::EntityRef, wasm_encoder, CatchKind, Export, ExportKind, Func, FuncDecl, FunctionBody,
+     Global, ImportKind, Memory, Module, Operator, Signature, SignatureData, Table, Tag, Terminator,
+@@ -33,8 +33,7 @@ enum GlobalLink {
+ /// How the functions in a chunk reach what is outside of it. Signatures and
+ /// tags are the program's on the left, and the chunk's on the right.
+ pub(crate) struct Links {
+-    /// The bodies of the functions to specialize, which take long to expand.
+-    pub(crate) targets: BTreeMap<Func, FunctionBody>,
++    targets: BTreeSet<Func>,
+     signatures: HashMap<Signature, Signature>,
+     tags: HashMap<Tag, Tag>,
+     calls: HashMap<Func, (Signature, u32)>,
+@@ -43,8 +42,9 @@ pub(crate) struct Links {
+ 
+ impl Links {
+     /// Gives a slot to everything that specializations of the module's
+-    /// `WEVAL_DEFINE_TARGET` functions may need one for.
+-    pub(crate) fn add(module: &mut Module) -> anyhow::Result<Links> {
++    /// `WEVAL_DEFINE_TARGET` functions may need one for. Also returns the
++    /// bodies of those functions.
++    pub(crate) fn add(module: &mut Module) -> anyhow::Result<(Links, HashMap<Func, FunctionBody>)> {
+         let table = Table::from(0);
+         if module.tables.len() != 1 || module.memories.len() != 1 {
+             bail!("the module has to have one table and one memory");
+@@ -59,7 +59,7 @@ impl Links {
+         }
+ 
+         let mut links = Links {
+-            targets: BTreeMap::new(),
++            targets: BTreeSet::new(),
+             signatures: HashMap::default(),
+             tags: HashMap::default(),
+             calls: HashMap::default(),
+@@ -70,17 +70,17 @@ impl Links {
+                 let slot = find_global_data_by_exported_func(module, name)
+                     .with_context(|| format!("{name} does not return a constant"))?;
+                 let func = module.tables[table].func_elements.as_ref().unwrap()[slot as usize];
+-                let body = module.clone_and_expand_body(func)?;
+-                links.targets.insert(func, body);
++                links.targets.insert(func);
+             }
+         }
+         if links.targets.is_empty() {
+             bail!("the module has no WEVAL_DEFINE_TARGET");
+         }
+ 
++        let mut bodies = HashMap::default();
+         // In the order of the code, so that the slots are always the same.
+-        let targets = std::mem::take(&mut links.targets);
+-        for (&func, body) in &targets {
++        for func in links.targets.clone() {
++            let body = module.clone_and_expand_body(func)?;
+             links.signature(module.funcs[func].sig());
+             for block in body.blocks.values() {
+                 for &inst in &block.insts {
+@@ -94,9 +94,9 @@ impl Links {
+                     }
+                 }
+             }
++            bodies.insert(func, body);
+         }
+-        links.targets = targets;
+-        Ok(links)
++        Ok((links, bodies))
+     }
+ 
+     fn signature(&mut self, sig: Signature) -> Signature {
+@@ -191,7 +191,7 @@ impl Links {
+     }
+ 
+     pub(crate) fn check(&self, directive: &Directive) -> anyhow::Result<()> {
+-        if !self.targets.contains_key(&directive.func) {
++        if !self.targets.contains(&directive.func) {
+             bail!("{} is not a WEVAL_DEFINE_TARGET", directive.func);
+         }
+         Ok(())
+diff --git a/src/eval.rs b/src/eval.rs
+index 9a7c9b1..a8d4464 100644
+--- a/src/eval.rs
++++ b/src/eval.rs
+@@ -14,11 +14,12 @@ use fxhash::FxHashSet as HashSet;
+ use rayon::prelude::*;
+ use std::borrow::Cow;
+ use std::collections::{hash_map::Entry as HashEntry, BTreeSet, VecDeque};
++use std::panic::AssertUnwindSafe;
+ use std::sync::Mutex;
+ use waffle::{
+     cfg::CFGInfo, entity::EntityRef, entity::PerEntity, pool::ListRef, Block, BlockDef,
+-    BlockTarget, FuncDecl, FunctionBody, Memory, MemoryArg, Module, Operator, Signature, SourceLoc,
+-    Table, Terminator, Type, Value, ValueDef,
++    BlockTarget, Func, FuncDecl, FunctionBody, Memory, MemoryArg, Module, Operator, Signature,
++    SourceLoc, Table, Terminator, Type, Value, ValueDef,
+ };
+ 
+ struct Evaluator<'a> {
+@@ -71,6 +72,14 @@ pub(crate) struct PartialEvalResult<'a> {
+     pub chunk: Vec<(u32, FuncDecl<'a>)>,
+ }
+ 
++/// Generic functions, which take longer to get ready than to specialize.
++#[derive(Default)]
++pub(crate) struct Generics {
++    /// Bodies that are expanded already.
++    pub expanded: HashMap<Func, FunctionBody>,
++    pub ready: HashMap<Func, (FunctionBody, CFGInfo, Mutex<SpecializationStats>)>,
++}
++
+ /// Partially evaluates according to the given directives. Returns
+ /// clone of original module, with tracing added. Given links, leaves
+ /// the module and the image alone, and returns functions for a chunk.
+@@ -78,6 +87,7 @@ pub(crate) fn partially_evaluate<'a>(
+     mut module: Module<'a>,
+     im: &mut Image,
+     directives: &[Directive],
++    generics: &mut Generics,
+     links: Option<&Links>,
+     mut progress: Option<indicatif::ProgressBar>,
+     output_ir: Option<std::path::PathBuf>,
+@@ -125,11 +135,10 @@ pub(crate) fn partially_evaluate<'a>(
+     }
+ 
+     // Expand function bodies of any function named in a directive.
+-    let mut funcs = HashMap::default();
+     for directive in &directives {
+-        if !funcs.contains_key(&directive.func) {
+-            let mut f = match links {
+-                Some(links) => links.targets[&directive.func].clone(),
++        if !generics.ready.contains_key(&directive.func) {
++            let mut f = match generics.expanded.remove(&directive.func) {
++                Some(f) => f,
+                 None => module.clone_and_expand_body(directive.func)?,
+             };
+ 
+@@ -158,26 +167,25 @@ pub(crate) fn partially_evaluate<'a>(
+ 
+             f.convert_to_max_ssa(Some(cut_blocks));
+ 
+-            funcs.insert(directive.func, (f, cfg, stats));
++            generics.ready.insert(directive.func, (f, cfg, stats));
+         }
+     }
+ 
+     let global_base = module.globals.len();
+ 
+     let progress_ref = progress.as_ref();
++    let funcs = &generics.ready;
+     bodies.extend(
+         directives
+             .par_iter()
+             .flat_map(|directive| {
+                 let (generic, cfg, stats) = funcs.get(&directive.func).unwrap();
+-                let result = match partially_evaluate_func(
+-                    &module,
+-                    generic,
+-                    cfg,
+-                    im,
+-                    &intrinsics,
+-                    directive,
+-                ) {
++                // What it cannot handle in one function should not cost us the
++                // others, and it reports some of that with a panic.
++                let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
++                    partially_evaluate_func(&module, generic, cfg, im, &intrinsics, directive)
++                }));
++                let result = match result.unwrap_or_else(|_| Err(anyhow::anyhow!("panicked"))) {
+                     Ok(result) => result,
+                     Err(e) => {
+                         log::warn!("Failed to evaluate function: {e:?}");
+@@ -299,8 +307,8 @@ pub(crate) fn partially_evaluate<'a>(
+     }
+ 
+     let mut stats = funcs
+-        .drain()
+-        .map(|(_, (_, _, stats))| stats.into_inner().unwrap())
++        .values()
++        .map(|(_, _, stats)| stats.lock().unwrap().clone())
+         .collect::<Vec<_>>();
+     stats.sort_by_key(|stats| stats.generic);
+ 
+diff --git a/src/image.rs b/src/image.rs
+index d7be010..ac9c944 100644
+--- a/src/image.rs
++++ b/src/image.rs
+@@ -68,18 +68,24 @@ impl DataSegmentRange {
+     }
+ }
+ 
+-pub(crate) fn build_image(module: &Module, snapshot_bytes: Option<&[u8]>) -> anyhow::Result<Image> {
++pub(crate) fn build_image(
++    module: &Module,
++    mut snapshot_bytes: Option<Vec<u8>>,
++) -> anyhow::Result<Image> {
++    let live = snapshot_bytes.is_some();
+     Ok(Image {
+         memories: module
+             .memories
+             .entries()
+-            .flat_map(|(id, mem)| maybe_mem_image(mem, snapshot_bytes).map(|image| (id, image)))
++            .flat_map(|(id, mem)| {
++                maybe_mem_image(mem, snapshot_bytes.take()).map(|image| (id, image))
++            })
+             .collect(),
+         globals: module
+             .globals
+             .entries()
+             // A process may have changed its mutable globals.
+-            .filter(|(_, data)| snapshot_bytes.is_none() || !data.mutable)
++            .filter(|(_, data)| !live || !data.mutable)
+             .flat_map(|(global_id, data)| match data.value {
+                 Some(bits) => Some((global_id, WasmVal::from_bits(data.ty, bits)?)),
+                 _ => None,
+@@ -99,9 +105,9 @@ pub(crate) fn build_image(module: &Module, snapshot_bytes: Option<&[u8]>) -> any
+     })
+ }
+ 
+-fn maybe_mem_image(mem: &MemoryData, snapshot_bytes: Option<&[u8]>) -> Option<MemImage> {
+-    if let Some(b) = snapshot_bytes {
+-        return Some(MemImage { image: b.to_vec() });
++fn maybe_mem_image(mem: &MemoryData, snapshot_bytes: Option<Vec<u8>>) -> Option<MemImage> {
++    if let Some(image) = snapshot_bytes {
++        return Some(MemImage { image });
+     }
+ 
+     let len = mem.initial_pages * WASM_PAGE;
+diff --git a/src/main.rs b/src/main.rs
+index f6945d7..8d10e09 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,6 +1,6 @@
+ #![allow(dead_code, reason = "")]
+ 
+-use std::path::PathBuf;
++use std::path::{Path, PathBuf};
+ use structopt::StructOpt;
+ 
+ mod cache;
+@@ -78,18 +78,24 @@ pub enum Command {
+         input_module: PathBuf,
+ 
+         /// The memory of the process, from address 0.
+-        #[structopt(long = "memory")]
+-        memory: PathBuf,
++        #[structopt(long = "memory", required_unless = "serve")]
++        memory: Option<PathBuf>,
+ 
+         /// The output module. Its functions go into consecutive table slots.
+-        #[structopt(short = "o")]
+-        output_module: PathBuf,
++        #[structopt(short = "o", required_unless = "serve")]
++        output_module: Option<PathBuf>,
+ 
+         /// Output file for the address that each function's pointer goes to,
+         /// as little-endian 32-bit integers in the order of the slots.
+         #[structopt(long = "addresses")]
+         addresses: Option<PathBuf>,
+ 
++        /// Keep the module loaded, and specialize whenever a line on the
++        /// standard input names the memory, output and addresses files,
++        /// separated by tabs. Answers each with a line: `ok`, or the error.
++        #[structopt(long = "serve")]
++        serve: bool,
++
+         /// Cache file to use.
+         #[structopt(long = "cache")]
+         cache: Option<PathBuf>,
+@@ -144,6 +150,7 @@ fn main() -> anyhow::Result<()> {
+             memory,
+             output_module,
+             addresses,
++            serve,
+             cache,
+             cache_ro,
+             show_stats,
+@@ -155,10 +162,10 @@ fn main() -> anyhow::Result<()> {
+                 true => cache::compute_hash(&[&raw_bytes[..], b"chunk"].concat()),
+                 false => Default::default(),
+             };
+-            let (chunk, addrs) = module::chunk(
++            let mut chunker = module::Chunker::new(
+                 &raw_bytes,
+                 module::Opts {
+-                    memory: Some(std::fs::read(memory)?),
++                    memory: None,
+                     cache,
+                     cache_ro,
+                     module_hash,
+@@ -167,10 +174,31 @@ fn main() -> anyhow::Result<()> {
+                     verbose: false,
+                 },
+             )?;
+-            std::fs::write(output_module, chunk)?;
+-            if let Some(addresses) = addresses {
+-                let addrs: Vec<u8> = addrs.iter().flat_map(|a| a.to_le_bytes()).collect();
+-                std::fs::write(addresses, addrs)?;
++            let mut chunk = |memory: &Path, output: &Path, addresses: Option<&Path>| {
++                let (chunk, addrs) = chunker.chunk(std::fs::read(memory)?)?;
++                std::fs::write(output, chunk)?;
++                if let Some(addresses) = addresses {
++                    let addrs: Vec<u8> = addrs.iter().flat_map(|a| a.to_le_bytes()).collect();
++                    std::fs::write(addresses, addrs)?;
++                }
++                anyhow::Ok(())
++            };
++            if let (Some(memory), Some(output)) = (memory, output_module) {
++                chunk(&memory, &output, addresses.as_deref())?;
++            }
++            if serve {
++                for line in std::io::stdin().lines() {
++                    let line = line?;
++                    let files: Vec<&Path> = line.split('\t').map(Path::new).collect();
++                    let result = match files[..] {
++                        [memory, output, addresses] => chunk(memory, output, Some(addresses)),
++                        _ => Err(anyhow::anyhow!("expected three files")),
++                    };
++                    match result {
++                        Ok(()) => println!("ok"),
++                        Err(e) => println!("{}", format!("{e:#}").replace('\n', " ")),
++                    }
++                }
+             }
+             Ok(())
+         }
+diff --git a/src/module.rs b/src/module.rs
+index 096a373..4e3b481 100644
+--- a/src/module.rs
++++ b/src/module.rs
+@@ -32,7 +32,7 @@ pub(crate) fn weval(module_bytes: &[u8], opts: Opts) -> anyhow::Result<Vec<u8>>
+     if opts.verbose {
+         eprintln!("Building memory image...");
+     }
+-    let mut im = image::build_image(&module, opts.memory.as_deref())?;
++    let mut im = image::build_image(&module, opts.memory)?;
+ 
+     // Collect directives.
+     let directives = directive::collect(&module, &mut im)?;
+@@ -56,6 +56,7 @@ pub(crate) fn weval(module_bytes: &[u8], opts: Opts) -> anyhow::Result<Vec<u8>>
+         module,
+         &mut im,
+         &directives[..],
++        &mut eval::Generics::default(),
+         None,
+         progress,
+         opts.output_ir,
+@@ -127,44 +128,71 @@ pub(crate) fn prepare(module_bytes: &[u8]) -> anyhow::Result<Vec<u8>> {
+     filter::filter(&module.to_wasm_bytes()?)
+ }
+ 
+-/// Specializes what a process asks for that runs what `prepare` made of the
+-/// module. Returns a chunk, and for each function in it, in order, the address
+-/// that the process wants a pointer to it at.
+-pub(crate) fn chunk(module_bytes: &[u8], opts: Opts) -> anyhow::Result<(Vec<u8>, Vec<u32>)> {
+-    let cache = cache::Cache::open(
+-        opts.cache.as_deref(),
+-        opts.cache_ro.as_deref(),
+-        opts.module_hash,
+-    )?;
+-    let mut module = parse(module_bytes)?;
+-    let links = Links::add(&mut module)?;
+-    let mut im = image::build_image(&module, opts.memory.as_deref())?;
+-    let directives = directive::collect(&module, &mut im)?;
+-    for directive in &directives {
+-        links.check(directive)?;
++/// Specializes for processes that run what `prepare` made of the module.
++pub(crate) struct Chunker<'a> {
++    module: waffle::Module<'a>,
++    links: Links,
++    generics: eval::Generics,
++    cache: cache::Cache,
++    show_stats: bool,
++    output_ir: Option<PathBuf>,
++}
++
++impl<'a> Chunker<'a> {
++    pub(crate) fn new(module_bytes: &'a [u8], opts: Opts) -> anyhow::Result<Self> {
++        let cache = cache::Cache::open(
++            opts.cache.as_deref(),
++            opts.cache_ro.as_deref(),
++            opts.module_hash,
++        )?;
++        if let Some(dir) = &opts.output_ir {
++            std::fs::create_dir_all(dir)?;
++        }
++        let mut module = parse(module_bytes)?;
++        let (links, expanded) = Links::add(&mut module)?;
++        Ok(Chunker {
++            module,
++            links,
++            generics: eval::Generics {
++                expanded,
++                ..Default::default()
++            },
++            cache,
++            show_stats: opts.show_stats,
++            output_ir: opts.output_ir,
++        })
+     }
+-    if let Some(dir) = &opts.output_ir {
+-        std::fs::create_dir_all(dir)?;
++
++    /// Specializes what the process with this memory asks for. Returns a
++    /// chunk, and for each function in it, in order, the address that the
++    /// process wants a pointer to it at.
++    pub(crate) fn chunk(&mut self, memory: Vec<u8>) -> anyhow::Result<(Vec<u8>, Vec<u32>)> {
++        let mut im = image::build_image(&self.module, Some(memory))?;
++        let directives = directive::collect(&self.module, &mut im)?;
++        for directive in &directives {
++            self.links.check(directive)?;
++        }
++        let result = eval::partially_evaluate(
++            self.module.clone(),
++            &mut im,
++            &directives[..],
++            &mut self.generics,
++            Some(&self.links),
++            None,
++            self.output_ir.clone(),
++            &self.cache,
++        )?;
++        if self.show_stats {
++            print_stats(&result.stats);
++        }
++        if result.chunk.len() < directives.len() {
++            eprintln!(
++                "{} of {} functions could not be specialized",
++                directives.len() - result.chunk.len(),
++                directives.len()
++            );
++        }
++        let (addrs, funcs): (Vec<_>, Vec<_>) = result.chunk.into_iter().unzip();
++        Ok((self.links.encode(&self.module, &funcs), addrs))
+     }
+-    let result = eval::partially_evaluate(
+-        module,
+-        &mut im,
+-        &directives[..],
+-        Some(&links),
+-        None,
+-        opts.output_ir,
+-        &cache,
+-    )?;
+-    if opts.show_stats {
+-        print_stats(&result.stats);
+-    }
+-    if result.chunk.len() < directives.len() {
+-        eprintln!(
+-            "{} of {} functions could not be specialized",
+-            directives.len() - result.chunk.len(),
+-            directives.len()
+-        );
+-    }
+-    let (addrs, funcs): (Vec<_>, Vec<_>) = result.chunk.into_iter().unzip();
+-    Ok((links.encode(&result.module, &funcs), addrs))
+ }

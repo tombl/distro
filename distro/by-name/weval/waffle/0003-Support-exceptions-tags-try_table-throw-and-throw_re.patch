@@ -1,0 +1,1231 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:13:42 +0800
+Subject: [PATCH] Support exceptions: tags, try_table, throw and throw_ref
+
+---
+ src/backend/mod.rs       | 172 +++++++++++++++++++++++++++++++++------
+ src/backend/stackify.rs  |  92 ++++++++++++++++++++-
+ src/frontend.rs          | 137 ++++++++++++++++++++++++++++++-
+ src/interp.rs            |   4 +
+ src/ir.rs                |  21 ++++-
+ src/ir/func.rs           |  83 ++++++++++++++++++-
+ src/ir/module.rs         |  14 +++-
+ src/op_traits.rs         |  41 +++++++++-
+ src/ops.rs               |  23 +++++-
+ tests/exceptions.rs      |  24 ++++++
+ tests/exceptions.wat     |  60 ++++++++++++++
+ tests/reference_types.rs |   4 +-
+ 12 files changed, 633 insertions(+), 42 deletions(-)
+ create mode 100644 tests/exceptions.rs
+ create mode 100644 tests/exceptions.wat
+
+diff --git a/src/backend/mod.rs b/src/backend/mod.rs
+index 1378593..71b8be8 100644
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -3,8 +3,8 @@
+ use crate::cfg::CFGInfo;
+ use crate::entity::EntityRef;
+ use crate::ir::{
+-    ElementSegmentKind, ExportKind, Func, FuncDecl, FunctionBody, ImportKind, Module, Table,
+-    TableData, Type, Value, ValueDef,
++    CatchKind, ElementSegmentKind, ExportKind, Func, FuncDecl, FunctionBody, ImportKind, Module,
++    Signature, Table, TableData, Type, Value, ValueDef,
+ };
+ use crate::Operator;
+ use anyhow::Result;
+@@ -160,6 +160,11 @@ impl<'a> WasmFuncBackend<'a> {
+                     }
+                     work.extend(if_true.iter().rev().map(Work::Block));
+                 }
++                WasmBlock::Catch { body, catch } => {
++                    func.instruction(&wasm_encoder::Instruction::Block(self.catch_type(*catch)));
++                    work.push(Work::End);
++                    work.extend(body.iter().rev().map(Work::Block));
++                }
+                 other => self.lower_leaf_block(ctx, other, func),
+             }
+         }
+@@ -173,7 +178,10 @@ impl<'a> WasmFuncBackend<'a> {
+         func: &mut wasm_encoder::Function,
+     ) {
+         match block {
+-            WasmBlock::Block { .. } | WasmBlock::Loop { .. } | WasmBlock::If { .. } => {
++            WasmBlock::Block { .. }
++            | WasmBlock::Loop { .. }
++            | WasmBlock::If { .. }
++            | WasmBlock::Catch { .. } => {
+                 unreachable!("nested blocks are lowered by lower_block")
+             }
+             WasmBlock::Br { target } => {
+@@ -196,16 +204,45 @@ impl<'a> WasmFuncBackend<'a> {
+                 ));
+             }
+             WasmBlock::Leaf { block } => {
+-                for &inst in &self.body.blocks[*block].insts {
+-                    // If this value is "owned", do nothing: it will be lowered in
+-                    // the one place it's used.
+-                    if ctx.trees.owner.contains_key(&inst) || ctx.trees.remat.contains(&inst) {
+-                        continue;
+-                    }
+-                    if let &ValueDef::Operator(..) = &self.body.values[inst] {
+-                        self.lower_inst(ctx, inst, /* root = */ true, func);
+-                    }
+-                }
++                self.lower_insts(ctx, &self.body.blocks[*block].insts, func);
++            }
++            WasmBlock::Try { block, catches } => {
++                let insts = &self.body.blocks[*block].insts;
++                let throws = insts
++                    .iter()
++                    .rposition(|&inst| match &self.body.values[inst] {
++                        ValueDef::Operator(op, ..) => op.can_throw(),
++                        _ => false,
++                    });
++                let (before, covered) = insts.split_at(throws.unwrap_or(insts.len()));
++                self.lower_insts(ctx, before, func);
++                let catches = catches
++                    .iter()
++                    .map(|&(kind, label)| {
++                        let label = label.index();
++                        match kind {
++                            CatchKind::One(tag) => wasm_encoder::Catch::One {
++                                tag: tag.index() as u32,
++                                label,
++                            },
++                            CatchKind::OneRef(tag) => wasm_encoder::Catch::OneRef {
++                                tag: tag.index() as u32,
++                                label,
++                            },
++                            CatchKind::All => wasm_encoder::Catch::All { label },
++                            CatchKind::AllRef => wasm_encoder::Catch::AllRef { label },
++                        }
++                    })
++                    .collect::<Vec<_>>();
++                func.instruction(&wasm_encoder::Instruction::TryTable(
++                    wasm_encoder::BlockType::Empty,
++                    Cow::Owned(catches),
++                ));
++                self.lower_insts(ctx, covered, func);
++                func.instruction(&wasm_encoder::Instruction::End);
++            }
++            WasmBlock::Caught { catch } => {
++                self.lower_results(ctx, *catch, func);
+             }
+             WasmBlock::BlockParams { from, to } => {
+                 debug_assert_eq!(from.len(), to.len());
+@@ -249,6 +286,48 @@ impl<'a> WasmFuncBackend<'a> {
+         }
+     }
+ 
++    fn lower_insts(
++        &self,
++        ctx: &CompileContext<'_>,
++        insts: &[Value],
++        func: &mut wasm_encoder::Function,
++    ) {
++        for &inst in insts {
++            // If this value is "owned", do nothing: it will be lowered in
++            // the one place it's used.
++            if ctx.trees.owner.contains_key(&inst) || ctx.trees.remat.contains(&inst) {
++                continue;
++            }
++            match &self.body.values[inst] {
++                // Its values were stored on the edges to its block.
++                &ValueDef::Operator(Operator::Catch { .. }, ..) => {}
++                &ValueDef::Operator(..) => {
++                    self.lower_inst(ctx, inst, /* root = */ true, func);
++                }
++                _ => {}
++            }
++        }
++    }
++
++    /// The type of a Wasm block that ends with the values of the given
++    /// `Operator::Catch`.
++    fn catch_type(&self, catch: Value) -> wasm_encoder::BlockType {
++        let (sig_index, tys) = match &self.body.values[catch] {
++            &ValueDef::Operator(Operator::Catch { sig_index, .. }, _, tys) => {
++                (sig_index, &self.body.type_pool[tys])
++            }
++            def => panic!(
++                "the target of a catch clause must begin with a catch: {:?}",
++                def
++            ),
++        };
++        match tys {
++            [] => wasm_encoder::BlockType::Empty,
++            &[ty] => wasm_encoder::BlockType::Result(ty.into()),
++            _ => wasm_encoder::BlockType::FunctionType(sig_index.index() as u32),
++        }
++    }
++
+     fn lower_value(
+         &self,
+         ctx: &CompileContext<'_>,
+@@ -296,7 +375,7 @@ impl<'a> WasmFuncBackend<'a> {
+     ) {
+         log::trace!("lower_inst: value {} root {}", value, root);
+         match &self.body.values[value] {
+-            &ValueDef::Operator(ref op, args, tys) => {
++            &ValueDef::Operator(ref op, args, _) => {
+                 for &arg in &self.body.arg_pool[args] {
+                     let arg = self.body.resolve_alias(arg);
+                     if ctx.trees.owner.contains_key(&arg) || ctx.trees.remat.contains(&arg) {
+@@ -308,15 +387,7 @@ impl<'a> WasmFuncBackend<'a> {
+                 }
+                 self.lower_op(op, func);
+                 if root {
+-                    for &local in ctx.locals.values[value].iter().rev() {
+-                        func.instruction(
+-                            &wasm_encoder::Instruction::LocalSet(local.index() as u32),
+-                        );
+-                    }
+-                    let leftovers = tys.len() - ctx.locals.values[value].len();
+-                    for _ in 0..leftovers {
+-                        func.instruction(&wasm_encoder::Instruction::Drop);
+-                    }
++                    self.lower_results(ctx, value, func);
+                 }
+             }
+             &ValueDef::PickOutput(..) => {
+@@ -326,6 +397,24 @@ impl<'a> WasmFuncBackend<'a> {
+         }
+     }
+ 
++    /// Store the results of an instruction, which are on the operand
++    /// stack, to its locals.
++    fn lower_results(
++        &self,
++        ctx: &CompileContext<'_>,
++        value: Value,
++        func: &mut wasm_encoder::Function,
++    ) {
++        for &local in ctx.locals.values[value].iter().rev() {
++            func.instruction(&wasm_encoder::Instruction::LocalSet(local.index() as u32));
++        }
++        let tys = self.body.values[value].tys(&self.body.type_pool);
++        let leftovers = tys.len() - ctx.locals.values[value].len();
++        for _ in 0..leftovers {
++            func.instruction(&wasm_encoder::Instruction::Drop);
++        }
++    }
++
+     fn lower_op(&self, op: &Operator, func: &mut wasm_encoder::Function) {
+         let inst = match op {
+             Operator::Unreachable => Some(wasm_encoder::Instruction::Unreachable),
+@@ -832,6 +921,12 @@ impl<'a> WasmFuncBackend<'a> {
+                 ))
+             }
+ 
++            Operator::Throw { tag_index } => {
++                Some(wasm_encoder::Instruction::Throw(tag_index.index() as u32))
++            }
++            Operator::ThrowRef => op!(ThrowRef),
++            Operator::Catch { .. } => unreachable!("lowered by its block's predecessors"),
++
+             Operator::V128Load { memory } => Some(wasm_encoder::Instruction::V128Load(
+                 wasm_encoder::MemArg::from(*memory),
+             )),
+@@ -1267,6 +1362,7 @@ pub fn compile(module: &Module<'_>) -> anyhow::Result<Vec<u8>> {
+     let mut num_table_imports = 0;
+     let mut num_global_imports = 0;
+     let mut num_mem_imports = 0;
++    let mut num_tag_imports = 0;
+     for import in &module.imports {
+         let entity = match &import.kind {
+             &ImportKind::Func(func) => {
+@@ -1305,6 +1401,10 @@ pub fn compile(module: &Module<'_>) -> anyhow::Result<Vec<u8>> {
+                     page_size_log2: None,
+                 })
+             }
++            &ImportKind::Tag(tag) => {
++                num_tag_imports += 1;
++                wasm_encoder::EntityType::Tag(tag_type(module.tags[tag]))
++            }
+         };
+         imports.import(&import.module[..], &import.name[..], entity);
+     }
+@@ -1353,6 +1453,14 @@ pub fn compile(module: &Module<'_>) -> anyhow::Result<Vec<u8>> {
+     }
+     into_mod.section(&memories);
+ 
++    if module.tags.len() > num_tag_imports {
++        let mut tags = wasm_encoder::TagSection::new();
++        for &sig in module.tags.values().skip(num_tag_imports) {
++            tags.tag(tag_type(sig));
++        }
++        into_mod.section(&tags);
++    }
++
+     let mut globals = wasm_encoder::GlobalSection::new();
+     for global_data in module.globals.values().skip(num_global_imports) {
+         globals.global(
+@@ -1390,6 +1498,13 @@ pub fn compile(module: &Module<'_>) -> anyhow::Result<Vec<u8>> {
+                     mem.index() as u32,
+                 );
+             }
++            &ExportKind::Tag(tag) => {
++                exports.export(
++                    &export.name[..],
++                    wasm_encoder::ExportKind::Tag,
++                    tag.index() as u32,
++                );
++            }
+             &ExportKind::Global(global) => {
+                 exports.export(
+                     &export.name[..],
+@@ -1607,6 +1722,13 @@ pub fn compile(module: &Module<'_>) -> anyhow::Result<Vec<u8>> {
+     Ok(into_mod.finish())
+ }
+ 
++fn tag_type(sig: Signature) -> wasm_encoder::TagType {
++    wasm_encoder::TagType {
++        kind: wasm_encoder::TagKind::Exception,
++        func_type_idx: sig.index() as u32,
++    }
++}
++
+ /// An entry in a data or element segment index space, as returned by
+ /// `segment_layout`.
+ #[derive(Debug, PartialEq, Eq)]
+@@ -1868,7 +1990,9 @@ fn const_init(ty: Type, value: Option<u64>) -> wasm_encoder::ConstExpr {
+         Type::I64 => wasm_encoder::ConstExpr::i64_const(bits as i64),
+         Type::F32 => wasm_encoder::ConstExpr::f32_const(f32::from_bits(bits as u32).into()),
+         Type::F64 => wasm_encoder::ConstExpr::f64_const(f64::from_bits(bits as u64).into()),
+-        Type::FuncRef | Type::ExternRef | Type::TypedFuncRef(true, _) if bits == 0 => {
++        Type::FuncRef | Type::ExternRef | Type::ExnRef | Type::TypedFuncRef(true, _)
++            if bits == 0 =>
++        {
+             wasm_encoder::ConstExpr::ref_null(wasm_encoder::RefType::from(ty).heap_type)
+         }
+         _ => unimplemented!(),
+diff --git a/src/backend/stackify.rs b/src/backend/stackify.rs
+index 681bd9f..82bf559 100644
+--- a/src/backend/stackify.rs
++++ b/src/backend/stackify.rs
+@@ -11,7 +11,7 @@
+ 
+ use crate::cfg::CFGInfo;
+ use crate::entity::EntityRef;
+-use crate::ir::{Block, BlockTarget, FunctionBody, Terminator, Type, Value};
++use crate::ir::{Block, BlockTarget, CatchKind, FunctionBody, Terminator, Type, Value};
+ use fxhash::FxHashSet as HashSet;
+ use std::convert::TryFrom;
+ 
+@@ -31,6 +31,22 @@ pub enum WasmBlock<'a> {
+     },
+     /// A leaf node: one CFG block.
+     Leaf { block: Block },
++    /// A leaf node: one CFG block whose last instruction that can throw
++    /// has the given catch clauses.
++    Try {
++        block: Block,
++        catches: Vec<(CatchKind, WasmLabel)>,
++    },
++    /// A Wasm block that has the given contents and whose label a catch
++    /// clause jumps to, with what it gives on the operand stack: the
++    /// values that the given `Operator::Catch` defines.
++    Catch {
++        body: Vec<WasmBlock<'a>>,
++        catch: Value,
++    },
++    /// Take the values of the given `Operator::Catch` from the operand
++    /// stack.
++    Caught { catch: Value },
+     /// A translated unconditional branch.
+     Br { target: WasmLabel },
+     /// A translated conditional.
+@@ -63,7 +79,9 @@ impl<'a> Drop for WasmBlock<'a> {
+     fn drop(&mut self) {
+         fn children<'a>(b: &mut WasmBlock<'a>, out: &mut Vec<WasmBlock<'a>>) {
+             match b {
+-                WasmBlock::Block { body, .. } | WasmBlock::Loop { body, .. } => {
++                WasmBlock::Block { body, .. }
++                | WasmBlock::Loop { body, .. }
++                | WasmBlock::Catch { body, .. } => {
+                     out.append(body);
+                 }
+                 WasmBlock::If {
+@@ -198,8 +216,8 @@ impl<'a, 'b> Context<'a, 'b> {
+             }
+         }
+ 
+-        // Make any `select` target a "merge node" too, so it gets its
+-        // own block.
++        // Make any `select` or `try` target a "merge node" too, so it
++        // gets its own block.
+         for &block in cfg.rpo.values() {
+             if let &Terminator::Select {
+                 ref targets,
+@@ -212,6 +230,11 @@ impl<'a, 'b> Context<'a, 'b> {
+                 }
+                 merge_nodes.insert(default.block);
+             }
++            if let &Terminator::Try { .. } = &body.blocks[block].terminator {
++                body.blocks[block].terminator.visit_successors(|succ| {
++                    merge_nodes.insert(succ);
++                });
++            }
+         }
+ 
+         Ok((merge_nodes, loop_headers))
+@@ -387,6 +410,58 @@ impl<'a, 'b> Context<'a, 'b> {
+         into.extend(body.into_iter());
+     }
+ 
++    /// A block that can throw has a Wasm block around it for each catch
++    /// clause, and one more that it leaves if it doesn't throw. After the
++    /// end of each comes the branch to the clause's target.
++    fn do_try(
++        &mut self,
++        block: Block,
++        normal: &'a BlockTarget,
++        catches: &'a [(CatchKind, BlockTarget)],
++    ) {
++        let mut body = vec![
++            WasmBlock::Try {
++                block,
++                catches: catches
++                    .iter()
++                    .enumerate()
++                    .map(|(i, &(kind, _))| (kind, WasmLabel::new(i)))
++                    .collect(),
++            },
++            WasmBlock::Br {
++                target: WasmLabel::new(catches.len()),
++            },
++        ];
++        let mut extra = catches.len() + 1;
++        for (_, target) in catches {
++            extra -= 1;
++            let catch = self.body.blocks[target.block].insts[0];
++            body = vec![WasmBlock::Catch { body, catch }];
++            Self::do_blockparam_transfer(
++                &target.args[..],
++                &self.body.blocks[target.block].params[..],
++                &mut body,
++            );
++            body.push(WasmBlock::Caught { catch });
++            body.push(WasmBlock::Br {
++                target: Self::resolve_target(&self.ctrl_stack[..], target.block).add(extra),
++            });
++        }
++        body = vec![WasmBlock::Block {
++            body,
++            out: Block::invalid(),
++        }];
++        Self::do_blockparam_transfer(
++            &normal.args[..],
++            &self.body.blocks[normal.block].params[..],
++            &mut body,
++        );
++        body.push(WasmBlock::Br {
++            target: Self::resolve_target(&self.ctrl_stack[..], normal.block),
++        });
++        self.result.last_mut().unwrap().extend(body);
++    }
++
+     fn do_blockparam_transfer(
+         from: &'a [Value],
+         to: &'a [(Type, Value)],
+@@ -436,6 +511,14 @@ impl<'a, 'b> Context<'a, 'b> {
+                 .push(StackEntry::NodeWithin(block, merge_node_start + 1));
+         } else {
+             // Leaf node: emit contents!
++            if let &Terminator::Try {
++                ref normal,
++                ref catches,
++            } = &self.body.blocks[block].terminator
++            {
++                self.do_try(block, normal, catches);
++                return;
++            }
+             into.push(WasmBlock::Leaf { block });
+             match &self.body.blocks[block].terminator {
+                 &Terminator::Br { ref target } => {
+@@ -462,6 +545,7 @@ impl<'a, 'b> Context<'a, 'b> {
+                 } => {
+                     self.do_branch_select(value, targets, default);
+                 }
++                &Terminator::Try { .. } => unreachable!("handled above"),
+                 &Terminator::Return { ref values } => {
+                     into.push(WasmBlock::Return { values });
+                 }
+diff --git a/src/frontend.rs b/src/frontend.rs
+index e9249d6..301247a 100644
+--- a/src/frontend.rs
++++ b/src/frontend.rs
+@@ -285,6 +285,11 @@ fn handle_payload<'a>(
+                             let mem = module.memories.push(memory_data(&mem)?);
+                             ImportKind::Memory(mem)
+                         }
++                        TypeRef::Tag(ty) => {
++                            let tag = module.tags.push(Signature::from(ty.func_type_idx));
++                            ImportKind::Tag(tag)
++                        }
++                        #[allow(unreachable_patterns)]
+                         t => {
+                             bail!(FrontendError::UnsupportedFeature(format!(
+                                 "Unknown import type: {:?}",
+@@ -389,6 +394,7 @@ fn handle_payload<'a>(
+                     ExternalKind::Table => Some(ExportKind::Table(Table::from(export.index))),
+                     ExternalKind::Global => Some(ExportKind::Global(Global::from(export.index))),
+                     ExternalKind::Memory => Some(ExportKind::Memory(Memory::from(export.index))),
++                    ExternalKind::Tag => Some(ExportKind::Tag(Tag::from(export.index))),
+                     _ => None,
+                 };
+                 if let Some(kind) = kind {
+@@ -402,6 +408,11 @@ fn handle_payload<'a>(
+                 module.memories.push(memory_data(&memory)?);
+             }
+         }
++        Payload::TagSection(reader) => {
++            for tag in reader {
++                module.tags.push(Signature::from(tag?.func_type_idx));
++            }
++        }
+         Payload::DataCountSection { .. } => {
+             module.has_data_count = true;
+         }
+@@ -904,7 +915,7 @@ impl LocalTracker {
+             Type::F32 => body.add_op(at_block, Operator::F32Const { value: 0 }, &[], &[ty]),
+             Type::F64 => body.add_op(at_block, Operator::F64Const { value: 0 }, &[], &[ty]),
+             Type::V128 => body.add_op(at_block, Operator::V128Const { value: 0 }, &[], &[ty]),
+-            Type::FuncRef | Type::ExternRef | Type::TypedFuncRef(true, _) => {
++            Type::FuncRef | Type::ExternRef | Type::ExnRef | Type::TypedFuncRef(true, _) => {
+                 body.add_op(at_block, Operator::RefNull { ty }, &[], &[ty])
+             }
+             Type::TypedFuncRef(false, _) => todo!("unsupported type: {:?}", ty),
+@@ -1020,6 +1031,9 @@ enum Frame {
+         params: Vec<Type>,
+         results: Vec<Type>,
+         out_reachable: bool,
++        /// For a `try_table`, its clauses: what each catches, and the
++        /// index in the control stack of the frame it branches to.
++        catches: Vec<(CatchKind, usize)>,
+     },
+     Loop {
+         start_depth: usize,
+@@ -1139,6 +1153,7 @@ impl<'a, 'b> FunctionBodyBuilder<'a, 'b> {
+             params: vec![],
+             results,
+             out_reachable: false,
++            catches: vec![],
+         });
+         ret
+     }
+@@ -1626,6 +1641,8 @@ impl<'a, 'b> FunctionBodyBuilder<'a, 'b> {
+             | wasmparser::Operator::MemoryFill { .. }
+             | wasmparser::Operator::MemoryInit { .. }
+             | wasmparser::Operator::DataDrop { .. }
++            | wasmparser::Operator::Throw { .. }
++            | wasmparser::Operator::ThrowRef
+             | wasmparser::Operator::AtomicFence
+             | wasmparser::Operator::MemoryAtomicNotify { .. }
+             | wasmparser::Operator::MemoryAtomicWait32 { .. }
+@@ -1697,7 +1714,13 @@ impl<'a, 'b> FunctionBodyBuilder<'a, 'b> {
+                 let op = Operator::try_from(&op).map_err(|()| {
+                     FrontendError::UnsupportedFeature(format!("Unsupported operator: {:?}", op))
+                 })?;
+-                self.emit(op, loc)?
++                self.emit(op, loc)?;
++                if op.can_throw() {
++                    self.emit_try(loc)?;
++                }
++                if let Operator::Throw { .. } | Operator::ThrowRef = op {
++                    self.emit_unreachable();
++                }
+             }
+ 
+             wasmparser::Operator::Nop => {}
+@@ -1929,7 +1952,28 @@ impl<'a, 'b> FunctionBodyBuilder<'a, 'b> {
+                 }
+             }
+ 
+-            wasmparser::Operator::Block { blockty } => {
++            wasmparser::Operator::Block { blockty }
++            | wasmparser::Operator::TryTable {
++                try_table: wasmparser::TryTable { ty: blockty, .. },
++            } => {
++                // The labels of a `try_table`'s clauses don't count the
++                // `try_table` itself.
++                let mut catches = vec![];
++                if let wasmparser::Operator::TryTable { try_table } = &op {
++                    for catch in &try_table.catches {
++                        let (kind, label) = match *catch {
++                            wasmparser::Catch::One { tag, label } => {
++                                (CatchKind::One(Tag::from(tag)), label)
++                            }
++                            wasmparser::Catch::OneRef { tag, label } => {
++                                (CatchKind::OneRef(Tag::from(tag)), label)
++                            }
++                            wasmparser::Catch::All { label } => (CatchKind::All, label),
++                            wasmparser::Catch::AllRef { label } => (CatchKind::AllRef, label),
++                        };
++                        catches.push((kind, self.ctrl_stack.len() - 1 - label as usize));
++                    }
++                }
+                 let (params, results) = self.block_params_and_results(*blockty)?;
+                 let out = self.body.add_block();
+                 self.add_block_params(out, &results[..]);
+@@ -1944,6 +1988,7 @@ impl<'a, 'b> FunctionBodyBuilder<'a, 'b> {
+                     params,
+                     results,
+                     out_reachable: false,
++                    catches,
+                 });
+             }
+ 
+@@ -2192,6 +2237,92 @@ impl<'a, 'b> FunctionBodyBuilder<'a, 'b> {
+         }
+     }
+ 
++    /// If an instruction that was just emitted, and that can throw, is
++    /// inside of a `try_table`, end the block with a `Terminator::Try`
++    /// and continue in a new block.
++    fn emit_try(&mut self, loc: SourceLoc) -> Result<()> {
++        // All clauses that could apply, innermost first.
++        let mut clauses = vec![];
++        'frames: for frame in self.ctrl_stack.iter().rev() {
++            if let Frame::Block { catches, .. } = frame {
++                for &(kind, frame) in catches {
++                    clauses.push((kind, frame));
++                    if let CatchKind::All | CatchKind::AllRef = kind {
++                        break 'frames;
++                    }
++                }
++            }
++        }
++        if clauses.is_empty() {
++            return Ok(());
++        }
++
++        let normal = self.body.add_block();
++        let catches = clauses
++            .iter()
++            .map(|&(kind, _)| (kind, self.body.add_block()))
++            .collect::<Vec<_>>();
++        let target = |block| BlockTarget {
++            block,
++            args: vec![],
++        };
++        self.body.set_terminator(
++            self.cur_block,
++            Terminator::Try {
++                normal: target(normal),
++                catches: catches
++                    .iter()
++                    .map(|&(kind, block)| (kind, target(block)))
++                    .collect(),
++            },
++        );
++        self.locals.finish_block(true);
++
++        // Each clause has a block of its own, which takes what was caught
++        // and branches to the clause's label.
++        for (&(kind, block), &(_, frame)) in catches.iter().zip(clauses.iter()) {
++            self.locals.seal_block_preds(block, &mut self.body);
++            self.locals.start_block(block);
++            self.cur_block = block;
++            let stack = std::mem::take(&mut self.op_stack);
++            let mut op = Operator::Catch {
++                kind,
++                sig_index: Signature::invalid(),
++            };
++            let values = op_outputs(self.module, &[], &op)?;
++            if values.len() > 1 {
++                // The label has this type, so a signature for it exists,
++                // unless the label is the function's or a loop's.
++                let found = self
++                    .module
++                    .signatures
++                    .entries()
++                    .find(|(_, sig)| sig.params.is_empty() && sig.returns[..] == values[..])
++                    .map(|(sig, _)| sig)
++                    .ok_or_else(|| {
++                        FrontendError::UnsupportedFeature(
++                            "catch clause whose type has no signature".into(),
++                        )
++                    })?;
++                if let Operator::Catch { sig_index, .. } = &mut op {
++                    *sig_index = found;
++                }
++            }
++            self.emit(op, loc)?;
++            let args = self.pop_n(values.len());
++            self.op_stack = stack;
++            self.ctrl_stack[frame].set_reachable();
++            let label = self.ctrl_stack[frame].br_target();
++            self.emit_branch(label, &args[..]);
++            self.locals.finish_block(true);
++        }
++
++        self.locals.seal_block_preds(normal, &mut self.body);
++        self.locals.start_block(normal);
++        self.cur_block = normal;
++        Ok(())
++    }
++
+     fn emit_unreachable(&mut self) {
+         log::trace!(
+             "emit_unreachable: cur_block {} reachable {}",
+diff --git a/src/interp.rs b/src/interp.rs
+index 824a175..f105a37 100644
+--- a/src/interp.rs
++++ b/src/interp.rs
+@@ -259,6 +259,10 @@ impl InterpContext {
+                 &Terminator::Br { ref target } => {
+                     frame.apply_target(body, target);
+                 }
++                // This interpreter doesn't support the operators that throw.
++                &Terminator::Try { ref normal, .. } => {
++                    frame.apply_target(body, normal);
++                }
+                 &Terminator::CondBr {
+                     cond,
+                     ref if_true,
+diff --git a/src/ir.rs b/src/ir.rs
+index d03bde1..95e6368 100644
+--- a/src/ir.rs
++++ b/src/ir.rs
+@@ -36,6 +36,8 @@ pub enum Type {
+     FuncRef,
+     /// A nullable external reference (`externref`).
+     ExternRef,
++    /// A nullable reference to a caught exception (`exnref`).
++    ExnRef,
+     /// A typed function reference, optionally nullable, and with type
+     /// specified by a signature index in the module's signature
+     /// index-space.
+@@ -55,13 +57,13 @@ impl TryFrom<wasmparser::ValType> for Type {
+         }
+     }
+ }
+-/// Converts a reference type to a `Type`. Nullable `func` and `extern`
+-/// references convert to `FuncRef` and `ExternRef`, and references to a
++/// Converts a reference type to a `Type`. Nullable `func`, `extern`
++/// and `exn` references convert to `FuncRef`, `ExternRef` and `ExnRef`, and references to a
+ /// module type index convert to `TypedFuncRef`. Every other reference
+ /// type returns `FrontendError::UnsupportedFeature`: non-nullable
+ /// abstract references, shared abstract references, exact references,
+ /// references to a rec-group type index, and abstract heap types other
+-/// than `func` and `extern`.
++/// than `func`, `extern` and `exn`.
+ impl TryFrom<wasmparser::RefType> for Type {
+     type Error = FrontendError;
+ 
+@@ -85,6 +87,13 @@ impl TryFrom<wasmparser::RefType> for Type {
+                 },
+                 true,
+             ) => Ok(Type::ExternRef),
++            (
++                HeapType::Abstract {
++                    shared: false,
++                    ty: AbstractHeapType::Exn,
++                },
++                true,
++            ) => Ok(Type::ExnRef),
+             _ => Err(FrontendError::UnsupportedFeature(format!(
+                 "Unsupported reference type: {}",
+                 ty
+@@ -103,6 +112,7 @@ impl std::fmt::Display for Type {
+             Type::V128 => write!(f, "v128"),
+             Type::FuncRef => write!(f, "funcref"),
+             Type::ExternRef => write!(f, "externref"),
++            Type::ExnRef => write!(f, "exnref"),
+             Type::TypedFuncRef(nullable, idx) => write!(
+                 f,
+                 "funcref({}, {})",
+@@ -121,7 +131,7 @@ impl From<Type> for wasm_encoder::ValType {
+             Type::F32 => wasm_encoder::ValType::F32,
+             Type::F64 => wasm_encoder::ValType::F64,
+             Type::V128 => wasm_encoder::ValType::V128,
+-            Type::FuncRef | Type::ExternRef | Type::TypedFuncRef(..) => {
++            Type::FuncRef | Type::ExternRef | Type::ExnRef | Type::TypedFuncRef(..) => {
+                 wasm_encoder::ValType::Ref(ty.into())
+             }
+         }
+@@ -133,6 +143,7 @@ impl From<Type> for wasm_encoder::RefType {
+         match ty {
+             Type::FuncRef => wasm_encoder::RefType::FUNCREF,
+             Type::ExternRef => wasm_encoder::RefType::EXTERNREF,
++            Type::ExnRef => wasm_encoder::RefType::EXNREF,
+             Type::TypedFuncRef(nullable, idx) => wasm_encoder::RefType {
+                 nullable,
+                 heap_type: wasm_encoder::HeapType::Concrete(idx),
+@@ -173,6 +184,8 @@ declare_entity!(Global, "global");
+ declare_entity!(Table, "table");
+ // A memory in the module.
+ declare_entity!(Memory, "memory");
++// An exception tag in the module.
++declare_entity!(Tag, "tag");
+ 
+ // Per-function index spaces:
+ 
+diff --git a/src/ir/func.rs b/src/ir/func.rs
+index 41d3fb1..f7391b0 100644
+--- a/src/ir/func.rs
++++ b/src/ir/func.rs
+@@ -1,6 +1,6 @@
+ use super::{
+-    Block, FunctionBodyDisplay, Local, Module, NOPPrintDecorator, PrintDecorator, Signature, Type,
+-    Value, ValueDef,
++    Block, FunctionBodyDisplay, Local, Module, NOPPrintDecorator, PrintDecorator, Signature, Tag,
++    Type, Value, ValueDef,
+ };
+ use crate::backend::WasmFuncBackend;
+ use crate::cfg::CFGInfo;
+@@ -669,11 +669,51 @@ impl std::fmt::Display for BlockTarget {
+     }
+ }
+ 
++/// Which exceptions a catch clause takes, and what it gives to its
++/// target: the exception's values, a reference to the exception, both or
++/// neither.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub enum CatchKind {
++    /// Exceptions with this tag; gives the values.
++    One(Tag),
++    /// Exceptions with this tag; gives the values, then the reference.
++    OneRef(Tag),
++    /// All exceptions; gives nothing.
++    All,
++    /// All exceptions; gives the reference.
++    AllRef,
++}
++
++impl std::fmt::Display for CatchKind {
++    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
++        match self {
++            CatchKind::One(tag) => write!(f, "{}", tag),
++            CatchKind::OneRef(tag) => write!(f, "{}, ref", tag),
++            CatchKind::All => write!(f, "all"),
++            CatchKind::AllRef => write!(f, "all, ref"),
++        }
++    }
++}
++
+ #[derive(Clone, Debug, PartialEq, Eq)]
+ pub enum Terminator {
+     Br {
+         target: BlockTarget,
+     },
++    /// Branch to `normal`, unless the last instruction of the block that
++    /// can throw (see `Operator::can_throw()`) throws an exception that
++    /// one of the `catches` takes. Then branch to the first such clause.
++    ///
++    /// Only that one instruction is covered, so code can be added
++    /// anywhere else in the block. The targets of the `catches` are
++    /// blocks that begin with an `Operator::Catch`, which defines the
++    /// values that the clause gives. Their arguments, like any branch's,
++    /// must be defined before the branch: results of the instruction
++    /// that throws must not be among them.
++    Try {
++        normal: BlockTarget,
++        catches: Vec<(CatchKind, BlockTarget)>,
++    },
+     CondBr {
+         cond: Value,
+         if_true: BlockTarget,
+@@ -702,6 +742,16 @@ impl std::fmt::Display for Terminator {
+         match self {
+             Terminator::None => write!(f, "no_terminator")?,
+             Terminator::Br { target } => write!(f, "br {}", target)?,
++            Terminator::Try { normal, catches } => write!(
++                f,
++                "try {}, [{}]",
++                normal,
++                catches
++                    .iter()
++                    .map(|(kind, target)| format!("catch<{}> {}", kind, target))
++                    .collect::<Vec<_>>()
++                    .join(", ")
++            )?,
+             Terminator::CondBr {
+                 cond,
+                 if_true,
+@@ -742,6 +792,15 @@ impl Terminator {
+         match self {
+             Terminator::Return { .. } => {}
+             Terminator::Br { ref target, .. } => f(target),
++            Terminator::Try {
++                ref normal,
++                ref catches,
++            } => {
++                f(normal);
++                for (_, target) in catches {
++                    f(target);
++                }
++            }
+             Terminator::CondBr {
+                 ref if_true,
+                 ref if_false,
+@@ -769,6 +828,15 @@ impl Terminator {
+         match self {
+             Terminator::Return { .. } => {}
+             Terminator::Br { ref mut target, .. } => f(target),
++            Terminator::Try {
++                ref mut normal,
++                ref mut catches,
++            } => {
++                f(normal);
++                for (_, target) in catches {
++                    f(target);
++                }
++            }
+             Terminator::CondBr {
+                 ref mut if_true,
+                 ref mut if_false,
+@@ -795,6 +863,8 @@ impl Terminator {
+     pub fn visit_target<R, F: FnMut(&BlockTarget) -> R>(&self, index: usize, mut f: F) -> R {
+         match (index, self) {
+             (0, Terminator::Br { ref target, .. }) => f(target),
++            (0, Terminator::Try { ref normal, .. }) => f(normal),
++            (i, Terminator::Try { ref catches, .. }) if i <= catches.len() => f(&catches[i - 1].1),
+             (0, Terminator::CondBr { ref if_true, .. }) => f(if_true),
+             (1, Terminator::CondBr { ref if_false, .. }) => f(if_false),
+             (0, Terminator::Select { ref default, .. }) => f(default),
+@@ -806,6 +876,15 @@ impl Terminator {
+     pub fn update_target<F: FnMut(&mut BlockTarget)>(&mut self, index: usize, mut f: F) {
+         match (index, self) {
+             (0, Terminator::Br { ref mut target, .. }) => f(target),
++            (0, Terminator::Try { ref mut normal, .. }) => f(normal),
++            (
++                i,
++                Terminator::Try {
++                    ref mut catches, ..
++                },
++            ) if i <= catches.len() => {
++                f(&mut catches[i - 1].1);
++            }
+             (
+                 0,
+                 Terminator::CondBr {
+diff --git a/src/ir/module.rs b/src/ir/module.rs
+index eb206b5..a3f6c1f 100644
+--- a/src/ir/module.rs
++++ b/src/ir/module.rs
+@@ -1,6 +1,6 @@
+ use super::{
+     Func, FuncDecl, Global, Memory, ModuleDisplay, NOPPrintDecorator, PrintDecorator, Signature,
+-    Table, Type,
++    Table, Tag, Type,
+ };
+ use crate::entity::{EntityRef, EntityVec};
+ use crate::ir::{Debug, DebugMap, FunctionBody};
+@@ -53,6 +53,9 @@ pub struct Module<'a> {
+     pub exports: Vec<Export>,
+     /// Memories/heapds that this module contains.
+     pub memories: EntityVec<Memory, MemoryData>,
++    /// Exception tags in this module: for each, the signature whose
++    /// parameters are the exception's values.
++    pub tags: EntityVec<Tag, Signature>,
+     /// The "start function" invoked at instantiation, if any.
+     pub start_func: Option<Func>,
+     /// Debug-info associated with function bodies: interning pools
+@@ -279,6 +282,8 @@ pub enum ImportKind {
+     Global(Global),
+     /// An import of a memory.
+     Memory(Memory),
++    /// An import of an exception tag.
++    Tag(Tag),
+ }
+ 
+ impl std::fmt::Display for ImportKind {
+@@ -288,6 +293,7 @@ impl std::fmt::Display for ImportKind {
+             ImportKind::Func(func) => write!(f, "{}", func)?,
+             ImportKind::Global(global) => write!(f, "{}", global)?,
+             ImportKind::Memory(mem) => write!(f, "{}", mem)?,
++            ImportKind::Tag(tag) => write!(f, "{}", tag)?,
+         }
+         Ok(())
+     }
+@@ -314,6 +320,8 @@ pub enum ExportKind {
+     Global(Global),
+     /// An export of a memory.
+     Memory(Memory),
++    /// An export of an exception tag.
++    Tag(Tag),
+ }
+ 
+ impl std::fmt::Display for ExportKind {
+@@ -323,6 +331,7 @@ impl std::fmt::Display for ExportKind {
+             ExportKind::Func(func) => write!(f, "{}", func)?,
+             ExportKind::Global(global) => write!(f, "{}", global)?,
+             ExportKind::Memory(memory) => write!(f, "{}", memory)?,
++            ExportKind::Tag(tag) => write!(f, "{}", tag)?,
+         }
+         Ok(())
+     }
+@@ -340,6 +349,7 @@ impl<'a> Module<'a> {
+             imports: vec![],
+             exports: vec![],
+             memories: EntityVec::default(),
++            tags: EntityVec::default(),
+             start_func: None,
+             debug: Debug::default(),
+             debug_map: DebugMap::default(),
+@@ -386,6 +396,7 @@ impl<'a> Module<'a> {
+             imports: self.imports,
+             exports: self.exports,
+             memories: self.memories,
++            tags: self.tags,
+             start_func: self.start_func,
+             debug: self.debug,
+             debug_map: self.debug_map,
+@@ -490,6 +501,7 @@ impl<'a> Module<'a> {
+             imports: vec![],
+             exports: vec![],
+             memories: EntityVec::default(),
++            tags: EntityVec::default(),
+             start_func: None,
+             debug: Debug::default(),
+             debug_map: DebugMap::default(),
+diff --git a/src/op_traits.rs b/src/op_traits.rs
+index 2e7b6db..3ac2911 100644
+--- a/src/op_traits.rs
++++ b/src/op_traits.rs
+@@ -1,7 +1,7 @@
+ //! Metadata on operators.
+ 
+ use crate::entity::EntityRef;
+-use crate::ir::{Module, Type, Value};
++use crate::ir::{CatchKind, Module, Type, Value};
+ use crate::{MemoryArg, Operator};
+ use anyhow::Result;
+ use std::borrow::Cow;
+@@ -306,6 +306,13 @@ pub fn op_inputs(
+             Ok(Cow::Borrowed(&[Type::I32, Type::I64, Type::I64]))
+         }
+ 
++        &Operator::Throw { tag_index } => {
++            let sig = module.tags[tag_index];
++            Ok(Vec::from(module.signatures[sig].params.clone()).into())
++        }
++        Operator::ThrowRef => Ok(Cow::Borrowed(&[Type::ExnRef])),
++        Operator::Catch { .. } => Ok(Cow::Borrowed(&[])),
++
+         Operator::V128Load { .. } => Ok(Cow::Borrowed(&[Type::I32])),
+         Operator::V128Load8x8S { .. } => Ok(Cow::Borrowed(&[Type::I32])),
+         Operator::V128Load8x8U { .. } => Ok(Cow::Borrowed(&[Type::I32])),
+@@ -847,6 +854,20 @@ pub fn op_outputs(
+         | Operator::I64AtomicRmw16CmpxchgU { .. }
+         | Operator::I64AtomicRmw32CmpxchgU { .. } => Ok(Cow::Borrowed(&[Type::I64])),
+ 
++        Operator::Throw { .. } | Operator::ThrowRef => Ok(Cow::Borrowed(&[])),
++        &Operator::Catch { kind, .. } => {
++            let mut values = match kind {
++                CatchKind::One(tag) | CatchKind::OneRef(tag) => {
++                    module.signatures[module.tags[tag]].params.to_vec()
++                }
++                CatchKind::All | CatchKind::AllRef => vec![],
++            };
++            if let CatchKind::OneRef(_) | CatchKind::AllRef = kind {
++                values.push(Type::ExnRef);
++            }
++            Ok(values.into())
++        }
++
+         Operator::V128Load { .. } => Ok(Cow::Borrowed(&[Type::V128])),
+         Operator::V128Load8x8S { .. } => Ok(Cow::Borrowed(&[Type::V128])),
+         Operator::V128Load8x8U { .. } => Ok(Cow::Borrowed(&[Type::V128])),
+@@ -1408,6 +1429,8 @@ impl Operator {
+             | Operator::I64AtomicRmw16CmpxchgU { .. }
+             | Operator::I64AtomicRmw32CmpxchgU { .. } => &[Trap, ReadMem, WriteMem],
+ 
++            Operator::Throw { .. } | Operator::ThrowRef | Operator::Catch { .. } => &[All],
++
+             Operator::V128Load { .. } => &[Trap, ReadMem],
+             Operator::V128Load8x8S { .. } => &[Trap, ReadMem],
+             Operator::V128Load8x8U { .. } => &[Trap, ReadMem],
+@@ -1682,6 +1705,18 @@ impl Operator {
+         }
+     }
+ 
++    /// Can the operator throw an exception? (A trap is not one.)
++    pub fn can_throw(&self) -> bool {
++        match self {
++            Operator::Call { .. }
++            | Operator::CallIndirect { .. }
++            | Operator::CallRef { .. }
++            | Operator::Throw { .. }
++            | Operator::ThrowRef => true,
++            _ => false,
++        }
++    }
++
+     /// Does the operator access (read or write) memory?
+     pub fn accesses_memory(&self) -> bool {
+         self.effects().iter().any(|e| match e {
+@@ -2185,6 +2220,10 @@ impl std::fmt::Display for Operator {
+                 write!(f, "i64atomicrmw32cmpxchgu<{}>", memory)?
+             }
+ 
++            Operator::Throw { tag_index } => write!(f, "throw<{}>", tag_index)?,
++            Operator::ThrowRef => write!(f, "throw_ref")?,
++            Operator::Catch { kind, .. } => write!(f, "catch<{}>", kind)?,
++
+             Operator::V128Load { memory } => write!(f, "v128load<{}>", memory)?,
+             Operator::V128Load8x8S { memory } => write!(f, "v128load8x8s<{}>", memory)?,
+             Operator::V128Load8x8U { memory } => write!(f, "v128load8x8u<{}>", memory)?,
+diff --git a/src/ops.rs b/src/ops.rs
+index 2e9d6c6..da18537 100644
+--- a/src/ops.rs
++++ b/src/ops.rs
+@@ -12,9 +12,10 @@
+ //! Wasm opcode of the same name. The only exceptions are around
+ //! features of Wasm bytecode that waffle "lifts" into its own SSA IR:
+ //! accesses to Wasm locals (these become the SSA dataflow itself) and
+-//! control flow (these become `Terminator` instructions).
++//! control flow (these become `Terminator` instructions, and
++//! `Operator::Catch` for what a `Terminator::Try` catches).
+ 
+-use crate::{entity::EntityRef, Func, Global, Memory, Signature, Table, Type};
++use crate::{entity::EntityRef, CatchKind, Func, Global, Memory, Signature, Table, Tag, Type};
+ use std::convert::{TryFrom, TryInto};
+ pub use wasmparser::{Ieee32, Ieee64};
+ 
+@@ -867,6 +868,19 @@ pub enum Operator {
+     CallRef {
+         sig_index: Signature,
+     },
++    Throw {
++        tag_index: Tag,
++    },
++    ThrowRef,
++    /// Defines the values that a catch clause gives to its target. Must
++    /// be the first instruction of a block that is only branched to by
++    /// clauses of this kind in `Terminator::Try`s. `sig_index` is a
++    /// signature with no parameters that returns these values; it is
++    /// used, and valid, only if there are two or more.
++    Catch {
++        kind: CatchKind,
++        sig_index: Signature,
++    },
+     RefIsNull,
+     /// `ty` is the result type: `FuncRef`, `ExternRef`, or a nullable
+     /// `TypedFuncRef`.
+@@ -1439,6 +1453,11 @@ impl<'a, 'b> std::convert::TryFrom<&'b wasmparser::Operator<'a>> for Operator {
+                 })
+             }
+ 
++            &wasmparser::Operator::Throw { tag_index } => Ok(Operator::Throw {
++                tag_index: Tag::from(tag_index),
++            }),
++            &wasmparser::Operator::ThrowRef => Ok(Operator::ThrowRef),
++
+             &wasmparser::Operator::V128Load { memarg } => Ok(Operator::V128Load {
+                 memory: memarg.into(),
+             }),
+diff --git a/tests/exceptions.rs b/tests/exceptions.rs
+new file mode 100644
+index 0000000..ad7f07e
+--- /dev/null
++++ b/tests/exceptions.rs
+@@ -0,0 +1,24 @@
++//! Exceptions survive roundtripping.
++
++use waffle::{wasmparser, FrontendOptions, Module, OptOptions};
++
++fn roundtrip(bytes: &[u8]) -> Vec<u8> {
++    let mut module = Module::from_wasm_bytes(bytes, &FrontendOptions::default()).unwrap();
++    module.expand_all_funcs().unwrap();
++    module.per_func_body(|func| func.optimize(&OptOptions::default()));
++    let bytes = module.to_wasm_bytes().unwrap();
++    wasmparser::Validator::new_with_features(wasmparser::WasmFeatures::all())
++        .validate_all(&bytes)
++        .unwrap();
++    bytes
++}
++
++/// The first roundtrip gives the blocks that catch their final shape, and the
++/// second the locals their final order.
++#[test]
++fn roundtrips_settle() {
++    let bytes = wat::parse_str(include_str!("exceptions.wat")).unwrap();
++    let second = roundtrip(&roundtrip(&bytes));
++    let third = roundtrip(&second);
++    assert_eq!(second, third);
++}
+diff --git a/tests/exceptions.wat b/tests/exceptions.wat
+new file mode 100644
+index 0000000..89abe02
+--- /dev/null
++++ b/tests/exceptions.wat
+@@ -0,0 +1,60 @@
++(module
++  (type $values (func (param i32 i64)))
++  (type $caught (func (result i32 i64 exnref)))
++  (import "env" "f" (func $f (param i32) (result i32 i32)))
++  (import "env" "__cpp_exception" (tag $cpp (param i32)))
++  (tag $two (type $values))
++  (tag $none)
++  (export "two" (tag $two))
++
++  ;; As Clang compiles setjmp: a loop around a try, and a local that
++  ;; changes both before and inside of it.
++  (func (export "setjmp") (param i32) (result i32) (local i32 i32)
++    (local.set 1 (i32.const 7))
++    (loop $again (result i32)
++      (block $c (result i32)
++        (try_table (catch $cpp $c)
++          (local.set 1 (i32.add (local.get 1) (i32.const 1)))
++          (call $f (local.get 0))
++          (local.set 2)
++          (local.set 1)
++          (call $f (local.get 1))
++          drop
++          drop)
++        (return (local.get 1)))
++      (local.set 0)
++      (br_if $again (i32.lt_u (local.get 1) (local.get 0)))
++      (i32.add (local.get 1) (local.get 2))))
++
++  ;; Nested, with cleanup: the inner clauses come first.
++  (func (export "nested") (param i32) (result i32)
++    (block $all
++      (block $two_ref (type $caught)
++        (try_table (catch_ref $two $two_ref) (catch_all $all)
++          (block $cleanup (result exnref)
++            (try_table (result i32) (catch_all_ref $cleanup)
++              (drop (call $f (i32.const 1))))
++            (return))
++          (i32.store (i32.const 0) (i32.const 1))
++          (throw_ref))
++        (unreachable))
++      (drop)
++      (drop)
++      (return))
++    (i32.const -1))
++
++  ;; Thrown and caught here, with a value that is on the stack across it.
++  (func (export "throw") (param i32) (result i32)
++    (i32.add
++      (local.get 0)
++      (block $h (result i32)
++        (block $h2 (type $values2)
++          (try_table (catch $cpp $h) (catch $two $h2)
++            (if (local.get 0) (then (throw $cpp (local.get 0))))
++            (throw $two (i32.const 1) (i64.const 2)))
++          (unreachable))
++        (i32.wrap_i64)
++        (i32.add))))
++  (type $values2 (func (result i32 i64)))
++
++  (memory 1))
+diff --git a/tests/reference_types.rs b/tests/reference_types.rs
+index fad609e..7536592 100644
+--- a/tests/reference_types.rs
++++ b/tests/reference_types.rs
+@@ -55,6 +55,8 @@ fn unrepresentable_reference_types_are_unsupported() {
+     assert_unsupported("(module (table 1 anyref))");
+     assert_unsupported("(module (import \"\" \"\" (global nullfuncref)))");
+     assert_unsupported("(module (func (local i31ref)))");
+-    assert_unsupported("(module (func (block (result exnref) (unreachable)) (drop)))");
++    assert_unsupported(
++        "(module (func (block (result (ref null (shared any))) (unreachable)) (drop)))",
++    );
+     assert_unsupported("(module (func (drop (ref.null any))))");
+ }

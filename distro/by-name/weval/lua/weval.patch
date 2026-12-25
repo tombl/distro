@@ -1,0 +1,579 @@
+diff --git a/src/Makefile b/src/Makefile
+index b771196..a164001 100644
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -33,7 +33,7 @@ CMCFLAGS=
+ PLATS= guess aix bsd c89 freebsd generic ios linux linux-readline macosx mingw posix solaris
+ 
+ LUA_A=	liblua.a
+-CORE_O=	lapi.o lcode.o lctype.o ldebug.o ldo.o ldump.o lfunc.o lgc.o llex.o lmem.o lobject.o lopcodes.o lparser.o lstate.o lstring.o ltable.o ltm.o lundump.o lvm.o lzio.o
++CORE_O=	lapi.o lcode.o lctype.o ldebug.o ldo.o ldump.o lfunc.o lgc.o llex.o lmem.o lobject.o lopcodes.o lparser.o lstate.o lstring.o ltable.o ltm.o lundump.o lvm.o lweval.o lzio.o
+ LIB_O=	lauxlib.o lbaselib.o lcorolib.o ldblib.o liolib.o lmathlib.o loadlib.o loslib.o lstrlib.o ltablib.o lutf8lib.o linit.o
+ BASE_O= $(CORE_O) $(LIB_O) $(MYOBJS)
+ 
+diff --git a/src/lfunc.c b/src/lfunc.c
+index 0945f24..5c36e18 100644
+--- a/src/lfunc.c
++++ b/src/lfunc.c
+@@ -21,6 +21,7 @@
+ #include "lmem.h"
+ #include "lobject.h"
+ #include "lstate.h"
++#include "lweval.h"
+ 
+ 
+ 
+@@ -260,11 +261,18 @@ Proto *luaF_newproto (lua_State *L) {
+   f->linedefined = 0;
+   f->lastlinedefined = 0;
+   f->source = NULL;
++#if defined(LUA_USE_WEVAL)
++  f->spec = NULL;
++  f->req = NULL;
++#endif
+   return f;
+ }
+ 
+ 
+ void luaF_freeproto (lua_State *L, Proto *f) {
++#if defined(LUA_USE_WEVAL)
++  if (f->req) weval_free(f->req);
++#endif
+   luaM_freearray(L, f->code, f->sizecode);
+   luaM_freearray(L, f->p, f->sizep);
+   luaM_freearray(L, f->k, f->sizek);
+diff --git a/src/lobject.h b/src/lobject.h
+index 980e42f..2aa1a6e 100644
+--- a/src/lobject.h
++++ b/src/lobject.h
+@@ -544,6 +544,11 @@ typedef struct AbsLineInfo {
+   int line;
+ } AbsLineInfo;
+ 
++#if defined(LUA_USE_WEVAL)
++struct CallInfo;
++struct weval_req_t;
++#endif
++
+ /*
+ ** Function Prototypes
+ */
+@@ -570,6 +575,12 @@ typedef struct Proto {
+   LocVar *locvars;  /* information about local variables (debug information) */
+   TString  *source;  /* used for debug information */
+   GCObject *gclist;
++#if defined(LUA_USE_WEVAL)
++  /* 'luaV_execute' for this function alone; see 'lweval.c' */
++  int (*spec) (struct lua_State *L, struct CallInfo *ci,
++               const Instruction *code, TValue *k);
++  struct weval_req_t *req;  /* the request for it */
++#endif
+ } Proto;
+ 
+ /* }================================================================== */
+diff --git a/src/lvm.c b/src/lvm.c
+index 7023a04..cbb5085 100644
+--- a/src/lvm.c
++++ b/src/lvm.c
+@@ -29,6 +29,7 @@
+ #include "ltable.h"
+ #include "ltm.h"
+ #include "lvm.h"
++#include "lweval.h"
+ 
+ 
+ /*
+@@ -36,7 +37,9 @@
+ ** and compatible compilers.
+ */
+ #if !defined(LUA_USE_JUMPTABLE)
+-#if defined(__GNUC__)
++#if defined(LUA_USE_WEVAL)  /* a function with one can't be inlined */
++#define LUA_USE_JUMPTABLE	0
++#elif defined(__GNUC__)
+ #define LUA_USE_JUMPTABLE	1
+ #else
+ #define LUA_USE_JUMPTABLE	0
+@@ -911,12 +914,12 @@ void luaV_finishOp (lua_State *L) {
+   int imm = GETARG_sC(i);  \
+   if (ttisinteger(v1)) {  \
+     lua_Integer iv1 = ivalue(v1);  \
+-    pc++; setivalue(s2v(ra), iop(L, iv1, imm));  \
++    skippc(); setivalue(s2v(ra), iop(L, iv1, imm));  \
+   }  \
+   else if (ttisfloat(v1)) {  \
+     lua_Number nb = fltvalue(v1);  \
+     lua_Number fimm = cast_num(imm);  \
+-    pc++; setfltvalue(s2v(ra), fop(L, nb, fimm)); \
++    skippc(); setfltvalue(s2v(ra), fop(L, nb, fimm)); \
+   }}
+ 
+ 
+@@ -927,7 +930,7 @@ void luaV_finishOp (lua_State *L) {
+ #define op_arithf_aux(L,v1,v2,fop) {  \
+   lua_Number n1; lua_Number n2;  \
+   if (tonumberns(v1, n1) && tonumberns(v2, n2)) {  \
+-    pc++; setfltvalue(s2v(ra), fop(L, n1, n2));  \
++    skippc(); setfltvalue(s2v(ra), fop(L, n1, n2));  \
+   }}
+ 
+ 
+@@ -958,7 +961,7 @@ void luaV_finishOp (lua_State *L) {
+   StkId ra = RA(i); \
+   if (ttisinteger(v1) && ttisinteger(v2)) {  \
+     lua_Integer i1 = ivalue(v1); lua_Integer i2 = ivalue(v2);  \
+-    pc++; setivalue(s2v(ra), iop(L, i1, i2));  \
++    skippc(); setivalue(s2v(ra), iop(L, i1, i2));  \
+   }  \
+   else op_arithf_aux(L, v1, v2, fop); }
+ 
+@@ -991,7 +994,7 @@ void luaV_finishOp (lua_State *L) {
+   lua_Integer i1;  \
+   lua_Integer i2 = ivalue(v2);  \
+   if (tointegerns(v1, &i1)) {  \
+-    pc++; setivalue(s2v(ra), op(i1, i2));  \
++    skippc(); setivalue(s2v(ra), op(i1, i2));  \
+   }}
+ 
+ 
+@@ -1004,7 +1007,7 @@ void luaV_finishOp (lua_State *L) {
+   TValue *v2 = vRC(i);  \
+   lua_Integer i1; lua_Integer i2;  \
+   if (tointegerns(v1, &i1) && tointegerns(v2, &i2)) {  \
+-    pc++; setivalue(s2v(ra), op(i1, i2));  \
++    skippc(); setivalue(s2v(ra), op(i1, i2));  \
+   }}
+ 
+ 
+@@ -1088,7 +1091,7 @@ void luaV_finishOp (lua_State *L) {
+ ** Execute a jump instruction. The 'updatetrap' allows signals to stop
+ ** tight loops. (Without it, the local copy of 'trap' could never change.)
+ */
+-#define dojump(ci,i,e)	{ pc += GETARG_sJ(i) + e; updatetrap(ci); }
++#define dojump(ci,i,e)	{ pc += GETARG_sJ(i) + e; pcchanged(); updatetrap(ci); }
+ 
+ 
+ /* for test instructions, execute the jump instruction that follows it */
+@@ -1099,7 +1102,7 @@ void luaV_finishOp (lua_State *L) {
+ ** was expected (parameter 'k'), else do next instruction, which must
+ ** be a jump.
+ */
+-#define docondjump()	if (cond != GETARG_k(i)) pc++; else donextjump(ci);
++#define docondjump()	if (cond != GETARG_k(i)) skippc(); else donextjump(ci);
+ 
+ 
+ /*
+@@ -1144,16 +1147,79 @@ void luaV_finishOp (lua_State *L) {
+     updatebase(ci);  /* correct stack */ \
+   } \
+   i = *(pc++); \
++  pcchanged(); \
+ }
+ 
++/*
++** With weval, each value of 'pc' is a context of its own: the code for
++** it is compiled separately. That needs a constant 'pc' everywhere, so
++** the context changes right where 'pc' does, before paths with different
++** values can meet.
++*/
++#if defined(LUA_USE_WEVAL)
++#define pcchanged()  \
++	{ if (spec) { __attribute__((nomerge)) weval_update_context((uint32_t)pc); } }
++#else
++#define pcchanged()	((void)0)
++#endif
++
++#define skippc()	do { pc++; pcchanged(); } while (0)
++
+ #define vmdispatch(o)	switch(o)
+ #define vmcase(l)	case l:
+ #define vmbreak		break
+ 
+ 
++#if defined(LUA_USE_WEVAL)
++
++/*
++** Specialized functions are in another module, so that no engine can inline
++** what they call.
++*/
++static inline const TValue *getshortstr (Table *t, TString *key) {
++  Node *n = gnode(t, lmod(key->hash, sizenode(t)));
++  for (;;) {
++    int nx = gnext(n);
++    if (keyisshrstr(n) && eqshrstr(keystrval(n), key))
++      return gval(n);
++    if (nx == 0)
++      return luaH_getshortstr(t, key);  /* absent */
++    n += nx;
++  }
++}
++
++#define luaH_getshortstr(t,k)	getshortstr(t,k)
++
++
++/*
++** The interpreter, compiled twice. Without 'spec', it's as usual. With
++** 'spec', it only runs one call of the function with the given code and
++** constants, from the start. It returns 1 if that ended in a tail call,
++** which the caller has to run, or else 0.
++*/
++
++static int canrecurse (lua_State *L) {
++  return getCcalls(L) < LUAI_MAXCCALLS * 3 / 4;
++}
++
++/* run a call from Lua to Lua in a new C frame */
++static void callfresh (lua_State *L, CallInfo *ci) {
++  ci->callstatus = CIST_FRESH;
++  L->nCcalls++;
++  luaV_execute(L, ci);
++  L->nCcalls--;
++}
++
++__attribute__((always_inline))
++static inline int execute (lua_State *L, CallInfo *ci, const int spec,
++                           const Instruction *code, TValue *k) {
++  LClosure *cl;
++#else
++
+ void luaV_execute (lua_State *L, CallInfo *ci) {
+   LClosure *cl;
+   TValue *k;
++#endif
+   StkId base;
+   const Instruction *pc;
+   int trap;
+@@ -1164,8 +1230,17 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+   trap = L->hookmask;
+  returning:  /* trap already set */
+   cl = ci_func(ci);
+-  k = cl->p->k;
+-  pc = ci->u.l.savedpc;
++#if defined(LUA_USE_WEVAL)
++  if (spec) {
++    pc = code;
++    weval_push_context((uint32_t)pc);
++  }
++  else
++#endif
++  {
++    k = cl->p->k;
++    pc = ci->u.l.savedpc;
++  }
+   if (l_unlikely(trap))
+     trap = luaG_tracecall(L);
+   base = ci->func.p + 1;
+@@ -1208,7 +1283,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+       vmcase(OP_LOADKX) {
+         StkId ra = RA(i);
+         TValue *rb;
+-        rb = k + GETARG_Ax(*pc); pc++;
++        rb = k + GETARG_Ax(*pc); skippc();
+         setobj2s(L, ra, rb);
+         vmbreak;
+       }
+@@ -1220,7 +1295,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+       vmcase(OP_LFALSESKIP) {
+         StkId ra = RA(i);
+         setbfvalue(s2v(ra));
+-        pc++;  /* skip next instruction */
++        skippc();  /* skip next instruction */
+         vmbreak;
+       }
+       vmcase(OP_LOADTRUE) {
+@@ -1371,7 +1446,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         lua_assert((!TESTARG_k(i)) == (GETARG_Ax(*pc) == 0));
+         if (TESTARG_k(i))  /* non-zero extra argument? */
+           c += GETARG_Ax(*pc) * (MAXARG_C + 1);  /* add it to size */
+-        pc++;  /* skip extra argument */
++        skippc();  /* skip extra argument */
+         L->top.p = ra + 1;  /* correct top in case of emergency GC */
+         t = luaH_new(L);  /* memory allocation */
+         sethvalue2s(L, ra, t);
+@@ -1446,7 +1521,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         int ic = GETARG_sC(i);
+         lua_Integer ib;
+         if (tointegerns(rb, &ib)) {
+-          pc++; setivalue(s2v(ra), luaV_shiftl(ib, -ic));
++          skippc(); setivalue(s2v(ra), luaV_shiftl(ib, -ic));
+         }
+         vmbreak;
+       }
+@@ -1456,7 +1531,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         int ic = GETARG_sC(i);
+         lua_Integer ib;
+         if (tointegerns(rb, &ib)) {
+-          pc++; setivalue(s2v(ra), luaV_shiftl(ic, ib));
++          skippc(); setivalue(s2v(ra), luaV_shiftl(ic, ib));
+         }
+         vmbreak;
+       }
+@@ -1666,7 +1741,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         StkId ra = RA(i);
+         TValue *rb = vRB(i);
+         if (l_isfalse(rb) == GETARG_k(i))
+-          pc++;
++          skippc();
+         else {
+           setobj2s(L, ra, rb);
+           donextjump(ci);
+@@ -1684,6 +1759,12 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         savepc(L);  /* in case of errors */
+         if ((newci = luaD_precall(L, ra, nresults)) == NULL)
+           updatetrap(ci);  /* C call; nothing else to be done */
++#if defined(LUA_USE_WEVAL)
++        else if (spec || (ci_func(newci)->p->spec && canrecurse(L))) {
++          callfresh(L, newci);
++          updatetrap(ci);
++        }
++#endif
+         else {  /* Lua call: run function in this same C frame */
+           ci = newci;
+           goto startfunc;
+@@ -1707,8 +1788,12 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+           lua_assert(L->tbclist.p < base);  /* no pending tbc variables */
+           lua_assert(base == ci->func.p + 1);
+         }
+-        if ((n = luaD_pretailcall(L, ci, ra, b, delta)) < 0)  /* Lua function? */
++        if ((n = luaD_pretailcall(L, ci, ra, b, delta)) < 0) {  /* Lua function? */
++#if defined(LUA_USE_WEVAL)
++          if (spec) return 1;
++#endif
+           goto startfunc;  /* execute the callee */
++        }
+         else {  /* C function? */
+           ci->func.p -= delta;  /* restore 'func' (if vararg) */
+           luaD_poscall(L, ci, n);  /* finish caller */
+@@ -1777,8 +1862,13 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+           }
+         }
+        ret:  /* return from a Lua function */
++#if defined(LUA_USE_WEVAL)
++        if (spec || (ci->callstatus & CIST_FRESH))
++          return 0;  /* end this frame */
++#else
+         if (ci->callstatus & CIST_FRESH)
+           return;  /* end this frame */
++#endif
+         else {
+           ci = ci->previous;
+           goto returning;  /* continue running caller in this frame */
+@@ -1796,18 +1886,23 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+             chgivalue(s2v(ra), idx);  /* update internal index */
+             setivalue(s2v(ra + 3), idx);  /* and control variable */
+             pc -= GETARG_Bx(i);  /* jump back */
++            pcchanged();
+           }
+         }
+-        else if (floatforloop(ra))  /* float loop */
++        else if (floatforloop(ra)) {  /* float loop */
+           pc -= GETARG_Bx(i);  /* jump back */
++          pcchanged();
++        }
+         updatetrap(ci);  /* allows a signal to break the loop */
+         vmbreak;
+       }
+       vmcase(OP_FORPREP) {
+         StkId ra = RA(i);
+         savestate(L, ci);  /* in case of errors */
+-        if (forprep(L, ra))
++        if (forprep(L, ra)) {
+           pc += GETARG_Bx(i) + 1;  /* skip the loop */
++          pcchanged();
++        }
+         vmbreak;
+       }
+       vmcase(OP_TFORPREP) {
+@@ -1816,6 +1911,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         halfProtect(luaF_newtbcupval(L, ra + 3));
+         pc += GETARG_Bx(i);
+         i = *(pc++);  /* go to next instruction */
++        pcchanged();
+         lua_assert(GET_OPCODE(i) == OP_TFORCALL && ra == RA(i));
+         goto l_tforcall;
+       }
+@@ -1833,6 +1929,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         ProtectNT(luaD_call(L, ra + 4, GETARG_C(i)));  /* do the call */
+         updatestack(ci);  /* stack may have changed */
+         i = *(pc++);  /* go to next instruction */
++        pcchanged();
+         lua_assert(GET_OPCODE(i) == OP_TFORLOOP && ra == RA(i));
+         goto l_tforloop;
+       }}
+@@ -1842,6 +1939,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         if (!ttisnil(s2v(ra + 4))) {  /* continue loop? */
+           setobjs2s(L, ra + 2, ra + 4);  /* save control variable */
+           pc -= GETARG_Bx(i);  /* jump back */
++          pcchanged();
+         }
+         vmbreak;
+       }}
+@@ -1857,7 +1955,7 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         last += n;
+         if (TESTARG_k(i)) {
+           last += GETARG_Ax(*pc) * (MAXARG_C + 1);
+-          pc++;
++          skippc();
+         }
+         if (last > luaH_realasize(h))  /* needs more space? */
+           luaH_resizearray(L, h, last);  /* preallocate it at once */
+@@ -1899,4 +1997,26 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+   }
+ }
+ 
++#if defined(LUA_USE_WEVAL)
++
++int luaV_generic (lua_State *L, CallInfo *ci, const Instruction *code,
++                  TValue *k) {
++  return execute(L, ci, 1, code, k);
++}
++
++
++void luaV_execute (lua_State *L, CallInfo *ci) {
++  for (;;) {
++    Proto *p = ci_func(ci)->p;
++    /* compiled code can't start in the middle of a function */
++    if (p->spec == NULL || ci->u.l.savedpc != p->code || !canrecurse(L))
++      break;
++    if (!p->spec(L, ci, p->code, p->k))
++      return;
++  }
++  execute(L, ci, 0, NULL, NULL);
++}
++
++#endif
++
+ /* }================================================================== */
+diff --git a/src/lvm.h b/src/lvm.h
+index dba1ad2..bb90449 100644
+--- a/src/lvm.h
++++ b/src/lvm.h
+@@ -131,6 +131,10 @@ LUAI_FUNC void luaV_finishset (lua_State *L, const TValue *t, TValue *key,
+                                TValue *val, const TValue *slot);
+ LUAI_FUNC void luaV_finishOp (lua_State *L);
+ LUAI_FUNC void luaV_execute (lua_State *L, CallInfo *ci);
++#if defined(LUA_USE_WEVAL)
++LUAI_FUNC int luaV_generic (lua_State *L, CallInfo *ci,
++                            const Instruction *code, TValue *k);
++#endif
+ LUAI_FUNC void luaV_concat (lua_State *L, int total);
+ LUAI_FUNC lua_Integer luaV_idiv (lua_State *L, lua_Integer x, lua_Integer y);
+ LUAI_FUNC lua_Integer luaV_mod (lua_State *L, lua_Integer x, lua_Integer y);
+diff --git a/src/lweval.c b/src/lweval.c
+new file mode 100644
+index 0000000..faa4fea
+--- /dev/null
++++ b/src/lweval.c
+@@ -0,0 +1,82 @@
++/*
++** Compile Lua functions by specialising 'luaV_generic' with weval.
++** See Copyright Notice in lua.h
++*/
++
++#define lweval_c
++#define LUA_CORE
++
++#include "lprefix.h"
++
++#if defined(LUA_USE_WEVAL)
++
++#include "lvm.h"
++#include "lweval.h"
++
++WEVAL_DEFINE_GLOBALS()
++WEVAL_DEFINE_TARGET(1, luaV_generic)
++
++
++/* an argument that points to 'len' bytes that never change */
++static uint8_t *constmem (uint8_t *out, const void *mem, uint32_t len) {
++  weval_req_arg_t arg = {1, weval_req_arg_buffer};
++  uint32_t padded = (len + 7) & ~7u;
++  arg.u.buffer.len = len;
++  arg.u.buffer.padded_len = padded;
++  memcpy(out, &arg, sizeof(arg));
++  memcpy(out + sizeof(arg), mem, len);
++  memset(out + sizeof(arg) + len, 0, padded - len);
++  return out + sizeof(arg) + padded;
++}
++
++
++void luaW_request (Proto *p) {
++  weval_req_arg_t runtime = {0, weval_req_arg_none};
++  weval_req_t *req = calloc(1, sizeof(*req));
++  uint32_t codelen = p->sizecode * sizeof(Instruction);
++  uint32_t klen = p->sizek * sizeof(TValue);
++  int i;
++  uint8_t *out = req ? malloc(4 * sizeof(runtime) + codelen + klen + 16) : NULL;
++  if (out == NULL) return;  /* it stays interpreted */
++  req->user_id = 1;
++  req->func = (weval_func_t)luaV_generic;
++  req->specialized = (weval_func_t *)&p->spec;
++  req->argbuf = out;
++  memcpy(out, &runtime, sizeof(runtime));  /* L */
++  memcpy(out + sizeof(runtime), &runtime, sizeof(runtime));  /* ci */
++  out = constmem(out + 2 * sizeof(runtime), p->code, codelen);
++  out = constmem(out, p->k, klen);
++  req->arglen = out - req->argbuf;
++  p->req = req;
++  weval_request(req);
++  for (i = 0; i < p->sizep; i++)
++    luaW_request(p->p[i]);
++}
++
++
++#if defined(__linux__)
++
++#include <stdio.h>
++#include <weval-chunk.h>
++
++/*
++** Has `weval chunk` make everything that was requested, on the other side of
++** a directory: writes 'memory', and waits for 'chunk' and 'addresses', of
++** which the latter comes last.
++*/
++int luaW_compile (const char *dir) {
++  char memory[256], chunk[256], addresses[256];
++  snprintf(memory, sizeof(memory), "%s/memory.tmp", dir);
++  snprintf(chunk, sizeof(chunk), "%s/memory", dir);
++  if (weval_write_memory(memory) != 0 || rename(memory, chunk) != 0)
++    return -1;
++  snprintf(chunk, sizeof(chunk), "%s/chunk", dir);
++  snprintf(addresses, sizeof(addresses), "%s/addresses", dir);
++  while (access(addresses, R_OK) != 0)
++    usleep(10000);
++  return weval_load_chunk(chunk, addresses);
++}
++
++#endif
++
++#endif
+diff --git a/src/lweval.h b/src/lweval.h
+new file mode 100644
+index 0000000..473116a
+--- /dev/null
++++ b/src/lweval.h
+@@ -0,0 +1,24 @@
++/*
++** Compile Lua functions by specialising 'luaV_generic' with weval.
++** See Copyright Notice in lua.h
++*/
++
++#ifndef lweval_h
++#define lweval_h
++
++#if defined(LUA_USE_WEVAL)
++
++#include <stdbool.h>
++#include <weval.h>
++
++#include "lobject.h"
++
++/* ask for a function, and all functions inside of it, to be compiled */
++void luaW_request (Proto *p);
++
++/* have them compiled by way of files in a directory, and load them */
++int luaW_compile (const char *dir);
++
++#endif
++
++#endif
