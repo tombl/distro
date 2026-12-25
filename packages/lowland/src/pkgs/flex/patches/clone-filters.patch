@@ -1,0 +1,65 @@
+Run each output filter in a function that clone() calls with a private copy of
+memory. A wasm program has no fork(), and one of the filters is flex's own
+code, so posix_spawn() can't start it.
+
+--- a/src/filter.c
++++ b/src/filter.c
+@@ -124,6 +124,40 @@
+ 	return f;
+ }
+ 
++#ifdef __wasm__
++#include <sched.h>
++
++struct filter_child {
++	struct filter *chain;
++	int *pipes;
++};
++
++/* The child's side of filter_apply_chain() */
++static int filter_child (void *arg)
++{
++	struct filter *chain = ((struct filter_child *) arg)->chain;
++	int *pipes = ((struct filter_child *) arg)->pipes;
++	/* FLEX_EXIT() can't jump to the parent's stack. */
++	int     status = setjmp (flex_main_jmp_buf);
++
++	if (status)
++		exit (status - 1);
++	close (pipes[1]);
++	clearerr(stdin);
++	if (dup2 (pipes[0], fileno (stdin)) == -1)
++		lerr_fatal (_("%s failed"), "dup2(pipes[0],0)");
++	close (pipes[0]);
++	if (chain->filter_func) {
++		if (chain->filter_func (chain) == -1)
++			lerr_fatal (_("%s failed"), "filter_func");
++		FLEX_EXIT (0);
++	}
++	execvp (chain->argv[0], (char **const) (chain->argv));
++	lerr_fatal ( _("exec of %s failed"), chain->argv[0]);
++	return 1;
++}
++#endif
++
+ /** Fork and exec entire filter chain.
+  *  @param chain The head of the chain.
+  *  @return true on success.
+@@ -152,7 +186,17 @@
+ 	if (pipe (pipes) == -1)
+ 		flexerror (_("pipe failed"));
+ 
++#ifdef __wasm__
++	struct filter_child child = { chain, pipes };
++	size_t stack_size = 1024 * 1024;
++	char *stack = malloc (stack_size);
++
++	pid = stack ? clone (filter_child, stack + stack_size, SIGCHLD, &child) : -1;
++	free (stack);
++	if (pid == -1)
++#else
+ 	if ((pid = fork ()) == -1)
++#endif
+ 		flexerror (_("fork failed"));
+ 
+ 	if (pid == 0) {

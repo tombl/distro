@@ -19,6 +19,7 @@ export { default as e2fsprogs } from "./e2fsprogs/recipe.ts";
 export { default as erofsUtils } from "./erofs-utils/recipe.ts";
 export { default as file } from "./file/recipe.ts";
 export { default as findutils } from "./findutils/recipe.ts";
+export { default as flex } from "./flex/recipe.ts";
 export { default as gawk } from "./gawk/recipe.ts";
 export { default as git } from "./git/recipe.ts";
 export { default as grep } from "./grep/recipe.ts";
