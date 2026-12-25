@@ -42,6 +42,9 @@ export const network_test = await asset("network-test");
 /** A static guest executable whose entrypoint executes Wasm `unreachable`. */
 export const user_trap = await asset("user-trap");
 
+/** A static guest executable that checks what the kernel says about its memory. */
+export const memory_accounting = await asset("memory-accounting");
+
 /** A static guest executable that compares raw getdents64 and held-directory inode numbers. */
 export const getdents_inode = await asset("getdents-inode");
 
