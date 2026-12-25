@@ -444,6 +444,7 @@ jobs:
             .#checks.x86_64-linux.sdk-check-{build,run} \
             .#checks.x86_64-linux.template-port-{boot,browser} \
             .#checks.x86_64-linux.rust-smoke-check-{threads,spawn} \
+            .#checks.x86_64-linux.zig-check-{build,zls} \
             .#checks.x86_64-linux.zig-toolchain-check-{std,units}
 
   # What the release publishes: one archive per published package

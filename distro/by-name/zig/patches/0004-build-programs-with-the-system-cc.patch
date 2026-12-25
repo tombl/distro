@@ -1,0 +1,233 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:36:24 +0800
+Subject: [PATCH] compiler: build wasm32-linux programs with the system's cc
+
+---
+ lib/compiler/Maker/Watch.zig     |  2 +-
+ lib/std/Target.zig               |  4 ++-
+ lib/std/debug.zig                |  2 +-
+ lib/std/os.zig                   |  2 ++
+ lib/std/zig.zig                  |  7 ++++-
+ lib/std/zig/LibCInstallation.zig |  6 ++++-
+ lib/std/zig/system.zig           |  4 +++
+ src/link/C.zig                   | 46 ++++++++++++++++++++++++++++++++
+ src/main.zig                     | 10 +++++--
+ src/target.zig                   |  5 ++++
+ 10 files changed, 81 insertions(+), 7 deletions(-)
+
+diff --git a/lib/compiler/Maker/Watch.zig b/lib/compiler/Maker/Watch.zig
+index 563c74a6..50175ff4 100644
+--- a/lib/compiler/Maker/Watch.zig
++++ b/lib/compiler/Maker/Watch.zig
+@@ -39,7 +39,7 @@ const Hash = std.hash.Wyhash;
+ const Cache = std.Build.Cache;
+ 
+ const Os = switch (builtin.os.tag) {
+-    .linux => struct {
++    .linux => if (builtin.link_libc) void else struct {
+         const posix = std.posix;
+ 
+         /// Keyed differently but indexes correspond 1:1 with `dir_table`.
+diff --git a/lib/std/Target.zig b/lib/std/Target.zig
+index 1ad10435..16641658 100644
+--- a/lib/std/Target.zig
++++ b/lib/std/Target.zig
+@@ -1090,7 +1090,9 @@ pub const ObjectFormat = enum {
+             .uefi, .windows => .coff,
+             else => switch (arch) {
+                 .spirv32, .spirv64 => .spirv,
+-                .wasm32, .wasm64 => .wasm,
++                // LLVM is optional, and Zig's own backend lacks thread-local variables.
++                .wasm32 => if (os_tag == .linux) .c else .wasm,
++                .wasm64 => .wasm,
+                 .spork8 => .raw,
+                 else => .elf,
+             },
+diff --git a/lib/std/debug.zig b/lib/std/debug.zig
+index 3adc54e9..99e99fef 100644
+--- a/lib/std/debug.zig
++++ b/lib/std/debug.zig
+@@ -76,7 +76,7 @@ pub fn TargetInfo(os: std.Target.Os.Tag, arch: std.Target.Cpu.Arch) type {
+         },
+         .macho => @import("debug/SelfInfo/MachO.zig"),
+         .plan9, .spirv, .wasm, .raw, .hex => void,
+-        .c => unreachable,
++        .c => void,
+     };
+ }
+ 
+diff --git a/lib/std/os.zig b/lib/std/os.zig
+index 734941c8..e6b94a05 100644
+--- a/lib/std/os.zig
++++ b/lib/std/os.zig
+@@ -12,6 +12,8 @@ pub const windows = @import("os/windows.zig");
+ /// Returns whether the Zig standard library requires libc in order to interface
+ /// with the operating system on the given target.
+ pub fn targetRequiresLibC(target: *const std.Target) bool {
++    // cc links crt1.o and musl.
++    if (target.cpu.arch == .wasm32 and target.os.tag == .linux and target.abi.isMusl()) return true;
+     if (target.requiresLibC()) return true;
+     return switch (target.os.tag) {
+         .linux => switch (target.cpu.arch) {
+diff --git a/lib/std/zig.zig b/lib/std/zig.zig
+index b1537b6c..e3a62c9f 100644
+--- a/lib/std/zig.zig
++++ b/lib/std/zig.zig
+@@ -255,7 +255,12 @@ pub fn binNameAlloc(allocator: Allocator, options: BinNameOptions) error{OutOfMe
+             },
+             .Obj => return std.fmt.allocPrint(allocator, "{s}.o", .{root_name}),
+         },
+-        .c => return std.fmt.allocPrint(allocator, "{s}.c", .{root_name}),
++        .c => if (options.cpu_arch == .wasm32 and options.os_tag == .linux) {
++            // The compiler passes the C to cc.
++            var linked = options;
++            linked.ofmt = .elf;
++            return binNameAlloc(allocator, linked);
++        } else return std.fmt.allocPrint(allocator, "{s}.c", .{root_name}),
+         .spirv => return std.fmt.allocPrint(allocator, "{s}.spv", .{root_name}),
+         .hex => return std.fmt.allocPrint(allocator, "{s}.ihex", .{root_name}),
+         .raw => return std.fmt.allocPrint(allocator, "{s}.bin", .{root_name}),
+diff --git a/lib/std/zig/LibCInstallation.zig b/lib/std/zig/LibCInstallation.zig
+index 5191bb32..7bfb8467 100644
+--- a/lib/std/zig/LibCInstallation.zig
++++ b/lib/std/zig/LibCInstallation.zig
+@@ -229,7 +229,11 @@ pub fn findNative(gpa: Allocator, io: Io, args: FindNativeOptions) FindError!Lib
+             .freebsd, .netbsd, .openbsd, .dragonfly => self.crt_dir = try gpa.dupe(u8, "/usr/lib"),
+             .linux => {
+                 try self.findNativeCrtDirPosix(gpa, io, args);
+-                try self.findNativeGccDirPosix(gpa, io, args);
++                // GCC, which has crtbegin.o, does not support wasm.
++                if (builtin.cpu.arch.isWasm())
++                    self.cc_dir = try gpa.dupe(u8, self.crt_dir.?)
++                else
++                    try self.findNativeGccDirPosix(gpa, io, args);
+             },
+             else => {},
+         }
+diff --git a/lib/std/zig/system.zig b/lib/std/zig/system.zig
+index 9b8eba1f..d880ab02 100644
+--- a/lib/std/zig/system.zig
++++ b/lib/std/zig/system.zig
+@@ -395,6 +395,10 @@ pub fn resolveTargetQuery(io: Io, query: Target.Query) DetectError!Target {
+         .thumb, .thumbeb => {
+             cpu.features.addFeature(@backingInt(Target.arm.Feature.thumb_mode));
+         },
++        // What the kernel and every C program built for it need.
++        .wasm32 => if (os.tag == .linux) cpu.features.addFeatureSet(Target.wasm.featureSet(&.{
++            .atomics, .bulk_memory, .exception_handling, .mutable_globals, .sign_ext,
++        })),
+         else => {},
+     }
+     updateCpuFeatures(
+diff --git a/src/link/C.zig b/src/link/C.zig
+index 646e258f..27e779ec 100644
+--- a/src/link/C.zig
++++ b/src/link/C.zig
+@@ -19,6 +19,7 @@ const Alignment = InternPool.Alignment;
+ const Compilation = @import("../Compilation.zig");
+ const codegen = @import("../codegen/c.zig");
+ const link = @import("../link.zig");
++const target_util = @import("../target.zig");
+ const trace = @import("../tracy.zig").trace;
+ const Type = @import("../Type.zig");
+ const Value = @import("../Value.zig");
+@@ -1209,6 +1210,51 @@ pub fn flush(c: *C, arena: Allocator, tid: Zcu.PerThread.Id, prog_node: std.Prog
+             std.fmt.alt(c.base.emit, .formatEscapeChar), @errorName(fw.err.?),
+         }),
+     };
++
++    if (target_util.isWasmLinux(zcu.getTarget())) try c.runCc(arena);
++}
++
++/// Replaces the emitted C with what the system's C compiler makes of it.
++fn runCc(c: *C, arena: Allocator) link.Error!void {
++    const comp = c.base.comp;
++    const io = comp.io;
++    const diags = &comp.link_diags;
++    const emit = c.base.emit;
++    const source = try emit.toString(arena);
++    const output = try std.fmt.allocPrint(arena, "{s}.tmp", .{source});
++
++    var argv: std.ArrayList([]const u8) = .empty;
++    try argv.appendSlice(arena, &.{
++        "cc", "-std=gnu11",                            "-w", "-fno-strict-aliasing", "-fwrapv",
++        "-I", try comp.dirs.zig_lib.join(arena, &.{}),
++        switch (comp.root_mod.optimize_mode) {
++            .debug => "-O0",
++            .safe, .fast => "-O2",
++            .small => "-Os",
++        },
++    });
++    if (comp.config.output_mode != .Exe) try argv.append(arena, "-c");
++    try argv.append(arena, try std.fmt.allocPrint(arena, "-Wl,-z,stack-size={d}", .{c.base.stack_size}));
++    try argv.appendSlice(arena, &.{ "-x", "c", source, "-x", "none", "-o", output });
++    if (comp.config.output_mode == .Exe) for (comp.link_inputs) |input| switch (input) {
++        .object, .archive => |object| try argv.append(arena, try object.path.toString(arena)),
++        else => {},
++    };
++    // Libraries the emitted C needs beyond Clang's own, such as f128 rounding.
++    if (comp.config.output_mode == .Exe) try argv.append(
++        arena,
++        try comp.dirs.zig_lib.join(arena, &.{ "prebuilt", "libcompiler_rt.a" }),
++    );
++    if (comp.verbose_link) try Compilation.dumpArgv(io, argv.items);
++
++    const result = std.process.run(comp.gpa, io, .{ .argv = argv.items }) catch |err|
++        return diags.fail("failed to run cc: {t}", .{err});
++    defer comp.gpa.free(result.stdout);
++    defer comp.gpa.free(result.stderr);
++    if (result.term != .exited or result.term.exited != 0)
++        return diags.fail("cc failed on {s}:\n{s}", .{ source, result.stderr });
++    std.Io.Dir.cwd().rename(output, std.Io.Dir.cwd(), source, io) catch |err|
++        return diags.fail("failed to rename {s}: {t}", .{ output, err });
+ }
+ 
+ const Flush = struct {
+diff --git a/src/main.zig b/src/main.zig
+index 7d9d7e8e..ce41e6e5 100644
+--- a/src/main.zig
++++ b/src/main.zig
+@@ -3886,7 +3886,9 @@ fn buildOutputType(
+             else => self_exe_path,
+         };
+ 
+-        if (test_exec_args.items.len == 0 and target.ofmt == .c and emit_bin_resolved != .no) {
++        if (test_exec_args.items.len == 0 and target.ofmt == .c and emit_bin_resolved != .no and
++            !target_util.isWasmLinux(target))
++        {
+             // Default to using `zig run` to execute the produced .c code from `zig test`.
+             try test_exec_args.appendSlice(arena, &.{ self_exe_path_or_argv0, "run" });
+             // Skip passing `-ofmt`, we want the default for the target, not `.c` anymore.
+@@ -5091,9 +5093,13 @@ fn jitCmdInner(
+     var child_argv: std.ArrayList([]const u8) = .empty;
+     try child_argv.ensureUnusedCapacity(arena, (args.len - args_i) + 6);
+ 
++    // Compiling these takes minutes in a guest, so the package has them ready.
++    const prebuilt = try dirs.zig_lib.join(arena, &.{ "prebuilt", options.cmd_name });
+     // We want to release all the locks before executing the child process, so we make a nice
+     // big block here to ensure the cleanup gets run when we extract out our argv.
+-    {
++    if (Io.Dir.cwd().access(io, prebuilt, .{})) |_| {
++        child_argv.appendAssumeCapacity(prebuilt);
++    } else |_| {
+         const main_mod_paths: Module.CreateOptions.Paths = .{
+             .root = try .fromRoot(arena, dirs, .zig_lib, "compiler"),
+             .root_src_path = options.root_src_path,
+diff --git a/src/target.zig b/src/target.zig
+index 6234c11a..bd5fc733 100644
+--- a/src/target.zig
++++ b/src/target.zig
+@@ -114,7 +114,12 @@ pub fn alwaysSingleThreaded(target: *const std.Target) bool {
+     return false;
+ }
+ 
++pub fn isWasmLinux(target: *const std.Target) bool {
++    return target.cpu.arch == .wasm32 and target.os.tag == .linux;
++}
++
+ pub fn defaultSingleThreaded(target: *const std.Target) bool {
++    if (isWasmLinux(target)) return false;
+     switch (target.cpu.arch) {
+         .wasm32, .wasm64 => return true,
+         else => {},

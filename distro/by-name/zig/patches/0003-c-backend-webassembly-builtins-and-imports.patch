@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:02:08 +0800
+Subject: [PATCH] C backend: fix WebAssembly builtins and imports
+
+---
+ lib/zig.h         |  4 ++--
+ src/codegen/c.zig | 11 +++++++++++
+ src/link/C.zig    |  4 +++-
+ 3 files changed, 16 insertions(+), 3 deletions(-)
+
+diff --git a/lib/zig.h b/lib/zig.h
+index 7f64d4c7..ace9af94 100644
+--- a/lib/zig.h
++++ b/lib/zig.h
+@@ -524,7 +524,7 @@
+ #define zig_breakpoint() zig_breakpoint_unavailable
+ #endif
+ 
+-#if zig_has_builtin(return_address) || defined(zig_gcc) || defined(zig_tinyc)
++#if (zig_has_builtin(return_address) && !defined(zig_wasm)) || defined(zig_gcc) || defined(zig_tinyc)
+ #define zig_return_address() __builtin_extract_return_addr(__builtin_return_address(0))
+ #elif defined(zig_msvc)
+ #define zig_return_address() _ReturnAddress()
+@@ -546,7 +546,7 @@
+ #define zig_prefetch(addr, rw, locality)
+ #endif
+ 
+-#if zig_has_builtin(memory_size) && zig_has_builtin(memory_grow)
++#if zig_has_builtin(wasm_memory_size) && zig_has_builtin(wasm_memory_grow)
+ #define zig_wasm_memory_size(index) __builtin_wasm_memory_size(index)
+ #define zig_wasm_memory_grow(index, delta) __builtin_wasm_memory_grow(index, delta)
+ #else
+diff --git a/src/codegen/c.zig b/src/codegen/c.zig
+index 61db5c23..ac061add 100644
+--- a/src/codegen/c.zig
++++ b/src/codegen/c.zig
+@@ -2534,6 +2534,17 @@ pub fn genDeclFwd(dg: *DeclGen, w: *Writer) Error!void {
+                         .extern_name = nav.name,
+                     } },
+                 );
++                if (@"extern".lib_name.toSlice(ip)) |lib_name| {
++                    if (zcu.getTarget().cpu.arch.isWasm() and !mem.eql(u8, lib_name, "c")) {
++                        // As in the LLVM backend, the symbol has the module's name
++                        // too, so that no other object defines it.
++                        const name = nav.name.toSlice(ip);
++                        if (!isMangledIdent(name, true)) try w.print(" zig_mangled({s}, \"{s}|{s}\")", .{ name, name, lib_name });
++                        try w.print(" __attribute__((import_module({f}), import_name({f})))", .{
++                            fmtStringLiteral(lib_name, null), fmtStringLiteral(name, null),
++                        });
++                    }
++                }
+                 try w.writeAll(";\n");
+                 return;
+             },
+diff --git a/src/link/C.zig b/src/link/C.zig
+index e2245881..646e258f 100644
+--- a/src/link/C.zig
++++ b/src/link/C.zig
+@@ -477,7 +477,9 @@ pub fn prelink(c: *C, prog_node: std.Progress.Node) !void {
+ 
+     var header_aw: std.Io.Writer.Allocating = .init(comp.gpa);
+     defer header_aw.deinit();
+-    codegen.genHeader(comp.zcu.?, &header_aw.writer) catch |err| switch (err) {
++    const zcu = comp.zcu orelse
++        return comp.link_diags.fail("the C backend cannot compile C source files", .{});
++    codegen.genHeader(zcu, &header_aw.writer) catch |err| switch (err) {
+         error.WriteFailed => return error.OutOfMemory,
+         else => |e| return e,
+     };
