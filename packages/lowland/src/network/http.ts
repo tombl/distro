@@ -73,9 +73,9 @@ export class ByteReader {
   #ended = false;
   #strict_crlf: boolean;
 
-  constructor(stream: ReadableStream<Uint8Array>, options: { strictCrlf?: boolean } = {}) {
+  constructor(stream: ReadableStream<Uint8Array>, options: { strict_crlf?: boolean } = {}) {
     this.#reader = stream.getReader();
-    this.#strict_crlf = options.strictCrlf ?? false;
+    this.#strict_crlf = options.strict_crlf ?? false;
   }
 
   async #fill() {

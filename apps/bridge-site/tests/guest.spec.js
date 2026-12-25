@@ -10,7 +10,7 @@ test("serves a page from busybox httpd inside a real guest", async ({ context, p
   trace(page);
   // vm.html declares no origins; the guest boots lazily on the first demand.
   await page.goto("/vm.html");
-  const guestOrigin = await page.evaluate(() => {
+  const guest_origin = await page.evaluate(() => {
     const url = new URL(globalThis.bridgeOrigin);
     url.hostname = "8080.bridge.localhost";
     return url.origin;
@@ -20,7 +20,7 @@ test("serves a page from busybox httpd inside a real guest", async ({ context, p
   trace(guest);
   // The cold navigation installs the worker, demands a VM, and boots the guest.
   // The page self-reloads once bound, so poll on the served content.
-  await guest.goto(`${guestOrigin}/`);
+  await guest.goto(`${guest_origin}/`);
   await expect
     .poll(
       () =>

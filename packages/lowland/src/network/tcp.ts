@@ -221,7 +221,7 @@ interface TcpOptions {
     protocol: number,
     payload: Uint8Array,
   ): Promise<void>;
-  connectTcp(session: TcpSession): void | PromiseLike<void>;
+  handle_outbound(session: TcpSession): void | PromiseLike<void>;
 }
 
 /** The host's side of every TCP connection on one network. */
@@ -230,10 +230,10 @@ export function tcp_endpoint({
   allocate_port,
   resolve,
   send_ip,
-  connectTcp,
+  handle_outbound,
 }: TcpOptions) {
   const tcp_flows = new Map<string, TcpFlow>();
-  // Outbound flows whose `connectTcp` callback is still running. A graceful
+  // Outbound flows whose `handle_outbound` callback is still running. A graceful
   // close removes the flow from `tcp_flows` while the callback may still be
   // flushing host resources, which detaching or closing must still reach.
   const tcp_sessions = new Set<TcpFlow>();
@@ -559,7 +559,7 @@ export function tcp_endpoint({
       signal: abort.signal,
     };
     Promise.resolve()
-      .then(() => connectTcp(session))
+      .then(() => handle_outbound(session))
       .finally(() => tcp_sessions.delete(flow))
       .then(
         () => {

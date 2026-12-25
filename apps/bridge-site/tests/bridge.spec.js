@@ -8,7 +8,7 @@ const origin = (hub, port) => {
   return url.origin;
 };
 
-const hubFor = (page) => page.evaluate(() => globalThis.bridgeOrigin);
+const hub_for = (page) => page.evaluate(() => globalThis.bridgeOrigin);
 
 function trace(page) {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
@@ -16,7 +16,7 @@ function trace(page) {
 }
 
 // Poll a self-reloading guest page until its body reaches the served content.
-async function bodyReaches(page, url, needle) {
+async function body_reaches(page, url, needle) {
   await page.goto(url);
   await expect
     .poll(
@@ -33,13 +33,13 @@ async function bodyReaches(page, url, needle) {
 test("binds an origin nothing pre-declared on a cold navigation", async ({ context, page }) => {
   trace(page);
   await page.goto("/");
-  const hub = await hubFor(page);
+  const hub = await hub_for(page);
 
   // A port nothing ever mentioned: the fallback installs the worker, demands a
   // VM through the hub, the VM binds it lazily, and the page reloads to content.
   const guest = await context.newPage();
   trace(guest);
-  await bodyReaches(guest, `${origin(hub, 18080)}/some/path?q=1`, "::chunk::");
+  await body_reaches(guest, `${origin(hub, 18080)}/some/path?q=1`, "::chunk::");
 
   const body = await guest.locator("body").innerText();
   expect(body).toContain("/some/path?q=1");
@@ -50,11 +50,11 @@ test("binds an origin nothing pre-declared on a cold navigation", async ({ conte
 test("echoes a posted request body", async ({ context, page }) => {
   trace(page);
   await page.goto("/");
-  const hub = await hubFor(page);
+  const hub = await hub_for(page);
 
   const guest = await context.newPage();
   trace(guest);
-  await bodyReaches(guest, `${origin(hub, 28080)}/warmup`, "::chunk::");
+  await body_reaches(guest, `${origin(hub, 28080)}/warmup`, "::chunk::");
 
   const echoed = await guest.evaluate(
     async (base) => {
@@ -74,7 +74,7 @@ test("rejects a non-port origin without a VM", async ({ context, page }) => {
   const guest = await context.newPage();
   trace(guest);
   await page.goto("/");
-  const invalid = new URL(await hubFor(page));
+  const invalid = new URL(await hub_for(page));
   invalid.hostname = "x.bridge.localhost";
   invalid.pathname = "/some/path";
   await guest.goto(invalid.href);
@@ -85,11 +85,11 @@ test("returns to the connecting page when the VM vanishes", async ({ context, pa
   test.setTimeout(120_000);
   trace(page);
   await page.goto("/");
-  const hub = await hubFor(page);
+  const hub = await hub_for(page);
 
   const guest = await context.newPage();
   trace(guest);
-  await bodyReaches(guest, `${origin(hub, 38080)}/warmup`, "::chunk::");
+  await body_reaches(guest, `${origin(hub, 38080)}/warmup`, "::chunk::");
 
   // Kill the VM page's end of the port: the worker's next relay times out (15s),
   // drops the presumed-dead port, and returns to the connecting page.
@@ -107,11 +107,11 @@ test("waits for a busy VM page after the worker restarts", async ({
   test.skip(browserName !== "chromium", "only Chromium lets a test stop a service worker");
   trace(page);
   await page.goto("/");
-  const hub = await hubFor(page);
+  const hub = await hub_for(page);
 
   const guest = await context.newPage();
   trace(guest);
-  await bodyReaches(guest, `${origin(hub, 58080)}/warmup`, "::chunk::");
+  await body_reaches(guest, `${origin(hub, 58080)}/warmup`, "::chunk::");
 
   // A stopped worker forgets its port, and has to ask the VM page for a new one.
   const devtools = await context.newCDPSession(guest);
@@ -130,11 +130,11 @@ test("waits for a busy VM page after the worker restarts", async ({
 test("returns guest handler errors as plain text", async ({ context, page }) => {
   trace(page);
   await page.goto("/");
-  const hub = await hubFor(page);
+  const hub = await hub_for(page);
 
   const guest = await context.newPage();
   trace(guest);
-  await bodyReaches(guest, `${origin(hub, 48080)}/warmup`, "::chunk::");
+  await body_reaches(guest, `${origin(hub, 48080)}/warmup`, "::chunk::");
 
   // The stub throws for /boom: the worker returns the handler's message as a
   // plain-text 502 instead of maintaining a second error-page application.

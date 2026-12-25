@@ -3,10 +3,10 @@ import { createReadStream, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { testAsset } from "../../scripts/test-assets.ts";
+import { test_asset } from "../../scripts/test-assets.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const publicDir = join(here, "public");
+const public_dir = join(here, "public");
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -18,19 +18,19 @@ const types = {
 // Bridge origin: the static files from public/. The frame documents need CORP
 // so the COEP main page can embed them; production hosts must set the same
 // headers described in readme.md.
-let hubOrigin;
+let hub_origin;
 const bridge = createServer((request, response) => {
-  const pathname = decodeURIComponent(new URL(request.url, hubOrigin).pathname);
+  const pathname = decodeURIComponent(new URL(request.url, hub_origin).pathname);
   let relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
-  let path = join(publicDir, relative);
-  if (!path.startsWith(`${publicDir}/`)) return void response.writeHead(403).end();
+  let path = join(public_dir, relative);
+  if (!path.startsWith(`${public_dir}/`)) return void response.writeHead(403).end();
   try {
     if (!statSync(path).isFile()) throw new Error("not a file");
   } catch {
     // Any other path is the not-connected page, mirroring Cloudflare Pages'
     // SPA fallback: before the worker installs, every navigation lands here.
     relative = "index.html";
-    path = join(publicDir, relative);
+    path = join(public_dir, relative);
   }
   const headers = {
     "Content-Type": types[extname(path)] ?? "application/octet-stream",
@@ -58,16 +58,16 @@ function listen(server) {
   });
 }
 
-const bridgePort = await listen(bridge);
+const bridge_port = await listen(bridge);
 // The rendezvous hub origin the VM page derives its guest family from. Guests
 // are this origin with the "hub" label swapped for a port.
-hubOrigin = `http://hub.bridge.localhost:${bridgePort}`;
-console.log(`Bridge listening on ${hubOrigin}`);
+hub_origin = `http://hub.bridge.localhost:${bridge_port}`;
+console.log(`Bridge listening on ${hub_origin}`);
 
 // Main origin: the cross-origin-isolated page that hosts the VM. It embeds the
 // bridge with a stub handler that echoes the request and streams its body back.
-const clientJs = readFileSync(join(here, "client.js"));
-const mainPage = `<!doctype html>
+const client_js = readFileSync(join(here, "client.js"));
+const main_page = `<!doctype html>
 <meta charset="utf-8" />
 <title>bridge test</title>
 <script type="module">
@@ -75,7 +75,7 @@ const mainPage = `<!doctype html>
   // One VM page, every guest origin in the family bound lazily on first demand.
   // The stub echoes the demanded port so tests can assert the origin->port map.
   const bridge = serveGuest({
-    hub: ${JSON.stringify(hubOrigin)},
+    hub: ${JSON.stringify(hub_origin)},
     fetch: (port) => async (request) => {
       const url = new URL(request.url);
       // A magic path the guest-error test hits: throwing is how a real guest
@@ -101,16 +101,16 @@ const mainPage = `<!doctype html>
     },
   });
   globalThis.closeBridge = () => bridge.close();
-  globalThis.bridgeOrigin = ${JSON.stringify(hubOrigin)};
+  globalThis.bridgeOrigin = ${JSON.stringify(hub_origin)};
   globalThis.iframeCount = () => document.querySelectorAll("iframe").length;
 </script>
 `;
 
 // The guest.spec.js page: boots a real VM, so it also needs the built workspace
 // packages and the guest root image from the test assets.
-const vmPage = readFileSync(join(here, "tests", "vm.html"), "utf8").replaceAll(
+const vm_page = readFileSync(join(here, "tests", "vm.html"), "utf8").replaceAll(
   "__HUB_ORIGIN__",
-  hubOrigin,
+  hub_origin,
 );
 const main = createServer(async (request, response) => {
   const headers = {
@@ -119,17 +119,17 @@ const main = createServer(async (request, response) => {
   };
   const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   if (pathname === "/client.js") {
-    response.writeHead(200, { ...headers, "Content-Type": types[".js"] }).end(clientJs);
+    response.writeHead(200, { ...headers, "Content-Type": types[".js"] }).end(client_js);
     return;
   }
   if (pathname === "/vm.html") {
-    response.writeHead(200, { ...headers, "Content-Type": types[".html"] }).end(vmPage);
+    response.writeHead(200, { ...headers, "Content-Type": types[".html"] }).end(vm_page);
     return;
   }
   if (pathname === "/rootfs.erofs") {
     let path;
     try {
-      path = await testAsset("rootfs.erofs");
+      path = await test_asset("rootfs.erofs");
     } catch (error) {
       console.error("failed to build rootfs.erofs:", error.stderr ?? error);
       return void response.writeHead(500).end();
@@ -158,7 +158,7 @@ const main = createServer(async (request, response) => {
     createReadStream(path).pipe(response);
     return;
   }
-  response.writeHead(200, { ...headers, "Content-Type": types[".html"] }).end(mainPage);
+  response.writeHead(200, { ...headers, "Content-Type": types[".html"] }).end(main_page);
 });
-const mainPort = await listen(main);
-console.log(`Listening on http://main.bridge.localhost:${mainPort}`);
+const main_port = await listen(main);
+console.log(`Listening on http://main.bridge.localhost:${main_port}`);
