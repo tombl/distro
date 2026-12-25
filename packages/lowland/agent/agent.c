@@ -359,6 +359,7 @@ static const char *environment_path(char *const envp[])
  * Try each supplied PATH entry with posix_spawn instead: file actions run
  * before exec, so relative entries are correctly resolved after chdir. */
 static int spawn_with_path(pid_t *pid, const posix_spawn_file_actions_t *actions,
+			   const posix_spawnattr_t *attributes,
 			   char *const argv[], char *const envp[])
 {
 	const char *file = argv[0];
@@ -369,7 +370,7 @@ static int spawn_with_path(pid_t *pid, const posix_spawn_file_actions_t *actions
 	if (!*file)
 		return ENOENT;
 	if (strchr(file, '/'))
-		return posix_spawn(pid, file, actions, NULL, argv, envp);
+		return posix_spawn(pid, file, actions, attributes, argv, envp);
 	file_length = strnlen(file, NAME_MAX + 1);
 	if (file_length > NAME_MAX)
 		return ENAMETOOLONG;
@@ -389,7 +390,7 @@ static int spawn_with_path(pid_t *pid, const posix_spawn_file_actions_t *actions
 			candidate[directory_length++] = '/';
 		memcpy(candidate + directory_length, file, file_length + 1);
 
-		error = posix_spawn(pid, candidate, actions, NULL, argv, envp);
+		error = posix_spawn(pid, candidate, actions, attributes, argv, envp);
 		if (!error)
 			return 0;
 		if (error == EACCES)
@@ -403,9 +404,9 @@ static int spawn_with_path(pid_t *pid, const posix_spawn_file_actions_t *actions
 }
 
 /* Spawn request body: { len u32 } then { argc u32 } argc x string,
- * string cwd, { envc u32 } envc x string, { stdio u32[3] }. The length prefix
- * exists so a payload that fails to parse is already consumed and can get an
- * EINVAL reply without desyncing the lane. */
+ * string cwd, { envc u32 } envc x string, { stdio u32[3] }, string terminal.
+ * The length prefix exists so a payload that fails to parse is already consumed
+ * and can get an EINVAL reply without desyncing the lane. */
 static int serve_spawn(int fd)
 {
 	uint8_t len_bytes[4];
@@ -415,12 +416,17 @@ static int serve_spawn(int fd)
 	char **argv = NULL;
 	char **envp = NULL;
 	char *cwd = NULL;
+	char *terminal = NULL;
 	uint32_t stdio[3];
 	/* The host's and the child's end of each pipe. */
 	int ours[3] = { -1, -1, -1 };
 	int theirs[3] = { -1, -1, -1 };
 	posix_spawn_file_actions_t actions;
 	bool have_actions = false;
+	posix_spawnattr_t attributes;
+	short flags = POSIX_SPAWN_SETSIGDEF;
+	sigset_t all_signals;
+	bool have_attributes = false;
 	int slot = -1;
 	int spawn_errno;
 	pid_t pid;
@@ -463,7 +469,8 @@ static int serve_spawn(int fd)
 	for (i = 0; i < 3; i++)
 		if (!cursor_u32(&cur, &stdio[i]))
 			goto invalid;
-	if (cur.offset != cur.length)
+	terminal = cursor_string(&cur);
+	if (!terminal || cur.offset != cur.length)
 		goto invalid;
 
 	pthread_mutex_lock(&children_mutex);
@@ -486,6 +493,27 @@ static int serve_spawn(int fd)
 	if (spawn_errno)
 		goto spawn_failed;
 	have_actions = true;
+	spawn_errno = posix_spawnattr_init(&attributes);
+	if (spawn_errno)
+		goto spawn_failed;
+	have_attributes = true;
+	/* The agent ignores SIGPIPE, which the child would inherit. */
+	sigfillset(&all_signals);
+	spawn_errno = posix_spawnattr_setsigdefault(&attributes, &all_signals);
+	if (spawn_errno)
+		goto spawn_failed;
+	if (*terminal) {
+		/* The first terminal that a session's leader opens is its
+		 * controlling terminal. */
+		flags |= POSIX_SPAWN_SETSID;
+		spawn_errno = posix_spawn_file_actions_addopen(
+			&actions, 0, terminal, O_RDWR, 0);
+		if (spawn_errno)
+			goto spawn_failed;
+	}
+	spawn_errno = posix_spawnattr_setflags(&attributes, flags);
+	if (spawn_errno)
+		goto spawn_failed;
 	for (i = 0; i < 3; i++) {
 		int source = (int)stdio[i];
 
@@ -512,7 +540,8 @@ static int serve_spawn(int fd)
 		goto spawn_failed;
 	/* Publish the pid before the sole reaper can classify a fast exit. */
 	pthread_mutex_lock(&children_mutex);
-	spawn_errno = spawn_with_path(&pid, &actions, argv, envp);
+	spawn_errno = spawn_with_path(&pid, &actions, &attributes, argv,
+				      envp);
 	if (!spawn_errno) {
 		children[slot].pid = pid;
 		pthread_cond_broadcast(&children_changed);
@@ -521,6 +550,7 @@ static int serve_spawn(int fd)
 	if (spawn_errno)
 		goto spawn_failed;
 	posix_spawn_file_actions_destroy(&actions);
+	posix_spawnattr_destroy(&attributes);
 	store_u32(body, (uint32_t)pid);
 	for (i = 0; i < 3; i++) {
 		close_fd(&theirs[i]);
@@ -540,6 +570,8 @@ spawn_failed:
 		strerror(spawn_errno));
 	if (have_actions)
 		posix_spawn_file_actions_destroy(&actions);
+	if (have_attributes)
+		posix_spawnattr_destroy(&attributes);
 	for (i = 0; i < 3; i++) {
 		close_fd(&theirs[i]);
 		close_fd(&ours[i]);
@@ -563,6 +595,7 @@ out:
 	free(argv);
 	free(envp);
 	free(cwd);
+	free(terminal);
 	free(payload);
 	return rc;
 }

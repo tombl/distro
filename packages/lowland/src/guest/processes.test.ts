@@ -176,6 +176,12 @@ guest_test("processes", async (t, fixture) => {
       assert.equal(new TextDecoder().decode(result.stderr), "kept\n");
     });
 
+    await t.test("ends a program that writes to a closed pipe", async () => {
+      const { stdout, stderr } = await guest.run(["sh", "-c", "yes | head -n 1"]);
+      assert.equal(new TextDecoder().decode(stdout), "y\n");
+      assert.equal(new TextDecoder().decode(stderr), "");
+    });
+
     await t.test("sends stderr to stdout", async () => {
       const command = ["sh", "-c", "echo out; echo err >&2; echo out"];
       const result = await guest.run(command, { stdio: ["pipe", "pipe", "stdout"] });

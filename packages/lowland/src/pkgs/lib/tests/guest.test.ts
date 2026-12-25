@@ -42,5 +42,5 @@ test("a process can have a terminal, which can be resized and used again", async
   assert.equal((await child.status).code, 3);
 
   const next = await guest.spawn(["tty"], { terminal: true });
-  assert.equal(await new Response(next.stdout).text(), "/dev/hvc1\r\n");
+  assert.match(await new Response(next.stdout).text(), /^\/dev\/pts\/\d+\r\n$/);
 });

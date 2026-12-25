@@ -12,14 +12,14 @@
 //                    then in-blob bytes in argument order
 //   spawn request:   { kind u8 = 2, len u32 } then { argc u32 } argc x string,
 //                    string cwd, { envc u32 } envc x string, { stdio u32[3] }
-//                    (string = u32 len + bytes)
+//                    string terminal  (string = u32 len + bytes)
 //   reap request:    { kind u8 = 3, pid u32 }
 //   reply:           { ret i64, errno u32 } then, when ret != -1: each
 //                    out-blob (full: capacity bytes; ret-sized: min(capacity,
 //                    ret) bytes), or the spawn/reap reply body.
 
 import { Bytes, FixedArray, I64LE, Struct, U32LE, U64LE, U8 } from "../bytes/index.ts";
-import { AT, NR, O, Stat, stat_size, SystemError } from "./abi.ts";
+import { AT, NR, O, Stat, stat_size, SystemError, TIOC, Winsize } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 
 /** Host convention for bulk I/O: syscall data payloads are at most 32 KiB. */
@@ -328,6 +328,25 @@ export async function getpid(session: GuestSession): Promise<number> {
   return Number(ret);
 }
 
+/** The path of a pseudoterminal's other side, once it can be opened: ptsname(3) and unlockpt(3). */
+export async function unlock_terminal(fd: GuestFd): Promise<string> {
+  await syscall(fd.session, NR.ioctl, fd, TIOC.SPTLCK, { in: new Uint8Array(4) });
+  const { out } = await syscall(fd.session, NR.ioctl, fd, TIOC.GPTN, { out: 4 });
+  return `/dev/pts/${U32LE.get(new DataView(out[0]!.buffer, out[0]!.byteOffset), 0)}`;
+}
+
+/** Resizes a terminal. The kernel sends SIGWINCH to its foreground group. */
+export async function set_window_size(fd: GuestFd, rows: number, columns: number): Promise<void> {
+  const size = new Bytes(Winsize.size);
+  size.alloc(Winsize).value = { ws_row: rows, ws_col: columns, ws_xpixel: 0, ws_ypixel: 0 };
+  await syscall(fd.session, NR.ioctl, fd, TIOC.SWINSZ, { in: size.array });
+}
+
+/** Ends every read and write in progress on a terminal, and fails later ones. */
+export async function hang_up(fd: GuestFd): Promise<void> {
+  await syscall(fd.session, NR.ioctl, fd, TIOC.VHANGUP);
+}
+
 // --- process lifecycle (the agent's only domain knowledge) -----------------
 
 export interface Spawned {
@@ -338,8 +357,9 @@ export interface Spawned {
   stderr: GuestFd | null;
 }
 
-/** A descriptor in `spawn`'s stdio: ask for a pipe, or repeat the child's own stdout. */
+/** In `spawn`'s stdio: ask for a pipe, or repeat what the child has by then. */
 export const STDIO_PIPE = 0xffff_ffff;
+export const STDIO_STDIN = 0;
 export const STDIO_STDOUT = 1;
 
 export async function spawn(
@@ -348,6 +368,7 @@ export async function spawn(
   cwd: string,
   env: readonly string[],
   stdio: readonly (GuestFd | number)[],
+  terminal: string,
 ): Promise<Spawned> {
   const payload = new Bytes();
   const write_string = (value: string) => {
@@ -361,6 +382,7 @@ export async function spawn(
   payload.alloc(U32LE).value = env.length;
   for (const entry of env) write_string(entry);
   for (const fd of stdio) payload.alloc(U32LE).value = fd instanceof GuestFd ? fd.fd : fd;
+  write_string(terminal);
 
   const request = new Bytes();
   request.alloc(U8).value = REQ_SPAWN;

@@ -31,4 +31,5 @@ export {
   exitCode,
   type Signal,
   type StdioSpec,
+  type TerminalSize,
 } from "./process.ts";

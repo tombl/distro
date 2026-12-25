@@ -108,6 +108,7 @@ const nr = scalar_group("__NR_", {
   fchownat: 54,
   kill: 129,
   getpid: 172,
+  ioctl: 29,
 });
 
 /** asm-generic syscall numbers, e.g. `NR.openat === 56`. */
@@ -127,6 +128,7 @@ const o = scalar_group("O_", {
   EXCL: 0o200, // 128
   TRUNC: 0o1000, // 512
   APPEND: 0o2000, // 1024
+  NOCTTY: 0o400, // 256
   NONBLOCK: 0o4000, // 2048
   DIRECTORY: 0o200000, // 65536
   CLOEXEC: 0o2000000, // 1048576
@@ -393,6 +395,30 @@ const dirent_name_offset = dirent.size;
 dirent.check.fields.push({ c: "d_name", offset: dirent_name_offset, size: null });
 
 // ---------------------------------------------------------------------------
+// Terminals.
+// include/uapi/asm-generic/ioctls.h
+// ---------------------------------------------------------------------------
+
+const tioc = scalar_group("TIOC", {
+  SWINSZ: 0x5414,
+  VHANGUP: 0x5437,
+  SPTLCK: 0x40045431, // _IOW('T', 0x31, int)
+  // _IOR('T', 0x30, unsigned int) is 0x80045430, which the check compares as
+  // the guest's 32-bit long.
+  GPTN: 0x80045430 | 0,
+});
+
+/** Terminal ioctl requests, e.g. `TIOC.SWINSZ === 0x5414`. */
+export const TIOC = tioc.values;
+
+const winsize = define_struct(
+  "struct winsize",
+  { ws_row: U16LE, ws_col: U16LE, ws_xpixel: U16LE, ws_ypixel: U16LE },
+  { assert_sizeof: true },
+);
+export const Winsize = winsize.Schema;
+
+// ---------------------------------------------------------------------------
 // Wait-status bit math.
 // Semantics from checkouts/musl/include/sys/wait.h:
 //   WEXITSTATUS(s) = (s & 0xff00) >> 8
@@ -477,6 +503,7 @@ export const abi_checks: {
     "#include <errno.h>", // E*
     "#include <signal.h>", // SIG*
     "#include <sys/wait.h>", // WIF*/W* macros
+    "#include <sys/ioctl.h>", // TIOC*, struct winsize
   ],
   scalars: [
     ...nr.checks,
@@ -488,7 +515,8 @@ export const abi_checks: {
     ...dt.checks,
     ...e.checks,
     ...sig.checks,
+    ...tioc.checks,
   ],
-  structs: [stat.check, dirent.check],
+  structs: [stat.check, dirent.check, winsize.check],
   exprs: wait_checks,
 };

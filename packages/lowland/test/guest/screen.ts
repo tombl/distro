@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
-import type { Child } from "../pkgs/guest.ts";
+import type { ChildProcess } from "../../src/guest/index.ts";
 
 /**
  * Drives a terminal process like a user at a keyboard: everything written to
@@ -14,9 +14,9 @@ export class Screen {
   #changed = Promise.withResolvers<void>();
   readonly #input: WritableStreamDefaultWriter<Uint8Array>;
   readonly ended: Promise<void>;
-  readonly process: Child;
+  readonly process: ChildProcess;
 
-  constructor(process: Child) {
+  constructor(process: ChildProcess) {
     this.process = process;
     this.#input = process.stdin.getWriter();
     const decoder = new TextDecoder();
