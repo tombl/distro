@@ -227,6 +227,8 @@ export interface Imports {
     read(to: number, from: number, n: number): number;
     write(to: number, from: number, n: number): number;
     write_zeroes(to: number, n: number): number;
+    /** The user memory's size in 64 KiB pages, or 0 without one. */
+    memory_size(): number;
     /** Writes an aligned value of 1, 2 or 4 bytes in one access. */
     put(to: number, value: number, size: number): number;
     /** Reads an aligned value of 1, 2 or 4 bytes in one access. */
