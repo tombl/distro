@@ -1,0 +1,30 @@
+Start ssh without a terminal of its own, which takes fork().
+
+Without openpty() Unison falls back to Unix.create_process. ssh still asks for
+passwords on the terminal Unison was started from.
+
+OCaml passes a function that takes unit an argument. wasm traps when the C side
+declares none.
+
+--- a/src/pty.c
++++ b/src/pty.c
+@@ -31,7 +31,7 @@
+ #endif
+ 
+ // openpty
+-#if defined(__linux) || defined(__CYGWIN__)
++#if (defined(__linux) && !defined(__wasm__)) || defined(__CYGWIN__)
+ #include <pty.h>
+ #define HAS_OPENPTY 1
+ #endif
+--- a/src/fsmonitor/inotify/inotify_stubs.c
++++ b/src/fsmonitor/inotify/inotify_stubs.c
+@@ -96,7 +96,7 @@
+         CAMLreturn(Val_unit);
+ }
+ 
+-CAMLprim value stub_inotify_struct_size(void)
++CAMLprim value stub_inotify_struct_size(value unit)
+ {
+         CAMLparam0();
+         CAMLreturn(Val_int(sizeof(struct inotify_event)));
