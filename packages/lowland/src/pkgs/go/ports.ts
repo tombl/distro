@@ -15,8 +15,11 @@ interface Port {
   /**
    * The one release the patch is for. It stands in for any older one that a
    * program asks for. Without it, the patch applies to every release.
+   *
+   * `go` is the language version in the release's go.mod. Go would compile it at
+   * that of the older module instead, which may not have what it uses.
    */
-  readonly release?: Omit<GoModule, "path">;
+  readonly release?: Omit<GoModule, "path"> & { readonly go: string };
   /** The first release that needs the port. */
   readonly since?: string;
 }
@@ -32,6 +35,7 @@ const PORTS: Readonly<Record<string, Port>> = {
     release: {
       version: "v0.51.0",
       integrity: "sha256-EPnLYoEU4RzIY0VfrckwE+G2ZtyZJnw365El2rq0sCw=",
+      go: "1.26",
     },
   },
   // These copy the files for another processor, mostly a 32-bit one.
@@ -44,6 +48,7 @@ const PORTS: Readonly<Record<string, Port>> = {
     release: {
       version: "v3.24.5",
       integrity: "sha256-la5vWb8j00ANlr3TuMhBF+/71Zz6tqs3vWZ9Sw7XlRg=",
+      go: "1.18",
     },
   },
   "github.com/shirou/gopsutil/v4": { patch: "gopsutil" },
@@ -54,6 +59,7 @@ const PORTS: Readonly<Record<string, Port>> = {
     release: {
       version: "v1.5.1",
       integrity: "sha256-VsDxYFGhSdb41aTU0U/AowOhg/YZhrq861psXL/WehA=",
+      go: "1.26",
     },
   },
   // It builds func values from what reflect.Value.Pointer returns. Here that is
@@ -64,6 +70,7 @@ const PORTS: Readonly<Record<string, Port>> = {
     release: {
       version: "v0.12.0",
       integrity: "sha256-fNnNhBc9kYjAdRmSk8BR/PDX8UrkaNpREUCuoX8rR10=",
+      go: "1.23",
     },
   },
 };
@@ -77,8 +84,13 @@ function newer(a: string, b: string): boolean {
   return i >= 0 && x[i]! > y[i]!;
 }
 
-/** What to build in place of a module, if it needs a port: the module and its patch. */
-export function go_port(module: GoModule): { from: GoModule; patch: Artifact } | undefined {
+/**
+ * What to build in place of a module, if it needs a port: the module, its patch,
+ * and the language version to compile it at if that isn't the replaced one's.
+ */
+export function go_port(
+  module: GoModule,
+): { from: GoModule; patch: Artifact; go?: string } | undefined {
   if (!Object.hasOwn(PORTS, module.path)) return undefined;
   const { patch, release, since } = PORTS[module.path]!;
   if (since && newer(since, module.version)) return undefined;
@@ -86,8 +98,8 @@ export function go_port(module: GoModule): { from: GoModule; patch: Artifact } |
     throw new Error(
       `the port of ${module.path} is for ${release.version}, and this program needs ${module.version}`,
     );
-  return {
-    from: release ? { path: module.path, ...release } : module,
-    patch: host(new URL(`./patches/${patch}.patch`, import.meta.url)),
-  };
+  const port = { patch: host(new URL(`./patches/${patch}.patch`, import.meta.url)) };
+  if (!release) return { ...port, from: module };
+  const { version, integrity, go } = release;
+  return { ...port, from: { path: module.path, version, integrity }, go };
 }

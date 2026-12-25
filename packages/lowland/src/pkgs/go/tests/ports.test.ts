@@ -7,34 +7,39 @@ import { boot } from "../../../../test/pkgs/guest.ts";
 import { host, tree } from "../../../build/index.ts";
 import { busybox, lib } from "../../index.ts";
 import { go_port } from "../ports.ts";
+import old_modules from "./old/modules.json" with { type: "json" };
 import modules from "./ports/modules.json" with { type: "json" };
 
-const program = lib.pkg(() => ({
-  name: "ports",
-  version: "0",
-  description: "Use the ported Go modules",
-  license: "MIT",
-  ...lib.go(
-    tree(
-      Object.fromEntries(
-        ["go.mod", "go.sum", "main.go"].map((name) => [
-          `/${name}`,
-          host(new URL(`./ports/${name}`, import.meta.url)),
-        ]),
+const program = (name: string, modules: Record<string, string>) =>
+  lib.pkg(() => ({
+    name,
+    version: "0",
+    description: "Use the ported Go modules",
+    license: "MIT",
+    ...lib.go(
+      tree(
+        Object.fromEntries(
+          ["go.mod", "go.sum", "main.go"].map((file) => [
+            `/${file}`,
+            host(new URL(`./${name}/${file}`, import.meta.url)),
+          ]),
+        ),
       ),
+      modules,
     ),
-    modules,
-  ),
-}));
+  }));
+const ports = program("ports", modules);
+const old = program("old", old_modules);
 
 test("a Go program uses the ported modules", async (t) => {
   const { options } = await fixture(t);
-  const guest = await boot(t, lib.install(busybox(), program()), options, { cpus: 2 });
+  const guest = await boot(t, lib.install(busybox(), ports(), old()), options, { cpus: 2 });
   await guest.text(["ip", "link", "set", "lo", "up"]);
   const names = (await guest.text(["ports"])).trimEnd().split("\n");
   assert.ok(names.length > 10);
   for (const name of names)
     await t.test(name, async () => void (await guest.text(["ports", name])));
+  await t.test("older releases", async () => void (await guest.text(["old"])));
 });
 
 test("a program can use an older module than the ported one, but no newer one", () => {

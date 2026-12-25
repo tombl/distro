@@ -84,6 +84,7 @@ function module_files(modules: readonly GoModule[]) {
   const ports: Record<string, Artifact> = {};
   let list = "";
   let port_list = "";
+  const flags: string[] = [];
   for (const module of modules) {
     const { path, version } = module;
     const line = `${path} ${escape(path)} ${version} ${escape(version)}`;
@@ -94,6 +95,7 @@ function module_files(modules: readonly GoModule[]) {
     ports[`/${escape(path)}.zip`] = archive(port.from);
     ports[`/${escape(path)}.patch`] = port.patch;
     port_list += `${line} ${port.from.version}\n`;
+    if (port.go) flags.push(`-gcflags=${path}/...=-lang=go${port.go}`);
   }
   const prepared = exec({
     label: "go-modules",
@@ -109,6 +111,7 @@ function module_files(modules: readonly GoModule[]) {
   });
   return {
     list: file(list),
+    flags,
     ports: tree({ [PORTS]: select(prepared, "/ports") }),
     proxy: tree({ [PROXY]: merge(select(prepared, "/proxy"), tree(zips)) }),
   };
@@ -247,7 +250,7 @@ export function go(src: Artifact, modules: GoModules, options: GoOptions = {}) {
     },
     // Files in a tree are from 1970, and go would end by deleting old ones.
     build: `date +%s > "$GOCACHE/trim.txt"
-GOBIN="$out/usr/bin" go install ${[`-ldflags=${flags.join(" ")}`, ...targets].map(quote).join(" ")}
+GOBIN="$out/usr/bin" go install ${[`-ldflags=${flags.join(" ")}`, ...files.flags, ...targets].map(quote).join(" ")}
 `,
   };
 }
