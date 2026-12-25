@@ -1,0 +1,16 @@
+Use lseek() wherever off_t has 64 bits.
+
+A 32-bit long doesn't mean a 32-bit off_t: on wasm32, lseek() takes the whole
+offset.
+
+--- a/lib/blkid/llseek.c
++++ b/lib/blkid/llseek.c
+@@ -50,7 +50,7 @@
+ 
+ #else	/* ! HAVE_LLSEEK */
+ 
+-#if SIZEOF_LONG == SIZEOF_LONG_LONG
++#if SIZEOF_OFF_T >= 8
+ 
+ #define my_llseek lseek
+ 

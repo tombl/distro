@@ -1,0 +1,81 @@
+Read files into fixdep instead of mapping them.
+
+The build compiles and runs this tool where it builds BusyBox, and the
+platform has no mmap(). Linux made the same change to its copy in commit
+dee81e988674 ("fixdep: faster CONFIG_ search").
+
+--- a/scripts/basic/fixdep.c
++++ b/scripts/basic/fixdep.c
+@@ -104,7 +104,6 @@
+ 
+ #include <sys/types.h>
+ #include <sys/stat.h>
+-#include <sys/mman.h>
+ #include <errno.h>
+ #include <unistd.h>
+ #include <fcntl.h>
+@@ -281,6 +280,26 @@
+ 	return memcmp(s + slen - sublen, sub, sublen);
+ }
+ 
++static void *read_file(int fd, size_t size)
++{
++	char *data = malloc(size);
++	size_t done = 0;
++
++	if (!data) {
++		perror("fixdep: malloc");
++		exit(2);
++	}
++	while (done < size) {
++		ssize_t n = read(fd, data + done, size - done);
++		if (n <= 0) {
++			perror("fixdep: read");
++			exit(2);
++		}
++		done += n;
++	}
++	return data;
++}
++
+ void do_config_file(char *filename)
+ {
+ 	struct stat st;
+@@ -301,16 +320,11 @@
+ 		close(fd);
+ 		return;
+ 	}
+-	map = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+-	if ((long) map == -1) {
+-		perror("fixdep: mmap");
+-		close(fd);
+-		return;
+-	}
++	map = read_file(fd, st.st_size);
+ 
+ 	parse_config_file(map, st.st_size);
+ 
+-	munmap(map, st.st_size);
++	free(map);
+ 
+ 	close(fd);
+ }
+@@ -381,16 +395,11 @@
+ 		close(fd);
+ 		return;
+ 	}
+-	map = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+-	if ((long) map == -1) {
+-		perror("fixdep: mmap");
+-		close(fd);
+-		return;
+-	}
++	map = read_file(fd, st.st_size);
+ 
+ 	parse_dep_file(map, st.st_size);
+ 
+-	munmap(map, st.st_size);
++	free(map);
+ 
+ 	close(fd);
+ }
