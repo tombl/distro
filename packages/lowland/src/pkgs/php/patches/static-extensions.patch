@@ -1,0 +1,47 @@
+Start Zend extensions that are linked in without dlopen().
+
+Only loading one from a file needs it. OPcache is always linked in, and without
+this it never starts: even its settings don't exist.
+
+diff --git a/Zend/zend_extensions.c b/Zend/zend_extensions.c
+--- a/Zend/zend_extensions.c
++++ b/Zend/zend_extensions.c
+@@ -148,7 +148,6 @@ zend_result zend_load_extension_handle(DL_HANDLE handle, const char *path)
+ 
+ void zend_register_extension(zend_extension *new_extension, DL_HANDLE handle)
+ {
+-#if ZEND_EXTENSIONS_SUPPORT
+ 	zend_extension extension;
+ 
+ 	extension = *new_extension;
+@@ -174,30 +173,25 @@ void zend_register_extension(zend_extension *new_extension, DL_HANDLE handle)
+ 		zend_extension_flags |= ZEND_EXTENSIONS_HAVE_OP_ARRAY_PERSIST;
+ 	}
+ 	/*fprintf(stderr, "Loaded %s, version %s\n", extension.name, extension.version);*/
+-#endif
+ }
+ 
+ 
+ static void zend_extension_shutdown(zend_extension *extension)
+ {
+-#if ZEND_EXTENSIONS_SUPPORT
+ 	if (extension->shutdown) {
+ 		extension->shutdown(extension);
+ 	}
+-#endif
+ }
+ 
+ /* int return due to zend linked list API */
+ static int zend_extension_startup(zend_extension *extension)
+ {
+-#if ZEND_EXTENSIONS_SUPPORT
+ 	if (extension->startup) {
+ 		if (extension->startup(extension)!=SUCCESS) {
+ 			return 1;
+ 		}
+ 		zend_append_version_info(extension);
+ 	}
+-#endif
+ 	return 0;
+ }
+ 

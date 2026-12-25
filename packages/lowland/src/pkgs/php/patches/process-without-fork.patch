@@ -1,0 +1,47 @@
+Build proc_open() and OPcache without fork().
+
+proc_open() needs only posix_spawn(), which it already uses. OPcache needs fork()
+to preload as another user, so asking for that is now a fatal error.
+
+diff --git a/ext/opcache/ZendAccelerator.c b/ext/opcache/ZendAccelerator.c
+--- a/ext/opcache/ZendAccelerator.c
++++ b/ext/opcache/ZendAccelerator.c
+@@ -5496,6 +5496,11 @@ static zend_result accel_finish_startup_preload_subprocess(pid_t *pid)
+ 		return SUCCESS;
+ 	}
+ 
++#ifndef HAVE_FORK
++	zend_shared_alloc_unlock();
++	zend_accel_error_noreturn(ACCEL_LOG_FATAL, "\"opcache.preload_user\" must be the current user on a platform without fork()");
++	return FAILURE;
++#else
+ 	*pid = fork();
+ 	if (*pid == -1) {
+ 		zend_shared_alloc_unlock();
+@@ -5520,6 +5525,7 @@ static zend_result accel_finish_startup_preload_subprocess(pid_t *pid)
+ 	}
+ 
+ 	return SUCCESS;
++#endif
+ }
+ #endif /* ZEND_WIN32 */
+ 
+diff --git a/ext/standard/config.m4 b/ext/standard/config.m4
+--- a/ext/standard/config.m4
++++ b/ext/standard/config.m4
+@@ -276,13 +276,13 @@ dnl
+ dnl Check if there is a support means of creating a new process and defining
+ dnl which handles it receives
+ dnl
+-AC_CHECK_FUNCS([fork CreateProcess],
++AC_CHECK_FUNCS([fork CreateProcess posix_spawn_file_actions_addchdir posix_spawn_file_actions_addchdir_np],
+   [php_can_support_proc_open=yes; break;],
+   [php_can_support_proc_open=no])
+ AC_MSG_CHECKING([if your OS can spawn processes with inherited handles])
+ AS_VAR_IF([php_can_support_proc_open], [yes],
+   [AC_DEFINE([PHP_CAN_SUPPORT_PROC_OPEN], [1],
+-    [Define to 1 if your system has fork/vfork/CreateProcess.])])
++    [Define to 1 if your system has fork/posix_spawn/CreateProcess.])])
+ AC_MSG_RESULT([$php_can_support_proc_open])
+ 
+ PHP_ENABLE_CHROOT_FUNC=no

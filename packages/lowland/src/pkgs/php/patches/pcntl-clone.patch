@@ -1,0 +1,232 @@
+Do pcntl_fork() with clone() where there is no fork().
+
+clone() copies the memory, with PHP's own stack in it, but not the C stack. The
+child finishes the call and runs the rest of the script on a new C stack. That
+can't work below a C function that called back into PHP, or while there are
+fibers, so pcntl_fork() throws an Error there.
+
+diff --git a/ext/pcntl/config.m4 b/ext/pcntl/config.m4
+--- a/ext/pcntl/config.m4
++++ b/ext/pcntl/config.m4
+@@ -4,12 +4,14 @@ PHP_ARG_ENABLE([pcntl],
+     [Enable pcntl support (CLI/CGI only)])])
+ 
+ if test "$PHP_PCNTL" != "no"; then
+-  for function in fork sigaction waitpid; do
++  for function in sigaction waitpid; do
+     AC_CHECK_FUNC([$function],,
+       [AC_MSG_FAILURE([ext/pcntl: required function $function() not found.])])
+   done
+ 
+   AC_CHECK_FUNCS(m4_normalize([
++    clone
++    fork
+     forkx
+     getcpuid
+     getpriority
+diff --git a/ext/pcntl/pcntl.c b/ext/pcntl/pcntl.c
+--- a/ext/pcntl/pcntl.c
++++ b/ext/pcntl/pcntl.c
+@@ -32,6 +32,9 @@
+ #include "php_ticks.h"
+ #include "zend_exceptions.h"
+ #include "zend_fibers.h"
++#ifdef ZEND_FIBER_PTHREAD
++# include "zend_fibers_fcontext.h"
++#endif
+ #include "main/php_main.h"
+ 
+ #if defined(HAVE_GETPRIORITY) || defined(HAVE_SETPRIORITY) || defined(HAVE_WAIT3)
+@@ -57,7 +60,7 @@
+ 
+ #include "php_pcntl.h"
+ #include <errno.h>
+-#if defined(HAVE_UNSHARE) || defined(HAVE_SCHED_SETAFFINITY) || defined(HAVE_SCHED_GETCPU)
++#if defined(HAVE_CLONE) || defined(HAVE_UNSHARE) || defined(HAVE_SCHED_SETAFFINITY) || defined(HAVE_SCHED_GETCPU)
+ #include <sched.h>
+ #if defined(__FreeBSD__)
+ #include <sys/types.h>
+@@ -264,6 +267,68 @@ PHP_MINFO_FUNCTION(pcntl)
+ 	php_info_print_table_end();
+ }
+ 
++#if !defined(HAVE_FORK) && defined(HAVE_CLONE)
++/* A program that can't copy its C stack has no fork(). clone() gives the child a
++ * copy of the memory and an empty C stack. PHP's own stack is in that memory, so
++ * the child can go on from the opcode after the call, but it can't return to C
++ * code that called back into PHP, nor to a fiber's. */
++static bool pcntl_fork_child_can_continue(void)
++{
++	if (EG(active_fiber)) {
++		return false;
++	}
++# ifdef ZEND_FIBER_PTHREAD
++	if (zend_fiber_has_threads()) {
++		return false;
++	}
++# endif
++
++	for (zend_execute_data *ex = EG(current_execute_data); ex->prev_execute_data; ex = ex->prev_execute_data) {
++		if (ZEND_CALL_INFO(ex) & ZEND_CALL_TOP) {
++			return false;
++		}
++	}
++
++	return true;
++}
++
++static int pcntl_fork_child(void *stack)
++{
++	zend_execute_data *call = EG(current_execute_data);
++	zend_execute_data *execute_data = call->prev_execute_data;
++	const zend_op *opline = EX(opline);
++
++#ifdef ZEND_CHECK_STACK_LIMIT
++	EG(stack_base) = (char *) stack + ZEND_FIBER_DEFAULT_C_STACK_SIZE;
++	EG(stack_limit) = zend_call_stack_limit(EG(stack_base), ZEND_FIBER_DEFAULT_C_STACK_SIZE, EG(reserved_stack_size));
++#endif
++	php_child_init();
++
++	/* Finish the call as the VM does. */
++	if (opline->result_type != IS_UNUSED) {
++		ZVAL_LONG(EX_VAR(opline->result.var), 0);
++	}
++	EG(current_execute_data) = execute_data;
++	zend_vm_stack_free_call_frame(call);
++	EX(opline) = opline + 1;
++
++	/* Run the rest of the script, and end as zend_execute_script() and its callers do. */
++	zend_first_try {
++		zend_execute_ex(execute_data);
++		if (EG(exception) && Z_TYPE(EG(user_exception_handler)) != IS_UNDEF) {
++			zend_user_exception_handler();
++		}
++		if (EG(exception)) {
++			zend_exception_error(EG(exception), E_ERROR);
++		}
++	} zend_end_try();
++	php_request_shutdown(NULL);
++
++	exit(EG(exit_status));
++}
++#endif
++
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
+ /* {{{ Forks the currently running process following the same behavior as the UNIX fork() system call*/
+ PHP_FUNCTION(pcntl_fork)
+ {
+@@ -271,7 +336,20 @@ PHP_FUNCTION(pcntl_fork)
+ 
+ 	ZEND_PARSE_PARAMETERS_NONE();
+ 
++#ifdef HAVE_FORK
+ 	id = fork();
++#else
++	if (!pcntl_fork_child_can_continue()) {
++		zend_throw_error(NULL, "pcntl_fork() can't be called while there are fibers, or in a callback from a built-in function, on this platform");
++		RETURN_THROWS();
++	}
++
++	char *stack = pemalloc(ZEND_FIBER_DEFAULT_C_STACK_SIZE, 1);
++	id = clone(pcntl_fork_child, stack + ZEND_FIBER_DEFAULT_C_STACK_SIZE, SIGCHLD, stack);
++	int error = errno;
++	pefree(stack, 1);
++	errno = error;
++#endif
+ 	if (id == -1) {
+ 		PCNTL_G(last_error) = errno;
+ 		switch (errno) {
+@@ -301,6 +379,7 @@ PHP_FUNCTION(pcntl_fork)
+ 	RETURN_LONG((zend_long) id);
+ }
+ /* }}} */
++#endif
+ 
+ /* {{{ Set an alarm clock for delivery of a signal*/
+ PHP_FUNCTION(pcntl_alarm)
+diff --git a/ext/pcntl/pcntl.stub.php b/ext/pcntl/pcntl.stub.php
+--- a/ext/pcntl/pcntl.stub.php
++++ b/ext/pcntl/pcntl.stub.php
+@@ -1000,7 +1000,9 @@
+ const PCNTL_ECAPMODE = UNKNOWN;
+ #endif
+ 
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
+     function pcntl_fork(): int {}
++#endif
+ 
+     /**
+     * @param int $status
+diff --git a/ext/pcntl/pcntl_arginfo.h b/ext/pcntl/pcntl_arginfo.h
+--- a/ext/pcntl/pcntl_arginfo.h
++++ b/ext/pcntl/pcntl_arginfo.h
+@@ -1,12 +1,14 @@
+ /* This is a generated file, edit pcntl.stub.php instead.
+- * Stub hash: ec6306e93fad6d127ff880fc01736ac287619cf7
++ * Stub hash: 34dd8c8284eaaa7bfb19761ae2fbb3c703ca1d0b
+  * Has decl header: yes */
+ 
+ #include "zend_constants.h"
+ #include "zend_enum.h"
+ 
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
+ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_pcntl_fork, 0, 0, IS_LONG, 0)
+ ZEND_END_ARG_INFO()
++#endif
+ 
+ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_pcntl_waitpid, 0, 2, IS_LONG, 0)
+ 	ZEND_ARG_TYPE_INFO(0, process_id, IS_LONG, 0)
+@@ -98,9 +100,10 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_pcntl_alarm, 0, 1, IS_LONG, 0)
+ 	ZEND_ARG_TYPE_INFO(0, seconds, IS_LONG, 0)
+ ZEND_END_ARG_INFO()
+ 
+-#define arginfo_pcntl_get_last_error arginfo_pcntl_fork
++ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_pcntl_get_last_error, 0, 0, IS_LONG, 0)
++ZEND_END_ARG_INFO()
+ 
+-#define arginfo_pcntl_errno arginfo_pcntl_fork
++#define arginfo_pcntl_errno arginfo_pcntl_get_last_error
+ 
+ #if defined(HAVE_GETPRIORITY)
+ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_MASK_EX(arginfo_pcntl_getpriority, 0, 0, MAY_BE_LONG|MAY_BE_FALSE)
+@@ -176,7 +179,9 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_pcntl_setqos_class, 0, 0, IS_VOI
+ ZEND_END_ARG_INFO()
+ #endif
+ 
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
+ ZEND_FUNCTION(pcntl_fork);
++#endif
+ ZEND_FUNCTION(pcntl_waitpid);
+ #if defined (HAVE_WAITID) && defined (HAVE_POSIX_IDTYPES) && defined (HAVE_DECL_WEXITED) && HAVE_DECL_WEXITED == 1
+ ZEND_FUNCTION(pcntl_waitid);
+@@ -237,7 +242,9 @@ ZEND_FUNCTION(pcntl_setqos_class);
+ #endif
+ 
+ static const zend_function_entry ext_functions[] = {
++#if defined(HAVE_FORK) || defined(HAVE_CLONE)
+ 	ZEND_FE(pcntl_fork, arginfo_pcntl_fork)
++#endif
+ 	ZEND_FE(pcntl_waitpid, arginfo_pcntl_waitpid)
+ #if defined (HAVE_WAITID) && defined (HAVE_POSIX_IDTYPES) && defined (HAVE_DECL_WEXITED) && HAVE_DECL_WEXITED == 1
+ 	ZEND_FE(pcntl_waitid, arginfo_pcntl_waitid)
+diff --git a/ext/pcntl/pcntl_decl.h b/ext/pcntl/pcntl_decl.h
+--- a/ext/pcntl/pcntl_decl.h
++++ b/ext/pcntl/pcntl_decl.h
+@@ -1,8 +1,8 @@
+ /* This is a generated file, edit pcntl.stub.php instead.
+- * Stub hash: ec6306e93fad6d127ff880fc01736ac287619cf7 */
++ * Stub hash: 34dd8c8284eaaa7bfb19761ae2fbb3c703ca1d0b */
+ 
+-#ifndef ZEND_PCNTL_DECL_ec6306e93fad6d127ff880fc01736ac287619cf7_H
+-#define ZEND_PCNTL_DECL_ec6306e93fad6d127ff880fc01736ac287619cf7_H
++#ifndef ZEND_PCNTL_DECL_34dd8c8284eaaa7bfb19761ae2fbb3c703ca1d0b_H
++#define ZEND_PCNTL_DECL_34dd8c8284eaaa7bfb19761ae2fbb3c703ca1d0b_H
+ 
+ typedef enum zend_enum_Pcntl_QosClass {
+ 	ZEND_ENUM_Pcntl_QosClass_UserInteractive = 1,
+@@ -12,4 +12,4 @@ typedef enum zend_enum_Pcntl_QosClass {
+ 	ZEND_ENUM_Pcntl_QosClass_Background = 5,
+ } zend_enum_Pcntl_QosClass;
+ 
+-#endif /* ZEND_PCNTL_DECL_ec6306e93fad6d127ff880fc01736ac287619cf7_H */
++#endif /* ZEND_PCNTL_DECL_34dd8c8284eaaa7bfb19761ae2fbb3c703ca1d0b_H */

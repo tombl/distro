@@ -1,0 +1,51 @@
+Find the main thread's stack in a WebAssembly program.
+
+The linker knows where it is. Linux's /proc/self/maps shows one mapping for the
+whole memory. With it, endless recursion is an Error and not a crash.
+
+diff --git a/Zend/zend_call_stack.c b/Zend/zend_call_stack.c
+--- a/Zend/zend_call_stack.c
++++ b/Zend/zend_call_stack.c
+@@ -445,6 +445,30 @@ static bool zend_call_stack_get_win32(zend_call_stack *stack)
+ }
+ #endif /* ZEND_WIN32 */
+ 
++#ifdef __wasm__
++/* The linker puts the stack of the main thread between these. */
++extern char __stack_low, __stack_high;
++
++static bool zend_call_stack_get_wasm(zend_call_stack *stack)
++{
++	char *position = zend_call_stack_position();
++
++	if (position < &__stack_low || position > &__stack_high) {
++		return false;
++	}
++
++	stack->base = &__stack_high;
++	stack->max_size = &__stack_high - &__stack_low;
++
++	return true;
++}
++#else /* __wasm__ */
++static bool zend_call_stack_get_wasm(zend_call_stack *stack)
++{
++	return false;
++}
++#endif /* __wasm__ */
++
+ #if defined(__APPLE__) && defined(HAVE_PTHREAD_GET_STACKADDR_NP)
+ static bool zend_call_stack_get_macos(zend_call_stack *stack)
+ {
+@@ -868,6 +892,11 @@ static bool zend_call_stack_get_aix(zend_call_stack *stack)
+ /** Get the stack information for the calling thread */
+ ZEND_API bool zend_call_stack_get(zend_call_stack *stack)
+ {
++	/* Before Linux, whose /proc/self/maps doesn't tell the stack from other data. */
++	if (zend_call_stack_get_wasm(stack)) {
++		return true;
++	}
++
+ 	if (zend_call_stack_get_linux(stack)) {
+ 		return true;
+ 	}

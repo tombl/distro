@@ -1,0 +1,164 @@
+What ./buildconf makes of the other patches, with Autoconf 2.72.
+
+diff --git a/configure b/configure
+--- a/configure
++++ b/configure
+@@ -7731,7 +7731,13 @@ if test "$PHP_EMBED" != "no" -a "$PHP_CLI" = "no"; then
+ fi
+ 
+ if test "$PHP_CLI" != "no"; then
+-  ac_fn_c_check_func "$LINENO" "setproctitle" "ac_cv_func_setproctitle"
++  ac_fn_c_check_func "$LINENO" "clone" "ac_cv_func_clone"
++if test "x$ac_cv_func_clone" = xyes
++then :
++  printf "%s\n" "#define HAVE_CLONE 1" >>confdefs.h
++
++fi
++ac_fn_c_check_func "$LINENO" "setproctitle" "ac_cv_func_setproctitle"
+ if test "x$ac_cv_func_setproctitle" = xyes
+ then :
+   printf "%s\n" "#define HAVE_SETPROCTITLE 1" >>confdefs.h
+@@ -52349,7 +52355,7 @@ printf "%s\n" "$ext_output" >&6; }
+ 
+ 
+ if test "$PHP_PCNTL" != "no"; then
+-  for function in fork sigaction waitpid; do
++  for function in sigaction waitpid; do
+     as_ac_var=`printf "%s\n" "ac_cv_func_$function" | sed "$as_sed_sh"`
+ ac_fn_c_check_func "$LINENO" "$function" "$as_ac_var"
+ if eval test \"x\$"$as_ac_var"\" = x"yes"
+@@ -52365,7 +52371,19 @@ fi
+ 
+   done
+ 
+-  ac_fn_c_check_func "$LINENO" "forkx" "ac_cv_func_forkx"
++  ac_fn_c_check_func "$LINENO" "clone" "ac_cv_func_clone"
++if test "x$ac_cv_func_clone" = xyes
++then :
++  printf "%s\n" "#define HAVE_CLONE 1" >>confdefs.h
++
++fi
++ac_fn_c_check_func "$LINENO" "fork" "ac_cv_func_fork"
++if test "x$ac_cv_func_fork" = xyes
++then :
++  printf "%s\n" "#define HAVE_FORK 1" >>confdefs.h
++
++fi
++ac_fn_c_check_func "$LINENO" "forkx" "ac_cv_func_forkx"
+ if test "x$ac_cv_func_forkx" = xyes
+ then :
+   printf "%s\n" "#define HAVE_FORKX 1" >>confdefs.h
+@@ -72646,7 +72664,7 @@ esac
+ fi
+ 
+ 
+-  for ac_func in fork CreateProcess
++  for ac_func in fork CreateProcess posix_spawn_file_actions_addchdir posix_spawn_file_actions_addchdir_np
+ do :
+   as_ac_var=`printf "%s\n" "ac_cv_func_$ac_func" | sed "$as_sed_sh"`
+ ac_fn_c_check_func "$LINENO" "$ac_func" "$as_ac_var"
+@@ -84667,6 +84685,9 @@ then :
+ printf "%s\n" "#define _XOPEN_SOURCE 1" >>confdefs.h
+ 
+ fi
++      ac_fn_c_check_func "$LINENO" "swapcontext" "ac_cv_func_swapcontext"
++if test "x$ac_cv_func_swapcontext" = xyes
++then :
+   ac_fn_c_check_header_compile "$LINENO" "ucontext.h" "ac_cv_header_ucontext_h" "$ac_includes_default"
+ if test "x$ac_cv_header_ucontext_h" = xyes
+ then :
+@@ -84681,6 +84702,24 @@ See 'config.log' for more details" "$LINENO" 5; } ;;
+ esac
+ fi
+ 
++else case e in #(
++  e) ac_fn_c_check_func "$LINENO" "pthread_create" "ac_cv_func_pthread_create"
++if test "x$ac_cv_func_pthread_create" = xyes
++then :
++
++printf "%s\n" "#define ZEND_FIBER_PTHREAD 1" >>confdefs.h
++
++else case e in #(
++  e) { { printf "%s\n" "$as_me:${as_lineno-$LINENO}: error: in '$ac_pwd':" >&5
++printf "%s\n" "$as_me: error: in '$ac_pwd':" >&2;}
++as_fn_error $? "fibers not available on this platform
++See 'config.log' for more details" "$LINENO" 5; } ;;
++esac
++fi
++ ;;
++esac
++fi
++
+ fi
+ 
+ ac_fn_c_check_header_compile "$LINENO" "dlfcn.h" "ac_cv_header_dlfcn_h" "$ac_includes_default
+@@ -100219,7 +100258,7 @@ EOF
+ 
+ 
+   old_IFS=$IFS
+-  for ac_src in Optimizer/block_pass.c Optimizer/compact_literals.c Optimizer/compact_vars.c Optimizer/dce.c Optimizer/dfa_pass.c Optimizer/escape_analysis.c Optimizer/nop_removal.c Optimizer/optimize_func_calls.c Optimizer/optimize_temp_vars_5.c Optimizer/pass1.c Optimizer/pass3.c Optimizer/sccp.c Optimizer/scdf.c Optimizer/zend_call_graph.c Optimizer/zend_cfg.c Optimizer/zend_dfg.c Optimizer/zend_dump.c Optimizer/zend_func_info.c Optimizer/zend_inference.c Optimizer/zend_optimizer.c Optimizer/zend_ssa.c zend_alloc.c zend_API.c zend_ast.c zend_atomic.c zend_attributes.c zend_autoload.c zend_builtin_functions.c zend_call_stack.c zend_closures.c zend_compile.c zend_constants.c zend_cpuinfo.c zend_default_classes.c zend_dtrace.c zend_enum.c zend_exceptions.c zend_execute_API.c zend_execute.c zend_extensions.c zend_fibers.c zend_float.c zend_frameless_function.c zend_gc.c zend_gdb.c zend_generators.c zend_hash.c zend_highlight.c zend_hrtime.c zend_inheritance.c zend_ini_parser.c zend_ini_scanner.c zend_ini.c zend_interfaces.c zend_iterators.c zend_language_parser.c zend_language_scanner.c zend_lazy_objects.c zend_list.c zend_llist.c zend_max_execution_timer.c zend_multibyte.c zend_object_handlers.c zend_objects_API.c zend_objects.c zend_observer.c zend_opcode.c zend_operators.c zend_partial.c zend_property_hooks.c zend_ptr_stack.c zend_signal.c zend_smart_str.c zend_sort.c zend_stack.c zend_stream.c zend_string.c zend_strtod.c zend_system_id.c zend_variables.c zend_virtual_cwd.c zend_vm_opcodes.c zend_weakrefs.c zend.c; do
++  for ac_src in Optimizer/block_pass.c Optimizer/compact_literals.c Optimizer/compact_vars.c Optimizer/dce.c Optimizer/dfa_pass.c Optimizer/escape_analysis.c Optimizer/nop_removal.c Optimizer/optimize_func_calls.c Optimizer/optimize_temp_vars_5.c Optimizer/pass1.c Optimizer/pass3.c Optimizer/sccp.c Optimizer/scdf.c Optimizer/zend_call_graph.c Optimizer/zend_cfg.c Optimizer/zend_dfg.c Optimizer/zend_dump.c Optimizer/zend_func_info.c Optimizer/zend_inference.c Optimizer/zend_optimizer.c Optimizer/zend_ssa.c zend_alloc.c zend_API.c zend_ast.c zend_atomic.c zend_attributes.c zend_autoload.c zend_builtin_functions.c zend_call_stack.c zend_closures.c zend_compile.c zend_constants.c zend_cpuinfo.c zend_default_classes.c zend_dtrace.c zend_enum.c zend_exceptions.c zend_execute_API.c zend_execute.c zend_extensions.c zend_fibers.c zend_fibers_pthread.c zend_float.c zend_frameless_function.c zend_gc.c zend_gdb.c zend_generators.c zend_hash.c zend_highlight.c zend_hrtime.c zend_inheritance.c zend_ini_parser.c zend_ini_scanner.c zend_ini.c zend_interfaces.c zend_iterators.c zend_language_parser.c zend_language_scanner.c zend_lazy_objects.c zend_list.c zend_llist.c zend_max_execution_timer.c zend_multibyte.c zend_object_handlers.c zend_objects_API.c zend_objects.c zend_observer.c zend_opcode.c zend_operators.c zend_partial.c zend_property_hooks.c zend_ptr_stack.c zend_signal.c zend_smart_str.c zend_sort.c zend_stack.c zend_stream.c zend_string.c zend_strtod.c zend_system_id.c zend_variables.c zend_virtual_cwd.c zend_vm_opcodes.c zend_weakrefs.c zend.c; do
+ 
+       IFS=.
+       set $ac_src
+diff --git a/main/php_config.h.in b/main/php_config.h.in
+--- a/main/php_config.h.in
++++ b/main/php_config.h.in
+@@ -453,6 +453,9 @@
+ /* Define to 1 if you have the 'clock_get_time' function. */
+ #undef HAVE_CLOCK_GET_TIME
+ 
++/* Define to 1 if you have the 'clone' function. */
++#undef HAVE_CLONE
++
+ /* Define to 1 if the odbc extension uses custom ODBC installation. */
+ #undef HAVE_CODBC
+ 
+@@ -1886,22 +1889,22 @@
+ #undef NDBM_INCLUDE_FILE
+ 
+ /* Define to the address where bug reports for this package should be sent. */
+-#undef PACKAGE_BUGREPORT
++/* #undef PACKAGE_BUGREPORT */
+ 
+ /* Define to the full name of this package. */
+-#undef PACKAGE_NAME
++/* #undef PACKAGE_NAME */
+ 
+ /* Define to the full name and version of this package. */
+-#undef PACKAGE_STRING
++/* #undef PACKAGE_STRING */
+ 
+ /* Define to the one symbol short name of this package. */
+-#undef PACKAGE_TARNAME
++/* #undef PACKAGE_TARNAME */
+ 
+ /* Define to the home page for this package. */
+-#undef PACKAGE_URL
++/* #undef PACKAGE_URL */
+ 
+ /* Define to the version of this package. */
+-#undef PACKAGE_VERSION
++/* #undef PACKAGE_VERSION */
+ 
+ /* Number of bits in non-UTF mode for PCRE library. */
+ #undef PCRE2_CODE_UNIT_WIDTH
+@@ -1937,7 +1940,7 @@
+ /* The system that PHP was built on. */
+ #undef PHP_BUILD_SYSTEM
+ 
+-/* Define to 1 if your system has fork/vfork/CreateProcess. */
++/* Define to 1 if your system has fork/posix_spawn/CreateProcess. */
+ #undef PHP_CAN_SUPPORT_PROC_OPEN
+ 
+ /* Define to 1 if the compiler supports AVX-512. */
+@@ -2226,6 +2229,9 @@
+ /* Define to 1 if debugging is enabled, and to 0 if not. */
+ #undef ZEND_DEBUG
+ 
++/* Define to 1 if Zend fiber uses a thread for every stack. */
++#undef ZEND_FIBER_PTHREAD
++
+ /* Define to 1 if Zend fiber uses ucontext instead of boost context. */
+ #undef ZEND_FIBER_UCONTEXT
+ 

@@ -1,0 +1,126 @@
+Take the Zend allocator's chunks from posix_memalign() where there is no mmap().
+
+A WebAssembly program has one memory and no mappings in it. A chunk can only be
+freed whole, so truncating and extending one in place report failure, as they do
+on Windows, and the allocator copies instead.
+
+diff --git a/Zend/zend_alloc.c b/Zend/zend_alloc.c
+--- a/Zend/zend_alloc.c
++++ b/Zend/zend_alloc.c
+@@ -115,6 +115,14 @@ static size_t _real_page_size = ZEND_MM_PAGE_SIZE;
+ # define REAL_PAGE_SIZE ZEND_MM_PAGE_SIZE
+ #endif
+ 
++/* Without memory mappings, chunks come from posix_memalign(). They can only be
++ * freed whole, so they can't be truncated or extended in place. */
++#if !defined(_WIN32) && !defined(HAVE_MMAP)
++# define ZEND_MM_MEMALIGN 1
++#else
++# define ZEND_MM_MEMALIGN 0
++#endif
++
+ /* NetBSD has an mremap() function with a signature that is incompatible with Linux (WTF?),
+  * so pretend it doesn't exist. */
+ #ifndef __linux__
+@@ -620,6 +628,8 @@ static void zend_mm_munmap(void *addr, size_t size)
+ #endif
+ 		}
+ 	}
++#elif ZEND_MM_MEMALIGN
++	free(addr);
+ #else
+ 	if (munmap(addr, size) != 0) {
+ #if ZEND_MM_ERROR
+@@ -629,7 +639,7 @@ static void zend_mm_munmap(void *addr, size_t size)
+ #endif
+ }
+ 
+-#ifndef HAVE_MREMAP
++#if !defined(HAVE_MREMAP) && !ZEND_MM_MEMALIGN
+ static void *zend_mm_mmap_fixed(void *addr, size_t size)
+ {
+ #ifdef _WIN32
+@@ -671,6 +681,7 @@ static void *zend_mm_mmap_fixed(void *addr, size_t size)
+ }
+ #endif
+ 
++#if !ZEND_MM_MEMALIGN
+ static void *zend_mm_mmap(size_t size)
+ {
+ #ifdef _WIN32
+@@ -715,6 +726,7 @@ static void *zend_mm_mmap(size_t size)
+ 	return ptr;
+ #endif
+ }
++#endif
+ 
+ /***********/
+ /* Bitmask */
+@@ -880,7 +892,7 @@ static zend_always_inline int zend_mm_bitset_is_free_range(zend_mm_bitset *bitse
+ 
+ static zend_always_inline void zend_mm_hugepage(void* ptr, size_t size)
+ {
+-#if defined(MADV_HUGEPAGE)
++#if defined(MADV_HUGEPAGE) && !ZEND_MM_MEMALIGN
+ 	(void)madvise(ptr, size, MADV_HUGEPAGE);
+ #elif defined(HAVE_MEMCNTL)
+ 	struct memcntl_mha m = {.mha_cmd = MHA_MAPSIZE_VA, .mha_pagesize = ZEND_MM_CHUNK_SIZE, .mha_flags = 0};
+@@ -892,6 +904,23 @@ static zend_always_inline void zend_mm_hugepage(void* ptr, size_t size)
+ 
+ static void *zend_mm_chunk_alloc_int(size_t size, size_t alignment)
+ {
++#if ZEND_MM_MEMALIGN
++	void *ptr;
++
++	int error = posix_memalign(&ptr, alignment, size);
++	if (error) {
++#if ZEND_MM_ERROR
++		fprintf(stderr, "\nposix_memalign() failed: [%d] %s\n", error, strerror(error));
++#endif
++		return NULL;
++	}
++	if (zend_mm_use_huge_pages) {
++		zend_mm_hugepage(ptr, size);
++	}
++	/* A chunk starts with its header and page map, which have to be zero like a new mapping. */
++	memset(ptr, 0, MIN(size, ZEND_MM_FIRST_PAGE * ZEND_MM_PAGE_SIZE));
++	return ptr;
++#else
+ 	void *ptr = zend_mm_mmap(size);
+ 
+ 	if (ptr == NULL) {
+@@ -951,6 +980,7 @@ static void *zend_mm_chunk_alloc_int(size_t size, size_t alignment)
+ #endif
+ 		return ptr;
+ 	}
++#endif
+ }
+ 
+ static void *zend_mm_chunk_alloc(zend_mm_heap *heap, size_t size, size_t alignment)
+@@ -987,7 +1017,7 @@ static int zend_mm_chunk_truncate(zend_mm_heap *heap, void *addr, size_t old_siz
+ 		}
+ 	}
+ #endif
+-#ifndef _WIN32
++#if !defined(_WIN32) && !ZEND_MM_MEMALIGN
+ 	zend_mm_munmap((char*)addr + new_size, old_size - new_size);
+ 	return 1;
+ #else
+@@ -1006,7 +1036,7 @@ static int zend_mm_chunk_extend(zend_mm_heap *heap, void *addr, size_t old_size,
+ 		}
+ 	}
+ #endif
+-#ifdef HAVE_MREMAP
++#if defined(HAVE_MREMAP) && !ZEND_MM_MEMALIGN
+ 	/* We don't use MREMAP_MAYMOVE due to alignment requirements. */
+ 	void *ptr = mremap(addr, old_size, new_size, 0);
+ 	if (ptr == MAP_FAILED) {
+@@ -1015,7 +1045,7 @@ static int zend_mm_chunk_extend(zend_mm_heap *heap, void *addr, size_t old_size,
+ 	/* Sanity check: The mapping shouldn't have moved. */
+ 	ZEND_ASSERT(ptr == addr);
+ 	return 1;
+-#elif !defined(_WIN32)
++#elif !defined(_WIN32) && !ZEND_MM_MEMALIGN
+ 	return (zend_mm_mmap_fixed((char*)addr + old_size, new_size - old_size) != NULL);
+ #else
+ 	return 0;

@@ -1,0 +1,325 @@
+Give every fiber a thread where a program can't switch stacks.
+
+A WebAssembly program can't reach its call stack, so neither the assembly of
+boost.context nor ucontext can work. zend_fibers_pthread.c has the two functions
+of boost.context, and one to end a thread. Only one thread runs at a time.
+
+diff --git a/Zend/zend_fibers.c b/Zend/zend_fibers.c
+--- a/Zend/zend_fibers.c
++++ b/Zend/zend_fibers.c
+@@ -156,24 +156,7 @@ static zend_always_inline void zend_fiber_restore_vm_state(zend_fiber_vm_state *
+ #ifdef ZEND_FIBER_UCONTEXT
+ ZEND_TLS zend_fiber_transfer *transfer_data;
+ #else
+-/* boost_context_data is our customized definition of struct transfer_t as
+- * provided by boost.context in fcontext.hpp:
+- *
+- * typedef void* fcontext_t;
+- *
+- * struct transfer_t {
+- *     fcontext_t fctx;
+- *     void *data;
+- * }; */
+-
+-typedef struct {
+-	void *handle;
+-	zend_fiber_transfer *transfer;
+-} boost_context_data;
+-
+-/* These functions are defined in assembler files provided by boost.context (located in "Zend/asm"). */
+-extern void *make_fcontext(void *sp, size_t size, void (*fn)(boost_context_data));
+-extern ZEND_INDIRECT_RETURN boost_context_data jump_fcontext(void *to, zend_fiber_transfer *transfer);
++# include "zend_fibers_fcontext.h"
+ #endif
+ 
+ ZEND_API zend_class_entry *zend_ce_fiber;
+@@ -244,6 +227,13 @@ static zend_fiber_stack *zend_fiber_stack_allocate(size_t size)
+ 		return NULL;
+ 	}
+ # endif
++#elif !defined(HAVE_MMAP)
++	int error = posix_memalign(&pointer, page_size, alloc_size);
++
++	if (error) {
++		zend_throw_exception_ex(NULL, 0, "Fiber stack allocate failed: posix_memalign failed: %s (%d)", strerror(error), error);
++		return NULL;
++	}
+ #else
+ 	pointer = mmap(NULL, alloc_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
+ 
+@@ -322,6 +312,8 @@ static void zend_fiber_stack_free(zend_fiber_stack *stack)
+ 
+ #ifdef ZEND_WIN32
+ 	VirtualFree(pointer, 0, MEM_RELEASE);
++#elif !defined(HAVE_MMAP)
++	free(pointer);
+ #else
+ 	munmap(pointer, stack->size + ZEND_FIBER_GUARD_PAGES * page_size);
+ #endif
+@@ -447,7 +439,15 @@ ZEND_API zend_result zend_fiber_init_context(zend_fiber_context *context, void *
+ #endif
+ 
+ 	context->handle = make_fcontext(stack, context->stack->size, zend_fiber_trampoline);
++# ifdef ZEND_FIBER_PTHREAD
++	if (UNEXPECTED(!context->handle)) {
++		zend_throw_exception_ex(NULL, 0, "Fiber thread create failed: %s (%d)", strerror(errno), errno);
++		zend_fiber_stack_free(context->stack);
++		return FAILURE;
++	}
++# else
+ 	ZEND_ASSERT(context->handle != NULL && "make_fcontext() never returns NULL");
++# endif
+ #endif
+ 
+ 	context->kind = kind;
+@@ -469,6 +469,9 @@ ZEND_API void zend_fiber_destroy_context(zend_fiber_context *context)
+ 		context->cleanup(context);
+ 	}
+ 
++#ifdef ZEND_FIBER_PTHREAD
++	free_fcontext(context->handle);
++#endif
+ 	zend_fiber_stack_free(context->stack);
+ }
+ 
+diff --git a/Zend/zend_fibers.h b/Zend/zend_fibers.h
+--- a/Zend/zend_fibers.h
++++ b/Zend/zend_fibers.h
+@@ -22,7 +22,12 @@
+ #include "zend_API.h"
+ #include "zend_types.h"
+ 
+-#define ZEND_FIBER_GUARD_PAGES 1
++/* A stack that doesn't come from mmap() can't have a guard page. */
++#if defined(ZEND_WIN32) || defined(HAVE_MMAP)
++# define ZEND_FIBER_GUARD_PAGES 1
++#else
++# define ZEND_FIBER_GUARD_PAGES 0
++#endif
+ 
+ #define ZEND_FIBER_DEFAULT_C_STACK_SIZE (4096 * (((sizeof(void *)) < 8) ? 256 : 512))
+ 
+diff --git a/Zend/zend_fibers_fcontext.h b/Zend/zend_fibers_fcontext.h
+new file mode 100644
+--- /dev/null
++++ b/Zend/zend_fibers_fcontext.h
+@@ -0,0 +1,45 @@
++/*
++   +----------------------------------------------------------------------+
++   | Zend Engine                                                          |
++   +----------------------------------------------------------------------+
++   | Copyright © Zend by Perforce.                                        |
++   +----------------------------------------------------------------------+
++   | SPDX-License-Identifier: BSD-3-Clause                                |
++   +----------------------------------------------------------------------+
++*/
++
++#ifndef ZEND_FIBERS_FCONTEXT_H
++#define ZEND_FIBERS_FCONTEXT_H
++
++#include "zend_fibers.h"
++
++/* boost_context_data is our customized definition of struct transfer_t as
++ * provided by boost.context in fcontext.hpp:
++ *
++ * typedef void* fcontext_t;
++ *
++ * struct transfer_t {
++ *     fcontext_t fctx;
++ *     void *data;
++ * }; */
++
++typedef struct {
++	void *handle;
++	zend_fiber_transfer *transfer;
++} boost_context_data;
++
++/* These functions are defined in assembler files provided by boost.context (located in "Zend/asm"),
++ * or in zend_fibers_pthread.c. */
++extern void *make_fcontext(void *sp, size_t size, void (*fn)(boost_context_data));
++extern ZEND_INDIRECT_RETURN boost_context_data jump_fcontext(void *to, zend_fiber_transfer *transfer);
++
++#ifdef ZEND_FIBER_PTHREAD
++/* Ends the thread of a context that nothing will jump to again. */
++extern void free_fcontext(void *handle);
++
++/* A child process doesn't get the threads of its parent, so it can't have fibers
++ * from before it was made. */
++ZEND_API bool zend_fiber_has_threads(void);
++#endif
++
++#endif /* ZEND_FIBERS_FCONTEXT_H */
+diff --git a/Zend/zend_fibers_pthread.c b/Zend/zend_fibers_pthread.c
+new file mode 100644
+--- /dev/null
++++ b/Zend/zend_fibers_pthread.c
+@@ -0,0 +1,136 @@
++/*
++   +----------------------------------------------------------------------+
++   | Zend Engine                                                          |
++   +----------------------------------------------------------------------+
++   | Copyright © Zend by Perforce.                                        |
++   +----------------------------------------------------------------------+
++   | SPDX-License-Identifier: BSD-3-Clause                                |
++   +----------------------------------------------------------------------+
++*/
++
++/* The functions of boost.context for platforms where a program can't switch
++ * stacks, such as WebAssembly. Every fiber has a thread to keep its stack. Only
++ * one of them runs at a time: jump_fcontext() wakes the target, then sleeps
++ * until something jumps back. The sleeping threads block all signals, and the
++ * signal mask moves with the control, so signals see a single thread. */
++
++#include "zend.h"
++
++#ifdef ZEND_FIBER_PTHREAD
++
++#include "zend_fibers_fcontext.h"
++
++#include <errno.h>
++#include <pthread.h>
++#include <semaphore.h>
++#include <signal.h>
++
++typedef struct {
++	pthread_t thread;
++	sem_t wake;
++	void (*function)(boost_context_data);
++	boost_context_data data;
++	sigset_t mask;
++	bool finished;
++} zend_fiber_thread;
++
++/* The context that isn't a fiber's. */
++static zend_fiber_thread main_thread;
++static zend_fiber_thread *current_thread = &main_thread;
++static size_t thread_count;
++
++static void zend_fiber_thread_sleep(zend_fiber_thread *self)
++{
++	while (sem_wait(&self->wake) != 0) {
++		ZEND_ASSERT(errno == EINTR);
++	}
++
++	if (self->finished) {
++		pthread_exit(NULL);
++	}
++
++	pthread_sigmask(SIG_SETMASK, &self->mask, NULL);
++}
++
++static void *zend_fiber_thread_start(void *arg)
++{
++	zend_fiber_thread *self = arg;
++
++	zend_fiber_thread_sleep(self);
++	self->function(self->data);
++
++	return NULL;
++}
++
++/* Returns NULL and sets errno if there can't be another thread. */
++void *make_fcontext(void *sp, size_t size, void (*fn)(boost_context_data))
++{
++	zend_fiber_thread *self = calloc(1, sizeof(zend_fiber_thread));
++	pthread_attr_t attr;
++	sigset_t all, mask;
++	int error;
++
++	if (!self) {
++		return NULL;
++	}
++
++	self->function = fn;
++	sem_init(&self->wake, 0, 0);
++	pthread_attr_init(&attr);
++	pthread_attr_setstack(&attr, (char *) sp - size, size);
++
++	/* A thread starts with the signal mask of its creator. */
++	sigfillset(&all);
++	pthread_sigmask(SIG_SETMASK, &all, &mask);
++	error = pthread_create(&self->thread, &attr, zend_fiber_thread_start, self);
++	pthread_sigmask(SIG_SETMASK, &mask, NULL);
++	pthread_attr_destroy(&attr);
++
++	if (error) {
++		sem_destroy(&self->wake);
++		free(self);
++		errno = error;
++		return NULL;
++	}
++
++	thread_count++;
++	return self;
++}
++
++boost_context_data jump_fcontext(void *to, zend_fiber_transfer *transfer)
++{
++	zend_fiber_thread *self = current_thread;
++	zend_fiber_thread *target = to;
++	sigset_t all;
++
++	sigfillset(&all);
++	pthread_sigmask(SIG_SETMASK, &all, &target->mask);
++
++	target->data.handle = self;
++	target->data.transfer = transfer;
++	current_thread = target;
++	sem_post(&target->wake);
++
++	zend_fiber_thread_sleep(self);
++
++	return self->data;
++}
++
++void free_fcontext(void *handle)
++{
++	zend_fiber_thread *thread = handle;
++
++	thread->finished = true;
++	sem_post(&thread->wake);
++	pthread_join(thread->thread, NULL);
++	sem_destroy(&thread->wake);
++	free(thread);
++	thread_count--;
++}
++
++bool zend_fiber_has_threads(void)
++{
++	return thread_count > 0;
++}
++
++#endif /* ZEND_FIBER_PTHREAD */
+diff --git a/configure.ac b/configure.ac
+--- a/configure.ac
++++ b/configure.ac
+@@ -1335,10 +1335,17 @@ if test "$fiber_asm" = 'yes'; then
+   AC_MSG_RESULT([$fiber_asm_file])
+ else
+   AS_VAR_IF([fiber_os], [mac], [AC_DEFINE([_XOPEN_SOURCE], [1], [ ])])
+-  AC_CHECK_HEADER([ucontext.h],
+-    [AC_DEFINE([ZEND_FIBER_UCONTEXT], [1],
+-      [Define to 1 if Zend fiber uses ucontext instead of boost context.])],
+-    [AC_MSG_FAILURE([fibers not available on this platform])])
++  dnl A header alone isn't enough: musl declares these functions without having
++  dnl them.
++  AC_CHECK_FUNC([swapcontext],
++    [AC_CHECK_HEADER([ucontext.h],
++      [AC_DEFINE([ZEND_FIBER_UCONTEXT], [1],
++        [Define to 1 if Zend fiber uses ucontext instead of boost context.])],
++      [AC_MSG_FAILURE([fibers not available on this platform])])],
++    [AC_CHECK_FUNC([pthread_create],
++      [AC_DEFINE([ZEND_FIBER_PTHREAD], [1],
++        [Define to 1 if Zend fiber uses a thread for every stack.])],
++      [AC_MSG_FAILURE([fibers not available on this platform])])])
+ fi
+ 
+ ZEND_INIT
+@@ -1801,6 +1808,7 @@ PHP_ADD_SOURCES([Zend], m4_normalize([
+     zend_execute.c
+     zend_extensions.c
+     zend_fibers.c
++    zend_fibers_pthread.c
+     zend_float.c
+     zend_frameless_function.c
+     zend_gc.c
