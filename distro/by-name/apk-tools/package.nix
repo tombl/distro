@@ -46,15 +46,6 @@ stdenv.mkDerivation {
     "-Dzstd=disabled"
   ];
 
-  # Meson surrounds mutually-referencing static archives with the ELF/GNU ld
-  # --start-group spelling. wasm-ld resolves archive cycles itself and does not
-  # accept those two options.
-  postConfigure = ''
-    substituteInPlace build.ninja \
-      --replace-fail ' -Wl,--start-group ' ' ' \
-      --replace-fail ' -Wl,--end-group' ' '
-  '';
-
   # The executable is statically linked, but libfetch still needs the default
   # trust store for HTTPS repositories at runtime. Keep that shared payload in
   # its own APK so OpenSSL and apk-tools never contend for file ownership.

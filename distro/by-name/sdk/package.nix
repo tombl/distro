@@ -140,7 +140,7 @@ let
 
                 meson setup meson-build --cross-file ${triple}
                 meson compile -C meson-build
-                cp meson-build/hello-meson meson-build/hello-meson-cxx $out/usr/bin/
+                cp meson-build/hello-meson{,-libraries,-cxx} $out/usr/bin/
 
                 # A release tarball as porters meet it, built both with no
                 # flags and with the conventional --host. Only the debug info's
