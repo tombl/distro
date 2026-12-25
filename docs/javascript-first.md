@@ -94,7 +94,7 @@ This part owns one optional integration: the Lowland guest agent.
 - It does not boot machines, re-export kernel devices, or ship BusyBox.
 
 The agent executable is PID 1 on its EROFS filesystem. It mounts `devtmpfs`, `devpts`,
-`proc`, `sysfs`, and writable temporary filesystems itself, then serves the
+`/dev/shm`, `proc`, `sysfs`, and writable temporary filesystems itself, then serves the
 host protocol. This makes it a small bootloader and control plane without an
 additional CPIO archive or second copy of libc.
 
@@ -222,7 +222,8 @@ small agent filesystem:
 root=PARTLABEL=LOWLAND_AGENT rootfstype=erofs ro rootwait init=/init
 ```
 
-The agent runs as PID 1. It mounts `devtmpfs`, `devpts`, `proc`, and `sysfs`.
+The agent runs as PID 1. It mounts `devtmpfs`, `devpts`, `/dev/shm`, `proc`, and
+`sysfs`.
 It then finds the system image and mounts it. It moves the required virtual
 filesystems into the new root and calls `pivot_root`. It then unmounts the agent
 filesystem. Programs in the system cannot browse the agent files. The running

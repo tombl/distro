@@ -892,6 +892,9 @@ static int prepare_system_root(void)
 	    open_missing_stdio() ||
 	    make_directory("/dev/pts", 0755) ||
 	    mount_if_needed("devpts", "/dev/pts", "devpts") ||
+	    /* Where shm_open() keeps its files. */
+	    make_directory("/dev/shm", 0755) ||
+	    mount("tmpfs", "/dev/shm", "tmpfs", 0, "mode=1777") == -1 ||
 	    make_directory("/proc", 0555) ||
 	    mount_if_needed("proc", "/proc", "proc") ||
 	    make_directory("/sys", 0555) ||
