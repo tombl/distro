@@ -50,6 +50,10 @@ export function guestFetchHandler(
     if (request.body && framing === undefined) {
       headers.set("transfer-encoding", "chunked");
     }
+    // As the Fetch standard does. Some servers answer 411 without it.
+    if (!request.body && framing === undefined && /^(POST|PUT)$/.test(request.method)) {
+      headers.set("content-length", "0");
+    }
 
     const connection = await (
       network.connect as (options: {
@@ -173,8 +177,10 @@ function closing(
       }
     },
     cancel(reason) {
+      // Closing errors the connection's stream, and cancelling that would reject.
+      const cancelled = reader.cancel(reason);
       close();
-      return reader.cancel(reason);
+      return cancelled;
     },
   });
 }

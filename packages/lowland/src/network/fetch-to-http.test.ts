@@ -145,6 +145,24 @@ guest_test("guest-fetch-handler", async (t, fixture) => {
     }
   });
 
+  await t.test("sends the length of an empty POST, and its reply can be cancelled", async () => {
+    const reply = "cat >/tmp/cap-empty; printf 'HTTP/1.1 200 OK\\r\\n\\r\\n'; cat /dev/zero";
+    const server = await serve(guest, 8089, reply);
+    const done = guestFetchHandler(guest.network, { port: 8089 });
+    try {
+      const res = await connect_with_retry(() =>
+        done(new Request("http://guest.example/", { method: "POST" })),
+      );
+      const body = res.body!.getReader();
+      await body.read();
+      await body.cancel();
+      const captured = await guest.fs.readTextFile("/tmp/cap-empty");
+      assert.match(captured, /\r\ncontent-length: 0\r\n/);
+    } finally {
+      await server.kill();
+    }
+  });
+
   await t.test("serializes a streamed body as chunked", async () => {
     await guest.fs.writeFile("/tmp/resp-stream", encoder.encode(canned));
     const server = await serve(guest, 8086, "cat >/tmp/cap-stream; cat /tmp/resp-stream");
