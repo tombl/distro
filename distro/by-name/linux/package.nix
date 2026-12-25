@@ -92,7 +92,11 @@ pkgs.stdenvNoCC.mkDerivation {
 
     # Optional features are chosen here, not in the kernel's defconfig.
     # IP_PNP_DHCP lets a guest get its address with ip=dhcp.
-    bash scripts/config --enable IP_PNP_DHCP
+    bash scripts/config --enable IP_PNP_DHCP \
+      --disable VT --disable HID_SUPPORT \
+      --disable XZ_DEC_X86 --disable XZ_DEC_POWERPC --disable XZ_DEC_ARM \
+      --disable XZ_DEC_ARMTHUMB --disable XZ_DEC_ARM64 --disable XZ_DEC_SPARC \
+      --disable XZ_DEC_RISCV
     make olddefconfig
 
     make vmlinux.wasm${
