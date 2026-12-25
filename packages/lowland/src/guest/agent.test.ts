@@ -103,8 +103,12 @@ for (const action of ["shutdown", "reboot"] as const) {
     assert.equal(incompatible & 0x4, 0);
     const again = await boot();
     assert.equal(await again.guest.fs.readTextFile("/kept"), "kept\n");
-    // BusyBox's own command signals PID 1 too.
-    await again.guest.exec([action === "shutdown" ? "poweroff" : "reboot"]);
+    // BusyBox's own command signals PID 1 too. The machine may end before the
+    // agent has answered that it started the command.
+    const command = action === "shutdown" ? "poweroff" : "reboot";
+    await again.guest.exec([command]).catch((error) => {
+      if (error instanceof SystemError) throw error;
+    });
     await again.machine.closed;
   });
 }
