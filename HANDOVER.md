@@ -7,8 +7,8 @@
 | Branch | Head | State on 25 December |
 | --- | --- | --- |
 | llvm-project `lld/linker-script` | 46cafd347398 | Final. On 4e2a1ee2c5e5, the LLVM that distro main pins. lld/test/wasm: 237 pass, 4 unsupported |
-| linux `wasm-linker-script` | 8e7825910889 | On 1924d3a0aac8. **Conflicts with `wasm` (now e5b03b48b608) in `arch/wasm/Makefile`** |
-| linux `ci/remove` | 6656b3bf0f7a | Merges cleanly. Blocked, see Open |
+| linux `wasm-linker-script` | 8e7825910889 | On 1924d3a0aac8. **Conflicts with `wasm` in `arch/wasm/Makefile`**, since #123 (e5b03b48b608). `wasm` is now 2dc59bc784d3 |
+| linux `ci/remove` | 6656b3bf0f7a | Merged as linux#172 on 25 December, 16:40 UTC, and deleted. The `ci` ruleset is gone too |
 | distro `kernel/linker-script` | 5074fed86f31 | **Conflicts with main 2d78b2e in `boot.ts`**. Pins the old kernel |
 | distro `docs/linker-script` | c0badfe0c17c | Figures predate #139 and #123 |
 | llvm-project `backup/shared-script-lexer` | 02a43dbd2843 | The rejected shared lexer, kept for a possible upstream submission |
@@ -25,7 +25,7 @@ Others' PRs: linux#120 (6a870a6bba96) and #122 (06cf8e15b453) are open drafts th
 
 ## Open
 
-- **The `ci` ruleset on linux `wasm` requires the `build` check that `ci/remove` deletes.** Lowland has asked Tom. Until he answers, nobody touches the ruleset and `ci/remove` gets no PR.
+- The `ci` ruleset on linux `wasm` was open with Tom. #172 has since merged under his account, and GitHub lists no rulesets for the repository any more. Nothing is left to do unless he says otherwise.
 - `flake.nix` in linux uses LLVM 19, whose wasm-ld has no `-T`, so `nix build` there breaks when the script lands. Nobody has decided whether to fix or drop it.
 
 ## Left, in order
