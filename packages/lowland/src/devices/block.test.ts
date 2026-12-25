@@ -125,8 +125,8 @@ guest_test("a disk can be used again once it has closed after a kill", async (_t
 
   let closed = false;
   void device.virtio.closed.then(() => (closed = true));
-  guest.machine.close();
-  await turns();
+  await guest.machine.close();
+  // The machine is gone, but its last write is not.
   assert.equal(closed, false);
   slow.resolve();
   await device.virtio.closed;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-import { blockDevice, serveDevice } from "lowland/machine";
+import { blockDevice } from "lowland/devices";
+import { serveDevice } from "lowland/machine";
 import {
   closeSync,
   fstatSync,

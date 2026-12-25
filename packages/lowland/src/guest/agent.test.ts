@@ -65,7 +65,7 @@ guest_test("guest", async (t, fixture) => {
 
 test("connect() gives up when it is aborted or the machine ends", async () => {
   const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const machine = await bootMachine({ cpus: 1, devices: [agent] });
   const controller = new AbortController();
   const reason = new Error("enough");
   const aborted = assert.rejects(
@@ -78,7 +78,7 @@ test("connect() gives up when it is aborted or the machine ends", async () => {
   const guest = await agent.connect(machine);
   guest.disconnect();
   const ended = assert.rejects(agent.connect(machine), /machine ended/);
-  machine.close();
+  await machine.close();
   await ended;
 });
 
@@ -87,17 +87,17 @@ for (const action of ["shutdown", "reboot"] as const) {
     const disk = new Uint8Array(ext4_rootfs);
     const boot = async () => {
       const agent = guestAgent();
-      const machine = await bootMachine({ cpus: 1, plugins: [ext4_root_device(disk), agent] });
+      const machine = await bootMachine({ cpus: 1, devices: [ext4_root_device(disk), agent] });
       const guest = await agent.init(machine);
       await guest.fs.mkdir("/system");
       await guest.mount("/dev/vda", "/system", { type: "ext4" });
       await guest.enterRoot("/system");
       return { machine, guest };
     };
-    const { machine, guest } = await boot();
+    const { guest } = await boot();
     await guest.fs.writeTextFile("/kept", "kept\n");
-    await guest[action]();
-    await machine.closed;
+    const exit = { reason: action === "shutdown" ? "poweroff" : "reboot" };
+    assert.deepEqual(await guest[action](), exit);
     // Unmounting left nothing for the journal to replay.
     const incompatible = new DataView(disk.buffer, 1024).getUint32(0x60, true);
     assert.equal(incompatible & 0x4, 0);
@@ -105,13 +105,13 @@ for (const action of ["shutdown", "reboot"] as const) {
     assert.equal(await again.guest.fs.readTextFile("/kept"), "kept\n");
     // BusyBox's own command signals PID 1 too.
     await again.guest.exec([action === "shutdown" ? "poweroff" : "reboot"]);
-    await again.machine.closed;
+    assert.deepEqual(await again.machine.exited, exit);
   });
 }
 
 test("enterRoot() leaves the guest as it was when it fails", async () => {
   const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const machine = await bootMachine({ cpus: 1, devices: [agent] });
   const guest = await agent.init(machine);
   try {
     for (const path of ["/system/dev", "/system/sys"]) {
@@ -121,8 +121,7 @@ test("enterRoot() leaves the guest as it was when it fails", async () => {
     for (const path of ["/init", "/dev/null", "/sys/block", "/proc/self"])
       await guest.fs.stat(path);
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });
 
@@ -137,8 +136,7 @@ test("reports a failed command on a machine without a console", async () => {
       );
     }
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });
 
@@ -152,10 +150,9 @@ test("waits for a guest whose programs keep its only CPU busy", async () => {
     const calls = Array.from({ length: 8 }, () => guest.fs.stat("/tmp"));
     const ended = Promise.all(calls.map((call) => assert.rejects(call, /closed/)));
     await Promise.race([ended, setTimeout(6000)]);
-    machine.close();
+    await machine.close();
     await ended;
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });

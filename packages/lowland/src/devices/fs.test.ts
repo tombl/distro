@@ -7,7 +7,7 @@ import {
   FSError,
   type FSSetAttributes,
   fileSystemDevice,
-} from "../machine/index.ts";
+} from "./index.ts";
 import { SeekMode } from "../guest/index.ts";
 import { getdents_inode } from "../../test/assets.ts";
 import { guest_test } from "../../test/guest.ts";
@@ -196,7 +196,8 @@ class MemoryFileSystem implements FS<MemoryNode, MemoryHandle> {
 
 guest_test("virtio-fs", async (_t, fixture) => {
   const backend = new MemoryFileSystem();
-  const guest = await fixture.spawn([fileSystemDevice(backend, { tag: "test", cache: false })]);
+  const device = fileSystemDevice(backend, { tag: "test", cache: false });
+  const guest = await fixture.spawn([device]);
   const mounted = await guest.exec([
     "sh",
     "-c",
@@ -324,9 +325,11 @@ guest_test("virtio-fs", async (_t, fixture) => {
   backend.destroy_gate = new Promise((resolve) => {
     finish_destroy = resolve;
   });
-  guest.machine.close();
+  // The machine ends without waiting for the filesystem, which closes once.
+  await guest.machine.close();
+  assert.deepEqual(await guest.machine.exited, { reason: "kill" });
   let closed = false;
-  void guest.machine.closed.then(() => {
+  void device.virtio.closed.then(() => {
     closed = true;
   });
   try {
@@ -338,8 +341,8 @@ guest_test("virtio-fs", async (_t, fixture) => {
   } finally {
     finish_destroy();
   }
-  await guest.machine.closed;
-  guest.machine.close();
+  await device.virtio.closed;
+  await guest.machine.close();
   assert.equal(backend.destroys, 1);
   void holding_moved_directory;
   void held;
