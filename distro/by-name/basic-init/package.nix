@@ -216,6 +216,7 @@ in
       };
       clone-no-vm = installedCheck { name = "clone-no-vm"; };
       clone-return = installedCheck { name = "clone-return"; };
+      clone3-unsupported = installedCheck { name = "clone3-unsupported"; };
       clone-signal-handler = installedCheck { name = "clone-signal-handler"; };
       clone-signals = installedCheck { name = "clone-signals"; };
       clone-tid = installedCheck { name = "clone-tid"; };
@@ -239,11 +240,13 @@ in
       malloc-thread = installedCheck { name = "malloc-thread"; };
       memory-abi = memoryAbiCheck;
       named-semaphore = namedSemaphoreCheck;
+      overlay-rename = installedCheck { name = "overlay-rename"; };
       proc-self-mem = installedCheck { name = "proc-self-mem"; };
       posix-spawn-stress = posixSpawnStressCheck;
       ptrace = installedCheck { name = "ptrace"; };
       pty = installedCheck { name = "pty"; };
       ramfs-fallocate = installedCheck { name = "ramfs-fallocate"; };
+      ramfs-rename = installedCheck { name = "ramfs-rename"; };
       ramfs-truncate = installedCheck { name = "ramfs-truncate"; };
       remote-memory = remoteMemoryCheck;
       scheduler-handoff = schedulerHandoffCheck;
@@ -270,6 +273,11 @@ in
       thread-trap = installedCheck {
         name = "thread-trap";
         # Optimized, so that its recursion leaves the stack in linear memory alone.
+        extraFlags = "-O2";
+      };
+      trap-signal = installedCheck {
+        name = "trap-signal";
+        # As for thread-trap.
         extraFlags = "-O2";
       };
       syscall-64bit-args = installedCheck {

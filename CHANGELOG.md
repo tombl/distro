@@ -70,3 +70,10 @@
 - Fixed a process hanging when one of its threads crashed, such as by
   overflowing the call stack, while others were waiting. A crash in any thread
   now kills the whole process with `SIGSEGV`.
+- Fixed the machine stopping when a program called `clone3()`. It now fails with
+  `ENOSYS`, so that libraries fall back to `clone()`.
+- Fixed debuggers seeing a crashed process only exit: a crash is now delivered
+  as `SIGSEGV`, which `ptrace` reports first. No handler runs, and suppressing
+  the signal does not save the process.
+- Fixed `mv` copying a directory that came from a disk image instead of renaming
+  it. `rename()` failed with `EXDEV` there.
