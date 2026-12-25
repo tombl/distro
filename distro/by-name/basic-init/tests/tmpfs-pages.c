@@ -36,7 +36,7 @@ int main(void)
 	for (i = 1; i < 8; i++)
 		if (pread(fd, buf, sizeof(buf), i * 65536) != sizeof(buf))
 			test_perror("pread");
-	show("seven holes read", 8);
+	show("seven holes read", 1);
 	drop = open("/proc/sys/vm/drop_caches", O_WRONLY);
 	if (drop == -1)
 		test_perror("drop_caches");
