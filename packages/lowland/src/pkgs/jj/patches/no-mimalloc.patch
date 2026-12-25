@@ -1,0 +1,10 @@
+--- a/cli/Cargo.toml
++++ b/cli/Cargo.toml
+@@ -89,7 +89,6 @@
+ jj-frontend = { workspace = true }
+ jj-lib = { workspace = true }
+ maplit = { workspace = true }
+-mimalloc = { workspace = true }
+ once_cell = { workspace = true }
+ pest = { workspace = true }
+ pollster = { workspace = true }

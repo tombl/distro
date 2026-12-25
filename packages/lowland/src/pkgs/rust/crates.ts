@@ -29,6 +29,8 @@ const WEB: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "is_executable",
   "mio",
   "page_size",
+  "rpassword",
+  "rtoolbox",
   "slug",
   "sysinfo",
   "tokio",
@@ -371,6 +373,13 @@ const PORTS: readonly Port[] = [
     version: "1.1.7",
     checksum: "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51",
     patches: ["rustix-1.1.7"],
+  },
+  // It took its buffers from mmap(). They are vectors here.
+  {
+    name: "sapling-streampager",
+    version: "0.12.0",
+    checksum: "17810e56620c313aa7ee8b1ffcd6b148e84061a9f80fbc609df0495c4b4a6172",
+    patches: ["sapling-streampager"],
   },
   {
     name: "sysinfo",

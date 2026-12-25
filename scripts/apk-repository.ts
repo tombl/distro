@@ -28,6 +28,7 @@ const unpublished = new Set([
     "eza",
     "fd",
     "hyperfine",
+    "jj",
     "just",
     "ripgrep",
     "sd",
