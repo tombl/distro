@@ -1,13 +1,19 @@
 # A linker script for the kernel
 
-wasm-ld can read a linker script with about 540 new lines, and the kernel then
-links and boots with upstream's `vmlinux.lds.h` unedited. `sections.pl`,
+wasm-ld can read a linker script with 632 new lines, or 722 with a lexer of its
+own, and the kernel then links and boots with upstream's `vmlinux.lds.h` unedited. `sections.pl`,
 `sections.json`, wasm2wat, `chosen.sections`, `init_sections()` and the per-cpu
 remap are gone, on 7.1.5 and on Linux 7.4.
 
-This is a prototype on branches in three repositories. The test suites and the speed
-measurements have not run yet. Two decisions are open: which lexer to use, and
-how the kernel repository's own CI gets a linker that reads scripts.
+It is smaller than #120 and #122 together and equally fast. In distro, 156 of 157
+checks pass with it, including the guest suite in Node and the browser suites in
+Chromium, Firefox and WebKit. The other, `formatting`, failed only on the scratch
+package that supplied the prebuilt kernel, and passes on the branch itself. The
+kernel was prebuilt because no toolchain with this wasm-ld is pinned yet.
+
+This is a prototype on branches in three repositories. Two decisions are open:
+which lexer to use, and how the kernel repository's own CI gets a linker that
+reads scripts.
 
 | Repository | Branch | What it holds |
 | --- | --- | --- |
@@ -177,6 +183,49 @@ All three kernels are linked by the same LLD 23.
 | #120 + #122 | 5,349,730 | 1,809,446 | 1,450,838 |
 | Linker script | 5,329,811 | 1,803,245 | 1,445,063 |
 
+## Speed
+
+Each run starts a new process, and the three kernels take turns. Boot is the time
+from `bootMachine()` to the first line of `/init`. Values are medians, with ranges
+in brackets.
+
+| Node | `wasm` | #120 + #122 | Linker script |
+| --- | --- | --- | --- |
+| Boot, ms (30 runs) | 1,250 (1,093 to 2,606) | 1,224 (1,077 to 2,263) | 1,199 (1,094 to 2,328) |
+| getppid, ns (15) | 244 (215 to 346) | 182 (160 to 254) | 172 (159 to 406) |
+| 64-byte pipe write and read, ns (15) | 1,248 (1,080 to 1,846) | 999 (884 to 1,336) | 1,011 (918 to 2,261) |
+| Context switch, 1 CPU, µs (11) | 24.3 (6.7 to 28.7) | 21.9 (4.9 to 26.7) | 22.5 (4.7 to 25.0) |
+
+| Chromium | `wasm` | #120 + #122 | Linker script |
+| --- | --- | --- | --- |
+| Boot, ms (26 runs) | 738 (660 to 2,144) | 684 (604 to 1,783) | 692 (631 to 1,806) |
+| getppid, ns (11) | 236 (221 to 263) | 186 (172 to 221) | 184 (176 to 232) |
+| 64-byte pipe write and read, ns (11) | 1,061 (1,020 to 1,339) | 909 (879 to 1,132) | 907 (889 to 1,129) |
+| Context switch, 2 CPUs, µs (11) | 47.5 (34.6 to 51.8) | 43.9 (29.4 to 48.9) | 44.2 (43.1 to 51.2) |
+
+The script makes getppid 22 to 30% faster than `wasm`, and the pipe 14 to 19%. The
+differences from #120 + #122, and all differences in boot and context switches,
+are within the noise.
+
+## Where everything ends up in memory
+
+| Range | Contents |
+| --- | --- |
+| `0x000000` to `0x010000` | Boot stack |
+| `0x010000` | `_stext` = `_etext`, `__sched_text` and `__cpuidle_text`, all empty |
+| `0x010000` to `0x070000` | Read-only data |
+| `0x070000` to `0x129060` | Data. `init_stack` is at `0x080000`, aligned to 128 KB |
+| `0x130000` to `0x150000` | Init data and the first copy of the per-cpu variables, freed after boot |
+| `0x150000` to `0x18d1d1` | `.bss` |
+
+Text sections match nothing, because functions are not in linear memory and object
+files do not keep a function's section name. `is_kernel_text()` is therefore false
+for every address, as it is today.
+
+Memory is shared, so all data segments are passive and `__wasm_init_memory` copies
+them once. It also zeroes `.bss` and every gap that the script skips inside a
+section, and neither is stored in the file.
+
 ## What goes away
 
 | Repository | Lines removed | Lines added |
@@ -186,6 +235,30 @@ All three kernels are linked by the same LLD 23.
 | llvm-project, `lld/wasm` and its docs | 6 | 668 |
 | llvm-project, the lexer move | 26 | 28 |
 | llvm-project, tests | 0 | 475 |
+
+| linux file | Removed | Added |
+| --- | --- | --- |
+| `arch/wasm/kernel/sections.c` | 165 | 0 |
+| `arch/wasm/scripts/sections.pl` | 74 | 0 |
+| `init/main.c` | 67 | 2 |
+| `arch/wasm/include/asm/sections.h` | 42 | 1 |
+| `include/linux/init.h` | 35 | 0 |
+| `kernel/sched/sched.h` | 34 | 13 |
+| `arch/wasm/kernel/setup.c` | 23 | 0 |
+| `drivers/of/of_reserved_mem.c` | 21 | 0 |
+| `mm/mm_init.c` | 20 | 2 |
+| `arch/wasm/Makefile` | 21 | 10 |
+| `scripts/link-vmlinux.sh` | 17 | 6 |
+| `kernel/sched/core.c` | 14 | 9 |
+| `kernel/ksysfs.c` | 11 | 2 |
+| `arch/wasm/include/asm/percpu.h` | 10 | 0 |
+| `kernel/time/timer.c` | 10 | 0 |
+| `lib/buildid.c` | 10 | 1 |
+| `scripts/Makefile.vmlinux_o` | 9 | 0 |
+| `include/linux/percpu-defs.h` | 8 | 1 |
+| `usr/initramfs_data.S` | 2 | 16 |
+| `arch/wasm/kernel/vmlinux.lds.S` | 0 | 50 |
+| 22 other files | 52 | 23 |
 
 In linux, 28 generic files differed from upstream because there was no script.
 Those differences are gone except in `usr/initramfs_data.S`, because the wasm
@@ -200,9 +273,14 @@ initramfs. The import `boot.get_initramfs` is gone, and none was added.
 
 - **The kernel repository's CI would break.** It builds with stock LLVM 19 from
   nixpkgs, whose wasm-ld has no `-T`.
+- #90 also touches `sections.*`, so it needs a rebase if this lands first.
 - Freeing init memory now works, and returns 128 KB after boot.
 - `clear_warn_once` looked for `.data.once`, but the section is `.data..once`. The
   script fixes that. It only matters with `DEBUG_FS`, which is off.
 - On 7.4, conflicts were limited to files this deletes and one `Makefile` hunk.
-  `vmlinux.lds.S` is the same on both versions, and both boot to `/init`.
+  `vmlinux.lds.S` is the same on both versions, and both boot to `/init`. That was
+  tested on #111's branch. On `integration/linux-7.4` the kernel links, but we did
+  not boot it, because it needs a newer host import, `kernel.exec_cache_drop`.
+- `kernel/linker-script` in distro still pins the old kernel, so its kernel
+  package does not build until the toolchain and kernel pins move.
 - The initramfs is linked in. It is 512 bytes, so it costs nothing measurable.
