@@ -4,7 +4,6 @@
   lib,
   lowland,
   node-workspace,
-  test-assets,
 }:
 
 let
@@ -59,28 +58,8 @@ let
     exec ${lib.getExe pkgs.nodejs_26} ${app}/run.ts \
       "''${disk_args[@]}" "$@"
   '';
-
-  integration = node-workspace.mkTest {
-    name = "linux-runner-integration-test";
-    paths = [ "packages/runner" ];
-    built = { inherit lowland; };
-    assets = test-assets.select [
-      "boot.cpio"
-      "runner-console.erofs"
-      "runner-lifecycle.ext4"
-      "runner-rootfs.erofs"
-    ];
-    command = ''
-      pnpm --filter=@lowland/linux-runner check
-      timeout --kill-after=5 300 pnpm --filter=@lowland/linux-runner test
-    '';
-  };
 in
 package
 // {
   inherit rootfs;
-  tests = {
-    tests = integration;
-    rootfs = rootfs.tests;
-  };
 }

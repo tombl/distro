@@ -4,9 +4,10 @@ import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { testAsset, testAssets } from "../../scripts/test-assets.ts";
+import { test_asset } from "../../scripts/test-assets.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
+const site_directory = join(here, "../../apps/site");
 const types = {
   ".cpio": "application/octet-stream",
   ".css": "text/css; charset=utf-8",
@@ -17,14 +18,13 @@ const types = {
 };
 
 // `node server.js` serves this package: the scenario page, the workspace
-// packages it imports, and the Nix-built images it boots. `node server.js
-// --site` serves the deployed site from the test assets instead.
+// packages it imports, and the images it boots. `node server.js --site` serves
+// the built site and package repository instead.
 const site = process.argv.includes("--site");
 
 const assets = new Set([
   "boot.cpio",
   "grow-while-threads-end.erofs",
-  "opfs-disk-worker.js",
   "posix-spawn-stress.erofs",
   "remote-vm.erofs",
   "rootfs.erofs",
@@ -39,7 +39,7 @@ const assets = new Set([
 // requests to the candidate repository, and still fetches other assets
 // from assets.low.land directly.
 async function siteServiceWorker() {
-  const source = await readFile(await testAsset("site/service-worker.js"), "utf8");
+  const source = await readFile(join(site_directory, "dist/service-worker.js"), "utf8");
   const patched = source
     .replace("  const { request } = event;", "  let { request } = event;")
     .replace(
@@ -63,13 +63,18 @@ async function siteServiceWorker() {
 async function resolve(relative) {
   if (site) {
     if (relative === "service-worker.js") return { contents: await siteServiceWorker() };
-    const directory = await testAssets();
     return relative.startsWith("apk/")
-      ? join(directory, relative)
-      : join(directory, "site", relative);
+      ? join(here, "../..", relative)
+      : join(site_directory, "dist", relative);
   }
-  if (assets.has(relative)) return testAsset(relative);
-  if (relative === "service-worker.js") return join(here, "../../apps/site/service-worker.js");
+  if (assets.has(relative)) return test_asset(relative);
+  if (relative === "service-worker.js") return join(site_directory, "service-worker.js");
+  if (relative === "opfs-disk-worker.js") {
+    // Import maps do not reach workers.
+    const source = await readFile(join(site_directory, relative), "utf8");
+    const contents = source.replaceAll('from "lowland/', 'from "/node_modules/lowland/dist/');
+    return { contents };
+  }
   if (relative === "vm-test-protocol.js") {
     return join(here, "../../distro/build-support/vm-test/protocol.js");
   }
