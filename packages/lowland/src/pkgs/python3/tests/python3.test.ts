@@ -8,14 +8,14 @@ import { boot } from "../../../../test/pkgs/guest.ts";
 import { host, merge, tree } from "../../../build/index.ts";
 import { busybox, lib, python3 } from "../../index.ts";
 
-async function start(t: TestContext) {
+async function start(t: TestContext, cpus = 2) {
   const { options } = await fixture(t);
   const file = (name: string) => host(new URL(name, import.meta.url));
   const root = merge(
     lib.install(python3(), busybox()),
     tree({ "/batteries.py": file("batteries.py"), "/processes.py": file("processes.py") }),
   );
-  return boot(t, root, options, { cpus: 2 });
+  return boot(t, root, options, { cpus });
 }
 
 test("Python's libraries work: compression, SQLite, TLS, subprocesses and semaphores", async (t) => {
@@ -34,10 +34,12 @@ test("Python's libraries work: compression, SQLite, TLS, subprocesses and semaph
   assert.equal(status.code, 0);
 });
 
-test("multiprocessing starts and shares work with other interpreters", async (t) => {
-  const guest = await start(t);
-  assert.equal(await guest.text(["python3", "/processes.py"]), "");
-});
+for (const cpus of [1, 2]) {
+  test(`multiprocessing shares work with other interpreters on ${cpus} CPUs`, async (t) => {
+    const guest = await start(t, cpus);
+    assert.equal(await guest.text(["python3", "/processes.py"]), "");
+  });
+}
 
 test("the prompt edits lines, and modules are precompiled", async (t) => {
   const guest = await start(t);

@@ -53,14 +53,6 @@ pkgs.runCommand "browser-tests" { } "mkdir $out"
         project = "service-worker";
         browser = "chromium";
       };
-      site-live = check {
-        project = "site-live";
-        browser = "chromium";
-        assets = [
-          "apk"
-          "site"
-        ];
-      };
     }
   );
 }

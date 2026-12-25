@@ -109,7 +109,4 @@ pkgs.stdenvNoCC.mkDerivation {
   '';
 
   installPhase = "runHook preInstall; runHook postInstall";
-
-  # Delivered as vmlinux.wasm by lowland/machine and the site, not as an APK.
-  meta.hydraPlatforms = [ ];
 }
