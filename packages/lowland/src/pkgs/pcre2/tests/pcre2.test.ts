@@ -19,5 +19,6 @@ test("pcre2 passes its own tests", async (t) => {
     },
     options,
   );
-  assert.match(log, /^# FAIL: +0$/m);
+  assert.match(log, /^# TOTAL: 3$/m);
+  assert.match(log, /^# PASS: +3$/m);
 });
