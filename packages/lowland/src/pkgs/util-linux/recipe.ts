@@ -32,7 +32,7 @@ const PATCHES = [
 ].map((name) => host(new URL(`./patches/${name}.patch`, import.meta.url)));
 
 // Everything upstream builds by default, except programs for what this kernel
-// lacks: swapping, System V IPC, core scheduling, uclamp, zram, rfkill,
+// lacks: swapping, System V shared memory, core scheduling, uclamp, zram, rfkill,
 // watchdogs, real-time clocks, line disciplines, and memory and CPU hotplug.
 export default /* @__PURE__ */ lib.pkg(
   ({

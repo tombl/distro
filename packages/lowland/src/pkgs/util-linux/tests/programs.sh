@@ -19,8 +19,6 @@ contains() {
 
 export TERM=linux
 
-[ ! -d /proc/sysvipc ] ||
-  fail "System V IPC proc interface unexpectedly exists"
 
 programs='
 addpart agetty bits blkdiscard blkid blkpr blkzone blockdev cal cfdisk

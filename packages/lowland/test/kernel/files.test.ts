@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 
 import test from "node:test";
+import { select } from "../../src/build/index.ts";
+import { blockDevice, memoryStorage } from "../../src/devices/index.ts";
 import { bootMachine } from "../../src/machine/index.ts";
+import { lib } from "../../src/pkgs/index.ts";
 import { assertPassed, probe } from "./probe.ts";
 
 test("getcwd follows chdir", async (t) => {
@@ -50,4 +53,23 @@ test("unbuffered writes reach /proc files whole", async (t) => {
   const stdio_unbuffered_proc = await probe(t, "stdio-unbuffered-proc");
   await using machine = await bootMachine({ cpus: 1, ...stdio_unbuffered_proc });
   await assertPassed(machine, stdio_unbuffered_proc);
+});
+
+test("tmpfs has file flags, leases and holes", async (t) => {
+  const tmpfs = await probe(t, "tmpfs");
+  await using machine = await bootMachine({ cpus: 1, ...tmpfs });
+  await assertPassed(machine, tmpfs);
+});
+
+test("O_DIRECT moves data", async (t) => {
+  const direct_io = await probe(t, "direct-io", {
+    files: { "/bin/mkfs.ext2": select(lib.seed, "/bin/busybox") },
+  });
+  const disk = memoryStorage(new Uint8Array(4 * 1024 * 1024), { writable: true });
+  await using machine = await bootMachine({
+    cpus: 1,
+    ...direct_io,
+    devices: [...direct_io.devices, blockDevice(disk)],
+  });
+  await assertPassed(machine, direct_io);
 });
