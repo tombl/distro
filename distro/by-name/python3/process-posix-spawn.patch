@@ -15,6 +15,9 @@ error precedence as os._execvpe(), including bytes executables. Options with no
 spawn equivalent (preexec_fn, uid/gid/groups, and umask) raise
 NotImplementedError rather than being silently ignored.
 
+os.spawnv() and its relatives, which os.py defines where there is a fork(), use
+os.posix_spawn() too, and so does pty.spawn().
+
 The multiprocessing spawn context also calls _posixsubprocess directly to
 preserve its control-pipe descriptors. Fall back to os.posix_spawn there too:
 dup2(fd, fd) clears FD_CLOEXEC for the descriptors the child needs, and ordered
@@ -75,6 +78,68 @@ mmap-dependent _posixshmem module.
      if (PyModule_AddIntMacro(m, POSIX_SPAWN_CLOSEFROM)) return -1;
  #endif
 
+--- a/Lib/os.py
++++ b/Lib/os.py
+@@ -871,7 +871,8 @@
+ del _fscodec
+ 
+ # Supply spawn*() (probably only for Unix)
+-if _exists("fork") and not _exists("spawnv") and _exists("execv"):
++if ((_exists("fork") or _exists("posix_spawn"))
++        and not _exists("spawnv") and _exists("execv")):
+ 
+     P_WAIT = 0
+     P_NOWAIT = P_NOWAITO = 1
+@@ -888,7 +889,16 @@
+             raise TypeError('argv must be a tuple or a list')
+         if not args or not args[0]:
+             raise ValueError('argv first element cannot be empty')
+-        pid = fork()
++        if not _exists("fork"):
++            spawn = posix_spawnp if func in (execvp, execvpe) else posix_spawn
++            try:
++                pid = spawn(file, args, environ if env is None else env)
++            except OSError:
++                if mode == P_NOWAIT:
++                    raise
++                return 127
++        else:
++            pid = fork()
+         if not pid:
+             # Child
+             try:
+
+--- a/Lib/pty.py
++++ b/Lib/pty.py
+@@ -190,9 +190,24 @@
+         argv = (argv,)
+     sys.audit('pty.spawn', argv)
+ 
+-    pid, master_fd = fork()
+-    if pid == CHILD:
+-        os.execlp(argv[0], *argv)
++    if hasattr(os, 'fork'):
++        pid, master_fd = fork()
++        if pid == CHILD:
++            os.execlp(argv[0], *argv)
++    else:
++        # A session leader's first terminal becomes its controlling terminal.
++        master_fd, slave_fd = openpty()
++        try:
++            pid = os.posix_spawnp(argv[0], argv, os.environ, setsid=True,
++                file_actions=[
++                    (os.POSIX_SPAWN_OPEN, 0, os.ttyname(slave_fd), os.O_RDWR, 0),
++                    (os.POSIX_SPAWN_DUP2, 0, 1),
++                    (os.POSIX_SPAWN_DUP2, 0, 2)])
++        except:
++            close(master_fd)
++            raise
++        finally:
++            close(slave_fd)
+ 
+     try:
+         mode = tcgetattr(STDIN_FILENO)
+
 --- a/Lib/subprocess.py
 +++ b/Lib/subprocess.py
 @@ -76,6 +76,9 @@
@@ -87,7 +152,7 @@ mmap-dependent _posixshmem module.
  
  if _mswindows:
      import _winapi
-@@ -103,7 +106,12 @@
+@@ -103,7 +106,13 @@
                      "CREATE_DEFAULT_ERROR_MODE", "CREATE_BREAKAWAY_FROM_JOB"])
  else:
      if _can_fork_exec:
@@ -98,10 +163,11 @@ mmap-dependent _posixshmem module.
 +        except ImportError:
 +            # No fork() on this platform (wasm): _posixsubprocess is absent.
 +            _fork_exec = None
++            import fcntl
          # used in methods that are called by __del__
          class _del_safe:
              waitpid = os.waitpid
-@@ -755,6 +763,11 @@
+@@ -755,6 +764,11 @@
  _USE_VFORK = True
  _HAVE_POSIX_SPAWN_CLOSEFROM = hasattr(os, 'POSIX_SPAWN_CLOSEFROM')
  
@@ -113,29 +179,47 @@ mmap-dependent _posixshmem module.
  
  class Popen:
      """ Execute a child program in a new process.
-@@ -1787,5 +1800,6 @@ class Popen:
+@@ -1785,6 +1799,7 @@
+ 
+ 
          def _posix_spawn(self, args, executable, env, restore_signals, close_fds,
--                         p2cread, p2cwrite,
 +                         pass_fds, cwd, start_new_session, process_group,
-+                         p2cread, p2cwrite,
+                          p2cread, p2cwrite,
                           c2pread, c2pwrite,
                           errread, errwrite):
-             """Execute program using os.posix_spawn()."""
-@@ -1799,5 +1812,12 @@ class Popen:
+@@ -1799,25 +1814,66 @@
                          sigset.append(signum)
                  kwargs['setsigdef'] = sigset
--
-+
+ 
 +            if start_new_session:
 +                kwargs['setsid'] = True
 +            if process_group != -1:
 +                kwargs['setpgroup'] = process_group
 +
++            # The actions below run in order. Move what a dup2() onto 0 or 1
++            # would overwrite before it is used, as fork_exec() does.
++            moved = []
++            child_stdout, child_stderr = c2pwrite, errwrite
++            if child_stdout == 0:
++                child_stdout = fcntl.fcntl(c2pwrite, fcntl.F_DUPFD_CLOEXEC, 3)
++                moved.append(child_stdout)
++            if child_stderr in (0, 1):
++                child_stderr = fcntl.fcntl(errwrite, fcntl.F_DUPFD_CLOEXEC, 3)
++                moved.append(child_stderr)
++
              file_actions = []
 +            if cwd is not None:
 +                file_actions.append((os.POSIX_SPAWN_CHDIR, cwd))
              for fd in (p2cwrite, c2pread, errread):
-@@ -1811,8 +1831,27 @@ class Popen:
+                 if fd != -1:
+                     file_actions.append((os.POSIX_SPAWN_CLOSE, fd))
+             for fd, fd2 in (
+                 (p2cread, 0),
+-                (c2pwrite, 1),
+-                (errwrite, 2),
++                (child_stdout, 1),
++                (child_stderr, 2),
+             ):
                  if fd != -1:
                      file_actions.append((os.POSIX_SPAWN_DUP2, fd, fd2))
 +            file_actions.extend(
@@ -164,7 +248,17 @@ mmap-dependent _posixshmem module.
  
              if file_actions:
                  kwargs['file_actions'] = file_actions
-@@ -1858,6 +1897,53 @@ class Popen:
+ 
+-            self.pid = os.posix_spawn(executable, args, env, **kwargs)
++            try:
++                self.pid = os.posix_spawn(executable, args, env, **kwargs)
++            finally:
++                for fd in moved:
++                    os.close(fd)
+             self._child_created = True
+ 
+             self._close_pipe_fds(p2cread, p2cwrite,
+@@ -1858,6 +1914,56 @@
  
              sys.audit("subprocess.Popen", executable, args, cwd, env)
  
@@ -211,6 +305,9 @@ mmap-dependent _posixshmem module.
 +                        last_exc = exc
 +                        if saved_exc is None:
 +                            saved_exc = exc
++                if cwd is not None:
++                    # Blame the directory if that is what failed.
++                    os.close(os.open(cwd, os.O_PATH | os.O_DIRECTORY))
 +                if saved_exc is not None:
 +                    raise saved_exc
 +                raise last_exc
@@ -218,17 +315,15 @@ mmap-dependent _posixshmem module.
              if (_USE_POSIX_SPAWN
                      and os.path.dirname(executable)
                      and preexec_fn is None
-@@ -1874,7 +1959,9 @@ class Popen:
+@@ -1874,6 +1980,8 @@
                      and uid is None
                      and umask < 0):
                  self._posix_spawn(args, executable, env, restore_signals, close_fds,
--                                  p2cread, p2cwrite,
 +                                  pass_fds, cwd, start_new_session,
 +                                  process_group,
-+                                  p2cread, p2cwrite,
+                                   p2cread, p2cwrite,
                                    c2pread, c2pwrite,
                                    errread, errwrite)
-                 return
 
 --- a/Lib/multiprocessing/util.py
 +++ b/Lib/multiprocessing/util.py

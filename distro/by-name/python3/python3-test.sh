@@ -10,7 +10,10 @@ export TERM=xterm
 export HOME=/tmp
 
 mount -t proc proc /proc || fail "mounting proc failed"
+mount -t devtmpfs devtmpfs /dev || fail "mounting devtmpfs failed"
 /vm-test-setup-dev-fd || fail "creating /dev/fd links failed"
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts || fail "mounting devpts failed"
 
 # Generate an ephemeral P-256 self-signed cert/key for the in-memory TLS test
 # below, using the ported openssl CLI. Doing it in-guest means the validity
@@ -271,6 +274,26 @@ except FileNotFoundError:
 else:
     raise AssertionError("missing PATH command did not raise FileNotFoundError")
 
+# The error names the directory if that is what is missing.
+try:
+    subprocess.run(["true"], cwd="/tmp/no-such-directory")
+except FileNotFoundError as exc:
+    assert exc.filename == "/tmp/no-such-directory", exc
+else:
+    raise AssertionError("missing cwd did not raise FileNotFoundError")
+
+# A child can have its parent's standard output and error swapped.
+swap = "import subprocess; subprocess.run(['sh', '-c', 'echo out; echo err >&2'], stdout=2, stderr=1)"
+r = subprocess.run([sys.executable, "-c", swap], capture_output=True, text=True)
+assert (r.stdout, r.stderr) == ("err\n", "out\n"), r
+
+# os.spawn*() work without fork().
+assert os.spawnlp(os.P_WAIT, "sh", "sh", "-c", "exit 3") == 3
+assert os.spawnve(os.P_WAIT, "/bin/sh", ["sh", "-c", "exit $X"], {"X": "4"}) == 4
+assert os.spawnv(os.P_WAIT, "/no/such/file", ["file"]) == 127
+_, status = os.waitpid(os.spawnvp(os.P_NOWAIT, "sh", ["sh", "-c", "kill $$"]), 0)
+assert os.waitstatus_to_exitcode(status) == -15, status
+
 # Session and process-group controls map directly to musl spawn attributes.
 identity = "import os; print(os.getpid(), os.getsid(0), os.getpgrp())"
 r = subprocess.run(
@@ -289,6 +312,18 @@ r = subprocess.run(
 )
 pid, _, pgrp = map(int, r.stdout.split())
 assert pgrp == pid, (pid, pgrp)
+
+# pty.spawn() gives the child a controlling terminal, and returns its status.
+import pty
+output = b""
+def read_terminal(fd):
+    global output
+    data = os.read(fd, 1024)
+    output += data
+    return data
+status = pty.spawn(["sh", "-c", "tty; echo opened >/dev/tty; exit 3"], read_terminal)
+assert os.waitstatus_to_exitcode(status) == 3, status
+assert b"/dev/pts/" in output and b"opened" in output, output
 
 # close_fds=True is the default. Use a high inheritable descriptor so normal
 # child startup cannot accidentally reuse its number and hide a leak.
@@ -621,7 +656,7 @@ if __name__ == "__main__":
     print("MPOK")
 PYEOF
 
-python3 /tmp/test.py >/tmp/out 2>/tmp/err ||
+python3 /tmp/test.py </dev/null >/tmp/out 2>/tmp/err ||
   fail "python test failed [progress: $(tr '\n' '|' </tmp/progress)] out=$(tr '\n' '|' </tmp/out) err=$(tr '\n' '|' </tmp/err)"
 grep -qx PYOK /tmp/out ||
   fail "python test did not reach PYOK [progress: $(tr '\n' '|' </tmp/progress)] out=$(tr '\n' '|' </tmp/out) err=$(tr '\n' '|' </tmp/err)"
