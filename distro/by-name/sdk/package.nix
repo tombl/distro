@@ -63,6 +63,9 @@ let
     : ''${ac_cv_func_working_mktime=yes}
     # OpenLDAP's own, and it stops without one.
     : ''${ol_cv_pthread_select_yields=yes}
+    # Several X11 libraries stop without one. Whether malloc, realloc or calloc of
+    # nothing gives NULL.
+    : ''${xorg_cv_malloc0_returns_null=no}
     . ${platform.configSite}
   '';
 
