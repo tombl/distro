@@ -39,6 +39,7 @@ test("a reset waits for the kick that holds guest memory, and drops what it had"
   const work = Promise.withResolvers<void>();
   const signals: AbortSignal[] = [];
   let resets = 0;
+  const reset_irq = 0;
   let interrupts = 0;
   const device = test_device(
     [
@@ -55,7 +56,9 @@ test("a reset waits for the kick that holds guest memory, and drops what it had"
   const imports = attach_devices({
     memory,
     devices: [device],
-    trigger_irq: () => (interrupts += 1),
+    trigger_irq(irq) {
+      if (irq !== reset_irq) interrupts += 1;
+    },
     on_error(error) {
       throw error;
     },
@@ -67,7 +70,7 @@ test("a reset waits for the kick that holds guest memory, and drops what it had"
   imports.notify(0, 0);
   assert.equal(signals.length, 1);
 
-  imports.reset(0, done);
+  imports.reset(0, done, reset_irq);
   // Linux deletes each queue after resetting the device. This must remain
   // harmless even though reset already invalidated and detached the queue.
   imports.disable_vring(0, 0);
@@ -125,7 +128,7 @@ test("a reader that never takes the output does not hold up a reset", async () =
     imports.notify(0, 1);
     await turns();
     assert.equal(transmit.used(), false, "the reader throttles the guest");
-    imports.reset(0, done);
+    imports.reset(0, done, 0);
     await turns();
     assert.equal(reset_done(), true);
     assert.equal(transmit.used(), false);

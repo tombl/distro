@@ -323,7 +323,7 @@ async function reset_during_slow_read(
 
     const done = 0x8000;
     const done_word = () => new Int32Array(memory.buffer, done, 1)[0];
-    imports.reset(0, done);
+    imports.reset(0, done, 0);
     imports.disable_vring(0, 0);
     const closing = close_while_waiting ? close() : undefined;
     await turns();
