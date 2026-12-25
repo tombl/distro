@@ -10,6 +10,8 @@
 - `lowland/guest` provides a bootable guest SDK with process execution and
   streaming I/O, filesystem and mount operations, labeled EROFS or ext4 root
   disks, and optional temporary writable overlays.
+- `rootImage()` from `lowland/image` is a small system to start, with BusyBox,
+  apk and CA certificates.
 - Node and browser virtio-fs adapters share host directories with guests,
   including backend-enforced read-only mounts and support for OPFS and the
   browser File System Access API.
