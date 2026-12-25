@@ -1,0 +1,180 @@
+diff --git a/auto/unix b/auto/unix
+index 4e85090..d5a8f00 100644
+--- a/auto/unix
++++ b/auto/unix
+@@ -833,6 +833,16 @@ ngx_feature_test="void *p; p = memalign(4096, 4096);
+ . auto/feature
+ 
+ 
++ngx_feature="fork()"
++ngx_feature_name="NGX_HAVE_FORK"
++ngx_feature_run=no
++ngx_feature_incs="#include <unistd.h>"
++ngx_feature_path=
++ngx_feature_libs=
++ngx_feature_test="if (fork() == -1) return 1;"
++. auto/feature
++
++
+ ngx_feature="mmap(MAP_ANON|MAP_SHARED)"
+ ngx_feature_name="NGX_HAVE_MAP_ANON"
+ ngx_feature_run=yes
+diff --git a/src/core/nginx.c b/src/core/nginx.c
+index 0deb27b..84eae4a 100644
+--- a/src/core/nginx.c
++++ b/src/core/nginx.c
+@@ -1140,8 +1140,20 @@ ngx_core_module_init_conf(ngx_cycle_t *cycle, void *conf)
+ {
+     ngx_core_conf_t  *ccf = conf;
+ 
++#if (NGX_HAVE_FORK || NGX_WIN32)
+     ngx_conf_init_value(ccf->daemon, 1);
+     ngx_conf_init_value(ccf->master, 1);
++#else
++    ngx_conf_init_value(ccf->daemon, 0);
++    ngx_conf_init_value(ccf->master, 0);
++
++    if (ccf->daemon || ccf->master) {
++        ngx_log_error(NGX_LOG_EMERG, cycle->log, 0,
++                      "\"daemon\" and \"master_process\" have to be off "
++                      "on this platform, which has no fork()");
++        return NGX_CONF_ERROR;
++    }
++#endif
+     ngx_conf_init_msec_value(ccf->timer_resolution, 0);
+     ngx_conf_init_msec_value(ccf->shutdown_timeout, 0);
+ 
+diff --git a/src/os/unix/ngx_daemon.c b/src/os/unix/ngx_daemon.c
+index 385c49b..94099e5 100644
+--- a/src/os/unix/ngx_daemon.c
++++ b/src/os/unix/ngx_daemon.c
+@@ -9,6 +9,8 @@
+ #include <ngx_core.h>
+ 
+ 
++#if (NGX_HAVE_FORK)
++
+ ngx_int_t
+ ngx_daemon(ngx_log_t *log)
+ {
+@@ -69,3 +71,14 @@ ngx_daemon(ngx_log_t *log)
+ 
+     return NGX_OK;
+ }
++
++#else
++
++ngx_int_t
++ngx_daemon(ngx_log_t *log)
++{
++    ngx_log_error(NGX_LOG_EMERG, log, 0, "fork() is not available");
++    return NGX_ERROR;
++}
++
++#endif
+diff --git a/src/os/unix/ngx_files.c b/src/os/unix/ngx_files.c
+index 2fec1ec..34b315e 100644
+--- a/src/os/unix/ngx_files.c
++++ b/src/os/unix/ngx_files.c
+@@ -619,6 +619,8 @@ ngx_set_file_time(u_char *name, ngx_fd_t fd, time_t s)
+ }
+ 
+ 
++#if (NGX_HAVE_MAP_ANON || NGX_HAVE_MAP_DEVZERO)
++
+ ngx_int_t
+ ngx_create_file_mapping(ngx_file_mapping_t *fm)
+ {
+@@ -671,6 +673,24 @@ ngx_close_file_mapping(ngx_file_mapping_t *fm)
+     }
+ }
+ 
++#else
++
++/* Only "geo" with ranges maps files, to cache them. It goes on without. */
++
++ngx_int_t
++ngx_create_file_mapping(ngx_file_mapping_t *fm)
++{
++    return NGX_ERROR;
++}
++
++
++void
++ngx_close_file_mapping(ngx_file_mapping_t *fm)
++{
++}
++
++#endif
++
+ 
+ ngx_int_t
+ ngx_open_dir(ngx_str_t *name, ngx_dir_t *dir)
+diff --git a/src/os/unix/ngx_process.c b/src/os/unix/ngx_process.c
+index 1568023..46a2a47 100644
+--- a/src/os/unix/ngx_process.c
++++ b/src/os/unix/ngx_process.c
+@@ -183,7 +183,12 @@ ngx_spawn_process(ngx_cycle_t *cycle, ngx_spawn_proc_pt proc, void *data,
+     ngx_process_slot = s;
+ 
+ 
++#if (NGX_HAVE_FORK)
+     pid = fork();
++#else
++    pid = -1;
++    ngx_set_errno(NGX_ENOSYS);
++#endif
+ 
+     switch (pid) {
+ 
+diff --git a/src/os/unix/ngx_process_cycle.c b/src/os/unix/ngx_process_cycle.c
+index 33c2548..9f57836 100644
+--- a/src/os/unix/ngx_process_cycle.c
++++ b/src/os/unix/ngx_process_cycle.c
+@@ -312,6 +312,13 @@ ngx_single_process_cycle(ngx_cycle_t *cycle)
+ 
+         if (ngx_reconfigure) {
+             ngx_reconfigure = 0;
++#if !(NGX_HAVE_FORK)
++            /* no worker would start with the new cycle */
++            ngx_log_error(NGX_LOG_ERR, cycle->log, 0,
++                          "can't reload without a master process, "
++                          "restart nginx instead");
++            continue;
++#endif
+             ngx_log_error(NGX_LOG_NOTICE, cycle->log, 0, "reconfiguring");
+ 
+             cycle = ngx_init_cycle(cycle);
+diff --git a/src/os/unix/ngx_shmem.c b/src/os/unix/ngx_shmem.c
+index 3ec7cbf..11de0ef 100644
+--- a/src/os/unix/ngx_shmem.c
++++ b/src/os/unix/ngx_shmem.c
+@@ -123,4 +123,28 @@ ngx_shm_free(ngx_shm_t *shm)
+     }
+ }
+ 
++#else
++
++/* There is one process, so its own memory will do. */
++
++ngx_int_t
++ngx_shm_alloc(ngx_shm_t *shm)
++{
++    shm->addr = ngx_memalign(ngx_pagesize, shm->size, shm->log);
++    if (shm->addr == NULL) {
++        return NGX_ERROR;
++    }
++
++    ngx_memzero(shm->addr, shm->size);
++
++    return NGX_OK;
++}
++
++
++void
++ngx_shm_free(ngx_shm_t *shm)
++{
++    ngx_free(shm->addr);
++}
++
+ #endif

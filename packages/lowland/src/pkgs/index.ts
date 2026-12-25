@@ -30,6 +30,7 @@ export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as mosquitto } from "./mosquitto/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
+export { default as nginx } from "./nginx/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
 export { default as pcre2 } from "./pcre2/recipe.ts";
