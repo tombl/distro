@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 // Uncompressed EROFS images of plain trees: files, directories and symlinks
-// with their permissions. Owners, times and extended attributes are not kept.
+// with their permissions. Owners and extended attributes are not kept, and
+// every file has the same date.
 // The kernel's fs/erofs/erofs_fs.h describes the format.
 
 /** A regular file. */
@@ -40,6 +41,11 @@ const INODE = 64;
 const DIRENT = 12;
 const LABEL_LENGTH = 16;
 const NAME_LENGTH = 255;
+/**
+ * When every file was changed: 2 January 1980. Zip files can't hold a date
+ * before 1980, and on this day it is 1980 in every time zone.
+ */
+const TIME = 315_619_200n;
 
 /** Where a file's bytes are: in whole blocks, or with the last ones after the inode. */
 const PLAIN = 0;
@@ -99,8 +105,9 @@ function directory_blocks(entries: Placed["entries"]) {
 
 /**
  * Writes a tree as an EROFS image that the kernel can mount. The same tree
- * always gives the same bytes. The image refers to the files' blobs rather
- * than copying them, and holds a blob that several files share once.
+ * always gives the same bytes, and every file is dated 2 January 1980. The
+ * image refers to the files' blobs rather than copying them, and holds a blob
+ * that several files share once.
  *
  * @example Boot a machine from a tree
  * ```ts
@@ -209,6 +216,7 @@ export function writeImage(
     v.setBigUint64(offset + 8, BigInt(size), true);
     v.setUint32(offset + 16, starts.get(node.type === "file" ? node.data : inode) ?? 0, true);
     v.setUint32(offset + 20, number + 1, true);
+    v.setBigUint64(offset + 32, TIME, true);
     v.setUint32(offset + 44, links, true);
     metadata.set(target, offset + INODE);
   }
