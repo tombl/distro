@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import assert from "node:assert/strict";
-import { blockDevice } from "../machine/index.ts";
+import { blockDevice } from "../devices/index.ts";
 import { read_artifact } from "../../test/artifact.ts";
 import { ext4_rootfs, tmpfs } from "../../test/disks.ts";
 import { guest_test, type TestGuest } from "../../test/guest.ts";

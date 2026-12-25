@@ -2,13 +2,8 @@
 // SPDX-License-Identifier: MIT
 // This package. CUTOVER: goes when `lowland run` lands.
 
-import {
-  bootConsole,
-  bootMachine,
-  consoleDevice,
-  entropyDevice,
-  workerDevice,
-} from "lowland/machine";
+import { consoleDevice, entropyDevice } from "lowland/devices";
+import { bootMachine, workerDevice } from "lowland/machine";
 import { availableParallelism } from "node:os";
 import { Readable, Writable } from "node:stream";
 import { parseArgs } from "node:util";
@@ -161,7 +156,8 @@ for (const disk of args.disk) {
 const machine = await bootMachine({
   args: ["root=/dev/vda", "rootwait", "init=/init", args.cmdline, shares.cmdline].filter(Boolean),
   cpus: parseInt(args.cpus, 10),
-  plugins: [bootConsole(Writable.toWeb(process.stderr) as WritableStream<Uint8Array>), ...devices],
+  devices,
+  bootConsole: Writable.toWeb(process.stderr) as WritableStream<Uint8Array>,
 });
 
 const exit = await machine.exited;

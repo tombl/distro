@@ -7,8 +7,9 @@
 // machine's memory: it is no part of a build, so no store can keep it.
 import { readFile, writeFile } from "node:fs/promises";
 import { build, httpStore, overlayStore } from "lowland/build";
+import { blockDevice, entropyDevice } from "lowland/devices";
 import { guestAgent, MountFlags } from "lowland/guest";
-import { blockDevice, bootMachine, entropyDevice } from "lowland/machine";
+import { bootMachine } from "lowland/machine";
 import { diskStore } from "lowland/node";
 import { apkTools, lib } from "lowland/pkgs";
 
@@ -18,7 +19,7 @@ export async function sign_index(index: Uint8Array, key: string): Promise<Uint8A
   const system = await build(lib.apk.install([apkTools()]), { store });
   const agent = guestAgent();
   const disk = blockDevice(await system.disk());
-  await using machine = await bootMachine({ cpus: 1, plugins: [agent, entropyDevice(), disk] });
+  await using machine = await bootMachine({ cpus: 1, devices: [agent, entropyDevice(), disk] });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/system");
   await guest.mount("/dev/vda", "/system", {

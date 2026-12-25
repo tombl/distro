@@ -6,7 +6,8 @@
 <script type="module">
   import { guestAgent, MountFlags } from "lowland/guest";
   import { createNetwork, guestFetchHandler } from "lowland/network";
-  import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
+  import { blockDevice, consoleDevice } from "lowland/devices";
+  import { bootMachine } from "lowland/machine";
   import { serveGuest } from "../client.js";
 
   const hubOrigin = HUB_ORIGIN;
@@ -54,7 +55,7 @@
     const attachment = network.attach(agent);
     const machine = await bootMachine({
       cpus: 1,
-      plugins: [root, agent, boot_console, attachment],
+      devices: [root, agent, boot_console, attachment],
     });
     const guest = await agent.init(machine);
     await guest.fs.mkdir("/system");

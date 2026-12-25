@@ -5,7 +5,7 @@ import { link, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { fileSystemDevice } from "../machine/index.ts";
+import { fileSystemDevice } from "../devices/index.ts";
 import { NodeFS } from "./fs.ts";
 import { guest_test } from "../../test/guest.ts";
 

@@ -46,7 +46,7 @@ test("the npm package boots a machine and has the same recipes", async (t) => {
     const { bootMachine } = await import("lowland/machine");
     const { guestAgent } = await import("lowland/guest");
     const agent = guestAgent();
-    const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+    const machine = await bootMachine({ cpus: 1, devices: [agent] });
     const guest = await agent.init(machine);
     process.stdout.write(await guest.fs.readTextFile("/proc/version"));
     process.exit();`,

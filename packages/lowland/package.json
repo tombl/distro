@@ -20,7 +20,7 @@
   "type": "module",
   "exports": {
     "./machine": "./src/machine/index.ts",
-    "./machine/plugin": "./src/machine/plugin.ts",
+    "./devices": "./src/devices/index.ts",
     "./guest": "./src/guest/index.ts",
     "./network": "./src/network/index.ts",
     "./build": "./src/build/index.ts",
@@ -39,9 +39,9 @@
         "types": "./dist/machine/index.d.ts",
         "default": "./dist/machine/index.js"
       },
-      "./machine/plugin": {
-        "types": "./dist/machine/plugin.d.ts",
-        "default": "./dist/machine/plugin.js"
+      "./devices": {
+        "types": "./dist/devices/index.d.ts",
+        "default": "./dist/devices/index.js"
       },
       "./guest": {
         "types": "./dist/guest/index.d.ts",

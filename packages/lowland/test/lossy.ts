@@ -1,4 +1,4 @@
-import { ethernetNetwork, type EthernetNetwork } from "../src/machine/index.ts";
+import { ethernetNetwork, type EthernetNetwork } from "../src/devices/index.ts";
 
 export interface Segment {
   /** The same for both directions of one connection. */
