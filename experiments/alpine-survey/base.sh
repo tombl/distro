@@ -18,7 +18,8 @@ cat > "$usr/share/survey/$triple.cfg" <<EOF
 --target=$triple
 --sysroot=/usr
 EOF
-drv() { rm -f "$usr/bin/$1"; printf '#!%s\nexec %s/bin/%s --config=/usr/share/survey/%s.cfg "$@"\n' "$(readlink -f "$tools/bin/bash")" "$llvm" "$2" $triple > "$usr/bin/$1"; chmod +x "$usr/bin/$1"; }
+drv() { rm -f "$usr/bin/$1"; printf '#!%s\nexec %s/bin/%s --config=/usr/share/survey/%s.cfg "$@"\n' "$dash" "$llvm" "$2" $triple > "$usr/bin/$1"; chmod +x "$usr/bin/$1"; }
+dash=$(ls -d /nix/store/*-dash-0.5.1*/bin/dash | head -1); ln -sf "$dash" "$usr/bin/sh" # Alpine has ash, and it starts faster
 for n in cc clang $triple-cc $triple-clang $triple-gcc; do drv $n clang; done
 for n in c++ clang++ $triple-c++ $triple-clang++ $triple-g++; do drv $n clang++; done
 drv $triple-cpp "clang -E"
@@ -53,3 +54,7 @@ echo "root:x:0:0:root:/root:/bin/sh
 tom:x:$(id -u):$(id -g)::/work/home:/bin/sh" > "$root/etc/passwd"
 echo "root:x:0:
 users:x:$(id -g):" > "$root/etc/group"
+# Answers that earlier packages found: run.py's harvest().
+echo "test ! -r /cache.site || . /cache.site" >> "$usr/share/config.site"
+# Alpine's cmake package has these.
+for t in cmake ctest; do printf '#!%s\nexport CMAKE_POLICY_VERSION_MINIMUM=3.5\nexec %s "$@"\n' "$dash" $t > "$usr/bin/${t}3.5"; chmod +x "$usr/bin/${t}3.5"; done

@@ -1,0 +1,2 @@
+build() { make -C libcap SHARED=no PTHREADS=no GOLANG=no BUILD_CC=gcc CC="$CC" lib=lib prefix=/usr; }
+package() { make -C libcap install-static SHARED=no PTHREADS=no GOLANG=no BUILD_CC=gcc CC="$CC" lib=lib prefix=/usr DESTDIR="$pkgdir" || { install -Dm644 -t "$pkgdir/usr/lib" libcap/libcap.a; install -Dm644 -t "$pkgdir/usr/include/sys" libcap/include/sys/capability.h; install -Dm644 -t "$pkgdir/usr/lib/pkgconfig" libcap/libcap.pc; }; ls -R "$pkgdir"; }

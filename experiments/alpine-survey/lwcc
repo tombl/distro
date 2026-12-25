@@ -1,0 +1,31 @@
+# A compiler driver that stands in for possible fixes to the toolchain, named in $LW_FIX:
+#   flags   ignore what only an ELF linker or GCC understands
+#   symver  assemble the ELF directive .symver to nothing
+#   shared  make -shared give an archive of its inputs, for static linking
+#   predef  include musl's stdc-predef.h first, as GCC does
+driver=$1; shift
+case " $LW_FIX " in *" predef "*) case " $* " in *" -c "* | *" -E "* | *.c\ * | *.cc\ * | *.cpp\ *) set -- -include stdc-predef.h "$@" ;; esac ;; esac
+case " $LW_FIX " in *" flags "*)
+    case " $* " in *-print-multi*) echo .; exit 0 ;; esac
+    case " $* " in *-Wl,* | *-fcf-protection* | *-ffat-lto* | *-rdynamic* | *-mno-* | *-Xlinker*)
+        n=$#; while [ $n -gt 0 ]; do a=$1; shift; n=$((n - 1))
+            case $a in
+                -Wl,--version-script* | -Wl,--as-needed* | -Wl,--no-as-needed* | -Wl,--no-undefined | -Wl,-Bsymbolic* | -Wl,--sort-common* | -Wl,--hash-style* | -Wl,--start-group | -Wl,--end-group | \
+                -Wl,--no-allow-shlib-undefined | -Wl,--exclude-libs* | -Wl,--dynamic-list* | -Wl,--warn-common | -Wl,-Bdynamic | -Wl,-dy | -Wl,-d | -Wl,--default-symver | -Wl,--*undefined-version | \
+                -Wl,--enable-new-dtags* | -Wl,--disable-new-dtags* | -Wl,-O1,* | -Wl,-z,* | -Wl,-soname* | -Wl,-h,* | -Wl,-version-script* | -Wl,-stats | -fcf-protection* | -ffat-lto-objects) ;;
+                *) set -- "$@" "$a" ;;
+            esac
+        done ;;
+    esac ;;
+esac
+case " $LW_FIX " in *" shared "*)
+    case " $* " in *" -shared "* | *" -dynamiclib "*) exec python3 -I /survey/shared.py "$driver" "$@" ;; esac ;;
+esac
+case " $LW_FIX " in *" symver "*)
+    case " $* " in *" -c "*)
+        e=$(mktemp); "$driver" --config=/usr/share/survey/wasm32-unknown-linux-musl.cfg "$@" 2> "$e"; s=$?
+        if [ $s != 0 ] && grep -q '\.symver' "$e"; then rm -f "$e"; exec python3 -I /survey/symver.py "$driver" "$@"; fi
+        cat "$e" >&2; rm -f "$e"; exit $s ;;
+    esac ;;
+esac
+exec "$driver" --config=/usr/share/survey/wasm32-unknown-linux-musl.cfg "$@"

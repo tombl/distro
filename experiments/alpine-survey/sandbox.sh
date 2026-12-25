@@ -9,7 +9,9 @@ export CMAKE_BUILD_PARALLEL_LEVEL=$JOBS SAMUFLAGS=-j$JOBS NINJAFLAGS=-j$JOBS XDG
 for t in ld ar ranlib nm strip objcopy objdump readelf; do export ${t^^}=$CHOST-$t; done
 export CC=$CHOST-cc CXX=$CHOST-c++ PKG_CONFIG=$CHOST-pkg-config CONFIG_SITE=/usr/share/config.site CMAKE_TOOLCHAIN_FILE=/usr/share/lowland.cmake
 export ACLOCAL_PATH=/usr/share/aclocal
-export CC_FOR_BUILD=gcc CXX_FOR_BUILD=g++ BUILD_CC=gcc HOSTCC=gcc HOSTCXX=g++ CMAKE_GENERATOR=
+export CC_FOR_BUILD=gcc CXX_FOR_BUILD=g++ BUILD_CC=gcc HOSTCC=gcc HOSTCXX=g++
+case " $LW_FIX " in *" gccname "*) export CC_FOR_BUILD=build-gcc CXX_FOR_BUILD=build-g++ BUILD_CC=build-gcc HOSTCC=build-gcc HOSTCXX=build-g++ ;; esac
+export CMAKE_GENERATOR=
 unset CMAKE_GENERATOR
 
 msg() { echo ">>> $*"; }; warning() { msg "WARNING: $*"; }; error() { msg "ERROR: $*"; }; die() { error "$*"; exit 1; }
@@ -42,13 +44,15 @@ prepare() { default_prepare; }; build() { :; }; package() { :; }
 phase() { echo "$1" > /work/phase; msg "PHASE $1"; }
 refresh_config() {
     find "$srcdir" -name config.sub | while read -r f; do
-        sh "$f" $CHOST >/dev/null 2>&1 || { chmod u+w "$f"; cp /usr/share/survey/config.sub "$f"; msg "updated ${f#$srcdir/}"; }
+        sh "$f" $CHOST >/dev/null 2>&1 || { rm -f "$f"; cp /usr/share/survey/config.sub "$f"; msg "updated ${f#$srcdir/}"; }
     done
-    find "$srcdir" -name config.guess | while read -r f; do chmod u+w "$f"; cp /usr/share/survey/config.guess "$f"; done
+    find "$srcdir" -name config.guess | while read -r f; do rm -f "$f"; cp /usr/share/survey/config.guess "$f"; done
 }
 
+export XML_CATALOG_FILES="$(cat /etc/xml-catalogs 2>/dev/null)"
 mkdir -p $srcdir $pkgbasedir $HOME; cd $srcdir
 phase unpack
+case " $LW_FIX " in *" gccname "*) sed -i -E 's/((BUILD|HOST)_?CC|CC_FOR_BUILD)=("?)gcc/\1=\3build-gcc/g' /work/APKBUILD ;; esac
 . /work/APKBUILD
 for i in $source; do
     name=${i%%::*}; name=${name##*/}
