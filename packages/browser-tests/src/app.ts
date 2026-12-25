@@ -4,26 +4,11 @@ import {
   fileSystemDevice,
   memoryStorage,
   networkDevice,
-  vsockDevice,
 } from "lowland/devices";
-import {
-  MachinePanicError,
-  bootMachine,
-  workerDevice,
-  type Device,
-  type Machine,
-} from "lowland/machine";
+import { bootMachine, workerDevice, type Device, type Machine } from "lowland/machine";
 import { ethernetNetwork } from "lowland/network";
 import { guestAgent, MountFlags, type ChildProcess, type Guest } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
-import type * as Protocol from "../../../distro/build-support/vm-test/protocol.ts";
-import type { Status, Stop } from "../../../distro/build-support/vm-test/protocol.ts";
-
-// The server strips the types from the VM test protocol shared with
-// run-test.ts, so the page decides a test exactly as the Node runner does.
-const { STATUS_PORT, decide, readStatus }: typeof Protocol = await import(
-  "/vm-test-protocol.js" as string
-);
 
 async function collectProcess(child: ChildProcess) {
   const [status, stdout, stderr] = await Promise.all([
@@ -483,80 +468,41 @@ async function fetchBytes(path: string) {
   return new Uint8Array(await response.arrayBuffer());
 }
 
-const bootInitramfs = fetchBytes("/boot.cpio");
+const probes = fetchBytes("/probes.cpio");
 
-async function runInstalledSystem(path: string, cpus: number) {
-  const [initcpio, disk] = await Promise.all([bootInitramfs, fetchBytes(path)]);
-  const root = blockDevice({
-    capacity: disk.byteLength,
-    read(offset, target) {
-      const source = disk.subarray(offset, offset + target.byteLength);
-      target.set(source);
-      return source.byteLength;
-    },
-  });
-
-  // vm-test.testDisk: test-init runs the test and reports its exit status
-  // on STATUS_PORT before powering off, exactly as under run-test.ts.
+/** Runs a kernel probe from packages/lowland/test/kernel, which passes by exiting with status 0. */
+async function runProbe(name: string, cpus: number) {
   let output = "";
   const decoder = new TextDecoder();
-  const outputStream = () =>
-    new WritableStream<Uint8Array>({
-      write(chunk) {
-        // Virtio console output may be a view into shared WebAssembly memory,
-        // which TextDecoder deliberately rejects in Chromium and Firefox.
-        output += decoder.decode(Uint8Array.from(chunk), { stream: true });
-      },
-    });
-  const input = new ReadableStream({
-    start(controller) {
-      controller.close();
+  const console = new WritableStream<Uint8Array>({
+    write(chunk) {
+      // The chunk may be a view into shared WebAssembly memory, which
+      // TextDecoder rejects in Chromium and Firefox.
+      output += decoder.decode(Uint8Array.from(chunk), { stream: true });
     },
   });
-
-  let status: Status | undefined;
-  const vsock = vsockDevice();
-  vsock.listen(STATUS_PORT, async (connection) => {
-    try {
-      status = await readStatus(
-        (async function* () {
-          for (;;) {
-            const chunk = await connection.read();
-            if (chunk.byteLength === 0) return;
-            yield chunk;
-          }
-        })(),
-      );
-    } finally {
-      connection.close();
-    }
-  });
-
-  const machine = await bootMachine({
+  await using machine = await bootMachine({
+    args: [`PROBE=${name}`],
     cpus,
-    bootConsole: outputStream(),
-    initramfs: [initcpio],
-    devices: [root, consoleDevice(input, outputStream()), vsock],
+    initramfs: [await probes],
+    devices: [consoleDevice(null, console)],
   });
-  const stop = await machine.exited.then((exit): Stop => {
-    if (exit.reason === "poweroff") return "poweroff";
-    if (exit.reason === "crash" && exit.error instanceof MachinePanicError) return "panic";
-    if (exit.reason === "crash") return { error: exit.error };
-    return { error: new Error(`machine ended (${exit.reason})`) };
-  });
-  const { outcome, reason } = decide(status, stop);
-  if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
+  const exit = await machine.exited;
+  if (exit.reason !== "poweroff" || !/^::test exit 0\r?$/m.test(output)) {
+    const reason = exit.reason === "crash" ? `crash: ${exit.error}` : exit.reason;
+    throw new Error(`${name} failed (${reason})\n${output}`);
+  }
 }
 
-const schedulerHandoffStress = (cpus = 2) => runInstalledSystem("/scheduler-handoff.erofs", cpus);
+const schedulerHandoffStress = (cpus = 2) => runProbe("scheduler-handoff", cpus);
 
-const remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
+const remoteMemoryProtocol = () => runProbe("remote-memory", 2);
 
-const posixSpawnHandoffStress = () => runInstalledSystem("/posix-spawn-stress.erofs", 1);
+const posixSpawnHandoffStress = () => runProbe("posix-spawn-stress", 1);
 
-const growWhileThreadsEnd = () => runInstalledSystem("/grow-while-threads-end.erofs", 4);
+const growWhileThreadsEnd = () => runProbe("grow-while-threads-end", 4);
 
-const threadTraps = () => runInstalledSystem("/thread-trap.erofs", 1);
+const threadTraps = () => runProbe("thread-trap", 1);
 
 async function lookup(fs: BrowserFS, parent: BrowserFS["root"], name: string) {
   const node = await fs.lookup(parent, name);

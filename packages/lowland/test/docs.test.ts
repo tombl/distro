@@ -4,11 +4,12 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { write } from "./build.ts";
 
 const cli = fileURLToPath(new URL("../src/cli/cli.ts", import.meta.url));
 const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
@@ -155,9 +156,43 @@ test("the import map has every entry point that runs in a page", async () => {
   }
 });
 
+test("the changelog names only what the package exports", async () => {
+  const unreleased = (await page("CHANGELOG.md")).split("\n## ")[1]!;
+  const exported = new Set<string>();
+  for (const name of Object.keys(manifest.exports)) {
+    const { default: built } = manifest.exports[name];
+    const url = new URL(`../${built.replace("dist", "src").replace(/js$/, "ts")}`, import.meta.url);
+    for (const key of Object.keys(await import(url.href))) exported.add(key);
+  }
+  for (const [, name] of unreleased.matchAll(/`(\w+)\(\)`/g)) assert.ok(exported.has(name!), name);
+  for (const [, name] of unreleased.matchAll(/`lowland(\/[\w/]+)`/g)) {
+    assert.ok(manifest.exports[`.${name}`], name);
+  }
+});
+
 test("the API reference names every entry point", async () => {
   const index = await page("docs/reference/README.md");
   for (const name of Object.keys(manifest.exports)) {
     assert.ok(index.includes(`\`${name.replace(".", "lowland")}\``), name);
   }
+});
+
+test("the C recipe compiles a program without Nix", async () => {
+  const [module, commands] = (await blocks("docs/recipes/software.md", "Compile a program")) as [
+    string,
+    string,
+  ];
+  await mkdir(join(scratch, "src"));
+  await writeFile(
+    join(scratch, "src/hello.c"),
+    `#include <stdio.h>\nint main(void) { puts("hello from C"); }\n`,
+  );
+  await writeFile(join(scratch, "hello.mts"), link(module));
+  const [compile, ...rest] = commands.trim().split("\n") as [string, ...string[]];
+  assert.equal(compile, "npx lowland build ./hello.mts -o hello");
+  // Built here to use the tests' store, which has the compiler.
+  const { default: recipe } = await import(pathToFileURL(join(scratch, "hello.mts")).href);
+  await write(recipe(), join(scratch, "hello"));
+  const outputs = rest.map((command) => node(cli, ...command.split(" ").slice(2)));
+  assert.equal(outputs.at(-1), "hello from C\n");
 });

@@ -1,21 +1,55 @@
 // SPDX-License-Identifier: MIT
 
-import { type Artifact, BUILD_CPUS, fetch, image } from "../../build/value.ts";
+import {
+  type Artifact,
+  BUILD_CPUS,
+  fetch,
+  image,
+  integrityDigest,
+  select,
+  symlink,
+  tree,
+} from "../../build/value.ts";
+import { VERSION } from "../../version.ts";
+import pin from "./seed.json" with { type: "json" };
 
 /**
- * The bootstrap seed: BusyBox, the LLVM toolchain with a musl and libc++
- * sysroot, apk, make, patch, xz and mkfs.erofs, as one EROFS image built once with
- * Nix. To supply it locally, run `nix build .#build-seed` in the repo
- * and put the resulting file in your store with
+ * Every release carries the seeds its packages build on. The name has the start of
+ * the seed's hash, so a checkout with a newer pin than the last release finds
+ * nothing there instead of the wrong bytes.
+ */
+function release_seed(name: string, integrity: string): Artifact {
+  const file = `${name}-${integrityDigest(integrity).slice(0, 12)}.erofs`;
+  return image(
+    fetch(`https://github.com/tombl/distro/releases/download/v${VERSION}/${file}`, integrity),
+  );
+}
+
+/**
+ * The bootstrap seed: Clang with a musl and libc++ sysroot, and BusyBox, as
+ * one EROFS image built once with Nix. Every other tool is a recipe. To
+ * supply the seed locally, run `nix build .#build-seed` in the repo and put
+ * the resulting file in your store with
  * `await store.put(await openAsBlob("result"))` from Node's `node:fs`.
  * The file must match the pinned digest.
  */
-export const seed: Artifact = image(
-  fetch(
-    "https://assets.low.land/build/seed/2bd657bd497bc50c112c9cedd7c994b6f53336542ffaaef969700344fc4ad0c7.erofs",
-    "sha256-K9ZXvUl7xQwRLJzt18mUtvUzNlQv+q75aXADRPxK0Mc=",
+export const seed: Artifact = release_seed("build-seed", pin.integrity);
+
+/**
+ * BusyBox alone, with the commands this library's own scripts run. A step on
+ * it starts sooner than one on the whole {@link seed}, and a new compiler
+ * leaves it cached.
+ */
+export const shell: Artifact = /* @__PURE__ */ tree({
+  "/bin/busybox": /* @__PURE__ */ select(seed, "/bin/busybox"),
+  .../* @__PURE__ */ Object.fromEntries(
+    [
+      ...["sh", "cp", "find", "mkdir", "mv", "rmdir", "sort"],
+      // tar starts the decompressor an archive needs.
+      ...["cpio", "tar", "bunzip2", "gunzip", "unlzma", "unxz"],
+    ].map((name) => [`/bin/${name}`, symlink("busybox")]),
   ),
-);
+});
 
 /** The environment every build in this library starts from. */
 export const BUILD_ENV: Readonly<Record<string, string>> = Object.freeze({

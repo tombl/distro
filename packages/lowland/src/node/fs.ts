@@ -42,6 +42,7 @@ import {
   writeSync,
 } from "node:fs";
 import path from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
 
 const read_async = promisify(read);
@@ -218,6 +219,23 @@ function translate_open_flags(flags: number) {
 // Opening a FIFO waits for its other end, which would stop the event loop.
 // The guest never opens one here, but a compromised guest could ask to.
 const never_wait = constants.O_NONBLOCK ?? 0;
+
+/**
+ * Opens a file with `never_wait`. If another program holds a lease on it, as
+ * an NFS server does for a client that has it cached, the open fails
+ * with EAGAIN and asks for the lease back. Linux takes it after 45 seconds at
+ * most, by default. `open` runs again each time, so it must check its path.
+ */
+async function open_leased(open: () => number): Promise<number> {
+  for (let delay = 1; ; delay = Math.min(delay * 2, 50)) {
+    try {
+      return open();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== "EAGAIN") filesystem_error(error);
+    }
+    await setTimeout(delay);
+  }
+}
 
 function is_durable(flags: number) {
   return (flags & (linux_open.sync | linux_open.dataSync | linux_open.direct)) !== 0;
@@ -426,6 +444,20 @@ export class NodeFS implements FS<Node, Handle> {
   async setattr(node: Node, changes: FSSetAttributes, handle?: Handle) {
     this.#writable();
     const fd = handle instanceof Handle ? handle.fd : undefined;
+    if (fd === undefined && changes.size !== undefined) {
+      const size = checked_offset(changes.size);
+      const temporary = await open_leased(() =>
+        openSync(
+          this.#validated_path(this.#parts(node)),
+          constants.O_WRONLY | constants.O_NOFOLLOW | never_wait,
+        ),
+      );
+      try {
+        node_call(() => ftruncateSync(temporary, size));
+      } finally {
+        closeSync(temporary);
+      }
+    }
     const target = fd === undefined ? this.#validated_path(this.#parts(node)) : "";
     const current = () =>
       fd === undefined ? lstatSync(target, { bigint: true }) : fstatSync(fd, { bigint: true });
@@ -447,21 +479,8 @@ export class NodeFS implements FS<Node, Handle> {
         if (fd !== undefined) fchownSync(fd, uid, gid);
         else lchownSync(target, uid, gid);
       }
-      if (changes.size !== undefined) {
-        const size = checked_offset(changes.size);
-        if (fd !== undefined) ftruncateSync(fd, size);
-        else {
-          const temporary = openSync(
-            target,
-            constants.O_WRONLY | constants.O_NOFOLLOW | never_wait,
-          );
-          try {
-            ftruncateSync(temporary, size);
-          } finally {
-            closeSync(temporary);
-          }
-        }
-      }
+      if (fd !== undefined && changes.size !== undefined)
+        ftruncateSync(fd, checked_offset(changes.size));
       if (changes.atime !== undefined || changes.mtime !== undefined) {
         const existing = current();
         const now = new Date();
@@ -482,11 +501,10 @@ export class NodeFS implements FS<Node, Handle> {
   async open(node: Node, flags: number) {
     if (this.readOnly && may_write(flags)) this.#writable();
     const host_flags = translate_open_flags(flags) | constants.O_NOFOLLOW | never_wait;
-    const target = this.#validated_path(this.#parts(node));
-    return new Handle(
-      node_call(() => openSync(target, host_flags)),
-      is_durable(flags),
+    const fd = await open_leased(() =>
+      openSync(this.#validated_path(this.#parts(node)), host_flags),
     );
+    return new Handle(fd, is_durable(flags));
   }
 
   async create(parent: Node, name: string, flags: number, context: FSCreateContext) {
@@ -494,8 +512,9 @@ export class NodeFS implements FS<Node, Handle> {
     const host_flags =
       translate_open_flags(flags | linux_open.create) | constants.O_NOFOLLOW | never_wait;
     const parts = [...this.#parts(parent), valid_name(name)];
-    const target = this.#validated_path(parts);
-    const fd = node_call(() => openSync(target, host_flags, context.mode & 0o7777));
+    const fd = await open_leased(() =>
+      openSync(this.#validated_path(parts), host_flags, context.mode & 0o7777),
+    );
     return { node: this.#node(parts), handle: new Handle(fd, is_durable(flags)) };
   }
 

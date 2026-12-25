@@ -137,7 +137,9 @@ test("terminal copies with Shift, interrupts without it and follows links", asyn
   await page.keyboard.press("Enter");
   await expect(line(/^pasted:copied-42/)).toBeVisible();
 
-  await shell_command(page, term, "sleep 60");
+  // The shell drops a Ctrl+C that comes before the command has started.
+  await shell_command(page, term, "sh -c 'echo ready-$((2+3)); exec sleep 60'");
+  await expect(rows).toContainText("ready-5");
   await line("copied-42").dblclick({ position: { x: 20, y: 8 }, force: true });
   await page.keyboard.press("Control+c");
   await shell_command(page, term, "echo status-$?");
@@ -162,7 +164,10 @@ test("a long paste reaches the program whole", async ({ page }) => {
   await term.locator(".xterm-helper-textarea").evaluate((input, text) => {
     const clipboardData = new DataTransfer();
     clipboardData.setData("text/plain", text);
-    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
+    const event = new ClipboardEvent("paste", { bubbles: true });
+    // Firefox leaves the text out of an event constructed with clipboardData.
+    Object.defineProperty(event, "clipboardData", { value: clipboardData });
+    input.dispatchEvent(event);
   }, text);
   const sum = createHash("sha256").update(text).digest("hex");
   await expect(term.locator(".xterm-rows")).toContainText(sum.slice(0, 32));

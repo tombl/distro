@@ -18,9 +18,10 @@ import {
 } from "./records.ts";
 import type { Scratch } from "./scratch.ts";
 import { type Shell, ShellExit, type StepShell } from "./shell.ts";
-import { read_record, type Store } from "./store.ts";
+import { damaged, read_record, type Store } from "./store.ts";
 import {
   type Hash,
+  MissingObject,
   ROOT_MODE,
   type TreeEntry,
   compareNames,
@@ -124,6 +125,8 @@ export interface BuildOptions {
    * consulted, so leave out remote ones too.
    */
   readonly offline?: boolean;
+  /** @internal Check that the result is whole too, because all of it is about to be read. */
+  readonly whole?: boolean;
   /** @internal */
   readonly shell?: Shell;
   /** @internal What runs exec steps. */
@@ -155,6 +158,9 @@ const encoder = new TextEncoder();
 async function sha256_text(text: string): Promise<Hash> {
   return platform.sha256(encoder.encode(text));
 }
+
+/** A lock file can name hundreds of downloads, all from one server. */
+const DOWNLOADS = 16;
 
 /** The ref under which a tree's locations record is kept, for prebuilt(). */
 const locations_key = (root: Hash) => sha256_text(`lowland.build.locations/1\0${root}`);
@@ -222,8 +228,13 @@ export function store_trees(store: Store, signal?: AbortSignal): Trees {
       if (!entries) {
         entries = (async () => {
           const blob = await store.get(hash, reading);
-          if (!blob) throw new Error(`the store has no tree object ${hash}`);
-          return decodeTree(new Uint8Array(await blob.arrayBuffer()));
+          if (!blob) throw new MissingObject(`the store has no tree object ${hash}`);
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          try {
+            return decodeTree(bytes);
+          } catch (error) {
+            throw await damaged(store, [hash], `cannot read the tree object ${hash}`, error);
+          }
         })();
         cache.set(hash, entries);
         entries.catch(() => cache.delete(hash));
@@ -453,8 +464,50 @@ function describe(entry: TreeEntry | undefined): string {
  * stored, trees are merged, and exec steps run unless the store already has
  * their output. Each artifact is built once, however often it appears.
  * Build a whole graph in one call, then use the result.
+ *
+ * A cached result is trusted to be whole, so its files are only read when
+ * something needs them. If that finds one missing or damaged, the build
+ * starts over, checking every cached result and rebuilding those with files missing.
  */
 export async function build(artifact: Artifact, options: BuildOptions): Promise<BuildResult> {
+  try {
+    return await build_once(artifact, options, false);
+  } catch (error) {
+    if (options.shell || !lost_object(error)) throw error;
+    options.signal?.throwIfAborted();
+    return build_once(artifact, options, true);
+  }
+}
+
+/** Whether a build failed for want of an object, perhaps while running a step. */
+function lost_object(error: unknown): boolean {
+  for (let cause = error; cause instanceof Error; cause = cause.cause)
+    if (cause instanceof MissingObject) return true;
+  return false;
+}
+
+/** Whether the store has every directory and file of a cached result. */
+async function is_whole(store: Store, trees: Trees, built: Built, signal: AbortSignal) {
+  const read = files(store, built.packs, signal);
+  const visit = async (entry: TreeEntry): Promise<void> => {
+    if (entry.kind === "file") await read(entry.hash, entry.size);
+    if (entry.kind === "dir")
+      for (const child of await trees.read(entry.hash, signal)) await visit(child);
+  };
+  try {
+    await visit(to_entry("out", built));
+    return true;
+  } catch (error) {
+    if (error instanceof MissingObject) return false;
+    throw error;
+  }
+}
+
+async function build_once(
+  artifact: Artifact,
+  options: BuildOptions,
+  verify: boolean,
+): Promise<BuildResult> {
   const { store, scratch, executor = machineExecutor, onProgress, shell } = options;
   const failure = new AbortController();
   const signal = options.signal
@@ -465,6 +518,7 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
   // Disk and read on a completed result outlive the build signal.
   const active: Trees = { read: (hash) => trees.read(hash, signal), write: trees.write };
   const limit = limiter(options.jobs ?? 1, failure);
+  const downloads = limiter(DOWNLOADS, failure);
   const memo = new WeakMap<object, Promise<Built>>();
   const steps = new Map<Hash, Promise<Built>>();
   // One memo for both operations; its keys name the operation.
@@ -486,6 +540,8 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
         return source.url.href;
       case "prebuilt":
         return `prebuilt(${source.hash.slice(0, 12)}…)`;
+      case "derive":
+        return origin(await derived(source), names);
       case "image": {
         const from = await origin(source.image, []);
         return from ? `the image ${from}` : undefined;
@@ -515,6 +571,23 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
       default:
         return undefined;
     }
+  };
+
+  const derivations = new WeakMap<object, Promise<Artifact>>();
+  /** The artifact a derive() stands for, made once so that its parts are shared. */
+  const derived = (source: Artifact["source"] & { kind: "derive" }): Promise<Artifact> => {
+    let made = derivations.get(source);
+    if (!made) {
+      made = (async () => {
+        const built = await realize(source.file);
+        if (built.kind !== "file")
+          throw new TypeError(`derive()'s file is a ${built.kind}, not a file`);
+        const blob = await files(store, built.packs, signal)(built.hash, built.size);
+        return source.make(await blob.text());
+      })();
+      derivations.set(source, made);
+    }
+    return made;
   };
 
   type Input = {
@@ -562,7 +635,7 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
   const read = (url: URL): Promise<Blob> => {
     if (options.offline && /^https?:$/.test(url.protocol))
       throw new Error(`cannot fetch ${url.href} offline`);
-    return platform.read(url, signal);
+    return downloads(() => platform.read(url, signal));
   };
 
   const host = async (url: URL): Promise<Built> => {
@@ -609,6 +682,11 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
   const file = async (source: Artifact["source"] & { kind: "file" | "fetch" }): Promise<Built> => {
     if (source.kind === "fetch") {
       let blob = await store.get(source.hash, signal);
+      // Nothing records a download's size, so a cut-off one would go unnoticed.
+      if (blob && (await platform.sha256Blob(blob)) !== source.hash) {
+        await store.discard?.(source.hash);
+        blob = await store.get(source.hash, signal);
+      }
       if (!blob) {
         if (!store.writable)
           throw new Error(`read-only store has no file ${source.hash} for ${source.url.href}`);
@@ -639,18 +717,21 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
     const key = await image_key(
       value.source.kind === "fetch" ? value.source.hash : (await file()).hash,
     );
-    const record = await read_record(store, key, signal);
+    const record = await read_record(store, key, decodeResult, signal);
     signal.throwIfAborted();
     if (record) {
-      const { output, packs } = decodeResult(record);
+      const { output, packs } = record;
       if (output.kind !== "dir") throw new TypeError(`cached image ${key} is not a tree`);
-      return from_entry(output, packs);
+      const root = from_entry(output, packs);
+      if (!verify || (await is_whole(store, active, root, signal))) return root;
     }
     if (!store.writable) throw new Error(`read-only store has no result for image ${key}`);
     // An image produced inside another pack must also be addressable as
     // a standalone pack before its index can refer to it by hash.
     const built = await file();
     let blob = await store.get(built.hash, signal);
+    if (blob && blob.size !== built.size)
+      throw await damaged(store, [built.hash], `the image ${built.hash} is damaged`);
     if (!blob) {
       blob = await files(store, built.packs, signal)(built.hash, built.size);
       await store.put(blob, built.hash);
@@ -740,10 +821,11 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
     if (!step) {
       step = (async () => {
         const started = performance.now();
-        const record = value === shell?.target ? undefined : await read_record(store, key, signal);
+        const cached =
+          value === shell?.target ? undefined : await read_record(store, key, decodeResult, signal);
         signal.throwIfAborted();
-        if (record) {
-          const { output, packs } = decodeResult(record);
+        const hit = cached && from_entry(cached.output, cached.packs);
+        if (hit && (!verify || (await is_whole(store, active, hit, signal)))) {
           onProgress?.({
             type: "done",
             key,
@@ -751,7 +833,7 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
             cached: true,
             ms: performance.now() - started,
           });
-          return from_entry(output, packs);
+          return hit;
         }
         if (!store.writable) throw new Error(`read-only store has no result for ${what} (${key})`);
         return limit(async () => {
@@ -840,11 +922,14 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
       case "host":
         return host(source.url);
       case "prebuilt": {
-        const bytes = await read_record(store, await locations_key(source.hash), signal);
-        if (!bytes)
+        const key = await locations_key(source.hash);
+        const packs = await read_record(store, key, decodeLocations, signal);
+        if (!packs)
           throw new Error(`the store doesn't know where the files of tree ${source.hash} are`);
-        return { kind: "tree", hash: source.hash, packs: decodeLocations(bytes) };
+        return { kind: "tree", hash: source.hash, packs };
       }
+      case "derive":
+        return realize(await derived(source));
       case "union":
       case "merge": {
         const op = source.kind;
@@ -1019,9 +1104,14 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
     throw error;
   });
   signal.throwIfAborted();
+  if (options.whole && !(await is_whole(store, active, built, signal)))
+    throw new MissingObject("the store lacks some of the result");
   // Exec and image results already record locations when produced. A
   // composed root needs its own record for prebuilt() to reopen it.
-  if (store.writable && ["tree", "union", "merge", "select", "host"].includes(artifact.source.kind))
+  if (
+    store.writable &&
+    ["tree", "union", "merge", "select", "host", "derive"].includes(artifact.source.kind)
+  )
     await record_tree(built);
   signal.throwIfAborted();
   return {
@@ -1040,7 +1130,7 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
       }
       if (at.kind !== "file")
         throw new TypeError(`${path || "the result"} is a ${at.kind}, not a file`);
-      return (await store.get(at.hash)) ?? files(store, at.packs)(at.hash, at.size);
+      return files(store, at.packs)(at.hash, at.size);
     },
   };
 }

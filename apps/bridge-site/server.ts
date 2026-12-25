@@ -4,7 +4,11 @@ import { createServer, type Server } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
-import { testAsset } from "../../scripts/test-assets.ts";
+import { build, read } from "../../packages/lowland/test/build.ts";
+import { busybox_image } from "../../packages/lowland/test/images.ts";
+
+// Built before the server starts to listen.
+const rootfs = await read(await build(busybox_image));
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "public");
@@ -120,23 +124,7 @@ const main = createServer(async (request, response) => {
     return;
   }
   if (pathname === "/rootfs.erofs") {
-    let path;
-    try {
-      path = await testAsset("rootfs.erofs");
-    } catch (error) {
-      console.error(
-        "failed to build rootfs.erofs:",
-        error instanceof Error && "stderr" in error ? error.stderr : error,
-      );
-      return void response.writeHead(500).end();
-    }
-    try {
-      if (!statSync(path).isFile()) throw new Error("not a file");
-    } catch {
-      return void response.writeHead(404).end();
-    }
-    response.writeHead(200, { ...headers, "Content-Type": "application/octet-stream" });
-    createReadStream(path).pipe(response);
+    response.writeHead(200, { ...headers, "Content-Type": "application/octet-stream" }).end(rootfs);
     return;
   }
   if (pathname.startsWith("/node_modules/")) {

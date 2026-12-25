@@ -167,6 +167,16 @@ async function read_resources(url: URL) {
   };
 }
 
+/** Explains a kernel from another version, which would only give a LinkError. */
+function check_imports(vmlinux: WebAssembly.Module, imports: WebAssembly.Imports) {
+  for (const { module, name } of WebAssembly.Module.imports(vmlinux))
+    if (imports[module]?.[name] === undefined)
+      throw new Error(
+        `the kernel is from another version of lowland: it imports ${module}.${name}, which this ` +
+          "one doesn't have (in a checkout, run `pnpm artifacts` from the root to update it)",
+      );
+}
+
 let resources: ReturnType<typeof read_resources> | undefined;
 function load_resources(kernel?: URL) {
   if (kernel) return read_resources(kernel);
@@ -632,6 +642,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       }),
     } satisfies Imports;
 
+    check_imports(vmlinux, imports);
     booted_instance = (await WebAssembly.instantiate(vmlinux, imports)) as Instance;
     if (!current()) return;
     // The kernel's first threads can take these as they boot.

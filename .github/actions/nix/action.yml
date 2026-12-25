@@ -1,0 +1,26 @@
+name: Set up Nix builds
+description: >-
+  Installs Nix with its sandbox on, and our binary cache. Without the sandbox
+  each build runs in a directory with a random name, which can end up in the
+  output, and the seeds are checked against a hash.
+inputs:
+  cachix-token:
+    description: Token for the linuxwasm cache
+    required: true
+runs:
+  using: composite
+  steps:
+    # Ubuntu doesn't let other programs create user namespaces by default.
+    - shell: bash
+      run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+    - uses: nixbuild/nix-quick-install-action@v35
+      with:
+        nix_conf: |
+          sandbox = true
+          sandbox-fallback = false
+    - uses: cachix/cachix-action@v17
+      with:
+        name: linuxwasm
+        authToken: ${{ inputs.cachix-token }}
+        # These change with nearly every commit, and are quick to make again.
+        pushFilter: "-(lowland|lowland-dist|lowland-machine|template-port-[a-z]+)-0\\.0\\.0$|-vm-test-|-port-assets$"

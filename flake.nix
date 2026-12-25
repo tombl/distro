@@ -32,22 +32,20 @@
           );
 
       # The scope with its namespaces flattened, for the CLI and CI: the
-      # distro's packages, the JavaScript packages, and the apps, each by its
-      # own name. A name may only mean one thing.
+      # distro's packages and the JavaScript packages, each by its own name. A name may only mean one thing.
       flatten =
         wasmpkgs:
         let
           sets = [
             wasmpkgs
             wasmpkgs.jsPackages
-            wasmpkgs.apps
           ];
           names = lib.concatMap (set: builtins.attrNames (lib.filterAttrs (_: lib.isDerivation) set)) sets;
           duplicates = lib.filter (name: lib.count (other: other == name) names > 1) (lib.unique names);
         in
         assert lib.assertMsg (
           duplicates == [ ]
-        ) "wasmpkgs, jsPackages and apps all define ${lib.concatStringsSep ", " duplicates}";
+        ) "wasmpkgs and jsPackages both define ${lib.concatStringsSep ", " duplicates}";
         lib.foldl' (flat: set: flat // set) { } sets;
     in
     {
@@ -56,15 +54,12 @@
       # packages output.
       legacyPackages = eachSystem (
         { pkgs, ... }:
-        import ./distro {
-          inherit pkgs;
-          sourceVersion = toString self.lastModified;
-        }
+        import ./distro { inherit pkgs; }
       );
 
       # The flattened scope's derivations. Artifacts a package owns hang off
-      # it as passthru, so `nix build .#site` builds the site and
-      # `nix build .#site.rootfs` its image.
+      # it as passthru, so `nix build .#lowland` builds the npm
+      # package and `nix build .#lowland.rootfs` the image it ships.
       packages = eachSystem ({ wasmpkgs, ... }: lib.filterAttrs (_: lib.isDerivation) (flatten wasmpkgs));
 
       checks = eachSystem (
@@ -82,9 +77,9 @@
             wasmpkgs
             ;
         }
+        // lib.mapAttrs' (name: lib.nameValuePair "packaging-${name}") wasmpkgs.packaging-tests
         // {
           by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
-          typecheck = wasmpkgs.callPackage ./distro/build-support/node/typecheck.nix { };
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
             cp -r ${self} tree
             chmod -R u+w tree
@@ -92,23 +87,6 @@
             treefmt --ci
             touch $out
           '';
-        }
-      );
-
-      # All validations remain conventional flake checks. This view only gives
-      # CI enough semantic information to isolate scheduler-sensitive checks;
-      # derivations opt in with passthru.ci.heavy rather than naming conventions.
-      ciJobs = eachSystem (
-        { pkgs, ... }:
-        let
-          system = pkgs.stdenv.hostPlatform.system;
-          checks = self.checks.${system};
-          isHeavy = _name: check: check.ci.heavy or false;
-        in
-        {
-          builds = self.packages.${system};
-          checks = lib.filterAttrs (name: check: !(isHeavy name check)) checks;
-          heavyChecks = lib.filterAttrs isHeavy checks;
         }
       );
 
@@ -163,70 +141,13 @@
 
       apps = eachSystem (
         { pkgs, wasmpkgs, ... }:
-        let
-          siteDeploy = pkgs.writeShellScript "site-deploy" ''
-            set -euo pipefail
-            root="$(git rev-parse --show-toplevel)"
-            cd "$root"
-            chmod -R u+w deploy 2>/dev/null || true
-            rm -rf deploy
-            cp -rL ${wasmpkgs.apps.site} deploy
-            chmod -R u+w deploy
-            exec ${pkgs.wrangler}/bin/wrangler \
-              deploy "$@" --config apps/site/wrangler.toml
-          '';
-        in
         {
-          artifacts = {
+          default = {
             type = "app";
-            program = lib.getExe (
-              pkgs.writeShellApplication {
-                name = "materialize-artifacts";
-                runtimeInputs = [ pkgs.coreutils ];
-                text = ''
-                  if [[ ! -f package.json || ! -d packages/lowland ]]; then
-                    echo "artifacts must be materialized from the repository root" >&2
-                    exit 1
-                  fi
-                  ${wasmpkgs.node-workspace.installBuilt {
-                    assets = lib.attrValues wasmpkgs.jsPackages.lowland.assets;
-                  }}
-                '';
-              }
-            );
+            program = "${pkgs.writeShellScript "lowland" ''
+              exec ${lib.getExe pkgs.nodejs_26} ${wasmpkgs.jsPackages.lowland}/dist/cli/cli.js "$@"
+            ''}";
           };
-
-          site-artifacts = {
-            type = "app";
-            program = lib.getExe (
-              pkgs.writeShellApplication {
-                name = "materialize-site-artifacts";
-                runtimeInputs = [ pkgs.coreutils ];
-                text = ''
-                  test -d apps/site && test -d packages/lowland || exit 1
-                  ${wasmpkgs.node-workspace.installBuilt {
-                    assets = with wasmpkgs.jsPackages.lowland.assets; [
-                      kernel
-                      agent
-                    ];
-                  }}
-                  install -Dm0644 ${wasmpkgs.apps.site.rootfs} apps/site/assets/rootfs.erofs
-                '';
-              }
-            );
-          };
-
-          runner = {
-            type = "app";
-            program = lib.getExe wasmpkgs.jsPackages.runner;
-          };
-
-          wrangler-deploy = {
-            type = "app";
-            program = "${siteDeploy}";
-          };
-
-          default = self.apps.${pkgs.stdenv.hostPlatform.system}.runner;
         }
       );
 

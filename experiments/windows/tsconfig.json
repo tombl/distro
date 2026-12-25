@@ -1,0 +1,5 @@
+// ../../scripts/build.ts needs tsconfig.base.json's web types.
+{
+  "extends": ["../../tsconfig.node.json", "../../tsconfig.base.json"],
+  "include": ["*.ts"]
+}

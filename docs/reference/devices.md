@@ -869,7 +869,8 @@ addressed by port.
 connect(port: number, options?: ConnectOptions): Promise<VsockConnection>;
 ```
 
-Connects to a vsock listener on `port` in the guest.
+Connects to a vsock listener on `port` in the guest. Rejects as soon as
+the guest refuses the connection or the machine ends.
 
 ### VsockDevice.listen()
 
