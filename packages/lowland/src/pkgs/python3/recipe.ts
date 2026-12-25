@@ -9,7 +9,7 @@ import pin from "./source.json" with { type: "json" };
 // loading, and so no ctypes. Without mmap() there is no mmap module and no
 // multiprocessing.shared_memory.
 //
-// Without fork(), the patch makes subprocess and multiprocessing start
+// Without fork(), a patch makes subprocess and multiprocessing start
 // programs with posix_spawn(), and refuse the options it can't do.
 export default /* @__PURE__ */ lib.pkg(
   ({
@@ -29,7 +29,10 @@ export default /* @__PURE__ */ lib.pkg(
     license:
       "Python-2.0.1 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 AND CC0-1.0 AND dtoa",
     src: lib.source(pin, {
-      patches: [host(new URL("./patches/process-posix-spawn.patch", import.meta.url))],
+      patches: [
+        host(new URL("./patches/process-posix-spawn.patch", import.meta.url)),
+        host(new URL("./patches/c-recursion-limit.patch", import.meta.url)),
+      ],
     }),
     buildDeps: [zlib, bzip2.dev, xz, sqlite3.dev, readline, ncurses.dev, openssl.dev],
     // The terminal database, and OpenSSL's configuration and certificates.
@@ -46,7 +49,7 @@ export default /* @__PURE__ */ lib.pkg(
       ac_cv_prog_cc_g=no LIBREADLINE_LIBS="-lreadline -lncursesw" \
       py_cv_module__posixsubprocess=n/a py_cv_module_mmap=n/a \
       py_cv_module__ctypes=n/a py_cv_module__posixshmem=n/a
-    # musl has it, and the patch uses it, but configure doesn't look.
+    # musl has it, and a patch uses it, but configure doesn't look.
     echo '#define HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR_NP 1' >> pyconfig.h
     make -j"$CORES"
     make DESTDIR="$out" install

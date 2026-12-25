@@ -226,6 +226,18 @@ assert os.spawnv(os.P_WAIT, "/no/such/file", ["file"]) == 127
 _, status = os.waitpid(os.spawnvp(os.P_NOWAIT, "sh", ["sh", "-c", "kill $$"]), 0)
 assert os.waitstatus_to_exitcode(status) == -15, status
 
+# Endless recursion in C raises an exception before it overflows the stack.
+class Endless:
+    pass
+Endless.__repr__ = Endless.__str__
+for function in (str, repr):
+    try:
+        function(Endless())
+    except RecursionError:
+        pass
+    else:
+        raise AssertionError("endless recursion did not raise RecursionError")
+
 # Session and process-group controls map directly to musl spawn attributes.
 identity = "import os; print(os.getpid(), os.getsid(0), os.getpgrp())"
 r = subprocess.run(
