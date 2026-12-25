@@ -82,17 +82,18 @@ index f98a94eed4c7..ec5300112e20 100644
              "enable peephole optimization for regexp bytecode")
  DEFINE_BOOL(regexp_results_cache, true, "enable the regexp results cache")
 diff --git a/deps/v8/src/objects/js-regexp.cc b/deps/v8/src/objects/js-regexp.cc
-index 31ebbdf22126..c1d95cd27c40 100644
+index 31ebbdf22126..0c949cebfe40 100644
 --- a/deps/v8/src/objects/js-regexp.cc
 +++ b/deps/v8/src/objects/js-regexp.cc
-@@ -414,13 +414,13 @@ void IrRegExpData::ResetLastTierUpTick() {
+@@ -414,20 +414,29 @@ void IrRegExpData::ResetLastTierUpTick() {
    set_ticks_until_tier_up(tier_up_ticks + 1);
  }
  
 -void IrRegExpData::TierUpTick() {
 +void IrRegExpData::TierUpTick(int ticks) {
    int tier_up_ticks = ticks_until_tier_up();
-   if (tier_up_ticks == 0) {
+-  if (tier_up_ticks == 0) {
++  if (tier_up_ticks == 0 || tier_up_ticks == JSRegExp::kUninitializedValue) {
      return;
    }
  
@@ -101,8 +102,24 @@ index 31ebbdf22126..c1d95cd27c40 100644
  }
  
  void IrRegExpData::MarkTierUpForNextExec() {
+   DCHECK(v8_flags.regexp_tier_up);
++  if (ticks_until_tier_up() == JSRegExp::kUninitializedValue) return;
+   set_ticks_until_tier_up(0);
+ }
+ 
++void IrRegExpData::DisableTierUp() {
++  DCHECK(v8_flags.regexp_tier_up);
++  set_ticks_until_tier_up(JSRegExp::kUninitializedValue);
++  // Native code has no bytecode to interpret, so it's compiled again.
++  if (!has_latin1_bytecode()) clear_latin1_code();
++  if (!has_uc16_bytecode()) clear_uc16_code();
++}
++
+ bool IrRegExpData::ShouldProduceBytecode() {
+   return v8_flags.regexp_interpret_all ||
+          (v8_flags.regexp_tier_up && !MarkedForTierUp());
 diff --git a/deps/v8/src/objects/js-regexp.h b/deps/v8/src/objects/js-regexp.h
-index e24caf2c14c5..174cf0a6f39c 100644
+index e24caf2c14c5..fb611f120cbc 100644
 --- a/deps/v8/src/objects/js-regexp.h
 +++ b/deps/v8/src/objects/js-regexp.h
 @@ -135,7 +135,21 @@ class JSRegExp : public TorqueGeneratedJSRegExp<JSRegExp, JSObject> {
@@ -127,15 +144,18 @@ index e24caf2c14c5..174cf0a6f39c 100644
  
    // Maximum number of captures allowed.
    static constexpr int kMaxCaptures = 1 << 16;
-@@ -274,7 +288,7 @@ class IrRegExpData : public RegExpData {
+@@ -274,8 +288,10 @@ class IrRegExpData : public RegExpData {
    bool CanTierUp();
    bool MarkedForTierUp();
    void ResetLastTierUpTick();
 -  void TierUpTick();
 +  void TierUpTick(int ticks = 1);
    void MarkTierUpForNextExec();
++  // Interprets the regexp from now on, whichever strings it runs on.
++  void DisableTierUp();
    bool ShouldProduceBytecode();
  
+   void DiscardCompiledCodeForSerialization();
 diff --git a/deps/v8/src/regexp/arm/regexp-macro-assembler-arm.h b/deps/v8/src/regexp/arm/regexp-macro-assembler-arm.h
 index c3eea58b1981..9460575b9ecf 100644
 --- a/deps/v8/src/regexp/arm/regexp-macro-assembler-arm.h
@@ -462,7 +482,7 @@ index 7bb2bad0854b..a05d2a130181 100644
                                    RegExp::CallOrigin call_origin,
                                    Address* return_address,
 diff --git a/deps/v8/src/regexp/regexp.cc b/deps/v8/src/regexp/regexp.cc
-index 9614ea3d29f5..e0f76e4edfd1 100644
+index 9614ea3d29f5..4403b14ee1b1 100644
 --- a/deps/v8/src/regexp/regexp.cc
 +++ b/deps/v8/src/regexp/regexp.cc
 @@ -767,7 +767,10 @@ std::unique_ptr<RegExpMacroAssembler> CreateNativeMacroAssembler(
@@ -483,13 +503,25 @@ index 9614ea3d29f5..e0f76e4edfd1 100644
    auto result = code_gen.Assemble(pattern, flags);
 +  if (result.error() == RegExpError::kNoNativeCode) {
 +    // Compiling it from source wouldn't go better, so it stays interpreted.
-+    re_data->set_ticks_until_tier_up(Smi::kMaxValue);
++    re_data->DisableTierUp();
 +    return true;
 +  }
    if (!result.Succeeded()) {
      // We only expect unsupported bytecodes here if assembling failed.
      // This is an internal error, so we won't raise an exception.
-@@ -1004,7 +1012,10 @@ int RegExpImpl::IrregexpExecRaw(Isolate* isolate,
+@@ -957,6 +965,11 @@ int RegExpImpl::IrregexpExecRaw(Isolate* isolate,
+   if (!regexp_data->ShouldProduceBytecode()) {
+     do {
+       EnsureCompiledIrregexp(isolate, regexp_data, subject, is_one_byte);
++      if (regexp_data->ShouldProduceBytecode()) {
++        // There is no native code for the new representation.
++        return IrregexpExecRaw(isolate, regexp_data, subject, index, output,
++                               output_size);
++      }
+       // The stack is used to allocate registers for the compiled regexp code.
+       // This means that in case of failure, the output registers array is left
+       // untouched and contains the capture results from the previous successful
+@@ -1004,7 +1017,10 @@ int RegExpImpl::IrregexpExecRaw(Isolate* isolate,
        if (result == IrregexpInterpreter::RETRY) {
          // The string has changed representation, and we must restart the
          // match. We need to reset the tier up to start over with compilation.
@@ -501,7 +533,7 @@ index 9614ea3d29f5..e0f76e4edfd1 100644
          is_one_byte = String::IsOneByteRepresentationUnderneath(*subject);
          EnsureCompiledIrregexp(isolate, regexp_data, subject, is_one_byte);
        } else {
-@@ -1042,8 +1053,9 @@ std::optional<int> RegExpImpl::IrregexpExec(
+@@ -1042,8 +1058,9 @@ std::optional<int> RegExpImpl::IrregexpExec(
              "RegExpImpl::IrregexpExec\n");
        }
  #endif

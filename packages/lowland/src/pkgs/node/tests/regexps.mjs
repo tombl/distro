@@ -50,6 +50,12 @@ for (let round = 0; round < 300; round++) {
     }
   }
 }
+// Compiled for one-byte strings, and too big to be compiled for others.
+const word = "([\\p{L}\\p{N}_][\\p{L}\\p{M}\\p{N}_]*)";
+const big = new RegExp(Array(40).fill(word).join("\\s+"), "gu");
+for (const text of ["ident word ", "ident \u03a9mega ", "ident word "]) {
+  for (let i = 0; i < 20; i++) mix(text.repeat(1000).replace(big, "<$1>"));
+}
 // Deep backtracking: V8's own stack grows, and past its limit it throws.
 const deep = /^(?:(a)|b)*$/;
 for (const length of [10, 100000, 20000000]) {
