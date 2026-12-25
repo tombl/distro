@@ -1,0 +1,131 @@
+Start programs without fork() or vfork(), and don't set up io_uring.
+
+uv_spawn() already prefers posix_spawn(). It only has to skip its test of
+vfork(), and find posix_spawn_file_actions_addchdir_np() without dlsym(). For
+UV_PROCESS_SETUID and UV_PROCESS_SETGID, which posix_spawn() can't do, clone()
+runs the child's side in a function. io_uring needs mmap(); libuv uses epoll
+without it.
+
+--- a/src/unix/linux.c
++++ b/src/unix/linux.c
+@@ -555,6 +555,7 @@ static void uv__iou_init(int epollfd,
+                          struct uv__iou* iou,
+                          uint32_t entries,
+                          uint32_t flags) {
++#ifndef __wasm__  /* No mmap(). */
+   struct uv__io_uring_params params;
+   struct epoll_event e;
+   size_t cqlen;
+@@ -676,16 +677,19 @@ fail:
+     munmap(sqe, sqelen);
+ 
+   uv__close(ringfd);
++#endif
+ }
+ 
+ 
+ static void uv__iou_delete(struct uv__iou* iou) {
++#ifndef __wasm__
+   if (iou->ringfd > -1) {
+     munmap(iou->sq, iou->maxlen);
+     munmap(iou->sqe, iou->sqelen);
+     uv__close(iou->ringfd);
+     iou->ringfd = -1;
+   }
++#endif
+ }
+ 
+ 
+--- a/src/unix/process.c
++++ b/src/unix/process.c
+@@ -491,7 +491,8 @@ static void uv__spawn_init_posix_spawn(void) {
+    * that don't exist. See https://github.com/libuv/libuv/issues/5240.
+    */
+ #else
+-#if !defined(__linux__) && !defined(_AIX) && !defined(__PASE__)
++#if defined(__wasm__) || \
++    (!defined(__linux__) && !defined(_AIX) && !defined(__PASE__))
+   posix_spawn_works = 1;
+ #elif !defined(__ANDROID__)
+   pid_t pid;
+@@ -514,11 +515,17 @@ static void uv__spawn_init_posix_spawn(void) {
+ 
+   /* Try to locate all new functions at runtime.
+    * Expected on macOS, glibc, and musl. */
++#ifdef __wasm__
++  /* dlsym() finds nothing in a static program. */
++  posix_spawn_fncs.file_actions.addchdir =
++      posix_spawn_file_actions_addchdir_np;
++#else
+   posix_spawn_fncs.file_actions.addchdir =
+     dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addchdir");
+   if (posix_spawn_fncs.file_actions.addchdir == NULL)
+     posix_spawn_fncs.file_actions.addchdir =
+       dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addchdir_np");
++#endif
+ 
+ #ifdef __APPLE__
+   /* Init feature detection for POSIX_SPAWN_SETSID flag. */
+@@ -899,11 +906,39 @@ error:
+ }
+ 
+ 
++#ifdef __wasm__
++#include <sched.h>
++
++struct uv__process_child_args {
++  const uv_process_options_t* options;
++  int stdio_count;
++  int (*pipes)[2];
++  int error_fd;
++};
++
++
++static int uv__process_child_start(void* arg) {
++  struct uv__process_child_args* args;
++
++  args = arg;
++  uv__process_child_init(args->options,
++                         args->stdio_count,
++                         args->pipes,
++                         args->error_fd);
++  abort();
++}
++#endif
++
++
+ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+                                          int stdio_count,
+                                          int (*pipes)[2],
+                                          int error_fd,
+                                          pid_t* pid) {
++#ifdef __wasm__
++  struct uv__process_child_args args = { options, stdio_count, pipes, error_fd };
++  char* stack;
++#endif
+   sigset_t signewset;
+   sigset_t sigoldset;
+ 
+@@ -921,6 +956,14 @@ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+   if (pthread_sigmask(SIG_BLOCK, &signewset, &sigoldset) != 0)
+     abort();
+ 
++#ifdef __wasm__
++  /* The child gets a copy of the memory. Fails if there are other threads. */
++  *pid = -1;
++  stack = uv__malloc(64 * 1024);
++  if (stack != NULL)
++    *pid = clone(uv__process_child_start, stack + 64 * 1024, SIGCHLD, &args);
++  uv__free(stack);
++#else
+   *pid = fork();
+ 
+   if (*pid == 0) {
+@@ -928,6 +971,7 @@ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+     uv__process_child_init(options, stdio_count, pipes, error_fd);
+     abort();
+   }
++#endif
+ 
+   if (pthread_sigmask(SIG_SETMASK, &sigoldset, NULL) != 0)
+     abort();

@@ -1,0 +1,70 @@
+Start threads through a function of the type pthread_create() calls.
+
+uv_thread_create() passes it a function that returns nothing as one that returns
+a pointer. C leaves calling that undefined, and in WebAssembly the call traps.
+
+--- a/src/unix/thread.c
++++ b/src/unix/thread.c
+@@ -135,6 +135,24 @@ int uv_thread_detach(uv_thread_t *tid) {
+ }
+ 
+ 
++#ifdef __wasm__
++struct uv__thread_start {
++  void (*entry)(void* arg);
++  void* arg;
++};
++
++
++static void* uv__thread_start(void* arg) {
++  struct uv__thread_start start;
++
++  start = *(struct uv__thread_start*) arg;
++  uv__free(arg);
++  start.entry(start.arg);
++  return NULL;
++}
++#endif
++
++
+ int uv_thread_create_ex(uv_thread_t* tid,
+                         const uv_thread_options_t* params,
+                         void (*entry)(void *arg),
+@@ -146,11 +164,15 @@ int uv_thread_create_ex(uv_thread_t* tid,
+   size_t stack_size;
+   size_t min_stack_size;
+ 
++#ifdef __wasm__
++  struct uv__thread_start* start;
++#else
+   /* Used to squelch a -Wcast-function-type warning. */
+   union {
+     void (*in)(void*);
+     void* (*out)(void*);
+   } f;
++#endif
+ 
+   stack_size =
+       params->flags & UV_THREAD_HAS_STACK_SIZE ? params->stack_size : 0;
+@@ -177,8 +199,21 @@ int uv_thread_create_ex(uv_thread_t* tid,
+       abort();
+   }
+ 
++#ifdef __wasm__
++  start = uv__malloc(sizeof(*start));
++  if (start == NULL) {
++    err = ENOMEM;
++  } else {
++    start->entry = entry;
++    start->arg = arg;
++    err = pthread_create(tid, attr, uv__thread_start, start);
++    if (err)
++      uv__free(start);
++  }
++#else
+   f.in = entry;
+   err = pthread_create(tid, attr, f.out, arg);
++#endif
+ 
+   if (attr != NULL)
+     pthread_attr_destroy(attr);
