@@ -326,7 +326,7 @@ async function fetchBytes(path) {
 
 const bootInitramfs = fetchBytes("/boot.cpio");
 
-async function runInstalledSystem(path, cpus) {
+async function runInstalledSystem(path, cpus, args = []) {
   const [initcpio, disk] = await Promise.all([bootInitramfs, fetchBytes(path)]);
   const root = blockDevice({
     capacity: disk.byteLength,
@@ -374,6 +374,7 @@ async function runInstalledSystem(path, cpus) {
   });
 
   const machine = await bootMachine({
+    args,
     cpus,
     plugins: [bootConsole(outputStream()), root, consoleDevice(input, outputStream()), vsock],
     initcpio,
@@ -393,6 +394,12 @@ globalThis.remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2
 globalThis.posixSpawnHandoffStress = () => runInstalledSystem("/posix-spawn-stress.erofs", 1);
 
 globalThis.growWhileThreadsEnd = () => runInstalledSystem("/grow-while-threads-end.erofs", 4);
+
+// Without `endless`, the engine must be able to stop a loop in Wasm.
+globalThis.killBusy = (endless) =>
+  runInstalledSystem("/kill-busy.erofs", 4, endless ? ["ENDLESS=1"] : []);
+
+globalThis.shareBusyCpu = () => runInstalledSystem("/busy-cpu.erofs", 1);
 
 globalThis.opfsVirtioFileSystem = async () => {
   const storage = await navigator.storage.getDirectory();
