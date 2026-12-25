@@ -14,8 +14,8 @@ Subject: [PATCH] compiler: build wasm32-linux programs with the system's Clang
  src/codegen/llvm.zig             | 40 ++++++++++++++++++++++++--
  src/link/Lld.zig                 | 48 ++++++++++++++++++++++++++++----
  src/main.zig                     |  6 +++-
- src/target.zig                   |  8 ++++++
- 11 files changed, 130 insertions(+), 13 deletions(-)
+ src/target.zig                   |  9 ++++++
+ 11 files changed, 131 insertions(+), 13 deletions(-)
 
 diff --git a/lib/compiler/Maker/Watch.zig b/lib/compiler/Maker/Watch.zig
 index 563c74a6..50175ff4 100644
@@ -321,7 +321,7 @@ index 7d9d7e8e..4770230e 100644
              .root = try .fromRoot(arena, dirs, .zig_lib, "compiler"),
              .root_src_path = options.root_src_path,
 diff --git a/src/target.zig b/src/target.zig
-index 6234c11a..d2e50d1a 100644
+index 6234c11a..4cbb9fc3 100644
 --- a/src/target.zig
 +++ b/src/target.zig
 @@ -114,7 +114,14 @@ pub fn alwaysSingleThreaded(target: *const std.Target) bool {
@@ -347,3 +347,11 @@ index 6234c11a..d2e50d1a 100644
      switch (target.os.tag) {
          .plan9 => return .no,
          else => {},
+@@ -478,6 +486,7 @@ pub fn canBuildLibUbsanRt(target: *const std.Target) enum { no, yes, llvm_only,
+ /// Whether libzigc can fill-in the gaps of an existing libc
+ /// or *is* the libc of the target.
+ pub fn wantsZigC(target: *const std.Target, link_mode: std.lang.LinkMode) bool {
++    if (isWasmLinux(target)) return false; // The system's cc links musl.
+     return (target.isMuslLibC() and link_mode == .static) or target.isWasiLibC() or target.isMinGW();
+ }
+ 
