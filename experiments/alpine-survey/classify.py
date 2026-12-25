@@ -82,6 +82,7 @@ HAND = {
     "eudev": ("file or shared mmap", "configure requires mmap()"), "lvm2": ("file or shared mmap", "configure requires mmap()"),
     "libpipeline": ("fork", "configure requires fork()"), "grep": ("no port for wasm32", "gnulib's stack overflow handler"), "diffutils": ("no port for wasm32", "gnulib's stack overflow handler"),
     "procps-ng": ("missing dependency", "-lintl"), "aspell": ("missing dependency", "-lintl"), "avahi": ("missing dependency", "-lintl"),
+    "aom": ("toolchain option", "CMake: The install of the target requires changing an RPATH"),
     "json-c": ("clang's warnings with -Werror", "an unused variable in a test"), "bind": ("dlopen", "configure refuses a static build"), "sudo": ("anonymous mmap", "mmap_alloc.c"),
     "gettext": ("harness", "autopoint"), "libunistring": ("harness", "time limit"), "snappy": ("harness", "static and shared options clash"), "protobuf": ("harness", "fetches at build time"), "nspr": ("harness", "its build tool nsinstall"),
 }

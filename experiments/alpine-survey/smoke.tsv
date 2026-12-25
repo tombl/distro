@@ -1,0 +1,45 @@
+package	random_sample	result	note
+check	yes	ok	
+fontconfig	yes	ok	
+libtool	yes	ok	
+nano	yes	ok	given a terminal description, which ncurses' cross build leaves out
+xcb-util	yes	ok	only what works without an X server
+libxslt	yes	ok	
+popt	yes	ok	
+mpdecimal	yes	ok	
+libxt	yes	ok	only what works without an X server
+readline	yes	ok	
+zlib	yes	ok	
+libcap-ng	yes	ok	
+libsodium	yes	ok	
+libevent	yes	ok	
+libxau	yes	ok	
+less	yes	ok	
+libxfixes	yes	ok	only what works without an X server
+libmnl	yes	ok	
+libtasn1	yes	ok	
+mawk	yes	fails	"pipes not supported": configure found no fork() and left them out
+cpio	no	ok	
+db	no	ok	
+gzip	no	ok	
+libx11	no	ok	
+libxcb	no	ok	
+libxdmcp	no	ok	
+libxml2	no	ok	
+ncurses	no	ok	
+nettle	no	ok	
+pixman	no	ok	
+xxhash	no	ok	
+xz	no	ok	
+fribidi	no	ok	
+libpaper	no	ok	
+libice	no	ok	
+libmd	no	ok	
+libxrender	no	ok	
+expat	no	ok	
+libpng	no	ok	
+acl	no	fails	setfacl: Not supported, from the filesystem; not traced
+sqlite	no	ok	with a fix: two of its own options
+glib	no	ok	with a fix: two patches and a new libffi backend
+json-glib	no	ok	with a fix: on that GLib
+libffi	no	ok	with a fix: generated table backend

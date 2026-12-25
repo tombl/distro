@@ -118,7 +118,7 @@ def harvest(logs):
 
 def build(name, beneath=False):
     res, work = (root / d / ("beneath" if beneath else tag) for d in ("res", "work")); work.mkdir(parents=True, exist_ok=True)
-    fixes = ALL_FIXES if beneath else os.environ.get("LW_FIX", "")
+    fixes = ALL_FIXES if beneath else os.environ.get("LW_FIX", "").replace(",", " ")
     out = res / name; shutil.rmtree(out, ignore_errors=True); out.mkdir(parents=True)
     w = work / name; shutil.rmtree(w, ignore_errors=True); w.mkdir(); start = time.time()
     r = dict(name=name, needs=closure(name, []))
