@@ -1,7 +1,7 @@
 name: Compare builds with and without the compiler cache
 on:
   push:
-    branches: [check/ccache]
+    branches: [check/ccache-size]
 permissions:
   contents: read
   actions: read
@@ -10,6 +10,7 @@ jobs:
     name: ${{ matrix.package }}
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         package: ["bash","btop","coreutils","curl","diffutils","dropbear","e2fsprogs","file","findutils","gawk","git","grep","jq","less","ncurses","openssl","perl","python3","quickjs","readline","sed","socat","sqlite3","tar","util-linux","vim","zstd"]
     runs-on: ubuntu-24.04
@@ -40,9 +41,9 @@ jobs:
           node packages/lowland/ci/packages.ts seed bootstrap
           mkdir "$RUNNER_TEMP/finished" "$RUNNER_TEMP/work"
           tar -xf "$RUNNER_TEMP/packages.tar.zst" -C "$RUNNER_TEMP/finished"
-          node packages/lowland/ci/compare-ccache.ts ${{ matrix.package }} "$RUNNER_TEMP/finished" "$RUNNER_TEMP/work"
+          node packages/lowland/ci/size-ccache.ts ${{ matrix.package }} "$RUNNER_TEMP/finished" "$RUNNER_TEMP/work"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ccache-${{ matrix.package }}
+          name: size-${{ matrix.package }}
           path: ${{ runner.temp }}/work/result.md
