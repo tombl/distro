@@ -253,6 +253,7 @@ in
       signal-correctness = installedCheck { name = "signal-correctness"; };
       signal-exec = installedCheck { name = "signal-exec"; };
       signal-handler-escape = installedCheck { name = "signal-handler-escape"; };
+      signal-handler-prototype = installedCheck { name = "signal-handler-prototype"; };
       signal-temporary-mask = installedCheck { name = "signal-temporary-mask"; };
       sigsetjmp = sigsetjmpCheck;
       sigsetjmp-handler = sigsetjmpHandlerCheck;
