@@ -1,5 +1,4 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index 4563271..674ae95 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -40,7 +40,10 @@

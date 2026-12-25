@@ -1,8 +1,7 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index 3536573..774bf2b 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -195,7 +195,7 @@ version = "3.9"
+@@ -195,7 +195,7 @@
  [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies.core-foundation-sys]
  version = "0.8.7"
 
@@ -11,4 +10,3 @@ index 3536573..774bf2b 100644
  version = "^0.2.164"
 
  [target."cfg(windows)".dependencies.ntapi]
-# Lowland wasm32 Linux compatibility patch for the exact crate release.

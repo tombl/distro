@@ -1,8 +1,7 @@
 diff --git a/Cargo.toml b/Cargo.toml
-index bbd7720..89f04a9 100644
 --- a/Cargo.toml
 +++ b/Cargo.toml
-@@ -77,7 +77,7 @@ version = "0.19.0"
+@@ -77,7 +77,7 @@
  [dependencies.gix-hash]
  version = "^0.25.1"
 
@@ -11,37 +10,10 @@ index bbd7720..89f04a9 100644
  version = "0.9.10"
 
  [dependencies.nonempty]
-diff --git a/src/lib.rs b/src/lib.rs
-index d8c3a18..d35a810 100644
---- a/src/lib.rs
-+++ b/src/lib.rs
-@@ -19,5 +19,12 @@ use gix_error::{Exn, Message};
- use std::path::Path;
-
-+/// The byte storage used for an opened commit-graph file.
-+#[cfg(not(all(target_arch = "wasm32", target_os = "linux")))]
-+pub type FileData = memmap2::Mmap;
-+/// The byte storage used for an opened commit-graph file.
-+#[cfg(all(target_arch = "wasm32", target_os = "linux"))]
-+pub type FileData = Vec<u8>;
-+
- /// A single commit-graph file.
- ///
- /// All operations on a `File` are local to that graph file. Since a commit graph can span multiple
-@@ -27,7 +34,7 @@ pub struct File {
-     base_graph_count: u8,
-     base_graphs_list_offset: Option<usize>,
-     commit_data_offset: usize,
--    data: memmap2::Mmap,
-+    data: FileData,
-     extra_edges_list_range: Option<std::ops::Range<usize>>,
-     fan: [u32; file::FAN_LEN],
-     oid_lookup_offset: usize,
 diff --git a/src/file/init.rs b/src/file/init.rs
-index 16cf999..d2d77f7 100644
 --- a/src/file/init.rs
 +++ b/src/file/init.rs
-@@ -26,6 +26,6 @@ impl File {
+@@ -26,6 +26,6 @@
      /// Note that `path` is only used for verification of the hash its basename contains, but otherwise
      /// is not of importance.
 -    pub fn new(data: memmap2::Mmap, path: PathBuf) -> Result<File, Exn<Message>> {
@@ -49,7 +21,7 @@ index 16cf999..d2d77f7 100644
          let data_size = data.len();
          if data_size < MIN_FILE_SIZE {
              return Err(message("Commit-graph file too small even for an empty graph").raise());
-@@ -178,15 +178,27 @@ impl TryFrom<&Path> for File {
+@@ -178,15 +178,27 @@
      type Error = Exn<Message>;
 
      fn try_from(path: &Path) -> Result<Self, Self::Error> {
@@ -77,4 +49,28 @@ index 16cf999..d2d77f7 100644
          Self::new(data, path.to_owned())
      }
  }
-# Lowland wasm32 Linux compatibility patch for the exact crate release.
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -19,5 +19,12 @@
+ use std::path::Path;
+
++/// The byte storage used for an opened commit-graph file.
++#[cfg(not(all(target_arch = "wasm32", target_os = "linux")))]
++pub type FileData = memmap2::Mmap;
++/// The byte storage used for an opened commit-graph file.
++#[cfg(all(target_arch = "wasm32", target_os = "linux"))]
++pub type FileData = Vec<u8>;
++
+ /// A single commit-graph file.
+ ///
+ /// All operations on a `File` are local to that graph file. Since a commit graph can span multiple
+@@ -27,7 +34,7 @@
+     base_graph_count: u8,
+     base_graphs_list_offset: Option<usize>,
+     commit_data_offset: usize,
+-    data: memmap2::Mmap,
++    data: FileData,
+     extra_edges_list_range: Option<std::ops::Range<usize>>,
+     fan: [u32; file::FAN_LEN],
+     oid_lookup_offset: usize,

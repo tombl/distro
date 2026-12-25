@@ -1,5 +1,4 @@
 diff --git a/src/lib.rs b/src/lib.rs
-index 84365df..dc56875 100644
 --- a/src/lib.rs
 +++ b/src/lib.rs
 @@ -22,7 +22,11 @@
@@ -15,4 +14,3 @@ index 84365df..dc56875 100644
  compile_error!("Rayon cannot be used when targeting wasi32. Try disabling default features.");
 
  use {
-# Lowland wasm32 Linux compatibility patch for the exact crate release.
