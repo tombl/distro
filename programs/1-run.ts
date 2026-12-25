@@ -1,0 +1,16 @@
+import { build, tree, union } from "lowland/build";
+import { guestAgent, MountFlags } from "lowland/guest";
+import { blockDevice, bootMachine } from "lowland/machine";
+import { diskStore } from "lowland/node";
+import * as pkgs from "lowland/pkgs";
+const mounts = ["dev", "proc", "sys"];
+const root = union(pkgs.busybox(), tree(Object.fromEntries(mounts.map((n) => [`/${n}`, tree({})]))));
+const result = await build(root, { store: diskStore(), jobs: 1, onProgress: (e) => { if (e.type !== "log") console.error(new Date().toISOString().slice(11, 19), e.type, e.label, e.type === "done" ? (e.ms/1000).toFixed(1) + "s" : ""); } });
+const agent = guestAgent();
+await using machine = await bootMachine({ cpus: 1, plugins: [blockDevice(await result.disk()), agent] });
+const guest = await agent.init(machine);
+await guest.fs.mkdir("/system");
+await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+await guest.enterRoot("/system");
+const { status, stdout } = await guest.run(["uname", "-a"]);
+console.log(status, new TextDecoder().decode(stdout));
