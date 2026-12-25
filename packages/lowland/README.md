@@ -7,6 +7,9 @@ low-level machine and virtio device APIs.
 private boot filesystem and vsock transport to a `lowland/machine` machine and
 exposes processes, files and mounts through the returned agent.
 
+`lowland/image` has a small system to start: BusyBox, apk and CA certificates.
+With a network, `apk add` installs more. You can also attach an image of your own.
+
 `lowland/network` connects guests to each other, to the host and to `fetch()`.
 
 ## Installation
@@ -20,19 +23,9 @@ npm install lowland
 ```js
 import { blockDevice, bootMachine } from "lowland/machine";
 import { guestAgent } from "lowland/guest";
+import { rootImage } from "lowland/image";
 
-const rootfs = new Uint8Array(
-  await fetch("/rootfs.erofs").then((response) => response.arrayBuffer()),
-);
-const root = blockDevice({
-  capacity: rootfs.byteLength,
-  read(offset, target) {
-    const source = rootfs.subarray(offset, offset + target.byteLength);
-    target.set(source);
-    return source.byteLength;
-  },
-});
-
+const root = blockDevice(await rootImage());
 const guest = guestAgent();
 await using machine = await bootMachine({
   cpus: 1,
@@ -125,3 +118,4 @@ caching, but not the guest's data page cache.
 The TypeScript and JavaScript sources are available under the MIT license. The
 published package also contains `vmlinux.wasm`, which remains
 `GPL-2.0-only WITH Linux-syscall-note`. The agent image also contains GPL-2.0-only BusyBox and MIT-licensed musl.
+The system image, `rootfs.erofs`, contains those, GPL-2.0-only apk-tools and MPL-2.0 CA certificates.

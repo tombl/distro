@@ -1,5 +1,6 @@
 dist/
 node_modules/
 /agent.img
+/rootfs.erofs
 /vmlinux.wasm
 *.wat.ts

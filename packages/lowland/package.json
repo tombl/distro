@@ -12,6 +12,7 @@
   "files": [
     "agent.img",
     "dist",
+    "rootfs.erofs",
     "vmlinux.wasm"
   ],
   "type": "module",
@@ -27,6 +28,10 @@
     "./guest": {
       "types": "./dist/guest/index.d.ts",
       "default": "./dist/guest/index.js"
+    },
+    "./image": {
+      "types": "./dist/image/index.d.ts",
+      "default": "./dist/image/index.js"
     },
     "./network": {
       "types": "./dist/network/index.d.ts",

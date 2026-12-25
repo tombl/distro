@@ -11,6 +11,8 @@ let
   # own disk.
   agent = callPackage ./agent/package.nix { };
   agentDisk = callPackage ./agent-disk.nix { inherit agent; };
+  # The system image that rootImage() attaches.
+  rootImage = callPackage ./rootfs.nix { };
   rootfs = callPackage ./test-rootfs.nix { };
   ext4Root = callPackage ./test-rootfs.nix {
     format = "ext4";
@@ -89,6 +91,7 @@ let
 
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
       cp ${agentDisk} packages/lowland/agent.img
+      cp ${rootImage} packages/lowland/rootfs.erofs
       pnpm --filter=lowland build
 
       runHook postBuild
@@ -131,6 +134,7 @@ let
     command = ''
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
       cp ${agentDisk} packages/lowland/agent.img
+      cp ${rootImage} packages/lowland/rootfs.erofs
       pnpm --filter=lowland check
       timeout --kill-after=5 300 pnpm --filter=lowland test
     '';
@@ -145,6 +149,7 @@ package
     agent
     agentDisk
     ext4Root
+    rootImage
     rootfs
     wrongRoot
     ;
