@@ -102,6 +102,8 @@ export interface InitMessage {
   spawn_wait: number | null;
   /** Set when this worker succeeds an execing worker. */
   exec: ExecSuccessor | null;
+  /** Set for a COPY clone: where it may wait for its parent's next. */
+  next_fork: NextFork | null;
 }
 /**
  * Sent to a pooled worker as soon as it starts, so that it makes its kernel
@@ -333,11 +335,91 @@ function holding(): Held {
   return { memories, spare: spare && memory_id(spare.memory) };
 }
 
-/** Offers this worker and its kernel instance, now free of the ended thread. */
-function offer(kernel: Kernel): void {
+/*
+ * A shell forks the same memory again and again, and reaching a worker through
+ * the page and instantiating the program take longer than copying the memory.
+ * So the worker of a COPY clone that ended without an exec instantiates the
+ * program once more, then waits a moment before it offers itself to the page.
+ * If the parent forks again meanwhile, it wakes the worker itself, through
+ * these words. One worker at a time waits for each parent.
+ */
+type NextFork = Int32Array<SharedArrayBuffer>;
+const NEXT_FORK_STATE = 0;
+const NEXT_FORK_NONE = 0;
+const NEXT_FORK_WAITING = 1;
+const NEXT_FORK_TAKEN = 2;
+/** The parent ended or runs another image, and forks this memory no more. */
+const NEXT_FORK_CLOSED = 3;
+/** The new thread's part of its InitMessage, once taken. */
+const NEXT_FORK_FN = 1;
+const NEXT_FORK_ARG = 2;
+const NEXT_FORK_SPAWN_WAIT = 3;
+const NEXT_FORK_WORDS = 4;
+const NEXT_FORK_WAIT_MS = 100;
+
+/** The words of each image this worker forked from. */
+const next_forks = new WeakMap<UserContext, NextFork>();
+
+/** The program, instantiated on the spare for the next COPY clone. */
+let next_user: UserSide | null = null;
+
+/** Starts a COPY clone in the worker that waits for it, if one does. */
+function wake_next_fork(next: NextFork, fn: number, arg: number, spawn_wait: number): boolean {
+  if (Atomics.load(next, NEXT_FORK_STATE) !== NEXT_FORK_WAITING) return false;
+  next[NEXT_FORK_FN] = fn;
+  next[NEXT_FORK_ARG] = arg;
+  next[NEXT_FORK_SPAWN_WAIT] = spawn_wait;
+  const state = Atomics.compareExchange(next, NEXT_FORK_STATE, NEXT_FORK_WAITING, NEXT_FORK_TAKEN);
+  if (state !== NEXT_FORK_WAITING) return false;
+  Atomics.notify(next, NEXT_FORK_STATE);
+  return true;
+}
+
+/** Lets go of the worker that waits for context to fork again. */
+function close_next_fork(context: UserContext | null): void {
+  const next = context && next_forks.get(context);
+  if (!next) return;
+  Atomics.store(next, NEXT_FORK_STATE, NEXT_FORK_CLOSED);
+  Atomics.notify(next, NEXT_FORK_STATE);
+}
+
+/** Waits for the parent of the ended COPY clone to fork again, if it may. */
+function wait_for_next_fork({ next_fork: next, ...init }: InitMessage): boolean {
+  if (!next || !next_user || !received) return false;
+  const { memory } = received;
+  const settle = (from: number, to: number) =>
+    Atomics.compareExchange(next, NEXT_FORK_STATE, from, to);
+  if (settle(NEXT_FORK_NONE, NEXT_FORK_WAITING) !== NEXT_FORK_NONE) return false;
+  const waited = Atomics.waitAsync(next, NEXT_FORK_STATE, NEXT_FORK_WAITING, NEXT_FORK_WAIT_MS);
+  void Promise.resolve(waited.value).then(() => {
+    if (settle(NEXT_FORK_WAITING, NEXT_FORK_NONE) !== NEXT_FORK_TAKEN) {
+      next_user = null;
+      post_offer();
+      return;
+    }
+    const fn = next[NEXT_FORK_FN]!;
+    const arg = next[NEXT_FORK_ARG]!;
+    const spawn_wait = next[NEXT_FORK_SPAWN_WAIT]!;
+    Atomics.store(next, NEXT_FORK_STATE, NEXT_FORK_NONE);
+    // Thrown here, an error would only reject a promise.
+    queueMicrotask(() =>
+      start({ ...init, fn, arg, spawn_wait, next_fork: next }, { ...init.user!, memory }),
+    );
+  });
+  return true;
+}
+
+/** Frees this worker and its kernel instance of the ended thread, for another. */
+function offer(kernel: Kernel, init: InitMessage): void {
   thread_ended = false;
   kernel.unbind();
   prewarmed = kernel;
+  if (wait_for_next_fork(init)) return;
+  next_user = null;
+  post_offer();
+}
+
+function post_offer(): void {
   report_collections = true;
   postMessage({ type: "worker_idle", ...holding(), exec_handles: [...exec_modules.keys()] });
 }
@@ -385,6 +467,8 @@ function user_imports({
   copied: boolean;
 }): {
   context: UserContext | null;
+  /** Whether context is still the COPY clone's snapshot. */
+  is_copy: boolean;
   prepare(): void;
   /** Moves the image compiled for exec into its successor. */
   take_exec_image(): ExecImage | null;
@@ -611,6 +695,9 @@ function user_imports({
     get context() {
       return context;
     },
+    get is_copy() {
+      return context_is_copy;
+    },
     prepare() {
       if (context) instance = instantiate(context);
     },
@@ -788,6 +875,7 @@ function user_imports({
       exec_instantiate() {
         // The thread now owns its memory, so it execs in place no more.
         exec_modules.clear();
+        close_next_fork(context);
         // The direct copies hold the memory being replaced.
         copies?.reset();
         if (pending_reuse) {
@@ -1164,6 +1252,30 @@ function prewarm({ vmlinux, memory, exec_modules: modules }: PrewarmMessage) {
   }
 }
 
+function kernel_user(kernel: Kernel, context: UserContext | null, copied: boolean): UserSide {
+  return user_imports({
+    kernel_memory: kernel.memory,
+    get_kernel_instance: () => kernel.instance,
+    copies: kernel.copies,
+    context,
+    copied,
+  });
+}
+
+/**
+ * Instantiates an ended COPY clone's program for the next one. This must come
+ * before the memory is zeroed, or the start function writes the program's data.
+ */
+function instantiate_again(kernel: Kernel, context: UserContext): UserSide | null {
+  try {
+    const user = kernel_user(kernel, { ...context }, true);
+    user.prepare();
+    return user;
+  } catch {
+    return null;
+  }
+}
+
 function start(init: InitMessage, user_context: UserContext | null) {
   const { fn, arg, exec, spawn_wait } = init;
   if (!init.user) {
@@ -1202,17 +1314,16 @@ function start(init: InitMessage, user_context: UserContext | null) {
     }
   }
   const { instance } = kernel;
-  const user = user_imports({
-    kernel_memory: memory,
-    get_kernel_instance: () => instance,
-    copies: kernel.copies,
-    context: context ?? null,
-    copied: init.copy,
-  });
+  const ready = next_user;
+  next_user = null;
+  const user =
+    ready && ready.context!.memory === context?.memory
+      ? ready
+      : kernel_user(kernel, context ?? null, init.copy);
   kernel.bind(user);
   try {
     if (context === undefined) throw new RangeError("user memory allocation failed");
-    user.prepare();
+    if (user !== ready) user.prepare();
   } catch (error) {
     if (spawn_wait === null) throw error;
     report_spawn(memory, spawn_wait, -12, instance);
@@ -1240,12 +1351,14 @@ function start(init: InitMessage, user_context: UserContext | null) {
     if (error !== HALT_KERNEL) throw error;
     // The machine may have ended instead.
     if (thread_ended) {
+      close_next_fork(user.context);
+      if (init.next_fork && user.is_copy) next_user = instantiate_again(kernel, user.context!);
       keep_spare(user.context);
       // Or the spare of a past thread, which a CLONE_VM child kept.
       if (spare && Number.isFinite(platform.spare_memory_idle_ms)) {
         spare_timeout = setTimeout(drop_spare, platform.spare_memory_idle_ms);
       }
-      offer(kernel);
+      offer(kernel, init);
     }
   }
 }
@@ -1277,6 +1390,14 @@ function worker_imports(
 
         if (context && user_memory === UserMemory.Share) shared.add(context.memory);
 
+        let next_fork: NextFork | null = null;
+        if (context && user_memory === UserMemory.Copy) {
+          next_fork = next_forks.get(context) ?? null;
+          if (next_fork && wake_next_fork(next_fork, fn, arg, spawn_wait!)) return 0;
+          next_fork ??= new Int32Array(new SharedArrayBuffer(4 * NEXT_FORK_WORDS));
+          next_forks.set(context, next_fork);
+        }
+
         const direct = new MessageChannel();
         postMessage(
           {
@@ -1300,6 +1421,7 @@ function worker_imports(
           copy: user_memory === UserMemory.Copy,
           spawn_wait,
           exec,
+          next_fork,
         } satisfies InitMessage);
         if (context) {
           direct.port2.postMessage({ memory: context.memory } satisfies UserMemoryMessage);

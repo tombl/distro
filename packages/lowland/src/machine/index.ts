@@ -578,6 +578,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         copy: false,
         spawn_wait: null,
         exec: null,
+        next_fork: null,
       });
       return 0;
     };

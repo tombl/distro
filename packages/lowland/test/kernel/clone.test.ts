@@ -22,6 +22,12 @@ test("a child without CLONE_VM gets a copy of the memory", async (t) => {
   await assertPassed(machine, clone_no_vm);
 });
 
+test("each of many copies has its parent's memory, not the last copy's", async (t) => {
+  const clone_again = await probe(t, "clone-again");
+  await using machine = await bootMachine({ cpus: 2, ...clone_again });
+  await assertPassed(machine, clone_again);
+});
+
 test("a cloned copy has the parent's memory size, however large", async (t) => {
   const clone_memory_size = await probe(t, "clone-memory-size");
   await using machine = await bootMachine({ cpus: 1, ...clone_memory_size });
