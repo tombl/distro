@@ -502,6 +502,8 @@ function user_imports({
           return length;
         }
       },
+      // Growing by nothing returns the size, even after another thread grew it.
+      memory_size: () => context?.memory.grow(0) ?? 0,
       put(to, value, size) {
         const user = user_value(to, size);
         if (!user) return -14; // bad address
