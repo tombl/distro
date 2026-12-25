@@ -28,7 +28,8 @@ pseudoterminals and C++ exceptions work.
 a system call. One stuck in a loop without system calls ignores even
 `SIGKILL`, and keeps its CPU. With one CPU, everything else in the machine
 stops. A thread that spins while waiting for another has the same effect, so
-make it call `sched_yield()` or sleep. To enforce a deadline on code you do not
+make it call `sched_yield()` or sleep. In Safari, such a loop can also hold up
+the page until it ends. To enforce a deadline on code you do not
 control, [stop the whole machine](recipes/programs.md#run-untrusted-code-with-a-deadline).
 
 **Large programs start slowly.** The first run in a machine compiles the whole

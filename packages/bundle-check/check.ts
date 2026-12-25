@@ -93,6 +93,8 @@ interface Result {
   javascript: number;
   excluded: string[];
   workers: number;
+  /** Whether a CPU worker still has the allocation in collection.ts. */
+  polls: boolean;
 }
 
 async function inspect(directory: string, exclude: readonly string[] = []): Promise<Result> {
@@ -102,12 +104,15 @@ async function inspect(directory: string, exclude: readonly string[] = []): Prom
     excluded: [],
     javascript: 0,
     workers: 0,
+    polls: false,
   };
   let text = "";
   for (const file of await files(directory)) {
-    if (/(^|\/)worker-[\w-]+\.js$/.test(file)) result.workers++;
+    const worker = /(^|\/)worker-[\w-]+\.js$/.test(file);
+    if (worker) result.workers++;
     if (file.endsWith(".js")) {
       const contents = await readFile(join(directory, file), "utf8");
+      if (worker && contents.includes("new ArrayBuffer(512)")) result.polls = true;
       result.javascript += Buffer.byteLength(contents);
       text += contents;
     }
@@ -184,6 +189,10 @@ for (const [name, app] of Object.entries(APPS)) {
     const workers = app.assets.includes("kernel") ? 1 : 0;
     if (bundler === "vite" && result.workers !== workers) {
       extra.push(`${result.workers} CPU worker chunks instead of ${workers}`);
+    }
+    // Its only effect is on WebKit's garbage collector, so a minifier may drop it.
+    if (bundler === "vite" && workers && !result.polls) {
+      missing.push("the CPU worker lost the allocation that collection.ts polls with");
     }
     const assets = app.assets.map((asset) => ASSETS[asset]).join(", ") || "none";
     const emitted = Object.values(result.emitted).reduce((total, size) => total + size, 0);
