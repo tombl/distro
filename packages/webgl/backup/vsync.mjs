@@ -1,0 +1,20 @@
+import { createRequire } from "node:module";
+const r = createRequire("/home/user/workspace/repo/packages/browser-tests/package.json");
+const pw = createRequire(r.resolve("@playwright/test"))("playwright");
+const [port, kind] = process.argv.slice(2);
+const b = await pw.chromium.launch({ executablePath: "/home/user/.agent-browser/browsers/chrome-159.0.8154.112/chrome", args: ["--enable-unsafe-swiftshader","--use-angle=swiftshader","--ignore-gpu-blocklist","--no-sandbox"] });
+const p = await b.newPage(); p.on("pageerror", (e) => console.log("pageerror", e.message));
+await p.goto(`http://localhost:${port}/?bare`);
+await p.waitForFunction(() => globalThis.ready === true, null, { timeout: 30000 }).catch((e) => console.log(e.message));
+console.log(await p.evaluate(async (kind) => {
+  const out = [];
+  const go = async (...a) => { const x = await run(...a); out.push(`$ ${a[0]} ${(a[2] ?? []).join(" ")}`, x.output.trim().split("\n").filter((l) => !/EGL_STATS|^(GL_|.*shader info)/.test(l)).join("\n"), `-> ${JSON.stringify(x.status)}`); };
+  const now = () => performance.now();
+  let t = now(); await go("gears-" + kind, "WIDTH=300,HEIGHT=300,FRAMES=300"); out.push(`gears alone: ${(300e3 / (now() - t)).toFixed(1)} frames/s with startup`);
+  await go("bench-" + kind); await go("share-" + kind, "", ["2", "200"]);
+  t = now(); const g = run("gears-" + kind, "WIDTH=300,HEIGHT=300,FRAMES=900"); let done; g.then(() => (done = now()));
+  await new Promise((f) => setTimeout(f, 2000)); out.push("bench while gears runs:"); await go("bench-" + kind); out.push(done ? "GEARS ENDED FIRST" : "gears still running"); await g;
+  out.push(await sh("dmesg | grep -iE 'ERROR|BUG|WARN|Oops' | sort | uniq -c | head"));
+  return out.join("\n");
+}, kind).catch((e) => "FAILED " + e.message));
+await b.close();

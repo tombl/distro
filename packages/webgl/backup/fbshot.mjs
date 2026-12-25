@@ -1,0 +1,12 @@
+import { createRequire } from "node:module";
+const r = createRequire("/home/user/workspace/repo/packages/browser-tests/package.json");
+const pw = createRequire(r.resolve("@playwright/test"))("playwright");
+const b = await pw.chromium.launch({ executablePath: "/home/user/.agent-browser/browsers/chrome-159.0.8154.112/chrome", args: ["--enable-unsafe-swiftshader","--use-angle=swiftshader","--ignore-gpu-blocklist","--no-sandbox"] });
+const p = await b.newPage();
+await p.goto("http://localhost:8100/?bare&vsync=0");
+await p.waitForFunction(() => globalThis.ready === true, null, { timeout: 30000 });
+await p.locator("#screen").screenshot({ path: "/tmp/fb-off.png" });
+console.log(await p.evaluate(() => sh("echo 0 > /sys/class/graphics/fb0/blank; yes | tr '\\n' 'y' | head -c 1843200 > /dev/fb0; echo wrote $?")));
+await new Promise((f) => setTimeout(f, 1500));
+await p.locator("#screen").screenshot({ path: "/tmp/fb-half.png" });
+await b.close();

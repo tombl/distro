@@ -1,0 +1,259 @@
+=== chromium refuse
+chromium 159.0.8154.112
+the page refuses the 6th heap:
+  context 6: eglCreateContext failed, error 0x3003
+  5 contexts, 10 of 10 draws right
+page saw: RangeError: refused by the test
+allowed again:
+  8 contexts, 16 of 16 draws right
+leak:
+  another program's data: 0 words leaked
+isolation:
+  before: draws 1
+  forged buffer: refused
+  after bad batches: draws 1
+  second context: draws 1
+share 4:
+  4 clients: 0 of 408 pixels wrong, 0 clients failed, 402 frames/s, 1606 client buffers/s
+  glGetError: 0x0
+kernel log:
+[drm] *ERROR* response 0x1204 (command 0x207)
+[drm] *ERROR* response 0x1204 (command 0x201)
+[drm] *ERROR* response 0x1205 (command 0x207)
+[drm] *ERROR* response 0x1205 (command 0x207)
+[drm] *ERROR* response 0x1205 (command 0x207)
+[drm] *ERROR* response 0x1205 (command 0x207)
+
+heaps made and still alive after every program exited: 27, 0
+=== firefox refuse
+firefox 157.0
+the page refuses the 6th heap:
+  context 6: eglCreateContext failed, error 0x3003
+  5 contexts, 10 of 10 draws right
+page saw: RangeError: refused by the test
+allowed again:
+  8 contexts, 16 of 16 draws right
+leak:
+  another program's data: 0 words leaked
+isolation:
+  before: draws 1
+  forged buffer: refused
+  after bad batches: draws 1
+  second context: draws 1
+share 4:
+  4 clients: 0 of 408 pixels wrong, 0 clients failed, 455 frames/s, 1821 client buffers/s
+  glGetError: 0x0
+kernel log:
+[drm] *ERROR* response 0x1204 (command 0x207)
+[drm] *ERROR* response 0x1204 (command 0x201)
+[drm] *ERROR* response 0x1205 (command 0x207)
+[drm] *ERROR* response 0x1205 (command 0x207)
+[drm] *ERROR* response 0x1205 (command 0x207)
+[drm] *ERROR* response 0x1205 (command 0x207)
+
+heaps made and still alive after every program exited: 27, 0
+=== webkit refuse
+webkit 27.2
+the page refuses the 6th heap:
+  context 6: eglCreateContext failed, error 0x3003
+  5 contexts, 10 of 10 draws right
+page saw: RangeError: refused by the test
+allowed again:
+  8 contexts, 16 of 16 draws right
+leak:
+  another program's data: 0 words leaked
+isolation:
+  before: draws 1
+  forged buffer: refused
+  after bad batches: draws 1
+  second context: draws 1
+share 4:
+  4 clients: 0 of 408 pixels wrong, 0 clients failed, 494 frames/s, 1977 client buffers/s
+  glGetError: 0x0
+kernel log:
+[drm] *ERROR* response 0x1204 (command 0x207)
+[drm] *ERROR* response 0x1204 (command 0x201)
+[drm] *ERROR* response 0x1205 (command 0x207)
+[drm] *ERROR* response 0x1205 (command 0x207)
+[drm] *ERROR* response 0x1205 (command 0x207)
+[drm] *ERROR* response 0x1205 (command 0x207)
+
+heaps made and still alive after every program exited: 27, 0
+=== chromium 5
+chromium 159.0.8154.112
+5 programs with 200 contexts each:
+200 contexts, 400 of 400 draws right
+context 115: eglCreateContext failed, error 0x3003
+114 contexts, 228 of 228 draws right
+context 1: eglCreateContext failed, error 0x3003
+0 contexts, 0 of 0 draws right
+context 1: eglCreateContext failed, error 0x3003
+0 contexts, 0 of 0 draws right
+context 1: eglCreateContext failed, error 0x3003
+0 contexts, 0 of 0 draws right
+program 1: status 0
+program 2: status 0
+program 3: status 0
+program 4: status 0
+program 5: status 0
+[drm] *ERROR* response 0x1205 (command 0x200)
+[drm] *ERROR* response 0x1204 (command 0x207)
+[drm] *ERROR* response 0x1204 (command 0x201)
+[drm] *ERROR* response 0x1205 (command 0x200)
+[drm] *ERROR* response 0x1204 (command 0x207)
+[drm] *ERROR* response 0x1204 (command 0x201)
+[drm] *ERROR* response 0x1205 (command 0x200)
+[drm] *ERROR* response 0x1204 (command 0x207)
+[drm] *ERROR* response 0x1204 (command 0x201)
+[drm] *ERROR* response 0x1205 (command 0x200)
+[drm] *ERROR* response 0x1204 (command 0x207)
+[drm] *ERROR* response 0x1204 (command 0x201)
+
+page saw 4 errors: RangeError: Array buffer allocation failed
+afterwards:
+  8 contexts, 16 of 16 draws right
+heaps made and still alive after every program exited: 323, 0
+=== firefox 5
+firefox 157.0
+5 programs with 200 contexts each:
+200 contexts, 400 of 400 draws right
+200 contexts, 400 of 400 draws right
+200 contexts, 400 of 400 draws right
+200 contexts, 400 of 400 draws right
+200 contexts, 400 of 400 draws right
+program 1: status 0
+program 2: status 0
+program 3: status 0
+program 4: status 0
+program 5: status 0
+Warning: unable to open an initial console: -19
+erofs (device vda1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:1.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+  with arguments:
+    /init
+  with environment:
+    HOME=/
+    TERM=linux
+erofs (device vdb): mounted with root inode @ nid 36.
+
+page saw 0 errors: 
+afterwards:
+  8 contexts, 16 of 16 draws right
+heaps made and still alive after every program exited: 1009, 0
+=== webkit 5
+webkit 27.2
+5 programs with 200 contexts each:
+200 contexts, 400 of 400 draws right
+200 contexts, 400 of 400 draws right
+200 contexts, 400 of 400 draws right
+context 6: eglCreateContext failed, error 0x3003
+5 contexts, 10 of 10 draws right
+context 1: eglCreateContext failed, error 0x3003
+0 contexts, 0 of 0 draws right
+program 1: status 0
+program 2: status 0
+program 3: status 0
+program 4: status 0
+program 5: status 0
+  with arguments:
+    /init
+  with environment:
+    HOME=/
+    TERM=linux
+erofs (device vdb): mounted with root inode @ nid 36.
+[drm] *ERROR* response 0x1205 (command 0x200)
+[drm] *ERROR* response 0x1204 (command 0x207)
+[drm] *ERROR* response 0x1204 (command 0x201)
+[drm] *ERROR* response 0x1205 (command 0x200)
+[drm] *ERROR* response 0x1204 (command 0x207)
+[drm] *ERROR* response 0x1204 (command 0x201)
+
+page saw 2 errors: RangeError: Out of memory
+afterwards:
+  8 contexts, 16 of 16 draws right
+heaps made and still alive after every program exited: 614, 0
+=== chromium churn
+chromium 159.0.8154.112
+300 programs one after another, 1 MB each, no forced collection:
+    300 1 contexts, 2 of 2 draws right
+
+page saw 0 errors; heaps made 301, alive now 3
+heaps made and still alive after every program exited: 301, 0
+=== firefox churn
+firefox 157.0
+300 programs one after another, 1 MB each, no forced collection:
+    300 1 contexts, 2 of 2 draws right
+
+page saw 0 errors; heaps made 301, alive now 4
+heaps made and still alive after every program exited: 301, 0
+=== webkit churn
+webkit 27.2
+300 programs one after another, 1 MB each, no forced collection:
+    300 1 contexts, 2 of 2 draws right
+
+page saw 0 errors; heaps made 301, alive now 2
+heaps made and still alive after every program exited: 301, 0
+chromium:own 32x0KB TERM | before 514 during 538 (+24, 0.74/ctx) after 546 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+chromium:own 32x0KB KILL | before 514 during 556 (+42, 1.32/ctx) after 557 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+chromium:shared 32x0KB TERM | before 511 during 537 (+27, 0.83/ctx) after 548 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+chromium:shared 32x0KB KILL | before 511 during 555 (+44, 1.38/ctx) after 557 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+firefox:own 32x0KB TERM | before 712 during 701 (+-11, -0.35/ctx) after 691 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+firefox:own 32x0KB KILL | before 712 during 693 (+-19, -0.60/ctx) after 694 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+firefox:shared 32x0KB TERM | before 701 during 686 (+-14, -0.45/ctx) after 697 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+firefox:shared 32x0KB KILL | before 701 during 699 (+-2, -0.05/ctx) after 699 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+webkit:own 32x0KB TERM | before 690 during 724 (+34, 1.07/ctx) after 701 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+webkit:own 32x0KB KILL | before 690 during 717 (+27, 0.85/ctx) after 708 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+webkit:shared 32x0KB TERM | before 692 during 728 (+35, 1.10/ctx) after 705 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+webkit:shared 32x0KB KILL | before 692 during 720 (+28, 0.87/ctx) after 708 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+chromium:own 1x1024KB TERM | before 515 during 545 (+30, 30.08/ctx) after 551 MB | heaps live 1, after end 1, after GC 0 | 1 contexts, 2 of 2 draws right
+chromium:own 1x1024KB KILL | before 515 during 561 (+46, 46.35/ctx) after 558 MB | heaps live 1, after end 1, after GC 0 | 1 contexts, 2 of 2 draws right
+chromium:shared 1x1024KB TERM | before 513 during 543 (+30, 30.46/ctx) after 550 MB | heaps live 0, after end 0, after GC 0 | 1 contexts, 2 of 2 draws right
+chromium:shared 1x1024KB KILL | before 513 during 560 (+47, 47.05/ctx) after 559 MB | heaps live 0, after end 0, after GC 0 | 1 contexts, 2 of 2 draws right
+firefox:own 1x1024KB TERM | before 699 during 702 (+3, 2.96/ctx) after 698 MB | heaps live 1, after end 1, after GC 0 | 1 contexts, 2 of 2 draws right
+firefox:own 1x1024KB KILL | before 699 during 695 (+-4, -4.07/ctx) after 693 MB | heaps live 1, after end 1, after GC 0 | 1 contexts, 2 of 2 draws right
+firefox:shared 1x1024KB TERM | before 712 during 682 (+-30, -29.51/ctx) after 687 MB | heaps live 0, after end 0, after GC 0 | 1 contexts, 2 of 2 draws right
+firefox:shared 1x1024KB KILL | before 712 during 695 (+-17, -16.58/ctx) after 695 MB | heaps live 0, after end 0, after GC 0 | 1 contexts, 2 of 2 draws right
+webkit:own 1x1024KB TERM | before 686 during 716 (+29, 29.45/ctx) after 695 MB | heaps live 1, after end 1, after GC 0 | 1 contexts, 2 of 2 draws right
+webkit:own 1x1024KB KILL | before 686 during 705 (+19, 18.65/ctx) after 704 MB | heaps live 1, after end 1, after GC 0 | 1 contexts, 2 of 2 draws right
+webkit:shared 1x1024KB TERM | before 687 during 717 (+30, 30.38/ctx) after 702 MB | heaps live 0, after end 0, after GC 0 | 1 contexts, 2 of 2 draws right
+webkit:shared 1x1024KB KILL | before 687 during 711 (+24, 24.05/ctx) after 709 MB | heaps live 0, after end 0, after GC 0 | 1 contexts, 2 of 2 draws right
+chromium:own 8x1024KB TERM | before 517 during 567 (+50, 6.27/ctx) after 550 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+chromium:own 8x1024KB KILL | before 517 during 581 (+65, 8.07/ctx) after 555 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+chromium:shared 8x1024KB TERM | before 515 during 566 (+51, 6.42/ctx) after 557 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+chromium:shared 8x1024KB KILL | before 515 during 580 (+65, 8.11/ctx) after 562 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+firefox:own 8x1024KB TERM | before 714 during 707 (+-7, -0.85/ctx) after 690 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+firefox:own 8x1024KB KILL | before 714 during 717 (+3, 0.32/ctx) after 694 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+firefox:shared 8x1024KB TERM | before 712 during 717 (+4, 0.56/ctx) after 701 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+firefox:shared 8x1024KB KILL | before 712 during 711 (+-1, -0.11/ctx) after 697 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+webkit:own 8x1024KB TERM | before 688 during 737 (+50, 6.21/ctx) after 698 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+webkit:own 8x1024KB KILL | before 688 during 726 (+38, 4.80/ctx) after 704 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+webkit:shared 8x1024KB TERM | before 687 during 736 (+49, 6.13/ctx) after 703 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+webkit:shared 8x1024KB KILL | before 687 during 724 (+38, 4.71/ctx) after 710 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+chromium:own 32x1024KB TERM | before 516 during 649 (+133, 4.14/ctx) after 556 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+chromium:own 32x1024KB KILL | before 516 during 664 (+147, 4.60/ctx) after 564 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+chromium:shared 32x1024KB TERM | before 511 during 608 (+97, 3.02/ctx) after 554 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+chromium:shared 32x1024KB KILL | before 511 during 630 (+119, 3.71/ctx) after 563 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+firefox:own 32x1024KB TERM | before 715 during 801 (+86, 2.70/ctx) after 694 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+firefox:own 32x1024KB KILL | before 715 during 794 (+80, 2.49/ctx) after 697 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+firefox:shared 32x1024KB TERM | before 716 during 782 (+66, 2.08/ctx) after 696 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+firefox:shared 32x1024KB KILL | before 716 during 764 (+48, 1.50/ctx) after 701 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+webkit:own 32x1024KB TERM | before 690 during 829 (+138, 4.32/ctx) after 720 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+webkit:own 32x1024KB KILL | before 690 during 810 (+119, 3.73/ctx) after 713 MB | heaps live 32, after end 32, after GC 0 | 32 contexts, 64 of 64 draws right
+webkit:shared 32x1024KB TERM | before 688 during 782 (+94, 2.92/ctx) after 702 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+webkit:shared 32x1024KB KILL | before 688 during 774 (+86, 2.68/ctx) after 711 MB | heaps live 0, after end 0, after GC 0 | 32 contexts, 64 of 64 draws right
+chromium:own 8x12000KB TERM | before 512 during 840 (+328, 41.02/ctx) after 565 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+chromium:own 8x12000KB KILL | before 512 during 855 (+343, 42.90/ctx) after 574 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+chromium:shared 8x12000KB TERM | before 517 during 763 (+246, 30.79/ctx) after 582 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+chromium:shared 8x12000KB KILL | before 517 during 775 (+258, 32.24/ctx) after 585 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+firefox:own 8x12000KB TERM | before 717 during 992 (+275, 34.40/ctx) after 709 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+firefox:own 8x12000KB KILL | before 717 during 995 (+278, 34.73/ctx) after 706 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+firefox:shared 8x12000KB TERM | before 716 during 911 (+195, 24.38/ctx) after 714 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+firefox:shared 8x12000KB KILL | before 716 during 903 (+187, 23.36/ctx) after 717 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+webkit:own 8x12000KB TERM | before 688 during 1016 (+329, 41.07/ctx) after 721 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+webkit:own 8x12000KB KILL | before 688 during 1010 (+322, 40.21/ctx) after 726 MB | heaps live 8, after end 8, after GC 0 | 8 contexts, 16 of 16 draws right
+webkit:shared 8x12000KB TERM | before 685 during 935 (+250, 31.23/ctx) after 731 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+webkit:shared 8x12000KB KILL | before 685 during 924 (+238, 29.78/ctx) after 736 MB | heaps live 0, after end 0, after GC 0 | 8 contexts, 16 of 16 draws right
+FINAL DONE
