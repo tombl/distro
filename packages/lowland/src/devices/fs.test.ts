@@ -198,7 +198,7 @@ guest_test("virtio-fs", async (_t, fixture) => {
   const backend = new MemoryFileSystem();
   const device = fileSystemDevice(backend, { tag: "test", cache: false });
   const guest = await fixture.spawn([device]);
-  const mounted = await guest.exec([
+  const mounted = await guest.spawn([
     "sh",
     "-c",
     "mkdir -p /tmp/shared && mount -t virtiofs test /tmp/shared",
@@ -291,7 +291,7 @@ guest_test("virtio-fs", async (_t, fixture) => {
   await guest.fs.mkdir("/tmp/shared/destination");
   const moved_directory_opened = Promise.withResolvers<void>();
   backend.directory_open_waiter = moved_directory_opened.resolve;
-  const holding_moved_directory = await guest.exec([
+  const holding_moved_directory = await guest.spawn([
     "sh",
     "-c",
     "exec 3< /tmp/shared/source/child; sleep 3600",
@@ -300,7 +300,7 @@ guest_test("virtio-fs", async (_t, fixture) => {
   await guest.fs.rename("/tmp/shared/source/child", "/tmp/shared/destination/child");
   await guest.fs.writeFile("/tmp/getdents-inode", getdents_inode);
   await guest.fs.chmod("/tmp/getdents-inode", 0o755);
-  const dotdot = await guest.exec([
+  const dotdot = await guest.spawn([
     "/tmp/getdents-inode",
     "/tmp/shared/destination/child",
     "..",
@@ -317,7 +317,7 @@ guest_test("virtio-fs", async (_t, fixture) => {
   const held = await guest.fs.open("/tmp/shared/held");
   const directory_opened = Promise.withResolvers<void>();
   backend.directory_open_waiter = directory_opened.resolve;
-  const holding_directory = await guest.exec(["sh", "-c", "exec 3< /tmp/shared; sleep 3600"]);
+  const holding_directory = await guest.spawn(["sh", "-c", "exec 3< /tmp/shared; sleep 3600"]);
   await directory_opened.promise;
   const releases = backend.releases;
   const directory_releases = backend.directory_releases;

@@ -6,13 +6,14 @@ import { setTimeout } from "node:timers/promises";
 import { type Artifact, build, type BuildOptions, select, tree } from "../../src/build/index.ts";
 import {
   type CommandStatus,
-  type ExecOptions,
   type FileSystem,
   type Guest,
   guestAgent,
   MountFlags,
+  type RunOptions,
   type RunResult,
   type Signal,
+  type SpawnOptions as PipedOptions,
 } from "../../src/guest/index.ts";
 import {
   blockDevice,
@@ -29,7 +30,7 @@ export interface TerminalSize {
   readonly columns: number;
 }
 
-export interface SpawnOptions extends ExecOptions {
+export interface SpawnOptions extends PipedOptions {
   /** What the process's standard descriptors are. Pipes by default. */
   readonly stdio?: readonly ["pipe" | "null", "pipe" | "null", "pipe" | "null"];
   /** Runs it on a terminal of this size, 80 by 24 by default. */
@@ -54,7 +55,7 @@ export interface System {
   readonly machine: Machine;
   readonly fs: FileSystem;
   readonly vsock: VsockDevice;
-  run(argv: readonly string[], options?: ExecOptions): Promise<RunResult>;
+  run(argv: readonly string[], options?: RunOptions): Promise<RunResult>;
   spawn(argv: readonly string[], options?: SpawnOptions): Promise<Child>;
   /** Runs a command, which must succeed and write no errors, and returns its output. */
   text(argv: readonly string[]): Promise<string>;
@@ -95,7 +96,7 @@ class Terminal {
   async spawn(
     guest: Guest,
     argv: readonly string[],
-    options: ExecOptions,
+    options: PipedOptions,
     size: TerminalSize,
   ): Promise<Child> {
     this.#busy = true;
@@ -117,7 +118,7 @@ class Terminal {
 until [ "$(${HELPER} stty size)" = "${size.rows} ${size.columns}" ]; do ${HELPER} usleep 1000; done
 ${HELPER} stty sane
 exec "$@"`;
-    const child = await guest.exec(
+    const child = await guest.spawn(
       [HELPER, "setsid", "-c", HELPER, "sh", "-c", script, "sh", ...argv],
       options,
     );
@@ -226,7 +227,7 @@ export async function boot(
           terminal === true ? { rows: 24, columns: 80 } : terminal,
         );
       }
-      const child = await guest.exec(argv, rest);
+      const child = await guest.spawn(argv, rest);
       if (stdio[0] === "null") await child.stdin.close();
       if (stdio[1] === "null") child.stdout.pipeTo(new WritableStream()).catch(() => {});
       if (stdio[2] === "null") child.stderr.pipeTo(new WritableStream()).catch(() => {});

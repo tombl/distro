@@ -72,10 +72,15 @@
   and a `kernel` URL.
 - **Breaking:** the guest agent boots from an initramfs instead of a disk.
   `bootMachine()` no longer waits for it: `agent.init(machine)` does, and
-  resolves to the `Guest` that has `exec`, `run`, `fs` and `mount`. The
+  resolves to the `Guest` that has `spawn`, `run`, `fs` and `mount`. The
   application mounts the root and enters it with `guest.enterRoot()`; the agent
   no longer looks for a disk labeled `LOWLAND_ROOT` or starts its `/init`.
   Commands start in `/` instead of `/tmp`.
+- **Breaking:** `guest.spawn()` replaces `guest.exec()`, and `SpawnOptions`
+  replaces `ExecOptions`. A process that a signal killed has `code: null`
+  instead of `0`. `exitCode()` gives the number a shell would.
+- `guest.run()` takes an `input`: text, bytes, a `Blob` or a stream. Writes to a
+  process's `stdin` wait once 1 MiB is buffered.
 - Virtio-net no longer drops frames for a guest that has fallen behind. Past a
   small backlog, a unicast `EthernetPort.send()` waits until the guest accepts
   the frame, so awaiting senders are throttled to the guest's pace. Floods
@@ -108,7 +113,7 @@
   keep every CPU busy for more than 5 seconds. Once a guest has answered,
   `connect()` on its vsock device has no deadline unless you pass `timeoutMs`.
 - Fixed `Invalid argument` when a guest starts a program from a `NodeFS` share.
-- `guest.exec` no longer looks successful when a program cannot start on a
+- `guest.spawn()` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.
 - A guest that sends faster than the host reads no longer has to send most of

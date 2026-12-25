@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { guestAgent, SystemError } from "./index.ts";
+import { exitCode, guestAgent, SystemError } from "./index.ts";
 import { memory_accounting } from "../../test/assets.ts";
 import abi_64_bit from "../../test/fixtures/abi-64-bit.wat.ts";
 import abi_copy_siginfo from "../../test/fixtures/abi-copy-siginfo.wat.ts";
@@ -17,10 +17,13 @@ guest_test("processes", async (t, fixture) => {
     const large = pattern_bytes(256 * 1024);
     await guest.fs.writeFile(`${directory}/large.bin`, large);
     await t.test("streams stdio and configures the environment", async () => {
-      const child = await guest.exec(["sh", "-c", 'cat; printf \'%s:%s\' "$GREETING" "$PWD" >&2'], {
-        cwd: directory,
-        env: { GREETING: "hello" },
-      });
+      const child = await guest.spawn(
+        ["sh", "-c", 'cat; printf \'%s:%s\' "$GREETING" "$PWD" >&2'],
+        {
+          cwd: directory,
+          env: { GREETING: "hello" },
+        },
+      );
       const output = collect(child.stdout);
       const error = collect(child.stderr);
       const status = child.status;
@@ -34,7 +37,7 @@ guest_test("processes", async (t, fixture) => {
     });
 
     await t.test("runs processes concurrently with filesystem traffic", async () => {
-      const concurrent = await Promise.all([guest.exec(["cat"]), guest.exec(["cat"])]);
+      const concurrent = await Promise.all([guest.spawn(["cat"]), guest.spawn(["cat"])]);
       const collected = concurrent.map((process) => ({
         output: collect(process.stdout),
         error: collect(process.stderr),
@@ -56,20 +59,20 @@ guest_test("processes", async (t, fixture) => {
     });
 
     await t.test("kills processes with signals", async () => {
-      const signalled = await guest.exec(["sleep", "30"]);
+      const signalled = await guest.spawn(["sleep", "30"]);
       await signalled.kill("SIGTERM");
-      assert.deepEqual(await signalled.status, {
-        success: false,
-        code: 0,
-        signal: "SIGTERM",
-      });
+      const status = await signalled.status;
+      assert.deepEqual(status, { success: false, code: null, signal: "SIGTERM" });
+      assert.equal(exitCode(status), 143);
+      // Its pid may be another process's by now.
+      await signalled.kill("SIGKILL");
     });
 
     await t.test("reports fatal process signals", async () => {
-      const crashed = await guest.exec(["sh", "-c", "kill -SEGV $$"]);
+      const crashed = await guest.spawn(["sh", "-c", "kill -SEGV $$"]);
       assert.deepEqual(await crashed.status, {
         success: false,
-        code: 0,
+        code: null,
         signal: 11,
       });
     });
@@ -78,19 +81,19 @@ guest_test("processes", async (t, fixture) => {
       const program = `${directory}/memory-accounting`;
       await guest.fs.writeFile(program, memory_accounting);
       await guest.fs.chmod(program, 0o755);
-      const child = await guest.exec([program]);
+      const child = await guest.spawn([program]);
       const [stdout, status] = await Promise.all([collect(child.stdout), child.status]);
       assert.equal(new TextDecoder().decode(stdout), "");
       assert.deepEqual(status, { success: true, code: 0, signal: null });
     });
 
     await t.test("isolates user module traps to the offending process", async () => {
-      const survivor = await guest.exec(["cat"]);
+      const survivor = await guest.spawn(["cat"]);
       const survivor_output = collect(survivor.stdout);
-      const crashed = await guest.exec(["/tmp/user-trap"]);
+      const crashed = await guest.spawn(["/tmp/user-trap"]);
       assert.deepEqual(await crashed.status, {
         success: false,
-        code: 0,
+        code: null,
         signal: 11,
       });
 
@@ -104,7 +107,7 @@ guest_test("processes", async (t, fixture) => {
         signal: null,
       });
 
-      const after = await guest.exec(["true"]);
+      const after = await guest.spawn(["true"]);
       assert.deepEqual(await after.status, {
         success: true,
         code: 0,
@@ -124,12 +127,84 @@ guest_test("processes", async (t, fixture) => {
     });
 
     await t.test("reports explicit exit statuses", async () => {
-      const exited = await guest.exec(["sh", "-c", "exit 37"]);
+      const exited = await guest.spawn(["sh", "-c", "exit 37"]);
       assert.deepEqual(await exited.status, {
         success: false,
         code: 37,
         signal: null,
       });
+      assert.equal(exitCode(await exited.status), 37);
+    });
+
+    await t.test("feeds run() its input", async () => {
+      const text = await guest.run(["sort"], { input: "b\na\n" });
+      assert.equal(new TextDecoder().decode(text.stdout), "a\nb\n");
+      const bytes = await guest.run(["cat"], { input: large });
+      assert.deepEqual(new Uint8Array(bytes.stdout), large);
+      // A command that stops reading early is no failure of run(), and nor is
+      // an input that never ends.
+      const head = await guest.run(["head", "-c", "1"], { input: new Uint8Array(1 << 20) });
+      assert.equal(head.stdout.byteLength, 1);
+      let cancelled = false;
+      const open = new ReadableStream<Uint8Array>({
+        cancel() {
+          cancelled = true;
+        },
+      });
+      assert.equal((await guest.run(["true"], { input: open })).status.success, true);
+      assert.deepEqual([cancelled, open.locked], [true, false]);
+      // Nor does it matter that a process left behind has the input open.
+      const left = await guest.run(["sh", "-c", "sleep 3 <&0 >/dev/null 2>&1 &"], {
+        input: new Uint8Array(1 << 20),
+      });
+      assert.equal(left.status.success, true);
+    });
+
+    await t.test("reports an input that fails, once the command has ended", async () => {
+      const failure = new Error("the input failed");
+      const chunks = [new TextEncoder().encode("partial\n")];
+      const input = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          const chunk = chunks.shift();
+          if (chunk) controller.enqueue(chunk);
+          else controller.error(failure);
+        },
+      });
+      const command = ["sh", "-c", `cat >${directory}/partial`];
+      await assert.rejects(guest.run(command, { input }), (error) => error === failure);
+      assert.equal(await guest.fs.readTextFile(`${directory}/partial`), "partial\n");
+
+      const locked = new ReadableStream<Uint8Array>();
+      locked.getReader();
+      await assert.rejects(guest.run(["cat"], { input: locked }), TypeError);
+      const unread = new ReadableStream<Uint8Array>();
+      await assert.rejects(guest.run(["missing"], { input: unread }), { code: "ENOENT" });
+      assert.equal(unread.locked, false);
+    });
+
+    await t.test("copies what is written to stdin, even from a Buffer", async () => {
+      const child = await guest.spawn(["cat"]);
+      const writer = child.stdin.getWriter();
+      // More than the guest's pipe holds, so part of it waits on the host.
+      const buffer = Buffer.alloc(100_000, "a");
+      await writer.write(buffer);
+      buffer.fill("b");
+      const [output] = await Promise.all([collect(child.stdout), writer.close()]);
+      assert.equal(new TextDecoder().decode(output), "a".repeat(100_000));
+    });
+
+    await t.test("makes stdin wait for a guest that doesn't read", async () => {
+      const child = await guest.spawn(["sleep", "30"]);
+      const writer = child.stdin.getWriter();
+      await writer.write(new Uint8Array(1 << 20));
+      const waiting = writer.write(new Uint8Array(1)).then(
+        () => "settled",
+        () => "settled",
+      );
+      const later = new Promise((resolve) => setTimeout(resolve, 200, "waiting"));
+      assert.equal(await Promise.race([waiting, later]), "waiting");
+      await writer.abort();
+      assert.equal((await child.status).signal, "SIGKILL");
     });
 
     await t.test("resolves commands from the supplied PATH and cwd", async () => {
@@ -139,7 +214,7 @@ guest_test("processes", async (t, fixture) => {
       await guest.fs.writeTextFile(command, '#!/bin/sh\nprintf \'%s:%s\' "$PATH" "$PWD"\n');
       await guest.fs.chmod(command, 0o755);
 
-      const child = await guest.exec(["path-command"], {
+      const child = await guest.spawn(["path-command"], {
         cwd: directory,
         env: { PATH: "custom-bin" },
       });
@@ -155,7 +230,7 @@ guest_test("processes", async (t, fixture) => {
 
     await t.test("aborts processes", async () => {
       const abort_controller = new AbortController();
-      const aborted = await guest.exec(["sleep", "30"], {
+      const aborted = await guest.spawn(["sleep", "30"], {
         signal: abort_controller.signal,
       });
       const abort_reason = new Error("cancel process");
@@ -167,14 +242,14 @@ guest_test("processes", async (t, fixture) => {
       // The short-lived background process keeps the old stdin pipe open
       // after close kills the tracked process, holding one injected write in
       // flight long enough for a subsequent spawn to reuse its numeric fd.
-      const stopped = await guest.exec(["sh", "-c", "sleep 0.2 <&0 & exec sleep 30"]);
+      const stopped = await guest.spawn(["sh", "-c", "sleep 0.2 <&0 & exec sleep 30"]);
       const input = stopped.stdin.getWriter();
       for (let offset = 0; offset < large.byteLength; offset += 32 * 1024) {
         await input.write(large.subarray(offset, offset + 32 * 1024));
       }
       await stopped.close();
 
-      const replacement = await guest.exec(["cat"]);
+      const replacement = await guest.spawn(["cat"]);
       const output = collect(replacement.stdout);
       await new Promise((resolve) => setTimeout(resolve, 500));
       await replacement.stdin.getWriter().close();
@@ -188,7 +263,7 @@ guest_test("processes", async (t, fixture) => {
 
     await t.test("reaps adopted orphan processes", async () => {
       const pid_file = `${directory}/orphan.pid`;
-      const orphaned = await guest.exec([
+      const orphaned = await guest.spawn([
         "sh",
         "-c",
         `sh -c 'sleep 0.1' & echo $! > "${pid_file}"`,

@@ -11,7 +11,7 @@ guest_test("guest", async (t, fixture) => {
   const guest = await fixture.spawn();
 
   await t.test("configures the network", async () => {
-    const network_configuration = await guest.exec(["sh", "-c", "ip address; ip route"]);
+    const network_configuration = await guest.spawn(["sh", "-c", "ip address; ip route"]);
     const [output, error, status] = await Promise.all([
       collect(network_configuration.stdout),
       collect(network_configuration.stderr),
@@ -46,7 +46,7 @@ guest_test("guest", async (t, fixture) => {
   });
 
   await t.test("mounts devpts", async () => {
-    const probe = await guest.exec([
+    const probe = await guest.spawn([
       "sh",
       "-c",
       "test -c /dev/ptmx && grep -q ' /dev/pts devpts ' /proc/mounts",
@@ -104,7 +104,7 @@ for (const action of ["shutdown", "reboot"] as const) {
     const again = await boot();
     assert.equal(await again.guest.fs.readTextFile("/kept"), "kept\n");
     // BusyBox's own command signals PID 1 too.
-    await again.guest.exec([action === "shutdown" ? "poweroff" : "reboot"]);
+    await again.guest.spawn([action === "shutdown" ? "poweroff" : "reboot"]);
     assert.deepEqual(await again.machine.exited, exit);
   });
 }
@@ -131,7 +131,7 @@ test("reports a failed command on a machine without a console", async () => {
     // The agent also prints a message about each failure to its stderr.
     for (let i = 0; i < 8; i++) {
       await assert.rejects(
-        () => guest.exec(["no-such-program"]),
+        () => guest.spawn(["no-such-program"]),
         (error) => error instanceof SystemError && error.code === "ENOENT",
       );
     }
@@ -143,7 +143,7 @@ test("reports a failed command on a machine without a console", async () => {
 test("waits for a guest whose programs keep its only CPU busy", async () => {
   const { guest, machine } = await boot_system();
   try {
-    await guest.exec(["sh", "-c", "sleep 1; exec awk 'BEGIN { while (1) i++ }'"]);
+    await guest.spawn(["sh", "-c", "sleep 1; exec awk 'BEGIN { while (1) i++ }'"]);
     await setTimeout(2000);
     // More calls at once than the client keeps connections for. Only the end of
     // the machine ends them.

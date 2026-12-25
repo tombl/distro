@@ -84,7 +84,7 @@ head -c "$length"
 `,
     );
     await guest.fs.chmod("/tmp/www/cgi-bin/echo", 0o755);
-    await guest.exec(["httpd", "-f", "-p", "8080", "-h", "/tmp/www"]);
+    await guest.spawn(["httpd", "-f", "-p", "8080", "-h", "/tmp/www"]);
     const httpd = guestFetchHandler(attachment, { port: 8080 });
     for (;;) {
       try {

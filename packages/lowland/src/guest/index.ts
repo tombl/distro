@@ -8,12 +8,12 @@ export {
   type RunResult,
 } from "./agent.ts";
 export {
-  type Exec,
-  type ExecOptions,
   type FileData,
   type FileSystem,
   type Mount,
   type MountOptions,
+  type RunOptions,
+  type SpawnOptions,
   type Unmount,
 } from "./client.ts";
 export {
@@ -25,4 +25,4 @@ export {
   SeekMode,
   type WriteFileOptions,
 } from "./file.ts";
-export { ChildProcess, type CommandStatus, type Signal } from "./process.ts";
+export { ChildProcess, type CommandStatus, exitCode, type Signal } from "./process.ts";

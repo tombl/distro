@@ -232,7 +232,7 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   const run = async (): Promise<Captured> => {
     const guest = await agent.init(machine, { signal });
     await mount_root(guest, caches);
-    const child = await guest.exec(step.argv, {
+    const child = await guest.spawn(step.argv, {
       cwd: step.cwd,
       env: Object.fromEntries(step.env),
     });

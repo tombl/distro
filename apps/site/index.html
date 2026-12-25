@@ -352,7 +352,7 @@
 
       // The kernel names the machine after its address.
       await guest.fs.writeTextFile("/proc/sys/kernel/hostname", "lowland");
-      const init = await guest.exec([
+      const init = await guest.spawn([
         "sh",
         "-c",
         "exec /init </dev/console >/dev/console 2>/dev/console",
