@@ -74,7 +74,11 @@ function source(program: Program): Artifact {
   return tree({
     "/": lib.patch(
       lib.patch(lib.source(pin), fixes, { strip: 0 }),
-      patches.map((name) => host(recipe(program, `patches/${name}`))),
+      [
+        ...patches.map((name) => host(recipe(program, `patches/${name}`))),
+        // Its tests' genfile runs tar with fork().
+        ...(program === "tar" ? [host(new URL("genfile-posix-spawn.patch", import.meta.url))] : []),
+      ],
     ),
     ...extras(program),
     ...Object.fromEntries(bash.map((name) => [`/${name}`, host(recipe(program, name))])),
