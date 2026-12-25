@@ -203,6 +203,32 @@ globalThis.spawnStress = () =>
     return collectProcess(await guest.exec(["sh", "-c", script]));
   });
 
+// Whether the kernel was asked to limit how long its threads sleep.
+globalThis.limitsSleep = () =>
+  withGuest(async (guest) => {
+    await guest.fs.mkdir("/tmp/sys");
+    await guest.mount("sysfs", "/tmp/sys", { type: "sysfs" });
+    const names = [];
+    for await (const { name } of guest.fs.readDir("/tmp/sys/firmware/devicetree/base/chosen"))
+      names.push(name);
+    if (!names.includes("ncpus")) throw new Error(`unexpected device tree: ${names}`);
+    return names.includes("limit-sleep");
+  });
+
+// Closes each guest while its idle threads sleep. WebKit can take longer to
+// give their memory back, so a page may run out of room at about 17 guests.
+globalThis.reopenGuests = async (count) => {
+  for (let i = 0; i < count; i++) {
+    await withGuest(
+      async (guest) => {
+        const { status, stderr } = await collectProcess(await guest.exec(["ls", "/"]));
+        if (!status.success) throw new Error(`guest ${i + 1}: ${stderr}`);
+      },
+      { cpus: 4 },
+    );
+  }
+};
+
 // Counts the 4 GiB shared memories a fresh worker can still reserve: the
 // renderer-wide budget Chromium checks when the guest allocates user memory.
 async function memoryHeadroom() {
