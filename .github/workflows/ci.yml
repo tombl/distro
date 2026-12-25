@@ -299,9 +299,11 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: read
     outputs:
       main: ${{ steps.main.outputs.cache-matched-key }}
+      earlier: ${{ steps.earlier.outputs.artifacts }}
       shards: ${{ steps.plan.outputs.shards }}
     steps:
       - uses: actions/checkout@v6
@@ -314,9 +316,28 @@ jobs:
           # Never an exact match, so the newest entry with the prefix wins.
           key: store-main-newest
           restore-keys: store-main-
+      # GitHub hides a pull request's cache from the ones that are based on it,
+      # and a copy for each of those would fill the cache. They start from the
+      # packages that the last runs of their base and of their own branch gathered,
+      # or, when neither has finished one yet, from the newest of any branch.
+      - id: earlier
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=packages&per_page=100" |
+            jq -r '
+              [.artifacts[] | select(.expired == false) |
+                select(.workflow_run | .head_repository_id == .repository_id)] as $found |
+              [env.GITHUB_BASE_REF, env.GITHUB_HEAD_REF] |
+              map(. as $branch | first($found[] | select(.workflow_run.head_branch == $branch)).id) |
+              if . == [] then [$found[:1][].id] else . end |
+              "artifacts=" + join(" ")
+            ' >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/packages
         with:
           main: ""
+          earlier: ${{ steps.earlier.outputs.artifacts }}
           bootstrap: false
       - &restore-pull-request-results
         name: Restore this pull request's earlier results
@@ -344,12 +365,14 @@ jobs:
         shard: ${{ fromJSON(needs.plan-packages.outputs.shards) }}
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: read
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/packages
         with:
           main: ${{ needs.plan-packages.outputs.main }}
+          earlier: ${{ needs.plan-packages.outputs.earlier }}
       - *restore-pull-request-results
       - name: Restore what a cancelled run had built
         if: github.event_name == 'pull_request'
@@ -429,6 +452,7 @@ jobs:
     if: "!cancelled() && needs.plan-packages.result == 'success'"
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: read
     outputs:
       digest: ${{ steps.collect.outputs.digest }}
@@ -437,6 +461,7 @@ jobs:
       - uses: ./.github/actions/packages
         with:
           main: ${{ needs.plan-packages.outputs.main }}
+          earlier: ${{ needs.plan-packages.outputs.earlier }}
           bootstrap: false
       - *restore-pull-request-results
       - uses: actions/download-artifact@v4
@@ -494,6 +519,8 @@ jobs:
           [ "${newest:-0}" -le "$GITHUB_RUN_ID" ] || exit 0
           case "$RESTORED" in "store-$KIND-$DIGEST-"*) exit ;; esac
           [ "$RESULTS" != 0 ] || exit 0
+          # Its next run takes these from this run's artifact.
+          [ "${GITHUB_BASE_REF:-main}" = main ] || exit 0
           directory="$RUNNER_TEMP/${{ github.event_name == 'pull_request' && 'pull-request' || 'main' }}"
           rm -rf "$directory"
           mv "$RUNNER_TEMP/next" "$directory"
