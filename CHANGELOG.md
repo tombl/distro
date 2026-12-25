@@ -29,8 +29,9 @@
 
 - **Breaking:** guest binaries use the standardized exnref encoding of
   WebAssembly exception handling instead of the legacy one, so browsers need
-  Chrome and Edge 137, Firefox 131 or Safari 18.4 or later, and Node needs
-  24.15 or later.
+  Chrome and Edge 137, Firefox 131 or Safari 27.0 or later, and Node needs
+  24.15 or later. Lowland does not need `Symbol.dispose` or
+  `Symbol.asyncDispose`.
 - Updated the WebAssembly architecture port to Linux 7.1 and moved immutable
   system images from SquashFS to EROFS.
 - One published package, `lowland`, holds the kernel, the machine and the guest
@@ -75,6 +76,40 @@
   transfers and resets reliable.
 - A block storage call that throws or rejects fails only its request, which
   the guest sees as EIO, instead of stopping the machine.
+- Fixed an I/O error when a guest program such as `truncate` opens a file in a
+  `NodeFS` share that an NFS client of the host has cached.
+- Fixed `timed out connecting to guest vsock port 1025` when a guest's programs
+  keep every CPU busy for more than 5 seconds. Once a guest has answered,
+  `connect()` on its vsock device has no deadline unless you pass `timeoutMs`.
+- Fixed `Invalid argument` when a guest starts a program from a `NodeFS` share.
+- `guest.exec` no longer looks successful when a program cannot start on a
+  machine without a console. The first failure gave a process with a garbage
+  id, and using it failed with `EBADF`.
+- A guest that sends faster than the host reads no longer has to send most of
+  its data again, and its TCP keepalives are answered.
+- A lost TCP segment is sent again, so connections no longer hang when a guest
+  is too busy to accept them or drops a frame.
+- HTTP between the host and guests handles headers with bytes outside ASCII,
+  paths that start with `//`, and a `Host` with a port. An empty POST or PUT to
+  a guest has a `Content-Length`.
+- Safari before 27.3 no longer crashes the page when a program grows its memory
+  while its threads end.
+- Fixed images losing the modes their `files` asked for: 0600 came out 0644,
+  and a setuid mode failed the build. A directory in `files` now merges into
+  one that a package installed, instead of landing inside it under its store
+  name, and a source that is a symlink is followed.
+- Fixed packages in an image being pinned to the version it was built with, so
+  that `apk upgrade` in a booted guest never upgraded them.
+- Rust programs with several threads can start a child with a changed `PATH`,
+  as another user, or with a `pre_exec` closure. All three failed with "Not
+  supported".
+- A boot no longer fails for the life of the page after the kernel or the guest
+  agent failed to download once.
+- `shm_open()` no longer fails with `ENOENT`: guests now have `/dev/shm`.
+- A signal handler declared without its parameter, as in `void handler()`, runs
+  instead of killing the program with `SIGSEGV`.
+- Bash reports a redirection that it cannot expand, instead of crashing.
+- An overlay can rename a directory that comes from its image.
 - Fixed a process hanging when one of its threads crashed, such as by
   overflowing the call stack, while others were waiting. A crash in any thread
   now kills the whole process with `SIGSEGV`.
