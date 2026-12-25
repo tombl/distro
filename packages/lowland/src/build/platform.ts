@@ -79,6 +79,9 @@ const web: Platform = {
   },
 };
 
+/** How much of a blob to read at once when hashing it. */
+const HASH_BYTES = 4 << 20;
+
 interface Hasher {
   update(data: Uint8Array): Hasher;
   digest(encoding: "hex"): string;
@@ -95,10 +98,6 @@ interface NodeModules {
   "node:crypto": { createHash(algorithm: "sha256"): Hasher };
   "node:fs": {
     openAsBlob(path: URL | string): Promise<Blob>;
-    createReadStream(
-      path: URL | string,
-      options: { highWaterMark: number },
-    ): AsyncIterable<Uint8Array>;
   };
   "node:fs/promises": {
     lstat(path: URL | string): Promise<Stats>;
@@ -113,26 +112,17 @@ interface NodeProcess {
 
 function node(process: Required<Pick<NodeProcess, "getBuiltinModule">> & NodeProcess): Platform {
   const { createHash } = process.getBuiltinModule("node:crypto");
-  const { openAsBlob, createReadStream } = process.getBuiltinModule("node:fs");
+  const { openAsBlob } = process.getBuiltinModule("node:fs");
   const { lstat, readdir, readlink } = process.getBuiltinModule("node:fs/promises");
 
   return {
     sha256: (bytes) => createHash("sha256").update(bytes).digest("hex"),
     async sha256Blob(blob) {
-      // A 1 MiB stream from the file, if the blob is one, is twice as fast as
-      // Blob.stream() from openAsBlob.
-      const path = (blob as { path?: URL }).path;
-      if (blob.size < 1 << 20)
-        return createHash("sha256")
-          .update(new Uint8Array(await blob.arrayBuffer()))
-          .digest("hex");
+      // Blob.stream() reads a file 64 KiB at a time, which takes several times
+      // as long as hashing it.
       const hash = createHash("sha256");
-      if (path)
-        for await (const chunk of createReadStream(path, { highWaterMark: 1 << 20 }))
-          hash.update(chunk);
-      else
-        for await (const chunk of blob.stream() as unknown as AsyncIterable<Uint8Array>)
-          hash.update(chunk);
+      for (let at = 0; at < blob.size; at += HASH_BYTES)
+        hash.update(new Uint8Array(await blob.slice(at, at + HASH_BYTES).arrayBuffer()));
       return hash.digest("hex");
     },
     async read(url, signal) {
@@ -147,9 +137,7 @@ function node(process: Required<Pick<NodeProcess, "getBuiltinModule">> & NodePro
           return fetch(input, { ...init, mode: "same-origin" });
         });
       }
-      const blob = await openAsBlob(url);
-      Object.defineProperty(blob, "path", { value: url });
-      return blob;
+      return openAsBlob(url);
     },
     async *walk(url) {
       if (url.protocol !== "file:")

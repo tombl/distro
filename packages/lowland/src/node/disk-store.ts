@@ -64,7 +64,6 @@ export function diskStore(
     let installed = false;
     try {
       const blob = await openAsBlob(path);
-      Object.defineProperty(blob, "path", { value: path });
       const actual = await platform.sha256Blob(blob);
       if (hash !== undefined && actual !== hash)
         throw new Error(`expected an object with hash ${hash}, got ${actual}`);
@@ -93,9 +92,7 @@ export function diskStore(
     async get(hash) {
       const path = await file(hash);
       if (!path) return undefined;
-      const blob = await openAsBlob(path);
-      Object.defineProperty(blob, "path", { value: path });
-      return blob;
+      return openAsBlob(path);
     },
     async put(blob, hash) {
       if (hash !== undefined && (await file(hash))) {
@@ -119,7 +116,6 @@ export function diskStore(
       const path = await file(hash);
       if (!path) return;
       const blob = await openAsBlob(path);
-      Object.defineProperty(blob, "path", { value: path });
       if ((await platform.sha256Blob(blob)) !== hash) await fs.rm(path, { force: true });
     },
     async getRef(key) {
