@@ -3,10 +3,10 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { testAsset } from "../../../scripts/test-assets.ts";
+import { test_asset } from "../../../scripts/test-assets.ts";
 import { spawn_runner } from "./runner.ts";
 
-const root = await testAsset("runner-rootfs.erofs");
+const root = await test_asset("runner-rootfs.erofs");
 
 async function run_disk(disk: string, command: string) {
   const child = spawn_runner(["--cpus", "1", "--disk", root, "--disk", disk]);

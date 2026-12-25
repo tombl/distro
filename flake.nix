@@ -32,22 +32,21 @@
           );
 
       # The scope with its namespaces flattened, for the CLI and CI: the
-      # distro's packages, the JavaScript packages, and the apps, each by its
-      # own name. A name may only mean one thing.
+      # distro's packages and the JavaScript packages, each by its own name. A
+      # name may only mean one thing.
       flatten =
         wasmpkgs:
         let
           sets = [
             wasmpkgs
             wasmpkgs.jsPackages
-            wasmpkgs.apps
           ];
           names = lib.concatMap (set: builtins.attrNames (lib.filterAttrs (_: lib.isDerivation) set)) sets;
           duplicates = lib.filter (name: lib.count (other: other == name) names > 1) (lib.unique names);
         in
         assert lib.assertMsg (
           duplicates == [ ]
-        ) "wasmpkgs, jsPackages and apps all define ${lib.concatStringsSep ", " duplicates}";
+        ) "wasmpkgs and jsPackages both define ${lib.concatStringsSep ", " duplicates}";
         lib.foldl' (flat: set: flat // set) { } sets;
     in
     {
