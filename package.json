@@ -8,7 +8,9 @@
     "typecheck": "pnpm --filter=lowland build && pnpm --recursive check"
   },
   "devDependencies": {
-    "lowland": "workspace:*"
+    "@types/node": "catalog:",
+    "lowland": "workspace:*",
+    "typescript": "catalog:"
   },
   "packageManager": "pnpm@11.13.1"
 }

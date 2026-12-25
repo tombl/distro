@@ -3,16 +3,21 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./client": "./client.js"
+    "./client": {
+      "types": "./client.d.ts",
+      "default": "./client.js"
+    }
   },
   "scripts": {
-    "check": "playwright test --list",
+    "check": "tsc -p . && tsc -p tsconfig.page.json && tsc -p tsconfig.sw.json && tsc -p tests && node --test worker.test.ts && playwright test --list",
     "test": "playwright test"
   },
   "dependencies": {
     "lowland": "workspace:*"
   },
   "devDependencies": {
-    "@playwright/test": "catalog:"
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
   }
 }

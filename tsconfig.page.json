@@ -1,0 +1,10 @@
+// Browser pages.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "esnext.disposable", "dom", "dom.iterable", "dom.asynciterable"],
+    "types": [],
+    "noEmit": true,
+    "erasableSyntaxOnly": true
+  }
+}
