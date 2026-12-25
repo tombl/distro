@@ -37,6 +37,9 @@
 
 ### Changed
 
+- **Breaking:** the kernel starts a program from its function table instead of
+  an exported `_start`, so guest binaries must be rebuilt. An older one fails
+  to exec with `ENOEXEC`.
 - **Breaking:** guest binaries use the standardized exnref encoding of
   WebAssembly exception handling instead of the legacy one, so browsers need
   Chrome and Edge 137, Firefox 131 or Safari 27.0 or later, and Node needs
@@ -48,6 +51,8 @@
   that nothing uses.
 - Programs are compiled with Clang 23.1.8, and guests have BusyBox 1.38.0 and
   OpenSSL 3.5.10.
+- Programs start faster, because they no longer zero memory that is new and
+  reads as zero anyway.
 - One published package, `lowland`, holds the kernel, the machine and the guest
   client.
 - **Breaking:** `virtioDevice()` replaces `VirtioController` and

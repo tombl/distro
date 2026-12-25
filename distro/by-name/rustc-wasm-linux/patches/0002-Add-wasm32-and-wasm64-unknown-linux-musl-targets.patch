@@ -11,14 +11,14 @@ through musl rather than host imports), which the "wali" vendor now
 distinguishes.
 ---
  compiler/rustc_target/src/spec/base/mod.rs    |  1 +
- .../rustc_target/src/spec/base/wasm_linux.rs  | 82 +++++++++++++++++++
+ .../rustc_target/src/spec/base/wasm_linux.rs  | 76 +++++++++++++++++++
  compiler/rustc_target/src/spec/mod.rs         |  2 +
  .../spec/targets/wasm32_unknown_linux_musl.rs | 23 ++++++
  .../spec/targets/wasm64_unknown_linux_musl.rs | 25 ++++++
  src/doc/rustc/src/SUMMARY.md                  |  1 +
  src/doc/rustc/src/platform-support.md         |  2 +
  .../wasm-unknown-linux-musl.md                | 44 ++++++++++
- 8 files changed, 180 insertions(+)
+ 8 files changed, 174 insertions(+)
  create mode 100644 compiler/rustc_target/src/spec/base/wasm_linux.rs
  create mode 100644 compiler/rustc_target/src/spec/targets/wasm32_unknown_linux_musl.rs
  create mode 100644 compiler/rustc_target/src/spec/targets/wasm64_unknown_linux_musl.rs
@@ -41,7 +41,7 @@ new file mode 100644
 index 00000000..7b27ff33
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/base/wasm_linux.rs
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,76 @@
 +//! wasm32 and wasm64 Linux on the tombl/linux NOMMU kernel port: musl libc,
 +//! static executables linked through the clang driver for the same triple.
 +//!
@@ -59,13 +59,7 @@ index 00000000..7b27ff33
 +        LinkerFlavor::WasmLld(Cc::Yes),
 +        &[
 +            clang_target,
-+            // The kernel instantiates every process against one shared memory
-+            // and calls through the function table for signal handlers and
-+            // clone callbacks.
-+            "-Wl,--import-memory",
-+            "-Wl,--shared-memory",
 +            max_memory,
-+            "-Wl,--export-table",
 +            // wasm-ld's default 64 KiB shadow stack is too small for ordinary
 +            // programs; match the 8 MiB Linux convention.
 +            "-Wl,-z,stack-size=8388608",
@@ -105,7 +99,7 @@ index 00000000..7b27ff33
 +        singlethread: false,
 +        max_atomic_width: Some(64),
 +
-+        // musl's crt1 `_start` fetches argv from the kernel and calls the weak
++        // musl's crt1 fetches argv from the kernel and calls the weak
 +        // `__main_void`, whose libc definition forwards the real argc/argv to
 +        // `__main_argc_argv`.
 +        entry_name: "__main_argc_argv".into(),

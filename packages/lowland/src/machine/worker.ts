@@ -2,7 +2,6 @@
 
 import { platform } from "../platform.ts";
 import { assert } from "../assert.ts";
-import { read_wasm_memories } from "./wasm_binary.ts";
 import {
   allocate_shared_memory,
   create_halt_error,
@@ -13,7 +12,7 @@ import {
   kernel_imports,
   type MachineTerminationReason,
   memory_bytes,
-  user_module_imports_supported,
+  OfferKind,
   type UserContext,
   UserMemory,
   type UserWord,
@@ -21,8 +20,8 @@ import {
 } from "./wasm.ts";
 import { exit_after_instances, keep_memory } from "./webkit-memories.ts";
 
-/** A compiled user image whose memory is not allocated yet. */
-interface ExecImage {
+/** A program whose memory is not allocated yet. */
+interface ExecProgram {
   module: WebAssembly.Module;
   minimum_pages: number;
   maximum_pages: number;
@@ -31,9 +30,9 @@ interface ExecImage {
 /*
  * Exec runs the new image in a successor worker, so that every worker hosts
  * one user memory for its whole life and ending the worker releases it. A
- * CLONE_VM child's worker hosts its parent's memory, so its first exec swaps
- * in the new memory in place instead (exec_prepare). The two halves of a
- * handoff synchronize through the successor's control array:
+ * CLONE_VM child's worker hosts its parent's memory, so its first exec enters
+ * the new memory in place instead (space_new). The two halves of a handoff
+ * synchronize through the successor's control array:
  */
 /** Whether the successor may enter the kernel: one of the HANDOFF_ values. */
 const EXEC_HANDOFF = 0;
@@ -41,7 +40,7 @@ const HANDOFF_WAIT = 0;
 const HANDOFF_RUN = 1;
 const HANDOFF_ABORT = 2;
 
-export interface ExecSuccessor extends ExecImage {
+export interface ExecSuccessor extends ExecProgram {
   control: Int32Array<SharedArrayBuffer>;
 }
 
@@ -79,6 +78,19 @@ export type WorkerMessage =
   | { type: "trigger_irq"; irq: number }
   | { type: "worker_exit" };
 
+/** Kernel error codes for what an engine throws. */
+const ENOEXEC = -8;
+const ENOMEM = -12;
+
+/** ENOEXEC for what is wrong with a module, and ENOMEM for all else. */
+function module_errno(error: unknown): number {
+  return error instanceof WebAssembly.CompileError ||
+    error instanceof WebAssembly.LinkError ||
+    error instanceof WebAssembly.RuntimeError
+    ? ENOEXEC
+    : ENOMEM;
+}
+
 /** Thrown by user.unwind() to abandon the user stack, caught by user.call(). */
 const HALT_USER = create_halt_error("halt user");
 
@@ -98,6 +110,48 @@ function quit(): void {
   });
 }
 
+/** sizeof(struct wasm_offer) in asm/wasm_imports.h. */
+const WASM_OFFER_SIZE = 16;
+
+/** Reads the imports that the kernel offers a module, a list of struct wasm_offer. */
+function read_offers(
+  kernel_memory: WebAssembly.Memory,
+  offers: number,
+  count: number,
+  {
+    functions,
+    memory,
+    table,
+  }: { functions: WebAssembly.Table; memory: WebAssembly.Memory; table: WebAssembly.Table },
+): WebAssembly.Imports {
+  const bytes = new Uint8Array(kernel_memory.buffer);
+  const read_name = (address: number) =>
+    String.fromCharCode(...bytes.subarray(address, bytes.indexOf(0, address)));
+  function offered(kind: number, slot: number): WebAssembly.ImportValue {
+    switch (kind) {
+      case OfferKind.Function:
+        // Linked directly, so calls into the kernel never pass through JS.
+        return functions.get(slot)!;
+      case OfferKind.Memory:
+        return memory;
+      case OfferKind.Table:
+        return table;
+      default:
+        throw new Error(`unknown kind of import: ${kind}`);
+    }
+  }
+  const imports: WebAssembly.Imports = {};
+  for (let i = 0; i < count; i++) {
+    const [module, name, kind, slot] = new Uint32Array(
+      kernel_memory.buffer,
+      offers + i * WASM_OFFER_SIZE,
+      WASM_OFFER_SIZE / Uint32Array.BYTES_PER_ELEMENT,
+    );
+    (imports[read_name(module!)] ??= {})[read_name(name!)] = offered(kind!, slot!);
+  }
+  return imports;
+}
+
 function user_imports({
   kernel_memory,
   get_kernel_instance,
@@ -113,27 +167,24 @@ function user_imports({
   context: UserContext | null;
 }): {
   context: UserContext | null;
-  prepare(): void;
-  /** Moves the image compiled for exec into its successor. */
-  take_exec_image(): ExecImage | undefined;
+  /** Moves the module compiled for exec into its successor. */
+  take_compiled(): WebAssembly.Module;
   /** Records the successor that exec_handoff() starts. */
   set_successor(control: Int32Array<SharedArrayBuffer>): void;
   imports: Imports["user"];
 } {
   // Values of enum wasm_handler_result in asm/wasm_imports.h.
+  const WASM_HANDLER_RETURNED = 0;
   const WASM_HANDLER_ESCAPED = 1;
 
-  let instance: WebAssembly.Instance | null = null;
-  /** How far the exec in progress has got: each step replaces the one before. */
-  let pending: {
-    bytes?: Uint8Array<ArrayBuffer>;
-    image?: ExecImage;
-    prepared?: { context: UserContext; instance: WebAssembly.Instance };
-  } = {};
+  const new_table = () => new WebAssembly.Table({ initial: 0, element: "anyfunc" });
+  let table = new_table();
+  /** The bytes of a module that the kernel has yet to pass in full. */
+  let compiling: Uint8Array<ArrayBuffer> | null = null;
+  let compiled: WebAssembly.Module | null = null;
+  /** The space of an exec in place that may still fail. */
+  let next: UserContext | null = null;
   let successor: Int32Array<SharedArrayBuffer> | null = null;
-  // One slot per nested SA_SIGINFO callback; null means its trampoline has
-  // not requested the active signal payload yet.
-  const siginfo_copy_results: (number | null)[] = [];
   // The exception a signal handler left through, such as a siglongjmp(). It
   // waits here while the kernel returns through the frames of the syscall
   // that delivered the signal, and user.rethrow resumes it beyond them.
@@ -144,14 +195,14 @@ function user_imports({
   // WebAssembly.Exception, as siglongjmp() and C++ throw make, is an escape.
   // Traps, which may come from a nested syscall's kernel code, and the host's
   // own halts, which abandon those frames on purpose, pass through.
-  function run_handler(handler: () => void): boolean {
+  function run_handler(handler: () => void): number {
     try {
       handler();
-      return true;
+      return WASM_HANDLER_RETURNED;
     } catch (error) {
       if (!(error instanceof WebAssembly.Exception)) throw error;
       escape = { error };
-      return false;
+      return WASM_HANDLER_ESCAPED;
     }
   }
 
@@ -204,36 +255,10 @@ function user_imports({
     return true;
   }
 
-  function call_start(): void {
-    (instance!.exports._start as () => void)();
-    throw new Error("_start reached the end without exiting");
-  }
-  let call_entry = call_start;
-
-  function instantiate(context: UserContext): WebAssembly.Instance {
-    const kernel_instance = get_kernel_instance();
-    // Unset while the start function runs, during construction.
-    let created: WebAssembly.Instance | null = null;
-    created = new WebAssembly.Instance(context.module, {
-      env: { memory: context.memory },
-      linux: {
-        // A direct wasm-to-wasm link with no JS frame. The kernel calls
-        // user.unwind when an exec in place replaced this instance.
-        syscall: kernel_instance.exports.syscall,
-        get_thread_area: kernel_instance.exports.get_thread_area,
-        copy_siginfo: (to: UserWord) => {
-          const result = kernel_instance.exports.copy_siginfo(to);
-          // An image prepared for exec has no handler of its own yet: its
-          // start function must not report for the handler that is execing.
-          if (instance !== created) return result;
-          const current = siginfo_copy_results.length - 1;
-          if (current >= 0) siginfo_copy_results[current] = result;
-          return result;
-        },
-      },
-    });
-    keep_memory(context.memory, created);
-    return created;
+  function take_compiled(): WebAssembly.Module {
+    const module = compiled!;
+    compiled = null;
+    return module;
   }
 
   function release_successor(state: number) {
@@ -254,7 +279,6 @@ function user_imports({
 
   // Looks up a guest function pointer the kernel is about to call.
   function user_function(fn: UserWord): Function {
-    const table = instance!.exports.__indirect_function_table as WebAssembly.Table;
     const f = table.get(user_word_number(fn));
     assert(typeof f === "function", "Invalid function pointer");
     return f;
@@ -264,91 +288,64 @@ function user_imports({
     get context() {
       return context;
     },
-    prepare() {
-      if (context) instance = instantiate(context);
-    },
-    take_exec_image() {
-      const { image } = pending;
-      pending = {};
-      return image;
-    },
+    take_compiled,
     set_successor(control) {
       assert(!successor, "exec successor already spawned");
       successor = control;
     },
     imports: {
       // program management:
-      compile_begin(size) {
-        pending = {};
+      compile(bytes, offset, length, size) {
         try {
-          pending = { bytes: new Uint8Array(size >>> 0) };
+          if (offset === 0) compiling = new Uint8Array(size >>> 0);
+          const source = new Uint8Array(kernel_memory.buffer, bytes >>> 0, length >>> 0);
+          compiling!.set(source, offset >>> 0);
+          if ((offset >>> 0) + source.length < compiling!.length) return 0;
+          compiled = new WebAssembly.Module(compiling!);
+          compiling = null;
+          return 0;
+        } catch (error) {
+          return module_errno(error);
+        }
+      },
+      space_new(minimum_pages, maximum_pages) {
+        try {
+          next = {
+            module: take_compiled(),
+            ...allocate_shared_memory(minimum_pages >>> 0, maximum_pages >>> 0),
+          };
           return 0;
         } catch {
-          return -12; // out of memory
+          return ENOMEM;
         }
       },
-      compile_write(buf, offset, size) {
-        const source = buf >>> 0;
-        const destination = offset >>> 0;
-        const length = size >>> 0;
-        const kernel_buffer = kernel_memory.buffer;
-        if (
-          !pending.bytes ||
-          source > kernel_buffer.byteLength - length ||
-          destination > pending.bytes.length - length
-        ) {
-          return -22; // invalid argument
-        }
-        pending.bytes.set(new Uint8Array(kernel_buffer, source, length), destination);
-        return 0;
+      space_enter() {
+        // This drops the parent's memory, which its own worker keeps alive.
+        context = next;
+        next = null;
+        table = new_table();
+        // An escape from the replaced image has nowhere to go.
+        escape = null;
       },
-      compile_end(maximum_memory_pages) {
-        const { bytes } = pending;
-        pending = {};
-        if (!bytes) return -22; // invalid argument
-
-        const rlimit_pages = maximum_memory_pages >>> 0;
-        let module: WebAssembly.Module;
-        let minimum: number;
-        let maximum: number;
-        try {
-          const memories = read_wasm_memories(bytes);
-          const memory_import = memories.imports[0];
-          if (
-            memories.definitions.length !== 0 ||
-            memories.imports.length !== 1 ||
-            !memory_import ||
-            memory_import.module !== "env" ||
-            memory_import.name !== "memory" ||
-            memory_import.type.address !== "i32" ||
-            !memory_import.type.shared ||
-            memory_import.type.maximum === undefined
-          ) {
-            return -8; // exec format error
-          }
-
-          module = new WebAssembly.Module(bytes);
-          if (!user_module_imports_supported(module, bytes, memory_import.type.address)) {
-            return -8; // exec format error
-          }
-
-          minimum = Number(memory_import.type.minimum);
-          maximum = Math.min(Number(memory_import.type.maximum), rlimit_pages);
-        } catch {
-          return -8; // exec format error
-        }
-
-        if (maximum < minimum) return -12; // out of memory
-
-        // The worker that uses the memory allocates it, so that it is the
-        // only one that ever references it: the successor, or this worker
-        // for an exec in place.
-        pending = { image: { module, minimum_pages: minimum, maximum_pages: maximum } };
-        return 0;
-      },
-      compile_abort() {
-        pending = {};
+      space_drop() {
+        compiling = null;
+        compiled = null;
+        next = null;
         release_successor(HANDOFF_ABORT);
+      },
+      instantiate(table_size, offers, count) {
+        try {
+          table.grow((table_size >>> 0) - table.length);
+          const imports = read_offers(kernel_memory, offers >>> 0, count >>> 0, {
+            functions: get_kernel_instance().exports.__indirect_function_table,
+            memory: context!.memory,
+            table,
+          });
+          keep_memory(context!.memory, new WebAssembly.Instance(context!.module, imports));
+          return 0;
+        } catch (error) {
+          return module_errno(error);
+        }
       },
       exec_handoff() {
         assert(successor, "exec handoff without a successor");
@@ -357,44 +354,15 @@ function user_imports({
         quit();
         throw HALT_KERNEL;
       },
-      exec_prepare() {
-        const { image } = pending;
-        pending = {};
-        if (!image) return -22; // invalid argument
-        let next: UserContext;
-        try {
-          next = {
-            module: image.module,
-            ...allocate_shared_memory(image.minimum_pages, image.maximum_pages),
-          };
-        } catch {
-          return -12; // out of memory
-        }
-        // Instantiate now, so that a failure, such as a data segment past
-        // the memory, fails the exec rather than the task.
-        try {
-          pending = { prepared: { context: next, instance: instantiate(next) } };
-        } catch {
-          return -8; // exec format error
-        }
-        return 0;
-      },
-      exec_instantiate() {
-        // Drop the parent's memory; its own worker keeps it alive.
-        ({ context, instance } = pending.prepared!);
-        pending = {};
-        // An escape from the replaced image has nowhere to go.
-        escape = null;
-        call_entry = call_start;
-      },
       unwind() {
-        // The kernel's syscall export calls this once an exec in place has
-        // replaced the instance whose frames are still beneath it.
+        // The kernel calls this on its way out of an exec in place, with the
+        // old image's frames still beneath it.
         throw HALT_USER;
       },
-      call() {
+      call(slot, arg) {
         try {
-          call_entry();
+          table.get(user_word_number(slot))(arg);
+          console.warn("a thread's entry point returned without exiting");
         } catch (error) {
           if (error === HALT_USER) return 1;
           if (error === HALT_KERNEL) throw error;
@@ -402,24 +370,8 @@ function user_imports({
         }
         return 0;
       },
-      switch_entry(fn, arg) {
-        // This is called if this thread was created by a clone call,
-        // so its entrypoint is a user-specified function.
-        // The worker prepares an instance sharing the parent's user context
-        // before the kernel enters this callback.
-
-        assert(context);
-
-        call_entry = () => {
-          user_function(fn)(arg);
-
-          // throw new Error("thread entrypoint reached the end without exiting");
-          console.warn("thread entrypoint reached the end without exiting");
-        };
-      },
-
       rethrow() {
-        // The kernel's syscall export calls this after the syscall that ran
+        // The kernel's syscall function calls this after the syscall that ran
         // an escaping handler has returned through the kernel.
         assert(escape, "no signal handler escape to rethrow");
         const { error } = escape;
@@ -435,34 +387,17 @@ function user_imports({
           // C lets a program install `void handler()`, which ignores the
           // argument. A call from JavaScript allows that too.
           const f = user_function(fn);
-          return run_handler(() => f(sig)) ? 0 : WASM_HANDLER_ESCAPED;
+          return run_handler(() => f(sig));
         } catch (error) {
           throw guest_safe(error);
         }
       },
       call_siginfo_handler(trampoline, fn, sig) {
-        siginfo_copy_results.push(null);
-        let halted = false;
         try {
-          try {
-            const f = user_function(trampoline);
-            if (!run_handler(() => f(fn, sig))) return WASM_HANDLER_ESCAPED;
-          } catch (error) {
-            throw guest_safe(error);
-          }
-          return siginfo_copy_results.at(-1) ?? -22;
+          const f = user_function(trampoline);
+          return run_handler(() => f(fn, sig));
         } catch (error) {
-          // After exec_handoff(), the successor owns the task: this worker
-          // must not run kernel code again.
-          halted = error === HALT_KERNEL;
-          throw error;
-        } finally {
-          // Non-local exits can unwind the kernel callback before its C cleanup.
-          try {
-            if (!halted) get_kernel_instance().exports.clear_siginfo();
-          } finally {
-            siginfo_copy_results.pop();
-          }
+          throw guest_safe(error);
         }
       },
 
@@ -557,7 +492,8 @@ function user_imports({
 /**
  * Moves the user context out of the init message, copying it first for a
  * COPY clone or allocating it for an exec successor. Returns undefined if
- * that failed.
+ * that failed. Exec always needs a new memory, here and in space_new(): programs
+ * are linked to assume that theirs reads as zero.
  */
 function take_user_context(init: InitMessage): UserContext | null | undefined {
   // The event that delivered the message keeps it reachable for the worker's
@@ -635,20 +571,17 @@ function start(init: InitMessage) {
     keep_memory(memory, instance);
   } catch (error) {
     if (spawn_wait === null) throw error;
-    report_spawn(memory, spawn_wait, -12);
+    report_spawn(memory, spawn_wait, ENOMEM);
     quit();
     return;
   }
-  try {
-    if (context === undefined) throw new RangeError("user memory allocation failed");
-    user.prepare();
-  } catch (error) {
-    if (spawn_wait === null) throw error;
-    report_spawn(memory, spawn_wait, -12, instance);
-    quit();
-    return;
+  if (spawn_wait !== null) {
+    report_spawn(memory, spawn_wait, context === undefined ? ENOMEM : 1, instance);
+    if (context === undefined) {
+      quit();
+      return;
+    }
   }
-  if (spawn_wait !== null) report_spawn(memory, spawn_wait, 1, instance);
 
   if (exec) {
     // The execing worker still runs on the task's kernel stack. Wait in JS,
@@ -685,9 +618,14 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
       spawn_worker(fn, arg, name, user_memory, context, spawn_wait) {
         let exec: ExecSuccessor | null = null;
         if (user_memory === UserMemory.Exec) {
-          const image = user.take_exec_image();
-          if (!image) return -22; // invalid argument
-          exec = { ...image, control: new Int32Array(new SharedArrayBuffer(4)) };
+          // From the kernel's struct wasm_spawn_wait.
+          const [, , minimum_pages, maximum_pages] = new Uint32Array(memory.buffer, spawn_wait!, 4);
+          exec = {
+            module: user.take_compiled(),
+            minimum_pages: minimum_pages!,
+            maximum_pages: maximum_pages!,
+            control: new Int32Array(new SharedArrayBuffer(4)),
+          };
         }
 
         const direct = new MessageChannel();
