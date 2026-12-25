@@ -33,7 +33,9 @@ let
       built = { inherit lowland; };
       assets = [
         "boot.cpio"
+        "busy-cpu.erofs"
         "grow-while-threads-end.erofs"
+        "kill-busy.erofs"
         "opfs-disk-worker.js"
         "posix-spawn-stress.erofs"
         "remote-vm.erofs"
