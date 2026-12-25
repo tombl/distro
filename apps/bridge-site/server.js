@@ -3,7 +3,7 @@ import { createReadStream, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { testAsset } from "../../scripts/test-assets.ts";
+import { test_asset } from "../../scripts/test-assets.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const publicDir = join(here, "public");
@@ -129,7 +129,7 @@ const main = createServer(async (request, response) => {
   if (pathname === "/rootfs.erofs") {
     let path;
     try {
-      path = await testAsset("rootfs.erofs");
+      path = await test_asset("rootfs.erofs");
     } catch (error) {
       console.error("failed to build rootfs.erofs:", error.stderr ?? error);
       return void response.writeHead(500).end();

@@ -86,21 +86,12 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
       };
 
       node-workspace = callPackage ./build-support/node/workspace.nix { };
-      playwright = callPackage ./build-support/node/playwright.nix { };
 
       # The npm namespace: packages/<name>, built from this repository's own
       # source. Recipes here see these names first, then the scope.
       jsPackages = lib.makeScope self.newScope (js: {
         lowland = js.callPackage ../packages/lowland/package.nix { };
         runner = js.callPackage ../packages/runner/package.nix { };
-        browser-tests = js.callPackage ../packages/browser-tests/package.nix { };
-        # The fixed layout of test assets that scripts/test-assets.ts reads.
-        test-assets = js.callPackage ./build-support/node/test-assets.nix { };
-      });
-
-      # Deployables: apps/<name>, which see the JavaScript packages too.
-      apps = lib.makeScope self.jsPackages.newScope (apps: {
-        bridge-site = apps.callPackage ../apps/bridge-site/package.nix { };
       });
     };
 

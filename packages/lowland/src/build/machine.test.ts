@@ -14,7 +14,7 @@ import * as b from "./index.ts";
 
 // Use the bundled BusyBox as the sole executable. No network, seed, shell
 // wrapper, guest packing tools or host filesystem should be needed.
-const busybox = b.select(b.image(b.file(rootfs)), "/bin/busybox");
+const busybox = b.select(b.image(b.file(rootfs)), "/usr/bin/busybox");
 const root = b.tree({
   "/bin/busybox": busybox,
   "/bin/sh": b.symlink("busybox"),
