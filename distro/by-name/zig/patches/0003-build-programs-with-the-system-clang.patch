@@ -4,18 +4,6 @@ Date: Fri, 25 Dec 2026 18:24:06 +0800
 Subject: [PATCH] compiler: build wasm32-linux programs with the system's Clang
 
 ---
- lib/compiler/Maker/Watch.zig     |  2 +-
- lib/std/Target.zig               |  2 +-
- lib/std/os.zig                   |  2 ++
- lib/std/zig/LibCInstallation.zig |  6 +++-
- lib/std/zig/system.zig           |  4 +++
- src/Compilation.zig              | 19 +++++++++++++
- src/Compilation/Config.zig       |  6 +++-
- src/codegen/llvm.zig             | 40 ++++++++++++++++++++++++--
- src/link/Lld.zig                 | 48 ++++++++++++++++++++++++++++----
- src/main.zig                     |  6 +++-
- src/target.zig                   |  8 ++++++
- 11 files changed, 130 insertions(+), 13 deletions(-)
 
 diff --git a/lib/compiler/Maker/Watch.zig b/lib/compiler/Maker/Watch.zig
 index 563c74a6..50175ff4 100644
@@ -89,7 +77,7 @@ index 9b8eba1f..d880ab02 100644
      }
      updateCpuFeatures(
 diff --git a/src/Compilation.zig b/src/Compilation.zig
-index 46083d98..3c370bde 100644
+index 46083d98..c88dc9db 100644
 --- a/src/Compilation.zig
 +++ b/src/Compilation.zig
 @@ -2389,6 +2389,9 @@ pub fn create(gpa: Allocator, arena: Allocator, io: Io, diag: *CreateDiagnostic,
@@ -125,11 +113,83 @@ index 46083d98..3c370bde 100644
  fn flush(comp: *Compilation, arena: Allocator) (Io.Cancelable || Allocator.Error)!void {
      const io = comp.io;
      const tid: Zcu.PerThread.Id = .acquire(io);
+@@ -4827,6 +4846,12 @@ fn workerDocsWasmFallible(comp: *Compilation, prog_node: std.Progress.Node) SubU
+     const gpa = comp.gpa;
+     const io = comp.io;
+ 
++    // Zig's own linker cannot build this without LLVM.
++    if (target_util.isWasmLinux(comp.getTarget())) return comp.copyDocsWasm(.{
++        .root_dir = comp.dirs.zig_lib,
++        .sub_path = "prebuilt" ++ fs.path.sep_str ++ "docs.wasm",
++    });
++
+     var arena_allocator = std.heap.ArenaAllocator.init(gpa);
+     defer arena_allocator.deinit();
+     const arena = arena_allocator.allocator();
+@@ -4946,7 +4971,11 @@ fn workerDocsWasmFallible(comp: *Compilation, prog_node: std.Progress.Node) SubU
+ 
+     const docs_bin_file = crt_file.full_object_path;
+     assert(docs_bin_file.sub_path.len > 0); // emitted binary is not a directory
++    try comp.copyDocsWasm(docs_bin_file);
++}
+ 
++fn copyDocsWasm(comp: *Compilation, docs_bin_file: Cache.Path) SubUpdateError!void {
++    const io = comp.io;
+     const docs_path = comp.resolveEmitPath(comp.emit_docs.?);
+     var out_dir = docs_path.root_dir.handle.createDirPathOpen(io, docs_path.sub_path, .{}) catch |err| {
+         comp.lockAndSetMiscFailure(
+@@ -4959,15 +4988,15 @@ fn workerDocsWasmFallible(comp: *Compilation, prog_node: std.Progress.Node) SubU
+     defer out_dir.close(io);
+ 
+     Io.Dir.copyFile(
+-        crt_file.full_object_path.root_dir.handle,
+-        crt_file.full_object_path.sub_path,
++        docs_bin_file.root_dir.handle,
++        docs_bin_file.sub_path,
+         out_dir,
+         "main.wasm",
+         io,
+         .{},
+     ) catch |err| {
+         comp.lockAndSetMiscFailure(.docs_copy, "unable to copy '{f}' to '{f}': {t}", .{
+-            crt_file.full_object_path, docs_path, err,
++            docs_bin_file, docs_path, err,
+         });
+         return error.AlreadyReported;
+     };
+@@ -5470,7 +5499,8 @@ fn updateCObject(
+     if (comp.config.c_frontend == .aro) {
+         return comp.failCObj(c_object, "aro does not support compiling C objects yet", .{});
+     }
+-    if (!build_options.have_llvm) {
++    const system_cc = target_util.isWasmLinux(comp.getTarget());
++    if (!build_options.have_llvm and !system_cc) {
+         return comp.failCObj(c_object, "clang not available: compiler built without LLVM extensions", .{});
+     }
+     const self_exe_path = comp.self_exe_path orelse
+@@ -5556,7 +5586,7 @@ fn updateCObject(
+         const o_basename = try std.fmt.allocPrint(arena, "{s}{s}", .{ o_basename_noext, out_ext });
+         const ext = c_object.src.ext orelse classifyFileExt(c_object.src.src_path);
+ 
+-        try argv.appendSlice(&[_][]const u8{ self_exe_path, "clang" });
++        try argv.appendSlice(if (system_cc) &.{"cc"} else &.{ self_exe_path, "clang" });
+         // if "ext" is explicit, add "-x <lang>". Otherwise let clang do its thing.
+         if (c_object.src.ext != null or ext.clangNeedsLanguageOverride()) {
+             try argv.appendSlice(&[_][]const u8{ "-x", switch (ext) {
 diff --git a/src/Compilation/Config.zig b/src/Compilation/Config.zig
-index 3691b1eb..34185360 100644
+index 3691b1eb..824513c9 100644
 --- a/src/Compilation/Config.zig
 +++ b/src/Compilation/Config.zig
-@@ -351,6 +351,9 @@ pub fn resolve(options: Options) ResolveError!Config {
+@@ -200,6 +200,8 @@ pub fn resolve(options: Options) ResolveError!Config {
+ 
+     // Make a decision on whether to use Clang or Aro for translate-c and compiling C files.
+     const c_frontend: CFrontend = b: {
++        // The system's cc, which is Clang.
++        if (target_util.isWasmLinux(target)) break :b .clang;
+         if (!build_options.have_llvm) {
+             if (options.use_clang == true) return error.ClangUnavailable;
+             break :b .aro;
+@@ -351,6 +353,9 @@ pub fn resolve(options: Options) ResolveError!Config {
  
          if (options.use_llvm) |x| break :b x;
  
@@ -139,7 +199,7 @@ index 3691b1eb..34185360 100644
          // If we cannot use LLVM libraries, then our own backends will be a
          // better default since the LLVM backend can only produce bitcode
          // and not an object file or executable.
-@@ -371,7 +374,7 @@ pub fn resolve(options: Options) ResolveError!Config {
+@@ -371,7 +376,7 @@ pub fn resolve(options: Options) ResolveError!Config {
      const backend = target_util.zigBackend(target, use_llvm);
  
      if (options.emit_bin and options.have_zcu) {
@@ -148,7 +208,7 @@ index 3691b1eb..34185360 100644
              // Explicit request to use LLVM to produce an object file, but without
              // using LLVM libraries. Impossible.
              return error.EmittingBinaryRequiresLlvmLibrary;
-@@ -391,6 +394,7 @@ pub fn resolve(options: Options) ResolveError!Config {
+@@ -391,6 +396,7 @@ pub fn resolve(options: Options) ResolveError!Config {
          }
  
          if (!build_options.have_llvm) {
@@ -229,7 +289,7 @@ index 69fc2e30..2e42e8b4 100644
                  .kind = try o.builder.string("wasm-import-name"),
                  .value = try o.builder.string(@"extern".name),
 diff --git a/src/link/Lld.zig b/src/link/Lld.zig
-index 2c6b138a..98598873 100644
+index 2c6b138a..bf16b97a 100644
 --- a/src/link/Lld.zig
 +++ b/src/link/Lld.zig
 @@ -265,12 +265,9 @@ pub fn flush(
@@ -270,7 +330,7 @@ index 2c6b138a..98598873 100644
      if (comp.verbose_link) {
          std.debug.print("ar rcs {s}", .{full_out_path_z});
          for (object_files.items) |arg| {
-@@ -1441,6 +1453,30 @@ fn wasmLink(lld: *Lld, arena: Allocator) !void {
+@@ -1441,6 +1453,31 @@ fn wasmLink(lld: *Lld, arena: Allocator) !void {
              io,
              .{},
          );
@@ -279,7 +339,7 @@ index 2c6b138a..98598873 100644
 +        // It knows the C library, and the memory and exports that the kernel expects.
 +        var argv: std.ArrayList([]const u8) = .empty;
 +        try argv.appendSlice(arena, &.{
-+            "cc", try arena.print("-Wl,-z,stack-size={d}", .{base.stack_size}), "-o", full_out_path,
++            if (comp.config.link_libcpp) "c++" else "cc", try arena.print("-Wl,-z,stack-size={d}", .{base.stack_size}), "-o", full_out_path,
 +        });
 +        if (!comp.config.link_libc) try argv.append(arena, "-nostdlib");
 +        if (!base.gc_sections) try argv.append(arena, "-Wl,--no-gc-sections");
@@ -295,8 +355,9 @@ index 2c6b138a..98598873 100644
 +        for (comp.c_objects.items) |c_object|
 +            try argv.append(arena, try c_object.status.success.object_path.toString(arena));
 +        if (zcu_obj_path) |path| try argv.append(arena, try path.toString(arena));
-+        // Helpers that Clang's own library lacks, such as those for f80.
-+        try argv.append(arena, try comp.dirs.zig_lib.join(arena, &.{ "prebuilt", "libcompiler_rt.a" }));
++        // Helpers that Clang's own library lacks, such as those for f80, and what sanitized C calls.
++        for ([_][]const u8{ "libcompiler_rt.a", "libubsan_rt.a" }) |name|
++            try argv.append(arena, try comp.dirs.zig_lib.join(arena, &.{ "prebuilt", name }));
 +        try comp.runSystemTool(arena, argv.items);
      } else {
          // Create an LLD command line and invoke it.
@@ -321,7 +382,7 @@ index 7d9d7e8e..4770230e 100644
              .root = try .fromRoot(arena, dirs, .zig_lib, "compiler"),
              .root_src_path = options.root_src_path,
 diff --git a/src/target.zig b/src/target.zig
-index 6234c11a..d2e50d1a 100644
+index 6234c11a..cf8b2d60 100644
 --- a/src/target.zig
 +++ b/src/target.zig
 @@ -114,7 +114,14 @@ pub fn alwaysSingleThreaded(target: *const std.Target) bool {
@@ -347,3 +408,11 @@ index 6234c11a..d2e50d1a 100644
      switch (target.os.tag) {
          .plan9 => return .no,
          else => {},
+@@ -461,6 +469,7 @@ pub fn canBuildLibCompilerRt(target: *const std.Target) enum { no, yes, llvm_onl
+ }
+ 
+ pub fn canBuildLibUbsanRt(target: *const std.Target) enum { no, yes, llvm_only, llvm_lld_only } {
++    if (isWasmLinux(target)) return .no; // As above.
+     switch (target.cpu.arch) {
+         .spork8 => return .no,
+         .spirv32, .spirv64 => return .no,
