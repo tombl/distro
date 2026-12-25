@@ -11,7 +11,8 @@ import {
   serialize_head,
   strip_hop_by_hop,
 } from "./http.ts";
-import type { Network, NetworkAttachment, TcpConnection } from "./network.ts";
+import type { Network, NetworkAttachment } from "./network.ts";
+import type { TcpConnection } from "./tcp.ts";
 
 /**
  * Turns a listener inside a guest into a fetch-like handler: each call opens
