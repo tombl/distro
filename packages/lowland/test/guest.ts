@@ -2,11 +2,13 @@ import {
   bootMachine,
   consoleDevice,
   entropyDevice,
+  ethernetNetwork,
   type Machine,
   type Device,
 } from "../src/machine/index.ts";
 import { guestAgent, type GuestAgent } from "../src/guest/index.ts";
-import { createNetwork, type Network, type NetworkAttachment } from "../src/network/index.ts";
+import type { Network, NetworkAttachment } from "../src/network/index.ts";
+import { network_on } from "../src/network/network.ts";
 import { resolve4 } from "node:dns/promises";
 import { once } from "node:events";
 import { createConnection } from "node:net";
@@ -43,11 +45,12 @@ export interface TestGuest extends GuestAgent {
 export function guest_test(
   name: string,
   fn: (t: TestContext, fixture: TestFixture) => Promise<void>,
+  ethernet = ethernetNetwork(),
 ) {
   test(name, async (t) => {
     const outbound: OutboundSession[] = [];
     const lingering = new Set<number>();
-    const network = createNetwork({
+    const network = network_on(ethernet, {
       async connectTcp(session) {
         const pipes = Promise.withResolvers<PromiseSettledResult<void>[]>();
         outbound.push({ target: session.target, signal: session.signal, pipes: pipes.promise });

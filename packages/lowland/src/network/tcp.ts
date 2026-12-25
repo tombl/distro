@@ -16,6 +16,11 @@ import {
 const TCP_MSS = 1200;
 const TCP_RECEIVE_WINDOW = 0xffff;
 const TCP_TIMEOUT_MS = 30_000;
+// Linux may hold an acknowledgement back for 200 ms, so wait a little longer.
+const TCP_RETRY_MS = 300;
+const TCP_MAX_RETRY_MS = 10_000;
+/** A guest that leaves this many segments in a row unanswered, for about 30 s, is gone. */
+const TCP_RETRIES = 7;
 
 const TcpFlag = { FIN: 0x01, SYN: 0x02, RST: 0x04, PSH: 0x08, ACK: 0x10 } as const;
 
@@ -113,43 +118,41 @@ interface ParsedTcpSegment {
   payload: Uint8Array;
 }
 
-interface AckWaiter {
-  acknowledgement: number;
-  resolve(): void;
-  reject(error: unknown): void;
-  timeout: ReturnType<typeof setTimeout>;
-}
-
-interface WindowWaiter {
-  resolve(): void;
-  reject(error: unknown): void;
-}
-
 interface TcpFlow {
   readonly key: string;
   readonly guest: Attachment;
   readonly guest_port: number;
   readonly peer_ip: number;
   readonly peer_port: number;
-  send_sequence: number;
-  receive_sequence: number;
-  established: boolean;
+  /** `open` once each side has acknowledged the other's SYN. */
+  state: "opening" | "open" | "closed";
+  /** Why the flow closed, unless both sides ended it. */
+  error?: unknown;
+  /** The host has sent its FIN. */
   local_ended: boolean;
+  /** The guest has sent its FIN. */
   remote_ended: boolean;
-  closed: boolean;
-  ack_waiters: AckWaiter[];
-  window_waiters: WindowWaiter[];
-  receive_tail: Promise<void>;
+  /** The next byte to send. */
+  send_sequence: number;
+  /** The first byte that the guest has not acknowledged. */
+  acknowledged: number;
+  /** The next byte to receive. */
+  receive_sequence: number;
+  /** The room for data from the guest, as the guest was last told. */
   advertised_window: number;
+  /** The guest's room for data, as it last said. */
   peer_window: number;
-  handshake?: PromiseWithResolvers<TcpConnection>;
+  /** Segments sent since the guest last gave an answer that counts. */
+  unanswered: number;
+  /** Everything that needs an acknowledgement, one after the other. */
+  sending: Promise<void>;
+  /** Checks whether the segment in `sending` is done. */
+  wake?: () => void;
   handshake_timeout?: ReturnType<typeof setTimeout>;
   readable?: ReadableStreamDefaultController<Uint8Array>;
   writable?: WritableStreamDefaultController;
   activation?: Promise<void>;
-  activation_waiter?: PromiseWithResolvers<void>;
   abort?: AbortController;
-  receive_demand?: boolean;
   remove_external_abort?: () => void;
 }
 
@@ -203,7 +206,7 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     sequence: number,
     acknowledgement: number,
     flags: number,
-    payload = new Uint8Array(),
+    payload: Uint8Array = new Uint8Array(),
     window = TCP_RECEIVE_WINDOW,
   ) {
     const pseudo = new Bytes(TcpPseudoHeader.size);
@@ -232,152 +235,130 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     return segment.array;
   }
 
-  async function send_tcp(flow: TcpFlow, flags: number, payload = new Uint8Array()) {
+  function send_tcp(
+    flow: TcpFlow,
+    flags: number,
+    payload: Uint8Array = new Uint8Array(),
+    sequence = flow.send_sequence,
+  ) {
     const window = tcp_receive_window(flow);
     const segment = tcp_segment(
       flow.peer_ip,
       flow.guest.ip,
       flow.peer_port,
       flow.guest_port,
-      flow.send_sequence,
+      sequence,
       flow.receive_sequence,
       flags,
       payload,
       window,
     );
     flow.advertised_window = window;
-    await send_ip(flow.guest.mac_address, flow.peer_ip, flow.guest.ip, IpProtocol.TCP, segment);
+    void send_ip(
+      flow.guest.mac_address,
+      flow.peer_ip,
+      flow.guest.ip,
+      IpProtocol.TCP,
+      segment,
+    ).catch((error) => close_tcp_flow(flow, error));
   }
 
+  // The stream's high water mark is 0, so its desired size is minus what it
+  // holds. The window closes only as data arrives, never over data on its way.
   function tcp_receive_window(flow: TcpFlow) {
-    if (!flow.readable) return TCP_RECEIVE_WINDOW;
-    if (flow.activation) return flow.receive_demand ? TCP_RECEIVE_WINDOW : 0;
-    return Math.max(0, Math.min(TCP_RECEIVE_WINDOW, Math.floor(flow.readable.desiredSize ?? 0)));
+    return TCP_RECEIVE_WINDOW + (flow.readable?.desiredSize ?? 0);
   }
 
-  function update_tcp_window(flow: TcpFlow) {
-    flow.receive_tail = flow.receive_tail
-      .then(async () => {
-        if (!flow.closed && flow.established && tcp_receive_window(flow) > flow.advertised_window) {
-          await send_tcp(flow, TcpFlag.ACK);
-        }
-      })
-      .catch((error) => {
-        abort_tcp_flow(flow, error);
+  /**
+   * Calls `send` until an acknowledgement makes `done` true, with longer and
+   * longer pauses. This is how both a lost segment and a lost answer to it are
+   * made up for.
+   */
+  async function send_until(flow: TcpFlow, done: () => boolean, send: () => void) {
+    for (let pause = TCP_RETRY_MS; !done(); pause = Math.min(2 * pause, TCP_MAX_RETRY_MS)) {
+      if (flow.unanswered++ === TCP_RETRIES) {
+        abort_tcp_flow(flow, new Error(`${flow.guest.address}:${flow.guest_port} does not answer`));
+      }
+      if (flow.state === "closed") throw flow.error;
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, pause);
+        flow.wake = () => {
+          if (flow.state !== "closed" && !done()) return;
+          clearTimeout(timer);
+          resolve();
+        };
+        send();
       });
-  }
-
-  function wait_for_ack(flow: TcpFlow, acknowledgement: number) {
-    return new Promise<void>((resolve, reject) => {
-      const waiter: AckWaiter = {
-        acknowledgement,
-        resolve,
-        reject,
-        timeout: setTimeout(() => {
-          const index = flow.ack_waiters.indexOf(waiter);
-          if (index !== -1) flow.ack_waiters.splice(index, 1);
-          reject(new Error("timed out waiting for guest TCP acknowledgement"));
-        }, TCP_TIMEOUT_MS),
-      };
-      flow.ack_waiters.push(waiter);
-    });
-  }
-
-  function acknowledge_waiters(flow: TcpFlow, acknowledgement: number) {
-    for (let index = flow.ack_waiters.length - 1; index >= 0; index--) {
-      const waiter = flow.ack_waiters[index]!;
-      if (waiter.acknowledgement !== acknowledgement) continue;
-      clearTimeout(waiter.timeout);
-      flow.ack_waiters.splice(index, 1);
-      waiter.resolve();
     }
   }
 
-  function update_peer_window(flow: TcpFlow, window: number) {
-    flow.peer_window = window;
-    if (window === 0) return;
-    for (const waiter of flow.window_waiters.splice(0)) waiter.resolve();
+  /** Sends one segment, and waits until the guest has acknowledged all of it. */
+  async function deliver(flow: TcpFlow, flags: number, payload?: Uint8Array) {
+    const start = flow.send_sequence;
+    // A SYN or a FIN counts as one byte.
+    const end = sequence_add(start, payload?.byteLength ?? 1);
+    flow.send_sequence = end;
+    await send_until(
+      flow,
+      () => flow.acknowledged === end,
+      () => send_tcp(flow, flags, payload, start),
+    );
   }
 
-  async function wait_for_peer_window(flow: TcpFlow) {
-    while (!flow.closed && flow.peer_window === 0) {
-      const waiter = Promise.withResolvers<void>();
-      flow.window_waiters.push(waiter);
-      await waiter.promise;
-    }
-    if (flow.closed || flow.local_ended) throw new Error("TCP connection is closed");
-    return flow.peer_window;
+  /** Waits until the guest has room. It answers an old sequence number with its window. */
+  function wait_for_peer_window(flow: TcpFlow) {
+    return send_until(
+      flow,
+      () => flow.peer_window > 0,
+      () => send_tcp(flow, TcpFlag.ACK, undefined, sequence_add(flow.send_sequence, -1)),
+    );
+  }
+
+  /** Starts `send` when everything before it is acknowledged. */
+  function send_next(flow: TcpFlow, send: () => Promise<void>) {
+    return (flow.sending = flow.sending.then(send));
   }
 
   async function send_tcp_data(flow: TcpFlow, data: Uint8Array) {
     for (let offset = 0; offset < data.byteLength;) {
-      if (flow.closed || flow.local_ended) throw new Error("TCP connection is closed");
-      const peer_window = await wait_for_peer_window(flow);
-      const length = Math.min(TCP_MSS, peer_window, data.byteLength - offset);
-      const payload = data.slice(offset, offset + length);
-      const acknowledgement = sequence_add(flow.send_sequence, payload.byteLength);
-      const acked = wait_for_ack(flow, acknowledgement);
-      await send_tcp(flow, TcpFlag.ACK | TcpFlag.PSH, payload);
-      flow.send_sequence = acknowledgement;
-      await acked;
-      offset += length;
+      if (flow.local_ended) throw new Error("TCP connection is closed");
+      await wait_for_peer_window(flow);
+      const payload = data.subarray(offset, offset + Math.min(TCP_MSS, flow.peer_window));
+      await deliver(flow, TcpFlag.ACK | TcpFlag.PSH, payload);
+      offset += payload.byteLength;
     }
   }
 
   async function send_tcp_fin(flow: TcpFlow) {
-    if (flow.closed || flow.local_ended) return;
+    if (flow.local_ended) return;
     await wait_for_peer_window(flow);
     flow.local_ended = true;
-    const acknowledgement = sequence_add(flow.send_sequence, 1);
-    const acked = wait_for_ack(flow, acknowledgement);
-    await send_tcp(flow, TcpFlag.ACK | TcpFlag.FIN);
-    flow.send_sequence = acknowledgement;
-    await acked;
+    await deliver(flow, TcpFlag.ACK | TcpFlag.FIN);
     if (flow.remote_ended) close_tcp_flow(flow);
   }
 
   function close_tcp_flow(flow: TcpFlow, error?: unknown) {
-    if (flow.closed) return;
-    flow.closed = true;
+    if (flow.state === "closed") return;
+    flow.state = "closed";
+    flow.error = error;
     tcp_flows.delete(flow.key);
-    if (flow.handshake_timeout !== undefined) clearTimeout(flow.handshake_timeout);
-    for (const waiter of flow.ack_waiters) {
-      clearTimeout(waiter.timeout);
-      waiter.reject(error ?? new Error("TCP connection closed"));
-    }
-    flow.ack_waiters.length = 0;
-    for (const waiter of flow.window_waiters) {
-      waiter.reject(error ?? new Error("TCP connection closed"));
-    }
-    flow.window_waiters.length = 0;
+    clearTimeout(flow.handshake_timeout);
     flow.remove_external_abort?.();
-    flow.activation_waiter?.reject(error ?? new Error("TCP connection closed"));
-    flow.activation_waiter = undefined;
-    if (error !== undefined) {
-      // A graceful close leaves the session's signal alone: its streams have
-      // already ended, and aborting would destroy host resources mid-flush.
-      flow.abort?.abort(error);
-      try {
-        flow.readable?.error(error);
-      } catch {
-        // The stream may already have been closed by the peer.
-      }
-      flow.writable?.error(error);
-      flow.handshake?.reject(error);
-    } else {
-      try {
-        flow.readable?.close();
-      } catch {
-        // The peer may already have closed the stream.
-      }
-    }
+    flow.wake?.();
+    // A graceful close leaves the session's signal alone: its streams have
+    // already ended, and aborting would destroy host resources mid-flush.
+    if (error === undefined) return;
+    flow.abort?.abort(error);
+    // After the guest's FIN, all that it sent is here to be read.
+    if (!flow.remote_ended) flow.readable?.error(error);
+    flow.writable?.error(error);
   }
 
   // A reset always reaches close_tcp_flow with an error: closing without one
   // is the graceful path, which leaves the session's signal alone.
   function abort_tcp_flow(flow: TcpFlow, error?: unknown) {
-    if (flow.closed) return;
-    void send_tcp(flow, TcpFlag.RST | TcpFlag.ACK).catch(() => {});
+    if (flow.state === "closed") return;
+    send_tcp(flow, TcpFlag.RST | TcpFlag.ACK);
     close_tcp_flow(flow, error ?? new Error("TCP connection reset"));
   }
 
@@ -391,22 +372,6 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     }
   }
 
-  function expire_tcp_handshake(flow: TcpFlow, message: string) {
-    flow.handshake_timeout = setTimeout(() => {
-      abort_tcp_flow(flow, new Error(message));
-    }, TCP_TIMEOUT_MS);
-  }
-
-  function establish_tcp_flow(flow: TcpFlow) {
-    flow.established = true;
-    flow.activation_waiter?.resolve();
-    flow.activation_waiter = undefined;
-    if (flow.handshake_timeout !== undefined) {
-      clearTimeout(flow.handshake_timeout);
-      flow.handshake_timeout = undefined;
-    }
-  }
-
   function host_tcp_connection(flow: TcpFlow, activate?: () => Promise<void>): TcpConnection {
     const readable = new ReadableStream<Uint8Array>(
       {
@@ -414,16 +379,18 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
           flow.readable = controller;
         },
         async pull() {
-          flow.receive_demand = true;
           await activate?.();
-          update_tcp_window(flow);
+          if (flow.state === "open" && tcp_receive_window(flow) > flow.advertised_window) {
+            send_tcp(flow, TcpFlag.ACK);
+          }
         },
         cancel(reason) {
           abort_tcp_flow(flow, reason);
         },
       },
       {
-        highWaterMark: activate ? 0 : TCP_RECEIVE_WINDOW,
+        // Only a read may start the handshake, not a wish to fill the queue.
+        highWaterMark: 0,
         size(chunk) {
           return chunk.byteLength;
         },
@@ -435,11 +402,11 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       },
       async write(chunk) {
         await activate?.();
-        return send_tcp_data(flow, chunk);
+        return send_next(flow, () => send_tcp_data(flow, chunk));
       },
       async close() {
         await activate?.();
-        return send_tcp_fin(flow);
+        return send_next(flow, () => send_tcp_fin(flow));
       },
       abort(reason) {
         abort_tcp_flow(flow, reason);
@@ -456,23 +423,8 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     };
   }
 
-  function reject_outbound_tcp(flow: TcpFlow, error: unknown) {
-    const rst = tcp_segment(
-      flow.peer_ip,
-      flow.guest.ip,
-      flow.peer_port,
-      flow.guest_port,
-      0,
-      flow.receive_sequence,
-      TcpFlag.RST | TcpFlag.ACK,
-    );
-    void send_ip(flow.guest.mac_address, flow.peer_ip, flow.guest.ip, IpProtocol.TCP, rst);
-    close_tcp_flow(flow, error ?? new Error("TCP connection rejected"));
-  }
-
   function start_outbound_tcp(guest: Attachment, ip: ParsedIpPacket, segment: ParsedTcpSegment) {
     const key = tcp_key(ip.source, segment.source_port, ip.destination, segment.destination_port);
-    if (tcp_flows.has(key)) return;
     const initial = random_sequence();
     const flow: TcpFlow = {
       key,
@@ -480,15 +432,14 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       guest_port: segment.source_port,
       peer_ip: ip.destination,
       peer_port: segment.destination_port,
-      send_sequence: initial,
-      receive_sequence: sequence_add(segment.sequence, 1),
-      established: false,
+      state: "opening",
       local_ended: false,
       remote_ended: false,
-      closed: false,
-      ack_waiters: [],
-      window_waiters: [],
-      receive_tail: Promise.resolve(),
+      send_sequence: initial,
+      acknowledged: initial,
+      receive_sequence: sequence_add(segment.sequence, 1),
+      unanswered: 0,
+      sending: Promise.resolve(),
       advertised_window: TCP_RECEIVE_WINDOW,
       peer_window: segment.window,
     };
@@ -496,25 +447,13 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     tcp_sessions.add(flow);
     const abort = new AbortController();
     flow.abort = abort;
-    expire_tcp_handshake(
-      flow,
-      `timed out connecting from ${guest.address}:${segment.source_port} to ${ipv4_string(ip.destination)}:${segment.destination_port}`,
-    );
-    const activate = () => {
-      if (flow.activation) return flow.activation;
-      flow.activation = (async () => {
-        const waiter = Promise.withResolvers<void>();
-        // Teardown can win while SYN-ACK is still being emitted. Mark the
-        // waiter observed before that race; this task still awaits and reports
-        // its rejection below when emission succeeds.
-        void waiter.promise.catch(() => {});
-        flow.activation_waiter = waiter;
-        await send_tcp(flow, TcpFlag.SYN | TcpFlag.ACK);
-        flow.send_sequence = sequence_add(flow.send_sequence, 1);
-        await waiter.promise;
-      })();
-      return flow.activation;
-    };
+    flow.handshake_timeout = setTimeout(() => {
+      const from = `${guest.address}:${flow.guest_port}`;
+      const to = `${ipv4_string(flow.peer_ip)}:${flow.peer_port}`;
+      abort_tcp_flow(flow, new Error(`timed out connecting from ${from} to ${to}`));
+    }, TCP_TIMEOUT_MS);
+    const activate = () =>
+      (flow.activation ??= send_next(flow, () => deliver(flow, TcpFlag.SYN | TcpFlag.ACK)));
     const streams = host_tcp_connection(flow, activate);
     const session: TcpSession = {
       target: {
@@ -530,67 +469,60 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       .finally(() => tcp_sessions.delete(flow))
       .then(
         () => {
-          if (flow.closed) return;
-          if (!flow.activation) {
-            reject_outbound_tcp(flow, new Error("TCP handler completed without using the session"));
-            return;
-          }
-          void send_tcp_fin(flow).catch((error) => abort_tcp_flow(flow, error));
+          if (flow.state === "closed") return;
+          if (flow.activation) send_next(flow, () => send_tcp_fin(flow)).catch(() => {});
+          else abort_tcp_flow(flow, new Error("TCP handler completed without using the session"));
         },
-        (error) => {
-          if (flow.closed) return;
-          if (flow.activation) abort_tcp_flow(flow, error);
-          else reject_outbound_tcp(flow, error);
-        },
+        (error) => abort_tcp_flow(flow, error),
       );
   }
 
-  async function process_tcp(flow: TcpFlow, segment: ParsedTcpSegment) {
-    if (flow.closed) return;
+  function process_tcp(flow: TcpFlow, segment: ParsedTcpSegment) {
     if (segment.flags & TcpFlag.RST) {
       close_tcp_flow(flow, new Error("guest reset TCP connection"));
       return;
     }
-    if (segment.flags & TcpFlag.ACK) {
-      update_peer_window(flow, segment.window);
-      acknowledge_waiters(flow, segment.acknowledgement);
-    }
-
-    if (!flow.established) {
-      if (flow.handshake) {
-        if (
-          (segment.flags & (TcpFlag.SYN | TcpFlag.ACK)) !== (TcpFlag.SYN | TcpFlag.ACK) ||
-          segment.acknowledgement !== flow.send_sequence
-        )
-          return;
-        flow.receive_sequence = sequence_add(segment.sequence, 1);
-        establish_tcp_flow(flow);
-        await send_tcp(flow, TcpFlag.ACK);
-        flow.handshake.resolve(host_tcp_connection(flow));
-        flow.handshake = undefined;
+    if (flow.state === "opening") {
+      // A SYN that the guest repeats acknowledges nothing, and is answered by
+      // sending the host's SYN again.
+      if (!(segment.flags & TcpFlag.ACK)) return;
+      if (segment.acknowledgement !== flow.send_sequence) {
+        // The guest still has an old connection on these ports. Without it, the
+        // next SYN starts the new one.
+        send_tcp(flow, TcpFlag.RST, undefined, segment.acknowledgement);
         return;
       }
-      if (segment.flags & TcpFlag.ACK && segment.acknowledgement === flow.send_sequence) {
-        establish_tcp_flow(flow);
-      }
-      return;
+      if (segment.flags & TcpFlag.SYN) flow.receive_sequence = sequence_add(segment.sequence, 1);
+      flow.state = "open";
+      clearTimeout(flow.handshake_timeout);
+    }
+    flow.unanswered = 0;
+    const unacknowledged = (flow.send_sequence - segment.acknowledgement) >>> 0;
+    if (
+      segment.flags & TcpFlag.ACK &&
+      unacknowledged <= (flow.send_sequence - flow.acknowledged) >>> 0
+    ) {
+      flow.acknowledged = segment.acknowledgement;
+      flow.peer_window = segment.window;
+      flow.wake?.();
     }
 
-    const consumes = segment.payload.byteLength + (segment.flags & TcpFlag.FIN ? 1 : 0);
-    if (consumes === 0) return;
-    if (segment.sequence !== flow.receive_sequence) {
-      await send_tcp(flow, TcpFlag.ACK);
+    // Linux sends an old sequence number to ask for an answer: in a keepalive,
+    // to learn whether a closed window is open again, and when it has not seen
+    // the answer to a SYN, a FIN or data.
+    if (
+      segment.sequence !== flow.receive_sequence ||
+      segment.payload.byteLength > tcp_receive_window(flow)
+    ) {
+      send_tcp(flow, TcpFlag.ACK);
       return;
     }
-
-    if (segment.payload.byteLength > 0 && segment.payload.byteLength > tcp_receive_window(flow)) {
-      await send_tcp(flow, TcpFlag.ACK);
-      return;
-    }
+    // Only an acknowledgement, or something after the guest's FIN.
+    const empty = segment.payload.byteLength === 0 && !(segment.flags & TcpFlag.FIN);
+    if (empty || flow.remote_ended) return;
 
     if (segment.payload.byteLength > 0) {
       flow.readable?.enqueue(segment.payload.slice());
-      flow.receive_demand = false;
       flow.receive_sequence = sequence_add(flow.receive_sequence, segment.payload.byteLength);
     }
     if (segment.flags & TcpFlag.FIN) {
@@ -598,8 +530,8 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       flow.remote_ended = true;
       flow.readable?.close();
     }
-    await send_tcp(flow, TcpFlag.ACK);
-    if (flow.local_ended && flow.remote_ended && flow.ack_waiters.length === 0) {
+    send_tcp(flow, TcpFlag.ACK);
+    if (flow.local_ended && flow.remote_ended && flow.acknowledged === flow.send_sequence) {
       close_tcp_flow(flow);
     }
   }
@@ -613,17 +545,23 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     if (source_mac.some((byte, index) => byte !== guest.mac_address[index])) return;
     const key = tcp_key(ip.source, segment.source_port, ip.destination, segment.destination_port);
     const flow = tcp_flows.get(key);
-    if (!flow) {
-      if (segment.flags & TcpFlag.SYN && !(segment.flags & TcpFlag.ACK)) {
-        start_outbound_tcp(guest, ip, segment);
-      }
-      return;
+    if (flow) {
+      process_tcp(flow, segment);
+    } else if (segment.flags & TcpFlag.SYN && !(segment.flags & TcpFlag.ACK)) {
+      start_outbound_tcp(guest, ip, segment);
+    } else if (!(segment.flags & TcpFlag.RST)) {
+      // The guest does not know yet that this connection is gone.
+      const reset = tcp_segment(
+        ip.destination,
+        ip.source,
+        segment.destination_port,
+        segment.source_port,
+        segment.acknowledgement,
+        0,
+        TcpFlag.RST,
+      );
+      void send_ip(source_mac, ip.destination, ip.source, IpProtocol.TCP, reset).catch(() => {});
     }
-    flow.receive_tail = flow.receive_tail
-      .then(() => process_tcp(flow, segment))
-      .catch((error) => {
-        abort_tcp_flow(flow, error);
-      });
   }
 
   function connect_tcp(options: TcpConnectOptions): Promise<TcpConnection> {
@@ -642,7 +580,6 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       tcp_flows.has(tcp_key(guest.ip, options.port, GATEWAY_IP, candidate)),
     );
     const initial = random_sequence();
-    const handshake = Promise.withResolvers<TcpConnection>();
     const key = tcp_key(guest.ip, options.port, GATEWAY_IP, port);
     const flow: TcpFlow = {
       key,
@@ -650,32 +587,26 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       guest_port: options.port,
       peer_ip: GATEWAY_IP,
       peer_port: port,
-      send_sequence: sequence_add(initial, 1),
-      receive_sequence: 0,
-      established: false,
+      state: "opening",
       local_ended: false,
       remote_ended: false,
-      closed: false,
-      ack_waiters: [],
-      window_waiters: [],
-      receive_tail: Promise.resolve(),
+      send_sequence: initial,
+      acknowledged: initial,
+      receive_sequence: 0,
+      unanswered: 0,
+      sending: Promise.resolve(),
       advertised_window: TCP_RECEIVE_WINDOW,
       peer_window: 0,
-      handshake,
     };
     tcp_flows.set(key, flow);
-    expire_tcp_handshake(flow, `timed out connecting to ${options.hostname}:${options.port}`);
-    const syn = tcp_segment(GATEWAY_IP, guest.ip, port, options.port, initial, 0, TcpFlag.SYN);
-    void send_ip(guest.mac_address, GATEWAY_IP, guest.ip, IpProtocol.TCP, syn).catch((error) => {
-      close_tcp_flow(flow, error);
-    });
     if (options.signal) {
       const abort = () => abort_tcp_flow(flow, options.signal!.reason);
       options.signal.addEventListener("abort", abort, { once: true });
       flow.remove_external_abort = () => options.signal!.removeEventListener("abort", abort);
-      if (options.signal.aborted) abort();
     }
-    return handshake.promise;
+    // The streams come first: the guest may send as soon as it is connected.
+    const connection = host_tcp_connection(flow);
+    return send_next(flow, () => deliver(flow, TcpFlag.SYN)).then(() => connection);
   }
 
   return { receive_tcp, connect_tcp, abort_tcp_flows };

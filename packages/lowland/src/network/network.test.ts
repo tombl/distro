@@ -60,6 +60,16 @@ guest_test("networking", async (t, fixture) => {
     assert.equal((await server_error).byteLength, 0);
   });
 
+  await t.test("keeps what the guest sent when a reset follows", async () => {
+    const server = await guest.exec(["/tmp/network-test", "listen", "tcp", "12008", "50000"]);
+    const connection = await connect_with_retry(() => guest.network.connect({ port: 12008 }));
+    await server.status;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // The guest has closed its socket, so it answers more data with a reset.
+    await assert.rejects(connection.writable.getWriter().write(new Uint8Array(1)), /reset/);
+    assert.deepEqual(await collect(connection.readable), pattern_bytes(50000));
+  });
+
   await t.test("backpressures host TCP output until the guest reads", async () => {
     const length = 1024 * 1024;
     const server = await guest.exec([
@@ -92,6 +102,23 @@ guest_test("networking", async (t, fixture) => {
     });
     assert.equal((await server_output).byteLength, 0);
     assert.equal((await server_error).byteLength, 0);
+  });
+
+  await t.test("waits for a guest that is too busy to accept", async () => {
+    // One connection at a time. Linux drops the first segment of a connection
+    // when two others wait already.
+    const server = await guest.exec(["tcpsvd", "-b", "1", "-c", "1", "0", "12007", "cat"]);
+    await connect_with_retry(() => guest.network.connect({ port: 12007 })).then((c) => c.close());
+    const answers = Array.from({ length: 6 }, async (_, index) => {
+      const connection = await guest.network.connect({ port: 12007 });
+      const writer = connection.writable.getWriter();
+      await writer.write(Uint8Array.of(index));
+      await writer.close();
+      return collect(connection.readable);
+    });
+    const expected = answers.map((_, index) => Uint8Array.of(index));
+    assert.deepEqual(await Promise.all(answers), expected);
+    await server.kill();
   });
 
   await t.test("connects from the host over UDP", async () => {
