@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { vsockDevice } from "../machine/index.ts";
 import { guestAgent, SystemError } from "./index.ts";
 import { memory_accounting } from "../../test/assets.ts";
 import abi_64_bit from "../../test/fixtures/abi-64-bit.wat.ts";
@@ -240,6 +241,37 @@ test("disconnecting ends everything the session started, and nothing else", asyn
     const again = await agent.connect(machine);
     await assert.rejects(again.fs.stat(`/proc/${pid}`), { code: "ENOENT" });
     assert.equal((await again.run(["test", "-p", "/tmp/fifo"])).status.success, true);
+  } finally {
+    machine.close();
+    await machine.closed;
+  }
+});
+
+test("closing a process leaves its files open for a read that is still on its way", async () => {
+  const vsock = vsockDevice();
+  const late = Promise.withResolvers<void>();
+  let hold = false;
+  const connect: typeof vsock.connect = async (...args) => {
+    const held = hold;
+    hold = false;
+    if (held) await late.promise;
+    return vsock.connect(...args);
+  };
+  const { machine, guest } = await boot_system([], guestAgent({ ...vsock, connect }));
+  try {
+    await guest.fs.writeTextFile("/tmp/file", "contents");
+    // Waiting for the process takes the free connection, so the first read
+    // needs a new one.
+    hold = true;
+    const child = await guest.exec(["sleep", "30"]);
+    await child.close();
+    await child.status;
+    assert.equal(hold, false);
+
+    const files = await Promise.all([1, 2, 3, 4].map(() => guest.fs.open("/tmp/file")));
+    late.resolve();
+    assert.equal(await new Response(child.stdout).text(), "");
+    for (const file of files) assert.equal(await new Response(file.readable).text(), "contents");
   } finally {
     machine.close();
     await machine.closed;
