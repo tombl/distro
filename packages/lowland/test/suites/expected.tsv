@@ -1,0 +1,14 @@
+# test	native	lowland	cause, from README.md
+bash/run-ifs-posix	PASS	flaky	speed
+bash/run-posixexp	PASS	FAIL	redirection
+bash/run-read	PASS	flaky	speed
+busybox/du: du-k-works	PASS	FAIL	pages
+busybox/du: du-l-works	PASS	FAIL	pages
+busybox/hostname: hostname-s-works	PASS	FAIL	tools
+busybox/od: od -I (little-endian)	PASS	SKIP	long
+busybox/od: od -L (little-endian)	PASS	SKIP	long
+busybox/od: od -l (little-endian)	PASS	SKIP	long
+busybox/pidof: pidof -o %PPID NOP	missing	FAIL	agent
+busybox/pidof: pidof -s	missing	FAIL	agent
+grep/spencer1-locale	PASS	flaky	speed
+grep/stack-overflow	PASS	FAIL	stack

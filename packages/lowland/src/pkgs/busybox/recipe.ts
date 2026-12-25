@@ -75,6 +75,9 @@ const settings = Object.entries(CONFIG)
   )
   .join("");
 
+/** The settings that differ from defconfig. */
+export const config = /* @__PURE__ */ file(settings);
+
 export default /* @__PURE__ */ pkg(() => ({
   name: "busybox",
   version: pin.version,
@@ -87,7 +90,7 @@ export default /* @__PURE__ */ pkg(() => ({
         host(new URL("./patches/lineedit-full-row.patch", import.meta.url)),
       ],
     }),
-    "/lowland.config": file(settings),
+    "/lowland.config": config,
   }),
   // The seed has no strip command, so the linker drops the symbol names.
   build: `
