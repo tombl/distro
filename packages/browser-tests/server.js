@@ -91,7 +91,8 @@ const isolation = {
 
 const server = createServer(async (request, response) => {
   // WebKit moves an isolated page to a new process, and can cancel it for good if the reply comes
-  // within a few milliseconds.
+  // within a few milliseconds. The wait can go once the browsers we support have the fix for
+  // https://bugs.webkit.org/show_bug.cgi?id=325840.
   if (request.headers["sec-fetch-dest"] === "document") await sleep(20);
   const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   const relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
