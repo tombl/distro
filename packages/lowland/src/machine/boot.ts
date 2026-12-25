@@ -75,6 +75,25 @@ async function read_resources() {
   };
 }
 
+/**
+ * The kernel pulls each boot blob: called with (0, 0) it asks for the size,
+ * then it copies the blob into a buffer it allocated.
+ */
+function boot_blob(memory: WebAssembly.Memory, blob: ArrayBufferView | undefined, name: string) {
+  return (buf: number, size: number) => {
+    if (!blob) return 0;
+    const address = buf >>> 0;
+    const capacity = size >>> 0;
+    if (address === 0 && capacity === 0) return blob.byteLength;
+    assert(capacity >= blob.byteLength, `${name} truncated`);
+    new Uint8Array(memory.buffer).set(
+      new Uint8Array(blob.buffer, blob.byteOffset, blob.byteLength),
+      address,
+    );
+    return blob.byteLength;
+  };
+}
+
 let resources: ReturnType<typeof read_resources> | undefined;
 const load_resources = () => (resources ??= read_resources());
 
@@ -185,10 +204,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   try {
     const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
     const initcpio = options.initcpio ? await options.initcpio : undefined;
-    const module_pages = Number(memory_type.minimum);
-    const initcpio_addr = module_pages * PAGE_SIZE;
     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
-      module_pages + Math.ceil((initcpio?.byteLength ?? 0) / PAGE_SIZE),
+      Number(memory_type.minimum),
       KERNEL_MEMORY_MAXIMUM_PAGES,
     );
 
@@ -213,25 +230,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     };
 
     Object.assign(devicetree, bus.describe());
-    const memory_reservations: { address: number; size: number }[] = [];
-
-    if (initcpio) {
-      const chosen = devicetree.chosen as DeviceTreeNode;
-      chosen["linux,initrd-start"] = initcpio_addr;
-      chosen["linux,initrd-end"] = initcpio_addr + initcpio.byteLength;
-      new Uint8Array(wasm_memory.buffer).set(
-        new Uint8Array(initcpio.buffer, initcpio.byteOffset, initcpio.byteLength),
-        initcpio_addr,
-      );
-      memory_reservations.push({
-        address: initcpio_addr,
-        size: initcpio.byteLength,
-      });
-    }
-
     (devicetree.chosen as DeviceTreeNode).sections = sections;
 
-    const generated_devicetree = generate_devicetree(devicetree, memory_reservations);
+    const generated_devicetree = generate_devicetree(devicetree);
 
     // The imports must exist before instantiation returns the instance they
     // call back into, but they only run once exports.boot() starts the kernel.
@@ -264,6 +265,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
             case "terminate_machine":
               switch (message.reason) {
                 case MachineTerminationReason.Clean:
+                case MachineTerminationReason.Reboot:
                   void finish();
                   break;
                 case MachineTerminationReason.Panic:
@@ -333,21 +335,9 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     const imports = {
       env: { memory: wasm_memory },
       boot: {
-        get_devicetree: (buf, size) => {
-          const address = buf >>> 0;
-          const capacity = size >>> 0;
-          if (address === 0 && capacity === 0) return generated_devicetree.byteLength;
-          assert(capacity >= generated_devicetree.byteLength, "Device tree truncated");
-          new Uint8Array(wasm_memory.buffer).set(generated_devicetree, address);
-          return generated_devicetree.byteLength;
-        },
-        get_initramfs: (buf, size) => {
-          const address = buf >>> 0;
-          const capacity = size >>> 0;
-          assert(capacity >= initramfs.byteLength, "Initramfs truncated");
-          new Uint8Array(wasm_memory.buffer).set(initramfs, address);
-          return initramfs.byteLength;
-        },
+        get_devicetree: boot_blob(wasm_memory, generated_devicetree, "Device tree"),
+        get_initramfs: boot_blob(wasm_memory, initramfs, "Built-in initramfs"),
+        get_initrd: boot_blob(wasm_memory, initcpio, "Initramfs"),
       },
       kernel: kernel_imports({
         memory: wasm_memory,
