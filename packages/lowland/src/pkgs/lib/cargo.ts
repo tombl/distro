@@ -12,11 +12,12 @@ import {
   tree,
 } from "../../build/value.ts";
 import gnu_patch from "../patch/recipe.ts";
-import { type Crate, crate_patches, ported_crates } from "../rust/crates.ts";
+import { type Crate, crate_patches, ported, ported_crates } from "../rust/crates.ts";
 import { BUILD_ENV, rustSeed, shell } from "./seed.ts";
 import { stdenv } from "./stdenv.ts";
 
 const CRATES = "/usr/src/crates";
+const LOCK = "/usr/src/Cargo.lock";
 
 // Cargo reads this in every project, as it is in a directory above.
 const SETTINGS = `[env]
@@ -76,6 +77,27 @@ export function locked_crates(lock: string): Crate[] {
     crates.push({ name, version, checksum });
   }
   return crates;
+}
+
+/**
+ * A Cargo.lock with the crates that have no port moved to the nearest
+ * compatible version that has one, see {@link ported}. A crate's dependencies
+ * stay those of its old version, which `cargo update --workspace` corrects.
+ */
+export function port_lock(lock: string): string {
+  let text = lock.replaceAll("\r\n", "\n");
+  for (const crate of locked_crates(text)) {
+    const { name, version, checksum } = ported(crate);
+    if (version === crate.version) continue;
+    text = text
+      .replace(
+        `name = "${name}"\nversion = "${crate.version}"`,
+        `name = "${name}"\nversion = "${version}"`,
+      )
+      .replace(crate.checksum, checksum)
+      .replaceAll(` "${name} ${crate.version}"`, ` "${name} ${version}"`);
+  }
+  return text;
 }
 
 // Each archive has one directory, named after the crate. Cargo reads the
@@ -169,6 +191,14 @@ export interface CargoOptions {
 // Debug information, which some leave in, can be most of a program.
 const PROFILE = "--config profile.release.debug=false --config profile.release.strip=false";
 
+// There is a diff to read when a crate moved.
+const UPDATE = `if ! cmp -s ${LOCK} Cargo.lock; then
+  diff -U1 Cargo.lock ${LOCK} | grep '^[+ -][nv]' || true
+  cp ${LOCK} Cargo.lock
+  cargo update --workspace --offline
+fi
+`;
+
 const quote = (arg: string) => `'${arg.replaceAll("'", `'\\''`)}'`;
 
 /**
@@ -196,9 +226,10 @@ export function cargo(src: Artifact, options: CargoOptions = {}) {
       rustSeed,
       tree({
         [CONFIG]: file(SETTINGS + VENDORED),
-        [CRATES]: derive(select(src, "/Cargo.lock"), vendor),
+        [LOCK]: derive(select(src, "/Cargo.lock"), (lock) => file(port_lock(lock))),
+        [CRATES]: derive(select(src, "/Cargo.lock"), (lock) => vendor(port_lock(lock))),
       }),
     ),
-    build: `cargo install ${PROFILE} --locked --no-track --root "$out/usr" ${args}\n`,
+    build: `${UPDATE}cargo install ${PROFILE} --locked --no-track --root "$out/usr" ${args}\n`,
   };
 }

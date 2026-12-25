@@ -318,6 +318,33 @@ const PORTS: readonly Port[] = [
   },
 ];
 
+// The digits a compatible update can't change, by Cargo's rules, and the rest.
+const parts = (version: string) => (version.split(/[-+]/)[0] ?? "").split(".").map(Number);
+
+function newer_and_compatible(than: string, version: string): boolean {
+  const [from, to] = [parts(than), parts(version)];
+  const changed = from.findIndex((part, i) => part !== to[i]);
+  // The first part that isn't zero has to stay.
+  return (
+    changed > from.findIndex((part) => part !== 0) && (to[changed] ?? 0) > (from[changed] ?? 0)
+  );
+}
+
+/**
+ * The version of a crate to use here in place of one from a Cargo.lock: the same
+ * one if it has a port or no compatible version does, or else the newest that does.
+ */
+export function ported(crate: Crate): Crate {
+  let best = crate;
+  for (const port of PORTS) {
+    if (port.name !== crate.name) continue;
+    if (port.version === crate.version) return crate;
+    if (newer_and_compatible(best.version, port.version)) best = port;
+  }
+  const { name, version, checksum } = best;
+  return { name, version, checksum };
+}
+
 /** The patches a crate from crates.io needs here, in order. */
 export function crate_patches({ name, version }: Crate): Artifact[] {
   const ports = PORTS.filter((port) => port.name === name);
