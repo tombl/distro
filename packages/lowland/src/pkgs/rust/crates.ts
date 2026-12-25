@@ -36,7 +36,7 @@ const WEB: ReadonlySet<string> = /* @__PURE__ */ new Set([
 export const for_web = ({ name }: Crate): boolean => WEB.has(name);
 
 // Crates that need changes on this platform, by the versions they were checked
-// with. The gix crates read files here instead of mapping them, and libc has
+// with. The gix crates and grep-searcher read files here instead of mapping them, and libc has
 // this platform's types. Those in WEB are here for the guest's cargo, which
 // prefers these versions.
 const PORTS: readonly Port[] = [
@@ -119,6 +119,12 @@ const PORTS: readonly Port[] = [
     version: "0.65.0",
     checksum: "9bbfbce1dfd7d7f8469ddef6d3518376aff664348f153cbe0fc3e58ef993d24e",
     patches: ["gix-ref"],
+  },
+  {
+    name: "grep-searcher",
+    version: "0.1.14",
+    checksum: "b9b6c14b3fc2e0a107d6604d3231dec0509e691e62447104bc385a46a7892cda",
+    patches: ["grep-searcher"],
   },
   {
     name: "instant",

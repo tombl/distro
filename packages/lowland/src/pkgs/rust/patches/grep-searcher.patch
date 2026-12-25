@@ -1,0 +1,52 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -63,7 +63,7 @@
+ [dependencies.memchr]
+ version = "2.6.3"
+ 
+-[dependencies.memmap]
++[target.'cfg(not(all(target_arch = "wasm32", target_os = "linux")))'.dependencies.memmap]
+ version = "0.9.0"
+ package = "memmap2"
+ 
+--- a/src/searcher/mmap.rs
++++ b/src/searcher/mmap.rs
+@@ -1,5 +1,6 @@
+ use std::{fs::File, path::Path};
+ 
++#[cfg(not(all(target_arch = "wasm32", target_os = "linux")))]
+ use memmap::Mmap;
+ 
+ /// Controls the strategy used for determining when to use memory maps.
+@@ -55,6 +56,12 @@
+         MmapChoice(MmapChoiceImpl::Never)
+     }
+ 
++    /// The kernel can't map files here, so the searcher reads them.
++    #[cfg(all(target_arch = "wasm32", target_os = "linux"))]
++    pub(crate) fn open(&self, _: &File, _: Option<&Path>) -> Option<Vec<u8>> {
++        None
++    }
++
+     /// Return a memory map if memory maps are enabled and if creating a
+     /// memory from the given file succeeded and if memory maps are believed
+     /// to be advantageous for performance.
+@@ -62,6 +69,7 @@
+     /// If this does attempt to open a memory map and it fails, then `None`
+     /// is returned and the corresponding error (along with the file path, if
+     /// present) is logged at the debug level.
++    #[cfg(not(all(target_arch = "wasm32", target_os = "linux")))]
+     pub(crate) fn open(
+         &self,
+         file: &File,
+@@ -98,7 +106,9 @@
+     /// Whether this strategy may employ memory maps or not.
+     pub(crate) fn is_enabled(&self) -> bool {
+         match self.0 {
+-            MmapChoiceImpl::Auto => true,
++            MmapChoiceImpl::Auto => {
++                !cfg!(all(target_arch = "wasm32", target_os = "linux"))
++            }
+             MmapChoiceImpl::Never => false,
+         }
+     }
