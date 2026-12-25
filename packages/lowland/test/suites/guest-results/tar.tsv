@@ -1,0 +1,27 @@
+# tar 1.35, for expected.tsv: the tests whose result differs in a guest.
+# guest: 223 PASS, 19 SKIP, 2 out of memory. native: 218 PASS, 25 SKIP, 1 ERROR.
+#
+# 171 and 173 are to be left out of a full run, with --match '^(?!17[13]$)':
+# without memory, the guest stalls, and the tests beside them are lost.
+#
+# Causes:
+#   ramfs   Without an MMU, the kernel's tmpfs is ramfs. A hole that is read
+#           takes memory until the file is removed, so a sparse file of 8 GB
+#           fills the guest, each time these two run alone too. It also has no
+#           SEEK_HOLE, which 174 needs.
+#   native  The native sandbox's tmpfs has no user xattrs, so these are skipped.
+#
+# 173's native ERROR is a skip, "No space left on device" in a tmpfs of 1 GB,
+# on a line that run.sh does not read.
+#
+# test	native	lowland	cause
+tar/171 storing sparse files > 8G	PASS	missing	ramfs
+tar/173	ERROR	missing	ramfs
+tar/174 storing sparse file using seek method	PASS	SKIP	ramfs
+tar/220 xattrs: basic functionality	SKIP	PASS	native
+tar/221 xattrs: change directory with -C option	SKIP	PASS	native
+tar/223 xattrs: s/open/openat/ regression	SKIP	PASS	native
+tar/224 xattrs: keywords with '=' and '%'	SKIP	PASS	native
+tar/225 xattrs: exclude xattrs on create	SKIP	PASS	native
+tar/226 xattrs: xattrs and --skip-old-files	SKIP	PASS	native
+tar/227 xattrs: xattrs and read-only files	SKIP	PASS	native
