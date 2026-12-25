@@ -870,12 +870,26 @@ static int mount_system_root(const struct system_root *root)
 	return 0;
 }
 
+/* A machine without a console starts PID 1 with descriptors 0 to 2 closed.
+ * Without this, a connection to the host would take one of those numbers, and
+ * the agent's own messages would reach the host inside a reply. */
+static int open_missing_stdio(void)
+{
+	int fd;
+
+	do
+		fd = open("/dev/null", O_RDWR);
+	while (fd != -1 && fd <= STDERR_FILENO);
+	return fd == -1 ? -1 : close(fd);
+}
+
 static int prepare_system_root(void)
 {
 	struct system_root root;
 
 	if (make_directory("/dev", 0755) ||
 	    mount_if_needed("devtmpfs", "/dev", "devtmpfs") ||
+	    open_missing_stdio() ||
 	    make_directory("/dev/pts", 0755) ||
 	    mount_if_needed("devpts", "/dev/pts", "devpts") ||
 	    make_directory("/proc", 0555) ||
