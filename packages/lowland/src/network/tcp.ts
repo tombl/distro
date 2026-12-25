@@ -665,6 +665,7 @@ export function tcp_endpoint({
   ): Promise<TcpConnection> {
     if (!valid_port(options.port)) throw new TypeError("invalid TCP port");
     const guest_ip = ipv4_number(options.hostname);
+    const deadline = performance.now() + TCP_TIMEOUT_MS;
     const link = await resolve(guest_ip, signal);
     signal.throwIfAborted();
     const port = allocate_port((candidate) =>
@@ -692,6 +693,10 @@ export function tcp_endpoint({
       ...congestion_control(TCP_DEFAULT_MSS),
     };
     tcp_flows.set(key, flow);
+    // Finding the guest took some of the time that it has to accept.
+    flow.handshake_timeout = setTimeout(() => {
+      abort_tcp_flow(flow, new Error(`${options.hostname}:${options.port} does not answer`));
+    }, deadline - performance.now());
     const abort = () => abort_tcp_flow(flow, signal.reason);
     signal.addEventListener("abort", abort, { once: true });
     flow.remove_external_abort = () => signal.removeEventListener("abort", abort);
