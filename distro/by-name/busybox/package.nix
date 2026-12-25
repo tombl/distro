@@ -98,6 +98,11 @@ stdenv.mkDerivation (finalAttrs: {
     config HWCLOCK n
     config RTCWAKE n
 
+    # Processes can't share memory. These need shmget() or shmat().
+    config FEATURE_IPC_SYSLOG n
+    config LOGREAD n
+    config IPCRM n
+
     make -j$NIX_BUILD_CORES oldconfig
 
     runHook postConfigure
