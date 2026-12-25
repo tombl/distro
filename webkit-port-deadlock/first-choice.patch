@@ -1,0 +1,158 @@
+diff --git a/packages/lowland/src/machine/boot.ts b/packages/lowland/src/machine/boot.ts
+index e7d0e71c..ad416380 100644
+--- a/packages/lowland/src/machine/boot.ts
++++ b/packages/lowland/src/machine/boot.ts
+@@ -22,7 +22,7 @@ import {
+   type UserContext,
+   UserMemory,
+ } from "./wasm.ts";
+-import type { ForwardedInitMessage, InitMessage, WorkerMessage } from "./worker.ts";
++import type { InitMessage, WorkerMessage } from "./worker.ts";
+ 
+ type MaybePromise<T> = T | PromiseLike<T>;
+ 
+@@ -247,7 +247,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+     let instance: Instance;
+     const trigger_irq = (irq: number) => instance.exports.trigger_irq(irq);
+ 
+-    const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
++    const start_worker = (name: string, init: InitMessage) => {
+       if (finished) return;
+       const worker = platform.spawn_worker(name);
+       const stop_listening = platform.listen(worker, {
+@@ -256,10 +256,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+           switch (message.type) {
+             case "spawn_worker":
+               try {
+-                start_worker(message.name, {
+-                  type: "forwarded_init",
+-                  port: message.port,
+-                });
++                start_worker(message.name, message.init);
+               } catch (error) {
+                 void fail(error);
+               }
+@@ -309,7 +306,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+         await worker.terminate();
+       };
+       workers.add(terminate);
+-      worker.postMessage(init, init.type === "forwarded_init" ? [init.port] : undefined);
++      worker.postMessage(init);
+     };
+ 
+     const spawn_worker = (
+@@ -323,7 +320,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+       // the browser's main agent waiting for another worker's allocation.
+       assert(user_memory === UserMemory.None || user_memory === UserMemory.Share);
+       start_worker(name, {
+-        type: "init",
+         fn,
+         arg,
+         vmlinux,
+diff --git a/packages/lowland/src/machine/worker.ts b/packages/lowland/src/machine/worker.ts
+index 5c8e25e8..d0bcdc05 100644
+--- a/packages/lowland/src/machine/worker.ts
++++ b/packages/lowland/src/machine/worker.ts
+@@ -46,7 +46,6 @@ export interface ExecSuccessor extends ExecImage {
+ }
+ 
+ export interface InitMessage {
+-  type: "init";
+   fn: number;
+   arg: number;
+   vmlinux: WebAssembly.Module;
+@@ -62,15 +61,11 @@ export interface InitMessage {
+   /** Set when this worker succeeds an execing worker. */
+   exec: ExecSuccessor | null;
+ }
+-export interface ForwardedInitMessage {
+-  type: "forwarded_init";
+-  port: MessagePort;
+-}
+ export type WorkerMessage =
+   | {
+       type: "spawn_worker";
+       name: string;
+-      port: MessagePort;
++      init: InitMessage;
+     }
+   | { type: "boot_console_write"; message: ArrayBuffer }
+   | { type: "boot_console_close" }
+@@ -87,8 +82,7 @@ const unavailable = () => {
+ };
+ 
+ const parent = platform.parent!;
+-const post = (message: WorkerMessage, transfer?: Transferable[]) =>
+-  parent.postMessage(message, transfer);
++const post = (message: WorkerMessage) => parent.postMessage(message);
+ 
+ /** Ends this worker. Kernel code must not run in it afterwards. */
+ function quit(): void {
+@@ -690,26 +684,20 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
+           exec = { ...image, control: new Int32Array(new SharedArrayBuffer(4)) };
+         }
+ 
+-        const direct = new MessageChannel();
+-        post(
+-          {
+-            type: "spawn_worker",
+-            name,
+-            port: direct.port1,
++        post({
++          type: "spawn_worker",
++          name,
++          init: {
++            fn,
++            arg,
++            vmlinux,
++            memory,
++            user: context,
++            copy: user_memory === UserMemory.Copy,
++            spawn_wait,
++            exec,
+           },
+-          [direct.port1],
+-        );
+-        direct.port2.postMessage({
+-          type: "init",
+-          fn,
+-          arg,
+-          vmlinux,
+-          memory,
+-          user: context,
+-          copy: user_memory === UserMemory.Copy,
+-          spawn_wait,
+-          exec,
+-        } satisfies InitMessage);
++        });
+ 
+         // Never wait here: the new worker may not start until another worker
+         // exits. For COPY and EXEC the kernel sleeps on spawn_wait, which the
+@@ -746,25 +734,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
+ }
+ 
+ platform.listen(parent, {
+-  message(raw) {
+-    const message = raw as InitMessage | ForwardedInitMessage;
+-
+-    // Initial workers receive InitMessage directly from the page. Workers
+-    // spawned by another worker receive their InitMessage over this port, which
+-    // works around a WebKit bug reclaiming shared Wasm memory across JS VMs.
+-    if (message.type === "forwarded_init") {
+-      const { port } = message;
+-      const stop_listening = platform.listen(port, {
+-        message(data) {
+-          stop_listening();
+-          port.close();
+-          start(data as InitMessage);
+-        },
+-      });
+-      port.start();
+-      return;
+-    }
+-
+-    start(message);
++  message(init) {
++    start(init as InitMessage);
+   },
+ });
