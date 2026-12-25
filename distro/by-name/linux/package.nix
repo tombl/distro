@@ -12,8 +12,8 @@
     passthru.commitDate = "2026-12-25";
     owner = "tombl";
     repo = "linux";
-    rev = "396bee589df8613625eb292552750afa99855f76";
-    hash = "sha256-VpPk/HiSOX4+CmuvPavMdbjZ92vXUPWN3/N9k8shL4Q=";
+    rev = "111fafc4b78099d84113becebcccff5c73eef208";
+    hash = "sha256-i0V/4cESNRisdKA/A/YOC0FwgFP+BB6IXNPfhY2RGhk=";
   },
 }:
 
@@ -72,6 +72,7 @@ pkgs.stdenvNoCC.mkDerivation {
   nativeBuildInputs = [
     llvm-toolchain-unwrapped
     pkgs.bc
+    pkgs.binaryen
     pkgs.bison
     pkgs.findutils
     pkgs.flex
@@ -95,13 +96,19 @@ pkgs.stdenvNoCC.mkDerivation {
     # Optional features are chosen here, not in the kernel's defconfig.
     # IP_PNP_DHCP lets a guest get its address with ip=dhcp.
     # INOTIFY_USER lets programs wait for changes to files.
-    bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER
+    bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER ${
+      lib.optionalString (!debug) "--enable WASM_OPT"
+    }
     # The text console would draw over what programs show.
     ${lib.optionalString display ''
       bash scripts/config --enable VIRTIO_MENU --enable DRM --enable DRM_VIRTIO_GPU \
         --enable FB --disable FRAMEBUFFER_CONSOLE --enable UDMABUF
     ''}
     make olddefconfig
+    # Kconfig drops an option without an error when it can't be set.
+    ${lib.optionalString (!debug) ''
+      grep -qx CONFIG_WASM_OPT=y .config || { echo "error: .config lacks CONFIG_WASM_OPT=y" >&2; exit 1; }
+    ''}
 
     make vmlinux.wasm${
       # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio
