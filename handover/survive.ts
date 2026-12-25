@@ -1,0 +1,12 @@
+const root = process.argv[2]!;
+const { createNetwork } = await import(root + "/src/network/network.ts");
+const { guestAgent } = await import(root + "/src/guest/index.ts");
+const { boot_system } = await import(root + "/test/guest.ts");
+const network = createNetwork({ connectTcp() {}, resolveDns: async () => [] });
+const agent = guestAgent(), net = network.attach(agent);
+const { guest } = await boot_system([net], agent);
+await guest.exec(["tcpsvd", "0", "90", "cat"]); await new Promise((r) => setTimeout(r, 300));
+const c = await net.connect({ port: 90 }); const w = c.writable.getWriter(), r = c.readable.getReader();
+await new Promise((r) => setTimeout(r, 32_000));
+await w.write(Uint8Array.of(7)); console.log("echo after 32 s idle:", (await r.read()).value);
+process.exit(0);
