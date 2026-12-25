@@ -32,9 +32,12 @@ interface ExecImage {
  * Exec runs the new image in a successor worker, so that every worker hosts
  * one user memory for its whole life and ending the worker releases it. A
  * CLONE_VM child's worker hosts its parent's memory, so its first exec swaps
- * in the new memory in place instead (exec_prepare). The two halves of a
- * handoff synchronize through the successor's control array:
+ * in the new memory in place instead (exec_prepare). So does a COPY clone's,
+ * which reuses the memory that held its snapshot. The two halves of a handoff
+ * synchronize through the successor's control array:
  */
+/** exec_prepare()'s answer that the image must run in a successor. */
+const WASM_EXEC_PREPARE_SUCCESSOR = 1;
 /** Whether the successor may enter the kernel: one of the HANDOFF_ values. */
 const EXEC_HANDOFF = 0;
 const HANDOFF_WAIT = 0;
@@ -102,6 +105,7 @@ function user_imports({
   kernel_memory,
   get_kernel_instance,
   context,
+  copied,
 }: {
   kernel_memory: WebAssembly.Memory;
   get_kernel_instance: () => Instance;
@@ -111,6 +115,8 @@ function user_imports({
    * it execs in place.
    */
   context: UserContext | null;
+  /** Whether the context is a COPY clone's snapshot, which its first exec may reuse. */
+  copied: boolean;
 }): {
   context: UserContext | null;
   prepare(): void;
@@ -129,6 +135,7 @@ function user_imports({
     bytes?: Uint8Array<ArrayBuffer>;
     image?: ExecImage;
     prepared?: { context: UserContext; instance: WebAssembly.Instance };
+    reuse?: ExecImage;
   } = {};
   let successor: Int32Array<SharedArrayBuffer> | null = null;
   // One slot per nested SA_SIGINFO callback; null means its trampoline has
@@ -363,8 +370,17 @@ function user_imports({
       },
       exec_prepare() {
         const { image } = pending;
-        pending = {};
         if (!image) return -22; // invalid argument
+        if (copied) {
+          // A larger reservation than the image may have would exceed its
+          // memory limit, and a smaller one would cap its growth.
+          if (context!.maximum_pages !== image.maximum_pages) return WASM_EXEC_PREPARE_SUCCESSOR;
+          // The old image runs on if the exec fails, so its memory stays as
+          // it is until exec_instantiate().
+          pending = { reuse: image };
+          return 0;
+        }
+        pending = {};
         let next: UserContext;
         try {
           next = {
@@ -384,12 +400,30 @@ function user_imports({
         return 0;
       },
       exec_instantiate() {
-        // Drop the parent's memory; its own worker keeps it alive.
-        ({ context, instance } = pending.prepared!);
+        const { prepared, reuse } = pending;
         pending = {};
         // An escape from the replaced image has nowhere to go.
         escape = null;
         call_entry = call_start;
+        if (prepared) {
+          // Drop the parent's memory; its own worker keeps it alive.
+          ({ context, instance } = prepared);
+          return 0;
+        }
+        const { module, minimum_pages, maximum_pages } = reuse!;
+        const { memory } = context!;
+        context = { module, memory, maximum_pages };
+        try {
+          const used = new Uint8Array(memory.buffer);
+          used.fill(0);
+          const missing = minimum_pages - used.byteLength / 0x10000;
+          if (missing > 0) memory.grow(missing);
+          instance = instantiate(context);
+          return 0;
+        } catch {
+          // The exec has committed, so the kernel kills the task.
+          return -8; // exec format error
+        }
       },
       unwind() {
         // The kernel's syscall export calls this once an exec in place has
@@ -628,6 +662,7 @@ function start(init: InitMessage) {
     kernel_memory: memory,
     get_kernel_instance: () => instance,
     context: context ?? null,
+    copied: init.copy,
   });
   let instance: Instance;
   try {
