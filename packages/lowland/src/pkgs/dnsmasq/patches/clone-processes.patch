@@ -1,0 +1,751 @@
+Start child processes with clone() on WebAssembly, which has no fork().
+
+dnsmasq forks for each TCP connection and for the helper that runs scripts. The
+child's part moves to a function that both ways of starting one call. Going into
+the background is left out, as most of main() would have to move for that, and
+so is DNSSEC, which forks in the middle of an answer to go on over TCP.
+
+diff --git a/src/config.h b/src/config.h
+index a010c8c..40ab866 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -17,6 +17,7 @@
+ #define FTABSIZ 150 /* max number of outstanding requests (default) */
+ #define MAX_PROCS 30 /* default max no children for TCP requests */
+ #define CHILD_LIFETIME 150 /* secs 'till terminated (RFC1035 suggests > 120s) */
++#define CHILD_STACK_SIZE (256*1024) /* stack for a child, when there is no fork() to copy ours */
+ #define TCP_MAX_QUERIES 100 /* Maximum number of queries per incoming TCP connection */
+ #define TCP_TIMEOUT 5 /* timeout waiting to connect to an upstream server - double this for answer */
+ #define TCP_BACKLOG 32  /* kernel backlog limit for TCP connections */
+@@ -162,6 +163,10 @@ NO_IPSET
+    otherwise be enabled automatically or which are enabled  by default 
+    in the distributed source tree. Building dnsmasq
+    with something like "make COPTS=-DNO_SCRIPT" will do the trick.
++NO_FORK
++   For Linux platforms without fork(), such as WebAssembly, where this is automatic.
++   Child processes start with clone(). Dnsmasq itself stays in the foreground, as with
++   --keep-in-foreground. HAVE_DNSSEC isn't supported.
+ NO_GMP
+    Don't use and link against libgmp, Useful if nettle is built with --enable-mini-gmp.
+ 
+@@ -337,6 +342,14 @@ HAVE_SOCKADDR_SA_LEN
+ #define HAVE_DHCP
+ #endif
+ 
++#if defined(__wasm__) && !defined(NO_FORK)
++#define NO_FORK
++#endif
++
++#if defined(NO_FORK) && defined(HAVE_DNSSEC)
++#error swap_to_tcp() needs fork()
++#endif
++
+ #if defined(NO_SCRIPT)
+ #undef HAVE_SCRIPT
+ #undef HAVE_LUASCRIPT
+@@ -472,6 +485,9 @@ static char *compile_opts =
+ #ifdef NO_ID
+ "no-ID "
+ #endif
++#ifdef NO_FORK
++"no-fork "
++#endif
+ #ifndef HAVE_LOOP
+ "no-"
+ #endif
+diff --git a/src/dnsmasq.c b/src/dnsmasq.c
+index adaa692..fd9661e 100644
+--- a/src/dnsmasq.c
++++ b/src/dnsmasq.c
+@@ -602,6 +602,10 @@ int main (int argc, char **argv)
+       if (chdir("/") != 0)
+ 	die(_("cannot chdir to filesystem root: %s"), NULL, EC_MISC); 
+ 
++#ifdef NO_FORK
++      /* The daemon would have to go on from here. */
++      set_option_bool(OPT_NO_FORK);
++#else
+       if (!option_bool(OPT_NO_FORK))
+ 	{
+ 	  pid_t pid;
+@@ -641,6 +645,7 @@ int main (int argc, char **argv)
+ 	  if (pid != 0)
+ 	    _exit(0);
+ 	}
++#endif
+             
+       /* write pidfile _after_ forking ! */
+       if (daemon->runfile)
+@@ -2008,6 +2013,71 @@ static void check_dns_listeners(time_t now)
+ 	}
+ }
+ 
++/* What handle_tcp_connection() needs. */
++struct tcp_connection {
++  int confd, auth_dns, pipefd[2];
++  time_t now;
++  union mysockaddr addr;
++  struct in_addr netmask;
++};
++
++/* Answer the queries from one connection. This is all that a child process does,
++   and it doesn't return there. In debug mode, there is no child. */
++static int handle_tcp_connection(void *arg)
++{
++  struct tcp_connection *conn = arg;
++  struct server *s; 
++  int flags;
++  struct iovec tcpbuff;
++#ifdef HAVE_LINUX_NETWORK
++  unsigned char a = 0;
++#endif
++
++  if (!option_bool(OPT_DEBUG))
++    {
++      /* Arrange for SIGALRM after CHILD_LIFETIME seconds to
++	 terminate the process. */
++#ifdef HAVE_LINUX_NETWORK
++      /* See the comment about the netlink socket in do_tcp_connection(). */
++      close(daemon->netlinkfd);
++      read_write(conn->pipefd[1], &a, 1, RW_WRITE);
++#endif		  
++      alarm(CHILD_LIFETIME);
++      close(conn->pipefd[0]); /* close read end in child. */
++      daemon->pipe_to_parent = conn->pipefd[1];
++    }
++
++  /* The connected socket inherits non-blocking
++     attribute from the listening socket. 
++     Reset that here. */
++  if ((flags = fcntl(conn->confd, F_GETFL, 0)) != -1)
++    while(retry_send(fcntl(conn->confd, F_SETFL, flags & ~O_NONBLOCK)));
++
++  tcp_request(conn->confd, conn->now, &tcpbuff, &conn->addr, conn->netmask, conn->auth_dns);
++  free(tcpbuff.iov_base);
++  
++  for (s = daemon->servers; s; s = s->next)
++    if (s->tcpfd != -1)
++      {
++	shutdown(s->tcpfd, SHUT_RDWR);
++	close(s->tcpfd);
++	s->tcpfd = -1;
++      }
++  
++  if (!option_bool(OPT_DEBUG))
++    {
++#ifdef HAVE_DNSSEC
++       cache_update_hwm(); /* Sneak out possibly updated crypto HWM values. */
++#endif
++
++      close(daemon->pipe_to_parent);
++      flush_log();
++      _exit(0);
++    }
++
++  return 0;
++}
++
+ static void do_tcp_connection(struct listener *listener, time_t now, int slot)
+ {
+   int confd;
+@@ -2015,11 +2085,10 @@ static void do_tcp_connection(struct listener *listener, time_t now, int slot)
+   pid_t p;
+   union mysockaddr tcp_addr;
+   socklen_t tcp_len = sizeof(union mysockaddr);
+-  struct server *s; 
+-  int flags, auth_dns = 0;
++  int auth_dns = 0;
+   struct in_addr netmask;
+   int pipefd[2];
+-  struct iovec tcpbuff;
++  struct tcp_connection conn;
+ #ifdef HAVE_LINUX_NETWORK
+   unsigned char a = 0;
+ #endif
+@@ -2105,6 +2174,12 @@ static void do_tcp_connection(struct listener *listener, time_t now, int slot)
+ 	}
+     }
+   
++  conn.confd = confd;
++  conn.auth_dns = auth_dns;
++  conn.now = now;
++  conn.addr = tcp_addr;
++  conn.netmask = netmask;
++
+   if (!option_bool(OPT_DEBUG))
+     {
+       /* The code in edns0.c that decorates queries with the source MAC address depends
+@@ -2125,7 +2200,10 @@ static void do_tcp_connection(struct listener *listener, time_t now, int slot)
+       if (pipe(pipefd) == -1)
+ 	goto closeconandreturn; /* pipe failed */
+ 
+-      if ((p = fork()) == -1)
++      conn.pipefd[0] = pipefd[0];
++      conn.pipefd[1] = pipefd[1];
++
++      if ((p = start_child(handle_tcp_connection, &conn)) == -1)
+ 	{
+ 	  /* fork failed */
+ 	  close(pipefd[0]);
+@@ -2176,45 +2254,9 @@ static void do_tcp_connection(struct listener *listener, time_t now, int slot)
+ 	  return;
+ 	}
+       
+-      /* Arrange for SIGALRM after CHILD_LIFETIME seconds to
+-	 terminate the process. */
+-#ifdef HAVE_LINUX_NETWORK
+-      /* See comment above re: netlink socket. */
+-      close(daemon->netlinkfd);
+-      read_write(pipefd[1], &a, 1, RW_WRITE);
+-#endif		  
+-      alarm(CHILD_LIFETIME);
+-      close(pipefd[0]); /* close read end in child. */
+-      daemon->pipe_to_parent = pipefd[1];
+     }
+ 
+-  /* The connected socket inherits non-blocking
+-     attribute from the listening socket. 
+-     Reset that here. */
+-  if ((flags = fcntl(confd, F_GETFL, 0)) != -1)
+-    while(retry_send(fcntl(confd, F_SETFL, flags & ~O_NONBLOCK)));
+-
+-  tcp_request(confd, now, &tcpbuff, &tcp_addr, netmask, auth_dns);
+-  free(tcpbuff.iov_base);
+-  
+-  for (s = daemon->servers; s; s = s->next)
+-    if (s->tcpfd != -1)
+-      {
+-	shutdown(s->tcpfd, SHUT_RDWR);
+-	close(s->tcpfd);
+-	s->tcpfd = -1;
+-      }
+-  
+-  if (!option_bool(OPT_DEBUG))
+-    {
+-#ifdef HAVE_DNSSEC
+-       cache_update_hwm(); /* Sneak out possibly updated crypto HWM values. */
+-#endif
+-
+-      close(daemon->pipe_to_parent);
+-      flush_log();
+-      _exit(0);
+-    }
++  handle_tcp_connection(&conn);
+ }
+ 
+ 
+diff --git a/src/dnsmasq.h b/src/dnsmasq.h
+index ebb8d15..0f24cab 100644
+--- a/src/dnsmasq.h
++++ b/src/dnsmasq.h
+@@ -1611,6 +1611,7 @@ int iface_check(int family, union all_addr *addr, char *name, int *auth);
+ int loopback_exception(int fd, int family, union all_addr *addr, char *name);
+ int label_exception(int index, int family, union all_addr *addr);
+ int fix_fd(int fd);
++pid_t start_child(int (*child)(void *), void *arg);
+ int tcp_interface(int fd, int af);
+ int set_ipv6pktinfo(int fd);
+ #ifdef HAVE_DHCP6
+diff --git a/src/helper.c b/src/helper.c
+index 30a7197..671c00f 100644
+--- a/src/helper.c
++++ b/src/helper.c
+@@ -76,27 +76,157 @@ struct script_data
+ static struct script_data *buf = NULL;
+ static size_t bytes_in_buf = 0, buf_size = 0;
+ 
+-int create_helper(int event_fd, int err_fd, uid_t uid, gid_t gid, long max_fd)
++/* What the process that runs a script needs. */
++struct script_args {
++  struct script_data data;
++  unsigned char *extradata;
++  char *action_str, *hostname, *domain;
++  int is6, err, event_fd, pipefd[2], pipeout[2];
++};
++
++/* Run a script, in a process of its own. */
++static int run_script(void *arg)
+ {
+-  pid_t pid;
+-  int i, pipefd[2];
+-  struct sigaction sigact;
+-  unsigned char *alloc_buff = NULL;
+-  
+-  /* create the pipe through which the main program sends us commands,
+-     then fork our process. */
+-  if (pipe(pipefd) == -1 || !fix_fd(pipefd[1]) || (pid = fork()) == -1)
++  struct script_args *args = arg;
++  struct script_data data = args->data;
++  char *hostname = args->hostname, *p;
++  unsigned char *buf, *end;
++  int i, is6 = args->is6, err = args->err;
++
++  if (!option_bool(OPT_DEBUG))
+     {
+-      send_event(err_fd, EVENT_PIPE_ERR, errno, NULL);
+-      _exit(0);
++      /* map stdout/stderr of script to pipeout */
++      close(args->pipeout[0]);
++      dup2(args->pipeout[1], STDOUT_FILENO);
++      dup2(args->pipeout[1], STDERR_FILENO);
++      close(args->pipeout[1]);
+     }
+ 
+-  if (pid != 0)
++  if (data.action != ACTION_TFTP && data.action != ACTION_ARP && data.action != ACTION_RELAY_SNOOP)
+     {
+-      close(pipefd[0]); /* close reader side */
+-      return pipefd[1];
++#ifdef HAVE_DHCP6
++      my_setenv("DNSMASQ_IAID", is6 ? daemon->dhcp_buff3 : NULL, &err);
++      my_setenv("DNSMASQ_SERVER_DUID", is6 ? daemon->dhcp_packet.iov_base : NULL, &err); 
++      my_setenv("DNSMASQ_MAC", is6 && data.hwaddr_len != 0 ? daemon->dhcp_buff : NULL, &err);
++#endif
++
++      my_setenv("DNSMASQ_CLIENT_ID", !is6 && data.clid_len != 0 ? daemon->packet : NULL, &err);
++      my_setenv("DNSMASQ_INTERFACE", strlen(data.interface) != 0 ? data.interface : NULL, &err);
++
++#ifdef HAVE_BROKEN_RTC
++      sprintf(daemon->dhcp_buff2, "%u", data.length);
++      my_setenv("DNSMASQ_LEASE_LENGTH", daemon->dhcp_buff2, &err);
++#else
++      sprintf(daemon->dhcp_buff2, "%lu", (unsigned long)data.expires);
++      my_setenv("DNSMASQ_LEASE_EXPIRES", daemon->dhcp_buff2, &err); 
++#endif
++
++      my_setenv("DNSMASQ_DOMAIN", args->domain, &err);
++
++      end = args->extradata + data.ed_len;
++      buf = args->extradata;
++
++      if (data.ed_len == 0)
++	my_setenv("DNSMASQ_DATA_MISSING", "1", &err);
++
++      if (!is6)
++	buf = grab_extradata(buf, end, "DNSMASQ_VENDOR_CLASS", &err);
++#ifdef HAVE_DHCP6
++      else
++	{
++	  if (data.vendorclass_count != 0)
++	    {
++	      buf = grab_extradata(buf, end, "DNSMASQ_VENDOR_CLASS_ID", &err);
++	      for (i = 0; i < data.vendorclass_count - 1; i++)
++		{
++		  sprintf(daemon->dhcp_buff2, "DNSMASQ_VENDOR_CLASS%i", i);
++		  buf = grab_extradata(buf, end, daemon->dhcp_buff2, &err);
++		}
++	    }
++	}
++#endif
++
++      buf = grab_extradata(buf, end, "DNSMASQ_SUPPLIED_HOSTNAME", &err);
++
++      if (!is6)
++	{
++	  buf = grab_extradata(buf, end, "DNSMASQ_CPEWAN_OUI", &err);
++	  buf = grab_extradata(buf, end, "DNSMASQ_CPEWAN_SERIAL", &err);   
++	  buf = grab_extradata(buf, end, "DNSMASQ_CPEWAN_CLASS", &err);
++	  buf = grab_extradata(buf, end, "DNSMASQ_CIRCUIT_ID", &err);
++	  buf = grab_extradata(buf, end, "DNSMASQ_SUBSCRIBER_ID", &err);
++	  buf = grab_extradata(buf, end, "DNSMASQ_REMOTE_ID", &err);
++	}
++
++      buf = grab_extradata(buf, end, "DNSMASQ_REQUESTED_OPTIONS", &err);
++      buf = grab_extradata(buf, end, "DNSMASQ_MUD_URL", &err);
++      buf = grab_extradata(buf, end, "DNSMASQ_TAGS", &err);
++
++      if (is6)
++	buf = grab_extradata(buf, end, "DNSMASQ_RELAY_ADDRESS", &err);
++      else
++	{
++	  const char *giaddr = NULL;
++	  if (data.giaddr.s_addr != 0)
++	      giaddr = inet_ntop(AF_INET, &data.giaddr, daemon->dhcp_buff2, ADDRSTRLEN);
++	  my_setenv("DNSMASQ_RELAY_ADDRESS", giaddr, &err);
++	}
++
++      for (i = 0; buf; i++)
++	{
++	  sprintf(daemon->dhcp_buff2, "DNSMASQ_USER_CLASS%i", i);
++	  buf = grab_extradata(buf, end, daemon->dhcp_buff2, &err);
++	}
++
++      sprintf(daemon->dhcp_buff2, "%u", data.remaining_time);
++      my_setenv("DNSMASQ_TIME_REMAINING", data.action != ACTION_DEL && data.remaining_time != 0 ? daemon->dhcp_buff2 : NULL, &err);
++
++      my_setenv("DNSMASQ_OLD_HOSTNAME", data.action == ACTION_OLD_HOSTNAME ? hostname : NULL, &err);
++      if (data.action == ACTION_OLD_HOSTNAME)
++	hostname = NULL;
++
++      my_setenv("DNSMASQ_LOG_DHCP", option_bool(OPT_LOG_OPTS) ? "1" : NULL, &err);
+     }
+ 
++  /* we need to have the event_fd around if exec fails */
++  if ((i = fcntl(args->event_fd, F_GETFD)) != -1)
++    fcntl(args->event_fd, F_SETFD, i | FD_CLOEXEC);
++  close(args->pipefd[0]);
++
++  if (data.action == ACTION_RELAY_SNOOP)
++    strcpy(daemon->packet, data.interface);
++
++  p =  strrchr(daemon->lease_change_command, '/');
++  if (err == 0)
++    {
++      execl(daemon->lease_change_command, 
++	    p ? p+1 : daemon->lease_change_command, args->action_str, 
++	    (is6 && data.action != ACTION_ARP) ? daemon->packet : daemon->dhcp_buff, 
++	    daemon->addrbuff, hostname, (char*)NULL);
++      err = errno;
++    }
++  /* failed, send event so the main process logs the problem */
++  send_event(args->event_fd, EVENT_EXEC_ERR, err, NULL);
++  _exit(0);
++}
++
++/* What the helper needs, to run in a process of its own. */
++struct helper_args {
++  int event_fd, err_fd, pipefd[2];
++  uid_t uid;
++  gid_t gid;
++  long max_fd;
++};
++
++static int helper(void *arg)
++{
++  struct helper_args *args = arg;
++  int event_fd = args->event_fd, err_fd = args->err_fd, *pipefd = args->pipefd;
++  pid_t pid;
++  int i;
++  struct sigaction sigact;
++  unsigned char *alloc_buff = NULL;
++
+   /* ignore SIGTERM and SIGINT, so that we can clean up when the main process gets hit
+      and SIGALRM so that we can use sleep() */
+   sigact.sa_handler = SIG_IGN;
+@@ -106,12 +236,12 @@ int create_helper(int event_fd, int err_fd, uid_t uid, gid_t gid, long max_fd)
+   sigaction(SIGALRM, &sigact, NULL);
+   sigaction(SIGINT, &sigact, NULL);
+ 
+-  if (!option_bool(OPT_DEBUG) && uid != 0)
++  if (!option_bool(OPT_DEBUG) && args->uid != 0)
+     {
+       gid_t dummy;
+       if (setgroups(0, &dummy) == -1 || 
+-	  setgid(gid) == -1 || 
+-	  setuid(uid) == -1)
++	  setgid(args->gid) == -1 || 
++	  setuid(args->uid) == -1)
+ 	{
+ 	  if (option_bool(OPT_NO_FORK))
+ 	    /* send error to daemon process if no-fork */
+@@ -131,7 +261,7 @@ int create_helper(int event_fd, int err_fd, uid_t uid, gid_t gid, long max_fd)
+      Don't close err_fd, in case the lua-init fails.
+      Note that we have to do this before lua init
+      so we don't close any lua fds. */
+-  close_fds(max_fd, pipefd[0], event_fd, err_fd);
++  close_fds(args->max_fd, pipefd[0], event_fd, err_fd);
+   
+ #ifdef HAVE_LUASCRIPT
+   if (daemon->luascript)
+@@ -184,9 +314,10 @@ int create_helper(int event_fd, int err_fd, uid_t uid, gid_t gid, long max_fd)
+       struct script_data data;
+       char *p, *action_str, *hostname = NULL, *domain = NULL;
+       unsigned char *buf = (unsigned char *)daemon->namebuff;
+-      unsigned char *end, *extradata;
++      unsigned char *extradata;
+       int is6, err = 0;
+       int pipeout[2];
++      struct script_args script;
+ 
+       /* Free rarely-allocated memory from previous iteration. */
+       if (alloc_buff)
+@@ -505,8 +636,20 @@ int create_helper(int event_fd, int err_fd, uid_t uid, gid_t gid, long max_fd)
+       if (!option_bool(OPT_DEBUG) && pipe(pipeout) == -1)
+ 	continue;
+       
++      script.data = data;
++      script.extradata = extradata;
++      script.action_str = action_str;
++      script.hostname = hostname;
++      script.domain = domain;
++      script.is6 = is6;
++      script.err = err;
++      script.event_fd = event_fd;
++      script.pipefd[0] = pipefd[0];
++      script.pipeout[0] = pipeout[0];
++      script.pipeout[1] = pipeout[1];
++
+       /* possible fork errors are all temporary resource problems */
+-      while ((pid = fork()) == -1 && (errno == EAGAIN || errno == ENOMEM))
++      while ((pid = start_child(run_script, &script)) == -1 && (errno == EAGAIN || errno == ENOMEM))
+ 	sleep(2);
+ 
+       if (pid == -1)
+@@ -520,170 +663,71 @@ int create_helper(int event_fd, int err_fd, uid_t uid, gid_t gid, long max_fd)
+         }
+       
+       /* wait for child to complete */
+-      if (pid != 0)
+-	{
+-	  if (!option_bool(OPT_DEBUG))
+-	    {
+-	      FILE *fp;
+-	  
+-	      close(pipeout[1]);
+-	      
+-	      /* Read lines sent to stdout/err by the script and pass them back to be logged */
+-	      if (!(fp = fdopen(pipeout[0], "r")))
+-		close(pipeout[0]);
+-	      else
+-		{
+-		  char *line = NULL;
+-		  size_t linesz = 0;
+-		  
+-		  while (get_line_alloc(fp, &line, &linesz))
+-		    send_event(event_fd, EVENT_SCRIPT_LOG, 0, line);
+-		    
+-		  fclose(fp);
+-		}
+-	    }
+-	  
+-	  /* reap our children's children, if necessary */
+-	  while (1)
+-	    {
+-	      int status;
+-	      pid_t rc = wait(&status);
+-	      
+-	      if (rc == pid)
+-		{
+-		  /* On error send event back to main process for logging */
+-		  if (WIFSIGNALED(status))
+-		    send_event(event_fd, EVENT_KILLED, WTERMSIG(status), NULL);
+-		  else if (WIFEXITED(status) && WEXITSTATUS(status) != 0)
+-		    send_event(event_fd, EVENT_EXITED, WEXITSTATUS(status), NULL);
+-		  break;
+-		}
+-	      
+-	      if (rc == -1 && errno != EINTR)
+-		break;
+-	    }
+-	  
+-	  continue;
+-	}
+-
+       if (!option_bool(OPT_DEBUG))
+ 	{
+-	  /* map stdout/stderr of script to pipeout */
+-	  close(pipeout[0]);
+-	  dup2(pipeout[1], STDOUT_FILENO);
+-	  dup2(pipeout[1], STDERR_FILENO);
++	  FILE *fp;
++
+ 	  close(pipeout[1]);
+-	}
+-      
+-      if (data.action != ACTION_TFTP && data.action != ACTION_ARP && data.action != ACTION_RELAY_SNOOP)
+-	{
+-#ifdef HAVE_DHCP6
+-	  my_setenv("DNSMASQ_IAID", is6 ? daemon->dhcp_buff3 : NULL, &err);
+-	  my_setenv("DNSMASQ_SERVER_DUID", is6 ? daemon->dhcp_packet.iov_base : NULL, &err); 
+-	  my_setenv("DNSMASQ_MAC", is6 && data.hwaddr_len != 0 ? daemon->dhcp_buff : NULL, &err);
+-#endif
+-	  
+-	  my_setenv("DNSMASQ_CLIENT_ID", !is6 && data.clid_len != 0 ? daemon->packet : NULL, &err);
+-	  my_setenv("DNSMASQ_INTERFACE", strlen(data.interface) != 0 ? data.interface : NULL, &err);
+-	  
+-#ifdef HAVE_BROKEN_RTC
+-	  sprintf(daemon->dhcp_buff2, "%u", data.length);
+-	  my_setenv("DNSMASQ_LEASE_LENGTH", daemon->dhcp_buff2, &err);
+-#else
+-	  sprintf(daemon->dhcp_buff2, "%lu", (unsigned long)data.expires);
+-	  my_setenv("DNSMASQ_LEASE_EXPIRES", daemon->dhcp_buff2, &err); 
+-#endif
+-	  
+-	  my_setenv("DNSMASQ_DOMAIN", domain, &err);
+-	  
+-	  end = extradata + data.ed_len;
+-	  buf = extradata;
+ 
+-	  if (data.ed_len == 0)
+-	    my_setenv("DNSMASQ_DATA_MISSING", "1", &err);
+-	  
+-	  if (!is6)
+-	    buf = grab_extradata(buf, end, "DNSMASQ_VENDOR_CLASS", &err);
+-#ifdef HAVE_DHCP6
++	  /* Read lines sent to stdout/err by the script and pass them back to be logged */
++	  if (!(fp = fdopen(pipeout[0], "r")))
++	    close(pipeout[0]);
+ 	  else
+ 	    {
+-	      if (data.vendorclass_count != 0)
+-		{
+-		  buf = grab_extradata(buf, end, "DNSMASQ_VENDOR_CLASS_ID", &err);
+-		  for (i = 0; i < data.vendorclass_count - 1; i++)
+-		    {
+-		      sprintf(daemon->dhcp_buff2, "DNSMASQ_VENDOR_CLASS%i", i);
+-		      buf = grab_extradata(buf, end, daemon->dhcp_buff2, &err);
+-		    }
+-		}
+-	    }
+-#endif
+-	  
+-	  buf = grab_extradata(buf, end, "DNSMASQ_SUPPLIED_HOSTNAME", &err);
+-	  
+-	  if (!is6)
+-	    {
+-	      buf = grab_extradata(buf, end, "DNSMASQ_CPEWAN_OUI", &err);
+-	      buf = grab_extradata(buf, end, "DNSMASQ_CPEWAN_SERIAL", &err);   
+-	      buf = grab_extradata(buf, end, "DNSMASQ_CPEWAN_CLASS", &err);
+-	      buf = grab_extradata(buf, end, "DNSMASQ_CIRCUIT_ID", &err);
+-	      buf = grab_extradata(buf, end, "DNSMASQ_SUBSCRIBER_ID", &err);
+-	      buf = grab_extradata(buf, end, "DNSMASQ_REMOTE_ID", &err);
+-	    }
+-	  
+-	  buf = grab_extradata(buf, end, "DNSMASQ_REQUESTED_OPTIONS", &err);
+-	  buf = grab_extradata(buf, end, "DNSMASQ_MUD_URL", &err);
+-	  buf = grab_extradata(buf, end, "DNSMASQ_TAGS", &err);
+-	  	  
+-	  if (is6)
+-	    buf = grab_extradata(buf, end, "DNSMASQ_RELAY_ADDRESS", &err);
+-	  else
+-	    {
+-	      const char *giaddr = NULL;
+-	      if (data.giaddr.s_addr != 0)
+-		  giaddr = inet_ntop(AF_INET, &data.giaddr, daemon->dhcp_buff2, ADDRSTRLEN);
+-	      my_setenv("DNSMASQ_RELAY_ADDRESS", giaddr, &err);
+-	    }
+-	  
+-	  for (i = 0; buf; i++)
+-	    {
+-	      sprintf(daemon->dhcp_buff2, "DNSMASQ_USER_CLASS%i", i);
+-	      buf = grab_extradata(buf, end, daemon->dhcp_buff2, &err);
+-	    }
+-	  
+-	  sprintf(daemon->dhcp_buff2, "%u", data.remaining_time);
+-	  my_setenv("DNSMASQ_TIME_REMAINING", data.action != ACTION_DEL && data.remaining_time != 0 ? daemon->dhcp_buff2 : NULL, &err);
+-	  
+-	  my_setenv("DNSMASQ_OLD_HOSTNAME", data.action == ACTION_OLD_HOSTNAME ? hostname : NULL, &err);
+-	  if (data.action == ACTION_OLD_HOSTNAME)
+-	    hostname = NULL;
+-	  
+-	  my_setenv("DNSMASQ_LOG_DHCP", option_bool(OPT_LOG_OPTS) ? "1" : NULL, &err);
+-	}
+-      
+-      /* we need to have the event_fd around if exec fails */
+-      if ((i = fcntl(event_fd, F_GETFD)) != -1)
+-	fcntl(event_fd, F_SETFD, i | FD_CLOEXEC);
+-      close(pipefd[0]);
++	      char *line = NULL;
++	      size_t linesz = 0;
+ 
+-      if (data.action == ACTION_RELAY_SNOOP)
+-	strcpy(daemon->packet, data.interface);
+-      
+-      p =  strrchr(daemon->lease_change_command, '/');
+-      if (err == 0)
++	      while (get_line_alloc(fp, &line, &linesz))
++		send_event(event_fd, EVENT_SCRIPT_LOG, 0, line);
++
++	      fclose(fp);
++	    }
++	}
++
++      /* reap our children's children, if necessary */
++      while (1)
+ 	{
+-	  execl(daemon->lease_change_command, 
+-		p ? p+1 : daemon->lease_change_command, action_str, 
+-		(is6 && data.action != ACTION_ARP) ? daemon->packet : daemon->dhcp_buff, 
+-		daemon->addrbuff, hostname, (char*)NULL);
+-	  err = errno;
++	  int status;
++	  pid_t rc = wait(&status);
++
++	  if (rc == pid)
++	    {
++	      /* On error send event back to main process for logging */
++	      if (WIFSIGNALED(status))
++		send_event(event_fd, EVENT_KILLED, WTERMSIG(status), NULL);
++	      else if (WIFEXITED(status) && WEXITSTATUS(status) != 0)
++		send_event(event_fd, EVENT_EXITED, WEXITSTATUS(status), NULL);
++	      break;
++	    }
++
++	  if (rc == -1 && errno != EINTR)
++	    break;
+ 	}
+-      /* failed, send event so the main process logs the problem */
+-      send_event(event_fd, EVENT_EXEC_ERR, err, NULL);
+-      _exit(0); 
+     }
+ }
+ 
++int create_helper(int event_fd, int err_fd, uid_t uid, gid_t gid, long max_fd)
++{
++  struct helper_args args;
++
++  args.event_fd = event_fd;
++  args.err_fd = err_fd;
++  args.uid = uid;
++  args.gid = gid;
++  args.max_fd = max_fd;
++
++  /* create the pipe through which the main program sends us commands,
++     then fork our process. */
++  if (pipe(args.pipefd) == -1 || !fix_fd(args.pipefd[1]) || start_child(helper, &args) == -1)
++    {
++      send_event(err_fd, EVENT_PIPE_ERR, errno, NULL);
++      _exit(0);
++    }
++
++  close(args.pipefd[0]); /* close reader side */
++  return args.pipefd[1];
++}
++
+ static void my_setenv(const char *name, const char *value, int *error)
+ {
+   if (*error == 0)
+diff --git a/src/util.c b/src/util.c
+index fbed5f8..5d17949 100644
+--- a/src/util.c
++++ b/src/util.c
+@@ -38,6 +38,10 @@
+ #include <libgen.h>
+ #endif
+ 
++#ifdef NO_FORK
++#include <sched.h>
++#endif
++
+ /* SURF random number generator */
+ 
+ static u32 seed[32];
+@@ -1088,3 +1092,28 @@ int get_line_alloc(FILE *f, char **buffp, size_t *sizep)
+     buff[cnt++] = c;
+   }
+ }
++
++/* Call child(arg) in a new process, which has a copy of our memory. child() never returns.
++   Returns the new process's pid, or -1 and errno, like fork(). */
++pid_t start_child(int (*child)(void *), void *arg)
++{
++#ifdef NO_FORK
++  char *stack = malloc(CHILD_STACK_SIZE);
++  pid_t pid = -1;
++
++  if (stack)
++    {
++      pid = clone(child, stack + CHILD_STACK_SIZE, SIGCHLD, arg);
++      free(stack); /* the child uses its copy */
++    }
++
++  return pid;
++#else
++  pid_t pid = fork();
++
++  if (pid == 0)
++    child(arg);
++
++  return pid;
++#endif
++}
