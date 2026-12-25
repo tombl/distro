@@ -142,20 +142,28 @@ test("reports a failed command on a machine without a console", async () => {
   }
 });
 
-test("waits for a guest whose programs keep its only CPU busy", async () => {
+test("answers while programs keep its only CPU busy", async () => {
   const { guest, machine } = await boot_system();
   try {
     await guest.exec(["sh", "-c", "sleep 1; exec awk 'BEGIN { while (1) i++ }'"]);
     await setTimeout(2000);
-    // More calls at once than the client keeps connections for. Only the end of
-    // the machine ends them.
-    const calls = Array.from({ length: 8 }, () => guest.fs.stat("/tmp"));
-    const ended = Promise.all(calls.map((call) => assert.rejects(call, /closed/)));
-    await Promise.race([ended, setTimeout(6000)]);
-    machine.close();
-    await ended;
+    // More calls at once than the client keeps connections for.
+    await Promise.all(Array.from({ length: 8 }, () => guest.fs.stat("/tmp")));
   } finally {
     machine.close();
     await machine.closed;
   }
+});
+
+test("powers off while a program that ignores SIGTERM computes", { timeout: 30_000 }, async (t) => {
+  const { guest, machine } = await boot_system();
+  t.after(() => machine.close());
+  const program = await guest.exec([
+    "sh",
+    "-c",
+    `trap "" TERM; exec awk 'BEGIN { print "computing"; fflush(); while (1) i++ }'`,
+  ]);
+  await program.stdout.getReader().read();
+  await guest.exec(["poweroff"]);
+  await machine.closed;
 });

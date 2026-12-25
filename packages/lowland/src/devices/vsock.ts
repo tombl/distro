@@ -563,8 +563,8 @@ class VirtioVsock extends VirtioDevice {
     this.#rx.close();
   }
 
-  // The kernel cannot interrupt a program that computes, so a late answer from a
-  // guest that is up doesn't mean that it is gone.
+  // Programs that compute take turns with the guest's agent, so a late answer
+  // from a guest that is up doesn't mean that it is gone.
   connect(
     port: number,
     { timeoutMs = this.#guest_answered ? undefined : 5000 }: { timeoutMs?: number } = {},

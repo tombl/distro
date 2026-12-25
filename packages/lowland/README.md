@@ -142,6 +142,21 @@ failed rename can leave a partial destination or both names. Use `cache: false`
 for directories modified outside the guest; this disables metadata and name
 caching, but not the guest's data page cache.
 
+## Programs that compute
+
+A signal that a program does not handle ends it, even in a loop that makes no
+system calls. A signal handler, `SIGSTOP` and Ctrl-Z wait for the program's next
+system call.
+
+More such loops than CPUs take turns about ten times a second. A loop runs on
+while others have its CPU, so a guest can use more of the host's cores than it
+has CPUs.
+
+Safari cannot stop a loop in Wasm. The program is gone from the guest, but its
+worker keeps one of the host's cores and its memory until the page closes, even
+after the machine has closed. Chromium stops the worker after about two seconds,
+Firefox and Node at once.
+
 ## License
 
 The TypeScript and JavaScript sources are available under the MIT license. The
