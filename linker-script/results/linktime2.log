@@ -1,0 +1,8 @@
+base make, nothing to do: median 4958 ms, range 4434-5193, n=9
+base make, from vmlinux.a: median 2504 ms, range 2279-4929, n=9
+merge make, nothing to do: median 2305 ms, range 2148-2506, n=9
+merge make, from vmlinux.a: median 2264 ms, range 2082-2496, n=9
+lds2 make, nothing to do: median 1309 ms, range 1167-1415, n=9
+lds2 make, from vmlinux.a: median 1843 ms, range 1751-1903, n=9
+wasm-ld -r alone: median 171 ms, range 156-224, n=15
+final wasm-ld alone: median 157 ms, range 130-208, n=15

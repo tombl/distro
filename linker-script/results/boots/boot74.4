@@ -1,0 +1,51 @@
+
+host: boot() returned after 86 ms
+random: crng init done
+printk: legacy bootconsole [earlycon0] enabled
+Linux version 7.4.0+ (nixbld@localhost) (clang version 22.1.8, LLD 23.1.8 (https://github.com/tombl/llvm-project 3ea4528cf1c31f2f1ffc919beac1bdd15b0fab72)) #1 SMP 2026-12-25
+Heap:	(ptrval) -> (ptrval) = 10256
+Stack:	00000000 -> (ptrval) = 65536
+Core count: 2
+Zone ranges:
+  Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+Movable zone start for each node
+Early memory node ranges
+  node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+On node 0, zone Normal: 1 pages in unavailable ranges
+percpu: max_distance=0x20000 too large for vmalloc space 0x0
+percpu: Embedded 1 pages/cpu s18448 r0 d47088 u65536
+pcpu-alloc: s18448 r0 d47088 u65536 alloc=1*65536
+pcpu-alloc: [0] 0 [0] 1 
+Kernel command line: console=hvc0 loglevel=8
+printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+Built 1 zonelists, mobility grouping off.  Total pages: 65535
+mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+rcu: Hierarchical RCU implementation.
+rcu: 	RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=2.
+rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+NR_IRQS: 256
+IRQs enabled
+rcu: srcu_init: Setting srcu_struct sizes based on contention.
+clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+Console: colour dummy device 80x25
+pid_max: default: 32768 minimum: 301
+Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+VFS: Finished mounting rootfs on nullfs
+rcu: Hierarchical SRCU implementation.
+rcu: 	Max phase no-delay instances is 1000.
+Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+smp: Bringing up secondary CPUs ...
+Hello from cpu 1!
+smp: Brought up 1 node, 2 CPUs
+Memory: 4180800K/4194240K available (0K kernel code, 736K rwdata, 512K rodata, 128K init, 181K bss, 8192K reserved, 0K cma-reserved)
+devtmpfs: initialized
+posixtimers hash table entries: 1024 (order: 0, 12288 bytes, linear)
+futex hash table entries: 512 (32768 bytes on 1 NUMA nodes, total 32 KiB, linear).
+NET: Registered PF_NETLINK/PF_ROUTE protocol family

@@ -1,0 +1,13 @@
+== Node (boot ms, others ns)
+base   boot     median 1157.5 range 944.7 - 1988.0 n=11
+base   getppid  median 240.1 range 211.9 - 307.1 n=11
+base   pipe64   median 1238.0 range 1081.6 - 1817.3 n=11
+base   switch   median 24301.5 range 6682.0 - 28706.0 n=11
+merge  boot     median 1111.4 range 978.9 - 1836.3 n=11
+merge  getppid  median 189.0 range 157.1 - 268.9 n=11
+merge  pipe64   median 1048.2 range 921.2 - 1450.8 n=11
+merge  switch   median 21862.0 range 4919.0 - 26681.5 n=11
+lds    boot     median 1071.7 range 894.5 - 1748.7 n=11
+lds    getppid  median 169.9 range 158.9 - 253.7 n=11
+lds    pipe64   median 1073.8 range 922.9 - 1528.2 n=11
+lds    switch   median 22451.5 range 4708.5 - 24951.0 n=11

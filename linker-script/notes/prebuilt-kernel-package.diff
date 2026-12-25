@@ -1,0 +1,35 @@
+diff --git a/distro/by-name/linux/package.nix b/distro/by-name/linux/package.nix
+index 774f667..d33390b 100644
+--- a/distro/by-name/linux/package.nix
++++ b/distro/by-name/linux/package.nix
+@@ -77,28 +77,10 @@ pkgs.stdenvNoCC.mkDerivation {
+     pkgs.perl
+   ];
+ 
++  dontUnpack = true;
+   buildPhase = ''
+-    runHook preBuild
+-
+-    make() {
+-      command make -j$NIX_BUILD_CORES HOSTCC=${pkgs.llvmPackages_22.clang}/bin/clang "$@"
+-    }
+-
+-    make mrproper
+     mkdir -p $out
+-
+-    make defconfig ${lib.optionalString debug "debug.config"}
+-
+-    make vmlinux.wasm${
+-      # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio
+-      # needs a compatibility header on Darwin.
+-      lib.optionalString pkgs.stdenv.buildPlatform.isDarwin
+-        " 'HOSTCFLAGS_gen_init_cpio.o=-include ${./gen-init-cpio-darwin.h}'"
+-    }
+-
+-    cp vmlinux.wasm $out/
+-
+-    runHook postBuild
++    cp ${./prebuilt.wasm} $out/vmlinux.wasm
+   '';
+ 
+   installPhase = "runHook preInstall; runHook postInstall";

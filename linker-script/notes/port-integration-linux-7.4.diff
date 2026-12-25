@@ -1,0 +1,1410 @@
+diff --git a/arch/wasm/.gitignore b/arch/wasm/.gitignore
+index b6b1474aa945..c5f676c3c224 100644
+--- a/arch/wasm/.gitignore
++++ b/arch/wasm/.gitignore
+@@ -1,2 +1 @@
+-vmlinux.*
+-sections.json
++vmlinux.lds
+diff --git a/arch/wasm/Makefile b/arch/wasm/Makefile
+index 01c5817080a8..0984e2f8b426 100644
+--- a/arch/wasm/Makefile
++++ b/arch/wasm/Makefile
+@@ -9,7 +9,7 @@ WASM_FEATURES = -matomics -mbulk-memory -mextended-const -mmultivalue -mmutable-
+ 
+ cflags-y += -Wno-incompatible-library-redeclaration -D__DISABLE_EXPORTS '-D__builtin_return_address=wasm_kernel_return_address' $(WASM_FEATURES) -mllvm -wasm-enable-sjlj
+ aflags-y += -D__DISABLE_EXPORTS
+-ldflags-y += --import-memory --max-memory=4294967296 --shared-memory --no-merge-data-segments --export-table
++ldflags-y += --import-memory --max-memory=4294967296 --shared-memory --export-table
+ 
+ KBUILD_CFLAGS += $(cflags-y)
+ KBUILD_AFLAGS += $(aflags-y)
+@@ -18,26 +18,12 @@ KBUILD_LDFLAGS += $(ldflags-y)
+ drivers-y += arch/wasm/drivers/
+ libs-y += arch/wasm/lib/
+ 
+-quiet_cmd_wasm2wat = WAT     $@
+-      cmd_wasm2wat = wasm2wat $< --enable-all -o $@
++quiet_cmd_wasm_link = LD      $@
++      cmd_wasm_link = $(LD) $(KBUILD_LDFLAGS) -T $(KBUILD_LDS) -o $@ \
++	--whole-archive vmlinux.a --no-whole-archive $(KBUILD_VMLINUX_LIBS)
+ 
+-arch/wasm/vmlinux.wat: vmlinux.o FORCE
+-	$(call if_changed,wasm2wat)
+-
+-quiet_cmd_wasm_sections = GEN     $@
+-      cmd_wasm_sections = $(PERL) arch/wasm/scripts/sections.pl <$< >$@
+-
+-arch/wasm/sections.json: arch/wasm/vmlinux.wat arch/wasm/scripts/sections.pl FORCE
+-	$(call if_changed,wasm_sections)
+-
+-quiet_cmd_wasm_objcopy = OBJCOPY $@
+-      cmd_wasm_objcopy = $(OBJCOPY) \
+-		--add-section=.linux.sections=arch/wasm/sections.json \
+-		--add-section=.linux.initramfs=usr/initramfs_inc_data \
+-		$< $@
+-
+-vmlinux.wasm: vmlinux.o arch/wasm/sections.json FORCE
+-	$(call if_changed,wasm_objcopy)
++vmlinux.wasm: vmlinux.a $(KBUILD_LDS) $(KBUILD_VMLINUX_LIBS) FORCE
++	$(call if_changed,wasm_link)
+ 
+ define archhelp
+   echo  '* vmlinux.wasm     - WebAssembly kernel image'
+diff --git a/arch/wasm/include/asm/percpu.h b/arch/wasm/include/asm/percpu.h
+deleted file mode 100644
+index fd0585d2c71d..000000000000
+--- a/arch/wasm/include/asm/percpu.h
++++ /dev/null
+@@ -1,47 +0,0 @@
+-#ifndef _WASM_PERCPU_H
+-#define _WASM_PERCPU_H
+-
+-#include <linux/compiler.h>
+-
+-#define arch_remap_percpu_ptr(ptr) __percpu_section_remap(ptr)
+-
+-#include <asm-generic/percpu.h>
+-
+-/*
+- * Per-cpu variables are linked into five .data..percpu* sections, which
+- * init_sections() copies into one allocation. Every per-cpu access remaps a
+- * variable's link-time address into that copy. Plain .data..percpu and
+- * ..shared_aligned (the runqueues, rcu_data) hold nearly all of them, so
+- * those two ranges are checked inline before the walk over all five.
+- */
+-enum {
+-	WASM_PERCPU_FIRST,
+-	WASM_PERCPU_PAGE_ALIGNED,
+-	WASM_PERCPU_READ_MOSTLY,
+-	WASM_PERCPU_DATA,
+-	WASM_PERCPU_SHARED_ALIGNED,
+-	WASM_PERCPU_NR_SECTIONS,
+-};
+-
+-struct wasm_percpu_section {
+-	void *start, *end, *mapped;
+-};
+-
+-extern struct wasm_percpu_section wasm_percpu_sections[WASM_PERCPU_NR_SECTIONS];
+-void *__percpu_section_remap_slow(const void __percpu *addr);
+-
+-static __always_inline void *__percpu_section_remap(const void __percpu *addr)
+-{
+-	const struct wasm_percpu_section *s =
+-		&wasm_percpu_sections[WASM_PERCPU_DATA];
+-	void *p = (__force void *)addr;
+-
+-	if (likely(s->start <= p && p < s->end))
+-		return s->mapped + (p - s->start);
+-	s = &wasm_percpu_sections[WASM_PERCPU_SHARED_ALIGNED];
+-	if (likely(s->start <= p && p < s->end))
+-		return s->mapped + (p - s->start);
+-	return __percpu_section_remap_slow(addr);
+-}
+-
+-#endif
+diff --git a/arch/wasm/include/asm/sections.h b/arch/wasm/include/asm/sections.h
+index 778dc5d0e1ca..27350e39cd4f 100644
+--- a/arch/wasm/include/asm/sections.h
++++ b/arch/wasm/include/asm/sections.h
+@@ -1,58 +1,10 @@
+ #ifndef _WASM_SECTIONS_H
+ #define _WASM_SECTIONS_H
+ 
+-#include <linux/types.h>
+-
+ // https://github.com/llvm/llvm-project/blob/d2e4a725da5b4cbef8b5c1446f29fed1487aeab0/lld/wasm/Symbols.h#L515
+-extern void __global_base, __data_end;
+ extern void __stack_low, __stack_high;
+ extern void __heap_base, __heap_end;
+ 
+-extern void *__per_cpu_load, *__per_cpu_start, *__per_cpu_end;
+-extern void *__start_once, *__end_once;
+-/* All the .rodata.* segments, which the linker places together. */
+-extern void *__wasm_rodata_start, *__wasm_rodata_end;
+-extern char _etext[], _einittext[], _end[];
+-
+-static inline bool init_section_contains(void *virt, size_t size)
+-{
+-	return false;
+-}
+-static inline bool init_section_intersects(void *virt, size_t size) {
+-	return false;
+-}
+-
+-static inline bool is_kernel_core_data(unsigned long addr)
+-{
+-	return addr >= (unsigned long)&__global_base &&
+-		addr < (unsigned long)&__data_end;
+-}
+-/*
+- * kstrdup_const() and kfree_const() rely on this to tell a string literal
+- * from a heap copy, which only the copy may be passed to kfree().
+- */
+-static inline bool is_kernel_rodata(unsigned long addr)
+-{
+-	return addr >= (unsigned long)__wasm_rodata_start &&
+-	       addr < (unsigned long)__wasm_rodata_end;
+-}
+-static inline bool is_kernel_inittext(unsigned long addr)
+-{
+-	return false;
+-}
+-static inline bool __is_kernel_text(unsigned long addr) {
+-	return false;
+-}
+-
+-static inline bool __is_kernel_inittext(unsigned long addr) {
+-	return false;
+-}
+-
+-static inline bool __is_kernel(unsigned long addr) {
+-	return false;
+-}
+-
+-#define dereference_function_descriptor(p) ((void *)(p))
+-#define dereference_kernel_function_descriptor(p) ((void *)(p))
++#include <asm-generic/sections.h>
+ 
+ #endif
+diff --git a/arch/wasm/include/asm/thread_info.h b/arch/wasm/include/asm/thread_info.h
+index 96d09c9be86b..3a0ee24dc261 100644
+--- a/arch/wasm/include/asm/thread_info.h
++++ b/arch/wasm/include/asm/thread_info.h
+@@ -1,6 +1,16 @@
+ #ifndef _WASM_THREAD_INFO_H
+ #define _WASM_THREAD_INFO_H
+ 
++#include <vdso/page.h>
++
++/* THREAD_SIZE is the size of the task_struct + kernel stack
++ * This is asserted in setup, but the stack should be 1 page,
++ * and a task_struct should be *way* less than a page big. */
++#define THREAD_SIZE_ORDER 1
++#define THREAD_SIZE (PAGE_SIZE << THREAD_SIZE_ORDER)
++
++#ifndef __ASSEMBLER__
++
+ #include <asm/page.h>
+ #include <linux/types.h>
+ 
+@@ -17,12 +27,6 @@ struct task_bootstrap_args;
+ /* The task's fork failed before it ever ran; its worker must leave. */
+ #define WASM_CPU_CANCELLED	(-3)
+ 
+-/* THREAD_SIZE is the size of the task_struct + kernel stack
+- * This is asserted in setup, but the stack should be 1 page,
+- * and a task_struct should be *way* less than a page big. */
+-#define THREAD_SIZE_ORDER 1
+-#define THREAD_SIZE (PAGE_SIZE << THREAD_SIZE_ORDER)
+-
+ struct thread_info {
+ 	unsigned long flags;
+ 	unsigned long syscall_work; /* SYSCALL_WORK_ flags */
+@@ -94,4 +98,6 @@ struct thread_info {
+ 
+ #include <asm-generic/thread_info_tif.h>
+ 
++#endif /* __ASSEMBLER__ */
++
+ #endif
+diff --git a/arch/wasm/include/asm/wasm_imports.h b/arch/wasm/include/asm/wasm_imports.h
+index 3a035f40411f..89d001bd2a7d 100644
+--- a/arch/wasm/include/asm/wasm_imports.h
++++ b/arch/wasm/include/asm/wasm_imports.h
+@@ -13,7 +13,6 @@
+  * 0 when the host has no such blob.
+  */
+ size_t wasm_import(boot, get_devicetree)(char *buf, size_t size);
+-size_t wasm_import(boot, get_initramfs)(char *buf, size_t size);
+ size_t wasm_import(boot, get_initrd)(char *buf, size_t size);
+ 
+ void wasm_import(kernel, breakpoint)(void);
+diff --git a/arch/wasm/kernel/Makefile b/arch/wasm/kernel/Makefile
+index dbde45025523..f691734da241 100644
+--- a/arch/wasm/kernel/Makefile
++++ b/arch/wasm/kernel/Makefile
+@@ -13,7 +13,6 @@ obj-y += \
+ 	ptrace.o \
+ 	remote_vm.o \
+ 	semaphore.o \
+-	sections.o \
+ 	setup.o \
+ 	signal.o \
+ 	stacktrace.o \
+diff --git a/arch/wasm/kernel/globals.c b/arch/wasm/kernel/globals.c
+index 0de0274dd1cf..6f98c575c33b 100644
+--- a/arch/wasm/kernel/globals.c
++++ b/arch/wasm/kernel/globals.c
+@@ -4,7 +4,6 @@
+ #include <linux/cache.h>
+ #include <linux/screen_info.h>
+ 
+-unsigned long init_stack[THREAD_SIZE / sizeof(unsigned long)] = { 0 };
+ struct task_struct *current_tasks[NR_CPUS] = { 0 };
+ 
+ struct screen_info screen_info = {};
+diff --git a/arch/wasm/kernel/sections.c b/arch/wasm/kernel/sections.c
+deleted file mode 100644
+index 292ca6217490..000000000000
+--- a/arch/wasm/kernel/sections.c
++++ /dev/null
+@@ -1,151 +0,0 @@
+-#define __con_initcall_start __xxx_con_initcall_start
+-#define __con_initcall_end __xxx_con_initcall_end
+-
+-#include <linux/memblock.h>
+-#include <linux/of_fdt.h>
+-
+-#undef __con_initcall_start
+-#undef __con_initcall_end
+-
+-char __init_begin[0], __init_end[0];
+-char __start___ex_table, __stop___ex_table;
+-char __sched_text_start, __sched_text_end;
+-char __cpuidle_text_start, __cpuidle_text_end;
+-char __lock_text_start, __lock_text_end;
+-char _etext[0], _einittext[0], _end[0];
+-
+-#define INITCALL_LEVEL(n)						\
+-	initcall_entry_t *__initcall##n##_start, *__initcall##n##_end;
+-
+-INITCALL_LEVEL(early)
+-INITCALL_LEVEL(0) INITCALL_LEVEL(0s)
+-INITCALL_LEVEL(1) INITCALL_LEVEL(1s)
+-INITCALL_LEVEL(2) INITCALL_LEVEL(2s)
+-INITCALL_LEVEL(3) INITCALL_LEVEL(3s)
+-INITCALL_LEVEL(4) INITCALL_LEVEL(4s)
+-INITCALL_LEVEL(5) INITCALL_LEVEL(5s)
+-INITCALL_LEVEL(rootfs)
+-INITCALL_LEVEL(6) INITCALL_LEVEL(6s)
+-INITCALL_LEVEL(7) INITCALL_LEVEL(7s)
+-
+-#undef INITCALL_LEVEL
+-
+-initcall_entry_t *__con_initcall_start, *__con_initcall_end;
+-const struct kernel_param *__start___param, *__stop___param;
+-const struct module_version_attribute *__start___modver, *__stop___modver;
+-const void *__start_notes, *__stop_notes;
+-void *__start_builtin_fw, *__end_builtin_fw;
+-void *__per_cpu_load, *__per_cpu_start, *__per_cpu_end;
+-const struct obs_kernel_param *__setup_start, *__setup_end;
+-void *__start_once, *__end_once;
+-void *__wasm_rodata_start, *__wasm_rodata_end;
+-
+-struct section {
+-	void *start, *end;
+-	u64 size;
+-};
+-
+-struct wasm_percpu_section wasm_percpu_sections[WASM_PERCPU_NR_SECTIONS];
+-
+-void *__percpu_section_remap_slow(const void __percpu *addr)
+-{
+-	for (int i = 0; i < ARRAY_SIZE(wasm_percpu_sections); i++) {
+-		struct wasm_percpu_section *map = &wasm_percpu_sections[i];
+-
+-		if (map->start <= addr && addr < map->end)
+-			return map->mapped + (addr - map->start);
+-	}
+-
+-	return (void *)addr;
+-}
+-
+-/* Copy a per-cpu section to *here and record where its variables went. */
+-static void __init map_percpu_section(int i, const struct section *sec,
+-				      void **here)
+-{
+-	memcpy(*here, sec->start, sec->size);
+-	wasm_percpu_sections[i].start = sec->start;
+-	wasm_percpu_sections[i].end = sec->end;
+-	wasm_percpu_sections[i].mapped = *here;
+-	*here += sec->size;
+-}
+-
+-void __init init_sections(unsigned long node)
+-{
+-	const __be32 *prop;
+-	u64 base, _, percpu_total_size;
+-	int len;
+-	void *here;
+-	struct section percpu_first, percpu_page_aligned, percpu_read_mostly,
+-		percpu, percpu_shared_aligned;
+-
+-#define SECTION(name, start, size, end)                             \
+-	prop = of_get_flat_dt_prop(node, name, &len);               \
+-	if (prop) {                                                 \
+-		base = dt_mem_next_cell(dt_root_addr_cells, &prop); \
+-		size = dt_mem_next_cell(dt_root_size_cells, &prop); \
+-		start = (void *)base;                               \
+-		end = (void *)(base + size);                        \
+-	} else {                                                    \
+-		start = 0;                                          \
+-		size = 0;                                           \
+-		end = 0;                                            \
+-	}
+-
+-#define SECTION_STRUCT(name, section) \
+-	SECTION(name, section.start, section.size, section.end)
+-
+-	/* Keep in sync with %keep in arch/wasm/scripts/sections.pl. */
+-
+-#define INITCALL_LEVEL(n) \
+-	SECTION(".initcall" #n ".init", __initcall##n##_start, _, \
+-		__initcall##n##_end)
+-
+-	INITCALL_LEVEL(early)
+-	INITCALL_LEVEL(0) INITCALL_LEVEL(0s)
+-	INITCALL_LEVEL(1) INITCALL_LEVEL(1s)
+-	INITCALL_LEVEL(2) INITCALL_LEVEL(2s)
+-	INITCALL_LEVEL(3) INITCALL_LEVEL(3s)
+-	INITCALL_LEVEL(4) INITCALL_LEVEL(4s)
+-	INITCALL_LEVEL(5) INITCALL_LEVEL(5s)
+-	INITCALL_LEVEL(rootfs)
+-	INITCALL_LEVEL(6) INITCALL_LEVEL(6s)
+-	INITCALL_LEVEL(7) INITCALL_LEVEL(7s)
+-
+-#undef INITCALL_LEVEL
+-
+-	SECTION("__param",		__start___param,	_,	__stop___param);
+-	SECTION("__modver",		__start___modver,	_,	__stop___modver);
+-	SECTION(".note.Linux",		__start_notes,		_,	__stop_notes);
+-	SECTION(".builtin_fw",		__start_builtin_fw,	_,	__end_builtin_fw);
+-	SECTION(".con_initcall.init",	__con_initcall_start,	_,	__con_initcall_end);
+-	SECTION(".init.setup",		__setup_start,		_,	__setup_end);
+-	SECTION(".data.once",		__start_once,		_,	__end_once);
+-	SECTION(".rodata",		__wasm_rodata_start,	_,	__wasm_rodata_end);
+-
+-	SECTION_STRUCT(".data..percpu..first",		percpu_first);
+-	SECTION_STRUCT(".data..percpu..page_aligned",	percpu_page_aligned);
+-	SECTION_STRUCT(".data..percpu..read_mostly",	percpu_read_mostly);
+-	SECTION_STRUCT(".data..percpu",			percpu);
+-	SECTION_STRUCT(".data..percpu..shared_aligned",	percpu_shared_aligned);
+-
+-	percpu_first.size = ALIGN(percpu_first.size, PAGE_SIZE);
+-	percpu_page_aligned.size = ALIGN(percpu_page_aligned.size, L1_CACHE_BYTES);
+-	percpu_read_mostly.size = ALIGN(percpu_read_mostly.size, L1_CACHE_BYTES);
+-
+-	percpu_total_size = percpu_first.size + percpu_page_aligned.size +
+-		     percpu_read_mostly.size + percpu.size +
+-		     percpu_shared_aligned.size;
+-
+-	__per_cpu_start = memblock_alloc(percpu_total_size, PAGE_SIZE);
+-	__per_cpu_load = __per_cpu_start;
+-	__per_cpu_end = __per_cpu_start + percpu_total_size;
+-
+-	here = __per_cpu_start;
+-
+-	map_percpu_section(WASM_PERCPU_FIRST, &percpu_first, &here);
+-	map_percpu_section(WASM_PERCPU_PAGE_ALIGNED, &percpu_page_aligned, &here);
+-	map_percpu_section(WASM_PERCPU_READ_MOSTLY, &percpu_read_mostly, &here);
+-	map_percpu_section(WASM_PERCPU_DATA, &percpu, &here);
+-	map_percpu_section(WASM_PERCPU_SHARED_ALIGNED, &percpu_shared_aligned, &here);
+-}
+diff --git a/arch/wasm/kernel/setup.c b/arch/wasm/kernel/setup.c
+index f7da0b8883d3..e8cb29bfd48b 100644
+--- a/arch/wasm/kernel/setup.c
++++ b/arch/wasm/kernel/setup.c
+@@ -15,10 +15,6 @@
+ void __wasm_call_ctors(void);
+ int __init setup_early_printk(char *buf);
+ void __init smp_init_cpus(unsigned int ncpus);
+-void __init init_sections(unsigned long node);
+-
+-char *__initramfs_start;
+-unsigned long __initramfs_size;
+ 
+ static void do_start_kernel(void *unused)
+ {
+@@ -57,18 +53,6 @@ static void *__init load_devicetree(size_t *size)
+ 	return devicetree;
+ }
+ 
+-/* The built-in initramfs, from the kernel image's .linux.initramfs section. */
+-static void __init load_builtin_initramfs(void)
+-{
+-	size_t size = wasm_boot_get_initramfs(NULL, 0);
+-
+-	if (!size)
+-		return;
+-	__initramfs_start = memblock_alloc_or_panic(size, sizeof(u32));
+-	BUG_ON(wasm_boot_get_initramfs(__initramfs_start, size) != size);
+-	__initramfs_size = size;
+-}
+-
+ /*
+  * The host's initramfs, unpacked over the built-in one. The buffer comes from
+  * memblock, so it is reserved memory that free_initrd_mem() returns to the
+@@ -103,7 +87,6 @@ __attribute__((export_name("boot"))) void __init _start(void)
+ {
+ 	void *devicetree;
+ 	size_t devicetree_size;
+-	int node;
+ 
+ 	memblock_set_bottom_up(true);
+ 	set_current_cpu(0);
+@@ -116,16 +99,10 @@ __attribute__((export_name("boot"))) void __init _start(void)
+ 	BUG_ON(!memblock_is_region_memory(__pa(devicetree), devicetree_size));
+ 	early_init_fdt_scan_reserved_mem();
+ 
+-	load_builtin_initramfs();
+ 	load_initrd();
+ 
+-	node = fdt_path_offset(devicetree, "/chosen/sections");
+-	if (node < 0)
+-		__builtin_trap();
+-
+ 	setup_early_printk(NULL);
+ 	__wasm_call_ctors();
+-	init_sections(node);
+ 
+ 	// ensure that any future work done on this thread won't interfere with the kernel
+ 	set_current_cpu(-2); // -1 is reserved for unscheduled tasks
+diff --git a/arch/wasm/kernel/vmlinux.lds b/arch/wasm/kernel/vmlinux.lds
+deleted file mode 100644
+index 8b137891791f..000000000000
+--- a/arch/wasm/kernel/vmlinux.lds
++++ /dev/null
+@@ -1 +0,0 @@
+-
+diff --git a/arch/wasm/kernel/vmlinux.lds.S b/arch/wasm/kernel/vmlinux.lds.S
+index e69de29bb2d1..2c10ed687dc8 100644
+--- a/arch/wasm/kernel/vmlinux.lds.S
++++ b/arch/wasm/kernel/vmlinux.lds.S
+@@ -0,0 +1,50 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/*
++ * This lays out linear memory, which holds data only. Functions live in the
++ * module's code section and have no address, so the text patterns match nothing
++ * and every text range is empty: is_kernel_text() is false for any address.
++ */
++#include <asm/cache.h>
++#include <asm/thread_info.h>
++#include <asm-generic/vmlinux.lds.h>
++
++jiffies = jiffies_64;
++
++SECTIONS
++{
++	/* Below is the stack that _start() runs on. */
++	. = ALIGN(PAGE_SIZE);
++
++	_stext = .;
++	.text : {
++		NOINSTR_TEXT
++		SCHED_TEXT
++		LOCK_TEXT
++		KPROBES_TEXT
++		ENTRY_TEXT
++		IRQENTRY_TEXT
++		SOFTIRQENTRY_TEXT
++	}
++	_etext = .;
++
++	RO_DATA(PAGE_SIZE)
++
++	_sdata = .;
++	RW_DATA(L1_CACHE_BYTES, PAGE_SIZE, THREAD_SIZE)
++	EXCEPTION_TABLE(4)
++	_edata = .;
++
++	. = ALIGN(PAGE_SIZE);
++	__init_begin = .;
++	INIT_TEXT_SECTION(PAGE_SIZE)
++	INIT_DATA_SECTION(16)
++	PERCPU_SECTION(L1_CACHE_BYTES)
++	. = ALIGN(PAGE_SIZE);
++	__init_end = .;
++
++	BSS_SECTION(0, 0, 0)
++	_end = .;
++
++	/DISCARD/ : { *(.modinfo) }
++	DISCARDS
++}
+diff --git a/arch/wasm/scripts/sections.pl b/arch/wasm/scripts/sections.pl
+deleted file mode 100755
+index 36e497aa686a..000000000000
+--- a/arch/wasm/scripts/sections.pl
++++ /dev/null
+@@ -1,97 +0,0 @@
+-#!/usr/bin/env perl
+-
+-use strict;
+-use warnings;
+-
+-# Keep this list, and .rodata below, in sync with init_sections() in
+-# arch/wasm/kernel/sections.c.
+-my %keep = map { $_ => 1 } qw(
+-    .initcallearly.init
+-    .initcall0.init .initcall0s.init
+-    .initcall1.init .initcall1s.init
+-    .initcall2.init .initcall2s.init
+-    .initcall3.init .initcall3s.init
+-    .initcall4.init .initcall4s.init
+-    .initcall5.init .initcall5s.init
+-    .initcallrootfs.init
+-    .initcall6.init .initcall6s.init
+-    .initcall7.init .initcall7s.init
+-
+-    __param
+-    __modver
+-    .note.Linux
+-    .builtin_fw
+-    .con_initcall.init
+-    .init.setup
+-    .data.once
+-
+-    .data..percpu..first
+-    .data..percpu..page_aligned
+-    .data..percpu..read_mostly
+-    .data..percpu
+-    .data..percpu..shared_aligned
+-);
+-
+-while (<>) {
+-    last if /func \$__wasm_init_memory/;
+-}
+-
+-print "{\n";
+-
+-my @stack;
+-my @segments;
+-my $first = 1;
+-while (<>) {
+-    last if /^\s*data\.drop\b/;
+-
+-    if (/i32\.const (\d+)/) {
+-        push @stack, $1;
+-        next;
+-    }
+-
+-    if (/memory\.init \$(.+)/) {
+-        if (scalar(@stack) < 3) {
+-            die "not a simple init: $1\n";
+-        }
+-
+-        my ($addr, $idx, $size) = @stack[-3..-1];
+-        @stack = ();
+-
+-        my $name = $1;
+-        push @segments, [$name, $addr, $size];
+-        if (!$keep{$name}) {
+-            next;
+-        }
+-
+-        die "multi-memory is not supported" if $idx != 0;
+-
+-        if ($first) {
+-            $first = 0;
+-        } else {
+-            print ",\n";
+-        }
+-        printf '  "%s": [%d, %d]', $name, $addr, $size;
+-    }
+-}
+-
+-# The linker keeps each .rodata.* input as its own segment, and places them
+-# together. is_kernel_rodata() needs them as one range, so check that nothing
+-# else lies between them.
+-my ($lo, $hi);
+-for (@segments) {
+-    my ($name, $addr, $size) = @$_;
+-    next unless $name =~ /^\.rodata/;
+-    $lo = $addr if !defined $lo || $addr < $lo;
+-    $hi = $addr + $size if !defined $hi || $addr + $size > $hi;
+-}
+-if (defined $lo) {
+-    for (@segments) {
+-        my ($name, $addr, $size) = @$_;
+-        next if $name =~ /^\.rodata/;
+-        die "$name lies within .rodata\n" if $addr < $hi && $addr + $size > $lo;
+-    }
+-    print ",\n" unless $first;
+-    printf '  "%s": [%d, %d]', ".rodata", $lo, $hi - $lo;
+-}
+-
+-print "\n}\n";
+diff --git a/drivers/base/firmware_loader/builtin/main.c b/drivers/base/firmware_loader/builtin/main.c
+index b3c0ae307ea5..1dcebe8e7f8e 100644
+--- a/drivers/base/firmware_loader/builtin/main.c
++++ b/drivers/base/firmware_loader/builtin/main.c
+@@ -13,13 +13,8 @@ struct builtin_fw {
+ 	unsigned long size;
+ };
+ 
+-#ifdef CONFIG_WASM
+-extern struct builtin_fw *__start_builtin_fw;
+-extern struct builtin_fw *__end_builtin_fw;
+-#else
+ extern struct builtin_fw __start_builtin_fw[];
+ extern struct builtin_fw __end_builtin_fw[];
+-#endif
+ 
+ static bool fw_copy_to_prealloc_buf(struct firmware *fw,
+ 				    void *buf, size_t size)
+diff --git a/drivers/irqchip/Kconfig b/drivers/irqchip/Kconfig
+index 7c8dd76fd2f0..ca915fca0ef5 100644
+--- a/drivers/irqchip/Kconfig
++++ b/drivers/irqchip/Kconfig
+@@ -3,7 +3,7 @@ menu "IRQ chip support"
+ 
+ config IRQCHIP
+ 	def_bool y
+-	depends on (OF_IRQ || ACPI_GENERIC_GSI) && !WASM
++	depends on (OF_IRQ || ACPI_GENERIC_GSI)
+ 
+ config ARM_GIC
+ 	bool
+diff --git a/drivers/of/Kconfig b/drivers/of/Kconfig
+index 1d844ba330a6..50697cc3b07e 100644
+--- a/drivers/of/Kconfig
++++ b/drivers/of/Kconfig
+@@ -99,9 +99,6 @@ config OF_IRQ
+ config OF_RESERVED_MEM
+ 	def_bool OF_EARLY_FLATTREE
+ 
+-config OF_RESERVED_MEM_DECLARE
+-	def_bool OF_RESERVED_MEM && !LD_IS_WASMLD
+-
+ config OF_RESOLVE
+ 	bool
+ 
+diff --git a/drivers/of/of_reserved_mem.c b/drivers/of/of_reserved_mem.c
+index 317a997c1ee2..8c9d6395d6a3 100644
+--- a/drivers/of/of_reserved_mem.c
++++ b/drivers/of/of_reserved_mem.c
+@@ -523,7 +523,6 @@ static int __init __reserved_mem_alloc_size(unsigned long node, const char *unam
+ 	return 0;
+ }
+ 
+-#ifdef CONFIG_OF_RESERVED_MEM_DECLARE
+ extern const struct of_device_id __reservedmem_of_table[];
+ static const struct of_device_id __rmem_of_table_sentinel
+ 	__used __section("__reservedmem_of_table_end");
+@@ -621,26 +620,6 @@ static int __init __reserved_mem_init_node(struct reserved_mem *rmem,
+ 	}
+ 	return ret;
+ }
+-#else
+-static int __init fdt_fixup_reserved_mem_node(unsigned long node,
+-					      phys_addr_t base,
+-					      phys_addr_t size)
+-{
+-	return -ENODEV;
+-}
+-
+-static int __init fdt_validate_reserved_mem_node(unsigned long node,
+-						 phys_addr_t *align)
+-{
+-	return -ENODEV;
+-}
+-
+-static int __init __reserved_mem_init_node(struct reserved_mem *rmem,
+-					   unsigned long node)
+-{
+-	return -ENODEV;
+-}
+-#endif
+ 
+ /**
+  * fdt_init_reserved_mem_node() - Initialize a reserved memory region
+diff --git a/include/linux/init.h b/include/linux/init.h
+index 20525f3660c6..6326c61e2332 100644
+--- a/include/linux/init.h
++++ b/include/linux/init.h
+@@ -125,11 +125,7 @@ static inline initcall_t initcall_from_entry(initcall_entry_t *entry)
+ }
+ #endif
+ 
+-#ifdef CONFIG_WASM
+-extern initcall_entry_t *__con_initcall_start, *__con_initcall_end;
+-#else
+ extern initcall_entry_t __con_initcall_start[], __con_initcall_end[];
+-#endif
+ 
+ /* Used for constructor calls. */
+ typedef void (*ctor_fn_t)(void);
+@@ -153,32 +149,6 @@ void time_init(void);
+ void poking_init(void);
+ void pgtable_cache_init(void);
+ 
+-#ifdef CONFIG_WASM
+-#define DECLARE_INITCALL_LEVEL(name)					\
+-	extern initcall_entry_t *__initcall##name##_start,		\
+-				*__initcall##name##_end
+-
+-DECLARE_INITCALL_LEVEL(early);
+-DECLARE_INITCALL_LEVEL(0);
+-DECLARE_INITCALL_LEVEL(0s);
+-DECLARE_INITCALL_LEVEL(1);
+-DECLARE_INITCALL_LEVEL(1s);
+-DECLARE_INITCALL_LEVEL(2);
+-DECLARE_INITCALL_LEVEL(2s);
+-DECLARE_INITCALL_LEVEL(3);
+-DECLARE_INITCALL_LEVEL(3s);
+-DECLARE_INITCALL_LEVEL(4);
+-DECLARE_INITCALL_LEVEL(4s);
+-DECLARE_INITCALL_LEVEL(5);
+-DECLARE_INITCALL_LEVEL(5s);
+-DECLARE_INITCALL_LEVEL(rootfs);
+-DECLARE_INITCALL_LEVEL(6);
+-DECLARE_INITCALL_LEVEL(6s);
+-DECLARE_INITCALL_LEVEL(7);
+-DECLARE_INITCALL_LEVEL(7s);
+-
+-#undef DECLARE_INITCALL_LEVEL
+-#else
+ extern initcall_entry_t __initcall_start[];
+ extern initcall_entry_t __initcall0_start[];
+ extern initcall_entry_t __initcall1_start[];
+@@ -189,7 +159,6 @@ extern initcall_entry_t __initcall5_start[];
+ extern initcall_entry_t __initcall6_start[];
+ extern initcall_entry_t __initcall7_start[];
+ extern initcall_entry_t __initcall_end[];
+-#endif
+ 
+ extern struct file_system_type rootfs_fs_type;
+ 
+@@ -352,11 +321,7 @@ struct obs_kernel_param {
+ 	int early;
+ };
+ 
+-#ifdef CONFIG_WASM
+-extern const struct obs_kernel_param *__setup_start, *__setup_end;
+-#else
+ extern const struct obs_kernel_param __setup_start[], __setup_end[];
+-#endif
+ 
+ /*
+  * Only for really core code.  See moduleparam.h for the normal way.
+diff --git a/include/linux/initrd.h b/include/linux/initrd.h
+index 213ecacc2341..3086a462da76 100644
+--- a/include/linux/initrd.h
++++ b/include/linux/initrd.h
+@@ -29,7 +29,7 @@ static inline void wait_for_initramfs(void) {}
+ extern phys_addr_t phys_initrd_start;
+ extern unsigned long phys_initrd_size;
+ 
+-extern char *__initramfs_start;
++extern char __initramfs_start[];
+ extern unsigned long __initramfs_size;
+ 
+ void console_on_rootfs(void);
+diff --git a/include/linux/moduleparam.h b/include/linux/moduleparam.h
+index f1cd0846e195..075f28585074 100644
+--- a/include/linux/moduleparam.h
++++ b/include/linux/moduleparam.h
+@@ -93,11 +93,7 @@ struct kernel_param {
+ 	};
+ };
+ 
+-#ifdef CONFIG_WASM
+-extern const struct kernel_param *__start___param, *__stop___param;
+-#else
+ extern const struct kernel_param __start___param[], __stop___param[];
+-#endif
+ 
+ /* Special one for strings we want to copy into */
+ struct kparam_string {
+diff --git a/include/linux/of_reserved_mem.h b/include/linux/of_reserved_mem.h
+index 456c4c61c552..49da515859f2 100644
+--- a/include/linux/of_reserved_mem.h
++++ b/include/linux/of_reserved_mem.h
+@@ -30,14 +30,8 @@ struct reserved_mem_ops {
+ 
+ #ifdef CONFIG_OF_RESERVED_MEM
+ 
+-#ifdef CONFIG_OF_RESERVED_MEM_DECLARE
+ #define RESERVEDMEM_OF_DECLARE(name, compat, ops)			\
+ 	_OF_DECLARE(reservedmem, name, compat, ops, struct reserved_mem_ops *)
+-#else
+-#define RESERVEDMEM_OF_DECLARE(name, compat, ops)			\
+-	_OF_DECLARE_STUB(reservedmem, name, compat, ops,		\
+-			 struct reserved_mem_ops *)
+-#endif
+ 
+ int of_reserved_mem_device_init_by_idx(struct device *dev,
+ 				       struct device_node *np, int idx);
+diff --git a/include/linux/percpu-defs.h b/include/linux/percpu-defs.h
+index 2d2c1e7e2e3f..dbe3267a0a13 100644
+--- a/include/linux/percpu-defs.h
++++ b/include/linux/percpu-defs.h
+@@ -217,13 +217,8 @@ do {									\
+ 	(void)__vpp_verify;						\
+ } while (0)
+ 
+-#ifndef arch_remap_percpu_ptr
+-#define arch_remap_percpu_ptr(ptr) (ptr)
+-#endif
+-
+ #define PERCPU_PTR(__p)							\
+-	(TYPEOF_UNQUAL(*(__p)) __force __kernel *)			\
+-	((__force unsigned long)arch_remap_percpu_ptr(__p))
++	(TYPEOF_UNQUAL(*(__p)) __force __kernel *)((__force unsigned long)(__p))
+ 
+ #ifdef CONFIG_SMP
+ 
+diff --git a/init/initramfs.c b/init/initramfs.c
+index 634d3b35f14b..11030cc1f35d 100644
+--- a/init/initramfs.c
++++ b/init/initramfs.c
+@@ -609,7 +609,7 @@ static int __init initramfs_async_setup(char *str)
+ }
+ __setup("initramfs_async=", initramfs_async_setup);
+ 
+-extern char *__initramfs_start;
++extern char __initramfs_start[];
+ extern unsigned long __initramfs_size;
+ #include <linux/initrd.h>
+ #include <linux/kexec.h>
+diff --git a/init/main.c b/init/main.c
+index f96a1779d7dd..a57cf9e2a1a9 100644
+--- a/init/main.c
++++ b/init/main.c
+@@ -1450,48 +1450,7 @@ int __init_or_module do_one_initcall(initcall_t fn)
+ 	return ret;
+ }
+ 
+-#ifdef CONFIG_WASM
+-static initcall_entry_t **initcall_levels_start[] __initdata = {
+-	&__initcall0_start,
+-	&__initcall1_start,
+-	&__initcall2_start,
+-	&__initcall3_start,
+-	&__initcall4_start,
+-	&__initcall5_start,
+-	&__initcall6_start,
+-	&__initcall7_start,
+-};
+-static initcall_entry_t **initcall_levels_end[] __initdata = {
+-	&__initcall0_end,
+-	&__initcall1_end,
+-	&__initcall2_end,
+-	&__initcall3_end,
+-	&__initcall4_end,
+-	&__initcall5_end,
+-	&__initcall6_end,
+-	&__initcall7_end,
+-};
+-static initcall_entry_t **initcall_levels_sync_start[] __initdata = {
+-	&__initcall0s_start,
+-	&__initcall1s_start,
+-	&__initcall2s_start,
+-	&__initcall3s_start,
+-	&__initcall4s_start,
+-	&__initcall5s_start,
+-	&__initcall6s_start,
+-	&__initcall7s_start,
+-};
+-static initcall_entry_t **initcall_levels_sync_end[] __initdata = {
+-	&__initcall0s_end,
+-	&__initcall1s_end,
+-	&__initcall2s_end,
+-	&__initcall3s_end,
+-	&__initcall4s_end,
+-	&__initcall5s_end,
+-	&__initcall6s_end,
+-	&__initcall7s_end,
+-};
+-#else
++
+ static initcall_entry_t *initcall_levels[] __initdata = {
+ 	__initcall0_start,
+ 	__initcall1_start,
+@@ -1503,7 +1462,6 @@ static initcall_entry_t *initcall_levels[] __initdata = {
+ 	__initcall7_start,
+ 	__initcall_end,
+ };
+-#endif
+ 
+ /* Keep these in sync with initcalls in include/linux/init.h */
+ static const char *initcall_level_names[] __initdata = {
+@@ -1534,23 +1492,8 @@ static void __init do_initcall_level(int level, char *command_line)
+ 		   NULL, ignore_unknown_bootoption);
+ 
+ 	do_trace_initcall_level(initcall_level_names[level]);
+-
+-#ifdef CONFIG_WASM
+-	for (fn = *initcall_levels_start[level];
+-	     fn < *initcall_levels_end[level]; fn++)
+-		do_one_initcall(initcall_from_entry(fn));
+-
+-	for (fn = *initcall_levels_sync_start[level];
+-	     fn < *initcall_levels_sync_end[level]; fn++)
++	for (fn = initcall_levels[level]; fn < initcall_levels[level+1]; fn++)
+ 		do_one_initcall(initcall_from_entry(fn));
+-
+-	if (level == 5)
+-		for (fn = __initcallrootfs_start; fn < __initcallrootfs_end; fn++)
+-			do_one_initcall(initcall_from_entry(fn));
+-#else
+-	for (fn = initcall_levels[level]; fn < initcall_levels[level + 1]; fn++)
+-		do_one_initcall(initcall_from_entry(fn));
+-#endif
+ }
+ 
+ static void __init do_initcalls(void)
+@@ -1563,11 +1506,7 @@ static void __init do_initcalls(void)
+ 	if (!command_line)
+ 		panic("%s: Failed to allocate %zu bytes\n", __func__, len);
+ 
+-#ifdef CONFIG_WASM
+-	for (level = 0; level < ARRAY_SIZE(initcall_level_names); level++) {
+-#else
+ 	for (level = 0; level < ARRAY_SIZE(initcall_levels) - 1; level++) {
+-#endif
+ 		/* Parser modifies command_line, restore it each time */
+ 		strcpy(command_line, saved_command_line);
+ 		do_initcall_level(level, command_line);
+@@ -1598,11 +1537,7 @@ static void __init do_pre_smp_initcalls(void)
+ 	initcall_entry_t *fn;
+ 
+ 	do_trace_initcall_level("early");
+-#ifdef CONFIG_WASM
+-	for (fn = __initcallearly_start; fn < __initcallearly_end; fn++)
+-#else
+ 	for (fn = __initcall_start; fn < __initcall0_start; fn++)
+-#endif
+ 		do_one_initcall(initcall_from_entry(fn));
+ }
+ 
+diff --git a/kernel/ksysfs.c b/kernel/ksysfs.c
+index 83b432534624..f45ade718054 100644
+--- a/kernel/ksysfs.c
++++ b/kernel/ksysfs.c
+@@ -180,18 +180,9 @@ KERNEL_ATTR_RW(rcu_normal);
+ /*
+  * Make /sys/kernel/notes give the raw contents of our kernel .notes section.
+  */
+-#ifdef CONFIG_WASM
+-extern const void *__start_notes;
+-extern const void *__stop_notes;
+-#define notes_start	__start_notes
+-#define notes_size	((const char *)__stop_notes - \
+-			 (const char *)__start_notes)
+-#else
+ extern const void __start_notes;
+ extern const void __stop_notes;
+-#define notes_start	(&__start_notes)
+-#define notes_size	(&__stop_notes - &__start_notes)
+-#endif
++#define	notes_size (&__stop_notes - &__start_notes)
+ 
+ static __ro_after_init BIN_ATTR_SIMPLE_RO(notes);
+ 
+@@ -237,7 +228,7 @@ void __init ksysfs_init(void)
+ 		goto kset_exit;
+ 
+ 	if (notes_size > 0) {
+-		bin_attr_notes.private = (void *)notes_start;
++		bin_attr_notes.private = (void *)&__start_notes;
+ 		bin_attr_notes.size = notes_size;
+ 		error = sysfs_create_bin_file(kernel_kobj, &bin_attr_notes);
+ 		if (error)
+diff --git a/kernel/params.c b/kernel/params.c
+index 4122ee381f80..8b25133fed24 100644
+--- a/kernel/params.c
++++ b/kernel/params.c
+@@ -848,13 +848,8 @@ ssize_t __modver_version_show(const struct module_attribute *mattr,
+ 	return scnprintf(buf, PAGE_SIZE, "%s\n", vattr->version);
+ }
+ 
+-#ifdef CONFIG_WASM
+-extern const struct module_version_attribute *__start___modver;
+-extern const struct module_version_attribute *__stop___modver;
+-#else
+ extern const struct module_version_attribute __start___modver[];
+ extern const struct module_version_attribute __stop___modver[];
+-#endif
+ 
+ static void __init version_sysfs_builtin(void)
+ {
+diff --git a/kernel/sched/core.c b/kernel/sched/core.c
+index ee1ddf3deb6b..226d809c96ac 100644
+--- a/kernel/sched/core.c
++++ b/kernel/sched/core.c
+@@ -8965,25 +8965,20 @@ LIST_HEAD(task_groups);
+ static struct kmem_cache *task_group_cache __ro_after_init;
+ #endif
+ 
+-const struct sched_class * const sched_class_by_rank[SCHED_CLASS_NR] = {
+-	[SCHED_CLASS_STOP]	= &stop_sched_class,
+-	[SCHED_CLASS_DL]	= &dl_sched_class,
+-	[SCHED_CLASS_RT]	= &rt_sched_class,
+-	[SCHED_CLASS_FAIR]	= &fair_sched_class,
+-#ifdef CONFIG_SCHED_CLASS_EXT
+-	[SCHED_CLASS_EXT]	= &ext_sched_class,
+-#endif
+-	[SCHED_CLASS_IDLE]	= &idle_sched_class,
+-};
+-
+ void __init sched_init(void)
+ {
+ 	unsigned long __maybe_unused ptr = 0;
+ 	int i;
+ 
+-	for (i = 0; i < SCHED_CLASS_NR; i++)
+-		BUG_ON(!sched_class_by_rank[i] ||
+-		       sched_class_by_rank[i]->rank != i);
++	/* Make sure the linker didn't screw up */
++	BUG_ON(!sched_class_above(&stop_sched_class, &dl_sched_class));
++	BUG_ON(!sched_class_above(&dl_sched_class, &rt_sched_class));
++	BUG_ON(!sched_class_above(&rt_sched_class, &fair_sched_class));
++	BUG_ON(!sched_class_above(&fair_sched_class, &idle_sched_class));
++#ifdef CONFIG_SCHED_CLASS_EXT
++	BUG_ON(!sched_class_above(&fair_sched_class, &ext_sched_class));
++	BUG_ON(!sched_class_above(&ext_sched_class, &idle_sched_class));
++#endif
+ 
+ 	wait_bit_init();
+ 
+diff --git a/kernel/sched/deadline.c b/kernel/sched/deadline.c
+index 82a4928840bb..dfae08625342 100644
+--- a/kernel/sched/deadline.c
++++ b/kernel/sched/deadline.c
+@@ -3647,7 +3647,7 @@ static int task_is_throttled_dl(struct task_struct *p, int cpu)
+ }
+ #endif
+ 
+-DEFINE_SCHED_CLASS(dl, SCHED_CLASS_DL)
++DEFINE_SCHED_CLASS(dl) = {
+ 	.enqueue_task		= enqueue_task_dl,
+ 	.dequeue_task		= dequeue_task_dl,
+ 	.yield_task		= yield_task_dl,
+diff --git a/kernel/sched/ext/ext.c b/kernel/sched/ext/ext.c
+index 320b3f2ef27e..2fed78e6928e 100644
+--- a/kernel/sched/ext/ext.c
++++ b/kernel/sched/ext/ext.c
+@@ -5965,7 +5965,7 @@ static inline void scx_cgroup_unlock(void) {}
+  * - task_fork/dead: We need fork/dead notifications for all tasks regardless of
+  *   their current sched_class. Call them directly from sched core instead.
+  */
+-DEFINE_SCHED_CLASS(ext, SCHED_CLASS_EXT)
++DEFINE_SCHED_CLASS(ext) = {
+ 	.enqueue_task		= enqueue_task_scx,
+ 	.dequeue_task		= dequeue_task_scx,
+ 	.yield_task		= yield_task_scx,
+diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
+index 9ed0571bb4b4..96e6a3b1b38c 100644
+--- a/kernel/sched/fair.c
++++ b/kernel/sched/fair.c
+@@ -15884,7 +15884,7 @@ static unsigned int get_rr_interval_fair(struct rq *rq, struct task_struct *task
+ /*
+  * All the scheduling class methods:
+  */
+-DEFINE_SCHED_CLASS(fair, SCHED_CLASS_FAIR)
++DEFINE_SCHED_CLASS(fair) = {
+ 	.enqueue_task		= enqueue_task_fair,
+ 	.dequeue_task		= dequeue_task_fair,
+ 	.yield_task		= yield_task_fair,
+diff --git a/kernel/sched/idle.c b/kernel/sched/idle.c
+index f6650038f598..717d566b0809 100644
+--- a/kernel/sched/idle.c
++++ b/kernel/sched/idle.c
+@@ -589,7 +589,7 @@ static void update_curr_idle(struct rq *rq)
+ /*
+  * Simple, special scheduling class for the per-CPU idle tasks:
+  */
+-DEFINE_SCHED_CLASS(idle, SCHED_CLASS_IDLE)
++DEFINE_SCHED_CLASS(idle) = {
+ 	/* no enqueue/yield_task for idle tasks */
+ 
+ 	/* dequeue is not valid, we print a debug message there: */
+diff --git a/kernel/sched/rt.c b/kernel/sched/rt.c
+index 10910ca1407f..1535046a23ff 100644
+--- a/kernel/sched/rt.c
++++ b/kernel/sched/rt.c
+@@ -2602,7 +2602,7 @@ static int task_is_throttled_rt(struct task_struct *p, int cpu)
+ }
+ #endif /* CONFIG_SCHED_CORE */
+ 
+-DEFINE_SCHED_CLASS(rt, SCHED_CLASS_RT)
++DEFINE_SCHED_CLASS(rt) = {
+ 	.enqueue_task		= enqueue_task_rt,
+ 	.dequeue_task		= dequeue_task_rt,
+ 	.yield_task		= yield_task_rt,
+diff --git a/kernel/sched/sched.h b/kernel/sched/sched.h
+index 3e0dbc530c13..804c70317637 100644
+--- a/kernel/sched/sched.h
++++ b/kernel/sched/sched.h
+@@ -2698,18 +2698,6 @@ extern const u32		sched_prio_to_wmult[40];
+ 
+ #define RETRY_TASK		((void *)-1UL)
+ 
+-enum sched_class_rank {
+-	SCHED_CLASS_STOP,
+-	SCHED_CLASS_DL,
+-	SCHED_CLASS_RT,
+-	SCHED_CLASS_FAIR,
+-#ifdef CONFIG_SCHED_CLASS_EXT
+-	SCHED_CLASS_EXT,
+-#endif
+-	SCHED_CLASS_IDLE,
+-	SCHED_CLASS_NR,
+-};
+-
+ struct affinity_context {
+ 	const struct cpumask	*new_mask;
+ 	struct cpumask		*user_mask;
+@@ -2725,7 +2713,6 @@ enum snt_e {
+ };
+ 
+ struct sched_class {
+-	enum sched_class_rank rank;
+ 
+ #ifdef CONFIG_UCLAMP_TASK
+ 	int uclamp_enabled;
+@@ -2925,11 +2912,14 @@ static inline void put_prev_set_next_task(struct rq *rq,
+  *
+  * Also enforce alignment on the instance, not the type, to guarantee layout.
+  */
+-#define DEFINE_SCHED_CLASS(name, _rank) \
++#define DEFINE_SCHED_CLASS(name) \
+ const struct sched_class name##_sched_class \
+ 	__aligned(__alignof__(struct sched_class)) \
+-	__section("__" #name "_sched_class") = { \
+-	.rank = (_rank),
++	__section("__" #name "_sched_class")
++
++/* Defined in include/asm-generic/vmlinux.lds.h */
++extern struct sched_class __sched_class_highest[];
++extern struct sched_class __sched_class_lowest[];
+ 
+ extern const struct sched_class stop_sched_class;
+ extern const struct sched_class dl_sched_class;
+@@ -2937,46 +2927,35 @@ extern const struct sched_class rt_sched_class;
+ extern const struct sched_class fair_sched_class;
+ extern const struct sched_class idle_sched_class;
+ 
+-extern const struct sched_class * const
+-	sched_class_by_rank[SCHED_CLASS_NR];
+-
+-static inline const struct sched_class *
+-next_sched_class(const struct sched_class *class)
+-{
+-	unsigned int rank = class->rank + 1;
+-
+-	return rank < SCHED_CLASS_NR ? sched_class_by_rank[rank] : NULL;
+-}
+-
+ /*
+  * Iterate only active classes. SCX can take over all fair tasks or be
+  * completely disabled. If the former, skip fair. If the latter, skip SCX.
+  */
+ static inline const struct sched_class *next_active_class(const struct sched_class *class)
+ {
+-	class = next_sched_class(class);
++	class++;
+ #ifdef CONFIG_SCHED_CLASS_EXT
+ 	if (scx_switched_all() && class == &fair_sched_class)
+-		class = next_sched_class(class);
++		class++;
+ 	if (!scx_enabled() && class == &ext_sched_class)
+-		class = next_sched_class(class);
++		class++;
+ #endif
+ 	return class;
+ }
+ 
+ #define for_class_range(class, _from, _to) \
+-	for (class = (_from); class != (_to); class = next_sched_class(class))
++	for (class = (_from); class < (_to); class++)
+ 
+ #define for_each_class(class) \
+-	for_class_range(class, sched_class_by_rank[0], NULL)
++	for_class_range(class, __sched_class_highest, __sched_class_lowest)
+ 
+ #define for_active_class_range(class, _from, _to)				\
+ 	for (class = (_from); class != (_to); class = next_active_class(class))
+ 
+ #define for_each_active_class(class)						\
+-	for_active_class_range(class, sched_class_by_rank[0], NULL)
++	for_active_class_range(class, __sched_class_highest, __sched_class_lowest)
+ 
+-#define sched_class_above(_a, _b)	((_a)->rank < (_b)->rank)
++#define sched_class_above(_a, _b)	((_a) < (_b))
+ 
+ static inline void rq_modified_begin(struct rq *rq, const struct sched_class *class)
+ {
+diff --git a/kernel/sched/stop_task.c b/kernel/sched/stop_task.c
+index c78f08b60c3e..1e0109ec36b3 100644
+--- a/kernel/sched/stop_task.c
++++ b/kernel/sched/stop_task.c
+@@ -99,7 +99,7 @@ static void update_curr_stop(struct rq *rq)
+ /*
+  * Simple, special scheduling class for the per-CPU stop tasks:
+  */
+-DEFINE_SCHED_CLASS(stop, SCHED_CLASS_STOP)
++DEFINE_SCHED_CLASS(stop) = {
+ 	.enqueue_task		= enqueue_task_stop,
+ 	.dequeue_task		= dequeue_task_stop,
+ 	.yield_task		= yield_task_stop,
+diff --git a/kernel/time/timer.c b/kernel/time/timer.c
+index 39d1a965a733..a3c4e20a4e36 100644
+--- a/kernel/time/timer.c
++++ b/kernel/time/timer.c
+@@ -60,16 +60,6 @@
+ 
+ __visible u64 jiffies_64 __cacheline_aligned_in_smp = INITIAL_JIFFIES;
+ 
+-#ifdef CONFIG_WASM
+-/*
+- * Other architectures place jiffies at the low word of jiffies_64 in their
+- * linker script. wasm-ld has no linker-script support, but an LLVM data alias
+- * expresses the same relationship directly in the object file.
+- */
+-extern unsigned long volatile jiffies
+-	__attribute__((alias("jiffies_64")));
+-#endif
+-
+ EXPORT_SYMBOL(jiffies_64);
+ 
+ /*
+diff --git a/lib/buildid.c b/lib/buildid.c
+index 0bf193cd6156..b6a6bde54409 100644
+--- a/lib/buildid.c
++++ b/lib/buildid.c
+@@ -427,19 +427,10 @@ unsigned char vmlinux_build_id[BUILD_ID_SIZE_MAX] __ro_after_init;
+  */
+ void __init init_vmlinux_build_id(void)
+ {
+-#ifdef CONFIG_WASM
+-	extern const void *__start_notes;
+-	extern const void *__stop_notes;
+-	const void *notes = __start_notes;
+-	unsigned int size = (const char *)__stop_notes -
+-			    (const char *)__start_notes;
+-#else
+ 	extern const void __start_notes;
+ 	extern const void __stop_notes;
+-	const void *notes = &__start_notes;
+ 	unsigned int size = &__stop_notes - &__start_notes;
+-#endif
+ 
+-	build_id_parse_buf(notes, vmlinux_build_id, size);
++	build_id_parse_buf(&__start_notes, vmlinux_build_id, size);
+ }
+ #endif
+diff --git a/lib/vsprintf.c b/lib/vsprintf.c
+index f793646622a3..f44c4eeb6629 100644
+--- a/lib/vsprintf.c
++++ b/lib/vsprintf.c
+@@ -702,13 +702,8 @@ static const char *check_pointer_msg(const void *ptr)
+ 	if (!ptr)
+ 		return "(null)";
+ 
+-#ifdef CONFIG_WASM
+-	if (IS_ERR_VALUE(ptr))
+-		return "(efault)";
+-#else
+ 	if ((unsigned long)ptr < PAGE_SIZE || IS_ERR_VALUE(ptr))
+ 		return "(efault)";
+-#endif
+ 
+ 	return NULL;
+ }
+diff --git a/mm/mm_init.c b/mm/mm_init.c
+index fe48d4ab99c2..d99af80ec752 100644
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -2605,27 +2605,10 @@ static void __init report_meminit(void)
+ 
+ static void __init mem_init_print_info(void)
+ {
+-	unsigned long physpages;
+-
+-	physpages = get_num_physpages();
+-
+-#ifdef CONFIG_WASM
+-	pr_info("Memory: %luK/%luK available (%luK reserved, %luK cma-reserved"
+-#ifdef CONFIG_HIGHMEM
+-		", %luK highmem"
+-#endif
+-		")\n",
+-		K(nr_free_pages()), K(physpages),
+-		K(physpages - totalram_pages() - totalcma_pages),
+-		K(totalcma_pages)
+-#ifdef CONFIG_HIGHMEM
+-		, K(totalhigh_pages())
+-#endif
+-		);
+-#else
+-	unsigned long codesize, datasize, rosize, bss_size;
++	unsigned long physpages, codesize, datasize, rosize, bss_size;
+ 	unsigned long init_code_size, init_data_size;
+ 
++	physpages = get_num_physpages();
+ 	codesize = _etext - _stext;
+ 	datasize = _edata - _sdata;
+ 	rosize = __end_rodata - __start_rodata;
+@@ -2669,7 +2652,6 @@ static void __init mem_init_print_info(void)
+ 		, K(totalhigh_pages())
+ #endif
+ 		);
+-#endif
+ }
+ 
+ #ifndef __HAVE_COLOR_ZERO_PAGE
+diff --git a/scripts/Makefile.vmlinux_o b/scripts/Makefile.vmlinux_o
+index 11999369d022..0b37bd5dc3a4 100644
+--- a/scripts/Makefile.vmlinux_o
++++ b/scripts/Makefile.vmlinux_o
+@@ -58,14 +58,6 @@ objtool-args = $(vmlinux-objtool-args-y) --link
+ vmlinux-o-ld-args-$(CONFIG_BUILTIN_MODULE_RANGES)	+= -Map=$@.map
+ 
+ quiet_cmd_ld_vmlinux.o = LD      $@
+-ifdef CONFIG_LD_IS_WASMLD
+-      cmd_ld_vmlinux.o = \
+-	$(LD) ${KBUILD_LDFLAGS} --no-gc-sections -o $@ \
+-	$(addprefix -T , $(initcalls-lds)) \
+-	--whole-archive vmlinux.a --no-whole-archive \
+-	$(KBUILD_VMLINUX_LIBS) \
+-	$(cmd_objtool)
+-else
+       cmd_ld_vmlinux.o = \
+ 	$(LD) ${KBUILD_LDFLAGS} -r -o $@ \
+ 	$(vmlinux-o-ld-args-y) \
+@@ -73,7 +65,6 @@ else
+ 	--whole-archive vmlinux.a --no-whole-archive \
+ 	--start-group $(KBUILD_VMLINUX_LIBS) --end-group \
+ 	$(cmd_objtool)
+-endif
+ 
+ cmd_check_function_names = $(srctree)/scripts/check-function-names.sh $@
+ 
+diff --git a/usr/initramfs_data.S b/usr/initramfs_data.S
+index a13003729382..dfb51da3b5ad 100644
+--- a/usr/initramfs_data.S
++++ b/usr/initramfs_data.S
+@@ -22,7 +22,21 @@
+   in the ELF header, as required by certain architectures.
+ */
+ 
+-#ifndef CONFIG_WASM
++#ifdef CONFIG_WASM
++
++/* The wasm assembler has no section flags, but wants the size of each label. */
++.section .init.ramfs,"",@
++__irf_start:
++.incbin "usr/initramfs_inc_data"
++.L__irf_end:
++.size __irf_start, .L__irf_end - __irf_start
++.section .init.ramfs.info,"",@
++.globl __initramfs_size
++__initramfs_size:
++	.long .L__irf_end - __irf_start
++.size __initramfs_size, 4
++
++#else
+ 
+ .section .init.ramfs,"a"
+ __irf_start:
+@@ -37,4 +51,4 @@ __initramfs_size:
+ 	.long __irf_end - __irf_start
+ #endif
+ 
+-#endif
+\ No newline at end of file
++#endif

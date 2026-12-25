@@ -1,0 +1,2 @@
+export const med = (a) => { a = [...a].sort((x, y) => x - y); return a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2; };
+export function report(title, res) { console.log("== " + title); for (const [v, ks] of Object.entries(res)) for (const [k, a] of Object.entries(ks)) console.log(v.padEnd(6), k.padEnd(8), "median", med(a).toFixed(1), "range", Math.min(...a).toFixed(1), "-", Math.max(...a).toFixed(1), "n=" + a.length); }
