@@ -281,7 +281,7 @@ guest_test("networking", async (t, fixture) => {
 });
 
 test("a UDP channel outlives datagrams from before the guest is up", async (t) => {
-  const network = createNetwork({ connectTcp() {}, resolveDns: async () => [] });
+  const network = createNetwork({ connectTcp() {}, resolveDns: () => undefined });
   const agent = guestAgent();
   const attachment = network.attach(agent);
   const connect = () => attachment.connect({ port: 12011, transport: "udp" });

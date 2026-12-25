@@ -172,7 +172,7 @@ export function hostFetchNetwork(options: {
   fetch(request: Request): Response | PromiseLike<Response>;
 }): NetworkOptions {
   return {
-    resolveDns: () => Promise.resolve([PLACEHOLDER_ADDRESS]),
+    resolveDns: () => [{ type: "A", data: PLACEHOLDER_ADDRESS }],
     connectTcp: (session) => exchange(session, options.fetch),
   };
 }
