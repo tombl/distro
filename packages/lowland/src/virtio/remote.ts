@@ -310,8 +310,9 @@ function connect_remote_device(
 /**
  * Takes ownership of the device and serves it over `endpoint` for
  * `workerDevice` to attach to a machine. Only `virtio` is served: give kernel
- * arguments and archives to the machine instead. In a dedicated worker, the usual endpoint is `self`; a MessagePort is useful
- * when the worker needs other initialization or serves more than one device.
+ * arguments and archives to the machine instead. In a dedicated worker, the
+ * usual endpoint is `self`; a MessagePort is useful when the worker needs other
+ * initialization or serves more than one device.
  *
  * @example
  * ```ts

@@ -1,51 +1,26 @@
 // SPDX-License-Identifier: MIT
 
-export { bootMachine, type BootMachineOptions, type Machine, MachinePanicError } from "./boot.ts";
-export { bootConsole } from "./plugin.ts";
-export { blockDevice, type BlockStorage } from "../devices/block.ts";
 export {
+  bootMachine,
+  type BootMachineOptions,
+  type Machine,
+  type MachineExit,
+  MachinePanicError,
+} from "./boot.ts";
+export {
+  type Device,
   type Endpoint,
+  type InitramfsArchive,
   RxQueue,
   serveDevice,
   serveDeviceError,
   type VirtioContext,
   type VirtioDevice,
-  type VirtioDevice as Device,
-  virtioDevice,
   type VirtioDriver,
   type VirtioTransport,
+  virtioDevice,
   type Virtqueue,
   type VirtqueueBuffer,
   type VirtqueueChain,
   workerDevice,
 } from "../virtio/index.ts";
-export { type ConsoleDevice, consoleDevice } from "../devices/console.ts";
-export { entropyDevice } from "../devices/entropy.ts";
-export {
-  type FS,
-  type FSAttributes,
-  type FSCreateContext,
-  type FSDirectoryEntry,
-  type FSDeviceOptions,
-  FSError,
-  type FSErrorCode,
-  type FSSetAttributes,
-  type FSStat,
-  type FSTimestamp,
-  fileSystemDevice,
-} from "../devices/fs.ts";
-export {
-  type EthernetDevice,
-  ethernetDevice,
-  type EthernetDeviceOptions,
-  type EthernetNetwork,
-  ethernetNetwork,
-  type EthernetPort,
-  type MacAddress,
-} from "../devices/net.ts";
-export {
-  type VsockConnection,
-  type VsockDevice,
-  vsockDevice,
-  type VsockListener,
-} from "../devices/vsock.ts";

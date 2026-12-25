@@ -75,6 +75,7 @@
       {
         "imports": {
           "lowland/machine": "./static/__ASSET_DIRECTORY__/dist/machine/index.js",
+          "lowland/devices": "./static/__ASSET_DIRECTORY__/dist/devices/index.js",
           "lowland/guest": "./static/__ASSET_DIRECTORY__/dist/guest/index.js",
           "lowland/network": "./static/__ASSET_DIRECTORY__/dist/network/index.js",
           "lowland/browser": "./static/__ASSET_DIRECTORY__/dist/browser/fs.js"
@@ -85,15 +86,8 @@
       import { FitAddon, Terminal, WebglAddon } from "./vendor/xterm/dist.js";
       import { guestAgent, MountFlags } from "lowland/guest";
       import { createNetwork, guestFetchHandler, hostFetchNetwork } from "lowland/network";
-      import {
-        blockDevice,
-        bootConsole,
-        bootMachine,
-        consoleDevice,
-        entropyDevice,
-        fileSystemDevice,
-        workerDevice,
-      } from "lowland/machine";
+      import { blockDevice, consoleDevice, entropyDevice, fileSystemDevice } from "lowland/devices";
+      import { bootMachine, workerDevice } from "lowland/machine";
       import { BrowserFS } from "lowland/browser";
       import { serveGuest } from "./static/__ASSET_DIRECTORY__/bridge-client.js";
 
@@ -316,20 +310,21 @@
       const extraArgs = cmdline.replace(/\+/g, " ");
       if (extraArgs) args.push(extraArgs);
 
-      const plugins = [bootConsole(bootOut), agent, ttyConsole];
+      const devices = [agent, ttyConsole];
       // The root is /dev/vda, and a disk to install to is /dev/vdb.
-      plugins.push(bootMode === "live" ? blockDevice(disk) : disk);
-      if (installDisk) plugins.push(installDisk);
-      plugins.push(entropyDevice());
+      devices.push(bootMode === "live" ? blockDevice(disk) : disk);
+      if (installDisk) devices.push(installDisk);
+      devices.push(entropyDevice());
       if (bootDirectory) {
-        plugins.push(fileSystemDevice(new BrowserFS(bootDirectory), { tag: "boot", cache: false }));
+        devices.push(fileSystemDevice(new BrowserFS(bootDirectory), { tag: "boot", cache: false }));
       }
-      plugins.push(networkAttachment);
+      devices.push(networkAttachment);
 
       const machine = await bootMachine({
         cpus: navigator.hardwareConcurrency,
         args,
-        plugins,
+        devices,
+        bootConsole: bootOut,
       });
       const guest = await agent.init(machine);
       await guest.fs.mkdir("/system");

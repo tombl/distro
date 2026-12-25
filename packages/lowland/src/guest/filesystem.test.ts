@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FSError, fileSystemDevice } from "../machine/index.ts";
+import { FSError, fileSystemDevice } from "../devices/index.ts";
 import { NodeFS } from "../node/fs.ts";
 import { SeekMode, SystemError } from "./index.ts";
 import { guest_test } from "../../test/guest.ts";

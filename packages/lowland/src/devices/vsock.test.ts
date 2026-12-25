@@ -41,10 +41,9 @@ test("a connection ends one direction at a time, or with its machine", async () 
     });
     await guest.exec(["/tmp/network-test", "half-close-vsock", "12006"]);
     await reading.promise;
-    machine.close();
+    void machine.close();
     await blocked.finished;
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });

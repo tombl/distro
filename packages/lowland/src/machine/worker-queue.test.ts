@@ -17,8 +17,7 @@ for (const [operation, command] of [
     async (t) => {
       const { machine, guest } = await boot_system();
       t.after(async () => {
-        machine.close();
-        await machine.closed;
+        await machine.close();
       });
 
       // Open both sessions before intercepting a worker. The guest agent

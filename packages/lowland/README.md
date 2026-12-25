@@ -1,7 +1,8 @@
 # `lowland`
 
-`lowland/machine` runs a Linux kernel compiled to WebAssembly and exposes
-low-level machine and virtio device APIs.
+`lowland/machine` runs a Linux kernel compiled to WebAssembly, and lets you
+write virtio devices for it. `lowland/devices` has the ones Lowland ships:
+disks, consoles, shared directories, network interfaces, vsock and entropy.
 
 `lowland/guest` is the Lowland guest-agent integration. It adds an initramfs
 that holds the agent, and a vsock device to reach it, to a `lowland/machine`
@@ -19,7 +20,8 @@ npm install lowland
 ## Usage
 
 ```js
-import { blockDevice, bootMachine } from "lowland/machine";
+import { blockDevice } from "lowland/devices";
+import { bootMachine } from "lowland/machine";
 import { guestAgent, MountFlags } from "lowland/guest";
 
 const rootfs = new Uint8Array(
@@ -37,7 +39,7 @@ const root = blockDevice({
 const agent = guestAgent();
 await using machine = await bootMachine({
   cpus: 1,
-  plugins: [root, agent],
+  devices: [root, agent],
 });
 
 const guest = await agent.init(machine);
@@ -79,12 +81,27 @@ await guest.enterRoot("/system");
 `shutdown()` and `reboot()` stop every process, unmount the filesystems and end
 the machine, so a disk keeps everything that was written to it.
 
-## Your own devices
+## Devices
 
-`virtioDevice()` makes a device for any virtio driver that the kernel has. Pass
-it to `bootMachine()` with the plugins. A device belongs to one machine only,
-and `device.virtio.closed` settles once it has released what it uses. This one
-is a source of randomness:
+A `Device` is a plain record of what it brings to one machine: `virtio`
+hardware, kernel `args` and `initramfs` archives, each optional. `bootMachine()`
+combines them in order, then adds its own `args` and `initramfs`, so the
+caller's win. The machine owns its devices from that call on, even if it fails
+to boot, and a device belongs to one machine only.
+
+`machine.exited` says how a machine ended: `poweroff`, `reboot`, `kill`, or
+`crash` with an `error`. It never rejects. A poweroff or reboot waits for the
+devices to close. `machine.close()` pulls the plug and, like a crash, does not
+wait for them. Before using a disk's storage again after either, wait for the
+disk itself:
+
+```js
+await machine.close();
+await root.virtio.closed;
+```
+
+`virtioDevice()` makes a device of your own, for any virtio driver that the
+kernel has. This one is a source of randomness:
 
 ```js
 import { virtioDevice } from "lowland/machine";
@@ -108,7 +125,7 @@ const entropy = virtioDevice(() => ({
 
 ## Networking
 
-Networking is another plugin:
+A network attachment is another device:
 
 ```js
 import { createNetwork } from "lowland/network";
@@ -119,25 +136,25 @@ const attachment = network.attach(agent);
 
 await using machine = await bootMachine({
   cpus: 1,
-  plugins: [root, agent, attachment],
+  devices: [root, agent, attachment],
 });
 
 console.log(attachment.address);
 ```
 
-The attachment contributes the virtio NIC and the kernel argument that configures
+The attachment carries the virtio NIC and the kernel argument that configures
 it. Each agent supports one network attachment; attach multiple agents to
 the same network to put them on one private IPv4 subnet.
 
 ## Host directory adapters
 
 `lowland/node` provides `NodeFS`, and
-`lowland/browser` provides `BrowserFS`. Adapt them with the kernel's
+`lowland/browser` provides `BrowserFS`. Adapt them with
 `fileSystemDevice()` and mount the resulting virtio-fs device through the
 agent:
 
 ```js
-import { fileSystemDevice } from "lowland/machine";
+import { fileSystemDevice } from "lowland/devices";
 import { NodeFS } from "lowland/node";
 
 const shared = fileSystemDevice(new NodeFS("/srv/guest-share"), {
@@ -147,7 +164,7 @@ const shared = fileSystemDevice(new NodeFS("/srv/guest-share"), {
 const agent = guestAgent();
 await using machine = await bootMachine({
   cpus: 1,
-  plugins: [root, agent, shared],
+  devices: [root, agent, shared],
 });
 const guest = await agent.init(machine);
 await guest.fs.mkdir("/host");

@@ -1,13 +1,5 @@
-import {
-  MachinePanicError,
-  blockDevice,
-  bootConsole,
-  bootMachine,
-  consoleDevice,
-  fileSystemDevice,
-  vsockDevice,
-  workerDevice,
-} from "lowland/machine";
+import { blockDevice, consoleDevice, fileSystemDevice, vsockDevice } from "lowland/devices";
+import { MachinePanicError, bootMachine, workerDevice } from "lowland/machine";
 import { guestAgent, MountFlags } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
 import { STATUS_PORT, decide, readStatus } from "/vm-test-protocol.js";
@@ -58,7 +50,7 @@ async function opfsDiskDevice(handle, capacity) {
 // The root's disk is /dev/vda, so a scenario's own disks start at /dev/vdb.
 async function bootGuest({ cpus = 1, devices = [] } = {}) {
   const agent = guestAgent();
-  const machine = await bootMachine({ cpus, plugins: [agent, await rootDevice(), ...devices] });
+  const machine = await bootMachine({ cpus, devices: [agent, await rootDevice(), ...devices] });
   const guest = await agent.init(machine);
   await guest.fs.mkdir("/system");
   await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
@@ -74,8 +66,7 @@ async function withGuest(scenario, options) {
   try {
     return await scenario(guest);
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 }
 
@@ -132,7 +123,7 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
         ),
       { devices: [first] },
     );
-    // The worker must let go of the file before another one opens it.
+    // The machine was killed, so its disk may still be writing.
     await first.virtio.closed;
 
     const second = await opfsDiskDevice(handle);
@@ -322,8 +313,7 @@ globalThis.closeRemoteMemoryLifecycle = async () => {
   if (!lifecycleGuest) return;
   const { machine } = lifecycleGuest;
   lifecycleGuest = undefined;
-  machine.close();
-  await machine.closed;
+  await machine.close();
 };
 
 async function fetchBytes(path) {
@@ -335,7 +325,7 @@ async function fetchBytes(path) {
 const bootInitramfs = fetchBytes("/boot.cpio");
 
 async function runInstalledSystem(path, cpus) {
-  const [initcpio, disk] = await Promise.all([bootInitramfs, fetchBytes(path)]);
+  const [initramfs, disk] = await Promise.all([bootInitramfs, fetchBytes(path)]);
   const root = blockDevice({
     capacity: disk.byteLength,
     read(offset, target) {
@@ -383,13 +373,15 @@ async function runInstalledSystem(path, cpus) {
 
   const machine = await bootMachine({
     cpus,
-    plugins: [bootConsole(outputStream()), root, consoleDevice(input, outputStream()), vsock],
-    initcpio,
+    devices: [root, consoleDevice(input, outputStream()), vsock],
+    initramfs: [initramfs],
+    bootConsole: outputStream(),
   });
-  const stop = await machine.closed.then(
-    () => "poweroff",
-    (error) => (error instanceof MachinePanicError ? "panic" : { error }),
-  );
+  const exit = await machine.exited;
+  let stop = "poweroff";
+  if (exit.reason === "crash") {
+    stop = exit.error instanceof MachinePanicError ? "panic" : { error: exit.error };
+  }
   const { outcome, reason } = decide(status, stop);
   if (outcome !== "pass") throw new Error(`${outcome}: ${reason}\n${output}`);
 }

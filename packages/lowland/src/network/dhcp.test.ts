@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { boot_system } from "../../test/guest.ts";
-import { ethernetDevice, ethernetNetwork } from "../machine/index.ts";
+import { ethernetDevice, ethernetNetwork } from "../devices/index.ts";
 
 const router = [192, 0, 2, 1];
 const guest_address = [192, 0, 2, 2];
@@ -44,17 +44,13 @@ test("the kernel gets its address by DHCP", async () => {
     const is_dhcp = frame[12] === 8 && frame[13] === 0 && frame[23] === 17 && frame[UDP + 3] === 67;
     if (is_dhcp) void server.send(dhcp_reply(frame));
   });
-  const { machine, guest } = await boot_system([
-    { configure: ({ args }) => args.add("ip=dhcp") },
-    ethernetDevice(lan),
-  ]);
+  const { machine, guest } = await boot_system([{ ...ethernetDevice(lan), args: ["ip=dhcp"] }]);
   const { stdout } = await guest.run([
     "sh",
     "-c",
     "ip address show eth0; ip route; cat /proc/net/pnp",
   ]);
-  machine.close();
-  await machine.closed;
+  await machine.close();
   const output = new TextDecoder().decode(stdout);
   assert.match(output, /inet 192\.0\.2\.2\/24 /);
   assert.match(output, /^default via 192\.0\.2\.1 dev eth0/m);

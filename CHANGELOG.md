@@ -42,22 +42,31 @@
   that nothing uses.
 - One published package, `lowland`, holds the kernel, the machine and the guest
   client.
+- **Breaking:** plugins are gone. A `Device` is a plain record of virtio
+  hardware, kernel arguments and initramfs archives, and `bootMachine()` takes
+  `devices` instead of `plugins`. `initcpio` is now `initramfs`, a list, and
+  `bootConsole()` is now the `bootConsole` option. The caller's own `args` and
+  `initramfs` come after those of the devices, so they win.
+- **Breaking:** `machine.exited` replaces `machine.closed`. It never rejects and
+  says how the machine ended, as do `guest.shutdown()` and `guest.reboot()`.
+  `machine.close()` returns a promise, and no longer waits for devices: wait for
+  `device.virtio.closed` before using a disk's storage again.
+- **Breaking:** the devices moved from `lowland/machine` to `lowland/devices`,
+  and `device.closed` to `device.virtio.closed`.
 - **Breaking:** `virtioDevice()` replaces `VirtioController` and
   `VirtioDeviceOptions` for custom devices, with a new `VirtioDriver`. Drivers
-  work on the guest's own memory, and a guest reset waits for them.
-  `DeviceTreeNode` and `MachineSetup.deviceTree` are removed, and so is
-  `VsockDevice.close()`, because the machine owns device lifetime.
-  `BlockDeviceStorage` is renamed `BlockStorage`.
-- **Breaking:** a device is a plain record, and `device.closed` is now
-  `device.virtio.closed`.
+  work on the guest's own memory. `DeviceTreeNode` and
+  `MachineSetup.deviceTree` are removed, and so is `VsockDevice.close()`, because
+  the machine owns device lifetime. `BlockDeviceStorage` is renamed
+  `BlockStorage`.
+- `bootMachine()` takes a `signal`, which stops a boot or the running machine,
+  and a `kernel` URL.
 - **Breaking:** the guest agent boots from an initramfs instead of a disk.
   `bootMachine()` no longer waits for it: `agent.init(machine)` does, and
   resolves to the `Guest` that has `exec`, `run`, `fs` and `mount`. The
   application mounts the root and enters it with `guest.enterRoot()`; the agent
   no longer looks for a disk labeled `LOWLAND_ROOT` or starts its `/init`.
   Commands start in `/` instead of `/tmp`.
-- **Breaking:** the plugin provider key `getMachinePlugin` is renamed
-  `machinePlugin`.
 - Virtio-net no longer drops frames for a guest that has fallen behind. Past a
   small backlog, a unicast `EthernetPort.send()` waits until the guest accepts
   the frame, so awaiting senders are throttled to the guest's pace. Floods
