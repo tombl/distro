@@ -103,7 +103,10 @@ let
 
   integration = node-workspace.mkTest {
     name = "lowland-integration-test";
-    paths = [ "packages/lowland" ];
+    paths = [
+      "packages/lowland"
+      "scripts/lint-rules.ts"
+    ];
     built = { };
     nativeBuildInputs = [ pkgs.wasm-tools ];
     assets = test-assets.select [

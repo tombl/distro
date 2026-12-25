@@ -1,9 +1,55 @@
 // The style rules of packages/lowland that oxlint has no rule for.
 
+/** A name, in the parts of the syntax tree that these rules read. */
+interface Name {
+  type: "Identifier" | "PrivateIdentifier";
+  name: string;
+}
+
+type Pattern =
+  | Name
+  | { type: "AssignmentPattern"; left: Pattern }
+  | Rest
+  | { type: "ArrayPattern"; elements: (Pattern | null)[] }
+  | { type: "ObjectPattern"; properties: (Property | Rest)[] };
+
+interface Rest {
+  type: "RestElement";
+  argument: Pattern;
+}
+
+interface Property {
+  type: "Property";
+  shorthand: boolean;
+  value: Pattern;
+}
+
+interface FunctionNode {
+  id: Name | null;
+  params: Pattern[];
+  parent: { type: string };
+}
+
+interface VariableDeclaration {
+  declarations: { id: Pattern }[];
+  parent: { type: string };
+}
+
+interface Member {
+  accessibility?: "private" | "protected" | "public" | null;
+}
+
+interface Context {
+  report(
+    problem: { node: Name | Member; message: string } | { loc: object; message: string },
+  ): void;
+  sourceCode: { getAllComments(): { value: string; loc: object }[] };
+}
+
 const camel_case = /^[a-z][a-z0-9]*[A-Z]/;
 
 /** The identifiers a pattern names itself. `{ timeoutMs }` only repeats a property's name. */
-function* bindings(pattern) {
+function* bindings(pattern: Pattern | null): Generator<Name> {
   switch (pattern?.type) {
     case "Identifier":
       yield pattern;
@@ -26,16 +72,17 @@ function* bindings(pattern) {
 }
 
 const snake_case = {
-  create(context) {
-    const check = (node, name = node.name) => {
-      if (camel_case.test(name)) {
-        context.report({ node, message: `Use snake_case for "${name}", which is not public.` });
+  create(context: Context) {
+    const check = (node: Name) => {
+      if (camel_case.test(node.name)) {
+        const message = `Use snake_case for "${node.name}", which is not public.`;
+        context.report({ node, message });
       }
     };
-    const check_params = (node) => {
+    const check_params = (node: FunctionNode) => {
       for (const param of node.params) for (const id of bindings(param)) check(id);
     };
-    const check_function = (node) => {
+    const check_function = (node: FunctionNode) => {
       if (node.id && node.parent.type !== "ExportNamedDeclaration") check(node.id);
       check_params(node);
     };
@@ -43,8 +90,8 @@ const snake_case = {
       ArrowFunctionExpression: check_params,
       FunctionDeclaration: check_function,
       FunctionExpression: check_function,
-      PrivateIdentifier: (node) => check(node),
-      VariableDeclaration(node) {
+      PrivateIdentifier: check,
+      VariableDeclaration(node: VariableDeclaration) {
         if (node.parent.type === "ExportNamedDeclaration") return;
         for (const { id } of node.declarations) for (const binding of bindings(id)) check(binding);
       },
@@ -53,8 +100,8 @@ const snake_case = {
 };
 
 const no_private_keyword = {
-  create(context) {
-    const check = (node) => {
+  create(context: Context) {
+    const check = (node: Member) => {
       if (node.accessibility === "private" || node.accessibility === "public") {
         context.report({ node, message: "Use a #private name, or no keyword at all." });
       }
@@ -64,7 +111,7 @@ const no_private_keyword = {
 };
 
 const no_internal_tag = {
-  create(context) {
+  create(context: Context) {
     return {
       Program() {
         for (const comment of context.sourceCode.getAllComments()) {
