@@ -1,0 +1,9 @@
+# diffutils 3.10, for expected.tsv: the tests whose result differs in a guest.
+# guest: 22 PASS, 2 SKIP, 1 XFAIL. native: 23 PASS, 1 SKIP, 1 XFAIL.
+#
+# Causes:
+#   kernel  It needs a /proc/cmdline of size 0. Newer kernels, ours included,
+#           give its real size.
+#
+# test	native	lowland	cause
+diffutils/brief-vs-stat-zero-kernel-lies	PASS	SKIP	kernel

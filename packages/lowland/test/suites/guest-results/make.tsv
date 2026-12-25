@@ -1,0 +1,9 @@
+# GNU make 4.4.1, for expected.tsv: the tests whose result differs in a guest.
+# guest: 130 PASS, 2 FAIL, 4 SKIP. native: 129 PASS, 3 FAIL, 4 SKIP.
+# features/archives, which needs ar, and misc/close_stdout fail on both.
+#
+# Causes:
+#   native  make crashes natively, and passes in a guest.
+#
+# test	native	lowland	cause
+make/misc/fopen-fail	FAIL	PASS	native

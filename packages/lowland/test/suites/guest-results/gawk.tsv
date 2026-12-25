@@ -1,0 +1,12 @@
+# gawk 5.3.1, for expected.tsv: the tests whose result differs in a guest.
+# guest: 575 PASS, 4 FAIL. native: 576 PASS, 3 FAIL. backsmalls1, clos1way6 and
+# commas fail on both.
+#
+# Causes:
+#   cast   A bug of gawk's. printf "%x" of 2^64 or more should print it as %g
+#          does. gawk finds such numbers with a conversion that C leaves
+#          undefined, and Clang removes the check. gawk built for x86-64 by
+#          Clang 23 with -O2 -msse4.1 is also wrong.
+#
+# test	native	lowland	cause
+gawk/intformat	PASS	FAIL	cast
