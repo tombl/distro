@@ -46,6 +46,7 @@ let
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";
     "memory-accounting" = "${test-program "memory-accounting"}/bin/memory-accounting";
     "getdents-inode" = "${test-program "getdents-inode"}/bin/getdents-inode";
+    "tmpfs" = "${test-program "tmpfs"}/bin/tmpfs";
 
     # The runner's own disks.
     "runner-rootfs.erofs" = runner.rootfs;
