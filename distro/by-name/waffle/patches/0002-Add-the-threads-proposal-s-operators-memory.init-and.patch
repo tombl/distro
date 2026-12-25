@@ -1,0 +1,1290 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:05:09 +0800
+Subject: [PATCH] Add the threads proposal's operators, memory.init and
+ data.drop
+
+---
+ src/backend/mod.rs          | 220 ++++++++++++++++
+ src/frontend.rs             |  69 +++++
+ src/op_traits.rs            | 381 ++++++++++++++++++++++++++++
+ src/ops.rs                  | 490 ++++++++++++++++++++++++++++++++++++
+ tests/roundtrip/atomics.wat |  30 +++
+ 5 files changed, 1190 insertions(+)
+ create mode 100644 tests/roundtrip/atomics.wat
+
+diff --git a/src/backend/mod.rs b/src/backend/mod.rs
+index 6774d24..1378593 100644
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -612,6 +612,226 @@ impl<'a> WasmFuncBackend<'a> {
+                 Some(wasm_encoder::Instruction::MemoryFill(mem.index() as u32))
+             }
+ 
++            Operator::MemoryInit { data_index, mem } => {
++                Some(wasm_encoder::Instruction::MemoryInit {
++                    mem: mem.index() as u32,
++                    data_index: *data_index,
++                })
++            }
++            Operator::DataDrop { data_index } => {
++                Some(wasm_encoder::Instruction::DataDrop(*data_index))
++            }
++
++            Operator::AtomicFence => op!(AtomicFence),
++            Operator::MemoryAtomicNotify { memory } => Some(
++                wasm_encoder::Instruction::MemoryAtomicNotify(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::MemoryAtomicWait32 { memory } => Some(
++                wasm_encoder::Instruction::MemoryAtomicWait32(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::MemoryAtomicWait64 { memory } => Some(
++                wasm_encoder::Instruction::MemoryAtomicWait64(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicLoad { memory } => Some(wasm_encoder::Instruction::I32AtomicLoad(
++                wasm_encoder::MemArg::from(*memory),
++            )),
++            Operator::I32AtomicLoad8U { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicLoad8U(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicLoad16U { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicLoad16U(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicLoad { memory } => Some(wasm_encoder::Instruction::I64AtomicLoad(
++                wasm_encoder::MemArg::from(*memory),
++            )),
++            Operator::I64AtomicLoad8U { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicLoad8U(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicLoad16U { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicLoad16U(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicLoad32U { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicLoad32U(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicStore { memory } => Some(wasm_encoder::Instruction::I32AtomicStore(
++                wasm_encoder::MemArg::from(*memory),
++            )),
++            Operator::I32AtomicStore8 { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicStore8(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicStore16 { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicStore16(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicStore { memory } => Some(wasm_encoder::Instruction::I64AtomicStore(
++                wasm_encoder::MemArg::from(*memory),
++            )),
++            Operator::I64AtomicStore8 { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicStore8(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicStore16 { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicStore16(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicStore32 { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicStore32(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmwAdd { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmwAdd(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw8AddU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw8AddU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw16AddU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw16AddU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmwAdd { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmwAdd(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw8AddU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw8AddU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw16AddU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw16AddU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw32AddU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw32AddU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmwSub { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmwSub(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw8SubU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw8SubU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw16SubU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw16SubU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmwSub { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmwSub(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw8SubU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw8SubU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw16SubU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw16SubU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw32SubU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw32SubU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmwAnd { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmwAnd(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw8AndU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw8AndU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw16AndU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw16AndU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmwAnd { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmwAnd(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw8AndU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw8AndU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw16AndU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw16AndU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw32AndU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw32AndU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmwOr { memory } => Some(wasm_encoder::Instruction::I32AtomicRmwOr(
++                wasm_encoder::MemArg::from(*memory),
++            )),
++            Operator::I32AtomicRmw8OrU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw8OrU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw16OrU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw16OrU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmwOr { memory } => Some(wasm_encoder::Instruction::I64AtomicRmwOr(
++                wasm_encoder::MemArg::from(*memory),
++            )),
++            Operator::I64AtomicRmw8OrU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw8OrU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw16OrU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw16OrU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw32OrU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw32OrU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmwXor { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmwXor(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw8XorU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw8XorU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw16XorU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw16XorU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmwXor { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmwXor(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw8XorU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw8XorU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw16XorU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw16XorU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw32XorU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw32XorU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmwXchg { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmwXchg(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw8XchgU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw8XchgU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw16XchgU { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmw16XchgU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmwXchg { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmwXchg(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw8XchgU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw8XchgU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw16XchgU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw16XchgU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw32XchgU { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmw32XchgU(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmwCmpxchg { memory } => Some(
++                wasm_encoder::Instruction::I32AtomicRmwCmpxchg(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I32AtomicRmw8CmpxchgU { memory } => {
++                Some(wasm_encoder::Instruction::I32AtomicRmw8CmpxchgU(
++                    wasm_encoder::MemArg::from(*memory),
++                ))
++            }
++            Operator::I32AtomicRmw16CmpxchgU { memory } => {
++                Some(wasm_encoder::Instruction::I32AtomicRmw16CmpxchgU(
++                    wasm_encoder::MemArg::from(*memory),
++                ))
++            }
++            Operator::I64AtomicRmwCmpxchg { memory } => Some(
++                wasm_encoder::Instruction::I64AtomicRmwCmpxchg(wasm_encoder::MemArg::from(*memory)),
++            ),
++            Operator::I64AtomicRmw8CmpxchgU { memory } => {
++                Some(wasm_encoder::Instruction::I64AtomicRmw8CmpxchgU(
++                    wasm_encoder::MemArg::from(*memory),
++                ))
++            }
++            Operator::I64AtomicRmw16CmpxchgU { memory } => {
++                Some(wasm_encoder::Instruction::I64AtomicRmw16CmpxchgU(
++                    wasm_encoder::MemArg::from(*memory),
++                ))
++            }
++            Operator::I64AtomicRmw32CmpxchgU { memory } => {
++                Some(wasm_encoder::Instruction::I64AtomicRmw32CmpxchgU(
++                    wasm_encoder::MemArg::from(*memory),
++                ))
++            }
++
+             Operator::V128Load { memory } => Some(wasm_encoder::Instruction::V128Load(
+                 wasm_encoder::MemArg::from(*memory),
+             )),
+diff --git a/src/frontend.rs b/src/frontend.rs
+index 5f74bc7..e9249d6 100644
+--- a/src/frontend.rs
++++ b/src/frontend.rs
+@@ -1624,6 +1624,75 @@ impl<'a, 'b> FunctionBodyBuilder<'a, 'b> {
+             | wasmparser::Operator::RefNull { .. }
+             | wasmparser::Operator::RefFunc { .. }
+             | wasmparser::Operator::MemoryFill { .. }
++            | wasmparser::Operator::MemoryInit { .. }
++            | wasmparser::Operator::DataDrop { .. }
++            | wasmparser::Operator::AtomicFence
++            | wasmparser::Operator::MemoryAtomicNotify { .. }
++            | wasmparser::Operator::MemoryAtomicWait32 { .. }
++            | wasmparser::Operator::MemoryAtomicWait64 { .. }
++            | wasmparser::Operator::I32AtomicLoad { .. }
++            | wasmparser::Operator::I32AtomicLoad8U { .. }
++            | wasmparser::Operator::I32AtomicLoad16U { .. }
++            | wasmparser::Operator::I64AtomicLoad { .. }
++            | wasmparser::Operator::I64AtomicLoad8U { .. }
++            | wasmparser::Operator::I64AtomicLoad16U { .. }
++            | wasmparser::Operator::I64AtomicLoad32U { .. }
++            | wasmparser::Operator::I32AtomicStore { .. }
++            | wasmparser::Operator::I32AtomicStore8 { .. }
++            | wasmparser::Operator::I32AtomicStore16 { .. }
++            | wasmparser::Operator::I64AtomicStore { .. }
++            | wasmparser::Operator::I64AtomicStore8 { .. }
++            | wasmparser::Operator::I64AtomicStore16 { .. }
++            | wasmparser::Operator::I64AtomicStore32 { .. }
++            | wasmparser::Operator::I32AtomicRmwAdd { .. }
++            | wasmparser::Operator::I32AtomicRmw8AddU { .. }
++            | wasmparser::Operator::I32AtomicRmw16AddU { .. }
++            | wasmparser::Operator::I64AtomicRmwAdd { .. }
++            | wasmparser::Operator::I64AtomicRmw8AddU { .. }
++            | wasmparser::Operator::I64AtomicRmw16AddU { .. }
++            | wasmparser::Operator::I64AtomicRmw32AddU { .. }
++            | wasmparser::Operator::I32AtomicRmwSub { .. }
++            | wasmparser::Operator::I32AtomicRmw8SubU { .. }
++            | wasmparser::Operator::I32AtomicRmw16SubU { .. }
++            | wasmparser::Operator::I64AtomicRmwSub { .. }
++            | wasmparser::Operator::I64AtomicRmw8SubU { .. }
++            | wasmparser::Operator::I64AtomicRmw16SubU { .. }
++            | wasmparser::Operator::I64AtomicRmw32SubU { .. }
++            | wasmparser::Operator::I32AtomicRmwAnd { .. }
++            | wasmparser::Operator::I32AtomicRmw8AndU { .. }
++            | wasmparser::Operator::I32AtomicRmw16AndU { .. }
++            | wasmparser::Operator::I64AtomicRmwAnd { .. }
++            | wasmparser::Operator::I64AtomicRmw8AndU { .. }
++            | wasmparser::Operator::I64AtomicRmw16AndU { .. }
++            | wasmparser::Operator::I64AtomicRmw32AndU { .. }
++            | wasmparser::Operator::I32AtomicRmwOr { .. }
++            | wasmparser::Operator::I32AtomicRmw8OrU { .. }
++            | wasmparser::Operator::I32AtomicRmw16OrU { .. }
++            | wasmparser::Operator::I64AtomicRmwOr { .. }
++            | wasmparser::Operator::I64AtomicRmw8OrU { .. }
++            | wasmparser::Operator::I64AtomicRmw16OrU { .. }
++            | wasmparser::Operator::I64AtomicRmw32OrU { .. }
++            | wasmparser::Operator::I32AtomicRmwXor { .. }
++            | wasmparser::Operator::I32AtomicRmw8XorU { .. }
++            | wasmparser::Operator::I32AtomicRmw16XorU { .. }
++            | wasmparser::Operator::I64AtomicRmwXor { .. }
++            | wasmparser::Operator::I64AtomicRmw8XorU { .. }
++            | wasmparser::Operator::I64AtomicRmw16XorU { .. }
++            | wasmparser::Operator::I64AtomicRmw32XorU { .. }
++            | wasmparser::Operator::I32AtomicRmwXchg { .. }
++            | wasmparser::Operator::I32AtomicRmw8XchgU { .. }
++            | wasmparser::Operator::I32AtomicRmw16XchgU { .. }
++            | wasmparser::Operator::I64AtomicRmwXchg { .. }
++            | wasmparser::Operator::I64AtomicRmw8XchgU { .. }
++            | wasmparser::Operator::I64AtomicRmw16XchgU { .. }
++            | wasmparser::Operator::I64AtomicRmw32XchgU { .. }
++            | wasmparser::Operator::I32AtomicRmwCmpxchg { .. }
++            | wasmparser::Operator::I32AtomicRmw8CmpxchgU { .. }
++            | wasmparser::Operator::I32AtomicRmw16CmpxchgU { .. }
++            | wasmparser::Operator::I64AtomicRmwCmpxchg { .. }
++            | wasmparser::Operator::I64AtomicRmw8CmpxchgU { .. }
++            | wasmparser::Operator::I64AtomicRmw16CmpxchgU { .. }
++            | wasmparser::Operator::I64AtomicRmw32CmpxchgU { .. }
+             | wasmparser::Operator::MemoryCopy { .. } => {
+                 let op = Operator::try_from(&op).map_err(|()| {
+                     FrontendError::UnsupportedFeature(format!("Unsupported operator: {:?}", op))
+diff --git a/src/op_traits.rs b/src/op_traits.rs
+index b5bbc8b..2e7b6db 100644
+--- a/src/op_traits.rs
++++ b/src/op_traits.rs
+@@ -227,6 +227,85 @@ pub fn op_inputs(
+         Operator::MemoryCopy { .. } => Ok(Cow::Borrowed(&[Type::I32, Type::I32, Type::I32])),
+         Operator::MemoryFill { .. } => Ok(Cow::Borrowed(&[Type::I32, Type::I32, Type::I32])),
+ 
++        Operator::MemoryInit { .. } => Ok(Cow::Borrowed(&[Type::I32, Type::I32, Type::I32])),
++        Operator::DataDrop { .. } => Ok(Cow::Borrowed(&[])),
++
++        Operator::AtomicFence => Ok(Cow::Borrowed(&[])),
++        Operator::MemoryAtomicNotify { .. } => Ok(Cow::Borrowed(&[Type::I32, Type::I32])),
++        Operator::MemoryAtomicWait32 { .. } => {
++            Ok(Cow::Borrowed(&[Type::I32, Type::I32, Type::I64]))
++        }
++        Operator::MemoryAtomicWait64 { .. } => {
++            Ok(Cow::Borrowed(&[Type::I32, Type::I64, Type::I64]))
++        }
++        Operator::I32AtomicLoad { .. }
++        | Operator::I32AtomicLoad8U { .. }
++        | Operator::I32AtomicLoad16U { .. }
++        | Operator::I64AtomicLoad { .. }
++        | Operator::I64AtomicLoad8U { .. }
++        | Operator::I64AtomicLoad16U { .. }
++        | Operator::I64AtomicLoad32U { .. } => Ok(Cow::Borrowed(&[Type::I32])),
++        Operator::I32AtomicStore { .. }
++        | Operator::I32AtomicStore8 { .. }
++        | Operator::I32AtomicStore16 { .. }
++        | Operator::I32AtomicRmwAdd { .. }
++        | Operator::I32AtomicRmw8AddU { .. }
++        | Operator::I32AtomicRmw16AddU { .. }
++        | Operator::I32AtomicRmwSub { .. }
++        | Operator::I32AtomicRmw8SubU { .. }
++        | Operator::I32AtomicRmw16SubU { .. }
++        | Operator::I32AtomicRmwAnd { .. }
++        | Operator::I32AtomicRmw8AndU { .. }
++        | Operator::I32AtomicRmw16AndU { .. }
++        | Operator::I32AtomicRmwOr { .. }
++        | Operator::I32AtomicRmw8OrU { .. }
++        | Operator::I32AtomicRmw16OrU { .. }
++        | Operator::I32AtomicRmwXor { .. }
++        | Operator::I32AtomicRmw8XorU { .. }
++        | Operator::I32AtomicRmw16XorU { .. }
++        | Operator::I32AtomicRmwXchg { .. }
++        | Operator::I32AtomicRmw8XchgU { .. }
++        | Operator::I32AtomicRmw16XchgU { .. } => Ok(Cow::Borrowed(&[Type::I32, Type::I32])),
++        Operator::I64AtomicStore { .. }
++        | Operator::I64AtomicStore8 { .. }
++        | Operator::I64AtomicStore16 { .. }
++        | Operator::I64AtomicStore32 { .. }
++        | Operator::I64AtomicRmwAdd { .. }
++        | Operator::I64AtomicRmw8AddU { .. }
++        | Operator::I64AtomicRmw16AddU { .. }
++        | Operator::I64AtomicRmw32AddU { .. }
++        | Operator::I64AtomicRmwSub { .. }
++        | Operator::I64AtomicRmw8SubU { .. }
++        | Operator::I64AtomicRmw16SubU { .. }
++        | Operator::I64AtomicRmw32SubU { .. }
++        | Operator::I64AtomicRmwAnd { .. }
++        | Operator::I64AtomicRmw8AndU { .. }
++        | Operator::I64AtomicRmw16AndU { .. }
++        | Operator::I64AtomicRmw32AndU { .. }
++        | Operator::I64AtomicRmwOr { .. }
++        | Operator::I64AtomicRmw8OrU { .. }
++        | Operator::I64AtomicRmw16OrU { .. }
++        | Operator::I64AtomicRmw32OrU { .. }
++        | Operator::I64AtomicRmwXor { .. }
++        | Operator::I64AtomicRmw8XorU { .. }
++        | Operator::I64AtomicRmw16XorU { .. }
++        | Operator::I64AtomicRmw32XorU { .. }
++        | Operator::I64AtomicRmwXchg { .. }
++        | Operator::I64AtomicRmw8XchgU { .. }
++        | Operator::I64AtomicRmw16XchgU { .. }
++        | Operator::I64AtomicRmw32XchgU { .. } => Ok(Cow::Borrowed(&[Type::I32, Type::I64])),
++        Operator::I32AtomicRmwCmpxchg { .. }
++        | Operator::I32AtomicRmw8CmpxchgU { .. }
++        | Operator::I32AtomicRmw16CmpxchgU { .. } => {
++            Ok(Cow::Borrowed(&[Type::I32, Type::I32, Type::I32]))
++        }
++        Operator::I64AtomicRmwCmpxchg { .. }
++        | Operator::I64AtomicRmw8CmpxchgU { .. }
++        | Operator::I64AtomicRmw16CmpxchgU { .. }
++        | Operator::I64AtomicRmw32CmpxchgU { .. } => {
++            Ok(Cow::Borrowed(&[Type::I32, Type::I64, Type::I64]))
++        }
++
+         Operator::V128Load { .. } => Ok(Cow::Borrowed(&[Type::I32])),
+         Operator::V128Load8x8S { .. } => Ok(Cow::Borrowed(&[Type::I32])),
+         Operator::V128Load8x8U { .. } => Ok(Cow::Borrowed(&[Type::I32])),
+@@ -698,6 +777,76 @@ pub fn op_outputs(
+         Operator::MemoryCopy { .. } => Ok(Cow::Borrowed(&[])),
+         Operator::MemoryFill { .. } => Ok(Cow::Borrowed(&[])),
+ 
++        Operator::MemoryInit { .. } | Operator::DataDrop { .. } => Ok(Cow::Borrowed(&[])),
++
++        Operator::AtomicFence => Ok(Cow::Borrowed(&[])),
++        Operator::MemoryAtomicNotify { .. }
++        | Operator::MemoryAtomicWait32 { .. }
++        | Operator::MemoryAtomicWait64 { .. } => Ok(Cow::Borrowed(&[Type::I32])),
++        Operator::I32AtomicStore { .. }
++        | Operator::I32AtomicStore8 { .. }
++        | Operator::I32AtomicStore16 { .. }
++        | Operator::I64AtomicStore { .. }
++        | Operator::I64AtomicStore8 { .. }
++        | Operator::I64AtomicStore16 { .. }
++        | Operator::I64AtomicStore32 { .. } => Ok(Cow::Borrowed(&[])),
++        Operator::I32AtomicLoad { .. }
++        | Operator::I32AtomicLoad8U { .. }
++        | Operator::I32AtomicLoad16U { .. }
++        | Operator::I32AtomicRmwAdd { .. }
++        | Operator::I32AtomicRmw8AddU { .. }
++        | Operator::I32AtomicRmw16AddU { .. }
++        | Operator::I32AtomicRmwSub { .. }
++        | Operator::I32AtomicRmw8SubU { .. }
++        | Operator::I32AtomicRmw16SubU { .. }
++        | Operator::I32AtomicRmwAnd { .. }
++        | Operator::I32AtomicRmw8AndU { .. }
++        | Operator::I32AtomicRmw16AndU { .. }
++        | Operator::I32AtomicRmwOr { .. }
++        | Operator::I32AtomicRmw8OrU { .. }
++        | Operator::I32AtomicRmw16OrU { .. }
++        | Operator::I32AtomicRmwXor { .. }
++        | Operator::I32AtomicRmw8XorU { .. }
++        | Operator::I32AtomicRmw16XorU { .. }
++        | Operator::I32AtomicRmwXchg { .. }
++        | Operator::I32AtomicRmw8XchgU { .. }
++        | Operator::I32AtomicRmw16XchgU { .. }
++        | Operator::I32AtomicRmwCmpxchg { .. }
++        | Operator::I32AtomicRmw8CmpxchgU { .. }
++        | Operator::I32AtomicRmw16CmpxchgU { .. } => Ok(Cow::Borrowed(&[Type::I32])),
++        Operator::I64AtomicLoad { .. }
++        | Operator::I64AtomicLoad8U { .. }
++        | Operator::I64AtomicLoad16U { .. }
++        | Operator::I64AtomicLoad32U { .. }
++        | Operator::I64AtomicRmwAdd { .. }
++        | Operator::I64AtomicRmw8AddU { .. }
++        | Operator::I64AtomicRmw16AddU { .. }
++        | Operator::I64AtomicRmw32AddU { .. }
++        | Operator::I64AtomicRmwSub { .. }
++        | Operator::I64AtomicRmw8SubU { .. }
++        | Operator::I64AtomicRmw16SubU { .. }
++        | Operator::I64AtomicRmw32SubU { .. }
++        | Operator::I64AtomicRmwAnd { .. }
++        | Operator::I64AtomicRmw8AndU { .. }
++        | Operator::I64AtomicRmw16AndU { .. }
++        | Operator::I64AtomicRmw32AndU { .. }
++        | Operator::I64AtomicRmwOr { .. }
++        | Operator::I64AtomicRmw8OrU { .. }
++        | Operator::I64AtomicRmw16OrU { .. }
++        | Operator::I64AtomicRmw32OrU { .. }
++        | Operator::I64AtomicRmwXor { .. }
++        | Operator::I64AtomicRmw8XorU { .. }
++        | Operator::I64AtomicRmw16XorU { .. }
++        | Operator::I64AtomicRmw32XorU { .. }
++        | Operator::I64AtomicRmwXchg { .. }
++        | Operator::I64AtomicRmw8XchgU { .. }
++        | Operator::I64AtomicRmw16XchgU { .. }
++        | Operator::I64AtomicRmw32XchgU { .. }
++        | Operator::I64AtomicRmwCmpxchg { .. }
++        | Operator::I64AtomicRmw8CmpxchgU { .. }
++        | Operator::I64AtomicRmw16CmpxchgU { .. }
++        | Operator::I64AtomicRmw32CmpxchgU { .. } => Ok(Cow::Borrowed(&[Type::I64])),
++
+         Operator::V128Load { .. } => Ok(Cow::Borrowed(&[Type::V128])),
+         Operator::V128Load8x8S { .. } => Ok(Cow::Borrowed(&[Type::V128])),
+         Operator::V128Load8x8U { .. } => Ok(Cow::Borrowed(&[Type::V128])),
+@@ -1186,6 +1335,79 @@ impl Operator {
+             Operator::MemoryCopy { .. } => &[Trap, ReadMem, WriteMem],
+             Operator::MemoryFill { .. } => &[Trap, WriteMem],
+ 
++            Operator::MemoryInit { .. } => &[Trap, WriteMem],
++            // Not visible to other code except as a later `memory.init` that traps.
++            Operator::DataDrop { .. } => &[Trap],
++
++            // Atomics order other accesses to memory, so none is only a read.
++            Operator::AtomicFence => &[ReadMem, WriteMem],
++            Operator::MemoryAtomicNotify { .. }
++            | Operator::MemoryAtomicWait32 { .. }
++            | Operator::MemoryAtomicWait64 { .. }
++            | Operator::I32AtomicLoad { .. }
++            | Operator::I32AtomicLoad8U { .. }
++            | Operator::I32AtomicLoad16U { .. }
++            | Operator::I64AtomicLoad { .. }
++            | Operator::I64AtomicLoad8U { .. }
++            | Operator::I64AtomicLoad16U { .. }
++            | Operator::I64AtomicLoad32U { .. }
++            | Operator::I32AtomicStore { .. }
++            | Operator::I32AtomicStore8 { .. }
++            | Operator::I32AtomicStore16 { .. }
++            | Operator::I64AtomicStore { .. }
++            | Operator::I64AtomicStore8 { .. }
++            | Operator::I64AtomicStore16 { .. }
++            | Operator::I64AtomicStore32 { .. }
++            | Operator::I32AtomicRmwAdd { .. }
++            | Operator::I32AtomicRmw8AddU { .. }
++            | Operator::I32AtomicRmw16AddU { .. }
++            | Operator::I64AtomicRmwAdd { .. }
++            | Operator::I64AtomicRmw8AddU { .. }
++            | Operator::I64AtomicRmw16AddU { .. }
++            | Operator::I64AtomicRmw32AddU { .. }
++            | Operator::I32AtomicRmwSub { .. }
++            | Operator::I32AtomicRmw8SubU { .. }
++            | Operator::I32AtomicRmw16SubU { .. }
++            | Operator::I64AtomicRmwSub { .. }
++            | Operator::I64AtomicRmw8SubU { .. }
++            | Operator::I64AtomicRmw16SubU { .. }
++            | Operator::I64AtomicRmw32SubU { .. }
++            | Operator::I32AtomicRmwAnd { .. }
++            | Operator::I32AtomicRmw8AndU { .. }
++            | Operator::I32AtomicRmw16AndU { .. }
++            | Operator::I64AtomicRmwAnd { .. }
++            | Operator::I64AtomicRmw8AndU { .. }
++            | Operator::I64AtomicRmw16AndU { .. }
++            | Operator::I64AtomicRmw32AndU { .. }
++            | Operator::I32AtomicRmwOr { .. }
++            | Operator::I32AtomicRmw8OrU { .. }
++            | Operator::I32AtomicRmw16OrU { .. }
++            | Operator::I64AtomicRmwOr { .. }
++            | Operator::I64AtomicRmw8OrU { .. }
++            | Operator::I64AtomicRmw16OrU { .. }
++            | Operator::I64AtomicRmw32OrU { .. }
++            | Operator::I32AtomicRmwXor { .. }
++            | Operator::I32AtomicRmw8XorU { .. }
++            | Operator::I32AtomicRmw16XorU { .. }
++            | Operator::I64AtomicRmwXor { .. }
++            | Operator::I64AtomicRmw8XorU { .. }
++            | Operator::I64AtomicRmw16XorU { .. }
++            | Operator::I64AtomicRmw32XorU { .. }
++            | Operator::I32AtomicRmwXchg { .. }
++            | Operator::I32AtomicRmw8XchgU { .. }
++            | Operator::I32AtomicRmw16XchgU { .. }
++            | Operator::I64AtomicRmwXchg { .. }
++            | Operator::I64AtomicRmw8XchgU { .. }
++            | Operator::I64AtomicRmw16XchgU { .. }
++            | Operator::I64AtomicRmw32XchgU { .. }
++            | Operator::I32AtomicRmwCmpxchg { .. }
++            | Operator::I32AtomicRmw8CmpxchgU { .. }
++            | Operator::I32AtomicRmw16CmpxchgU { .. }
++            | Operator::I64AtomicRmwCmpxchg { .. }
++            | Operator::I64AtomicRmw8CmpxchgU { .. }
++            | Operator::I64AtomicRmw16CmpxchgU { .. }
++            | Operator::I64AtomicRmw32CmpxchgU { .. } => &[Trap, ReadMem, WriteMem],
++
+             Operator::V128Load { .. } => &[Trap, ReadMem],
+             Operator::V128Load8x8S { .. } => &[Trap, ReadMem],
+             Operator::V128Load8x8U { .. } => &[Trap, ReadMem],
+@@ -1592,6 +1814,72 @@ impl Operator {
+             | Operator::V128Store8Lane { memory, .. }
+             | Operator::V128Store16Lane { memory, .. }
+             | Operator::V128Store32Lane { memory, .. }
++            | Operator::MemoryAtomicNotify { memory }
++            | Operator::MemoryAtomicWait32 { memory }
++            | Operator::MemoryAtomicWait64 { memory }
++            | Operator::I32AtomicLoad { memory }
++            | Operator::I32AtomicLoad8U { memory }
++            | Operator::I32AtomicLoad16U { memory }
++            | Operator::I64AtomicLoad { memory }
++            | Operator::I64AtomicLoad8U { memory }
++            | Operator::I64AtomicLoad16U { memory }
++            | Operator::I64AtomicLoad32U { memory }
++            | Operator::I32AtomicStore { memory }
++            | Operator::I32AtomicStore8 { memory }
++            | Operator::I32AtomicStore16 { memory }
++            | Operator::I64AtomicStore { memory }
++            | Operator::I64AtomicStore8 { memory }
++            | Operator::I64AtomicStore16 { memory }
++            | Operator::I64AtomicStore32 { memory }
++            | Operator::I32AtomicRmwAdd { memory }
++            | Operator::I32AtomicRmw8AddU { memory }
++            | Operator::I32AtomicRmw16AddU { memory }
++            | Operator::I64AtomicRmwAdd { memory }
++            | Operator::I64AtomicRmw8AddU { memory }
++            | Operator::I64AtomicRmw16AddU { memory }
++            | Operator::I64AtomicRmw32AddU { memory }
++            | Operator::I32AtomicRmwSub { memory }
++            | Operator::I32AtomicRmw8SubU { memory }
++            | Operator::I32AtomicRmw16SubU { memory }
++            | Operator::I64AtomicRmwSub { memory }
++            | Operator::I64AtomicRmw8SubU { memory }
++            | Operator::I64AtomicRmw16SubU { memory }
++            | Operator::I64AtomicRmw32SubU { memory }
++            | Operator::I32AtomicRmwAnd { memory }
++            | Operator::I32AtomicRmw8AndU { memory }
++            | Operator::I32AtomicRmw16AndU { memory }
++            | Operator::I64AtomicRmwAnd { memory }
++            | Operator::I64AtomicRmw8AndU { memory }
++            | Operator::I64AtomicRmw16AndU { memory }
++            | Operator::I64AtomicRmw32AndU { memory }
++            | Operator::I32AtomicRmwOr { memory }
++            | Operator::I32AtomicRmw8OrU { memory }
++            | Operator::I32AtomicRmw16OrU { memory }
++            | Operator::I64AtomicRmwOr { memory }
++            | Operator::I64AtomicRmw8OrU { memory }
++            | Operator::I64AtomicRmw16OrU { memory }
++            | Operator::I64AtomicRmw32OrU { memory }
++            | Operator::I32AtomicRmwXor { memory }
++            | Operator::I32AtomicRmw8XorU { memory }
++            | Operator::I32AtomicRmw16XorU { memory }
++            | Operator::I64AtomicRmwXor { memory }
++            | Operator::I64AtomicRmw8XorU { memory }
++            | Operator::I64AtomicRmw16XorU { memory }
++            | Operator::I64AtomicRmw32XorU { memory }
++            | Operator::I32AtomicRmwXchg { memory }
++            | Operator::I32AtomicRmw8XchgU { memory }
++            | Operator::I32AtomicRmw16XchgU { memory }
++            | Operator::I64AtomicRmwXchg { memory }
++            | Operator::I64AtomicRmw8XchgU { memory }
++            | Operator::I64AtomicRmw16XchgU { memory }
++            | Operator::I64AtomicRmw32XchgU { memory }
++            | Operator::I32AtomicRmwCmpxchg { memory }
++            | Operator::I32AtomicRmw8CmpxchgU { memory }
++            | Operator::I32AtomicRmw16CmpxchgU { memory }
++            | Operator::I64AtomicRmwCmpxchg { memory }
++            | Operator::I64AtomicRmw8CmpxchgU { memory }
++            | Operator::I64AtomicRmw16CmpxchgU { memory }
++            | Operator::I64AtomicRmw32CmpxchgU { memory }
+             | Operator::V128Store64Lane { memory, .. } => f(memory),
+             _ => {}
+         }
+@@ -1804,6 +2092,99 @@ impl std::fmt::Display for Operator {
+             }
+             Operator::MemoryFill { mem } => write!(f, "memory_fill<{}>", mem)?,
+ 
++            Operator::MemoryInit { data_index, mem } => {
++                write!(f, "memory_init<{}, {}>", data_index, mem)?
++            }
++            Operator::DataDrop { data_index } => write!(f, "data_drop<{}>", data_index)?,
++
++            Operator::AtomicFence => write!(f, "atomic_fence")?,
++            Operator::MemoryAtomicNotify { memory } => write!(f, "memoryatomicnotify<{}>", memory)?,
++            Operator::MemoryAtomicWait32 { memory } => write!(f, "memoryatomicwait32<{}>", memory)?,
++            Operator::MemoryAtomicWait64 { memory } => write!(f, "memoryatomicwait64<{}>", memory)?,
++            Operator::I32AtomicLoad { memory } => write!(f, "i32atomicload<{}>", memory)?,
++            Operator::I32AtomicLoad8U { memory } => write!(f, "i32atomicload8u<{}>", memory)?,
++            Operator::I32AtomicLoad16U { memory } => write!(f, "i32atomicload16u<{}>", memory)?,
++            Operator::I64AtomicLoad { memory } => write!(f, "i64atomicload<{}>", memory)?,
++            Operator::I64AtomicLoad8U { memory } => write!(f, "i64atomicload8u<{}>", memory)?,
++            Operator::I64AtomicLoad16U { memory } => write!(f, "i64atomicload16u<{}>", memory)?,
++            Operator::I64AtomicLoad32U { memory } => write!(f, "i64atomicload32u<{}>", memory)?,
++            Operator::I32AtomicStore { memory } => write!(f, "i32atomicstore<{}>", memory)?,
++            Operator::I32AtomicStore8 { memory } => write!(f, "i32atomicstore8<{}>", memory)?,
++            Operator::I32AtomicStore16 { memory } => write!(f, "i32atomicstore16<{}>", memory)?,
++            Operator::I64AtomicStore { memory } => write!(f, "i64atomicstore<{}>", memory)?,
++            Operator::I64AtomicStore8 { memory } => write!(f, "i64atomicstore8<{}>", memory)?,
++            Operator::I64AtomicStore16 { memory } => write!(f, "i64atomicstore16<{}>", memory)?,
++            Operator::I64AtomicStore32 { memory } => write!(f, "i64atomicstore32<{}>", memory)?,
++            Operator::I32AtomicRmwAdd { memory } => write!(f, "i32atomicrmwadd<{}>", memory)?,
++            Operator::I32AtomicRmw8AddU { memory } => write!(f, "i32atomicrmw8addu<{}>", memory)?,
++            Operator::I32AtomicRmw16AddU { memory } => write!(f, "i32atomicrmw16addu<{}>", memory)?,
++            Operator::I64AtomicRmwAdd { memory } => write!(f, "i64atomicrmwadd<{}>", memory)?,
++            Operator::I64AtomicRmw8AddU { memory } => write!(f, "i64atomicrmw8addu<{}>", memory)?,
++            Operator::I64AtomicRmw16AddU { memory } => write!(f, "i64atomicrmw16addu<{}>", memory)?,
++            Operator::I64AtomicRmw32AddU { memory } => write!(f, "i64atomicrmw32addu<{}>", memory)?,
++            Operator::I32AtomicRmwSub { memory } => write!(f, "i32atomicrmwsub<{}>", memory)?,
++            Operator::I32AtomicRmw8SubU { memory } => write!(f, "i32atomicrmw8subu<{}>", memory)?,
++            Operator::I32AtomicRmw16SubU { memory } => write!(f, "i32atomicrmw16subu<{}>", memory)?,
++            Operator::I64AtomicRmwSub { memory } => write!(f, "i64atomicrmwsub<{}>", memory)?,
++            Operator::I64AtomicRmw8SubU { memory } => write!(f, "i64atomicrmw8subu<{}>", memory)?,
++            Operator::I64AtomicRmw16SubU { memory } => write!(f, "i64atomicrmw16subu<{}>", memory)?,
++            Operator::I64AtomicRmw32SubU { memory } => write!(f, "i64atomicrmw32subu<{}>", memory)?,
++            Operator::I32AtomicRmwAnd { memory } => write!(f, "i32atomicrmwand<{}>", memory)?,
++            Operator::I32AtomicRmw8AndU { memory } => write!(f, "i32atomicrmw8andu<{}>", memory)?,
++            Operator::I32AtomicRmw16AndU { memory } => write!(f, "i32atomicrmw16andu<{}>", memory)?,
++            Operator::I64AtomicRmwAnd { memory } => write!(f, "i64atomicrmwand<{}>", memory)?,
++            Operator::I64AtomicRmw8AndU { memory } => write!(f, "i64atomicrmw8andu<{}>", memory)?,
++            Operator::I64AtomicRmw16AndU { memory } => write!(f, "i64atomicrmw16andu<{}>", memory)?,
++            Operator::I64AtomicRmw32AndU { memory } => write!(f, "i64atomicrmw32andu<{}>", memory)?,
++            Operator::I32AtomicRmwOr { memory } => write!(f, "i32atomicrmwor<{}>", memory)?,
++            Operator::I32AtomicRmw8OrU { memory } => write!(f, "i32atomicrmw8oru<{}>", memory)?,
++            Operator::I32AtomicRmw16OrU { memory } => write!(f, "i32atomicrmw16oru<{}>", memory)?,
++            Operator::I64AtomicRmwOr { memory } => write!(f, "i64atomicrmwor<{}>", memory)?,
++            Operator::I64AtomicRmw8OrU { memory } => write!(f, "i64atomicrmw8oru<{}>", memory)?,
++            Operator::I64AtomicRmw16OrU { memory } => write!(f, "i64atomicrmw16oru<{}>", memory)?,
++            Operator::I64AtomicRmw32OrU { memory } => write!(f, "i64atomicrmw32oru<{}>", memory)?,
++            Operator::I32AtomicRmwXor { memory } => write!(f, "i32atomicrmwxor<{}>", memory)?,
++            Operator::I32AtomicRmw8XorU { memory } => write!(f, "i32atomicrmw8xoru<{}>", memory)?,
++            Operator::I32AtomicRmw16XorU { memory } => write!(f, "i32atomicrmw16xoru<{}>", memory)?,
++            Operator::I64AtomicRmwXor { memory } => write!(f, "i64atomicrmwxor<{}>", memory)?,
++            Operator::I64AtomicRmw8XorU { memory } => write!(f, "i64atomicrmw8xoru<{}>", memory)?,
++            Operator::I64AtomicRmw16XorU { memory } => write!(f, "i64atomicrmw16xoru<{}>", memory)?,
++            Operator::I64AtomicRmw32XorU { memory } => write!(f, "i64atomicrmw32xoru<{}>", memory)?,
++            Operator::I32AtomicRmwXchg { memory } => write!(f, "i32atomicrmwxchg<{}>", memory)?,
++            Operator::I32AtomicRmw8XchgU { memory } => write!(f, "i32atomicrmw8xchgu<{}>", memory)?,
++            Operator::I32AtomicRmw16XchgU { memory } => {
++                write!(f, "i32atomicrmw16xchgu<{}>", memory)?
++            }
++            Operator::I64AtomicRmwXchg { memory } => write!(f, "i64atomicrmwxchg<{}>", memory)?,
++            Operator::I64AtomicRmw8XchgU { memory } => write!(f, "i64atomicrmw8xchgu<{}>", memory)?,
++            Operator::I64AtomicRmw16XchgU { memory } => {
++                write!(f, "i64atomicrmw16xchgu<{}>", memory)?
++            }
++            Operator::I64AtomicRmw32XchgU { memory } => {
++                write!(f, "i64atomicrmw32xchgu<{}>", memory)?
++            }
++            Operator::I32AtomicRmwCmpxchg { memory } => {
++                write!(f, "i32atomicrmwcmpxchg<{}>", memory)?
++            }
++            Operator::I32AtomicRmw8CmpxchgU { memory } => {
++                write!(f, "i32atomicrmw8cmpxchgu<{}>", memory)?
++            }
++            Operator::I32AtomicRmw16CmpxchgU { memory } => {
++                write!(f, "i32atomicrmw16cmpxchgu<{}>", memory)?
++            }
++            Operator::I64AtomicRmwCmpxchg { memory } => {
++                write!(f, "i64atomicrmwcmpxchg<{}>", memory)?
++            }
++            Operator::I64AtomicRmw8CmpxchgU { memory } => {
++                write!(f, "i64atomicrmw8cmpxchgu<{}>", memory)?
++            }
++            Operator::I64AtomicRmw16CmpxchgU { memory } => {
++                write!(f, "i64atomicrmw16cmpxchgu<{}>", memory)?
++            }
++            Operator::I64AtomicRmw32CmpxchgU { memory } => {
++                write!(f, "i64atomicrmw32cmpxchgu<{}>", memory)?
++            }
++
+             Operator::V128Load { memory } => write!(f, "v128load<{}>", memory)?,
+             Operator::V128Load8x8S { memory } => write!(f, "v128load8x8s<{}>", memory)?,
+             Operator::V128Load8x8U { memory } => write!(f, "v128load8x8u<{}>", memory)?,
+diff --git a/src/ops.rs b/src/ops.rs
+index 3e8a30c..2e9d6c6 100644
+--- a/src/ops.rs
++++ b/src/ops.rs
+@@ -321,6 +321,214 @@ pub enum Operator {
+         mem: Memory,
+     },
+ 
++    MemoryInit {
++        data_index: u32,
++        mem: Memory,
++    },
++    DataDrop {
++        data_index: u32,
++    },
++
++    AtomicFence,
++    MemoryAtomicNotify {
++        memory: MemoryArg,
++    },
++    MemoryAtomicWait32 {
++        memory: MemoryArg,
++    },
++    MemoryAtomicWait64 {
++        memory: MemoryArg,
++    },
++    I32AtomicLoad {
++        memory: MemoryArg,
++    },
++    I32AtomicLoad8U {
++        memory: MemoryArg,
++    },
++    I32AtomicLoad16U {
++        memory: MemoryArg,
++    },
++    I64AtomicLoad {
++        memory: MemoryArg,
++    },
++    I64AtomicLoad8U {
++        memory: MemoryArg,
++    },
++    I64AtomicLoad16U {
++        memory: MemoryArg,
++    },
++    I64AtomicLoad32U {
++        memory: MemoryArg,
++    },
++    I32AtomicStore {
++        memory: MemoryArg,
++    },
++    I32AtomicStore8 {
++        memory: MemoryArg,
++    },
++    I32AtomicStore16 {
++        memory: MemoryArg,
++    },
++    I64AtomicStore {
++        memory: MemoryArg,
++    },
++    I64AtomicStore8 {
++        memory: MemoryArg,
++    },
++    I64AtomicStore16 {
++        memory: MemoryArg,
++    },
++    I64AtomicStore32 {
++        memory: MemoryArg,
++    },
++    I32AtomicRmwAdd {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw8AddU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw16AddU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmwAdd {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw8AddU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw16AddU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw32AddU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmwSub {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw8SubU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw16SubU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmwSub {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw8SubU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw16SubU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw32SubU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmwAnd {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw8AndU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw16AndU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmwAnd {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw8AndU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw16AndU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw32AndU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmwOr {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw8OrU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw16OrU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmwOr {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw8OrU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw16OrU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw32OrU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmwXor {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw8XorU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw16XorU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmwXor {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw8XorU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw16XorU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw32XorU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmwXchg {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw8XchgU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw16XchgU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmwXchg {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw8XchgU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw16XchgU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw32XchgU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmwCmpxchg {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw8CmpxchgU {
++        memory: MemoryArg,
++    },
++    I32AtomicRmw16CmpxchgU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmwCmpxchg {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw8CmpxchgU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw16CmpxchgU {
++        memory: MemoryArg,
++    },
++    I64AtomicRmw32CmpxchgU {
++        memory: MemoryArg,
++    },
++
+     V128Load {
+         memory: MemoryArg,
+     },
+@@ -949,6 +1157,288 @@ impl<'a, 'b> std::convert::TryFrom<&'b wasmparser::Operator<'a>> for Operator {
+                 mem: Memory::from(mem),
+             }),
+ 
++            &wasmparser::Operator::MemoryInit { data_index, mem } => Ok(Operator::MemoryInit {
++                data_index,
++                mem: Memory::from(mem),
++            }),
++            &wasmparser::Operator::DataDrop { data_index } => Ok(Operator::DataDrop { data_index }),
++
++            &wasmparser::Operator::AtomicFence => Ok(Operator::AtomicFence),
++            &wasmparser::Operator::MemoryAtomicNotify { memarg } => {
++                Ok(Operator::MemoryAtomicNotify {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::MemoryAtomicWait32 { memarg } => {
++                Ok(Operator::MemoryAtomicWait32 {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::MemoryAtomicWait64 { memarg } => {
++                Ok(Operator::MemoryAtomicWait64 {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicLoad { memarg } => Ok(Operator::I32AtomicLoad {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicLoad8U { memarg } => Ok(Operator::I32AtomicLoad8U {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicLoad16U { memarg } => Ok(Operator::I32AtomicLoad16U {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicLoad { memarg } => Ok(Operator::I64AtomicLoad {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicLoad8U { memarg } => Ok(Operator::I64AtomicLoad8U {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicLoad16U { memarg } => Ok(Operator::I64AtomicLoad16U {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicLoad32U { memarg } => Ok(Operator::I64AtomicLoad32U {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicStore { memarg } => Ok(Operator::I32AtomicStore {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicStore8 { memarg } => Ok(Operator::I32AtomicStore8 {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicStore16 { memarg } => Ok(Operator::I32AtomicStore16 {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicStore { memarg } => Ok(Operator::I64AtomicStore {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicStore8 { memarg } => Ok(Operator::I64AtomicStore8 {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicStore16 { memarg } => Ok(Operator::I64AtomicStore16 {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicStore32 { memarg } => Ok(Operator::I64AtomicStore32 {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicRmwAdd { memarg } => Ok(Operator::I32AtomicRmwAdd {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicRmw8AddU { memarg } => {
++                Ok(Operator::I32AtomicRmw8AddU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmw16AddU { memarg } => {
++                Ok(Operator::I32AtomicRmw16AddU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmwAdd { memarg } => Ok(Operator::I64AtomicRmwAdd {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicRmw8AddU { memarg } => {
++                Ok(Operator::I64AtomicRmw8AddU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw16AddU { memarg } => {
++                Ok(Operator::I64AtomicRmw16AddU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw32AddU { memarg } => {
++                Ok(Operator::I64AtomicRmw32AddU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmwSub { memarg } => Ok(Operator::I32AtomicRmwSub {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicRmw8SubU { memarg } => {
++                Ok(Operator::I32AtomicRmw8SubU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmw16SubU { memarg } => {
++                Ok(Operator::I32AtomicRmw16SubU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmwSub { memarg } => Ok(Operator::I64AtomicRmwSub {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicRmw8SubU { memarg } => {
++                Ok(Operator::I64AtomicRmw8SubU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw16SubU { memarg } => {
++                Ok(Operator::I64AtomicRmw16SubU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw32SubU { memarg } => {
++                Ok(Operator::I64AtomicRmw32SubU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmwAnd { memarg } => Ok(Operator::I32AtomicRmwAnd {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicRmw8AndU { memarg } => {
++                Ok(Operator::I32AtomicRmw8AndU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmw16AndU { memarg } => {
++                Ok(Operator::I32AtomicRmw16AndU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmwAnd { memarg } => Ok(Operator::I64AtomicRmwAnd {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicRmw8AndU { memarg } => {
++                Ok(Operator::I64AtomicRmw8AndU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw16AndU { memarg } => {
++                Ok(Operator::I64AtomicRmw16AndU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw32AndU { memarg } => {
++                Ok(Operator::I64AtomicRmw32AndU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmwOr { memarg } => Ok(Operator::I32AtomicRmwOr {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicRmw8OrU { memarg } => Ok(Operator::I32AtomicRmw8OrU {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicRmw16OrU { memarg } => {
++                Ok(Operator::I32AtomicRmw16OrU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmwOr { memarg } => Ok(Operator::I64AtomicRmwOr {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicRmw8OrU { memarg } => Ok(Operator::I64AtomicRmw8OrU {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicRmw16OrU { memarg } => {
++                Ok(Operator::I64AtomicRmw16OrU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw32OrU { memarg } => {
++                Ok(Operator::I64AtomicRmw32OrU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmwXor { memarg } => Ok(Operator::I32AtomicRmwXor {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicRmw8XorU { memarg } => {
++                Ok(Operator::I32AtomicRmw8XorU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmw16XorU { memarg } => {
++                Ok(Operator::I32AtomicRmw16XorU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmwXor { memarg } => Ok(Operator::I64AtomicRmwXor {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicRmw8XorU { memarg } => {
++                Ok(Operator::I64AtomicRmw8XorU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw16XorU { memarg } => {
++                Ok(Operator::I64AtomicRmw16XorU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw32XorU { memarg } => {
++                Ok(Operator::I64AtomicRmw32XorU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmwXchg { memarg } => Ok(Operator::I32AtomicRmwXchg {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I32AtomicRmw8XchgU { memarg } => {
++                Ok(Operator::I32AtomicRmw8XchgU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmw16XchgU { memarg } => {
++                Ok(Operator::I32AtomicRmw16XchgU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmwXchg { memarg } => Ok(Operator::I64AtomicRmwXchg {
++                memory: memarg.into(),
++            }),
++            &wasmparser::Operator::I64AtomicRmw8XchgU { memarg } => {
++                Ok(Operator::I64AtomicRmw8XchgU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw16XchgU { memarg } => {
++                Ok(Operator::I64AtomicRmw16XchgU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw32XchgU { memarg } => {
++                Ok(Operator::I64AtomicRmw32XchgU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmwCmpxchg { memarg } => {
++                Ok(Operator::I32AtomicRmwCmpxchg {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmw8CmpxchgU { memarg } => {
++                Ok(Operator::I32AtomicRmw8CmpxchgU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I32AtomicRmw16CmpxchgU { memarg } => {
++                Ok(Operator::I32AtomicRmw16CmpxchgU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmwCmpxchg { memarg } => {
++                Ok(Operator::I64AtomicRmwCmpxchg {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw8CmpxchgU { memarg } => {
++                Ok(Operator::I64AtomicRmw8CmpxchgU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw16CmpxchgU { memarg } => {
++                Ok(Operator::I64AtomicRmw16CmpxchgU {
++                    memory: memarg.into(),
++                })
++            }
++            &wasmparser::Operator::I64AtomicRmw32CmpxchgU { memarg } => {
++                Ok(Operator::I64AtomicRmw32CmpxchgU {
++                    memory: memarg.into(),
++                })
++            }
++
+             &wasmparser::Operator::V128Load { memarg } => Ok(Operator::V128Load {
+                 memory: memarg.into(),
+             }),
+diff --git a/tests/roundtrip/atomics.wat b/tests/roundtrip/atomics.wat
+new file mode 100644
+index 0000000..6a9e79f
+--- /dev/null
++++ b/tests/roundtrip/atomics.wat
+@@ -0,0 +1,30 @@
++(module
++  (import "env" "memory" (memory 1 4 shared))
++  (data $d "hello")
++
++  (func (export "init") (param i32)
++    (memory.init $d (local.get 0) (i32.const 0) (i32.const 5))
++    (data.drop $d))
++
++  ;; A lock as musl takes one, with a wait.
++  (func (export "lock") (param i32)
++    (block $done
++      (loop $again
++        (br_if $done
++          (i32.eqz (i32.atomic.rmw.cmpxchg (local.get 0) (i32.const 0) (i32.const 1))))
++        (drop (memory.atomic.wait32 offset=4 (local.get 0) (i32.const 1) (i64.const -1)))
++        (br $again))))
++  (func (export "unlock") (param i32)
++    (atomic.fence)
++    (i32.atomic.store (local.get 0) (i32.const 0))
++    (drop (memory.atomic.notify (local.get 0) (i32.const 1))))
++
++  ;; A load whose value is unused or late must stay where it is.
++  (func (export "order") (param i32) (result i64) (local i64)
++    (local.set 1 (i64.atomic.load (local.get 0)))
++    (drop (i64.atomic.rmw32.add_u (local.get 0) (i64.const 1)))
++    (drop (i32.atomic.load8_u (local.get 0)))
++    (i64.atomic.store16 (local.get 0) (i64.const 7))
++    (drop (i64.atomic.rmw8.cmpxchg_u (local.get 0) (i64.const 1) (i64.const 2)))
++    (drop (memory.atomic.wait64 (local.get 0) (i64.const 1) (i64.const 0)))
++    (local.get 1)))
