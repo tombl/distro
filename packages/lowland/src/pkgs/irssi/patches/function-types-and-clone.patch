@@ -1,0 +1,333 @@
+WebAssembly calls a function only as its exact type, and signal handlers take
+fewer arguments than they are given. It can't copy its call stack for fork(), but
+clone() can start a function in a copy of its memory.
+
+--- a/src/core/misc.c
++++ b/src/core/misc.c
+@@ -18,9 +18,16 @@
+     51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+ */
+ 
++#ifdef __wasm__
++#define _GNU_SOURCE /* for clone() */
++#endif
+ #include "module.h"
+ #include <irssi/src/core/misc.h>
+ #include <irssi/src/core/commands.h>
++#ifdef __wasm__
++#include <sched.h>
++#include <signal.h>
++#endif
+ 
+ typedef struct {
+ 	int condition;
+@@ -48,7 +55,8 @@ static int irssi_io_invoke(GIOChannel *source, GIOCondition condition,
+ 		icond |= I_INPUT_WRITE;
+ 
+ 	if (rec->condition & icond)
+-		rec->function(rec->data, source, icond);
++		call_function((GFunc) rec->function, rec->data, source,
++		              GINT_TO_POINTER(icond), NULL, NULL, NULL);
+ 
+ 	return TRUE;
+ }
+@@ -1092,3 +1100,49 @@ char *binary_to_hex(unsigned char *buffer, size_t size)
+ 
+ 	return result;
+ }
++
++void call_function(GFunc func, const void *a, const void *b, const void *c, const void *d,
++                   const void *e, const void *f)
++{
++#define P const void *
++#ifdef __wasm__
++	/* A WebAssembly program can only call a function as its exact type */
++#define TRY(types, values) \
++	if (__builtin_wasm_test_function_pointer_signature((void(*) types) func)) { \
++		((void(*) types) func) values; \
++		return; \
++	} \
++	if (__builtin_wasm_test_function_pointer_signature((int(*) types) func)) { \
++		((int(*) types) func) values; \
++		return; \
++	}
++	TRY((void), ())
++	TRY((P), (a))
++	TRY((P, P), (a, b))
++	TRY((P, P, P), (a, b, c))
++	TRY((P, P, P, P), (a, b, c, d))
++	TRY((P, P, P, P, P), (a, b, c, d, e))
++#undef TRY
++#endif
++	((void(*)(P, P, P, P, P, P)) func)(a, b, c, d, e, f);
++#undef P
++}
++
++int fork_call(int (*child)(void *), void *data)
++{
++	int pid;
++#ifdef __wasm__
++	/* WebAssembly can't copy its call stack for fork(), but can start a
++	   function in a copy of its memory */
++	const size_t size = 256 * 1024;
++	char *stack = g_malloc(size);
++
++	pid = clone(child, stack + size, SIGCHLD, data);
++	g_free(stack);
++#else
++	pid = fork();
++	if (pid == 0)
++		_exit(child(data));
++#endif
++	return pid;
++}
+--- a/src/core/misc.h
++++ b/src/core/misc.h
+@@ -64,6 +64,13 @@ int dec2octal(int decimal) G_GNUC_DEPRECATED;
+ /* Get time in human readable form with localtime() + asctime() */
+ char *my_asctime(time_t t);
+ 
++/* fork(), and call a function in the child, which exits with its result */
++int fork_call(int (*child)(void *), void *data);
++
++/* Call a function that may take fewer arguments */
++void call_function(GFunc func, const void *a, const void *b, const void *c, const void *d,
++                   const void *e, const void *f);
++
+ /* Returns number of columns needed to print items.
+    save_column_widths is filled with length of each column. */
+ int get_max_column_count(GSList *items, COLUMN_LEN_FUNC len_func,
+--- a/src/core/net-nonblock.c
++++ b/src/core/net-nonblock.c
+@@ -22,39 +22,25 @@
+ 
+ #include <signal.h>
+ 
++#include <irssi/src/core/misc.h>
+ #include <irssi/src/core/pidwait.h>
+ #include <irssi/src/core/net-nonblock.h>
+ 
+-/* nonblocking gethostbyname(), ip (IPADDR) + error (int, 0 = not error) is
+-   written to pipe when found PID of the resolver child is returned */
+-int net_gethostbyname_nonblock(const char *addr, GIOChannel *pipe, int reverse_lookup)
++typedef struct {
++	const char *addr;
++	GIOChannel *pipe;
++} RESOLVE_REC;
++
++static int net_resolve(void *data)
+ {
++	RESOLVE_REC *resolve = data;
+ 	RESOLVED_IP_REC rec;
+ 	const char *errorstr;
+-	int pid;
+-
+-	(void) reverse_lookup; /* Kept for API backward compatibility */
+-
+-	g_return_val_if_fail(addr != NULL, FALSE);
+ 
+-	pid = fork();
+-	if (pid > 0) {
+-		/* parent */
+-		pidwait_add(pid);
+-		return pid;
+-	}
+-
+-	if (pid != 0) {
+-		/* failed! */
+-		g_warning("net_connect_thread(): fork() failed! "
+-			  "Using blocking resolving");
+-	}
+-
+-	/* child */
+ 	srand(time(NULL));
+ 
+ 	memset(&rec, 0, sizeof(rec));
+-	rec.error = net_gethostbyname(addr, &rec.ip4, &rec.ip6);
++	rec.error = net_gethostbyname(resolve->addr, &rec.ip4, &rec.ip6);
+ 	if (rec.error == 0) {
+ 		errorstr = NULL;
+ 	} else {
+@@ -62,12 +48,35 @@ int net_gethostbyname_nonblock(const char *addr, GIOChannel *pipe, int reverse_l
+ 		rec.errlen = errorstr == NULL ? 0 : strlen(errorstr)+1;
+ 	}
+ 
+-	i_io_channel_write_block(pipe, &rec, sizeof(rec));
++	i_io_channel_write_block(resolve->pipe, &rec, sizeof(rec));
+ 	if (rec.errlen != 0)
+-		i_io_channel_write_block(pipe, (void *) errorstr, rec.errlen);
++		i_io_channel_write_block(resolve->pipe, (void *) errorstr, rec.errlen);
++
++	return 99;
++}
++
++/* nonblocking gethostbyname(), ip (IPADDR) + error (int, 0 = not error) is
++   written to pipe when found PID of the resolver child is returned */
++int net_gethostbyname_nonblock(const char *addr, GIOChannel *pipe, int reverse_lookup)
++{
++	RESOLVE_REC resolve = { addr, pipe };
++	int pid;
++
++	(void) reverse_lookup; /* Kept for API backward compatibility */
++
++	g_return_val_if_fail(addr != NULL, FALSE);
++
++	pid = fork_call(net_resolve, &resolve);
++	if (pid > 0) {
++		/* parent */
++		pidwait_add(pid);
++		return pid;
++	}
+ 
+-	if (pid == 0)
+-		_exit(99);
++	/* failed! */
++	g_warning("net_connect_thread(): fork() failed! "
++		  "Using blocking resolving");
++	net_resolve(&resolve);
+ 
+ 	/* we used blocking lookup */
+ 	return 0;
+--- a/src/core/signals.c
++++ b/src/core/signals.c
+@@ -20,6 +20,7 @@
+ 
+ #include "module.h"
+ #include <irssi/src/core/signals.h>
++#include <irssi/src/core/misc.h>
+ #include <irssi/src/core/modules.h>
+ 
+ typedef struct _SignalHook {
+@@ -239,8 +240,8 @@ static int signal_emit_real(Signal *rec, int params, va_list va,
+ #  error SIGNAL_MAX_ARGUMENTS changed - update code
+ #endif
+                 signal_user_data = hook->user_data;
+-		hook->func(arglist[0], arglist[1], arglist[2], arglist[3],
+-			   arglist[4], arglist[5]);
++		call_function((GFunc) hook->func, arglist[0], arglist[1], arglist[2],
++			      arglist[3], arglist[4], arglist[5]);
+ 
+ 		if (rec->continue_emit != continue_emit_count)
+ 			rec->continue_emit--;
+--- a/src/fe-common/core/fe-exec.c
++++ b/src/fe-common/core/fe-exec.c
+@@ -279,41 +279,20 @@ static void exec_show_list(void)
+ 	}
+ }
+ 
+-static void process_exec(PROCESS_REC *rec, const char *cmd)
+-{
+-	const char *shell_args[4] = { FHS_PREFIX "/bin/sh", "-c", NULL, NULL };
+-	char **args;
+-	int in[2], out[2];
+-        int n;
+-
+-	if (pipe(in) == -1)
+-                return;
+-	if (pipe(out) == -1)
+-		return;
+-
+-	shell_args[2] = cmd;
+-	rec->pid = fork();
+-	if (rec->pid == -1) {
+-                /* error */
+-		close(in[0]); close(in[1]);
+-                close(out[0]); close(out[1]);
+-		return;
+-	}
+-
+-	if (rec->pid != 0) {
+-		/* parent process */
+-		GIOChannel *outio = i_io_channel_new(in[1]);
+-
+-		rec->in = i_io_channel_new(out[0]);
+-		rec->out = net_sendbuffer_create(outio, 0);
++typedef struct {
++	PROCESS_REC *rec;
++	const char *cmd;
++	int in, out;
++} EXEC_REC;
+ 
+-                close(out[1]);
+-		close(in[0]);
+-		pidwait_add(rec->pid);
+-                return;
+-	}
++static int process_exec_child(void *data)
++{
++	EXEC_REC *args = data;
++	const char *shell_args[4] = { FHS_PREFIX "/bin/sh", "-c", args->cmd, NULL };
++	char **argv;
++	int n;
+ 
+-	/* child process, try to clean up everything */
++	/* try to clean up everything */
+ 	setsid();
+ 
+ #ifndef __ANDROID__
+@@ -330,26 +309,57 @@ static void process_exec(PROCESS_REC *rec, const char *cmd)
+ 	putenv("TERM=tty");
+ 
+ 	/* set stdin, stdout and stderr */
+-        dup2(in[0], STDIN_FILENO);
+-        dup2(out[1], STDOUT_FILENO);
+-	dup2(out[1], STDERR_FILENO);
++        dup2(args->in, STDIN_FILENO);
++        dup2(args->out, STDOUT_FILENO);
++	dup2(args->out, STDERR_FILENO);
+ 
+         /* don't let child see our files */
+ 	for (n = 3; n < 256; n++)
+                 close(n);
+ 
+-	if (rec->shell) {
++	if (args->rec->shell) {
+ 		execvp(shell_args[0], (char **) shell_args);
+ 
+ 		fprintf(stderr, "Exec: " FHS_PREFIX "/bin/sh: %s\n", g_strerror(errno));
+ 	} else {
+-		args = g_strsplit(cmd, " ", -1);
+-                execvp(args[0], args);
++		argv = g_strsplit(args->cmd, " ", -1);
++                execvp(argv[0], argv);
+ 
+-		fprintf(stderr, "Exec: %s: %s\n", args[0], g_strerror(errno));
++		fprintf(stderr, "Exec: %s: %s\n", argv[0], g_strerror(errno));
+ 	}
+ 
+-	_exit(-1);
++	return -1;
++}
++
++static void process_exec(PROCESS_REC *rec, const char *cmd)
++{
++	int in[2], out[2];
++
++	if (pipe(in) == -1)
++                return;
++	if (pipe(out) == -1)
++		return;
++
++	rec->pid = fork_call(process_exec_child, &(EXEC_REC){ rec, cmd, in[0], out[1] });
++	if (rec->pid == -1) {
++                /* error */
++		close(in[0]); close(in[1]);
++                close(out[0]); close(out[1]);
++		return;
++	}
++
++	if (rec->pid != 0) {
++		/* parent process */
++		GIOChannel *outio = i_io_channel_new(in[1]);
++
++		rec->in = i_io_channel_new(out[0]);
++		rec->out = net_sendbuffer_create(outio, 0);
++
++                close(out[1]);
++		close(in[0]);
++		pidwait_add(rec->pid);
++                return;
++	}
+ }
+ 
+ static void sig_exec_input_reader(PROCESS_REC *rec)
