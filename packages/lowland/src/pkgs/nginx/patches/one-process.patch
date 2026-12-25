@@ -1,0 +1,633 @@
+Serve everything from one process where there is no fork().
+
+nginx has a mode for that already, and this makes it the default and the only
+one. It goes into the background with clone(). There is no shared memory either,
+and one process doesn't need any, so its zones are ordinary memory. A reload
+breaks a server without a master on any system, so refuse it. The binary form of
+geo ranges is read with mmap(), so that is compiled out.
+
+diff --git a/auto/unix b/auto/unix
+index 4e85090..d5a8f00 100644
+--- a/auto/unix
++++ b/auto/unix
+@@ -833,6 +833,16 @@ ngx_feature_test="void *p; p = memalign(4096, 4096);
+ . auto/feature
+ 
+ 
++ngx_feature="fork()"
++ngx_feature_name="NGX_HAVE_FORK"
++ngx_feature_run=no
++ngx_feature_incs="#include <unistd.h>"
++ngx_feature_path=
++ngx_feature_libs=
++ngx_feature_test="if (fork() == -1) return 1;"
++. auto/feature
++
++
+ ngx_feature="mmap(MAP_ANON|MAP_SHARED)"
+ ngx_feature_name="NGX_HAVE_MAP_ANON"
+ ngx_feature_run=yes
+diff --git a/src/core/nginx.c b/src/core/nginx.c
+index 0deb27b..6b4633e 100644
+--- a/src/core/nginx.c
++++ b/src/core/nginx.c
+@@ -10,6 +10,7 @@
+ #include <nginx.h>
+ 
+ 
++static int ngx_start(ngx_cycle_t *cycle);
+ static void ngx_show_version_info(void);
+ static ngx_int_t ngx_add_inherited_sockets(ngx_cycle_t *cycle);
+ static void ngx_cleanup_environment(void *data);
+@@ -180,6 +181,7 @@ ngx_module_t  ngx_core_module = {
+ };
+ 
+ 
++static ngx_log_t   *ngx_builtin_log;
+ static ngx_uint_t   ngx_show_help;
+ static ngx_uint_t   ngx_show_version;
+ static ngx_uint_t   ngx_show_configure;
+@@ -237,6 +239,8 @@ main(int argc, char *const *argv)
+         return 1;
+     }
+ 
++    ngx_builtin_log = log;
++
+     /* STUB */
+ #if (NGX_OPENSSL)
+     ngx_ssl_init(log);
+@@ -347,11 +351,9 @@ main(int argc, char *const *argv)
+     }
+ 
+     if (!ngx_inherited && ccf->daemon) {
+-        if (ngx_daemon(cycle->log) != NGX_OK) {
+-            return 1;
+-        }
+-
+         ngx_daemonized = 1;
++
++        return ngx_daemon(cycle, ngx_start);
+     }
+ 
+     if (ngx_inherited) {
+@@ -360,6 +362,19 @@ main(int argc, char *const *argv)
+ 
+ #endif
+ 
++    return ngx_start(cycle);
++}
++
++
++/* everything after the start of the daemon, if there is one */
++
++static int
++ngx_start(ngx_cycle_t *cycle)
++{
++    ngx_core_conf_t  *ccf;
++
++    ccf = (ngx_core_conf_t *) ngx_get_conf(cycle->conf_ctx, ngx_core_module);
++
+     if (ngx_create_pidfile(&ccf->pid, cycle->log) != NGX_OK) {
+         return 1;
+     }
+@@ -368,8 +383,8 @@ main(int argc, char *const *argv)
+         return 1;
+     }
+ 
+-    if (log->file->fd != ngx_stderr) {
+-        if (ngx_close_file(log->file->fd) == NGX_FILE_ERROR) {
++    if (ngx_builtin_log->file->fd != ngx_stderr) {
++        if (ngx_close_file(ngx_builtin_log->file->fd) == NGX_FILE_ERROR) {
+             ngx_log_error(NGX_LOG_ALERT, cycle->log, ngx_errno,
+                           ngx_close_file_n " built-in log failed");
+         }
+@@ -377,6 +392,8 @@ main(int argc, char *const *argv)
+ 
+     ngx_use_stderr = 0;
+ 
++#if (NGX_HAVE_FORK || NGX_WIN32)
++
+     if (ngx_process == NGX_PROCESS_SINGLE) {
+         ngx_single_process_cycle(cycle);
+ 
+@@ -384,6 +401,12 @@ main(int argc, char *const *argv)
+         ngx_master_process_cycle(cycle);
+     }
+ 
++#else
++
++    ngx_single_process_cycle(cycle);
++
++#endif
++
+     return 0;
+ }
+ 
+@@ -694,6 +717,8 @@ ngx_cleanup_environment_variable(void *data)
+ }
+ 
+ 
++#if (NGX_HAVE_FORK || NGX_WIN32)
++
+ ngx_pid_t
+ ngx_exec_new_binary(ngx_cycle_t *cycle, char *const *argv)
+ {
+@@ -797,6 +822,8 @@ ngx_exec_new_binary(ngx_cycle_t *cycle, char *const *argv)
+     return pid;
+ }
+ 
++#endif
++
+ 
+ static ngx_int_t
+ ngx_get_options(int argc, char *const *argv)
+@@ -1141,7 +1168,20 @@ ngx_core_module_init_conf(ngx_cycle_t *cycle, void *conf)
+     ngx_core_conf_t  *ccf = conf;
+ 
+     ngx_conf_init_value(ccf->daemon, 1);
++
++#if (NGX_HAVE_FORK || NGX_WIN32)
+     ngx_conf_init_value(ccf->master, 1);
++#else
++    ngx_conf_init_value(ccf->master, 0);
++
++    if (ccf->master) {
++        ngx_log_error(NGX_LOG_EMERG, cycle->log, 0,
++                      "\"master_process\" is not supported "
++                      "on this platform, which has no fork()");
++        return NGX_CONF_ERROR;
++    }
++#endif
++
+     ngx_conf_init_msec_value(ccf->timer_resolution, 0);
+     ngx_conf_init_msec_value(ccf->shutdown_timeout, 0);
+ 
+diff --git a/src/http/modules/ngx_http_geo_module.c b/src/http/modules/ngx_http_geo_module.c
+index 4c8e7c6..9cfe1f5 100644
+--- a/src/http/modules/ngx_http_geo_module.c
++++ b/src/http/modules/ngx_http_geo_module.c
+@@ -106,9 +106,11 @@ static char *ngx_http_geo_include(ngx_conf_t *cf, ngx_http_geo_conf_ctx_t *ctx,
+     ngx_str_t *name);
+ static ngx_int_t ngx_http_geo_include_binary_base(ngx_conf_t *cf,
+     ngx_http_geo_conf_ctx_t *ctx, ngx_str_t *name);
++#if (NGX_HAVE_FILE_MAPPING)
+ static void ngx_http_geo_create_binary_base(ngx_http_geo_conf_ctx_t *ctx);
+ static u_char *ngx_http_geo_copy_values(u_char *base, u_char *p,
+     ngx_rbtree_node_t *node, ngx_rbtree_node_t *sentinel);
++#endif
+ 
+ 
+ static ngx_command_t  ngx_http_geo_commands[] = {
+@@ -514,6 +516,7 @@ ngx_http_geo_block(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+                 ctx.data_size += len + sizeof(void *);
+             }
+ 
++#if (NGX_HAVE_FILE_MAPPING)
+             if (ctx.allow_binary_include
+                 && !ctx.outside_entries
+                 && ctx.entries > 100000
+@@ -521,6 +524,7 @@ ngx_http_geo_block(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+             {
+                 ngx_http_geo_create_binary_base(&ctx);
+             }
++#endif
+         }
+ 
+         if (ctx.high.default_value == NULL) {
+@@ -1598,6 +1602,8 @@ done:
+ }
+ 
+ 
++#if (NGX_HAVE_FILE_MAPPING)
++
+ static void
+ ngx_http_geo_create_binary_base(ngx_http_geo_conf_ctx_t *ctx)
+ {
+@@ -1703,3 +1709,5 @@ ngx_http_geo_copy_values(u_char *base, u_char *p, ngx_rbtree_node_t *node,
+ 
+     return ngx_http_geo_copy_values(base, p, node->right, sentinel);
+ }
++
++#endif
+diff --git a/src/os/unix/ngx_daemon.c b/src/os/unix/ngx_daemon.c
+index 385c49b..60f82e6 100644
+--- a/src/os/unix/ngx_daemon.c
++++ b/src/os/unix/ngx_daemon.c
+@@ -9,22 +9,83 @@
+ #include <ngx_core.h>
+ 
+ 
+-ngx_int_t
+-ngx_daemon(ngx_log_t *log)
+-{
+-    int  fd;
++#if !(NGX_HAVE_FORK)
++#include <sched.h>
+ 
+-    switch (fork()) {
++/* the daemon's stack, as clone() has it start in a function */
++#define NGX_DAEMON_STACK_SIZE  (1024 * 1024)
++#endif
++
++
++typedef struct {
++    ngx_cycle_t        *cycle;
++    ngx_daemon_proc_pt  proc;
++} ngx_daemon_ctx_t;
++
++
++static int ngx_daemon_process(void *data);
++static ngx_int_t ngx_daemon_detach(ngx_log_t *log);
++
++
++int
++ngx_daemon(ngx_cycle_t *cycle, ngx_daemon_proc_pt proc)
++{
++    ngx_pid_t          pid;
++    ngx_daemon_ctx_t   ctx;
++#if !(NGX_HAVE_FORK)
++    u_char            *stack;
++#endif
++
++    ctx.cycle = cycle;
++    ctx.proc = proc;
++
++#if (NGX_HAVE_FORK)
++
++    pid = fork();
++
++#else
++
++    stack = ngx_alloc(NGX_DAEMON_STACK_SIZE, cycle->log);
++    if (stack == NULL) {
++        return 1;
++    }
++
++    pid = clone(ngx_daemon_process, stack + NGX_DAEMON_STACK_SIZE, SIGCHLD,
++                &ctx);
++
++#endif
++
++    switch (pid) {
+     case -1:
+-        ngx_log_error(NGX_LOG_EMERG, log, ngx_errno, "fork() failed");
+-        return NGX_ERROR;
++        ngx_log_error(NGX_LOG_EMERG, cycle->log, ngx_errno, "fork() failed");
++        return 1;
+ 
+     case 0:
+-        break;
++        return ngx_daemon_process(&ctx);
+ 
+     default:
+         exit(0);
+     }
++}
++
++
++static int
++ngx_daemon_process(void *data)
++{
++    ngx_daemon_ctx_t  *ctx = data;
++
++    if (ngx_daemon_detach(ctx->cycle->log) != NGX_OK) {
++        return 1;
++    }
++
++    return ctx->proc(ctx->cycle);
++}
++
++
++static ngx_int_t
++ngx_daemon_detach(ngx_log_t *log)
++{
++    int  fd;
+ 
+     ngx_parent = ngx_pid;
+     ngx_pid = ngx_getpid();
+diff --git a/src/os/unix/ngx_files.c b/src/os/unix/ngx_files.c
+index 2fec1ec..a8f106f 100644
+--- a/src/os/unix/ngx_files.c
++++ b/src/os/unix/ngx_files.c
+@@ -619,6 +619,8 @@ ngx_set_file_time(u_char *name, ngx_fd_t fd, time_t s)
+ }
+ 
+ 
++#if (NGX_HAVE_FILE_MAPPING)
++
+ ngx_int_t
+ ngx_create_file_mapping(ngx_file_mapping_t *fm)
+ {
+@@ -671,6 +673,8 @@ ngx_close_file_mapping(ngx_file_mapping_t *fm)
+     }
+ }
+ 
++#endif
++
+ 
+ ngx_int_t
+ ngx_open_dir(ngx_str_t *name, ngx_dir_t *dir)
+diff --git a/src/os/unix/ngx_files.h b/src/os/unix/ngx_files.h
+index d084713..b198611 100644
+--- a/src/os/unix/ngx_files.h
++++ b/src/os/unix/ngx_files.h
+@@ -18,6 +18,10 @@ typedef struct stat              ngx_file_info_t;
+ typedef ino_t                    ngx_file_uniq_t;
+ 
+ 
++#if (NGX_HAVE_MAP_ANON || NGX_HAVE_MAP_DEVZERO)
++
++#define NGX_HAVE_FILE_MAPPING    1
++
+ typedef struct {
+     u_char                      *name;
+     size_t                       size;
+@@ -26,6 +30,8 @@ typedef struct {
+     ngx_log_t                   *log;
+ } ngx_file_mapping_t;
+ 
++#endif
++
+ 
+ typedef struct {
+     DIR                         *dir;
+@@ -193,8 +199,10 @@ ngx_int_t ngx_set_file_time(u_char *name, ngx_fd_t fd, time_t s);
+ #define ngx_file_uniq(sb)        (sb)->st_ino
+ 
+ 
++#if (NGX_HAVE_FILE_MAPPING)
+ ngx_int_t ngx_create_file_mapping(ngx_file_mapping_t *fm);
+ void ngx_close_file_mapping(ngx_file_mapping_t *fm);
++#endif
+ 
+ 
+ #define ngx_realpath(p, r)       (u_char *) realpath((char *) p, (char *) r)
+diff --git a/src/os/unix/ngx_os.h b/src/os/unix/ngx_os.h
+index 3b32819..f83c6e4 100644
+--- a/src/os/unix/ngx_os.h
++++ b/src/os/unix/ngx_os.h
+@@ -35,11 +35,14 @@ typedef struct {
+ } ngx_os_io_t;
+ 
+ 
++typedef int (*ngx_daemon_proc_pt)(ngx_cycle_t *cycle);
++
++
+ ngx_int_t ngx_os_init(ngx_log_t *log);
+ void ngx_os_status(ngx_log_t *log);
+ ngx_int_t ngx_os_specific_init(ngx_log_t *log);
+ void ngx_os_specific_status(ngx_log_t *log);
+-ngx_int_t ngx_daemon(ngx_log_t *log);
++int ngx_daemon(ngx_cycle_t *cycle, ngx_daemon_proc_pt proc);
+ ngx_int_t ngx_os_signal_process(ngx_cycle_t *cycle, char *sig, ngx_pid_t pid);
+ 
+ 
+diff --git a/src/os/unix/ngx_process.c b/src/os/unix/ngx_process.c
+index 1568023..afb14ae 100644
+--- a/src/os/unix/ngx_process.c
++++ b/src/os/unix/ngx_process.c
+@@ -20,7 +20,9 @@ typedef struct {
+ 
+ 
+ 
++#if (NGX_HAVE_FORK)
+ static void ngx_execute_proc(ngx_cycle_t *cycle, void *data);
++#endif
+ static void ngx_signal_handler(int signo, siginfo_t *siginfo, void *ucontext);
+ static void ngx_process_get_status(void);
+ static void ngx_unlock_mutexes(ngx_pid_t pid);
+@@ -83,6 +85,8 @@ ngx_signal_t  signals[] = {
+ };
+ 
+ 
++#if (NGX_HAVE_FORK)
++
+ ngx_pid_t
+ ngx_spawn_process(ngx_cycle_t *cycle, ngx_spawn_proc_pt proc, void *data,
+     char *name, ngx_int_t respawn)
+@@ -280,6 +284,8 @@ ngx_execute_proc(ngx_cycle_t *cycle, void *data)
+     exit(1);
+ }
+ 
++#endif
++
+ 
+ ngx_int_t
+ ngx_init_signals(ngx_log_t *log)
+diff --git a/src/os/unix/ngx_process_cycle.c b/src/os/unix/ngx_process_cycle.c
+index 33c2548..7075a9b 100644
+--- a/src/os/unix/ngx_process_cycle.c
++++ b/src/os/unix/ngx_process_cycle.c
+@@ -11,6 +11,7 @@
+ #include <ngx_channel.h>
+ 
+ 
++#if (NGX_HAVE_FORK)
+ static void ngx_start_worker_processes(ngx_cycle_t *cycle, ngx_int_t n,
+     ngx_int_t type);
+ static void ngx_start_cache_manager_processes(ngx_cycle_t *cycle,
+@@ -18,7 +19,6 @@ static void ngx_start_cache_manager_processes(ngx_cycle_t *cycle,
+ static void ngx_pass_open_channel(ngx_cycle_t *cycle);
+ static void ngx_signal_worker_processes(ngx_cycle_t *cycle, int signo);
+ static ngx_uint_t ngx_reap_children(ngx_cycle_t *cycle);
+-static void ngx_master_process_exit(ngx_cycle_t *cycle);
+ static void ngx_worker_process_cycle(ngx_cycle_t *cycle, void *data);
+ static void ngx_worker_process_init(ngx_cycle_t *cycle, ngx_int_t worker);
+ static void ngx_worker_process_exit(ngx_cycle_t *cycle);
+@@ -26,6 +26,8 @@ static void ngx_channel_handler(ngx_event_t *ev);
+ static void ngx_cache_manager_process_cycle(ngx_cycle_t *cycle, void *data);
+ static void ngx_cache_manager_process_handler(ngx_event_t *ev);
+ static void ngx_cache_loader_process_handler(ngx_event_t *ev);
++#endif
++static void ngx_master_process_exit(ngx_cycle_t *cycle);
+ 
+ 
+ ngx_uint_t    ngx_process;
+@@ -53,6 +55,8 @@ ngx_uint_t    ngx_noaccepting;
+ ngx_uint_t    ngx_restart;
+ 
+ 
++#if (NGX_HAVE_FORK)
++
+ static u_char  master_process[] = "master process";
+ 
+ 
+@@ -64,12 +68,16 @@ static ngx_cache_manager_ctx_t  ngx_cache_loader_ctx = {
+     ngx_cache_loader_process_handler, "cache loader process", 60000
+ };
+ 
++#endif
++
+ 
+ static ngx_cycle_t      ngx_exit_cycle;
+ static ngx_log_t        ngx_exit_log;
+ static ngx_open_file_t  ngx_exit_log_file;
+ 
+ 
++#if (NGX_HAVE_FORK)
++
+ void
+ ngx_master_process_cycle(ngx_cycle_t *cycle)
+ {
+@@ -274,6 +282,8 @@ ngx_master_process_cycle(ngx_cycle_t *cycle)
+     }
+ }
+ 
++#endif
++
+ 
+ void
+ ngx_single_process_cycle(ngx_cycle_t *cycle)
+@@ -312,6 +322,9 @@ ngx_single_process_cycle(ngx_cycle_t *cycle)
+ 
+         if (ngx_reconfigure) {
+             ngx_reconfigure = 0;
++
++#if (NGX_HAVE_FORK)
++
+             ngx_log_error(NGX_LOG_NOTICE, cycle->log, 0, "reconfiguring");
+ 
+             cycle = ngx_init_cycle(cycle);
+@@ -321,6 +334,16 @@ ngx_single_process_cycle(ngx_cycle_t *cycle)
+             }
+ 
+             ngx_cycle = cycle;
++
++#else
++
++            /* no worker would start with the new cycle */
++
++            ngx_log_error(NGX_LOG_ERR, cycle->log, 0,
++                          "can't reload without a master process, "
++                          "restart nginx instead");
++
++#endif
+         }
+ 
+         if (ngx_reopen) {
+@@ -332,6 +355,8 @@ ngx_single_process_cycle(ngx_cycle_t *cycle)
+ }
+ 
+ 
++#if (NGX_HAVE_FORK)
++
+ static void
+ ngx_start_worker_processes(ngx_cycle_t *cycle, ngx_int_t n, ngx_int_t type)
+ {
+@@ -651,6 +676,8 @@ ngx_reap_children(ngx_cycle_t *cycle)
+     return live;
+ }
+ 
++#endif
++
+ 
+ static void
+ ngx_master_process_exit(ngx_cycle_t *cycle)
+@@ -695,6 +722,8 @@ ngx_master_process_exit(ngx_cycle_t *cycle)
+ }
+ 
+ 
++#if (NGX_HAVE_FORK)
++
+ static void
+ ngx_worker_process_cycle(ngx_cycle_t *cycle, void *data)
+ {
+@@ -1195,3 +1224,5 @@ ngx_cache_loader_process_handler(ngx_event_t *ev)
+ 
+     exit(0);
+ }
++
++#endif
+diff --git a/src/os/unix/ngx_shmem.c b/src/os/unix/ngx_shmem.c
+index 3ec7cbf..386a5fc 100644
+--- a/src/os/unix/ngx_shmem.c
++++ b/src/os/unix/ngx_shmem.c
+@@ -123,4 +123,28 @@ ngx_shm_free(ngx_shm_t *shm)
+     }
+ }
+ 
++#elif !(NGX_HAVE_FORK)
++
++/* There is one process, so its own memory will do. */
++
++ngx_int_t
++ngx_shm_alloc(ngx_shm_t *shm)
++{
++    shm->addr = ngx_memalign(ngx_pagesize, shm->size, shm->log);
++    if (shm->addr == NULL) {
++        return NGX_ERROR;
++    }
++
++    ngx_memzero(shm->addr, shm->size);
++
++    return NGX_OK;
++}
++
++
++void
++ngx_shm_free(ngx_shm_t *shm)
++{
++    ngx_free(shm->addr);
++}
++
+ #endif
+diff --git a/src/os/win32/ngx_files.h b/src/os/win32/ngx_files.h
+index 78ba13a..9c9d42d 100644
+--- a/src/os/win32/ngx_files.h
++++ b/src/os/win32/ngx_files.h
+@@ -18,6 +18,8 @@ typedef BY_HANDLE_FILE_INFORMATION  ngx_file_info_t;
+ typedef uint64_t                    ngx_file_uniq_t;
+ 
+ 
++#define NGX_HAVE_FILE_MAPPING       1
++
+ typedef struct {
+     u_char                         *name;
+     size_t                          size;
+diff --git a/src/stream/ngx_stream_geo_module.c b/src/stream/ngx_stream_geo_module.c
+index 88d9d72..94610b4 100644
+--- a/src/stream/ngx_stream_geo_module.c
++++ b/src/stream/ngx_stream_geo_module.c
+@@ -100,9 +100,11 @@ static char *ngx_stream_geo_include(ngx_conf_t *cf,
+     ngx_stream_geo_conf_ctx_t *ctx, ngx_str_t *name);
+ static ngx_int_t ngx_stream_geo_include_binary_base(ngx_conf_t *cf,
+     ngx_stream_geo_conf_ctx_t *ctx, ngx_str_t *name);
++#if (NGX_HAVE_FILE_MAPPING)
+ static void ngx_stream_geo_create_binary_base(ngx_stream_geo_conf_ctx_t *ctx);
+ static u_char *ngx_stream_geo_copy_values(u_char *base, u_char *p,
+     ngx_rbtree_node_t *node, ngx_rbtree_node_t *sentinel);
++#endif
+ 
+ 
+ static ngx_command_t  ngx_stream_geo_commands[] = {
+@@ -481,6 +483,7 @@ ngx_stream_geo_block(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+                 ctx.data_size += len + sizeof(void *);
+             }
+ 
++#if (NGX_HAVE_FILE_MAPPING)
+             if (ctx.allow_binary_include
+                 && !ctx.outside_entries
+                 && ctx.entries > 100000
+@@ -488,6 +491,7 @@ ngx_stream_geo_block(ngx_conf_t *cf, ngx_command_t *cmd, void *conf)
+             {
+                 ngx_stream_geo_create_binary_base(&ctx);
+             }
++#endif
+         }
+ 
+         if (ctx.high.default_value == NULL) {
+@@ -1525,6 +1529,8 @@ done:
+ }
+ 
+ 
++#if (NGX_HAVE_FILE_MAPPING)
++
+ static void
+ ngx_stream_geo_create_binary_base(ngx_stream_geo_conf_ctx_t *ctx)
+ {
+@@ -1630,3 +1636,5 @@ ngx_stream_geo_copy_values(u_char *base, u_char *p, ngx_rbtree_node_t *node,
+ 
+     return ngx_stream_geo_copy_values(base, p, node->right, sentinel);
+ }
++
++#endif
