@@ -45,10 +45,6 @@ let
           prefix = "jsPackages.";
           set = wasmpkgs.jsPackages;
         }
-        {
-          prefix = "apps.";
-          set = wasmpkgs.apps;
-        }
       ];
 
   takesPkgs = builtins.filter (

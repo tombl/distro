@@ -2,7 +2,6 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
-  outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR ?? "./test-results",
   timeout: 60_000,
   workers: 1,
   webServer: {

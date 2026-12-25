@@ -39,8 +39,6 @@ let
       '';
     };
 
-  buildInit = name: source: buildInitWith name source "";
-
   installedCheck =
     {
       name,
@@ -64,42 +62,14 @@ let
       inherit cpus heavy;
     };
 
-  schedulerHandoffPackage = buildInit "basic-init-scheduler-handoff" "tests/scheduler-handoff.c";
-  schedulerHandoffDisk = vm-test.testDisk {
-    name = "basic-init-scheduler-handoff";
-    init = "${schedulerHandoffPackage}/bin/init";
-    contents = [ schedulerHandoffPackage ];
-  };
-
   schedulerHandoffCheck = installedCheck {
     name = "scheduler-handoff";
     cpus = 2;
   };
 
-  remoteMemoryPackage = buildInit "basic-init-remote-memory" "tests/remote-memory.c";
-  remoteMemoryDisk = vm-test.testDisk {
-    name = "basic-init-remote-memory";
-    init = "${remoteMemoryPackage}/bin/init";
-    contents = [ remoteMemoryPackage ];
-  };
-
   remoteMemoryCheck = installedCheck {
     name = "remote-memory";
     cpus = 2;
-  };
-
-  posixSpawnStressPackage = buildInit "basic-init-posix-spawn-stress" "tests/posix-spawn-stress.c";
-  posixSpawnStressDisk = vm-test.testDisk {
-    name = "basic-init-posix-spawn-stress";
-    init = "${posixSpawnStressPackage}/bin/init";
-    contents = [ posixSpawnStressPackage ];
-  };
-
-  growWhileThreadsEndPackage = buildInit "basic-init-grow-while-threads-end" "tests/grow-while-threads-end.c";
-  growWhileThreadsEndDisk = vm-test.testDisk {
-    name = "basic-init-grow-while-threads-end";
-    init = "${growWhileThreadsEndPackage}/bin/init";
-    contents = [ growWhileThreadsEndPackage ];
   };
 
   posixSpawnStressCheck = installedCheck {
@@ -186,12 +156,6 @@ let
 in
 (buildInitWith "basic-init" "init.c" "").overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
-    inherit
-      growWhileThreadsEndDisk
-      posixSpawnStressDisk
-      remoteMemoryDisk
-      schedulerHandoffDisk
-      ;
     tests = {
       auxv = installedCheck { name = "auxv"; };
       boot = installedCheck { name = "boot"; };

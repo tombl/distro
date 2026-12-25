@@ -3,10 +3,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { testAsset } from "../../../scripts/test-assets.ts";
+import { test_asset } from "../../../scripts/test-assets.ts";
 import { spawn_runner } from "./runner.ts";
 
-const root = await testAsset("runner-rootfs.erofs");
+const root = await test_asset("runner-rootfs.erofs");
 
 test("runner mounts writable and read-only host shares", async (t) => {
   const temporary = await mkdtemp(path.join(tmpdir(), "linux-runner-shares-"));

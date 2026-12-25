@@ -22,7 +22,7 @@
   toolchain, the kernel, the Clang and BusyBox that recipes start from, and
   the disks of the guest tests. It imports every package from
   `distro/by-name/` and defines the rest of the scope (the stdenv, build
-  support, JavaScript packages, and applications).
+  support, and what `nix run` needs of the JavaScript packages).
 - `distro/by-name/<name>/package.nix`: Nix package definitions, written like
   nixpkgs packages against the scope's wasm `stdenv`. Each directory becomes
   the attribute `<name>` with no registration, and holds everything only that
@@ -37,19 +37,17 @@
 - `distro/build-support/`: functions packages call rather than packages:
   `apk` (APK packages and repositories), `image` (`mkImage`, with its tests in
   `tests/`), `vm-test` (the guest test harness), `rust` (`rustPlatform`), and
-  `node` (the pnpm workspace and Playwright runtime for JavaScript recipes).
-- `packages/*`: the JavaScript packages, built and tested with pnpm, and the
-  scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
-  the native artifacts it owns sit beside it: `packages/lowland/agent/` is
-  the guest agent (`jsPackages.lowland.agent`) and
+  `node` (the pnpm workspace for JavaScript recipes).
+- `packages/*`: the JavaScript packages, built and tested with pnpm.
+  `packages/lowland/agent/` is the guest agent, which Nix builds, and
   `packages/lowland/test/fixtures/` holds the guest programs its tests
   run.
 - `apps/*`: deployables. `apps/site` is low.land, including its root
   filesystem, the `lowland-boot` package and the deployment configuration, and
   builds without Nix. `apps/bridge-site` is the `*.localhost.low.land` bridge.
 - `flake.nix`: pins nixpkgs and instantiates the scope. Its `packages` output
-  flattens the scope, `jsPackages`, and `apps` into one namespace, so
-  `nix build .#lowland` and `nix build .#bridge-site` work.
+  flattens the scope and `jsPackages` into one namespace, so
+  `nix build .#lowland` works.
 
 ## Publishing packages
 

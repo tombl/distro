@@ -53,7 +53,7 @@ boots a real guest serving busybox httpd on 8080, so replacing `hub` with
 listens on them inside the guest. The main URL without `/vm.html` is the same
 wiring with a stub echo handler, keyed on the demanded port. `pnpm test` runs
 the whole flow headlessly. The guest root image comes from
-`$LOWLAND_TEST_ASSETS`, or from building `.#test-assets` when it is unset.
+`$LOWLAND_TEST_ASSETS`, or is built from recipes when it is unset.
 
 The VM page, the hub, and the guest origins must all be **same-site** — that is
 why the recipe uses `main.bridge.localhost`, not `127.0.0.1`: browsers partition
@@ -66,15 +66,15 @@ origin reports whether a VM page is currently relaying it.
 
 ## Building and hosting
 
-`nix build .#bridge-site` produces a provider-neutral static site. CI publishes
+`public` is a provider-neutral static site. CI publishes it from
 each `main` build with `publish.sh` to the `localhost.low.land` bucket on
 tombl.net's Garage, which serves `*.localhost.low.land`. The objects carry
 their own `Content-Type` and `Cache-Control: no-cache`; the host adds the rest.
-Serve the result at both `hub.localhost.low.land` and `*.localhost.low.land`.
+Serve it at both `hub.localhost.low.land` and `*.localhost.low.land`.
 The host must:
 
 - terminate TLS for the wildcard family;
-- serve files from the derivation at every hostname in that family;
+- serve these files at every hostname in that family;
 - fall back to `index.html` for paths which are not real files; and
 - add these headers to `/_bridge/bridge.html`, `/_bridge/bridge.js`,
   `/_bridge/provider.html`, and `/_bridge/requester.html`:

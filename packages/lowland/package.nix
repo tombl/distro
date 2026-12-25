@@ -3,18 +3,12 @@
   linux,
   node-workspace,
   pkgs,
-  test-assets,
 }:
 
 let
   # The guest half of the protocol, built for the guest and booted from its
   # own initramfs.
   agent = callPackage ./agent/package.nix { };
-  rootfs = callPackage ./test-rootfs.nix { };
-  ext4Root = callPackage ./test-rootfs.nix {
-    format = "ext4";
-    size = "64M";
-  };
 
   inherit ((builtins.fromJSON (builtins.readFile ./package.json))) version;
   nativeBuildInputs = [
@@ -103,51 +97,9 @@ let
       runHook postInstall
     '';
   };
-
-  integration = node-workspace.mkTest {
-    name = "lowland-integration-test";
-    paths = [
-      "packages/lowland"
-      "scripts/lint-rules.ts"
-    ];
-    built = { };
-    nativeBuildInputs = [
-      # A test compares images with those of these tools.
-      pkgs.erofs-utils
-      # A test holds a file lease, which Node cannot take.
-      pkgs.python3
-      pkgs.wasm-tools
-    ];
-    assets = test-assets.select [
-      "boot.cpio"
-      "getdents-inode"
-      "lifecycle.erofs"
-      "memory-accounting"
-      "network-test"
-      "rootfs.erofs"
-      "rootfs.ext4"
-      "user-trap"
-    ];
-    command = ''
-      cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
-      cp ${agent.initramfs} packages/lowland/agent.cpio
-      pnpm --filter=lowland check
-      timeout --kill-after=5 480 pnpm --filter=lowland test
-    '';
-  };
 in
 package
 // {
-  inherit machine;
-  # The images also serve as test assets; see
-  # distro/build-support/node/test-assets.nix.
-  inherit
-    agent
-    ext4Root
-    rootfs
-    ;
-  tests = {
-    tests.integration = integration;
-    agent = agent.tests;
-  };
+  inherit agent machine;
+  tests.agent = agent.tests;
 }
