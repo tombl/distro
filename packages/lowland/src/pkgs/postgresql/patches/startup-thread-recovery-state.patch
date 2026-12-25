@@ -1,0 +1,44 @@
+Keep InRecovery and standbyState to the startup thread
+
+Both say that this backend replays WAL. When every thread saw them, the
+checkpointer stopped advancing the minimum recovery point, for example.
+
+diff --git a/src/backend/access/transam/xlogutils.c b/src/backend/access/transam/xlogutils.c
+index 310c2da62c..16500ebe4e 100644
+--- a/src/backend/access/transam/xlogutils.c
++++ b/src/backend/access/transam/xlogutils.c
+@@ -47,10 +47,10 @@ postmaster_guc bool		ignore_invalid_pages = false;
+  * This is updated from xlog.c and xlogrecovery.c, but lives here because
+  * it's mostly read by WAL redo functions.
+  */
+-pg_global bool		InRecovery = false;
++session_local bool InRecovery = false;
+ 
+ /* Are we in Hot Standby mode? Only valid in startup process, see xlogutils.h */
+-pg_global HotStandbyState standbyState = STANDBY_DISABLED;
++session_local HotStandbyState standbyState = STANDBY_DISABLED;
+ 
+ /*
+  * During XLOG replay, we may see XLOG records for incremental updates of
+diff --git a/src/include/access/xlogutils.h b/src/include/access/xlogutils.h
+index bf8deffced..c2966ba72c 100644
+--- a/src/include/access/xlogutils.h
++++ b/src/include/access/xlogutils.h
+@@ -24,7 +24,7 @@ extern PGDLLIMPORT postmaster_guc bool ignore_invalid_pages;
+  * potentially perform work during recovery should check RecoveryInProgress().
+  * See XLogCtl notes in xlog.c.
+  */
+-extern PGDLLIMPORT pg_global bool InRecovery;
++extern PGDLLIMPORT session_local bool InRecovery;
+ 
+ /*
+  * Like InRecovery, standbyState is only valid in the startup process.
+@@ -55,7 +55,7 @@ typedef enum
+ 	STANDBY_SNAPSHOT_READY,
+ } HotStandbyState;
+ 
+-extern PGDLLIMPORT pg_global HotStandbyState standbyState;
++extern PGDLLIMPORT session_local HotStandbyState standbyState;
+ 
+ #define InHotStandby (standbyState >= STANDBY_SNAPSHOT_PENDING)
+ 

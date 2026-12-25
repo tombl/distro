@@ -1,0 +1,109 @@
+Give backend threads the stack that max_stack_depth assumes
+
+musl gives a thread 128 kB by default, but max_stack_depth goes up to
+RLIMIT_STACK. Also notice when pthread_create() fails: it returns a positive
+error code.
+
+diff --git a/src/backend/postmaster/launch_backend.c b/src/backend/postmaster/launch_backend.c
+index 6d9bbed74f..e8f776c9ad 100644
+--- a/src/backend/postmaster/launch_backend.c
++++ b/src/backend/postmaster/launch_backend.c
+@@ -257,6 +257,7 @@ postmaster_child_launch(BackendType child_type, int child_slot,
+ 	{
+ 		/* TODO: support windows threads, see pgbench.c */
+ 		pthread_t thread_id;
++		pthread_attr_t attr;
+ 		thread_startup_info *sinfo;
+ 		sigset_t save_mask;
+ 		int			create_rc;
+@@ -289,7 +290,14 @@ postmaster_child_launch(BackendType child_type, int child_slot,
+ 		if (pthread_sigmask(SIG_SETMASK, &BlockSig, &save_mask) != 0)
+ 			return false;
+ 
+-		create_rc = pthread_create(&thread_id, NULL, backend_thread_main, sinfo);
++		create_rc = pthread_attr_init(&attr);
++		if (create_rc == 0)
++		{
++			create_rc = pthread_attr_setstacksize(&attr, get_thread_stack_size());
++			if (create_rc == 0)
++				create_rc = pthread_create(&thread_id, &attr, backend_thread_main, sinfo);
++			pthread_attr_destroy(&attr);
++		}
+ 
+ 		if (pthread_sigmask(SIG_SETMASK, &save_mask, NULL) != 0)
+ 		{
+@@ -300,8 +308,13 @@ postmaster_child_launch(BackendType child_type, int child_slot,
+ 			elog(PANIC, "could not restore signal mask");
+ 		}
+ 
+-		if (create_rc < 0)
+-			return false;		
++		if (create_rc != 0)
++		{
++			/* callers report the reason with %m */
++			free(sinfo);
++			errno = create_rc;
++			return false;
++		}
+ 
+ 		id->threadid = thread_id;
+ 		return true;
+diff --git a/src/backend/utils/misc/stack_depth.c b/src/backend/utils/misc/stack_depth.c
+index 775fa0ce71..ca54a7dfa9 100644
+--- a/src/backend/utils/misc/stack_depth.c
++++ b/src/backend/utils/misc/stack_depth.c
+@@ -160,6 +160,10 @@ check_max_stack_depth(int *newval, void **extra, GucSource source)
+ 	ssize_t		newval_bytes = *newval * (ssize_t) 1024;
+ 	ssize_t		stack_rlimit = get_stack_depth_rlimit();
+ 
++	/* Sessions of a multi-threaded server run on the stack of a thread */
++	if (IsMultiThreaded)
++		stack_rlimit = get_thread_stack_size();
++
+ 	if (stack_rlimit > 0 && newval_bytes > stack_rlimit - STACK_DEPTH_SLOP)
+ 	{
+ 		GUC_check_errdetail("\"max_stack_depth\" must not exceed %zdkB.",
+@@ -215,3 +219,20 @@ get_stack_depth_rlimit(void)
+ 	return WIN32_STACK_RLIMIT;
+ #endif
+ }
++
++/*
++ * Size of the stack for a thread that runs a backend, in bytes
++ *
++ * Some C libraries give threads far less stack than RLIMIT_STACK.  To make
++ * max_stack_depth mean the same in threads as in processes, use the limit.
++ * Without a usable limit, use the size that most platforms have.
++ */
++size_t
++get_thread_stack_size(void)
++{
++	ssize_t		stack_rlimit = get_stack_depth_rlimit();
++
++	if (stack_rlimit <= 0 || stack_rlimit > MAX_THREAD_STACK_SIZE)
++		return DEFAULT_THREAD_STACK_SIZE;
++	return stack_rlimit;
++}
+diff --git a/src/include/miscadmin.h b/src/include/miscadmin.h
+index 64125197bb..d85178b413 100644
+--- a/src/include/miscadmin.h
++++ b/src/include/miscadmin.h
+@@ -187,6 +187,10 @@ extern PGDLLIMPORT session_guc int max_stack_depth;
+ /* Required daylight between max_stack_depth and the kernel limit, in bytes */
+ #define STACK_DEPTH_SLOP (512 * 1024)
+ 
++/* Bounds for the stack of a backend thread, see get_thread_stack_size() */
++#define DEFAULT_THREAD_STACK_SIZE (8 * 1024 * 1024)
++#define MAX_THREAD_STACK_SIZE (64 * 1024 * 1024)
++
+ typedef char *pg_stack_base_t;
+ 
+ extern pg_stack_base_t set_stack_base(void);
+@@ -194,6 +198,7 @@ extern void restore_stack_base(pg_stack_base_t base);
+ extern void check_stack_depth(void);
+ extern bool stack_is_too_deep(void);
+ extern ssize_t get_stack_depth_rlimit(void);
++extern size_t get_thread_stack_size(void);
+ #endif		/* FRONTEND */
+ 
+ /* in tcop/utility.c */

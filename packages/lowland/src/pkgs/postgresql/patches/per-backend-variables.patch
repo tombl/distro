@@ -1,0 +1,934 @@
+Mark the per-backend variables that were missing an annotation
+
+diff --git a/src/backend/access/transam/xlog.c b/src/backend/access/transam/xlog.c
+index 6a466e1f8e..230e5a8f0b 100644
+--- a/src/backend/access/transam/xlog.c
++++ b/src/backend/access/transam/xlog.c
+@@ -674,7 +674,7 @@ static session_local bool updateMinRecoveryPoint = true;
+  * avoid locking for interrogating the data checksum state.  Possible values
+  * are the data checksum versions defined in storage/checksum.h.
+  */
+-static ChecksumStateType LocalDataChecksumState = 0;
++static session_local ChecksumStateType LocalDataChecksumState = 0;
+ 
+ /*
+  * Variable backing the GUC, keep it in sync with LocalDataChecksumState.
+@@ -7150,7 +7150,7 @@ ShutdownXLOG(int code, Datum arg)
+ static const char *
+ CheckpointFlagsString(int flags)
+ {
+-	static char buf[128];
++	static session_local char buf[128];
+ 
+ 	snprintf(buf, sizeof(buf), "%s%s%s%s%s%s%s%s",
+ 			 (flags & CHECKPOINT_IS_SHUTDOWN) ? " shutdown" : "",
+diff --git a/src/backend/catalog/objectaddress.c b/src/backend/catalog/objectaddress.c
+index af0e470361..17319458ec 100644
+--- a/src/backend/catalog/objectaddress.c
++++ b/src/backend/catalog/objectaddress.c
+@@ -2857,7 +2857,7 @@ is_objectclass_supported(Oid class_id)
+ static const ObjectPropertyType *
+ get_object_property_data(Oid class_id)
+ {
+-	static const ObjectPropertyType *prop_last = NULL;
++	static session_local const ObjectPropertyType *prop_last = NULL;
+ 	int			index;
+ 
+ 	/*
+diff --git a/src/backend/commands/async.c b/src/backend/commands/async.c
+index db521b559e..9e888af1c8 100644
+--- a/src/backend/commands/async.c
++++ b/src/backend/commands/async.c
+@@ -473,7 +473,7 @@ typedef struct PendingListenEntry
+ 	PendingListenAction action; /* which action should we perform? */
+ } PendingListenEntry;
+ 
+-static HTAB *pendingListenActions = NULL;
++static session_local HTAB *pendingListenActions = NULL;
+ 
+ /*
+  * State for outbound notifies consists of a list of all channels+payloads
+@@ -550,15 +550,15 @@ static session_local bool amRegisteredListener = false;
+  * lock on database 0, ensuring no other backend can insert notifications
+  * between them.  SignalBackends uses these to advance idle backends.
+  */
+-static QueuePosition queueHeadBeforeWrite;
+-static QueuePosition queueHeadAfterWrite;
++static session_local QueuePosition queueHeadBeforeWrite;
++static session_local QueuePosition queueHeadAfterWrite;
+ 
+ /*
+  * Workspace array for SignalBackends.  This is preallocated in
+  * PreCommit_Notify to avoid needing memory allocation after committing to
+  * clog.
+  */
+-static ProcNumber *signalProcnos = NULL;
++static session_local ProcNumber *signalProcnos = NULL;
+ 
+ /* have we advanced to a page that's a multiple of QUEUE_CLEANUP_DELAY? */
+ static session_local bool tryAdvanceTail = false;
+diff --git a/src/backend/commands/explain.c b/src/backend/commands/explain.c
+index f6de764806..db43d7f444 100644
+--- a/src/backend/commands/explain.c
++++ b/src/backend/commands/explain.c
+@@ -55,8 +55,8 @@ session_local ExplainOneQuery_hook_type ExplainOneQuery_hook = NULL;
+ session_local explain_get_index_name_hook_type explain_get_index_name_hook = NULL;
+ 
+ /* per-plan and per-node hooks for plugins to print additional info */
+-explain_per_plan_hook_type explain_per_plan_hook = NULL;
+-explain_per_node_hook_type explain_per_node_hook = NULL;
++session_local explain_per_plan_hook_type explain_per_plan_hook = NULL;
++session_local explain_per_node_hook_type explain_per_node_hook = NULL;
+ 
+ /*
+  * Various places within need to convert bytes to kilobytes.  Round these up
+diff --git a/src/backend/commands/explain_state.c b/src/backend/commands/explain_state.c
+index a0ee0a664b..afc3c1e42a 100644
+--- a/src/backend/commands/explain_state.c
++++ b/src/backend/commands/explain_state.c
+@@ -40,7 +40,7 @@
+ #include "utils/guc.h"
+ 
+ /* Hook to perform additional EXPLAIN options validation */
+-explain_validate_options_hook_type explain_validate_options_hook = NULL;
++session_local explain_validate_options_hook_type explain_validate_options_hook = NULL;
+ 
+ typedef struct
+ {
+@@ -49,13 +49,13 @@ typedef struct
+ 	ExplainOptionGUCCheckHandler guc_check_handler;
+ } ExplainExtensionOption;
+ 
+-static const char **ExplainExtensionNameArray = NULL;
+-static int	ExplainExtensionNamesAssigned = 0;
+-static int	ExplainExtensionNamesAllocated = 0;
++static session_local const char **ExplainExtensionNameArray = NULL;
++static session_local int	ExplainExtensionNamesAssigned = 0;
++static session_local int	ExplainExtensionNamesAllocated = 0;
+ 
+-static ExplainExtensionOption *ExplainExtensionOptionArray = NULL;
+-static int	ExplainExtensionOptionsAssigned = 0;
+-static int	ExplainExtensionOptionsAllocated = 0;
++static session_local ExplainExtensionOption *ExplainExtensionOptionArray = NULL;
++static session_local int	ExplainExtensionOptionsAssigned = 0;
++static session_local int	ExplainExtensionOptionsAllocated = 0;
+ 
+ /*
+  * Create a new ExplainState struct initialized with default options.
+diff --git a/src/backend/commands/extension.c b/src/backend/commands/extension.c
+index b172c0adc0..c93ca52011 100644
+--- a/src/backend/commands/extension.c
++++ b/src/backend/commands/extension.c
+@@ -74,7 +74,7 @@
+ 
+ 
+ /* GUC */
+-char	   *Extension_control_path;
++suset_guc char	   *Extension_control_path;
+ 
+ /* Globally visible state variables */
+ session_local bool		creating_extension = false;
+@@ -160,7 +160,7 @@ typedef struct ExtensionSiblingCache
+ } ExtensionSiblingCache;
+ 
+ /* Head of linked list of ExtensionSiblingCache structs */
+-static ExtensionSiblingCache *ext_sibling_list = NULL;
++static session_local ExtensionSiblingCache *ext_sibling_list = NULL;
+ 
+ /* Local functions */
+ static void ext_sibling_callback(Datum arg, SysCacheIdentifier cacheid,
+diff --git a/src/backend/commands/repack.c b/src/backend/commands/repack.c
+index 4c5e8ea7a1..bf35594328 100644
+--- a/src/backend/commands/repack.c
++++ b/src/backend/commands/repack.c
+@@ -143,7 +143,7 @@ typedef struct DecodingWorker
+ } DecodingWorker;
+ 
+ /* Pointer to currently running decoding worker. */
+-static DecodingWorker *decoding_worker = NULL;
++static session_local DecodingWorker *decoding_worker = NULL;
+ 
+ static LOCKMODE RepackLockLevel(bool concurrent);
+ static bool cluster_rel_recheck(RepackCommand cmd, Relation OldHeap,
+diff --git a/src/backend/commands/repack_worker.c b/src/backend/commands/repack_worker.c
+index eb64a52776..07062201eb 100644
+--- a/src/backend/commands/repack_worker.c
++++ b/src/backend/commands/repack_worker.c
+@@ -40,20 +40,20 @@ static bool decode_concurrent_changes(LogicalDecodingContext *ctx,
+ 									  DecodingWorkerShared *shared);
+ 
+ /* Is this process a REPACK worker? */
+-static bool am_repack_worker = false;
++static session_local bool am_repack_worker = false;
+ 
+ /* The WAL segment being decoded. */
+-static XLogSegNo repack_current_segment = 0;
++static session_local XLogSegNo repack_current_segment = 0;
+ 
+ /* Our DSM segment, for shutting down */
+-static dsm_segment *worker_dsm_segment = NULL;
++static session_local dsm_segment *worker_dsm_segment = NULL;
+ 
+ /*
+  * Keep track of the table we're processing, to skip logical decoding of data
+  * from other relations.
+  */
+-static RelFileLocator repacked_rel_locator = {.relNumber = InvalidOid};
+-static RelFileLocator repacked_rel_toast_locator = {.relNumber = InvalidOid};
++static session_local RelFileLocator repacked_rel_locator = {.relNumber = InvalidOid};
++static session_local RelFileLocator repacked_rel_toast_locator = {.relNumber = InvalidOid};
+ 
+ 
+ /* REPACK decoding worker entry point */
+diff --git a/src/backend/commands/vacuum.c b/src/backend/commands/vacuum.c
+index 818b372d90..c0a2f614a7 100644
+--- a/src/backend/commands/vacuum.c
++++ b/src/backend/commands/vacuum.c
+@@ -92,7 +92,7 @@ session_guc double		vacuum_cost_delay = 0;
+ session_guc int			vacuum_cost_limit = 200;
+ 
+ /* Variable for reporting cost-based vacuum delay from parallel workers. */
+-int64		parallel_vacuum_worker_delay_ns = 0;
++session_local int64		parallel_vacuum_worker_delay_ns = 0;
+ 
+ /*
+  * VacuumFailsafeActive is a defined as a global so that we can determine
+@@ -2520,7 +2520,7 @@ vacuum_delay_point(bool is_analyze)
+ 			 */
+ 			if (IsParallelWorker())
+ 			{
+-				static instr_time last_report_time;
++				static session_local instr_time last_report_time;
+ 				instr_time	time_since_last_report;
+ 
+ 				Assert(!is_analyze);
+diff --git a/src/backend/commands/vacuumparallel.c b/src/backend/commands/vacuumparallel.c
+index 41cefcfde5..31025fd1fe 100644
+--- a/src/backend/commands/vacuumparallel.c
++++ b/src/backend/commands/vacuumparallel.c
+@@ -270,7 +270,7 @@ struct ParallelVacuumState
+ 	PVIndVacStatus status;
+ };
+ 
+-static PVSharedCostParams *pv_shared_cost_params = NULL;
++static session_local PVSharedCostParams *pv_shared_cost_params = NULL;
+ 
+ /*
+  * Worker-local copy of the last cost-parameter generation this worker has
+@@ -279,7 +279,7 @@ static PVSharedCostParams *pv_shared_cost_params = NULL;
+  * parallel_vacuum_update_shared_delay_params() will always detect a
+  * mismatch and read the initial parameters from shared memory.
+  */
+-static uint32 shared_params_generation_local = 0;
++static session_local uint32 shared_params_generation_local = 0;
+ 
+ static int	parallel_vacuum_compute_workers(Relation *indrels, int nindexes, int nrequested,
+ 											bool *will_parallel_vacuum);
+diff --git a/src/backend/libpq/auth-oauth.c b/src/backend/libpq/auth-oauth.c
+index b769931ca4..7804f0c38d 100644
+--- a/src/backend/libpq/auth-oauth.c
++++ b/src/backend/libpq/auth-oauth.c
+@@ -32,7 +32,7 @@
+ #include "utils/varlena.h"
+ 
+ /* GUC */
+-char	   *oauth_validator_libraries_string = NULL;
++sighup_guc char	   *oauth_validator_libraries_string = NULL;
+ 
+ static void oauth_get_mechanisms(Port *port, StringInfo buf);
+ static void *oauth_init(Port *port, const char *selected_mech, const char *shadow_pass);
+@@ -43,12 +43,12 @@ static void load_validator_library(const char *libname);
+ static void shutdown_validator_library(void *arg);
+ static bool check_validator_hba_options(Port *port, const char **logdetail);
+ 
+-static ValidatorModuleState *validator_module_state;
+-static const OAuthValidatorCallbacks *ValidatorCallbacks;
++static session_local ValidatorModuleState *validator_module_state;
++static session_local const OAuthValidatorCallbacks *ValidatorCallbacks;
+ 
+-static MemoryContext ValidatorMemoryContext;
+-static List *ValidatorOptions;
+-static bool ValidatorOptionsChecked;
++static session_local MemoryContext ValidatorMemoryContext;
++static session_local List *ValidatorOptions;
++static session_local bool ValidatorOptionsChecked;
+ 
+ /* Mechanism declaration */
+ const pg_be_sasl_mech pg_be_oauth_mech = {
+@@ -354,7 +354,7 @@ oauth_exchange(void *opaq, const char *input, int inputlen,
+ static char *
+ sanitize_char(char c)
+ {
+-	static char buf[5];
++	static session_local char buf[5];
+ 
+ 	if (c >= 0x21 && c <= 0x7E)
+ 		snprintf(buf, sizeof(buf), "'%c'", c);
+diff --git a/src/backend/libpq/crypt.c b/src/backend/libpq/crypt.c
+index 28857773d9..bd7c344f1b 100644
+--- a/src/backend/libpq/crypt.c
++++ b/src/backend/libpq/crypt.c
+@@ -27,10 +27,10 @@
+ #include "utils/timestamp.h"
+ 
+ /* Threshold for password expiration warnings. */
+-int			password_expiration_warning_threshold = 604800;
++sighup_guc int			password_expiration_warning_threshold = 604800;
+ 
+ /* Enables deprecation warnings for MD5 passwords. */
+-bool		md5_password_warnings = true;
++userset_guc bool		md5_password_warnings = true;
+ 
+ static bool md5_password_warning_enabled(void);
+ 
+diff --git a/src/backend/libpq/pqcomm.c b/src/backend/libpq/pqcomm.c
+index 1d66c8b01e..5403a09465 100644
+--- a/src/backend/libpq/pqcomm.c
++++ b/src/backend/libpq/pqcomm.c
+@@ -136,7 +136,7 @@ static const PQcommMethods PqCommSocketMethods = {
+ 	.putmessage_noblock = socket_putmessage_noblock
+ };
+ 
+-const PQcommMethods *PqCommMethods = &PqCommSocketMethods;
++session_local const PQcommMethods *PqCommMethods = &PqCommSocketMethods;
+ 
+ session_local WaitEventSet *FeBeWaitSet;
+ 
+diff --git a/src/backend/optimizer/geqo/geqo_main.c b/src/backend/optimizer/geqo/geqo_main.c
+index 6775b0cad2..f98ba6592e 100644
+--- a/src/backend/optimizer/geqo/geqo_main.c
++++ b/src/backend/optimizer/geqo/geqo_main.c
+@@ -49,7 +49,7 @@ session_guc double		Geqo_selection_bias;
+ session_guc double		Geqo_seed;
+ 
+ /* GEQO is treated as an in-core planner extension */
+-int			Geqo_planner_extension_id = -1;
++session_local int			Geqo_planner_extension_id = -1;
+ 
+ static int	gimme_pool_size(int nr_rel);
+ static int	gimme_number_generations(int pool_size);
+diff --git a/src/backend/optimizer/util/extendplan.c b/src/backend/optimizer/util/extendplan.c
+index 40f37f0c8d..fb5e891883 100644
+--- a/src/backend/optimizer/util/extendplan.c
++++ b/src/backend/optimizer/util/extendplan.c
+@@ -25,9 +25,9 @@
+ #include "port/pg_bitutils.h"
+ #include "utils/memutils.h"
+ 
+-static const char **PlannerExtensionNameArray = NULL;
+-static int	PlannerExtensionNamesAssigned = 0;
+-static int	PlannerExtensionNamesAllocated = 0;
++static session_local const char **PlannerExtensionNameArray = NULL;
++static session_local int	PlannerExtensionNamesAssigned = 0;
++static session_local int	PlannerExtensionNamesAllocated = 0;
+ 
+ /*
+  * Map the name of a planner extension to an integer ID.
+diff --git a/src/backend/optimizer/util/relnode.c b/src/backend/optimizer/util/relnode.c
+index 687e923c46..7caa9a978a 100644
+--- a/src/backend/optimizer/util/relnode.c
++++ b/src/backend/optimizer/util/relnode.c
+@@ -48,10 +48,10 @@ typedef struct JoinHashEntry
+ } JoinHashEntry;
+ 
+ /* Hook for plugins to get control in build_simple_rel() */
+-build_simple_rel_hook_type build_simple_rel_hook = NULL;
++session_local build_simple_rel_hook_type build_simple_rel_hook = NULL;
+ 
+ /* Hook for plugins to get control during joinrel setup */
+-joinrel_setup_hook_type joinrel_setup_hook = NULL;
++session_local joinrel_setup_hook_type joinrel_setup_hook = NULL;
+ 
+ static void build_joinrel_tlist(PlannerInfo *root, RelOptInfo *joinrel,
+ 								RelOptInfo *input_rel,
+diff --git a/src/backend/postmaster/bgworker.c b/src/backend/postmaster/bgworker.c
+index 0f7df9add2..ce073d38dd 100644
+--- a/src/backend/postmaster/bgworker.c
++++ b/src/backend/postmaster/bgworker.c
+@@ -1420,7 +1420,7 @@ GetBackgroundWorkerTypeByPid(pid_t pid)
+ {
+ 	int			slotno;
+ 	bool		found = false;
+-	static char result[BGW_MAXLEN];
++	static session_local char result[BGW_MAXLEN];
+ 
+ 	LWLockAcquire(BackgroundWorkerLock, LW_SHARED);
+ 
+diff --git a/src/backend/postmaster/datachecksum_state.c b/src/backend/postmaster/datachecksum_state.c
+index 6f94d7d6be..03db94492e 100644
+--- a/src/backend/postmaster/datachecksum_state.c
++++ b/src/backend/postmaster/datachecksum_state.c
+@@ -368,16 +368,16 @@ typedef struct DataChecksumsWorkerDatabase
+ 	char	   *dbname;
+ } DataChecksumsWorkerDatabase;
+ 
+-static uint64 worker_invocation;
++static session_local uint64 worker_invocation;
+ 
+ /*
+  * Have we set the DataChecksumsStateStruct->launcher_running flag?
+  * If we have, we need to clear it before exiting!
+  */
+-static volatile sig_atomic_t launcher_running = false;
++static session_local volatile sig_atomic_t launcher_running = false;
+ 
+ /* Are we enabling data checksums, or disabling them? */
+-static DataChecksumsWorkerOperation operation;
++static session_local DataChecksumsWorkerOperation operation;
+ 
+ /* Prototypes */
+ static void StartDataChecksumsWorkerLauncher(DataChecksumsWorkerOperation op,
+diff --git a/src/backend/replication/logical/logicalctl.c b/src/backend/replication/logical/logicalctl.c
+index b92e48ee3d..f80f65fd47 100644
+--- a/src/backend/replication/logical/logicalctl.c
++++ b/src/backend/replication/logical/logicalctl.c
+@@ -112,7 +112,7 @@ const ShmemCallbacks LogicalDecodingCtlShmemCallbacks = {
+  * is in an XID-assigned transaction, the cache update is delayed until the
+  * transaction ends. See the comments for XLogLogicalInfoUpdatePending for details.
+  */
+-bool		XLogLogicalInfo = false;
++session_local bool		XLogLogicalInfo = false;
+ 
+ /*
+  * When receiving the PROCSIGNAL_BARRIER_UPDATE_XLOG_LOGICAL_INFO signal, if
+@@ -121,7 +121,7 @@ bool		XLogLogicalInfo = false;
+  * that the XLogLogicalInfo value (typically accessed via XLogLogicalInfoActive)
+  * remains consistent throughout the transaction.
+  */
+-static bool XLogLogicalInfoUpdatePending = false;
++static session_local bool XLogLogicalInfoUpdatePending = false;
+ 
+ static void update_xlog_logical_info(void);
+ static void abort_logical_decoding_activation(int code, Datum arg);
+diff --git a/src/backend/replication/logical/sequencesync.c b/src/backend/replication/logical/sequencesync.c
+index 4899da8d8c..877c0ab36c 100644
+--- a/src/backend/replication/logical/sequencesync.c
++++ b/src/backend/replication/logical/sequencesync.c
+@@ -83,7 +83,7 @@ typedef enum CopySeqResult
+ 	COPYSEQ_SKIPPED
+ } CopySeqResult;
+ 
+-static List *seqinfos = NIL;
++static session_local List *seqinfos = NIL;
+ 
+ /*
+  * Apply worker determines if sequence synchronization is needed.
+diff --git a/src/backend/replication/logical/syncutils.c b/src/backend/replication/logical/syncutils.c
+index ef61ca0437..8d168399d1 100644
+--- a/src/backend/replication/logical/syncutils.c
++++ b/src/backend/replication/logical/syncutils.c
+@@ -41,7 +41,7 @@ typedef enum
+ 	SYNC_RELATIONS_STATE_VALID,
+ } SyncingRelationsState;
+ 
+-static SyncingRelationsState relation_states_validity = SYNC_RELATIONS_STATE_NEEDS_REBUILD;
++static session_local SyncingRelationsState relation_states_validity = SYNC_RELATIONS_STATE_NEEDS_REBUILD;
+ 
+ /*
+  * Exit routine for synchronization worker.
+@@ -208,8 +208,8 @@ FetchRelationStates(bool *has_pending_subtables,
+ 	 * has_subtables and has_subsequences_non_ready are declared as static,
+ 	 * since the same value can be used until the system table is invalidated.
+ 	 */
+-	static bool has_subtables = false;
+-	static bool has_subsequences_non_ready = false;
++	static session_local bool has_subtables = false;
++	static session_local bool has_subsequences_non_ready = false;
+ 
+ 	*started_tx = false;
+ 
+diff --git a/src/backend/replication/logical/worker.c b/src/backend/replication/logical/worker.c
+index 6ff6d4fccd..80dc7347b5 100644
+--- a/src/backend/replication/logical/worker.c
++++ b/src/backend/replication/logical/worker.c
+@@ -528,7 +528,7 @@ static session_local BufFile *stream_fd = NULL;
+  * and use this information both while sending feedback to the server and
+  * advancing oldest_nonremovable_xid.
+  */
+-static XLogRecPtr last_flushpos = InvalidXLogRecPtr;
++static session_local XLogRecPtr last_flushpos = InvalidXLogRecPtr;
+ 
+ typedef struct SubXactInfo
+ {
+@@ -4529,7 +4529,7 @@ get_candidate_xid(RetainDeadTuplesData *rdt_data)
+ static void
+ request_publisher_status(RetainDeadTuplesData *rdt_data)
+ {
+-	static StringInfo request_message = NULL;
++	static session_local StringInfo request_message = NULL;
+ 
+ 	if (!request_message)
+ 	{
+diff --git a/src/backend/replication/walsender.c b/src/backend/replication/walsender.c
+index b5f2fabfc0..072af79a0e 100644
+--- a/src/backend/replication/walsender.c
++++ b/src/backend/replication/walsender.c
+@@ -208,14 +208,14 @@ static session_local TimestampTz last_reply_timestamp = 0;
+ static session_local bool waiting_for_ping_response = false;
+ 
+ /* Timestamp when walsender received the shutdown request */
+-static TimestampTz shutdown_request_timestamp = 0;
++static session_local TimestampTz shutdown_request_timestamp = 0;
+ 
+ /*
+  * Set after queueing the CommandComplete message that ends WAL streaming
+  * during shutdown. This prevents WalSndDone() and WalSndDoneImmediate()
+  * from queueing the same message twice.
+  */
+-static bool shutdown_stream_done_queued = false;
++static session_local bool shutdown_stream_done_queued = false;
+ 
+ /*
+  * While streaming WAL in Copy mode, streamingDoneSending is set to true
+@@ -2106,7 +2106,7 @@ exec_replication_command(const char *cmd_string)
+ 	MemoryContext old_context = CurrentMemoryContext;
+ 
+ 	/* We save and re-use the cmd_context across calls */
+-	static MemoryContext cmd_context = NULL;
++	static session_local MemoryContext cmd_context = NULL;
+ 
+ 	/*
+ 	 * If WAL sender has been told that shutdown is getting close, switch its
+diff --git a/src/backend/storage/aio/method_worker.c b/src/backend/storage/aio/method_worker.c
+index a5f28672b0..2c7c81360e 100644
+--- a/src/backend/storage/aio/method_worker.c
++++ b/src/backend/storage/aio/method_worker.c
+@@ -127,14 +127,14 @@ const IoMethodOps pgaio_worker_ops = {
+ 
+ 
+ /* GUCs */
+-int			io_min_workers = 2;
+-int			io_max_workers = 8;
+-int			io_worker_idle_timeout = 60000;
+-int			io_worker_launch_interval = 100;
++sighup_guc int			io_min_workers = 2;
++sighup_guc int			io_max_workers = 8;
++sighup_guc int			io_worker_idle_timeout = 60000;
++sighup_guc int			io_worker_launch_interval = 100;
+ 
+ 
+ static int	io_worker_queue_size = 64;
+-static int	MyIoWorkerId = -1;
++static session_local int	MyIoWorkerId = -1;
+ static PgAioWorkerSubmissionQueue *io_worker_submission_queue;
+ static PgAioWorkerControl *io_worker_control;
+ 
+diff --git a/src/backend/storage/file/copydir.c b/src/backend/storage/file/copydir.c
+index 36118d74f1..e2c5cb4af2 100644
+--- a/src/backend/storage/file/copydir.c
++++ b/src/backend/storage/file/copydir.c
+@@ -32,7 +32,7 @@
+ #include "utils/wait_event.h"
+ 
+ /* GUCs */
+-int			file_copy_method = FILE_COPY_METHOD_COPY;
++userset_guc int			file_copy_method = FILE_COPY_METHOD_COPY;
+ 
+ static void clone_file(const char *fromfile, const char *tofile);
+ 
+diff --git a/src/backend/storage/file/fd.c b/src/backend/storage/file/fd.c
+index daefb63c5b..e7ebd80668 100644
+--- a/src/backend/storage/file/fd.c
++++ b/src/backend/storage/file/fd.c
+@@ -166,7 +166,7 @@ postmaster_guc bool		data_sync_retry = false;
+ sighup_guc int			recovery_init_sync_method = DATA_DIR_SYNC_METHOD_FSYNC;
+ 
+ /* How data files should be bulk-extended with zeros. */
+-int			file_extend_method = DEFAULT_FILE_EXTEND_METHOD;
++sighup_guc int			file_extend_method = DEFAULT_FILE_EXTEND_METHOD;
+ 
+ /* Which kinds of files should be opened with PG_O_DIRECT. */
+ postmaster_guc int			io_direct_flags;
+diff --git a/src/backend/storage/lmgr/lwlock.c b/src/backend/storage/lmgr/lwlock.c
+index 7de7f5a365..c5a6c33886 100644
+--- a/src/backend/storage/lmgr/lwlock.c
++++ b/src/backend/storage/lmgr/lwlock.c
+@@ -195,7 +195,7 @@ typedef struct LWLockTrancheShmemData
+ static LWLockTrancheShmemData *LWLockTranches;
+ 
+ /* backend-local copy of LWLockTranches->num_user_defined */
+-static int	LocalNumUserDefinedTranches;
++static session_local int	LocalNumUserDefinedTranches;
+ 
+ /*
+  * NamedLWLockTrancheRequests is a list of tranches requested with
+diff --git a/src/backend/utils/activity/pgstat_backend.c b/src/backend/utils/activity/pgstat_backend.c
+index 73461c9bca..fa72b7ece8 100644
+--- a/src/backend/utils/activity/pgstat_backend.c
++++ b/src/backend/utils/activity/pgstat_backend.c
+@@ -37,8 +37,8 @@
+  * reported within critical sections so we use static memory in order to avoid
+  * memory allocation.
+  */
+-static PgStat_BackendPending PendingBackendStats;
+-static bool backend_has_iostats = false;
++static session_local PgStat_BackendPending PendingBackendStats;
++static session_local bool backend_has_iostats = false;
+ 
+ /*
+  * WAL usage counters saved from pgWalUsage at the previous call to
+@@ -46,7 +46,7 @@ static bool backend_has_iostats = false;
+  * happens between pgstat_flush_backend() calls, by subtracting the
+  * previous counters from the current ones.
+  */
+-static WalUsage prevBackendWalUsage;
++static session_local WalUsage prevBackendWalUsage;
+ 
+ /*
+  * Utility routines to report I/O stats for backends, kept here to avoid
+diff --git a/src/backend/utils/activity/pgstat_lock.c b/src/backend/utils/activity/pgstat_lock.c
+index 38c1d035f2..065651e4cf 100644
+--- a/src/backend/utils/activity/pgstat_lock.c
++++ b/src/backend/utils/activity/pgstat_lock.c
+@@ -19,8 +19,8 @@
+ 
+ #include "utils/pgstat_internal.h"
+ 
+-static PgStat_PendingLock PendingLockStats;
+-static bool have_lockstats = false;
++static session_local PgStat_PendingLock PendingLockStats;
++static session_local bool have_lockstats = false;
+ 
+ PgStat_Lock *
+ pgstat_fetch_stat_lock(void)
+diff --git a/src/backend/utils/adt/ri_triggers.c b/src/backend/utils/adt/ri_triggers.c
+index 75d2d87114..b241e92f8a 100644
+--- a/src/backend/utils/adt/ri_triggers.c
++++ b/src/backend/utils/adt/ri_triggers.c
+@@ -265,9 +265,9 @@ static session_local HTAB *ri_query_cache = NULL;
+ static session_local HTAB *ri_compare_cache = NULL;
+ static session_local dclist_head ri_constraint_cache_valid_list;
+ 
+-static HTAB *ri_fastpath_cache = NULL;
+-static bool ri_fastpath_callback_registered = false;
+-static bool ri_fastpath_flushing = false;
++static session_local HTAB *ri_fastpath_cache = NULL;
++static session_local bool ri_fastpath_callback_registered = false;
++static session_local bool ri_fastpath_flushing = false;
+ 
+ /*
+  * Local function prototypes
+@@ -4273,7 +4273,7 @@ ri_FastPathTeardown(void)
+ 	ri_fastpath_callback_registered = false;
+ }
+ 
+-static bool ri_fastpath_xact_callback_registered = false;
++static session_local bool ri_fastpath_xact_callback_registered = false;
+ 
+ static void
+ ri_FastPathXactCallback(XactEvent event, void *arg)
+diff --git a/src/backend/utils/adt/uuid.c b/src/backend/utils/adt/uuid.c
+index 6ee3752ac7..2ebbefd7ed 100644
+--- a/src/backend/utils/adt/uuid.c
++++ b/src/backend/utils/adt/uuid.c
+@@ -547,7 +547,7 @@ gen_random_uuid(PG_FUNCTION_ARGS)
+ static inline int64
+ get_real_time_ns_ascending(void)
+ {
+-	static int64 previous_ns = 0;
++	static session_local int64 previous_ns = 0;
+ 	int64		ns;
+ 
+ 	/* Get the current real timestamp */
+diff --git a/src/backend/utils/cache/catcache.c b/src/backend/utils/cache/catcache.c
+index 3354935f19..4e05667096 100644
+--- a/src/backend/utils/cache/catcache.c
++++ b/src/backend/utils/cache/catcache.c
+@@ -58,7 +58,7 @@ typedef struct CatCInProgress
+ 	struct CatCInProgress *next;
+ } CatCInProgress;
+ 
+-static CatCInProgress *catcache_in_progress_stack = NULL;
++static session_local CatCInProgress *catcache_in_progress_stack = NULL;
+ 
+  /* #define CACHEDEBUG */	/* turns DEBUG elogs on */
+ 
+diff --git a/src/backend/utils/cache/funccache.c b/src/backend/utils/cache/funccache.c
+index 701c294b88..d2b167c1fe 100644
+--- a/src/backend/utils/cache/funccache.c
++++ b/src/backend/utils/cache/funccache.c
+@@ -36,7 +36,7 @@
+ /*
+  * Hash table for cached functions
+  */
+-static HTAB *cfunc_hashtable = NULL;
++static session_local HTAB *cfunc_hashtable = NULL;
+ 
+ typedef struct CachedFunctionHashEntry
+ {
+diff --git a/src/backend/utils/cache/inval.c b/src/backend/utils/cache/inval.c
+index 440650cebb..d812c712a4 100644
+--- a/src/backend/utils/cache/inval.c
++++ b/src/backend/utils/cache/inval.c
+@@ -294,13 +294,13 @@ static session_local struct RELCACHECALLBACK
+ 
+ static session_local int	relcache_callback_count = 0;
+ 
+-static struct RELSYNCCALLBACK
++static session_local struct RELSYNCCALLBACK
+ {
+ 	RelSyncCallbackFunction function;
+ 	Datum		arg;
+ }			relsync_callback_list[MAX_RELSYNC_CALLBACKS];
+ 
+-static int	relsync_callback_count = 0;
++static session_local int	relsync_callback_count = 0;
+ 
+ 
+ /* ----------------------------------------------------------------
+diff --git a/src/backend/utils/init/postinit.c b/src/backend/utils/init/postinit.c
+index f09a7231de..d33f5ffc3d 100644
+--- a/src/backend/utils/init/postinit.c
++++ b/src/backend/utils/init/postinit.c
+@@ -73,7 +73,7 @@
+ #include "utils/timeout.h"
+ 
+ /* has this backend called EmitConnectionWarnings()? */
+-static bool ConnectionWarningsEmitted;
++static session_local bool ConnectionWarningsEmitted;
+ 
+ typedef struct ConnectionWarning
+ {
+@@ -83,7 +83,7 @@ typedef struct ConnectionWarning
+ } ConnectionWarning;
+ 
+ /* warnings to send via EmitConnectionWarnings() */
+-static List *ConnectionWarnings;
++static session_local List *ConnectionWarnings;
+ 
+ static HeapTuple GetDatabaseTuple(const char *dbname);
+ static HeapTuple GetDatabaseTupleByOid(Oid dboid);
+diff --git a/src/include/access/xlog.h b/src/include/access/xlog.h
+index 741b82a55b..ef8a96e8f2 100644
+--- a/src/include/access/xlog.h
++++ b/src/include/access/xlog.h
+@@ -96,7 +96,7 @@ typedef enum RecoveryState
+ } RecoveryState;
+ 
+ extern PGDLLIMPORT postmaster_guc int wal_level;
+-extern PGDLLIMPORT pg_global bool XLogLogicalInfo;
++extern PGDLLIMPORT session_local bool XLogLogicalInfo;
+ 
+ /* Is WAL archiving enabled (always or only while server is running normally)? */
+ #define XLogArchivingActive() \
+diff --git a/src/include/commands/explain.h b/src/include/commands/explain.h
+index 82851cf5d2..26fc2e1357 100644
+--- a/src/include/commands/explain.h
++++ b/src/include/commands/explain.h
+@@ -36,7 +36,7 @@ typedef void (*explain_per_plan_hook_type) (PlannedStmt *plannedstmt,
+ 											const char *queryString,
+ 											ParamListInfo params,
+ 											QueryEnvironment *queryEnv);
+-extern PGDLLIMPORT explain_per_plan_hook_type explain_per_plan_hook;
++extern PGDLLIMPORT session_local explain_per_plan_hook_type explain_per_plan_hook;
+ 
+ /* Hook for EXPLAIN plugins to print extra fields on individual plan nodes */
+ typedef void (*explain_per_node_hook_type) (PlanState *planstate,
+@@ -44,7 +44,7 @@ typedef void (*explain_per_node_hook_type) (PlanState *planstate,
+ 											const char *relationship,
+ 											const char *plan_name,
+ 											ExplainState *es);
+-extern PGDLLIMPORT explain_per_node_hook_type explain_per_node_hook;
++extern PGDLLIMPORT session_local explain_per_node_hook_type explain_per_node_hook;
+ 
+ /* Hook for plugins to get control in explain_get_index_name() */
+ typedef const char *(*explain_get_index_name_hook_type) (Oid indexId);
+diff --git a/src/include/commands/explain_state.h b/src/include/commands/explain_state.h
+index 97bc7ed49f..55db294d42 100644
+--- a/src/include/commands/explain_state.h
++++ b/src/include/commands/explain_state.h
+@@ -86,7 +86,7 @@ typedef bool (*ExplainOptionGUCCheckHandler) (const char *option_name,
+ /* Hook to perform additional EXPLAIN options validation */
+ typedef void (*explain_validate_options_hook_type) (ExplainState *es, List *options,
+ 													ParseState *pstate);
+-extern PGDLLIMPORT explain_validate_options_hook_type explain_validate_options_hook;
++extern PGDLLIMPORT session_local explain_validate_options_hook_type explain_validate_options_hook;
+ 
+ extern ExplainState *NewExplainState(void);
+ extern void ParseExplainOptionList(ExplainState *es, List *options,
+diff --git a/src/include/commands/extension.h b/src/include/commands/extension.h
+index 20604e7de1..ce84155bda 100644
+--- a/src/include/commands/extension.h
++++ b/src/include/commands/extension.h
+@@ -18,7 +18,7 @@
+ #include "parser/parse_node.h"
+ 
+ /* GUC */
+-extern PGDLLIMPORT char *Extension_control_path;
++extern PGDLLIMPORT suset_guc char *Extension_control_path;
+ 
+ /*
+  * creating_extension is only true while running a CREATE EXTENSION or ALTER
+diff --git a/src/include/commands/vacuum.h b/src/include/commands/vacuum.h
+index c88dc2bc85..2f1dc8c96f 100644
+--- a/src/include/commands/vacuum.h
++++ b/src/include/commands/vacuum.h
+@@ -358,7 +358,7 @@ extern PGDLLIMPORT session_local bool VacuumFailsafeActive;
+ extern PGDLLIMPORT session_guc double vacuum_cost_delay;
+ extern PGDLLIMPORT session_guc int vacuum_cost_limit;
+ 
+-extern PGDLLIMPORT int64 parallel_vacuum_worker_delay_ns;
++extern PGDLLIMPORT session_local int64 parallel_vacuum_worker_delay_ns;
+ 
+ /* in commands/vacuum.c */
+ extern void ExecVacuum(ParseState *pstate, VacuumStmt *vacstmt, bool isTopLevel);
+diff --git a/src/include/libpq/crypt.h b/src/include/libpq/crypt.h
+index ebef0d0f78..0e7970838f 100644
+--- a/src/include/libpq/crypt.h
++++ b/src/include/libpq/crypt.h
+@@ -26,10 +26,10 @@
+ #define MAX_ENCRYPTED_PASSWORD_LEN (512)
+ 
+ /* Threshold for password expiration warnings. */
+-extern PGDLLIMPORT int password_expiration_warning_threshold;
++extern PGDLLIMPORT sighup_guc int password_expiration_warning_threshold;
+ 
+ /* Enables deprecation warnings for MD5 passwords. */
+-extern PGDLLIMPORT bool md5_password_warnings;
++extern PGDLLIMPORT userset_guc bool md5_password_warnings;
+ 
+ /*
+  * Types of password hashes or secrets.
+diff --git a/src/include/libpq/libpq.h b/src/include/libpq/libpq.h
+index c7052eff5d..aeea349c02 100644
+--- a/src/include/libpq/libpq.h
++++ b/src/include/libpq/libpq.h
+@@ -43,7 +43,7 @@ typedef struct
+ 	void		(*putmessage_noblock) (char msgtype, const char *s, size_t len);
+ } PQcommMethods;
+ 
+-extern const PGDLLIMPORT PQcommMethods *PqCommMethods;
++extern session_local const PGDLLIMPORT PQcommMethods *PqCommMethods;
+ 
+ #define pq_comm_reset() (PqCommMethods->comm_reset())
+ #define pq_flush() (PqCommMethods->flush())
+diff --git a/src/include/libpq/oauth.h b/src/include/libpq/oauth.h
+index 86f463a284..990dbe01b9 100644
+--- a/src/include/libpq/oauth.h
++++ b/src/include/libpq/oauth.h
+@@ -16,7 +16,7 @@
+ #include "libpq/libpq-be.h"
+ #include "libpq/sasl.h"
+ 
+-extern PGDLLIMPORT char *oauth_validator_libraries_string;
++extern PGDLLIMPORT sighup_guc char *oauth_validator_libraries_string;
+ 
+ typedef struct ValidatorModuleState
+ {
+diff --git a/src/include/optimizer/geqo.h b/src/include/optimizer/geqo.h
+index 1441918d8a..96bfb4fd65 100644
+--- a/src/include/optimizer/geqo.h
++++ b/src/include/optimizer/geqo.h
+@@ -64,7 +64,7 @@ extern PGDLLIMPORT session_guc int Geqo_generations;	/* 1 .. inf, or 0 to use de
+ 
+ extern PGDLLIMPORT session_guc double Geqo_selection_bias;
+ 
+-extern PGDLLIMPORT int Geqo_planner_extension_id;
++extern PGDLLIMPORT session_local int Geqo_planner_extension_id;
+ 
+ #define DEFAULT_GEQO_SELECTION_BIAS 2.0
+ #define MIN_GEQO_SELECTION_BIAS 1.5
+diff --git a/src/include/optimizer/pathnode.h b/src/include/optimizer/pathnode.h
+index e8db321f92..c8c3789e2d 100644
+--- a/src/include/optimizer/pathnode.h
++++ b/src/include/optimizer/pathnode.h
+@@ -21,7 +21,7 @@
+ typedef void (*build_simple_rel_hook_type) (PlannerInfo *root,
+ 											RelOptInfo *rel,
+ 											RangeTblEntry *rte);
+-extern PGDLLIMPORT build_simple_rel_hook_type build_simple_rel_hook;
++extern PGDLLIMPORT session_local build_simple_rel_hook_type build_simple_rel_hook;
+ 
+ /*
+  * Everything in subpaths or partial_subpaths will become part of the
+@@ -45,7 +45,7 @@ typedef void (*joinrel_setup_hook_type) (PlannerInfo *root,
+ 										 RelOptInfo *inner_rel,
+ 										 SpecialJoinInfo *sjinfo,
+ 										 List *restrictlist);
+-extern PGDLLIMPORT joinrel_setup_hook_type joinrel_setup_hook;
++extern PGDLLIMPORT session_local joinrel_setup_hook_type joinrel_setup_hook;
+ 
+ /*
+  * prototypes for pathnode.c
+diff --git a/src/include/storage/copydir.h b/src/include/storage/copydir.h
+index 40849c2ef9..741f63b887 100644
+--- a/src/include/storage/copydir.h
++++ b/src/include/storage/copydir.h
+@@ -20,7 +20,7 @@ typedef enum FileCopyMethod
+ }			FileCopyMethod;
+ 
+ /* GUC parameters */
+-extern PGDLLIMPORT int file_copy_method;
++extern PGDLLIMPORT userset_guc int file_copy_method;
+ 
+ extern void copydir(const char *fromdir, const char *todir, bool recurse);
+ extern void copy_file(const char *fromfile, const char *tofile);
+diff --git a/src/include/storage/fd.h b/src/include/storage/fd.h
+index 69f9423615..ad84761a4a 100644
+--- a/src/include/storage/fd.h
++++ b/src/include/storage/fd.h
+@@ -71,7 +71,7 @@ extern PGDLLIMPORT postmaster_guc int max_files_per_process;
+ extern PGDLLIMPORT postmaster_guc bool data_sync_retry;
+ extern PGDLLIMPORT sighup_guc int recovery_init_sync_method;
+ extern PGDLLIMPORT postmaster_guc int io_direct_flags;
+-extern PGDLLIMPORT postmaster_guc int file_extend_method;
++extern PGDLLIMPORT sighup_guc int file_extend_method;
+ 
+ /*
+  * This is private to fd.c, but exported for save/restore_backend_variables()
+diff --git a/src/include/storage/io_worker.h b/src/include/storage/io_worker.h
+index c852c9f374..6dee77d4d8 100644
+--- a/src/include/storage/io_worker.h
++++ b/src/include/storage/io_worker.h
+@@ -18,10 +18,10 @@
+ pg_noreturn extern void IoWorkerMain(const void *startup_data, size_t startup_data_len);
+ 
+ /* Public GUCs. */
+-extern PGDLLIMPORT int io_min_workers;
+-extern PGDLLIMPORT int io_max_workers;
+-extern PGDLLIMPORT int io_worker_idle_timeout;
+-extern PGDLLIMPORT int io_worker_launch_interval;
++extern PGDLLIMPORT sighup_guc int io_min_workers;
++extern PGDLLIMPORT sighup_guc int io_max_workers;
++extern PGDLLIMPORT sighup_guc int io_worker_idle_timeout;
++extern PGDLLIMPORT sighup_guc int io_worker_launch_interval;
+ 
+ /* Interfaces visible to the postmaster. */
+ extern bool pgaio_worker_pm_test_grow_signal_sent(void);
+diff --git a/src/timezone/localtime.c b/src/timezone/localtime.c
+index fb04b4cf6b..834e96e778 100644
+--- a/src/timezone/localtime.c
++++ b/src/timezone/localtime.c
+@@ -101,7 +101,7 @@ static bool typesequiv(struct state const *sp, int a, int b);
+  * Thanks to Paul Eggert for noting this.
+  */
+ 
+-static struct pg_tm tm;
++static session_local struct pg_tm tm;
+ 
+ /* Initialize *S to a value based on UTOFF, ISDST, and DESIGIDX.  */
+ static void
+@@ -1363,7 +1363,7 @@ gmtsub(pg_time_t const *timep, int_fast32_t offset,
+ 	struct pg_tm *result;
+ 
+ 	/* GMT timezone state data is kept here */
+-	static struct state *gmtptr = NULL;
++	static session_local struct state *gmtptr = NULL;
+ 
+ 	if (gmtptr == NULL)
+ 	{
+diff --git a/src/timezone/pgtz.c b/src/timezone/pgtz.c
+index 0fc6474506..218fafac05 100644
+--- a/src/timezone/pgtz.c
++++ b/src/timezone/pgtz.c
+@@ -44,8 +44,8 @@ pg_TZDIR(void)
+ {
+ #ifndef SYSTEMTZDIR
+ 	/* normal case: timezone stuff is under our share dir */
+-	static bool done_tzdir = false;
+-	static char tzdir[MAXPGPATH];
++	static session_local bool done_tzdir = false;
++	static session_local char tzdir[MAXPGPATH];
+ 
+ 	if (done_tzdir)
+ 		return tzdir;

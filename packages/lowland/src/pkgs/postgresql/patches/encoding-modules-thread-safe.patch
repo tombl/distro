@@ -1,0 +1,256 @@
+Mark the encoding conversion modules as thread-safe
+
+They only have functions and constant tables.
+
+diff --git a/src/backend/utils/mb/conversion_procs/cyrillic/cyrillic.c b/src/backend/utils/mb/conversion_procs/cyrillic/cyrillic.c
+index 16f91c80a7..a696fe2669 100644
+--- a/src/backend/utils/mb/conversion_procs/cyrillic/cyrillic.c
++++ b/src/backend/utils/mb/conversion_procs/cyrillic/cyrillic.c
+@@ -16,6 +16,7 @@
+ #include "mb/pg_wchar.h"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "cyrillic",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/euc2004_sjis2004/euc2004_sjis2004.c b/src/backend/utils/mb/conversion_procs/euc2004_sjis2004/euc2004_sjis2004.c
+index 756f5a3029..a8dd0968cf 100644
+--- a/src/backend/utils/mb/conversion_procs/euc2004_sjis2004/euc2004_sjis2004.c
++++ b/src/backend/utils/mb/conversion_procs/euc2004_sjis2004/euc2004_sjis2004.c
+@@ -15,6 +15,7 @@
+ #include "mb/pg_wchar.h"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "euc2004_sjis2004",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/euc_jp_and_sjis/euc_jp_and_sjis.c b/src/backend/utils/mb/conversion_procs/euc_jp_and_sjis/euc_jp_and_sjis.c
+index 082c803a8e..5e7de8cadb 100644
+--- a/src/backend/utils/mb/conversion_procs/euc_jp_and_sjis/euc_jp_and_sjis.c
++++ b/src/backend/utils/mb/conversion_procs/euc_jp_and_sjis/euc_jp_and_sjis.c
+@@ -28,6 +28,7 @@
+ #include "sjis.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "euc_jp_and_sjis",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/euc_tw_and_big5/euc_tw_and_big5.c b/src/backend/utils/mb/conversion_procs/euc_tw_and_big5/euc_tw_and_big5.c
+index 4dac49b3b9..72c3f1e6c5 100644
+--- a/src/backend/utils/mb/conversion_procs/euc_tw_and_big5/euc_tw_and_big5.c
++++ b/src/backend/utils/mb/conversion_procs/euc_tw_and_big5/euc_tw_and_big5.c
+@@ -16,6 +16,7 @@
+ #include "mb/pg_wchar.h"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "euc_tw_and_big5",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/latin2_and_win1250/latin2_and_win1250.c b/src/backend/utils/mb/conversion_procs/latin2_and_win1250/latin2_and_win1250.c
+index 29201c9443..69be48c89c 100644
+--- a/src/backend/utils/mb/conversion_procs/latin2_and_win1250/latin2_and_win1250.c
++++ b/src/backend/utils/mb/conversion_procs/latin2_and_win1250/latin2_and_win1250.c
+@@ -16,6 +16,7 @@
+ #include "mb/pg_wchar.h"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "latin2_and_win1250",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_big5/utf8_and_big5.c b/src/backend/utils/mb/conversion_procs/utf8_and_big5/utf8_and_big5.c
+index e66c626924..66abec7de2 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_big5/utf8_and_big5.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_big5/utf8_and_big5.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_big5.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_big5",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_cyrillic/utf8_and_cyrillic.c b/src/backend/utils/mb/conversion_procs/utf8_and_cyrillic/utf8_and_cyrillic.c
+index 3b116cdd83..82757c2024 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_cyrillic/utf8_and_cyrillic.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_cyrillic/utf8_and_cyrillic.c
+@@ -20,6 +20,7 @@
+ #include "../../Unicode/koi8u_to_utf8.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_cyrillic",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_euc2004/utf8_and_euc2004.c b/src/backend/utils/mb/conversion_procs/utf8_and_euc2004/utf8_and_euc2004.c
+index f20d80e719..54ded7ee49 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_euc2004/utf8_and_euc2004.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_euc2004/utf8_and_euc2004.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_euc_jis_2004.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_euc2004",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_euc_cn/utf8_and_euc_cn.c b/src/backend/utils/mb/conversion_procs/utf8_and_euc_cn/utf8_and_euc_cn.c
+index f397e61db6..24da76f059 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_euc_cn/utf8_and_euc_cn.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_euc_cn/utf8_and_euc_cn.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_euc_cn.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_euc_cn",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_euc_jp/utf8_and_euc_jp.c b/src/backend/utils/mb/conversion_procs/utf8_and_euc_jp/utf8_and_euc_jp.c
+index 6f4787dfc0..91f0f40370 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_euc_jp/utf8_and_euc_jp.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_euc_jp/utf8_and_euc_jp.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_euc_jp.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_euc_jp",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_euc_kr/utf8_and_euc_kr.c b/src/backend/utils/mb/conversion_procs/utf8_and_euc_kr/utf8_and_euc_kr.c
+index fabd2d13a7..0e6fdf743e 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_euc_kr/utf8_and_euc_kr.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_euc_kr/utf8_and_euc_kr.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_euc_kr.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_euc_kr",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_euc_tw/utf8_and_euc_tw.c b/src/backend/utils/mb/conversion_procs/utf8_and_euc_tw/utf8_and_euc_tw.c
+index e3dfac553a..704c2aa7f8 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_euc_tw/utf8_and_euc_tw.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_euc_tw/utf8_and_euc_tw.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_euc_tw.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_euc_tw",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_gb18030/utf8_and_gb18030.c b/src/backend/utils/mb/conversion_procs/utf8_and_gb18030/utf8_and_gb18030.c
+index 8c98fcc91a..a4ebc076f8 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_gb18030/utf8_and_gb18030.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_gb18030/utf8_and_gb18030.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_gb18030.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_gb18030",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_gbk/utf8_and_gbk.c b/src/backend/utils/mb/conversion_procs/utf8_and_gbk/utf8_and_gbk.c
+index fa9595e142..75ac1d9737 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_gbk/utf8_and_gbk.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_gbk/utf8_and_gbk.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_gbk.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_gbk",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_iso8859/utf8_and_iso8859.c b/src/backend/utils/mb/conversion_procs/utf8_and_iso8859/utf8_and_iso8859.c
+index bcfa368406..7c052da5ca 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_iso8859/utf8_and_iso8859.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_iso8859/utf8_and_iso8859.c
+@@ -42,6 +42,7 @@
+ #include "../../Unicode/iso8859_16_to_utf8.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_iso8859",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_iso8859_1/utf8_and_iso8859_1.c b/src/backend/utils/mb/conversion_procs/utf8_and_iso8859_1/utf8_and_iso8859_1.c
+index 4d829e7eb0..4266f3d7ec 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_iso8859_1/utf8_and_iso8859_1.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_iso8859_1/utf8_and_iso8859_1.c
+@@ -16,6 +16,7 @@
+ #include "mb/pg_wchar.h"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_iso8859_1",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_johab/utf8_and_johab.c b/src/backend/utils/mb/conversion_procs/utf8_and_johab/utf8_and_johab.c
+index 52045b039a..b1fb4cd64c 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_johab/utf8_and_johab.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_johab/utf8_and_johab.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_johab.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_johab",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_sjis/utf8_and_sjis.c b/src/backend/utils/mb/conversion_procs/utf8_and_sjis/utf8_and_sjis.c
+index bca4ea2489..7a18599268 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_sjis/utf8_and_sjis.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_sjis/utf8_and_sjis.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_sjis.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_sjis",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_sjis2004/utf8_and_sjis2004.c b/src/backend/utils/mb/conversion_procs/utf8_and_sjis2004/utf8_and_sjis2004.c
+index e585377b4f..8a655a4aa7 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_sjis2004/utf8_and_sjis2004.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_sjis2004/utf8_and_sjis2004.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_shift_jis_2004.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_sjis2004",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_uhc/utf8_and_uhc.c b/src/backend/utils/mb/conversion_procs/utf8_and_uhc/utf8_and_uhc.c
+index a60319857d..b6c7cad846 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_uhc/utf8_and_uhc.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_uhc/utf8_and_uhc.c
+@@ -18,6 +18,7 @@
+ #include "../../Unicode/utf8_to_uhc.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_uhc",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/utils/mb/conversion_procs/utf8_and_win/utf8_and_win.c b/src/backend/utils/mb/conversion_procs/utf8_and_win/utf8_and_win.c
+index cf56fc16e8..ef992f5887 100644
+--- a/src/backend/utils/mb/conversion_procs/utf8_and_win/utf8_and_win.c
++++ b/src/backend/utils/mb/conversion_procs/utf8_and_win/utf8_and_win.c
+@@ -38,6 +38,7 @@
+ #include "../../Unicode/win1258_to_utf8.map"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "utf8_and_win",
+ 					.version = PG_VERSION
+ );

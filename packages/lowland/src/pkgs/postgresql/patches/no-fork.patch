@@ -1,0 +1,525 @@
+Support platforms without fork() by running as threads only
+
+Such a platform declares neither fork() nor mmap(). Threads don't need them:
+shared memory is ordinary memory of the postmaster, dynamic shared memory
+already was. configure checks for the declaration of fork(), everything that
+needs a second process is compiled out, and multithreaded=off is refused.
+
+diff --git a/configure b/configure
+index 5f77f3cac2..46d7072e56 100755
+--- a/configure
++++ b/configure
+@@ -16336,6 +16336,30 @@ cat >>confdefs.h <<_ACEOF
+ #define HAVE_DECL_FDATASYNC $ac_have_decl
+ _ACEOF
+ 
++ac_fn_c_check_decl "$LINENO" "fork" "ac_cv_have_decl_fork" "#include <unistd.h>
++"
++if test "x$ac_cv_have_decl_fork" = xyes; then :
++  ac_have_decl=1
++else
++  ac_have_decl=0
++fi
++
++cat >>confdefs.h <<_ACEOF
++#define HAVE_DECL_FORK $ac_have_decl
++_ACEOF
++
++ac_fn_c_check_decl "$LINENO" "mmap" "ac_cv_have_decl_mmap" "#include <sys/mman.h>
++"
++if test "x$ac_cv_have_decl_mmap" = xyes; then :
++  ac_have_decl=1
++else
++  ac_have_decl=0
++fi
++
++cat >>confdefs.h <<_ACEOF
++#define HAVE_DECL_MMAP $ac_have_decl
++_ACEOF
++
+ ac_fn_c_check_decl "$LINENO" "strlcat" "ac_cv_have_decl_strlcat" "$ac_includes_default"
+ if test "x$ac_cv_have_decl_strlcat" = xyes; then :
+   ac_have_decl=1
+@@ -18713,8 +18737,17 @@ $as_echo "#define USE_WIN32_SEMAPHORES 1" >>confdefs.h
+ fi
+ 
+ 
++# Without fork(), the server can only run as threads.
++if test "$PORTNAME" != "win32" -a x"$ac_cv_have_decl_fork" = x"no"; then
++
++$as_echo "#define USE_THREADS_ONLY 1" >>confdefs.h
++
++fi
++
+ # Select shared-memory implementation type.
+-if test "$PORTNAME" != "win32"; then
++if test "$PORTNAME" != "win32" -a x"$ac_cv_have_decl_fork" = x"no"; then
++  SHMEM_IMPLEMENTATION="src/backend/port/thread_shmem.c"
++elif test "$PORTNAME" != "win32"; then
+ 
+ $as_echo "#define USE_SYSV_SHARED_MEMORY 1" >>confdefs.h
+ 
+diff --git a/configure.ac b/configure.ac
+index 61cee42daa..5606969cb7 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -1900,6 +1900,8 @@ AC_CHECK_DECLS(posix_fadvise, [], [], [#include <fcntl.h>])
+ ]) # fi
+ 
+ AC_CHECK_DECLS(fdatasync, [], [], [#include <unistd.h>])
++AC_CHECK_DECLS(fork, [], [], [#include <unistd.h>])
++AC_CHECK_DECLS(mmap, [], [], [#include <sys/mman.h>])
+ AC_CHECK_DECLS([strlcat, strlcpy, strsep, timingsafe_bcmp])
+ 
+ # We can't use AC_CHECK_FUNCS to detect these functions, because it
+@@ -2374,8 +2376,15 @@ else
+ fi
+ 
+ 
++# Without fork(), the server can only run as threads.
++if test "$PORTNAME" != "win32" -a x"$ac_cv_have_decl_fork" = x"no"; then
++  AC_DEFINE(USE_THREADS_ONLY, 1, [Define to 1 to build a server that can only run as threads, not as processes.])
++fi
++
+ # Select shared-memory implementation type.
+-if test "$PORTNAME" != "win32"; then
++if test "$PORTNAME" != "win32" -a x"$ac_cv_have_decl_fork" = x"no"; then
++  SHMEM_IMPLEMENTATION="src/backend/port/thread_shmem.c"
++elif test "$PORTNAME" != "win32"; then
+   AC_DEFINE(USE_SYSV_SHARED_MEMORY, 1, [Define to select SysV-style shared memory.])
+   SHMEM_IMPLEMENTATION="src/backend/port/sysv_shmem.c"
+ else
+diff --git a/src/backend/port/thread_shmem.c b/src/backend/port/thread_shmem.c
+new file mode 100644
+index 0000000000..1884d8db07
+--- /dev/null
++++ b/src/backend/port/thread_shmem.c
+@@ -0,0 +1,151 @@
++/*-------------------------------------------------------------------------
++ *
++ * thread_shmem.c
++ *	  Implement shared memory for servers that only run as threads
++ *
++ * Where the platform has no fork(), every backend is a thread of the
++ * postmaster, and memory of the process is all the sharing they need.
++ *
++ * The other implementations also use the segment to notice children that
++ * outlived their postmaster.  Threads cannot, so CreateDataDirLockFile()'s
++ * check of the postmaster's PID is a sufficient interlock here.
++ *
++ * Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group
++ *
++ * IDENTIFICATION
++ *	  src/backend/port/thread_shmem.c
++ *
++ *-------------------------------------------------------------------------
++ */
++#include "postgres.h"
++
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include "miscadmin.h"
++#include "storage/ipc.h"
++#include "storage/pg_shmem.h"
++#include "utils/guc.h"
++#include "utils/guc_hooks.h"
++
++pg_global unsigned long UsedShmemSegID = 0;
++pg_global void *UsedShmemSegAddr = NULL;
++
++static void ThreadSharedMemoryDelete(int status, Datum arg);
++
++/*
++ * PGSharedMemoryIsInUse
++ *
++ * Is a previously-existing segment still in use?  Never: it was memory of a
++ * postmaster that is gone.
++ */
++bool
++PGSharedMemoryIsInUse(unsigned long id1, unsigned long id2)
++{
++	return false;
++}
++
++/*
++ * PGSharedMemoryCreate
++ *
++ * Allocate the memory and initialize its standard header.  Also, register an
++ * on_shmem_exit callback to release the storage.
++ */
++PGShmemHeader *
++PGSharedMemoryCreate(Size size, PGShmemHeader **shim)
++{
++	PGShmemHeader *hdr;
++	struct stat statbuf;
++
++	if (stat(DataDir, &statbuf) < 0)
++		ereport(FATAL,
++				(errcode_for_file_access(),
++				 errmsg("could not stat data directory \"%s\": %m",
++						DataDir)));
++
++	if (huge_pages == HUGE_PAGES_ON)
++		ereport(ERROR,
++				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
++				 errmsg("huge pages not supported on this platform")));
++	SetConfigOption("huge_pages_status", "off",
++					PGC_INTERNAL, PGC_S_DYNAMIC_DEFAULT);
++
++	/* Room for a header? */
++	Assert(size > MAXALIGN(sizeof(PGShmemHeader)));
++
++	/* Shared memory starts out zeroed, as mmap() and shmget() would do */
++	hdr = calloc(1, size);
++	if (hdr == NULL)
++		ereport(FATAL,
++				(errcode(ERRCODE_OUT_OF_MEMORY),
++				 errmsg("could not allocate shared memory: %m"),
++				 errdetail("Failed on request of size %zu.", size),
++				 errhint("To reduce the request size, reduce PostgreSQL's shared memory usage, "
++						 "perhaps by reducing \"shared_buffers\" or \"max_connections\".")));
++
++	hdr->creatorPID = getpid();
++	hdr->magic = PGShmemMagic;
++	hdr->dsm_control = 0;
++	hdr->device = statbuf.st_dev;
++	hdr->inode = statbuf.st_ino;
++	hdr->totalsize = size;
++	hdr->content_offset = MAXALIGN(sizeof(PGShmemHeader));
++	*shim = hdr;
++
++	UsedShmemSegAddr = hdr;
++
++	on_shmem_exit(ThreadSharedMemoryDelete, (Datum) 0);
++
++	return hdr;
++}
++
++/*
++ * PGSharedMemoryDetach
++ *
++ * Release the memory, if it is still there.  There is only one attachment,
++ * so this must not be called while other threads are running.
++ */
++void
++PGSharedMemoryDetach(void)
++{
++	free(UsedShmemSegAddr);
++	UsedShmemSegAddr = NULL;
++}
++
++/*
++ * ThreadSharedMemoryDelete
++ *
++ * (called as an on_shmem_exit callback, hence funny argument list)
++ */
++static void
++ThreadSharedMemoryDelete(int status, Datum arg)
++{
++	PGSharedMemoryDetach();
++}
++
++/*
++ * This function is provided for consistency with sysv_shmem.c.  Ordinary
++ * memory has no huge pages that we could ask for.
++ */
++void
++GetHugePageSize(Size *hugepagesize, int *mmap_flags)
++{
++	if (hugepagesize)
++		*hugepagesize = 0;
++	if (mmap_flags)
++		*mmap_flags = 0;
++}
++
++/*
++ * GUC check_hook for huge_page_size
++ */
++bool
++check_huge_page_size(int *newval, void **extra, GucSource source)
++{
++	if (*newval != 0)
++	{
++		GUC_check_errdetail("\"huge_page_size\" must be 0 on this platform.");
++		return false;
++	}
++	return true;
++}
+diff --git a/src/backend/postmaster/fork_process.c b/src/backend/postmaster/fork_process.c
+index 855c1a9abd..fa9f203720 100644
+--- a/src/backend/postmaster/fork_process.c
++++ b/src/backend/postmaster/fork_process.c
+@@ -22,7 +22,7 @@
+ #include "miscadmin.h"
+ #include "postmaster/fork_process.h"
+ 
+-#ifndef WIN32
++#if !defined(WIN32) && !defined(USE_THREADS_ONLY)
+ /*
+  * Wrapper for fork(). Return values are the same as those for fork():
+  * -1 if the fork failed, 0 in the child process, and the PID of the
+@@ -125,4 +125,4 @@ fork_process(void)
+ 	return result;
+ }
+ 
+-#endif							/* ! WIN32 */
++#endif							/* !WIN32 && !USE_THREADS_ONLY */
+diff --git a/src/backend/postmaster/launch_backend.c b/src/backend/postmaster/launch_backend.c
+index f34d282588..6d9bbed74f 100644
+--- a/src/backend/postmaster/launch_backend.c
++++ b/src/backend/postmaster/launch_backend.c
+@@ -58,6 +58,7 @@
+ #include "storage/waiteventset.h"
+ #include "tcop/backend_startup.h"
+ #include "utils/guc.h"
++#include "utils/guc_hooks.h"
+ #include "utils/memutils.h"
+ #include "utils/resowner.h"
+ 
+@@ -206,6 +207,22 @@ typedef struct {
+ 	char	startup_data[FLEXIBLE_ARRAY_MEMBER];
+ } thread_startup_info;
+ 
++/*
++ * GUC check_hook for multithreaded
++ */
++bool
++check_multithreaded(bool *newval, void **extra, GucSource source)
++{
++#ifdef USE_THREADS_ONLY
++	if (!*newval)
++	{
++		GUC_check_errdetail("This platform has no fork(), so the server can only run as threads.");
++		return false;
++	}
++#endif
++	return true;
++}
++
+ /*
+  * Start a new postmaster child process.
+  *
+@@ -226,7 +243,9 @@ postmaster_child_launch(BackendType child_type, int child_slot,
+ 						const ClientSocket *client_sock,
+ 						pid_or_threadid *id)
+ {
++#ifndef USE_THREADS_ONLY
+ 	pid_t		pid;
++#endif
+ 
+ 	Assert(IsPostmasterEnvironment && !IsUnderPostmaster);
+ 
+@@ -288,6 +307,10 @@ postmaster_child_launch(BackendType child_type, int child_slot,
+ 		return true;
+ 	}
+ 
++#ifdef USE_THREADS_ONLY
++	/* check_multithreaded() made sure that we don't get here */
++	pg_unreachable();
++#else
+ #ifdef EXEC_BACKEND
+ 	pid = internal_forkexec(child_type, child_slot,
+ 							startup_data, startup_data_len, client_sock);
+@@ -348,6 +371,7 @@ postmaster_child_launch(BackendType child_type, int child_slot,
+ #endif							/* EXEC_BACKEND */
+ 	id->pid = pid;
+ 	return (pid != -1);
++#endif							/* USE_THREADS_ONLY */
+ }
+ 
+ static void *
+diff --git a/src/backend/storage/file/fd.c b/src/backend/storage/file/fd.c
+index 7b8141f185..f15b5ee670 100644
+--- a/src/backend/storage/file/fd.c
++++ b/src/backend/storage/file/fd.c
+@@ -73,6 +73,7 @@
+ #include "postgres.h"
+ 
+ #include <dirent.h>
++#include <signal.h>
+ #include <sys/file.h>
+ #include <sys/param.h>
+ #include <sys/resource.h>		/* for getrlimit */
+@@ -588,7 +589,7 @@ retry:
+ 		return;
+ 	}
+ #endif
+-#if !defined(WIN32) && defined(MS_ASYNC)
++#if !defined(WIN32) && defined(MS_ASYNC) && HAVE_DECL_MMAP
+ 	{
+ 		void	   *p;
+ 		static session_local int	pagesize = 0;
+diff --git a/src/backend/storage/ipc/dsm_impl.c b/src/backend/storage/ipc/dsm_impl.c
+index d66469d08c..7de946c2c3 100644
+--- a/src/backend/storage/ipc/dsm_impl.c
++++ b/src/backend/storage/ipc/dsm_impl.c
+@@ -110,6 +110,9 @@ const struct config_enum_entry dynamic_shared_memory_options[] = {
+ #endif
+ #ifdef USE_DSM_MMAP
+ 	{"mmap", DSM_IMPL_MMAP, false},
++#endif
++#ifdef USE_THREADS_ONLY
++	{"threads", DSM_IMPL_THREADS, false},
+ #endif
+ 	{NULL, 0, false}
+ };
+diff --git a/src/backend/utils/misc/guc_parameters.dat b/src/backend/utils/misc/guc_parameters.dat
+index ade0439ed1..46b265d285 100644
+--- a/src/backend/utils/misc/guc_parameters.dat
++++ b/src/backend/utils/misc/guc_parameters.dat
+@@ -2258,6 +2258,7 @@
+   flags => 'GUC_NOT_IN_SAMPLE',
+   variable => 'IsMultiThreaded',
+   boot_val => 'true',
++  check_hook => 'check_multithreaded',
+ },
+ 
+ { name => 'multixact_member_buffers', type => 'int', context => 'PGC_POSTMASTER', group => 'RESOURCES_MEM',
+diff --git a/src/backend/utils/misc/guc_tables.c b/src/backend/utils/misc/guc_tables.c
+index 6e5b74d7b7..a568045edd 100644
+--- a/src/backend/utils/misc/guc_tables.c
++++ b/src/backend/utils/misc/guc_tables.c
+@@ -457,6 +457,9 @@ static const struct config_enum_entry recovery_init_sync_method_options[] = {
+ };
+ 
+ static const struct config_enum_entry shared_memory_options[] = {
++#ifdef USE_THREADS_ONLY
++	{"threads", SHMEM_TYPE_THREADS, false},
++#else
+ #ifndef WIN32
+ 	{"sysv", SHMEM_TYPE_SYSV, false},
+ #endif
+@@ -466,6 +469,7 @@ static const struct config_enum_entry shared_memory_options[] = {
+ #ifdef WIN32
+ 	{"windows", SHMEM_TYPE_WINDOWS, false},
+ #endif
++#endif							/* USE_THREADS_ONLY */
+ 	{NULL, 0, false}
+ };
+ 
+diff --git a/src/bin/initdb/initdb.c b/src/bin/initdb/initdb.c
+index 14cb79c26b..d9beb32a55 100644
+--- a/src/bin/initdb/initdb.c
++++ b/src/bin/initdb/initdb.c
+@@ -1091,6 +1091,9 @@ set_null_conf(void)
+ static const char *
+ choose_dsm_implementation(void)
+ {
++#ifdef USE_THREADS_ONLY
++	return "threads";
++#else
+ #if defined(HAVE_SHM_OPEN) && !defined(__sun__)
+ 	int			ntries = 10;
+ 	pg_prng_state prng_state;
+@@ -1123,6 +1126,7 @@ choose_dsm_implementation(void)
+ #else
+ 	return "sysv";
+ #endif
++#endif							/* USE_THREADS_ONLY */
+ }
+ 
+ /*
+diff --git a/src/include/pg_config.h.in b/src/include/pg_config.h.in
+index 4f8113c144..7f47ae3998 100644
+--- a/src/include/pg_config.h.in
++++ b/src/include/pg_config.h.in
+@@ -85,10 +85,18 @@
+    don't. */
+ #undef HAVE_DECL_F_FULLFSYNC
+ 
++/* Define to 1 if you have the declaration of `fork', and to 0 if you don't.
++   */
++#undef HAVE_DECL_FORK
++
+ /* Define to 1 if you have the declaration of `memset_s', and to 0 if you
+    don't. */
+ #undef HAVE_DECL_MEMSET_S
+ 
++/* Define to 1 if you have the declaration of `mmap', and to 0 if you don't.
++   */
++#undef HAVE_DECL_MMAP
++
+ /* Define to 1 if you have the declaration of `posix_fadvise', and to 0 if you
+    don't. */
+ #undef HAVE_DECL_POSIX_FADVISE
+@@ -759,6 +767,10 @@
+ /* Define to select SysV-style shared memory. */
+ #undef USE_SYSV_SHARED_MEMORY
+ 
++/* Define to 1 to build a server that can only run as threads, not as
++   processes. */
++#undef USE_THREADS_ONLY
++
+ /* Define to select unnamed POSIX semaphores. */
+ #undef USE_UNNAMED_POSIX_SEMAPHORES
+ 
+diff --git a/src/include/postmaster/fork_process.h b/src/include/postmaster/fork_process.h
+index b6466d486f..7750fab483 100644
+--- a/src/include/postmaster/fork_process.h
++++ b/src/include/postmaster/fork_process.h
+@@ -12,6 +12,8 @@
+ #ifndef FORK_PROCESS_H
+ #define FORK_PROCESS_H
+ 
++#ifndef USE_THREADS_ONLY
+ extern pid_t fork_process(void);
++#endif
+ 
+ #endif							/* FORK_PROCESS_H */
+diff --git a/src/include/storage/dsm_impl.h b/src/include/storage/dsm_impl.h
+index 81d6c1e27c..1f1cd47f81 100644
+--- a/src/include/storage/dsm_impl.h
++++ b/src/include/storage/dsm_impl.h
+@@ -18,12 +18,15 @@
+ #define DSM_IMPL_SYSV			2
+ #define DSM_IMPL_WINDOWS		3
+ #define DSM_IMPL_MMAP			4
++#define DSM_IMPL_THREADS		5
+ 
+ /*
+  * Determine which dynamic shared memory implementations will be supported
+  * on this platform, and which one will be the default.
+  */
+-#ifdef WIN32
++#if defined(USE_THREADS_ONLY)
++#define DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE		DSM_IMPL_THREADS
++#elif defined(WIN32)
+ #define USE_DSM_WINDOWS
+ #define DEFAULT_DYNAMIC_SHARED_MEMORY_TYPE		DSM_IMPL_WINDOWS
+ #else
+diff --git a/src/include/storage/pg_shmem.h b/src/include/storage/pg_shmem.h
+index 93158fe85d..b1a1df9169 100644
+--- a/src/include/storage/pg_shmem.h
++++ b/src/include/storage/pg_shmem.h
+@@ -62,6 +62,7 @@ typedef enum
+ 	SHMEM_TYPE_WINDOWS,
+ 	SHMEM_TYPE_SYSV,
+ 	SHMEM_TYPE_MMAP,
++	SHMEM_TYPE_THREADS,
+ }			PGShmemType;
+ 
+ #ifndef WIN32
+@@ -72,7 +73,9 @@ extern pg_global PGDLLIMPORT void *ShmemProtectiveRegion;
+ #endif
+ extern pg_global PGDLLIMPORT void *UsedShmemSegAddr;
+ 
+-#if !defined(WIN32) && !defined(EXEC_BACKEND)
++#if defined(USE_THREADS_ONLY)
++#define DEFAULT_SHARED_MEMORY_TYPE SHMEM_TYPE_THREADS
++#elif !defined(WIN32) && !defined(EXEC_BACKEND)
+ #define DEFAULT_SHARED_MEMORY_TYPE SHMEM_TYPE_MMAP
+ #elif !defined(WIN32)
+ #define DEFAULT_SHARED_MEMORY_TYPE SHMEM_TYPE_SYSV
+diff --git a/src/include/utils/guc_hooks.h b/src/include/utils/guc_hooks.h
+index 307f4fbaef..57f6b63b4f 100644
+--- a/src/include/utils/guc_hooks.h
++++ b/src/include/utils/guc_hooks.h
+@@ -88,6 +88,7 @@ extern void assign_io_combine_limit(int newval, void *extra);
+ extern void assign_max_wal_size(int newval, void *extra);
+ extern bool check_max_stack_depth(int *newval, void **extra, GucSource source);
+ extern void assign_max_stack_depth(int newval, void *extra);
++extern bool check_multithreaded(bool *newval, void **extra, GucSource source);
+ extern bool check_multixact_member_buffers(int *newval, void **extra,
+ 										   GucSource source);
+ extern bool check_multixact_offset_buffers(int *newval, void **extra,

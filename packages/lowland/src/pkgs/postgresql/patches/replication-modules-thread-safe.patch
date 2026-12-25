@@ -1,0 +1,28 @@
+Mark libpqwalreceiver and pgoutput as thread-safe
+
+Their only state is per session already.
+
+diff --git a/src/backend/replication/libpqwalreceiver/libpqwalreceiver.c b/src/backend/replication/libpqwalreceiver/libpqwalreceiver.c
+index c056619c26..e16ac6e6e3 100644
+--- a/src/backend/replication/libpqwalreceiver/libpqwalreceiver.c
++++ b/src/backend/replication/libpqwalreceiver/libpqwalreceiver.c
+@@ -37,6 +37,7 @@
+ #include "utils/wait_event.h"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "libpqwalreceiver",
+ 					.version = PG_VERSION
+ );
+diff --git a/src/backend/replication/pgoutput/pgoutput.c b/src/backend/replication/pgoutput/pgoutput.c
+index 0d7c62e70d..b45849c0d4 100644
+--- a/src/backend/replication/pgoutput/pgoutput.c
++++ b/src/backend/replication/pgoutput/pgoutput.c
+@@ -37,6 +37,7 @@
+ #include "utils/varlena.h"
+ 
+ PG_MODULE_MAGIC_EXT(
++					.backendmodel = PROCESS_BACKEND | THREAD_BACKEND,
+ 					.name = "pgoutput",
+ 					.version = PG_VERSION
+ );

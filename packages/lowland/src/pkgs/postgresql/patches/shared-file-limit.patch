@@ -1,0 +1,66 @@
+Share the limit on open files between threads
+
+Each backend kept up to max_files_per_process files open, although all threads
+of the server count against one limit. Once it was reached, a new connection
+failed, or anything else that couldn't close a file to try again.
+
+diff --git a/src/backend/storage/file/fd.c b/src/backend/storage/file/fd.c
+index 4dcab84e46..7b8141f185 100644
+--- a/src/backend/storage/file/fd.c
++++ b/src/backend/storage/file/fd.c
+@@ -97,6 +97,7 @@
+ #include "storage/aio.h"
+ #include "storage/fd.h"
+ #include "storage/ipc.h"
++#include "storage/proc.h"
+ #include "utils/guc.h"
+ #include "utils/guc_hooks.h"
+ #include "utils/resowner.h"
+@@ -1046,6 +1047,27 @@ set_max_safe_fds(void)
+ {
+ 	int			usable_fds;
+ 	int			already_open;
++	int			sharers = 1;
++
++	/*
++	 * The threads of a multi-threaded server share one limit, which is often
++	 * low because it's meant for one process.  Use as much as we may, and give
++	 * each thread an equal part.
++	 */
++	if (IsMultiThreaded && IsPostmasterEnvironment)
++	{
++#ifdef HAVE_GETRLIMIT
++		struct rlimit rlim;
++
++		if (getrlimit(RLIMIT_NOFILE, &rlim) == 0 && rlim.rlim_cur < rlim.rlim_max)
++		{
++			rlim.rlim_cur = rlim.rlim_max;
++			if (setrlimit(RLIMIT_NOFILE, &rlim) != 0)
++				ereport(LOG, (errmsg("setrlimit failed: %m")));
++		}
++#endif
++		sharers = MaxBackends + NUM_AUXILIARY_PROCS;
++	}
+ 
+ 	/*----------
+ 	 * We want to set max_safe_fds to
+@@ -1056,10 +1078,18 @@ set_max_safe_fds(void)
+ 	 * additional files.
+ 	 *----------
+ 	 */
+-	count_usable_fds(max_files_per_process,
++	count_usable_fds((int) Min((int64) max_files_per_process * sharers, INT_MAX),
+ 					 &usable_fds, &already_open);
+ 
++	/*
++	 * With threads, don't go below what each needs even if that's too much for
++	 * all of them.  Few connections use all their files, and those that don't
++	 * get one close some of theirs and try again.
++	 */
+ 	max_safe_fds = Min(usable_fds, max_files_per_process);
++	if (sharers > 1)
++		max_safe_fds = Min(max_safe_fds,
++						   Max(usable_fds / sharers, FD_MINFREE + NUM_RESERVED_FDS));
+ 
+ 	/*
+ 	 * Take off the FDs reserved for system() etc.

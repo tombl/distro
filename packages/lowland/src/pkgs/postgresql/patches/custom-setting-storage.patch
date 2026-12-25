@@ -1,0 +1,252 @@
+Give placeholders for custom settings their storage back
+
+SET on a setting with an unknown prefix called a null function pointer.
+
+diff --git a/src/backend/utils/misc/guc.c b/src/backend/utils/misc/guc.c
+index 5e6be6b667..1ac40d2a6d 100644
+--- a/src/backend/utils/misc/guc.c
++++ b/src/backend/utils/misc/guc.c
+@@ -711,7 +711,7 @@ guc_free(void *ptr)
+ static bool
+ string_field_used(struct config_generic *conf, char *strval)
+ {
+-	if (strval == *(conf->_string.variable_addr()) ||
++	if (strval == *(string_variable_addr(conf)) ||
+ 		strval == conf->_string.reset_val ||
+ 		strval == conf->_string.boot_val)
+ 		return true;
+@@ -780,6 +780,20 @@ set_extra_field(struct config_generic *gconf, void **field, void *newval)
+ 		guc_free(oldval);
+ }
+ 
++/*
++ * Get the address of a string variable.  Placeholders have no variable_addr
++ * function, their value follows the struct.
++ */
++char **
++string_variable_addr(struct config_generic *gconf)
++{
++	Assert(gconf->vartype == PGC_STRING);
++
++	if (gconf->flags & GUC_CUSTOM_PLACEHOLDER)
++		return (char **) (gconf + 1);
++	return gconf->_string.variable_addr();
++}
++
+ /*
+  * Support for copying a variable's active value into a stack entry.
+  * The "extra" field associated with the active value is copied, too.
+@@ -802,7 +816,7 @@ set_stack_value(struct config_generic *gconf, config_var_value *val)
+ 			val->val.realval = *gconf->_real.variable_addr();
+ 			break;
+ 		case PGC_STRING:
+-			set_string_field(gconf, &(val->val.stringval), *gconf->_string.variable_addr());
++			set_string_field(gconf, &(val->val.stringval), *string_variable_addr(gconf));
+ 			break;
+ 		case PGC_ENUM:
+ 			val->val.enumval = *gconf->_enum.variable_addr();
+@@ -1098,11 +1112,9 @@ add_placeholder_variable(const char *name, int elevel)
+ 
+ 	/*
+ 	 * The char* is allocated at the end of the struct since we have no
+-	 * 'static' place to point to.  Note that the current value, as well as
++	 * 'static' place to point to, see string_variable_addr().  Note that the current value, as well as
+ 	 * the boot and reset values, start out NULL.
+ 	 */
+-	// FIXME
+-	//var->_string.variable = (char **) (var + 1);
+ 
+ 	if (!add_guc_variable(var, elevel))
+ 	{
+@@ -1375,12 +1387,12 @@ check_GUC_init(const struct config_generic *gconf)
+ 			{
+ 				const struct config_string *conf = &gconf->_string;
+ 
+-				if (*conf->variable_addr() != NULL &&
++				if (*string_variable_addr(gconf) != NULL &&
+ 					(conf->boot_val == NULL ||
+-					 strcmp(*conf->variable_addr(), conf->boot_val) != 0))
++					 strcmp(*string_variable_addr(gconf), conf->boot_val) != 0))
+ 				{
+ 					elog(LOG, "GUC (PGC_STRING) %s, boot_val=%s, C-var=%s",
+-						 gconf->name, conf->boot_val ? conf->boot_val : "<null>", *conf->variable_addr());
++						 gconf->name, conf->boot_val ? conf->boot_val : "<null>", *string_variable_addr(gconf));
+ 					return false;
+ 				}
+ 				break;
+@@ -1627,7 +1639,7 @@ InitializeOneGUCOption(struct config_generic *gconf)
+ 						 gconf->name, newval ? newval : "");
+ 				if (conf->assign_hook)
+ 					conf->assign_hook(newval, extra);
+-				*conf->variable_addr() = conf->reset_val = newval;
++				*string_variable_addr(gconf) = conf->reset_val = newval;
+ 				break;
+ 			}
+ 		case PGC_ENUM:
+@@ -1767,8 +1779,8 @@ SelectConfigFiles(const char *userDoption, const char *progname)
+ 	 */
+ 	data_directory_rec =
+ 		find_option("data_directory", false, false, PANIC);
+-	if (*data_directory_rec->_string.variable_addr())
+-		SetDataDir(*data_directory_rec->_string.variable_addr());
++	if (*string_variable_addr(data_directory_rec))
++		SetDataDir(*string_variable_addr(data_directory_rec));
+ 	else if (configdir)
+ 		SetDataDir(configdir);
+ 	else
+@@ -2002,7 +2014,7 @@ ResetAllOptions(void)
+ 					if (conf->assign_hook)
+ 						conf->assign_hook(conf->reset_val,
+ 										  gconf->reset_extra);
+-					set_string_field(gconf, conf->variable_addr(), conf->reset_val);
++					set_string_field(gconf, string_variable_addr(gconf), conf->reset_val);
+ 					set_extra_field(gconf, &gconf->extra,
+ 									gconf->reset_extra);
+ 					break;
+@@ -2394,12 +2406,12 @@ AtEOXact_GUC(bool isCommit, int nestLevel)
+ 							char	   *newval = newvalue.val.stringval;
+ 							void	   *newextra = newvalue.extra;
+ 
+-							if (*conf->variable_addr() != newval ||
++							if (*string_variable_addr(gconf) != newval ||
+ 								gconf->extra != newextra)
+ 							{
+ 								if (conf->assign_hook)
+ 									conf->assign_hook(newval, newextra);
+-								set_string_field(gconf, conf->variable_addr(), newval);
++								set_string_field(gconf, string_variable_addr(gconf), newval);
+ 								set_extra_field(gconf, &gconf->extra,
+ 												newextra);
+ 								changed = true;
+@@ -3981,9 +3993,9 @@ set_config_with_handle(const char *name, config_handle *handle,
+ 					bool		newval_different;
+ 
+ 					/* newval shouldn't be NULL, so we're a bit sloppy here */
+-					newval_different = (*conf->variable_addr() == NULL ||
++					newval_different = (*string_variable_addr(record) == NULL ||
+ 										newval == NULL ||
+-										strcmp(*conf->variable_addr(), newval) != 0);
++										strcmp(*string_variable_addr(record), newval) != 0);
+ 
+ 					/* Release newval, unless it's reset_val */
+ 					if (newval && !string_field_used(record, newval))
+@@ -4013,7 +4025,7 @@ set_config_with_handle(const char *name, config_handle *handle,
+ 
+ 					if (conf->assign_hook)
+ 						conf->assign_hook(newval, newextra);
+-					set_string_field(record, conf->variable_addr(), newval);
++					set_string_field(record, string_variable_addr(record), newval);
+ 					set_extra_field(record, &record->extra,
+ 									newextra);
+ 					set_guc_source(record, source);
+@@ -4312,8 +4324,8 @@ GetConfigOption(const char *name, bool missing_ok, bool restrict_privileged)
+ 			return buffer;
+ 
+ 		case PGC_STRING:
+-			return *record->_string.variable_addr() ?
+-				*record->_string.variable_addr() : "";
++			return *string_variable_addr(record) ?
++				*string_variable_addr(record) : "";
+ 
+ 		case PGC_ENUM:
+ 			return config_enum_lookup_by_value(record,
+@@ -4940,7 +4952,7 @@ define_custom_variable(struct config_generic *variable)
+ 
+ 	/* Now, apply current and stacked values, in the order they were stacked */
+ 	reapply_stacked_values(variable, pHolder, pHolder->stack,
+-						   *(pHolder->_string.variable_addr()),
++						   *(string_variable_addr(pHolder)),
+ 						   pHolder->scontext, pHolder->source,
+ 						   pHolder->srole);
+ 
+@@ -5061,7 +5073,7 @@ free_placeholder(struct config_generic *pHolder)
+ {
+ 	/* Placeholders are always STRING type, so free their values */
+ 	Assert(pHolder->vartype == PGC_STRING);
+-	set_string_field(pHolder, pHolder->_string.variable_addr(), NULL);
++	set_string_field(pHolder, string_variable_addr(pHolder), NULL);
+ 	set_string_field(pHolder, &pHolder->_string.reset_val, NULL);
+ 
+ 	guc_free(unconstify(char *, pHolder->name));
+@@ -5323,13 +5335,13 @@ get_explain_guc_options(int *num)
+ 					struct config_string *lconf = &conf->_string;
+ 
+ 					if (lconf->boot_val == NULL &&
+-						*lconf->variable_addr() == NULL)
++						*string_variable_addr(conf) == NULL)
+ 						modified = false;
+ 					else if (lconf->boot_val == NULL ||
+-							 *lconf->variable_addr() == NULL)
++							 *string_variable_addr(conf) == NULL)
+ 						modified = true;
+ 					else
+-						modified = (strcmp(lconf->boot_val, *(lconf->variable_addr())) != 0);
++						modified = (strcmp(lconf->boot_val, *(string_variable_addr(conf))) != 0);
+ 				}
+ 				break;
+ 
+@@ -5473,8 +5485,8 @@ ShowGUCOption(const struct config_generic *record, bool use_units)
+ 
+ 				if (conf->show_hook)
+ 					val = conf->show_hook();
+-				else if (*conf->variable_addr() && **conf->variable_addr())
+-					val = *conf->variable_addr();
++				else if (*string_variable_addr(record) && **string_variable_addr(record))
++					val = *string_variable_addr(record);
+ 				else
+ 					val = "";
+ 			}
+@@ -5555,8 +5567,8 @@ write_one_nondefault_variable(FILE *fp, struct config_generic *gconf)
+ 			{
+ 				struct config_string *conf = &gconf->_string;
+ 
+-				if (*conf->variable_addr())
+-					fprintf(fp, "%s", *conf->variable_addr());
++				if (*string_variable_addr(gconf))
++					fprintf(fp, "%s", *string_variable_addr(gconf));
+ 			}
+ 			break;
+ 
+@@ -5846,8 +5858,8 @@ estimate_variable_size(struct config_generic *gconf)
+ 				 * Although this is not physically the same value, GUC
+ 				 * generally treats a NULL the same as empty string.
+ 				 */
+-				if (*conf->variable_addr())
+-					valsize = strlen(*conf->variable_addr());
++				if (*string_variable_addr(gconf))
++					valsize = strlen(*string_variable_addr(gconf));
+ 				else
+ 					valsize = 0;
+ 			}
+@@ -6006,7 +6018,7 @@ serialize_variable(char **destptr, Size *maxbytes,
+ 
+ 				/* NULL becomes empty string, see estimate_variable_size() */
+ 				do_serialize(destptr, maxbytes, "%s",
+-							 *conf->variable_addr() ? *conf->variable_addr() : "");
++							 *string_variable_addr(gconf) ? *string_variable_addr(gconf) : "");
+ 			}
+ 			break;
+ 
+@@ -6202,8 +6214,8 @@ RestoreGUCState(void *gucstate)
+ 				{
+ 					struct config_string *conf = &gconf->_string;
+ 
+-					guc_free(*conf->variable_addr());
+-					if (conf->reset_val && conf->reset_val != *conf->variable_addr())
++					guc_free(*string_variable_addr(gconf));
++					if (conf->reset_val && conf->reset_val != *string_variable_addr(gconf))
+ 						guc_free(conf->reset_val);
+ 					break;
+ 				}
+diff --git a/src/include/utils/guc_tables.h b/src/include/utils/guc_tables.h
+index ba972d1cd8..b6e3e13f23 100644
+--- a/src/include/utils/guc_tables.h
++++ b/src/include/utils/guc_tables.h
+@@ -325,6 +325,7 @@ extern bool ConfigOptionIsVisible(const struct config_generic *conf);
+ 
+ /* get the current set of variables */
+ extern struct config_generic **get_guc_variables(int *num_vars);
++extern char **string_variable_addr(struct config_generic *gconf);
+ 
+ extern void build_guc_variables(void);
+ 

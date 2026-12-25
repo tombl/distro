@@ -1,0 +1,14 @@
+postmaster: include <pthread.h> for pthread_join()
+
+diff --git a/src/backend/postmaster/postmaster.c b/src/backend/postmaster/postmaster.c
+index 21c620fba7..2990361559 100644
+--- a/src/backend/postmaster/postmaster.c
++++ b/src/backend/postmaster/postmaster.c
+@@ -75,6 +75,7 @@
+ #include <fcntl.h>
+ #include <sys/param.h>
+ #include <netdb.h>
++#include <pthread.h>
+ #include <limits.h>
+ 
+ #ifdef USE_BONJOUR

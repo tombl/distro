@@ -1,0 +1,689 @@
+Link the server's own modules into it with --enable-static-modules
+
+Platforms without dlopen() need PL/pgSQL, the Snowball dictionaries and the
+encoding conversions too; initdb already uses them. Each module's Makefile
+builds a static library, the names that all modules share get the module's
+name as a prefix, and dfmgr.c looks functions up in a generated table. libpq
+is only a static library then as well.
+
+diff --git a/configure b/configure
+index 46d7072e56..f6768a9d5f 100755
+--- a/configure
++++ b/configure
+@@ -782,6 +782,7 @@ GENHTML
+ LCOV
+ GCOV
+ enable_debug
++enable_static_modules
+ enable_rpath
+ default_port
+ WANTED_LANGUAGES
+@@ -846,6 +847,7 @@ enable_integer_datetimes
+ enable_nls
+ with_pgport
+ enable_rpath
++enable_static_modules
+ enable_debug
+ enable_profiling
+ enable_coverage
+@@ -1547,6 +1549,8 @@ Optional Features:
+                           enable Native Language Support
+   --disable-rpath         do not embed shared library search path in
+                           executables
++  --enable-static-modules link the server's own modules into it, instead of
++                          loading them
+   --enable-debug          build with debugging symbols (-g)
+   --enable-profiling      build with profiling enabled
+   --enable-coverage       build with coverage testing instrumentation
+@@ -3295,6 +3299,37 @@ fi
+ 
+ 
+ 
++#
++# --enable-static-modules links the server's own modules into it, for platforms
++# that cannot load them
++#
++
++
++# Check whether --enable-static-modules was given.
++if test "${enable_static_modules+set}" = set; then :
++  enableval=$enable_static_modules;
++  case $enableval in
++    yes)
++
++$as_echo "#define USE_STATIC_MODULES 1" >>confdefs.h
++
++      ;;
++    no)
++      :
++      ;;
++    *)
++      as_fn_error $? "no argument expected for --enable-static-modules option" "$LINENO" 5
++      ;;
++  esac
++
++else
++  enable_static_modules=no
++
++fi
++
++
++
++
+ #
+ # --enable-debug adds -g to compiler flags
+ #
+@@ -19696,7 +19731,9 @@ fi
+ # macOS uses -export_dynamic instead.  (On macOS, the option is only
+ # needed when also using -flto, but we add it anyway since it's
+ # harmless.)
+-{ $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $CC supports -Wl,--export-dynamic, for LDFLAGS_EX_BE" >&5
++# Without modules to load, nothing needs the exports.
++if test "$enable_static_modules" != yes; then
++  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $CC supports -Wl,--export-dynamic, for LDFLAGS_EX_BE" >&5
+ $as_echo_n "checking whether $CC supports -Wl,--export-dynamic, for LDFLAGS_EX_BE... " >&6; }
+ if ${pgac_cv_prog_cc_LDFLAGS_EX_BE__Wl___export_dynamic+:} false; then :
+   $as_echo_n "(cached) " >&6
+@@ -19734,8 +19771,8 @@ if test x"$pgac_cv_prog_cc_LDFLAGS_EX_BE__Wl___export_dynamic" = x"yes"; then
+   LDFLAGS_EX_BE="${LDFLAGS_EX_BE} -Wl,--export-dynamic"
+ fi
+ 
+-if test x"$LDFLAGS_EX_BE" = x""; then
+-  { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $CC supports -Wl,-export_dynamic, for LDFLAGS_EX_BE" >&5
++  if test x"$LDFLAGS_EX_BE" = x""; then
++    { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $CC supports -Wl,-export_dynamic, for LDFLAGS_EX_BE" >&5
+ $as_echo_n "checking whether $CC supports -Wl,-export_dynamic, for LDFLAGS_EX_BE... " >&6; }
+ if ${pgac_cv_prog_cc_LDFLAGS_EX_BE__Wl__export_dynamic+:} false; then :
+   $as_echo_n "(cached) " >&6
+@@ -19773,6 +19810,7 @@ if test x"$pgac_cv_prog_cc_LDFLAGS_EX_BE__Wl__export_dynamic" = x"yes"; then
+   LDFLAGS_EX_BE="${LDFLAGS_EX_BE} -Wl,-export_dynamic"
+ fi
+ 
++  fi
+ fi
+ 
+ 
+diff --git a/configure.ac b/configure.ac
+index 5606969cb7..3f9457e7da 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -181,6 +181,16 @@ PGAC_ARG_BOOL(enable, rpath, yes,
+               [do not embed shared library search path in executables])
+ AC_SUBST(enable_rpath)
+ 
++#
++# --enable-static-modules links the server's own modules into it, for platforms
++# that cannot load them
++#
++PGAC_ARG_BOOL(enable, static-modules, no,
++              [link the server's own modules into it, instead of loading them],
++              [AC_DEFINE([USE_STATIC_MODULES], 1,
++                         [Define to 1 to link the server's own modules into it, instead of loading them. (--enable-static-modules)])])
++AC_SUBST(enable_static_modules)
++
+ #
+ # --enable-debug adds -g to compiler flags
+ #
+@@ -2537,9 +2547,12 @@ fi
+ # macOS uses -export_dynamic instead.  (On macOS, the option is only
+ # needed when also using -flto, but we add it anyway since it's
+ # harmless.)
+-PGAC_PROG_CC_LD_VARFLAGS_OPT(LDFLAGS_EX_BE, [-Wl,--export-dynamic], $link_test_func)
+-if test x"$LDFLAGS_EX_BE" = x""; then
+-  PGAC_PROG_CC_LD_VARFLAGS_OPT(LDFLAGS_EX_BE, [-Wl,-export_dynamic], $link_test_func)
++# Without modules to load, nothing needs the exports.
++if test "$enable_static_modules" != yes; then
++  PGAC_PROG_CC_LD_VARFLAGS_OPT(LDFLAGS_EX_BE, [-Wl,--export-dynamic], $link_test_func)
++  if test x"$LDFLAGS_EX_BE" = x""; then
++    PGAC_PROG_CC_LD_VARFLAGS_OPT(LDFLAGS_EX_BE, [-Wl,-export_dynamic], $link_test_func)
++  fi
+ fi
+ AC_SUBST(LDFLAGS_EX_BE)
+ 
+diff --git a/src/Makefile.global.in b/src/Makefile.global.in
+index cef1ad7f87..037dceffb0 100644
+--- a/src/Makefile.global.in
++++ b/src/Makefile.global.in
+@@ -205,6 +205,7 @@ with_system_tzdata = @with_system_tzdata@
+ with_uuid	= @with_uuid@
+ with_zlib	= @with_zlib@
+ enable_rpath	= @enable_rpath@
++enable_static_modules	= @enable_static_modules@
+ enable_nls	= @enable_nls@
+ enable_debug	= @enable_debug@
+ enable_dtrace	= @enable_dtrace@
+@@ -583,6 +584,11 @@ ifeq ($(enable_rpath), yes)
+ LDFLAGS += $(rpath)
+ endif
+ 
++# With --enable-static-modules, the modules that are linked into the server,
++# as NAME=DIRECTORY
++STATIC_MODULES	= plpgsql=src/pl/plpgsql/src dict_snowball=src/backend/snowball \
++	$(foreach dir,$(wildcard $(top_srcdir)/src/backend/utils/mb/conversion_procs/*/),$(notdir $(patsubst %/,%,$(dir)))=$(patsubst $(top_srcdir)/%/,%,$(dir)))
++
+ # Show the DLSUFFIX to build scripts (e.g. buildfarm)
+ .PHONY: show_dl_suffix
+ show_dl_suffix:
+diff --git a/src/Makefile.shlib b/src/Makefile.shlib
+index cd1543550c..3b7a0dbb64 100644
+--- a/src/Makefile.shlib
++++ b/src/Makefile.shlib
+@@ -245,7 +245,17 @@ endif
+ 
+ .PHONY: all-lib all-static-lib all-shared-lib
+ 
++# With --enable-static-modules, libraries are only static: src/backend/Makefile
++# links those of the server's modules into the server.
++ifeq ($(enable_static_modules), yes)
++all-lib: all-static-lib
++all-shared-lib: all-static-lib
++ifndef soname
++override CPPFLAGS += -DSTATIC_MODULE=$(NAME)
++endif
++else
+ all-lib: all-shared-lib
++endif
+ ifdef soname
+ # no static library when building a dynamically loadable module
+ all-lib: all-static-lib
+@@ -254,7 +264,9 @@ endif
+ 
+ all-static-lib: $(stlib)
+ 
++ifneq ($(enable_static_modules), yes)
+ all-shared-lib: $(shlib)
++endif
+ 
+ # In this rule, "touch $@" works around a problem on some platforms wherein
+ # ar updates the library file's mod time with a value calculated to
+@@ -387,7 +399,9 @@ endif # PORTNAME == cygwin || PORTNAME == win32
+ ##
+ 
+ .PHONY: install-lib install-lib-static install-lib-shared installdirs-lib
++ifneq ($(enable_static_modules), yes)
+ install-lib: install-lib-shared
++endif
+ ifdef soname
+ install-lib: install-lib-static
+ install-lib: install-lib-pc
+diff --git a/src/backend/Makefile b/src/backend/Makefile
+index 82156eff3c..27c486cce4 100644
+--- a/src/backend/Makefile
++++ b/src/backend/Makefile
+@@ -66,6 +66,11 @@ OBJS = \
+ 	$(top_builddir)/src/common/libpgcommon_srv.a \
+ 	$(top_builddir)/src/port/libpgport_srv.a
+ 
++ifeq ($(enable_static_modules), yes)
++STATIC_MODULE_LIBS = $(foreach module,$(STATIC_MODULES),$(top_builddir)/$(lastword $(subst =, ,$(module)))/lib$(firstword $(subst =, ,$(module))).a)
++OBJS += $(STATIC_MODULE_LIBS)
++endif
++
+ # We put libpgport and libpgcommon into OBJS, so remove it from LIBS.
+ LIBS := $(filter-out -lpgport -lpgcommon, $(LIBS))
+ # The backend conditionally needs libraries that most executables don't need.
+@@ -140,6 +145,13 @@ endif # aix
+ 
+ $(top_builddir)/src/port/libpgport_srv.a: | submake-libpgport
+ 
++$(STATIC_MODULE_LIBS): submake-static-modules ;
++
++# Unconditional too, the modules know their own dependencies.
++.PHONY: submake-static-modules
++submake-static-modules: | submake-generated-headers
++	+@for dir in $(dir $(STATIC_MODULE_LIBS)); do $(MAKE) -C $$dir all-static-lib || exit; done
++
+ 
+ # The following targets are specified in make commands that appear in
+ # the make files in our subdirectories. Note that it's important we
+diff --git a/src/backend/utils/fmgr/.gitignore b/src/backend/utils/fmgr/.gitignore
+new file mode 100644
+index 0000000000..231487288e
+--- /dev/null
++++ b/src/backend/utils/fmgr/.gitignore
+@@ -0,0 +1 @@
++/static_modules.c
+diff --git a/src/backend/utils/fmgr/Makefile b/src/backend/utils/fmgr/Makefile
+index ceffb807fb..245ac46a4b 100644
+--- a/src/backend/utils/fmgr/Makefile
++++ b/src/backend/utils/fmgr/Makefile
+@@ -17,4 +17,15 @@ OBJS = \
+ 	fmgr.o \
+ 	funcapi.o
+ 
++ifeq ($(enable_static_modules), yes)
++OBJS += static_modules.o
++endif
++
+ include $(top_srcdir)/src/backend/common.mk
++
++static_modules.c: gen_static_modules.pl $(top_builddir)/src/Makefile.global $(wildcard $(foreach module,$(STATIC_MODULES),$(top_srcdir)/$(lastword $(subst =, ,$(module)))/*.c))
++	$(PERL) $< $(subst =,=$(top_srcdir)/,$(STATIC_MODULES)) > $@
++
++clean distclean: clean-static-modules
++clean-static-modules:
++	rm -f static_modules.c static_modules.o
+diff --git a/src/backend/utils/fmgr/dfmgr.c b/src/backend/utils/fmgr/dfmgr.c
+index 5d583fcc90..37b7dbb025 100644
+--- a/src/backend/utils/fmgr/dfmgr.c
++++ b/src/backend/utils/fmgr/dfmgr.c
+@@ -26,6 +26,7 @@
+ #include "storage/fd.h"
+ #include "storage/shmem.h"
+ #include "utils/hsearch.h"
++#include "utils/static_modules.h"
+ 
+ 
+ /* signature for PostgreSQL-specific library init function */
+@@ -69,6 +70,9 @@ static session_local DynamicFileList *file_tail = NULL;
+ suset_guc char	   *Dynamic_library_path;
+ 
+ static void *internal_load_library(const char *libname);
++static void *open_library(const char *libname, char **error);
++static void *lookup_symbol(void *handle, const char *symbol);
++static void close_library(void *handle);
+ pg_noreturn static void incompatible_module_error(const char *libname,
+ 												  const Pg_abi_values *module_magic_data);
+ static char *expand_dynamic_library_name(const char *name);
+@@ -125,7 +129,7 @@ load_external_function(const char *filename, const char *funcname,
+ 		*filehandle = lib_handle;
+ 
+ 	/* Look up the function within the library. */
+-	retval = dlsym(lib_handle, funcname);
++	retval = lookup_symbol(lib_handle, funcname);
+ 
+ 	if (retval == NULL && signalNotFound)
+ 		ereport(ERROR,
+@@ -170,7 +174,7 @@ load_file(const char *filename, bool restricted)
+ void *
+ lookup_external_function(void *filehandle, const char *funcname)
+ {
+-	return dlsym(filehandle, funcname);
++	return lookup_symbol(filehandle, funcname);
+ }
+ 
+ 
+@@ -191,7 +195,9 @@ internal_load_library(const char *libname)
+ 	DynamicFileList *file_scanner;
+ 	PGModuleMagicFunction magic_func;
+ 	char	   *load_error;
++#ifndef USE_STATIC_MODULES
+ 	struct stat stat_buf;
++#endif
+ 	PG_init_t	PG_init;
+ 
+ 	/*
+@@ -208,6 +214,7 @@ internal_load_library(const char *libname)
+ 		/*
+ 		 * Check for same files - different paths (ie, symlink or link)
+ 		 */
++#ifndef USE_STATIC_MODULES
+ 		if (stat(libname, &stat_buf) == -1)
+ 			ereport(ERROR,
+ 					(errcode_for_file_access(),
+@@ -219,6 +226,7 @@ internal_load_library(const char *libname)
+ 			 !SAME_INODE(stat_buf, *file_scanner);
+ 			 file_scanner = file_scanner->next)
+ 			;
++#endif
+ 	}
+ 
+ 	if (file_scanner == NULL)
+@@ -235,16 +243,17 @@ internal_load_library(const char *libname)
+ 
+ 		MemSet(file_scanner, 0, offsetof(DynamicFileList, filename));
+ 		strcpy(file_scanner->filename, libname);
++#ifndef USE_STATIC_MODULES
+ 		file_scanner->device = stat_buf.st_dev;
+-#ifndef WIN32
++#endif
++#if !defined(WIN32) && !defined(USE_STATIC_MODULES)
+ 		file_scanner->inode = stat_buf.st_ino;
+ #endif
+ 		file_scanner->next = NULL;
+ 
+-		file_scanner->handle = dlopen(file_scanner->filename, RTLD_NOW | RTLD_GLOBAL);
++		file_scanner->handle = open_library(file_scanner->filename, &load_error);
+ 		if (file_scanner->handle == NULL)
+ 		{
+-			load_error = dlerror();
+ 			free(file_scanner);
+ 			/* errcode_for_file_access might not be appropriate here? */
+ 			ereport(ERROR,
+@@ -255,7 +264,7 @@ internal_load_library(const char *libname)
+ 
+ 		/* Check the magic function to determine compatibility */
+ 		magic_func = (PGModuleMagicFunction)
+-			dlsym(file_scanner->handle, PG_MAGIC_FUNCTION_NAME_STRING);
++			lookup_symbol(file_scanner->handle, PG_MAGIC_FUNCTION_NAME_STRING);
+ 		if (magic_func)
+ 		{
+ 			const Pg_magic_struct *magic_data_ptr = (*magic_func) ();
+@@ -268,7 +277,7 @@ internal_load_library(const char *libname)
+ 				Pg_magic_struct module_magic_data = *magic_data_ptr;
+ 
+ 				/* try to close library */
+-				dlclose(file_scanner->handle);
++				close_library(file_scanner->handle);
+ 				free(file_scanner);
+ 
+ 				/* issue suitable complaint */
+@@ -292,7 +301,7 @@ internal_load_library(const char *libname)
+ 		else
+ 		{
+ 			/* try to close library */
+-			dlclose(file_scanner->handle);
++			close_library(file_scanner->handle);
+ 			free(file_scanner);
+ 			/* complain */
+ 			ereport(ERROR,
+@@ -304,7 +313,7 @@ internal_load_library(const char *libname)
+ 		/*
+ 		 * If the library has a _PG_init() function, call it.
+ 		 */
+-		PG_init = (PG_init_t) dlsym(file_scanner->handle, "_PG_init");
++		PG_init = (PG_init_t) lookup_symbol(file_scanner->handle, "_PG_init");
+ 		if (PG_init)
+ 			(*PG_init) ();
+ 
+@@ -319,6 +328,75 @@ internal_load_library(const char *libname)
+ 	return file_scanner->handle;
+ }
+ 
++/*
++ * open_library, lookup_symbol, close_library: access to the module itself
++ *
++ * If open_library() fails, it returns NULL and sets *error to the reason.
++ */
++#ifdef USE_STATIC_MODULES
++
++static void *
++open_library(const char *libname, char **error)
++{
++	/* The server's own modules are the only ones that can be in $libdir */
++	if (strncmp(libname, "$libdir/", 8) == 0)
++		libname += 8;
++
++	for (const StaticModule *module = static_modules; module->name; module++)
++	{
++		if (strcmp(module->name, libname) == 0)
++			return unconstify(StaticModule *, module);
++	}
++
++	*error = _("This server can only use the modules that are linked into it.");
++	return NULL;
++}
++
++static void *
++lookup_symbol(void *handle, const char *symbol)
++{
++	const StaticModule *module = handle;
++
++	for (const StaticModuleSymbol *s = module->symbols; s->name; s++)
++	{
++		if (strcmp(s->name, symbol) == 0)
++			return (void *) s->address;
++	}
++	return NULL;
++}
++
++static void
++close_library(void *handle)
++{
++	/* linked in, stays */
++}
++
++#else
++
++static void *
++open_library(const char *libname, char **error)
++{
++	void	   *handle = dlopen(libname, RTLD_NOW | RTLD_GLOBAL);
++
++	if (handle == NULL)
++		*error = dlerror();
++	return handle;
++}
++
++static void *
++lookup_symbol(void *handle, const char *symbol)
++{
++	return dlsym(handle, symbol);
++}
++
++static void
++close_library(void *handle)
++{
++	dlclose(handle);
++}
++
++#endif							/* USE_STATIC_MODULES */
++
+ /*
+  * Report a suitable error for an incompatible magic block.
+  */
+@@ -481,6 +559,11 @@ expand_dynamic_library_name(const char *name)
+ 
+ 	Assert(name);
+ 
++#ifdef USE_STATIC_MODULES
++	/* No files to look for, open_library() knows the modules by name */
++	return pstrdup(name);
++#endif
++
+ 	have_slash = (first_dir_separator(name) != NULL);
+ 
+ 	if (!have_slash)
+diff --git a/src/backend/utils/fmgr/gen_static_modules.pl b/src/backend/utils/fmgr/gen_static_modules.pl
+new file mode 100755
+index 0000000000..ba88940b5b
+--- /dev/null
++++ b/src/backend/utils/fmgr/gen_static_modules.pl
+@@ -0,0 +1,75 @@
++#!/usr/bin/perl
++#----------------------------------------------------------------------
++#
++# gen_static_modules.pl
++#    Perl script that generates static_modules.c, the table of functions
++#    in modules that are linked into the server.
++#
++# Usage: gen_static_modules.pl NAME=DIR ... > static_modules.c
++#
++# NAME is the name of a module and DIR is where its C files are.
++#
++# Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group
++#
++# src/backend/utils/fmgr/gen_static_modules.pl
++#
++#----------------------------------------------------------------------
++
++use strict;
++use warnings FATAL => 'all';
++
++my $decls = '';
++my $tables = '';
++my $modules = '';
++
++foreach my $arg (@ARGV)
++{
++	my ($name, $dir) = $arg =~ /^(\w+)=(.+)$/
++	  or die "$0: expected NAME=DIR, got \"$arg\"\n";
++	my @files = sort glob("$dir/*.c") or die "$0: no C files in \"$dir\"\n";
++	my (@functions, $has_magic, $has_init);
++
++	foreach my $file (@files)
++	{
++		open(my $fh, '<', $file) or die "$0: could not open \"$file\": $!\n";
++		while (<$fh>)
++		{
++			push @functions, $1 if /^PG_FUNCTION_INFO_V1\((\w+)\)/;
++			$has_magic = 1 if /^PG_MODULE_MAGIC/;
++			$has_init = 1 if /^_PG_init\(void\)$/;
++		}
++		close($fh);
++	}
++	die "$0: no PG_MODULE_MAGIC in \"$dir\"\n" if !$has_magic;
++
++	my @symbols = (
++		[ 'Pg_magic_func', "${name}_Pg_magic_func" ],
++		$has_init ? [ '_PG_init', "${name}__PG_init" ] : (),
++		map { ([ $_, $_ ], [ "pg_finfo_$_", "pg_finfo_$_" ]) } @functions);
++
++	$decls .= "extern const Pg_magic_struct *${name}_Pg_magic_func(void);\n";
++	$decls .= "extern void ${name}__PG_init(void);\n" if $has_init;
++	$decls .=
++	  "extern Datum $_(PG_FUNCTION_ARGS);\nextern const Pg_finfo_record *pg_finfo_$_(void);\n"
++	  foreach @functions;
++
++	$tables .= "static const StaticModuleSymbol ${name}_symbols[] = {\n";
++	$tables .= "\t{\"$_->[0]\", (void (*) (void)) $_->[1]},\n" foreach @symbols;
++	$tables .= "\t{NULL, NULL}\n};\n\n";
++
++	$modules .= "\t{\"$name\", ${name}_symbols},\n";
++}
++
++print <<EOM;
++/* generated by src/backend/utils/fmgr/gen_static_modules.pl, do not edit */
++
++#include "postgres.h"
++
++#include "fmgr.h"
++#include "utils/static_modules.h"
++
++$decls
++${tables}const StaticModule static_modules[] = {
++$modules\t{NULL, NULL}
++};
++EOM
+diff --git a/src/include/fmgr.h b/src/include/fmgr.h
+index d14c48de0b..3cc9502b3d 100644
+--- a/src/include/fmgr.h
++++ b/src/include/fmgr.h
+@@ -426,6 +426,17 @@ CppConcat(pg_finfo_,funcname) (void) \
+ extern int no_such_variable
+ 
+ 
++/*
++ * Modules that are linked into the server share one namespace.  Functions
++ * that every module may define get the module's name, which Makefile.shlib
++ * passes in STATIC_MODULE, as a prefix.
++ */
++#ifdef STATIC_MODULE
++#define STATIC_MODULE_SYMBOL(symbol) STATIC_MODULE_SYMBOL_(STATIC_MODULE, symbol)
++#define STATIC_MODULE_SYMBOL_(module, symbol) STATIC_MODULE_SYMBOL__(module, symbol)
++#define STATIC_MODULE_SYMBOL__(module, symbol) module##_##symbol
++#endif
++
+ /*
+  * Declare _PG_init centrally. Historically each shared library had its own
+  * declaration; but now that we want to mark these PGDLLEXPORT, using central
+@@ -433,6 +444,9 @@ extern int no_such_variable
+  * declarations in extensions will continue to work if fmgr.h is included
+  * before them, otherwise compilation for Windows will fail.
+  */
++#ifdef STATIC_MODULE
++#define _PG_init STATIC_MODULE_SYMBOL(_PG_init)
++#endif
+ extern PGDLLEXPORT void _PG_init(void);
+ 
+ 
+@@ -520,7 +534,11 @@ StaticAssertDecl(sizeof(FMGR_ABI_EXTRA) <= sizeof(((Pg_abi_values *) 0)->abi_ext
+  */
+ typedef const Pg_magic_struct *(*PGModuleMagicFunction) (void);
+ 
++#ifdef STATIC_MODULE
++#define PG_MAGIC_FUNCTION_NAME STATIC_MODULE_SYMBOL(Pg_magic_func)
++#else
+ #define PG_MAGIC_FUNCTION_NAME Pg_magic_func
++#endif
+ #define PG_MAGIC_FUNCTION_NAME_STRING "Pg_magic_func"
+ 
+ #define PG_MODULE_MAGIC \
+diff --git a/src/include/mb/pg_wchar.h b/src/include/mb/pg_wchar.h
+index deee2a832c..6d41cb896a 100644
+--- a/src/include/mb/pg_wchar.h
++++ b/src/include/mb/pg_wchar.h
+@@ -477,8 +477,12 @@ unicode_utf8len(char32_t c)
+  * differ from the current version's.)  The nominal function names are what
+  * are actually used in and exported by libpq, while the names exported by
+  * libpgcommon.a and libpgcommon_srv.a end in "_private".
++ *
++ * With --enable-static-modules, libpq is only a static library, and gets them
++ * from libpgcommon.a like the program it is part of.
+  */
+-#if defined(USE_PRIVATE_ENCODING_FUNCS) || !defined(FRONTEND)
++#if !defined(FRONTEND) || \
++	(defined(USE_PRIVATE_ENCODING_FUNCS) && !defined(USE_STATIC_MODULES))
+ #define pg_char_to_encoding			pg_char_to_encoding_private
+ #define pg_encoding_to_char			pg_encoding_to_char_private
+ #define pg_valid_server_encoding	pg_valid_server_encoding_private
+diff --git a/src/include/pg_config.h.in b/src/include/pg_config.h.in
+index 7f47ae3998..97e9e1d14c 100644
+--- a/src/include/pg_config.h.in
++++ b/src/include/pg_config.h.in
+@@ -761,6 +761,10 @@
+ /* Define to build with systemd support. (--with-systemd) */
+ #undef USE_SYSTEMD
+ 
++/* Define to 1 to link the server's own modules into it, instead of loading
++   them. (--enable-static-modules) */
++#undef USE_STATIC_MODULES
++
+ /* Define to select SysV-style semaphores. */
+ #undef USE_SYSV_SEMAPHORES
+ 
+diff --git a/src/include/utils/static_modules.h b/src/include/utils/static_modules.h
+new file mode 100644
+index 0000000000..555f254c67
+--- /dev/null
++++ b/src/include/utils/static_modules.h
+@@ -0,0 +1,33 @@
++/*-------------------------------------------------------------------------
++ *
++ * static_modules.h
++ *	  Modules that are linked into the server
++ *
++ * Platforms without dlopen() have all their modules here.  The table is
++ * generated by src/backend/utils/fmgr/gen_static_modules.pl.
++ *
++ * Portions Copyright (c) 1996-2026, PostgreSQL Global Development Group
++ *
++ * src/include/utils/static_modules.h
++ *
++ *-------------------------------------------------------------------------
++ */
++#ifndef STATIC_MODULES_H
++#define STATIC_MODULES_H
++
++typedef struct StaticModuleSymbol
++{
++	const char *name;
++	void		(*address) (void);
++} StaticModuleSymbol;
++
++typedef struct StaticModule
++{
++	const char *name;			/* file name without directory and suffix */
++	const StaticModuleSymbol *symbols;	/* ends with a NULL name */
++} StaticModule;
++
++/* ends with a NULL name */
++extern const StaticModule static_modules[];
++
++#endif							/* STATIC_MODULES_H */
+diff --git a/src/interfaces/libpq/Makefile b/src/interfaces/libpq/Makefile
+index 0963995eed..96b70fc42b 100644
+--- a/src/interfaces/libpq/Makefile
++++ b/src/interfaces/libpq/Makefile
+@@ -116,7 +116,10 @@ $(call add_to_list,PKG_CONFIG_REQUIRES_PRIVATE,libcurl)
+ %.pc: override SHLIB_LINK_INTERNAL += -lpq-oauth
+ endif
+ 
+-all: all-lib libpq-refs-stamp
++all: all-lib
++ifneq ($(enable_static_modules), yes)
++all: libpq-refs-stamp
++endif
+ 
+ # Shared library stuff
+ include $(top_srcdir)/src/Makefile.shlib

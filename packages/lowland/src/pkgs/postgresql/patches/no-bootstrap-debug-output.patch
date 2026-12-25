@@ -1,0 +1,49 @@
+bootstrap: remove debug output
+
+diff --git a/src/backend/bootstrap/bootstrap.c b/src/backend/bootstrap/bootstrap.c
+index d53c4c26b8..652ce17398 100644
+--- a/src/backend/bootstrap/bootstrap.c
++++ b/src/backend/bootstrap/bootstrap.c
+@@ -469,8 +469,6 @@ boot_openrel(bki_parse_state *parse_state, char *relname)
+ {
+ 	int			i;
+ 
+-	elog(LOG, "OPEN %s", relname);
+-
+ 	if (strlen(relname) >= NAMEDATALEN)
+ 		relname[NAMEDATALEN - 1] = '\0';
+ 
+@@ -888,8 +886,6 @@ populate_typ_list(void)
+ 	HeapTuple	tup;
+ 	MemoryContext old;
+ 
+-	elog(LOG, "POPULATE");
+-
+ 	Assert(Typ == NIL);
+ 
+ 	rel = table_open(TypeRelationId, NoLock);
+@@ -936,7 +932,6 @@ populate_typ_list(void)
+ static const struct typinfo *
+ get_builtin_type(char *type)
+ {
+-	elog(LOG, "get_builtin_type(%s)", type);
+ 	for (int i = 0; i < n_types; i++)
+ 	{
+ 		if (strncmp(type, TypInfo[i].typname, NAMEDATALEN) == 0)
+@@ -948,7 +943,6 @@ get_builtin_type(char *type)
+ static struct typinfo *
+ get_type(char *type)
+ {
+-	elog(LOG, "get_type(%s)", type);
+ 	Assert(Typ != NIL);
+ 
+ 	foreach_ptr(struct typinfo, app, Typ)
+@@ -983,8 +977,6 @@ boot_get_type_io_data(Oid typid,
+ {
+ 	const struct typinfo *tp = NULL;
+ 
+-	elog(LOG, "boot_get_type_io_data(%u)", typid);
+-
+ 	if (Typ != NIL)
+ 	{
+ 		/* We have the boot-time contents of pg_type, so use it */

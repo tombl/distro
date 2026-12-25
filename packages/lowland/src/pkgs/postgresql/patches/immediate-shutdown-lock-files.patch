@@ -1,0 +1,46 @@
+Remove the lock files in an immediate shutdown with threads
+
+The postmaster cannot wait for its children, they end together with it.
+
+diff --git a/src/backend/postmaster/postmaster.c b/src/backend/postmaster/postmaster.c
+index 3e365c6372..1b2171e824 100644
+--- a/src/backend/postmaster/postmaster.c
++++ b/src/backend/postmaster/postmaster.c
+@@ -3574,8 +3574,11 @@ signal_child_thread(PMChild *pmchild, int signal)
+ 
+ 			/*
+ 			 * A thread can't be ended without its cooperation, and shared
+-			 * memory may be corrupted.  Take down the whole server.
++			 * memory may be corrupted.  Take down the whole server.  If that
++			 * is what we were asked for, don't make it look like a crash.
+ 			 */
++			if (Shutdown == ImmediateShutdown)
++				UnlinkLockFiles(0, 0);
+ 			_exit(2);
+ 		case SIGABRT:
+ 			abort();
+diff --git a/src/backend/utils/init/miscinit.c b/src/backend/utils/init/miscinit.c
+index 5ac9567b9b..577d60b5c6 100644
+--- a/src/backend/utils/init/miscinit.c
++++ b/src/backend/utils/init/miscinit.c
+@@ -1081,7 +1081,7 @@ RestoreClientConnectionInfo(char *conninfo)
+ /*
+  * proc_exit callback to remove lockfiles.
+  */
+-static void
++void
+ UnlinkLockFiles(int status, Datum arg)
+ {
+ 	ListCell   *l;
+diff --git a/src/include/miscadmin.h b/src/include/miscadmin.h
+index fff4a3ad8d..64125197bb 100644
+--- a/src/include/miscadmin.h
++++ b/src/include/miscadmin.h
+@@ -416,6 +416,7 @@ extern PGDLLIMPORT postmaster_guc char *shared_preload_libraries_string;
+ extern PGDLLIMPORT userset_guc char *local_preload_libraries_string;
+ 
+ extern void CreateDataDirLockFile(bool amPostmaster);
++extern void UnlinkLockFiles(int status, Datum arg);
+ extern void CreateSocketLockFile(const char *socketfile, bool amPostmaster,
+ 								 const char *socketDir);
+ extern void TouchSocketLockFiles(void);

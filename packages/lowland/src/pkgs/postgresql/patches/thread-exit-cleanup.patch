@@ -1,0 +1,327 @@
+Release what a thread holds when it exits
+
+The kernel closes the files and frees the memory of a process, but not those
+of a thread. Each connection leaked its epoll sets, its cached files and all
+of its memory contexts.
+
+diff --git a/src/backend/access/transam/xlog.c b/src/backend/access/transam/xlog.c
+index 230e5a8f0b..698723c22e 100644
+--- a/src/backend/access/transam/xlog.c
++++ b/src/backend/access/transam/xlog.c
+@@ -3717,6 +3717,16 @@ XLogFileClose(void)
+ 	ReleaseExternalFD();
+ }
+ 
++/*
++ * Close the WAL file that a thread still has open when it exits.
++ */
++void
++XLogReleaseThreadFile(void)
++{
++	if (openLogFile >= 0)
++		XLogFileClose();
++}
++
+ /*
+  * Preallocate log files beyond the specified log endpoint.
+  *
+diff --git a/src/backend/ipc/interrupt.c b/src/backend/ipc/interrupt.c
+index 9f3fc23a2f..550bcb12bc 100644
+--- a/src/backend/ipc/interrupt.c
++++ b/src/backend/ipc/interrupt.c
+@@ -146,6 +146,13 @@ ShutdownThreadInterrupts(void)
+ 	MyThreadInterrupts->pending = NULL;
+ 	SpinLockRelease(&MyThreadInterrupts->mutex);
+ 
++	/* We don't have one if that's what we failed at */
++	if (InterruptWaitSet != NULL)
++	{
++		FreeWaitEventSet(InterruptWaitSet);
++		InterruptWaitSet = NULL;
++	}
++
+ 	if (MyThreadInterrupts == &DeadEndThreadInterrupts)
+ 		CloseThreadWakeupPipe(&MyThreadInterrupts->wakeup);
+ }
+diff --git a/src/backend/libpq/pqcomm.c b/src/backend/libpq/pqcomm.c
+index 5403a09465..a8acf8953a 100644
+--- a/src/backend/libpq/pqcomm.c
++++ b/src/backend/libpq/pqcomm.c
+@@ -364,7 +364,12 @@ socket_close(int code, Datum arg)
+ 		 * though.
+ 		 */
+ 		if (IsMultiThreaded)
++		{
++			if (FeBeWaitSet)
++				FreeWaitEventSet(FeBeWaitSet);
++			FeBeWaitSet = NULL;
+ 			closesocket(MyProcPort->sock);
++		}
+ 		MyProcPort->sock = PGINVALID_SOCKET;
+ 	}
+ }
+diff --git a/src/backend/storage/file/fd.c b/src/backend/storage/file/fd.c
+index e7ebd80668..4dcab84e46 100644
+--- a/src/backend/storage/file/fd.c
++++ b/src/backend/storage/file/fd.c
+@@ -3080,6 +3080,28 @@ closeAllVfds(void)
+ 	}
+ }
+ 
++/*
++ * ReleaseThreadFiles
++ *
++ * Close all files of a thread that is exiting, and release the memory for
++ * tracking them.  When a process exits, the kernel does this.
++ */
++void
++ReleaseThreadFiles(void)
++{
++	closeAllVfds();
++	for (Index i = 1; i < SizeVfdCache; i++)
++		free(VfdCache[i].fileName);
++	free(VfdCache);
++	VfdCache = NULL;
++	SizeVfdCache = 0;
++
++	Assert(numAllocatedDescs == 0);
++	free(allocatedDescs);
++	allocatedDescs = NULL;
++	maxAllocatedDescs = 0;
++}
++
+ 
+ /*
+  * SetTempTablespaces
+diff --git a/src/backend/storage/ipc/ipc.c b/src/backend/storage/ipc/ipc.c
+index b08c2e7db4..c76a24a360 100644
+--- a/src/backend/storage/ipc/ipc.c
++++ b/src/backend/storage/ipc/ipc.c
+@@ -24,6 +24,7 @@
+ #include <unistd.h>
+ #include <sys/stat.h>
+ 
++#include "access/xlog.h"
+ #include "ipc/interrupt.h"
+ #include "miscadmin.h"
+ #ifdef PROFILE_PID_DIR
+@@ -31,9 +32,11 @@
+ #endif
+ #include "postmaster/postmaster.h"
+ #include "storage/dsm.h"
++#include "storage/fd.h"
+ #include "storage/ipc.h"
+ #include "storage/lwlock.h"
+ #include "tcop/tcopprot.h"
++#include "utils/memutils.h"
+ 
+ 
+ /*
+@@ -159,7 +162,11 @@ proc_exit(int code)
+ 
+ 	if (IsMultiThreaded && IsUnderPostmaster)
+ 	{
++		/* The kernel cleans up after a process, but not after a thread */
++		XLogReleaseThreadFile();
++		ReleaseThreadFiles();
+ 		ShutdownThreadInterrupts();
++		MemoryContextReleaseThread();
+ 		thread_pre_exit(pthread_self(), code);
+ 		pthread_exit((void *) (intptr_t) code);
+ 	}
+diff --git a/src/backend/storage/ipc/procarray.c b/src/backend/storage/ipc/procarray.c
+index c6f40d1c78..37ad70fb69 100644
+--- a/src/backend/storage/ipc/procarray.c
++++ b/src/backend/storage/ipc/procarray.c
+@@ -67,6 +67,7 @@
+ #include "utils/builtins.h"
+ #include "utils/injection_point.h"
+ #include "utils/lsyscache.h"
++#include "utils/memutils.h"
+ #include "utils/rel.h"
+ #include "utils/snapmgr.h"
+ #include "utils/wait_event.h"
+@@ -1436,7 +1437,7 @@ TransactionIdIsInProgress(TransactionId xid)
+ 
+ 	/*
+ 	 * If first time through, get workspace to remember main XIDs in. We
+-	 * malloc it permanently to avoid repeated palloc/pfree overhead.
++	 * keep it permanently to avoid repeated palloc/pfree overhead.
+ 	 */
+ 	if (xids == NULL)
+ 	{
+@@ -1447,11 +1448,8 @@ TransactionIdIsInProgress(TransactionId xid)
+ 		 */
+ 		int			maxxids = RecoveryInProgress() ? TOTAL_MAX_CACHED_SUBXIDS : arrayP->maxProcs;
+ 
+-		xids = (TransactionId *) malloc(maxxids * sizeof(TransactionId));
+-		if (xids == NULL)
+-			ereport(ERROR,
+-					(errcode(ERRCODE_OUT_OF_MEMORY),
+-					 errmsg("out of memory")));
++		xids = (TransactionId *)
++			MemoryContextAlloc(TopMemoryContext, maxxids * sizeof(TransactionId));
+ 	}
+ 
+ 	other_xids = ProcGlobal->xids;
+@@ -2142,31 +2140,21 @@ GetSnapshotData(Snapshot snapshot)
+ 	 */
+ 	if (snapshot->xip == NULL)
+ 	{
++		TransactionId *xip;
++
+ 		/*
+ 		 * First call for this snapshot. Snapshot is same size whether or not
+ 		 * we are in recovery, see later comments.
+ 		 */
+-		snapshot->xip = (TransactionId *)
+-			malloc(GetMaxSnapshotXidCount() * sizeof(TransactionId));
+-		if (snapshot->xip == NULL)
+-			ereport(ERROR,
+-					(errcode(ERRCODE_OUT_OF_MEMORY),
+-					 errmsg("out of memory")));
++		xip = (TransactionId *)
++			MemoryContextAlloc(TopMemoryContext,
++							   GetMaxSnapshotXidCount() * sizeof(TransactionId));
+ 		Assert(snapshot->subxip == NULL);
+ 		snapshot->subxip = (TransactionId *)
+-			malloc(GetMaxSnapshotSubxidCount() * sizeof(TransactionId));
+-		if (snapshot->subxip == NULL)
+-		{
+-			/*
+-			 * Clean up the Snapshot state before throwing the error, so that
+-			 * a retry does not see a partially-initialized snapshot.
+-			 */
+-			free(snapshot->xip);
+-			snapshot->xip = NULL;
+-			ereport(ERROR,
+-					(errcode(ERRCODE_OUT_OF_MEMORY),
+-					 errmsg("out of memory")));
+-		}
++			MemoryContextAlloc(TopMemoryContext,
++							   GetMaxSnapshotSubxidCount() * sizeof(TransactionId));
++		/* set last, so that a retry doesn't see a half-initialized snapshot */
++		snapshot->xip = xip;
+ 	}
+ 
+ 	/*
+@@ -3380,7 +3368,7 @@ GetConflictingVirtualXIDs(TransactionId limitXmin, Oid dbOid)
+ 
+ 	/*
+ 	 * If first time through, get workspace to remember main XIDs in. We
+-	 * malloc it permanently to avoid repeated palloc/pfree overhead. Allow
++	 * keep it permanently to avoid repeated palloc/pfree overhead. Allow
+ 	 * result space, remembering room for a terminator.
+ 	 */
+ 	if (vxids == NULL)
+diff --git a/src/backend/utils/mmgr/aset.c b/src/backend/utils/mmgr/aset.c
+index d6b31f3cdb..c049b2a7e8 100644
+--- a/src/backend/utils/mmgr/aset.c
++++ b/src/backend/utils/mmgr/aset.c
+@@ -621,6 +621,29 @@ AllocSetReset(MemoryContext context)
+ 	set->nextBlockSize = set->initBlockSize;
+ }
+ 
++/*
++ * AllocSetReleaseFreeLists
++ *		Give back the contexts that are kept for reuse, when a thread exits.
++ */
++void
++AllocSetReleaseFreeLists(void)
++{
++	for (int i = 0; i < lengthof(context_freelists); i++)
++	{
++		AllocSetFreeList *freelist = &context_freelists[i];
++
++		while (freelist->first_free != NULL)
++		{
++			AllocSetContext *oldset = freelist->first_free;
++
++			freelist->first_free = (AllocSetContext *) oldset->header.nextchild;
++			freelist->num_free--;
++			VALGRIND_DESTROY_MEMPOOL(oldset);
++			free(oldset);
++		}
++	}
++}
++
+ /*
+  * AllocSetDelete
+  *		Frees all memory which is allocated in the given set,
+diff --git a/src/backend/utils/mmgr/mcxt.c b/src/backend/utils/mmgr/mcxt.c
+index 3796185fd7..fb9c75ab85 100644
+--- a/src/backend/utils/mmgr/mcxt.c
++++ b/src/backend/utils/mmgr/mcxt.c
+@@ -402,6 +402,24 @@ MemoryContextInit(void)
+ 	MemoryContextAllowInCriticalSection(ErrorContext, true);
+ }
+ 
++/*
++ * MemoryContextReleaseThread
++ *		Release all memory contexts of a thread that is exiting.
++ *
++ * The thread must not use palloc() or ereport() after this.
++ */
++void
++MemoryContextReleaseThread(void)
++{
++	MemoryContext context = TopMemoryContext;
++
++	TopMemoryContext = NULL;
++	CurrentMemoryContext = NULL;
++	MemoryContextDelete(context);
++	ErrorContext = NULL;
++	AllocSetReleaseFreeLists();
++}
++
+ /*
+  * MemoryContextReset
+  *		Release all space allocated within a context and delete all its
+diff --git a/src/include/access/xlog.h b/src/include/access/xlog.h
+index ef8a96e8f2..77b62387cb 100644
+--- a/src/include/access/xlog.h
++++ b/src/include/access/xlog.h
+@@ -219,6 +219,7 @@ extern XLogRecPtr XLogInsertRecord(struct XLogRecData *rdata,
+ extern void XLogFlush(XLogRecPtr record);
+ extern bool XLogBackgroundFlush(void);
+ extern bool XLogNeedsFlush(XLogRecPtr record);
++extern void XLogReleaseThreadFile(void);
+ extern int	XLogFileInit(XLogSegNo logsegno, TimeLineID logtli);
+ extern int	XLogFileOpen(XLogSegNo segno, TimeLineID tli);
+ 
+diff --git a/src/include/storage/fd.h b/src/include/storage/fd.h
+index ad84761a4a..a6fd9018c5 100644
+--- a/src/include/storage/fd.h
++++ b/src/include/storage/fd.h
+@@ -195,6 +195,7 @@ extern void InitFileAccess(void);
+ extern void InitTemporaryFileAccess(void);
+ extern void set_max_safe_fds(void);
+ extern void closeAllVfds(void);
++extern void ReleaseThreadFiles(void);
+ extern void SetTempTablespaces(Oid *tableSpaces, int numSpaces);
+ extern bool TempTablespacesAreSet(void);
+ extern int	GetTempTablespaces(Oid *tableSpaces, int numSpaces);
+diff --git a/src/include/utils/memutils.h b/src/include/utils/memutils.h
+index bfdb5e3e3a..df2a3c553f 100644
+--- a/src/include/utils/memutils.h
++++ b/src/include/utils/memutils.h
+@@ -73,6 +73,7 @@ extern PGDLLIMPORT session_local MemoryContext PortalContext;
+  * Memory-context-type-independent functions in mcxt.c
+  */
+ extern void MemoryContextInit(void);
++extern void MemoryContextReleaseThread(void);
+ extern void MemoryContextReset(MemoryContext context);
+ extern void MemoryContextDelete(MemoryContext context);
+ extern void MemoryContextResetOnly(MemoryContext context);
+diff --git a/src/include/utils/memutils_internal.h b/src/include/utils/memutils_internal.h
+index 475e91b336..e44e798018 100644
+--- a/src/include/utils/memutils_internal.h
++++ b/src/include/utils/memutils_internal.h
+@@ -23,6 +23,7 @@ extern void *AllocSetAlloc(MemoryContext context, Size size, int flags);
+ extern void AllocSetFree(void *pointer);
+ extern void *AllocSetRealloc(void *pointer, Size size, int flags);
+ extern void AllocSetReset(MemoryContext context);
++extern void AllocSetReleaseFreeLists(void);
+ extern void AllocSetDelete(MemoryContext context);
+ extern MemoryContext AllocSetGetChunkContext(void *pointer);
+ extern Size AllocSetGetChunkSpace(void *pointer);

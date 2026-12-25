@@ -1,0 +1,22 @@
+Give each thread its own dispatch table for expressions
+
+It's built when a backend evaluates its first expression. Another thread could
+use the shared one while it was still being filled in and sorted.
+
+diff --git a/src/backend/executor/execExprInterp.c b/src/backend/executor/execExprInterp.c
+index b828861360..ace04028bf 100644
+--- a/src/backend/executor/execExprInterp.c
++++ b/src/backend/executor/execExprInterp.c
+@@ -111,10 +111,10 @@ typedef struct ExprEvalOpLookup
+ } ExprEvalOpLookup;
+ 
+ /* to make dispatch_table accessible outside ExecInterpExpr() */
+-static dynamic_singleton const void **dispatch_table = NULL;
++static session_local const void **dispatch_table = NULL;
+ 
+ /* jump target -> opcode lookup table */
+-static dynamic_singleton ExprEvalOpLookup reverse_dispatch_table[EEOP_LAST];
++static session_local ExprEvalOpLookup reverse_dispatch_table[EEOP_LAST];
+ 
+ #define EEO_SWITCH()
+ #define EEO_CASE(name)		CASE_##name:

@@ -1,0 +1,100 @@
+Keep deep recursion within the WebAssembly engine's stack
+
+max_stack_depth can't tell how full the engine's stack is, and a server whose
+stack overflows takes all its sessions with it. Use a fixed limit, as on
+Windows, and make every function that checks the stack depth use enough stack
+in memory for the check to fail first.
+
+diff --git a/src/backend/regex/regcomp.c b/src/backend/regex/regcomp.c
+index f50acc0857..f97061d82d 100644
+--- a/src/backend/regex/regcomp.c
++++ b/src/backend/regex/regcomp.c
+@@ -726,6 +726,11 @@ parse(struct vars *v,
+ 
+ 	assert(stopper == ')' || stopper == EOS);
+ 
++#ifdef __wasm__
++	/* subre() checks the stack for us */
++	WASM_USE_STACK();
++#endif
++
+ 	branches = subre(v, '|', LONGER, init, final);
+ 	NOERRN();
+ 	lastbranch = NULL;
+diff --git a/src/backend/utils/misc/stack_depth.c b/src/backend/utils/misc/stack_depth.c
+index ca54a7dfa9..d81bce264f 100644
+--- a/src/backend/utils/misc/stack_depth.c
++++ b/src/backend/utils/misc/stack_depth.c
+@@ -92,6 +92,7 @@ restore_stack_base(pg_stack_base_t base)
+  * check_stack_depth() just throws an error summarily.  stack_is_too_deep()
+  * can be used by code that wants to handle the error condition itself.
+  */
++#undef check_stack_depth		/* see miscadmin.h */
+ void
+ check_stack_depth(void)
+ {
+@@ -195,7 +196,10 @@ assign_max_stack_depth(int newval, void *extra)
+ ssize_t
+ get_stack_depth_rlimit(void)
+ {
+-#if defined(HAVE_GETRLIMIT)
++#if defined(__wasm__)
++	/* RLIMIT_STACK knows nothing of the engine's stack, see miscadmin.h */
++	return WASM_STACK_RLIMIT;
++#elif defined(HAVE_GETRLIMIT)
+ 	static ssize_t val = 0;
+ 
+ 	/* This won't change after process launch, so check just once */
+diff --git a/src/include/miscadmin.h b/src/include/miscadmin.h
+index d85178b413..b2000622ca 100644
+--- a/src/include/miscadmin.h
++++ b/src/include/miscadmin.h
+@@ -199,6 +199,29 @@ extern void check_stack_depth(void);
+ extern bool stack_is_too_deep(void);
+ extern ssize_t get_stack_depth_rlimit(void);
+ extern size_t get_thread_stack_size(void);
++
++#ifdef __wasm__
++/*
++ * check_stack_depth() sees only the stack in memory, but return addresses and
++ * most local variables are on a stack of the WebAssembly engine, whose limit
++ * we can't ask for.  A recursive function can fill that one without using any
++ * memory.  So make each function that checks use some, enough to reach our
++ * limit before the engine's, which is 1 MB or more.
++ */
++#define WASM_STACK_RLIMIT (1024 * 1024)
++#define WASM_STACK_PER_CHECK 512
++
++/* Tell the compiler that the array is used, or it leaves it out */
++#define WASM_USE_STACK() \
++	char		stack_in_memory[WASM_STACK_PER_CHECK]; \
++	__asm__ volatile ("" : : "r" (stack_in_memory) : "memory")
++
++#define check_stack_depth() \
++	do { \
++		WASM_USE_STACK(); \
++		check_stack_depth(); \
++	} while (0)
++#endif
+ #endif		/* FRONTEND */
+ 
+ /* in tcop/utility.c */
+diff --git a/src/include/regex/regguts.h b/src/include/regex/regguts.h
+index 6fb9551721..2a123ac8b5 100644
+--- a/src/include/regex/regguts.h
++++ b/src/include/regex/regguts.h
+@@ -533,8 +533,14 @@ struct fns
+ 	int			FUNCPTR(stack_too_deep, (void));
+ };
+ 
++#ifdef __wasm__
++#define STACK_TOO_DEEP(re)	\
++	__extension__ ({ WASM_USE_STACK(); \
++		(*((struct fns *) (re)->re_fns)->stack_too_deep) (); })
++#else
+ #define STACK_TOO_DEEP(re)	\
+ 	((*((struct fns *) (re)->re_fns)->stack_too_deep) ())
++#endif
+ 
+ 
+ /*

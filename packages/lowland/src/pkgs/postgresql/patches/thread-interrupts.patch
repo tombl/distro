@@ -1,0 +1,1058 @@
+Signal child threads through interrupts, and the postmaster with kill()
+
+A thread has no PID that kill() accepts, so the postmaster could not stop its
+children, children could not wake the postmaster, and it noticed exits only at
+its next timeout. Each child slot gets a ThreadInterrupts that outlives the
+thread; signals to a child become interrupts there, and a child signals the
+postmaster's process. The timeout thread uses the same path, so that timeouts
+work before the backend has a PGPROC.
+
+diff --git a/src/backend/ipc/interrupt.c b/src/backend/ipc/interrupt.c
+index 37c1382c4e..9f3fc23a2f 100644
+--- a/src/backend/ipc/interrupt.c
++++ b/src/backend/ipc/interrupt.c
+@@ -16,10 +16,15 @@
+ 
+ #include "postgres.h"
+ 
++#include <signal.h>
++
+ #include "ipc/interrupt.h"
+ #include "miscadmin.h"
++#include "postmaster/postmaster.h"
+ #include "storage/ipc.h"
+ #include "storage/proc.h"
++#include "storage/spin.h"
++#include "utils/memutils.h"
+ #include "utils/resowner.h"
+ 
+ 
+@@ -49,11 +54,145 @@ const pg_atomic_uint32 ZeroPendingInterruptsFlags;
+ 
+ static pg_global int	nextAddinInterruptBit = BEGIN_ADDIN_INTERRUPTS;
+ 
++/*
++ * How the other threads of a multithreaded server reach this one.
++ *
++ * MainThreadInterrupts is for the postmaster or a standalone backend.
++ * ChildThreadInterrupts has one element for each PMChild slot, and element 0
++ * is unused.  Dead-end backends have no slot.  Nobody needs to reach them
++ * except their own timer thread, so they use a private struct.
++ */
++session_local ThreadInterrupts *MyThreadInterrupts = NULL;
++static dynamic_singleton ThreadInterrupts MainThreadInterrupts;
++static dynamic_singleton ThreadInterrupts *ChildThreadInterrupts = NULL;
++static session_local ThreadInterrupts DeadEndThreadInterrupts;
++
++static bool SendOrRaiseInterrupt(PendingInterrupts *ptr, InterruptMask interruptMask);
++
+ void
+ InitializeInterruptSupport(void)
+ {
+ 	MyPendingInterrupts = &LocalPendingInterrupts;
+ 	MyPendingInterruptsFlags = &LocalPendingInterrupts.flags;
++
++	if (IsMultiThreaded)
++	{
++		InterruptMask early;
++
++		if (IsUnderPostmaster && MyPMChildSlot > 0)
++			MyThreadInterrupts = &ChildThreadInterrupts[MyPMChildSlot];
++		else
++		{
++			MyThreadInterrupts = IsUnderPostmaster ?
++				&DeadEndThreadInterrupts : &MainThreadInterrupts;
++			SpinLockInit(&MyThreadInterrupts->mutex);
++			OpenThreadWakeupPipe(&MyThreadInterrupts->wakeup);
++		}
++
++		SpinLockAcquire(&MyThreadInterrupts->mutex);
++		MyThreadInterrupts->pending = MyPendingInterrupts;
++		early = MyThreadInterrupts->early;
++		MyThreadInterrupts->early = 0;
++		SpinLockRelease(&MyThreadInterrupts->mutex);
++
++		RaiseInterrupt(early);
++	}
++}
++
++/*
++ * Get ready to start a thread in the given PMChild slot.
++ *
++ * The postmaster calls this first, so that it can send interrupts to the
++ * thread right away.  They are kept until the thread can receive them.
++ */
++void
++PrepareChildThreadInterrupts(int child_slot)
++{
++	ThreadInterrupts *child;
++
++	Assert(IsMultiThreaded && !IsUnderPostmaster);
++	Assert(child_slot > 0 && child_slot <= MaxLivePostmasterChildren());
++
++	if (ChildThreadInterrupts == NULL)
++	{
++		ChildThreadInterrupts =
++			MemoryContextAllocZero(MultiThreadGlobalContext,
++								   mul_size(MaxLivePostmasterChildren() + 1,
++											sizeof(ThreadInterrupts)));
++		for (int i = 0; i <= MaxLivePostmasterChildren(); i++)
++		{
++			SpinLockInit(&ChildThreadInterrupts[i].mutex);
++			ChildThreadInterrupts[i].wakeup.writefd = -1;
++		}
++	}
++
++	/* The pipe is kept for the slot's next user */
++	child = &ChildThreadInterrupts[child_slot];
++	if (child->wakeup.writefd < 0)
++		OpenThreadWakeupPipe(&child->wakeup);
++
++	/* The slot's previous user might have left before seeing an interrupt */
++	Assert(child->pending == NULL);
++	child->early = 0;
++}
++
++/*
++ * Stop other threads from sending interrupts to this one, which is exiting.
++ */
++void
++ShutdownThreadInterrupts(void)
++{
++	SpinLockAcquire(&MyThreadInterrupts->mutex);
++	MyThreadInterrupts->pending = NULL;
++	SpinLockRelease(&MyThreadInterrupts->mutex);
++
++	if (MyThreadInterrupts == &DeadEndThreadInterrupts)
++		CloseThreadWakeupPipe(&MyThreadInterrupts->wakeup);
++}
++
++/*
++ * Send an interrupt to another thread, whether or not it has a PGPROC.
++ *
++ * Unlike SendInterrupt, this always wakes up the thread, because some
++ * interrupts need attention even if the thread isn't waiting for them.
++ */
++void
++SendInterruptToThread(InterruptMask interruptMask, ThreadInterrupts *thread)
++{
++	SpinLockAcquire(&thread->mutex);
++	if (thread->pending != NULL)
++		(void) SendOrRaiseInterrupt(thread->pending, interruptMask);
++	else
++		thread->early |= interruptMask;
++	SpinLockRelease(&thread->mutex);
++
++	WakeupThread(&thread->wakeup);
++}
++
++/*
++ * Send an interrupt to a postmaster child in a multithreaded server.
++ */
++void
++SendInterruptToChild(InterruptMask interruptMask, int child_slot)
++{
++	SendInterruptToThread(interruptMask, &ChildThreadInterrupts[child_slot]);
++}
++
++/*
++ * Wake up another process or thread that has a PGPROC.
++ */
++static void
++WakeupProc(PGPROC *proc)
++{
++	if (IsMultiThreaded)
++	{
++		int			child_slot = proc->pmchild;
++
++		if (child_slot > 0)
++			WakeupThread(&ChildThreadInterrupts[child_slot].wakeup);
++	}
++	else
++		WakeupOtherProc(proc);
+ }
+ 
+ /*
+@@ -271,6 +410,17 @@ SwitchMyPendingInterruptsPtr(PendingInterrupts *new_ptr)
+ 	if (new_ptr == old_ptr)
+ 		return;
+ 
++	/*
++	 * Point other threads to the new vector first.  What they have sent to
++	 * the old one is moved below.
++	 */
++	if (IsMultiThreaded)
++	{
++		SpinLockAcquire(&MyThreadInterrupts->mutex);
++		MyThreadInterrupts->pending = new_ptr;
++		SpinLockRelease(&MyThreadInterrupts->mutex);
++	}
++
+ 	MyPendingInterrupts = new_ptr;
+ 	if (MyPendingInterruptsFlags == &old_ptr->flags)
+ 		MyPendingInterruptsFlags = &new_ptr->flags;
+@@ -422,7 +572,7 @@ SendInterrupt(InterruptMask interruptMask, ProcNumber pgprocno)
+ 	 * and the interrupt wasn't already pending, wake it up.
+ 	 */
+ 	if (SendOrRaiseInterrupt(&proc->pendingInterrupts, interruptMask))
+-		WakeupOtherProc(proc);
++		WakeupProc(proc);
+ }
+ 
+ /*
+@@ -456,11 +606,38 @@ SendInterruptWithPid(InterruptMask interruptMask, ProcNumber pgprocno, pid_t pid
+ 		 * arrive, and the interrupt wasn't already pending, wake it up.
+ 		 */
+ 		if (SendOrRaiseInterrupt(&proc->pendingInterrupts, interruptMask))
+-			WakeupOtherProc(proc);
++			WakeupProc(proc);
+ 	}
+ 	LWLockRelease(ProcArrayLock);
+ }
+ 
++/*
++ * Send SIGINT or SIGTERM to another backend, with the arguments and result of
++ * kill(). If 'group' is set, it's for all processes the backend has started.
++ *
++ * In a multithreaded server, a backend's PID is the ID of its thread, but
++ * kill() would send the signal to the whole server.  Send the interrupt that
++ * the signal's handler would raise.
++ */
++int
++SignalBackend(ProcNumber pgprocno, pid_t pid, int sig, bool group)
++{
++	if (IsMultiThreaded)
++	{
++		Assert(sig == SIGINT || sig == SIGTERM);
++		SendInterruptWithPid(sig == SIGINT ? INTERRUPT_QUERY_CANCEL : INTERRUPT_TERMINATE,
++							 pgprocno, pid);
++		return 0;
++	}
++
++	/* If we have setsid(), each backend leads a process group */
++#ifdef HAVE_SETSID
++	if (group)
++		return kill(-pid, sig);
++#endif
++	return kill(pid, sig);
++}
++
+ void
+ InitializeInterruptWaitSet(void)
+ {
+diff --git a/src/backend/postmaster/launch_backend.c b/src/backend/postmaster/launch_backend.c
+index 48e73b497c..f34d282588 100644
+--- a/src/backend/postmaster/launch_backend.c
++++ b/src/backend/postmaster/launch_backend.c
+@@ -242,6 +242,9 @@ postmaster_child_launch(BackendType child_type, int child_slot,
+ 		sigset_t save_mask;
+ 		int			create_rc;
+ 
++		if (child_slot > 0)
++			PrepareChildThreadInterrupts(child_slot);
++
+ 		sinfo = malloc(offsetof(thread_startup_info, startup_data) + startup_data_len);
+ 		if (sinfo == NULL)
+ 			return false;
+diff --git a/src/backend/postmaster/postmaster.c b/src/backend/postmaster/postmaster.c
+index 2990361559..3e365c6372 100644
+--- a/src/backend/postmaster/postmaster.c
++++ b/src/backend/postmaster/postmaster.c
+@@ -3508,6 +3508,90 @@ pm_signame(int signal)
+ 	return "";					/* silence compiler */
+ }
+ 
++/*
++ * Send a signal to a postmaster child in a multithreaded server
++ *
++ * Signal handlers belong to the whole process, so the children have none.
++ * This sends the interrupts that a child process of the same type would raise
++ * in its handler for the signal.
++ */
++static void
++signal_child_thread(PMChild *pmchild, int signal)
++{
++	InterruptMask interrupts = 0;
++
++	/* Dead-end backends only send an error, and exit by themselves */
++	if (pmchild->child_slot == 0)
++		return;
++
++	switch (signal)
++	{
++		case SIGHUP:
++			interrupts = INTERRUPT_CONFIG_RELOAD;
++			break;
++		case SIGINT:
++			if (pmchild->bkend_type == B_CHECKPOINTER)
++				interrupts = INTERRUPT_SHUTDOWN_XLOG;
++			else if (pmchild->bkend_type == B_IO_WORKER)
++				interrupts = INTERRUPT_TERMINATE;
++			else if (pmchild->bkend_type != B_ARCHIVER)
++				interrupts = INTERRUPT_QUERY_CANCEL;
++			break;
++		case SIGTERM:
++			if (pmchild->bkend_type != B_CHECKPOINTER &&
++				pmchild->bkend_type != B_IO_WORKER)
++				interrupts = INTERRUPT_TERMINATE;
++			break;
++		case SIGUSR1:
++			if (pmchild->bkend_type == B_LOGGER)
++				interrupts = INTERRUPT_LOG_ROTATE;
++			break;
++		case SIGUSR2:
++			switch (pmchild->bkend_type)
++			{
++				case B_AUTOVAC_LAUNCHER:
++					interrupts = INTERRUPT_AUTOVACUUM_WORKER_FINISHED;
++					break;
++				case B_ARCHIVER:
++					interrupts = INTERRUPT_SHUTDOWN_PGARCH;
++					break;
++				case B_CHECKPOINTER:
++				case B_IO_WORKER:
++					interrupts = INTERRUPT_TERMINATE;
++					break;
++				case B_STARTUP:
++					interrupts = INTERRUPT_CHECK_PROMOTE | INTERRUPT_WAL_ARRIVED;
++					break;
++				case B_WAL_SENDER:
++					interrupts = INTERRUPT_WALSND_STOP;
++					break;
++				default:
++					break;
++			}
++			break;
++		case SIGQUIT:
++		case SIGKILL:
++
++			/*
++			 * A thread can't be ended without its cooperation, and shared
++			 * memory may be corrupted.  Take down the whole server.
++			 */
++			_exit(2);
++		case SIGABRT:
++			abort();
++		default:
++			elog(ERROR, "unexpected signal %d for a child thread", signal);
++	}
++
++	ereport(DEBUG3,
++			(errmsg_internal("sending the interrupts for signal %d/%s to %s thread in slot %d",
++							 signal, pm_signame(signal),
++							 GetBackendTypeDesc(pmchild->bkend_type),
++							 pmchild->child_slot)));
++	if (interrupts != 0)
++		SendInterruptToChild(interrupts, pmchild->child_slot);
++}
++
+ /*
+  * Send a signal to a postmaster child process
+  *
+@@ -3530,7 +3614,10 @@ signal_child(PMChild *pmchild, int signal)
+ 	pid_t		pid;
+ 
+ 	if (IsMultiThreaded)
+-		return;  /* FIXME: broken */
++	{
++		signal_child_thread(pmchild, signal);
++		return;
++	}
+ 
+ 	if (pmchild == NULL || pmchild->pid.pid == 0)
+ 		return;
+@@ -4817,8 +4904,11 @@ thread_pre_exit(pthread_t threadid, int code)
+ 	thread_exit_head = node;
+ 	SpinLockRelease(&thread_exit_lock);
+ 
+-	pending_pm_child_exit = true;
+-	RaiseInterrupt(INTERRUPT_TERMINATE);
++	/*
++	 * Tell the postmaster as the kernel would, had we been a process.  Only
++	 * the postmaster's own thread doesn't block the signal.
++	 */
++	kill(PostmasterPid, SIGCHLD);
+ }
+ 
+ static bool
+diff --git a/src/backend/postmaster/syslogger.c b/src/backend/postmaster/syslogger.c
+index 91af54d9c4..fb2012540f 100644
+--- a/src/backend/postmaster/syslogger.c
++++ b/src/backend/postmaster/syslogger.c
+@@ -355,6 +355,7 @@ SysLoggerMain(const void *startup_data, size_t startup_data_len)
+ 	wes = CreateWaitEventSet(NULL, 2);
+ 	AddWaitEventToSet(wes, WL_INTERRUPT, PGINVALID_SOCKET,
+ 					  INTERRUPT_CONFIG_RELOAD |
++					  INTERRUPT_LOG_ROTATE |
+ 					  INTERRUPT_WAIT_WAKEUP,	/* for log rotation */
+ 					  NULL);
+ #ifndef WIN32
+@@ -379,6 +380,9 @@ SysLoggerMain(const void *startup_data, size_t startup_data_len)
+ 		/*
+ 		 * Process any requests or signals received recently.
+ 		 */
++		if (ConsumeInterrupt(INTERRUPT_LOG_ROTATE))
++			rotation_requested = true;
++
+ 		if (ConsumeInterrupt(INTERRUPT_CONFIG_RELOAD))
+ 		{
+ 			ProcessConfigFile(PGC_SIGHUP);
+diff --git a/src/backend/replication/walreceiverfuncs.c b/src/backend/replication/walreceiverfuncs.c
+index 3db4cc36b0..cacd7db7d4 100644
+--- a/src/backend/replication/walreceiverfuncs.c
++++ b/src/backend/replication/walreceiverfuncs.c
+@@ -195,6 +195,7 @@ ShutdownWalRcv(void)
+ {
+ 	WalRcvData *walrcv = WalRcv;
+ 	pid_t		walrcvpid = 0;
++	ProcNumber	walrcvproc = INVALID_PROC_NUMBER;
+ 	bool		stopped = false;
+ 
+ 	/*
+@@ -220,6 +221,7 @@ ShutdownWalRcv(void)
+ 			pg_fallthrough;
+ 		case WALRCV_STOPPING:
+ 			walrcvpid = walrcv->pid;
++			walrcvproc = walrcv->procno;
+ 			break;
+ 	}
+ 	SpinLockRelease(&walrcv->mutex);
+@@ -232,7 +234,7 @@ ShutdownWalRcv(void)
+ 	 * Signal walreceiver process if it was still running.
+ 	 */
+ 	if (walrcvpid != 0)
+-		kill(walrcvpid, SIGTERM);
++		SignalBackend(walrcvproc, walrcvpid, SIGTERM, false);
+ 
+ 	/*
+ 	 * Wait for walreceiver to acknowledge its death by setting state to
+diff --git a/src/backend/storage/aio/method_worker.c b/src/backend/storage/aio/method_worker.c
+index 2c7c81360e..7be8b34bbb 100644
+--- a/src/backend/storage/aio/method_worker.c
++++ b/src/backend/storage/aio/method_worker.c
+@@ -676,16 +676,18 @@ IoWorkerMain(const void *startup_data, size_t startup_data_len)
+ 
+ 	AuxiliaryProcessMainCommon();
+ 
+-	pqsignal(SIGINT, SignalHandlerForShutdownRequest);	/* to allow manually
+-														 * triggering worker
+-														 * restart */
++	if (!IsMultiThreaded)
++	{
++		/* to allow manually triggering worker restart */
++		pqsignal(SIGINT, SignalHandlerForShutdownRequest);
+ 
+-	/*
+-	 * Ignore SIGTERM, will get explicit shutdown via SIGUSR2 later in the
+-	 * shutdown sequence, similar to checkpointer.
+-	 */
+-	pqsignal(SIGTERM, PG_SIG_IGN);
+-	pqsignal(SIGUSR2, SignalHandlerForShutdownRequest);
++		/*
++		 * Ignore SIGTERM, will get explicit shutdown via SIGUSR2 later in the
++		 * shutdown sequence, similar to checkpointer.
++		 */
++		pqsignal(SIGTERM, PG_SIG_IGN);
++		pqsignal(SIGUSR2, SignalHandlerForShutdownRequest);
++	}
+ 
+ 	SetStandardInterruptHandlers();
+ 
+@@ -734,7 +736,8 @@ IoWorkerMain(const void *startup_data, size_t startup_data_len)
+ 	/* We can now handle ereport(ERROR) */
+ 	PG_exception_stack = &local_sigjmp_buf;
+ 
+-	sigprocmask(SIG_SETMASK, &UnBlockSig, NULL);
++	if (!IsMultiThreaded)
++		sigprocmask(SIG_SETMASK, &UnBlockSig, NULL);
+ 
+ 	while (!InterruptPending(INTERRUPT_TERMINATE))
+ 	{
+diff --git a/src/backend/storage/ipc/ipc.c b/src/backend/storage/ipc/ipc.c
+index f0bd1bce8f..b08c2e7db4 100644
+--- a/src/backend/storage/ipc/ipc.c
++++ b/src/backend/storage/ipc/ipc.c
+@@ -159,6 +159,7 @@ proc_exit(int code)
+ 
+ 	if (IsMultiThreaded && IsUnderPostmaster)
+ 	{
++		ShutdownThreadInterrupts();
+ 		thread_pre_exit(pthread_self(), code);
+ 		pthread_exit((void *) (intptr_t) code);
+ 	}
+diff --git a/src/backend/storage/ipc/pmsignal.c b/src/backend/storage/ipc/pmsignal.c
+index 4c2e1be228..cdcffe2a2b 100644
+--- a/src/backend/storage/ipc/pmsignal.c
++++ b/src/backend/storage/ipc/pmsignal.c
+@@ -171,13 +171,7 @@ SendPostmasterSignal(PMSignalReason reason)
+ 	PMSignalState->PMSignalFlags[reason] = true;
+ 
+ 	/* Send signal to postmaster */
+-	if (IsMultiThreaded)
+-	{
+-		// FIXME: How to raise interrupt in postmaster?
+-		handle_pm_pmsignal_signal(0, 0);
+-	}
+-	else
+-		kill(PostmasterPid, SIGUSR1);
++	kill(PostmasterPid, SIGUSR1);
+ }
+ 
+ /*
+diff --git a/src/backend/storage/ipc/procarray.c b/src/backend/storage/ipc/procarray.c
+index 82b2d2a623..c6f40d1c78 100644
+--- a/src/backend/storage/ipc/procarray.c
++++ b/src/backend/storage/ipc/procarray.c
+@@ -3739,6 +3739,7 @@ CountOtherDBBackends(Oid databaseId, int *nbackends, int *nprepared)
+ 	ProcArrayStruct *arrayP = procArray;
+ 
+ #define MAXAUTOVACPIDS	10		/* max autovacs to SIGTERM per iteration */
++	ProcNumber	autovac_procs[MAXAUTOVACPIDS];
+ 	int			autovac_pids[MAXAUTOVACPIDS];
+ 
+ 	/*
+@@ -3784,7 +3785,10 @@ CountOtherDBBackends(Oid databaseId, int *nbackends, int *nprepared)
+ 				(*nbackends)++;
+ 				if ((statusFlags & PROC_IS_AUTOVACUUM) &&
+ 					nautovacs < MAXAUTOVACPIDS)
++				{
++					autovac_procs[nautovacs] = pgprocno;
+ 					autovac_pids[nautovacs++] = proc->pid;
++				}
+ 			}
+ 		}
+ 
+@@ -3800,7 +3804,8 @@ CountOtherDBBackends(Oid databaseId, int *nbackends, int *nprepared)
+ 		 * block kill() inside the kernel...
+ 		 */
+ 		for (index = 0; index < nautovacs; index++)
+-			(void) kill(autovac_pids[index], SIGTERM);	/* ignore any error */
++			(void) SignalBackend(autovac_procs[index], autovac_pids[index],
++								 SIGTERM, false);	/* ignore any error */
+ 
+ 		/*
+ 		 * Terminate all background workers for this database, if they have
+@@ -3920,15 +3925,9 @@ TerminateOtherDBBackends(Oid databaseId)
+ 
+ 			if (proc != NULL)
+ 			{
+-				/*
+-				 * If we have setsid(), signal the backend's whole process
+-				 * group
+-				 */
+-#ifdef HAVE_SETSID
+-				(void) kill(-pid, SIGTERM);
+-#else
+-				(void) kill(pid, SIGTERM);
+-#endif
++				/* Signal the backend's whole process group */
++				(void) SignalBackend(GetNumberFromPGProc(proc), pid,
++									 SIGTERM, true);
+ 			}
+ 		}
+ 	}
+diff --git a/src/backend/storage/ipc/procsignal.c b/src/backend/storage/ipc/procsignal.c
+index 8fe955961e..91f0969be9 100644
+--- a/src/backend/storage/ipc/procsignal.c
++++ b/src/backend/storage/ipc/procsignal.c
+@@ -609,6 +609,13 @@ SendCancelRequest(int backendPID, const uint8 *cancel_key, int cancel_key_len)
+ 				 * don't have a PGPROC entry yet, but the target backend
+ 				 * presumably does.
+ 				 */
++				if (IsMultiThreaded)
++				{
++					/* The slots are indexed like PGPROCs */
++					SendInterruptToChild(INTERRUPT_QUERY_CANCEL,
++										 GetPGProcByNumber(i)->pmchild);
++					return;
++				}
+ #ifdef HAVE_SETSID
+ 				kill(-backendPID, SIGINT);
+ #else
+diff --git a/src/backend/storage/ipc/signalfuncs.c b/src/backend/storage/ipc/signalfuncs.c
+index 0142a86485..d41654398a 100644
+--- a/src/backend/storage/ipc/signalfuncs.c
++++ b/src/backend/storage/ipc/signalfuncs.c
+@@ -112,12 +112,8 @@ pg_signal_backend(int pid, int sig)
+ 	 * too unlikely to worry about.
+ 	 */
+ 
+-	/* If we have setsid(), signal the backend's whole process group */
+-#ifdef HAVE_SETSID
+-	if (kill(-pid, sig))
+-#else
+-	if (kill(pid, sig))
+-#endif
++	/* Signal the backend's whole process group */
++	if (SignalBackend(GetNumberFromPGProc(proc), pid, sig, true))
+ 	{
+ 		/* Again, just a warning to allow loops */
+ 		ereport(WARNING,
+diff --git a/src/backend/storage/ipc/waiteventset.c b/src/backend/storage/ipc/waiteventset.c
+index 3579f96f5e..9950d1b315 100644
+--- a/src/backend/storage/ipc/waiteventset.c
++++ b/src/backend/storage/ipc/waiteventset.c
+@@ -211,19 +211,6 @@ static void WaitEventAdjustWin32(WaitEventSet *set, WaitEvent *event);
+ #endif
+ 
+ static void WaitEventSetWaitAbort(void);
+-/*
+- * Multithreaded implementation
+- *
+- * There's a pipe, similar to the self-pipe, for each pmchild slot. And element 0 for
+- * postmaster
+- */
+-#define POSTMASTER_PMCHILD_SLOT		INT_MAX
+-
+-static pg_global int *thread_wakeup_readfds;
+-static pg_global int *thread_wakeup_writefds;
+-
+-
+-
+ static void InitializeWaitEventSupportProcess(void);
+ static inline int WaitEventSetWaitBlock(WaitEventSet *set, int cur_timeout,
+ 										WaitEvent *occurred_events, int nevents);
+@@ -262,7 +249,6 @@ ResourceOwnerForgetWaitEventSet(ResourceOwner owner, WaitEventSet *set)
+ void
+ InitializeWaitEventSupport(void)
+ {
+-	int			n;
+ 
+ 	InitializeInterruptSupport();
+ 
+@@ -272,44 +258,54 @@ InitializeWaitEventSupport(void)
+ 		return;
+ 	}
+ 
+-	if (thread_wakeup_readfds == NULL)
+-	{
+-		/* FIXME: this is called very early at startup, before GUCs are processed */
+-		// n = MaxLivePostmasterChildren();
+-		n = 300;
+-		thread_wakeup_readfds = MemoryContextAlloc(MultiThreadGlobalContext, (n + 1) * sizeof(int));
+-		thread_wakeup_writefds = MemoryContextAlloc(MultiThreadGlobalContext, (n + 1) * sizeof(int));
+-		for (int i = 0; i < n + 1; i++)
+-		{
+-			int			pipefd[2];
+-
+-			/*
+-			 * Set up the self-pipe that allows a signal handler to wake up the
+-			 * poll()/epoll_wait() in WaitInterrupt. Make the write-end
+-			 * non-blocking, so that SendInterrupt won't block if the event has
+-			 * already been set many times filling the kernel buffer. Make the
+-			 * read-end non-blocking too, so that we can easily clear the pipe by
+-			 * reading until EAGAIN or EWOULDBLOCK.  Also, make both FDs
+-			 * close-on-exec, since we surely do not want any child processes
+-			 * messing with them.
+-			 */
+-			if (pipe(pipefd) < 0)
+-				elog(FATAL, "pipe() failed: %m");
+-			if (fcntl(pipefd[0], F_SETFL, O_NONBLOCK) == -1)
+-				elog(FATAL, "fcntl(F_SETFL) failed on read-end of thread wakeup pipe: %m");
+-			if (fcntl(pipefd[1], F_SETFL, O_NONBLOCK) == -1)
+-				elog(FATAL, "fcntl(F_SETFL) failed on write-end of thread wakeup pipe: %m");
+-			if (fcntl(pipefd[0], F_SETFD, FD_CLOEXEC) == -1)
+-				elog(FATAL, "fcntl(F_SETFD) failed on read-end of thread wakeup pipe: %m");
+-			if (fcntl(pipefd[1], F_SETFD, FD_CLOEXEC) == -1)
+-				elog(FATAL, "fcntl(F_SETFD) failed on write-end of thread wakeup pipe: %m");
+-
+-			thread_wakeup_readfds[i] = pipefd[0];
+-			thread_wakeup_writefds[i] = pipefd[1];
+-		}
+-	}
+ }
+ 
++/*
++ * In a multithreaded server, every thread has a pipe similar to the self-pipe.
++ * Any thread can write to it to wake up the owner.
++ */
++void
++OpenThreadWakeupPipe(ThreadWakeupPipe *wakeup)
++{
++	int			pipefd[2];
++
++	/*
++	 * Make the write-end non-blocking, so that SendInterrupt won't block if
++	 * the event has already been set many times filling the kernel buffer.
++	 * Make the read-end non-blocking too, so that we can easily clear the
++	 * pipe by reading until EAGAIN or EWOULDBLOCK.  Also, make both FDs
++	 * close-on-exec, since we surely do not want any child processes messing
++	 * with them.
++	 */
++	if (pipe(pipefd) < 0)
++		elog(FATAL, "pipe() failed: %m");
++	for (int i = 0; i < 2; i++)
++	{
++		if (fcntl(pipefd[i], F_SETFL, O_NONBLOCK) == -1)
++			elog(FATAL, "fcntl(F_SETFL) failed on thread wakeup pipe: %m");
++		if (fcntl(pipefd[i], F_SETFD, FD_CLOEXEC) == -1)
++			elog(FATAL, "fcntl(F_SETFD) failed on thread wakeup pipe: %m");
++	}
++	wakeup->readfd = pipefd[0];
++	wakeup->writefd = pipefd[1];
++}
++
++void
++CloseThreadWakeupPipe(ThreadWakeupPipe *wakeup)
++{
++	close(wakeup->readfd);
++	close(wakeup->writefd);
++}
++
++/*
++ * Wake up a thread if it's sleeping in WaitEventSetWaitBlock(), or the next
++ * time it does.  This can be called from signal handlers.
++ */
++void
++WakeupThread(const ThreadWakeupPipe *wakeup)
++{
++	sendPipeWakeupByte(wakeup->writefd);
++}
+ 
+ static void
+ InitializeWaitEventSupportProcess(void)
+@@ -689,7 +685,7 @@ AddWaitEventToSet(WaitEventSet *set, uint32 events, pgsocket fd,
+ 
+ 		if (IsMultiThreaded)
+ 		{
+-			event->fd = thread_wakeup_readfds[IsUnderPostmaster ? MyPMChildSlot : 0];
++			event->fd = MyThreadInterrupts->wakeup.readfd;
+ 		}
+ 		else
+ 		{
+@@ -1150,9 +1146,9 @@ WaitEventSetWait(WaitEventSet *set, long timeout,
+ 	pgwin32_dispatch_queued_signals();
+ #endif
+ 
+-	/* Similar hack to always handle timer interrupt */
++	/* In a multithreaded server, timeouts don't interrupt us with a signal */
+ 	if (IsMultiThreaded)
+-		handle_sig_alarm(0, 0);
++		ProcessTimerInterrupt();
+ 
+ 	/*
+ 	 * We will change the 'attention_mask' in MyPendingInterrupts for the
+@@ -1252,9 +1248,9 @@ WaitEventSetWait(WaitEventSet *set, long timeout,
+ 			rc = WaitEventSetWaitBlock(set, cur_timeout,
+ 									   occurred_events, nevents - returned_events);
+ 
+-			/* hack to always handle timer interrupt */
++			/* We might have been woken up for a timeout */
+ 			if (IsMultiThreaded)
+-				handle_sig_alarm(0, 0);
++				ProcessTimerInterrupt();
+ 
+ 			if (rc == -1)
+ 				break;			/* timeout occurred */
+@@ -2130,7 +2126,7 @@ drain(void)
+ 	int			fd;
+ 
+ 	if (IsMultiThreaded)
+-		fd = thread_wakeup_readfds[IsUnderPostmaster ? MyPMChildSlot : 0];
++		fd = MyThreadInterrupts->wakeup.readfd;
+ 	else
+ 	{
+ #ifdef WAIT_USE_SELF_PIPE
+@@ -2204,7 +2200,7 @@ WakeupMyProc(void)
+ 	if (IsMultiThreaded)
+ 	{
+ 		if (waiting)
+-			sendPipeWakeupByte(thread_wakeup_writefds[MyPMChildSlot]);
++			WakeupThread(&MyThreadInterrupts->wakeup);
+ 		return;
+ 	}
+ 
+@@ -2230,22 +2226,6 @@ WakeupOtherProc(PGPROC *proc)
+ 	 * assume that the contents of shared memory are valid.  Reading the 'pid'
+ 	 * (or event handle on Windows) is safe enough.
+ 	 */
+-	if (IsMultiThreaded)
+-	{
+-		int                     owner_pmchild = proc->pmchild;
+-
+-		if (owner_pmchild == 0)
+-			return;
+-		else if (owner_pmchild == (IsUnderPostmaster ? MyPMChildSlot : POSTMASTER_PMCHILD_SLOT))
+-		{
+-			if (waiting)
+-				sendPipeWakeupByte(thread_wakeup_writefds[(owner_pmchild == POSTMASTER_PMCHILD_SLOT) ? 0 : owner_pmchild]);
+-		}
+-		else
+-			sendPipeWakeupByte(thread_wakeup_writefds[(owner_pmchild == POSTMASTER_PMCHILD_SLOT) ? 0 : owner_pmchild]);
+-		return;
+-	}
+-
+ #ifndef WIN32
+ 	kill(proc->pid, SIGURG);
+ #else
+diff --git a/src/backend/storage/lmgr/proc.c b/src/backend/storage/lmgr/proc.c
+index 4914daaed6..bfd570c5fe 100644
+--- a/src/backend/storage/lmgr/proc.c
++++ b/src/backend/storage/lmgr/proc.c
+@@ -1615,7 +1615,7 @@ ProcSleep(LOCALLOCK *locallock)
+ 				}
+ 
+ 				/* send the autovacuum worker Back to Old Kent Road */
+-				if (kill(pid, SIGINT) < 0)
++				if (SignalBackend(GetNumberFromPGProc(autovac), pid, SIGINT, false) < 0)
+ 				{
+ 					/*
+ 					 * There's a race condition here: once we release the
+diff --git a/src/backend/tcop/backend_startup.c b/src/backend/tcop/backend_startup.c
+index 29f6a96774..b88eac61e1 100644
+--- a/src/backend/tcop/backend_startup.c
++++ b/src/backend/tcop/backend_startup.c
+@@ -193,7 +193,8 @@ BackendInitialize(ClientSocket *client_sock, CAC_state cac)
+ 	 * shared memory; therefore no outside-the-process state needs to get
+ 	 * cleaned up.
+ 	 */
+-	pqsignal(SIGTERM, process_startup_packet_die);
++	if (!IsMultiThreaded)
++		pqsignal(SIGTERM, process_startup_packet_die);
+ 	/* SIGQUIT handler was already set up by InitPostmasterChild */
+ 	InitializeTimeouts();		/* establishes SIGALRM handler */
+ 	if (!IsMultiThreaded)
+@@ -1008,6 +1009,10 @@ process_startup_packet_die(SIGNAL_ARGS)
+ static void
+ StartupPacketTimeoutHandler(void)
+ {
++	/* Threads aren't in a signal handler here, and mustn't end the server */
++	if (IsMultiThreaded)
++		proc_exit(1);
++
+ 	_exit(1);
+ }
+ 
+diff --git a/src/backend/utils/misc/timeout.c b/src/backend/utils/misc/timeout.c
+index d169e2b92a..d44eec95e9 100644
+--- a/src/backend/utils/misc/timeout.c
++++ b/src/backend/utils/misc/timeout.c
+@@ -348,7 +348,7 @@ schedule_alarm(TimestampTz now)
+ 			clock_gettime(CLOCK_REALTIME, &abstime);
+ 			abstime.tv_sec += secs;
+ 			abstime.tv_nsec += usecs * 1000;
+-			if (abstime.tv_nsec > 1000000000)
++			if (abstime.tv_nsec >= 1000000000)
+ 			{
+ 				abstime.tv_sec += 1;
+ 				abstime.tv_nsec -= 1000000000;
+@@ -375,7 +375,7 @@ schedule_alarm(TimestampTz now)
+ typedef struct timer_thread_comm {
+ 	pthread_mutex_t mutex;
+ 	pthread_cond_t cv;
+-	PGPROC	   *proc;
++	ThreadInterrupts *thread;	/* who to interrupt */
+ 	struct timespec wakeup_at;
+ 	bool		armed;
+ 	bool		gone;
+@@ -410,7 +410,7 @@ timer_thread_main(void *arg)
+ 			if (rc == ETIMEDOUT && thread_comm->armed)
+ 			{
+ 				thread_comm->armed = false;
+-				WakeupOtherProc(thread_comm->proc);
++				SendInterruptToThread(INTERRUPT_TIMER, thread_comm->thread);
+ 			}
+ 		}
+ 	}
+@@ -429,6 +429,7 @@ timer_on_exit(int code, Datum arg)
+ 	{
+ 		pthread_mutex_lock(&thread_comm->mutex);
+ 		thread_comm->gone = true;
++		pthread_cond_signal(&thread_comm->cv);
+ 		pthread_mutex_unlock(&thread_comm->mutex);
+ 		thread_comm = NULL;
+ 	}
+@@ -439,12 +440,6 @@ thread_setitimer(struct timespec *nearest_timeout)
+ {
+ 	pthread_t thread_id;
+ 
+-	if (MyProc == NULL)
+-	{
+-		elog(WARNING, "todo: timers don't work before MyProc is assigned");
+-		return;
+-	}
+-
+ 	if (proc_exit_inprogress)
+ 	{
+ 		elog(WARNING, "cannot set timer while exiting");
+@@ -467,7 +462,7 @@ thread_setitimer(struct timespec *nearest_timeout)
+ 			free(thread_comm);
+ 			elog(ERROR, "could not initialize timer thread condition variable");
+ 		}
+-		thread_comm->proc = MyProc;
++		thread_comm->thread = MyThreadInterrupts;
+ 		thread_comm->gone = false;
+ 		thread_comm->wakeup_at = *nearest_timeout;
+ 		thread_comm->armed = true;
+@@ -482,6 +477,7 @@ thread_setitimer(struct timespec *nearest_timeout)
+ 			thread_comm = NULL;
+ 			elog(FATAL, "could not launch timer thread");
+ 		}
++		pthread_detach(thread_id);
+ 		timer_thread_launched = true;
+ 	}
+ 	else
+@@ -590,6 +586,26 @@ handle_sig_alarm(SIGNAL_ARGS)
+ 	RESUME_INTERRUPTS();
+ }
+ 
++/*
++ * In a multithreaded server, the timer thread sends INTERRUPT_TIMER instead.
++ */
++static void
++handle_timer_interrupt(void)
++{
++	handle_sig_alarm(SIGALRM, NULL);
++}
++
++/*
++ * Process the timer interrupt, if it's pending.  Unlike others, it's not held
++ * off, because a signal handler wouldn't be.
++ */
++void
++ProcessTimerInterrupt(void)
++{
++	if (ConsumeInterrupt(INTERRUPT_TIMER))
++		handle_timer_interrupt();
++}
++
+ 
+ /*****************************************************************************
+  * Public API
+@@ -628,7 +644,13 @@ InitializeTimeouts(void)
+ 	all_timeouts_initialized = true;
+ 
+ 	/* Now establish the signal handler */
+-	pqsignal(SIGALRM, handle_sig_alarm);
++	if (IsMultiThreaded)
++	{
++		SetInterruptHandler(INTERRUPT_TIMER, handle_timer_interrupt);
++		EnableInterrupt(INTERRUPT_TIMER);
++	}
++	else
++		pqsignal(SIGALRM, handle_sig_alarm);
+ }
+ 
+ /*
+diff --git a/src/include/ipc/interrupt.h b/src/include/ipc/interrupt.h
+index 0e335f096d..dd576d8403 100644
+--- a/src/include/ipc/interrupt.h
++++ b/src/include/ipc/interrupt.h
+@@ -18,6 +18,7 @@
+ #include "ipc/standard_interrupts.h"
+ #include "port/atomics.h"
+ #include "storage/procnumber.h"
++#include "storage/spin.h"
+ 
+ /*
+  * Include waiteventset.h for the WL_* flags. They're not needed her, but are
+@@ -100,6 +101,22 @@ typedef struct PendingInterrupts
+  */
+ extern PGDLLIMPORT session_local PendingInterrupts *MyPendingInterrupts;
+ 
++/*
++ * In a multithreaded server, what other threads need to send an interrupt to
++ * a thread.  It is there before the thread has a PGPROC entry, so that the
++ * postmaster can always reach its children.
++ */
++typedef struct ThreadInterrupts
++{
++	slock_t		mutex;			/* protects 'pending' and 'early' */
++	PendingInterrupts *pending; /* the thread's MyPendingInterrupts, or NULL
++								 * if it isn't running */
++	InterruptMask early;		/* interrupts sent before it was */
++	ThreadWakeupPipe wakeup;
++} ThreadInterrupts;
++
++extern PGDLLIMPORT session_local ThreadInterrupts *MyThreadInterrupts;
++
+ /*
+  * Test if an interrupt is pending
+  *
+@@ -166,6 +183,7 @@ ConsumeInterrupt(InterruptMask interruptMask)
+ extern void RaiseInterrupt(InterruptMask interruptMask);
+ extern void SendInterrupt(InterruptMask interruptMask, ProcNumber pgprocno);
+ extern void SendInterruptWithPid(InterruptMask interruptMask, ProcNumber pgprocno, pid_t pid);
++extern int	SignalBackend(ProcNumber pgprocno, pid_t pid, int sig, bool group);
+ extern int	WaitInterrupt(InterruptMask interruptMask, int wakeEvents, long timeout,
+ 						  uint32 wait_event_info);
+ extern int	WaitInterruptOrSocket(InterruptMask interruptMask, int wakeEvents, pgsocket sock,
+@@ -174,6 +192,10 @@ extern void SwitchToLocalInterrupts(void);
+ extern void SwitchToSharedInterrupts(void);
+ extern void InitializeInterruptWaitSet(void);
+ extern void InitializeInterruptSupport(void);
++extern void PrepareChildThreadInterrupts(int child_slot);
++extern void ShutdownThreadInterrupts(void);
++extern void SendInterruptToThread(InterruptMask interruptMask, ThreadInterrupts *thread);
++extern void SendInterruptToChild(InterruptMask interruptMask, int child_slot);
+ 
+ 
+ /*****************************************************************************
+diff --git a/src/include/ipc/standard_interrupts.h b/src/include/ipc/standard_interrupts.h
+index b45228f1bd..048928294f 100644
+--- a/src/include/ipc/standard_interrupts.h
++++ b/src/include/ipc/standard_interrupts.h
+@@ -184,6 +184,15 @@ typedef uint64 InterruptMask;
+  */
+ #define INTERRUPT_AUTOVACUUM_WORKER_FINISHED 	UINT64_BIT(25)
+ 
++/* Rotate the log file, sent to the syslogger of a multithreaded server */
++#define INTERRUPT_LOG_ROTATE					UINT64_BIT(26)
++
++/*
++ * The time for the next timeout has come.  A multithreaded server sends this
++ * in place of SIGALRM.
++ */
++#define INTERRUPT_TIMER							UINT64_BIT(27)
++
+ 
+ /***********************************************************************
+  * End of built-in interrupt bits
+@@ -191,7 +200,7 @@ typedef uint64 InterruptMask;
+  * The remaining bits are handed out by RequestAddinInterrupt, for
+  * extensions
+  ***********************************************************************/
+-#define BEGIN_ADDIN_INTERRUPTS 26
++#define BEGIN_ADDIN_INTERRUPTS 28
+ #define END_ADDIN_INTERRUPTS 64
+ 
+ 
+diff --git a/src/include/storage/waiteventset.h b/src/include/storage/waiteventset.h
+index c8f93b04d7..6b7fbaf3e1 100644
+--- a/src/include/storage/waiteventset.h
++++ b/src/include/storage/waiteventset.h
+@@ -73,6 +73,13 @@ typedef struct WaitEventSet WaitEventSet;
+ struct PGPROC;
+ struct ResourceOwnerData;
+ 
++/* What wakes up a sleeping thread of a multithreaded server */
++typedef struct ThreadWakeupPipe
++{
++	int			readfd;
++	int			writefd;
++} ThreadWakeupPipe;
++
+ /*
+  * prototypes for functions in waiteventset.c
+  */
+@@ -97,5 +104,8 @@ extern bool WaitEventSetCanReportClosed(void);
+ /* low level functions used to implement SendInterrupt */
+ extern void WakeupMyProc(void);
+ extern void WakeupOtherProc(struct PGPROC *proc);
++extern void OpenThreadWakeupPipe(ThreadWakeupPipe *wakeup);
++extern void CloseThreadWakeupPipe(ThreadWakeupPipe *wakeup);
++extern void WakeupThread(const ThreadWakeupPipe *wakeup);
+ 
+ #endif							/* WAITEVENTSET_H */
+diff --git a/src/include/utils/timeout.h b/src/include/utils/timeout.h
+index 4f4959ccb8..24dbddd9f6 100644
+--- a/src/include/utils/timeout.h
++++ b/src/include/utils/timeout.h
+@@ -78,6 +78,7 @@ extern TimeoutId RegisterTimeout(TimeoutId id, timeout_handler_proc handler);
+ extern void reschedule_timeouts(void);
+ 
+ extern void handle_sig_alarm(SIGNAL_ARGS);
++extern void ProcessTimerInterrupt(void);
+ 
+ /* timeout operation */
+ extern void enable_timeout_after(TimeoutId id, int delay_ms);

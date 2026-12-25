@@ -1,0 +1,107 @@
+pg_ctl: start the server with posix_spawn()
+
+The child only calls setsid() and execs a shell, which posix_spawn() can do,
+and it also works on platforms without fork().
+
+diff --git a/src/bin/pg_ctl/pg_ctl.c b/src/bin/pg_ctl/pg_ctl.c
+index b5433a75d1..71ca56ccad 100644
+--- a/src/bin/pg_ctl/pg_ctl.c
++++ b/src/bin/pg_ctl/pg_ctl.c
+@@ -13,6 +13,9 @@
+ 
+ #include <fcntl.h>
+ #include <signal.h>
++#ifndef WIN32
++#include <spawn.h>
++#endif
+ #include <time.h>
+ #include <sys/resource.h>
+ #include <sys/stat.h>
+@@ -445,43 +448,18 @@ start_postmaster(void)
+ #ifndef WIN32
+ 	pid_t		pm_pid;
+ 
+-	/* Flush stdio channels just before fork, to avoid double-output problems */
++	extern char **environ;
++	char	   *argv[] = {"/bin/sh", "-c", NULL, NULL};
++	posix_spawnattr_t attr;
++	int			rc;
++
++	/* Flush stdio channels first, to avoid double-output problems */
+ 	fflush(NULL);
+ 
+ #ifdef EXEC_BACKEND
+ 	pg_disable_aslr();
+ #endif
+ 
+-	pm_pid = fork();
+-	if (pm_pid < 0)
+-	{
+-		/* fork failed */
+-		write_stderr(_("%s: could not start server: %m\n"),
+-					 progname);
+-		exit(1);
+-	}
+-	if (pm_pid > 0)
+-	{
+-		/* fork succeeded, in parent */
+-		return pm_pid;
+-	}
+-
+-	/* fork succeeded, in child */
+-
+-	/*
+-	 * If possible, detach the postmaster process from the launching process
+-	 * group and make it a group leader, so that it doesn't get signaled along
+-	 * with the current group that launched it.
+-	 */
+-#ifdef HAVE_SETSID
+-	if (setsid() < 0)
+-	{
+-		write_stderr(_("%s: could not start server due to setsid() failure: %m\n"),
+-					 progname);
+-		exit(1);
+-	}
+-#endif
+-
+ 	/*
+ 	 * Since there might be quotes to handle here, it is easier simply to pass
+ 	 * everything to a shell to process them.  Use exec so that the postmaster
+@@ -494,15 +472,30 @@ start_postmaster(void)
+ 	else
+ 		cmd = psprintf("exec \"%s\" %s%s < \"%s\" 2>&1",
+ 					   exec_path, pgdata_opt, post_opts, DEVNULL);
++	argv[2] = cmd;
+ 
+-	(void) execl("/bin/sh", "/bin/sh", "-c", cmd, (char *) NULL);
++	/*
++	 * Detach the postmaster process from the launching process group and make
++	 * it a group leader, so that it doesn't get signaled along with the
++	 * current group that launched it.
++	 */
++	rc = posix_spawnattr_init(&attr);
++	if (rc == 0)
++	{
++		rc = posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
++		if (rc == 0)
++			rc = posix_spawn(&pm_pid, argv[0], NULL, &attr, argv, environ);
++		posix_spawnattr_destroy(&attr);
++	}
++	if (rc != 0)
++	{
++		errno = rc;
++		write_stderr(_("%s: could not start server: %m\n"),
++					 progname);
++		exit(1);
++	}
+ 
+-	/* exec failed */
+-	write_stderr(_("%s: could not start server: %m\n"),
+-				 progname);
+-	exit(1);
+-
+-	return 0;					/* keep dumb compilers quiet */
++	return pm_pid;
+ 
+ #else							/* WIN32 */
+ 

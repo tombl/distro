@@ -1,0 +1,45 @@
+bootstrap: give the scanner its parse state, and copy typdelim
+
+diff --git a/src/backend/bootstrap/bootstrap.c b/src/backend/bootstrap/bootstrap.c
+index 416fb2ab7c..d53c4c26b8 100644
+--- a/src/backend/bootstrap/bootstrap.c
++++ b/src/backend/bootstrap/bootstrap.c
+@@ -79,9 +79,7 @@ struct typinfo
+ 	Oid			typcollation;
+ 	Oid			typinput;
+ 	Oid			typoutput;
+-
+-	/* XXX: missing on purpose */
+-	char		typdelim;
++	char		typdelim;		/* not set in TypInfo, where it is always ',' */
+ };
+ 
+ static const struct typinfo TypInfo[] = {
+@@ -410,6 +408,7 @@ BootstrapModeMain(int argc, char *argv[], bool check_only)
+ 
+ 	if (boot_yylex_init(&scanner) != 0)
+ 		elog(ERROR, "yylex_init() failed: %m");
++	boot_yyset_extra(&parse_state, scanner);
+ 
+ 	/*
+ 	 * Process bootstrap input.
+@@ -914,6 +913,7 @@ populate_typ_list(void)
+ 		newtyp->typcollation = typForm->typcollation;
+ 		newtyp->typinput = typForm->typinput;
+ 		newtyp->typoutput = typForm->typoutput;
++		newtyp->typdelim = typForm->typdelim;
+ 
+ 		Typ = lappend(Typ, newtyp);
+ 	}
+diff --git a/src/include/bootstrap/bootstrap.h b/src/include/bootstrap/bootstrap.h
+index 50dc6f556d..2fe36b9e69 100644
+--- a/src/include/bootstrap/bootstrap.h
++++ b/src/include/bootstrap/bootstrap.h
+@@ -75,6 +75,7 @@ extern int	boot_yyparse(yyscan_t yyscanner);
+ extern int	boot_yylex_init(yyscan_t *yyscannerp);
+ extern int	boot_yylex(union YYSTYPE *yylval_param, yyscan_t yyscanner);
+ extern struct bki_parse_state *boot_yyget_extra(yyscan_t yyscanner);
++extern void boot_yyset_extra(struct bki_parse_state *parse_state, yyscan_t yyscanner);
+ pg_noreturn extern void boot_yyerror(yyscan_t yyscanner, const char *message);
+ 
+ #endif							/* BOOTSTRAP_H */

@@ -1,0 +1,91 @@
+Let threads know the reset values and sources of shared settings
+
+pg_settings, RESET and SHOW ALL failed in threads, because the record of a
+postmaster setting was left empty. Also flag multithreaded as missing from
+the sample file.
+
+diff --git a/src/backend/utils/misc/guc.c b/src/backend/utils/misc/guc.c
+index 1ac40d2a6d..f5a2c82062 100644
+--- a/src/backend/utils/misc/guc.c
++++ b/src/backend/utils/misc/guc.c
+@@ -236,6 +236,7 @@ static uint32 guc_name_hash(const void *key, Size keysize);
+ static int	guc_name_match(const void *key1, const void *key2, Size keysize);
+ static void InitializeGUCOptionsFromEnvironment(void);
+ static void InitializeOneGUCOption(struct config_generic *gconf);
++static void AdoptSharedGUCOption(struct config_generic *gconf);
+ static void RemoveGUCFromLists(struct config_generic *gconf);
+ static void set_guc_source(struct config_generic *gconf, GucSource newsource);
+ static void pg_timezone_abbrev_initialize(void);
+@@ -1464,7 +1465,10 @@ InitializeGUCOptions(bool thread_locals_only)
+ 	{
+ 		if (thread_locals_only &&
+ 			(hentry->gucvar->context == PGC_INTERNAL || hentry->gucvar->context == PGC_POSTMASTER))
++		{
++			AdoptSharedGUCOption(hentry->gucvar);
+ 			continue;
++		}
+ 
+ 		/* Check mapping between initial and default value */
+ 		Assert(check_GUC_init(hentry->gucvar));
+@@ -1661,6 +1665,35 @@ InitializeOneGUCOption(struct config_generic *gconf)
+ 	gconf->extra = gconf->reset_extra = extra;
+ }
+ 
++/*
++ * Initialize a thread's record of a GUC option whose value all threads share.
++ *
++ * The postmaster has set the value, and it doesn't change anymore, so it's
++ * also what a RESET would restore.
++ */
++static void
++AdoptSharedGUCOption(struct config_generic *gconf)
++{
++	switch (gconf->vartype)
++	{
++		case PGC_BOOL:
++			gconf->_bool.reset_val = *gconf->_bool.variable_addr();
++			break;
++		case PGC_INT:
++			gconf->_int.reset_val = *gconf->_int.variable_addr();
++			break;
++		case PGC_REAL:
++			gconf->_real.reset_val = *gconf->_real.variable_addr();
++			break;
++		case PGC_STRING:
++			gconf->_string.reset_val = *string_variable_addr(gconf);
++			break;
++		case PGC_ENUM:
++			gconf->_enum.reset_val = *gconf->_enum.variable_addr();
++			break;
++	}
++}
++
+ /*
+  * Summarily remove a GUC variable from any linked lists it's in.
+  *
+@@ -5735,7 +5768,12 @@ read_nondefault_variables(bool thread_locals_only)
+ 		if (thread_locals_only &&
+ 			(record->context == PGC_INTERNAL || record->context == PGC_POSTMASTER))
+ 		{
+-			/* skip it */
++			/* The value is there already, but remember where it came from */
++			set_guc_source(record, varsource);
++			record->scontext = varscontext;
++			record->srole = varsrole;
++			if (varsourcefile[0])
++				set_config_sourcefile(varname, varsourcefile, varsourceline);
+ 		}
+ 		else
+ 		{
+diff --git a/src/backend/utils/misc/guc_parameters.dat b/src/backend/utils/misc/guc_parameters.dat
+index 359f763bad..ade0439ed1 100644
+--- a/src/backend/utils/misc/guc_parameters.dat
++++ b/src/backend/utils/misc/guc_parameters.dat
+@@ -2255,6 +2255,7 @@
+ 
+ { name => 'multithreaded', type => 'bool', context => 'PGC_POSTMASTER', group => 'DEVELOPER_OPTIONS',
+   short_desc => 'Instead of a process model, use a multi-threaded model.',
++  flags => 'GUC_NOT_IN_SAMPLE',
+   variable => 'IsMultiThreaded',
+   boot_val => 'true',
+ },

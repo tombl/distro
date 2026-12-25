@@ -1,0 +1,61 @@
+Check locale names with newlocale() in threads
+
+setlocale() changes the locale of the whole process, and its result is a
+buffer that another thread may overwrite.
+
+diff --git a/src/backend/utils/adt/pg_locale.c b/src/backend/utils/adt/pg_locale.c
+index 79c5677b93..7576ae7611 100644
+--- a/src/backend/utils/adt/pg_locale.c
++++ b/src/backend/utils/adt/pg_locale.c
+@@ -290,6 +290,51 @@ check_locale(int category, const char *locale, char **canonname)
+ 	if (canonname)
+ 		*canonname = NULL;		/* in case of failure */
+ 
++#ifndef WIN32
++
++	/*
++	 * setlocale() would change the locale of all threads.  Unless we're asked
++	 * what "" means, newlocale() can check the name as well.
++	 */
++	if (IsMultiThreaded && locale[0] != '\0')
++	{
++		int			mask;
++		locale_t	loc;
++
++		switch (category)
++		{
++			case LC_COLLATE:
++				mask = LC_COLLATE_MASK;
++				break;
++			case LC_CTYPE:
++				mask = LC_CTYPE_MASK;
++				break;
++			case LC_MESSAGES:
++				mask = LC_MESSAGES_MASK;
++				break;
++			case LC_MONETARY:
++				mask = LC_MONETARY_MASK;
++				break;
++			case LC_NUMERIC:
++				mask = LC_NUMERIC_MASK;
++				break;
++			case LC_TIME:
++				mask = LC_TIME_MASK;
++				break;
++			default:
++				elog(ERROR, "unexpected locale category: %d", category);
++		}
++
++		loc = newlocale(mask, locale, (locale_t) 0);
++		if (loc == (locale_t) 0)
++			return false;
++		freelocale(loc);
++		if (canonname)
++			*canonname = pstrdup(locale);
++		return true;
++	}
++#endif
++
+ 	save = setlocale(category, NULL);
+ 	if (!save)
+ 		return false;			/* won't happen, we hope */

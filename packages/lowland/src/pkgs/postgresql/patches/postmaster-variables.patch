@@ -1,0 +1,158 @@
+Share the settings and pointers that only the postmaster sets
+
+autovacuum_freeze_max_age and friends were per thread, so that sessions saw
+0: VACUUM warned about old transactions, and ClearOldPredicateLocks()
+crashed on a pointer that was never set.
+
+diff --git a/src/backend/postmaster/autovacuum.c b/src/backend/postmaster/autovacuum.c
+index 01603cd255..6490612227 100644
+--- a/src/backend/postmaster/autovacuum.c
++++ b/src/backend/postmaster/autovacuum.c
+@@ -122,7 +122,7 @@
+  */
+ /* FIXME: or should these be 'session_guc'? */
+ session_local bool		autovacuum_start_daemon = false;
+-session_local int			autovacuum_worker_slots;
++postmaster_guc int			autovacuum_worker_slots;
+ session_local int			autovacuum_max_workers;
+ session_local int			autovacuum_work_mem = -1;
+ session_local int			autovacuum_naptime;
+@@ -133,8 +133,8 @@ session_local int			autovacuum_vac_ins_thresh;
+ session_local double		autovacuum_vac_ins_scale;
+ session_local int			autovacuum_anl_thresh;
+ session_local double		autovacuum_anl_scale;
+-session_local int			autovacuum_freeze_max_age;
+-session_local int			autovacuum_multixact_freeze_max_age;
++postmaster_guc int			autovacuum_freeze_max_age;
++postmaster_guc int			autovacuum_multixact_freeze_max_age;
+ session_local double		autovacuum_freeze_score_weight = 1.0;
+ session_local double		autovacuum_multixact_freeze_score_weight = 1.0;
+ session_local double		autovacuum_vacuum_score_weight = 1.0;
+diff --git a/src/backend/postmaster/walsummarizer.c b/src/backend/postmaster/walsummarizer.c
+index fe5e271e1c..c0a0ec8c67 100644
+--- a/src/backend/postmaster/walsummarizer.c
++++ b/src/backend/postmaster/walsummarizer.c
+@@ -106,7 +106,7 @@ typedef struct
+ } SummarizerReadLocalXLogPrivate;
+ 
+ /* Pointer to shared memory state. */
+-static session_local WalSummarizerData *WalSummarizerCtl;
++static pg_global WalSummarizerData *WalSummarizerCtl;
+ 
+ static void WalSummarizerShmemRequest(void *arg);
+ static void WalSummarizerShmemInit(void *arg);
+diff --git a/src/backend/storage/buffer/bufmgr.c b/src/backend/storage/buffer/bufmgr.c
+index 709ae264e5..99205edaa5 100644
+--- a/src/backend/storage/buffer/bufmgr.c
++++ b/src/backend/storage/buffer/bufmgr.c
+@@ -215,7 +215,7 @@ session_guc int			maintenance_io_concurrency = DEFAULT_MAINTENANCE_IO_CONCURRENC
+  */
+ session_local int			io_combine_limit = DEFAULT_IO_COMBINE_LIMIT;
+ session_guc int			io_combine_limit_guc = DEFAULT_IO_COMBINE_LIMIT;
+-session_guc int			io_max_combine_limit = DEFAULT_IO_COMBINE_LIMIT;
++postmaster_guc int			io_max_combine_limit = DEFAULT_IO_COMBINE_LIMIT;
+ 
+ /*
+  * GUC variables about triggering kernel writeback for buffers written; OS
+diff --git a/src/backend/storage/lmgr/predicate.c b/src/backend/storage/lmgr/predicate.c
+index fbad1ac8db..198d3355c3 100644
+--- a/src/backend/storage/lmgr/predicate.c
++++ b/src/backend/storage/lmgr/predicate.c
+@@ -362,7 +362,7 @@ static pg_global SerialControl serialControl;
+  * collapsing duplicate targets.  When a duplicate is found, the later
+  * commitSeqNo is used.
+  */
+-static session_local SERIALIZABLEXACT *OldCommittedSxact;
++static pg_global SERIALIZABLEXACT *OldCommittedSxact;
+ 
+ 
+ /*
+diff --git a/src/backend/tcop/backend_startup.c b/src/backend/tcop/backend_startup.c
+index b88eac61e1..6a286793db 100644
+--- a/src/backend/tcop/backend_startup.c
++++ b/src/backend/tcop/backend_startup.c
+@@ -43,7 +43,7 @@
+ #include "utils/varlena.h"
+ 
+ /* GUCs */
+-session_guc bool		Trace_connection_negotiation = false;
++postmaster_guc bool		Trace_connection_negotiation = false;
+ session_local uint32		log_connections = 0;
+ session_guc char	   *log_connections_string = NULL;
+ 
+diff --git a/src/backend/utils/init/globals.c b/src/backend/utils/init/globals.c
+index 1888278aa8..d0c1c6e1b3 100644
+--- a/src/backend/utils/init/globals.c
++++ b/src/backend/utils/init/globals.c
+@@ -55,7 +55,7 @@ pg_global char	   *DataDir = NULL;
+  * Mode of the data directory.  The default is 0700 but it may be changed in
+  * checkDataDir() to 0750 if the data directory actually has that mode.
+  */
+-session_local int			data_directory_mode = PG_DIR_MODE_OWNER;
++internal_guc int			data_directory_mode = PG_DIR_MODE_OWNER;
+ 
+ dynamic_singleton char		OutputFileName[MAXPGPATH];	/* debugging output file */
+ 
+diff --git a/src/include/miscadmin.h b/src/include/miscadmin.h
+index ccd69c6d45..fff4a3ad8d 100644
+--- a/src/include/miscadmin.h
++++ b/src/include/miscadmin.h
+@@ -50,7 +50,7 @@ extern PGDLLIMPORT session_guc bool ExitOnAnyError;
+ extern PGDLLIMPORT postmaster_guc bool IsMultiThreaded;
+ 
+ extern PGDLLIMPORT pg_global char *DataDir;
+-extern PGDLLIMPORT session_local int data_directory_mode;
++extern PGDLLIMPORT internal_guc int data_directory_mode;
+ 
+ extern PGDLLIMPORT postmaster_guc int NBuffers;
+ extern PGDLLIMPORT dynamic_singleton int MaxBackends;
+diff --git a/src/include/postmaster/autovacuum.h b/src/include/postmaster/autovacuum.h
+index a9e7843e28..99f11ccad5 100644
+--- a/src/include/postmaster/autovacuum.h
++++ b/src/include/postmaster/autovacuum.h
+@@ -28,7 +28,7 @@ typedef enum
+ 
+ /* GUC variables */
+ extern PGDLLIMPORT session_local bool autovacuum_start_daemon;
+-extern PGDLLIMPORT session_local int autovacuum_worker_slots;
++extern PGDLLIMPORT postmaster_guc int autovacuum_worker_slots;
+ extern PGDLLIMPORT session_local int autovacuum_max_workers;
+ extern PGDLLIMPORT session_local int autovacuum_work_mem;
+ extern PGDLLIMPORT session_local int autovacuum_naptime;
+@@ -39,8 +39,8 @@ extern PGDLLIMPORT session_local int autovacuum_vac_ins_thresh;
+ extern PGDLLIMPORT session_local double autovacuum_vac_ins_scale;
+ extern PGDLLIMPORT session_local int autovacuum_anl_thresh;
+ extern PGDLLIMPORT session_local double autovacuum_anl_scale;
+-extern PGDLLIMPORT session_local int autovacuum_freeze_max_age;
+-extern PGDLLIMPORT session_local int autovacuum_multixact_freeze_max_age;
++extern PGDLLIMPORT postmaster_guc int autovacuum_freeze_max_age;
++extern PGDLLIMPORT postmaster_guc int autovacuum_multixact_freeze_max_age;
+ extern PGDLLIMPORT session_local double autovacuum_vac_cost_delay;
+ extern PGDLLIMPORT session_local int autovacuum_vac_cost_limit;
+ extern PGDLLIMPORT session_local double autovacuum_freeze_score_weight;
+diff --git a/src/include/storage/bufmgr.h b/src/include/storage/bufmgr.h
+index c97e7f1e88..f7eee8f1f2 100644
+--- a/src/include/storage/bufmgr.h
++++ b/src/include/storage/bufmgr.h
+@@ -176,7 +176,7 @@ extern PGDLLIMPORT session_guc int maintenance_io_concurrency;
+ #define DEFAULT_IO_COMBINE_LIMIT Min(MAX_IO_COMBINE_LIMIT, (128 * 1024) / BLCKSZ)
+ extern PGDLLIMPORT session_local int io_combine_limit;	/* min of the two GUCs below */
+ extern PGDLLIMPORT session_guc int io_combine_limit_guc;
+-extern PGDLLIMPORT session_guc int io_max_combine_limit;
++extern PGDLLIMPORT postmaster_guc int io_max_combine_limit;
+ 
+ extern PGDLLIMPORT sighup_guc int checkpoint_flush_after;
+ extern PGDLLIMPORT session_guc int backend_flush_after;
+diff --git a/src/include/tcop/backend_startup.h b/src/include/tcop/backend_startup.h
+index 07ed17c8c3..b6316e59ee 100644
+--- a/src/include/tcop/backend_startup.h
++++ b/src/include/tcop/backend_startup.h
+@@ -17,7 +17,7 @@
+ #include "utils/timestamp.h"
+ 
+ /* GUCs */
+-extern PGDLLIMPORT session_guc bool Trace_connection_negotiation;
++extern PGDLLIMPORT postmaster_guc bool Trace_connection_negotiation;
+ extern PGDLLIMPORT session_local uint32 log_connections;
+ extern PGDLLIMPORT session_guc char *log_connections_string;
+ 
