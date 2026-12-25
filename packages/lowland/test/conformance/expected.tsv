@@ -16,8 +16,6 @@ ltp/bind06	skip	skip	native
 ltp/brk01	pass	fail	mmap
 ltp/cachestat02	pass	fail	shm
 ltp/cachestat03	pass	skip	config
-ltp/clock_gettime04	pass	flaky	timing
-ltp/clock_nanosleep02	pass	flaky	timing
 ltp/clone02	pass	fail	signature
 ltp/clone10	fail	skip	arch
 ltp/close_range01	pass	fail	clone3
@@ -25,8 +23,6 @@ ltp/close_range02	pass	fail	clone3
 ltp/connect02	pass	skip	config
 ltp/dup205	pass	fail	test
 ltp/epoll_ctl02	pass	fail	memory
-ltp/epoll_pwait03	pass	flaky	timing
-ltp/epoll_wait02	pass	flaky	timing
 ltp/eventfd06	skip	skip	native
 ltp/fallocate05	pass	fail	tmpfs
 ltp/fallocate06	skip	fail	tmpfs
@@ -90,7 +86,7 @@ ltp/gethostid01	skip	skip	native
 ltp/gethostname02	fail	fail	native
 ltp/getpeername01	pass	fail	memory
 ltp/getrandom01	pass	fail	memory
-ltp/getrusage04	pass	flaky	timing
+ltp/getrusage04	skip	skip	timing
 ltp/getsockname01	pass	fail	memory
 ltp/getsockopt01	pass	fail	memory
 ltp/getxattr03	skip	skip	native
@@ -198,10 +194,8 @@ ltp/open_by_handle_at01	pass	fail	config
 ltp/openat203	pass	fail	memory
 ltp/pathconf02	fail	fail	native
 ltp/pipe05	pass	fail	memory
-ltp/poll02	pass	flaky	timing
 ltp/prctl07	skip	skip	native
 ltp/prctl08	pass	fail	signature
-ltp/prctl09	pass	flaky	timing
 ltp/prctl10	pass	skip	arch
 ltp/preadv03	pass	fail	direct
 ltp/preadv203	skip	skip	native

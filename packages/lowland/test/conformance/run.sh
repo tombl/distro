@@ -13,6 +13,8 @@
 suites=/suites
 export LTPROOT=$suites LTP_COLORIZE_OUTPUT=n LTP_DEV=/dev/vdb LTP_DEV_FS_TYPE=ext2
 export LTP_RUNTIME_MUL=0.05 TMPDIR=/tmp/test KCONFIG_SKIP_CHECK=1
+# LTP then doesn't check how late a sleep ends, only that it isn't early.
+export LTP_VIRT_OVERRIDE=lowland
 export PATH="$suites/bin/ltp:$PATH"
 
 # Where LTP looks for the programs its tests run.

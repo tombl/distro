@@ -56,7 +56,7 @@ Most likely to matter to a real program first.
 | fork | It starts a child with a raw `clone()` that returns twice, as `fork()` does. |
 | mmap | It finds out that `mmap()` or `brk()` is missing as it runs. |
 | memory | It passes a bad pointer and expects `EFAULT` or `SIGSEGV`. Every address below the size of the memory is valid here, also 0. |
-| timing | It measures how late a sleep ends, or races with another thread. |
+| timing | It races with another thread, or measures time in a way that a busy host breaks. |
 | removed | Linux 7.4 removed the feature. The native results are from 7.3. |
 | arch | It only knows other processors. |
 | test | The test itself is wrong, or our port of it is. |
