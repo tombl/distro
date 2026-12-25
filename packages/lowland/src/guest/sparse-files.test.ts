@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { assert_bytes } from "../../test/helpers.ts";
 import { bootMachine } from "../machine/index.ts";
 import { O } from "./abi.ts";
 import { connect_session } from "./agent.ts";
@@ -36,7 +37,7 @@ test("reading a sparse file on tmpfs uses no memory for its holes", async (t) =>
 
     await t.test("with read()", () =>
       keeps_holes("/sparse/read", async () => {
-        assert.deepEqual(await fs.readFile("/sparse/read"), contents);
+        assert_bytes(await fs.readFile("/sparse/read"), contents);
       }),
     );
 
@@ -49,7 +50,7 @@ test("reading a sparse file on tmpfs uses no memory for its holes", async (t) =>
         while ((await syscall(session, sendfile64, to, from, 0, contents.byteLength)).ret > 0n);
         await from.close();
         await to.close();
-        assert.deepEqual(await fs.readFile("/sparse/received"), contents);
+        assert_bytes(await fs.readFile("/sparse/received"), contents);
       }),
     );
   } finally {

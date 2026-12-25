@@ -5,6 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import { network_test } from "../../test/assets.ts";
 import { boot_system, guest_test } from "../../test/guest.ts";
 import {
+  assert_bytes,
   collect,
   connect_with_retry,
   pattern_bytes,
@@ -54,7 +55,7 @@ guest_test("networking", async (t, fixture) => {
       ),
     ]);
     assert.equal(before_read, still_sending);
-    assert.deepEqual(await collect(connection.readable), pattern_bytes(length));
+    assert_bytes(await collect(connection.readable), pattern_bytes(length));
     connection.close();
     assert.deepEqual(await server.status, {
       success: true,
@@ -72,7 +73,7 @@ guest_test("networking", async (t, fixture) => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     // The guest has closed its socket, so it answers more data with a reset.
     await assert.rejects(connection.writable.getWriter().write(new Uint8Array(1)), /reset/);
-    assert.deepEqual(await collect(connection.readable), pattern_bytes(50000));
+    assert_bytes(await collect(connection.readable), pattern_bytes(50000));
   });
 
   await t.test("backpressures host TCP output until the guest reads", async () => {
@@ -157,7 +158,7 @@ guest_test("networking", async (t, fixture) => {
     const payload = pattern_bytes(65507);
     const datagram = await read_with_retransmit(reader, () => writer.write(payload));
     assert.equal(datagram.done, false);
-    assert.deepEqual(datagram.value, payload);
+    assert_bytes(datagram.value, payload);
     connection.close();
     assert.deepEqual(await server.status, {
       success: true,

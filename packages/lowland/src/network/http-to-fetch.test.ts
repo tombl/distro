@@ -14,7 +14,13 @@ import {
 } from "./index.ts";
 import { ByteReader } from "./http.ts";
 import { boot_system } from "../../test/guest.ts";
-import { closed_input, collect, console_output, pattern_bytes } from "../../test/helpers.ts";
+import {
+  assert_bytes,
+  closed_input,
+  collect,
+  console_output,
+  pattern_bytes,
+} from "../../test/helpers.ts";
 
 const decoder = new TextDecoder();
 
@@ -56,6 +62,9 @@ async function with_guest(options: NetworkOptions, fn: (guest: NetworkedGuest) =
 }
 
 async function listen(server: Server) {
+  // Node's fetch loses the end of a response if the server closes the connection
+  // while a slow guest is still reading.
+  server.keepAliveTimeout = 0;
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return (server.address() as AddressInfo).port;
@@ -95,7 +104,7 @@ test("streams a large response through with its bytes intact", async () => {
     await with_guest(hostFetchNetwork({ fetch: loopback_fetch(port) }), async (guest) => {
       const wget = await guest.exec(["wget", "-q", "-O", "-", "http://example.test/blob"]);
       const [output, status] = await Promise.all([collect(wget.stdout), wget.status]);
-      assert.deepEqual(output, payload);
+      assert_bytes(output, payload);
       assert.deepEqual(status, { success: true, code: 0, signal: null });
     });
   } finally {
@@ -116,7 +125,7 @@ test("streams concurrent large responses into one guest without loss", async () 
       );
       for (const wget of downloads) {
         const [output, status] = await Promise.all([collect(wget.stdout), wget.status]);
-        assert.deepEqual(output, payload);
+        assert_bytes(output, payload);
         assert.deepEqual(status, { success: true, code: 0, signal: null });
       }
     });
