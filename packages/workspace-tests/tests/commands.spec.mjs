@@ -9,6 +9,40 @@ async function open(page, root) {
   await expect(field(root)).toBeFocused();
 }
 
+test("commands follow the focused path from a Markdown link through Files", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  await open(page, desk);
+  await expect(action(desk, "Clear scrollback")).toBeVisible();
+  await field(desk).press("Escape");
+  await expect(term.locator(".xterm-helper-textarea")).toBeFocused();
+
+  await shell_command(page, term, "files");
+  const files = nested(desk, "Files");
+  await files.getByRole("button", { name: "Preview pane" }).click();
+  await files.getByRole("option", { name: /README/ }).click();
+  const preview = files.frameLocator("aside iframe");
+  const doc = nested(preview, "Markdown");
+  await doc.getByRole("link", { name: "Using pipes" }).focus();
+  await page.keyboard.press("Control+Shift+Space");
+  await expect(field(desk)).toBeFocused();
+  for (const label of ["Show source", "Edit README"])
+    await expect(action(desk, label)).toBeVisible();
+  await expect(desk.getByRole("option", { name: "Terminal", exact: true })).toBeVisible();
+  await expect(action(desk, "Clear scrollback")).toHaveCount(0);
+  await field(desk).fill("show source");
+  await page.keyboard.press("Enter");
+  await expect(preview.locator(".cm-content")).toBeVisible();
+  await button(files, "Back to files").click();
+  await open(page, desk);
+  await expect(action(desk, "Show page")).toHaveCount(0);
+  await expect(action(desk, "Shell here")).toBeVisible();
+  await field(desk).press("Escape");
+  await expect(files.locator("#list")).toBeFocused();
+});
+
 test("commands preserve an editor's caret and never offer a sibling's Save", async ({ page }) => {
   await page.goto("/");
   const desk = app(page);
@@ -153,4 +187,19 @@ test("late application results cannot replace a pressed command", async ({ page 
   await page.mouse.up();
   await expect(desk.locator(".palette")).toHaveCount(0);
   expect(await gate.evaluate(({ choice }) => choice)).toMatchObject({ label: "Clear sort" });
+});
+
+test("clicking back into a pane dismisses commands without reclaiming focus", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "files");
+  const files = nested(desk, "Files");
+  const directory = files.getByRole("textbox", { name: "Directory" });
+  await expect(directory).toBeVisible();
+  await button(desk, "Commands").click();
+  await expect(field(desk)).toBeFocused();
+  await directory.click({ position: { x: 12, y: 10 } });
+  await expect(field(desk)).toHaveCount(0, { timeout: 2500 });
+  await expect(directory).toBeFocused();
 });

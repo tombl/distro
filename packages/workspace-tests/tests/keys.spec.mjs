@@ -6,6 +6,43 @@ const tabs = (desk) => desk.locator("nav .label");
 const chosen = (desk) => desk.locator("nav .selected .label");
 const input = (term) => term.locator(".xterm-helper-textarea");
 
+test("workspace chords work from a shell, an editor and a nested preview", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  const panes = desk.locator("article:visible");
+  await shell_command(page, term, "cd /tmp; echo '# Title' >note.md; edit note.md &");
+  const editor = nested(desk, "note.md").locator(".cm-content");
+  await expect(editor).toBeFocused();
+  await expect(panes).toHaveCount(2);
+
+  // The key never reaches the app that had focus.
+  await page.keyboard.press("Control+Shift+[");
+  await expect(input(term)).toBeFocused();
+  await page.keyboard.press("Control+Shift+]");
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveText("# Title");
+  await expect(nested(desk, "note.md").locator("output")).toHaveText("Saved");
+
+  // Files embeds Preview, so the chord crosses two documents.
+  await page.keyboard.press("Control+Shift+[");
+  await shell_command(page, term, "files &");
+  const files = desk.locator('iframe[title="/tmp"], iframe[title="Files"]').contentFrame();
+  await files.getByRole("button", { name: "Preview pane" }).click();
+  await files.getByRole("option", { name: /note/ }).click();
+  const preview = files.frameLocator("aside iframe");
+  await button(preview, "Source").click();
+  await preview.locator(".cm-content").focus();
+  const count = await desk.locator("article").count();
+  await page.keyboard.press("Control+Shift+Enter");
+  await expect(desk.locator("article")).toHaveCount(count + 1);
+  // It starts in the folder of the pane that had focus.
+  await expect(
+    desk.locator("article.active:visible iframe").contentFrame().locator(".xterm-rows > div").first(),
+  ).toHaveText("/tmp #");
+});
+
 test("chords switch workspaces, and a pane title takes plain keys", async ({ page }) => {
   await page.goto("/");
   const desk = app(page);
@@ -100,4 +137,27 @@ test("a focused title shows its ring and moves its pane", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(nested(desk, "note.md").locator(".cm-content")).toBeFocused();
   await expect(note).toHaveCSS("outline-width", "1px");
+});
+
+test("shortcuts follow a click into another pane", async ({ page, browserName }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  await shell_command(page, term, "files &");
+  const files = nested(desk, "Files").getByRole("listbox");
+  // WebKit doesn't focus an app that nobody has used yet. The first key does.
+  if (browserName === "webkit") await expect(files).toBeVisible();
+  else await expect(files).toBeFocused();
+  const current = active(desk);
+  await term.locator(".xterm-screen").click();
+  await expect(current).toContainText("Terminal");
+  await page.keyboard.press("Control+Shift+BracketRight");
+  await expect(current).toContainText("Files");
+  // Leave by the shell's own exit. The keyboard moves on to what remains.
+  await term.locator(".xterm-screen").click();
+  await page.keyboard.type("exit\n");
+  await expect(desk.locator("article")).toHaveCount(1);
+  await page.keyboard.press("End");
+  await expect(files.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
 });

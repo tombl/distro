@@ -29,11 +29,13 @@ last command. Neither JavaScript nor launcher registration is required.
 | --- | --- | --- |
 | [workspace](workspace) | `workspace` | One split tree per tab, including folded phone layouts |
 | [terminal](terminal) | `terminal [command ...]` | xterm, PTY and WebSocket server |
+| [files](files) | `files [directory]` | Manage files, inspect content and download a selection |
 | [pick](pick) | `pick [-0] [file]` | Select one input record and write it to stdout |
 | [plot](plot) | `plot [file]` | Inspect numeric samples while a producer is running |
 | [preview](preview) | `preview [-t extension] [file]` | Read a file or a pipe, with optional rendering |
 | [edit](edit) | `edit file` | Edit one document and save it back to Linux |
 
+[open](open) dispatches a directory to Files and a file or pipe to Preview.
 Use `view` directly to present a live URL. [packages.ts](packages.ts)
 builds the guest packages. Their pages come from [one script](../../scripts/windows.ts),
 which needs no Nix: `pnpm --filter @lowland/site build:windows` writes them
@@ -222,6 +224,20 @@ for one local file. Use a wrapper script for other arguments. An app that
 requires a file should set `NoDisplay=true` and list its types in `MimeType`.
 Tools like Pick and Plot that expect a pipeline stay shell commands.
 
+Files and the shell's `open path` both use the guest's [xdg-open](open).
+Directories default to Files and regular files to Preview. To open text
+files in Edit, put this in `~/.config/mimeapps.list` (or in
+`$XDG_CONFIG_HOME/mimeapps.list` if set).
+
+```ini
+[Default Applications]
+text/plain=land.low.Edit.desktop;
+```
+
+The first installed handler for the detected type wins. Types come from a
+short extension list. Unknown files use `application/octet-stream`. Use
+`open` alone to pipe data to Preview and `view` for guest URLs.
+
 ## Data and limits
 
 - **Pick** buffers at most 4 MiB or 100,000 records. Space-separated search
@@ -243,6 +259,34 @@ Tools like Pick and Plot that expect a pipeline stay shell commands.
   with Ctrl+Shift+F, or use ⌘C, ⌘V and ⌘F on a Mac. Ctrl+C always reaches
   the program. Ctrl/⌘-click a link to open a browser tab. A guest
   `localhost` address opens at its public `PORT.localhost.low.land` name.
+- **Files** uses the process working directory. Enter opens a directory or
+  file, Backspace goes up, and typing selects a name. Returning to the list
+  from a shell or editor refreshes the directory and keeps the selection.
+  Symbolic links show their targets. Wider panes add UTC modification
+  time. Hover a filename for its numeric UID:GID.
+  **+** creates a folder or opens a new file in Edit. Rename with F2. Enter commits a name and Escape or blur cancels.
+  Delete confirms the selection, including the contents of directories.
+  Both actions check the listed device and inode before changing a name.
+  **Open** and double-click run `xdg-open` with a literal path. Enter
+  opens files the same way and navigates into directories. The eye button
+  toggles the preview pane in this window. The pane follows selection
+  using Preview regardless of the default handler. On touch the pane
+  starts enabled. Space previews the current file. Right arrow enters it.
+  Keyboard focus starts on the first row. Ctrl/Command-click toggles an
+  item, Shift extends a range, and dragging a selected row transfers the
+  group. A conflict leaves that entry alone and the rest continue.
+  Drop files or folders from the desktop to import them. Files writes
+  one top-level item at a time in a private staging directory, in chunks
+  of at most 1 MiB. Download saves a regular file to the computer.
+  Downloading a folder or selection produces one tar archive.
+  Between panes, the source captures the pointer. The parent translates
+  coordinates and forwards the drop to a sibling that opted in. The two
+  Files documents agree on the destination over a one-use MessagePort.
+  Only the source calls renameat2 with RENAME_NOREPLACE. Ctrl or Option
+  requests a copy. For a move across filesystems, a successful copy
+  leaves the source in place and reports that to the user.
+  Reopen a file to inspect an updated copy. Special files are listed but
+  cannot be opened.
 
 ## Edit
 

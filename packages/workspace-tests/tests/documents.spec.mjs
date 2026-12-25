@@ -1,5 +1,27 @@
 // SPDX-License-Identifier: MIT
-import { test, expect, app, button, nested, check_shell, choose_command, shell_command } from "./guest.mjs";
+import {
+  test,
+  expect,
+  app,
+  button,
+  nested,
+  check_shell,
+  choose_command,
+  shell_command,
+} from "./guest.mjs";
+
+test("a Linux pipe is a plain text document", async ({ page }) => {
+  await page.goto("/");
+  const strip = app(page);
+  const term = nested(strip, "Terminal");
+  await expect(term.locator(".xterm-rows")).toContainText("#", { timeout: 45_000 });
+  await term.locator(".xterm-helper-textarea").focus();
+  await page.keyboard.type("printf '<b>text</b>' | open");
+  await page.keyboard.press("Enter");
+  const stream = nested(strip, "Standard input");
+  await expect(stream.locator("pre")).toHaveText("<b>text</b>");
+  await expect(stream.locator("b")).toHaveCount(0);
+});
 
 test("preview reads files, treats markup as text and returns to the shell", async ({ page }) => {
   await page.goto("/");
@@ -228,6 +250,42 @@ test("Markdown fences use the source grammars without mounting editors", async (
   await expect(keyword).toHaveCSS("color", "rgb(214, 163, 239)");
   await button(pane, "Source").click();
   await expect(pane.locator(".cm-content .tok-keyword").first()).toHaveText("const");
+});
+
+test("Markdown in Files keeps the selected path and editor in sync", async ({ page }) => {
+  await page.setViewportSize({ width: 1540, height: 830 });
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "files");
+  const files = nested(desk, "Files");
+  await files.getByRole("button", { name: "Preview pane" }).click();
+  await files.getByRole("option", { name: /README/ }).click();
+  const inspector = files.frameLocator("aside iframe");
+  const doc = nested(inspector, "Markdown");
+  await doc.getByRole("link", { name: "Using pipes" }).click();
+  await expect(doc.getByRole("heading", { name: "Pipes", exact: true })).toBeVisible();
+  const directory = files.getByRole("textbox", { name: "Directory" });
+  const selected = files.getByRole("option", { selected: true });
+  await expect(directory).toHaveValue("/root/guide");
+  await expect(selected).toContainText("Pipes.md");
+  await expect(doc.locator("pre .tok-builtin").first()).toHaveText("find");
+  await doc.getByRole("link", { name: "Working with files" }).click();
+  await expect(selected).toContainText("Files.md");
+  await button(inspector, "Back").click();
+  await expect(selected).toContainText("Pipes.md");
+  await button(inspector, "Source").click();
+  await button(inspector, "Find").click();
+  await expect(inspector.locator(".cm-search")).toBeVisible();
+  await button(inspector, "Find").click();
+  await button(inspector, "Back").click();
+  await expect(doc.getByRole("heading", { name: "Lowland", exact: true })).toBeVisible();
+  await expect(directory).toHaveValue("/root");
+  await expect(selected).toContainText("README.md");
+  await doc.getByRole("link", { name: "Working with files" }).click();
+  await expect(selected).toContainText("Files.md");
+  await button(files, "Edit").click();
+  await expect(nested(desk, "Files.md").locator(".cm-content")).toContainText("Working with files");
 });
 
 test("preview opens HTML inertly and honors an explicit text override", async ({ page }) => {

@@ -66,6 +66,53 @@ test("a caption owns its view actions and dismisses when focus enters another fr
   await expect(editor.locator(".cm-content")).toBeVisible();
 });
 
+test("Files distinguishes the row under the pointer from the keyboard selection", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "files");
+  const files = nested(desk, "Files");
+  const menu = files.getByRole("menu");
+  const list = files.getByRole("listbox");
+  await expect(list).toHaveAttribute("aria-activedescendant", "list-0");
+  await expect(files.getByRole("option", { selected: true })).toHaveCount(0);
+  await list.press("Shift+F10");
+  await expect(menu.getByRole("menuitem").locator("span")).toHaveText([
+    "Open",
+    "Rename",
+    "Download",
+    "Delete",
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(list).toBeFocused();
+  const notes = files.getByRole("option", { name: /notes.txt/ });
+  await notes.click({ button: "right" });
+  await expect(menu.getByRole("menuitem").locator("span")).toHaveText([
+    "Open",
+    "Edit",
+    "Rename",
+    "Download",
+    "Delete",
+  ]);
+  await expect(files.locator("iframe")).toHaveCount(0);
+  await menu.getByText("Edit").click();
+  await expect(nested(desk, "notes.txt").locator(".cm-content")).toBeVisible();
+});
+
+test("a folder can open alongside Files without navigating the original", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "files");
+  const files = nested(desk, "Files");
+  await files.getByRole("option", { name: /guide/ }).click({ button: "right" });
+  await files.getByRole("menuitem", { name: "Open" }).click();
+  await expect(nested(desk, "/root/guide").getByRole("textbox")).toHaveValue("/root/guide");
+  await expect(files.getByRole("textbox")).toHaveValue("/root");
+});
+
 test("a table heading offers only applicable sorts and the palette uses the same commands", async ({
   page,
 }) => {

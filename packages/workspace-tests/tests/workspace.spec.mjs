@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { test, expect, app, button, nested, check_shell, choose_command, shell_command, note, expect_blank_note } from "./guest.mjs";
+import {
+  test,
+  expect,
+  app,
+  button,
+  nested,
+  check_shell,
+  choose_command,
+  shell_command,
+  note,
+  expect_blank_note,
+} from "./guest.mjs";
 
 test("workspace preserves live splits and zoom across phone widths", async ({ page }) => {
   await page.goto("/?image=workspace");
@@ -392,6 +403,33 @@ test("closing the final shell offers a new terminal", async ({ page }) => {
   await page.keyboard.type("echo fresh-$((2*7))");
   await page.keyboard.press("Enter");
   await expect(nested(desk, "Terminal").locator(".xterm-rows")).toContainText("fresh-14");
+});
+
+test("workspace rename and close-all stay in the strip", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "files");
+  await expect(nested(desk, "Files").getByRole("listbox")).toBeVisible();
+  const tab = desk.locator("nav section");
+  const label = tab.locator(".label");
+  const original = await label.innerText();
+  await label.click({ button: "right" });
+  await desk.getByRole("menuitem", { name: "Rename" }).click();
+  const input = tab.getByRole("textbox");
+  await input.fill("abandoned");
+  await input.press("Escape");
+  await expect(label).toHaveText(original);
+  await label.click({ button: "right" });
+  await desk.getByRole("menuitem", { name: "Close" }).click();
+  const choice = desk.locator(".decision");
+  await expect(choice).toContainText("Close all 2 panes");
+  await choice.getByText("Cancel").click();
+  await expect(desk.locator("article")).toHaveCount(2);
+  await label.click({ button: "right" });
+  await desk.getByRole("menuitem", { name: "Close" }).click();
+  await choice.getByText("Close all", { exact: true }).click();
+  await expect(desk.locator("article")).toHaveCount(0);
 });
 
 test("a new shell starts in the focused pane's folder", async ({ page }) => {

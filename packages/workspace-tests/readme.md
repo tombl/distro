@@ -19,6 +19,7 @@ writable layer.
 ## What to try
 
 ```sh
+files
 preview README.md
 edit notes.txt
 ls /etc | pick
@@ -29,7 +30,16 @@ sqlite3 -header -csv :memory: < guide/commands.sql | preview -t csv
 The default session is a terminal inside **Workspace**. A foreground app
 returns to the prompt when you close it. Add `&` to keep the prompt. Try
 `find /usr/share -type f -print0 | pick -0 | xargs -0 -r preview` to
-inspect one of the installed files.
+inspect one of the installed files. Use `files /usr/share` to browse.
+Choose a document to inspect it, or use the terminal button to open a
+shell in that directory.
+
+To browse the [included guide](guest/README.md), run `files`, turn on the
+preview pane with the eye button, select **README.md** and follow **Using
+pipes**. The folder and selected filename follow each link. Back retraces
+your steps within the reader. A click selects. Double-click or press Enter
+to enter a folder or open a file in its default application. On a touch
+screen, one tap opens a folder.
 
 Drag a title to an edge to split, to the strip to detach, or over another
 tab to see its layout. Escape cancels. Double-click a split pane title to

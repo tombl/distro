@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The guest packages of the window applications. Their browser side has to be
 // in build/windows first: run `pnpm build:windows`.
-import { host, tree, union } from "../../../../packages/lowland/src/build/index.ts";
+import { host, symlink, tree, union } from "../../../../packages/lowland/src/build/index.ts";
 import * as pkgs from "../../../../packages/lowland/src/pkgs/index.ts";
 import { version } from "../../version.ts";
 import picohttpparser from "./lib/picohttpparser.json" with { type: "json" };
@@ -128,9 +128,23 @@ export const preview = application("preview", {
   },
 });
 
+export const files = application("files", {
+  description: "Browse, rename, import and download files",
+  entry: "land.low.Files.desktop",
+  runtimeDeps: [pkgs.busybox, desktop_entries, preview, edit, terminal],
+});
+
 export const pick = application("pick", { description: "Choose one line and print it" });
 
 export const plot = application("plot", { description: "Chart columns of numbers, live" });
+
+export const open = lib.pkg(() => ({
+  ...metadata,
+  name: "open",
+  description: "Open a file in its default app",
+  runtimeDeps: [preview(), files(), desktop_entries()],
+  output: tree({ "/usr/bin/open": symlink("xdg-open") }),
+}));
 
 export const workspace = lib.pkg(() => ({
   ...metadata,

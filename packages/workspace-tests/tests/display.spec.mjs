@@ -262,3 +262,27 @@ test("a bare browser host can present guest HTTP without a guest manager", async
   expect(result.src).toMatch(/\/direct\.html\?demo=1#title$/);
   expect(result).toMatchObject({ connected: true, removed: true, code: 0 });
 });
+
+test("a new executable on PATH presents a page and returns its exit status", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  await shell_command(page, term, "echo '<h1>New app</h1>' >/www/sample.html");
+  await shell_command(
+    page,
+    term,
+    "printf '%s\\n' '#!/bin/sh' 'view http://localhost:8081/sample.html' 'exit 17' >/usr/bin/sample",
+  );
+  await shell_command(page, term, "chmod +x /usr/bin/sample; sample; echo status-$?");
+  await expect(nested(desk, "http://localhost:8081/sample.html").getByRole("heading")).toHaveText(
+    "New app",
+  );
+  const screen = term.locator(".xterm-rows");
+  await expect(screen).not.toContainText("status-17");
+  await button(desk.locator("article").last(), "Close pane").click();
+  await expect(screen).toContainText("status-17");
+  await shell_command(page, term, "open notes || echo rejected-$((2+3))");
+  await expect(screen).toContainText("rejected-5");
+  await expect(desk.locator("article")).toHaveCount(1);
+});
