@@ -43,6 +43,7 @@ export { default as python3 } from "./python3/recipe.ts";
 export { default as pythonView } from "./python-view/recipe.ts";
 export { default as quickjs } from "./quickjs/recipe.ts";
 export { default as readline } from "./readline/recipe.ts";
+export { default as rlwrap } from "./rlwrap/recipe.ts";
 export { default as sed } from "./sed/recipe.ts";
 export { default as socat } from "./socat/recipe.ts";
 export { default as sqlite3 } from "./sqlite3/recipe.ts";

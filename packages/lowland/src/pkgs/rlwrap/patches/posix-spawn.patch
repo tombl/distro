@@ -1,0 +1,299 @@
+Start the command and filters with posix_spawn() rather than fork().
+
+musl has no fork() on this platform. All that rlwrap does between fork() and
+exec is something posix_spawn() can do too, or what can be done before.
+
+diff --git a/src/filter.c b/src/filter.c
+index 648b480..3c98150 100644
+--- a/src/filter.c
++++ b/src/filter.c
+@@ -58,6 +58,7 @@
+ 
+ 
+ #include "rlwrap.h"
++#include <spawn.h>
+ 
+ 
+ 
+@@ -91,6 +92,13 @@ void spawn_filter(const char *filter_commandline) {
+   int input_pipe_fds[2];
+   int output_pipe_fds[2];
+   char *filter_commandline_full_path;
++  extern char **environ;
++  posix_spawnattr_t attributes;
++  posix_spawn_file_actions_t actions;
++  sigset_t mask;
++  int signals_to_allow[] = {SIGPIPE, SIGCHLD, SIGALRM, SIGUSR1, SIGUSR2, 0}; 
++  int i;
++  char **argv;
+   
+   mypipe(input_pipe_fds);
+   filter_input_fd = input_pipe_fds[1]; /* rlwrap writes filter input to this */ 
+@@ -101,72 +109,55 @@ void spawn_filter(const char *filter_commandline) {
+   assert(!command_pid || signal_handlers_were_installed);  /* if there is a command, then signal handlers are installed */
+ 
+   fflush(NULL);
+-  if ((filter_pid = fork()) < 0)
+-    myerror(FATAL|USE_ERRNO, "Cannot spawn filter '%s'", filter_commandline); 
+-  else if (filter_pid == 0) { /* child */
+-    int signals_to_allow[] = {SIGPIPE, SIGCHLD, SIGALRM, SIGUSR1, SIGUSR2, 0}; 
+-    char **argv;
++  /* set environment for filter (it needs to know at least the file descriptors for its input and output) */
++  DPRINTF1(DEBUG_FILTERING, "getenv{RLWRAP_FILTERDIR} = <%s>", strifnull(getenv("RLWRAP_FILTERDIR")));
++  
++  if ((! getenv("RLWRAP_FILTERDIR")) || (! *getenv("RLWRAP_FILTERDIR")))
++    mysetenv("RLWRAP_FILTERDIR", add2strings(DATADIR,"/rlwrap/filters"));
+ 
+-    
+-    i_am_filter = TRUE;
+-    if (debug) 
+-       my_fopen(&debug_fp, DEBUG_FILENAME, "a+", "debug log");
+-    unblock_signals(signals_to_allow);  /* when we run a pager from a filter we want to catch these */
++  mysetenv("RLWRAP_VERSION", VERSION);
++  mysetenv("RLWRAP_COMMAND_PID",  as_string(command_pid));
++  mysetenv("RLWRAP_COMMAND_LINE", command_line); 
++  if (impatient_prompt)
++    mysetenv("RLWRAP_IMPATIENT", "1");
++  mysetenv("RLWRAP_INPUT_PIPE_FD", as_string(input_pipe_fds[0]));
++  mysetenv("RLWRAP_OUTPUT_PIPE_FD", as_string(output_pipe_fds[1]));
++  mysetenv("RLWRAP_MASTER_PTY_FD", as_string(master_pty_fd));
++  mysetenv("RLWRAP_BREAK_CHARS", rl_basic_word_break_characters);
++  mysetenv("RLWRAP_DEBUG", as_string(debug));
+ 
++  
++  /* Unless filter_commandline starts with an absolute path, prepend RLWRAP_FILTERDIR: */
++  filter_commandline_full_path = (filter_commandline[0] == '/' 
++                                  ? mysavestring(filter_commandline) 
++                                  : add3strings(getenv("RLWRAP_FILTERDIR"), "/",filter_commandline));
++  
++  /* @@@TODO: split the command line in words (possibly quoted when containing spaces). DONT use the shell (|, < and > are never used on filter command lines */
++  if (scan_metacharacters(filter_commandline_full_path, "'|\"><$`"))  { /* if filter_commandline contains shell metacharacters, let the shell unglue them */
++    char *exec_commandline = add3strings("exec", " ", filter_commandline_full_path);
++    argv = list4("/bin/sh", "-c", exec_commandline, NULL);
++    DPRINTF1(DEBUG_FILTERING, "exec_commandline = <%s>", exec_commandline);
+ 
+-    DEBUG_RANDOM_SLEEP;
+-    /* set environment for filter (it needs to know at least the file descriptors for its input and output) */
+-    DPRINTF1(DEBUG_FILTERING, "getenv{RLWRAP_FILTERDIR} = <%s>", strifnull(getenv("RLWRAP_FILTERDIR")));
+-    
+-    if ((! getenv("RLWRAP_FILTERDIR")) || (! *getenv("RLWRAP_FILTERDIR")))
+-      mysetenv("RLWRAP_FILTERDIR", add2strings(DATADIR,"/rlwrap/filters"));
+-
+-    mysetenv("RLWRAP_VERSION", VERSION);
+-    mysetenv("RLWRAP_COMMAND_PID",  as_string(command_pid));
+-    mysetenv("RLWRAP_COMMAND_LINE", command_line); 
+-    if (impatient_prompt)
+-      mysetenv("RLWRAP_IMPATIENT", "1");
+-    mysetenv("RLWRAP_INPUT_PIPE_FD", as_string(input_pipe_fds[0]));
+-    mysetenv("RLWRAP_OUTPUT_PIPE_FD", as_string(output_pipe_fds[1]));
+-    mysetenv("RLWRAP_MASTER_PTY_FD", as_string(master_pty_fd));
+-    mysetenv("RLWRAP_BREAK_CHARS", rl_basic_word_break_characters);
+-    mysetenv("RLWRAP_DEBUG", as_string(debug));
+-
+-    
+-    close(filter_input_fd);
+-    close(filter_output_fd);
+-
+-
+-    /* Unless filter_commandline starts with an absolute path, prepend RLWRAP_FILTERDIR: */
+-    filter_commandline_full_path = (filter_commandline[0] == '/' 
+-                                    ? mysavestring(filter_commandline) 
+-                                    : add3strings(getenv("RLWRAP_FILTERDIR"), "/",filter_commandline));
+-    
+-    /* @@@TODO: split the command line in words (possibly quoted when containing spaces). DONT use the shell (|, < and > are never used on filter command lines */
+-    if (scan_metacharacters(filter_commandline_full_path, "'|\"><$`"))  { /* if filter_commandline contains shell metacharacters, let the shell unglue them */
+-      char *exec_commandline = add3strings("exec", " ", filter_commandline_full_path);
+-      argv = list4("/bin/sh", "-c", exec_commandline, NULL);
+-      DPRINTF1(DEBUG_FILTERING, "exec_commandline = <%s>", exec_commandline);
+-
+-    } else {                                              /* if not, split and feed to execvp directly (cheaper, better error message) */
+-      argv = split_with(filter_commandline_full_path, " ");
+-    }    
+-    assert(argv[0]);    
+-    if(execv(argv[0], argv) < 0) {
+-      char *sorry = add3strings("Cannot exec filter '", argv[0], add2strings("': ", strerror(errno))); 
+-      write_message(output_pipe_fds[1], TAG_ERROR, sorry, "to stdout"); /* this will kill rlwrap */
+-      mymicrosleep(100 * 1000); /* 100 sec for rlwrap to go away should be enough */
+-      exit (-1);
+-    }
+-    assert(!"not reached");
+-    
+-  } else { /* parent */
+-    DEBUG_RANDOM_SLEEP;
+-    mysignal(SIGPIPE, SIG_IGN, NULL); /* ignore SIGPIPE - we have othere ways to deal with filter death */
+-    DPRINTF1(DEBUG_FILTERING, "spawned filter with pid %d", filter_pid);
+-    close (input_pipe_fds[0]);
+-    close (output_pipe_fds[1]);
+-  }
++  } else {                                              /* if not, split and feed to execvp directly (cheaper, better error message) */
++    argv = split_with(filter_commandline_full_path, " ");
++  }    
++  assert(argv[0]);    
++  sigprocmask(SIG_SETMASK, NULL, &mask);
++  for (i = 0; signals_to_allow[i]; i++) /* when we run a pager from a filter we want to catch these */
++    sigdelset(&mask, signals_to_allow[i]);
++  posix_spawnattr_init(&attributes);
++  posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK);
++  posix_spawnattr_setsigmask(&attributes, &mask);
++  posix_spawn_file_actions_init(&actions);
++  posix_spawn_file_actions_addclose(&actions, filter_input_fd);
++  posix_spawn_file_actions_addclose(&actions, filter_output_fd);
++  errno = posix_spawn(&filter_pid, argv[0], &actions, &attributes, argv, environ);
++  if (errno)
++    myerror(FATAL|USE_ERRNO, "Cannot exec filter '%s'", argv[0]);
++  mysignal(SIGPIPE, SIG_IGN, NULL); /* ignore SIGPIPE - we have othere ways to deal with filter death */
++  DPRINTF1(DEBUG_FILTERING, "spawned filter with pid %d", filter_pid);
++  close (input_pipe_fds[0]);
++  close (output_pipe_fds[1]);
+ }
+ 
+ 
+diff --git a/src/main.c b/src/main.c
+index 87babfa..cda988c 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -256,33 +256,21 @@ main(int argc, char **argv)
+ static void
+ fork_child(char *UNUSED(command_name), char **argv)
+ {
+-  char *arg = argv[optind], *p;
+-  int pid;
++  char *old_term = NULL;
+ 
+   if (mirror_arguments)
+     mirror_args_init(&argv[optind]);
+   
+-  pid = my_pty_fork(&master_pty_fd, &saved_terminal_settings, &winsize);
+-  if (pid > 0)   /* parent: */
+-    return;
+-  else {   /* child: */
+-    DPRINTF1(DEBUG_TERMIO, "preparing to execute %s", arg);
+-    close_open_files_without_writing_buffers();
+-    
+-    if (client_term_name)
+-      mysetenv("TERM", client_term_name);   
+-    if (execvp(argv[optind], &argv[optind]) < 0) {
+-      if (last_opt > 0 && last_option_didnt_have_optional_argument) { /* e.g. 'rlwrap -a Password: sqlpus' will try to exec 'Password:' */
+-        for (p=" '; !(){}"; *p; p++) /* does arg need shell quoting? */ 
+-          if (strchr(arg,*p)) { 
+-            arg = add3strings("'", arg,"'"); /* quote it  */
+-            break;
+-          } 
+-        fprintf(stderr, "Did you mean '%s' to be an option argument?\nThen you should write -%c%s, without the space(s)\n",
+-                argv[optind], last_opt, arg); 
+-      }
+-      myerror(FATAL|USE_ERRNO, "Cannot execute %s", argv[optind]);    /* stillborn child, parent will live on and display child's last gasps */
+-    }
++  if (client_term_name) {
++    old_term = getenv("TERM") ? mysavestring(getenv("TERM")) : NULL;
++    mysetenv("TERM", client_term_name);
++  }
++  my_pty_fork(&master_pty_fd, &saved_terminal_settings, &winsize, &argv[optind]);
++  if (client_term_name) {
++    if (old_term)
++      mysetenv("TERM", old_term);
++    else
++      unsetenv("TERM");
+   }
+ }
+ 
+diff --git a/src/pty.c b/src/pty.c
+index 6d41042..9b795c6 100644
+--- a/src/pty.c
++++ b/src/pty.c
+@@ -21,6 +21,7 @@
+ 
+ 
+ #include "rlwrap.h"
++#include <spawn.h>
+ 
+ 
+ 
+@@ -34,8 +35,13 @@ static char *sensing_pty = "uninitialized";
+ pid_t
+ my_pty_fork(int *ptr_master_fd,
+             const struct termios *slave_termios,
+-            const struct winsize *slave_winsize)
++            const struct winsize *slave_winsize,
++            char **argv)
+ {
++  extern char **environ;
++  posix_spawnattr_t attributes;
++  posix_spawn_file_actions_t actions;
++  sigset_t no_signals;
+   int fdm, fds = -1;
+   int ttyfd, timeout;
+   pid_t pid;
+@@ -50,39 +56,27 @@ my_pty_fork(int *ptr_master_fd,
+ 
+   block_signals(only_sigchld);  /* block SIGCHLD until we have had a chance to install a handler for it after the fork() */
+   fflush(NULL);
+-  if ((pid = fork()) < 0) {
+-    myerror(FATAL|USE_ERRNO, "Cannot fork");
++  if (slave_termios != NULL && tcsetattr(fds, TCSANOW, slave_termios) < 0)
++    myerror(FATAL|USE_ERRNO, "tcsetattr failed on slave pty");
++
++  /* The first terminal that the leader of a new session opens is its controlling terminal */
++  sigemptyset(&no_signals);
++  posix_spawnattr_init(&attributes);
++  posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGMASK | (skip_setctty ? 0 : POSIX_SPAWN_SETSID));
++  posix_spawnattr_setsigmask(&attributes, &no_signals);
++  posix_spawn_file_actions_init(&actions);
++  posix_spawn_file_actions_addclose(&actions, fdm);
++  posix_spawn_file_actions_addclose(&actions, fds);
++  posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, ttyname(fds), O_RDWR, 0);
++  if (isatty(STDOUT_FILENO))
++    posix_spawn_file_actions_adddup2(&actions, STDIN_FILENO, STDOUT_FILENO);
++  if (isatty(STDERR_FILENO))
++    posix_spawn_file_actions_adddup2(&actions, STDIN_FILENO, STDERR_FILENO);
++  errno = posix_spawnp(&pid, argv[0], &actions, &attributes, argv, environ);
++  if (errno) {
++    myerror(FATAL|USE_ERRNO, "Cannot execute %s", argv[0]);
+     return(42); /* the compiler may not know that myerror() won't return */
+-  } else if (pid == 0) {                /* child */
+-    DEBUG_RANDOM_SLEEP;
+-    i_am_child = TRUE;          /* remember who I am */
+-    if (debug)
+-        my_fopen(&debug_fp, DEBUG_FILENAME, "a+", "debug log");
+-
+-    unblock_all_signals();    
+-    close(fdm);                 /* fdm not used in child */
+-    if (skip_setctty) 
+-      DPRINTF0(DEBUG_TERMIO, "--skip-setccty: don't make slave pty a controlling terminal");
+-    else
+-      ptytty_control_tty(fds, slave_name_or_ptytty);
+-
+-    if (dup2(fds, STDIN_FILENO) != STDIN_FILENO) /* extremely unlikely */
+-      myerror(FATAL|USE_ERRNO, "dup2 to stdin failed");
+-    if (isatty(STDOUT_FILENO) && dup2(fds, STDOUT_FILENO) != STDOUT_FILENO)
+-      myerror(FATAL|USE_ERRNO, "dup2 to stdout failed");
+-    if (isatty(STDERR_FILENO) && dup2(fds, STDERR_FILENO) != STDERR_FILENO)
+-      myerror(FATAL|USE_ERRNO, "dup2 to stderr failed");
+-    if (fds > STDERR_FILENO)
+-      close(fds);
+-
+-
+-    if (slave_termios != NULL)
+-      if (tcsetattr(STDIN_FILENO, TCSANOW, slave_termios) < 0)
+-        myerror(FATAL|USE_ERRNO, "tcsetattr failed on slave pty");
+-
+-
+-    return (0);
+-  } else {                      /* parent */
++  } else {
+     srand(pid); DEBUG_RANDOM_SLEEP;
+     command_pid = pid;            /* the SIGCHLD signal handler needs this global variable */
+     *ptr_master_fd = fdm;
+diff --git a/src/rlwrap.h b/src/rlwrap.h
+index ad910cd..fe6188e 100644
+--- a/src/rlwrap.h
++++ b/src/rlwrap.h
+@@ -440,7 +440,7 @@ char *protect_or_cleanup(char *prompt, bool free_prompt);
+ void check_cupcodes(const char *client_output);
+ 
+ /* in pty.c: */
+-pid_t my_pty_fork(int *, const struct termios *, const struct winsize *);
++pid_t my_pty_fork(int *, const struct termios *, const struct winsize *, char **);
+ int slave_is_in_raw_mode(void);
+ struct termios *get_pterm_slave(void);
+ void mirror_slaves_echo_mode(void);
