@@ -180,6 +180,11 @@ let
         set(CMAKE_CXX_COMPILER $out/bin/${triple}-c++)
         set(CMAKE_AR $out/bin/${triple}-ar)
         set(CMAKE_RANLIB $out/bin/${triple}-ranlib)
+        # CMake looks for these by LLVM's names. It needs them for LTO.
+        set(CMAKE_C_COMPILER_AR $out/bin/${triple}-ar)
+        set(CMAKE_C_COMPILER_RANLIB $out/bin/${triple}-ranlib)
+        set(CMAKE_CXX_COMPILER_AR $out/bin/${triple}-ar)
+        set(CMAKE_CXX_COMPILER_RANLIB $out/bin/${triple}-ranlib)
         set(CMAKE_STRIP $out/bin/${triple}-strip)
         set(PKG_CONFIG_EXECUTABLE $out/bin/${triple}-pkg-config)
         set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
@@ -187,6 +192,9 @@ let
         set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
         set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
         set(BUILD_SHARED_LIBS OFF CACHE BOOL "")
+        # There are no shared libraries to find, and CMake can only edit an RPATH
+        # in an ELF file.
+        set(CMAKE_SKIP_RPATH ON CACHE BOOL "")
         EOF
 
         # Found by name: `meson setup --cross-file ${triple}` searches
