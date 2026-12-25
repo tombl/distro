@@ -239,6 +239,7 @@ in
       malloc-failure = installedCheck { name = "malloc-failure"; };
       malloc-thread = installedCheck { name = "malloc-thread"; };
       memfd = installedCheck { name = "memfd"; };
+      tmpfs-pages = installedCheck { name = "tmpfs-pages"; };
       memory-abi = memoryAbiCheck;
       named-semaphore = namedSemaphoreCheck;
       proc-busy-args = installedCheck {
