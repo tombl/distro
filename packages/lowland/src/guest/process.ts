@@ -3,10 +3,21 @@
 // pipe fds spawn returned.
 
 import { asyncDispose } from "../disposal.ts";
-import { E, SIG, SystemError, WEXITSTATUS, WIFSIGNALED, WTERMSIG } from "./abi.ts";
+import { E, O, SIG, SystemError, WEXITSTATUS, WIFSIGNALED, WTERMSIG } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 import type { FsFile } from "./file.ts";
-import { CHUNK, type GuestFd, kill, read, reap, write } from "./syscalls.ts";
+import {
+  CHUNK,
+  type GuestFd,
+  hang_up,
+  kill,
+  openat,
+  read,
+  reap,
+  set_window_size,
+  unlock_terminal,
+  write,
+} from "./syscalls.ts";
 
 /** A signal that can be sent to a guest process with `ChildProcess.kill`. */
 export type Signal =
@@ -76,12 +87,33 @@ export function exitCode({ code, signal }: CommandStatus): number {
  */
 export type StdioSpec = "pipe" | "null" | "stdout" | FsFile;
 
+/** The size of a terminal, in character cells. */
+export interface TerminalSize {
+  readonly rows: number;
+  readonly columns: number;
+}
+
+/** Makes a pseudoterminal: the host's side of it, and the path of the process's. */
+export async function open_terminal(session: GuestSession, { rows, columns }: TerminalSize) {
+  const fd = await openat(session, "/dev/ptmx", O.RDWR | O.NOCTTY, 0);
+  try {
+    // Sized before the process can ask.
+    await set_window_size(fd, rows, columns);
+    return { fd, path: await unlock_terminal(fd) };
+  } catch (error) {
+    await fd.close().catch(() => {});
+    throw error;
+  }
+}
+
 export interface ChildProcessInit {
   session: GuestSession;
   pid: number;
   stdin: GuestFd | null;
   stdout: GuestFd | null;
   stderr: GuestFd | null;
+  /** The host's side of the terminal the process is on, instead of pipes. */
+  terminal?: GuestFd;
   signal?: AbortSignal;
   /** Returns the process slot client.ts acquired; called exactly once, when
    *  the reap settles, because until then this process may hold blocked
@@ -108,6 +140,11 @@ const no_input = () =>
  * process is an async disposable, so `await using` kills it and waits for
  * it to be reaped when the block ends.
  *
+ * A process spawned with the `terminal` spawn option runs on a guest
+ * pseudoterminal instead of pipes. `stdin` is then what the user types and
+ * `stdout` is what the terminal displays, with the process's standard error
+ * mixed in, so `stderr` is always empty.
+ *
  * With the `stdio` spawn option, a stream whose descriptor is not `"pipe"`
  * has nothing behind it: `stdout` or `stderr` is empty, and `stdin` rejects
  * writes, while closing it does nothing.
@@ -117,7 +154,9 @@ export class ChildProcess implements AsyncDisposable {
   readonly pid: number;
   /**
    * A `WritableStream<Uint8Array>` connected to the process's stdin. Close
-   * it to send EOF, which is how programs such as `cat` know to finish.
+   * it to send EOF, which is how programs such as `cat` know to finish. A
+   * terminal has no end of input, so closing a terminal process's stdin only
+   * stops writes. Write `\x04`, the Ctrl-D a user would type, instead.
    *
    * Writes are buffered on the host side, so filling stdin before reading
    * stdout does not deadlock, even once the guest's pipe is full. Once more
@@ -154,6 +193,8 @@ export class ChildProcess implements AsyncDisposable {
   readonly stdout: ReadableStream<Uint8Array>;
   /** The process's standard error, as a `ReadableStream<Uint8Array>`. */
   readonly stderr: ReadableStream<Uint8Array>;
+  /** The process runs on a terminal: it was spawned with `terminal`. */
+  readonly terminal: boolean;
   /**
    * Resolves to the process's `CommandStatus` when it exits. If the process
    * was aborted through the `signal` spawn option, rejects with the abort
@@ -170,6 +211,14 @@ export class ChildProcess implements AsyncDisposable {
 
   readonly #session: GuestSession;
   readonly #fds: readonly (GuestFd | null)[];
+  readonly #terminal?: GuestFd;
+  // Both stdin and stdout are the terminal, so it stays until neither needs it.
+  #terminal_users = 2;
+  #terminal_read: Promise<unknown> = Promise.resolve();
+  #terminal_closed?: Promise<void>;
+  // Calls to the guest can overtake each other, so a resize waits for the one
+  // before it: the terminal must end at the latest size.
+  #resized: Promise<void> = Promise.resolve();
 
   #close?: Promise<void>;
   #aborted = false;
@@ -184,12 +233,19 @@ export class ChildProcess implements AsyncDisposable {
   #reaped = false;
 
   constructor(init: ChildProcessInit) {
-    const { session, pid, stdin, stdout, stderr, signal, release } = init;
+    const { session, pid, stdin, stdout, stderr, terminal, signal, release } = init;
     this.pid = pid;
     this.#session = session;
     this.#fds = [stdin, stdout, stderr];
-    this.stdin = stdin ? this.#input_stream(stdin) : no_input();
-    this.stdout = stdout ? this.#output_stream(stdout) : no_output();
+    this.#terminal = terminal;
+    this.terminal = terminal !== undefined;
+    const input = terminal ?? stdin;
+    this.stdin = input ? this.#input_stream(input) : no_input();
+    this.stdout = terminal
+      ? this.#terminal_stream(terminal)
+      : stdout
+        ? this.#output_stream(stdout)
+        : no_output();
     this.stderr = stderr ? this.#output_stream(stderr) : no_output();
     this.status = this.#reap(release);
     void this.status.catch(() => {});
@@ -246,6 +302,14 @@ export class ChildProcess implements AsyncDisposable {
         return this.#stdin_buffered > STDIN_BUFFER ? this.#stdin_tail : Promise.resolve();
       },
       close: async () => {
+        if (this.#terminal) {
+          // If stdout is gone too, this ends a write that nothing reads.
+          const released = this.#release_terminal();
+          await this.#stdin_tail;
+          await released;
+          if (this.#stdin_error !== null && !this.#terminal_closed) throw this.#stdin_error;
+          return;
+        }
         await this.#stdin_tail;
         await stdin.close();
         if (this.#stdin_error !== null) throw this.#stdin_error;
@@ -275,6 +339,79 @@ export class ChildProcess implements AsyncDisposable {
       },
       cancel: () => fd.close(),
     });
+  }
+
+  #terminal_stream(terminal: GuestFd): ReadableStream<Uint8Array> {
+    return new ReadableStream<Uint8Array>({
+      pull: async (controller) => {
+        let data: Uint8Array | undefined;
+        if (!this.#terminal_closed) {
+          const reading = read(terminal, CHUNK);
+          this.#terminal_read = reading;
+          try {
+            data = await reading;
+          } catch (error) {
+            // Reading fails with EIO once no process has the terminal open.
+            // Hanging it up ends the read too.
+            const ended = error instanceof SystemError && error.code === "EIO";
+            if (!ended && !this.#terminal_closed) {
+              controller.error(error);
+              await this.#close_terminal(terminal).catch(() => {});
+              return;
+            }
+          }
+        }
+        if (data?.byteLength) {
+          controller.enqueue(data);
+        } else {
+          await this.#close_terminal(terminal);
+          controller.close();
+        }
+      },
+      cancel: () => this.#release_terminal(),
+    });
+  }
+
+  async #release_terminal() {
+    if (--this.#terminal_users === 0) await this.#close_terminal(this.#terminal!);
+  }
+
+  // Closing an fd doesn't end a read or write in progress on it, but hanging
+  // up the terminal does.
+  #close_terminal(terminal: GuestFd): Promise<void> {
+    return (this.#terminal_closed ??= (async () => {
+      this.#stdin_stopped = true;
+      await this.#resized;
+      await hang_up(terminal);
+      await Promise.allSettled([this.#terminal_read, this.#stdin_tail]);
+      await terminal.close();
+    })());
+  }
+
+  /**
+   * Resizes the process's terminal. The guest kernel sends `SIGWINCH` to
+   * the terminal's foreground process group, so full-screen programs
+   * redraw. Overlapping calls apply in order. Does nothing once the process
+   * is closed.
+   *
+   * @example Follow the host terminal's size
+   * ```ts
+   * const shell = await guest.spawn(["sh"], {
+   *   terminal: { rows: process.stdout.rows, columns: process.stdout.columns },
+   * });
+   * process.stdout.on("resize", () => {
+   *   void shell.resize({ rows: process.stdout.rows, columns: process.stdout.columns });
+   * });
+   * ```
+   */
+  async resize({ rows, columns }: TerminalSize): Promise<void> {
+    const terminal = this.#terminal;
+    if (!terminal) throw new TypeError("resize needs a process spawned with `terminal`");
+    if (this.#terminal_closed) return;
+    const resized = this.#resized.then(() => set_window_size(terminal, rows, columns));
+    // A failure is this caller's, not the next one's.
+    this.#resized = resized.catch(() => {});
+    await resized;
   }
 
   async #reap(release: () => void): Promise<CommandStatus> {
@@ -330,8 +467,10 @@ export class ChildProcess implements AsyncDisposable {
     // reap is intentionally NOT cancelled: it must complete to free the
     // agent's process-table slot.
     if (!this.#reaped) await kill(this.#session, this.pid, SIG.KILL).catch(() => {});
+    const hung_up = this.#terminal && this.#close_terminal(this.#terminal);
+    hung_up?.catch(() => {});
     await this.#stdin_tail;
-    const closes = await Promise.allSettled(this.#fds.map((fd) => fd?.close()));
+    const closes = await Promise.allSettled([hung_up, ...this.#fds.map((fd) => fd?.close())]);
     const failed = closes.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   }

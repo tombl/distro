@@ -83,6 +83,8 @@
   process's `stdin` wait once 1 MiB is buffered.
 - `stdio` connects a process to pipes, `/dev/null` or files in the guest, and can
   send its standard error to its standard output.
+- `terminal` runs a process on a terminal of its own, so an interactive shell has
+  job control. `ChildProcess.resize()` changes its size.
 - A program no longer inherits the files that the host has open in the guest.
 - Virtio-net no longer drops frames for a guest that has fallen behind. Past a
   small backlog, a unicast `EthernetPort.send()` waits until the guest accepts
@@ -116,6 +118,8 @@
   keep every CPU busy for more than 5 seconds. Once a guest has answered,
   `connect()` on its vsock device has no deadline unless you pass `timeoutMs`.
 - Fixed `Invalid argument` when a guest starts a program from a `NodeFS` share.
+- A program that writes to a pipe nobody reads ends quietly, as `yes | head` does.
+  It used to carry on with an error, because it ignored `SIGPIPE`.
 - `guest.spawn()` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.

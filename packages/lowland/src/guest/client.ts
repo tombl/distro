@@ -20,6 +20,7 @@ import {
   renameat,
   spawn,
   STDIO_PIPE,
+  STDIO_STDIN,
   STDIO_STDOUT,
   symlinkat,
   unlinkat,
@@ -37,7 +38,7 @@ import {
   stat_to_info,
   type WriteFileOptions,
 } from "./file.ts";
-import { ChildProcess, type StdioSpec } from "./process.ts";
+import { ChildProcess, open_terminal, type StdioSpec, type TerminalSize } from "./process.ts";
 
 /** Data that can be written to a guest file: bytes, a `Blob`, or a stream of bytes. */
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
@@ -68,6 +69,26 @@ export interface SpawnOptions {
    * ```
    */
   signal?: AbortSignal;
+  /**
+   * Runs the process on a new guest pseudoterminal of this size, or 24 rows
+   * by 80 columns for `true`, instead of on pipes. The process leads a new
+   * session with the terminal as its controlling terminal, so shells enable
+   * job control, `isatty` holds, and control characters written to `stdin`
+   * reach the line discipline: `\x03` interrupts the foreground job and
+   * `\x1a` suspends it. `ChildProcess.resize` changes the size later.
+   *
+   * @example Run an interactive shell
+   * ```ts
+   * const shell = await guest.spawn(["sh"], { terminal: { rows: 24, columns: 80 } });
+   * void shell.stdout.pipeTo(output);
+   * const input = shell.stdin.getWriter();
+   * await input.write(new TextEncoder().encode("tty\n"));
+   * ```
+   *
+   * A terminal is shorthand for standard descriptors of its own, so it
+   * cannot be combined with `stdio`.
+   */
+  terminal?: boolean | TerminalSize;
   /**
    * What the process's standard input, output, and error are connected to.
    * Each defaults to `"pipe"`, a pipe to the matching `ChildProcess` stream.
@@ -252,7 +273,11 @@ export interface GuestClientCapabilities {
 // pipe read - can always get a lane.
 const MAX_PROCESSES = 8;
 
-function stdio_of({ stdio = ["pipe", "pipe", "pipe"] }: SpawnOptions): readonly StdioSpec[] {
+function stdio_of(options: SpawnOptions): readonly StdioSpec[] {
+  if (options.stdio && options.terminal) {
+    throw new TypeError("spawn cannot combine `terminal` and `stdio`");
+  }
+  const { stdio = ["pipe", "pipe", "pipe"] } = options;
   if (!Array.isArray(stdio) || stdio.length !== 3) {
     throw new TypeError("spawn `stdio` must have three entries");
   }
@@ -595,6 +620,7 @@ class GuestClient {
     // Once the process exists, it has descriptors of its own.
     const started = Promise.withResolvers<void>();
     let null_device: GuestFd | undefined;
+    let terminal: Awaited<ReturnType<typeof open_terminal>> | undefined;
     let release: (() => void) | undefined;
     try {
       const files = stdio.map((spec) =>
@@ -607,14 +633,33 @@ class GuestClient {
       if (stdio.includes("null")) {
         null_device = await openat(session, "/dev/null", O.RDWR, 0);
       }
+      if (options.terminal) {
+        const size = options.terminal === true ? { rows: 24, columns: 80 } : options.terminal;
+        terminal = await open_terminal(session, size);
+      }
       const fds = stdio.map((spec, i) => {
+        if (terminal) return STDIO_STDIN;
         if (spec === "pipe") return STDIO_PIPE;
         if (spec === "stdout") return STDIO_STDOUT;
         return files[i] ?? null_device!;
       });
-      const spawned = await spawn(session, argv, options.cwd ?? "/", env, fds);
-      return new ChildProcess({ session, ...spawned, signal: options.signal, release });
+      const spawned = await spawn(
+        session,
+        argv,
+        options.cwd ?? "/",
+        env,
+        fds,
+        terminal?.path ?? "",
+      );
+      return new ChildProcess({
+        session,
+        ...spawned,
+        terminal: terminal?.fd,
+        signal: options.signal,
+        release,
+      });
     } catch (error) {
+      terminal?.fd.close().catch(() => {});
       release?.();
       throw error;
     } finally {

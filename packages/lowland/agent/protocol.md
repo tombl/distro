@@ -56,17 +56,20 @@ arguments on this ILP32 target are split host-side (the syscall table in
 
 **Spawn (kind 2):** `{ len u32 }` then a `len`-byte payload
 `{ argc u32 } argc × string, string cwd, { envc u32 } envc × string,
-{ stdio u32[3] }` where string = `{ len u32, bytes }`, no NUL, len ≤ 4096;
+{ stdio u32[3] }, string terminal` where string = `{ len u32, bytes }`, no NUL, len ≤ 4096;
 argc 1..256, envc ≤ 256, each env entry contains '='. The length prefix exists
 so an unparseable payload is already consumed and can get an `EINVAL` reply
 without desyncing the lane.
 
 `stdio` is what the child has on fds 0, 1 and 2: a descriptor of the session,
 or 0xffffffff for a new pipe. They are put in place in that order, so 1 for
-stderr is the child's own stdout. The agent creates `O_CLOEXEC` pipes, searches
+stderr is the child's own stdout. If `terminal` isn't empty, the child leads a
+new session and first opens that path on fd 0, which makes it the controlling
+terminal, so 0 for all three puts them on it. The agent creates `O_CLOEXEC` pipes, searches
 the supplied `PATH`, `posix_spawn`s the child with `addchdir_np(cwd)`, and
 tracks it in a fixed table (16 entries; `EAGAIN` when full — the host's process
-cap makes this unreachable). Success reply body: `{ pid u32, fds u32[3] }`,
+cap makes this unreachable). Every signal
+has its default action in the child, as the agent ignores some. Success reply body: `{ pid u32, fds u32[3] }`,
 where `fds` are the host's ends of the pipes and 0xffffffff for the rest. From
 here stdio is plain injected `read`/`write`/`close` on those fds and signals
 are plain injected `kill`.
