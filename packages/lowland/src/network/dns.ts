@@ -2,7 +2,7 @@
 
 /// <reference lib="esnext.disposable" preserve="true" />
 
-import { ipv4Number } from "./inet.ts";
+import { ipv4Number, ipv6Bytes } from "./inet.ts";
 import type { Binding, IPv4Host, TcpSession, UdpDatagram } from "./types.ts";
 import { dispose } from "../internal/disposal.ts";
 
@@ -139,22 +139,12 @@ function encode_name(name: string) {
   return [...bytes, 0];
 }
 
-function encode_ipv6(address: string) {
-  if (!/^[0-9a-f:.]+$/i.test(address)) throw new TypeError(`invalid IPv6 address: ${address}`);
-  // URL parsing validates the address and writes it as plain hex groups.
-  const [head, tail] = new URL(`http://[${address}]`).hostname.slice(1, -1).split("::");
-  const groups = (part = "") => (part === "" ? [] : part.split(":").map((g) => parseInt(g, 16)));
-  const [before, after] = [groups(head), groups(tail)];
-  const zeros = new Array<number>(8 - before.length - after.length).fill(0);
-  return [...before, ...zeros, ...after].flatMap(u16);
-}
-
 function encode_data(record: DnsRecord) {
   switch (record.type) {
     case "A":
       return u32(ipv4Number(record.data));
     case "AAAA":
-      return encode_ipv6(record.data);
+      return ipv6Bytes(record.data);
     case "CNAME":
     case "NS":
     case "PTR":

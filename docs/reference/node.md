@@ -130,7 +130,8 @@ function natNetwork(): EthernetNetwork;
 ```
 
 A private network whose only router proxies TCP and UDP through the host's
-sockets, answers DHCP, and answers DNS from the host's resolver. Closing the
+sockets, answers DHCP, and answers DNS from the host's resolver. Guests get
+an IPv6 address too, and reach IPv6 hosts if this one can. Closing the
 network closes the router with it.
 
 A guest reaches what this process can, except the host's loopback. To let it

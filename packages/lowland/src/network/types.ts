@@ -84,8 +84,8 @@ export interface Binding extends Disposable {
   close(): void;
 }
 
-/** An IPv4 peer on an Ethernet network. Owns its port and bindings. */
-export interface IPv4Host extends Disposable {
+/** An IP peer on an Ethernet network. Owns its port and bindings. */
+export interface IPHost extends Disposable {
   readonly address: string;
   readonly prefixLength: number;
   readonly macAddress: MacAddress;
@@ -102,4 +102,16 @@ export interface IPv4Host extends Disposable {
   /** Handle UDP flows to other addresses sent through this host. */
   forwardUdp(handler: UdpHandler): Binding;
   close(): void;
+}
+
+/** An IPv4 peer on an Ethernet network, created by `ipv4Host`. */
+export type IPv4Host = IPHost;
+
+/** An IPv6 peer on an Ethernet network, created by `ipv6Host`. */
+export interface IPv6Host extends IPHost {
+  /**
+   * The address that Linux gives a network card in this host's prefix, once
+   * the host is its router. Unlike a DHCP lease, it follows from the card.
+   */
+  addressOf(client: { readonly macAddress: MacAddress }): string;
 }

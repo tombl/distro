@@ -21,12 +21,12 @@ import {
   ipv4Number,
   ipv4String,
   macEqual,
-  onAbort,
   parseCidr,
   type IpLayer,
   type IpPacket,
   type LinkPeer,
 } from "./inet.ts";
+import { Reassembler } from "./reassembly.ts";
 import { TcpLayer } from "./tcp.ts";
 import type {
   IPv4Host,
@@ -51,12 +51,17 @@ class Ipv4Header extends Struct({
   destination: U32BE,
 }) {}
 
+class PseudoHeader extends Struct({
+  source: U32BE,
+  destination: U32BE,
+  zero: U8,
+  protocol: U8,
+  length: U16BE,
+}) {}
+
 const ETHERNET_MTU = 1500;
 const MAX_IP_PAYLOAD = 0xffff - Ipv4Header.size;
 const IP_FRAGMENT_PAYLOAD = Math.floor((ETHERNET_MTU - Ipv4Header.size) / 8) * 8;
-const IP_REASSEMBLY_TIMEOUT_MS = 60_000;
-const MAX_IP_REASSEMBLIES = 64;
-const MAX_IP_FRAGMENTS = 64;
 
 interface ParsedIpFragment {
   source: number;
@@ -67,19 +72,6 @@ interface ParsedIpFragment {
   header_length: number;
   offset: number;
   more_fragments: boolean;
-}
-
-interface IpFragment {
-  offset: number;
-  payload: Uint8Array;
-}
-
-interface IpReassembly {
-  readonly signal: AbortSignal;
-  readonly fragments: IpFragment[];
-  readonly timeout: ReturnType<typeof setTimeout>;
-  readonly release: () => void;
-  total_length?: number;
 }
 
 function parse_ip(frame: Uint8Array): ParsedIpFragment | undefined {
@@ -138,7 +130,7 @@ export function ipv4Host(
     throw new TypeError(`${cidr} names the network or its broadcast address, not a host`);
   }
   const macAddress = device_mac(options.macAddress);
-  const reassemblies = new Map<string, IpReassembly>();
+  const reassembler = new Reassembler();
   let identification = 0;
   let closed = false;
 
@@ -218,8 +210,19 @@ export function ipv4Host(
 
   const arp = new Arp({ address, macAddress, send: (frame) => port.send(frame) });
 
-  const ip: IpLayer = {
+  const ip: IpLayer<number> = {
+    name: "IPv4",
     address,
+    mss: ETHERNET_MTU - Ipv4Header.size - 20,
+    defaultMss: 536,
+    parse: ipv4Number,
+    format: ipv4String,
+    pseudoHeader(source, destination, protocol, length) {
+      const pseudo = new Uint8Array(PseudoHeader.size);
+      const value = { source, destination, zero: 0, protocol, length };
+      PseudoHeader.set(new DataView(pseudo.buffer), 0, value);
+      return pseudo;
+    },
     send,
     canOffload: (peer) => !!port.sendLarge && large_peers.has(peer.signal),
     isBroadcast: is_broadcast,
@@ -239,106 +242,6 @@ export function ipv4Host(
   };
   const tcp = new TcpLayer(ip);
   const udp = new UdpLayer(ip);
-
-  function discard_reassembly(key: string) {
-    const reassembly = reassemblies.get(key);
-    if (!reassembly) return;
-    clearTimeout(reassembly.timeout);
-    reassembly.release();
-    reassemblies.delete(key);
-  }
-
-  function reassemble(fragment: ParsedIpFragment, signal: AbortSignal): Uint8Array | undefined {
-    const key = `${fragment.source}:${fragment.destination}:${fragment.protocol}:${fragment.identification}`;
-    if (fragment.offset === 0 && !fragment.more_fragments) {
-      discard_reassembly(key);
-      return fragment.payload;
-    }
-    let reassembly = reassemblies.get(key);
-    if (reassembly && reassembly.signal !== signal) {
-      discard_reassembly(key);
-      reassembly = undefined;
-    }
-    if (!reassembly) {
-      if (reassemblies.size === MAX_IP_REASSEMBLIES) {
-        discard_reassembly(reassemblies.keys().next().value!);
-      }
-      reassembly = {
-        signal,
-        fragments: [],
-        timeout: setTimeout(() => discard_reassembly(key), IP_REASSEMBLY_TIMEOUT_MS),
-        release: onAbort(signal, () => discard_reassembly(key)),
-      };
-      reassemblies.set(key, reassembly);
-    }
-
-    const end = fragment.offset + fragment.payload.byteLength;
-    if (
-      (fragment.offset === 0 && end + fragment.header_length > 0xffff) ||
-      (reassembly.total_length !== undefined && end > reassembly.total_length)
-    ) {
-      discard_reassembly(key);
-      return;
-    }
-    const insertion = reassembly.fragments.findIndex(
-      (candidate) => fragment.offset < candidate.offset + candidate.payload.byteLength,
-    );
-    const next = insertion === -1 ? undefined : reassembly.fragments[insertion];
-    const previous =
-      insertion === -1
-        ? reassembly.fragments.at(-1)
-        : insertion === 0
-          ? undefined
-          : reassembly.fragments[insertion - 1];
-    if (
-      (previous && fragment.offset < previous.offset + previous.payload.byteLength) ||
-      (next && end > next.offset)
-    ) {
-      const duplicate = reassembly.fragments.find(
-        (candidate) =>
-          candidate.offset === fragment.offset &&
-          candidate.payload.byteLength === fragment.payload.byteLength,
-      );
-      if (duplicate && duplicate.payload.every((byte, index) => byte === fragment.payload[index])) {
-        return;
-      }
-      // RFC 5722 spirit: overlapping fragments poison the whole datagram.
-      discard_reassembly(key);
-      return;
-    }
-    if (reassembly.fragments.length === MAX_IP_FRAGMENTS) {
-      discard_reassembly(key);
-      return;
-    }
-    reassembly.fragments.splice(insertion === -1 ? reassembly.fragments.length : insertion, 0, {
-      offset: fragment.offset,
-      payload: fragment.payload.slice(),
-    });
-
-    if (!fragment.more_fragments) {
-      if (reassembly.total_length !== undefined && reassembly.total_length !== end) {
-        discard_reassembly(key);
-        return;
-      }
-      if (reassembly.fragments.some((candidate) => candidate.offset >= end)) {
-        discard_reassembly(key);
-        return;
-      }
-      reassembly.total_length = end;
-    }
-    if (reassembly.total_length === undefined || reassembly.fragments[0]?.offset !== 0) return;
-    let length = 0;
-    for (const candidate of reassembly.fragments) {
-      if (candidate.offset !== length) return;
-      length += candidate.payload.byteLength;
-    }
-    if (length !== reassembly.total_length) return;
-
-    const payload = new Uint8Array(length);
-    for (const candidate of reassembly.fragments) payload.set(candidate.payload, candidate.offset);
-    discard_reassembly(key);
-    return payload;
-  }
 
   function receive(frame: Uint8Array, signal: AbortSignal) {
     if (closed || signal.aborted || frame.byteLength < EthernetHeader.size) return;
@@ -363,9 +266,19 @@ export function ipv4Host(
     // frame to our MAC may also be routed through us. Multicast is unhandled.
     if (mac_broadcast && !local && !broadcast) return;
     if ((fragment.destination & 0xf0000000) >>> 0 === 0xe0000000) return;
-    const payload = reassemble(fragment, signal);
+    const payload = reassembler.add(
+      {
+        key: `${fragment.source}:${fragment.destination}:${fragment.protocol}:${fragment.identification}`,
+        offset: fragment.offset,
+        more: fragment.more_fragments,
+        payload: fragment.payload,
+        // The rebuilt packet's length has to fit its header.
+        limit: 0xffff - fragment.header_length,
+      },
+      signal,
+    );
     if (!payload) return;
-    const packet: IpPacket = {
+    const packet: IpPacket<number> = {
       source: fragment.source,
       destination: fragment.destination,
       payload,
@@ -406,7 +319,7 @@ export function ipv4Host(
     udp.close();
     closed = true;
     arp.close();
-    for (const key of [...reassemblies.keys()]) discard_reassembly(key);
+    reassembler.close();
     port.close();
   }
 

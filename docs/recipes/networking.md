@@ -120,6 +120,27 @@ const second = networkDevice(lan, { dhcp: true });
 Guests on one switch reach each other directly, past any check on the router.
 Use separate switches to keep them apart.
 
+## Use IPv6
+
+`natNetwork()` already gives guests IPv6. On a network you build yourself, add
+a router for it. It needs no DHCP: guests take an address in its `/64`.
+
+```js
+import { networkDevice } from "lowland/devices";
+import { ethernetNetwork, ipv6Host } from "lowland/network";
+
+using lan = ethernetNetwork();
+using router6 = ipv6Host(lan, "fd00::1/64", { router: true });
+
+const nic = networkDevice(lan);
+const address = router6.addressOf(nic);
+// Boot with `nic` in devices, and run `ip link set eth0 up` in the guest.
+```
+
+`router6` listens, connects and forwards like an `ipv4Host()`, and one network
+can have both. A guest checks for a second or two that nobody else has its
+address before it uses it.
+
 ## Connect machines in different tabs
 
 Give each tab its own switch and link the switches. Give each guest a static

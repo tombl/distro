@@ -106,7 +106,7 @@ Import the parts you need.
 | `lowland/build` | `build()`, file and tree operations, commands and content-addressed stores |
 | `lowland/pkgs` | Package recipes and `lib` helpers for defining your own |
 | `lowland/erofs` | `readImage()`, `packTree()`, `mountImage()`, and `mergeImages()`: EROFS images read, written, and merged in JavaScript |
-| `lowland/network` | Ethernet, IPv4, DHCP, DNS, TCP, UDP and Fetch adapters |
+| `lowland/network` | Ethernet, IPv4, IPv6, DHCP, DNS, TCP, UDP and Fetch adapters |
 | `lowland/node` | `NodeFS`, `fileStorage()`, `natNetwork()`, socket proxies and `diskStore()` |
 | `lowland/browser` | `BrowserFS`, the origin private file system for the guest |
 
