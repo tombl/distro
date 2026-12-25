@@ -182,6 +182,8 @@ export interface Imports {
     return_address(_level: number): number;
     /** Unix time in nanoseconds, monotonically advancing during this session. */
     get_now_nsec(): bigint;
+    /** The host's wall clock in milliseconds, which keeps going while it sleeps. */
+    get_wall_msec(): number;
     get_stacktrace(buf: number, size: number): void;
     spawn_worker(
       fn: number,
@@ -354,6 +356,9 @@ export function kernel_imports({
       const origin = platform.time_origin_moves ? clock.timeOrigin : time_origin;
       return BigInt(Math.round((clock.now() + origin) * 200)) * 5000n;
     },
+
+    // performance.now() can stop while the host sleeps, and this does not.
+    get_wall_msec: () => Date.now(),
 
     get_stacktrace: (buf, size) => {
       const address = buf >>> 0;
