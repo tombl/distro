@@ -15,6 +15,7 @@ const PATCHES = [
   "04-v8-builtins",
   "05-v8-turbofan",
   "06-v8-flags",
+  "07-build-link",
 ];
 
 // Files that Node doesn't have, at their path in its tree.
@@ -59,14 +60,24 @@ export const src = /* @__PURE__ */ merge(
 //
 // Left out: Intl, whose data is large; the inspector, amaro, ffi and LIEF;
 // and WebAssembly inside of Node, with what needs it, such as fetch().
+//
+// gyp takes a compiler for WebAssembly to mean that this isn't Linux.
 export const CONFIGURE = `
-    python3 ./configure.py --prefix=/usr --fully-static \\
+    python3 ./configure.py --dest-os=linux --prefix=/usr --fully-static \\
       --shared-openssl --shared-zlib --openssl-use-def-ca-store \\
       --without-intl --without-inspector --without-amaro --without-ffi --without-lief \\
       --without-node-snapshot --without-node-code-cache \\
       --v8-disable-maglev --v8-disable-temporal-support --v8-disable-object-print \\
       -Dv8_postmortem_support=0
 `;
+
+export const ENV = {
+  // configure looks for gcc.
+  CC: "cc",
+  CXX: "c++",
+  // JavaScript's recursion uses more of the stack than a C program's.
+  LDFLAGS: "-Wl,-z,stack-size=4194304",
+};
 
 export default /* @__PURE__ */ lib.pkg(
   ({ openssl = pkgs.openssl(), zlib = pkgs.zlib(), python3 = pkgs.python3() }) => ({
@@ -82,8 +93,7 @@ export default /* @__PURE__ */ lib.pkg(
     runtimeDeps: [openssl],
     cache: lib.ccache(),
     maxMemory: 2 ** 31,
-    // JavaScript's recursion uses more of the stack than a C program's.
-    env: { LDFLAGS: "-Wl,-z,stack-size=4194304" },
+    env: ENV,
     build: `${CONFIGURE}
     make -j"$CORES" -C out BUILDTYPE=Release node
     make install DESTDIR="$out"
