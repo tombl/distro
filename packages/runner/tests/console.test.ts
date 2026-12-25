@@ -43,6 +43,6 @@ test("console preserves input queued before boot", { timeout: 45_000 }, async (t
   });
   t.after(() => machine.close());
 
-  await machine.closed;
+  assert.deepEqual(await machine.exited, { reason: "poweroff" });
   assert.match(output.text, /console-input: queued before boot/, output.text);
 });

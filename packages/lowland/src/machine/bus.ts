@@ -79,10 +79,8 @@ export class VirtioBus {
     };
   }
 
-  /** Closes every device, rejecting with the first failure. */
+  /** Closes every device, rejecting with the first failure without waiting for the others. */
   async close(): Promise<void> {
-    const results = await Promise.allSettled(this.#devices.map((device) => device.close()));
-    const failure = results.find((result) => result.status === "rejected");
-    if (failure) throw failure.reason;
+    await Promise.all(this.#devices.map((device) => device.close()));
   }
 }

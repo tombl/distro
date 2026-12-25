@@ -187,10 +187,12 @@ export async function boot(
     ],
   });
   t.after(async () => {
-    machine.close();
-    await machine.closed.catch((error) => {
-      throw new Error(`the machine failed: ${error.message}\n${messages.join("").slice(-4096)}`);
-    });
+    await machine.close();
+    const exit = await machine.exited;
+    if (exit.reason === "crash") {
+      const log = messages.join("").slice(-4096);
+      throw new Error(`the machine failed: ${exit.error}\n${log}`);
+    }
   });
   const guest = await agent.init(machine, { signal: t.signal });
   await guest.fs.mkdir("/lower");

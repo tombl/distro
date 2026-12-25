@@ -241,7 +241,6 @@ test("disconnecting ends everything the session started, and nothing else", asyn
     await assert.rejects(again.fs.stat(`/proc/${pid}`), { code: "ENOENT" });
     assert.equal((await again.run(["test", "-p", "/tmp/fifo"])).status.success, true);
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });

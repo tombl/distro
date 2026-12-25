@@ -36,8 +36,7 @@ test("plugins configure a machine, and finish booting, in array order", async ()
     const cmdline = await guest.fs.readTextFile("/proc/cmdline");
     assert.deepEqual(cmdline.match(/(?<=order=)\w+/g), ["caller", "one", "two"]);
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });
 

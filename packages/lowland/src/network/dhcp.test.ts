@@ -53,8 +53,7 @@ test("the kernel gets its address by DHCP", async () => {
     "-c",
     "ip address show eth0; ip route; cat /proc/net/pnp",
   ]);
-  machine.close();
-  await machine.closed;
+  await machine.close();
   const output = new TextDecoder().decode(stdout);
   assert.match(output, /inet 192\.0\.2\.2\/24 /);
   assert.match(output, /^default via 192\.0\.2\.1 dev eth0/m);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { createServer, type AddressInfo } from "node:net";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -267,8 +268,9 @@ guest_test("networking", async (t, fixture) => {
     await connected;
     const { signal } = fixture.outbound.at(-1)!;
 
-    leaving.machine.close();
-    await leaving.machine.closed;
+    const detached = once(signal, "abort");
+    await leaving.machine.close();
+    await detached;
     assert.match(String(signal.reason), /guest detached/);
     await assert.rejects(ended!.reader.read(), /guest detached/);
     assert.deepEqual(await udp.readable.getReader().read(), { done: true, value: undefined });
@@ -315,6 +317,5 @@ test("a UDP channel outlives datagrams from before the guest is up", async (t) =
   );
   assert.deepEqual(answer.value, Uint8Array.of(2));
   network.close();
-  machine.close();
-  await machine.closed;
+  await machine.close();
 });
