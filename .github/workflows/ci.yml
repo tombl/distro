@@ -9,10 +9,13 @@ on:
   workflow_dispatch:
 
 # A new push to a pull request supersedes its older runs, which would otherwise
-# keep building (and rebuilding uncached toolchains) for hours. Runs on main and
-# tags each get their own group, so they are never cancelled or queued.
+# keep building (and rebuilding uncached toolchains) for hours. On main, the
+# newest commit replaces the one waiting behind a running one. Tags and re-runs
+# on main each get their own group, so they replace nothing.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: >-
+    ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) ||
+    github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
