@@ -11,7 +11,8 @@
 //      saying which, then the value
 //   o  result written by the host: 0 for NULL, else 4 + its offset in the reply
 // A call with a return value or an `o` argument is synchronous. The return
-// value is the first word of the reply.
+// value is the first word of the reply. The second says whether the context is
+// lost, see gl_transport in guest/gl.h.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const [xml_path, guest_path, host_path] = process.argv.slice(2);
@@ -27,7 +28,7 @@ const SIZES = {
   "glGetUniformLocation.name": "strlen(name) + 1",
   "glGetFragDataLocation.name": "strlen(name) + 1",
   "glGetUniformBlockIndex.uniformBlockName": "strlen(uniformBlockName) + 1",
-  "glReadPixels.pixels": "image_size(width, height, 1, format, type, &gl->pack)",
+  "glReadPixels.pixels": "image_size(width, height, 1, format, type, &host_pack)",
   "glTexImage2D.pixels": IMAGE_2D,
   "glTexSubImage2D.pixels": IMAGE_2D,
   "glTexImage3D.pixels": IMAGE_3D,
@@ -70,6 +71,7 @@ const WRAPPED = new Set([
   "glDisableVertexAttribArray", "glVertexAttribPointer", "glVertexAttribIPointer",
   "glDrawArrays", "glDrawElements", "glDrawRangeElements", "glDrawArraysInstanced",
   "glDrawElementsInstanced", "glReadPixels", "glFinish", "glFlush", "glClientWaitSync",
+  "glGetError", "glGetIntegerv",
 ]);
 // Commands that are not GL calls. host/decode.js implements them.
 const EXTRA = [
@@ -85,6 +87,8 @@ const EXTRA = [
     { data: "size" }],
   ["void", "lgReadPixelsToBuffer",
     "GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLuint offset"],
+  ["GLuint", "lgGetUniform", "GLuint program, GLint location, GLenum type, void *params",
+    { params: "64" }],
   ["GLuint", "lgSync", ""],
   ["void", "lgSurface", "GLuint id, GLsizei width, GLsizei height"],
   ["void", "lgDestroySurface", "GLuint id"],
@@ -166,6 +170,8 @@ function guest_encoder({ name, ret, args, sync, opcode, params }) {
   const generate = /^glGen[A-Z]\w+s$/.test(name);
   if (data.some(({ kind }) => kind === "q") || args.some(({ size }) => size?.includes("gl->")))
     lines.push("\tstruct gl_context *gl = gl_current();");
+  if (args.some(({ name, kind }) => kind === "q" && name === "pixels"))
+    lines.push(`\tpixels = first_pixel(pixels, width, height, format, type, ${/3D$/.test(name)});`);
   if (generate) lines.push(`\tgl_new_names(${args[0].name}, ${args[1].name});`);
   for (const { name, size, kind } of data) {
     const inline = kind === "q" ? `${name} && !gl->unpack_buffer` : name;
@@ -239,8 +245,7 @@ writeFileSync(guest_path, [
 
 // For eglGetProcAddress, next to the encoder. Leaves out what the guest lacks.
 const MISSING = new Set([
-  "glShaderBinary", "glProgramBinary", "glGetProgramBinary", "glGetUniformIndices",
-  "glGetUniformfv", "glGetUniformiv", "glGetUniformuiv", "glGetSynciv",
+  "glShaderBinary", "glProgramBinary", "glGetProgramBinary", "glGetUniformIndices", "glGetSynciv",
 ]);
 writeFileSync(guest_path.replace("encode", "procs"),
   registry().filter(({ name }) => !MISSING.has(name))

@@ -2,6 +2,7 @@
 /* OpenGL ES 3.0 by sending calls to the host. encode.gen.h has every call that
  * only needs encoding; this file has the rest: memory the host cannot see
  * (client arrays, mapped buffers) and answers worth keeping in the guest. */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -35,11 +36,26 @@ static void *reserve(uint8_t **buffer, uint32_t *size, uint32_t need)
 	return *buffer;
 }
 
+/* A lost context ignores every call, for good. Like Mesa, this ends programs
+ * that did not ask to be told: they would only seem to hang. */
+static void check_lost(struct gl_context *gl)
+{
+	if (gl->lost || !gl->transport->lost)
+		return;
+	gl->lost = true;
+	gl->error = GL_CONTEXT_LOST_KHR;
+	if (gl->notify_reset)
+		return;
+	fputs("OpenGL: the GPU was reset, and this program cannot recover from that\n", stderr);
+	abort();
+}
+
 static void receive(struct gl_context *gl, uint32_t reply_len)
 {
 	reserve(&gl->reply, &gl->reply_size, reply_len);
 	if (gl->transport->receive(gl->transport, gl->reply, reply_len))
 		abort();
+	check_lost(gl);
 }
 
 void gl_flush_batch(struct gl_context *gl, uint32_t reply_len)
@@ -167,18 +183,44 @@ static uint32_t pixel_size(GLenum format, GLenum type)
 	return channels * type_size(type);
 }
 
+static uint32_t image_stride(GLsizei width, uint32_t pixel, const struct pixel_store *store)
+{
+	uint32_t columns = store->row_length ? store->row_length : width;
+	return (columns * pixel + store->alignment - 1) & -store->alignment;
+}
+
+/* From the image's first pixel to its last. */
 static uint32_t image_size(GLsizei width, GLsizei height, GLsizei depth, GLenum format,
 			   GLenum type, const struct pixel_store *store)
 {
-	uint32_t pixel = pixel_size(format, type);
-	uint32_t columns = store->row_length ? store->row_length : width;
+	uint32_t pixel = pixel_size(format, type), stride = image_stride(width, pixel, store);
 	uint32_t rows = store->image_height ? store->image_height : height;
-	uint32_t stride = (columns * pixel + store->alignment - 1) & -store->alignment;
 	if (width <= 0 || height <= 0 || depth <= 0)
 		return 0;
-	return (store->skip_images + depth - 1) * rows * stride +
-	       (store->skip_rows + height - 1) * stride + (store->skip_pixels + width) * pixel;
+	return (depth - 1) * rows * stride + (height - 1) * stride + width * pixel;
 }
+
+/* How far the image's first pixel is from the program's pointer. */
+static uint32_t image_skip(GLsizei width, GLsizei height, GLenum format, GLenum type,
+			   const struct pixel_store *store, bool images)
+{
+	uint32_t pixel = pixel_size(format, type), stride = image_stride(width, pixel, store);
+	uint32_t rows = store->image_height ? store->image_height : height;
+	return (images ? store->skip_images * rows * stride : 0) + store->skip_rows * stride +
+	       store->skip_pixels * pixel;
+}
+
+static const void *first_pixel(const void *pixels, GLsizei width, GLsizei height, GLenum format,
+			       GLenum type, bool images)
+{
+	if (!pixels && !current->unpack_buffer)
+		return NULL;
+	return (const char *)pixels +
+	       image_skip(width, height, format, type, &current->unpack, images);
+}
+
+/* How the host packs what it reads. */
+static const struct pixel_store host_pack = { .alignment = 4 };
 
 #include "encode.gen.h"
 
@@ -221,20 +263,38 @@ GL_APICALL void GL_APIENTRY glDeleteBuffers(GLsizei n, const GLuint *buffers)
 	enc_glDeleteBuffers(n, buffers);
 }
 
+/* What the host never hears of. Applying skips here spares sending what they
+ * skip, and glReadPixels() must not touch the gaps between rows. */
+static GLint *guest_pixel_store(struct gl_context *gl, GLenum pname)
+{
+	switch (pname) {
+	case GL_PACK_ALIGNMENT: return &gl->pack.alignment;
+	case GL_PACK_ROW_LENGTH: return &gl->pack.row_length;
+	case GL_PACK_SKIP_PIXELS: return &gl->pack.skip_pixels;
+	case GL_PACK_SKIP_ROWS: return &gl->pack.skip_rows;
+	case GL_UNPACK_SKIP_PIXELS: return &gl->unpack.skip_pixels;
+	case GL_UNPACK_SKIP_ROWS: return &gl->unpack.skip_rows;
+	case GL_UNPACK_SKIP_IMAGES: return &gl->unpack.skip_images;
+	default: return NULL;
+	}
+}
+
 GL_APICALL void GL_APIENTRY glPixelStorei(GLenum pname, GLint param)
 {
 	struct gl_context *gl = current;
+	GLint *own = guest_pixel_store(gl, pname);
+	if (own) {
+		if (param < 0 || (pname == GL_PACK_ALIGNMENT &&
+				  param != 1 && param != 2 && param != 4 && param != 8))
+			gl_error(GL_INVALID_VALUE);
+		else
+			*own = param;
+		return;
+	}
 	switch (pname) {
-	case GL_PACK_ALIGNMENT: gl->pack.alignment = param; break;
-	case GL_PACK_ROW_LENGTH: gl->pack.row_length = param; break;
-	case GL_PACK_SKIP_PIXELS: gl->pack.skip_pixels = param; break;
-	case GL_PACK_SKIP_ROWS: gl->pack.skip_rows = param; break;
 	case GL_UNPACK_ALIGNMENT: gl->unpack.alignment = param; break;
 	case GL_UNPACK_ROW_LENGTH: gl->unpack.row_length = param; break;
 	case GL_UNPACK_IMAGE_HEIGHT: gl->unpack.image_height = param; break;
-	case GL_UNPACK_SKIP_PIXELS: gl->unpack.skip_pixels = param; break;
-	case GL_UNPACK_SKIP_ROWS: gl->unpack.skip_rows = param; break;
-	case GL_UNPACK_SKIP_IMAGES: gl->unpack.skip_images = param; break;
 	}
 	enc_glPixelStorei(pname, param);
 }
@@ -524,11 +584,89 @@ GL_APICALL void GL_APIENTRY glGetVertexAttribPointerv(GLuint index, GLenum pname
 GL_APICALL void GL_APIENTRY glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height,
 					 GLenum format, GLenum type, void *pixels)
 {
-	if (current->pack_buffer)
-		enc_lgReadPixelsToBuffer(x, y, width, height, format, type, (GLuint)(uintptr_t)pixels);
-	else
-		enc_glReadPixels(x, y, width, height, format, type, pixels);
+	const struct pixel_store *pack = &current->pack;
+	char *to = (char *)pixels + image_skip(width, height, format, type, pack, false);
+	if (current->pack_buffer) {
+		enc_glPixelStorei(GL_PACK_ALIGNMENT, pack->alignment);
+		enc_glPixelStorei(GL_PACK_ROW_LENGTH, pack->row_length);
+		enc_lgReadPixelsToBuffer(x, y, width, height, format, type, (GLuint)(uintptr_t)to);
+		enc_glPixelStorei(GL_PACK_ALIGNMENT, host_pack.alignment);
+		enc_glPixelStorei(GL_PACK_ROW_LENGTH, host_pack.row_length);
+		return;
+	}
+	uint32_t pixel = pixel_size(format, type), row = width * pixel;
+	uint32_t stride = image_stride(width, pixel, pack);
+	uint32_t host_stride = image_stride(width, pixel, &host_pack);
+	if (stride == row && host_stride == row) {
+		enc_glReadPixels(x, y, width, height, format, type, to);
+		return;
+	}
+	char *rows = width > 0 && height > 0 ? malloc(host_stride * height) : NULL;
+	enc_glReadPixels(x, y, width, height, format, type, rows);
+	for (GLsizei i = 0; rows && i < height; i++)
+		memcpy(to + i * stride, rows + i * host_stride, row);
+	free(rows);
 }
+
+GL_APICALL void GL_APIENTRY glReadnPixelsKHR(GLint x, GLint y, GLsizei width, GLsizei height,
+					    GLenum format, GLenum type, GLsizei size, void *pixels)
+{
+	if (!current->pack_buffer &&
+	    image_skip(width, height, format, type, &current->pack, false) +
+	    image_size(width, height, 1, format, type, &current->pack) > (uint32_t)size)
+		gl_error(GL_INVALID_OPERATION);
+	else
+		glReadPixels(x, y, width, height, format, type, pixels);
+}
+
+GL_APICALL GLenum GL_APIENTRY glGetError(void)
+{
+	GLenum error = enc_glGetError();
+	if (current->error) {
+		error = current->error;
+		current->error = GL_NO_ERROR;
+	}
+	return error;
+}
+
+GL_APICALL GLenum GL_APIENTRY glGetGraphicsResetStatusKHR(void)
+{
+	if (!current->notify_reset)
+		return GL_NO_ERROR;
+	enc_lgSync();
+	return current->lost ? GL_UNKNOWN_CONTEXT_RESET_KHR : GL_NO_ERROR;
+}
+
+GL_APICALL void GL_APIENTRY glGetIntegerv(GLenum pname, GLint *data)
+{
+	const GLint *own = guest_pixel_store(current, pname);
+	if (own)
+		*data = *own;
+	else if (pname == GL_RESET_NOTIFICATION_STRATEGY_KHR)
+		*data = current->notify_reset ? GL_LOSE_CONTEXT_ON_RESET_KHR : GL_NO_RESET_NOTIFICATION_KHR;
+	else
+		enc_glGetIntegerv(pname, data);
+}
+
+static void get_uniform(GLuint program, GLint location, GLenum type, GLsizei size, void *params)
+{
+	uint32_t values[16]; /* the largest is a 4x4 matrix */
+	GLsizei length = enc_lgGetUniform(program, location, type, values) * 4;
+	if (length > size)
+		gl_error(GL_INVALID_OPERATION);
+	else
+		memcpy(params, values, length);
+}
+
+#define GET_UNIFORM(suffix, ctype, type) \
+	GL_APICALL void GL_APIENTRY glGetnUniform##suffix##KHR(GLuint program, GLint location, \
+							       GLsizei size, ctype *params) \
+	{ get_uniform(program, location, type, size, params); } \
+	GL_APICALL void GL_APIENTRY glGetUniform##suffix(GLuint program, GLint location, ctype *params) \
+	{ get_uniform(program, location, type, 16 * sizeof(*params), params); }
+GET_UNIFORM(fv, GLfloat, GL_FLOAT)
+GET_UNIFORM(iv, GLint, GL_INT)
+GET_UNIFORM(uiv, GLuint, GL_UNSIGNED_INT)
 
 GL_APICALL void GL_APIENTRY glFlush(void)
 {
@@ -649,27 +787,45 @@ GL_APICALL void GL_APIENTRY glReleaseShaderCompiler(void) {}
 
 /* Contexts and surfaces, for egl.c. */
 
-struct gl_context *gl_context_create(void)
+/* The kernel does not say when the host could not make a context, but then
+ * nothing answers. */
+static bool answers(struct gl_transport *transport)
+{
+	uint32_t command = OP_lgSync | 1 << 10, reply[REPLY_HEADER / 4] = { 0 };
+	return !transport->submit(transport, &command, sizeof(command), sizeof(reply)) &&
+	       !transport->receive(transport, reply, sizeof(reply)) && reply[0] == 1;
+}
+
+/* While the host waits for its GPU to come back, new contexts are lost too. */
+static struct gl_transport *connect_host(void)
+{
+	for (int waited = 0; waited < 10000; waited += 10) {
+		struct gl_transport *transport = gl_drm_open();
+		if (!transport || answers(transport))
+			return transport;
+		bool lost = transport->lost;
+		transport->close(transport);
+		if (!lost)
+			return NULL;
+		nanosleep(&(struct timespec){ .tv_nsec = 10 * 1000000 }, NULL);
+	}
+	return NULL;
+}
+
+struct gl_context *gl_context_create(bool notify_reset)
 {
 	struct gl_context *gl = calloc(1, sizeof(*gl));
 	if (!gl)
 		return NULL;
-	gl->transport = gl_drm_open();
+	gl->transport = connect_host();
 	if (!gl->transport) {
 		free(gl);
 		return NULL;
 	}
+	gl->notify_reset = notify_reset;
 	gl->next_name = 1;
 	gl->pack.alignment = gl->unpack.alignment = 4;
 	gl->vao = &gl->default_vao;
-	/* The kernel does not say when the host could not make the context, but
-	 * then nothing answers. */
-	uint32_t command = OP_lgSync | 1 << 10, reply[2] = { 0 };
-	if (gl->transport->submit(gl->transport, &command, sizeof(command), sizeof(reply)) ||
-	    gl->transport->receive(gl->transport, reply, sizeof(reply)) || reply[0] != 1) {
-		gl_context_destroy(gl);
-		return NULL;
-	}
 	return gl;
 }
 
@@ -704,6 +860,7 @@ void gl_swap(struct gl_context *gl, GLuint surface, GLuint resource)
 	enc_lgSwap(surface, resource);
 	if (gl->transport->frame(gl->transport, gl->batch, gl->batch_len))
 		abort();
+	check_lost(gl);
 	gl->bytes += gl->batch_len;
 	gl->batch_len = 0;
 }
@@ -754,6 +911,11 @@ static const struct { const char *name; void *proc; } procs[] = {
 	{ "glEGLImageTargetRenderbufferStorageOES", (void *)glEGLImageTargetRenderbufferStorageOES },
 	{ "glMapBufferOES", (void *)glMapBufferOES },
 	{ "glUnmapBufferOES", (void *)glUnmapBufferOES },
+	{ "glGetGraphicsResetStatusKHR", (void *)glGetGraphicsResetStatusKHR },
+	{ "glReadnPixelsKHR", (void *)glReadnPixelsKHR },
+	{ "glGetnUniformfvKHR", (void *)glGetnUniformfvKHR },
+	{ "glGetnUniformivKHR", (void *)glGetnUniformivKHR },
+	{ "glGetnUniformuivKHR", (void *)glGetnUniformuivKHR },
 #include "procs.gen.h"
 };
 

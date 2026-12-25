@@ -105,7 +105,7 @@ const char *eglQueryString(EGLDisplay dpy, EGLint name)
 	case EGL_EXTENSIONS:
 		return dpy ? "EGL_KHR_surfaceless_context EGL_KHR_image_base EGL_KHR_no_config_context "
 			     "EGL_EXT_image_dma_buf_import EGL_EXT_image_dma_buf_import_modifiers EGL_KHR_fence_sync EGL_KHR_wait_sync "
-			     "EGL_ANDROID_native_fence_sync"
+			     "EGL_ANDROID_native_fence_sync EGL_EXT_create_context_robustness"
 			   : "EGL_EXT_client_extensions EGL_EXT_platform_base EGL_KHR_platform_gbm "
 			     "EGL_MESA_platform_gbm EGL_KHR_platform_wayland EGL_EXT_platform_wayland "
 			     "EGL_MESA_platform_surfaceless";
@@ -188,12 +188,19 @@ EGLBoolean eglGetConfigs(EGLDisplay dpy, EGLConfig *out, EGLint size, EGLint *co
 
 EGLContext eglCreateContext(EGLDisplay dpy, EGLConfig config, EGLContext share, const EGLint *attribs)
 {
-	(void)dpy, (void)config, (void)attribs;
+	bool notify_reset = false;
+	(void)dpy, (void)config;
+	/* The other attribute of robust contexts needs nothing: WebGL checks the
+	 * bounds of every access. */
+	for (; attribs && *attribs != EGL_NONE; attribs += 2)
+		if (attribs[0] == EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT ||
+		    attribs[0] == EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY)
+			notify_reset = attribs[1] == EGL_LOSE_CONTEXT_ON_RESET;
 	if (share) {
 		fail(EGL_BAD_MATCH);
 		return EGL_NO_CONTEXT;
 	}
-	struct gl_context *gl = gl_context_create();
+	struct gl_context *gl = gl_context_create(notify_reset);
 	if (!gl)
 		fail(EGL_BAD_ALLOC);
 	return gl;
@@ -317,11 +324,13 @@ EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface handle)
 	(void)dpy;
 	if (!gl_current() || handle != current_surface)
 		return fail(EGL_BAD_SURFACE);
+	if (gl_current()->lost)
+		return fail(EGL_CONTEXT_LOST);
 	struct surface *surface = current_surface;
 	struct gl_window *window = surface->window;
 	if (!window) {
 		gl_swap(gl_current(), surface->id, 0);
-		return EGL_TRUE;
+		return gl_current()->lost ? fail(EGL_CONTEXT_LOST) : EGL_TRUE;
 	}
 	int width = window->width, height = window->height;
 	uint32_t resource = window->next(window, gl_current()->transport->drm_fd, swap_interval);
@@ -337,7 +346,7 @@ EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface handle)
 		gl_surface(surface->id, width, height);
 		gl_bind_surface(surface->id);
 	}
-	return EGL_TRUE;
+	return gl_current()->lost ? fail(EGL_CONTEXT_LOST) : EGL_TRUE;
 }
 
 EGLContext eglGetCurrentContext(void) { return gl_current(); }

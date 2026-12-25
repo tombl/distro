@@ -9,20 +9,24 @@
 #define ALIGN8(n) (((uint32_t)(n) + 7) & ~7u)
 #define MAX_ATTRIBS 16
 
-/* Carries command batches to the host. One per context. */
+/* Carries command batches to the host. One per context. Every reply starts with
+ * two words: the call's result, and whether the host lost the context. */
+#define REPLY_HEADER 8
 struct gl_transport {
 	/* Sends a batch. When reply_len is not zero the host answers with that
 	 * many bytes, in submission order. */
 	int (*submit)(struct gl_transport *, const void *cmds, uint32_t len, uint32_t reply_len);
 	/* Blocks for the oldest outstanding reply. */
 	int (*receive)(struct gl_transport *, void *reply, uint32_t reply_len);
-	/* Sends a frame's last batch, then waits for the frame before it. */
+	/* Sends a frame's last batch, then waits for the frame before it. Its
+	 * reply is only the header. */
 	int (*frame)(struct gl_transport *, const void *cmds, uint32_t len);
 	/* Sends a batch and returns a file that polls readable once the host has
 	 * run it. NULL when not a GPU device. */
 	int (*fence)(struct gl_transport *, const void *cmds, uint32_t len);
 	void (*close)(struct gl_transport *);
 	int drm_fd; /* -1 when not a GPU device */
+	bool lost; /* what the last reply said */
 };
 struct gl_transport *gl_drm_open(void);
 
@@ -73,6 +77,9 @@ struct gl_context {
 	uint8_t *reply;
 	uint32_t reply_size;
 	bool had_surface;
+	/* The program asked to be told when its context is lost. */
+	bool notify_reset;
+	bool lost;
 
 	/* State the guest must know to encode calls. The host owns the rest. */
 	GLuint next_name;
@@ -90,7 +97,7 @@ struct gl_context {
 
 struct gl_context *gl_current(void);
 void gl_make_current(struct gl_context *);
-struct gl_context *gl_context_create(void);
+struct gl_context *gl_context_create(bool notify_reset);
 void gl_context_destroy(struct gl_context *);
 void gl_flush_batch(struct gl_context *, uint32_t reply_len);
 void gl_swap(struct gl_context *, GLuint surface, GLuint resource);

@@ -26,7 +26,8 @@ const defined = new Set([...own.matchAll(/^    (gl[A-Z]\w+)(?=[:(])/gm)].map(([,
 const functions = [...new Set([...`${wanted}${own}`.matchAll(/\blib\.(gl[A-Z]\w+)/g)].map(([, n]) => n))]
   .filter((name) => !defined.has(name))
   .sort();
-const helpers = ["GL", "getEmscriptenSupportedExtensions", "UTF8ToString", "stringToUTF8", "lengthBytesUTF8"];
+const helpers = ["GL", "getEmscriptenSupportedExtensions", "UTF8ToString", "stringToUTF8", "lengthBytesUTF8",
+  "webglGetProgramUniformLocation"];
 
 const directory = mkdtempSync(join(tmpdir(), "update-gl-"));
 const settings = join(directory, "settings.json");

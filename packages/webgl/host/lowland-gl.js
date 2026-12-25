@@ -8,6 +8,12 @@
 //
 // Commands hold offsets that nothing checks, so each client also has its own
 // heap. A bad offset reaches only what that client sent and received.
+//
+// The browser can take the WebGL context away, for example when the GPU's driver
+// crashes, and then give it back empty. Clients that had it stay lost, as with
+// any GPU: programs notice and make a new context. Resources belong to the
+// kernel, which does not notice, so those come back blank. A compositor only
+// notices when it next draws, so until then the host shows its own copy.
 import decode from "./decode.gen.js";
 import emscripten_gl from "./emscripten-gl.js";
 
@@ -32,6 +38,12 @@ const STAGING_AT = 1 << 16;
 const REPLY_AT = STAGING_AT + STAGING;
 const STRINGS_AT = REPLY_AT + REPLY;
 const HEAP_SIZE = STRINGS_AT + (1 << 20);
+
+// How long a picture must stay before the host copies it, in milliseconds.
+const STILL = 100;
+
+// The resource that holds what the guest's CPU drew. The kernel's are positive.
+const PICTURE = -1;
 
 const make_heap = (size) => {
   const buffer = new ArrayBuffer(size);
@@ -119,15 +131,19 @@ export default function create_gl() {
       "GL_OES_EGL_image_external",
       "GL_EXT_texture_format_BGRA8888",
       "GL_EXT_unpack_subimage",
+      "GL_KHR_robustness",
     ];
   };
   const lib = { ...emscripten_gl(malloc, get_extensions) };
-  const { GL, UTF8ToString, stringToUTF8, lengthBytesUTF8 } = lib;
+  const { GL, UTF8ToString, stringToUTF8, lengthBytesUTF8, glReadPixels: read_pixels } = lib;
 
   const lg = {
     client: null,
     resources: new Map(),
     switches: 0,
+    // Whether the browser took the context, and how often it has.
+    gone: false,
+    losses: 0,
 
     init(canvas) {
       const handle = GL.createContext(canvas, {
@@ -146,8 +162,39 @@ export default function create_gl() {
       GL.makeContextCurrent(handle);
       lg.canvas = canvas;
       GLctx = GL.currentContext.GLctx;
+      canvas.addEventListener("webglcontextlost", (event) => {
+        event.preventDefault(); // or the browser never gives it back
+        lg.lose();
+      });
+      canvas.addEventListener("webglcontextrestored", () => lg.restore());
       return GLctx;
     },
+
+    lose() {
+      if (lg.gone) return;
+      lg.gone = true;
+      lg.losses++;
+      lg.client = null;
+      lg.host = null;
+      lg.fences.length = 0;
+    },
+    restore() {
+      lg.gone = false;
+      GL.currentContext.initExtensionsDone = false;
+      GL.initExtensions(GL.currentContext);
+      GL.lastError = 0;
+      lg.forget();
+      for (const [id, { width, height }] of [...lg.resources])
+        if (id === PICTURE) lg.resources.delete(id);
+        else lg.create_resource(id, width, height);
+      if (lg.picture) lg.show_picture(lg.picture, { x: 0, y: 0, ...lg.picture });
+    },
+    // The browser says so some time after it happened.
+    is_gone() {
+      if (GLctx.isContextLost()) lg.lose();
+      return lg.gone;
+    },
+    is_lost: (client) => lg.is_gone() || client.losses !== lg.losses,
 
     // Makes a client's heap the one that the library reads and writes.
     use(next) {
@@ -161,7 +208,10 @@ export default function create_gl() {
       const tables = Object.fromEntries(TABLES.map((name) => [name, []]));
       // `state` maps a piece of context state to the last command that set it,
       // oldest first. `vao` stands in for the default vertex array.
+      const gone = lg.is_gone();
       const client = {
+        // A client that comes while the context is gone is lost from the start.
+        losses: gone ? -1 : lg.losses,
         // Making it throws a RangeError when the browser has no memory left,
         // which the guest's eglCreateContext() reports.
         heap,
@@ -174,10 +224,10 @@ export default function create_gl() {
         surfaces: new Map(),
         surface: null,
         resources: new Set(),
-        vao: GLctx.createVertexArray(),
+        vao: gone ? null : GLctx.createVertexArray(),
         program: 0,
       };
-      client.vao.name = 0;
+      if (client.vao) client.vao.name = 0;
       return client;
     },
 
@@ -233,10 +283,8 @@ export default function create_gl() {
       gl.stencilMask(0xffffffff);
       gl.stencilOp(0x1e00, 0x1e00, 0x1e00);
       gl.useProgram(null);
-      gl.currentProgram = 0;
       for (const target of [0x8892, 0x8f36, 0x8f37, 0x88eb, 0x88ec, 0x8c8e, 0x8a11])
         gl.bindBuffer(target, null);
-      gl.currentPixelPackBufferBinding = gl.currentPixelUnpackBufferBinding = 0;
       gl.bindRenderbuffer(0x8d41, null);
       for (const [pname, value] of [
         [0x0d05, 4],
@@ -251,9 +299,15 @@ export default function create_gl() {
         [0x806e, 0],
       ])
         gl.pixelStorei(pname, value);
+      for (let unit = 0; unit < 16; unit++) gl.bindSampler(unit, null);
+      lg.forget();
+    },
+    // What Emscripten remembers of the context's state.
+    forget() {
+      GLctx.currentProgram = 0;
+      GLctx.currentPixelPackBufferBinding = GLctx.currentPixelUnpackBufferBinding = 0;
       GL.unpackAlignment = 4;
       GL.unpackRowLength = 0;
-      for (let unit = 0; unit < 16; unit++) gl.bindSampler(unit, null);
     },
 
     // Remembers the command in words [p, p + length) if it set state.
@@ -288,16 +342,22 @@ export default function create_gl() {
     // Where to write the staged batch's reply, and its length.
     header: () => HEAPU32.slice(STAGING_AT >> 2, (STAGING_AT >> 2) + 2),
     // Runs the staged batch from `start` on and returns its reply, a view that
-    // the next batch reuses.
+    // the next batch reuses. Its second word says whether the client is lost.
     run(client, start, length, reply_length) {
       const address = STAGING_AT + start;
-      if (lg.client === client) lg.rebind();
-      else lg.enter(client);
-      HEAPU8.fill(0, REPLY_AT, REPLY_AT + Math.min(reply_length, 4096));
-      try {
-        lg.commands += decode(lib, heap, address >> 2, (address + length) >> 2, REPLY_AT, true);
-      } finally {
-        lg.leave();
+      if (!lg.is_lost(client)) {
+        if (lg.client === client) lg.rebind();
+        else lg.enter(client);
+        HEAPU8.fill(0, REPLY_AT, REPLY_AT + Math.min(reply_length, 4096));
+        try {
+          lg.commands += decode(lib, heap, address >> 2, (address + length) >> 2, REPLY_AT, true);
+        } finally {
+          lg.leave();
+        }
+      }
+      if (lg.is_lost(client)) {
+        HEAPU8.fill(0, REPLY_AT, REPLY_AT + reply_length);
+        HEAPU32[(REPLY_AT >> 2) + 1] = 1;
       }
       return HEAPU8.subarray(REPLY_AT, REPLY_AT + reply_length);
     },
@@ -306,9 +366,15 @@ export default function create_gl() {
     leave: () => GLctx.bindFramebuffer(0x8d40, null),
     commands: 0,
     frames: 0,
+    // Unfinished batches on the GPU, oldest first.
+    fences: [],
 
     // Resources: textures that clients share. Row 0 is the top of the image.
     create_resource(id, width, height) {
+      if (lg.is_gone()) {
+        lg.resources.set(id, { width, height });
+        return;
+      }
       const gl = GLctx;
       const texture = gl.createTexture(),
         framebuffer = gl.createFramebuffer();
@@ -330,6 +396,7 @@ export default function create_gl() {
     destroy_resource(id) {
       const { framebuffer, texture } = lg.resources.get(id);
       lg.resources.delete(id);
+      if (lg.is_gone()) return;
       GLctx.deleteFramebuffer(framebuffer);
       lg.release(texture);
       lg.leave();
@@ -365,7 +432,9 @@ export default function create_gl() {
       );
       if (scissor) gl.enable(0x0c11);
     },
-    show(framebuffer, width, height, flip) {
+    show(framebuffer, width, height, flip, picture = null) {
+      lg.picture = picture;
+      if (lg.is_gone()) return;
       if (lg.canvas.width !== width || lg.canvas.height !== height) {
         lg.canvas.width = width;
         lg.canvas.height = height;
@@ -373,19 +442,55 @@ export default function create_gl() {
       lg.blit(framebuffer, null, width, height, flip);
       lg.leave();
       lg.frames++;
+      clearTimeout(lg.still);
+      if (!picture) lg.still = setTimeout(lg.keep, STILL);
     },
-    // Shows pixels drawn by the guest's CPU.
-    show_picture({ width, height, data }, { x, y, width: w, height: h }) {
+    // Copies the picture on the canvas, for after a loss.
+    async keep() {
+      if (lg.is_gone()) return;
+      const gl = GLctx;
+      const { frames, losses } = lg;
+      const { width, height } = lg.canvas;
+      const buffer = gl.createBuffer();
+      lg.enter((lg.host ??= lg.create(idle)));
+      lg.leave();
+      gl.bindBuffer(0x88eb, buffer);
+      gl.bufferData(0x88eb, width * height * 4, 0x88e9);
+      gl.readPixels(0, 0, width, height, 0x1908, 0x1401, 0);
+      gl.bindBuffer(0x88eb, null);
+      const fence = gl.fenceSync(0x9117, 0);
+      gl.flush();
+      while (losses === lg.losses && gl.clientWaitSync(fence, 0, 0) === 0x911b)
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      if (lg.is_gone() || losses !== lg.losses) return;
+      gl.deleteSync(fence);
+      if (frames === lg.frames) {
+        const data = new Uint8Array(width * height * 4);
+        lg.enter((lg.host ??= lg.create(idle)));
+        gl.bindBuffer(0x88eb, buffer);
+        gl.getBufferSubData(0x88eb, 0, data);
+        gl.bindBuffer(0x88eb, null);
+        lg.picture = { width, height, data, bottom_up: true };
+      }
+      gl.deleteBuffer(buffer);
+    },
+    // Shows pixels drawn by the guest's CPU. `picture` always holds all of them.
+    show_picture(picture, { x, y, width: w, height: h }) {
+      if (lg.is_gone()) {
+        lg.picture = picture;
+        return;
+      }
+      const { width, height, data } = picture;
       lg.host ??= lg.create(idle);
       lg.enter(lg.host);
-      if (lg.picture?.width !== width || lg.picture.height !== height) {
-        if (lg.picture) lg.destroy_resource(-1);
-        lg.create_resource(-1, width, height);
-        lg.picture = { width, height };
+      const old = lg.resources.get(PICTURE);
+      if (old?.width !== width || old.height !== height) {
+        if (old) lg.destroy_resource(PICTURE);
+        lg.create_resource(PICTURE, width, height);
         ((x = y = 0), (w = width), (h = height));
       }
       const gl = GLctx,
-        { texture, framebuffer } = lg.resources.get(-1);
+        { texture, framebuffer } = lg.resources.get(PICTURE);
       gl.activeTexture(0x84c0);
       gl.bindTexture(0x0de1, texture);
       gl.pixelStorei(0x0cf2, width);
@@ -404,10 +509,14 @@ export default function create_gl() {
       );
       for (const pname of [0x0cf2, 0x0cf3, 0x0cf4]) gl.pixelStorei(pname, 0);
       gl.bindTexture(0x0de1, null);
-      lg.show(framebuffer, width, height, true);
+      lg.show(framebuffer, width, height, !picture.bottom_up, picture);
     },
 
     destroy(client) {
+      if (lg.is_lost(client)) {
+        lg.use(idle);
+        return; // the browser deleted its objects
+      }
       lg.enter(client);
       const gl = GLctx;
       const kinds = {
@@ -628,6 +737,25 @@ export default function create_gl() {
     },
     lgGetStringi: (name, index, size, out) => {
       stringToUTF8(UTF8ToString(lib.glGetStringi(name, index)), out, size);
+    },
+    // Emscripten sizes the result by the settings for uploads.
+    glReadPixels: (...args) => {
+      const { unpackAlignment, unpackRowLength } = GL;
+      Object.assign(GL, { unpackAlignment: 4, unpackRowLength: 0 });
+      read_pixels(...args);
+      Object.assign(GL, { unpackAlignment, unpackRowLength });
+    },
+    // Returns how many values it wrote, as floats or integers.
+    lgGetUniform: (program, location, type, out) => {
+      program = GL.programs[program];
+      const at = lib.webglGetProgramUniformLocation(program, location);
+      const values = at
+        ? [GLctx.getUniform(program, at)].flatMap((value) => (value.length ? [...value] : value))
+        : [];
+      if (!at) GL.recordError(0x0502);
+      if (type === 0x1406) heap.HEAPF32.set(values, out >> 2);
+      else HEAP32.set(values.map(Math.round), out >> 2);
+      return values.length;
     },
     lgGetBufferSubData: (target, offset, size, out) =>
       GLctx.getBufferSubData(target, offset, HEAPU8, out, size),

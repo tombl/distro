@@ -3030,6 +3030,7 @@ export default function emscripten_gl(_malloc, get_extensions) {
     UTF8ToString,
     stringToUTF8,
     lengthBytesUTF8,
+    webglGetProgramUniformLocation,
     glActiveTexture: _glActiveTexture,
     glAttachShader: _glAttachShader,
     glBeginQuery: _glBeginQuery,

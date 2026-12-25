@@ -15,7 +15,7 @@ export async function glRenderer(canvas, { vsync = true } = {}) {
   // is not done until at most BEHIND earlier ones are unfinished on the GPU,
   // which holds up a guest once the virtqueue is full of batches.
   const BEHIND = 8;
-  const fences = [];
+  const { fences } = lg;
   let waiting;
   const catch_up = async () => {
     while (fences.length > BEHIND) {
@@ -53,6 +53,7 @@ export async function glRenderer(canvas, { vsync = true } = {}) {
       const frames = lg.frames;
       const reply = lg.run(client, 8, length - 8, reply_length);
       if (reply_length) buffer(reply_resource).write(0, reply);
+      if (lg.gone) return;
       if (vsync && lg.frames !== frames) return next_frame();
       fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
       if (fences.length > BEHIND) return (waiting ??= catch_up());

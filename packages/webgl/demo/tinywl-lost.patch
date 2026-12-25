@@ -1,0 +1,98 @@
+--- a/tinywl/tinywl.c
++++ b/tinywl/tinywl.c
+@@ -37,6 +37,9 @@
+ 	struct wlr_backend *backend;
+ 	struct wlr_renderer *renderer;
+ 	struct wlr_allocator *allocator;
++	struct wl_listener renderer_lost;
++	struct wl_event_source *replace_renderer;
++	struct wlr_compositor *compositor;
+ 	struct wlr_scene *scene;
+ 	struct wlr_scene_output_layout *scene_layout;
+ 
+@@ -587,6 +590,54 @@
+ 	wlr_scene_output_send_frame_done(scene_output, &now);
+ }
+ 
++static void replace_renderer(void *data) {
++	struct tinywl_server *server = data;
++	server->replace_renderer = NULL;
++
++	struct wlr_renderer *renderer = wlr_renderer_autocreate(server->backend);
++	if (renderer == NULL) {
++		wlr_log(WLR_ERROR, "failed to replace the lost wlr_renderer");
++		return;
++	}
++	struct wlr_allocator *allocator =
++		wlr_allocator_autocreate(server->backend, renderer);
++	if (allocator == NULL) {
++		wlr_log(WLR_ERROR, "failed to replace the wlr_allocator");
++		wlr_renderer_destroy(renderer);
++		return;
++	}
++
++	struct wlr_renderer *old_renderer = server->renderer;
++	struct wlr_allocator *old_allocator = server->allocator;
++	server->renderer = renderer;
++	server->allocator = allocator;
++
++	wl_list_remove(&server->renderer_lost.link);
++	wl_signal_add(&renderer->events.lost, &server->renderer_lost);
++	wlr_compositor_set_renderer(server->compositor, renderer);
++
++	struct tinywl_output *output;
++	wl_list_for_each(output, &server->outputs, link) {
++		wlr_output_init_render(output->wlr_output, allocator, renderer);
++		wlr_output_schedule_frame(output->wlr_output);
++	}
++
++	wlr_allocator_destroy(old_allocator);
++	wlr_renderer_destroy(old_renderer);
++}
++
++static void server_renderer_lost(struct wl_listener *listener, void *data) {
++	/* This event is raised when the GPU was reset, which loses everything the
++	 * renderer had. It is still in use here, so replace it later. */
++	struct tinywl_server *server =
++		wl_container_of(listener, server, renderer_lost);
++	if (server->replace_renderer == NULL) {
++		server->replace_renderer = wl_event_loop_add_idle(
++			wl_display_get_event_loop(server->wl_display),
++			replace_renderer, server);
++	}
++}
++
+ static void output_request_state(struct wl_listener *listener, void *data) {
+ 	/* This function is called when the backend requests a new state for
+ 	 * the output. For example, Wayland and X11 backends request a new mode
+@@ -929,6 +980,8 @@
+ 	}
+ 
+ 	wlr_renderer_init_wl_display(server.renderer, server.wl_display);
++	server.renderer_lost.notify = server_renderer_lost;
++	wl_signal_add(&server.renderer->events.lost, &server.renderer_lost);
+ 
+ 	/* Autocreates an allocator for us.
+ 	 * The allocator is the bridge between the renderer and the backend. It
+@@ -948,7 +1001,8 @@
+ 	 * to dig your fingers in and play with their behavior if you want. Note that
+ 	 * the clients cannot set the selection directly without compositor approval,
+ 	 * see the handling of the request_set_selection event below.*/
+-	wlr_compositor_create(server.wl_display, 5, server.renderer);
++	server.compositor = wlr_compositor_create(server.wl_display, 5,
++		server.renderer);
+ 	wlr_subcompositor_create(server.wl_display);
+ 	wlr_data_device_manager_create(server.wl_display);
+ 
+@@ -1090,6 +1144,11 @@
+ 
+ 	wl_list_remove(&server.new_output.link);
+ 
++	wl_list_remove(&server.renderer_lost.link);
++	if (server.replace_renderer != NULL) {
++		wl_event_source_remove(server.replace_renderer);
++	}
++
+ 	wlr_scene_node_destroy(&server.scene->tree.node);
+ 	wlr_xcursor_manager_destroy(server.cursor_mgr);
+ 	wlr_cursor_destroy(server.cursor);

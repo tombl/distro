@@ -108,7 +108,10 @@ let
   };
 
   wlroots = display.wlroots.overrideAttrs (old: {
-    patches = old.patches ++ [ ./demo/wlroots-gles2.patch ];
+    patches = old.patches ++ [
+      ./demo/wlroots-gles2.patch
+      ./demo/tinywl-lost.patch
+    ];
     mesonFlags =
       builtins.filter (flag: builtins.match "-D(renderers|allocators)=.*" flag == null) old.mesonFlags
       ++ [
@@ -145,7 +148,7 @@ let
       mkdir -p $out/build
       cp -r webgl/demo webgl/host $out
       cd webgl/build
-      cp bench share isolation leak contexts es2gears eglgears kmscube glmark2-es2 glmark2.tar wayland.tar $out/build
+      cp bench share isolation leak contexts reset skip es2gears eglgears kmscube glmark2-es2 glmark2.tar wayland.tar $out/build
     '';
   };
 in

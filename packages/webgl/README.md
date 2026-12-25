@@ -17,6 +17,8 @@ Drag the gears. Other pages:
 - `?run=bench&vsync=0`: the cost of calls, uploads and readback
 - `?run=isolation`: what the host refuses
 - `?run=leak`: whether a program can reach another's data
+- `?run=reset`: a program that carries on after the browser takes the WebGL
+  context away. Do that with `loseContext()` in the console
 - `?run=contexts&arg=32&arg=1024`: 32 contexts that each upload 1024 KB
 
 ## Parts
@@ -51,8 +53,13 @@ This is also needed when the decoder starts to call another GL function.
   refuses, `eglCreateContext()` fails with `EGL_BAD_ALLOC`.
 - A GL error can reach the wrong context when several are live, because asking
   after each switch would stall the page.
+- When the browser takes the WebGL context away, every program's EGL context is
+  lost, as after a GPU reset. Programs that asked for `EGL_LOSE_CONTEXT_ON_RESET`
+  are told and can make a new one. Others end, as with Mesa.
+  A window whose program draws nothing new then stays empty: the compositor's
+  copy of it is gone, and wlroots does not ask for another.
 - Every shared buffer also has guest pages that nothing uses.
 - Capability set 63 is not registered with the virtio specification.
-- Missing: shared EGL contexts, `glGetUniform*`, `glGetUniformIndices`,
-  `glGetSynciv`, program binaries, persistent mapping, reading BGRA, CPU access
+- Missing: shared EGL contexts, `GL_UNPACK_IMAGE_HEIGHT`, `glGetUniformIndices`, `glGetSynciv`,
+  program binaries, persistent mapping, reading BGRA, CPU access
   to GBM buffers, sampling a buffer that another process keeps in guest memory.

@@ -23,6 +23,10 @@
 #define CAPSET_LOWLAND_GL 63
 #define PAGE 65536
 
+/* Fences signal in order within a ring. A frame's waits for the display, so
+ * frames have a ring of their own, and replies do not wait for them. */
+enum { RING_REPLIES, RING_FRAMES, RINGS };
+
 int memfd_create(const char *, unsigned); /* musl hides it on wasm */
 
 struct drm_transport {
@@ -162,7 +166,7 @@ static int grow_reply(struct drm_transport *t, uint32_t need)
 }
 
 static int execute(struct drm_transport *t, const void *cmds, uint32_t len, uint32_t reply_len,
-		   int *fence)
+		   uint32_t ring, int *fence)
 {
 	if (reply_len > t->reply_size && grow_reply(t, reply_len))
 		return -1;
@@ -178,7 +182,8 @@ static int execute(struct drm_transport *t, const void *cmds, uint32_t len, uint
 	struct drm_virtgpu_execbuffer exec = {
 		.command = (uintptr_t)t->buffer, .size = len + 8,
 		.bo_handles = (uintptr_t)&t->reply_handle, .num_bo_handles = reply_len ? 1 : 0,
-		.flags = fence ? VIRTGPU_EXECBUF_FENCE_FD_OUT : 0, .fence_fd = -1,
+		.flags = VIRTGPU_EXECBUF_RING_IDX | (fence ? VIRTGPU_EXECBUF_FENCE_FD_OUT : 0),
+		.fence_fd = -1, .ring_idx = ring,
 	};
 	if (drm_ioctl(t->fd, DRM_IOCTL_VIRTGPU_EXECBUFFER, &exec))
 		return -1;
@@ -189,7 +194,16 @@ static int execute(struct drm_transport *t, const void *cmds, uint32_t len, uint
 
 static int drm_submit(struct gl_transport *base, const void *cmds, uint32_t len, uint32_t reply_len)
 {
-	return execute((struct drm_transport *)base, cmds, len, reply_len, NULL);
+	return execute((struct drm_transport *)base, cmds, len, reply_len, RING_REPLIES, NULL);
+}
+
+/* Copies the last reply out. */
+static int read_reply(struct drm_transport *t, void *reply, uint32_t len)
+{
+	if (pread(t->reply_fd, reply, len, 0) != (ssize_t)len)
+		return -1;
+	t->base.lost = ((uint32_t *)reply)[1];
+	return 0;
 }
 
 static int drm_receive(struct gl_transport *base, void *reply, uint32_t len)
@@ -199,7 +213,7 @@ static int drm_receive(struct gl_transport *base, void *reply, uint32_t len)
 	while (drm_ioctl(t->fd, DRM_IOCTL_VIRTGPU_WAIT, &wait))
 		if (errno != EBUSY)
 			return -1;
-	return pread(t->reply_fd, reply, len, 0) == (ssize_t)len ? 0 : -1;
+	return read_reply(t, reply, len);
 }
 
 static void wait_fence(struct drm_transport *t)
@@ -216,18 +230,20 @@ static void wait_fence(struct drm_transport *t)
 static int drm_frame(struct gl_transport *base, const void *cmds, uint32_t len)
 {
 	struct drm_transport *t = (struct drm_transport *)base;
+	uint32_t header[REPLY_HEADER / 4];
 	int fence;
-	if (execute(t, cmds, len, 0, &fence))
+	if (execute(t, cmds, len, REPLY_HEADER, RING_FRAMES, &fence))
 		return -1;
 	wait_fence(t);
 	t->frame_fence = fence;
-	return 0;
+	return read_reply(t, header, REPLY_HEADER);
 }
 
 static int drm_fence(struct gl_transport *base, const void *cmds, uint32_t len)
 {
 	int fence;
-	return execute((struct drm_transport *)base, cmds, len, 0, &fence) ? -1 : fence;
+	return execute((struct drm_transport *)base, cmds, len, 0, RING_REPLIES, &fence)
+		       ? -1 : fence;
 }
 
 static void drm_close(struct gl_transport *base)
@@ -247,11 +263,12 @@ struct gl_transport *gl_drm_open(void)
 	int fd = open("/dev/dri/renderD128", O_RDWR | O_CLOEXEC);
 	if (fd < 0)
 		return NULL;
-	struct drm_virtgpu_context_set_param param = {
-		VIRTGPU_CONTEXT_PARAM_CAPSET_ID, CAPSET_LOWLAND_GL,
+	struct drm_virtgpu_context_set_param params[] = {
+		{ VIRTGPU_CONTEXT_PARAM_CAPSET_ID, CAPSET_LOWLAND_GL },
+		{ VIRTGPU_CONTEXT_PARAM_NUM_RINGS, RINGS },
 	};
 	struct drm_virtgpu_context_init init = {
-		.num_params = 1, .ctx_set_params = (uintptr_t)&param,
+		.num_params = sizeof(params) / sizeof(*params), .ctx_set_params = (uintptr_t)params,
 	};
 	if (drm_ioctl(fd, DRM_IOCTL_VIRTGPU_CONTEXT_INIT, &init)) {
 		close(fd);
@@ -259,7 +276,7 @@ struct gl_transport *gl_drm_open(void)
 	}
 	struct drm_transport *t = calloc(1, sizeof(*t));
 	*t = (struct drm_transport){
-		.base = { drm_submit, drm_receive, drm_frame, drm_fence, drm_close, fd },
+		.base = { drm_submit, drm_receive, drm_frame, drm_fence, drm_close, fd, false },
 		.fd = fd, .reply_fd = -1, .frame_fence = -1,
 	};
 	return &t->base;

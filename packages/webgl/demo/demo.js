@@ -31,6 +31,13 @@ const input = (globalThis.input = inputDevices());
 forwardInput(canvas, input);
 devices.push(gpuDevice({ ...size, sink, renderer }), input.keyboard, input.pointer);
 globalThis.lg = lg;
+// What a crashed GPU driver does to the page, for `milliseconds`.
+globalThis.loseContext = async (milliseconds = 500) => {
+  const extension = gl.getExtension("WEBGL_lose_context");
+  extension.loseContext();
+  await new Promise((resolve) => setTimeout(resolve, milliseconds));
+  extension.restoreContext();
+};
 let shown = 0;
 setInterval(() => {
   document.title = document.querySelector("#rate").textContent =
