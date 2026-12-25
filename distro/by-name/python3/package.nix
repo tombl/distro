@@ -56,7 +56,10 @@ let
     # Launch subprocess and multiprocessing children on a platform with no
     # fork(). _posixsubprocess is disabled below; os.posix_spawn() is the
     # honest common primitive for both callers.
-    patches = [ ./process-posix-spawn.patch ];
+    patches = [
+      ./process-posix-spawn.patch
+      ./c-recursion-limit.patch
+    ];
 
     # configure runs a host interpreter (build python of the same minor) for
     # its freeze steps and never executes the wasm binary it produces.
