@@ -2,6 +2,7 @@
 // spawns and reaps; stdio and signals are plain injected syscalls on the
 // pipe fds spawn returned.
 
+import { asyncDispose } from "../disposal.ts";
 import { E, SIG, SystemError, WEXITSTATUS, WIFEXITED, WIFSIGNALED, WTERMSIG } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 import { CHUNK, type GuestFd, kill, read, reap, write } from "./syscalls.ts";
@@ -277,7 +278,7 @@ export class ChildProcess implements AsyncDisposable {
     if (failed) throw failed.reason;
   }
 
-  async [Symbol.asyncDispose](): Promise<void> {
+  async [asyncDispose](): Promise<void> {
     await this.close();
   }
 }

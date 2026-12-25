@@ -1,6 +1,7 @@
 // FsFile: an open guest file as a JS object, plus the public option/info
 // types and the Stat -> FileInfo presentation shared with client.ts.
 
+import { asyncDispose } from "../disposal.ts";
 import { E, O, S_IF, Stat, SystemError } from "./abi.ts";
 import {
   CHUNK,
@@ -234,7 +235,7 @@ export class FsFile implements AsyncDisposable {
     return (this.#close ??= this.#tail.then(() => this.#fd.close()));
   }
 
-  async [Symbol.asyncDispose](): Promise<void> {
+  async [asyncDispose](): Promise<void> {
     await this.close();
   }
 }

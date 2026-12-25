@@ -62,7 +62,7 @@ class SpawnReply extends Struct({
  *  close could hit an unrelated file that reused the fd number. Every caller
  *  observes the same result; an error is diagnostic because Linux releases
  *  the fd even when close reports a delayed write failure. */
-export class GuestFd implements AsyncDisposable {
+export class GuestFd {
   #close?: Promise<void>;
   readonly session: GuestSession;
   readonly fd: number;
@@ -74,10 +74,6 @@ export class GuestFd implements AsyncDisposable {
 
   close(): Promise<void> {
     return (this.#close ??= syscall(this.session, NR.close, this.fd).then(() => {}));
-  }
-
-  async [Symbol.asyncDispose](): Promise<void> {
-    await this.close();
   }
 }
 
