@@ -3,6 +3,7 @@
   pkgs,
   stdenv,
   vm-test,
+  libcxx,
   musl-loader,
 }:
 
@@ -134,6 +135,26 @@ let
     '';
   };
 
+  # A C++ program and library that throw exceptions at each other. This and dlopen
+  # become Node tests once musl-loader and libcxx are recipes.
+  dlopenCxxProgram = stdenv.mkDerivation {
+    name = "basic-init-dlopen-cxx";
+    inherit src;
+    buildPhase = ''
+      runHook preBuild
+      cd tests/dlopen-cxx
+      $CXX -fPIC -shared -o libplugin.so library.cpp
+      $CXX -fPIC -pie -rdynamic -Wl,--fatal-warnings -o init main.cpp
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+      install -D init $out/bin/init
+      install -D -t $out/lib libplugin.so
+      runHook postInstall
+    '';
+  };
+
   # Modules that no compiler emits.
   watModules = pkgs.runCommand "wat-modules" { nativeBuildInputs = [ pkgs.wasm-tools ]; } ''
     mkdir -p $out/bin
@@ -237,6 +258,15 @@ in
         init = "${dlopenProgram}/bin/init";
         contents = [
           dlopenProgram
+          musl-loader
+        ];
+      };
+      dlopen-cxx = vm-test.installedTest {
+        name = "basic-init-dlopen-cxx";
+        init = "${dlopenCxxProgram}/bin/init";
+        contents = [
+          dlopenCxxProgram
+          libcxx
           musl-loader
         ];
       };

@@ -6,10 +6,14 @@
   llvm-toolchain-unwrapped,
   src ? llvm-toolchain-unwrapped.src,
   sysroot-base,
+  # Given these runtimes, builds libc++ as shared libraries too, which link with
+  # their compiler-rt; see libcxx.
+  static-runtimes ? null,
 }:
 
 let
   llvmMajorVersion = lib.versions.major llvm-toolchain-unwrapped.version;
+  shared = static-runtimes != null;
 
   cmakeFlags = [
     "-DCMAKE_BUILD_TYPE=Release"
@@ -44,10 +48,10 @@ let
     "-DCOMPILER_RT_BUILD_PROFILE=OFF"
     "-DCOMPILER_RT_BUILD_SANITIZERS=OFF"
     "-DCOMPILER_RT_BUILD_XRAY=OFF"
-    "-DLIBCXX_ENABLE_SHARED=OFF"
+    (lib.cmakeBool "LIBCXX_ENABLE_SHARED" shared)
     "-DLIBCXX_HAS_MUSL_LIBC=ON"
     "-DLIBCXX_USE_COMPILER_RT=ON"
-    "-DLIBCXXABI_ENABLE_SHARED=OFF"
+    (lib.cmakeBool "LIBCXXABI_ENABLE_SHARED" shared)
     "-DLIBCXXABI_USE_COMPILER_RT=ON"
     # musl has no __cxa_thread_atexit_impl. CMake's check finds every function,
     # as CMAKE_TRY_COMPILE_TARGET_TYPE keeps it from linking. Without it,
@@ -62,9 +66,15 @@ let
     "-DLIBUNWIND_ENABLE_SHARED=OFF"
     # libunwind's config.h treats any non-ELF, non-Mach-O target as Windows
     # and spells exports __declspec(dllexport). Hiding symbols skips that
-    # branch, and visibility is meaningless in a static-only wasm link.
-    "-DLIBUNWIND_HIDE_SYMBOLS=ON"
+    # branch, and visibility is meaningless in a static wasm link. A shared
+    # libc++abi exports them.
+    (lib.cmakeBool "LIBUNWIND_HIDE_SYMBOLS" (!shared))
     "-DLIBUNWIND_USE_COMPILER_RT=ON"
+  ]
+  ++ lib.optionals shared [
+    # Another check that can't fail, for want of a link; there is no libatomic.
+    "-DLIBCXX_HAS_ATOMIC_LIB=OFF"
+    "-DCMAKE_SHARED_LINKER_FLAGS=-resource-dir=${static-runtimes}/lib/clang/${llvmMajorVersion}"
   ];
 in
 
