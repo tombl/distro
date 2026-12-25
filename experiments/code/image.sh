@@ -20,7 +20,7 @@ cp -a "$(build root)/." "$root"
 chmod -R u+w "$root"
 [ -z "${TESTS-}" ] || cp -a "$(build tests)/." "$root"
 chmod -R u+w "$root"
-[ -z "${TESTS-}" ] || install -D experiments/code/addons.cjs "$root/root/addons.cjs"
+[ -z "${TESTS-}" ] || install -Dt "$root/root" experiments/code/addons.cjs experiments/code/webview-worker.sh
 # A project to work on.
 mkdir -p "$root/root"
 [ -z "${PROJECT-}" ] || cp -r "$PROJECT" "$root/root/project"
