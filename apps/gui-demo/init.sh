@@ -8,5 +8,5 @@ mount -t devpts devpts /dev/pts
 mount -t tmpfs tmp /run
 
 export XDG_RUNTIME_DIR=/run LIBSEAT_BACKEND=noop WLR_RENDERER=pixman
-cd
+cd || exit
 exec sh

@@ -1,5 +1,6 @@
 {
   busybox,
+  cage,
   havoc,
   lib,
   lowland,
@@ -20,6 +21,7 @@ let
     init = ./init.sh;
     contents = [
       busybox
+      cage
       havoc
       keymaps
       weston-simple-shm

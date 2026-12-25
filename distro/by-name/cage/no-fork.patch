@@ -1,0 +1,70 @@
+diff --git a/cage.c b/cage.c
+index f4b661d..97ca6c0 100644
+--- a/cage.c
++++ b/cage.c
+@@ -10,9 +10,11 @@
+ 
+ #include "config.h"
+ 
++#include <errno.h>
+ #include <fcntl.h>
+ #include <getopt.h>
+ #include <signal.h>
++#include <spawn.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <sys/wait.h>
+@@ -63,6 +65,8 @@
+ #include "xwayland.h"
+ #endif
+ 
++extern char **environ;
++
+ void
+ server_terminate(struct cg_server *server)
+ {
+@@ -141,29 +145,28 @@ spawn_primary_client(struct cg_server *server, char *argv[], pid_t *pid_out, str
+ 		return false;
+ 	}
+ 
+-	pid_t pid = fork();
+-	if (pid == 0) {
+-		sigset_t set;
+-		sigemptyset(&set);
+-		sigprocmask(SIG_SETMASK, &set, NULL);
+-		/* Close read, we only need write in the primary client process. */
+-		close(fd[0]);
+-		execvp(argv[0], argv);
+-		/* execvp() returns only on failure */
++	/* The client only needs write, whose closing tells Cage that it exited. */
++	if (!set_cloexec(fd[0])) {
++		return false;
++	}
++
++	pid_t pid;
++	sigset_t set;
++	sigemptyset(&set);
++	posix_spawnattr_t attr;
++	posix_spawnattr_init(&attr);
++	posix_spawnattr_setsigmask(&attr, &set);
++	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK);
++	errno = posix_spawnp(&pid, argv[0], NULL, &attr, argv, environ);
++	posix_spawnattr_destroy(&attr);
++	if (errno != 0) {
+ 		wlr_log_errno(WLR_ERROR, "Failed to spawn client");
+-		_exit(1);
+-	} else if (pid == -1) {
+-		wlr_log_errno(WLR_ERROR, "Unable to fork");
+ 		return false;
+ 	}
+ 
+ 	/* Set this early so that if we fail, the client process will be cleaned up properly. */
+ 	*pid_out = pid;
+ 
+-	if (!set_cloexec(fd[0]) || !set_cloexec(fd[1])) {
+-		return false;
+-	}
+-
+ 	/* Close write, we only need read in Cage. */
+ 	close(fd[1]);
+ 
