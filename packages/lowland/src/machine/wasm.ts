@@ -169,7 +169,6 @@ export interface Imports {
   env: { memory: WebAssembly.Memory };
   boot: {
     get_devicetree(buf: number, size: number): number;
-    get_initramfs(buf: number, size: number): number;
     get_initrd(buf: number, size: number): number;
   };
   kernel: {

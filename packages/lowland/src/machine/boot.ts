@@ -64,16 +64,8 @@ async function read_resources() {
   );
 
   const memory = read_wasm_memories(bytes).imports[0]!.type;
-  const section = (name: string) => WebAssembly.Module.customSections(vmlinux, name)[0]!;
-  const sections = JSON.parse(new TextDecoder().decode(section(".linux.sections")));
-  const initramfs = new Uint8Array(section(".linux.initramfs"));
 
-  return {
-    vmlinux,
-    memory,
-    sections,
-    initramfs,
-  };
+  return { vmlinux, memory };
 }
 
 /** Joins cpio archives. The kernel expects each to start on a 4-byte boundary. */
@@ -206,7 +198,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const close = () => void finish();
 
   try {
-    const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
+    const { vmlinux, memory: memory_type } = await load_resources();
     if (options.initcpio) archives.unshift(await options.initcpio);
     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
       Number(memory_type.minimum),
@@ -234,7 +226,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     };
 
     Object.assign(devicetree, bus.describe());
-    (devicetree.chosen as DeviceTreeNode).sections = sections;
 
     // The kernel asks for a blob's size with no buffer, then for its contents.
     const boot_blob = (blob: Uint8Array) => (buf: number, size: number) => {
@@ -344,7 +335,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       env: { memory: wasm_memory },
       boot: {
         get_devicetree: boot_blob(generate_devicetree(devicetree)),
-        get_initramfs: boot_blob(initramfs),
         get_initrd: boot_blob(join_archives(archives)),
       },
       kernel: kernel_imports({

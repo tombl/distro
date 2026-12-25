@@ -75,7 +75,6 @@ pkgs.stdenvNoCC.mkDerivation {
     pkgs.flex
     pkgs.gnumake
     pkgs.perl
-    pkgs.wabt
   ];
 
   buildPhase = ''
