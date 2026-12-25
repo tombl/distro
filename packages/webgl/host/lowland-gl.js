@@ -144,11 +144,19 @@ addToLibrary({
     header: () => HEAPU32.slice(lg.staging >> 2, (lg.staging >> 2) + 2),
     // The same as execute(), for a batch that is already in the heap.
     run(client, address, length, reply_length) {
-      lg.enter(client);
+      if (lg.client === client) lg.rebind();
+      else lg.enter(client);
       HEAPU8.fill(0, lg.reply, lg.reply + Math.min(reply_length, 4096));
-      lg.commands += lg_decode(address >> 2, (address + length) >> 2, lg.reply, true);
+      try {
+        lg.commands += lg_decode(address >> 2, (address + length) >> 2, lg.reply, true);
+      } finally {
+        lg.leave();
+      }
       return HEAPU8.subarray(lg.reply, lg.reply + reply_length);
     },
+    // Between batches the canvas's own framebuffer stays bound. When WebKit
+    // shows the canvas, it gives whichever is bound the canvas's next buffer.
+    leave: () => GLctx.bindFramebuffer(0x8d40, null),
     commands: 0,
     frames: 0,
 
@@ -165,7 +173,7 @@ addToLibrary({
       gl.bindFramebuffer(0x8d40, framebuffer);
       gl.framebufferTexture2D(0x8d40, 0x8ce0, 0x0de1, texture, 0);
       gl.bindTexture(0x0de1, bound);
-      if (lg.client) lg.rebind();
+      lg.leave();
       texture.resource = id;
       texture.users = 1;
       lg.resources.set(id, { texture, framebuffer, width, height });
@@ -176,7 +184,7 @@ addToLibrary({
       lg.resources.delete(id);
       GLctx.deleteFramebuffer(framebuffer);
       lg.release(texture);
-      if (lg.client) lg.rebind();
+      lg.leave();
     },
     // Deletes a texture, or one user's hold on a resource's texture.
     release(texture) {
@@ -198,7 +206,6 @@ addToLibrary({
       gl.blitFramebuffer(0, 0, width, height, 0, flip ? height : 0, width, flip ? 0 : height,
         0x4000, 0x2600);
       if (scissor) gl.enable(0x0c11);
-      if (lg.client) lg.rebind();
     },
     show(framebuffer, width, height, flip) {
       if (lg.canvas.width !== width || lg.canvas.height !== height) {
@@ -206,6 +213,7 @@ addToLibrary({
         lg.canvas.height = height;
       }
       lg.blit(framebuffer, null, width, height, flip);
+      lg.leave();
       lg.frames++;
     },
     // Shows pixels drawn by the guest's CPU.
@@ -237,6 +245,7 @@ addToLibrary({
       const kinds = { buffers: "Buffer", programs: "Program", framebuffers: "Framebuffer",
         renderbuffers: "Renderbuffer", textures: "Texture", shaders: "Shader", vaos: "VertexArray",
         queries: "Query", samplers: "Sampler", transformFeedbacks: "TransformFeedback", syncs: "Sync" };
+      client.state.clear();
       for (const texture of client.tables.textures) if (texture) lg.release(texture);
       client.tables.textures.length = 0;
       for (const { image } of client.tables.renderbuffers.filter(Boolean)) if (image) lg.release(image);
@@ -248,6 +257,7 @@ addToLibrary({
       lg.reset(client);
       // Leave no error for another client. Between live clients an error can
       // still reach the wrong one: asking at every switch would stall the page.
+      lg.leave();
       while (gl.getError());
       GL.lastError = 0;
       lg.client = null;
@@ -541,6 +551,7 @@ addToLibrary({
     const { framebuffer, width, height } = surface;
     if (target) lg.blit(framebuffer, lg.resource(target).framebuffer, width, height, true);
     else lg.show(framebuffer, width, height, false);
+    lg.rebind();
   },
 
   // The bound texture's name becomes the resource's texture.

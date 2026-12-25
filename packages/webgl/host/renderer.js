@@ -16,11 +16,14 @@ export async function glRenderer(canvas, { vsync = true } = {}) {
   // which holds up a guest once the virtqueue is full of batches.
   const BEHIND = 8;
   const fences = [];
+  let waiting;
   const catch_up = async () => {
     while (fences.length > BEHIND) {
-      if (gl.getSyncParameter(fences[0], gl.SYNC_STATUS) === gl.SIGNALED) gl.deleteSync(fences.shift());
-      else await new Promise((resolve) => setTimeout(resolve));
+      const status = gl.clientWaitSync(fences[0], gl.SYNC_FLUSH_COMMANDS_BIT, 0);
+      if (status === gl.TIMEOUT_EXPIRED) await new Promise((resolve) => setTimeout(resolve));
+      else gl.deleteSync(fences.shift());
     }
+    waiting = undefined;
   };
   const renderer = {
     capset: 63,
@@ -51,8 +54,7 @@ export async function glRenderer(canvas, { vsync = true } = {}) {
       if (reply_length) buffer(reply_resource).write(0, reply);
       if (vsync && lg.frames !== frames) return next_frame();
       fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
-      gl.flush();
-      if (fences.length > BEHIND) return catch_up();
+      if (fences.length > BEHIND) return (waiting ??= catch_up());
     },
     present(id) {
       const { framebuffer, width, height } = lg.resources.get(id);
