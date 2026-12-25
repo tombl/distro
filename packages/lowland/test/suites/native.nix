@@ -39,6 +39,8 @@ pkgs.runCommand "suites-native" { } ''
     ln -sf $tool $out/cc/''${name#${cc.targetPrefix}}
   done
   ln -sf ${cc}/bin/${cc.targetPrefix}cc $out/cc/cc
+  # git's only library.
+  ln -s ${static.zlib.dev}/include ${static.zlib}/lib $out/
   # Everything else, and the shell, is BusyBox's.
   mkdir $out/sbin
   ln -s ${static.busybox}/bin/* $out/sbin/
