@@ -1,0 +1,31 @@
+Don't call a function that returns int as one that returns nothing. C leaves
+that undefined, and it traps in WebAssembly.
+
+--- a/tests/mpz/t-nextprime.c
++++ b/tests/mpz/t-nextprime.c
+@@ -287,6 +287,13 @@
+       refmpz_nextprime);
+ }
+ 
++/* mpz_prevprime for test_ref, without its result. */
++static void
++prevprime (mpz_t p, const mpz_t t)
++{
++  mpz_prevprime (p, t);
++}
++
+ void
+ test_prevprime (gmp_randstate_ptr rands, int reps)
+ {
+@@ -332,10 +339,9 @@
+   run_p ("0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF80", 50, /* 2^128 - 128 */
+          "0x10000000000000000000000000000155B", diff6);
+ 
+-  // Cast away int return from mpz_prevprime for test ref.
+   test_ref(
+       rands, reps,
+-      (void (*)(mpz_t, const mpz_t)) mpz_prevprime,
++      prevprime,
+       refmpz_prevprime);
+ }
+ 

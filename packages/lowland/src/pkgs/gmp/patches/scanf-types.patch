@@ -1,0 +1,39 @@
+Call the functions that gmp_scanf() reads with through their own types. C
+leaves a call through another type undefined, and it traps in WebAssembly.
+
+--- a/gmp-impl.h
++++ b/gmp-impl.h
+@@ -4651,7 +4651,7 @@
+ 
+ 
+ typedef int (*gmp_doscan_scan_t)  (void *, const char *, ...);
+-typedef void *(*gmp_doscan_step_t) (void *, int);
++typedef void (*gmp_doscan_step_t) (void *, int);
+ typedef int (*gmp_doscan_get_t)   (void *);
+ typedef int (*gmp_doscan_unget_t) (int, void *);
+ 
+--- a/scanf/sscanffuns.c
++++ b/scanf/sscanffuns.c
+@@ -100,7 +100,7 @@
+   return c;
+ }
+ 
+-static void
++static int
+ unget (int c, const char **sp)
+ {
+   const char  *s;
+@@ -108,11 +108,12 @@
+   if (c == EOF)
+     {
+       ASSERT (*s == '\0');
+-      return;
++      return EOF;
+     }
+   s--;
+   ASSERT ((unsigned char) *s == c);
+   *sp = s;
++  return c;
+ }
+ 
+ const struct gmp_doscan_funs_t  __gmp_sscanf_funs = {
