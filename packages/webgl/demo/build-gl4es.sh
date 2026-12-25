@@ -9,7 +9,7 @@ mkdir -p $out
 # Both libraries define glClear() and the rest, so ours get another name here.
 # gl4es finds them with eglGetProcAddress().
 sed -n 's/^{ "\(gl[A-Za-z0-9_]*\)".*/#define \1 lgles_\1/p' ../guest/procs.gen.h >$out/rename.h
-for file in gles egl transport drm; do
+for file in gles egl drm; do
   $GUEST_CC -O2 -w -include $out/rename.h -DGL4ES -I"$GL_HEADERS" -I"$GBM_HEADERS" -c ../guest/$file.c -o $out/$file.o
 done
 flags="-O2 -w -D_GNU_SOURCE -DSTATICLIB -DNOX11 -DNOEGL -DNO_GBM -DNO_LOADER -DNO_INIT_CONSTRUCTOR -DDEFAULT_ES=2"
@@ -25,4 +25,4 @@ demos=$MESA_DEMOS/src
 $GUEST_CC -O2 -w -DHAVE_SINCOS=1 -D_GNU_SOURCE -DEGL_NO_X11 -I"$GL_HEADERS" -I"$GL4ES/include" \
   -I"$demos/util" -I"$demos/egl/eglut" -I"$demos/egl/eglut/wsi" -o ../build/eglgears \
   $out/eglgears.c start-gl4es.c "$demos/egl/eglut/eglut.c" eglut-fbdev.c \
-  $out/gles.o $out/egl.o $out/transport.o $out/drm.o ../build/libGL.a -lm
+  $out/gles.o $out/egl.o $out/drm.o ../build/libGL.a -lm
