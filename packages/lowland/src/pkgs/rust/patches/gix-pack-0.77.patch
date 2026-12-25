@@ -1,0 +1,79 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index f5d6940..30d0194 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -143,3 +143,3 @@ version = "^0.4.0"
+ 
+-[dependencies.memmap2]
++[target.'cfg(not(target_os = "linux"))'.dependencies.memmap2]
+ version = "0.9.11"
+@@ -182,3 +182,3 @@ features = ["progress-log"]
+ 
+-[target.'cfg(not(target_arch = "wasm32"))'.dependencies.gix-tempfile]
++[target.'cfg(unix)'.dependencies.gix-tempfile]
+ version = "^26.0.0"
+diff --git a/src/bundle/write/mod.rs b/src/bundle/write/mod.rs
+index 33eaacf..c8d050e 100644
+--- a/src/bundle/write/mod.rs
++++ b/src/bundle/write/mod.rs
+@@ -380,7 +380,7 @@ impl crate::Bundle {
+     }
+ }
+ 
+-fn resolve_entry(range: data::EntryRange, mapped_file: &memmap2::Mmap) -> Option<&[u8]> {
++fn resolve_entry(range: data::EntryRange, mapped_file: &crate::MMap) -> Option<&[u8]> {
+     mapped_file.get(range.start as usize..range.end as usize)
+ }
+ 
+@@ -388,8 +388,8 @@ fn resolve_entry(range: data::EntryRange, mapped_file: &memmap2::Mmap) -> Option
+ fn new_pack_file_resolver(
+     data_file: SharedTempFile,
+ ) -> io::Result<(
+-    impl Fn(data::EntryRange, &memmap2::Mmap) -> Option<&[u8]> + Send + Clone,
+-    memmap2::Mmap,
++    impl Fn(data::EntryRange, &crate::MMap) -> Option<&[u8]> + Send + Clone,
++    crate::MMap,
+ )> {
+     let mut guard = data_file.lock();
+     guard.flush()?;
+diff --git a/src/lib.rs b/src/lib.rs
+index 9f31d3c..bf3fdbc 100755
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -21,7 +21,7 @@
+ use std::{borrow::Cow, ops::Deref, path::Path};
+ 
+ /// The default memory-backed storage for pack data and index files.
+-pub use memmap2::Mmap as MMap;
++pub type MMap = Vec<u8>;
+ 
+ /// A byte-oriented backing store for pack data and indices.
+ pub trait FileData: Deref<Target = [u8]> {}
+@@ -64,25 +64,8 @@ pub mod testing;
+ mod mmap {
+     use std::path::Path;
+ 
+-    pub fn read_only(path: &Path) -> std::io::Result<memmap2::Mmap> {
+-        let file = std::fs::File::open(path)?;
+-        // SAFETY: we have to take the risk of somebody changing the file underneath. Git never writes into the same file.
+-        #[expect(unsafe_code)]
+-        unsafe {
+-            // On Windows, a copy-on-write view is charged against the system commit limit in full when it is
+-            // created, so mapping a pack larger than the available commit fails with `ERROR_COMMITMENT_LIMIT`
+-            // (os error 1455) even though no page is ever written. A plain read-only view costs no commit.
+-            #[cfg(windows)]
+-            {
+-                memmap2::MmapOptions::new().map(&file)
+-            }
+-            // Everywhere else, `MAP_PRIVATE` is free and works under more circumstances. And in fact, it's
+-            // needed for best compatibilty and won't cause troble on *nix systems.
+-            #[cfg(not(windows))]
+-            {
+-                memmap2::MmapOptions::new().map_copy_read_only(&file)
+-            }
+-        }
++    pub fn read_only(path: &Path) -> std::io::Result<Vec<u8>> {
++        std::fs::read(path)
+     }
+ }
+ 

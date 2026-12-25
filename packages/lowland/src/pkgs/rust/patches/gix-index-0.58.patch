@@ -1,0 +1,38 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index fc31ba9..3dd6dbc 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -111,7 +111,7 @@ version = "0.17.1"
+ [dependencies.itoa]
+ version = "1.0.17"
+ 
+-[dependencies.memmap2]
++[target.'cfg(not(target_os = "linux"))'.dependencies.memmap2]
+ version = "0.9.11"
+ 
+ [dependencies.serde]
+diff --git a/src/file/init.rs b/src/file/init.rs
+index a83b85c..6acaf22 100644
+--- a/src/file/init.rs
++++ b/src/file/init.rs
+@@ -1,6 +1,7 @@
+ #![allow(unused)]
+ 
+ use gix_error::Result;
++use std::io::{Read, Seek};
+ use std::path::{Path, PathBuf};
+ 
+ use gix_error::{ResultExt, message};
+@@ -76,9 +77,9 @@ impl File {
+                     source,
+                 })
+                 .or_error()?;
+-            // SAFETY: we have to take the risk of somebody changing the file underneath. Git never writes into the same file.
+-            #[expect(unsafe_code)]
+-            let data = unsafe { memmap2::MmapOptions::new().map_copy_read_only(&file) }
++            let mut data = Vec::new();
++            file.read_to_end(&mut data)
++                .and_then(|_| file.rewind())
+                 .or_raise(|| message("An IO error occurred while opening the index"))?;
+ 
+             // Let the decoder report truncated files before trying to read their checksum.
