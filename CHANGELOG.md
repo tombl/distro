@@ -22,6 +22,8 @@
   read-write and read-only host directory shares.
 - Multi-process workloads support `posix_spawn()`, private user memory, and
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
+- Programs can share in-memory files with `memfd_create()` and seal them. They
+  use them with `read()` and `write()`, as there is no `mmap()`.
 
 ### Changed
 
@@ -76,3 +78,9 @@
 - Fixed a process hanging when one of its threads crashed, such as by
   overflowing the call stack, while others were waiting. A crash in any thread
   now kills the whole process with `SIGSEGV`.
+- A program that computes without system calls no longer holds up starting other
+  programs, connections from the host, `ps`, `top` or reads of `/proc/cpuinfo`
+  while another CPU is free.
+- `clone3()` fails with `ENOSYS` instead of stopping the machine.
+- When memory runs out, a program that hasn't collected a killed child no longer
+  waits for ever.
