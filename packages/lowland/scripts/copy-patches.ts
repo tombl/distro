@@ -9,6 +9,6 @@ import { fileURLToPath } from "node:url";
 
 const src = fileURLToPath(new URL("../src/pkgs/", import.meta.url));
 const dist = fileURLToPath(new URL("../dist/pkgs/", import.meta.url));
-for await (const file of glob(["*/patches/*.patch", "*/*.{c,h,py}"], { cwd: src })) {
+for await (const file of glob(["*/patches/*.patch", "*/*.{c,h,py,S}"], { cwd: src })) {
   await cp(`${src}${file}`, `${dist}${file}`);
 }

@@ -25,6 +25,7 @@ export { default as grep } from "./grep/recipe.ts";
 export { default as jq } from "./jq/recipe.ts";
 export { default as less } from "./less/recipe.ts";
 export { default as libcxx } from "./libcxx/recipe.ts";
+export { default as libffi } from "./libffi/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as muslLoader } from "./musl-loader/recipe.ts";

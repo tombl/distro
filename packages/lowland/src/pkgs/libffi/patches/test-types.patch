@@ -1,0 +1,118 @@
+Call functions in the tests by their own types.
+
+WebAssembly checks a function's type at each call. These tests call closures
+from C as if they returned a pointer or took a long, which isn't their type.
+Two more look at memory in ways wasm hasn't: a closure's code can't be read, and
+there is no mmap(), so overread.c has nothing to do.
+
+--- a/testsuite/libffi.call/overread.c
++++ b/testsuite/libffi.call/overread.c
+@@ -8,7 +8,7 @@
+ 
+ #include "ffitest.h"
+ 
+-#ifdef __linux__
++#if defined(__linux__) && !defined(__wasm__)
+ #include <sys/mman.h>
+ #include <unistd.h>
+ 
+@@ -20,7 +20,7 @@
+ 
+ int main(void)
+ {
+-#ifdef __linux__
++#if defined(__linux__) && !defined(__wasm__)
+ 	ffi_cif cif;
+ 	ffi_type *args[MAX_ARGS];
+ 	void *values[MAX_ARGS];
+--- a/testsuite/libffi.closures/closure_int128.c
++++ b/testsuite/libffi.closures/closure_int128.c
+@@ -16,25 +16,25 @@
+ 
+ static const i128 VAL =
+   ((i128)0x0102030405060708ull << 64) | 0x090a0b0c0d0e0f10ull;
+-#define TAIL 0x5a5a5a5aL
++#define TAIL 0x5a5a5a5aLL
+ 
+ /* long f(i128 x, long b) => low64(x) + b  */
+ static void h_xb (ffi_cif *cif, void *ret, void **args, void *ud)
+ {
+   i128 x = *(i128 *) args[0];
+-  long b = *(long *) args[1];
++  long long b = *(long long *) args[1];
+   (void) cif; (void) ud;
+-  *(ffi_arg *) ret = (ffi_arg) ((long) x + b);
++  *(long long *) ret = (long long) x + b;
+ }
+ 
+ /* long g(long a, i128 x, long b) => a + low64(x) + b  */
+ static void h_axb (ffi_cif *cif, void *ret, void **args, void *ud)
+ {
+-  long a = *(long *) args[0];
++  long long a = *(long long *) args[0];
+   i128 x = *(i128 *) args[1];
+-  long b = *(long *) args[2];
++  long long b = *(long long *) args[2];
+   (void) cif; (void) ud;
+-  *(ffi_arg *) ret = (ffi_arg) (a + (long) x + b);
++  *(long long *) ret = a + (long long) x + b;
+ }
+ 
+ int main (void)
+@@ -45,28 +45,28 @@
+ 
+   {
+     ffi_type *args[2] = { &ffi_type_sint128, &ffi_type_sint64 };
+-    long (*f) (i128, long);
++    long long (*f) (i128, long long);
+     CHECK (ffi_prep_cif (&cif, FFI_DEFAULT_ABI, 2, &ffi_type_sint64, args)
+ 	   == FFI_OK);
+     cl = ffi_closure_alloc (sizeof (ffi_closure), &code);
+     CHECK (cl != NULL);
+     CHECK (ffi_prep_closure_loc (cl, &cif, h_xb, NULL, code) == FFI_OK);
+-    f = (long (*) (i128, long)) code;
+-    CHECK (f (VAL, TAIL) == (long) ((long) VAL + TAIL));
++    f = (long long (*) (i128, long long)) code;
++    CHECK (f (VAL, TAIL) == (long long) VAL + TAIL);
+     ffi_closure_free (cl);
+   }
+ 
+   {
+     ffi_type *args[3] =
+       { &ffi_type_sint64, &ffi_type_sint128, &ffi_type_sint64 };
+-    long (*g) (long, i128, long);
++    long long (*g) (long long, i128, long long);
+     CHECK (ffi_prep_cif (&cif, FFI_DEFAULT_ABI, 3, &ffi_type_sint64, args)
+ 	   == FFI_OK);
+     cl = ffi_closure_alloc (sizeof (ffi_closure), &code);
+     CHECK (cl != NULL);
+     CHECK (ffi_prep_closure_loc (cl, &cif, h_axb, NULL, code) == FFI_OK);
+-    g = (long (*) (long, i128, long)) code;
+-    CHECK (g (11, VAL, TAIL) == (long) (11 + (long) VAL + TAIL));
++    g = (long long (*) (long long, i128, long long)) code;
++    CHECK (g (11, VAL, TAIL) == 11 + (long long) VAL + TAIL);
+     ffi_closure_free (cl);
+   }
+ 
+--- a/testsuite/libffi.closures/closure_loc_fn0.c
++++ b/testsuite/libffi.closures/closure_loc_fn0.c
+@@ -81,7 +81,7 @@
+   CHECK(ffi_prep_closure_loc(pcl, &cif, closure_loc_test_fn0,
+ 			 (void *) 3 /* userdata */, codeloc) == FFI_OK);
+ 
+-#if !defined(FFI_EXEC_STATIC_TRAMP) && !defined(__EMSCRIPTEN__) \
++#if !defined(FFI_EXEC_STATIC_TRAMP) && !defined(__wasm__) \
+     && !(defined(FFI_EXEC_TRAMPOLINE_TABLE) && FFI_EXEC_TRAMPOLINE_TABLE)
+   /* With static trampolines or a trampoline table (Apple aarch64), the
+      codeloc does not point to the closure */
+--- a/testsuite/libffi.complex/cls_complex_struct.inc
++++ b/testsuite/libffi.complex/cls_complex_struct.inc
+@@ -57,7 +57,7 @@
+ 
+   gc.x = 0.0 + 0.0 * I;
+   gc.y = 0.0 + 0.0 * I;
+-  ((void*(*)(Cs))(code))(arg);
++  ((void(*)(Cs))(code))(arg);
+   /* { dg-output "1.0,11.0i 2.0,22.0i\n" } */
+   CHECK (gc.x == arg.x && gc.y == arg.y);
+ 

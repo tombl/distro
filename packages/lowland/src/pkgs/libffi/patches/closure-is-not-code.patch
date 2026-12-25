@@ -1,0 +1,103 @@
+Leave out ffi_prep_closure() and its raw versions where they can't work.
+
+They are for closures whose own memory is code, and are deprecated since a
+closure's code may be elsewhere. On wasm it always is. A program that calls
+them should fail to compile.
+
+--- a/include/ffi.h.in
++++ b/include/ffi.h.in
+@@ -383,6 +383,7 @@
+ FFI_API void *ffi_closure_alloc (size_t size, void **code);
+ FFI_API void ffi_closure_free (void *);
+ 
++#ifndef FFI_CLOSURE_IS_NOT_CODE
+ FFI_API ffi_status
+ ffi_prep_closure (ffi_closure*,
+ 		  ffi_cif *,
+@@ -394,6 +395,7 @@
+   __attribute__((deprecated))
+ #endif
+   ;
++#endif
+ 
+ FFI_API ffi_status
+ ffi_prep_closure_loc (ffi_closure*,
+@@ -456,11 +458,13 @@
+ 
+ } ffi_java_raw_closure;
+ 
++#ifndef FFI_CLOSURE_IS_NOT_CODE
+ FFI_API ffi_status
+ ffi_prep_raw_closure (ffi_raw_closure*,
+ 		      ffi_cif *cif,
+ 		      void (*fun)(ffi_cif*,void*,ffi_raw*,void*),
+ 		      void *user_data);
++#endif
+ 
+ FFI_API ffi_status
+ ffi_prep_raw_closure_loc (ffi_raw_closure*,
+@@ -470,11 +474,13 @@
+ 			  void *codeloc);
+ 
+ #if !FFI_NATIVE_RAW_API
++#ifndef FFI_CLOSURE_IS_NOT_CODE
+ FFI_API ffi_status
+ ffi_prep_java_raw_closure (ffi_java_raw_closure*,
+ 		           ffi_cif *cif,
+ 		           void (*fun)(ffi_cif*,void*,ffi_java_raw*,void*),
+ 		           void *user_data) __attribute__((deprecated));
++#endif
+ 
+ FFI_API ffi_status
+ ffi_prep_java_raw_closure_loc (ffi_java_raw_closure*,
+--- a/src/java_raw_api.c
++++ b/src/java_raw_api.c
+@@ -361,6 +361,8 @@
+   return status;
+ }
+ 
++#ifndef FFI_CLOSURE_IS_NOT_CODE
++
+ /* Again, here is the generic version of ffi_prep_raw_closure, which
+  * will install an intermediate "hub" for translation of arguments from
+  * the pointer-array format, to the raw format */
+@@ -374,6 +376,8 @@
+   return ffi_prep_java_raw_closure_loc (cl, cif, fun, user_data, cl);
+ }
+ 
++#endif /* !FFI_CLOSURE_IS_NOT_CODE */
++
+ #endif /* FFI_CLOSURES */
+ #endif /* !FFI_NATIVE_RAW_API */
+ #endif /* !NO_JAVA_RAW_API */
+--- a/src/prep_cif.c
++++ b/src/prep_cif.c
+@@ -471,7 +471,7 @@
+   return FFI_OK;
+ }
+ 
+-#if FFI_CLOSURES
++#if FFI_CLOSURES && !defined FFI_CLOSURE_IS_NOT_CODE
+ 
+ ffi_status
+ ffi_prep_closure (ffi_closure* closure,
+--- a/src/raw_api.c
++++ b/src/raw_api.c
+@@ -280,6 +280,8 @@
+ 
+ #if FFI_CLOSURES
+ 
++#ifndef FFI_CLOSURE_IS_NOT_CODE
++
+ /* Again, here is the generic version of ffi_prep_raw_closure, which
+  * will install an intermediate "hub" for translation of arguments from
+  * the pointer-array format, to the raw format */
+@@ -293,6 +295,8 @@
+   return ffi_prep_raw_closure_loc (cl, cif, fun, user_data, cl);
+ }
+ 
++#endif /* !FFI_CLOSURE_IS_NOT_CODE */
++
+ #endif /* FFI_CLOSURES */
+ 
+ #endif /* !FFI_NO_RAW_API */
