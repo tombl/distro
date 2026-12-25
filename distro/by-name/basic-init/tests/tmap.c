@@ -101,6 +101,9 @@ static void test_refuses(void)
 	CHECK(map_file("/bin/start-function", 0) == ENOEXEC);
 	CHECK(map_file("/bin/active-data", 0) == ENOEXEC);
 	CHECK(map_file("/bin/invalid-code", 0) == ENOEXEC);
+	/* This program is static, so it has a stack pointer and a tag of its own. */
+	CHECK(map_file("/bin/shared-stack-pointer", 0) == ENOEXEC);
+	CHECK(map_file("/bin/shared-exception", 0) == ENOEXEC);
 	CHECK(map_file(CHUNK, chunk_size - 1) == ENOEXEC);
 	CHECK(map_file(CHUNK, chunk_size + 1) == ENOEXEC);
 	CHECK(map_file("/bin", 100) == ENODEV);
