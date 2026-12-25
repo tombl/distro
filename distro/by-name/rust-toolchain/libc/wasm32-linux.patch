@@ -1,0 +1,46 @@
+--- a/src/unix/linux_like/linux/musl/b32/mod.rs
++++ b/src/unix/linux_like/linux/musl/b32/mod.rs
+@@ -41,6 +41,14 @@
+     } else if #[cfg(any(target_arch = "riscv32"))] {
+         mod riscv32;
+         pub use self::riscv32::*;
++    } else if #[cfg(all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "unknown",
++    ))] {
++        mod wasm32;
++        pub use self::wasm32::*;
+     } else {
+         // Unknown target_arch
+     }
+--- a/src/unix/linux_like/linux/musl/mod.rs
++++ b/src/unix/linux_like/linux/musl/mod.rs
+@@ -899,8 +899,9 @@
+         target_arch = "s390x",
+         target_arch = "riscv64",
+         target_arch = "loongarch64",
+-        // musl-linux ABI for wasm32 follows b64 convention
+-        target_arch = "wasm32",
++        // WALI's wasm32-musl ABI follows b64. Lowland's vendor-unknown target
++        // is selected explicitly by the b32 branch below.
++        all(target_arch = "wasm32", not(target_vendor = "unknown")),
+     ))] {
+         mod b64;
+         pub use self::b64::*;
+@@ -910,7 +911,13 @@
+         target_arch = "powerpc",
+         target_arch = "hexagon",
+         target_arch = "riscv32",
+-        target_arch = "arm"
++        target_arch = "arm",
++        all(
++            target_arch = "wasm32",
++            target_os = "linux",
++            target_env = "musl",
++            target_vendor = "unknown",
++        )
+     ))] {
+         mod b32;
+         pub use self::b32::*;
