@@ -167,12 +167,12 @@
                 name = "materialize-artifacts";
                 runtimeInputs = [ pkgs.coreutils ];
                 text = ''
-                  if [[ ! -f package.json || ! -d packages/kernel ]]; then
+                  if [[ ! -f package.json || ! -d packages/lowland ]]; then
                     echo "artifacts must be materialized from the repository root" >&2
                     exit 1
                   fi
-                  install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/kernel/vmlinux.wasm
-                  install -Dm0644 ${wasmpkgs.jsPackages.linux-guest.agentDisk} packages/linux-guest/agent.img
+                  install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
+                  install -Dm0644 ${wasmpkgs.jsPackages.lowland.agentDisk} packages/lowland/agent.img
                 '';
               }
             );

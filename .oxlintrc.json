@@ -1,0 +1,10 @@
+{
+  "categories": { "correctness": "off" },
+  "jsPlugins": ["./scripts/lint-rules.ts"],
+  "rules": {
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "lowland/no-internal-tag": "error",
+    "lowland/no-private-keyword": "error",
+    "lowland/snake-case": "error"
+  }
+}

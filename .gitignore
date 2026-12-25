@@ -5,3 +5,4 @@
 node_modules
 result*
 deploy/
+!.oxlintrc.json

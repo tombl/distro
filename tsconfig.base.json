@@ -3,6 +3,7 @@
     "module": "preserve",
     "moduleResolution": "bundler",
     "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
     "moduleDetection": "force",
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,

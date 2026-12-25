@@ -22,13 +22,21 @@ rec {
   # package rebuilds (and everything downstream retests) only when its own
   # inputs change rather than on every commit. Packages keep their Nix recipe
   # beside their source; the recipe is not an input of the build it describes.
-  source =
-    paths:
+  source = sourceWhere (_: true);
+
+  # The same without the tests that sit beside the code, which a build does
+  # not read.
+  sourceWithoutTests = sourceWhere (file: !file.hasExt "test.ts");
+
+  sourceWhere =
+    keep: paths:
     lib.fileset.toSource {
       inherit root;
       fileset = lib.fileset.unions (
         [ manifests ]
-        ++ map (path: lib.fileset.fileFilter (file: !file.hasExt "nix") (root + "/${path}")) paths
+        ++ map (
+          path: lib.fileset.fileFilter (file: !file.hasExt "nix" && keep file) (root + "/${path}")
+        ) paths
       );
     };
 
@@ -36,21 +44,12 @@ rec {
   # `pnpm artifacts` would leave them in a checkout.
   installBuilt =
     {
-      bytes ? null,
-      kernel ? null,
-      linux-guest ? null,
+      lowland ? null,
     }:
-    lib.concatStringsSep "\n" (
-      lib.optional (bytes != null) "cp -rT ${bytes}/dist packages/bytes/dist"
-      ++ lib.optionals (kernel != null) [
-        "cp -rT ${kernel}/dist packages/kernel/dist"
-        "cp ${kernel}/vmlinux.wasm packages/kernel/vmlinux.wasm"
-      ]
-      ++ lib.optionals (linux-guest != null) [
-        "cp -rT ${linux-guest}/dist packages/linux-guest/dist"
-        "cp ${linux-guest}/agent.img packages/linux-guest/agent.img"
-      ]
-    );
+    lib.optionalString (lowland != null) ''
+      cp -rT ${lowland}/dist packages/lowland/dist
+      cp ${lowland}/vmlinux.wasm ${lowland}/agent.img packages/lowland/
+    '';
 
   # A check that runs a package's own scripts against the source tree, the
   # same commands a developer runs, with the built workspace packages in place

@@ -36,9 +36,9 @@
   their tests in `tests/`.
 - `packages/*`: the JavaScript packages, built and tested with pnpm, and the
   scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
-  the native artifacts it owns sit beside it: `packages/linux-guest/agent/` is
-  the guest agent (`jsPackages.linux-guest.agent`) and
-  `packages/linux-guest/tests/fixtures/` holds the guest programs its tests
+  the native artifacts it owns sit beside it: `packages/lowland/agent/` is
+  the guest agent (`jsPackages.lowland.agent`) and
+  `packages/lowland/test/fixtures/` holds the guest programs its tests
   run.
 - `apps/*`: deployables, the scope's `apps`, each with its recipe and the
   artifacts it owns. `apps/site` is low.land, including its root filesystem,
@@ -46,7 +46,7 @@
   configuration. `apps/bridge-site` is the `*.localhost.low.land` bridge.
 - `flake.nix`: pins nixpkgs and instantiates the scope. Its `packages` output
   flattens the scope, `jsPackages`, and `apps` into one namespace, so
-  `nix build .#kernel` and `nix build .#site` work as before.
+  `nix build .#lowland` and `nix build .#site` work.
 
 ## Publishing packages
 
@@ -101,7 +101,19 @@ Run the repository formatter before sending changes:
 nix fmt
 ```
 
-This runs the same formatter set as the flake's formatting check.
+This runs the same formatter set as the flake's formatting check. In
+`packages/lowland` it also checks the style:
+
+- `snake_case` for names that only the library uses, `camelCase` for names
+  that its users see. The check covers variables, functions, parameters and
+  `#private` names; it cannot tell which other members are public.
+- `#private` members, not the `private` keyword, and only TypeScript syntax
+  that can be erased.
+- No `@internal` tags. Code that is not public is not exported.
+
+`src/platform.ts` is the only file in the library that knows whether it runs in
+a browser or in Node. Tests are next to the code they test; most of them boot a
+machine and use the public API.
 
 ## Working on dependencies
 

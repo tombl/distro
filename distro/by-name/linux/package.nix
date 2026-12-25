@@ -1,6 +1,5 @@
 # The kernel is a build-platform artifact: a wasm blob and headers. The
-# JavaScript host library lives in the repository's @lowland/kernel workspace
-# package. This derivation uses explicit tools because kbuild drives its own
+# JavaScript host library is packages/lowland. This derivation uses explicit tools because kbuild drives its own
 # cross setup rather than the wasm stdenv.
 {
   pkgs,
@@ -105,6 +104,6 @@ pkgs.stdenvNoCC.mkDerivation {
 
   installPhase = "runHook preInstall; runHook postInstall";
 
-  # Delivered as vmlinux.wasm by @lowland/kernel and the site, not as an APK.
+  # Delivered as vmlinux.wasm by lowland/machine and the site, not as an APK.
   meta.hydraPlatforms = [ ];
 }

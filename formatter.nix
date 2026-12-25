@@ -8,6 +8,7 @@ pkgs.treefmt.withConfig {
     pkgs.keep-sorted
     pkgs.nixfmt
     pkgs.oxfmt
+    pkgs.oxlint
     pkgs.shellcheck
     pkgs.shfmt
     pkgs.statix
@@ -51,6 +52,11 @@ pkgs.treefmt.withConfig {
           "*.json"
           "*.ts"
         ];
+      };
+      # Reads .oxlintrc.json, whose rules cover the library only.
+      oxlint = {
+        command = "oxlint";
+        includes = [ "packages/lowland/*.ts" ];
       };
       shellcheck = {
         command = "shellcheck";
