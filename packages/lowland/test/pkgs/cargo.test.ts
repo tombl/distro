@@ -54,12 +54,15 @@ test("a crate without a port moves to the nearest compatible version with one", 
   const version = (name: string, version: string) =>
     ported({ name, version, checksum: "" }).version;
   assert.equal(version("rustix", "1.1.6"), "1.1.7");
+  assert.equal(version("rustix", "0.38.20"), "0.38.44");
   // It has a port of its own.
   assert.equal(version("rustix", "1.1.2"), "1.1.2");
   // Never to an older version, or to an incompatible one.
-  assert.equal(version("chrono", "0.4.41"), "0.4.41");
-  assert.equal(version("dirs", "4.0.0"), "4.0.0");
+  assert.equal(version("tar", "0.4.47"), "0.4.47");
+  assert.equal(version("libc", "1.0.0-alpha.1"), "1.0.0-alpha.1");
   assert.equal(version("gix-pack", "0.59.1"), "0.59.1");
+  // Every version of these gets the same change, or needs none.
+  assert.equal(version("tokio", "1.40.0"), "1.40.0");
   assert.equal(version("serde", "1.0.0"), "1.0.0");
 });
 

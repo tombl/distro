@@ -12,7 +12,7 @@ import {
   tree,
 } from "../../build/value.ts";
 import gnu_patch from "../patch/recipe.ts";
-import { type Crate, crate_patches, ported, ported_crates } from "../rust/crates.ts";
+import { type Crate, crate_patches, for_web, ported, ported_crates } from "../rust/crates.ts";
 import { BUILD_ENV, rustSeed, shell } from "./seed.ts";
 import { stdenv } from "./stdenv.ts";
 
@@ -102,11 +102,12 @@ export function port_lock(lock: string): string {
 
 // Each archive has one directory, named after the crate. Cargo reads the
 // manifest of every crate in Cargo.lock, but only compiles those for this
-// platform. The bindings to Windows are most of the files otherwise.
+// platform. The bindings to Windows are most of the files otherwise. The files
+// that change are listed in /tmp/changed.
 const UNPACK = `
-mkdir /tmp/crates
+mkdir /tmp/crates /tmp/changed
 cd /tmp/crates
-while read -r crate name version checksum; do
+while read -r crate name version checksum web; do
   case "$name" in
     windows | windows[-_]* | winapi | winapi-*-windows-*)
       tar -xzf "/crates/$crate" "$crate/Cargo.toml"
@@ -116,8 +117,19 @@ while read -r crate name version checksum; do
       ;;
   esac
   tar -xzf "/crates/$crate"
+  if [ "$web" ]; then
+    gate='target_(family|arch) *= *(\\\\?")wasm(32|64)?(\\\\?")'
+    find "$crate" \\( -name '*.rs' -o -name Cargo.toml \\) \\
+      -exec busybox grep -lE "$gate" {} + > "/tmp/changed/$crate" || true
+    while read -r file; do
+      busybox sed -i -E "s/$gate/target_os = \\2unknown\\4/g" "$file"
+    done < "/tmp/changed/$crate"
+  fi
   for patch in "/patches/$crate"/*; do
     [ -e "$patch" ] || continue
+    while read -r mark file rest; do
+      if [ "$mark" = +++ ]; then echo "$crate/\${file#*/}"; fi
+    done < "$patch" >> "/tmp/changed/$crate"
     echo "$crate: \${patch##*/}"
     patch -p1 --no-backup-if-mismatch -d "$crate" < "$patch"
   done
@@ -134,7 +146,7 @@ function unpack_crates(label: string, crates: readonly Crate[], script: string):
     const url = `https://static.crates.io/crates/${name}/${id}.crate`;
     files[`/crates/${id}`] = fetch(url, integrity(checksum));
     for (const [i, patch] of crate_patches(crate).entries()) files[`/patches/${id}/${i}`] = patch;
-    list += `${id} ${name} ${version} ${checksum}\n`;
+    list += `${id} ${name} ${version} ${checksum}${for_web(crate) ? " web" : ""}\n`;
   }
   return exec({
     label,
@@ -153,7 +165,7 @@ const vendor = (lock: string) =>
     "crates",
     locked_crates(lock),
     `
-while read -r crate name version checksum; do
+while read -r crate name version checksum web; do
   printf '{"files":{},"package":"%s"}' "$checksum" > "$crate/.cargo-checksum.json"
 done < /list
 mv /tmp/crates /out
@@ -166,16 +178,13 @@ const ports = () =>
     "crate ports",
     ported_crates,
     `
-while read -r crate name version checksum; do
+while read -r crate name version rest; do
   mkdir -p "/out/$name/$version"
-  for patch in "/patches/$crate"/*; do
-    while read -r mark file rest; do
-      [ "$mark" = +++ ] || continue
-      file=\${file#*/}
-      case "$file" in */*) mkdir -p "/out/$name/$version/\${file%/*}" ;; esac
-      cp "$crate/$file" "/out/$name/$version/$file"
-    done < "$patch"
-  done
+  while read -r file; do
+    to="/out/$name/$version/\${file#*/}"
+    mkdir -p "\${to%/*}"
+    cp "$file" "$to"
+  done < "/tmp/changed/$crate"
 done < /list
 `,
   );
