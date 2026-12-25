@@ -1,0 +1,303 @@
+===== chromium
+
+### npm view is-odd version
+3.0.1
+done1 0
+~/project #
+--- 3.0 s; registry requests 2, failed 0
+
+### mkdir /tmp/a; cd /tmp/a; npm init -y >/dev/null; time npm install is-odd
+added 2 packages in 1s
+real    0m 1.68s
+user    0m 0.00s
+sys     0m 1.95s
+done2 0
+/tmp/a #
+--- 3.2 s; registry requests 4, failed 1
+    console Access to fetch at 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk' from origin 'http://localhost:5920' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin'
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk net::ERR_FAILED
+
+### node -p 'require("is-odd")(3)'
+true
+done3 0
+/tmp/a #
+--- 0.4 s; registry requests 0, failed 0
+
+### mkdir /tmp/b; cd /tmp/b; npm init -y >/dev/null; time npm install eslint
+added 77 packages in 9s
+16 packages are looking for funding
+  run `npm fund` for details
+real    0m 8.92s
+user    0m 0.00s
+sys     0m 9.13s
+done4 0
+/tmp/b #
+--- 10.5 s; registry requests 153, failed 1
+    console Access to fetch at 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk' from origin 'http://localhost:5920' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin'
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk net::ERR_FAILED
+
+### npx eslint --version
+v10.17.0
+done5 0
+/tmp/b #
+--- 1.8 s; registry requests 0, failed 0
+
+### echo "foo(" >x.js; npx eslint --no-config-lookup x.js
+/tmp/b/x.js
+  2:1  error  Parsing error: Unexpected token
+✖ 1 problem (1 error, 0 warnings)
+done6 1
+/tmp/b #
+--- 1.9 s; registry requests 0, failed 0
+
+### npm view is-odd version --prefer-online
+3.0.1
+done7 0
+/tmp/b #
+--- 1.1 s; registry requests 1, failed 0
+
+### npm view is-odd version --//registry.npmjs.org/:_authToken=abc --fetch-retries=0
+3.0.1
+done8 0
+/tmp/b #
+--- 1.2 s; registry requests 0, failed 0
+
+### npm audit --fetch-retries=0
+npm warn audit 502 Bad Gateway - POST http://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+Bad Gateway
+npm error audit endpoint returned an error
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-12-25T15_45_30_303Z-debug-0.log
+done9 1
+/tmp/b #
+--- 1.3 s; registry requests 1, failed 1
+    console Access to fetch at 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk' from origin 'http://localhost:5920' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin'
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk net::ERR_FAILED
+===== firefox
+
+### npm view is-odd version
+3.0.1
+done1 0
+~/project #
+--- 3.0 s; registry requests 2, failed 0
+
+### mkdir /tmp/a; cd /tmp/a; npm init -y >/dev/null; time npm install is-odd
+added 2 packages in 1s
+real    0m 1.58s
+user    0m 0.00s
+sys     0m 1.92s
+done2 0
+/tmp/a #
+--- 3.7 s; registry requests 4, failed 1
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk NS_ERROR_DOM_BAD_URI
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS header ‘Access-Control-Allow-Origin’ missing). Status 
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS request did not succeed). Status code: (null)."]
+
+### node -p 'require("is-odd")(3)'
+true
+done3 0
+/tmp/a #
+--- 0.7 s; registry requests 0, failed 0
+
+### mkdir /tmp/b; cd /tmp/b; npm init -y >/dev/null; time npm install eslint
+added 77 packages in 9s
+16 packages are looking for funding
+  run `npm fund` for details
+real    0m 9.78s
+user    0m 0.00s
+sys     0m 12.14s
+done4 0
+/tmp/b #
+--- 11.7 s; registry requests 154, failed 1
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk NS_ERROR_DOM_BAD_URI
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS header ‘Access-Control-Allow-Origin’ missing). Status 
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS request did not succeed). Status code: (null)."]
+
+### npx eslint --version
+v10.17.0
+done5 0
+/tmp/b #
+--- 2.4 s; registry requests 0, failed 0
+
+### echo "foo(" >x.js; npx eslint --no-config-lookup x.js
+/tmp/b/x.js
+  2:1  error  Parsing error: Unexpected token
+✖ 1 problem (1 error, 0 warnings)
+done6 1
+/tmp/b #
+--- 2.5 s; registry requests 0, failed 0
+
+### npm view is-odd version --prefer-online
+3.0.1
+done7 0
+/tmp/b #
+--- 1.6 s; registry requests 1, failed 0
+
+### npm view is-odd version --//registry.npmjs.org/:_authToken=abc --fetch-retries=0
+3.0.1
+done8 0
+/tmp/b #
+--- 1.5 s; registry requests 0, failed 0
+
+### npm audit --fetch-retries=0
+npm warn audit 502 Bad Gateway - POST http://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+Bad Gateway
+npm error audit endpoint returned an error
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-12-25T15_46_07_545Z-debug-0.log
+done9 1
+/tmp/b #
+--- 2.2 s; registry requests 1, failed 1
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk NS_ERROR_DOM_BAD_URI
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS header ‘Access-Control-Allow-Origin’ missing). Status 
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS request did not succeed). Status code: (null)."]
+===== chromium
+
+### npm view is-odd version
+3.0.1
+done1 0
+~/project #
+--- 3.0 s; registry requests 2, failed 0
+
+### mkdir /tmp/a; cd /tmp/a; npm init -y >/dev/null; time npm install is-odd
+added 2 packages in 1s
+real    0m 1.45s
+user    0m 0.00s
+sys     0m 1.85s
+done2 0
+/tmp/a #
+--- 3.1 s; registry requests 4, failed 1
+    console Access to fetch at 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk' from origin 'http://localhost:5920' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin'
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk net::ERR_FAILED
+
+### node -p 'require("is-odd")(3)'
+true
+done3 0
+/tmp/a #
+--- 0.4 s; registry requests 0, failed 0
+
+### mkdir /tmp/b; cd /tmp/b; npm init -y >/dev/null; time npm install eslint
+added 77 packages in 6s
+16 packages are looking for funding
+  run `npm fund` for details
+real    0m 6.82s
+user    0m 0.00s
+sys     0m 8.86s
+done4 0
+/tmp/b #
+--- 8.4 s; registry requests 153, failed 1
+    console Access to fetch at 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk' from origin 'http://localhost:5920' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin'
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk net::ERR_FAILED
+
+### npx eslint --version
+v10.17.0
+done5 0
+/tmp/b #
+--- 2.0 s; registry requests 0, failed 0
+
+### echo "foo(" >x.js; npx eslint --no-config-lookup x.js
+/tmp/b/x.js
+  2:1  error  Parsing error: Unexpected token
+✖ 1 problem (1 error, 0 warnings)
+done6 1
+/tmp/b #
+--- 2.0 s; registry requests 0, failed 0
+
+### npm view is-odd version --prefer-online
+3.0.1
+done7 0
+/tmp/b #
+--- 1.2 s; registry requests 1, failed 0
+
+### npm view is-odd version --//registry.npmjs.org/:_authToken=abc --fetch-retries=0
+3.0.1
+done8 0
+/tmp/b #
+--- 1.5 s; registry requests 0, failed 0
+
+### npm audit --fetch-retries=0
+npm warn audit 502 Bad Gateway - POST http://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+Bad Gateway
+npm error audit endpoint returned an error
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-12-25T15_46_37_433Z-debug-0.log
+done9 1
+/tmp/b #
+--- 2.1 s; registry requests 1, failed 1
+    console Access to fetch at 'https://registry.npmjs.org/-/npm/v1/security/advisories/bulk' from origin 'http://localhost:5920' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin'
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk net::ERR_FAILED
+===== firefox
+
+### npm view is-odd version
+3.0.1
+done1 0
+~/project #
+--- 2.7 s; registry requests 2, failed 0
+
+### mkdir /tmp/a; cd /tmp/a; npm init -y >/dev/null; time npm install is-odd
+added 2 packages in 1s
+real    0m 1.55s
+user    0m 0.00s
+sys     0m 1.95s
+done2 0
+/tmp/a #
+--- 3.6 s; registry requests 4, failed 1
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk NS_ERROR_DOM_BAD_URI
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS header ‘Access-Control-Allow-Origin’ missing). Status 
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS request did not succeed). Status code: (null)."]
+
+### node -p 'require("is-odd")(3)'
+true
+done3 0
+/tmp/a #
+--- 0.8 s; registry requests 0, failed 0
+
+### mkdir /tmp/b; cd /tmp/b; npm init -y >/dev/null; time npm install eslint
+added 77 packages in 7s
+16 packages are looking for funding
+  run `npm fund` for details
+real    0m 7.68s
+user    0m 0.00s
+sys     0m 11.16s
+done4 0
+/tmp/b #
+--- 9.7 s; registry requests 153, failed 1
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk NS_ERROR_DOM_BAD_URI
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS header ‘Access-Control-Allow-Origin’ missing). Status 
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS request did not succeed). Status code: (null)."]
+
+### npx eslint --version
+v10.17.0
+done5 0
+/tmp/b #
+--- 2.5 s; registry requests 0, failed 0
+
+### echo "foo(" >x.js; npx eslint --no-config-lookup x.js
+/tmp/b/x.js
+  2:1  error  Parsing error: Unexpected token
+✖ 1 problem (1 error, 0 warnings)
+done6 1
+/tmp/b #
+--- 2.2 s; registry requests 0, failed 0
+
+### npm view is-odd version --prefer-online
+3.0.1
+done7 0
+/tmp/b #
+--- 1.4 s; registry requests 1, failed 0
+
+### npm view is-odd version --//registry.npmjs.org/:_authToken=abc --fetch-retries=0
+3.0.1
+done8 0
+/tmp/b #
+--- 1.9 s; registry requests 0, failed 0
+
+### npm audit --fetch-retries=0
+npm warn audit 502 Bad Gateway - POST http://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+Bad Gateway
+npm error audit endpoint returned an error
+npm error A complete log of this run can be found in: /root/.npm/_logs/2026-12-25T15_47_13_324Z-debug-0.log
+done9 1
+/tmp/b #
+--- 1.7 s; registry requests 1, failed 1
+    FAILED POST registry.npmjs.org/-/npm/v1/security/advisories/bulk NS_ERROR_DOM_BAD_URI
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS header ‘Access-Control-Allow-Origin’ missing). Status 
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS request did not succeed). Status code: (null)."]
+finished

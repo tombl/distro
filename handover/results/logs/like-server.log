@@ -1,0 +1,25 @@
+Server bound to 127.0.0.1:9888 (IPv4)
+Extension host agent listening on 9888
+
+[13:07:05] 
+
+
+
+
+[13:07:05] StorageMainService: creating application shared storage
+[reconnection-grace-time] No CLI argument provided, using default: 10800000ms (10800s)
+[13:07:05] [AgentHostChannel] Registered lazy IPC channel 'agentHostProxy' with shared endpoint discovery
+Web UI available at http://localhost:9888
+[13:07:05] Extension host agent started.
+[13:07:05] [shared storage] Creating shared storage database at '/tmp/like/.vscode-oss-shared/sharedStorage/state.vscdb' (wasCreated: false)
+[13:07:05] [shared storage] Initializing fallback application storage (path: /tmp/like/data/User/globalStorage/state.vscdb)
+[13:07:05] [shared storage] Fallback application storage initialized with 4 items
+File not found: /home/user/vsc/code-server/lib/vscode/node_modules/vsda/rust/web/vsda_bg.wasm
+File not found: /home/user/vsc/code-server/lib/vscode/node_modules/vsda/rust/web/vsda.js
+[13:07:10] [127.0.0.1][5f6bda09][ManagementConnection] New connection established.
+[13:07:12] [127.0.0.1][7eaf30d3][ExtensionHostConnection] New connection established.
+[13:07:12] [127.0.0.1][7eaf30d3][ExtensionHostConnection] Starting extension host process...
+[13:07:12] [127.0.0.1][7eaf30d3][ExtensionHostConnection] <386911> Launched Extension Host Process.
+[13:07:12] [127.0.0.1][7eaf30d3][ExtensionHostConnection] <386911> [reconnection-grace-time] Extension host: read VSCODE_RECONNECTION_GRACE_TIME=10800000ms (10800s)
+
+[13:07:31] [127.0.0.1][5f6bda09][ManagementConnection] The client has disconnected gracefully, so the connection will be disposed.

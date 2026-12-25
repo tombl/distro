@@ -1,0 +1,30 @@
+http://localhost:6100/
+== old copy 2db7652
+chromium load to prompt 3.6 s, isolated true
+ok     8.9 s code . to file tree
+FAIL Error: timeout .xterm-rows
+http://localhost:6100/
+== updated to 6782a3a, same profiles
+FAIL Error: timeout .xterm-rows
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+page.screenshot: Target page, context or browser has been closed
+    at /home/user/workspace/repo/.amp/in/orb-backup/final.mjs:15:81 {
+  log: []
+}
+
+Node.js v26.15.1
+FAIL Error: timeout .xterm-rows
+node:internal/modules/run_main:111
+    triggerUncaughtException(
+    ^
+
+page.screenshot: Target page, context or browser has been closed
+    at /home/user/workspace/repo/.amp/in/orb-backup/final.mjs:15:81 {
+  log: []
+}
+
+Node.js v26.15.1
+finished

@@ -1,0 +1,8 @@
+[agent-browser] launched browser
+15:18:39 0-shell VmSize:	1657365324 kB VmRSS:	  627812 kB VmData:	 2141748 kB Threads:	79
+15:19:00 1-code VmSize:	1758199832 kB VmRSS:	 2116156 kB VmData:	 5297880 kB Threads:	125
+15:19:15 2-main VmSize:	1805201740 kB VmRSS:	 2785496 kB VmData:	 7809548 kB Threads:	146
+15:19:26 3-terminal VmSize:	1834267216 kB VmRSS:	 2951392 kB VmData:	 8197752 kB Threads:	158
+15:19:33 4-search VmSize:	1834270112 kB VmRSS:	 2823272 kB VmData:	 8141248 kB Threads:	159
+15:19:43 5-readme VmSize:	1847706596 kB VmRSS:	 3059076 kB VmData:	 8479812 kB Threads:	166
+finished

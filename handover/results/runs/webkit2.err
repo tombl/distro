@@ -1,0 +1,10 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+open to file tree 11574
+open a file 824
+Error: the errors do not settle
+    at settle (file:///home/user/workspace/wt-node/experiments/code/measure.mjs:134:34)
+    at async file:///home/user/workspace/wt-node/experiments/code/measure.mjs:139:24

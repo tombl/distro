@@ -1,0 +1,15 @@
+Server bound to 127.0.0.1:39011 (IPv4)
+Extension host agent listening on 39011
+
+[12:25:14] 
+
+
+
+
+[reconnection-grace-time] No CLI argument provided, using default: 10800000ms (10800s)
+Web UI available at http://localhost:39011
+[12:25:14] Extension host agent started.
+(node:83736) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[12:25:14] Started initializing default profile extensions in extensions installation folder. file:///tmp/data-ovs-node26/extensions
+[12:25:14] Completed initializing default profile extensions in extensions installation folder. file:///tmp/data-ovs-node26/extensions

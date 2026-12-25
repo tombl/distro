@@ -1,0 +1,15 @@
+Server bound to 127.0.0.1:39013 (IPv4)
+Extension host agent listening on 39013
+
+[12:25:23] 
+
+
+
+
+[reconnection-grace-time] No CLI argument provided, using default: 10800000ms (10800s)
+Web UI available at http://localhost:39013
+[12:25:23] Extension host agent started.
+(node:83833) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[12:25:23] Started initializing default profile extensions in extensions installation folder. file:///tmp/data-ovs-jitless/extensions
+[12:25:23] Completed initializing default profile extensions in extensions installation folder. file:///tmp/data-ovs-jitless/extensions

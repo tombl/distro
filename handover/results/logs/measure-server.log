@@ -1,0 +1,26 @@
+Server bound to 127.0.0.1:9896 (IPv4)
+Extension host agent listening on 9896
+
+[14:02:21] 
+
+
+
+
+[14:02:21] StorageMainService: creating application shared storage
+[reconnection-grace-time] No CLI argument provided, using default: 10800000ms (10800s)
+[14:02:21] [AgentHostChannel] Registered lazy IPC channel 'agentHostProxy' with shared endpoint discovery
+Web UI available at http://localhost:9896
+[14:02:21] Extension host agent started.
+[14:02:21] [shared storage] Creating shared storage database at '/tmp/tmp.pS6MsLRtL9/home/.vscode-oss-shared/sharedStorage/state.vscdb' (wasCreated: true)
+[14:02:21] [shared storage] Initializing fallback application storage (path: /tmp/tmp.pS6MsLRtL9/data/User/globalStorage/state.vscdb)
+[14:02:21] Started initializing default profile extensions in extensions installation folder. file:///tmp/tmp.pS6MsLRtL9/extensions
+[14:02:21] [shared storage] Fallback application storage initialized with 3 items
+[14:02:21] Completed initializing default profile extensions in extensions installation folder. file:///tmp/tmp.pS6MsLRtL9/extensions
+File not found: /home/user/vsc/native-tree/node_modules/vsda/rust/web/vsda_bg.wasm
+File not found: /home/user/vsc/native-tree/node_modules/vsda/rust/web/vsda.js
+[14:02:23] [127.0.0.1][3a6edfb3][ManagementConnection] New connection established.
+[14:02:24] [127.0.0.1][56120343][ExtensionHostConnection] New connection established.
+[14:02:24] [127.0.0.1][56120343][ExtensionHostConnection] Starting extension host process...
+[14:02:24] [127.0.0.1][56120343][ExtensionHostConnection] <624750> Launched Extension Host Process.
+[14:02:25] [127.0.0.1][56120343][ExtensionHostConnection] <624750> [reconnection-grace-time] Extension host: read VSCODE_RECONNECTION_GRACE_TIME=10800000ms (10800s)
+

@@ -1,0 +1,10 @@
+booted in 1627 ms
+Fri Dec 25 14:24:19 UTC 2026
+server gone
+Fri Dec 25 14:29:21 UTC 2026
+[14:24:19] [shared storage] Fallback application storage initialized with 3 items
+[14:24:20] Completed initializing default profile extensions in extensions installation folder. file:///root/.vscode-server-oss/extensions
+[14:29:19] ServerLifetime: all consumers inactive, shutting down
+starts again
+wget: can't connect to remote host (127.0.0.1): Connection refused
+status { success: true, code: 0, signal: null }

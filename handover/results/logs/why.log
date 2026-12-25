@@ -1,0 +1,19 @@
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+chdir: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+http://localhost:6400/
+== nightly 164
+firefox/164.0a1
+first load NO SHELL | controlled true | [   2.01] 8081 · waiting for guest HTTP
+reload NO SHELL | controlled true | [   2.01] 8081 · waiting for guest HTTP
+TargetCloseError: Frame detached. at http://localhost:6400/
+== 162 in a window
+firefox/162.0.2
+  console JSHandle@error
+first load NO SHELL | controlled true | [  13.04] Error: peer reset TCP connection
+reload NO SHELL | controlled true | [  13.04] Error: peer reset TCP connection
+TargetCloseError: Frame detached. at http://localhost:6400/
+== 162, worker isolation prefs as Playwright's
+firefox/162.0.2
+  console JSHandle@error
+first load NO SHELL | controlled true | [  12.60] Error: peer reset TCP connection
+TargetCloseError: Frame detached. at http://localhost:6400/

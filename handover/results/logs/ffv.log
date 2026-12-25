@@ -1,0 +1,20 @@
+DISPLAY=
+== headful
+timeout: failed to run command ‘xvfb-run’: No such file or directory
+== portal, https
+firefox/162.0.2
+ProtocolError: Protocol error (browsingContext.navigate): unknown error Error: NS_ERROR_GENERATE_FAILURE(NS_ERROR_MODULE
+first load NO SHELL | controlled false | undefined
+ProtocolError: Protocol error (browsingContext.reload): unknown error Error: NS_ERROR_GENERATE_FAILURE(NS_ERROR_MODULE_S
+reload NO SHELL | controlled false | undefined
+== fission off
+firefox/162.0.2
+  console JSHandle@error
+first load NO SHELL | controlled true | [  12.84] Error: peer reset TCP connection
+reload NO SHELL | controlled true | [  12.84] Error: peer reset TCP connection
+TargetCloseError: Frame detached. at http://localhost:5912/
+== service workers off
+firefox/162.0.2
+first load NO SHELL | controlled false | [   3.61] 8081 · HTTP ready, connecting localhost:5912
+reload NO SHELL | controlled false | [   2.63] 8081 · HTTP ready, connecting localhost:5912
+finished

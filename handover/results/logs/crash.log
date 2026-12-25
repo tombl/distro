@@ -1,0 +1,7 @@
+[agent-browser] launched browser
+"Workspaces · Lowland frames 2"
+14:44:00 open: "alive" 2011 MB  153 MB  
+14:44:13 main.ts: "alive" 2667 MB  153 MB  
+✗ CDP command timed out: Input.insertText
+14:44:54 terminal: 149 MB  140 MB  
+✗ CDP command timed out: Input.insertText

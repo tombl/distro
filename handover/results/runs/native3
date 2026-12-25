@@ -1,0 +1,23 @@
+server answers after 413 ms
+{
+  "open to file tree": 2760,
+  "open a file": 226,
+  "TypeScript checks the opened file": 1884,
+  "errors of its own": 12,
+  "TypeScript finds a new error": [
+    613,
+    484,
+    497,
+    464,
+    451
+  ],
+  "typing, ms per key": "median 22, p95 38, 0 missed",
+  "search, first results": 229,
+  "search, all results": 229,
+  "search found": "1534 results in 260 files - Open in editor",
+  "open a terminal": 557,
+  "run a command": 135,
+  "code FILE in its terminal": 296,
+  "browser after, MB": 573
+}
+server and children, PSS MB: 728

@@ -1,0 +1,18 @@
+Server bound to 127.0.0.1:39014 (IPv4)
+Extension host agent listening on 39014
+
+[12:25:27] 
+
+
+
+
+[12:25:27] StorageMainService: creating application shared storage
+[reconnection-grace-time] No CLI argument provided, using default: 10800000ms (10800s)
+[12:25:27] [AgentHostChannel] Registered lazy IPC channel 'agentHostProxy' with shared endpoint discovery
+Web UI available at http://localhost:39014
+[12:25:27] Extension host agent started.
+[12:25:27] [shared storage] Creating shared storage database at '/home/user/.vscode-oss-shared/sharedStorage/state.vscdb' (wasCreated: false)
+[12:25:27] [shared storage] Initializing fallback application storage (path: /tmp/data-cs-jitless/data/User/globalStorage/state.vscdb)
+[12:25:27] Started initializing default profile extensions in extensions installation folder. file:///tmp/data-cs-jitless/extensions
+[12:25:27] [shared storage] Fallback application storage initialized with 3 items
+[12:25:28] Completed initializing default profile extensions in extensions installation folder. file:///tmp/data-cs-jitless/extensions

@@ -1,0 +1,18 @@
+Server bound to 127.0.0.1:39012 (IPv4)
+Extension host agent listening on 39012
+
+[12:25:18] 
+
+
+
+
+[12:25:19] StorageMainService: creating application shared storage
+[reconnection-grace-time] No CLI argument provided, using default: 10800000ms (10800s)
+[12:25:19] [AgentHostChannel] Registered lazy IPC channel 'agentHostProxy' with shared endpoint discovery
+Web UI available at http://localhost:39012
+[12:25:19] Extension host agent started.
+[12:25:19] [shared storage] Creating shared storage database at '/home/user/.vscode-oss-shared/sharedStorage/state.vscdb' (wasCreated: true)
+[12:25:19] [shared storage] Initializing fallback application storage (path: /tmp/data-cs-node26/data/User/globalStorage/state.vscdb)
+[12:25:19] Started initializing default profile extensions in extensions installation folder. file:///tmp/data-cs-node26/extensions
+[12:25:19] [shared storage] Fallback application storage initialized with 3 items
+[12:25:19] Completed initializing default profile extensions in extensions installation folder. file:///tmp/data-cs-node26/extensions

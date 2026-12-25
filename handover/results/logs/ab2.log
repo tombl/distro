@@ -1,0 +1,25 @@
+== as is
+[agent-browser] launched browser
+"Workspaces · Lowland frames 2"
+14:56:53 open: "alive" 2089 MB  153 MB  VmData 5.48 GiB
+14:57:07 main.ts: "alive" 2755 MB  153 MB  VmData 7.82 GiB
+✗ CDP command timed out: Input.insertText
+14:57:48 terminal: 150 MB  140 MB  VmData 0.78 GiB
+✗ CDP command timed out: Input.insertText
+14:58:55 search: 150 MB  139 MB  VmData 0.78 GiB
+✗ CDP command timed out: Input.insertText
+15:00:01 readme: 150 MB  139 MB  VmData 0.78 GiB
+15:00:39 preview: 150 MB  139 MB  VmData 0.78 GiB
+15:01:02 later: 150 MB  139 MB  VmData 0.78 GiB
+== 64 GiB
+[agent-browser] launched browser
+"Workspaces · Lowland frames 2"
+15:02:09 open: "alive" 2002 MB  152 MB  VmData 5.41 GiB
+15:02:22 main.ts: "alive" 2676 MB  152 MB  VmData 7.75 GiB
+15:02:33 terminal: "alive" 2852 MB  152 MB  VmData 8.15 GiB
+15:02:41 search: "alive" 2787 MB  152 MB  VmData 8.15 GiB
+15:02:47 readme: "alive" 3064 MB  152 MB  VmData 8.45 GiB
+15:02:55 preview: "alive" 3013 MB  149 MB  VmData 8.48 GiB
+15:03:10 later: "alive" 3002 MB  149 MB  VmData 8.47 GiB
+✓ Screenshot saved to /tmp/c1.png
+finished

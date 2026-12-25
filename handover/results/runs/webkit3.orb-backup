@@ -1,0 +1,25 @@
+{
+  "browser before, MB": 920,
+  "open to file tree": 10067,
+  "open a file": 651,
+  "TypeScript checks the opened file": 13918,
+  "errors of its own": 12,
+  "TypeScript finds a new error": [
+    3400,
+    1821,
+    1770,
+    1542,
+    1154
+  ],
+  "typing, ms per key": "median 78, p95 174, 0 missed",
+  "search, first results": 116,
+  "search, all results": 3429,
+  "search found": "1534 results in 260 files - Open in editor",
+  "open a terminal": 3544,
+  "run a command": 198,
+  "code FILE in its terminal": 1507,
+  "browser after, MB": 4769,
+  "panes before the second": 1,
+  "second code . to file tree": 12867,
+  "browser with two, MB": 4825
+}

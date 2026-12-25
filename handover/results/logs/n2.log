@@ -1,0 +1,52 @@
+===== chromium, headers dropped by the harness
+file:///home/user/workspace/repo/.amp/in/orb-backup/npm.mjs:13
+const find = async (sel, test) => { const end = Date.now() + 60000; for (;;) { for (const f of page.frames()) { const t = await f.locator(sel).first().innerText({ timeout: 200 }).catch(() => undefined); if (t !== undefined && test(t.replaceAll(" ", " "))) return f; } if (Date.now() > end) throw new 
+                                                                                                                                                                                                                                                                                                        ^
+
+Error: timeout .xterm-rows
+    at find (file:///home/user/workspace/repo/.amp/in/orb-backup/npm.mjs:13:297)
+    at async file:///home/user/workspace/repo/.amp/in/orb-backup/npm.mjs:15:35
+
+Node.js v26.15.1
+===== firefox, headers dropped by the harness
+
+### npm config set registry http://registry.npmjs.org/
+done1 0
+~/project #
+--- 2.6 s; registry requests 1, failed 1
+    FAILED GET registry.npmjs.org/npm NS_BINDING_ABORTED
+
+### npm view is-odd version
+3.0.1
+done2 0
+~/project #
+--- 1.6 s; registry requests 1, failed 0
+
+### mkdir /tmp/a; cd /tmp/a; npm init -y >/dev/null; npm install is-odd
+added 2 packages in 1s
+done3 0
+/tmp/a #
+--- 3.7 s; registry requests 4, failed 0
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS header ‘Access-Control-Allow-Origin’ missing). Status code: 400."]
+
+### node -p 'require("is-odd")(3)'
+true
+done4 0
+/tmp/a #
+--- 0.8 s; registry requests 0, failed 0
+
+### mkdir /tmp/b; cd /tmp/b; npm init -y >/dev/null; npm install eslint
+added 77 packages in 9s
+16 packages are looking for funding
+  run `npm fund` for details
+done5 0
+/tmp/b #
+--- 11.5 s; registry requests 153, failed 0
+    console [JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at https://registry.npmjs.org/-/npm/v1/security/advisories/bulk. (Reason: CORS header ‘Access-Control-Allow-Origin’ missing). Status code: 400."]
+
+### npx eslint --version
+v10.17.0
+done6 0
+/tmp/b #
+--- 2.1 s; registry requests 0, failed 0
+finished

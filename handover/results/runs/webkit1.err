@@ -1,0 +1,15 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+open to file tree 12291
+open a file 719
+TypeScript 17326 12 25338
+new errors [ 3107, 1346, 1390, 1300, 1225 ]
+typing median 102, p95 143, 0 missed
+search 205.09871500000008 1197.1562189999968 1534 results in 260 files - Open in editor
+open a terminal 4114
+run a command 219
+code FILE in its terminal 1443
+second code . to file tree 17003
