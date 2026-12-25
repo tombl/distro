@@ -34,6 +34,7 @@ const unpublished = new Set([
     "starship",
     "tokei",
     "uutils",
+    "uv",
     "zoxide",
   ],
 ]);
