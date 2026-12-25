@@ -96,7 +96,7 @@ try {
   const status = await child.status;
   if (values.time) console.error(`${((performance.now() - start) / 1000).toFixed(2)} s`);
   code = status.success ? 0 : status.code || 1;
-  if (!status.success) console.error(`${argv[0]}:`, status);
+  if (status.signal !== null) console.error(`${argv[0]}:`, status);
 } catch (error) {
   console.error(error, log.slice(-3000));
 }

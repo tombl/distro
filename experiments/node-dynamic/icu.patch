@@ -1,0 +1,11 @@
+--- a/deps/icu-small/source/common/putilimp.h
++++ b/deps/icu-small/source/common/putilimp.h
+@@ -153,7 +153,7 @@
+ 
+ #ifdef U_HAVE_MMAP
+     /* Use the predefined value. */
+-#elif U_PLATFORM_USES_ONLY_WIN32_API
++#elif U_PLATFORM_USES_ONLY_WIN32_API || defined(__wasm__)
+ #   define U_HAVE_MMAP 0
+ #else
+ #   define U_HAVE_MMAP 1

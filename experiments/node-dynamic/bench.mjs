@@ -1,4 +1,5 @@
 // usage: node bench.mjs ROUNDS PROGRAM...   (programs in ~/nodebuild/share)
+// With INTERPRET=1, runs only Octane, and without the JIT.
 // Each round runs every program once in each benchmark, in turns, each in a guest
 // of its own that is booted for it. Nothing else may run. Prints JSON lines.
 import { execFileSync } from "node:child_process";
@@ -20,7 +21,7 @@ const report = (round, program, name, value) =>
 
 for (let round = 0; round < rounds; round++) {
   const order = round % 2 ? programs.toReversed() : programs;
-  for (const p of order) {
+  for (const p of process.env.INTERPRET ? [] : order) {
     const n = `/tmp/${p}`;
     // From memory, not from the host's disk through virtio-fs.
     const lines = guest(
@@ -34,9 +35,9 @@ for (let round = 0; round < rounds; round++) {
     report(round, p, "regexps.mjs, s", lines[8]);
   }
   for (const p of order) {
-    for (const line of guest(`cp ./${p} /tmp/${p}; /tmp/${p} octane.cjs octane`).trim().split("\n")) {
+    for (const line of guest(`cp ./${p} /tmp/${p}; /tmp/${p} ${process.env.INTERPRET ? "--no-turbofan" : ""} octane.cjs octane`).trim().split("\n")) {
       const [, name, score] = /^(\S+) (\S+)/.exec(line);
-      report(round, p, `Octane ${name}`, score);
+      report(round, p, `Octane${process.env.INTERPRET ? " without the JIT" : ""}: ${name}`, score);
     }
   }
 }
