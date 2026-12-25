@@ -89,6 +89,8 @@
   the guest sees as EIO, instead of stopping the machine.
 - Fixed an I/O error when a guest program such as `truncate` opens a file in a
   `NodeFS` share that an NFS client of the host has cached.
+- `new NodeFS()` throws when the directory doesn't exist. It used to end the
+  process with an unhandled rejection.
 - Fixed `timed out connecting to guest vsock port 1025` when a guest's programs
   keep every CPU busy for more than 5 seconds. Once a guest has answered,
   `connect()` on its vsock device has no deadline unless you pass `timeoutMs`.
