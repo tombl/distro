@@ -183,6 +183,29 @@ let
     name = "kernel-memory-growth";
     cpus = 2;
   };
+
+  erofsImage =
+    pkgs.runCommand "basic-init-erofs-image"
+      {
+        nativeBuildInputs = [
+          pkgs.buildPackages.erofs-utils
+          pkgs.buildPackages.python3
+        ];
+      }
+      ''
+        python3 - <<'PY'
+        import io, tarfile
+        data = b"hello from erofs\n"
+        info = tarfile.TarInfo("hello")
+        info.size = len(data)
+        info.mode = 0o644
+        info.pax_headers = {"SCHILY.xattr.user.origin": "basic-init"}
+        with tarfile.open("image.tar", "w", format=tarfile.PAX_FORMAT) as tar:
+            tar.addfile(info, io.BytesIO(data))
+        PY
+        mkdir -p $out/share/basic-init
+        mkfs.erofs --tar=f $out/share/basic-init/image.erofs image.tar
+      '';
 in
 (buildInitWith "basic-init" "init.c" "").overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
@@ -220,6 +243,8 @@ in
       clone-signals = installedCheck { name = "clone-signals"; };
       clone-tid = installedCheck { name = "clone-tid"; };
       clone-tls = installedCheck { name = "clone-tls"; };
+      scratch-cpu-compute = installedCheck { name = "scratch-cpu-compute"; };
+      cpu-limit = installedCheck { name = "cpu-limit"; };
       credentials = installedCheck { name = "credentials"; };
       cwd = installedCheck { name = "cwd"; };
       cxx-exceptions = installedCheck {
@@ -229,16 +254,24 @@ in
       eventfd-unix = installedCheck { name = "eventfd-unix"; };
       epoll = installedCheck { name = "epoll"; };
       exec-args = installedCheck { name = "exec-args"; };
+      executor-config = installedCheck {
+        name = "executor-config";
+        contents = [ erofsImage ];
+      };
       futex = installedCheck { name = "futex"; };
       futex-mm = installedCheck { name = "futex-mm"; };
       initcpio = initcpioCheck;
+      inotify = installedCheck { name = "inotify"; };
+      ipv6 = installedCheck { name = "ipv6"; };
       kernel-memory-growth = kernelMemoryGrowthCheck;
       large-executable = installedCheck { name = "large-executable"; };
       malloc = installedCheck { name = "malloc"; };
       malloc-failure = installedCheck { name = "malloc-failure"; };
       malloc-thread = installedCheck { name = "malloc-thread"; };
       memory-abi = memoryAbiCheck;
+      monitoring = installedCheck { name = "monitoring"; };
       named-semaphore = namedSemaphoreCheck;
+      packet-socket = installedCheck { name = "packet-socket"; };
       proc-self-mem = installedCheck { name = "proc-self-mem"; };
       posix-spawn-stress = posixSpawnStressCheck;
       ptrace = installedCheck { name = "ptrace"; };
