@@ -1,0 +1,158 @@
+Start the command of pipe-pane with clone() on WebAssembly, which has no fork().
+
+What the child does moves to cmd_pipe_pane_child(), which both calls use.
+
+diff --git a/cmd-pipe-pane.c b/cmd-pipe-pane.c
+index 1041c21..e67b1c6 100644
+--- a/cmd-pipe-pane.c
++++ b/cmd-pipe-pane.c
+@@ -21,6 +21,9 @@
+ 
+ #include <errno.h>
+ #include <fcntl.h>
++#ifdef __wasm__
++#include <sched.h>
++#endif
+ #include <signal.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -52,6 +55,54 @@ const struct cmd_entry cmd_pipe_pane_entry = {
+ 	.exec = cmd_pipe_pane_exec
+ };
+ 
++/* What the child process for a pipe needs from the server. */
++struct cmd_pipe_pane_data {
++	int		*pipe_fd;
++	int		 in;
++	int		 out;
++	const char	*cmd;
++	sigset_t	*oldset;
++};
++
++/* Run the command for a pipe, in a child process. */
++static int
++cmd_pipe_pane_child(void *arg)
++{
++	struct cmd_pipe_pane_data	*data = arg;
++	int				*pipe_fd = data->pipe_fd, null_fd;
++
++	proc_clear_signals(server_proc, 1);
++	sigprocmask(SIG_SETMASK, data->oldset, NULL);
++	close(pipe_fd[0]);
++
++	if (setpgid(0, 0) == -1)
++		_exit(1);
++
++	null_fd = open(_PATH_DEVNULL, O_WRONLY);
++	if (data->out) {
++		if (dup2(pipe_fd[1], STDIN_FILENO) == -1)
++			_exit(1);
++	} else {
++		if (dup2(null_fd, STDIN_FILENO) == -1)
++			_exit(1);
++	}
++	if (data->in) {
++		if (dup2(pipe_fd[1], STDOUT_FILENO) == -1)
++			_exit(1);
++		if (pipe_fd[1] != STDOUT_FILENO)
++			close(pipe_fd[1]);
++	} else {
++		if (dup2(null_fd, STDOUT_FILENO) == -1)
++			_exit(1);
++	}
++	if (dup2(null_fd, STDERR_FILENO) == -1)
++		_exit(1);
++	closefrom(STDERR_FILENO + 1);
++
++	execl(_PATH_BSHELL, "sh", "-c", data->cmd, (char *) NULL);
++	_exit(1);
++}
++
+ static enum cmd_retval
+ cmd_pipe_pane_exec(struct cmd *self, struct cmdq_item *item)
+ {
+@@ -63,9 +114,14 @@ cmd_pipe_pane_exec(struct cmd *self, struct cmdq_item *item)
+ 	struct winlink			*wl = target->wl;
+ 	struct window_pane_offset	*wpo = &wp->pipe_offset;
+ 	char				*cmd;
+-	int				 old_fd, pipe_fd[2], null_fd, in, out;
++	int				 old_fd, pipe_fd[2], in, out;
+ 	struct format_tree		*ft;
+ 	sigset_t			 set, oldset;
++	struct cmd_pipe_pane_data	 data;
++#ifdef __wasm__
++	const size_t			 stacksize = 64 * 1024;
++	char				*stack;
++#endif
+ 
+ 	/* Do nothing if pane is dead. */
+ 	if (window_pane_exited(wp)) {
+@@ -123,7 +179,28 @@ cmd_pipe_pane_exec(struct cmd *self, struct cmdq_item *item)
+ 	/* Fork the child. */
+ 	sigfillset(&set);
+ 	sigprocmask(SIG_BLOCK, &set, &oldset);
+-	switch ((wp->pipe_pid = fork())) {
++	data = (struct cmd_pipe_pane_data){
++		.pipe_fd = pipe_fd,
++		.in = in,
++		.out = out,
++		.cmd = cmd,
++		.oldset = &oldset
++	};
++#ifdef __wasm__
++	/*
++	 * WebAssembly has no fork(), which returns twice. clone() copies the
++	 * process too, but the child starts in a function.
++	 */
++	stack = xmalloc(stacksize);
++	wp->pipe_pid = clone(cmd_pipe_pane_child, stack + stacksize, SIGCHLD,
++	    &data);
++	free(stack);
++#else
++	wp->pipe_pid = fork();
++	if (wp->pipe_pid == 0)
++		cmd_pipe_pane_child(&data);
++#endif
++	switch (wp->pipe_pid) {
+ 	case -1:
+ 		sigprocmask(SIG_SETMASK, &oldset, NULL);
+ 		cmdq_error(item, "fork error: %s", strerror(errno));
+@@ -132,38 +209,6 @@ cmd_pipe_pane_exec(struct cmd *self, struct cmdq_item *item)
+ 		close(pipe_fd[1]);
+ 		free(cmd);
+ 		return (CMD_RETURN_ERROR);
+-	case 0:
+-		/* Child process. */
+-		proc_clear_signals(server_proc, 1);
+-		sigprocmask(SIG_SETMASK, &oldset, NULL);
+-		close(pipe_fd[0]);
+-
+-		if (setpgid(0, 0) == -1)
+-			_exit(1);
+-
+-		null_fd = open(_PATH_DEVNULL, O_WRONLY);
+-		if (out) {
+-			if (dup2(pipe_fd[1], STDIN_FILENO) == -1)
+-				_exit(1);
+-		} else {
+-			if (dup2(null_fd, STDIN_FILENO) == -1)
+-				_exit(1);
+-		}
+-		if (in) {
+-			if (dup2(pipe_fd[1], STDOUT_FILENO) == -1)
+-				_exit(1);
+-			if (pipe_fd[1] != STDOUT_FILENO)
+-				close(pipe_fd[1]);
+-		} else {
+-			if (dup2(null_fd, STDOUT_FILENO) == -1)
+-				_exit(1);
+-		}
+-		if (dup2(null_fd, STDERR_FILENO) == -1)
+-			_exit(1);
+-		closefrom(STDERR_FILENO + 1);
+-
+-		execl(_PATH_BSHELL, "sh", "-c", cmd, (char *) NULL);
+-		_exit(1);
+ 	default:
+ 		/* Parent process. */
+ 		sigprocmask(SIG_SETMASK, &oldset, NULL);

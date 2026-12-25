@@ -1,0 +1,250 @@
+Start the server with clone() on WebAssembly, which has no fork().
+
+server_start() returned twice: in the client, and in the daemon that went on
+as the server. What the daemon does moves to server_run(), a callback that
+proc_fork_and_daemon() calls in the new process, with either call. As with
+daemon(), a process in between leaves the server to init.
+
+diff --git a/proc.c b/proc.c
+index de9e826..250aab9 100644
+--- a/proc.c
++++ b/proc.c
+@@ -22,6 +22,10 @@
+ #include <sys/utsname.h>
+ 
+ #include <errno.h>
++#include <fcntl.h>
++#ifdef __wasm__
++#include <sched.h>
++#endif
+ #include <signal.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -371,28 +375,92 @@ proc_toggle_log(struct tmuxproc *tp)
+ 	log_toggle(tp->name);
+ }
+ 
+-pid_t
+-proc_fork_and_daemon(int *fd)
++struct proc_daemon {
++	int	  pair[2];
++	void	(*cb)(int, void *);
++	void	 *arg;
++};
++
++#ifdef __wasm__
++/*
++ * WebAssembly has no fork(), which returns twice. clone() copies the process
++ * too, but the child starts in a function. The daemon never leaves its
++ * function, so it needs a stack the size of the one main() has.
++ */
++#define PROC_FORK_STACK (64 * 1024)
++#define PROC_DAEMON_STACK (8 * 1024 * 1024)
++
++static int
++proc_daemon_child(void *arg)
+ {
+-	pid_t	pid;
+-	int	pair[2];
++	struct proc_daemon	*pd = arg;
++	int			 fd;
++
++	if (setsid() == -1)
++		fatal("setsid failed");
++	if ((fd = open(_PATH_DEVNULL, O_RDWR)) != -1) {
++		dup2(fd, STDIN_FILENO);
++		dup2(fd, STDOUT_FILENO);
++		dup2(fd, STDERR_FILENO);
++		if (fd > STDERR_FILENO)
++			close(fd);
++	}
++
++	pd->cb(pd->pair[1], pd->arg);
++	return (0);
++}
+ 
+-	if (socketpair(AF_UNIX, SOCK_STREAM, PF_UNSPEC, pair) != 0)
++/* As in daemon(), so that init is the parent of the daemon. */
++static int
++proc_fork_child(void *arg)
++{
++	struct proc_daemon	*pd = arg;
++	char			*stack;
++
++	close(pd->pair[0]);
++
++	stack = xmalloc(PROC_DAEMON_STACK);
++	if (clone(proc_daemon_child, stack + PROC_DAEMON_STACK, SIGCHLD,
++	    pd) == -1)
++		fatal("clone failed");
++	_exit(0);
++}
++#endif
++
++/*
++ * Run a callback in a daemon. Returns the socket to it, and the callback gets
++ * the other end.
++ */
++int
++proc_fork_and_daemon(void (*cb)(int, void *), void *arg)
++{
++	struct proc_daemon	 pd = { .cb = cb, .arg = arg };
++#ifdef __wasm__
++	char			*stack;
++#endif
++
++	if (socketpair(AF_UNIX, SOCK_STREAM, PF_UNSPEC, pd.pair) != 0)
+ 		fatal("socketpair failed");
+-	switch (pid = fork()) {
++#ifdef __wasm__
++	stack = xmalloc(PROC_FORK_STACK);
++	if (clone(proc_fork_child, stack + PROC_FORK_STACK, SIGCHLD,
++	    &pd) == -1)
++		fatal("clone failed");
++	free(stack);
++#else
++	switch (fork()) {
+ 	case -1:
+ 		fatal("fork failed");
+ 	case 0:
+-		close(pair[0]);
+-		*fd = pair[1];
++		close(pd.pair[0]);
+ 		if (daemon(1, 0) != 0)
+ 			fatal("daemon failed");
+-		return (0);
+-	default:
+-		close(pair[1]);
+-		*fd = pair[0];
+-		return (pid);
++		cb(pd.pair[1], arg);
++		exit(0);
+ 	}
++#endif
++	close(pd.pair[1]);
++	return (pd.pair[0]);
+ }
+ 
+ uid_t
+diff --git a/server.c b/server.c
+index 27ff80c..8e2a1ab 100644
+--- a/server.c
++++ b/server.c
+@@ -172,35 +172,35 @@ server_tidy_event(__unused int fd, __unused short events, __unused void *data)
+     evtimer_add(&server_ev_tidy, &tv);
+ }
+ 
+-/* Fork new server. */
+-int
+-server_start(struct tmuxproc *client, uint64_t flags, struct event_base *base,
+-    int lockfd, char *lockfile)
++/* What a new server needs from the client that starts it. */
++struct server_start_data {
++	struct tmuxproc		*client;
++	uint64_t		 flags;
++	struct event_base	*base;
++	int			 lockfd;
++	char			*lockfile;
++	sigset_t		 oldset;
++};
++
++/* Run the server. */
++static void
++server_run(int fd, void *arg)
+ {
+-	int		 fd;
+-	sigset_t	 set, oldset;
+-	struct client	*c = NULL;
+-	char		*cause = NULL;
+-	struct timeval	 tv = { .tv_sec = 3600 };
++	struct server_start_data	*data = arg;
++	uint64_t			 flags = data->flags;
++	struct client			*c = NULL;
++	char				*cause = NULL;
++	struct timeval			 tv = { .tv_sec = 3600 };
+ 
+-	sigfillset(&set);
+-	sigprocmask(SIG_BLOCK, &set, &oldset);
+-
+-	if (~flags & CLIENT_NOFORK) {
+-		if (proc_fork_and_daemon(&fd) != 0) {
+-			sigprocmask(SIG_SETMASK, &oldset, NULL);
+-			return (fd);
+-		}
+-	}
+-	proc_clear_signals(client, 0);
++	proc_clear_signals(data->client, 0);
+ 	server_client_flags = flags;
+ 
+-	if (event_reinit(base) != 0)
++	if (event_reinit(data->base) != 0)
+ 		fatalx("event_reinit failed");
+ 	server_proc = proc_start("server");
+ 
+ 	proc_set_signals(server_proc, server_signal);
+-	sigprocmask(SIG_SETMASK, &oldset, NULL);
++	sigprocmask(SIG_SETMASK, &data->oldset, NULL);
+ 
+ 	if (log_get_level() > 1)
+ 		tty_create_log();
+@@ -232,10 +232,10 @@ server_start(struct tmuxproc *client, uint64_t flags, struct event_base *base,
+ 	else
+ 		options_set_number(global_options, "exit-empty", 0);
+ 
+-	if (lockfd >= 0) {
+-		unlink(lockfile);
+-		free(lockfile);
+-		close(lockfd);
++	if (data->lockfd >= 0) {
++		unlink(data->lockfile);
++		free(data->lockfile);
++		close(data->lockfd);
+ 	}
+ 
+ 	if (cause != NULL) {
+@@ -263,6 +263,32 @@ server_start(struct tmuxproc *client, uint64_t flags, struct event_base *base,
+ 	exit(0);
+ }
+ 
++/* Fork new server. */
++int
++server_start(struct tmuxproc *client, uint64_t flags, struct event_base *base,
++    int lockfd, char *lockfile)
++{
++	struct server_start_data	data = {
++		.client = client,
++		.flags = flags,
++		.base = base,
++		.lockfd = lockfd,
++		.lockfile = lockfile
++	};
++	sigset_t			set;
++	int				fd = -1;
++
++	sigfillset(&set);
++	sigprocmask(SIG_BLOCK, &set, &data.oldset);
++
++	if (flags & CLIENT_NOFORK)
++		server_run(fd, &data);
++	else
++		fd = proc_fork_and_daemon(server_run, &data);
++	sigprocmask(SIG_SETMASK, &data.oldset, NULL);
++	return (fd);
++}
++
+ /* Server loop callback. */
+ static int
+ server_loop(void)
+diff --git a/tmux.h b/tmux.h
+index b577e48..49360c2 100644
+--- a/tmux.h
++++ b/tmux.h
+@@ -2633,7 +2633,7 @@ void	proc_remove_peer(struct tmuxpeer *);
+ void	proc_kill_peer(struct tmuxpeer *);
+ void	proc_flush_peer(struct tmuxpeer *);
+ void	proc_toggle_log(struct tmuxproc *);
+-pid_t	proc_fork_and_daemon(int *);
++int	proc_fork_and_daemon(void (*)(int, void *), void *);
+ uid_t	proc_get_peer_uid(struct tmuxpeer *);
+ gid_t	proc_get_peer_gid(struct tmuxpeer *);
+ 
