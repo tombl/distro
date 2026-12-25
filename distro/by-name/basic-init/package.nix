@@ -183,6 +183,29 @@ let
     name = "kernel-memory-growth";
     cpus = 2;
   };
+
+  erofsImage =
+    pkgs.runCommand "basic-init-erofs-image"
+      {
+        nativeBuildInputs = [
+          pkgs.buildPackages.erofs-utils
+          pkgs.buildPackages.python3
+        ];
+      }
+      ''
+        python3 - <<'PY'
+        import io, tarfile
+        data = b"hello from erofs\n"
+        info = tarfile.TarInfo("hello")
+        info.size = len(data)
+        info.mode = 0o644
+        info.pax_headers = {"SCHILY.xattr.user.origin": "basic-init"}
+        with tarfile.open("image.tar", "w", format=tarfile.PAX_FORMAT) as tar:
+            tar.addfile(info, io.BytesIO(data))
+        PY
+        mkdir -p $out/share/basic-init
+        mkfs.erofs --tar=f $out/share/basic-init/image.erofs image.tar
+      '';
 in
 (buildInitWith "basic-init" "init.c" "").overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
@@ -229,6 +252,10 @@ in
       eventfd-unix = installedCheck { name = "eventfd-unix"; };
       epoll = installedCheck { name = "epoll"; };
       exec-args = installedCheck { name = "exec-args"; };
+      executor-config = installedCheck {
+        name = "executor-config";
+        contents = [ erofsImage ];
+      };
       futex = installedCheck { name = "futex"; };
       futex-mm = installedCheck { name = "futex-mm"; };
       initcpio = initcpioCheck;
