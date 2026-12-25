@@ -55,6 +55,7 @@ class FakeDirectory {
     if (this.removed) throw not_found();
     let entry = this.children.get(this.#key(name));
     if (!entry && create) {
+      if (this.full) throw new DOMException("disk full", "QuotaExceededError");
       entry =
         kind === "directory" ? new FakeDirectory(this.ignores_case) : new FakeFile(name, this);
       this.children.set(name, entry);
@@ -348,6 +349,18 @@ for (const [on_disk, from, to] of [
     assert.equal(new TextDecoder().decode((files.get("readme") as FakeFile).data), "only copy");
   });
 }
+
+test("a directory cannot move into itself under another spelling", async () => {
+  const directory = new FakeDirectory(true);
+  const fs = browser_fs(directory);
+  await create(fs, await fs.mkdir(fs.root, "d", context), "file", "data");
+  const same = await fs.lookup(fs.root, "D");
+  assert.ok(same);
+  // Being full ends the copy, which would otherwise go on into itself for ever.
+  (directory.children.get("d") as FakeDirectory).full = true;
+  await assert.rejects(fs.rename(fs.root, "d", same, "inner"), fails_with("EINVAL"));
+  assert.equal(await contents(fs, same, "file"), "data");
+});
 
 test("a rename can replace a file whose name differs only by case", async () => {
   const directory = new FakeDirectory();

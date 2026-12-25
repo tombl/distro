@@ -517,7 +517,8 @@ export class BrowserFS implements FS<Node, Node> {
     const new_parts = [...new_parent.parts, new_name];
     if (
       source_node.handle.kind === "directory" &&
-      new_parts.slice(0, old_parts.length).join("/") === old_parts.join("/")
+      new_parts.length > old_parts.length &&
+      (await this.#same_entry(old_parts, new_parts.slice(0, old_parts.length)))
     ) {
       throw new FSError("EINVAL", "cannot move a directory into itself");
     }
