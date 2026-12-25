@@ -1,0 +1,62 @@
+--- a/build.rs
++++ b/build.rs
+@@ -27,6 +27,7 @@
+     "libc_deny_warnings",
+     // Corresponds to `__USE_TIME_BITS64` in UAPI
+     "linux_time_bits64",
++    "lowland",
+     "musl_v1_2_3",
+     // Corresponds to `_REDIR_TIME64` in musl
+     "musl32_time64",
+@@ -115,6 +116,14 @@
+         musl_v1_2_3 = true;
+     }
+ 
++    // Lowland has native time64. On these releases musl32_time64 would
++    // also redirect symbols to legacy compatibility entry points.
++    if env::var("TARGET").as_deref() == Ok("wasm32-lowland-linux-musl") {
++        musl_v1_2_3 = true;
++        set_cfg("lowland");
++        set_cfg("linux_time_bits64");
++    }
++
+     if musl && musl_v1_2_3 {
+         set_cfg("musl_v1_2_3");
+         if MUSL_REDIR_TIME64_ARCHES.contains(&target_arch.as_str()) {
+--- a/src/unix/linux_like/linux/musl/mod.rs
++++ b/src/unix/linux_like/linux/musl/mod.rs
+@@ -3,9 +3,9 @@
+ 
+ pub type pthread_t = *mut c_void;
+ pub type clock_t = c_long;
+-#[cfg(musl32_time64)]
++#[cfg(any(musl32_time64, lowland))]
+ pub type time_t = i64;
+-#[cfg(not(musl32_time64))]
++#[cfg(not(any(musl32_time64, lowland)))]
+ #[cfg_attr(
+     not(feature = "rustc-dep-of-std"),
+     deprecated(
+@@ -16,9 +16,9 @@
+     )
+ )]
+ pub type time_t = c_long;
+-#[cfg(musl32_time64)]
++#[cfg(any(musl32_time64, lowland))]
+ pub type suseconds_t = i64;
+-#[cfg(not(musl32_time64))]
++#[cfg(not(any(musl32_time64, lowland)))]
+ #[cfg_attr(
+     not(feature = "rustc-dep-of-std"),
+     deprecated(
+--- a/src/unix/mod.rs
++++ b/src/unix/mod.rs
+@@ -78,7 +78,7 @@
+         pub tv_nsec: i64,
+         #[cfg(not(all(target_arch = "x86_64", target_pointer_width = "32")))]
+         pub tv_nsec: c_long,
+-        #[cfg(all(musl32_time64, target_endian = "little"))]
++        #[cfg(all(any(musl32_time64, lowland), target_endian = "little"))]
+         __pad0: Padding<u32>,
+     }
+ 
