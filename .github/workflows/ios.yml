@@ -1,0 +1,55 @@
+name: iOS simulators (temporary)
+on:
+  push:
+    branches: ['test/ios-*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          skipPush: true
+      - run: |
+          base=github:tombl/distro
+          nix build --print-build-logs -o main "$base/fea302ffc1ceef048d30155eccb3d7a7cf4f0821#lowland"
+          nix build --print-build-logs -o new "$base/71f6949c23d1f0e1a29c7cf4a747f7c7f8611075#lowland"
+          nix build -o rootfs "$base/fea302ffc1ceef048d30155eccb3d7a7cf4f0821#lowland.rootfs"
+          cp -rL main experiments/ios/public/main
+          cp -rL new experiments/ios/public/608
+          cp -L rootfs experiments/ios/public/rootfs.erofs
+          chmod -R u+w experiments/ios; ls experiments/ios/public experiments/ios/public/main
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: experiments/ios
+  ios:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: ['27.0', '27.3']
+        runner: [1, 2]
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios
+          path: ios
+      - run: |
+          if [ ${{ matrix.ios }} = 27.3 ]; then
+            sudo xcode-select -s /Applications/Xcode_27.3.app
+            xcrun simctl list runtimes | grep -q 'iOS 27.3' || xcodebuild -downloadPlatform iOS | tail -3
+          fi
+          xcrun simctl list runtimes | grep iOS
+          runtime=$(xcrun simctl list runtimes | grep -E '^iOS ${{ matrix.ios }}' | grep -oE 'com\.apple\.\S+' | head -1)
+          device=$(xcrun simctl create lowland "iPhone 17" "$runtime")
+          xcrun simctl bootstatus "$device" -b | tail -1
+          node ios/drive.mjs "$device" 35
