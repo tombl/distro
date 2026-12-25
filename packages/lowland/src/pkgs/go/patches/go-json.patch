@@ -1,0 +1,13 @@
+--- a/internal/encoder/marshaler.go
++++ b/internal/encoder/marshaler.go
+@@ -140,7 +140,9 @@
+ 	if !ok {
+ 		return 0, false
+ 	}
+-	return method.Func.Pointer(), true
++	// Pointer returns the address of the code, which isn't what a func value holds on every system.
++	fn := method.Func.Interface()
++	return **(**uintptr)(unsafe.Add(unsafe.Pointer(&fn), unsafe.Sizeof(uintptr(0)))), true
+ }
+ 
+ // textAppender is encoding.TextAppender, which is of Go 1.24: the types of the standard library have it from

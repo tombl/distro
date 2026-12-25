@@ -2,7 +2,7 @@
 
 // Puts what the packages need but don't build themselves where they look for
 // it: the kernel and the guest agent, built by Nix from bootstrap/, and the
-// images that recipes make. The build seed goes to the default store, so
+// images that recipes make. The seeds go to the default store, so
 // recipes build before a release has published it.
 
 import { execFileSync } from "node:child_process";
@@ -17,15 +17,15 @@ const run = (command: string, args: string[]) =>
   execFileSync(command, args, { cwd: root, stdio: "inherit" });
 
 // One command builds them side by side, and prints their paths in this order.
-const names = ["linux", "guest-agent.initramfs", "build-seed"];
-const [linux, agent, seed] = execFileSync(
+const names = ["linux", "guest-agent.initramfs", "build-seed", "go-seed"];
+const [linux, agent, seed, goSeed] = execFileSync(
   "nix",
   ["build", "--no-link", "--print-out-paths", ...names.map((name) => `.#${name}`)],
   { cwd: root, encoding: "utf8", stdio: ["inherit", "pipe", "inherit"] },
 )
   .trim()
   .split("\n");
-if (!linux || !agent || !seed) throw new Error("nix build printed too few paths");
+if (!linux || !agent || !seed || !goSeed) throw new Error("nix build printed too few paths");
 
 mkdirSync(assets, { recursive: true });
 for (const [from, name] of [
@@ -42,4 +42,5 @@ process.env.LOWLAND_FETCHED ??= join(
   "lowland/build",
 );
 run(process.execPath, ["packages/lowland/ci/packages.ts", "seed", seed]);
+run(process.execPath, ["packages/lowland/ci/packages.ts", "seed", goSeed, "go"]);
 run("pnpm", ["--filter=lowland", "build:images"]);

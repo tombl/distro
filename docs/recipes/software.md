@@ -75,7 +75,7 @@ npx lowland image -f ./hello/usr/bin/hello:/bin/hello -o hello.erofs
 npx lowland run --image hello.erofs hello
 ```
 
-[Package recipes](packages.md) covers dependencies and downloads.
+[Package recipes](packages.md) covers dependencies, downloads and Go.
 
 ## Compile with the SDK
 

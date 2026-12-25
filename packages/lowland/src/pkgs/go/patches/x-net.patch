@@ -1,0 +1,67 @@
+diff --git a/internal/socket/cmsghdr_linux_32bit.go b/internal/socket/cmsghdr_linux_32bit.go
+index 058ea8d..437d618 100644
+--- a/internal/socket/cmsghdr_linux_32bit.go
++++ b/internal/socket/cmsghdr_linux_32bit.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (arm || mips || mipsle || 386 || ppc) && linux
++//go:build (arm || wasm32 || mips || mipsle || 386 || ppc) && linux
+ 
+ package socket
+ 
+diff --git a/internal/socket/iovec_32bit.go b/internal/socket/iovec_32bit.go
+index 340e53f..b05753f 100644
+--- a/internal/socket/iovec_32bit.go
++++ b/internal/socket/iovec_32bit.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (arm || mips || mipsle || 386 || ppc) && (darwin || dragonfly || freebsd || linux || netbsd || openbsd)
++//go:build (arm || wasm32 || mips || mipsle || 386 || ppc) && (darwin || dragonfly || freebsd || linux || netbsd || openbsd)
+ 
+ package socket
+ 
+diff --git a/internal/socket/msghdr_linux_32bit.go b/internal/socket/msghdr_linux_32bit.go
+index 3dd0725..8e9095b 100644
+--- a/internal/socket/msghdr_linux_32bit.go
++++ b/internal/socket/msghdr_linux_32bit.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (arm || mips || mipsle || 386 || ppc) && linux
++//go:build (arm || wasm32 || mips || mipsle || 386 || ppc) && linux
+ 
+ package socket
+ 
+diff --git a/internal/socket/sys_linux_arm64.go b/internal/socket/sys_linux_wasm32.go
+similarity index 70%
+copy from internal/socket/sys_linux_arm64.go
+copy to internal/socket/sys_linux_wasm32.go
+index b670894..36bc7d4 100644
+--- a/internal/socket/sys_linux_arm64.go
++++ b/internal/socket/sys_linux_wasm32.go
+@@ -5,6 +5,7 @@
+ package socket
+ 
+ const (
+-	sysRECVMMSG = 0xf3
++	// The entry point for 64-bit times. The timeout is always nil.
++	sysRECVMMSG = 0x1a1
+ 	sysSENDMMSG = 0x10d
+ )
+diff --git a/internal/socket/zsys_linux_386.go b/internal/socket/zsys_linux_wasm32.go
+similarity index 100%
+copy from internal/socket/zsys_linux_386.go
+copy to internal/socket/zsys_linux_wasm32.go
+diff --git a/ipv4/zsys_linux_386.go b/ipv4/zsys_linux_wasm32.go
+similarity index 100%
+copy from ipv4/zsys_linux_386.go
+copy to ipv4/zsys_linux_wasm32.go
+diff --git a/ipv6/zsys_linux_386.go b/ipv6/zsys_linux_wasm32.go
+similarity index 100%
+copy from ipv6/zsys_linux_386.go
+copy to ipv6/zsys_linux_wasm32.go

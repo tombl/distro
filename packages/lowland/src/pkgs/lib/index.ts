@@ -7,3 +7,4 @@ export { stdenv } from "./stdenv.ts";
 export * from "./apk.ts";
 export * from "./ccache.ts";
 export * from "./filesystem.ts";
+export * from "./go.ts";

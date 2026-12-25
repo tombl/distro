@@ -1,0 +1,15 @@
+diff --git a/ztypes_amd64.go b/ztypes_wasm32.go
+similarity index 77%
+copy from ztypes_amd64.go
+copy to ztypes_wasm32.go
+index 6c4a767..9a1866d 100644
+--- a/ztypes_amd64.go
++++ b/ztypes_wasm32.go
+@@ -1,5 +1,5 @@
+-//go:build amd64
+-// +build amd64
++//go:build wasm32
++// +build wasm32
+ 
+ // Created by cgo -godefs - DO NOT EDIT
+ // cgo -godefs types.go

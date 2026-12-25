@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: MIT
+
+import { type Artifact, host } from "../../build/value.ts";
+
+/** A module of a Go program: its path, version and the hash of its archive. */
+export interface GoModule {
+  readonly path: string;
+  readonly version: string;
+  /** The Subresource Integrity string of the archive proxy.golang.org has. */
+  readonly integrity: string;
+}
+
+interface Port {
+  readonly patch: string;
+  /**
+   * The one release the patch is for. It stands in for any older one that a
+   * program asks for. Without it, the patch applies to every release.
+   */
+  readonly release?: Omit<GoModule, "path">;
+  /** The first release that needs the port. */
+  readonly since?: string;
+}
+
+// The modules that need changes for linux/wasm32. Most have files for each
+// processor, and none for this one. A module that only uses these, or the
+// standard library, needs no port of its own.
+const PORTS: Readonly<Record<string, Port>> = {
+  // System calls and their types. It keeps its API and depends on no other
+  // module, so programs can use a newer release. x-sys/generate.sh writes it.
+  "golang.org/x/sys": {
+    patch: "x-sys",
+    release: {
+      version: "v0.51.0",
+      integrity: "sha256-EPnLYoEU4RzIY0VfrckwE+G2ZtyZJnw365El2rq0sCw=",
+    },
+  },
+  // These copy the files for another 32-bit processor.
+  "golang.org/x/net": { patch: "x-net" },
+  "github.com/creack/pty": { patch: "creack-pty" },
+  // This only lets it build. It keeps its database in mapped memory, so opening
+  // one fails.
+  "go.etcd.io/bbolt": { patch: "bbolt" },
+  // It builds func values from what reflect.Value.Pointer returns. Here that is
+  // the address of the code, and a func value holds an index of a table.
+  "github.com/goccy/go-json": {
+    patch: "go-json",
+    since: "v0.11.0",
+    release: {
+      version: "v0.12.0",
+      integrity: "sha256-fNnNhBc9kYjAdRmSk8BR/PDX8UrkaNpREUCuoX8rR10=",
+    },
+  },
+};
+
+const numbers = (version: string) =>
+  (/^v(\d+)\.(\d+)\.(\d+)/.exec(version) ?? []).slice(1).map(Number);
+
+function newer(a: string, b: string): boolean {
+  const [x, y] = [numbers(a), numbers(b)];
+  const i = x.findIndex((n, i) => n !== y[i]);
+  return i >= 0 && x[i]! > y[i]!;
+}
+
+/** What to build in place of a module, if it needs a port: the module and its patch. */
+export function go_port(module: GoModule): { from: GoModule; patch: Artifact } | undefined {
+  if (!Object.hasOwn(PORTS, module.path)) return undefined;
+  const { patch, release, since } = PORTS[module.path]!;
+  if (since && newer(since, module.version)) return undefined;
+  if (release && newer(module.version, release.version))
+    throw new Error(
+      `the port of ${module.path} is for ${release.version}, and this program needs ${module.version}`,
+    );
+  return {
+    from: release ? { path: module.path, ...release } : module,
+    patch: host(new URL(`./patches/${patch}.patch`, import.meta.url)),
+  };
+}
