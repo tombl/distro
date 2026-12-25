@@ -1,0 +1,23 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -32,6 +32,7 @@
+ expect-test = "1.5.1"
+ 
+ [features]
++resolve-inputs = []
+ default = []
+ 
+ # Enable parallelism in the backend via rayon.
+--- a/src/frontend.rs
++++ b/src/frontend.rs
+@@ -945,6 +945,10 @@
+                 pred,
+                 pred_value
+             );
++            // Compare the definitions reached by incoming values, even when
++            // the paths used distinct SSA placeholders for the same local.
++            #[cfg(feature = "resolve-inputs")]
++            let pred_value = body.resolve_alias(pred_value);
+             results.push(pred_value);
+         }
+ 

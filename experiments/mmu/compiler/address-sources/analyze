@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+ulimit -s 49152
+sha256sum --check inputs.sha256
+cargo build --locked --offline --release -j2
+target/release/address-sources ../ssa/inputs/clang.wasm ../loops/hist/4131886-540021925-1797857879695 > clang.tsv 2>report.log
+python3 - <<'PY'
+import csv, json
+expected=json.load(open('../loops/out/loops.json'))['clang']
+data=list(csv.DictReader(open('clang.tsv'),delimiter='\t'))
+assert sum(int(r['accesses']) for r in data)==expected['all']
+assert sum(int(r['accesses']) for r in data if r['basis']!='unknown')==expected['ssa']
+minima={s.split()[0]:int(s.split()[-1]) for s in open("report.log") if "minimum per-activation" in s}
+assert set(minima)=={"argument","stack"}
+saved=sum(int(r["accesses"])-minima[r["basis"]] for r in data if r["basis"] in minima)
+print(minima, "optimistic savings", saved, round(saved*100/expected["all"],2), "%")
+print(open('clang.tsv').read())
+PY

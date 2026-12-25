@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -eu
+cd /home/me/lowland-mmu
+for i in 1 2 3;do
+ order='v4 wake4';if [ "$i" = 2 ]; then order='wake4 v4';fi
+ for m in $order;do
+  f=compiler/retire/$m-$i.log
+  taskset -c 0,2,4,6 env MODEL=$m timeout 30 node models/test.mjs compiler/retire/ramfs 4 >"$f" 2>&1 || { tail -12 "$f"|cut -c1-130;exit 1; }
+  grep 'CHECKS 216' "$f"
+ done
+done

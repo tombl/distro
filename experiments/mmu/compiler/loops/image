@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+if [[ ! -d fs ]];then cp -a ../plan/fs fs
+cp -L ../ssa/inputs/rg.wasm fs/bin/rg; cp -L ../ssa/inputs/sqlite.wasm fs/bin/sqlite3;fi
+cat ../header "$1" ../footer >fs/init
+chmod +x fs/init
+(cd fs;find . -mindepth 1 -print0|cpio -0 --quiet --reproducible --owner=0:0 -oH newc) >"$1.cpio"

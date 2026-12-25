@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Compile the standalone analysis patch against the upstream archive.
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+ulimit -s 49152
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/plan" "$work/waffle"
+tar xzf data/upstream.tgz --strip-components=1 -C "$work/waffle"
+patch -s -d "$work/waffle" -p1 <analysis-only.patch
+cp -r plan/{Cargo.lock,Cargo.toml,src} "$work/plan"
+cargo build --manifest-path "$work/plan/Cargo.toml" --release -j2 --locked --offline --features ssa
+for name in timer busybox rg sqlite clang;do
+  "$work/plan/target/release/ll-plan" inputs/$name.wasm "$work/$name.plan" >/dev/null
+  cmp "$work/$name.plan" out/$name.ssa.plan
+  echo "$name plan is identical"
+done

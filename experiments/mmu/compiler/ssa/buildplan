@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+export CARGO_BUILD_JOBS=3
+for v in linear ssa;do
+ flags=(); [ "$v" = ssa ] && flags=(--features ssa)
+ cargo build --manifest-path plan/Cargo.toml --release "${flags[@]}"
+ cp plan/target/release/ll-plan out/$v
+ RUSTFLAGS="-Clinker=$(command -v wasm-ld) -Clink-arg=-zstack-size=33554432" cargo build --manifest-path plan/Cargo.toml -Zbuild-std=std,panic_abort --lib --target wasm32-unknown-unknown --release "${flags[@]}"
+ cp plan/target/wasm32-unknown-unknown/release/ll_plan.wasm out/$v.wasm
+done

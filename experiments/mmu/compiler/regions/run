@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /home/me/lowland-mmu
+taskset -pc 16-23 $$ >/dev/null
+source browser-env.sh
+r=compiler/regions
+events='cpu_core/cycles/u,cpu_core/instructions/u,cpu_core/icache_data.stalls/u,cpu_core/itlb_misses.walk_active/u,cpu_core/exe_activity.bound_on_loads/u,cpu_core/br_inst_retired.all_branches/u,cpu_core/br_misp_retired.all_branches/u,cpu_core/mem_inst_retired.all_loads/u'
+d=$(mktemp -d)
+export CONTROL=$d/ctl
+trap 'rm -f "$CONTROL";rmdir "$d"' EXIT
+mkfifo "$CONTROL"
+for work in parse make;do
+ for b in node firefox;do
+  arms=(ccstock lrfields lrbase lrpair)
+  if [ "$b" = firefox ];then arms=(lrpair lrbase lrfields ccstock);fi
+  if [ "$work" = make ];then arms=("${arms[2]}" "${arms[3]}" "${arms[0]}" "${arms[1]}");fi
+  for model in "${arms[@]}";do
+    out=$r/$work-$b-$model
+    if [ -s "$out.stat" ] && grep -q 'RESULT=0' "$out.log";then continue;fi
+    if [ "$b" = firefox ] && [ "$work" = make ] && [ -s "$out.log" ];then
+      echo "Keeping incomplete $out for recovery"
+      continue
+    fi
+    fs=$r/mmu-$work.cpio
+    if [ "$model" = ccstock ];then fs=$r/stock-$work.cpio;fi
+    cmd=(node compiler/perf.mjs "$fs" 4)
+    if [ "$b" = firefox ];then cmd=(node "$r/firefox.mjs" firefox "$model" "$fs");fi
+    echo "START $work $b $model $(date -u)"
+    if env MODEL="$model" taskset -c 0,2,4,6 perf stat --delay=-1 --control="fifo:$CONTROL" -e "$events" -x, -o "$out.stat" -- timeout 390 "${cmd[@]}" >"$out.log" 2>&1;then
+      grep -E 'TIMING (build|parse)|RESULT=' "$out.log"|tail -2
+    else
+      echo "ERROR $out"; tail -12 "$out.log"|cut -c1-149
+    fi
+    echo "END $work $b $model $(date -u)"
+  done
+ done
+done

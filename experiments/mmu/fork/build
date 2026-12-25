@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -eu
+extra=
+if test "${1:-demo}" = libc; then extra="--no-wasm-opt -Wl,--export=fork,--export=__main_argc_argv"; fi
+if test "${1:-demo}" = bench; then extra=-Wl,--export=measure,--export=direct,--export=fork_start; fi
+../mmucc $extra -fno-optimize-sibling-calls -Wl,--export-table,--export=leaf,--export=middle,--export=run,--export=child_restore,--export=finish_leaf,--export=finish_run,--export=__stack_pointer,--export=__tls_base -Wl,--export=push,--export=pop,--export=spawn,--export=record,--export=child_done "${1:-demo}".c support.c -o demo.wasm
+wasm2wat --enable-all --generate-names demo.wasm > raw.wat
+python3 transform.py "${2:-capture}"
+wat2wasm --enable-annotations --enable-threads --enable-exceptions guest.wat -o guest.wasm
+node --input-type=module -e "import {prepare_image} from '../smp-pkg/dist/images.js'; import {readFileSync} from 'node:fs'; prepare_image(readFileSync('guest.wasm'), null);"

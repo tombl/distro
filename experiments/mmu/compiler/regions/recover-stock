@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /home/me/lowland-mmu
+taskset -pc 16-23 $$ >/dev/null
+source browser-env.sh
+r=compiler/regions
+events='cpu_core/cycles/u,cpu_core/instructions/u,cpu_core/icache_data.stalls/u,cpu_core/itlb_misses.walk_active/u,cpu_core/exe_activity.bound_on_loads/u,cpu_core/br_inst_retired.all_branches/u,cpu_core/br_misp_retired.all_branches/u,cpu_core/mem_inst_retired.all_loads/u'
+d=$(mktemp -d)
+export CONTROL=$d/ctl
+trap 'rm -f "$CONTROL";rmdir "$d"' EXIT
+mkfifo "$CONTROL"
+model=${1:-ccstock}
+case "$model" in
+  ccstock) kind=stock;;
+  lrbase|lrpair|lrfields) kind=mmu;;
+  *) exit 2;;
+esac
+prefix=short-$model
+orig=$r/make-firefox-$model.log
+if [ ! -e "$orig" ] || grep -q 'RESULT=0' "$orig";then exit 0;fi
+python3 "$r/shorter.py" "$kind"
+count=2
+part=0
+for attempt in {1..7};do
+  out=$r/$prefix-$attempt
+  if [ ! -f "$out.log" ];then
+    echo "START $attempt $count $(date -u)"
+    GUEST_DEADLINE_MS=75000 taskset -c 0,2,4,6 perf stat --delay=-1 --control="fifo:$CONTROL" -e "$events" -x, -o "$out.stat" -- timeout 95 node "$r/firefox.mjs" firefox "$model" "$r/$kind-short$count.cpio" >"$out.log" 2>&1 || { tail -7 "$out.log"|cut -c1-138;continue; }
+  fi
+  if [ -s "$out.stat" ] && grep -q 'RESULT=0' "$out.log";then
+    grep -E 'TIMING build|RESULT=|ZLIB_VERIFIED' "$out.log"|tail -7
+    part=$((part+1))
+    if [ "$part" = 5 ];then exit 0;fi
+  fi
+done
+exit 1

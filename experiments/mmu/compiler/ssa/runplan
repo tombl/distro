@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+ulimit -s 49152
+for name in "$@"; do
+ for v in linear ssa; do
+  taskset -c 0 out/$v inputs/$name.wasm out/$name.$v.plan >logs/$name.$v
+  echo "$name $v $(cat logs/$name.$v)"
+ done
+done

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p logs
+node --version
+sha256sum ../smp-pkg/vmlinux.wasm
+for test in demo tree libc; do
+  ./build "$test"
+  wc -c demo.wasm guest.wasm
+  for n in 1 2 4; do
+    ./run "$n" | tee "logs/$test-$n.log"
+  done
+done
+for mode in direct capture; do
+  ./build bench "$mode"
+  cp guest.wasm "logs/$mode.wasm"
+  wc -c guest.wasm
+done
+i=0
+for mode in direct capture capture direct capture direct direct capture; do
+  cp "logs/$mode.wasm" guest.wasm
+  ./run 1 > "logs/$mode-$i.log"
+  echo "$mode $i $(tail -1 "logs/$mode-$i.log")"
+  (( i+=1 ))
+done
+python3 report.py

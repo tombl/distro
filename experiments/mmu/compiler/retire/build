@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -eu
+cd /home/me/lowland-mmu
+./mmucc -fno-optimize-sibling-calls -Idistro/distro/by-name/basic-init/tests compiler/retire/reader.c -o compiler/retire/root/bench
+cp -f mmu-busybox/bin/busybox compiler/retire/root/busybox
+cd compiler/retire/root
+cat >init <<'INIT'
+#!/busybox sh
+/bench
+echo RESULT=$?
+while :; do :; done
+INIT
+chmod +x init
+printf '%s\n' busybox bench init |cpio -oH newc --quiet >../ramfs

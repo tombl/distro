@@ -1,0 +1,1822 @@
+{
+  "inputs": {
+    "clang": {
+      "bytes": 64642780,
+      "sha256": "7828c87e5c41dacd02beef8a75d117820ddde3e4c14da9d0e641bfc21edb5a30"
+    },
+    "busybox": {
+      "bytes": 1248459,
+      "sha256": "02f5cb617bb75f95ae151f849010f49adb1c17301837e6f1b39373b1bfe136dc"
+    },
+    "rg": {
+      "bytes": 3102858,
+      "sha256": "cd352eba3fe7979f0af2f761b19d9e9f7c28ef77a9585b0b54c7ecdd51ddd211"
+    },
+    "sqlite": {
+      "bytes": 2100231,
+      "sha256": "e2f0e29537bd31baa02508dc5cd64e1b187fdce84ee10f1caefe854c4669aea1"
+    },
+    "timer": {
+      "bytes": 32398,
+      "sha256": "37c64761e51c849f55f5c3d6d8aa67f05f438205cf1734364afc7986a74f6a16"
+    }
+  },
+  "trials": {
+    "clang": {
+      "bin": {
+        "name": "clang",
+        "arm": "bin",
+        "cmd": [
+          "wasm-opt",
+          "inputs/clang.wasm",
+          "-o",
+          "out/clang.bin"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 5.2599,
+        "user_s": 4.8918,
+        "sys_s": 0.3128,
+        "rss_KiB": 1127280,
+        "output": 64642780,
+        "identical": true,
+        "node": true
+      },
+      "binssa": {
+        "name": "clang",
+        "arm": "binssa",
+        "cmd": [
+          "wasm-opt",
+          "inputs/clang.wasm",
+          "-o",
+          "out/clang.binssa",
+          "--ssa"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 15.6189,
+        "user_s": 15.1122,
+        "sys_s": 0.3558,
+        "rss_KiB": 1280444,
+        "output": 72118480,
+        "identical": false,
+        "node": true
+      },
+      "fixed": {
+        "name": "clang",
+        "arm": "fixed",
+        "cmd": [
+          "out/fixed",
+          "inputs/clang.wasm",
+          "out/clang.fixed",
+          "opt"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 16.7456,
+        "user_s": 16.4006,
+        "sys_s": 0.1693,
+        "rss_KiB": 356248,
+        "output": 89963493,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 1719278,
+          "same_slot": 442253,
+          "written_B": 6915088,
+          "same_slot_B": 1769012
+        }
+      },
+      "fixednoid": {
+        "name": "clang",
+        "arm": "fixednoid",
+        "cmd": [
+          "out/fixednoid",
+          "inputs/clang.wasm",
+          "out/clang.fixednoid",
+          "opt"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 16.9346,
+        "user_s": 16.5776,
+        "sys_s": 0.1811,
+        "rss_KiB": 352768,
+        "output": 88194329,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 1719278,
+          "same_slot": 442253,
+          "written_B": 5146076,
+          "same_slot_B": 1769012
+        }
+      },
+      "fork": {
+        "name": "clang",
+        "arm": "fork",
+        "cmd": [
+          "out/fork",
+          "inputs/clang.wasm",
+          "out/clang.fork",
+          "plain"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 12.8265,
+        "user_s": 12.4583,
+        "sys_s": 0.1675,
+        "rss_KiB": 466024,
+        "output": 103813799,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 5026194,
+          "same_slot": 1054597,
+          "written_B": 20435565,
+          "same_slot_B": 4271214
+        }
+      },
+      "merge": {
+        "name": "clang",
+        "arm": "merge",
+        "cmd": [
+          "out/fixed",
+          "inputs/clang.wasm",
+          "out/clang.merge",
+          "merge"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 14.5269,
+        "user_s": 14.1824,
+        "sys_s": 0.2051,
+        "rss_KiB": 508264,
+        "output": 155682034,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 17670862,
+          "same_slot": 1835467,
+          "written_B": 71860835,
+          "same_slot_B": 7402950
+        }
+      },
+      "noid": {
+        "name": "clang",
+        "arm": "noid",
+        "cmd": [
+          "out/noid",
+          "inputs/clang.wasm",
+          "out/clang.noid",
+          "plain"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 14.0949,
+        "user_s": 13.7728,
+        "sys_s": 0.1861,
+        "rss_KiB": 496156,
+        "output": 148294147,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 17714935,
+          "same_slot": 1875870,
+          "written_B": 64472984,
+          "same_slot_B": 7564562
+        }
+      },
+      "noidopt": {
+        "name": "clang",
+        "arm": "noidopt",
+        "cmd": [
+          "out/noid",
+          "inputs/clang.wasm",
+          "out/clang.noidopt",
+          "opt"
+        ],
+        "input": 64642780,
+        "rc": 101,
+        "wall_s": 0.0601,
+        "user_s": 0.0118,
+        "sys_s": 0.0468,
+        "rss_KiB": 164148
+      },
+      "opt": {
+        "name": "clang",
+        "arm": "opt",
+        "cmd": [
+          "out/waffle",
+          "inputs/clang.wasm",
+          "out/clang.opt",
+          "opt"
+        ],
+        "input": 64642780,
+        "rc": 101,
+        "wall_s": 0.0606,
+        "user_s": 0.0158,
+        "sys_s": 0.0435,
+        "rss_KiB": 164264
+      },
+      "phi": {
+        "name": "clang",
+        "arm": "phi",
+        "cmd": [
+          "out/fixed",
+          "inputs/clang.wasm",
+          "out/clang.phi",
+          "phi"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 14.7661,
+        "user_s": 14.4827,
+        "sys_s": 0.1406,
+        "rss_KiB": 356836,
+        "output": 89963528,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 1719278,
+          "same_slot": 442254,
+          "written_B": 6915080,
+          "same_slot_B": 1769016
+        }
+      },
+      "portal": {
+        "name": "clang",
+        "arm": "portal",
+        "cmd": [
+          "portal/target/release/ll-portal",
+          "inputs/clang.wasm",
+          "out/clang.portal"
+        ],
+        "input": 64642780,
+        "rc": 1,
+        "wall_s": 0.0497,
+        "user_s": 0.0101,
+        "sys_s": 0.0321,
+        "rss_KiB": 94820
+      },
+      "reencode": {
+        "name": "clang",
+        "arm": "reencode",
+        "cmd": [
+          "tools/target/release/round",
+          "reencode",
+          "inputs/clang.wasm",
+          "out/clang.reencode"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 0.7057,
+        "user_s": 0.6249,
+        "sys_s": 0.0665,
+        "rss_KiB": 179356,
+        "output": 64642780,
+        "identical": true,
+        "node": true
+      },
+      "waffle": {
+        "name": "clang",
+        "arm": "waffle",
+        "cmd": [
+          "out/waffle",
+          "inputs/clang.wasm",
+          "out/clang.waffle",
+          "plain"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 14.0206,
+        "user_s": 13.6964,
+        "sys_s": 0.1861,
+        "rss_KiB": 511020,
+        "output": 155859305,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 17714935,
+          "same_slot": 1875870,
+          "written_B": 72037546,
+          "same_slot_B": 7564562
+        }
+      },
+      "walrus": {
+        "name": "clang",
+        "arm": "walrus",
+        "cmd": [
+          "tools/target/release/round",
+          "walrus",
+          "inputs/clang.wasm",
+          "out/clang.walrus"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 3.5078,
+        "user_s": 2.7588,
+        "sys_s": 0.7115,
+        "rss_KiB": 3458996,
+        "output": 64793478,
+        "identical": false,
+        "node": true
+      },
+      "wirm": {
+        "name": "clang",
+        "arm": "wirm",
+        "cmd": [
+          "tools/target/release/round",
+          "wirm",
+          "inputs/clang.wasm",
+          "out/clang.wirm"
+        ],
+        "input": 64642780,
+        "rc": 0,
+        "wall_s": 2.659,
+        "user_s": 1.76,
+        "sys_s": 0.8733,
+        "rss_KiB": 4083584,
+        "output": 64642829,
+        "identical": false,
+        "node": true
+      }
+    },
+    "busybox": {
+      "bin": {
+        "name": "busybox",
+        "arm": "bin",
+        "cmd": [
+          "wasm-opt",
+          "inputs/busybox.wasm",
+          "-o",
+          "out/busybox.bin"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.1045,
+        "user_s": 0.0893,
+        "sys_s": 0.0107,
+        "rss_KiB": 31500,
+        "output": 1144641,
+        "identical": false,
+        "node": true
+      },
+      "binssa": {
+        "name": "busybox",
+        "arm": "binssa",
+        "cmd": [
+          "wasm-opt",
+          "inputs/busybox.wasm",
+          "-o",
+          "out/busybox.binssa",
+          "--ssa"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.2334,
+        "user_s": 0.2167,
+        "sys_s": 0.0128,
+        "rss_KiB": 34232,
+        "output": 1327146,
+        "identical": false,
+        "node": true
+      },
+      "fixed": {
+        "name": "busybox",
+        "arm": "fixed",
+        "cmd": [
+          "out/fixed",
+          "inputs/busybox.wasm",
+          "out/busybox.fixed",
+          "opt"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.296,
+        "user_s": 0.285,
+        "sys_s": 0.006,
+        "rss_KiB": 11984,
+        "output": 1579083,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 38279,
+          "same_slot": 9602,
+          "written_B": 156391,
+          "same_slot_B": 38408
+        }
+      },
+      "fixednoid": {
+        "name": "busybox",
+        "arm": "fixednoid",
+        "cmd": [
+          "out/fixednoid",
+          "inputs/busybox.wasm",
+          "out/busybox.fixednoid",
+          "opt"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.2963,
+        "user_s": 0.2873,
+        "sys_s": 0.005,
+        "rss_KiB": 11936,
+        "output": 1540657,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 38279,
+          "same_slot": 9602,
+          "written_B": 117983,
+          "same_slot_B": 38408
+        }
+      },
+      "fork": {
+        "name": "busybox",
+        "arm": "fork",
+        "cmd": [
+          "out/fork",
+          "inputs/busybox.wasm",
+          "out/busybox.fork",
+          "plain"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.2321,
+        "user_s": 0.2183,
+        "sys_s": 0.009,
+        "rss_KiB": 12096,
+        "output": 1715565,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 71276,
+          "same_slot": 17368,
+          "written_B": 288304,
+          "same_slot_B": 69472
+        }
+      },
+      "merge": {
+        "name": "busybox",
+        "arm": "merge",
+        "cmd": [
+          "out/fixed",
+          "inputs/busybox.wasm",
+          "out/busybox.merge",
+          "merge"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.2671,
+        "user_s": 0.2596,
+        "sys_s": 0.0039,
+        "rss_KiB": 13844,
+        "output": 2426692,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 245214,
+          "same_slot": 35140,
+          "written_B": 985636,
+          "same_slot_B": 140820
+        }
+      },
+      "noid": {
+        "name": "busybox",
+        "arm": "noid",
+        "cmd": [
+          "out/noid",
+          "inputs/busybox.wasm",
+          "out/busybox.noid",
+          "plain"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.2502,
+        "user_s": 0.236,
+        "sys_s": 0.0059,
+        "rss_KiB": 13332,
+        "output": 2286847,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 247192,
+          "same_slot": 36882,
+          "written_B": 845784,
+          "same_slot_B": 147788
+        }
+      },
+      "noidopt": {
+        "name": "busybox",
+        "arm": "noidopt",
+        "cmd": [
+          "out/noid",
+          "inputs/busybox.wasm",
+          "out/busybox.noidopt",
+          "opt"
+        ],
+        "input": 1248459,
+        "rc": 101,
+        "wall_s": 0.0067,
+        "user_s": 0.0049,
+        "sys_s": 0.001,
+        "rss_KiB": 12628
+      },
+      "opt": {
+        "name": "busybox",
+        "arm": "opt",
+        "cmd": [
+          "out/waffle",
+          "inputs/busybox.wasm",
+          "out/busybox.opt",
+          "opt"
+        ],
+        "input": 1248459,
+        "rc": 101,
+        "wall_s": 0.0113,
+        "user_s": 0.0017,
+        "sys_s": 0.0043,
+        "rss_KiB": 9192
+      },
+      "phi": {
+        "name": "busybox",
+        "arm": "phi",
+        "cmd": [
+          "out/fixed",
+          "inputs/busybox.wasm",
+          "out/busybox.phi",
+          "phi"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.2648,
+        "user_s": 0.2565,
+        "sys_s": 0.005,
+        "rss_KiB": 12032,
+        "output": 1579899,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 38279,
+          "same_slot": 9635,
+          "written_B": 156263,
+          "same_slot_B": 38540
+        }
+      },
+      "portal": {
+        "name": "busybox",
+        "arm": "portal",
+        "cmd": [
+          "portal/target/release/ll-portal",
+          "inputs/busybox.wasm",
+          "out/busybox.portal"
+        ],
+        "input": 1248459,
+        "rc": 1,
+        "wall_s": 0.0043,
+        "user_s": 0.0022,
+        "sys_s": 0.0,
+        "rss_KiB": 9276
+      },
+      "reencode": {
+        "name": "busybox",
+        "arm": "reencode",
+        "cmd": [
+          "tools/target/release/round",
+          "reencode",
+          "inputs/busybox.wasm",
+          "out/busybox.reencode"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.0162,
+        "user_s": 0.0127,
+        "sys_s": 0.0011,
+        "rss_KiB": 9296,
+        "output": 1143244,
+        "identical": false,
+        "node": true
+      },
+      "waffle": {
+        "name": "busybox",
+        "arm": "waffle",
+        "cmd": [
+          "out/waffle",
+          "inputs/busybox.wasm",
+          "out/busybox.waffle",
+          "plain"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.2494,
+        "user_s": 0.2368,
+        "sys_s": 0.0039,
+        "rss_KiB": 13752,
+        "output": 2434693,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 247192,
+          "same_slot": 36882,
+          "written_B": 993572,
+          "same_slot_B": 147788
+        }
+      },
+      "walrus": {
+        "name": "busybox",
+        "arm": "walrus",
+        "cmd": [
+          "tools/target/release/round",
+          "walrus",
+          "inputs/busybox.wasm",
+          "out/busybox.walrus"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.066,
+        "user_s": 0.0455,
+        "sys_s": 0.0188,
+        "rss_KiB": 65600,
+        "output": 1145881,
+        "identical": false,
+        "node": true
+      },
+      "wirm": {
+        "name": "busybox",
+        "arm": "wirm",
+        "cmd": [
+          "tools/target/release/round",
+          "wirm",
+          "inputs/busybox.wasm",
+          "out/busybox.wirm"
+        ],
+        "input": 1248459,
+        "rc": 0,
+        "wall_s": 0.0543,
+        "user_s": 0.0389,
+        "sys_s": 0.014,
+        "rss_KiB": 75712,
+        "output": 1143293,
+        "identical": false,
+        "node": true
+      }
+    },
+    "rg": {
+      "bin": {
+        "name": "rg",
+        "arm": "bin",
+        "cmd": [
+          "wasm-opt",
+          "inputs/rg.wasm",
+          "-o",
+          "out/rg.bin",
+          "--enable-threads",
+          "--enable-bulk-memory",
+          "--enable-exception-handling",
+          "--enable-mutable-globals",
+          "--enable-sign-ext",
+          "--enable-reference-types",
+          "--enable-multivalue",
+          "--enable-nontrapping-float-to-int",
+          "--enable-simd",
+          "--enable-bulk-memory-opt"
+        ],
+        "input": 3102858,
+        "rc": 0,
+        "wall_s": 0.2081,
+        "user_s": 0.1859,
+        "sys_s": 0.0171,
+        "rss_KiB": 56468,
+        "output": 2968104,
+        "identical": false,
+        "node": true
+      },
+      "binssa": {
+        "name": "rg",
+        "arm": "binssa",
+        "cmd": [
+          "wasm-opt",
+          "inputs/rg.wasm",
+          "-o",
+          "out/rg.binssa",
+          "--ssa",
+          "--enable-threads",
+          "--enable-bulk-memory",
+          "--enable-exception-handling",
+          "--enable-mutable-globals",
+          "--enable-sign-ext",
+          "--enable-reference-types",
+          "--enable-multivalue",
+          "--enable-nontrapping-float-to-int",
+          "--enable-simd",
+          "--enable-bulk-memory-opt"
+        ],
+        "input": 3102858,
+        "rc": 0,
+        "wall_s": 0.5205,
+        "user_s": 0.4987,
+        "sys_s": 0.0157,
+        "rss_KiB": 64340,
+        "output": 3519541,
+        "identical": false,
+        "node": true
+      },
+      "opt": {
+        "name": "rg",
+        "arm": "opt",
+        "cmd": [
+          "out/waffle",
+          "inputs/rg.wasm",
+          "out/rg.opt",
+          "opt"
+        ],
+        "input": 3102858,
+        "rc": 101,
+        "wall_s": 0.066,
+        "user_s": 0.0567,
+        "sys_s": 0.0079,
+        "rss_KiB": 14060
+      },
+      "portal": {
+        "name": "rg",
+        "arm": "portal",
+        "cmd": [
+          "portal/target/release/ll-portal",
+          "inputs/rg.wasm",
+          "out/rg.portal"
+        ],
+        "input": 3102858,
+        "rc": 1,
+        "wall_s": 0.0045,
+        "user_s": 0.0,
+        "sys_s": 0.0029,
+        "rss_KiB": 9300
+      },
+      "reencode": {
+        "name": "rg",
+        "arm": "reencode",
+        "cmd": [
+          "tools/target/release/round",
+          "reencode",
+          "inputs/rg.wasm",
+          "out/rg.reencode"
+        ],
+        "input": 3102858,
+        "rc": 0,
+        "wall_s": 0.0303,
+        "user_s": 0.0231,
+        "sys_s": 0.0051,
+        "rss_KiB": 10528,
+        "output": 2968543,
+        "identical": false,
+        "node": true
+      },
+      "waffle": {
+        "name": "rg",
+        "arm": "waffle",
+        "cmd": [
+          "out/waffle",
+          "inputs/rg.wasm",
+          "out/rg.waffle",
+          "plain"
+        ],
+        "input": 3102858,
+        "rc": 0,
+        "wall_s": 0.4067,
+        "user_s": 0.391,
+        "sys_s": 0.0099,
+        "rss_KiB": 26712,
+        "output": 5482675,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 500086,
+          "same_slot": 68084,
+          "written_B": 2001940,
+          "same_slot_B": 272348
+        }
+      },
+      "walrus": {
+        "name": "rg",
+        "arm": "walrus",
+        "cmd": [
+          "tools/target/release/round",
+          "walrus",
+          "inputs/rg.wasm",
+          "out/rg.walrus"
+        ],
+        "input": 3102858,
+        "rc": 0,
+        "wall_s": 0.1183,
+        "user_s": 0.088,
+        "sys_s": 0.0279,
+        "rss_KiB": 139260,
+        "output": 2967719,
+        "identical": false,
+        "node": true
+      },
+      "wirm": {
+        "name": "rg",
+        "arm": "wirm",
+        "cmd": [
+          "tools/target/release/round",
+          "wirm",
+          "inputs/rg.wasm",
+          "out/rg.wirm"
+        ],
+        "input": 3102858,
+        "rc": 0,
+        "wall_s": 0.1122,
+        "user_s": 0.0643,
+        "sys_s": 0.0456,
+        "rss_KiB": 165648,
+        "output": 2968592,
+        "identical": false,
+        "node": true
+      }
+    },
+    "sqlite": {
+      "bin": {
+        "name": "sqlite",
+        "arm": "bin",
+        "cmd": [
+          "wasm-opt",
+          "inputs/sqlite.wasm",
+          "-o",
+          "out/sqlite.bin"
+        ],
+        "input": 2100231,
+        "rc": 0,
+        "wall_s": 0.1686,
+        "user_s": 0.1546,
+        "sys_s": 0.011,
+        "rss_KiB": 44152,
+        "output": 1905337,
+        "identical": false,
+        "node": true
+      },
+      "binssa": {
+        "name": "sqlite",
+        "arm": "binssa",
+        "cmd": [
+          "wasm-opt",
+          "inputs/sqlite.wasm",
+          "-o",
+          "out/sqlite.binssa",
+          "--ssa"
+        ],
+        "input": 2100231,
+        "rc": 0,
+        "wall_s": 0.4087,
+        "user_s": 0.3935,
+        "sys_s": 0.0109,
+        "rss_KiB": 51360,
+        "output": 2313664,
+        "identical": false,
+        "node": true
+      },
+      "opt": {
+        "name": "sqlite",
+        "arm": "opt",
+        "cmd": [
+          "out/waffle",
+          "inputs/sqlite.wasm",
+          "out/sqlite.opt",
+          "opt"
+        ],
+        "input": 2100231,
+        "rc": 101,
+        "wall_s": 0.0213,
+        "user_s": 0.0195,
+        "sys_s": 0.001,
+        "rss_KiB": 10016
+      },
+      "portal": {
+        "name": "sqlite",
+        "arm": "portal",
+        "cmd": [
+          "portal/target/release/ll-portal",
+          "inputs/sqlite.wasm",
+          "out/sqlite.portal"
+        ],
+        "input": 2100231,
+        "rc": 1,
+        "wall_s": 0.0045,
+        "user_s": 0.0009,
+        "sys_s": 0.0018,
+        "rss_KiB": 9304
+      },
+      "reencode": {
+        "name": "sqlite",
+        "arm": "reencode",
+        "cmd": [
+          "tools/target/release/round",
+          "reencode",
+          "inputs/sqlite.wasm",
+          "out/sqlite.reencode"
+        ],
+        "input": 2100231,
+        "rc": 0,
+        "wall_s": 0.0246,
+        "user_s": 0.02,
+        "sys_s": 0.0019,
+        "rss_KiB": 15264,
+        "output": 1967420,
+        "identical": false,
+        "node": true
+      },
+      "waffle": {
+        "name": "sqlite",
+        "arm": "waffle",
+        "cmd": [
+          "out/waffle",
+          "inputs/sqlite.wasm",
+          "out/sqlite.waffle",
+          "plain"
+        ],
+        "input": 2100231,
+        "rc": 0,
+        "wall_s": 0.4255,
+        "user_s": 0.4097,
+        "sys_s": 0.0089,
+        "rss_KiB": 22880,
+        "output": 4745897,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 554723,
+          "same_slot": 60787,
+          "written_B": 2226177,
+          "same_slot_B": 243148
+        }
+      },
+      "walrus": {
+        "name": "sqlite",
+        "arm": "walrus",
+        "cmd": [
+          "tools/target/release/round",
+          "walrus",
+          "inputs/sqlite.wasm",
+          "out/sqlite.walrus"
+        ],
+        "input": 2100231,
+        "rc": 0,
+        "wall_s": 0.1034,
+        "user_s": 0.082,
+        "sys_s": 0.0196,
+        "rss_KiB": 106572,
+        "output": 1965400,
+        "identical": false,
+        "node": true
+      },
+      "wirm": {
+        "name": "sqlite",
+        "arm": "wirm",
+        "cmd": [
+          "tools/target/release/round",
+          "wirm",
+          "inputs/sqlite.wasm",
+          "out/sqlite.wirm"
+        ],
+        "input": 2100231,
+        "rc": 0,
+        "wall_s": 0.0868,
+        "user_s": 0.0524,
+        "sys_s": 0.0327,
+        "rss_KiB": 125220,
+        "output": 1967453,
+        "identical": false,
+        "node": true
+      }
+    },
+    "timer": {
+      "bin": {
+        "name": "timer",
+        "arm": "bin",
+        "cmd": [
+          "wasm-opt",
+          "inputs/timer.wasm",
+          "-o",
+          "out/timer.bin"
+        ],
+        "input": 32398,
+        "rc": 0,
+        "wall_s": 0.0113,
+        "user_s": 0.0055,
+        "sys_s": 0.0011,
+        "rss_KiB": 15256,
+        "output": 32399,
+        "identical": false,
+        "node": true
+      },
+      "binssa": {
+        "name": "timer",
+        "arm": "binssa",
+        "cmd": [
+          "wasm-opt",
+          "inputs/timer.wasm",
+          "-o",
+          "out/timer.binssa",
+          "--ssa"
+        ],
+        "input": 32398,
+        "rc": 0,
+        "wall_s": 0.0118,
+        "user_s": 0.0078,
+        "sys_s": 0.0029,
+        "rss_KiB": 15256,
+        "output": 41321,
+        "identical": false,
+        "node": true
+      },
+      "opt": {
+        "name": "timer",
+        "arm": "opt",
+        "cmd": [
+          "out/waffle",
+          "inputs/timer.wasm",
+          "out/timer.opt",
+          "opt"
+        ],
+        "input": 32398,
+        "rc": 0,
+        "wall_s": 0.0102,
+        "user_s": 0.0073,
+        "sys_s": 0.0021,
+        "rss_KiB": 9364,
+        "output": 42468,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 1101,
+          "same_slot": 259,
+          "written_B": 4530,
+          "same_slot_B": 1036
+        }
+      },
+      "portal": {
+        "name": "timer",
+        "arm": "portal",
+        "cmd": [
+          "portal/target/release/ll-portal",
+          "inputs/timer.wasm",
+          "out/timer.portal"
+        ],
+        "input": 32398,
+        "rc": 1,
+        "wall_s": 0.0021,
+        "user_s": 0.0006,
+        "sys_s": 0.0006,
+        "rss_KiB": 9292
+      },
+      "reencode": {
+        "name": "timer",
+        "arm": "reencode",
+        "cmd": [
+          "tools/target/release/round",
+          "reencode",
+          "inputs/timer.wasm",
+          "out/timer.reencode"
+        ],
+        "input": 32398,
+        "rc": 0,
+        "wall_s": 0.0027,
+        "user_s": 0.0008,
+        "sys_s": 0.0008,
+        "rss_KiB": 15244,
+        "output": 32398,
+        "identical": true,
+        "node": true
+      },
+      "waffle": {
+        "name": "timer",
+        "arm": "waffle",
+        "cmd": [
+          "out/waffle",
+          "inputs/timer.wasm",
+          "out/timer.waffle",
+          "plain"
+        ],
+        "input": 32398,
+        "rc": 0,
+        "wall_s": 0.009,
+        "user_s": 0.006,
+        "sys_s": 0.002,
+        "rss_KiB": 9328,
+        "output": 70933,
+        "identical": false,
+        "node": true,
+        "transfer": {
+          "args": 8151,
+          "same_slot": 794,
+          "written_B": 32753,
+          "same_slot_B": 3176
+        }
+      },
+      "walrus": {
+        "name": "timer",
+        "arm": "walrus",
+        "cmd": [
+          "tools/target/release/round",
+          "walrus",
+          "inputs/timer.wasm",
+          "out/timer.walrus"
+        ],
+        "input": 32398,
+        "rc": 0,
+        "wall_s": 0.0036,
+        "user_s": 0.0019,
+        "sys_s": 0.0009,
+        "rss_KiB": 15256,
+        "output": 32358,
+        "identical": false,
+        "node": true
+      },
+      "wirm": {
+        "name": "timer",
+        "arm": "wirm",
+        "cmd": [
+          "tools/target/release/round",
+          "wirm",
+          "inputs/timer.wasm",
+          "out/timer.wirm"
+        ],
+        "input": 32398,
+        "rc": 0,
+        "wall_s": 0.0035,
+        "user_s": 0.0018,
+        "sys_s": 0.0009,
+        "rss_KiB": 15256,
+        "output": 32447,
+        "identical": false,
+        "node": true
+      }
+    }
+  },
+  "counts": {
+    "wasm": {
+      "size": 64642780,
+      "decl": 291112,
+      "get": 15036826,
+      "set": 2888398,
+      "tee": 2532342,
+      "brif": 1223781,
+      "control": 5154578,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10120635,
+      "alu": 3596635,
+      "other": 690607,
+      "header": 7002751,
+      "groups": 101259,
+      "locals": 433479,
+      "ops": 26732509,
+      "gets": 7518412,
+      "sets": 1444198,
+      "tees": 1266171,
+      "idx_extra": 4,
+      "accesses": 3904314,
+      "adjacent": 1411,
+      "brifs": 611275,
+      "ifs": 579547,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 20457566,
+      "control_B": 6378359
+    },
+    "reencode": {
+      "size": 64642780,
+      "decl": 291112,
+      "get": 15036826,
+      "set": 2888398,
+      "tee": 2532342,
+      "brif": 1223781,
+      "control": 5154578,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10120635,
+      "alu": 3596635,
+      "other": 690607,
+      "header": 7002751,
+      "groups": 101259,
+      "locals": 433479,
+      "ops": 26732509,
+      "gets": 7518412,
+      "sets": 1444198,
+      "tees": 1266171,
+      "idx_extra": 4,
+      "accesses": 3904314,
+      "adjacent": 1411,
+      "brifs": 611275,
+      "ifs": 579547,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 20457566,
+      "control_B": 6378359
+    },
+    "waffle": {
+      "size": 155859305,
+      "decl": 1933870,
+      "get": 56617551,
+      "set": 45240919,
+      "tee": 83428,
+      "brif": 39583,
+      "control": 14347997,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10345331,
+      "alu": 3596635,
+      "other": 537960,
+      "header": 7010916,
+      "groups": 922565,
+      "locals": 928567,
+      "ops": 71966727,
+      "gets": 27992622,
+      "sets": 22314486,
+      "tees": 41714,
+      "idx_extra": 1244254,
+      "accesses": 3904314,
+      "adjacent": 2525285,
+      "brifs": 19789,
+      "ifs": 1171033,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 101941898,
+      "control_B": 14387580
+    },
+    "noid": {
+      "size": 148294147,
+      "decl": 1933870,
+      "get": 52835270,
+      "set": 41458638,
+      "tee": 83428,
+      "brif": 39583,
+      "control": 14347997,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10345331,
+      "alu": 3596635,
+      "other": 537960,
+      "header": 7010320,
+      "groups": 922565,
+      "locals": 928567,
+      "ops": 68214987,
+      "gets": 26116752,
+      "sets": 20438616,
+      "tees": 41714,
+      "idx_extra": 1183172,
+      "accesses": 3904314,
+      "adjacent": 2441576,
+      "brifs": 19789,
+      "ifs": 1171033,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 94377336,
+      "control_B": 14387580
+    },
+    "binssa": {
+      "size": 72118480,
+      "decl": 306175,
+      "get": 16204034,
+      "set": 3365863,
+      "tee": 8347552,
+      "brif": 1223781,
+      "control": 5154578,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10120831,
+      "alu": 3596635,
+      "other": 690607,
+      "header": 7003309,
+      "groups": 106344,
+      "locals": 3612288,
+      "ops": 28848730,
+      "gets": 7537720,
+      "sets": 1463604,
+      "tees": 3343580,
+      "idx_extra": 3227641,
+      "accesses": 3904314,
+      "adjacent": 1411,
+      "brifs": 611275,
+      "ifs": 579547,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 27917449,
+      "control_B": 6378359
+    },
+    "fixed": {
+      "size": 89963493,
+      "decl": 1388678,
+      "get": 23939520,
+      "set": 12575926,
+      "tee": 83428,
+      "brif": 39583,
+      "control": 14347997,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10339438,
+      "alu": 3596631,
+      "other": 537960,
+      "header": 7009217,
+      "groups": 650042,
+      "locals": 656044,
+      "ops": 39913672,
+      "gets": 11969759,
+      "sets": 6287962,
+      "tees": 41714,
+      "idx_extra": 4,
+      "accesses": 3904314,
+      "adjacent": 2521697,
+      "brifs": 19789,
+      "ifs": 1171033,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 36598874,
+      "control_B": 14387580
+    },
+    "phi": {
+      "size": 89963528,
+      "decl": 1388678,
+      "get": 23939526,
+      "set": 12575932,
+      "tee": 83428,
+      "brif": 39583,
+      "control": 14347997,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10339457,
+      "alu": 3596635,
+      "other": 537960,
+      "header": 7009217,
+      "groups": 650042,
+      "locals": 656044,
+      "ops": 39913685,
+      "gets": 11969762,
+      "sets": 6287965,
+      "tees": 41714,
+      "idx_extra": 4,
+      "accesses": 3904314,
+      "adjacent": 2521700,
+      "brifs": 19789,
+      "ifs": 1171033,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 36598886,
+      "control_B": 14387580
+    },
+    "fork": {
+      "size": 103813799,
+      "decl": 1606580,
+      "get": 30763622,
+      "set": 19382110,
+      "tee": 83428,
+      "brif": 39583,
+      "control": 14347997,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10341139,
+      "alu": 3596635,
+      "other": 537960,
+      "header": 7009630,
+      "groups": 758944,
+      "locals": 764946,
+      "ops": 46546813,
+      "gets": 15284699,
+      "sets": 9604529,
+      "tees": 41714,
+      "idx_extra": 367276,
+      "accesses": 3904314,
+      "adjacent": 2564291,
+      "brifs": 19789,
+      "ifs": 1171033,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 50229160,
+      "control_B": 14387580
+    },
+    "merge": {
+      "size": 155682034,
+      "decl": 1933060,
+      "get": 56529405,
+      "set": 45152773,
+      "tee": 83428,
+      "brif": 39583,
+      "control": 14347997,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10345331,
+      "alu": 3596635,
+      "other": 537960,
+      "header": 7010747,
+      "groups": 922160,
+      "locals": 928162,
+      "ops": 71878581,
+      "gets": 27948549,
+      "sets": 22270413,
+      "tees": 41714,
+      "idx_extra": 1244254,
+      "accesses": 3904314,
+      "adjacent": 2481212,
+      "brifs": 19789,
+      "ifs": 1171033,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 101765606,
+      "control_B": 14387580
+    },
+    "fixednoid": {
+      "size": 88194329,
+      "decl": 1388678,
+      "get": 23055014,
+      "set": 11691420,
+      "tee": 83428,
+      "brif": 39583,
+      "control": 14347997,
+      "scalar": 12751028,
+      "call": 3354087,
+      "const": 10339438,
+      "alu": 3596631,
+      "other": 537960,
+      "header": 7009065,
+      "groups": 650042,
+      "locals": 656044,
+      "ops": 39029166,
+      "gets": 11527506,
+      "sets": 5845709,
+      "tees": 41714,
+      "idx_extra": 4,
+      "accesses": 3904314,
+      "adjacent": 2346722,
+      "brifs": 19789,
+      "ifs": 1171033,
+      "atomics": 2579,
+      "try": 594,
+      "local_ops_B": 34829862,
+      "control_B": 14387580
+    }
+  },
+  "plans": {
+    "clang": {
+      "linear": {
+        "sites": 3904314,
+        "bodies": 88594,
+        "lifted": 0,
+        "covered": 0,
+        "pairs": 1095210,
+        "extra": 0,
+        "missed": 0
+      },
+      "ssa": {
+        "sites": 3904314,
+        "bodies": 88594,
+        "lifted": 87112,
+        "covered": 3760885,
+        "pairs": 1116768,
+        "extra": 21558,
+        "missed": 0
+      }
+    },
+    "busybox": {
+      "linear": {
+        "sites": 43977,
+        "bodies": 3520,
+        "lifted": 0,
+        "covered": 0,
+        "pairs": 7852,
+        "extra": 0,
+        "missed": 0
+      },
+      "ssa": {
+        "sites": 43977,
+        "bodies": 3520,
+        "lifted": 3485,
+        "covered": 41790,
+        "pairs": 8109,
+        "extra": 257,
+        "missed": 0
+      }
+    },
+    "rg": {
+      "linear": {
+        "sites": 127424,
+        "bodies": 4452,
+        "lifted": 0,
+        "covered": 0,
+        "pairs": 38570,
+        "extra": 0,
+        "missed": 0
+      },
+      "ssa": {
+        "sites": 127424,
+        "bodies": 4452,
+        "lifted": 3966,
+        "covered": 87737,
+        "pairs": 38821,
+        "extra": 251,
+        "missed": 0
+      }
+    },
+    "sqlite": {
+      "linear": {
+        "sites": 98884,
+        "bodies": 3246,
+        "lifted": 0,
+        "covered": 0,
+        "pairs": 17671,
+        "extra": 0,
+        "missed": 0
+      },
+      "ssa": {
+        "sites": 98884,
+        "bodies": 3246,
+        "lifted": 3143,
+        "covered": 89809,
+        "pairs": 18065,
+        "extra": 394,
+        "missed": 0
+      }
+    },
+    "timer": {
+      "linear": {
+        "sites": 1142,
+        "bodies": 60,
+        "lifted": 0,
+        "covered": 0,
+        "pairs": 181,
+        "extra": 0,
+        "missed": 0
+      },
+      "ssa": {
+        "sites": 1142,
+        "bodies": 60,
+        "lifted": 50,
+        "covered": 655,
+        "pairs": 183,
+        "extra": 2,
+        "missed": 0
+      }
+    }
+  },
+  "emitted": {
+    "clang": {
+      "direct": {
+        "arm": "direct",
+        "name": "clang",
+        "ms": 2803.761268,
+        "hash": "6a42c30dff932f656916633bafe7156b492abd44b4b078f8704de0aa1ed39a29",
+        "bytes": 263299868,
+        "ok": true,
+        "groups": 372272,
+        "guards": 372272,
+        "covered": 1118353,
+        "ordinary": 2785961,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 746081
+      },
+      "linear": {
+        "arm": "linear",
+        "name": "clang",
+        "ms": 3377.703286,
+        "hash": "5fe81e17c8220b4a849a51914e86cd2f29fa1bef216ab314e49fbf3213f57bd8",
+        "bytes": 263282222,
+        "ok": true,
+        "groups": 372562,
+        "guards": 372562,
+        "covered": 1119031,
+        "ordinary": 2785283,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 746469
+      },
+      "ssa": {
+        "arm": "ssa",
+        "name": "clang",
+        "ms": 8742.770038999999,
+        "hash": "e24eaa81d0508573681c5ee24f0a8b78df9931be5db03e3bb5f015f71d2b0eb6",
+        "bytes": 263278659,
+        "ok": true,
+        "groups": 372631,
+        "guards": 372631,
+        "covered": 1119177,
+        "ordinary": 2785137,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 746546
+      }
+    },
+    "busybox": {
+      "direct": {
+        "arm": "direct",
+        "name": "busybox",
+        "ms": 186.040727,
+        "hash": "e0058777dc4e3446c82606506959aac4e4af5a1a7f7c3d665078d09ac321f4a2",
+        "bytes": 3573673,
+        "ok": true,
+        "groups": 2934,
+        "guards": 2934,
+        "covered": 8545,
+        "ordinary": 35432,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 5611
+      },
+      "linear": {
+        "arm": "linear",
+        "name": "busybox",
+        "ms": 206.951235,
+        "hash": "e0058777dc4e3446c82606506959aac4e4af5a1a7f7c3d665078d09ac321f4a2",
+        "bytes": 3573673,
+        "ok": true,
+        "groups": 2934,
+        "guards": 2934,
+        "covered": 8545,
+        "ordinary": 35432,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 5611
+      },
+      "ssa": {
+        "arm": "ssa",
+        "name": "busybox",
+        "ms": 372.539697,
+        "hash": "e0058777dc4e3446c82606506959aac4e4af5a1a7f7c3d665078d09ac321f4a2",
+        "bytes": 3573673,
+        "ok": true,
+        "groups": 2934,
+        "guards": 2934,
+        "covered": 8545,
+        "ordinary": 35432,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 5611
+      }
+    },
+    "rg": {
+      "direct": {
+        "arm": "direct",
+        "name": "rg",
+        "ms": 262.34853899999996,
+        "hash": "50a222777b80c204f76c74986a4b2b3aca850ac21b9a2c5f07f73624de876c6c",
+        "bytes": 9204213,
+        "ok": true,
+        "groups": 12137,
+        "guards": 12137,
+        "covered": 39941,
+        "ordinary": 87483,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 27804
+      },
+      "linear": {
+        "arm": "linear",
+        "name": "rg",
+        "ms": 316.75712400000003,
+        "hash": "50a222777b80c204f76c74986a4b2b3aca850ac21b9a2c5f07f73624de876c6c",
+        "bytes": 9204213,
+        "ok": true,
+        "groups": 12137,
+        "guards": 12137,
+        "covered": 39941,
+        "ordinary": 87483,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 27804
+      },
+      "ssa": {
+        "arm": "ssa",
+        "name": "rg",
+        "ms": 538.9055450000001,
+        "hash": "50a222777b80c204f76c74986a4b2b3aca850ac21b9a2c5f07f73624de876c6c",
+        "bytes": 9204213,
+        "ok": true,
+        "groups": 12137,
+        "guards": 12137,
+        "covered": 39941,
+        "ordinary": 87483,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 27804
+      }
+    },
+    "sqlite": {
+      "direct": {
+        "arm": "direct",
+        "name": "sqlite",
+        "ms": 260.31599,
+        "hash": "84320e899d75263afff99dbe2fbd510ff07385e017478e6680c7de2036edbb30",
+        "bytes": 7255406,
+        "ok": true,
+        "groups": 6879,
+        "guards": 6879,
+        "covered": 20388,
+        "ordinary": 78496,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 13509
+      },
+      "linear": {
+        "arm": "linear",
+        "name": "sqlite",
+        "ms": 324.758467,
+        "hash": "84320e899d75263afff99dbe2fbd510ff07385e017478e6680c7de2036edbb30",
+        "bytes": 7255406,
+        "ok": true,
+        "groups": 6879,
+        "guards": 6879,
+        "covered": 20388,
+        "ordinary": 78496,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 13509
+      },
+      "ssa": {
+        "arm": "ssa",
+        "name": "sqlite",
+        "ms": 543.244746,
+        "hash": "84320e899d75263afff99dbe2fbd510ff07385e017478e6680c7de2036edbb30",
+        "bytes": 7255406,
+        "ok": true,
+        "groups": 6879,
+        "guards": 6879,
+        "covered": 20388,
+        "ordinary": 78496,
+        "exits": 0,
+        "multi": 0,
+        "static_checks_saved": 13509
+      }
+    }
+  },
+  "cold": {
+    "direct": {
+      "guest_s": [
+        3.3722,
+        3.4095,
+        3.417345
+      ],
+      "load_s": [
+        2.74924,
+        2.79547,
+        2.81337
+      ],
+      "spawn_s": [
+        2.785985,
+        2.831865,
+        2.851145
+      ],
+      "median_s": 3.4095,
+      "median_load_s": 2.79547
+    },
+    "linear": {
+      "guest_s": [
+        3.881505,
+        3.88659,
+        3.882605
+      ],
+      "load_s": [
+        3.2688099999999998,
+        3.26261,
+        3.2828000000000004
+      ],
+      "spawn_s": [
+        3.30523,
+        3.30065,
+        3.32039
+      ],
+      "median_s": 3.882605,
+      "median_load_s": 3.2688099999999998
+    },
+    "ssa": {
+      "guest_s": [
+        9.2123,
+        9.107255,
+        9.207285
+      ],
+      "load_s": [
+        8.55655,
+        8.50399,
+        8.592600000000001
+      ],
+      "spawn_s": [
+        8.59399,
+        8.542795,
+        8.638175
+      ],
+      "median_s": 9.207285,
+      "median_load_s": 8.55655
+    }
+  },
+  "reference_boot": {
+    "source": true,
+    "reencode": true,
+    "walrus": true,
+    "wirm": false,
+    "normalized": true,
+    "binssa": true,
+    "waffle": true,
+    "fork": true,
+    "fixed": true,
+    "fixednoid": true
+  }
+}

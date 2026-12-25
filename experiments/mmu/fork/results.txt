@@ -1,0 +1,58 @@
+v26.15.0
+b4fc92dbf788dd8f68f9e663838ad21c7b6a16514cb082155746cfc8b2e71a88  ../smp-pkg/vmlinux.wasm
+Captured sites and live fields: [('$leaf', 0, ['$l1', '$p0']), ('$middle', 1, ['$spill0', '$p0', '$p1']), ('$run', 2, ['$l1', '$l2', '$p0'])]
+22445 demo.wasm
+22911 guest.wasm
+45356 total
+random: crng init done
+printk: legacy bootconsole [earlycon0] enabled
+Linux version 7.1.5+ (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #mmu01 SMP 2026-10-27
+fork ppid=30 child=31 wait=31 before=1 after=2 private=72 tls=22 got=776
+RESULT=0
+random: crng init done
+printk: legacy bootconsole [earlycon0] enabled
+Linux version 7.1.5+ (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #mmu01 SMP 2026-10-27
+fork ppid=41 child=42 wait=42 before=1 after=2 private=72 tls=22 got=776
+RESULT=0
+random: crng init done
+printk: legacy bootconsole [earlycon0] enabled
+Linux version 7.1.5+ (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #mmu01 SMP 2026-10-27
+fork ppid=54 child=55 wait=55 before=1 after=2 private=72 tls=22 got=776
+RESULT=0
+Captured sites and live fields: [('$leaf', 0, ['$l1', '$p0']), ('$middle', 1, ['$spill0', '$p0', '$p1']), ('$middle', 2, ['$spill0', '$p0']), ('$run', 3, ['$l1', '$l2', '$p0'])]
+22031 demo.wasm
+22619 guest.wasm
+44650 total
+random: crng init done
+printk: legacy bootconsole [earlycon0] enabled
+Linux version 7.1.5+ (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #mmu01 SMP 2026-10-27
+tree pids=30,32,31,33 before=1,2 after=2,4 activated=4 masks=f
+RESULT=0
+random: crng init done
+printk: legacy bootconsole [earlycon0] enabled
+Linux version 7.1.5+ (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #mmu01 SMP 2026-10-27
+tree pids=41,43,42,44 before=1,2 after=2,4 activated=4 masks=f
+RESULT=0
+random: crng init done
+printk: legacy bootconsole [earlycon0] enabled
+Linux version 7.1.5+ (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #mmu01 SMP 2026-10-27
+tree pids=55,57,56,58 before=1,2 after=2,4 activated=4 masks=f
+RESULT=0
+22458 guest.wasm
+Captured sites and live fields: [('$leaf', 0, ['$l1', '$p0']), ('$middle', 1, ['$l1']), ('$run', 2, ['$l1', '$p0'])]
+22860 guest.wasm
+direct 0 RESULT=0
+capture 1 RESULT=0
+capture 2 RESULT=0
+direct 3 RESULT=0
+capture 4 RESULT=0
+direct 5 RESULT=0
+direct 6 RESULT=0
+capture 7 RESULT=0
+Nearest rank p50/p90/max. Each cold row gives parent, child and waitpid elapsed from the same point.
+ 3 direct  nofork ns 74/82/88 cold µs 215/445/26050 22385/29820/33125 22890/30085/33335
+ 3 capture nofork ns 74/79/118 cold µs 240/890/32615 23070/28670/39095 23380/28945/39250
+17 direct  nofork ns 347/377/426 cold µs 210/450/29065 23200/28700/34250 23680/29255/35545
+17 capture nofork ns 328/371/461 cold µs 235/735/30505 22155/29410/49510 22310/29600/49685
+65 direct  nofork ns 1573/1674/1752 cold µs 200/470/27625 19415/27280/32395 19600/27740/32630
+65 capture nofork ns 1636/1700/3311 cold µs 255/2130/34490 24900/31240/37855 25090/31425/38185

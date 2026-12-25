@@ -1,0 +1,4 @@
+#!/busybox sh
+/guest fork-argv-proof
+echo RESULT=$?
+while :; do :; done

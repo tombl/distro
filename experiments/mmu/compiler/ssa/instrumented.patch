@@ -1,0 +1,164 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -32,6 +32,9 @@
+ expect-test = "1.5.1"
+ 
+ [features]
++resolve-inputs = []
++analysis = []
++skip-identity = []
+ default = []
+ 
+ # Enable parallelism in the backend via rayon.
+--- a/src/frontend.rs
++++ b/src/frontend.rs
+@@ -153,7 +153,8 @@
+     if ty.memory64 {
+         bail!(FrontendError::UnsupportedFeature("64-bit memory".into()));
+     }
+-    if ty.shared {
++    // Analysis builds only read types. They cannot serialize the indexed module.
++    if ty.shared && !cfg!(feature = "analysis") {
+         bail!(FrontendError::UnsupportedFeature("shared memory".into()));
+     }
+     Ok(MemoryData {
+@@ -714,6 +715,17 @@
+         let (op, offset) = item?;
+         let loc = debug_locs.get_loc(offset);
+         if builder.reachable {
++            // Record the original virtual-address operand before the pop.
++            // Keep offsets separate from DWARF and resolve aliases after sealing.
++            #[cfg(feature = "analysis")]
++            {
++                let opcode = body.as_bytes()[offset - body.range().start];
++                if matches!(opcode, 0x28..=0x3e) {
++                    let depth = if opcode >= 0x36 { 2 } else { 1 };
++                    let addr = builder.op_stack[builder.op_stack.len() - depth].1;
++                    builder.body.scalar_bases.push((u32::try_from(offset)?, addr));
++                }
++            }
+             builder.handle_op(op, loc)?;
+         } else {
+             builder.handle_op_unreachable(op)?;
+@@ -945,6 +957,10 @@
+                 pred,
+                 pred_value
+             );
++            // Compare the definitions reached by incoming values, even when
++            // the paths used distinct SSA placeholders for the same local.
++            #[cfg(feature = "resolve-inputs")]
++            let pred_value = body.resolve_alias(pred_value);
+             results.push(pred_value);
+         }
+ 
+--- a/src/ir/func.rs
++++ b/src/ir/func.rs
+@@ -148,6 +148,8 @@
+ /// representation.
+ #[derive(Clone, Debug, Default)]
+ pub struct FunctionBody {
++    #[cfg(feature = "analysis")]
++    pub scalar_bases: Vec<(u32, Value)>,
+     /// How many parameters the function has. (Their types are the
+     /// first `n_params` values in `locals`.)
+     pub n_params: usize,
+@@ -206,6 +208,8 @@
+             value_blocks,
+             value_locals: PerEntity::default(),
+             source_locs: PerEntity::default(),
++            #[cfg(feature = "analysis")]
++            scalar_bases: Vec::new(),
+         }
+     }
+ 
+--- a/src/ir/module.rs
++++ b/src/ir/module.rs
+@@ -399,6 +399,9 @@
+ 
+     /// Compile the module to Wasm bytecode.
+     pub fn to_wasm_bytes(&self) -> Result<Vec<u8>> {
++        if cfg!(feature = "analysis") {
++            anyhow::bail!("analysis-only build cannot re-emit module metadata");
++        }
+         backend::compile(self)
+     }
+ 
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -12,6 +12,14 @@
+ #[cfg(feature = "parallel")]
+ use rayon::prelude::*;
+ use std::borrow::Cow;
++use std::sync::atomic::{AtomicUsize,Ordering as Order};
++static MOVES: AtomicUsize=AtomicUsize::new(0);
++static IDENTITY: AtomicUsize=AtomicUsize::new(0);
++static TOTAL_BYTES: AtomicUsize=AtomicUsize::new(0);
++static IDENTITY_BYTES: AtomicUsize=AtomicUsize::new(0);
++pub fn transfers()->[usize;4] {
++ [MOVES.load(Order::Relaxed),IDENTITY.load(Order::Relaxed),TOTAL_BYTES.load(Order::Relaxed),IDENTITY_BYTES.load(Order::Relaxed)]
++}
+ use std::collections::VecDeque;
+ use std::convert::TryFrom;
+ use std::hash::Hash;
+@@ -209,6 +217,14 @@
+             }
+             WasmBlock::BlockParams { from, to } => {
+                 debug_assert_eq!(from.len(), to.len());
++                let before=func.byte_len();
++                let same=|v:Value, dest:Value| {
++                  let v=self.body.resolve_alias(v);
++                  ctx.locals.values[dest].len()==1 && !ctx.trees.remat.contains(&v) &&
++                  matches!(self.body.values[v], ValueDef::BlockParam(..) | ValueDef::Operator(..)) &&
++                  ctx.locals.values[v].len()==1 &&
++                  ctx.locals.values[v][0]==ctx.locals.values[dest][0]
++                };
+                 for (&from, &(to_ty, to)) in from.iter().zip(to.iter()) {
+                     if ctx.locals.values[to].is_empty() {
+                         continue;
+@@ -225,9 +241,18 @@
+                     if ctx.locals.values[from].len() == 1 {
+                         assert_eq!(from_ty, ctx.locals.locals[ctx.locals.values[from][0]]);
+                     }
++                    MOVES.fetch_add(1,Order::Relaxed);
++                    let equal=same(from,to);
++                    if equal {
++                        IDENTITY.fetch_add(1,Order::Relaxed);
++                        let idx=ctx.locals.values[to][0].index();
++                        IDENTITY_BYTES.fetch_add(2*(1+if idx==0{1}else{((usize::BITS-idx.leading_zeros())as usize+6)/7}),Order::Relaxed);
++                        #[cfg(feature="skip-identity")] continue;
++                    }
+                     self.lower_value(ctx, from, func);
+                 }
+-                for &(to_ty, to) in to.iter().rev() {
++                for (_idx, &(to_ty, to)) in to.iter().enumerate().rev() {
++                    #[cfg(feature="skip-identity")] if same(from[_idx],to) {continue;}
+                     if ctx.locals.values[to].is_empty() {
+                         continue;
+                     }
+@@ -236,6 +261,7 @@
+                     }
+                     self.lower_set_value(ctx, to, func);
+                 }
++                TOTAL_BYTES.fetch_add(func.byte_len()-before,Order::Relaxed);
+             }
+             WasmBlock::Return { values } => {
+                 for &value in &values[..] {
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -43,3 +43,5 @@
+ 
+ #[cfg(feature = "fuzzing")]
+ pub mod fuzzing;
++
++pub use backend::transfers;
+--- a/src/passes/merge_blocks.rs
++++ b/src/passes/merge_blocks.rs
+@@ -47,7 +47,7 @@
+                     pred.insts.append(&mut succ.insts);
+                     pred.terminator = succ.terminator;
+                     pred.succs = succ.succs;
+-                    pred.pos_in_succ_pred = succ.pos_in_pred_succ;
++                    pred.pos_in_succ_pred = succ.pos_in_succ_pred;
+ 
+                     // do NOT fall through, retry on the same block to inline succ blocks "recursively"
+                     continue;

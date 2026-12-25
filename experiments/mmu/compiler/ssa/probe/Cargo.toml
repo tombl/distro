@@ -1,0 +1,12 @@
+[package]
+name = "check-ssa"
+version = "0.0.1"
+edition = "2021"
+
+[dependencies]
+waffle={path="../waffle"}
+wasmparser={version="0.248",features=["features"]}
+
+[profile.dev]
+debug=0
+opt-level=1

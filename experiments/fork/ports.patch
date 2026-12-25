@@ -1,0 +1,138 @@
+diff --git a/distro/by-name/bash/package.nix b/distro/by-name/bash/package.nix
+index 62aa643c3..b5848d5cb 100644
+--- a/distro/by-name/bash/package.nix
++++ b/distro/by-name/bash/package.nix
+@@ -13,6 +13,8 @@
+ }:
+ 
+ let
++  fork = import ../../build-support/fork { inherit pkgs; };
++  libfork = fork.lib;
+   # Official GNU Bash 5.3 patch series, fetched the same way as nixpkgs.
+   gnuPatches =
+     map
+@@ -75,15 +77,7 @@ stdenv.mkDerivation (finalAttrs: {
+ 
+   patches = [
+     ./wasm-anonfile.patch
+-    ./wasm-callback-clone.patch
+-    ./wasm-execute-callbacks.patch
+-    ./wasm-fork-shim.patch
+     ./wasm-main.patch
+-    ./wasm-simple-command-clone.patch
+-    ./wasm-disk-command-clone.patch
+-    ./wasm-process-substitution-clone.patch
+-    ./wasm-coproc-clone.patch
+-    ./wasm-null-command-clone.patch
+   ];
+ 
+   depsBuildBuild = [ pkgs.stdenv.cc ];
+@@ -100,11 +94,6 @@ stdenv.mkDerivation (finalAttrs: {
+     ncurses
+   ];
+ 
+-  postPatch = ''
+-    cp ${./bash-clone.c} bash-clone.c
+-    cp ${./bash-clone.h} bash-clone.h
+-    cp ${./fork-shim.c} fork-shim.c
+-  '';
+ 
+   configureFlags = [
+     "--enable-static-link"
+@@ -132,11 +121,9 @@ stdenv.mkDerivation (finalAttrs: {
+     "bash_cv_wcontinued_broken=no"
+   ];
+ 
+-  # Bash links LOCAL_LIBS into the shell only. Preserve both paths as one
+-  # configure assignment; the temporary shim remains a loud link guard until
+-  # every make_child caller has a callback continuation.
+   preConfigure = ''
+-    configureFlagsArray+=("LOCAL_LIBS=./bash-clone.o ./fork-shim.o")
++    configureFlagsArray+=("LOCAL_LIBS=${libfork}/libfork.a")
++    export ac_cv_func_fork=yes ac_cv_func_fork_works=yes
+   '';
+ 
+   # Current build-platform GCC defaults to C23, where bool is a keyword.
+@@ -154,12 +141,8 @@ stdenv.mkDerivation (finalAttrs: {
+   # contain a call site, rather than just the final link. Bash's top-level
+   # .NOEXPORT prevents NIX_CFLAGS_COMPILE from reaching recursive make jobs,
+   # so these must be ordinary target CFLAGS.
+-  env.CFLAGS = "-g -O2 -mllvm -wasm-enable-sjlj";
++  env.CFLAGS = "-g -O2 -mllvm -wasm-enable-sjlj -include ${libfork}/fork-wasm.h";
+ 
+-  preBuild = ''
+-    $CC $CPPFLAGS $CFLAGS -c bash-clone.c -o bash-clone.o
+-    $CC $CPPFLAGS $CFLAGS -c fork-shim.c -o fork-shim.o
+-  '';
+ 
+   enableParallelBuilding = true;
+ 
+@@ -169,6 +152,13 @@ stdenv.mkDerivation (finalAttrs: {
+     test ! -e "$out/bin/sh"
+   '';
+ 
++  # Fixup may still rewrite the binary, so transform it last. The untransformed file is kept for measurements.
++  postFixup = ''
++    sed -i 's|-include ${libfork}/fork-wasm.h||' $out/bin/bashbug
++    install -D $out/bin/bash $out/share/bash.raw
++    ${fork.forkify}/bin/forkify $out/share/bash.raw $out/bin/bash
++  '';
++
+   passthru.apk = {
+     depends = [
+       "busybox"
+diff --git a/distro/by-name/git/package.nix b/distro/by-name/git/package.nix
+index dafb161e7..59cacee5c 100644
+--- a/distro/by-name/git/package.nix
++++ b/distro/by-name/git/package.nix
+@@ -13,6 +13,9 @@
+   vm-test,
+ }:
+ 
++let
++  fork = import ../../build-support/fork { inherit pkgs; };
++in
+ stdenv.mkDerivation (finalAttrs: {
+   pname = "git";
+   version = "2.55.0";
+@@ -41,7 +44,15 @@ stdenv.mkDerivation (finalAttrs: {
+   # daemonize() (used by `gc --daemonize` and git-daemon) is compiled out by
+   # NO_POSIX_GOODIES below, where it now fails loudly with ENOSYS rather than
+   # backgrounding -- there is no fork to background with.
+-  patches = [ ./run-command-posix-spawn.patch ];
++  env.NIX_CFLAGS_COMPILE = "-include ${fork.lib}/fork-wasm.h -DASYNC_IS_PROCESS";
++  env.NIX_LDFLAGS = "${fork.lib}/libfork.a";
++
++  # start_async() must be a process here, as upstream does without threads: the
++  # kernel refuses to fork while another thread runs, and git forks index-pack
++  # while its sideband demuxer is live. Everything else keeps its threads.
++  postPatch = ''
++    substituteInPlace run-command.c run-command.h compat/posix.h --replace-fail NO_PTHREADS ASYNC_IS_PROCESS
++  '';
+ 
+   # Do not recursively patch source shebangs: that also rewrites installed
+   # commands and hook templates to Nix interpreters which cannot exist in the
+@@ -127,7 +138,6 @@ stdenv.mkDerivation (finalAttrs: {
+     "NO_RUST=YesPlease"
+     "NO_MMAP=YesPlease"
+     "NO_REGEX=YesPlease"
+-    "NO_POSIX_GOODIES=YesPlease"
+     "NO_OPENSSL=YesPlease"
+     "NO_PERL=YesPlease"
+     "NO_TCLTK=YesPlease"
+@@ -156,6 +166,15 @@ stdenv.mkDerivation (finalAttrs: {
+   installTargets = [ "install" ];
+   installFlags = [ "DESTDIR=${placeholder "out"}" ];
+ 
++  postFixup = ''
++    find $out -type f -size +100k | while read -r f; do
++      if [ "$(head -c4 "$f" | od -An -tx1 | tr -d ' ')" = 0061736d ]; then
++        echo "$f"; mv "$f" "$f.raw"; ${fork.forkify}/bin/forkify "$f.raw" "$f"; chmod 755 "$f"
++        if [ "$(basename "$f")" = git ]; then install -D "$f.raw" $out/share/git.raw; fi; rm -f "$f.raw"
++      fi
++    done
++  '';
++
+   passthru.apk.depends = [
+     "busybox"
+     "ca-certificates"

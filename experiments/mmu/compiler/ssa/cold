@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+for r in 1 2;do
+ arms=(linear ssa direct)
+ if [ "$r" = 2 ];then arms=(ssa direct linear); fi
+ for v in "${arms[@]}";do
+  model="../compiler/${PWD##*/}/out/$v-host"
+  if [ "$v" = direct ];then model=rfields;fi
+  log=logs/boot-splice-$v-$r
+  if [ ! -f "$log" ];then
+    taskset -c 0,2,4,6 env MODEL="$model" timeout 90 node ../../models/test.mjs ../plan/one.cpio 4 >"$log" 2>&1
+  fi
+  grep -q '7ccaeb7542157689825599e66c94c8994fa6cf2e6c92d0ebdb8fac0f768a38b8  hello.o' "$log"
+  grep -q RESULT=0 "$log"
+  echo "$v $r $(grep TIMING "$log")"
+ done
+done

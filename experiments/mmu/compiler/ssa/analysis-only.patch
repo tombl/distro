@@ -1,0 +1,72 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -32,6 +32,7 @@
+ expect-test = "1.5.1"
+ 
+ [features]
++analysis = []
+ default = []
+ 
+ # Enable parallelism in the backend via rayon.
+--- a/src/frontend.rs
++++ b/src/frontend.rs
+@@ -153,7 +153,8 @@
+     if ty.memory64 {
+         bail!(FrontendError::UnsupportedFeature("64-bit memory".into()));
+     }
+-    if ty.shared {
++    // Analysis builds only read types. They cannot serialize the indexed module.
++    if ty.shared && !cfg!(feature = "analysis") {
+         bail!(FrontendError::UnsupportedFeature("shared memory".into()));
+     }
+     Ok(MemoryData {
+@@ -714,6 +715,17 @@
+         let (op, offset) = item?;
+         let loc = debug_locs.get_loc(offset);
+         if builder.reachable {
++            // Record the original virtual-address operand before the pop.
++            // Keep offsets separate from DWARF and resolve aliases after sealing.
++            #[cfg(feature = "analysis")]
++            {
++                let opcode = body.as_bytes()[offset - body.range().start];
++                if matches!(opcode, 0x28..=0x3e) {
++                    let depth = if opcode >= 0x36 { 2 } else { 1 };
++                    let addr = builder.op_stack[builder.op_stack.len() - depth].1;
++                    builder.body.scalar_bases.push((u32::try_from(offset)?, addr));
++                }
++            }
+             builder.handle_op(op, loc)?;
+         } else {
+             builder.handle_op_unreachable(op)?;
+--- a/src/ir/func.rs
++++ b/src/ir/func.rs
+@@ -148,6 +148,8 @@
+ /// representation.
+ #[derive(Clone, Debug, Default)]
+ pub struct FunctionBody {
++    #[cfg(feature = "analysis")]
++    pub scalar_bases: Vec<(u32, Value)>,
+     /// How many parameters the function has. (Their types are the
+     /// first `n_params` values in `locals`.)
+     pub n_params: usize,
+@@ -206,6 +208,8 @@
+             value_blocks,
+             value_locals: PerEntity::default(),
+             source_locs: PerEntity::default(),
++            #[cfg(feature = "analysis")]
++            scalar_bases: Vec::new(),
+         }
+     }
+ 
+--- a/src/ir/module.rs
++++ b/src/ir/module.rs
+@@ -399,6 +399,9 @@
+ 
+     /// Compile the module to Wasm bytecode.
+     pub fn to_wasm_bytes(&self) -> Result<Vec<u8>> {
++        if cfg!(feature = "analysis") {
++            anyhow::bail!("analysis-only build cannot re-emit module metadata");
++        }
+         backend::compile(self)
+     }
+ 

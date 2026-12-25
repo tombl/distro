@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+ulimit -s 49152
+cargo build --offline -j2 --release --manifest-path stat/Cargo.toml
+for f in clang:4131886 busybox:50969 rg:137562 sqlite:108292;do
+ n=${f%:*}
+ h=$(ls hist/"${f#*:}"-* |sort -t- -k2,2nr |head -1)
+ echo "$n $h"
+ stat/target/release/guard-study ../ssa/inputs/$n.wasm "$h" >out/$n.ops
+done

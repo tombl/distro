@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+[[ -e node_modules ]] || ln -s "$PWD/../../distro/packages/kernel/node_modules" node_modules
+mkdir -p logs hist
+python3 profile.py
+./image profile
+env HIST=$PWD/hist MODEL=../compiler/loops/prof taskset -c 0,2,4,6 timeout 120 node ../../models/test.mjs profile.cpio 4 >logs/profile 2>&1
+grep RESULT=0 logs/profile

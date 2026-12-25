@@ -1,0 +1,15 @@
+[package]
+name="ll-plan"
+version="0.1.0"
+edition="2021"
+
+[features]
+ssa=["dep:waffle"]
+[dependencies]
+wasmparser={version="=0.248.0",default-features=false,features=["features","simd","std"]}
+waffle={path="../waffle",optional=true,features=["analysis"]}
+[lib]
+crate-type=["rlib","cdylib"]
+[profile.release]
+panic="abort"
+strip=true

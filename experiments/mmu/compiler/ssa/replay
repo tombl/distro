@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Keep the experiment's relative paths, but give this run its own results.
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+ulimit -s 49152
+ulimit -c 0
+export CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=1 BINARYEN_CORES=1
+work=$(mktemp -d ../ssa-replay.XXXXXXXX)
+printf 'New workbench at %s\n' "$(realpath "$work")"
+mkdir -p "$work"/{out,logs,data}
+tar --exclude=target --exclude=__pycache__ --exclude=waffle/Cargo.lock -cf - \
+  plan portal probe tools waffle src inputs data/upstream.tgz \
+  build-probes buildplan check-splice bytes.sh boots-splice cold runplan \
+  *.mjs patches.py suite.py normalize.py emit.py boot.py chart.py summary.py |
+ tar -xf - -C "$work"
+cd "$work"
+python3 patches.py
+if [[ ${1:-} = --prepare-only ]];then exit 0;fi
+./build-probes
+./buildplan
+python3 suite.py busybox,clang,rg,timer,sqlite reencode,wirm,walrus,bin,binssa,waffle,portal,opt |tee logs/suite
+python3 suite.py busybox,clang noid,merge,phi,fixed,fork,fixednoid |tee logs/suite-extra
+./bytes.sh inputs/clang.wasm out/clang.{reencode,waffle,noid,binssa,fixed,phi,fork,merge,fixednoid} >data/clang.counts
+python3 normalize.py busybox clang
+for name in busybox timer; do
+ portal/target/release/ll-portal inputs/$name.wasm out/$name.lazy lazy
+done
+wasm-tools parse inputs/join.wat -o inputs/join.wasm
+for arm in waffle fork fixed; do
+ mode=plain
+ if [[ $arm = fixed ]];then mode=opt;fi
+ out/$arm inputs/join.wasm out/join.$arm "$mode" > logs/join.$arm
+done
+node verify.mjs
+python3 boot.py source reencode walrus wirm normalized binssa fixed waffle fork fixednoid |tee logs/boot
+./runplan timer busybox rg sqlite clang |tee logs/runplan
+for arm in linear ssa;do
+ for n in busybox rg sqlite clang; do
+  taskset -c 0 node planner-test.mjs "$arm" "$n" 1 >logs/wasm-$arm-$n
+ done
+done
+./check-splice |tee logs/splice-checks
+./boots-splice |tee logs/boots-splice
+./cold |tee logs/cold
+python3 summary.py
+python3 chart.py

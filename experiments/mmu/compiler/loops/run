@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+root=$PWD/../..
+export CONTROL=$PWD/logs/ctl-$$
+mkfifo "$CONTROL"; trap 'rm -f "$CONTROL"' EXIT
+events='cpu_core/cycles/u,cpu_core/instructions/u,cpu_core/icache_data.stalls/u,cpu_core/itlb_misses.walk_active/u,cpu_core/exe_activity.bound_on_loads/u,cpu_core/br_inst_retired.all_branches/u,cpu_core/br_misp_retired.all_branches/u,cpu_core/mem_inst_retired.all_loads/u'
+for m in "$@";do
+ model=${m%%:*}
+ out=logs/${m/:/-}
+ if [[ $model != r* ]];then model=../compiler/loops/$model;fi
+ if [[ -s $out.stat ]] && grep -q 'RESULT=0' "$out.log"; then continue;fi
+ echo "Begin $m $(date -u)"
+ cmd=(node ../perf.mjs "${FS:-bench}.cpio" 4)
+ if [[ ${ENGINE:-node} = firefox ]];then
+  source ../../browser-env.sh
+  cmd=(node ../regions/firefox.mjs firefox "../${m%%:*}" "${FS:-bench}.cpio")
+ fi
+ env MODEL="$model" taskset -c 0,2,4,6 perf stat --delay=-1 --control="fifo:$CONTROL" -e "$events" -x, -o "$out.stat" -- timeout 140 "${cmd[@]}" >"$out.log" 2>&1 || { tail -25 "$out.log";exit 1; }
+ grep -E 'RESULT=|TIMING (parse|gunzip|rg|sql) 0 ' "$out.log"
+done

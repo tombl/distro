@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -eu
+cd /home/me/lowland-mmu
+for m in "$@";do
+ f=compiler/retire/$m.log
+ taskset -c 0,2,4,6 env MODEL=$m timeout 90 node models/test.mjs compiler/retire/ramfs 4 >"$f" 2>&1 || { tail -10 "$f"|cut -c1-144; exit 1; }
+ grep CHECKS "$f"
+done

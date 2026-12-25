@@ -1,0 +1,12 @@
+# Predictions before testing the simple branch forms
+
+21 Dec 2026, 08:21 UTC, i9-12900KS P-cores.
+
+Intel 248966-050 §2.4 describes the Golden Cove load bandwidth and frontend. §3.4.1 rule 2 motivates a predicted fallthrough ahead of a data-dependent select. §3.6.3 concerns the independence of a load from *older stores*. It does not make the load's own address available. Predicting a successful permission check alone leaves the translation load feeding the final address. The processor still retires the compare and any shifts. These are hypotheses, tested below by intervening on the address producer.
+
+- On a resident pointer cycle, a fixed per-site displacement loaded independently of the current address should remove the second L1 lookup from the serial path. Expect fewer cycles with a load outstanding and no execution. The permission branch should almost never mispredict in the stable case. A 50% unstable site should lose on branch recovery and refills.
+- On grep I expect far less gain. The earlier prototype has high IPC, low L1D misses and much allocator activity. Fast address prediction may cost instructions, increase front-end demand and introduce unrelated alias stalls. Hot throughput should follow instruction count more closely than outstanding-load stalls. A predicted branch cannot remove this cost.
+- Test an equal-width inline cache at each static instruction, a conventional virtual page cache, and a predicted addend feeding only the guest address while the cache comparison resolves. No iteration recognition, coalescing or trusted code. Fast hits must remain valid at arbitrary placement. Look for conditional branches versus dataflow through cmov and for compare plus immediate-zero disp where variable.
+- TLB misses were scarce in the earlier grouped grep. Page size should matter little there, absent independently observed cache pressure. Test removing active polling on an isolated single vCPU, and charging at misses. Neither establishes SMP progress.
+
+08:51 UTC. Fixed-slot inverted tags are faster on grep and slower on sort. A mixed rule chosen solely by opcode, independent of mapping, may preserve both. Expect narrow reads and ordinary word reads to benefit most. Expect pointer updates and scattered writes to favor the virtual-page cache. Compare a fixed set of opcode classes and a partition by access type against all-site and all-VPN controls. Retain the same 8 KiB budget and periodic progress checks. No grouping, call-site inspection or profile feedback.

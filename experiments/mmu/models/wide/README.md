@@ -1,0 +1,5 @@
+# A zero-initializable, exact site tag
+
+09:03 UTC. The previous inverted tag saves instructions but accepts the top virtual page when both words are zero. In a 64-bit tag, extend the complement through the upper 32 bits. Zero-extend the guest address. A single unsigned compare then simultaneously checks validity, VPN and extent. A valid match yields 2^64 - 1 - offset. An empty slot can only produce a 32-bit result. Expect an x86-64 zero-extending mov at worst, preferably free if the VA producer already cleared bits 32–63. A single branch and constant-displacement loads should otherwise resemble the old 32-bit inverted check. A larger row may cause more misses on irregular code.
+
+All variants leave the first 4 KiB of the task's cache to the VPN check. The remaining 4 KiB contain 12-byte or 16-byte entries. The split-array variant has 8-byte aligned tags and a separate 4-byte displacement array. Only successful translations can populate these entries. A full clear on entry after generation change covers both arrays. All guest modules must use one layout.

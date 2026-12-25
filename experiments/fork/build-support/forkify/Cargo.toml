@@ -1,0 +1,10 @@
+[package]
+name = "forkify"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+wasmparser = "=0.248.0"
+wasm-encoder = { version = "=0.248.0", features = ["wasmparser"] }
+anyhow = "1"
+[profile.release]
+debug = 1

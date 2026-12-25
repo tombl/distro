@@ -1,5 +1,8 @@
 # Experimental: Linux virtual memory on one WebAssembly memory
 
+**The experiment ended in December 2026.** It missed its target of 1.5x NOMMU time.
+The [index](../experiments/README.md) says what was learned and how to resume.
+
 **Status: experimental, not for release.** This branch switches the kernel,
 musl and the JavaScript host to an MMU configuration together. NOMMU stays the
 supported configuration on `main`. The MMU build is functionally complete

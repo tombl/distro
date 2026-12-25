@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd /home/me/lowland-mmu
+taskset -pc 16-23 $$ >/dev/null
+r=compiler/regions
+for f in parse make; do
+ cat compiler/header "$r/$f" compiler/footer > compiler/init
+ for m in stock mmu;do
+  compiler/rootfs "$m" "$f"
+  cp compiler/ramfs "$r/$m-$f.cpio"
+ done
+done

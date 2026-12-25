@@ -1,0 +1,2 @@
+{"engine":"node","kind":"bash","arm":"base","w":"compute","round":0,"other":0.04,"keep":true,"cpio":"bash.base.cpio","ok":true,"ms":[183.2,132.3,130.2,127,127.9,126.8,126.3,126.2,126.7,128.3]}
+{"stopped":"machine never went idle","kept":1,"tossed":0}

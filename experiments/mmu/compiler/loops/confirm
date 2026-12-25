@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+python3 build.py
+python3 cached.py
+python3 cross.py
+node test.mjs >logs/checked
+./image search
+./image confirm-parse
+FS=search ./run basehot:v1 chunkhot:v1 chunkhot:v2 basehot:v2
+FS=search ENGINE=firefox ./run chunkhot:b1 basehot:b1 basehot:b2 chunkhot:b2
+FS=confirm-parse ./run rfields:t1 cross:t1 ssa:t1 chunk:t1 chunk:t2 ssa:t2 cross:t2 rfields:t2

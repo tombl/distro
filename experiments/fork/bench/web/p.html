@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8" />
+<script type="importmap">{ "imports": { "@lowland/bytes": "/lw/bytes/dist/index.js" } }</script>
+<script type="module">
+const q = new URLSearchParams(location.search), W = q.get("w"), iters = +q.get("iters"), ms = []; let bad = 0, buf = "", t0, m, over = false, log = "", exit;
+const end = () => { over = true; m?.kill(); };
+try {
+  const cpio = new Uint8Array(await (await fetch("/cpio/" + q.get("cpio"))).arrayBuffer());
+  const { bootMachine, bootConsole, consoleDevice, entropyDevice } = await import("/lw/kernel/dist/machine/index.js");
+  const out = () => { const d = new TextDecoder(); return new WritableStream({ write(x) { const now = performance.now(); buf += d.decode(x, { stream: true }); const l = buf.split(/\r?\n/); buf = l.pop();
+    for (const s of l) { const [k, n, r] = s.split(" "); if (k === "@B") { window.mark?.(+n, 1); t0 = performance.now(); } else if (k === "@E") { ms.push(+(now - t0).toFixed(1)); window.mark?.(+n, 0); if (r !== "0") bad++; } else if (k === "@DONE") end(); else { log += s + "\n"; const g = /GUEST-EXIT=(\d+)/.exec(s); if (g) { exit = +g[1]; end(); } if (/Kernel panic/.test(s)) end(); } } } }); };
+  m = await bootMachine({ cpus: +q.get("cpus"), args: ["quiet", `W=${W}`, `ITERS=${iters}`], plugins: [bootConsole(out()), consoleDevice(null, out()), entropyDevice(), { configure(s) { s.initramfs.add(cpio); } }] });
+  if (over) m.kill(); setTimeout(() => { log += "TIMEOUT"; end(); }, +(q.get("secs") ?? 100) * 1000); await m.exited.catch((e) => { log += e; });
+} catch (e) { log += e.stack || e; }
+const ok = W === "-" ? exit === 0 : ms.length === iters && !bad; window.__r = { ok, ms, log: ok ? undefined : log.slice(-900) };
+</script>

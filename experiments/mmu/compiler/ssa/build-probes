@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+export CARGO_BUILD_JOBS=2
+cargo build --locked --release --manifest-path tools/Cargo.toml
+cargo build --locked --release --manifest-path portal/Cargo.toml
+mkdir -p out logs data
+# Keep the unfixed variant in a private directory for the original assertion.
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+mkdir -p "$scratch/probe"
+cp -r probe/{Cargo.toml,Cargo.lock,src} "$scratch/probe"
+cp -r src/upstream "$scratch/waffle"
+patch -s -d "$scratch/waffle" -p1 <instrumented.patch
+patch -s -R -d "$scratch/waffle" -p1 <merge-blocks.patch
+for arm in waffle noid fixed fork fixednoid;do
+ flags=()
+ case $arm in
+   noid|fixednoid) flags=(--features waffle/skip-identity) ;;
+   fixed) patch -s -d "$scratch/waffle" -p1 <merge-blocks.patch ;;
+   fork) flags=(--features waffle/resolve-inputs) ;;
+ esac
+ cargo build --locked --release --manifest-path "$scratch/probe/Cargo.toml" "${flags[@]}"
+ cp "$scratch/probe/target/release/check-ssa" "out/$arm"
+done

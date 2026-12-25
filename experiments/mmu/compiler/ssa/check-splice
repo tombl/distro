@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+python3 emit.py
+node emit-test.mjs
+for n in busybox sqlite rg clang; do
+ for x in direct linear ssa; do
+   taskset -c 0 timeout 110 node emit.mjs "$x" "$n" >logs/splice-$n-$x 2>&1
+   cat logs/splice-$n-$x
+ done
+done

@@ -1,0 +1,7 @@
+[package]
+name = "address-sources"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+waffle={path="../loops/stat/waffle",features=["analysis","resolve-inputs"]}
+wasmparser = {version = "=0.248.0", default-features=false, features=["features","std","simd"]}

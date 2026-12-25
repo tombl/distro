@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+taskset -pc 16-23 $$ >/dev/null
+for v in direct linear ssa;do
+ model="../compiler/${PWD##*/}/out/$v-host"
+ if [ "$v" = direct ];then model=rfields;fi
+ if taskset -c 0,2,4,6 env MODEL="$model" timeout 90 node ../../models/test.mjs ../plan/one.cpio 4 >logs/boot-splice-$v 2>&1 && grep -q '7ccaeb7542157689825599e66c94c8994fa6cf2e6c92d0ebdb8fac0f768a38b8  hello.o' logs/boot-splice-$v && grep -q RESULT=0 logs/boot-splice-$v; then
+  echo "$v PASS"
+ else
+  echo "$v FAIL"
+  head -8 logs/boot-splice-$v |cut -c1-190
+ fi
+done

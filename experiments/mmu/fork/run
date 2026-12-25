@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")"
+cat ../mmu-busybox/bin/busybox > busybox.tmp
+chmod 755 busybox.tmp
+mv busybox.tmp busybox
+cat guest.wasm >guest
+cat >init <<'END'
+#!/busybox sh
+/guest fork-argv-proof
+echo RESULT=$?
+while :; do :; done
+END
+chmod +x init guest
+printf '%s\n' init busybox guest | cpio --quiet -oH newc >ramfs
+timeout 25 node boot.mjs ramfs "${1:-1}"
