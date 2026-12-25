@@ -1,0 +1,169 @@
+distro-base BENCH threads=1 size=16 ns=31
+distro-base BENCH threads=1 size=256 ns=87
+distro-base BENCH threads=1 size=4096 ns=72
+distro-base BENCH threads=1 size=32768 ns=330
+distro-base BENCH threads=1 size=131072 ns=5948
+distro-base BENCH threads=1 size=1048576 ns=101520
+distro-base BENCH threads=4 size=16 ns=61
+distro-base BENCH threads=4 size=256 ns=87
+distro-base BENCH threads=4 size=4096 ns=80
+distro-base BENCH threads=4 size=32768 ns=385
+distro-base BENCH threads=4 size=131072 ns=9237
+distro-base BENCH threads=4 size=1048576 ns=175064
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-base vm test passed
+distro-maps BENCH threads=1 size=16 ns=35
+distro-maps BENCH threads=1 size=256 ns=80
+distro-maps BENCH threads=1 size=4096 ns=78
+distro-maps BENCH threads=1 size=32768 ns=452
+distro-maps BENCH threads=1 size=131072 ns=5795
+distro-maps BENCH threads=1 size=1048576 ns=104295
+distro-maps BENCH threads=4 size=16 ns=52
+distro-maps BENCH threads=4 size=256 ns=65
+distro-maps BENCH threads=4 size=4096 ns=65
+distro-maps BENCH threads=4 size=32768 ns=159
+distro-maps BENCH threads=4 size=131072 ns=5184
+distro-maps BENCH threads=4 size=1048576 ns=50628
+distro-maps CAPACITY small=247000 KiB large=251953 KiB
+distro-maps vm test passed
+distro-base BENCH threads=1 size=16 ns=40
+distro-base BENCH threads=1 size=256 ns=75
+distro-base BENCH threads=1 size=4096 ns=79
+distro-base BENCH threads=1 size=32768 ns=443
+distro-base BENCH threads=1 size=131072 ns=5472
+distro-base BENCH threads=1 size=1048576 ns=107360
+distro-base BENCH threads=4 size=16 ns=40
+distro-base BENCH threads=4 size=256 ns=91
+distro-base BENCH threads=4 size=4096 ns=76
+distro-base BENCH threads=4 size=32768 ns=278
+distro-base BENCH threads=4 size=131072 ns=9336
+distro-base BENCH threads=4 size=1048576 ns=170385
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-base vm test passed
+distro-maps BENCH threads=1 size=16 ns=36
+distro-maps BENCH threads=1 size=256 ns=81
+distro-maps BENCH threads=1 size=4096 ns=72
+distro-maps BENCH threads=1 size=32768 ns=445
+distro-maps BENCH threads=1 size=131072 ns=5656
+distro-maps BENCH threads=1 size=1048576 ns=89575
+distro-maps BENCH threads=4 size=16 ns=53
+distro-maps BENCH threads=4 size=256 ns=108
+distro-maps BENCH threads=4 size=4096 ns=37
+distro-maps BENCH threads=4 size=32768 ns=404
+distro-maps BENCH threads=4 size=131072 ns=6680
+distro-maps BENCH threads=4 size=1048576 ns=49254
+distro-maps CAPACITY small=246000 KiB large=251953 KiB
+distro-maps vm test passed
+distro-base BENCH threads=1 size=16 ns=39
+distro-base BENCH threads=1 size=256 ns=79
+distro-base BENCH threads=1 size=4096 ns=72
+distro-base BENCH threads=1 size=32768 ns=440
+distro-base BENCH threads=1 size=131072 ns=5697
+distro-base BENCH threads=1 size=1048576 ns=102405
+distro-base BENCH threads=4 size=16 ns=66
+distro-base BENCH threads=4 size=256 ns=103
+distro-base BENCH threads=4 size=4096 ns=82
+distro-base BENCH threads=4 size=32768 ns=230
+distro-base BENCH threads=4 size=131072 ns=10122
+distro-base BENCH threads=4 size=1048576 ns=159695
+distro-base CAPACITY small=247000 KiB large=252148 KiB
+distro-base vm test passed
+distro-maps BENCH threads=1 size=16 ns=39
+distro-maps BENCH threads=1 size=256 ns=79
+distro-maps BENCH threads=1 size=4096 ns=77
+distro-maps BENCH threads=1 size=32768 ns=424
+distro-maps BENCH threads=1 size=131072 ns=5964
+distro-maps BENCH threads=1 size=1048576 ns=104505
+distro-maps BENCH threads=4 size=16 ns=50
+distro-maps BENCH threads=4 size=256 ns=75
+distro-maps BENCH threads=4 size=4096 ns=63
+distro-maps BENCH threads=4 size=32768 ns=294
+distro-maps BENCH threads=4 size=131072 ns=6747
+distro-maps BENCH threads=4 size=1048576 ns=55621
+distro-maps CAPACITY small=246000 KiB large=252148 KiB
+distro-maps vm test passed
+distro-base BENCH threads=1 size=16 ns=33
+distro-base BENCH threads=1 size=256 ns=81
+distro-base BENCH threads=1 size=4096 ns=78
+distro-base BENCH threads=1 size=32768 ns=322
+distro-base BENCH threads=1 size=131072 ns=6280
+distro-base BENCH threads=1 size=1048576 ns=121865
+distro-base BENCH threads=4 size=16 ns=39
+distro-base BENCH threads=4 size=256 ns=115
+distro-base BENCH threads=4 size=4096 ns=82
+distro-base BENCH threads=4 size=32768 ns=377
+distro-base BENCH threads=4 size=131072 ns=10949
+distro-base BENCH threads=4 size=1048576 ns=168421
+distro-base CAPACITY small=246000 KiB large=251953 KiB
+distro-base vm test passed
+distro-maps BENCH threads=1 size=16 ns=30
+distro-maps BENCH threads=1 size=256 ns=75
+distro-maps BENCH threads=1 size=4096 ns=93
+distro-maps BENCH threads=1 size=32768 ns=332
+distro-maps BENCH threads=1 size=131072 ns=5857
+distro-maps BENCH threads=1 size=1048576 ns=114920
+distro-maps BENCH threads=4 size=16 ns=53
+distro-maps BENCH threads=4 size=256 ns=96
+distro-maps BENCH threads=4 size=4096 ns=78
+distro-maps BENCH threads=4 size=32768 ns=326
+distro-maps BENCH threads=4 size=131072 ns=4297
+distro-maps BENCH threads=4 size=1048576 ns=59644
+distro-maps CAPACITY small=246000 KiB large=252148 KiB
+distro-maps vm test passed
+distro-base BENCH threads=1 size=16 ns=35
+distro-base BENCH threads=1 size=256 ns=79
+distro-base BENCH threads=1 size=4096 ns=57
+distro-base BENCH threads=1 size=32768 ns=412
+distro-base BENCH threads=1 size=131072 ns=5686
+distro-base BENCH threads=1 size=1048576 ns=130215
+distro-base BENCH threads=4 size=16 ns=46
+distro-base BENCH threads=4 size=256 ns=63
+distro-base BENCH threads=4 size=4096 ns=98
+distro-base BENCH threads=4 size=32768 ns=357
+distro-base BENCH threads=4 size=131072 ns=14045
+distro-base BENCH threads=4 size=1048576 ns=176832
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-base vm test passed
+distro-maps BENCH threads=1 size=16 ns=42
+distro-maps BENCH threads=1 size=256 ns=78
+distro-maps BENCH threads=1 size=4096 ns=78
+distro-maps BENCH threads=1 size=32768 ns=433
+distro-maps BENCH threads=1 size=131072 ns=5752
+distro-maps BENCH threads=1 size=1048576 ns=131975
+distro-maps BENCH threads=4 size=16 ns=59
+distro-maps BENCH threads=4 size=256 ns=88
+distro-maps BENCH threads=4 size=4096 ns=61
+distro-maps BENCH threads=4 size=32768 ns=403
+distro-maps BENCH threads=4 size=131072 ns=6824
+distro-maps BENCH threads=4 size=1048576 ns=60440
+distro-maps CAPACITY small=246000 KiB large=252148 KiB
+distro-maps vm test passed
+distro-base BENCH threads=1 size=16 ns=30
+distro-base BENCH threads=1 size=256 ns=84
+distro-base BENCH threads=1 size=4096 ns=98
+distro-base BENCH threads=1 size=32768 ns=424
+distro-base BENCH threads=1 size=131072 ns=6836
+distro-base BENCH threads=1 size=1048576 ns=117040
+distro-base BENCH threads=4 size=16 ns=65
+distro-base BENCH threads=4 size=256 ns=95
+distro-base BENCH threads=4 size=4096 ns=58
+distro-base BENCH threads=4 size=32768 ns=182
+distro-base BENCH threads=4 size=131072 ns=12201
+distro-base BENCH threads=4 size=1048576 ns=186191
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-base vm test passed
+distro-maps BENCH threads=1 size=16 ns=37
+distro-maps BENCH threads=1 size=256 ns=81
+distro-maps BENCH threads=1 size=4096 ns=62
+distro-maps BENCH threads=1 size=32768 ns=469
+distro-maps BENCH threads=1 size=131072 ns=6040
+distro-maps BENCH threads=1 size=1048576 ns=107855
+distro-maps BENCH threads=4 size=16 ns=57
+distro-maps BENCH threads=4 size=256 ns=107
+distro-maps BENCH threads=4 size=4096 ns=128
+distro-maps BENCH threads=4 size=32768 ns=427
+distro-maps BENCH threads=4 size=131072 ns=7372
+distro-maps BENCH threads=4 size=1048576 ns=59211
+distro-maps CAPACITY small=247000 KiB large=251953 KiB
+distro-maps vm test passed
+FINISHED

@@ -1,0 +1,246 @@
+BUILT 12:23:10
+distro-base BENCH threads=1 size=16 ns=46.3
+distro-base BENCH threads=1 size=4096 ns=91.8
+distro-base BENCH threads=1 size=32768 ns=419.8
+distro-base BENCH threads=1 size=65536 ns=941.3
+distro-base BENCH threads=2 size=16 ns=117.6
+distro-base BENCH threads=2 size=4096 ns=228.8
+distro-base BENCH threads=2 size=32768 ns=889.2
+distro-base BENCH threads=2 size=65536 ns=1652.8
+distro-base BENCH threads=4 size=16 ns=155.7
+distro-base BENCH threads=4 size=4096 ns=94.3
+distro-base BENCH threads=4 size=32768 ns=715.6
+distro-base BENCH threads=4 size=65536 ns=1579.1
+distro-maps BENCH threads=1 size=16 ns=46.4
+distro-maps BENCH threads=1 size=4096 ns=92.0
+distro-maps BENCH threads=1 size=32768 ns=426.1
+distro-maps BENCH threads=1 size=65536 ns=925.8
+distro-maps BENCH threads=2 size=16 ns=101.5
+distro-maps BENCH threads=2 size=4096 ns=220.6
+distro-maps BENCH threads=2 size=32768 ns=812.0
+distro-maps BENCH threads=2 size=65536 ns=1751.9
+distro-maps BENCH threads=4 size=16 ns=148.2
+distro-maps BENCH threads=4 size=4096 ns=299.9
+distro-maps BENCH threads=4 size=32768 ns=986.1
+distro-maps BENCH threads=4 size=65536 ns=1308.1
+ROUND 1
+distro-base BENCH threads=1 size=16 ns=44.6
+distro-base BENCH threads=1 size=4096 ns=90.0
+distro-base BENCH threads=1 size=32768 ns=423.7
+distro-base BENCH threads=1 size=65536 ns=913.2
+distro-base BENCH threads=2 size=16 ns=44.0
+distro-base BENCH threads=2 size=4096 ns=132.3
+distro-base BENCH threads=2 size=32768 ns=469.0
+distro-base BENCH threads=2 size=65536 ns=985.8
+distro-base BENCH threads=4 size=16 ns=57.0
+distro-base BENCH threads=4 size=4096 ns=117.5
+distro-base BENCH threads=4 size=32768 ns=462.8
+distro-base BENCH threads=4 size=65536 ns=1101.6
+distro-maps BENCH threads=1 size=16 ns=44.9
+distro-maps BENCH threads=1 size=4096 ns=92.8
+distro-maps BENCH threads=1 size=32768 ns=440.8
+distro-maps BENCH threads=1 size=65536 ns=969.0
+distro-maps BENCH threads=2 size=16 ns=111.7
+distro-maps BENCH threads=2 size=4096 ns=213.7
+distro-maps BENCH threads=2 size=32768 ns=651.0
+distro-maps BENCH threads=2 size=65536 ns=2598.9
+distro-maps BENCH threads=4 size=16 ns=57.1
+distro-maps BENCH threads=4 size=4096 ns=131.0
+distro-maps BENCH threads=4 size=32768 ns=400.4
+distro-maps BENCH threads=4 size=65536 ns=1187.5
+ROUND 2
+distro-base BENCH threads=1 size=16 ns=46.6
+distro-base BENCH threads=1 size=4096 ns=91.8
+distro-base BENCH threads=1 size=32768 ns=431.2
+distro-base BENCH threads=1 size=65536 ns=946.8
+distro-base BENCH threads=2 size=16 ns=121.0
+distro-base BENCH threads=2 size=4096 ns=231.1
+distro-base BENCH threads=2 size=32768 ns=786.2
+distro-base BENCH threads=2 size=65536 ns=1553.4
+distro-base BENCH threads=4 size=16 ns=179.8
+distro-base BENCH threads=4 size=4096 ns=216.8
+distro-base BENCH threads=4 size=32768 ns=906.5
+distro-base BENCH threads=4 size=65536 ns=1209.1
+distro-maps BENCH threads=1 size=16 ns=46.8
+distro-maps BENCH threads=1 size=4096 ns=95.8
+distro-maps BENCH threads=1 size=32768 ns=442.0
+distro-maps BENCH threads=1 size=65536 ns=960.7
+distro-maps BENCH threads=2 size=16 ns=114.0
+distro-maps BENCH threads=2 size=4096 ns=119.2
+distro-maps BENCH threads=2 size=32768 ns=641.0
+distro-maps BENCH threads=2 size=65536 ns=1646.7
+distro-maps BENCH threads=4 size=16 ns=150.8
+distro-maps BENCH threads=4 size=4096 ns=318.9
+distro-maps BENCH threads=4 size=32768 ns=993.6
+distro-maps BENCH threads=4 size=65536 ns=1257.0
+ROUND 3
+distro-base BENCH threads=1 size=16 ns=54.3
+distro-base BENCH threads=1 size=4096 ns=92.8
+distro-base BENCH threads=1 size=32768 ns=857.2
+distro-base BENCH threads=1 size=65536 ns=2028.8
+distro-base BENCH threads=2 size=16 ns=38.3
+distro-base BENCH threads=2 size=4096 ns=111.2
+distro-base BENCH threads=2 size=32768 ns=513.8
+distro-base BENCH threads=2 size=65536 ns=541.2
+distro-base BENCH threads=4 size=16 ns=132.9
+distro-base BENCH threads=4 size=4096 ns=252.0
+distro-base BENCH threads=4 size=32768 ns=966.9
+distro-base BENCH threads=4 size=65536 ns=1343.8
+distro-maps BENCH threads=1 size=16 ns=43.0
+distro-maps BENCH threads=1 size=4096 ns=91.8
+distro-maps BENCH threads=1 size=32768 ns=425.8
+distro-maps BENCH threads=1 size=65536 ns=971.7
+distro-maps BENCH threads=2 size=16 ns=104.6
+distro-maps BENCH threads=2 size=4096 ns=154.4
+distro-maps BENCH threads=2 size=32768 ns=699.2
+distro-maps BENCH threads=2 size=65536 ns=1567.2
+distro-maps BENCH threads=4 size=16 ns=132.4
+distro-maps BENCH threads=4 size=4096 ns=297.3
+distro-maps BENCH threads=4 size=32768 ns=956.3
+distro-maps BENCH threads=4 size=65536 ns=1248.8
+ROUND 4
+distro-base BENCH threads=1 size=16 ns=45.2
+distro-base BENCH threads=1 size=4096 ns=90.8
+distro-base BENCH threads=1 size=32768 ns=422.4
+distro-base BENCH threads=1 size=65536 ns=940.8
+distro-base BENCH threads=2 size=16 ns=110.1
+distro-base BENCH threads=2 size=4096 ns=246.8
+distro-base BENCH threads=2 size=32768 ns=846.2
+distro-base BENCH threads=2 size=65536 ns=1493.4
+distro-base BENCH threads=4 size=16 ns=142.3
+distro-base BENCH threads=4 size=4096 ns=259.6
+distro-base BENCH threads=4 size=32768 ns=1103.4
+distro-base BENCH threads=4 size=65536 ns=1435.7
+distro-maps BENCH threads=1 size=16 ns=45.0
+distro-maps BENCH threads=1 size=4096 ns=95.2
+distro-maps BENCH threads=1 size=32768 ns=475.7
+distro-maps BENCH threads=1 size=65536 ns=937.5
+distro-maps BENCH threads=2 size=16 ns=103.2
+distro-maps BENCH threads=2 size=4096 ns=275.2
+distro-maps BENCH threads=2 size=32768 ns=776.5
+distro-maps BENCH threads=2 size=65536 ns=1509.1
+distro-maps BENCH threads=4 size=16 ns=151.9
+distro-maps BENCH threads=4 size=4096 ns=233.0
+distro-maps BENCH threads=4 size=32768 ns=941.1
+distro-maps BENCH threads=4 size=65536 ns=1274.0
+ROUND 5
+distro-base BENCH threads=1 size=16 ns=47.1
+distro-base BENCH threads=1 size=4096 ns=93.5
+distro-base BENCH threads=1 size=32768 ns=424.8
+distro-base BENCH threads=1 size=65536 ns=944.7
+distro-base BENCH threads=2 size=16 ns=125.3
+distro-base BENCH threads=2 size=4096 ns=224.8
+distro-base BENCH threads=2 size=32768 ns=832.1
+distro-base BENCH threads=2 size=65536 ns=1831.5
+distro-base BENCH threads=4 size=16 ns=177.1
+distro-base BENCH threads=4 size=4096 ns=268.7
+distro-base BENCH threads=4 size=32768 ns=897.8
+distro-base BENCH threads=4 size=65536 ns=1240.5
+distro-maps BENCH threads=1 size=16 ns=44.9
+distro-maps BENCH threads=1 size=4096 ns=91.4
+distro-maps BENCH threads=1 size=32768 ns=430.1
+distro-maps BENCH threads=1 size=65536 ns=907.0
+distro-maps BENCH threads=2 size=16 ns=96.9
+distro-maps BENCH threads=2 size=4096 ns=234.2
+distro-maps BENCH threads=2 size=32768 ns=718.7
+distro-maps BENCH threads=2 size=65536 ns=1505.1
+distro-maps BENCH threads=4 size=16 ns=141.9
+distro-maps BENCH threads=4 size=4096 ns=295.4
+distro-maps BENCH threads=4 size=32768 ns=925.7
+distro-maps BENCH threads=4 size=65536 ns=1264.6
+ROUND 6
+distro-base BENCH threads=1 size=16 ns=42.6
+distro-base BENCH threads=1 size=4096 ns=89.8
+distro-base BENCH threads=1 size=32768 ns=433.7
+distro-base BENCH threads=1 size=65536 ns=983.8
+distro-base BENCH threads=2 size=16 ns=117.2
+distro-base BENCH threads=2 size=4096 ns=219.9
+distro-base BENCH threads=2 size=32768 ns=832.8
+distro-base BENCH threads=2 size=65536 ns=1525.2
+distro-base BENCH threads=4 size=16 ns=166.0
+distro-base BENCH threads=4 size=4096 ns=321.5
+distro-base BENCH threads=4 size=32768 ns=1012.7
+distro-base BENCH threads=4 size=65536 ns=1327.1
+distro-maps BENCH threads=1 size=16 ns=51.2
+distro-maps BENCH threads=1 size=4096 ns=95.8
+distro-maps BENCH threads=1 size=32768 ns=438.3
+distro-maps BENCH threads=1 size=65536 ns=971.8
+distro-maps BENCH threads=2 size=16 ns=102.2
+distro-maps BENCH threads=2 size=4096 ns=239.9
+distro-maps BENCH threads=2 size=32768 ns=837.9
+distro-maps BENCH threads=2 size=65536 ns=1629.7
+distro-maps BENCH threads=4 size=16 ns=162.2
+distro-maps BENCH threads=4 size=4096 ns=323.1
+distro-maps BENCH threads=4 size=32768 ns=1029.1
+distro-maps BENCH threads=4 size=65536 ns=1398.4
+ROUND 7
+distro-base BENCH threads=1 size=16 ns=46.5
+distro-base BENCH threads=1 size=4096 ns=93.5
+distro-base BENCH threads=1 size=32768 ns=493.6
+distro-base BENCH threads=1 size=65536 ns=986.7
+distro-base BENCH threads=2 size=16 ns=113.4
+distro-base BENCH threads=2 size=4096 ns=195.0
+distro-base BENCH threads=2 size=32768 ns=758.2
+distro-base BENCH threads=2 size=65536 ns=1500.4
+distro-base BENCH threads=4 size=16 ns=169.1
+distro-base BENCH threads=4 size=4096 ns=284.2
+distro-base BENCH threads=4 size=32768 ns=1053.3
+distro-base BENCH threads=4 size=65536 ns=1455.8
+distro-maps BENCH threads=1 size=16 ns=48.5
+distro-maps BENCH threads=1 size=4096 ns=95.8
+distro-maps BENCH threads=1 size=32768 ns=444.0
+distro-maps BENCH threads=1 size=65536 ns=973.2
+distro-maps BENCH threads=2 size=16 ns=107.1
+distro-maps BENCH threads=2 size=4096 ns=246.6
+distro-maps BENCH threads=2 size=32768 ns=876.4
+distro-maps BENCH threads=2 size=65536 ns=1768.8
+distro-maps BENCH threads=4 size=16 ns=151.3
+distro-maps BENCH threads=4 size=4096 ns=279.4
+distro-maps BENCH threads=4 size=32768 ns=999.2
+distro-maps BENCH threads=4 size=65536 ns=1391.1
+ROUND 8
+ALLDONE
+BENCHED 12:39:14
+== maps malloc-failure
+vm test passed
+== maps malloc-failure-control
+test failed: a failed malloc leaked its payload allocation
+vm test fail: the test exited with status 1
+== maps maps-vm-child
+OK CLONE_VM children that allocate and exit: 400
+OK children killed while allocating: 300
+OK vfork children that allocate and exit: 400
+vm test passed
+== maps maps-stress
+REUSE first=244 again=244
+vm test passed
+== maps realloc-large
+vm test passed
+== maps malloc
+== maps malloc-thread
+vm test passed
+FINALDONE
+== maps malloc-failure
+== maps brk
+vm test passed
+== maps clone-memory-limit
+vm test passed
+== maps user-memory-growth
+vm test passed
+== maps user-memory-rlimit
+vm test passed
+== maps remote-memory
+vm test passed
+== maps pthread-getattr-main
+vm test passed
+== maps clone-multithreaded-no-vm
+vm test passed
+== maps posix-spawn-stress
+vm test passed
+== maps spawn-stop
+vm test passed
+== maps cancel-blocked
+vm test passed
+== maps setjmp
+vm test passed
+ALLDONE 12:43:39

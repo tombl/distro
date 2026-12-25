@@ -1,0 +1,18 @@
+diff --git a/distro/by-name/clang/clang-test.sh b/distro/by-name/clang/clang-test.sh
+index 568eb4e..a743900 100755
+--- a/distro/by-name/clang/clang-test.sh
++++ b/distro/by-name/clang/clang-test.sh
+@@ -41,3 +41,13 @@ clang -c answer.c -o answer.o || fail "compiling answer"
+ llvm-ar rcs libanswer.a answer.o || fail "archiving"
+ clang main.c -L. -lanswer -o answer || fail "linking archive"
+ ./answer || fail "running archive program"
++
++# A link replaces a program that is running, as it does on other systems.
++printf '#include <unistd.h>\nint main(void) { sleep(60); return 0; }\n' >sleeper.c
++clang sleeper.c -o program || fail "compiling the running program"
++[ -e /dev/null ] || mknod /dev/null c 1 3 || fail "creating /dev/null"
++./program &
++clang hello.c -o program || fail "replacing a running program"
++kill -0 $! || fail "the old program ended early"
++[ "$(./program)" = "hello from guest clang" ] || fail "running the replaced program"
++kill $!

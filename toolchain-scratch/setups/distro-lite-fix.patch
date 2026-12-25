@@ -1,0 +1,313 @@
+# base: ea113ba5dde645bda57cbe02453b21176f977758
+# musl: distro/by-name/musl/src is a copy of a musl checkout, left out here
+diff --git a/distro/by-name/basic-init/package.nix b/distro/by-name/basic-init/package.nix
+index a84fe794..71a33735 100644
+--- a/distro/by-name/basic-init/package.nix
++++ b/distro/by-name/basic-init/package.nix
+@@ -196,6 +196,11 @@ in
+       auxv = installedCheck { name = "auxv"; };
+       boot = installedCheck { name = "boot"; };
+       brk = installedCheck { name = "brk"; };
++      v-overlap = installedCheck { name = "v-overlap"; };
++      v-huge = installedCheck { name = "v-huge"; };
++      v-lock = installedCheck { name = "v-lock"; };
++      v-huge-3g = installedCheck { name = "v-huge-3g"; source = "tests/v-huge.c"; maxMemory = 3 * 1024 * 1024 * 1024; };
++      brk-3g = installedCheck { name = "brk-3g"; source = "tests/brk.c"; maxMemory = 3 * 1024 * 1024 * 1024; };
+       cancellation = installedCheck { name = "cancellation"; };
+       c-cleanup = installedCheck {
+         name = "c-cleanup";
+diff --git a/distro/by-name/basic-init/tests/brk.c b/distro/by-name/basic-init/tests/brk.c
+index ca43d3e4..3166631e 100644
+--- a/distro/by-name/basic-init/tests/brk.c
++++ b/distro/by-name/basic-init/tests/brk.c
+@@ -1,9 +1,74 @@
+ #define _DEFAULT_SOURCE
+ #include "test.h"
+ 
++#include <stddef.h>
+ #include <stdint.h>
+ #include <unistd.h>
+ 
++/*
++ * A program that never frees gets musl's simple malloc, which takes its memory
++ * from the break. Nothing here may call free(), realloc() or calloc().
++ */
++static void check_malloc_beside_sbrk(void)
++{
++	enum { rounds = 96, step = 1021, own_size = 4097 };
++	unsigned char *block[rounds];
++	unsigned char *own[rounds];
++
++	for (size_t i = 0; i < rounds; i++) {
++		size_t size = 1 + i * step;
++
++		block[i] = malloc(size);
++		if (!block[i])
++			test_perror("malloc");
++		if (block[i] + size > (unsigned char *)sbrk(0))
++			test_fail("malloc returned memory past the break");
++		memset(block[i], 1 + i, size);
++
++		own[i] = NULL;
++		if (i % 3)
++			continue;
++		own[i] = sbrk(own_size);
++		if (own[i] == (void *)-1)
++			test_perror("sbrk");
++		memset(own[i], 0xff, own_size);
++	}
++	for (size_t i = 0; i < rounds; i++) {
++		for (size_t j = 0; j < 1 + i * step; j++)
++			if (block[i][j] != 1 + i)
++				test_fail("a malloc block was overwritten");
++		for (size_t j = 0; own[i] && j < own_size; j++)
++			if (own[i][j] != 0xff)
++				test_fail("malloc returned the program's sbrk memory");
++	}
++}
++
++static void check_malloc_near_2gb(void)
++{
++	enum { size = 100 };
++	unsigned char *earlier = malloc(size);
++	void *volatile huge;
++	void *before;
++
++	if (!earlier)
++		test_perror("malloc");
++	memset(earlier, 42, size);
++
++	/* Rounded up to a page, this is a negative number to sbrk. */
++	before = sbrk(0);
++	errno = 0;
++	huge = malloc(PTRDIFF_MAX);
++	if (huge)
++		test_fail("malloc of nearly 2 GB succeeded");
++	if (errno != ENOMEM)
++		test_perror("malloc of nearly 2 GB");
++	if (sbrk(0) != before)
++		test_fail("a failed malloc moved the break");
++	for (size_t i = 0; i < size; i++)
++		if (earlier[i] != 42)
++			test_fail("a failed malloc changed an earlier block");
++}
++
+ int main(void)
+ {
+ 	char message[96];
+@@ -25,6 +90,9 @@ int main(void)
+ 			 end, start + 1);
+ 		test_fail(message);
+ 	}
++	check_malloc_beside_sbrk();
++	check_malloc_near_2gb();
++	check_malloc_beside_sbrk();
+ 
+ 	test_pass();
+ }
+diff --git a/distro/by-name/basic-init/tests/user-memory-rlimit.c b/distro/by-name/basic-init/tests/user-memory-rlimit.c
+index 7a8b96d8..f568a1fe 100644
+--- a/distro/by-name/basic-init/tests/user-memory-rlimit.c
++++ b/distro/by-name/basic-init/tests/user-memory-rlimit.c
+@@ -27,6 +27,7 @@ static _Noreturn void run_bounded_child(size_t maximum_pages)
+ 	size_t growth;
+ 	size_t previous;
+ 	volatile unsigned char *last;
++	void *volatile block;
+ 
+ 	if (initial_pages >= maximum_pages)
+ 		test_fail("bounded exec did not start at the module minimum");
+@@ -43,6 +44,17 @@ static _Noreturn void run_bounded_child(size_t maximum_pages)
+ 		test_fail("grown user memory was not writable");
+ 	if (__builtin_wasm_memory_grow(0, 1) != SIZE_MAX)
+ 		test_fail("raw memory growth exceeded RLIMIT_AS");
++
++	/* This program never frees, so it has musl's simple malloc. */
++	errno = 0;
++	block = malloc(maximum_pages * (size_t)page_size);
++	if (block)
++		test_fail("malloc exceeded RLIMIT_AS");
++	if (errno != ENOMEM)
++		test_perror("malloc beyond RLIMIT_AS");
++	block = malloc(1);
++	if (!block)
++		test_perror("malloc after a failed malloc");
+ 	test_pass();
+ }
+ 
+diff --git a/distro/by-name/basic-init/tests/v-huge.c b/distro/by-name/basic-init/tests/v-huge.c
+new file mode 100644
+index 00000000..86d50b35
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/v-huge.c
+@@ -0,0 +1,22 @@
++#define _DEFAULT_SOURCE
++#include "test.h"
++#include <stdint.h>
++#include <unistd.h>
++int main(void)
++{
++	int down = 0;
++	if (!malloc(100)) test_perror("malloc");
++	for (int i = 0; i < 3; i++) {
++		char *before = sbrk(0), *after;
++		void *volatile big;
++		printf("HUGE %d: break %p\n", i, (void *)before); fflush(stdout);
++		errno = 0;
++		big = malloc(SIZE_MAX / 2);
++		int e = errno;
++		after = sbrk(0);
++		printf("HUGE %d: malloc %p errno %d break %p\n", i, big, e, (void *)after); fflush(stdout);
++		down |= after < before;
++	}
++	if (down) test_fail("the break moved down");
++	test_pass();
++}
+diff --git a/distro/by-name/basic-init/tests/v-lock.c b/distro/by-name/basic-init/tests/v-lock.c
+new file mode 100644
+index 00000000..7db8cb55
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/v-lock.c
+@@ -0,0 +1,22 @@
++#define _DEFAULT_SOURCE
++#include "test.h"
++#include <stdint.h>
++#include <unistd.h>
++/* libc.need_locks: makes LOCK take the lock in a program with one thread. */
++extern struct { char a, b, c; volatile signed char need_locks; } __libc;
++int main(void)
++{
++	void *volatile p;
++	__libc.need_locks = 1;
++	p = malloc(PTRDIFF_MAX);
++	if (p || errno != ENOMEM) test_fail("nearly 2 GB");
++	p = malloc(1);
++	if (!p) test_perror("malloc after nearly 2 GB");
++	p = malloc(1900u << 20);
++	if (p || errno != ENOMEM) test_fail("sbrk did not fail");
++	p = malloc(1);
++	if (!p) test_perror("malloc after sbrk failed");
++	if (__libc.need_locks != 1) test_fail("the lock was not in use");
++	printf("LOCK released on both paths\n");
++	test_pass();
++}
+diff --git a/distro/by-name/basic-init/tests/v-overlap.c b/distro/by-name/basic-init/tests/v-overlap.c
+new file mode 100644
+index 00000000..abcb1e73
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/v-overlap.c
+@@ -0,0 +1,96 @@
++#define _DEFAULT_SOURCE
++#include "test.h"
++
++#include <stddef.h>
++#include <stdint.h>
++#include <unistd.h>
++
++/*
++ * A program that never frees gets musl's simple malloc, which takes its memory
++ * from the break. Nothing here may call free(), realloc() or calloc().
++ */
++static void check_malloc_beside_sbrk(void)
++{
++	enum { rounds = 96, step = 1021, own_size = 4097 };
++	unsigned char *block[rounds];
++	unsigned char *own[rounds];
++
++	for (size_t i = 0; i < rounds; i++) {
++		size_t size = 1 + i * step;
++
++		block[i] = malloc(size);
++		if (!block[i])
++			test_perror("malloc");
++		memset(block[i], 1 + i, size);
++
++		own[i] = NULL;
++		if (i % 3)
++			continue;
++		own[i] = sbrk(own_size);
++		if (own[i] == (void *)-1)
++			test_perror("sbrk");
++		memset(own[i], 0xff, own_size);
++	}
++	for (size_t i = 0; i < rounds; i++) {
++		for (size_t j = 0; j < 1 + i * step; j++)
++			if (block[i][j] != 1 + i)
++				test_fail("a malloc block was overwritten");
++		for (size_t j = 0; own[i] && j < own_size; j++)
++			if (own[i][j] != 0xff)
++				test_fail("malloc returned the program's sbrk memory");
++	}
++}
++
++static void check_malloc_near_2gb(void)
++{
++	enum { size = 100 };
++	unsigned char *earlier = malloc(size);
++	void *volatile huge;
++	void *before;
++
++	if (!earlier)
++		test_perror("malloc");
++	memset(earlier, 42, size);
++
++	/* Rounded up to a page, this is a negative number to sbrk. */
++	before = sbrk(0);
++	errno = 0;
++	huge = malloc(PTRDIFF_MAX);
++	if (huge)
++		test_fail("malloc of nearly 2 GB succeeded");
++	if (errno != ENOMEM)
++		test_perror("malloc of nearly 2 GB");
++	if (sbrk(0) != before)
++		test_fail("a failed malloc moved the break");
++	for (size_t i = 0; i < size; i++)
++		if (earlier[i] != 42)
++			test_fail("a failed malloc changed an earlier block");
++}
++
++int main(void)
++{
++	char message[96];
++	char *start = sbrk(0);
++	char *end;
++	void *previous;
++
++	if (start == (void *)-1)
++		test_perror("sbrk");
++	previous = sbrk(1);
++	if (previous == (void *)-1)
++		test_perror("sbrk");
++	if (previous != start)
++		test_fail("sbrk did not return the previous break");
++	end = sbrk(0);
++	if (end != start + 1) {
++		snprintf(message, sizeof(message),
++			 "sbrk rounded the program break: got %p, want %p",
++			 end, start + 1);
++		test_fail(message);
++	}
++	check_malloc_beside_sbrk();
++	check_malloc_near_2gb();
++	check_malloc_beside_sbrk();
++
++	test_pass();
++}
+diff --git a/distro/by-name/musl/package.nix b/distro/by-name/musl/package.nix
+index 8e85602c..8fec8bd8 100644
+--- a/distro/by-name/musl/package.nix
++++ b/distro/by-name/musl/package.nix
+@@ -3,12 +3,7 @@
+   lib,
+   debug,
+   llvm-toolchain-unwrapped,
+-  src ? pkgs.fetchFromGitHub {
+-    owner = "tombl";
+-    repo = "musl";
+-    rev = "faecef080b0f0afb2280db25714b6ac0e25f2321";
+-    hash = "sha256-nrYQ4WSrz0pOTBV2Ea9OkFZm+7yfGvKLbCLOK1kCGiM=";
+-  },
++  src ? ./src,
+ }:
+ 
+ pkgs.stdenvNoCC.mkDerivation {

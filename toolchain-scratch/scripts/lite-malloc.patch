@@ -1,0 +1,81 @@
+diff --git a/src/malloc/lite_malloc.c b/src/malloc/lite_malloc.c
+index 18a290a2..d9830b84 100644
+--- a/src/malloc/lite_malloc.c
++++ b/src/malloc/lite_malloc.c
+@@ -7,10 +7,8 @@
+ #include "lock.h"
+ #include "syscall.h"
+ #include "fork_impl.h"
+-#include "atomic.h"
+ 
+ void *sbrk(intptr_t);
+-int brk(void *);
+ 
+ #define ALIGN 16
+ 
+@@ -41,7 +39,7 @@ volatile int *const __bump_lockptr = lock;
+ 
+ static void *__simple_malloc(size_t n)
+ {
+-	static uintptr_t brk_, cur, end;
++	static uintptr_t brk, cur, end;
+ 	static unsigned mmap_step;
+ 	size_t align=1;
+ 	void *p;
+@@ -59,23 +57,35 @@ static void *__simple_malloc(size_t n)
+ 
+ 	cur += -cur & align-1;
+ 
++#ifdef __wasm__
++	/* There is no mmap, only the break, which the program can move too.
++	 * If it did, this block doesn't extend the area but starts a new one,
++	 * whose end may be unaligned and so below cur. */
++	while (cur > end || n > end-cur) {
++		size_t req = n - (end-cur) + PAGE_SIZE-1 & -PAGE_SIZE;
++		uintptr_t new = (uintptr_t)sbrk(req);
++		if (new == -1) {
++			UNLOCK(lock);
++			return 0;
++		}
++		if (new != end) cur = new + (-new & ALIGN-1);
++		end = new + req;
++	}
++#else
+ 	if (n > end-cur) {
+ 		size_t req = n - (end-cur) + PAGE_SIZE-1 & -PAGE_SIZE;
+ 
+ 		if (!cur) {
+-			brk_ = (uintptr_t)sbrk(0);
+-			brk_ += -brk_ & PAGE_SIZE-1;
+-			cur = end = brk_;
++			brk = __syscall(SYS_brk, 0);
++			brk += -brk & PAGE_SIZE-1;
++			cur = end = brk;
+ 		}
+ 
+-		if (brk_ == end && req < SIZE_MAX-brk_
+-		    && !traverses_stack_p(brk_, brk_+req)
+-		    && (uintptr_t)sbrk(req) != -1) {
+-			brk_ = end += req;
++		if (brk == end && req < SIZE_MAX-brk
++		    && !traverses_stack_p(brk, brk+req)
++		    && __syscall(SYS_brk, brk+req)==brk+req) {
++			brk = end += req;
+ 		} else {
+-			#ifdef __wasm__
+-			a_crash();
+-			#else
+ 			int new_area = 0;
+ 			req = n + PAGE_SIZE-1 & -PAGE_SIZE;
+ 			/* Only make a new area rather than individual mmap
+@@ -101,9 +111,9 @@ static void *__simple_malloc(size_t n)
+ 			}
+ 			cur = (uintptr_t)mem;
+ 			end = cur + req;
+-			#endif
+ 		}
+ 	}
++#endif
+ 
+ 	p = (void *)cur;
+ 	cur += n;

@@ -1,0 +1,22 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this derivation will be built:
+  /nix/store/d00xwn1r126cnfgc68q63fc54q3mg0q5-treefmt-check.drv
+building '/nix/store/d00xwn1r126cnfgc68q63fc54q3mg0q5-treefmt-check.drv'...
+treefmt-check> ERRO formatter | oxlint: failed to apply with options '[packages/lowland/agent/gen-abi-check.ts packages/lowland/src/assert.ts packages/lowland/src/browser/fs.test.ts packages/lowland/src/browser/fs.ts packages/lowland/src/bytes/index.ts packages/lowland/src/devices/block.test.ts packages/lowland/src/devices/block.ts packages/lowland/src/devices/console.test.ts packages/lowland/src/devices/console.ts packages/lowland/src/devices/entropy.ts packages/lowland/src/devices/fs.test.ts packages/lowland/src/devices/fs.ts packages/lowland/src/devices/net.test.ts packages/lowland/src/devices/net.ts packages/lowland/src/devices/remote.ts packages/lowland/src/devices/vsock.test.ts packages/lowland/src/devices/vsock.ts packages/lowland/src/disposal.ts packages/lowland/src/guest/abi.ts packages/lowland/src/guest/agent.test.ts packages/lowland/src/guest/agent.ts packages/lowland/src/guest/client.ts packages/lowland/src/guest/conn.ts packages/lowland/src/guest/file.ts packages/lowland/src/guest/filesystem.test.ts packages/lowland/src/guest/index.ts packages/lowland/src/guest/process.ts packages/lowland/src/guest/processes.test.ts packages/lowland/src/guest/syscalls.ts packages/lowland/src/machine/boot.ts packages/lowland/src/machine/bus.ts packages/lowland/src/machine/device.ts packages/lowland/src/machine/devicetree.ts packages/lowland/src/machine/index.ts packages/lowland/src/machine/lifecycle.test.ts packages/lowland/src/machine/plugin.test.ts packages/lowland/src/machine/plugin.ts packages/lowland/src/machine/wasm.ts packages/lowland/src/machine/wasm_binary.ts packages/lowland/src/machine/webkit-memories.ts packages/lowland/src/machine/worker-queue.test.ts packages/lowland/src/machine/worker.ts packages/lowland/src/network/dhcp.test.ts packages/lowland/src/network/differential.test.ts packages/lowland/src/network/fetch-to-http.test.ts packages/lowland/src/network/fetch-to-http.ts packages/lowland/src/network/http-to-fetch.test.ts packages/lowland/src/network/http-to-fetch.ts packages/lowland/src/network/http.test.ts packages/lowland/src/network/http.ts packages/lowland/src/network/index.ts packages/lowland/src/network/ip.ts packages/lowland/src/network/network.test.ts packages/lowland/src/network/network.ts packages/lowland/src/network/outbound-tcp.test.ts packages/lowland/src/network/tcp.test.ts packages/lowland/src/network/tcp.ts packages/lowland/src/node/fs-guest.test.ts packages/lowland/src/node/fs.test.ts packages/lowland/src/node/fs.ts packages/lowland/src/platform.test.ts packages/lowland/src/platform.ts packages/lowland/src/virtio/device.test.ts packages/lowland/src/virtio/device.ts packages/lowland/src/virtio/queue.ts packages/lowland/src/virtio/rx.ts packages/lowland/test/assets.ts packages/lowland/test/fuzz.ts packages/lowland/test/guest.ts packages/lowland/test/helpers.ts packages/lowland/test/lossy.ts packages/lowland/test/virtio.ts]': signal: aborted
+treefmt-check> 
+treefmt-check> 
+treefmt-check> thread 'tokio-rt-worker' (204) panicked at crates/oxc_allocator/src/pool/fixed_size.rs:112:67:
+treefmt-check> called `Result::unwrap()` on an `Err` value: ()
+treefmt-check> note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+treefmt-check> 
+treefmt-check> traversed 552 files
+treefmt-check> emitted 552 files for processing
+treefmt-check> formatted 480 files (0 changed) in 14.052s
+treefmt-check> Error: failed to finalise formatting: formatting failures detected
+error: Cannot build '/nix/store/d00xwn1r126cnfgc68q63fc54q3mg0q5-treefmt-check.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/d98k689k1n1xfcp6ynj1f2rqw1pwh69c-treefmt-check

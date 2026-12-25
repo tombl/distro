@@ -1,0 +1,126 @@
+warning: Git tree '/home/user/workspace/distro-lite-old' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+these 6 derivations will be built:
+  /nix/store/3gagrcv0mj3q7ng3yzlqiyd7b4fgd39g-basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl-0.0.0.drv
+  /nix/store/dc2qxqiw25dszhg7v2qrfzj584jl20m2-apk-basic-init-user-memory-rlimit-0.0.0-r0.drv
+  /nix/store/5k416gfb5rhdnbqz6acj085zfpnzkdj1-basic-init-user-memory-rlimit-test-system-apk-repository.drv
+  /nix/store/fgz1a32lf53h0qlkf5s6gss00amr2znp-basic-init-user-memory-rlimit-test-system-image.sh.drv
+  /nix/store/9bw4rbvcws7ns6af6wbb7yz34b9q6hnw-basic-init-user-memory-rlimit-test-system.ext4.drv
+  /nix/store/jv2ychbjw5rmja9g3jg7jmh5rcbj0ykz-vm-test-basic-init-user-memory-rlimit.drv
+building '/nix/store/3gagrcv0mj3q7ng3yzlqiyd7b4fgd39g-basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl-0.0.0.drv'...
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> Running phase: unpackPhase
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> unpacking source archive /nix/store/0j2fndqyja1q25lmqhz7jg610zmsqvcy-source
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> source root is source
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> Running phase: patchPhase
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> Running phase: updateAutotoolsGnuConfigScriptsPhase
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> Running phase: configurePhase
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> no configure script, doing nothing
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> Running phase: buildPhase
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> Running phase: installPhase
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> Running phase: fixupPhase
+basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl> checking for references to /build/ in /nix/store/c117yywq8i7l48m1hwf94nhy7mmf2cmv-basic-init-user-memory-rlimit-static-wasm32-unknown-linux-musl-0.0.0...
+building '/nix/store/dc2qxqiw25dszhg7v2qrfzj584jl20m2-apk-basic-init-user-memory-rlimit-0.0.0-r0.drv'...
+building '/nix/store/5k416gfb5rhdnbqz6acj085zfpnzkdj1-basic-init-user-memory-rlimit-test-system-apk-repository.drv'...
+basic-init-user-memory-rlimit-test-system-apk-repository> WARNING: staging/basic-init-user-memory-rlimit-0.0.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+basic-init-user-memory-rlimit-test-system-apk-repository> Index has 1 packages (of which 1 are new)
+building '/nix/store/fgz1a32lf53h0qlkf5s6gss00amr2znp-basic-init-user-memory-rlimit-test-system-image.sh.drv'...
+basic-init-user-memory-rlimit-test-system-image.sh> structuredAttrs is enabled
+building '/nix/store/9bw4rbvcws7ns6af6wbb7yz34b9q6hnw-basic-init-user-memory-rlimit-test-system.ext4.drv'...
+basic-init-user-memory-rlimit-test-system.ext4> (1/1) Installing basic-init-user-memory-rlimit (0.0.0-r0)
+basic-init-user-memory-rlimit-test-system.ext4> 7  0%                                             87 20% #########                                   87100% ############################################8OK: 35 KiB in 1 packages
+building '/nix/store/jv2ychbjw5rmja9g3jg7jmh5rcbj0ykz-vm-test-basic-init-user-memory-rlimit.drv'...
+vm-test-basic-init-user-memory-rlimit> random: crng init done
+vm-test-basic-init-user-memory-rlimit> printk: legacy bootconsole [earlycon0] enabled
+vm-test-basic-init-user-memory-rlimit> Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #be70ec94 SMP 2026-12-25
+vm-test-basic-init-user-memory-rlimit> Heap:    (ptrval) -> (ptrval) = 22416
+vm-test-basic-init-user-memory-rlimit> Stack:   00000000 -> (ptrval) = 65536
+vm-test-basic-init-user-memory-rlimit> Core count: 1
+vm-test-basic-init-user-memory-rlimit> Zone ranges:
+vm-test-basic-init-user-memory-rlimit>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-user-memory-rlimit> Movable zone start for each node
+vm-test-basic-init-user-memory-rlimit> Early memory node ranges
+vm-test-basic-init-user-memory-rlimit>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-user-memory-rlimit> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-user-memory-rlimit> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-basic-init-user-memory-rlimit> percpu: max_distance=0x10000 too large for vmalloc space 0x0
+vm-test-basic-init-user-memory-rlimit> percpu: Embedded 1 pages/cpu s17972 r0 d47564 u65536
+vm-test-basic-init-user-memory-rlimit> Kernel command line: console=hvc0
+vm-test-basic-init-user-memory-rlimit> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-basic-init-user-memory-rlimit> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> Sorting __ex_table...
+vm-test-basic-init-user-memory-rlimit> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-basic-init-user-memory-rlimit> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-basic-init-user-memory-rlimit> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+vm-test-basic-init-user-memory-rlimit> rcu: Hierarchical RCU implementation.
+vm-test-basic-init-user-memory-rlimit> rcu:     RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=1.
+vm-test-basic-init-user-memory-rlimit> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-basic-init-user-memory-rlimit> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+vm-test-basic-init-user-memory-rlimit> NR_IRQS: 256
+vm-test-basic-init-user-memory-rlimit> IRQs enabled
+vm-test-basic-init-user-memory-rlimit> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-basic-init-user-memory-rlimit> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-basic-init-user-memory-rlimit> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-basic-init-user-memory-rlimit> Console: colour dummy device 80x25
+vm-test-basic-init-user-memory-rlimit> pid_max: default: 32768 minimum: 301
+vm-test-basic-init-user-memory-rlimit> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> VFS: Finished mounting rootfs on nullfs
+vm-test-basic-init-user-memory-rlimit> rcu: Hierarchical SRCU implementation.
+vm-test-basic-init-user-memory-rlimit> rcu:     Max phase no-delay instances is 1000.
+vm-test-basic-init-user-memory-rlimit> smp: Bringing up secondary CPUs ...
+vm-test-basic-init-user-memory-rlimit> smp: Brought up 1 node, 1 CPU
+vm-test-basic-init-user-memory-rlimit> Memory: 4181952K/4194240K available (8000K reserved, 0K cma-reserved)
+vm-test-basic-init-user-memory-rlimit> devtmpfs: initialized
+vm-test-basic-init-user-memory-rlimit> posixtimers hash table entries: 512 (order: 0, 6144 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> futex hash table entries: 256 (16384 bytes on 1 NUMA nodes, total 16 KiB, linear).
+vm-test-basic-init-user-memory-rlimit> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-basic-init-user-memory-rlimit> pps_core: LinuxPPS API ver. 1 registered
+vm-test-basic-init-user-memory-rlimit> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-basic-init-user-memory-rlimit> PTP clock support registered
+vm-test-basic-init-user-memory-rlimit> clocksource: Switched to clocksource wasm
+vm-test-basic-init-user-memory-rlimit> NET: Registered PF_INET protocol family
+vm-test-basic-init-user-memory-rlimit> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-basic-init-user-memory-rlimit> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-basic-init-user-memory-rlimit> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-basic-init-user-memory-rlimit> Unpacking initramfs...
+vm-test-basic-init-user-memory-rlimit> Freeing initrd memory: 1280K
+vm-test-basic-init-user-memory-rlimit> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-basic-init-user-memory-rlimit> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-basic-init-user-memory-rlimit> fuse: init (API version 7.45)
+vm-test-basic-init-user-memory-rlimit> io scheduler mq-deadline registered
+vm-test-basic-init-user-memory-rlimit> io scheduler kyber registered
+vm-test-basic-init-user-memory-rlimit> NET: Registered PF_VSOCK protocol family
+vm-test-basic-init-user-memory-rlimit> printk: legacy console [hvc0] enabled
+vm-test-basic-init-user-memory-rlimit> printk: legacy bootconsole [earlycon0] disabled
+vm-test-basic-init-user-memory-rlimit> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-basic-init-user-memory-rlimit> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-basic-init-user-memory-rlimit> This architecture does not have kernel memory protection.
+vm-test-basic-init-user-memory-rlimit> Run /init as init process
+vm-test-basic-init-user-memory-rlimit> erofs (device vda): cannot find valid erofs superblock
+vm-test-basic-init-user-memory-rlimit> EXT4-fs (vda): mounted filesystem cf9cb3ba-83e1-4ab7-a182-8a95f8a4e6c2 r/w with ordered data mode. Quota mode: disabled.
+vm-test-basic-init-user-memory-rlimit> error running user module: RuntimeError: unreachable
+vm-test-basic-init-user-memory-rlimit>     at init.__simple_malloc (wasm://wasm/init-00023f96:wasm-function[31]:0x1188)
+vm-test-basic-init-user-memory-rlimit>     at init.default_malloc (wasm://wasm/init-00023f96:wasm-function[33]:0x1199)
+vm-test-basic-init-user-memory-rlimit>     at init.run_bounded_child (wasm://wasm/init-00023f96:wasm-function[9]:0x687)
+vm-test-basic-init-user-memory-rlimit>     at init.main (wasm://wasm/init-00023f96:wasm-function[7]:0x390)
+vm-test-basic-init-user-memory-rlimit>     at init.__main_void (wasm://wasm/init-00023f96:wasm-function[20]:0xda2)
+vm-test-basic-init-user-memory-rlimit>     at init._start (wasm://wasm/init-00023f96:wasm-function[5]:0x2b4)
+vm-test-basic-init-user-memory-rlimit>     at call_start (file:///nix/store/vcfxxmwvzy9i7sfh4axln6hiyz24fgg1-lowland-machine-0.0.0/dist/machine/worker.js:107:26)
+vm-test-basic-init-user-memory-rlimit>     at call (file:///nix/store/vcfxxmwvzy9i7sfh4axln6hiyz24fgg1-lowland-machine-0.0.0/dist/machine/worker.js:295:21)
+vm-test-basic-init-user-memory-rlimit>     at vmlinux.o.run_user (wasm://wasm/vmlinux.o-017fdd96:wasm-function[185]:0x2523a)
+vm-test-basic-init-user-memory-rlimit>     at vmlinux.o.exec_entry_inner (wasm://wasm/vmlinux.o-017fdd96:wasm-function[183]:0x25121)
+vm-test-basic-init-user-memory-rlimit> vm test status: {"signal":11}
+vm-test-basic-init-user-memory-rlimit> vm test fail: the test was killed by signal 11
+error: Cannot build '/nix/store/jv2ychbjw5rmja9g3jg7jmh5rcbj0ykz-vm-test-basic-init-user-memory-rlimit.drv'.
+       Reason: builder failed with exit code 1.
+       Output paths:
+         /nix/store/wm24p2dzkp85s8vfr0yv4xn87i01am4g-vm-test-basic-init-user-memory-rlimit

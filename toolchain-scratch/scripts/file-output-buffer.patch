@@ -1,0 +1,66 @@
+--- a/llvm/lib/Support/FileOutputBuffer.cpp
++++ b/llvm/lib/Support/FileOutputBuffer.cpp
+@@ -71,6 +71,44 @@
+   fs::TempFile Temp;
+ };
+ 
++// A FileOutputBuffer which keeps data in memory, for a file that cannot be
++// mapped. commit() writes it to the temporary file and, like OnDiskBuffer,
++// atomically replaces the final output file, which may be a running program.
++class UnmappedBuffer : public FileOutputBuffer {
++public:
++  UnmappedBuffer(StringRef Path, fs::TempFile Temp, MemoryBlock Buf,
++                 size_t BufSize)
++      : FileOutputBuffer(Path), Buffer(Buf), BufferSize(BufSize),
++        Temp(std::move(Temp)) {}
++
++  uint8_t *getBufferStart() const override { return (uint8_t *)Buffer.base(); }
++
++  uint8_t *getBufferEnd() const override {
++    return (uint8_t *)Buffer.base() + BufferSize;
++  }
++
++  size_t getBufferSize() const override { return BufferSize; }
++
++  Error commit() override {
++    raw_fd_ostream OS(Temp.FD, /*shouldClose=*/false, /*unbuffered=*/true);
++    OS << StringRef((const char *)Buffer.base(), BufferSize);
++    if (std::error_code EC = OS.error()) {
++      OS.clear_error();
++      return joinErrors(errorCodeToError(EC), Temp.discard());
++    }
++    return Temp.keep(FinalPath);
++  }
++
++  ~UnmappedBuffer() override { consumeError(Temp.discard()); }
++
++  void discard() override { consumeError(Temp.discard()); }
++
++private:
++  OwningMemoryBlock Buffer;
++  size_t BufferSize;
++  fs::TempFile Temp;
++};
++
+ // A FileOutputBuffer which keeps data in memory and writes to the final
+ // output file on commit(). This is used only when we cannot use OnDiskBuffer.
+ class InMemoryBuffer : public FileOutputBuffer {
+@@ -144,10 +182,15 @@
+                              fs::mapped_file_region::readwrite, Size, 0, EC);
+ 
+   // mmap(2) can fail if the underlying filesystem does not support it.
+-  // If that happens, we fall back to in-memory buffer as the last resort.
++  // If that happens, keep the data in memory until commit().
+   if (EC) {
+-    consumeError(File.discard());
+-    return createInMemoryBuffer(Path, Size, Mode);
++    MemoryBlock MB = Memory::allocateMappedMemory(
++        Size, nullptr, sys::Memory::MF_READ | sys::Memory::MF_WRITE, EC);
++    if (EC) {
++      consumeError(File.discard());
++      return errorCodeToError(EC);
++    }
++    return std::make_unique<UnmappedBuffer>(Path, std::move(File), MB, Size);
+   }
+ 
+   return std::make_unique<OnDiskBuffer>(Path, std::move(File),

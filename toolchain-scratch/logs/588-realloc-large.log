@@ -1,0 +1,113 @@
+warning: Git tree '/home/user/workspace/distro-588-scratch' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+these 6 derivations will be built:
+  /nix/store/pd5kgk17q8vwsa7cn7id7lfmapsk4yk0-basic-init-realloc-large-static-wasm32-unknown-linux-musl-0.0.0.drv
+  /nix/store/v1qr5lslqscdk2ixgwzhr1049a36zvql-apk-basic-init-realloc-large-0.0.0-r0.drv
+  /nix/store/d6xw8c10kfkzzkv0q4lxzv08wkdqfs60-basic-init-realloc-large-test-system-apk-repository.drv
+  /nix/store/dh1m7rxwzsx9and37kgczdn18q1lv991-basic-init-realloc-large-test-system-image.sh.drv
+  /nix/store/grm9mb67yfx8v9lszza72lv3xwmn6vxj-basic-init-realloc-large-test-system.ext4.drv
+  /nix/store/8fx5mmn5p58qn8nl1ll7z0pxkxsgx41z-vm-test-basic-init-realloc-large.drv
+building '/nix/store/pd5kgk17q8vwsa7cn7id7lfmapsk4yk0-basic-init-realloc-large-static-wasm32-unknown-linux-musl-0.0.0.drv'...
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> Running phase: unpackPhase
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> unpacking source archive /nix/store/4ssmsbpm0m6b010x81ag3jiyzm1lrkfv-source
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> source root is source
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> Running phase: patchPhase
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> Running phase: updateAutotoolsGnuConfigScriptsPhase
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> Running phase: configurePhase
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> no configure script, doing nothing
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> Running phase: buildPhase
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> Running phase: installPhase
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> Running phase: fixupPhase
+basic-init-realloc-large-static-wasm32-unknown-linux-musl> checking for references to /build/ in /nix/store/gpigdmyrfbk1iqbxg9y5rz3ny7b3ma20-basic-init-realloc-large-static-wasm32-unknown-linux-musl-0.0.0...
+building '/nix/store/v1qr5lslqscdk2ixgwzhr1049a36zvql-apk-basic-init-realloc-large-0.0.0-r0.drv'...
+building '/nix/store/d6xw8c10kfkzzkv0q4lxzv08wkdqfs60-basic-init-realloc-large-test-system-apk-repository.drv'...
+basic-init-realloc-large-test-system-apk-repository> WARNING: staging/basic-init-realloc-large-0.0.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+basic-init-realloc-large-test-system-apk-repository> Index has 1 packages (of which 1 are new)
+building '/nix/store/dh1m7rxwzsx9and37kgczdn18q1lv991-basic-init-realloc-large-test-system-image.sh.drv'...
+basic-init-realloc-large-test-system-image.sh> structuredAttrs is enabled
+building '/nix/store/grm9mb67yfx8v9lszza72lv3xwmn6vxj-basic-init-realloc-large-test-system.ext4.drv'...
+basic-init-realloc-large-test-system.ext4> (1/1) Installing basic-init-realloc-large (0.0.0-r0)
+basic-init-realloc-large-test-system.ext4> 7  0%                                             87 23% ##########                                  87100% ############################################8OK: 42 KiB in 1 packages
+building '/nix/store/8fx5mmn5p58qn8nl1ll7z0pxkxsgx41z-vm-test-basic-init-realloc-large.drv'...
+vm-test-basic-init-realloc-large> random: crng init done
+vm-test-basic-init-realloc-large> printk: legacy bootconsole [earlycon0] enabled
+vm-test-basic-init-realloc-large> Linux version 7.1.5 (nixbld@localhost) (clang version 23.1.8, LLD 23.1.8) #6ef2b9e4 SMP 2026-12-25
+vm-test-basic-init-realloc-large> Heap: (ptrval) -> (ptrval) = 22400
+vm-test-basic-init-realloc-large> Stack:        00000000 -> (ptrval) = 65536
+vm-test-basic-init-realloc-large> Core count: 2
+vm-test-basic-init-realloc-large> Zone ranges:
+vm-test-basic-init-realloc-large>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-realloc-large> Movable zone start for each node
+vm-test-basic-init-realloc-large> Early memory node ranges
+vm-test-basic-init-realloc-large>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-realloc-large> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-realloc-large> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-basic-init-realloc-large> percpu: max_distance=0x20000 too large for vmalloc space 0x0
+vm-test-basic-init-realloc-large> percpu: Embedded 1 pages/cpu s17972 r0 d47564 u65536
+vm-test-basic-init-realloc-large> Kernel command line: console=hvc0
+vm-test-basic-init-realloc-large> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-basic-init-realloc-large> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-basic-init-realloc-large> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-basic-init-realloc-large> Sorting __ex_table...
+vm-test-basic-init-realloc-large> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-basic-init-realloc-large> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-basic-init-realloc-large> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+vm-test-basic-init-realloc-large> rcu: Hierarchical RCU implementation.
+vm-test-basic-init-realloc-large> rcu:  RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=2.
+vm-test-basic-init-realloc-large> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-basic-init-realloc-large> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+vm-test-basic-init-realloc-large> NR_IRQS: 256
+vm-test-basic-init-realloc-large> IRQs enabled
+vm-test-basic-init-realloc-large> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-basic-init-realloc-large> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-basic-init-realloc-large> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-basic-init-realloc-large> Console: colour dummy device 80x25
+vm-test-basic-init-realloc-large> pid_max: default: 32768 minimum: 301
+vm-test-basic-init-realloc-large> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-realloc-large> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-realloc-large> VFS: Finished mounting rootfs on nullfs
+vm-test-basic-init-realloc-large> rcu: Hierarchical SRCU implementation.
+vm-test-basic-init-realloc-large> rcu:  Max phase no-delay instances is 1000.
+vm-test-basic-init-realloc-large> Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+vm-test-basic-init-realloc-large> smp: Bringing up secondary CPUs ...
+vm-test-basic-init-realloc-large> Hello from cpu 1!
+vm-test-basic-init-realloc-large> smp: Brought up 1 node, 2 CPUs
+vm-test-basic-init-realloc-large> Memory: 4180928K/4194240K available (8128K reserved, 0K cma-reserved)
+vm-test-basic-init-realloc-large> devtmpfs: initialized
+vm-test-basic-init-realloc-large> posixtimers hash table entries: 1024 (order: 0, 12288 bytes, linear)
+vm-test-basic-init-realloc-large> futex hash table entries: 512 (32768 bytes on 1 NUMA nodes, total 32 KiB, linear).
+vm-test-basic-init-realloc-large> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-basic-init-realloc-large> pps_core: LinuxPPS API ver. 1 registered
+vm-test-basic-init-realloc-large> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-basic-init-realloc-large> PTP clock support registered
+vm-test-basic-init-realloc-large> clocksource: Switched to clocksource wasm
+vm-test-basic-init-realloc-large> NET: Registered PF_INET protocol family
+vm-test-basic-init-realloc-large> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-basic-init-realloc-large> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-basic-init-realloc-large> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-basic-init-realloc-large> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-basic-init-realloc-large> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-basic-init-realloc-large> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-basic-init-realloc-large> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-basic-init-realloc-large> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-basic-init-realloc-large> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-basic-init-realloc-large> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-basic-init-realloc-large> fuse: init (API version 7.45)
+vm-test-basic-init-realloc-large> Unpacking initramfs...
+vm-test-basic-init-realloc-large> Freeing initrd memory: 1344K
+vm-test-basic-init-realloc-large> io scheduler mq-deadline registered
+vm-test-basic-init-realloc-large> io scheduler kyber registered
+vm-test-basic-init-realloc-large> NET: Registered PF_VSOCK protocol family
+vm-test-basic-init-realloc-large> printk: legacy console [hvc0] enabled
+vm-test-basic-init-realloc-large> printk: legacy bootconsole [earlycon0] disabled
+vm-test-basic-init-realloc-large> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-basic-init-realloc-large> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-basic-init-realloc-large> This architecture does not have kernel memory protection.
+vm-test-basic-init-realloc-large> Run /init as init process
+vm-test-basic-init-realloc-large> erofs (device vda): cannot find valid erofs superblock
+vm-test-basic-init-realloc-large> EXT4-fs (vda): mounted filesystem 719ce8f2-3953-488e-a272-64f277e0e6f5 r/w with ordered data mode. Quota mode: disabled.
+vm-test-basic-init-realloc-large> vm test status: {"exit":0}
+vm-test-basic-init-realloc-large> vm test passed

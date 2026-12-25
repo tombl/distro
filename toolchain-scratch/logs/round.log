@@ -1,0 +1,155 @@
+MF base vm-test-basic-init-malloc-failure> vm test passed
+MF maps vm-test-basic-init-malloc-failure> test failed: failed malloc leaked its payload allocation
+MF maps vm-test-basic-init-malloc-failure> vm test fail: the test exited with status 1
+MF maps error: Cannot build '/nix/store/3qdsspn9v3fd2bjcl9ywz8lm27fdn69x-vm-test-basic-init-malloc-failure.drv'.
+distro-base BENCH threads=4 size=16 ns=57
+distro-base BENCH threads=4 size=4096 ns=121
+distro-base BENCH threads=4 size=32768 ns=213
+distro-base BENCH threads=4 size=65536 ns=598
+distro-base CAPACITY small=246000 KiB large=251953 KiB
+distro-maps BENCH threads=4 size=16 ns=15
+distro-maps BENCH threads=4 size=4096 ns=50
+distro-maps BENCH threads=4 size=32768 ns=281
+distro-maps BENCH threads=4 size=65536 ns=810
+distro-maps CAPACITY small=247000 KiB large=252148 KiB
+distro-base BENCH threads=0 size=grow-32M-by-8K ms=14.70
+distro-base MOVES 60 in 5 runs
+distro-base BENCH threads=0 size=four-buffers-in-turn-2M ms=20.33
+distro-base BENCH threads=0 size=double-to-16M-x20 ms=140.11
+distro-base BENCH threads=0 size=small-realloc-x100000 ms=1.91
+distro-base BENCH threads=0 size=four-threads-grow-4M ms=410.23
+distro-base CAPACITY grown-by-1M=127 MiB
+distro-maps BENCH threads=0 size=grow-32M-by-8K ms=8.51
+distro-maps MOVES 60 in 5 runs
+distro-maps BENCH threads=0 size=four-buffers-in-turn-2M ms=17.16
+distro-maps BENCH threads=0 size=double-to-16M-x20 ms=122.71
+distro-maps BENCH threads=0 size=small-realloc-x100000 ms=1.91
+distro-maps BENCH threads=0 size=four-threads-grow-4M ms=212.70
+distro-maps CAPACITY grown-by-1M=127 MiB
+ROUND 1
+distro-base BENCH threads=4 size=16 ns=56
+distro-base BENCH threads=4 size=4096 ns=86
+distro-base BENCH threads=4 size=32768 ns=281
+distro-base BENCH threads=4 size=65536 ns=831
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-maps BENCH threads=4 size=16 ns=5
+distro-maps BENCH threads=4 size=4096 ns=212
+distro-maps BENCH threads=4 size=32768 ns=268
+distro-maps BENCH threads=4 size=65536 ns=724
+distro-maps CAPACITY small=246000 KiB large=251953 KiB
+distro-base BENCH threads=0 size=grow-32M-by-8K ms=8.40
+distro-base MOVES 60 in 5 runs
+distro-base BENCH threads=0 size=four-buffers-in-turn-2M ms=17.26
+distro-base BENCH threads=0 size=double-to-16M-x20 ms=144.35
+distro-base BENCH threads=0 size=small-realloc-x100000 ms=4.01
+distro-base BENCH threads=0 size=four-threads-grow-4M ms=325.84
+distro-base CAPACITY grown-by-1M=127 MiB
+distro-maps BENCH threads=0 size=grow-32M-by-8K ms=8.14
+distro-maps MOVES 60 in 5 runs
+distro-maps BENCH threads=0 size=four-buffers-in-turn-2M ms=17.72
+distro-maps BENCH threads=0 size=double-to-16M-x20 ms=148.66
+distro-maps BENCH threads=0 size=small-realloc-x100000 ms=3.26
+distro-maps BENCH threads=0 size=four-threads-grow-4M ms=216.46
+distro-maps CAPACITY grown-by-1M=127 MiB
+ROUND 2
+distro-base BENCH threads=4 size=16 ns=64
+distro-base BENCH threads=4 size=4096 ns=71
+distro-base BENCH threads=4 size=32768 ns=233
+distro-base BENCH threads=4 size=65536 ns=701
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-maps BENCH threads=4 size=16 ns=41
+distro-maps BENCH threads=4 size=4096 ns=123
+distro-maps BENCH threads=4 size=32768 ns=303
+distro-maps BENCH threads=4 size=65536 ns=632
+distro-maps CAPACITY small=247000 KiB large=251953 KiB
+distro-base BENCH threads=0 size=grow-32M-by-8K ms=16.56
+distro-base MOVES 60 in 5 runs
+distro-base BENCH threads=0 size=four-buffers-in-turn-2M ms=34.26
+distro-base BENCH threads=0 size=double-to-16M-x20 ms=262.01
+distro-base BENCH threads=0 size=small-realloc-x100000 ms=2.36
+distro-base BENCH threads=0 size=four-threads-grow-4M ms=545.83
+distro-base CAPACITY grown-by-1M=127 MiB
+distro-maps BENCH threads=0 size=grow-32M-by-8K ms=7.26
+distro-maps MOVES 60 in 5 runs
+distro-maps BENCH threads=0 size=four-buffers-in-turn-2M ms=18.09
+distro-maps BENCH threads=0 size=double-to-16M-x20 ms=113.80
+distro-maps BENCH threads=0 size=small-realloc-x100000 ms=1.97
+distro-maps BENCH threads=0 size=four-threads-grow-4M ms=230.89
+distro-maps CAPACITY grown-by-1M=127 MiB
+ROUND 3
+distro-base BENCH threads=4 size=16 ns=56
+distro-base BENCH threads=4 size=4096 ns=73
+distro-base BENCH threads=4 size=32768 ns=310
+distro-base BENCH threads=4 size=65536 ns=666
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-maps BENCH threads=4 size=16 ns=52
+distro-maps BENCH threads=4 size=4096 ns=87
+distro-maps BENCH threads=4 size=32768 ns=256
+distro-maps BENCH threads=4 size=65536 ns=813
+distro-maps CAPACITY small=246000 KiB large=251953 KiB
+distro-base BENCH threads=0 size=grow-32M-by-8K ms=7.64
+distro-base MOVES 60 in 5 runs
+distro-base BENCH threads=0 size=four-buffers-in-turn-2M ms=20.46
+distro-base BENCH threads=0 size=double-to-16M-x20 ms=130.08
+distro-base BENCH threads=0 size=small-realloc-x100000 ms=1.86
+distro-base BENCH threads=0 size=four-threads-grow-4M ms=279.33
+distro-base CAPACITY grown-by-1M=127 MiB
+distro-maps BENCH threads=0 size=grow-32M-by-8K ms=7.04
+distro-maps MOVES 60 in 5 runs
+distro-maps BENCH threads=0 size=four-buffers-in-turn-2M ms=16.26
+distro-maps BENCH threads=0 size=double-to-16M-x20 ms=111.26
+distro-maps BENCH threads=0 size=small-realloc-x100000 ms=2.06
+distro-maps BENCH threads=0 size=four-threads-grow-4M ms=222.94
+distro-maps CAPACITY grown-by-1M=127 MiB
+ROUND 4
+distro-base BENCH threads=4 size=16 ns=60
+distro-base BENCH threads=4 size=4096 ns=89
+distro-base BENCH threads=4 size=32768 ns=141
+distro-base BENCH threads=4 size=65536 ns=485
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-maps BENCH threads=4 size=16 ns=56
+distro-maps BENCH threads=4 size=4096 ns=96
+distro-maps BENCH threads=4 size=32768 ns=274
+distro-maps BENCH threads=4 size=65536 ns=514
+distro-maps CAPACITY small=246000 KiB large=251953 KiB
+distro-base BENCH threads=0 size=grow-32M-by-8K ms=7.23
+distro-base MOVES 60 in 5 runs
+distro-base BENCH threads=0 size=four-buffers-in-turn-2M ms=15.76
+distro-base BENCH threads=0 size=double-to-16M-x20 ms=99.08
+distro-base BENCH threads=0 size=small-realloc-x100000 ms=1.77
+distro-base BENCH threads=0 size=four-threads-grow-4M ms=222.85
+distro-base CAPACITY grown-by-1M=127 MiB
+distro-maps BENCH threads=0 size=grow-32M-by-8K ms=7.26
+distro-maps MOVES 60 in 5 runs
+distro-maps BENCH threads=0 size=four-buffers-in-turn-2M ms=16.08
+distro-maps BENCH threads=0 size=double-to-16M-x20 ms=102.52
+distro-maps BENCH threads=0 size=small-realloc-x100000 ms=1.94
+distro-maps BENCH threads=0 size=four-threads-grow-4M ms=194.80
+distro-maps CAPACITY grown-by-1M=127 MiB
+ROUND 5
+distro-base BENCH threads=4 size=16 ns=44
+distro-base BENCH threads=4 size=4096 ns=69
+distro-base BENCH threads=4 size=32768 ns=151
+distro-base BENCH threads=4 size=65536 ns=419
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-maps BENCH threads=4 size=16 ns=42
+distro-maps BENCH threads=4 size=4096 ns=94
+distro-maps BENCH threads=4 size=32768 ns=271
+distro-maps BENCH threads=4 size=65536 ns=416
+distro-maps CAPACITY small=246000 KiB large=251953 KiB
+distro-base BENCH threads=0 size=grow-32M-by-8K ms=7.18
+distro-base MOVES 60 in 5 runs
+distro-base BENCH threads=0 size=four-buffers-in-turn-2M ms=16.02
+distro-base BENCH threads=0 size=double-to-16M-x20 ms=98.90
+distro-base BENCH threads=0 size=small-realloc-x100000 ms=1.83
+distro-base BENCH threads=0 size=four-threads-grow-4M ms=255.91
+distro-base CAPACITY grown-by-1M=127 MiB
+distro-maps BENCH threads=0 size=grow-32M-by-8K ms=7.29
+distro-maps MOVES 60 in 5 runs
+distro-maps BENCH threads=0 size=four-buffers-in-turn-2M ms=15.65
+distro-maps BENCH threads=0 size=double-to-16M-x20 ms=103.18
+distro-maps BENCH threads=0 size=small-realloc-x100000 ms=2.00
+distro-maps BENCH threads=0 size=four-threads-grow-4M ms=201.61
+distro-maps CAPACITY grown-by-1M=127 MiB
+ROUND 6
+ALLDONE

@@ -1,0 +1,77 @@
+START 13:16:48
+== old brk: exit 1
+test failed: malloc returned memory past the break
+vm test fail: the test exited with status 1
+== old user-memory-rlimit: exit 1
+RuntimeError: unreachable
+vm test fail: the test was killed by signal 11
+== old v-overlap: exit 1
+test failed: malloc returned the program's sbrk memory
+vm test fail: the test exited with status 1
+== old v-huge: exit 1
+HUGE 0: break 0x860000
+RuntimeError: unreachable
+vm test fail: the test was killed by signal 11
+== old v-huge-3g: exit 1
+HUGE 0: break 0x860000
+HUGE 0: malloc 0x850070 errno 0 break 0x80860000
+HUGE 1: break 0x80860000
+RuntimeError: unreachable
+vm test fail: the test was killed by signal 11
+== first v-huge: exit 0
+HUGE 0: break 0x860000
+HUGE 0: malloc 0 errno 12 break 0x860000
+HUGE 1: break 0x860000
+HUGE 1: malloc 0 errno 12 break 0x860000
+HUGE 2: break 0x860000
+HUGE 2: malloc 0 errno 12 break 0x860000
+vm test passed
+== first v-huge-3g: exit 0
+HUGE 0: break 0x860000
+HUGE 0: malloc 0x850070 errno 0 break 0x80860000
+HUGE 1: break 0x80860000
+HUGE 1: malloc 0 errno 12 break 0x80860000
+HUGE 2: break 0x80860000
+HUGE 2: malloc 0 errno 12 break 0x80860000
+vm test passed
+BUILDING 13:17:54
+== new brk: exit 0
+vm test passed
+== new brk-3g: exit 0
+vm test passed
+== new user-memory-rlimit: exit 0
+vm test passed
+== new v-overlap: exit 0
+vm test passed
+== new v-huge: exit 0
+HUGE 0: break 0x860000
+HUGE 0: malloc 0 errno 12 break 0x860000
+HUGE 1: break 0x860000
+HUGE 1: malloc 0 errno 12 break 0x860000
+HUGE 2: break 0x860000
+HUGE 2: malloc 0 errno 12 break 0x860000
+vm test passed
+== new v-huge-3g: exit 0
+HUGE 0: break 0x860000
+HUGE 0: malloc 0 errno 12 break 0x860000
+HUGE 1: break 0x860000
+HUGE 1: malloc 0 errno 12 break 0x860000
+HUGE 2: break 0x860000
+HUGE 2: malloc 0 errno 12 break 0x860000
+vm test passed
+== new v-lock: exit 0
+LOCK released on both paths
+vm test passed
+== new malloc: exit 0
+vm test passed
+== new malloc-thread: exit 0
+vm test passed
+== new malloc-failure: exit 0
+vm test passed
+== new user-memory-growth: exit 0
+vm test passed
+== new boot: exit 0
+vm test passed
+== new threads: exit 0
+vm test passed
+LITE2DONE 13:22:48

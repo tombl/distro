@@ -1,0 +1,123 @@
+BEGIN 13:05:32
+distro-base BENCH threads=2 size=65536 ns=1526.5
+distro-base BENCH threads=4 size=4096 ns=254.8
+distro-maps BENCH threads=2 size=65536 ns=1440.9
+distro-maps BENCH threads=4 size=4096 ns=264.3
+ROUND 1
+distro-base BENCH threads=2 size=65536 ns=940.9
+distro-base BENCH threads=4 size=4096 ns=107.0
+distro-maps BENCH threads=2 size=65536 ns=1389.8
+distro-maps BENCH threads=4 size=4096 ns=318.8
+ROUND 2
+distro-base BENCH threads=2 size=65536 ns=1532.8
+distro-base BENCH threads=4 size=4096 ns=278.2
+distro-maps BENCH threads=2 size=65536 ns=1541.8
+distro-maps BENCH threads=4 size=4096 ns=245.6
+ROUND 3
+distro-base BENCH threads=2 size=65536 ns=1455.7
+distro-base BENCH threads=4 size=4096 ns=252.8
+distro-maps BENCH threads=2 size=65536 ns=1586.1
+distro-maps BENCH threads=4 size=4096 ns=284.8
+ROUND 4
+distro-base BENCH threads=2 size=65536 ns=1576.8
+distro-base BENCH threads=4 size=4096 ns=321.1
+distro-maps BENCH threads=2 size=65536 ns=1450.1
+distro-maps BENCH threads=4 size=4096 ns=334.3
+ROUND 5
+distro-base BENCH threads=2 size=65536 ns=1510.2
+distro-base BENCH threads=4 size=4096 ns=283.6
+distro-maps BENCH threads=2 size=65536 ns=1627.2
+distro-maps BENCH threads=4 size=4096 ns=274.0
+ROUND 6
+distro-base BENCH threads=2 size=65536 ns=1622.3
+distro-base BENCH threads=4 size=4096 ns=253.2
+distro-maps BENCH threads=2 size=65536 ns=1480.1
+distro-maps BENCH threads=4 size=4096 ns=258.3
+ROUND 7
+distro-base BENCH threads=2 size=65536 ns=1465.5
+distro-base BENCH threads=4 size=4096 ns=295.4
+distro-maps BENCH threads=2 size=65536 ns=1590.9
+distro-maps BENCH threads=4 size=4096 ns=330.9
+ROUND 8
+distro-base BENCH threads=2 size=65536 ns=1581.2
+distro-base BENCH threads=4 size=4096 ns=280.2
+distro-maps BENCH threads=2 size=65536 ns=1428.2
+distro-maps BENCH threads=4 size=4096 ns=290.1
+ROUND 9
+distro-base BENCH threads=2 size=65536 ns=1604.4
+distro-base BENCH threads=4 size=4096 ns=295.9
+distro-maps BENCH threads=2 size=65536 ns=1460.2
+distro-maps BENCH threads=4 size=4096 ns=337.9
+ROUND 10
+distro-base BENCH threads=2 size=65536 ns=1519.6
+distro-base BENCH threads=4 size=4096 ns=243.3
+distro-maps BENCH threads=2 size=65536 ns=1452.2
+distro-maps BENCH threads=4 size=4096 ns=264.6
+ROUND 11
+distro-base BENCH threads=2 size=65536 ns=1630.8
+distro-base BENCH threads=4 size=4096 ns=372.7
+distro-maps BENCH threads=2 size=65536 ns=1804.3
+distro-maps BENCH threads=4 size=4096 ns=312.4
+ROUND 12
+distro-base BENCH threads=2 size=65536 ns=1503.3
+distro-base BENCH threads=4 size=4096 ns=301.8
+distro-maps BENCH threads=2 size=65536 ns=1419.6
+distro-maps BENCH threads=4 size=4096 ns=228.3
+ROUND 13
+distro-base BENCH threads=2 size=65536 ns=1493.3
+distro-base BENCH threads=4 size=4096 ns=258.5
+distro-maps BENCH threads=2 size=65536 ns=1638.2
+distro-maps BENCH threads=4 size=4096 ns=294.3
+ROUND 14
+distro-base BENCH threads=2 size=65536 ns=1501.2
+distro-base BENCH threads=4 size=4096 ns=211.9
+distro-maps BENCH threads=2 size=65536 ns=1364.2
+distro-maps BENCH threads=4 size=4096 ns=284.3
+ROUND 15
+distro-base BENCH threads=2 size=65536 ns=1557.2
+distro-base BENCH threads=4 size=4096 ns=306.3
+distro-maps BENCH threads=2 size=65536 ns=1505.5
+distro-maps BENCH threads=4 size=4096 ns=270.8
+ROUND 16
+distro-base BENCH threads=2 size=65536 ns=1514.8
+distro-base BENCH threads=4 size=4096 ns=276.5
+distro-maps BENCH threads=2 size=65536 ns=1353.8
+distro-maps BENCH threads=4 size=4096 ns=238.1
+ROUND 17
+distro-base BENCH threads=2 size=65536 ns=1433.1
+distro-base BENCH threads=4 size=4096 ns=302.5
+distro-maps BENCH threads=2 size=65536 ns=1848.9
+distro-maps BENCH threads=4 size=4096 ns=380.8
+ROUND 18
+distro-base BENCH threads=2 size=65536 ns=1609.1
+distro-base BENCH threads=4 size=4096 ns=283.9
+distro-maps BENCH threads=2 size=65536 ns=1525.6
+distro-maps BENCH threads=4 size=4096 ns=283.5
+ROUND 19
+distro-base BENCH threads=2 size=65536 ns=1519.2
+distro-base BENCH threads=4 size=4096 ns=298.9
+distro-maps BENCH threads=2 size=65536 ns=1342.1
+distro-maps BENCH threads=4 size=4096 ns=275.8
+ROUND 20
+distro-base BENCH threads=2 size=65536 ns=1565.2
+distro-base BENCH threads=4 size=4096 ns=310.2
+distro-maps BENCH threads=2 size=65536 ns=1481.5
+distro-maps BENCH threads=4 size=4096 ns=251.3
+ROUND 21
+distro-base BENCH threads=2 size=65536 ns=1491.8
+distro-base BENCH threads=4 size=4096 ns=242.0
+distro-maps BENCH threads=2 size=65536 ns=1649.5
+distro-maps BENCH threads=4 size=4096 ns=455.5
+ROUND 22
+distro-base BENCH threads=2 size=65536 ns=1465.6
+distro-base BENCH threads=4 size=4096 ns=266.2
+distro-maps BENCH threads=2 size=65536 ns=1572.8
+distro-maps BENCH threads=4 size=4096 ns=331.4
+ROUND 23
+distro-base BENCH threads=2 size=65536 ns=1681.3
+distro-base BENCH threads=4 size=4096 ns=269.6
+distro-maps BENCH threads=2 size=65536 ns=1454.2
+distro-maps BENCH threads=4 size=4096 ns=268.3
+ROUND 24
+ALLDONE
+CONFIRMED 13:16:48

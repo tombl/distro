@@ -1,0 +1,180 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+evaluation warning: stdenv.isLinux is deprecated, use stdenv.hostPlatform.isLinux instead
+evaluation warning: stdenv.isDarwin is deprecated, use stdenv.hostPlatform.isDarwin instead
+these 25 derivations will be built:
+  /nix/store/0girz46amj3lgmfw95idhaw5k7c6y2qn-dust-static-wasm32-unknown-linux-musl-1.2.4.drv
+  /nix/store/2n54b33wgmcfpq0axj256cx8cnhbhijy-ripgrep-static-wasm32-unknown-linux-musl-15.2.0.drv
+  /nix/store/52zwpkdclr33a966gwyd1s5qgg4lji5d-hyperfine-static-wasm32-unknown-linux-musl-1.20.0.drv
+  /nix/store/l422bc69f17dfd05a3bmfgx1f0hmgpv9-uutils-static-wasm32-unknown-linux-musl-0.9.0.drv
+  /nix/store/7fqvw9glimc5b6q9mm0mfxl4cbz3nhwf-apk-uutils-0.9.0-r0.drv
+  /nix/store/904aqxbdm8p3v40xh196k6cassidxygb-apk-dust-1.2.4-r0.drv
+  /nix/store/9iawgpmka1h6b5r8rdxh5h6zx0szvp5i-apk-hyperfine-1.20.0-r0.drv
+  /nix/store/g9s2aa6n56px1q8f9561z8bnknjjrvln-fd-static-wasm32-unknown-linux-musl-10.4.2.drv
+  /nix/store/b9ydkxysnrcmaq10vw3wkrmls0iir8nk-apk-fd-10.4.2-r0.drv
+  /nix/store/snbfd0pim86q1j37rh7wb590fd23j5m1-eza-static-wasm32-unknown-linux-musl-0.23.5.drv
+  /nix/store/hgpxkb8m8nryb75q7j40vjrxpfjky1p5-apk-eza-0.23.5-r0.drv
+  /nix/store/in8niwqyd5sr66mkvlkrx07xl24q6cqk-apk-bat-0.26.1-r0.drv
+  /nix/store/zvjp95ggy32w7661xcd51979wb1qsd4d-gix-file-probe-static-wasm32-unknown-linux-musl-0.1.0.drv
+  /nix/store/kqgawgxm81vsgr1dxd1d19rfdfvwjmnj-apk-gix-file-probe-0.1.0-r0.drv
+  /nix/store/q5w00lm7ar3vhmb7q49v23m8qv8jd1kq-bottom-static-wasm32-unknown-linux-musl-0.14.7.drv
+  /nix/store/n8kf77zd97cv98fv2bxr11mqvgsci04c-apk-bottom-0.14.7-r0.drv
+  /nix/store/qng173vdki1h7vmqjksxagl3xsnff1br-apk-ripgrep-15.2.0-r0.drv
+  /nix/store/l9z1ibzvsl5s85d5k7zimkhh2d9fqm9i-zoxide-static-wasm32-unknown-linux-musl-0.10.0.drv
+  /nix/store/qs8zy0rqyz8jd2av5hlw96hci95dmffc-apk-zoxide-0.10.0-r0.drv
+  /nix/store/ws5p9c335vpxa4sdhh90g5r0nzib86xh-delta-static-wasm32-unknown-linux-musl-0.19.2.drv
+  /nix/store/v2vfj0gav54zmwalwsi61pbdvifxgy40-apk-delta-0.19.2-r0.drv
+  /nix/store/6asya55kkvd4fccrh5wqrd8af59r1029-rust-cli-matrix-test-system-apk-repository.drv
+  /nix/store/ni2h5l9hnrnw321pad3fggw90znr25n1-rust-cli-matrix-test-system-image.sh.drv
+  /nix/store/5vddg7rngx9wvqcm1mf456cl65mi44ia-rust-cli-matrix-test-system.ext4.drv
+  /nix/store/h4cipwdkc4hk8lq0zrd6hz3dh09brnm9-vm-test-rust-cli-matrix.drv
+building '/nix/store/in8niwqyd5sr66mkvlkrx07xl24q6cqk-apk-bat-0.26.1-r0.drv'...
+building '/nix/store/0girz46amj3lgmfw95idhaw5k7c6y2qn-dust-static-wasm32-unknown-linux-musl-1.2.4.drv'...
+dust-static-wasm32-unknown-linux-musl> Running phase: unpackPhase
+dust-static-wasm32-unknown-linux-musl> unpacking source archive /nix/store/dxyw3m2bi1maykfivzdf9gza94n6bdkf-source
+dust-static-wasm32-unknown-linux-musl> source root is source
+dust-static-wasm32-unknown-linux-musl> Executing cargoSetupPostUnpackHook
+dust-static-wasm32-unknown-linux-musl> Finished cargoSetupPostUnpackHook
+dust-static-wasm32-unknown-linux-musl> Running phase: patchPhase
+dust-static-wasm32-unknown-linux-musl> Executing cargoSetupPostPatchHook
+dust-static-wasm32-unknown-linux-musl> Validating consistency between /build/source/Cargo.lock and /build/dust-1.2.4-vendor/Cargo.lock
+dust-static-wasm32-unknown-linux-musl> Finished cargoSetupPostPatchHook
+dust-static-wasm32-unknown-linux-musl> Running phase: updateAutotoolsGnuConfigScriptsPhase
+dust-static-wasm32-unknown-linux-musl> Running phase: configurePhase
+dust-static-wasm32-unknown-linux-musl> Running phase: buildPhase
+dust-static-wasm32-unknown-linux-musl> Executing cargoBuildHook
+dust-static-wasm32-unknown-linux-musl> cargoBuildHook flags: -j 2 --target wasm32-unknown-linux-musl --offline --profile release
+dust-static-wasm32-unknown-linux-musl> warning: patch `libc v0.2.177 (/nix/store/kzm67da7zdhvbhn488r6pivannrmc8ar-libc-0.2.177-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/v554av1d02x8fswnx7986zl88apggick-libc-0.2.180-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `libc v0.2.182 (/nix/store/vynsjjddszwgg5yj1f1zvdfbjrbfhlsc-libc-0.2.182-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/v554av1d02x8fswnx7986zl88apggick-libc-0.2.180-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `libc v0.2.186 (/nix/store/ymcnrjqvlbxqmfvcpl3npz5z6lw0vca3-libc-0.2.186-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/v554av1d02x8fswnx7986zl88apggick-libc-0.2.180-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `libc v0.2.189 (/nix/store/pvpjr060zl76kgwxk3y2mfs6514bac91-libc-0.2.189-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/v554av1d02x8fswnx7986zl88apggick-libc-0.2.180-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `linux-raw-sys v0.12.1 (/nix/store/3kcjjzc06prxs23hvnmbpg7i7ab9519s-linux-raw-sys-0.12.1-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/h22ikz244w5zr2qmj4my2b8q9jyc0b03-linux-raw-sys-0.11.0-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `rustix v1.1.2 (/nix/store/wbdxgcgc7bq62ywzvj3zngj16kxaz6g3-rustix-1.1.2-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/5zhqiq7x1ywmqa6h9plb3wf9afpd0n2c-rustix-1.1.3-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `rustix v1.1.4 (/nix/store/dvvwn4qn37z9vlwcpn8fr74xkk1xv0jd-rustix-1.1.4-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/5zhqiq7x1ywmqa6h9plb3wf9afpd0n2c-rustix-1.1.3-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `sysinfo v0.29.11 (/nix/store/1kwx9dj2z7xjzsnfvh5gp1lr6psvqgwp-sysinfo-0.29.11-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/mc1x1rcgv7jq3zsfn06mf5nx1pxrhpjj-sysinfo-0.37.2-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `sysinfo v0.33.1 (/nix/store/zdsi3bkkzrpdshpdgwhjdspzir1xh6q4-sysinfo-0.33.1-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/mc1x1rcgv7jq3zsfn06mf5nx1pxrhpjj-sysinfo-0.37.2-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `sysinfo v0.39.6 (/nix/store/rk7mszkxq5lfyr8shz01dmjavxby5qgl-sysinfo-0.39.6-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl>   |
+dust-static-wasm32-unknown-linux-musl>   = help: perhaps you meant one of the following:
+dust-static-wasm32-unknown-linux-musl>                  /nix/store/mc1x1rcgv7jq3zsfn06mf5nx1pxrhpjj-sysinfo-0.37.2-wasm32-linux
+dust-static-wasm32-unknown-linux-musl> warning: patch `chrono v0.4.31 (/nix/store/ffrxd3mkqdvqhb09v4pw40nir7pdwf32-chrono-0.4.31-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `console v0.15.11 (/nix/store/b5k5vqilm7pll5bzkx6g4kj9icn6rnfi-console-0.15.11-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `console v0.15.7 (/nix/store/d597j4mv26sa90xx9i2n30fi584fz3a3-console-0.15.7-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `criterion v0.8.2 (/nix/store/jn72xz48yd0vqg71byq6ghkx5nnnn5wy-criterion-0.8.2-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `dirs v6.0.0 (/nix/store/chb84kdh1l3vadv4p8hc2bzlxpm7pwkg-dirs-6.0.0-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `filetime v0.2.29 (/nix/store/knza0jis9sb8y63rv2ln17ldp4y90871-filetime-0.2.29-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `gix-commitgraph v0.37.1 (/nix/store/v57ncy8asq4kfc86mih2y63qk89jci9h-gix-commitgraph-0.37.1-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `gix-index v0.53.0 (/nix/store/ypvcj2h3zf1d5mwl1rx52fkj4gg4nivq-gix-index-0.53.0-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `gix-odb v0.82.0 (/nix/store/wwfzfqq8rnlxfdf100h26mcmys6sbjd7-gix-odb-0.82.0-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `gix-pack v0.72.0 (/nix/store/if8ycdydf0kqrx97f5h56px5zcg72fci-gix-pack-0.72.0-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `gix-ref v0.65.0 (/nix/store/ni3kn1fzcm7s354bdf1795naxq0pn37w-gix-ref-0.65.0-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `instant v0.1.13 (/nix/store/1pf5djkz5dsdr9g2czfavcynpw6bb1i3-instant-0.1.13-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `libgit2-sys v0.18.5+1.9.4 (/nix/store/5fbw20zkh1qxvx41ghdlizqm1aw8nigk-libgit2-sys-0.18.5+1.9.4-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `libgit2-sys v0.18.0+1.9.0 (/nix/store/3fhjnbiky0cg1xl8wa6wm7gmlg6zrjix-libgit2-sys-0.18.0+1.9.0-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `libz-sys v1.1.12 (/nix/store/w75vbh790x62i5j191bpiz1ixdizrcy3-libz-sys-1.1.12-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `libz-sys v1.1.23 (/nix/store/f47bva76pl40j03mnizvkvmwxf9cs7ls-libz-sys-1.1.23-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `mio v1.1.1 (/nix/store/k9mj4b36rg1mwrmyncwgrnnvx1kbs7i5-mio-1.1.1-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `mio v1.2.0 (/nix/store/c1p4pj7l82v3j0alci6jyv0mavan7lw4-mio-1.2.0-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `page_size v0.6.0 (/nix/store/dsqalczw284rl8fjil8phgb99s2hyrrh-page_size-0.6.0-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> warning: patch `rand_os v0.1.3 (/nix/store/9wxlsdprmw6x5qffz0slz37mhf87afxz-rand_os-0.1.3-wasm32-linux)` was not used in the crate graph
+dust-static-wasm32-unknown-linux-musl> help: Check that the patched package version and available features are compatible
+dust-static-wasm32-unknown-linux-musl>       with the dependency requirements. If the patch has a different version from
+dust-static-wasm32-unknown-linux-musl>       what is locked in the Cargo.lock file, run `cargo update` to use the new
+dust-static-wasm32-unknown-linux-musl>       version. This may also occur with an optional dependency that is not enabled.
+dust-static-wasm32-unknown-linux-musl>      Locking 4 packages to latest Rust 1.99.0-nightly compatible versions
+dust-static-wasm32-unknown-linux-musl>       Adding libc v0.2.180 (/nix/store/v554av1d02x8fswnx7986zl88apggick-libc-0.2.180-wasm32-linux)
+dust-static-wasm32-unknown-linux-musl>       Adding linux-raw-sys v0.11.0 (/nix/store/h22ikz244w5zr2qmj4my2b8q9jyc0b03-linux-raw-sys-0.11.0-wasm32-linux)
+dust-static-wasm32-unknown-linux-musl>       Adding rustix v1.1.3 (/nix/store/5zhqiq7x1ywmqa6h9plb3wf9afpd0n2c-rustix-1.1.3-wasm32-linux)
+dust-static-wasm32-unknown-linux-musl>       Adding sysinfo v0.37.2 (/nix/store/mc1x1rcgv7jq3zsfn06mf5nx1pxrhpjj-sysinfo-0.37.2-wasm32-linux)
+dust-static-wasm32-unknown-linux-musl> warning: rustix@1.1.3: ignoring 'hints.mostly-unused', pass `-Zprofile-hint-mostly-unused` to enable it
+dust-static-wasm32-unknown-linux-musl> warning: rustix@1.1.3: ignoring 'hints.mostly-unused', pass `-Zprofile-hint-mostly-unused` to enable it
+dust-static-wasm32-unknown-linux-musl>    Compiling unicode-ident v1.0.22
+dust-static-wasm32-unknown-linux-musl>    Compiling proc-macro2 v1.0.105
+dust-static-wasm32-unknown-linux-musl>    Compiling quote v1.0.43
+dust-static-wasm32-unknown-linux-musl>    Compiling wasm-bindgen-shared v0.2.106
+dust-static-wasm32-unknown-linux-musl>    Compiling utf8parse v0.2.2
+dust-static-wasm32-unknown-linux-musl>    Compiling libc v0.2.180 (/nix/store/v554av1d02x8fswnx7986zl88apggick-libc-0.2.180-wasm32-linux)
+dust-static-wasm32-unknown-linux-musl>    Compiling anstyle-parse v0.2.7
+dust-static-wasm32-unknown-linux-musl>    Compiling colorchoice v1.0.4
+dust-static-wasm32-unknown-linux-musl>    Compiling anstyle-query v1.1.5
+dust-static-wasm32-unknown-linux-musl>    Compiling heck v0.5.0
+dust-static-wasm32-unknown-linux-musl>    Compiling syn v2.0.114
+dust-static-wasm32-unknown-linux-musl>    Compiling rustversion v1.0.22
+dust-static-wasm32-unknown-linux-musl>    Compiling anstyle v1.0.13
+dust-static-wasm32-unknown-linux-musl>    Compiling is_terminal_polyfill v1.70.2
+dust-static-wasm32-unknown-linux-musl>    Compiling anstream v0.6.21
+dust-static-wasm32-unknown-linux-musl> warning: unused import: `linux::can::*`
+dust-static-wasm32-unknown-linux-musl>    --> /usr/src/nix/v554av1d02x8fswnx7986zl88apggick-libc-0.2.180-wasm32-linux/src/new/mod.rs:182:17
+dust-static-wasm32-unknown-linux-musl>     |
+dust-static-wasm32-unknown-linux-musl> 182 |         pub use linux::can::*;
+dust-static-wasm32-unknown-linux-musl>     |                 ^^^^^^^^^^^^^
+dust-static-wasm32-unknown-linux-musl>     |
+dust-static-wasm32-unknown-linux-musl>     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+dust-static-wasm32-unknown-linux-musl> 
+dust-static-wasm32-unknown-linux-musl> warning: `libc` (lib) generated 1 warning
+dust-static-wasm32-unknown-linux-musl>    Compiling serde_core v1.0.228
+dust-static-wasm32-unknown-linux-musl>    Compiling clap_lex v0.7.6
+dust-static-wasm32-unknown-linux-musl>    Compiling crossbeam-utils v0.8.21
+dust-static-wasm32-unknown-linux-musl>    Compiling memchr v2.7.6
+dust-static-wasm32-unknown-linux-musl>    Compiling strsim v0.11.1
+dust-static-wasm32-unknown-linux-musl>    Compiling clap_builder v4.5.54
+dust-static-wasm32-unknown-linux-musl>    Compiling clap_derive v4.5.49
+dust-static-wasm32-unknown-linux-musl>    Compiling bumpalo v3.19.1
+dust-static-wasm32-unknown-linux-musl>    Compiling cfg-if v1.0.4
+dust-static-wasm32-unknown-linux-musl>    Compiling wasm-bindgen v0.2.106
+dust-static-wasm32-unknown-linux-musl>    Compiling wasm-bindgen-macro-support v0.2.106
+dust-static-wasm32-unknown-linux-musl>    Compiling clap v4.5.54
+dust-static-wasm32-unknown-linux-musl>    Compiling serde v1.0.228
+dust-static-wasm32-unknown-linux-musl>    Compiling autocfg v1.5.0
+dust-static-wasm32-unknown-linux-musl>    Compiling bitflags v2.10.0
+dust-static-wasm32-unknown-linux-musl>    Compiling cfg_aliases v0.2.1
+dust-static-wasm32-unknown-linux-musl>    Compiling nix v0.30.1
+dust-static-wasm32-unknown-linux-musl>    Compiling num-traits v0.2.19
+dust-static-wasm32-unknown-linux-musl>    Compiling crossbeam-epoch v0.9.18
+dust-static-wasm32-unknown-linux-musl>    Compiling wasm-bindgen-macro v0.2.106
+dust-static-wasm32-unknown-linux-musl>    Compiling serde_derive v1.0.228
+dust-static-wasm32-unknown-linux-musl>    Compiling aho-corasick v1.1.4
+dust-static-wasm32-unknown-linux-musl>    Compiling rayon-core v1.13.0
+dust-static-wasm32-unknown-linux-musl>    Compiling thiserror v1.0.69
+dust-static-wasm32-unknown-linux-musl>    Compiling zmij v1.0.12
+dust-static-wasm32-unknown-linux-musl>    Compiling rustix v1.1.3 (/nix/store/5zhqiq7x1ywmqa6h9plb3wf9afpd0n2c-rustix-1.1.3-wasm32-linux)
+dust-static-wasm32-unknown-linux-musl>    Compiling once_cell v1.21.3
+dust-static-wasm32-unknown-linux-musl>    Compiling roff v0.2.2
+dust-static-wasm32-unknown-linux-musl>    Compiling clap_mangen v0.2.31
+dust-static-wasm32-unknown-linux-musl>    Compiling crossbeam-deque v0.8.6
+dust-static-wasm32-unknown-linux-musl>    Compiling clap_complete v4.5.65
+dust-static-wasm32-unknown-linux-musl>    Compiling thiserror-impl v1.0.69
+dust-static-wasm32-unknown-linux-musl>    Compiling errno v0.3.14
+dust-static-wasm32-unknown-linux-musl>    Compiling serde_json v1.0.149
+dust-static-wasm32-unknown-linux-musl>    Compiling regex-syntax v0.8.8
+dust-static-wasm32-unknown-linux-musl>    Compiling linux-raw-sys v0.11.0 (/nix/store/h22ikz244w5zr2qmj4my2b8q9jyc0b03-linux-raw-sys-0.11.0-wasm32-linux)
+shutting down[Kerror: interrupted by the user

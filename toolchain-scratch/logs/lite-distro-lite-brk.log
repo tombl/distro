@@ -1,0 +1,46 @@
+warning: Git tree '/home/user/workspace/distro-lite' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this derivation will be built:
+  /nix/store/ais66m4jbzwmrjmw2vca72yflx9dqwk6-vm-test-basic-init-brk.drv
+building '/nix/store/ais66m4jbzwmrjmw2vca72yflx9dqwk6-vm-test-basic-init-brk.drv'...
+vm-test-basic-init-brk> random: crng init done
+vm-test-basic-init-brk> printk: legacy bootconsole [earlycon0] enabled
+vm-test-basic-init-brk> Linux version 7.1.5 (nixbld@localhost) (clang version 22.1.8, LLD 22.1.8) #be70ec94 SMP 2026-12-25
+vm-test-basic-init-brk> Heap:   (ptrval) -> (ptrval) = 22416
+vm-test-basic-init-brk> Stack:  00000000 -> (ptrval) = 65536
+vm-test-basic-init-brk> Core count: 1
+vm-test-basic-init-brk> Zone ranges:
+vm-test-basic-init-brk>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-brk> Movable zone start for each node
+vm-test-basic-init-brk> Early memory node ranges
+vm-test-basic-init-brk>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-brk> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-brk> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-basic-init-brk> percpu: max_distance=0x10000 too large for vmalloc space 0x0
+vm-test-basic-init-brk> percpu: Embedded 1 pages/cpu s17972 r0 d47564 u65536
+vm-test-basic-init-brk> Kernel command line: console=hvc0
+vm-test-basic-init-brk> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-basic-init-brk> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-basic-init-brk> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-basic-init-brk> Sorting __ex_table...
+vm-test-basic-init-brk> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-basic-init-brk> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-basic-init-brk> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+vm-test-basic-init-brk> rcu: Hierarchical RCU implementation.
+vm-test-basic-init-brk> rcu:    RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=1.
+vm-test-basic-init-brk> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-basic-init-brk> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+vm-test-basic-init-brk> NR_IRQS: 256
+vm-test-basic-init-brk> IRQs enabled
+vm-test-basic-init-brk> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-basic-init-brk> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-basic-init-brk> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-basic-init-brk> Console: colour dummy device 80x25
+vm-test-basic-init-brk> pid_max: default: 32768 minimum: 301
+vm-test-basic-init-brk> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-brk> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-brk> VFS: Finished mounting rootfs on nullfs
+shutting down[Kerror: interrupted by the user

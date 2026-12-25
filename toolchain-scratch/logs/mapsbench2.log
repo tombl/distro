@@ -1,0 +1,24 @@
+distro-base BENCH threads=4 size=16 ns=38
+distro-base BENCH threads=4 size=4096 ns=71
+distro-base BENCH threads=4 size=32768 ns=102
+distro-base BENCH threads=4 size=65536 ns=539
+distro-base CAPACITY small=246000 KiB large=252148 KiB
+distro-base vm test passed
+distro-maps BENCH threads=4 size=16 ns=33
+distro-maps BENCH threads=4 size=4096 ns=51
+distro-maps BENCH threads=4 size=32768 ns=233
+distro-maps BENCH threads=4 size=65536 ns=550
+distro-maps CAPACITY small=247000 KiB large=252148 KiB
+distro-maps vm test passed
+distro-base BENCH threads=4 size=16 ns=45
+distro-base BENCH threads=4 size=4096 ns=26
+distro-base BENCH threads=4 size=32768 ns=134
+distro-base BENCH threads=4 size=65536 ns=418
+distro-base CAPACITY small=247000 KiB large=251953 KiB
+distro-base vm test passed
+distro-maps BENCH threads=4 size=16 ns=12
+distro-maps BENCH threads=4 size=4096 ns=81
+distro-maps BENCH threads=4 size=32768 ns=193
+distro-maps BENCH threads=4 size=65536 ns=394
+distro-maps CAPACITY small=246000 KiB large=251953 KiB
+distro-maps vm test passed

@@ -1,0 +1,111 @@
+warning: Git tree '/home/user/workspace/distro-588-scratch' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+these 6 derivations will be built:
+  /nix/store/0kd2mr052khf2xn41p5fianjj23nz7lc-basic-init-malloc-thread-static-wasm32-unknown-linux-musl-0.0.0.drv
+  /nix/store/vs51di3crp0279xfybmf5pb4vvm6var2-apk-basic-init-malloc-thread-0.0.0-r0.drv
+  /nix/store/f5skb9zsj198iis9qlgjvdd6143f5h6n-basic-init-malloc-thread-test-system-apk-repository.drv
+  /nix/store/bh3wx2wpham4gq72drvy49jsywpag8ls-basic-init-malloc-thread-test-system-image.sh.drv
+  /nix/store/7fab6w5pgmym1j31dalmifyw7n68h91r-basic-init-malloc-thread-test-system.ext4.drv
+  /nix/store/i8iq5pmsy8c7lw73mmlwilj59c1rg0cq-vm-test-basic-init-malloc-thread.drv
+building '/nix/store/0kd2mr052khf2xn41p5fianjj23nz7lc-basic-init-malloc-thread-static-wasm32-unknown-linux-musl-0.0.0.drv'...
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> Running phase: unpackPhase
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> unpacking source archive /nix/store/4ssmsbpm0m6b010x81ag3jiyzm1lrkfv-source
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> source root is source
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> Running phase: patchPhase
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> Running phase: updateAutotoolsGnuConfigScriptsPhase
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> Running phase: configurePhase
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> no configure script, doing nothing
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> Running phase: buildPhase
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> Running phase: installPhase
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> Running phase: fixupPhase
+basic-init-malloc-thread-static-wasm32-unknown-linux-musl> checking for references to /build/ in /nix/store/sadi5j1c4s10yj2w8vv2l7hscydvvqfl-basic-init-malloc-thread-static-wasm32-unknown-linux-musl-0.0.0...
+building '/nix/store/vs51di3crp0279xfybmf5pb4vvm6var2-apk-basic-init-malloc-thread-0.0.0-r0.drv'...
+building '/nix/store/f5skb9zsj198iis9qlgjvdd6143f5h6n-basic-init-malloc-thread-test-system-apk-repository.drv'...
+basic-init-malloc-thread-test-system-apk-repository> WARNING: staging/basic-init-malloc-thread-0.0.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+basic-init-malloc-thread-test-system-apk-repository> Index has 1 packages (of which 1 are new)
+building '/nix/store/bh3wx2wpham4gq72drvy49jsywpag8ls-basic-init-malloc-thread-test-system-image.sh.drv'...
+basic-init-malloc-thread-test-system-image.sh> structuredAttrs is enabled
+building '/nix/store/7fab6w5pgmym1j31dalmifyw7n68h91r-basic-init-malloc-thread-test-system.ext4.drv'...
+basic-init-malloc-thread-test-system.ext4> (1/1) Installing basic-init-malloc-thread (0.0.0-r0)
+basic-init-malloc-thread-test-system.ext4> 7  0%                                             87 22% #########                                   87100% ############################################8OK: 39 KiB in 1 packages
+building '/nix/store/i8iq5pmsy8c7lw73mmlwilj59c1rg0cq-vm-test-basic-init-malloc-thread.drv'...
+vm-test-basic-init-malloc-thread> random: crng init done
+vm-test-basic-init-malloc-thread> printk: legacy bootconsole [earlycon0] enabled
+vm-test-basic-init-malloc-thread> Linux version 7.1.5 (nixbld@localhost) (clang version 23.1.8, LLD 23.1.8) #6ef2b9e4 SMP 2026-12-25
+vm-test-basic-init-malloc-thread> Heap: (ptrval) -> (ptrval) = 22400
+vm-test-basic-init-malloc-thread> Stack:        00000000 -> (ptrval) = 65536
+vm-test-basic-init-malloc-thread> Core count: 1
+vm-test-basic-init-malloc-thread> Zone ranges:
+vm-test-basic-init-malloc-thread>   Normal   [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-malloc-thread> Movable zone start for each node
+vm-test-basic-init-malloc-thread> Early memory node ranges
+vm-test-basic-init-malloc-thread>   node   0: [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-malloc-thread> Initmem setup node 0 [mem 0x0000000000000000-0x00000000fffeffff]
+vm-test-basic-init-malloc-thread> On node 0, zone Normal: 1 pages in unavailable ranges
+vm-test-basic-init-malloc-thread> percpu: max_distance=0x10000 too large for vmalloc space 0x0
+vm-test-basic-init-malloc-thread> percpu: Embedded 1 pages/cpu s17972 r0 d47564 u65536
+vm-test-basic-init-malloc-thread> Kernel command line: console=hvc0
+vm-test-basic-init-malloc-thread> printk: log buffer data + meta data: 131072 + 409600 = 540672 bytes
+vm-test-basic-init-malloc-thread> Dentry cache hash table entries: 524288 (order: 5, 2097152 bytes, linear)
+vm-test-basic-init-malloc-thread> Inode-cache hash table entries: 262144 (order: 4, 1048576 bytes, linear)
+vm-test-basic-init-malloc-thread> Sorting __ex_table...
+vm-test-basic-init-malloc-thread> Built 1 zonelists, mobility grouping off.  Total pages: 65535
+vm-test-basic-init-malloc-thread> mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+vm-test-basic-init-malloc-thread> SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+vm-test-basic-init-malloc-thread> rcu: Hierarchical RCU implementation.
+vm-test-basic-init-malloc-thread> rcu:  RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=1.
+vm-test-basic-init-malloc-thread> rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+vm-test-basic-init-malloc-thread> rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+vm-test-basic-init-malloc-thread> NR_IRQS: 256
+vm-test-basic-init-malloc-thread> IRQs enabled
+vm-test-basic-init-malloc-thread> rcu: srcu_init: Setting srcu_struct sizes based on contention.
+vm-test-basic-init-malloc-thread> clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+vm-test-basic-init-malloc-thread> clocksource: wasm: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+vm-test-basic-init-malloc-thread> Console: colour dummy device 80x25
+vm-test-basic-init-malloc-thread> pid_max: default: 32768 minimum: 301
+vm-test-basic-init-malloc-thread> Mount-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-malloc-thread> Mountpoint-cache hash table entries: 16384 (order: 0, 65536 bytes, linear)
+vm-test-basic-init-malloc-thread> VFS: Finished mounting rootfs on nullfs
+vm-test-basic-init-malloc-thread> rcu: Hierarchical SRCU implementation.
+vm-test-basic-init-malloc-thread> rcu:  Max phase no-delay instances is 1000.
+vm-test-basic-init-malloc-thread> smp: Bringing up secondary CPUs ...
+vm-test-basic-init-malloc-thread> smp: Brought up 1 node, 1 CPU
+vm-test-basic-init-malloc-thread> Memory: 4181888K/4194240K available (8064K reserved, 0K cma-reserved)
+vm-test-basic-init-malloc-thread> devtmpfs: initialized
+vm-test-basic-init-malloc-thread> posixtimers hash table entries: 512 (order: 0, 6144 bytes, linear)
+vm-test-basic-init-malloc-thread> futex hash table entries: 256 (16384 bytes on 1 NUMA nodes, total 16 KiB, linear).
+vm-test-basic-init-malloc-thread> NET: Registered PF_NETLINK/PF_ROUTE protocol family
+vm-test-basic-init-malloc-thread> pps_core: LinuxPPS API ver. 1 registered
+vm-test-basic-init-malloc-thread> pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+vm-test-basic-init-malloc-thread> PTP clock support registered
+vm-test-basic-init-malloc-thread> clocksource: Switched to clocksource wasm
+vm-test-basic-init-malloc-thread> NET: Registered PF_INET protocol family
+vm-test-basic-init-malloc-thread> IP idents hash table entries: 65536 (order: 3, 524288 bytes, linear)
+vm-test-basic-init-malloc-thread> tcp_listen_portaddr_hash hash table entries: 8192 (order: 1, 98304 bytes, linear)
+vm-test-basic-init-malloc-thread> Table-perturb hash table entries: 65536 (order: 2, 262144 bytes, linear)
+vm-test-basic-init-malloc-thread> TCP established hash table entries: 32768 (order: 1, 131072 bytes, linear)
+vm-test-basic-init-malloc-thread> TCP bind hash table entries: 32768 (order: 4, 786432 bytes, linear)
+vm-test-basic-init-malloc-thread> TCP: Hash tables configured (established 32768 bind 32768)
+vm-test-basic-init-malloc-thread> UDP hash table entries: 2048 (order: 1, 114688 bytes, linear)
+vm-test-basic-init-malloc-thread> NET: Registered PF_UNIX/PF_LOCAL protocol family
+vm-test-basic-init-malloc-thread> Unpacking initramfs...
+vm-test-basic-init-malloc-thread> Freeing initrd memory: 1344K
+vm-test-basic-init-malloc-thread> workingset: timestamp_bits=30 (anon: 26) max_order=16 bucket_order=0 (anon: 0)
+vm-test-basic-init-malloc-thread> squashfs: version 4.0 (2009/01/31) Phillip Lougher
+vm-test-basic-init-malloc-thread> fuse: init (API version 7.45)
+vm-test-basic-init-malloc-thread> io scheduler mq-deadline registered
+vm-test-basic-init-malloc-thread> io scheduler kyber registered
+vm-test-basic-init-malloc-thread> NET: Registered PF_VSOCK protocol family
+vm-test-basic-init-malloc-thread> printk: legacy console [hvc0] enabled
+vm-test-basic-init-malloc-thread> printk: legacy bootconsole [earlycon0] disabled
+vm-test-basic-init-malloc-thread> virtio_blk virtio3: 1/0/0 default/read/poll queues
+vm-test-basic-init-malloc-thread> virtio_blk virtio3: [vda] 524288 512-byte logical blocks (268 MB/256 MiB)
+vm-test-basic-init-malloc-thread> This architecture does not have kernel memory protection.
+vm-test-basic-init-malloc-thread> Run /init as init process
+vm-test-basic-init-malloc-thread> erofs (device vda): cannot find valid erofs superblock
+vm-test-basic-init-malloc-thread> EXT4-fs (vda): mounted filesystem 08a29b96-a40c-41ba-b9b7-86733257500d r/w with ordered data mode. Quota mode: disabled.
+vm-test-basic-init-malloc-thread> vm test status: {"exit":0}
+vm-test-basic-init-malloc-thread> vm test passed

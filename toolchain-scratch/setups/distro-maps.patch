@@ -1,0 +1,476 @@
+# base: 131245c993ceb5489ba58f05f16fcbbdd72ab261
+# musl: distro/by-name/musl/src is a copy of a musl checkout, left out here
+diff --git a/distro/by-name/basic-init/package.nix b/distro/by-name/basic-init/package.nix
+index 79974124..745e2727 100644
+--- a/distro/by-name/basic-init/package.nix
++++ b/distro/by-name/basic-init/package.nix
+@@ -227,6 +227,12 @@ in
+       kernel-memory-growth = kernelMemoryGrowthCheck;
+       large-executable = installedCheck { name = "large-executable"; };
+       malloc = installedCheck { name = "malloc"; };
++      maps-bench = installedCheck { name = "maps-bench"; cpus = 4; };
++      maps-stress = installedCheck { name = "maps-stress"; cpus = 4; };
++      focus-bench = installedCheck { name = "focus-bench"; cpus = 2; };
++      maps-vm-child = installedCheck { name = "maps-vm-child"; cpus = 4; };
++      malloc-failure-control = installedCheck { name = "malloc-failure-control"; };
++      realloc-bench = installedCheck { name = "realloc-bench"; cpus = 4; };
+       malloc-failure = installedCheck { name = "malloc-failure"; };
+       malloc-thread = installedCheck { name = "malloc-thread"; };
+       memory-abi = memoryAbiCheck;
+diff --git a/distro/by-name/basic-init/tests/focus-bench.c b/distro/by-name/basic-init/tests/focus-bench.c
+new file mode 100644
+index 00000000..7801439b
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/focus-bench.c
+@@ -0,0 +1,29 @@
++#include "test.h"
++#include <pthread.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <time.h>
++static size_t size; static int rounds; static pthread_barrier_t gate;
++static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e9 + t.tv_nsec; }
++static int cmp(const void *a, const void *b) { double x = *(double *)a, y = *(double *)b; return (x > y) - (x < y); }
++static void *work(void *arg) {
++	void *slot[16] = { 0 }; uint32_t seed = (uintptr_t)arg * 7919 + 1;
++	pthread_barrier_wait(&gate);
++	for (int i = 0; i < rounds; i++) { seed = seed * 1103515245u + 12345u; int s = (seed >> 16) & 15; free(slot[s]);
++		slot[s] = malloc(size + ((seed >> 20) & 15) * (size / 32)); if (!slot[s]) test_perror("malloc"); *(volatile char *)slot[s] = 1; }
++	for (int s = 0; s < 16; s++) free(slot[s]);
++	pthread_barrier_wait(&gate); return 0;
++}
++int main(void) {
++	static const size_t sizes[] = { 16, 4096, 32768, 65536 }; static const int counts[] = { 200000, 100000, 60000, 30000 };
++	for (int threads = 1; threads <= 4; threads *= 2) for (int k = 0; k < 4; k++) { if (!(threads == 4 && k == 1) && !(threads == 2 && k == 3)) continue;
++		double v[31]; size = sizes[k]; rounds = counts[k];
++		for (int r = 0; r < 31; r++) { pthread_t t[4]; pthread_barrier_init(&gate, 0, threads + 1);
++			for (long i = 0; i < threads; i++) if (pthread_create(&t[i], 0, work, (void *)i)) test_fail("pthread_create");
++			pthread_barrier_wait(&gate); double a = now(); pthread_barrier_wait(&gate); v[r] = (now() - a) / rounds / threads;
++			for (int i = 0; i < threads; i++) pthread_join(t[i], 0); }
++		qsort(v, 31, sizeof *v, cmp);
++		printf("BENCH threads=%d size=%zu ns=%.1f\n", threads, size, v[15]); fflush(stdout);
++	}
++	test_pass();
++}
+diff --git a/distro/by-name/basic-init/tests/malloc-failure-control.c b/distro/by-name/basic-init/tests/malloc-failure-control.c
+new file mode 100644
+index 00000000..c008c096
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/malloc-failure-control.c
+@@ -0,0 +1,88 @@
++#define _DEFAULT_SOURCE
++#include "test.h"
++
++#include <stdint.h>
++#include <stdlib.h>
++#include <sys/resource.h>
++#include <unistd.h>
++
++enum {
++	page_size = 64 * 1024,
++	limit_growth_pages = 64,
++	large_allocation = 128 * 1024,
++};
++
++extern void *__malloc_alloc_meta(void);
++
++static void exec_with_memory_limit(void)
++{
++	struct rlimit limit;
++	char *argv[] = { "/init", "limited", NULL };
++
++	if (getrlimit(RLIMIT_AS, &limit) == -1)
++		test_perror("getrlimit");
++	limit.rlim_cur = (__builtin_wasm_memory_size(0) + limit_growth_pages) *
++			 (rlim_t)page_size;
++	if (setrlimit(RLIMIT_AS, &limit) == -1)
++		test_perror("setrlimit");
++	execv("/init", argv);
++	test_perror("execv");
++}
++
++static void expect_enomem(void *allocation)
++{
++	if (allocation != NULL)
++		test_fail("an allocation beyond the memory limit succeeded");
++	if (errno != ENOMEM)
++		test_fail("a failed allocation did not report ENOMEM");
++	errno = 0;
++}
++
++int main(int argc, char **argv)
++{
++	unsigned char *first;
++	unsigned char *second;
++	unsigned char *both;
++
++	if (argc != 2 || strcmp(argv[1], "limited") != 0)
++		exec_with_memory_limit();
++
++	/* The first malloc reserves metadata, so the next two are neighbours.
++	 * Then nothing is left to grow into. */
++	if (!malloc(large_allocation))
++		test_perror("malloc");
++	first = malloc(large_allocation);
++	second = malloc(large_allocation);
++	if (!first || !second)
++		test_perror("malloc");
++	memset(second, 42, large_allocation);
++	for (intptr_t step = limit_growth_pages * page_size; step; step /= 2)
++		while (sbrk(step) != (void *)-1)
++			;
++
++	/* There is metadata, but no room for the payload. */
++	errno = 0;
++	expect_enomem(malloc(large_allocation));
++	expect_enomem(realloc(second, 2 * large_allocation));
++	for (size_t i = 0; i < large_allocation; i++)
++		if (second[i] != 42)
++			test_fail("a failed realloc changed its buffer");
++
++	/* There is room for the payload, but no metadata to describe it. */
++	/* control: as if the payload was lost */
++	while (__malloc_alloc_meta())
++		;
++	errno = 0;
++	expect_enomem(malloc(large_allocation));
++
++	/* The program carries on. This only fits if the failed malloc gave its
++	 * payload back. */
++	free(second);
++	both = malloc(2 * large_allocation);
++	if (!both)
++		test_fail("a failed malloc leaked its payload allocation");
++	memset(both, 7, 2 * large_allocation);
++	free(both);
++
++	test_pass();
++}
+diff --git a/distro/by-name/basic-init/tests/malloc-failure.c b/distro/by-name/basic-init/tests/malloc-failure.c
+index c6a933db..f9852bc2 100644
+--- a/distro/by-name/basic-init/tests/malloc-failure.c
++++ b/distro/by-name/basic-init/tests/malloc-failure.c
+@@ -10,7 +10,6 @@ enum {
+ 	page_size = 64 * 1024,
+ 	limit_growth_pages = 64,
+ 	large_allocation = 128 * 1024,
+-	payload_growth = 131104,
+ };
+ 
+ extern void *__malloc_alloc_meta(void);
+@@ -30,63 +29,60 @@ static void exec_with_memory_limit(void)
+ 	test_perror("execv");
+ }
+ 
++static void expect_enomem(void *allocation)
++{
++	if (allocation != NULL)
++		test_fail("an allocation beyond the memory limit succeeded");
++	if (errno != ENOMEM)
++		test_fail("a failed allocation did not report ENOMEM");
++	errno = 0;
++}
++
+ int main(int argc, char **argv)
+ {
+-	struct rlimit limit;
+-	size_t first_reserve = 0;
+-	size_t reserve_interval = 0;
+-	void *before;
+-	void *after;
+-	void *allocation;
++	unsigned char *first;
++	unsigned char *second;
++	unsigned char *both;
+ 
+ 	if (argc != 2 || strcmp(argv[1], "limited") != 0)
+ 		exec_with_memory_limit();
+-	if (getrlimit(RLIMIT_AS, &limit) == -1)
+-		test_perror("getrlimit");
+ 
+-	/* Measure and exhaust one complete allocator metadata reserve. */
+-	for (size_t i = 1; !reserve_interval; i++) {
+-		before = sbrk(0);
+-		if (!__malloc_alloc_meta())
+-			test_fail("metadata allocation failed during setup");
+-		after = sbrk(0);
+-		size_t growth = (uintptr_t)after - (uintptr_t)before;
+-		if (growth) {
+-			if (first_reserve)
+-				reserve_interval = i - first_reserve;
+-			else {
+-				first_reserve = i;
+-			}
+-		}
+-	}
+-	for (size_t i = 1; i < reserve_interval; i++) {
+-		if (!__malloc_alloc_meta())
+-			test_fail("metadata allocation failed during exhaustion");
+-	}
++	/* The first malloc reserves metadata, so the next two are neighbours.
++	 * Then nothing is left to grow into. */
++	if (!malloc(large_allocation))
++		test_perror("malloc");
++	first = malloc(large_allocation);
++	second = malloc(large_allocation);
++	if (!first || !second)
++		test_perror("malloc");
++	memset(second, 42, large_allocation);
++	for (intptr_t step = limit_growth_pages * page_size; step; step /= 2)
++		while (sbrk(step) != (void *)-1)
++			;
+ 
+-	/* Leave room for the payload, but not the next metadata reserve. */
+-	uintptr_t memory_limit = (uintptr_t)limit.rlim_cur;
+-	uintptr_t current = (uintptr_t)sbrk(0);
+-	uintptr_t target = memory_limit - payload_growth - page_size;
+-	while (current < target) {
+-		intptr_t increment = target - current;
+-		if (increment > INT32_MAX)
+-			increment = INT32_MAX;
+-		if (sbrk(increment) == (void *)-1)
+-			test_perror("sbrk");
+-		current += increment;
+-	}
++	/* There is metadata, but no room for the payload. */
++	errno = 0;
++	expect_enomem(malloc(large_allocation));
++	expect_enomem(realloc(second, 2 * large_allocation));
++	for (size_t i = 0; i < large_allocation; i++)
++		if (second[i] != 42)
++			test_fail("a failed realloc changed its buffer");
+ 
+-	before = sbrk(0);
++	/* There is room for the payload, but no metadata to describe it. */
++	free(first);
++	while (__malloc_alloc_meta())
++		;
+ 	errno = 0;
+-	allocation = malloc(large_allocation);
+-	if (allocation != NULL)
+-		test_fail("low-memory malloc unexpectedly succeeded");
+-	if (errno != ENOMEM)
+-		test_fail("failed malloc did not report ENOMEM");
+-	after = sbrk(0);
+-	if ((uintptr_t)after - (uintptr_t)before >= payload_growth)
+-		test_fail("failed malloc leaked its payload allocation");
++	expect_enomem(malloc(large_allocation));
++
++	/* The program carries on. This only fits if the failed malloc gave its
++	 * payload back. */
++	free(second);
++	both = malloc(2 * large_allocation);
++	if (!both)
++		test_fail("a failed malloc leaked its payload allocation");
++	memset(both, 7, 2 * large_allocation);
++	free(both);
+ 
+ 	test_pass();
+ }
+diff --git a/distro/by-name/basic-init/tests/maps-bench.c b/distro/by-name/basic-init/tests/maps-bench.c
+new file mode 100644
+index 00000000..8a344590
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/maps-bench.c
+@@ -0,0 +1,50 @@
++#include "test.h"
++#include <pthread.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <time.h>
++/* ns per malloc+free pair, one and four threads, several live slots each. */
++static size_t size; static int rounds; static pthread_barrier_t gate;
++static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e9 + t.tv_nsec; }
++static void *work(void *arg) {
++	void *slot[16] = { 0 }; uint32_t seed = (uintptr_t)arg * 7919 + 1;
++	pthread_barrier_wait(&gate);
++	for (int i = 0; i < rounds; i++) {
++		seed = seed * 1103515245u + 12345u;
++		int s = (seed >> 16) & 15;
++		free(slot[s]);
++		slot[s] = malloc(size + ((seed >> 20) & 15) * (size / 32));
++		if (!slot[s]) test_perror("malloc");
++		*(volatile char *)slot[s] = 1;
++	}
++	for (int s = 0; s < 16; s++) free(slot[s]);
++	pthread_barrier_wait(&gate);
++	return 0;
++}
++int main(void) {
++	static const size_t sizes[] = { 16, 4096, 32768, 65536 };
++	static const int counts[] = { 200000, 100000, 40000, 20000 };
++	for (int threads = 4; threads <= 4; threads *= 4)
++		for (int k = 0; k < 4; k++) {
++			double best = 1e30;
++			size = sizes[k]; rounds = counts[k];
++			for (int rep = 0; rep < 12; rep++) {
++				pthread_t t[4];
++				pthread_barrier_init(&gate, 0, threads + 1);
++				for (long i = 0; i < threads; i++) if (pthread_create(&t[i], 0, work, (void *)i)) test_fail("pthread_create");
++				pthread_barrier_wait(&gate); double a = now();
++				pthread_barrier_wait(&gate); double b = now();
++				for (int i = 0; i < threads; i++) pthread_join(t[i], 0);
++				if (b - a < best) best = b - a;
++			}
++			printf("BENCH threads=%d size=%zu ns=%.0f\n", threads, size, best / rounds / threads);
++			fflush(stdout);
++		}
++	/* How much a program can hold, in small and in large pieces. */
++	size_t small = 0, large = 0; void *list = 0, *p;
++	while ((p = malloc(1000))) { *(void **)p = list; list = p; small++; }
++	for (; list; list = p) { p = *(void **)list; free(list); }
++	while ((p = malloc(200000))) { *(void **)p = list; list = p; large++; }
++	printf("CAPACITY small=%zu KiB large=%zu KiB\n", small * 1000 / 1024, large * 200000 / 1024);
++	test_pass();
++}
+diff --git a/distro/by-name/basic-init/tests/maps-stress.c b/distro/by-name/basic-init/tests/maps-stress.c
+new file mode 100644
+index 00000000..14bd4e5d
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/maps-stress.c
+@@ -0,0 +1,56 @@
++#include "test.h"
++#include <errno.h>
++#include <pthread.h>
++#include <stdatomic.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <unistd.h>
++/* Large and page-sized regions from several threads, while another moves the break. */
++static _Atomic int stop;
++static void *breaker(void *arg) {
++	(void)arg;
++	for (int i = 0; i < 1500 && !stop; i++) { char *p = sbrk(i % 97 + 1); if (p == (void *)-1) test_perror("sbrk"); *p = 0x55; sched_yield(); }
++	return 0;
++}
++static void *work(void *arg) {
++	uint32_t seed = (uintptr_t)arg + 11; unsigned char *b[12] = { 0 }; size_t n[12] = { 0 };
++	for (int step = 0; step < 6000; step++) {
++		seed = seed * 1103515245u + 12345u; int i = (seed >> 8) % 12; size_t len = 1 + (seed >> 12) % (step % 3 ? 400000 : 70000);
++		int act = (seed >> 5) & 7;
++		if (n[i] && (b[i][0] != (unsigned char)i || b[i][n[i] - 1] != (unsigned char)i)) test_fail("a region was overwritten");
++		errno = 77;
++		if (act < 2) { free(b[i]); b[i] = 0; n[i] = 0; if (errno != 77) test_fail("free changed errno"); continue; }
++		if (act < 5) { free(b[i]); b[i] = calloc(1, len); if (!b[i]) test_perror("calloc");
++			for (size_t j = 0; j < len; j++) if (b[i][j]) test_fail("calloc returned dirty memory");
++			for (size_t j = 0; j < len; j += 509) b[i][j] = 0xff; }
++		else { b[i] = realloc(b[i], len); if (!b[i]) test_perror("realloc"); }
++		b[i][0] = b[i][len - 1] = i; n[i] = len;
++	}
++	for (int i = 0; i < 12; i++) free(b[i]);
++	return 0;
++}
++int main(void) {
++	pthread_t t[4], br;
++	/* The last partial page: write every byte malloc says is usable. */
++	for (size_t len = 131052; len < 131052 + 4200; len += 7) {
++		unsigned char *a = malloc(len), *z = malloc(len);
++		if (!a || !z) test_perror("malloc");
++		for (size_t j = 0; j < len; j++) a[j] = 0xaa;
++		for (size_t j = 0; j < len; j++) z[j] = 0xbb;
++		if (a[len - 1] != 0xaa || a[0] != 0xaa) test_fail("neighbouring regions overlap");
++		free(a); free(z);
++	}
++	if (pthread_create(&br, 0, breaker, 0)) test_fail("pthread_create");
++	for (long i = 0; i < 4; i++) if (pthread_create(&t[i], 0, work, (void *)i)) test_fail("pthread_create");
++	for (int i = 0; i < 4; i++) pthread_join(t[i], 0);
++	stop = 1; pthread_join(br, 0);
++	/* Failure: ENOMEM, and everything is usable again afterwards. */
++	void *list = 0, *p; size_t first = 0, again = 0;
++	errno = 0; while ((p = malloc(1 << 20))) { *(void **)p = list; list = p; first++; }
++	if (errno != ENOMEM) test_fail("no ENOMEM");
++	for (; list; list = p) { p = *(void **)list; free(list); }
++	while ((p = malloc(1 << 20))) { *(void **)p = list; list = p; again++; }
++	printf("REUSE first=%zu again=%zu\n", first, again);
++	if (again < first) test_fail("memory was lost after running out");
++	test_pass();
++}
+diff --git a/distro/by-name/basic-init/tests/maps-vm-child.c b/distro/by-name/basic-init/tests/maps-vm-child.c
+new file mode 100644
+index 00000000..cc4e0960
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/maps-vm-child.c
+@@ -0,0 +1,35 @@
++#define _GNU_SOURCE
++#include "test.h"
++#include <errno.h>
++#include <pthread.h>
++#include <sched.h>
++#include <signal.h>
++#include <stdatomic.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <sys/wait.h>
++#include <time.h>
++#include <unistd.h>
++#define BIG 200000
++static _Atomic int stop; static _Atomic unsigned ops;
++static void churn(int n) { for (int i = 0; i < n; i++) { char *p = malloc(BIG + i % 7 * 4096); if (p) { *p = 1; char *q = realloc(p, 2 * BIG); free(q ? q : p); } } }
++static void *hammer(void *a) { (void)a; while (!stop) { churn(1); ops++; } return 0; }
++static int child_exits(void *a) { churn((int)(intptr_t)a); _exit(0); }
++static int child_forever(void *a) { (void)a; for (;;) churn(1); }
++static char stack[256 * 1024] __attribute__((aligned(16)));
++static int spawn(int (*f)(void *), int flags, int arg) { int pid = clone(f, stack + sizeof stack, flags | SIGCHLD, (void *)(intptr_t)arg); if (pid < 0) test_perror("clone"); return pid; }
++static void progress(const char *what, int round) {
++	for (int i = 0; i < 2; i++) { unsigned was = ops; for (int ms = 0; ops - was < 8; ms++) { if (ms > 5000) { printf("HUNG %s after %d children\n", what, round); fflush(stdout); test_fail("hung"); } usleep(1000); } }
++}
++int main(void) {
++	pthread_t t[3]; int st;
++	for (int i = 0; i < 3; i++) if (pthread_create(&t[i], 0, hammer, 0)) test_fail("pthread_create");
++	for (int i = 0; i < 400; i++) { int p = spawn(child_exits, CLONE_VM | CLONE_VFORK, i % 5); waitpid(p, &st, 0); if (st) test_fail("vfork child"); if (i % 20 == 0) progress("vfork", i); }
++	printf("OK vfork children that allocate and exit: 400\n");
++	for (int i = 0; i < 400; i++) { int p = spawn(child_exits, CLONE_VM, i % 5); waitpid(p, &st, 0); if (st) test_fail("CLONE_VM child"); if (i % 20 == 0) progress("clone-vm", i); }
++	printf("OK CLONE_VM children that allocate and exit: 400\n"); fflush(stdout);
++	for (int i = 0; i < 300; i++) { int p = spawn(child_forever, CLONE_VM, 0); usleep(200 + i * 37 % 1500); kill(p, SIGKILL); waitpid(p, &st, 0); progress("killed", i); }
++	printf("OK children killed while allocating: 300\n");
++	stop = 1; for (int i = 0; i < 3; i++) pthread_join(t[i], 0);
++	test_pass();
++}
+diff --git a/distro/by-name/basic-init/tests/realloc-bench.c b/distro/by-name/basic-init/tests/realloc-bench.c
+new file mode 100644
+index 00000000..29c8b836
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/realloc-bench.c
+@@ -0,0 +1,24 @@
++#include "test.h"
++#include <pthread.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <time.h>
++static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
++static int moves;
++static void grow(size_t to, size_t step) {
++	char *p = 0, *q;
++	for (size_t n = step; n <= to; n += step) { q = realloc(p, n); if (!q) test_perror("realloc"); moves += q != p; p = q; p[n - 1] = 1; }
++	free(p);
++}
++static void *worker(void *a) { (void)a; for (int i = 0; i < 40; i++) grow(4 << 20, 32768); return 0; }
++#define BEST(name, reps, body) do { double best = 1e30; for (int r = 0; r < reps; r++) { double a = now(); body; double b = now() - a; if (b < best) best = b; } printf("BENCH threads=0 size=%s ms=%.2f\n", name, best); } while (0)
++int main(void) {
++	moves = 0; BEST("grow-32M-by-8K", 5, grow(32 << 20, 8192)); printf("MOVES %d in 5 runs\n", moves);
++	BEST("four-buffers-in-turn-2M", 5, ({ char *p[4] = { 0 }; for (size_t n = 8192; n <= 2 << 20; n += 8192) for (int i = 0; i < 4; i++) if (!(p[i] = realloc(p[i], n))) test_perror("realloc"); for (int i = 0; i < 4; i++) free(p[i]); }));
++	BEST("double-to-16M-x20", 5, ({ for (int i = 0; i < 20; i++) { char *p = 0; for (size_t n = 4096; n <= 16 << 20; n *= 2) { p = realloc(p, n); if (!p) test_perror("realloc"); p[n - 1] = 1; } free(p); } }));
++	BEST("small-realloc-x100000", 5, ({ char *p = 0; for (int i = 0; i < 100000; i++) if (!(p = realloc(p, 16 + i % 4000))) test_perror("realloc"); free(p); }));
++	BEST("four-threads-grow-4M", 5, ({ pthread_t t[4]; for (int i = 0; i < 4; i++) pthread_create(&t[i], 0, worker, 0); for (int i = 0; i < 4; i++) pthread_join(t[i], 0); }));
++	size_t n; char *p = 0; for (n = 1 << 20; ; n += 1 << 20) { char *q = realloc(p, n); if (!q) break; p = q; }
++	printf("CAPACITY grown-by-1M=%zu MiB\n", (n >> 20) - 1);
++	test_pass();
++}
+diff --git a/distro/by-name/musl/package.nix b/distro/by-name/musl/package.nix
+index 6010a26a..8fec8bd8 100644
+--- a/distro/by-name/musl/package.nix
++++ b/distro/by-name/musl/package.nix
+@@ -3,12 +3,7 @@
+   lib,
+   debug,
+   llvm-toolchain-unwrapped,
+-  src ? pkgs.fetchFromGitHub {
+-    owner = "tombl";
+-    repo = "musl";
+-    rev = "bcb4bba17536893ccdb796f8d5b834c06d7fae45";
+-    hash = "sha256-GyanG3UeDy4ZXoVo31gYg9GxOqoEZbTLA68+3HOFY5Y=";
+-  },
++  src ? ./src,
+ }:
+ 
+ pkgs.stdenvNoCC.mkDerivation {

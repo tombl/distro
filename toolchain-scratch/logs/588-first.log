@@ -1,0 +1,17 @@
+BEGIN 14:06:41
+== brk exit 0 14:15:20 vm test passed 
+== user-memory-rlimit exit 0 14:15:28 vm test passed 
+== malloc-failure exit 0 14:15:35 vm test passed 
+== malloc exit 0 14:15:39 vm test passed 
+== malloc-thread exit 0 14:15:46 vm test passed 
+== user-memory-growth exit 0 14:15:52 vm test passed 
+== cancel-blocked exit 0 14:15:59 vm test passed 
+== realloc-large exit 0 14:16:06 vm test passed 
+== spawn-stop exit 0 14:16:22 vm test passed 
+== setjmp exit 0 14:16:28 vm test passed 
+== sigsetjmp exit 0 14:16:35 vm test passed 
+== cancellation exit 0 14:16:41 vm test passed 
+== posix-spawn-stress exit 0 14:16:58 vm test passed 
+== threads exit 0 14:17:05 vm test passed 
+== clone-memory-limit exit 0 14:17:11 vm test passed 
+FIRSTDONE 14:17:11

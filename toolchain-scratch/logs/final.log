@@ -1,0 +1,11 @@
+== base malloc-failure
+vm test passed
+== base malloc-failure-control
+test failed: a failed malloc leaked its payload allocation
+vm test fail: the test exited with status 1
+== base maps-vm-child
+OK CLONE_VM children that allocate and exit: 400
+OK children killed while allocating: 300
+OK vfork children that allocate and exit: 400
+vm test passed
+== base maps-stress
