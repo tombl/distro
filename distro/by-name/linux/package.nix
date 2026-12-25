@@ -24,7 +24,7 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-3N4tqkvk2stD5MOAOeMCBId0MPSr0jqwbKbn8+Marh0=";
+    outputHash = "sha256-pUzCayNXLZ2ADlajvUSiHNJrzA9vwQgxt6T8rI27U6w=";
 
     dontFixup = true;
 
