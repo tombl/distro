@@ -20,12 +20,9 @@ let
 in
 pkgs.runCommand "bridge-site"
   {
-    passthru = {
-      tests = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
-        lib.genAttrs [ "chromium" "firefox" ] check
-      );
-      client = ./client.js;
-    };
+    passthru.tests = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
+      lib.genAttrs [ "chromium" "firefox" ] check
+    );
   }
   ''
     mkdir -p $out

@@ -56,15 +56,11 @@
       # packages output.
       legacyPackages = eachSystem (
         { pkgs, ... }:
-        import ./distro {
-          inherit pkgs;
-          sourceVersion = toString self.lastModified;
-        }
+        import ./distro { inherit pkgs; }
       );
 
       # The flattened scope's derivations. Artifacts a package owns hang off
-      # it as passthru, so `nix build .#site` builds the site and
-      # `nix build .#site.rootfs` its image.
+      # it as passthru, so `nix build .#lowland.agent` builds the guest agent.
       packages = eachSystem ({ wasmpkgs, ... }: lib.filterAttrs (_: lib.isDerivation) (flatten wasmpkgs));
 
       checks = eachSystem (
@@ -76,6 +72,8 @@
         import ./checks.nix { inherit lib; } (flatten wasmpkgs)
         // {
           by-name = import ./distro/check-by-name.nix { inherit lib pkgs wasmpkgs; };
+          image-modes = (wasmpkgs.callPackage ./distro/build-support/image/tests { }).modes;
+          image-resolver = (wasmpkgs.callPackage ./distro/build-support/image/tests { }).resolver;
           formatting = pkgs.runCommand "treefmt-check" { nativeBuildInputs = [ formatter ]; } ''
             cp -r ${self} tree
             chmod -R u+w tree
@@ -128,37 +126,11 @@
           # The porting shell: CC, CXX, CONFIG_SITE, and CMake/Meson cross
           # files target the guest, so ad-hoc builds need no wasm flags.
           sdk = wasmpkgs.sdk.devShell;
-
-          # The deploy shell: sign the apk repository and publish the site to
-          # Cloudflare. apk-tools-host is the repo's own apk, so the signed
-          # index matches what the wasm client expects.
-          ci = pkgs.mkShellNoCC {
-            packages = [
-              pkgs.jq
-              pkgs.rclone
-              wasmpkgs.apk-tools-host
-              pkgs.wrangler
-            ];
-          };
-
         }
       );
 
       apps = eachSystem (
         { pkgs, wasmpkgs, ... }:
-        let
-          siteDeploy = pkgs.writeShellScript "site-deploy" ''
-            set -euo pipefail
-            root="$(git rev-parse --show-toplevel)"
-            cd "$root"
-            chmod -R u+w deploy 2>/dev/null || true
-            rm -rf deploy
-            cp -rL ${wasmpkgs.apps.site} deploy
-            chmod -R u+w deploy
-            exec ${pkgs.wrangler}/bin/wrangler \
-              "$@" --config apps/site/wrangler.toml
-          '';
-        in
         {
           artifacts = {
             type = "app";
@@ -181,20 +153,6 @@
           runner = {
             type = "app";
             program = lib.getExe wasmpkgs.jsPackages.runner;
-          };
-
-          wrangler-deploy = {
-            type = "app";
-            program = "${pkgs.writeShellScript "wrangler-deploy" ''
-              exec ${siteDeploy} deploy "$@"
-            ''}";
-          };
-
-          wrangler-preview = {
-            type = "app";
-            program = "${pkgs.writeShellScript "wrangler-preview" ''
-              exec ${siteDeploy} versions upload "$@"
-            ''}";
           };
 
           default = self.apps.${pkgs.stdenv.hostPlatform.system}.runner;

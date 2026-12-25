@@ -28,8 +28,6 @@ in
 pkgs.runCommand "build-seed"
   {
     nativeBuildInputs = [ pkgs.erofs-utils ];
-    # What recipes start from, not a package to install.
-    meta.hydraPlatforms = [ ];
   }
   ''
     mkdir $out

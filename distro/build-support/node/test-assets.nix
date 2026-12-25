@@ -1,11 +1,11 @@
 {
   basic-init,
   busybox,
+  callPackage,
   lib,
   lowland,
   pkgs,
   runner,
-  site,
   stdenv,
   vm-test,
 }:
@@ -16,6 +16,8 @@
 # of only the names it reads, so it reruns only when those assets change.
 
 let
+  opfs-disk-worker = callPackage ../../../apps/site/opfs-disk-worker.nix { };
+
   test-program =
     name:
     stdenv.mkDerivation {
@@ -66,11 +68,7 @@ let
     "remote-vm.erofs" = basic-init.remoteMemoryDisk;
     "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
     "grow-while-threads-end.erofs" = basic-init.growWhileThreadsEndDisk;
-    "opfs-disk-worker.js" = "${site.opfsDiskWorker}/opfs-disk-worker.js";
-
-    # The deployed site, and the candidate repository it installs from.
-    inherit site;
-    apk = site.repository;
+    "opfs-disk-worker.js" = "${opfs-disk-worker}/opfs-disk-worker.js";
   };
 
   select = names: pkgs.linkFarm "lowland-test-assets" (lib.getAttrs names assets);

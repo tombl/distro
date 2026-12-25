@@ -258,7 +258,4 @@ stdenv.mkDerivation (finalAttrs: {
       disks = lib.optional (suite.disk != null) suite.disk;
     }
   ) suites;
-
-  # A test suite for the kernel, run by its tests; not for users.
-  meta.hydraPlatforms = [ ];
 })
