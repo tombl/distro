@@ -14,7 +14,8 @@ import {
   symlink,
   tree,
 } from "../../../build/index.ts";
-import { blockDevice, bootMachine, consoleDevice } from "../../../machine/index.ts";
+import { blockDevice, consoleDevice } from "../../../devices/index.ts";
+import { bootMachine } from "../../../machine/index.ts";
 import { e2fsprogs, erofsUtils, lib } from "../../index.ts";
 
 const contents = tree({
@@ -55,8 +56,8 @@ test("the kernel unpacks a cpio archive and mounts EROFS and ext4 images of the 
   const machine = await bootMachine({
     cpus: 1,
     args: ["quiet"],
-    initcpio: new Uint8Array(await (await archive.read()).arrayBuffer()),
-    plugins: [
+    initramfs: [new Uint8Array(await (await archive.read()).arrayBuffer())],
+    devices: [
       consoleDevice(
         null,
         new WritableStream({ write: (chunk) => void (output += decoder.decode(chunk)) }),
@@ -69,7 +70,7 @@ test("the kernel unpacks a cpio archive and mounts EROFS and ext4 images of the 
   });
   t.after(() => machine.close());
   // It powers off by itself.
-  await machine.closed;
+  assert.deepEqual(await machine.exited, { reason: "poweroff" });
 
   const listing = (root: string) =>
     [

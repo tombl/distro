@@ -16,13 +16,11 @@ import {
 } from "../../src/guest/index.ts";
 import {
   blockDevice,
-  bootMachine,
   consoleDevice,
-  type Device,
   entropyDevice,
-  type Machine,
   type VsockDevice,
-} from "../../src/machine/index.ts";
+} from "../../src/devices/index.ts";
+import { bootMachine, type Device, type Machine } from "../../src/machine/index.ts";
 import { mount_overlay } from "../../src/internal/overlay.ts";
 import { shell } from "../../src/pkgs/lib/index.ts";
 
@@ -174,7 +172,7 @@ export async function boot(
   const messages: string[] = [];
   const machine = await bootMachine({
     cpus,
-    plugins: [
+    devices: [
       agent,
       entropyDevice(),
       blockDevice(disk),
@@ -187,10 +185,12 @@ export async function boot(
     ],
   });
   t.after(async () => {
-    machine.close();
-    await machine.closed.catch((error) => {
-      throw new Error(`the machine failed: ${error.message}\n${messages.join("").slice(-4096)}`);
-    });
+    await machine.close();
+    const exit = await machine.exited;
+    if (exit.reason === "crash") {
+      const log = messages.join("").slice(-4096);
+      throw new Error(`the machine failed: ${exit.error}\n${log}`);
+    }
   });
   const guest = await agent.init(machine, { signal: t.signal });
   await guest.fs.mkdir("/lower");

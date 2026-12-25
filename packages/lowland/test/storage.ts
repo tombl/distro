@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import type { BlockStorage } from "../src/machine/index.ts";
+import type { BlockStorage } from "../src/devices/index.ts";
 
 /** A disk in memory. A guest's writes to a writable one change `bytes`. */
 export function memory_storage(
