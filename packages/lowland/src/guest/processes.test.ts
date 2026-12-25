@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guestAgent, SystemError } from "./index.ts";
+import { memory_accounting } from "../../test/assets.ts";
 import abi_64_bit from "../../test/fixtures/abi-64-bit.wat.ts";
 import abi_copy_siginfo from "../../test/fixtures/abi-copy-siginfo.wat.ts";
 import abi_unknown_import from "../../test/fixtures/abi-unknown-import.wat.ts";
@@ -71,6 +72,16 @@ guest_test("processes", async (t, fixture) => {
         code: 0,
         signal: 11,
       });
+    });
+
+    await t.test("counts the memory of processes and their children", async () => {
+      const program = `${directory}/memory-accounting`;
+      await guest.fs.writeFile(program, memory_accounting);
+      await guest.fs.chmod(program, 0o755);
+      const child = await guest.exec([program]);
+      const [stdout, status] = await Promise.all([collect(child.stdout), child.status]);
+      assert.equal(new TextDecoder().decode(stdout), "");
+      assert.deepEqual(status, { success: true, code: 0, signal: null });
     });
 
     await t.test("isolates user module traps to the offending process", async () => {

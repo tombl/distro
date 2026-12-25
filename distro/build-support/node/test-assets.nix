@@ -44,6 +44,7 @@ let
     };
     "network-test" = "${test-program "network-test"}/bin/network-test";
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";
+    "memory-accounting" = "${test-program "memory-accounting"}/bin/memory-accounting";
     "getdents-inode" = "${test-program "getdents-inode"}/bin/getdents-inode";
 
     # The runner's own disks.

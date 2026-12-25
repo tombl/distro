@@ -118,6 +118,7 @@ let
       "boot.cpio"
       "getdents-inode"
       "lifecycle.erofs"
+      "memory-accounting"
       "network-test"
       "rootfs.erofs"
       "rootfs.ext4"
