@@ -18,7 +18,7 @@ export default /* @__PURE__ */ lib.pkg(({ ncurses = pkgs.ncurses() }) => ({
   runtimeDeps: [ncurses],
   cache: lib.ccache(),
   build: `
-    ./configure --prefix=/usr --sysconfdir=/etc
+    ./configure --prefix=/usr
     make -j"$CORES"
     make DESTDIR="$out" install
   `,

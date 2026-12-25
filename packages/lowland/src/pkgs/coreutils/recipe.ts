@@ -28,7 +28,7 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   // stdbuf preloads a shared library. SUBDIRS leaves out gnulib's own tests,
   // which need mmap().
   build: `
-    ./configure --prefix=/usr --disable-nls --enable-no-install-program=stdbuf
+    ./configure --prefix=/usr --enable-no-install-program=stdbuf
     make -j"$CORES" SUBDIRS=.
     make DESTDIR="$out" SUBDIRS=. install
   `,

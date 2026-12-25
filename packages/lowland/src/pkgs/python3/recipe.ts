@@ -47,7 +47,7 @@ export default /* @__PURE__ */ lib.pkg(
     // So is pip, which ensurepip would unpack. ac_cv_prog_cc_g leaves out -g,
     // for a smaller interpreter. mimalloc gets its memory from mmap().
     build: `
-    ./configure --prefix=/usr --disable-shared --with-ensurepip=no --disable-test-modules \
+    ./configure --prefix=/usr --with-ensurepip=no --disable-test-modules \
       --without-mimalloc --with-openssl=/usr \
       ac_cv_prog_cc_g=no LIBREADLINE_LIBS="-lreadline -lncursesw" \
       py_cv_module__posixsubprocess=n/a py_cv_module_mmap=n/a \

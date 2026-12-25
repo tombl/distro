@@ -23,7 +23,7 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   runtimeDeps: [busybox],
   cache: lib.ccache(),
   build: `
-    ./configure --prefix=/usr --sysconfdir=/etc --disable-nls --disable-extensions
+    ./configure --prefix=/usr --disable-extensions
     make -j"$CORES"
     make DESTDIR="$out" install
   `,

@@ -19,7 +19,7 @@ export default /* @__PURE__ */ lib.pkg(({ zlib = pkgs.zlib() }) => ({
   outputs: { dev: { runtimeDeps: [zlib] } },
   cache: lib.ccache(),
   build: `
-    ./configure --prefix=/usr --disable-shared
+    ./configure --prefix=/usr
     make -j"$CORES"
     make DESTDIR="$out" install
     mkdir -p "$dev/usr"

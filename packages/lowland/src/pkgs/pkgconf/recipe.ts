@@ -12,7 +12,7 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   license: "ISC",
   src: lib.source(pin),
   build: `
-    ./configure --prefix=/usr --disable-shared \
+    ./configure --prefix=/usr \
       --with-pkg-config-dir=/usr/lib/pkgconfig:/usr/share/pkgconfig \
       --with-system-includedir=/usr/include --with-system-libdir=/usr/lib
     make -j"$CORES" pkgconf

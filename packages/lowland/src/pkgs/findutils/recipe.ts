@@ -22,7 +22,7 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   // from make.
   build: `
     sed -i '/^SUBDIRS = /s/ gnulib-tests//' Makefile.in
-    ./configure --prefix=/usr --localstatedir=/var --disable-nls
+    ./configure --prefix=/usr
     make -j"$CORES" SORT=/usr/bin/sort
     make DESTDIR="$out" SORT=/usr/bin/sort install
   `,

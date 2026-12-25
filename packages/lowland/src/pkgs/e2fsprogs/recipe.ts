@@ -25,7 +25,7 @@ export default /* @__PURE__ */ pkg(() => ({
   cache: ccache(),
   // libuuid starts uuidd with fork().
   build: `
-    ./configure --prefix=/usr --sysconfdir=/etc --disable-nls --disable-uuidd
+    ./configure --prefix=/usr --disable-uuidd
     make top-deps
     for directory in lib/et lib/uuid lib/blkid lib/support lib/ext2fs lib/e2p; do
       make -j"$CORES" -C "$directory"
