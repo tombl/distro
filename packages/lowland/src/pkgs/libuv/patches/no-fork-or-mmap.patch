@@ -1,0 +1,383 @@
+Start programs without fork() or vfork(), and leave out io_uring.
+
+uv_spawn() already prefers posix_spawn(). It only has to skip its test of
+vfork(), and find posix_spawn_file_actions_addchdir_np() without dlsym(). For
+UV_PROCESS_SETUID and UV_PROCESS_SETGID, which posix_spawn() can't do, clone()
+runs the child's side in a function. io_uring needs mmap(), so it is compiled
+out; libuv uses epoll without it.
+
+diff --git a/src/threadpool.c b/src/threadpool.c
+index e89761d..a013d01 100644
+--- a/src/threadpool.c
++++ b/src/threadpool.c
+@@ -408,7 +408,7 @@ int uv_cancel(uv_req_t* req) {
+   case UV_FS:
+     loop =  ((uv_fs_t*) req)->loop;
+     wreq = &((uv_fs_t*) req)->work_req;
+-#ifdef __linux__
++#ifdef UV__HAVE_IO_URING
+     if (wreq->done == NULL)
+       return uv__iou_cancel(loop, (uv_fs_t*) req);
+ #endif
+diff --git a/src/unix/internal.h b/src/unix/internal.h
+index f557f94..f58ac24 100644
+--- a/src/unix/internal.h
++++ b/src/unix/internal.h
+@@ -413,8 +413,14 @@ int uv__random_getentropy(void* buf, size_t buflen);
+ int uv__random_readpath(const char* path, void* buf, size_t buflen);
+ int uv__random_sysctl(void* buf, size_t buflen);
+ 
+-/* io_uring */
+-#ifdef __linux__
++/* io_uring, whose rings are read and written through mmap(), which WebAssembly
++ * doesn't have.
++ */
++#if defined(__linux__) && !defined(__wasm__)
++# define UV__HAVE_IO_URING 1
++#endif
++
++#ifdef UV__HAVE_IO_URING
+ int uv__iou_fs_close(uv_loop_t* loop, uv_fs_t* req);
+ int uv__iou_fs_ftruncate(uv_loop_t* loop, uv_fs_t* req);
+ int uv__iou_fs_fsync_or_fdatasync(uv_loop_t* loop,
+@@ -433,6 +439,7 @@ int uv__iou_fs_statx(uv_loop_t* loop,
+                      int is_lstat);
+ int uv__iou_fs_symlink(uv_loop_t* loop, uv_fs_t* req);
+ int uv__iou_fs_unlink(uv_loop_t* loop, uv_fs_t* req);
++int uv__iou_cancel(uv_loop_t* loop, uv_fs_t* req);
+ #else
+ #define uv__iou_fs_close(loop, req) 0
+ #define uv__iou_fs_ftruncate(loop, req) 0
+@@ -525,7 +532,6 @@ int uv__statx(int dirfd,
+               unsigned int mask,
+               struct uv__statx* statxbuf);
+ void uv__statx_to_stat(const struct uv__statx* statxbuf, uv_stat_t* buf);
+-int uv__iou_cancel(uv_loop_t* loop, uv_fs_t* req);
+ ssize_t uv__getrandom(void* buf, size_t buflen, unsigned flags);
+ unsigned uv__kernel_version(void);
+ #endif
+diff --git a/src/unix/linux.c b/src/unix/linux.c
+index 19a63af..838616a 100644
+--- a/src/unix/linux.c
++++ b/src/unix/linux.c
+@@ -298,6 +298,7 @@ static int compare_watchers(const struct watcher_list* a,
+ static void maybe_free_watcher_list(struct watcher_list* w,
+                                     uv_loop_t* loop);
+ 
++#ifdef UV__HAVE_IO_URING
+ static void uv__epoll_ctl_flush(int epollfd,
+                                 struct uv__iou* ctl,
+                                 struct epoll_event (*events)[256]);
+@@ -308,6 +309,7 @@ static void uv__epoll_ctl_prep(int epollfd,
+                                int op,
+                                int fd,
+                                struct epoll_event* e);
++#endif
+ 
+ RB_GENERATE_STATIC(watcher_root, watcher_list, entry, compare_watchers)
+ 
+@@ -450,6 +452,7 @@ ssize_t uv__getrandom(void* buf, size_t buflen, unsigned flags) {
+ }
+ 
+ 
++#ifdef UV__HAVE_IO_URING
+ int uv__io_uring_setup(int entries, struct uv__io_uring_params* params) {
+   return syscall(__NR_io_uring_setup, entries, params);
+ }
+@@ -687,14 +690,17 @@ static void uv__iou_delete(struct uv__iou* iou) {
+     iou->ringfd = -1;
+   }
+ }
++#endif  /* UV__HAVE_IO_URING */
+ 
+ 
+ int uv__platform_loop_init(uv_loop_t* loop) {
++#ifdef UV__HAVE_IO_URING
+   uv__loop_internal_fields_t* lfields;
+ 
+   lfields = uv__get_internal_fields(loop);
+   lfields->ctl.ringfd = -1;
+   lfields->iou.ringfd = -2;  /* "uninitialized" */
++#endif
+ 
+   loop->inotify_watchers = NULL;
+   loop->inotify_fd = -1;
+@@ -703,7 +709,9 @@ int uv__platform_loop_init(uv_loop_t* loop) {
+   if (loop->backend_fd == -1)
+     return UV__ERR(errno);
+ 
++#ifdef UV__HAVE_IO_URING
+   uv__iou_init(loop->backend_fd, &lfields->ctl, 256, 0);
++#endif
+ 
+   return 0;
+ }
+@@ -730,11 +738,13 @@ int uv__io_fork(uv_loop_t* loop) {
+ 
+ 
+ void uv__platform_loop_delete(uv_loop_t* loop) {
++#ifdef UV__HAVE_IO_URING
+   uv__loop_internal_fields_t* lfields;
+ 
+   lfields = uv__get_internal_fields(loop);
+   uv__iou_delete(&lfields->ctl);
+   uv__iou_delete(&lfields->iou);
++#endif
+ 
+   if (loop->inotify_fd != -1) {
+     uv__io_stop(loop, &loop->inotify_read_watcher, POLLIN);
+@@ -805,6 +815,7 @@ int uv__io_check_fd(uv_loop_t* loop, int fd) {
+ }
+ 
+ 
++#ifdef UV__HAVE_IO_URING
+ /* Caller must initialize SQE and call uv__iou_submit(). */
+ static struct uv__io_uring_sqe* uv__iou_get_sqe(struct uv__iou* iou,
+                                                 uv_loop_t* loop,
+@@ -1170,6 +1181,7 @@ int uv__iou_fs_statx(uv_loop_t* loop,
+ 
+   return 1;
+ }
++#endif  /* UV__HAVE_IO_URING */
+ 
+ 
+ void uv__statx_to_stat(const struct uv__statx* statxbuf, uv_stat_t* buf) {
+@@ -1196,6 +1208,7 @@ void uv__statx_to_stat(const struct uv__statx* statxbuf, uv_stat_t* buf) {
+ }
+ 
+ 
++#ifdef UV__HAVE_IO_URING
+ static void uv__iou_fs_statx_post(uv_fs_t* req) {
+   struct uv__statx* statxbuf;
+   uv_stat_t* buf;
+@@ -1413,24 +1426,27 @@ static void uv__epoll_ctl_flush(int epollfd,
+                        &oldevents[oldslot]);
+   }
+ }
++#endif  /* UV__HAVE_IO_URING */
+ 
+ 
+ void uv__io_poll(uv_loop_t* loop, int timeout) {
+   uv__loop_internal_fields_t* lfields;
+   struct epoll_event events[1024];
+-  struct epoll_event prep[256];
+   struct uv__invalidate inv;
+   struct epoll_event* pe;
+   struct epoll_event e;
++#ifdef UV__HAVE_IO_URING
++  struct epoll_event prep[256];
+   struct uv__iou* ctl;
+   struct uv__iou* iou;
++  int have_iou_events;
++#endif
+   int real_timeout;
+   struct uv__queue* q;
+   uv__io_t* w;
+   sigset_t* sigmask;
+   sigset_t sigset;
+   uint64_t base;
+-  int have_iou_events;
+   int have_signals;
+   int nevents;
+   int epollfd;
+@@ -1443,8 +1459,10 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
+   int reset_timeout;
+ 
+   lfields = uv__get_internal_fields(loop);
++#ifdef UV__HAVE_IO_URING
+   ctl = &lfields->ctl;
+   iou = &lfields->iou;
++#endif
+ 
+   sigmask = NULL;
+   if (loop->flags & UV_LOOP_BLOCK_SIGPROF) {
+@@ -1492,10 +1510,12 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
+     e.data.fd = w->fd;
+     fd = w->fd;
+ 
++#ifdef UV__HAVE_IO_URING
+     if (ctl->ringfd != -1) {
+       uv__epoll_ctl_prep(epollfd, ctl, &prep, op, fd, &e);
+       continue;
+     }
++#endif
+ 
+     if (!epoll_ctl(epollfd, op, fd, &e))
+       continue;
+@@ -1509,20 +1529,26 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
+   }
+ 
+   inv.events = events;
++#ifdef UV__HAVE_IO_URING
+   inv.prep = &prep;
++#endif
+   inv.nfds = -1;
+ 
+   for (;;) {
+     if (loop->nfds == 0)
++#ifdef UV__HAVE_IO_URING
+       if (iou->in_flight == 0)
++#endif
+         break;
+ 
++#ifdef UV__HAVE_IO_URING
+     /* All event mask mutations should be visible to the kernel before
+      * we enter epoll_pwait().
+      */
+     if (ctl->ringfd != -1)
+       while (*ctl->sqhead != *ctl->sqtail)
+         uv__epoll_ctl_flush(epollfd, ctl, &prep);
++#endif
+ 
+     uv__io_poll_prepare(loop, NULL, timeout);
+     nfds = epoll_pwait(epollfd, events, ARRAY_SIZE(events), timeout, sigmask);
+@@ -1546,7 +1572,9 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
+       goto update_timeout;
+     }
+ 
++#ifdef UV__HAVE_IO_URING
+     have_iou_events = 0;
++#endif
+     have_signals = 0;
+     nevents = 0;
+ 
+@@ -1561,11 +1589,13 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
+       if (fd == -1)
+         continue;
+ 
++#ifdef UV__HAVE_IO_URING
+       if (fd == iou->ringfd) {
+         uv__poll_io_uring(loop, iou);
+         have_iou_events = 1;
+         continue;
+       }
++#endif
+ 
+       assert(fd >= 0);
+       assert((unsigned) fd < loop->nwatchers);
+@@ -1622,8 +1652,10 @@ void uv__io_poll(uv_loop_t* loop, int timeout) {
+ 
+     lfields->inv = NULL;
+ 
++#ifdef UV__HAVE_IO_URING
+     if (have_iou_events != 0)
+       break;  /* Event loop should cycle now so don't poll again. */
++#endif
+ 
+     if (have_signals != 0)
+       break;  /* Event loop should cycle now so don't poll again. */
+@@ -1653,9 +1685,11 @@ update_timeout:
+     timeout = real_timeout;
+   }
+ 
++#ifdef UV__HAVE_IO_URING
+   if (ctl->ringfd != -1)
+     while (*ctl->sqhead != *ctl->sqtail)
+       uv__epoll_ctl_flush(epollfd, ctl, &prep);
++#endif
+ }
+ 
+ uint64_t uv__hrtime(uv_clocktype_t type) {
+diff --git a/src/unix/process.c b/src/unix/process.c
+index 5d8d6fa..874f3a4 100644
+--- a/src/unix/process.c
++++ b/src/unix/process.c
+@@ -491,7 +491,8 @@ static void uv__spawn_init_posix_spawn(void) {
+    * that don't exist. See https://github.com/libuv/libuv/issues/5240.
+    */
+ #else
+-#if !defined(__linux__) && !defined(_AIX) && !defined(__PASE__)
++#if defined(__wasm__) || \
++    (!defined(__linux__) && !defined(_AIX) && !defined(__PASE__))
+   posix_spawn_works = 1;
+ #elif !defined(__ANDROID__)
+   pid_t pid;
+@@ -514,11 +515,17 @@ static void uv__spawn_init_posix_spawn(void) {
+ 
+   /* Try to locate all new functions at runtime.
+    * Expected on macOS, glibc, and musl. */
++#ifdef __wasm__
++  /* dlsym() finds nothing in a static program. */
++  posix_spawn_fncs.file_actions.addchdir =
++      posix_spawn_file_actions_addchdir_np;
++#else
+   posix_spawn_fncs.file_actions.addchdir =
+     dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addchdir");
+   if (posix_spawn_fncs.file_actions.addchdir == NULL)
+     posix_spawn_fncs.file_actions.addchdir =
+       dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addchdir_np");
++#endif
+ 
+ #ifdef __APPLE__
+   /* Init feature detection for POSIX_SPAWN_SETSID flag. */
+@@ -899,11 +906,44 @@ error:
+ }
+ 
+ 
++#ifdef __wasm__
++#include <sched.h>
++
++/* There is no fork(). clone() copies the process too, but the child starts in a
++ * function, with a stack of its own.
++ */
++#define UV__CHILD_STACK_SIZE (64 * 1024)
++
++struct uv__process_child_args {
++  const uv_process_options_t* options;
++  int stdio_count;
++  int (*pipes)[2];
++  int error_fd;
++};
++
++
++static int uv__process_child_start(void* arg) {
++  struct uv__process_child_args* args;
++
++  args = arg;
++  uv__process_child_init(args->options,
++                         args->stdio_count,
++                         args->pipes,
++                         args->error_fd);
++  abort();
++}
++#endif
++
++
+ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+                                          int stdio_count,
+                                          int (*pipes)[2],
+                                          int error_fd,
+                                          pid_t* pid) {
++#ifdef __wasm__
++  struct uv__process_child_args args = { options, stdio_count, pipes, error_fd };
++  char* stack;
++#endif
+   sigset_t signewset;
+   sigset_t sigoldset;
+ 
+@@ -921,6 +961,17 @@ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+   if (pthread_sigmask(SIG_BLOCK, &signewset, &sigoldset) != 0)
+     abort();
+ 
++#ifdef __wasm__
++  /* Fails if there are other threads. */
++  *pid = -1;
++  stack = uv__malloc(UV__CHILD_STACK_SIZE);
++  if (stack != NULL)
++    *pid = clone(uv__process_child_start,
++                 stack + UV__CHILD_STACK_SIZE,
++                 SIGCHLD,
++                 &args);
++  uv__free(stack);
++#else
+   *pid = fork();
+ 
+   if (*pid == 0) {
+@@ -928,6 +979,7 @@ static int uv__spawn_and_init_child_fork(const uv_process_options_t* options,
+     uv__process_child_init(options, stdio_count, pipes, error_fd);
+     abort();
+   }
++#endif
+ 
+   if (pthread_sigmask(SIG_SETMASK, &sigoldset, NULL) != 0)
+     abort();
