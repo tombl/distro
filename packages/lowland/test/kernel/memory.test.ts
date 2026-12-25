@@ -120,3 +120,9 @@ test("kernel memory grows on demand, a few large steps at a time", async (t) => 
   assert.ok(concurrent > ready, `memory stayed at ${ready} bytes`);
   assert.ok(concurrent < maximum, "memory jumped to its maximum");
 });
+
+test("/proc/self/maps shows a program's memory", async (t) => {
+  const proc_maps = await probe(t, "proc-maps");
+  await using machine = await bootMachine({ cpus: 1, ...proc_maps });
+  await assertPassed(machine, proc_maps);
+});
