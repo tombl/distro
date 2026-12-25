@@ -90,6 +90,11 @@ pkgs.stdenvNoCC.mkDerivation {
 
     make defconfig ${lib.optionalString debug "debug.config"}
 
+    # Optional features are chosen here, not in the kernel's defconfig.
+    # IP_PNP_DHCP lets a guest get its address with ip=dhcp.
+    bash scripts/config --enable IP_PNP_DHCP
+    make olddefconfig
+
     make vmlinux.wasm${
       # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio
       # needs a compatibility header on Darwin.
