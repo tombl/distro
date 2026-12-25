@@ -33,7 +33,9 @@ export interface Platform {
 /** Milliseconds before each new attempt at a download. */
 const RETRY_DELAYS = [500, 3000];
 
-const BUSY = new Set([408, 429, 500, 502, 503, 504]);
+// GitHub sometimes answers 403 for a file that anyone can download, and serves
+// it a moment later.
+const BUSY = new Set([403, 408, 429, 500, 502, 503, 504]);
 
 /**
  * Downloads a URL, trying again if the connection fails or the server is busy.

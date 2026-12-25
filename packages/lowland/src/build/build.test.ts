@@ -745,6 +745,8 @@ test("a download that breaks is tried again, and one that keeps failing says why
       response.writeHead(200, { "content-length": "5" });
       response.write("by", () => response.destroy());
     } else if (path === "/busy" && attempt === 1) response.writeHead(503).end();
+    else if (path === "/refused" || (path === "/limited" && attempt === 1))
+      response.writeHead(403).end();
     else response.end("bytes");
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -756,10 +758,19 @@ test("a download that breaks is tried again, and one that keeps failing says why
   await Promise.all([
     get("/cut"),
     get("/busy"),
+    get("/limited"),
+    assert.rejects(get("/refused"), /GET http.*\/refused: 403 Forbidden/),
     assert.rejects(get("/missing"), /GET http.*\/missing: 404 Not Found/),
     assert.rejects(get("/broken"), /GET http.*\/broken: other side closed/),
   ]);
-  assert.deepEqual(requests, { "/cut": 2, "/busy": 2, "/missing": 1, "/broken": 3 });
+  assert.deepEqual(requests, {
+    "/cut": 2,
+    "/busy": 2,
+    "/limited": 2,
+    "/refused": 3,
+    "/missing": 1,
+    "/broken": 3,
+  });
 });
 
 test("a remote exec hit needs the seed's tree hash but never downloads its pack", async () => {
