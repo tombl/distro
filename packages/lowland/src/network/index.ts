@@ -6,7 +6,6 @@ export {
   type Network,
   type NetworkAttachment,
   type NetworkOptions,
-  type UdpConnection,
-  type UdpConnectOptions,
 } from "./network.ts";
 export type { TcpConnection, TcpConnectOptions, TcpSession } from "./tcp.ts";
+export type { UdpConnection, UdpConnectOptions } from "./udp.ts";
