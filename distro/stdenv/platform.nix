@@ -63,8 +63,10 @@ rec {
   # exec.
   defaultMaxMemory = 256 * 1024 * 1024;
 
-  # Clang selects the memory import and table export for executable links.
-  # Keep the distro's resource limits and LTO settings here.
+  # Clang selects the memory import and table export for executable links,
+  # and tells wasm-ld that exec hands every image memory that reads as zero,
+  # so programs don't zero their .bss at startup. Keep the distro's resource
+  # limits and LTO settings here.
   linkerFlags = [
     "--max-memory=${toString defaultMaxMemory}"
     # Clang selects this model for cc1, but wasm-ld's LTO backend defaults

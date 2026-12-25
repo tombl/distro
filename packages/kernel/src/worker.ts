@@ -32,7 +32,10 @@ interface ExecImage {
  * Exec runs the new image in a successor worker, so that every worker hosts
  * one user memory for its whole life and ending the worker releases it. A
  * CLONE_VM child's worker hosts its parent's memory, so its first exec swaps
- * in the new memory in place instead (exec_prepare). The two halves of a
+ * in the new memory in place instead (exec_prepare). Either way the image
+ * gets a new memory: the toolchain links programs with
+ * --assume-zeroed-memory, so their start function does not zero .bss, and
+ * a memory reused for an image must read as zero first. The two halves of a
  * handoff synchronize through the successor's control array:
  */
 /** Whether the successor may enter the kernel: one of the HANDOFF_ values. */
