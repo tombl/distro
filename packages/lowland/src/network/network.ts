@@ -196,6 +196,10 @@ function dns_response(query: Uint8Array, addresses: readonly string[]) {
  * is delivered to the gateway only. The network is disposable — closing it
  * (or ending an `await using` scope) tears down every connection.
  *
+ * Guests on one network trust each other: a guest can take over another's
+ * address, and then receives the connections meant for it. Give guests that
+ * must be kept apart a network each.
+ *
  * @example Give guests internet access from Node
  * ```ts
  * import { createConnection } from "node:net";

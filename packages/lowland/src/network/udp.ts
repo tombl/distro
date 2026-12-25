@@ -139,10 +139,10 @@ export function udp_endpoint({ ip, allocate_port, resolve, send_ip }: UdpOptions
       udp_flows.has(udp_key(guest_ip, options.port, candidate)),
     );
     const key = udp_key(guest_ip, options.port, host_port);
-    let closed = false;
+    const channel = new AbortController();
     const close = () => {
-      if (closed) return;
-      closed = true;
+      if (channel.signal.aborted) return;
+      channel.abort(new Error("UDP connection is closed"));
       udp_flows.delete(key);
       signal.removeEventListener("abort", close);
       try {
@@ -169,14 +169,19 @@ export function udp_endpoint({ ip, allocate_port, resolve, send_ip }: UdpOptions
     udp_flows.set(key, controller);
     signal.addEventListener("abort", close);
     const writable = new WritableStream<Uint8Array>({
+      start(controller) {
+        // Unlike `abort()`, this does not wait for a write that is still going on.
+        controller.signal.addEventListener("abort", close);
+      },
       async write(payload) {
-        if (closed) throw new Error("UDP connection is closed");
+        channel.signal.throwIfAborted();
         const datagram = udp_datagram(host_port, options.port, payload);
-        const { mac } = await resolve(guest_ip, signal);
-        await send_ip(mac, ip, guest_ip, IpProtocol.UDP, datagram);
+        const guest = await resolve(guest_ip, channel.signal).catch(() => undefined);
+        channel.signal.throwIfAborted();
+        // Without an answer the datagram is lost, but the next one may arrive.
+        if (guest) await send_ip(guest.mac, ip, guest_ip, IpProtocol.UDP, datagram);
       },
       close,
-      abort: close,
     });
     return {
       readable,

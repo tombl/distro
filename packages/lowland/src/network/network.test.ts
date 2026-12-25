@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { createServer, type AddressInfo } from "node:net";
-import { guest_test } from "../../test/guest.ts";
+import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { network_test } from "../../test/assets.ts";
+import { boot_system, guest_test } from "../../test/guest.ts";
 import {
   collect,
   connect_with_retry,
   pattern_bytes,
   read_with_retransmit,
 } from "../../test/helpers.ts";
+import { guestAgent } from "../guest/index.ts";
+import { createNetwork } from "./network.ts";
 
 guest_test("networking", async (t, fixture) => {
   const guest = await fixture.spawn();
@@ -273,4 +278,43 @@ guest_test("networking", async (t, fixture) => {
     await staying!.writer.write(Uint8Array.of(1));
     assert.deepEqual((await staying!.reader.read()).value, Uint8Array.of(1));
   });
+});
+
+test("a UDP channel outlives datagrams from before the guest is up", async (t) => {
+  const network = createNetwork({ connectTcp() {}, resolveDns: async () => [] });
+  const agent = guestAgent();
+  const attachment = network.attach(agent);
+  const connect = () => attachment.connect({ port: 12011, transport: "udp" });
+  const connection = await connect();
+  const writer = connection.writable.getWriter();
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let lost = false;
+  const write = writer.write(Uint8Array.of(1)).then(() => (lost = true));
+  for (let seconds = 0; seconds < 60 && !lost; seconds++) {
+    t.mock.timers.tick(1000);
+    await setImmediate();
+  }
+  assert.ok(lost, "the write still waits for the guest");
+  await write;
+
+  // Closing the channel ends a write that still waits.
+  const closed = await connect();
+  const waiting = closed.writable.getWriter().write(Uint8Array.of(1));
+  await setImmediate();
+  closed.close();
+  await assert.rejects(waiting, /UDP connection is closed/);
+  t.mock.timers.reset();
+
+  const { machine, guest } = await boot_system([attachment], agent);
+  await guest.fs.writeFile("/tmp/network-test", network_test);
+  await guest.fs.chmod("/tmp/network-test", 0o755);
+  await guest.exec(["/tmp/network-test", "listen", "udp", "12011"]);
+  const answer = await read_with_retransmit(connection.readable.getReader(), () =>
+    writer.write(Uint8Array.of(2)),
+  );
+  assert.deepEqual(answer.value, Uint8Array.of(2));
+  network.close();
+  machine.close();
+  await machine.closed;
 });
