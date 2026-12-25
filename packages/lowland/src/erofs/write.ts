@@ -149,8 +149,6 @@ export interface MountImageOptions {
    * Each is padded with zeros to whole blocks on the disk.
    */
   segments: readonly number[];
-  /** Defaults to 4096. */
-  blockSize?: number;
   /**
    * Lists the segments in a device table. Defaults to true, the layout the
    * kernel mounts from one disk. Without one, the image is a plain
@@ -176,11 +174,8 @@ export interface MountedImage {
   size: number;
 }
 
-/** Options for {@link packTree}. */
-export interface PackTreeOptions {
-  /** Defaults to 4096. */
-  blockSize?: number;
-}
+/** The size of the kernel's pages, and the largest it can mount. */
+const BLOCK_SIZE = 4096;
 
 type Kind = "dir" | "file" | "symlink" | "chr" | "blk" | "fifo" | "sock";
 
@@ -719,7 +714,7 @@ function convert<T extends object>(
  * Every entry is owned by root with time 0 and has no xattrs, except an
  * opaque directory's overlay marker. Entries are sorted by name bytes, and
  * file data is FLAT_PLAIN, block-aligned and never stored inline, so
- * {@link mountImage} and {@link mergeImages} can point at every file's
+ * {@link mountImage} can point at every file's
  * bytes where they lie in the layer. Whiteouts are 0/0 character devices.
  * Blob contents are not read: they become parts of the returned Blob.
  *
@@ -739,8 +734,7 @@ function convert<T extends object>(
  * });
  * ```
  */
-export function packTree(root: PackDirectory, options: PackTreeOptions = {}): Blob {
-  const block_size = options.blockSize ?? 4096;
+export function packTree(root: PackDirectory): Blob {
   const opaque = { index: 4, suffix: encoder.encode("overlay.opaque"), value: encoder.encode("y") };
   const tree = convert<PackNode>(
     root,
@@ -780,7 +774,7 @@ export function packTree(root: PackDirectory, options: PackTreeOptions = {}): Bl
     },
   );
   if (tree.kind !== "dir") throw new TypeError("the root of a tree must be a directory");
-  const image = write_image(tree, { block_size, devices: [], device_table: false });
+  const image = write_image(tree, { block_size: BLOCK_SIZE, devices: [], device_table: false });
   return new Blob(image.parts as BlobPart[]);
 }
 
@@ -815,8 +809,7 @@ export function packTree(root: PackDirectory, options: PackTreeOptions = {}): Bl
  * ```
  */
 export function mountImage(root: MountDirectory, options: MountImageOptions): MountedImage {
-  const bs = options.blockSize ?? 4096;
-  block_bits(bs);
+  const bs = BLOCK_SIZE;
   const segment_sizes = options.segments;
   for (const size of segment_sizes) {
     if (!Number.isSafeInteger(size) || size < 0) throw new RangeError(`bad segment size ${size}`);

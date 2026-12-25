@@ -5,9 +5,6 @@
 
 import type { BlockStorage } from "../devices/block.ts";
 
-// Block devices count their capacity in whole sectors.
-const SECTOR_SIZE = 512;
-
 function is_block_storage(source: object): source is BlockStorage {
   return typeof (source as Partial<BlockStorage>).read === "function" && "capacity" in source;
 }
@@ -15,11 +12,8 @@ function is_block_storage(source: object): source is BlockStorage {
 /** One part of the disk {@link concatStorage} assembles. */
 type StoragePart = Uint8Array | Blob | BlockStorage;
 
-/** Options for {@link concatStorage}. */
-interface ConcatStorageOptions {
-  /** Each part is padded with zeros to a multiple of this many bytes. Defaults to 4096. */
-  readonly blockSize?: number;
-}
+/** Each part is padded with zeros to a multiple of this many bytes. */
+const BLOCK_SIZE = 4096;
 
 interface Placed {
   start: number;
@@ -69,34 +63,25 @@ function place_part(part: StoragePart, start: number): Placed {
 /**
  * Lays parts end to end as one read-only disk, without copying them. Each
  * part is padded with zeros to whole blocks, and so is any part that reads
- * short. This is how a disk from `mountImage()` or `mergeImages()` in
+ * short. This is how a disk from `mountImage()` in
  * `lowland/erofs` is assembled from its metadata and segments. A blob is
  * read a range at a time, so a file opened with Node's `openAsBlob()` is
  * read on demand, whatever its size. Closing the disk closes each block
  * storage part.
  *
- * @example Serve a merged EROFS disk to the guest
+ * @example Serve an EROFS disk to the guest
  * ```ts
- * const disk = concatStorage([merged.metadata, base, app]);
+ * const disk = concatStorage([mounted.metadata, base, app]);
  * blockDevice(disk, { serial: "root" })
  * ```
  */
-export function concatStorage(
-  parts: readonly StoragePart[],
-  options: ConcatStorageOptions = {},
-): BlockStorage {
-  const block_size = options.blockSize ?? 4096;
-  if (!Number.isSafeInteger(block_size) || block_size <= 0 || block_size % SECTOR_SIZE) {
-    throw new RangeError(
-      `block size must be a positive multiple of ${SECTOR_SIZE}, got ${block_size}`,
-    );
-  }
+export function concatStorage(parts: readonly StoragePart[]): BlockStorage {
   const placed: Placed[] = [];
   let capacity = 0;
   for (const part of parts) {
     const p = place_part(part, capacity);
     placed.push(p);
-    capacity += Math.ceil(p.size / block_size) * block_size;
+    capacity += Math.ceil(p.size / BLOCK_SIZE) * BLOCK_SIZE;
   }
 
   // The last part that starts at or before `offset`.

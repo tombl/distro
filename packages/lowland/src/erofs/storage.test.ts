@@ -15,22 +15,22 @@ async function read(storage: BlockStorage, offset: number, length: number) {
 test("lays parts end to end as one read-only disk, each padded to whole blocks", async () => {
   const storage = memoryStorage(new Uint8Array(512).fill(3));
   const blob = new Blob([new Uint8Array(5000).fill(2)]);
-  const disk = concatStorage([new Uint8Array([1, 2, 3]), blob, storage], { blockSize: 1024 });
-  assert.equal(disk.capacity, 1024 + 5120 + 1024);
+  const disk = concatStorage([new Uint8Array([1, 2, 3]), blob, storage]);
+  assert.equal(disk.capacity, 4096 + 8192 + 4096);
   assert.equal(disk.write, undefined);
   const expected = new Uint8Array(disk.capacity);
   expected.set([1, 2, 3]);
-  expected.fill(2, 1024, 1024 + 5000);
-  expected.fill(3, 6144, 6144 + 512);
+  expected.fill(2, 4096, 4096 + 5000);
+  expected.fill(3, 12288, 12288 + 512);
 
   const all = new Uint8Array(disk.capacity + 100).fill(9);
   assert.equal(await disk.read(0, all), disk.capacity);
   assert.deepEqual(all.subarray(0, disk.capacity), expected);
-  assert.deepEqual(await read(disk, 5000, 2000), expected.subarray(5000, 7000));
+  assert.deepEqual(await read(disk, 8000, 5000), expected.subarray(8000, 13000));
   const a = new Uint8Array(10).fill(9);
   const b = new Uint8Array(20).fill(9);
-  assert.equal(await disk.readv!(1015, [a, b]), 30);
-  assert.deepEqual([...a, ...b], [...expected.subarray(1015, 1045)]);
+  assert.equal(await disk.readv!(4087, [a, b]), 30);
+  assert.deepEqual([...a, ...b], [...expected.subarray(4087, 4117)]);
   assert.equal(await disk.read(disk.capacity, new Uint8Array(10)), 0);
 });
 
@@ -55,7 +55,6 @@ test("zero-fills a part that reads short, and closes the parts it was given", as
   assert.equal(closed, 1);
 });
 
-test("rejects block sizes that are not whole sectors, and parts that are not disks", () => {
-  assert.throws(() => concatStorage([], { blockSize: 100 }), /multiple of 512/);
+test("rejects parts that are not disks", () => {
   assert.throws(() => concatStorage([{} as BlockStorage]), TypeError);
 });

@@ -10,7 +10,6 @@ import test, { type TestContext } from "node:test";
 import {
   type ImageEntry,
   type ImageListing,
-  mergeImages,
   mountImage,
   type MountDirectory,
   type MountFile,
@@ -21,6 +20,7 @@ import {
   type ReadAt,
   readImage,
 } from "./index.ts";
+import { build, file as host_file, image as image_tree, memoryStore } from "../build/index.ts";
 import { concatStorage } from "./storage.ts";
 import type { BlockStorage } from "../devices/block.ts";
 import { memoryStorage } from "../../test/storage.ts";
@@ -352,138 +352,6 @@ test("rejects extents that do not describe the file", () => {
   );
 });
 
-test("merges layers like overlayfs", async () => {
-  const shared = file(bytes(6000, 9));
-  const layers: PackDirectory[] = [
-    {
-      type: "directory",
-      entries: {
-        etc: { type: "directory", entries: { a: file("a=1\n"), keep: file("kept\n") } },
-        usr: {
-          type: "directory",
-          entries: {
-            gone: { type: "directory", entries: { inside: file("deleted\n") } },
-            opaque: { type: "directory", entries: { old: file("hidden\n") } },
-            "becomes-dir": file("was a file\n"),
-            "becomes-file": { type: "directory", entries: { child: file("was a dir\n") } },
-            hard1: shared,
-            hard2: shared,
-            big: file(bytes(100_000, 4)),
-          },
-        },
-      },
-    },
-    {
-      type: "directory",
-      mode: 0o711,
-      entries: {
-        etc: { type: "directory", entries: { a: file("a=2\n"), b: file("b=2\n") } },
-        usr: {
-          type: "directory",
-          entries: {
-            gone: { type: "whiteout" },
-            never: { type: "whiteout" },
-            opaque: { type: "directory", opaque: true, entries: { new: file("visible\n") } },
-            "becomes-dir": { type: "directory", entries: { now: file("dir now\n") } },
-            "becomes-file": file("file now\n"),
-          },
-        },
-      },
-    },
-    {
-      type: "directory",
-      entries: {
-        usr: {
-          type: "directory",
-          entries: { hard2: file("replaces one link\n"), extra: file(bytes(9000, 5)) },
-        },
-      },
-    },
-  ];
-  const images = layers.map((layer) => packTree(layer));
-  const merged = await mergeImages(images.map(reader));
-  assert.deepEqual(
-    merged.segments.map((s) => s.length),
-    images.map((image) => image.size),
-  );
-  const again = await mergeImages(images.map(reader));
-  assert.deepEqual(again.metadata, merged.metadata);
-
-  const disk = concatStorage([merged.metadata, ...images]);
-  const read = reader(disk);
-  const listing = await readImage(read);
-  assert.deepEqual(
-    await manifest(read, listing),
-    tree_manifest({
-      type: "directory",
-      mode: 0o755,
-      entries: {
-        etc: {
-          type: "directory",
-          entries: { a: file("a=2\n"), b: file("b=2\n"), keep: file("kept\n") },
-        },
-        usr: {
-          type: "directory",
-          entries: {
-            opaque: { type: "directory", entries: { new: file("visible\n") } },
-            "becomes-dir": { type: "directory", entries: { now: file("dir now\n") } },
-            "becomes-file": file("file now\n"),
-            hard1: shared,
-            hard2: file("replaces one link\n"),
-            big: file(bytes(100_000, 4)),
-            extra: file(bytes(9000, 5)),
-          },
-        },
-      },
-    }),
-  );
-  // The merged metadata is small: it holds no file data.
-  assert.ok(merged.metadata.length <= 3 * 4096, `metadata is ${merged.metadata.length} bytes`);
-});
-
-test("reads images with other block sizes", async () => {
-  const tree = sample_tree();
-  for (const blockSize of [512, 16384]) {
-    const read = reader(packTree(tree, { blockSize }));
-    assert.deepEqual(await manifest(read, await readImage(read)), tree_manifest(tree));
-  }
-});
-
-test("merges a merged disk again", async () => {
-  const a = packTree({
-    type: "directory",
-    entries: { a: file(bytes(5000, 1)), both: file("a\n") },
-  });
-  const b = packTree({ type: "directory", entries: { b: file(bytes(9000, 2)) } });
-  const c = packTree({ type: "directory", entries: { c: file("c\n"), both: file("c\n") } });
-  const ab = await mergeImages([reader(a), reader(b)]);
-  const ab_disk = concatStorage([ab.metadata, a, b]);
-  const abc = await mergeImages([reader(ab_disk), reader(c)]);
-  assert.equal(abc.segments[0]!.length, ab.size);
-  const read = reader(concatStorage([abc.metadata, ab_disk, c]));
-  assert.deepEqual(
-    await manifest(read, await readImage(read)),
-    tree_manifest({
-      type: "directory",
-      entries: {
-        a: file(bytes(5000, 1)),
-        b: file(bytes(9000, 2)),
-        both: file("c\n"),
-        c: file("c\n"),
-      },
-    }),
-  );
-});
-
-test("keeps hard links within a layer", async () => {
-  const shared = file(bytes(5000, 7));
-  const image = packTree({ type: "directory", entries: { a: shared, b: shared } });
-  const merged = await mergeImages([reader(image)]);
-  const listing = await readImage(reader(concatStorage([merged.metadata, image])));
-  const [, a, b] = listing.entries;
-  assert.equal(a!.inode, b!.inode);
-});
-
 test("rejects compressed and foreign images", async () => {
   const image = await blob_bytes(packTree(sample_tree()));
   await assert.rejects(readImage(reader(new Uint8Array(8192))), /not an EROFS image/);
@@ -498,10 +366,6 @@ test("rejects compressed and foreign images", async () => {
   v.setUint32(1024 + 80, v.getUint32(1024 + 80, true) | 0x1, true);
   v.setUint32(1024 + 4, superblock_crc(compressed), true);
   await assert.rejects(readImage(reader(compressed)), /compressed EROFS images are not supported/);
-  await assert.rejects(
-    mergeImages([reader(compressed)]),
-    /compressed EROFS images are not supported/,
-  );
 });
 
 /** The superblock checksum, as erofs-utils computes it. */
@@ -607,47 +471,26 @@ test(
       extended: ["-Eforce-inode-extended"],
     };
     for (const [name, flags] of Object.entries(layouts)) {
-      await t.test(`reads and merges mkfs.erofs ${name} images`, async () => {
+      await t.test(`reads mkfs.erofs ${name} images`, async () => {
         const path = join(directory, `${name}.erofs`);
         run("mkfs.erofs", ["--quiet", "-T0", "--all-root", ...flags, path, source]);
         const image = new Uint8Array(await readFile(path));
         const listing = await readImage(reader(image));
         assert.deepEqual(await manifest(reader(image), listing), tree_manifest(tree));
 
-        // Merge it over a packed layer, then check the one disk with fsck.erofs.
-        // erofs-utils 1.9 reads device-0 addresses past the metadata from the
-        // wrong device, so it checks the variant without a device table.
-        const top = packTree({
-          type: "directory",
-          entries: { usr: { type: "directory", entries: { top: file("top\n") } } },
-        });
-        for (const device_table of [true, false]) {
-          const merged = await mergeImages([reader(image), reader(top)], {
-            deviceTable: device_table,
-          });
-          const disk = concatStorage([merged.metadata, image, top]);
-          const read = reader(disk);
-          const lines = await manifest(read, await readImage(read));
-          assert.ok(lines.includes(`/usr/top file 644 4 ${digest(text("top\n"))}`));
-          assert.deepEqual(
-            lines.filter((line) => !line.startsWith("/usr/top ")),
-            tree_manifest(tree),
-          );
-          if (!device_table) {
-            const one = join(directory, `${name}.one.erofs`);
-            const all = new Uint8Array(disk.capacity);
-            await disk.read(0, all);
-            await writeFile(one, all);
-            run("fsck.erofs", [one]);
-            const extracted = join(directory, `${name}.extracted`);
-            run("fsck.erofs", [`--extract=${extracted}`, one]);
-            assert.deepEqual(
-              await readFile(join(extracted, "usr/lib/big")),
-              await readFile(join(source, "usr/lib/big")),
-            );
-            assert.equal(await readFile(join(extracted, "usr/top"), "utf8"), "top\n");
-          }
-        }
+        // Check the disk the build engine makes from it.
+        const built = await build(image_tree(host_file(image)), { store: memoryStore() });
+        const disk = await built.disk();
+        const all = new Uint8Array(disk.capacity);
+        await disk.read(0, all);
+        const one = join(directory, `${name}.one.erofs`);
+        await writeFile(one, all);
+        const extracted = join(directory, `${name}.extracted`);
+        run("fsck.erofs", [`--extract=${extracted}`, one]);
+        assert.deepEqual(
+          await readFile(join(extracted, "usr/lib/big")),
+          await readFile(join(source, "usr/lib/big")),
+        );
       });
     }
 
