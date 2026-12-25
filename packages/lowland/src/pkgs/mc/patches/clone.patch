@@ -1,0 +1,207 @@
+WebAssembly can't copy its call stack for fork(). It can start a function in a
+copy of its memory, with clone(), which does for commands and the subshell.
+
+--- a/lib/util.h
++++ b/lib/util.h
+@@ -209,6 +209,7 @@
+ MC_MOCKABLE sighandler_t my_signal (int signum, sighandler_t handler);
+ MC_MOCKABLE int my_sigaction (int signum, const struct sigaction *act, struct sigaction *oldact);
+ MC_MOCKABLE pid_t my_fork (void);
++pid_t my_clone (int (*child) (void *), void *arg);
+ MC_MOCKABLE int my_execvp (const char *file, char *const argv[]);
+ MC_MOCKABLE char *my_get_current_dir (void);
+ 
+--- a/lib/utilunix.c
++++ b/lib/utilunix.c
+@@ -40,6 +40,9 @@
+ #include <ctype.h>
+ #include <errno.h>
+ #include <limits.h>
++#ifdef __wasm__
++#include <sched.h>
++#endif
+ #include <signal.h>
+ #include <stdarg.h>
+ #include <stdio.h>
+@@ -90,12 +93,17 @@
+ typedef enum
+ {
+     FORK_ERROR = -1,
+-    FORK_CHILD,
+     FORK_PARENT,
+ } my_fork_state_t;
+ 
+ typedef struct
+ {
++    const char *command;
++    char *const *argv;
++} my_systemv_args_t;
++
++typedef struct
++{
+     struct sigaction intr;
+     struct sigaction quit;
+     struct sigaction stop;
+@@ -137,11 +145,11 @@
+ /* --------------------------------------------------------------------------------------------- */
+ 
+ static my_fork_state_t
+-my_fork_state (void)
++my_fork_state (int (*child) (void *), void *arg)
+ {
+     pid_t pid;
+ 
+-    pid = my_fork ();
++    pid = my_clone (child, arg);
+ 
+     if (pid < 0)
+     {
+@@ -149,9 +157,6 @@
+         return FORK_ERROR;
+     }
+ 
+-    if (pid == 0)
+-        return FORK_CHILD;
+-
+     while (TRUE)
+     {
+         int status = 0;
+@@ -378,7 +383,37 @@
+ pid_t
+ my_fork (void)
+ {
++#ifdef __wasm__
++    errno = ENOSYS;
++    return (-1);
++#else
+     return fork ();
++#endif
++}
++
++/* --------------------------------------------------------------------------------------------- */
++/**
++ * Call a function in a child process. A WebAssembly program can't fork(), because it can't copy
++ * its call stack, but it can start a function in a copy of its memory.
++ */
++
++pid_t
++my_clone (int (*child) (void *), void *arg)
++{
++    pid_t pid;
++#ifdef __wasm__
++    const size_t size = 256 * 1024;
++    char *stack;
++
++    stack = g_malloc (size);
++    pid = clone (child, stack + size, SIGCHLD, arg);
++    g_free (stack);
++#else
++    pid = my_fork ();
++    if (pid == 0)
++        my_exit (child (arg));
++#endif
++    return pid;
+ }
+ 
+ /* --------------------------------------------------------------------------------------------- */
+@@ -459,6 +494,22 @@
+ }
+ 
+ /* --------------------------------------------------------------------------------------------- */
++
++static int
++my_systemv_child (void *data)
++{
++    const my_systemv_args_t *args = data;
++
++    my_signal (SIGINT, SIG_DFL);
++    my_signal (SIGQUIT, SIG_DFL);
++    my_signal (SIGTSTP, SIG_DFL);
++    my_signal (SIGCHLD, SIG_DFL);
++
++    my_execvp (args->command, args->argv);
++    return 127;                 /* Exec error */
++}
++
++/* --------------------------------------------------------------------------------------------- */
+ /**
+  * Call external programs with array of strings as parameters.
+  *
+@@ -474,31 +525,13 @@
+     my_fork_state_t fork_state;
+     int status = 0;
+     my_system_sigactions_t sigactions;
++    my_systemv_args_t args = { command, argv };
+ 
+     my_system__save_sigaction_handlers (&sigactions);
+ 
+-    fork_state = my_fork_state ();
+-    switch (fork_state)
+-    {
+-    case FORK_ERROR:
++    fork_state = my_fork_state (my_systemv_child, &args);
++    if (fork_state == FORK_ERROR)
+         status = -1;
+-        break;
+-    case FORK_CHILD:
+-        {
+-            my_signal (SIGINT, SIG_DFL);
+-            my_signal (SIGQUIT, SIG_DFL);
+-            my_signal (SIGTSTP, SIG_DFL);
+-            my_signal (SIGCHLD, SIG_DFL);
+-
+-            my_execvp (command, argv);
+-            my_exit (127);      /* Exec error */
+-        }
+-        MC_FALLTHROUGH;
+-        /* no break here, or unreachable-code warning by no returning my_exit() */
+-    default:
+-        status = 0;
+-        break;
+-    }
+     my_system__restore_sigaction_handlers (&sigactions);
+ 
+     return status;
+--- a/src/subshell/common.c
++++ b/src/subshell/common.c
+@@ -268,8 +268,8 @@
+  *  Returns: never.
+  */
+ 
+-static void
+-init_subshell_child (const char *pty_name)
++static int
++init_subshell_child (void *pty_name)
+ {
+     char *init_file = NULL;
+     pid_t mc_sid;
+@@ -490,6 +490,7 @@
+     /* If we get this far, everything failed miserably */
+     g_free (init_file);
+     my_exit (FORK_FAILURE);
++    return FORK_FAILURE;
+ }
+ 
+ /* --------------------------------------------------------------------------------------------- */
+@@ -1614,7 +1615,7 @@
+ 
+     subshell_alive = TRUE;
+     subshell_stopped = FALSE;
+-    subshell_pid = my_fork ();
++    subshell_pid = my_clone (init_subshell_child, pty_name);
+ 
+     if (subshell_pid == -1)
+     {
+@@ -1624,12 +1625,6 @@
+         exit (EXIT_FAILURE);
+     }
+ 
+-    if (subshell_pid == 0)
+-    {
+-        /* We are in the child process */
+-        init_subshell_child (pty_name);
+-    }
+-
+     init_subshell_precmd (precmd, BUF_MEDIUM);
+ 
+     write_all (mc_global.tty.subshell_pty, precmd, strlen (precmd));

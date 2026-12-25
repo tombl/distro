@@ -30,6 +30,7 @@ export { default as libpng } from "./libpng/recipe.ts";
 export { default as libwebp } from "./libwebp/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
+export { default as mc } from "./mc/recipe.ts";
 export { default as meson } from "./meson/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as ninja } from "./ninja/recipe.ts";
