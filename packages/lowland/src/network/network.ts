@@ -5,11 +5,7 @@ import {
   type EthernetPort,
   type MacAddress,
 } from "../devices/net.ts";
-import {
-  machinePlugin,
-  type MachinePlugin,
-  type MachinePluginProvider,
-} from "../machine/plugin.ts";
+import type { VirtioDevice } from "../virtio/index.ts";
 import { dispose } from "../disposal.ts";
 import { Bytes, FixedArray, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
 import type { GuestAgent } from "../guest/agent.ts";
@@ -166,7 +162,7 @@ export interface Network extends Disposable {
    */
   readonly gateway: string;
   /**
-   * Attaches a guest agent to this network. The returned plugin contributes
+   * Attaches a guest agent to this network. The returned device carries
    * the NIC and the `ip=` kernel argument that configures it. An agent
    * supports one network attachment.
    */
@@ -203,8 +199,10 @@ export interface Network extends Disposable {
   close(): void;
 }
 
-/** A guest-specific network attachment and machine plugin. */
-export interface NetworkAttachment extends MachinePluginProvider {
+/** A guest's connection to a network, to pass to `bootMachine()` as a device. */
+export interface NetworkAttachment extends VirtioDevice {
+  /** The `ip=` argument that gives the guest its address. */
+  readonly args: readonly string[];
   /** The guest's address on the network, e.g. `"192.0.2.2"`. */
   readonly address: string;
   /** Connects to a port on this guest — `network.connect` with the address filled in. */
@@ -391,7 +389,7 @@ function dns_response(query: Uint8Array, addresses: readonly string[]) {
  * const attachment = network.attach(agent);
  * const machine = await bootMachine({
  *   cpus: 1,
- *   plugins: [agent, attachment],
+ *   devices: [agent, attachment],
  * });
  * // Guests can now reach whatever the host process can:
  * const guest = await agent.init(machine);
@@ -836,16 +834,8 @@ function attach_guest(network: Network, agent: GuestAgent): NetworkAttachment {
   if (networked_agents.has(agent)) throw new Error("guest agent already has a network attachment");
   const attachment = (network as InternalNetwork)[do_attach_guest]();
   networked_agents.add(agent);
-  let configured = false;
-  const plugin: MachinePlugin = {
-    configure(setup) {
-      if (configured) throw new Error("guest network is already attached to a machine");
-      configured = true;
-      setup.devices.add(attachment.device);
-      setup.args.add(`ip=${attachment.address}::${network.gateway}:255.255.255.0::eth0:off`);
-    },
-  };
-  void attachment.device.closed.finally(() => attachment.close()).catch(() => {});
+  const { virtio } = attachment.device;
+  void virtio.closed.finally(() => attachment.close()).catch(() => {});
 
   function connect(options: Omit<TcpConnectOptions, "hostname">): Promise<TcpConnection>;
   function connect(options: Omit<UdpConnectOptions, "hostname">): Promise<UdpConnection>;
@@ -858,12 +848,10 @@ function attach_guest(network: Network, agent: GuestAgent): NetworkAttachment {
     return network.connect({ ...options, hostname: attachment.address });
   }
 
-  const guest_network: NetworkAttachment = {
+  return {
+    virtio,
+    args: [`ip=${attachment.address}::${network.gateway}:255.255.255.0::eth0:off`],
     address: attachment.address,
     connect,
-    [machinePlugin]() {
-      return plugin;
-    },
   };
-  return guest_network;
 }

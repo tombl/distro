@@ -15,9 +15,9 @@ API without preserving its multiple machine constructors.
   filesystem images, reproducible release builds, and CI applications.
 - Package-relative `new URL()` assets remain the zero-configuration contract in
   Node, browsers, bundlers, and unbundled applications.
-- Devices are the kernel's extension mechanism. Plugins are the small amount of
-  composition needed when one logical integration contributes several devices,
-  kernel arguments, or post-boot work.
+- Devices are the kernel's extension mechanism. A device is a plain record, which
+  can carry the kernel arguments and initramfs archives that belong with its
+  hardware.
 - Canonical machines boot from block devices. The kernel's initramfs ABI stays
   available for lower-level embeddings, but Lowland does not bundle or depend
   on an initramfs.
@@ -71,9 +71,8 @@ This part owns the host side of the kernel boundary:
 - the packaged `vmlinux.wasm`;
 - WebAssembly memory and worker lifecycle;
 - device-tree construction;
-- virtio transports and devices;
-- host filesystem adapters for Node and browsers;
-- the machine plugin protocol; and
+- the virtio transport, and the devices in `lowland/devices`;
+- host filesystem adapters for Node and browsers; and
 - the sole low-level boot function.
 
 The TypeScript source currently published from the Linux checkout moves here.
@@ -90,7 +89,7 @@ This part owns one optional integration: the Lowland guest agent.
 - The host protocol client exposes the existing process, filesystem and syscall
   APIs. Networking is a separate part, `lowland/network`.
 - It ships the agent as an initramfs asset.
-- `guestAgent()` returns a machine plugin provider. `init()` on it connects to a
+- `guestAgent()` returns a device. `init()` on it connects to a
   booted machine and returns the guest API.
 - It does not boot machines, re-export kernel devices, or ship BusyBox.
 
@@ -102,7 +101,7 @@ the host protocol. The host mounts everything else.
 This is the canonical, separately replaceable userspace image. Its userspace is
 built from the Alpine-style APK package graph and includes BusyBox and apk-tools.
 It contains a small JavaScript module, declarations, and package-relative image
-assets. It is a machine plugin provider. It attaches the image but does not
+assets. It is a device. It attaches the image but does not
 choose whether the machine is temporary or persistent.
 
 The site derives its own image from the same package graph and the same
@@ -131,18 +130,31 @@ host filesystem.
 The ordinary entry point remains small:
 
 ```ts
-export interface BootMachineOptions {
-  cpus: number;
-  args?: readonly string[];
-  plugins?: readonly MachinePluginInput[];
-  /** Low-level custom-embedding support; canonical packages boot from disks. */
-  initcpio?: ArrayBufferView | PromiseLike<ArrayBufferView>;
+export interface Device {
+  readonly virtio?: VirtioTransport;
+  readonly args?: readonly string[];
+  readonly initramfs?: readonly (Uint8Array | PromiseLike<Uint8Array>)[];
 }
+
+export interface BootMachineOptions {
+  readonly cpus: number;
+  readonly devices?: readonly Device[];
+  readonly args?: readonly string[];
+  /** Low-level custom-embedding support; canonical packages boot from disks. */
+  readonly initramfs?: Device["initramfs"];
+  readonly bootConsole?: WritableStream<Uint8Array>;
+  readonly signal?: AbortSignal;
+  readonly kernel?: URL;
+}
+
+export type MachineExit =
+  | { reason: "poweroff" | "reboot" | "kill" }
+  | { reason: "crash"; error: unknown };
 
 export interface Machine extends AsyncDisposable {
   readonly memory: WebAssembly.Memory;
-  readonly closed: Promise<void>;
-  close(): void;
+  readonly exited: Promise<MachineExit>;
+  close(): Promise<void>;
 }
 
 export function bootMachine(options: BootMachineOptions): Promise<Machine>;
@@ -152,51 +164,25 @@ export function bootMachine(options: BootMachineOptions): Promise<Machine>;
 resource policy explicit. The zero-argument `Linux.create()` facade may choose
 one CPU as product policy; applications such as the site choose explicitly.
 Caller-supplied kernel arguments remain explicit top-level policy.
-There is no `rootfs` or privileged `image` option. `initcpio` preserves the
+There is no `rootfs` or privileged `image` option. `initramfs` preserves the
 kernel's low-level initramfs handoff for custom embeddings and focused kernel
-tests, but canonical packages do not use it. A disk is a device supplied by a
-plugin like any other integration.
+tests, but canonical packages do not use it. A disk is a device like any other.
 
-The advanced plugin surface can live at `lowland/machine/plugin`:
+A logical integration can combine hardware, kernel arguments and archives in one
+record, and records can be copied and spread. The machine owns each `virtio`
+transport from the call on, even if the boot fails, and a transport belongs to
+one machine only. Arguments and archives apply in the order of `devices`, then
+the caller's own, which therefore win.
 
-```ts
-export const machinePlugin: unique symbol;
-
-export interface MachinePluginProvider {
-  [machinePlugin](): MachinePlugin;
-}
-
-export type MachinePluginInput = MachinePlugin | MachinePluginProvider;
-
-export interface MachinePlugin {
-  configure(setup: MachineSetup): void | Promise<void>;
-  booted?(machine: Machine): void | Promise<void>;
-}
-
-export interface MachineSetup {
-  readonly args: KernelArguments;
-  readonly devices: MachineDevices;
-  readonly bootConsole: ReadableStream<Uint8Array>;
-}
-```
-
-`bootMachine()` normalizes a provider by checking for `machinePlugin`, runs
-each `configure()` callback against a private in-progress setup, boots once,
-then awaits each `booted()` callback. The setup value is not sealed or exposed
-on the resulting machine; plugin authors are responsible for not retaining and
-misusing a configure-only value.
-
-Simple devices can implement the plugin protocol themselves. A logical
-integration can contribute multiple devices and kernel arguments.
-The protocol does not mix capabilities into `Machine`: callers invoke guest
-operations on the object that `agent.init(machine)` resolves to.
+Devices do not mix capabilities into `Machine`: callers invoke guest operations
+on the object that `agent.init(machine)` resolves to.
 
 ```ts
 const agent = guestAgent();
 
 await using machine = await bootMachine({
   cpus: 1,
-  plugins: [agent, image, entropyDevice(), consoleDevice(terminal)],
+  devices: [agent, image, entropyDevice(), consoleDevice(terminal)],
 });
 
 const guest = await agent.init(machine);
@@ -208,7 +194,7 @@ The block-storage primitive stays reusable. A range-request-backed disk should
 be named for what it does, such as `fetchDisk()`, and live in a focused subpath;
 it should not be called a root disk or coupled to the image package.
 
-Every virtio device exposes a generic `closed` lifecycle promise. Integrations
+Every virtio transport exposes a generic `closed` lifecycle promise. Integrations
 that own resources alongside a device bind their cleanup to that promise; the
 transport must not grow device-specific hooks such as an Ethernet `onClose`.
 
@@ -260,14 +246,14 @@ export class Linux implements AsyncDisposable {
 }
 
 export interface LinuxOptions {
-  plugins?: readonly MachinePluginInput[];
+  devices?: readonly Device[];
 }
 ```
 
 `run()` is the foreground convenience operation and returns collected status
 and output. `spawn()` returns a live process with streaming standard I/O. Both
 take a complete argv array; neither combines an `argv[0]` parameter with a
-second arguments array. The facade forwards extra plugins but does not expose
+second arguments array. The facade forwards extra devices but does not expose
 a special image option.
 
 ## CLI shape
@@ -362,11 +348,10 @@ CI application.
 
 1. Move the kernel host TypeScript into `packages/`, materialize its wasm
    artifact, and remove the dangling workspace checkout dependency.
-2. Introduce `bootMachine()` and the symbol-based plugin protocol; adapt virtio
-   devices as plugins without changing their device APIs.
+2. Introduce `bootMachine()` and devices as plain records.
 3. Boot every canonical low-level test from a block device while retaining the
    kernel initramfs ABI for non-canonical embeddings.
-4. Make the guest agent a plugin that boots from its own initramfs.
+4. Make the guest agent a device that boots from its own initramfs.
 5. Define the image-to-`/root` association, publish the minimal image package
    shape, and add the Nix image-to-npm helper.
 6. Build the `Linux` facade and one-shot `lowland` CLI.

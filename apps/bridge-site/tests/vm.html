@@ -5,6 +5,7 @@
   {
     "imports": {
       "lowland/machine": "/node_modules/lowland/dist/machine/index.js",
+      "lowland/devices": "/node_modules/lowland/dist/devices/index.js",
       "lowland/guest": "/node_modules/lowland/dist/guest/index.js",
       "lowland/network": "/node_modules/lowland/dist/network/index.js"
     }
@@ -15,7 +16,8 @@
 <script type="module">
   import { guestAgent, MountFlags } from "lowland/guest";
   import { createNetwork, guestFetchHandler } from "lowland/network";
-  import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
+  import { blockDevice, consoleDevice } from "lowland/devices";
+  import { bootMachine } from "lowland/machine";
   import { serveGuest } from "/client.js";
 
   const hubOrigin = "__HUB_ORIGIN__";
@@ -63,7 +65,7 @@
     const attachment = network.attach(agent);
     const machine = await bootMachine({
       cpus: 1,
-      plugins: [root, agent, boot_console, attachment],
+      devices: [root, agent, boot_console, attachment],
     });
     const guest = await agent.init(machine);
     await guest.fs.mkdir("/system");

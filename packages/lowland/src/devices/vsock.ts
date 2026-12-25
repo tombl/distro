@@ -2,10 +2,15 @@
 
 import { Struct, U16LE, U32LE, U64LE } from "../bytes/index.ts";
 import { assert } from "../assert.ts";
-import { type Device, public_handle } from "../machine/device.ts";
-import { VirtioDevice } from "../virtio/device.ts";
-import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
-import { RxQueue } from "../virtio/rx.ts";
+import {
+  RxQueue,
+  type VirtioContext,
+  type VirtioDevice,
+  virtioDevice,
+  type VirtioDriver,
+  type Virtqueue,
+  type VirtqueueChain,
+} from "../virtio/index.ts";
 
 class VsockConfig extends Struct({ guest_cid: U64LE }) {}
 
@@ -262,7 +267,7 @@ type VsockHandler = (connection: VsockConnection) => void | PromiseLike<void>;
  * A virtio-vsock device: stream sockets between the guest and this process,
  * addressed by port.
  */
-export interface VsockDevice extends Device {
+export interface VsockDevice extends VirtioDevice {
   /** Connects to a vsock listener on `port` in the guest. */
   connect(
     port: number,
@@ -296,7 +301,11 @@ function read_tx_packet(chain: VirtqueueChain) {
   return { header, payload };
 }
 
-class VirtioVsock extends VirtioDevice {
+class VsockDriver implements VirtioDriver {
+  readonly id = 19;
+  readonly queues = 3;
+  readonly config = new Uint8Array(VsockConfig.size);
+  readonly #lifetime: AbortSignal;
   readonly #guest_cid: bigint;
   readonly #rx = new RxQueue();
   // Packets are small and bounded by the peer's credit, so they queue here
@@ -307,14 +316,22 @@ class VirtioVsock extends VirtioDevice {
   readonly #connections = new Map<string, VsockConnectionState>();
   readonly #listeners = new Map<number, VsockListenerState>();
   readonly #local_ports = new Set<number>();
+  // A guest's reset ends their connections but does not wait for them. Closing
+  // the device does.
+  readonly #handlers = new Set<Promise<void>>();
   #local_port_last = 0;
   #guest_answered = false;
 
-  constructor(guest_cid: bigint) {
-    const config = new Uint8Array(VsockConfig.size);
-    new VsockConfig(config).guest_cid = guest_cid;
-    super({ id: 19, queues: 3, config });
+  constructor({ signal }: VirtioContext, guest_cid: bigint) {
+    new VsockConfig(this.config).guest_cid = guest_cid;
     this.#guest_cid = guest_cid;
+    this.#lifetime = signal;
+    // Ending the connections unblocks the handlers that `close()` waits for.
+    signal.addEventListener("abort", () => {
+      for (const listener of this.#listeners.values()) listener.close();
+      this.#disconnect("vsock device closed while connecting");
+      this.#rx.close();
+    });
   }
 
   #allocate_port() {
@@ -410,11 +427,11 @@ class VirtioVsock extends VirtioDevice {
     const controller: VsockConnectionController = create_vsock_connection(
       {
         send: (op, flags, payload, fwd_cnt) => {
-          if (this.stopped || !this.#current(key, controller)) return;
+          if (this.#lifetime.aborted || !this.#current(key, controller)) return;
           this.#send_packet(local_port, peer_port, op, flags, payload, fwd_cnt);
         },
         close: () => {
-          if (this.stopped || !this.#current(key, controller)) return;
+          if (this.#lifetime.aborted || !this.#current(key, controller)) return;
           this.#send(
             controller,
             VsockOp.SHUTDOWN,
@@ -431,7 +448,7 @@ class VirtioVsock extends VirtioDevice {
 
   #abort(key: string, controller: VsockConnectionController) {
     const state = this.#current(key, controller);
-    if (state && !this.stopped) this.#send(controller, VsockOp.RST, 0, new Uint8Array());
+    if (state && !this.#lifetime.aborted) this.#send(controller, VsockOp.RST, 0, new Uint8Array());
     controller.close_from_peer();
     if (state) this.#remove(key, state);
   }
@@ -499,10 +516,10 @@ class VirtioVsock extends VirtioDevice {
     }
   }
 
-  protected kick(vq: number, queue: Virtqueue) {
-    switch (vq) {
+  kick(index: number, queue: Virtqueue, signal: AbortSignal) {
+    switch (index) {
       case 0:
-        this.#rx.post(queue);
+        this.#rx.post(queue, signal);
         this.#flush();
         break;
       case 1:
@@ -518,49 +535,23 @@ class VirtioVsock extends VirtioDevice {
     }
   }
 
-  protected reset() {
-    this.#rx.reset();
+  reset() {
     this.#guest_answered = false;
     this.#pending.length = 0;
+    this.#disconnect("vsock device reset while connecting");
+  }
+
+  #disconnect(reason: string) {
     for (const state of this.#connections.values()) {
-      if (!state.connected) {
-        state.reject?.(new Error("vsock device reset while connecting"));
-      }
+      if (!state.connected) state.reject?.(new Error(reason));
       state.controller.close_from_peer();
     }
     this.#connections.clear();
     this.#local_ports.clear();
   }
 
-  // Handlers are tracked work, so shutdown waits for them. Unbind every
-  // listener and end every connection here, before that wait, so handlers
-  // blocked on reads or credit can settle.
-  // Cancellation comes first, so a failure delivering the resets cannot
-  // leave a handler blocked and shutdown waiting on it forever.
-  protected stop() {
-    for (const listener of this.#listeners.values()) listener.close();
-    const states = [...this.#connections.values()];
-    this.#connections.clear();
-    this.#local_ports.clear();
-    for (const state of states) {
-      if (!state.connected) {
-        state.reject?.(new Error("vsock device closed while connecting"));
-      }
-      state.controller.close_from_peer();
-    }
-    let failure: { error: unknown } | undefined;
-    for (const { controller } of states) {
-      try {
-        this.#send(controller, VsockOp.RST, 0, new Uint8Array());
-      } catch (error) {
-        failure ??= { error };
-      }
-    }
-    if (failure) throw failure.error;
-  }
-
-  protected close() {
-    this.#rx.close();
+  async close() {
+    await Promise.all(this.#handlers);
   }
 
   // The kernel cannot interrupt a program that computes, so a late answer from a
@@ -569,7 +560,7 @@ class VirtioVsock extends VirtioDevice {
     port: number,
     { timeoutMs = this.#guest_answered ? undefined : 5000 }: { timeoutMs?: number } = {},
   ) {
-    if (this.stopped) {
+    if (this.#lifetime.aborted) {
       return Promise.reject(new Error("vsock device is closed"));
     }
     const { key, controller } = this.#connection(this.#allocate_port(), port);
@@ -604,7 +595,7 @@ class VirtioVsock extends VirtioDevice {
   }
 
   listen(port: number, handler: VsockHandler): VsockListener {
-    assert(!this.stopped, "vsock device is closed");
+    assert(!this.#lifetime.aborted, "vsock device is closed");
     assert(
       Number.isInteger(port) && port > 0 && port < EPHEMERAL_PORT_BASE,
       "vsock listen ports must be integers in 1-1073741823",
@@ -630,20 +621,20 @@ class VirtioVsock extends VirtioDevice {
       close,
       dispatch: (key, controller) => {
         active += 1;
-        this.spawn(
-          (async () => {
-            try {
-              await handler(controller.connection);
-              controller.connection.close();
-            } catch (error) {
-              console.error(`vsock handler on port ${port} failed`, error);
-              this.#abort(key, controller);
-            } finally {
-              active -= 1;
-              settle();
-            }
-          })(),
-        );
+        const running = (async () => {
+          try {
+            await handler(controller.connection);
+            controller.connection.close();
+          } catch (error) {
+            console.error(`vsock handler on port ${port} failed`, error);
+            this.#abort(key, controller);
+          } finally {
+            active -= 1;
+            settle();
+          }
+        })();
+        this.#handlers.add(running);
+        void running.finally(() => this.#handlers.delete(running));
       },
     });
 
@@ -656,9 +647,11 @@ class VirtioVsock extends VirtioDevice {
  * guest, defaulting to 3.
  */
 export function vsockDevice({ guestCid = 3n }: { guestCid?: bigint } = {}): VsockDevice {
-  const device = new VirtioVsock(guestCid);
-  return public_handle(device, {
-    connect: (port: number, options?: { timeoutMs?: number }) => device.connect(port, options),
-    listen: (port: number, handler: VsockHandler) => device.listen(port, handler),
-  });
+  let driver!: VsockDriver;
+  const device = virtioDevice((context) => (driver = new VsockDriver(context, guestCid)));
+  return {
+    ...device,
+    connect: (port, options) => driver.connect(port, options),
+    listen: (port, handler) => driver.listen(port, handler),
+  };
 }
