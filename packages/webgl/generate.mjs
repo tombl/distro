@@ -86,10 +86,12 @@ const EXTRA = [
   ["void", "lgReadPixelsToBuffer",
     "GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLuint offset"],
   ["GLuint", "lgSync", ""],
-  ["void", "lgSurface", "GLuint id, GLsizei width, GLsizei height, GLuint resource"],
+  ["void", "lgSurface", "GLuint id, GLsizei width, GLsizei height"],
   ["void", "lgDestroySurface", "GLuint id"],
   ["void", "lgMakeCurrent", "GLuint surface"],
-  ["void", "lgSwap", "GLuint surface"],
+  ["void", "lgSwap", "GLuint surface, GLuint resource"],
+  ["void", "lgImageTexture", "GLenum target, GLuint resource"],
+  ["void", "lgImageRenderbuffer", "GLuint resource"],
 ];
 
 function parse_param(text, len) {
@@ -256,9 +258,10 @@ addToLibrary({
     while (p < end) try {
       for (; p < end; count++) {
       const header = HEAPU32[p];
+      if (header < 1024 || p + (header >>> 10) > end) throw new RangeError("truncated GL command");
       switch (header & 1023) {
 ${commands.map(host_case).join("\n")}
-      default: throw new Error(\`unknown GL command \${header & 1023}\`);
+      default: throw new RangeError(\`unknown GL command \${header & 1023}\`);
       }
       p += header >>> 10;
       }

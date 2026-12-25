@@ -5,32 +5,42 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "gl.h"
+#include "gbm-lowland.h"
 
 struct surface {
 	GLuint id;
 	EGLint width, height;
 	EGLContext owner; /* the context that created it on the host */
+	struct gbm_surface *gbm;
 };
 
-/* A window is NULL for the default size, or Mali's fbdev_window. */
+/* On the GBM platform a window is a gbm_surface. Otherwise it is NULL for the
+ * default size, or Mali's fbdev_window. */
 struct fbdev_window { unsigned short width, height; };
 
 static _Thread_local EGLint error = EGL_SUCCESS;
 static _Thread_local struct surface *current_surface;
 static GLuint next_surface = 1;
 static int display_storage, config_storage;
+static bool gbm_platform;
 #define DISPLAY ((EGLDisplay)&display_storage)
 #define CONFIG ((EGLConfig)&config_storage)
 
 static EGLBoolean fail(EGLint code) { error = code; return EGL_FALSE; }
 
 EGLint eglGetError(void) { EGLint e = error; error = EGL_SUCCESS; return e; }
-EGLDisplay eglGetDisplay(EGLNativeDisplayType native) { (void)native; return DISPLAY; }
+
+EGLDisplay eglGetDisplay(EGLNativeDisplayType native)
+{
+	/* Only GBM has something to pass here. */
+	gbm_platform = native != EGL_DEFAULT_DISPLAY;
+	return DISPLAY;
+}
 
 EGLDisplay eglGetPlatformDisplay(EGLenum platform, void *native, const EGLAttrib *attribs)
 {
-	(void)platform, (void)native, (void)attribs;
+	(void)native, (void)attribs;
+	gbm_platform = platform == EGL_PLATFORM_GBM_KHR;
 	return DISPLAY;
 }
 
@@ -61,8 +71,10 @@ const char *eglQueryString(EGLDisplay dpy, EGLint name)
 	case EGL_VERSION: return "1.5 WebGL2 stream";
 	case EGL_CLIENT_APIS: return "OpenGL_ES";
 	case EGL_EXTENSIONS:
-		return dpy ? "EGL_KHR_surfaceless_context"
-			   : "EGL_EXT_client_extensions EGL_EXT_platform_base EGL_MESA_platform_surfaceless";
+		return dpy ? "EGL_KHR_surfaceless_context EGL_KHR_image_base EGL_KHR_no_config_context "
+			     "EGL_EXT_image_dma_buf_import"
+			   : "EGL_EXT_client_extensions EGL_EXT_platform_base EGL_KHR_platform_gbm "
+			     "EGL_MESA_platform_gbm EGL_MESA_platform_surfaceless";
 	}
 	fail(EGL_BAD_PARAMETER);
 	return NULL;
@@ -77,6 +89,7 @@ EGLBoolean eglGetConfigAttrib(EGLDisplay dpy, EGLConfig config, EGLint attribute
 	case EGL_STENCIL_SIZE: *value = 8; break;
 	case EGL_DEPTH_SIZE: *value = 24; break;
 	case EGL_CONFIG_ID: *value = 1; break;
+	case EGL_NATIVE_VISUAL_ID: *value = gbm_platform ? GBM_FORMAT_ARGB8888 : 0; break;
 	case EGL_CONFIG_CAVEAT: case EGL_TRANSPARENT_TYPE: *value = EGL_NONE; break;
 	case EGL_COLOR_BUFFER_TYPE: *value = EGL_RGB_BUFFER; break;
 	case EGL_SURFACE_TYPE: *value = EGL_WINDOW_BIT | EGL_PBUFFER_BIT; break;
@@ -160,6 +173,12 @@ EGLSurface eglCreateWindowSurface(EGLDisplay dpy, EGLConfig config, EGLNativeWin
 {
 	const struct fbdev_window *fbdev = (const void *)window;
 	(void)dpy, (void)config, (void)attribs;
+	if (gbm_platform) {
+		struct gbm_surface *gbm = (void *)window;
+		struct surface *surface = create_surface(gbm->width, gbm->height);
+		surface->gbm = gbm;
+		return surface;
+	}
 	return fbdev ? create_surface(fbdev->width, fbdev->height) : create_surface(1280, 720);
 }
 
@@ -229,7 +248,7 @@ EGLBoolean eglMakeCurrent(EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLC
 	if (surface && surface->owner != context) {
 		/* The other context may be gone, so its contents are lost. */
 		surface->owner = context;
-		gl_surface(surface->id, surface->width, surface->height, 0);
+		gl_surface(surface->id, surface->width, surface->height);
 	}
 	gl_bind_surface(surface ? surface->id : 0);
 	if (surface && !gl_current()->had_surface) {
@@ -245,7 +264,11 @@ EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface handle)
 	(void)dpy;
 	if (!gl_current() || handle != current_surface)
 		return fail(EGL_BAD_SURFACE);
-	gl_swap(gl_current(), current_surface->id);
+	uint32_t resource = 0;
+	struct gbm_surface *gbm = current_surface->gbm;
+	if (gbm && !(resource = gbm->next(gbm, gl_current()->transport->drm_fd)))
+		return fail(EGL_BAD_ALLOC);
+	gl_swap(gl_current(), current_surface->id, resource);
 	return EGL_TRUE;
 }
 
@@ -264,6 +287,54 @@ EGLBoolean eglWaitClient(void) { glFinish(); return EGL_TRUE; }
 EGLBoolean eglWaitGL(void) { return eglWaitClient(); }
 EGLBoolean eglWaitNative(EGLint engine) { (void)engine; return EGL_TRUE; }
 
+/* Images: a dma-buf that this process received, or that it creates. */
+
+static EGLImage create_image(EGLenum target, const EGLint *attribs)
+{
+	struct gl_context *gl = gl_current();
+	int dmabuf = -1;
+	for (; attribs && *attribs != EGL_NONE; attribs += 2)
+		if (attribs[0] == EGL_DMA_BUF_PLANE0_FD_EXT)
+			dmabuf = attribs[1];
+	int fd = gl ? gl->transport->drm_fd : -1;
+	uint32_t resource, handle = 0;
+	if (target == EGL_LINUX_DMA_BUF_EXT && dmabuf >= 0 && fd >= 0)
+		handle = gl_drm_import(fd, dmabuf, &resource);
+	if (!handle) {
+		fail(EGL_BAD_PARAMETER);
+		return EGL_NO_IMAGE;
+	}
+	struct gl_image *image = malloc(sizeof(*image));
+	*image = (struct gl_image){ fd, handle, resource };
+	return image;
+}
+
+static EGLImage create_image_khr(EGLDisplay dpy, EGLContext context, EGLenum target,
+				 EGLClientBuffer buffer, const EGLint *attribs)
+{
+	(void)dpy, (void)context, (void)buffer;
+	return create_image(target, attribs);
+}
+
+EGLImage eglCreateImage(EGLDisplay dpy, EGLContext context, EGLenum target, EGLClientBuffer buffer,
+			const EGLAttrib *attribs)
+{
+	/* EGLAttrib is an EGLint here: both are 32 bits. */
+	return create_image_khr(dpy, context, target, buffer, (const EGLint *)attribs);
+}
+
+EGLBoolean eglDestroyImage(EGLDisplay dpy, EGLImage handle)
+{
+	struct gl_image *image = handle;
+	(void)dpy;
+	/* Commands that name the resource must reach the host first. */
+	if (gl_current())
+		gl_flush_batch(gl_current(), 0);
+	gl_drm_close(image->fd, image->handle);
+	free(image);
+	return EGL_TRUE;
+}
+
 __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name)
 {
 #define PROC(f) { #f, (void *)f }
@@ -278,6 +349,9 @@ __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name)
 		PROC(eglSwapBuffers), PROC(eglGetCurrentContext), PROC(eglGetCurrentDisplay),
 		PROC(eglGetCurrentSurface), PROC(eglQueryContext), PROC(eglWaitClient),
 		PROC(eglWaitGL), PROC(eglWaitNative), PROC(eglGetProcAddress),
+		PROC(eglCreateImage), PROC(eglDestroyImage),
+		{ "eglCreateImageKHR", (void *)create_image_khr },
+		{ "eglDestroyImageKHR", (void *)eglDestroyImage },
 		{ "eglGetPlatformDisplayEXT", (void *)get_platform_display_ext },
 	};
 	for (size_t i = 0; i < sizeof(procs) / sizeof(*procs); i++)

@@ -82,8 +82,6 @@ static const uint8_t *gl_sync(uint32_t reply_len)
 {
 	struct gl_context *gl = current;
 	gl_flush_batch(gl, reply_len);
-	for (; gl->frames_in_flight; gl->frames_in_flight--)
-		receive(gl, 8);
 	receive(gl, reply_len);
 	gl->syncs++;
 	return gl->reply;
@@ -684,26 +682,38 @@ void gl_context_destroy(struct gl_context *gl)
 	free(gl);
 }
 
-void gl_surface(GLuint id, GLsizei width, GLsizei height, GLuint resource)
+void gl_surface(GLuint id, GLsizei width, GLsizei height)
 {
-	enc_lgSurface(id, width, height, resource);
+	enc_lgSurface(id, width, height);
 }
 
 void gl_destroy_surface(GLuint id) { enc_lgDestroySurface(id); }
 void gl_bind_surface(GLuint id) { enc_lgMakeCurrent(id); }
 
 /* Lets one frame queue behind the one being drawn. */
-void gl_swap(struct gl_context *gl, GLuint surface)
+void gl_swap(struct gl_context *gl, GLuint surface, GLuint resource)
 {
-	enc_lgSwap(surface);
-	gl_flush_batch(gl, 8);
-	if (++gl->frames_in_flight > 1) {
-		receive(gl, 8);
-		gl->frames_in_flight--;
-	}
+	enc_lgSwap(surface, resource);
+	if (gl->transport->frame(gl->transport, gl->batch, gl->batch_len))
+		abort();
+	gl->bytes += gl->batch_len;
+	gl->batch_len = 0;
+}
+
+GL_APICALL void GL_APIENTRY glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image)
+{
+	enc_lgImageTexture(target, ((struct gl_image *)image)->resource);
+}
+
+GL_APICALL void GL_APIENTRY glEGLImageTargetRenderbufferStorageOES(GLenum target, GLeglImageOES image)
+{
+	(void)target;
+	enc_lgImageRenderbuffer(((struct gl_image *)image)->resource);
 }
 
 static const struct { const char *name; void *proc; } procs[] = {
+	{ "glEGLImageTargetTexture2DOES", (void *)glEGLImageTargetTexture2DOES },
+	{ "glEGLImageTargetRenderbufferStorageOES", (void *)glEGLImageTargetRenderbufferStorageOES },
 	{ "glMapBufferOES", (void *)glMapBufferOES },
 	{ "glUnmapBufferOES", (void *)glUnmapBufferOES },
 #include "procs.gen.h"

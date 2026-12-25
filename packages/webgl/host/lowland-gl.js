@@ -37,7 +37,7 @@ addToLibrary({
       // `state` maps a piece of context state to the last command that set it,
       // oldest first. `vao` stands in for the default vertex array.
       const client = { tables, state: new Map(), units: new Map(), unit: 0x84c0, surfaces: new Map(),
-        surface: null, vao: GLctx.createVertexArray(), program: 0 };
+        surface: null, resources: new Set(), vao: GLctx.createVertexArray(), program: 0 };
       client.vao.name = 0;
       return client;
     },
@@ -52,7 +52,8 @@ addToLibrary({
       if (old) lg.reset(old);
       gl.bindFramebuffer(0x8d40, client.surface?.framebuffer ?? null);
       gl.bindVertexArray(client.vao);
-      const words = lg.staging >> 2;
+      // The staging area already holds the batch that comes next.
+      const words = lg.reply >> 2;
       for (const command of client.state.values()) {
         HEAP32.set(command, words);
         lg_decode(words, words + command.length, lg.reply, false);
@@ -126,14 +127,109 @@ addToLibrary({
     // Runs one batch and returns its reply, a view that the next batch reuses.
     execute(client, batch, reply_length) {
       if (batch.byteLength > lg.STAGING) throw new Error("GL batch is too large");
-      lg.enter(client);
       HEAPU8.set(batch, lg.staging);
+      return lg.run(client, lg.staging, batch.byteLength, reply_length);
+    },
+    // Copies chunks to the staging area and returns their length.
+    stage(chunks) {
+      let length = 0;
+      for (const chunk of chunks) {
+        if (length + chunk.byteLength > lg.STAGING) throw new RangeError("GL batch is too large");
+        HEAPU8.set(chunk, lg.staging + length);
+        length += chunk.byteLength;
+      }
+      return length;
+    },
+    // Where to write the staged batch's reply, and its length.
+    header: () => HEAPU32.slice(lg.staging >> 2, (lg.staging >> 2) + 2),
+    // The same as execute(), for a batch that is already in the heap.
+    run(client, address, length, reply_length) {
+      lg.enter(client);
       HEAPU8.fill(0, lg.reply, lg.reply + Math.min(reply_length, 4096));
-      lg.commands += lg_decode(lg.staging >> 2, (lg.staging + batch.byteLength) >> 2, lg.reply, true);
+      lg.commands += lg_decode(address >> 2, (address + length) >> 2, lg.reply, true);
       return HEAPU8.subarray(lg.reply, lg.reply + reply_length);
     },
     commands: 0,
     frames: 0,
+
+    // Resources: textures that clients share. Row 0 is the top of the image.
+    create_resource(id, width, height) {
+      const gl = GLctx;
+      const texture = gl.createTexture(), framebuffer = gl.createFramebuffer();
+      const bound = gl.getParameter(0x8069);
+      gl.bindTexture(0x0de1, texture);
+      gl.texStorage2D(0x0de1, 1, 0x8058, width, height);
+      gl.texParameteri(0x0de1, 0x2801, 0x2601);
+      gl.texParameteri(0x0de1, 0x2802, 0x812f);
+      gl.texParameteri(0x0de1, 0x2803, 0x812f);
+      gl.bindFramebuffer(0x8d40, framebuffer);
+      gl.framebufferTexture2D(0x8d40, 0x8ce0, 0x0de1, texture, 0);
+      gl.bindTexture(0x0de1, bound);
+      if (lg.client) lg.rebind();
+      texture.resource = id;
+      texture.users = 1;
+      lg.resources.set(id, { texture, framebuffer, width, height });
+    },
+    // Clients that still use the texture keep it alive.
+    destroy_resource(id) {
+      const { framebuffer, texture } = lg.resources.get(id);
+      lg.resources.delete(id);
+      GLctx.deleteFramebuffer(framebuffer);
+      lg.release(texture);
+      if (lg.client) lg.rebind();
+    },
+    // Deletes a texture, or one user's hold on a resource's texture.
+    release(texture) {
+      if (!("resource" in texture) || --texture.users === 0) GLctx.deleteTexture(texture);
+    },
+    // The resource, if the client may use it.
+    resource(id) {
+      const resource = lg.client.resources.has(id) && lg.resources.get(id);
+      if (!resource) throw new RangeError(`GL context cannot use resource ${id}`);
+      return resource;
+    },
+    // Copies a whole framebuffer, upside down if asked.
+    blit(from, to, width, height, flip) {
+      const gl = GLctx;
+      const scissor = gl.isEnabled(0x0c11);
+      if (scissor) gl.disable(0x0c11);
+      gl.bindFramebuffer(0x8ca8, from);
+      gl.bindFramebuffer(0x8ca9, to);
+      gl.blitFramebuffer(0, 0, width, height, 0, flip ? height : 0, width, flip ? 0 : height,
+        0x4000, 0x2600);
+      if (scissor) gl.enable(0x0c11);
+      if (lg.client) lg.rebind();
+    },
+    show(framebuffer, width, height, flip) {
+      if (lg.canvas.width !== width || lg.canvas.height !== height) {
+        lg.canvas.width = width;
+        lg.canvas.height = height;
+      }
+      lg.blit(framebuffer, null, width, height, flip);
+      lg.frames++;
+    },
+    // Shows pixels drawn by the guest's CPU.
+    show_picture({ width, height, data }, { x, y, width: w, height: h }) {
+      lg.host ??= lg.create();
+      lg.enter(lg.host);
+      if (lg.picture?.width !== width || lg.picture.height !== height) {
+        if (lg.picture) lg.destroy_resource(-1);
+        lg.create_resource(-1, width, height);
+        lg.picture = { width, height };
+        x = y = 0, w = width, h = height;
+      }
+      const gl = GLctx, { texture, framebuffer } = lg.resources.get(-1);
+      gl.activeTexture(0x84c0);
+      gl.bindTexture(0x0de1, texture);
+      gl.pixelStorei(0x0cf2, width);
+      gl.pixelStorei(0x0cf3, y);
+      gl.pixelStorei(0x0cf4, x);
+      gl.texSubImage2D(0x0de1, 0, x, y, w, h, 0x1908, 0x1401,
+        new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+      for (const pname of [0x0cf2, 0x0cf3, 0x0cf4]) gl.pixelStorei(pname, 0);
+      gl.bindTexture(0x0de1, null);
+      lg.show(framebuffer, width, height, true);
+    },
 
     destroy(client) {
       lg.enter(client);
@@ -141,6 +237,9 @@ addToLibrary({
       const kinds = { buffers: "Buffer", programs: "Program", framebuffers: "Framebuffer",
         renderbuffers: "Renderbuffer", textures: "Texture", shaders: "Shader", vaos: "VertexArray",
         queries: "Query", samplers: "Sampler", transformFeedbacks: "TransformFeedback", syncs: "Sync" };
+      for (const texture of client.tables.textures) if (texture) lg.release(texture);
+      client.tables.textures.length = 0;
+      for (const { image } of client.tables.renderbuffers.filter(Boolean)) if (image) lg.release(image);
       for (const [table, kind] of Object.entries(kinds))
         for (const id in client.tables[table])
           if (client.tables[table][id]) gl[`delete${kind}`](client.tables[table][id]);
@@ -379,9 +478,9 @@ addToLibrary({
 
   // An EGL surface: a texture, so that other clients can use it, plus depth.
   lgSurface__deps: ["$lg"],
-  lgSurface: (id, width, height, resource) => {
+  lgSurface: (id, width, height) => {
     const gl = GLctx;
-    const surface = { width, height, resource, framebuffer: gl.createFramebuffer(),
+    const surface = { width, height, framebuffer: gl.createFramebuffer(),
       texture: gl.createTexture(), depth: gl.createRenderbuffer() };
     surface.framebuffer.name = 0;
     const texture = gl.getParameter(0x8069), renderbuffer = gl.getParameter(0x8ca7);
@@ -417,22 +516,58 @@ addToLibrary({
     lg.rebind();
   },
   lgSwap__deps: ["$lg"],
-  lgSwap: (id) => {
+  lgSwap: (id, target) => {
     const surface = lg.client.surfaces.get(id);
     if (!surface) return;
-    const gl = GLctx;
-    if (lg.canvas.width !== surface.width || lg.canvas.height !== surface.height) {
-      lg.canvas.width = surface.width;
-      lg.canvas.height = surface.height;
+    const { framebuffer, width, height } = surface;
+    if (target) lg.blit(framebuffer, lg.resource(target).framebuffer, width, height, true);
+    else lg.show(framebuffer, width, height, false);
+  },
+
+  // The bound texture's name becomes the resource's texture.
+  lgImageTexture__deps: ["$lg"],
+  lgImageTexture: (target, id) => {
+    const { texture } = lg.resource(id);
+    const name = lg.client.units.get(lg.client.unit * 65536 + target);
+    if (!name) return;
+    texture.users++;
+    if (GL.textures[name]) lg.release(GL.textures[name]);
+    GL.textures[name] = texture;
+    GLctx.bindTexture(target, texture);
+  },
+  // WebGL cannot back a renderbuffer with a texture, so attach the texture.
+  lgImageRenderbuffer__deps: ["$lg"],
+  lgImageRenderbuffer: (id) => {
+    const renderbuffer = GLctx.getParameter(0x8ca7);
+    const { texture } = lg.resource(id);
+    if (!renderbuffer) return;
+    texture.users++;
+    if (renderbuffer.image) lg.release(renderbuffer.image);
+    renderbuffer.image = texture;
+  },
+  glFramebufferRenderbuffer: (target, attachment, kind, name) => {
+    const renderbuffer = name ? GL.renderbuffers[name] : null;
+    if (renderbuffer?.image)
+      GLctx.framebufferTexture2D(target, attachment, 0x0de1, renderbuffer.image, 0);
+    else GLctx.framebufferRenderbuffer(target, attachment, kind, renderbuffer);
+  },
+  glDeleteTextures: (n, names) => {
+    for (let i = 0; i < n; i++) {
+      const name = HEAP32[(names >> 2) + i];
+      const texture = GL.textures[name];
+      if (!texture) continue;
+      lg.release(texture);
+      GL.textures[name] = null;
     }
-    const scissor = gl.isEnabled(0x0c11);
-    if (scissor) gl.disable(0x0c11);
-    gl.bindFramebuffer(0x8ca8, surface.framebuffer);
-    gl.bindFramebuffer(0x8ca9, null);
-    gl.blitFramebuffer(0, 0, surface.width, surface.height, 0, 0, surface.width, surface.height,
-      0x4000, 0x2600);
-    if (scissor) gl.enable(0x0c11);
-    lg.rebind();
-    lg.frames++;
+  },
+  glDeleteRenderbuffers: (n, names) => {
+    for (let i = 0; i < n; i++) {
+      const name = HEAP32[(names >> 2) + i];
+      const renderbuffer = GL.renderbuffers[name];
+      if (!renderbuffer) continue;
+      if (renderbuffer.image) lg.release(renderbuffer.image);
+      GLctx.deleteRenderbuffer(renderbuffer);
+      GL.renderbuffers[name] = null;
+    }
   },
 });

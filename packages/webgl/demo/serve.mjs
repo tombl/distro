@@ -11,7 +11,7 @@ createServer(async (request, response) => {
   const path = normalize(new URL(request.url, "http://localhost").pathname);
   const file = path === "/rootfs.erofs" ? rootfs
     : path.startsWith("/lowland/") ? join(lowland, path.slice(9))
-    : path.startsWith("/build/") ? join(here, "..", path)
+    : /^\/(build|host)\//.test(path) ? join(here, "..", path)
     : join(here, path === "/" ? "index.html" : path);
   try {
     const body = await readFile(file);

@@ -16,9 +16,25 @@ struct gl_transport {
 	int (*submit)(struct gl_transport *, const void *cmds, uint32_t len, uint32_t reply_len);
 	/* Blocks for the oldest outstanding reply. */
 	int (*receive)(struct gl_transport *, void *reply, uint32_t reply_len);
+	/* Sends a frame's last batch, then waits for the frame before it. */
+	int (*frame)(struct gl_transport *, const void *cmds, uint32_t len);
 	void (*close)(struct gl_transport *);
+	int drm_fd; /* -1 when not a GPU device */
 };
 struct gl_transport *gl_transport_open(void);
+struct gl_transport *gl_drm_open(void);
+
+/* Buffers that processes share. Each returns a GEM handle, or 0. */
+uint32_t gl_drm_create(int fd, uint32_t width, uint32_t height, uint32_t format, uint32_t *resource);
+uint32_t gl_drm_import(int fd, int dmabuf, uint32_t *resource);
+int gl_drm_export(int fd, uint32_t handle);
+void gl_drm_close(int fd, uint32_t handle);
+
+/* What EGLImage points to: a host resource, held by a GEM handle. */
+struct gl_image {
+	int fd;
+	uint32_t handle, resource;
+};
 
 struct pixel_store {
 	GLint alignment, row_length, image_height, skip_pixels, skip_rows, skip_images;
@@ -52,7 +68,6 @@ struct gl_context {
 	uint32_t batch_len, batch_size;
 	uint8_t *reply;
 	uint32_t reply_size;
-	unsigned frames_in_flight;
 	bool had_surface;
 
 	/* State the guest must know to encode calls. The host owns the rest. */
@@ -74,8 +89,8 @@ void gl_make_current(struct gl_context *);
 struct gl_context *gl_context_create(void);
 void gl_context_destroy(struct gl_context *);
 void gl_flush_batch(struct gl_context *, uint32_t reply_len);
-void gl_swap(struct gl_context *, GLuint surface);
-void gl_surface(GLuint id, GLsizei width, GLsizei height, GLuint resource);
+void gl_swap(struct gl_context *, GLuint surface, GLuint resource);
+void gl_surface(GLuint id, GLsizei width, GLsizei height);
 void gl_destroy_surface(GLuint id);
 void gl_bind_surface(GLuint id);
 void *gl_proc_address(const char *name);

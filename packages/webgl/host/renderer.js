@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: MIT
+// The 3D half of lowland's gpuDevice(): runs GL streams from SUBMIT_3D.
+import create from "../build/lowland-gl.mjs";
+
+/**
+ * Draws on `canvas`. Pass the result's `renderer` and `sink` to `gpuDevice`.
+ * With `vsync`, a frame's fence signals when the browser next draws.
+ */
+export async function glRenderer(canvas, { vsync = true } = {}) {
+  const { lg } = await create();
+  const gl = lg.init(canvas);
+  const clients = new Map();
+  const next_frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  const renderer = {
+    capset: 63,
+    create_context(id) {
+      clients.set(id, lg.create());
+    },
+    destroy_context(id) {
+      lg.destroy(clients.get(id));
+      clients.delete(id);
+    },
+    create_resource(id, _format, width, height) {
+      lg.create_resource(id, width, height);
+    },
+    destroy_resource(id) {
+      lg.destroy_resource(id);
+    },
+    attach_resource(context, id) {
+      clients.get(context).resources.add(id);
+    },
+    detach_resource(context, id) {
+      clients.get(context).resources.delete(id);
+    },
+    submit(context, commands, buffer) {
+      const length = lg.stage(commands);
+      const [reply_resource, reply_length] = lg.header();
+      const frames = lg.frames;
+      const reply = lg.run(clients.get(context), lg.staging + 8, length - 8, reply_length);
+      if (reply_length) buffer(reply_resource).write(0, reply);
+      if (vsync && lg.frames !== frames) return next_frame();
+    },
+    present(id) {
+      const { framebuffer, width, height } = lg.resources.get(id);
+      lg.show(framebuffer, width, height, true);
+      if (vsync) return next_frame();
+    },
+    reset() {
+      for (const id of [...clients.keys()]) renderer.destroy_context(id);
+      for (const id of [...lg.resources.keys()]) if (id > 0) lg.destroy_resource(id);
+    },
+  };
+  const sink = {
+    present: (picture, dirty) => lg.show_picture(picture, dirty),
+    cursor() {},
+  };
+  return { renderer, sink, lg, gl };
+}

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* Carries GL batches over vsock, which needs no GPU driver. */
+/* Carries GL batches over vsock when there is no GPU device. */
 #include <errno.h>
 #include <linux/vm_sockets.h>
 #include <stdlib.h>
@@ -13,6 +13,7 @@
 struct vsock_transport {
 	struct gl_transport base;
 	int fd;
+	bool frame_pending;
 };
 
 static int vsock_submit(struct gl_transport *base, const void *cmds, uint32_t len,
@@ -40,9 +41,8 @@ static int vsock_submit(struct gl_transport *base, const void *cmds, uint32_t le
 	return 0;
 }
 
-static int vsock_receive(struct gl_transport *base, void *reply, uint32_t len)
+static int read_exactly(struct vsock_transport *t, void *reply, uint32_t len)
 {
-	struct vsock_transport *t = (struct vsock_transport *)base;
 	while (len) {
 		ssize_t n = read(t->fd, reply, len);
 		if (n < 0 && errno == EINTR)
@@ -55,6 +55,29 @@ static int vsock_receive(struct gl_transport *base, void *reply, uint32_t len)
 	return 0;
 }
 
+static int finish_frame(struct vsock_transport *t)
+{
+	char done[8];
+	bool pending = t->frame_pending;
+	t->frame_pending = false;
+	return pending ? read_exactly(t, done, sizeof(done)) : 0;
+}
+
+static int vsock_receive(struct gl_transport *base, void *reply, uint32_t len)
+{
+	struct vsock_transport *t = (struct vsock_transport *)base;
+	return finish_frame(t) || read_exactly(t, reply, len) ? -1 : 0;
+}
+
+static int vsock_frame(struct gl_transport *base, const void *cmds, uint32_t len)
+{
+	struct vsock_transport *t = (struct vsock_transport *)base;
+	if (vsock_submit(base, cmds, len, 8) || finish_frame(t))
+		return -1;
+	t->frame_pending = true;
+	return 0;
+}
+
 static void vsock_close(struct gl_transport *base)
 {
 	close(((struct vsock_transport *)base)->fd);
@@ -63,6 +86,9 @@ static void vsock_close(struct gl_transport *base)
 
 struct gl_transport *gl_transport_open(void)
 {
+	struct gl_transport *drm = getenv("GL_VSOCK") ? NULL : gl_drm_open();
+	if (drm)
+		return drm;
 	struct sockaddr_vm address = {
 		.svm_family = AF_VSOCK, .svm_cid = VMADDR_CID_HOST, .svm_port = GL_PORT,
 	};
@@ -74,6 +100,7 @@ struct gl_transport *gl_transport_open(void)
 		return NULL;
 	}
 	struct vsock_transport *t = malloc(sizeof(*t));
-	*t = (struct vsock_transport){ { vsock_submit, vsock_receive, vsock_close }, fd };
+	*t = (struct vsock_transport){
+		{ vsock_submit, vsock_receive, vsock_frame, vsock_close, -1 }, fd, false };
 	return &t->base;
 }

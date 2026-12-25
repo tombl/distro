@@ -1,6 +1,7 @@
-// Boots a guest and draws its GL streams, carried over vsock, on the canvas.
+// Boots a guest and draws its GL streams on the canvas.
 //   ?run=es2gears&env=WIDTH=640,FRAMES=100
-import { blockDevice, bootMachine } from "/lowland/dist/machine/index.js";
+//   vsync=0 lets frames run free; gpu=0 leaves out virtio-gpu, so vsock carries GL
+import { blockDevice, bootMachine, gpuDevice } from "/lowland/dist/machine/index.js";
 import { guestAgent } from "/lowland/dist/guest/index.js";
 import create from "/build/lowland-gl.mjs";
 
@@ -15,8 +16,20 @@ const bytes = async (path) => {
   return new Uint8Array(await response.arrayBuffer());
 };
 
-const { lg } = await create();
-const gl = lg.init(canvas);
+const gpu = params.get("gpu") !== "0";
+const vsync = params.get("vsync") !== "0";
+const devices = [];
+let lg, gl;
+if (gpu) {
+  const { glRenderer } = await import("/host/renderer.js");
+  const { renderer, sink, ...rest } = await glRenderer(canvas, { vsync });
+  ({ lg, gl } = rest);
+  const size = { width: Number(params.get("width") ?? 1280), height: Number(params.get("height") ?? 720) };
+  devices.push(gpuDevice({ ...size, sink, renderer }));
+} else {
+  ({ lg } = await create());
+  gl = lg.init(canvas);
+}
 globalThis.lg = lg;
 const info = gl.getExtension("WEBGL_debug_renderer_info");
 log(`host: ${gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)}\n`);
@@ -64,7 +77,7 @@ const borrow = {
 const agent = guestAgent();
 const machine = await bootMachine({
   cpus: Number(params.get("cpus") ?? 2),
-  plugins: [borrow, agent, root],
+  plugins: [borrow, agent, root, ...devices],
 });
 globalThis.machine = machine;
 machine.closed.catch((error) => log(`machine failed: ${error.stack}\n`));
