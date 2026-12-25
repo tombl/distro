@@ -131,11 +131,12 @@ guest_test("the kernel reads the same tree", async (_t, fixture) => {
     mount -t erofs -o ro "$(blkid | sed -n '/LABEL="sample"/s/:.*//p')" /tmp/image
     cd /tmp/image
     stat -c '%h %n' . many sticky empty
+    find . -exec stat -c %Y {} + | sort -u
   `;
   const child = await guest.exec(["sh", "-ec", script]);
   const [links, status] = await Promise.all([collect(child.stdout), child.status]);
   assert.ok(status.success);
-  assert.equal(new TextDecoder().decode(links), "5 .\n2 many\n3 sticky\n1 empty\n");
+  assert.equal(new TextDecoder().decode(links), "5 .\n2 many\n3 sticky\n1 empty\n315619200\n");
   assert.deepEqual(await list_guest(guest, "/tmp/image"), await list(sample()));
 });
 
