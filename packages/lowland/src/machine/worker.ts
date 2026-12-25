@@ -903,6 +903,8 @@ function user_imports({
 
       // memory:
       ...js_copies,
+      // Growing by nothing returns the size, even after another thread grew it.
+      memory_size: () => context?.memory.grow(0) ?? 0,
       futex_atomic_op(oldval, uaddr, op, oparg) {
         const word = user_atomic_word(uaddr);
         if (!word) return -14; // bad address
@@ -1032,6 +1034,7 @@ const USER_IMPORT_ARITY: { [name in keyof UserImports]: Parameters<UserImports[n
     read: 3,
     write: 3,
     write_zeroes: 2,
+    memory_size: 0,
     futex_atomic_op: 4,
     futex_atomic_cmpxchg: 4,
   };
