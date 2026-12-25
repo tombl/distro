@@ -67,3 +67,5 @@
   transfers and resets reliable.
 - A block storage call that throws or rejects fails only its request, which
   the guest sees as EIO, instead of stopping the machine.
+- A signal ends a program that computes without making system calls. Such a
+  program no longer keeps others from its CPU.
