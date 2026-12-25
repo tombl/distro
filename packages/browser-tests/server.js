@@ -1,26 +1,33 @@
 import { createReadStream, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { stripTypeScriptTypes } from "node:module";
 import { extname, join, normalize } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { test_asset } from "../../scripts/test-assets.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const site_directory = join(here, "../../apps/site");
 const types = {
   ".cpio": "application/octet-stream",
   ".css": "text/css; charset=utf-8",
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".erofs": "application/octet-stream",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
   ".wasm": "application/wasm",
+  ".webmanifest": "application/manifest+json",
 };
 
 // `node server.js` serves this package: the scenario page, the workspace
 // packages it imports, and the images it boots. `node server.js --site` serves
-// the built site and package repository instead.
+// the built site instead, and the signed repository in build/ that
+// `node scripts/apk-repository.ts --test packages/browser-tests/build` makes.
 const site = process.argv.includes("--site");
+const dist = join(here, "../../apps/site/dist");
+const repository = join(here, "build/packages");
 
 const assets = new Set([
   "boot.cpio",
@@ -39,7 +46,7 @@ const assets = new Set([
 // requests to the candidate repository, and still fetches other assets
 // from assets.low.land directly.
 async function siteServiceWorker() {
-  const source = await readFile(join(site_directory, "dist/service-worker.js"), "utf8");
+  const source = await readFile(join(dist, "service-worker.js"), "utf8");
   const patched = source
     .replace("  const { request } = event;", "  let { request } = event;")
     .replace(
@@ -64,16 +71,13 @@ async function resolve(relative) {
   if (site) {
     if (relative === "service-worker.js") return { contents: await siteServiceWorker() };
     return relative.startsWith("apk/")
-      ? join(here, "../..", relative)
-      : join(site_directory, "dist", relative);
+      ? join(repository, relative.slice("apk/".length))
+      : join(dist, relative);
   }
   if (assets.has(relative)) return test_asset(relative);
-  if (relative === "service-worker.js") return join(site_directory, "service-worker.js");
-  if (relative === "opfs-disk-worker.js") {
-    // Import maps do not reach workers.
-    const source = await readFile(join(site_directory, relative), "utf8");
-    const contents = source.replaceAll('from "lowland/', 'from "/node_modules/lowland/dist/');
-    return { contents };
+  if (relative === "service-worker.js" || relative === "opfs-disk-worker.js") {
+    const path = join(here, "../../apps/site/src/scripts", relative.replace(/js$/, "ts"));
+    return { contents: stripTypeScriptTypes(await readFile(path, "utf8")) };
   }
   if (relative === "vm-test-protocol.js") {
     return join(here, "../../distro/build-support/vm-test/protocol.js");
@@ -94,6 +98,26 @@ const isolation = {
   "Cross-Origin-Opener-Policy": "same-origin",
 };
 
+// Give each guest listener a distinct loopback origin and service worker.
+// Only the site project needs the relay. App slots are leased until close.
+async function relay() {
+  const server = createServer((request, response) => {
+    const path = new URL(request.url, "http://localhost").pathname;
+    const file = join(here, "../../apps/bridge-site/public", path);
+    if (!path.startsWith("/_bridge") || !isFile(file)) return response.writeHead(404).end();
+    response.writeHead(200, {
+      ...isolation,
+      "Cross-Origin-Resource-Policy": "cross-origin",
+      "Content-Type": types[extname(path)] ?? "application/octet-stream",
+    });
+    createReadStream(file).pipe(response);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+const dynamic = site ? await Promise.all(Array.from({ length: 7 }, relay)) : [];
+
 const server = createServer(async (request, response) => {
   // WebKit moves an isolated page to a new process, and can cancel it for good if the reply comes
   // within a few milliseconds. The wait can go once the browsers we support have the fix for
@@ -101,6 +125,11 @@ const server = createServer(async (request, response) => {
   if (request.headers["sec-fetch-dest"] === "document") await sleep(20);
   const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   const relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
+  if (site && relative === "origins.json") {
+    response.writeHead(200, { "Content-Type": "application/json", ...isolation });
+    response.end(JSON.stringify({ origins: {}, dynamic }));
+    return;
+  }
   if (relative.startsWith("..") || relative.startsWith("/")) {
     response.writeHead(403).end();
     return;

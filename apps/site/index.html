@@ -1,373 +1,111 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Linux</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Run Linux in your browser. Try the Lowland workspace and read its documentation alongside a live shell."
+    />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#d9dadc" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141416" />
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Lowland</title>
     <style>
-      @import url(vendor/xterm/xterm.css);
       :root {
         color-scheme: light dark;
-        font-family: system-ui, sans-serif;
+        background: light-dark(#d9dadc, #141416);
       }
-      html {
+      body {
+        margin: 0;
+      }
+      /* The outer page owns the physical screen insets. Guest iframes always
+         see an ordinary rectangular viewport, including in standalone mode. */
+      main,
+      #boot {
+        position: fixed;
+        inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
+      }
+      #boot {
+        padding: 1em;
+        overflow: auto;
+        font:
+          clamp(12px, 2vw, 14px)/1.45 ui-monospace,
+          "SFMono-Regular",
+          Consolas,
+          monospace;
+        background: light-dark(#fcfcfb, #19191b);
+        color: light-dark(#252524, #ececef);
+      }
+      pre {
+        margin: 0;
+        font: inherit;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .stamp {
+        color: light-dark(#696967, #a2a2a6);
+      }
+      .error {
+        color: light-dark(#a33218, #ff9780);
+      }
+      a {
+        color: inherit;
+      }
+      lowland-view {
+        display: contents;
+      }
+      iframe {
+        display: block;
+        border: none;
+        width: 100%;
         height: 100%;
-        body {
-          margin: 0;
-          height: 100%;
-          display: flex;
-          flex-direction: column;
-          .terminal {
-            flex: 1;
-          }
-        }
       }
-      details {
-        font-size: 1.2rem;
-        margin: 1rem;
-        summary {
-          user-select: none;
-        }
+      [hidden] {
+        display: none;
       }
     </style>
   </head>
   <body>
-    <details open>
-      <summary>info & options</summary>
-
-      <p>Welcome to Linux running natively in your browser!</p>
-
-      <p>
-        There's no x86_64/RISC-V emulation going on here, instead this is a port of the kernel to
-        WebAssembly.
+    <main></main>
+    <section id="boot">
+      <pre role="log" aria-label="Lowland boot log">Lowland Linux</pre>
+      <noscript
+        >JavaScript is required to run Linux.
+        <a href="https://github.com/tombl/distro/tree/main/docs">Read the documentation</a
+        >.</noscript
+      >
+      <p hidden>
+        <a href="/?live=1">Start with the disk offline</a> ·
+        <a href="https://github.com/tombl/distro/tree/main/docs">Documentation</a>
       </p>
-
-      <p>
-        We've got a patched version of the Linux kernel running, complete with virtio devices,
-        memory isolation, and multi-core support. For the userspace, we've ported BusyBox and Musl,
-        and much more.
-      </p>
-
-      <p>
-        If this sounds interesting, you can check out the source at
-        <a href="https://github.com/tombl/linux">github.com/tombl/linux</a> (the kernel) and
-        <a href="https://github.com/tombl/distro">github.com/tombl/distro</a> (the userspace and
-        this site).
-      </p>
-    </details>
+    </section>
     <script>
-      function reportError(error) {
-        alert(`${error}`);
-      }
-
-      addEventListener("error", (event) => reportError(event.error));
-      addEventListener("unhandledrejection", (event) => reportError(event.reason));
-
-      const details = document.querySelector("details");
-      if (localStorage.getItem("detailsOpen") !== null) {
-        details.open = localStorage.getItem("detailsOpen") === "true";
-      }
-      details.addEventListener("toggle", () => {
-        localStorage.setItem("detailsOpen", details.open.toString());
-      });
+      window.addEventListener(
+        "error",
+        function failed(event) {
+          if (event.target instanceof HTMLScriptElement || event instanceof ErrorEvent) {
+            document.querySelector("#boot p").hidden = false;
+          }
+        },
+        { capture: true },
+      );
     </script>
     <script type="importmap">
       {
         "imports": {
-          "lowland/machine": "./static/__ASSET_DIRECTORY__/dist/machine/index.js",
-          "lowland/devices": "./static/__ASSET_DIRECTORY__/dist/devices/index.js",
-          "lowland/guest": "./static/__ASSET_DIRECTORY__/dist/guest/index.js",
-          "lowland/network": "./static/__ASSET_DIRECTORY__/dist/network/index.js",
-          "lowland/browser": "./static/__ASSET_DIRECTORY__/dist/browser/fs.js"
+          "lowland/machine": "./modules/lowland/dist/machine/index.js",
+          "lowland/devices": "./modules/lowland/dist/devices/index.js",
+          "lowland/network": "./modules/lowland/dist/network/index.js",
+          "lowland/guest": "./modules/lowland/dist/guest/index.js",
+          "lowland/browser": "./modules/lowland/dist/browser/fs.js",
+          "@lowland/bridge-site/client": "./modules/bridge.js"
         }
       }
     </script>
-    <script type="module">
-      import { FitAddon, Terminal, WebglAddon } from "./vendor/xterm/dist.js";
-      import { guestAgent, MountFlags } from "lowland/guest";
-      import { createNetwork, guestFetchHandler, hostFetchNetwork } from "lowland/network";
-      import { blockDevice, consoleDevice, entropyDevice, fileSystemDevice } from "lowland/devices";
-      import { bootMachine, workerDevice } from "lowland/machine";
-      import { BrowserFS } from "lowland/browser";
-      import { serveGuest } from "./static/__ASSET_DIRECTORY__/bridge-client.js";
-
-      // Firefox cannot currently run service workers in the COOP+COEP process
-      // used by our module workers, and controlling those workers prevents them
-      // from starting. Keep Firefox live-only until Mozilla fixes bug 1613912.
-      // https://bugzilla.mozilla.org/show_bug.cgi?id=1613912
-      const persistentInstallSupported = !navigator.userAgent.includes("Firefox/");
-      let bootMode = persistentInstallSupported ? "__BOOT_MODE__" : "live";
-      if ("serviceWorker" in navigator) {
-        if (!persistentInstallSupported) {
-          await (await navigator.serviceWorker.getRegistration("/"))?.unregister();
-          if (navigator.serviceWorker.controller) {
-            location.reload();
-            await new Promise(() => {});
-          }
-        } else if (bootMode === "live" || !navigator.serviceWorker.controller) {
-          await navigator.serviceWorker.register("/service-worker.js", { scope: "/" });
-        }
-      }
-
-      const parameters = Object.fromEntries(new URLSearchParams(location.search));
-
-      const term = new Terminal({
-        convertEol: true,
-        fontFamily: "monospace",
-      });
-      // The browser tests read the whole buffer, scrollback included.
-      window.terminal = term;
-      const termFit = new FitAddon();
-      term.loadAddon(termFit);
-      term.open(document.body);
-      termFit.fit();
-      window.onresize = () => termFit.fit();
-      if (parameters.webgl !== "0") {
-        try {
-          term.loadAddon(new WebglAddon());
-        } catch (err) {
-          console.warn(err);
-        }
-      }
-
-      if (!window.crossOriginIsolated) {
-        term.write("Error: not cross origin isolated\n");
-      }
-
-      let opfs;
-      try {
-        opfs = await navigator.storage.getDirectory();
-      } catch (error) {
-        console.warn("Persistent storage is unavailable; continuing in live-only mode", error);
-        bootMode = "live";
-      }
-
-      const { cmdline = "" } = parameters;
-
-      const stdin = new ReadableStream({
-        start(controller) {
-          term.onData((data) => {
-            controller.enqueue(data);
-          });
-        },
-      }).pipeThrough(new TextEncoderStream());
-
-      // xterm consumes writes asynchronously; awaiting its completion callback
-      // turns the writable stream into true backpressure, so a chatty guest
-      // fills its own virtio console queue instead of buffering inside xterm.
-      const toTerminal = (data) => new Promise((resolve) => term.write(data, resolve));
-
-      const stdout = new WritableStream({
-        write(chunk) {
-          return toTerminal(chunk);
-        },
-      });
-
-      const ttyConsole = consoleDevice(stdin, stdout);
-
-      // Push the terminal's dimensions into the virtio console config, so the
-      // guest sees the new size and delivers SIGWINCH to the foreground
-      // process. The machine reads the config at boot, so seed it before
-      // bootMachine; onResize covers every later fit.
-      const resizeConsole = () => ttyConsole.resize(term.cols, term.rows);
-      term.onResize(resizeConsole);
-      window.onresize = () => termFit.fit();
-      resizeConsole();
-
-      // The virtio console claims stdout; the kernel's pre-console output must
-      // go somewhere that isn't already locked, so it gets its own stream.
-      const bootOut = new WritableStream({
-        write(chunk) {
-          return toTerminal(chunk);
-        },
-      });
-
-      // EROFS requests small, scattered compressed blocks. Fetch larger
-      // immutable ranges around them and retain those chunks for the session,
-      // so boot starts before the complete image has transferred.
-      async function openLiveDisk() {
-        const manifestResponse = await fetch("rootfs.erofs.json");
-        if (!manifestResponse.ok) {
-          throw new Error(`failed to fetch rootfs manifest: ${manifestResponse.status}`);
-        }
-        const { sha, size } = await manifestResponse.json();
-        const url = `rootfs-${sha}.erofs`;
-        const CHUNK = 256 * 1024;
-        const chunks = new Map();
-        let whole;
-
-        const loadChunk = (index) => {
-          if (!chunks.has(index)) {
-            chunks.set(
-              index,
-              (async () => {
-                const start = index * CHUNK;
-                const end = Math.min(start + CHUNK, size);
-                const response = await fetch(url, {
-                  headers: { Range: `bytes=${start}-${end - 1}` },
-                });
-                if (response.status === 200) {
-                  whole = new Uint8Array(await response.arrayBuffer());
-                  if (whole.byteLength !== size) throw new Error("rootfs has the wrong size");
-                  return whole.subarray(start, end);
-                }
-                if (response.status !== 206) {
-                  throw new Error(`failed to fetch rootfs range: ${response.status}`);
-                }
-                const data = new Uint8Array(await response.arrayBuffer());
-                if (data.byteLength !== end - start) throw new Error("short rootfs range response");
-                return data;
-              })(),
-            );
-          }
-          return chunks.get(index);
-        };
-
-        return {
-          capacity: size,
-          async read(offset, target) {
-            const length = target.byteLength;
-            if (offset < 0 || length < 0 || offset + length > size) {
-              throw new RangeError("rootfs read is outside the disk");
-            }
-            if (whole) {
-              target.set(whole.subarray(offset, offset + length));
-              return length;
-            }
-            const first = Math.floor(offset / CHUNK);
-            const last = Math.floor((offset + length - 1) / CHUNK);
-            const loaded = await Promise.all(
-              Array.from({ length: last - first + 1 }, (_, index) => loadChunk(first + index)),
-            );
-            for (let index = 0; index < loaded.length; index++) {
-              const chunkIndex = first + index;
-              const chunkStart = chunkIndex * CHUNK;
-              const from = Math.max(offset, chunkStart);
-              const to = Math.min(offset + length, chunkStart + loaded[index].byteLength);
-              target.set(loaded[index].subarray(from - chunkStart, to - chunkStart), from - offset);
-            }
-            return length;
-          },
-        };
-      }
-
-      async function openInstallDisk({ directory, requireFilesystem }) {
-        const handle = await directory.getFileHandle("root.ext4", { create: true });
-        const file = await handle.getFile();
-        const superblock = 1024;
-        const magicOffset = superblock + 56;
-        const magic = new Uint8Array(await file.slice(magicOffset, magicOffset + 2).arrayBuffer());
-        const hasFilesystem =
-          file.size >= magicOffset + 2 && magic[0] === 0x53 && magic[1] === 0xef;
-        if (requireFilesystem && !hasFilesystem) {
-          throw new Error("persistent disk is not a valid ext4 image");
-        }
-        if (!requireFilesystem && hasFilesystem) return undefined;
-
-        const worker = new Worker("./static/__ASSET_DIRECTORY__/opfs-disk-worker.js", {
-          type: "module",
-        });
-        const devicePromise = workerDevice(worker);
-        worker.postMessage({
-          handle,
-          // The host supplies capacity for a new physical disk; the guest
-          // installer remains solely responsible for its filesystem contents.
-          capacity: file.size === 0 ? 64 * 1024 * 1024 : undefined,
-        });
-        try {
-          const device = await devicePromise;
-          void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
-          return device;
-        } catch (error) {
-          worker.terminate();
-          throw error;
-        }
-      }
-
-      // The host adapter upgrades the guest's plaintext HTTP request to HTTPS.
-      // Keep destination selection in the guest repository configuration; the
-      // page must not silently redirect one package server to another.
-      const network = createNetwork(hostFetchNetwork({ fetch: (request) => fetch(request) }));
-
-      const disk =
-        bootMode === "live"
-          ? await openLiveDisk()
-          : await openInstallDisk({ directory: opfs, requireFilesystem: true });
-      // A ?live=1 recovery boot leaves an existing installation alone: only an
-      // unformatted device is attached to a live installer.
-      const installDisk =
-        bootMode === "live" && persistentInstallSupported && opfs
-          ? await openInstallDisk({ directory: opfs, requireFilesystem: false })
-          : undefined;
-      const bootDirectory = opfs
-        ? await opfs.getDirectoryHandle("boot", { create: true })
-        : undefined;
-      const agent = guestAgent();
-      const networkAttachment = network.attach(agent);
-
-      const args = [];
-      if (installDisk) args.push("lowland.install=1");
-      const extraArgs = cmdline.replace(/\+/g, " ");
-      if (extraArgs) args.push(extraArgs);
-
-      const devices = [agent, ttyConsole];
-      // The root is /dev/vda, and a disk to install to is /dev/vdb.
-      devices.push(bootMode === "live" ? blockDevice(disk) : disk);
-      if (installDisk) devices.push(installDisk);
-      devices.push(entropyDevice());
-      if (bootDirectory) {
-        devices.push(fileSystemDevice(new BrowserFS(bootDirectory), { tag: "boot", cache: false }));
-      }
-      devices.push(networkAttachment);
-
-      const machine = await bootMachine({
-        cpus: navigator.hardwareConcurrency,
-        args,
-        devices,
-        bootConsole: bootOut,
-      });
-      const guest = await agent.init(machine);
-      await guest.fs.mkdir("/system");
-      if (bootMode === "live") {
-        await guest.fs.mkdir("/lower");
-        await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
-        await guest.fs.mkdir("/overlay");
-        await guest.mount("tmpfs", "/overlay", { type: "tmpfs" });
-        await guest.fs.mkdir("/overlay/upper");
-        await guest.fs.mkdir("/overlay/work");
-        await guest.mount("overlay", "/system", {
-          type: "overlay",
-          data: "lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work",
-        });
-      } else {
-        await guest.mount("/dev/vda", "/system", { type: "ext4" });
-      }
-      await guest.enterRoot("/system");
-      await guest.mount("tmpfs", "/run", { type: "tmpfs" });
-      await guest.mount("tmpfs", "/tmp", { type: "tmpfs" });
-      if (bootDirectory) {
-        await guest.fs.mkdir("/boot", { recursive: true });
-        await guest.mount("boot", "/boot", { type: "virtiofs" });
-      }
-
-      // The kernel names the machine after its address.
-      await guest.fs.writeTextFile("/proc/sys/kernel/hostname", "lowland");
-      const init = await guest.exec([
-        "sh",
-        "-c",
-        "exec /init </dev/console >/dev/console 2>/dev/console",
-      ]);
-      // Rejects if the machine ends first, as it does when a user powers it off.
-      init.status.then(() => guest.shutdown()).catch(() => {});
-
-      // Service-worker and BroadcastChannel state is partitioned by site, so
-      // only production low.land can provide its sibling guest-origin family.
-      if (location.origin === "https://low.land") {
-        serveGuest({
-          hub: "https://hub.localhost.low.land",
-          fetch: (port) => guestFetchHandler(networkAttachment, { port }),
-        });
-      }
-    </script>
+    <script type="module" src="./modules/scripts/site.js"></script>
   </body>
 </html>

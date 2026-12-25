@@ -1,5 +1,10 @@
 {
   "extends": "../../tsconfig.page.json",
   "include": ["src/**/*.ts"],
-  "exclude": ["src/display/images.ts", "src/windows/packages.ts"]
+  "exclude": [
+    "src/scripts/opfs-disk-worker.ts",
+    "src/scripts/service-worker.ts",
+    "src/display/images.ts",
+    "src/windows/packages.ts"
+  ]
 }

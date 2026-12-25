@@ -30,13 +30,16 @@ async function rootDevice() {
   });
 }
 
+// Workers have no import map, so the disk worker gets its modules from here.
+const disk_modules = {
+  devices: import.meta.resolve("lowland/devices"),
+  machine: import.meta.resolve("lowland/machine"),
+};
+
 async function opfsDiskDevice(handle, capacity) {
   const worker = new Worker("/opfs-disk-worker.js", { type: "module" });
   const devicePromise = workerDevice(worker);
-  worker.postMessage({
-    handle,
-    capacity,
-  });
+  worker.postMessage({ modules: disk_modules, handle, capacity });
   try {
     const device = await devicePromise;
     void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
@@ -157,10 +160,10 @@ globalThis.opfsWorkerDiskLocked = async () => {
   const challenger = new Worker("/opfs-disk-worker.js", { type: "module" });
   try {
     const held = workerDevice(holder);
-    holder.postMessage({ handle, capacity: 1024 * 1024 });
+    holder.postMessage({ modules: disk_modules, handle, capacity: 1024 * 1024 });
     await held;
     const challenged = workerDevice(challenger);
-    challenger.postMessage({ handle });
+    challenger.postMessage({ modules: disk_modules, handle });
     try {
       await challenged;
       return { rejected: false };

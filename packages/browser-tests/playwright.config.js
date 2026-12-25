@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-const site = ["site-live.spec.js"];
+const site = ["site-live.spec.ts"];
 const serviceWorker = ["service-worker.spec.js"];
 
 export default defineConfig({
@@ -16,7 +16,7 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      // The deployed site; site-live.spec.js reads its URL from SITE_BASE_URL.
+      // The deployed site; site-live.spec.ts reads its URL from SITE_BASE_URL.
       command: "node server.js --site",
       wait: {
         stdout: /Listening on (?<site_base_url>http:\/\/127\.0\.0\.1:\d+)/,
@@ -31,6 +31,10 @@ export default defineConfig({
       testIgnore: [...site, ...serviceWorker],
     })),
     { name: "service-worker", use: { browserName: "chromium" }, testMatch: serviceWorker },
-    { name: "site-live", use: { browserName: "chromium" }, testMatch: site },
+    ...["chromium", "firefox", "webkit"].map((browserName) => ({
+      name: `site-live-${browserName}`,
+      use: { browserName },
+      testMatch: site,
+    })),
   ],
 });

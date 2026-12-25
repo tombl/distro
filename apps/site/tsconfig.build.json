@@ -1,4 +1,4 @@
 {
   "extends": ["../../tsconfig.node.json", "../../tsconfig.base.json"],
-  "include": ["*.ts", "src/display/images.ts", "src/windows/packages.ts"]
+  "include": ["*.ts", "tests/*.ts", "src/display/images.ts", "src/windows/packages.ts"]
 }

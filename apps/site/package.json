@@ -3,11 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:files": "node scripts/build.ts",
-    "build": "node scripts/build.ts && node ../../scripts/build.ts rootfs.ts build/rootfs.erofs && node scripts/image.ts build/rootfs.erofs dist",
-    "check": "tsc && tsc -p tsconfig.build.json && tsc -p scripts",
+    "compile": "tsc -b tsconfig.boot.json tsconfig.workers.json tsconfig.service-worker.json",
+    "build:boot": "pnpm run compile && node scripts/build.ts",
+    "build": "pnpm run build:boot && pnpm run build:rootfs && node scripts/image.ts assets/rootfs.erofs dist",
     "build:windows": "node scripts/windows.ts build/windows",
-    "test": "node --test \"src/**/*.test.mjs\""
+    "build:docs": "rm -rf build/docs && mkdir -p build/docs && cd ../../docs && cp -r recipes workspace ../apps/site/build/docs && cp ../apps/site/welcome.md ../apps/site/build/docs/README.md && sed -i 's#(../../packages/#(https://github.com/tombl/distro/blob/main/packages/#' ../apps/site/build/docs/recipes/*.md",
+    "build:guest": "pnpm run build:windows && pnpm run build:docs",
+    "build:rootfs": "pnpm run build:guest && node ../../scripts/build.ts rootfs.ts assets/rootfs.erofs",
+    "dev": "pnpm --filter lowland build && pnpm run build:rootfs && pnpm run compile && node scripts/dev.ts",
+    "check": "tsc && tsc -p tsconfig.build.json && tsc --noEmit -p tsconfig.workers.json && tsc --noEmit -p tsconfig.service-worker.json && tsc -p scripts && node --test src/scripts/disk-advice.test.mjs",
+    "test": "node --test \"src/**/*.test.mjs\" \"tests/*.test.ts\""
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

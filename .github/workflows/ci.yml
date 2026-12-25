@@ -687,12 +687,12 @@ jobs:
           finished: true
       - *install-workspace
       - run: pnpm --filter=@lowland/site build
-      - run: pnpm --filter=@lowland/site build:windows
       - run: pnpm --filter=@lowland/site test
       - run: node scripts/apk-repository.ts apk
       - run: node --test scripts/apk-repository.test.ts
+      - run: node scripts/apk-repository.ts --test packages/browser-tests/build
       - run: pnpm --filter=@lowland/workspace-tests build
-      - run: tar --zstd -cf site.tar.zst apk apps/site/dist packages/workspace-tests/build
+      - run: tar --zstd -cf site.tar.zst apk apps/site/dist packages/{browser,workspace}-tests/build
       - uses: actions/upload-artifact@v4
         with:
           name: site
@@ -710,11 +710,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        browser: [chromium, firefox, webkit]
+        suite: [browser-tests, workspace-tests]
         include:
-          - { suite: browser-tests, project: site-live, browser: chromium }
-          - { suite: workspace-tests, project: chromium, browser: chromium }
-          - { suite: workspace-tests, project: firefox, browser: firefox }
-          - { suite: workspace-tests, project: webkit, browser: webkit }
+          - { suite: browser-tests, project: site-live- }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -733,7 +732,7 @@ jobs:
           name: site
       - run: tar -xf site.tar.zst
       - *install-browser
-      - run: pnpm --filter="$SUITE" test --project=${{ matrix.project }}
+      - run: pnpm --filter="$SUITE" test --project=${{ matrix.project }}${{ matrix.browser }}
 
   deploy-site:
     name: Deploy site
