@@ -34,7 +34,7 @@ pkgs.rustPlatform.buildRustPackage (finalAttrs: {
   cargoHash = "sha256-O4Qe2tyI3M1uUyyTgB4y8lhMxOFXiNTukuuR7ACaDRI=";
 
   postInstall = ''
-    install -D -m 644 -t $out/include include/weval.h
+    install -D -m 644 -t $out/include include/weval.h ${./include}/weval-chunk.h
   '';
 
   # An interpreter has itself specialized while it runs, in Node.
