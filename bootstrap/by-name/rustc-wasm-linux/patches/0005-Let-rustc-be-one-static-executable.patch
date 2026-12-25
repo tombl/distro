@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Wed, 23 Dec 2026 01:10:19 +0800
+Subject: [PATCH 5/6] Let rustc be one static executable
+
+On a host without dynamic libraries, rustc_driver is linked into rustc, and
+rustc finds its sysroot from its own path instead of the library's.
+---
+ compiler/rustc_driver/Cargo.toml         | 3 ++-
+ compiler/rustc_session/src/filesearch.rs | 8 +++++++-
+ 2 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/compiler/rustc_driver/Cargo.toml b/compiler/rustc_driver/Cargo.toml
+index 51909719..1b9d72ac 100644
+--- a/compiler/rustc_driver/Cargo.toml
++++ b/compiler/rustc_driver/Cargo.toml
+@@ -4,7 +4,8 @@ version = "0.0.0"
+ edition = "2024"
+ 
+ [lib]
+-crate-type = ["dylib"]
++# A host without dynamic libraries links the rlib into its compiler.
++crate-type = ["dylib", "rlib"]
+ 
+ [dependencies]
+ # tidy-alphabetical-start
+diff --git a/compiler/rustc_session/src/filesearch.rs b/compiler/rustc_session/src/filesearch.rs
+index 10c62d93..19a47967 100644
+--- a/compiler/rustc_session/src/filesearch.rs
++++ b/compiler/rustc_session/src/filesearch.rs
+@@ -149,7 +149,13 @@ pub fn make_target_bin_path(sysroot: &Path, target_triple: &str) -> PathBuf {
+ /// Attempts to find the path to the dynamic library containing a function.
+ ///
+ /// SAFETY: `function` must be a valid pointer to some function.
+-#[cfg(unix)]
++/// Without dynamic libraries the compiler is one executable, in `$sysroot/bin`.
++#[cfg(all(unix, target_family = "wasm"))]
++pub unsafe fn dll_path(_function: *mut std::ffi::c_void) -> Result<PathBuf, String> {
++    env::current_exe().map_err(|e| e.to_string())
++}
++
++#[cfg(all(unix, not(target_family = "wasm")))]
+ pub unsafe fn dll_path(function: *mut std::ffi::c_void) -> Result<PathBuf, String> {
+     use std::ffi::{CStr, OsStr};
+     use std::os::unix::prelude::*;

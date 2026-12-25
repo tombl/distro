@@ -1,0 +1,24 @@
+diff --git a/build.rs b/build.rs
+index 67da9c6..1c9b6bb 100644
+--- a/build.rs
++++ b/build.rs
+@@ -152,7 +152,7 @@ fn main() {
+     let musl = target_env == "musl" || target_env == "ohos";
+ 
+     // loongarch64, hexagon, ohos and pauthtest only exist with recent musl
+-    if target_arch == "loongarch64"
++    if target_arch == "wasm32" || target_arch == "loongarch64"
+         || target_arch == "hexagon"
+         || target_env == "ohos"
+         || target_abi == "pauthtest"
+--- a/src/unix/linux_like/linux/arch/generic/mod.rs
++++ b/src/unix/linux_like/linux/arch/generic/mod.rs
+@@ -62,7 +62,7 @@ cfg_if! {
+         pub const SO_SNDTIMEO: c_int = SO_SNDTIMEO_NEW;
+     } else if #[cfg(all(
+         linux_time_bits64,
+-        any(target_arch = "arm", target_arch = "x86"),
++        any(target_arch = "arm", target_arch = "x86", target_arch = "wasm32"),
+         any(target_env = "musl", target_env = "ohos")
+     ))] {
+         pub const SO_TIMESTAMP: c_int = 63;

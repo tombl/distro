@@ -18,6 +18,11 @@ import { writeTestRepository } from "./test-repository.ts";
 const { lib } = pkgs;
 type Recipe = () => pkgs.lib.Package;
 
+// In the collection, but not offered to installed systems yet.
+const unpublished = new Set([
+  ...["bat", "bottom", "delta", "dust", "eza", "fd", "hyperfine", "ripgrep", "uutils", "zoxide"],
+]);
+
 /** Each package and its extra outputs, such as `bzip2-dev`, but not programs only its tests run. */
 export function published(): pkgs.lib.Package[] {
   const recipes: Recipe[] = [pkgs, windows, site].flatMap((module) =>
@@ -27,6 +32,7 @@ export function published(): pkgs.lib.Package[] {
   );
   return recipes.flatMap((recipe) => {
     const pkg = recipe();
+    if (unpublished.has(pkg.name)) return [];
     const outputs = Object.entries(pkg).filter(([name]) => name !== "tests");
     return [
       pkg,

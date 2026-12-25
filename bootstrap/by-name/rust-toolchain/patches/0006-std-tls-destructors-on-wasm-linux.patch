@@ -1,0 +1,26 @@
+diff --git a/library/std/src/sys/thread_local/mod.rs b/library/std/src/sys/thread_local/mod.rs
+index f86d25e3..2314ca7a 100644
+--- a/library/std/src/sys/thread_local/mod.rs
++++ b/library/std/src/sys/thread_local/mod.rs
+@@ -106,7 +106,12 @@ pub(crate) mod guard {
+             pub(crate) use windows::enable;
+         }
+         any(
+-            all(target_family = "wasm", not(target_os = "wasi")),
++            all(
++                target_family = "wasm",
++                not(target_os = "wasi"),
++                // tombl/linux runs pthread key destructors at thread exit.
++                not(all(target_os = "linux", not(target_vendor = "wali"))),
++            ),
+             target_os = "uefi",
+             target_os = "zkvm",
+             target_os = "trusty",
+@@ -155,6 +160,7 @@ pub(crate) mod key {
+             all(not(target_thread_local), target_vendor = "apple"),
+             target_os = "teeos",
+             target_os = "wasi",
++            all(target_family = "wasm", target_os = "linux", not(target_vendor = "wali")),
+         ) => {
+             mod racy;
+             mod unix;

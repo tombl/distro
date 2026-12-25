@@ -1,0 +1,31 @@
+diff --git a/library/std/src/sys/pal/unix/stack_overflow.rs b/library/std/src/sys/pal/unix/stack_overflow.rs
+index 5604e3e6..03efa659 100644
+--- a/library/std/src/sys/pal/unix/stack_overflow.rs
++++ b/library/std/src/sys/pal/unix/stack_overflow.rs
+@@ -27,7 +27,7 @@ impl Drop for Handler {
+ }
+ 
+ #[cfg(all(
+-    not(miri),
++    not(any(miri, target_arch = "wasm32")),
+     any(
+         target_os = "linux",
+         target_os = "freebsd",
+@@ -45,7 +45,7 @@ mod thread_info;
+ // synchronization properties that we don't want to expose to user code,
+ // hence we disable it on miri.
+ #[cfg(all(
+-    not(miri),
++    not(any(miri, target_arch = "wasm32")),
+     any(
+         target_os = "linux",
+         target_os = "freebsd",
+@@ -735,7 +735,7 @@ mod imp {
+ // is shipped with the OS):
+ // <https://github.com/apple/swift/blob/swift-5.10-RELEASE/stdlib/public/runtime/CrashHandlerMacOS.cpp>
+ #[cfg(any(
+-    miri,
++    any(miri, target_arch = "wasm32"),
+     not(any(
+         target_os = "linux",
+         target_os = "freebsd",

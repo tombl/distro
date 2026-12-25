@@ -17,7 +17,7 @@ npx lowland run uname -a
 To do the same from JavaScript, in Node.js or a web page, see
 [Get started](docs/recipes/start.md).
 
-To run your own C program, [compile it](docs/recipes/software.md#compile-a-program)
+To run your own C or Rust program, [compile it](docs/recipes/software.md#compile-a-program)
 in a machine.
 
 ## Package

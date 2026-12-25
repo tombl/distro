@@ -1,0 +1,12 @@
+[package]
+name = "rust-smoke"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+# The version the standard library is built with (bootstrap/by-name/rust-toolchain),
+# so that both must agree on the ABI.
+libc = "=0.2.189"
+
+[profile.release]
+panic = "abort"

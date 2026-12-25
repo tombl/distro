@@ -1,0 +1,109 @@
+Build crates that have a port for this platform with that port
+
+A crate from crates.io may need changes here before it compiles. When its
+files are unpacked, replace the ones under /usr/share/cargo/ports. Prefer the
+versions found there when adding a dependency, and when Cargo.lock doesn't
+choose one. The lock file stays the one every other system has. A libc
+without a port is an error: it would compile, with the wrong types.
+
+diff --git a/src/ops/cargo_add/mod.rs b/src/ops/cargo_add/mod.rs
+--- a/src/ops/cargo_add/mod.rs
++++ b/src/ops/cargo_add/mod.rs
+@@ -877,6 +877,12 @@ fn get_latest_dependency(
+                 }
+             }
+ 
++            // The resolver prefers these too, but the version chosen here is the oldest it may use.
++            let ported = crate::sources::registry::ported_packages(gctx)?;
++            if possibilities.iter().any(|s| ported.contains(&s.package_id())) {
++                possibilities.retain(|s| ported.contains(&s.package_id()));
++            }
++
+             possibilities.sort_by_key(|s| {
+                 // Fallback to a pre-release if no official release is available by sorting them as
+                 // less.
+diff --git a/src/ops/resolve.rs b/src/ops/resolve.rs
+--- a/src/ops/resolve.rs
++++ b/src/ops/resolve.rs
+@@ -454,6 +454,9 @@ pub fn resolve_with_previous<'gctx>(
+     // While registering patches, we will record preferences for particular versions
+     // of various packages.
+     let mut version_prefs = VersionPreferences::default();
++    for id in crate::sources::registry::ported_packages(ws.gctx())? {
++        version_prefs.prefer_package_id(id);
++    }
+     if ws.gctx().cli_unstable().minimal_versions {
+         version_prefs.version_ordering(VersionOrdering::MinimumVersionsFirst)
+     }
+diff --git a/src/sources/registry/mod.rs b/src/sources/registry/mod.rs
+--- a/src/sources/registry/mod.rs
++++ b/src/sources/registry/mod.rs
+@@ -588,6 +588,9 @@ impl<'gctx> RegistrySource<'gctx> {
+ 
+         let bytes_written = unpack(self.gctx, tarball, unpack_dir, &|_| true)?;
+         update_mtime_for_generated_files(unpack_dir);
++        if self.source_id.is_crates_io() {
++            apply_port(pkg, unpack_dir)?;
++        }
+ 
+         // Now that we've finished unpacking, create and write to the lock file to indicate that
+         // unpacking was successful.
+@@ -1024,6 +1027,58 @@ fn unpack(
+     Ok(bytes_written)
+ }
+ 
++/// The files this platform changes in crates from crates.io: `<name>/<version>/<file>`.
++const PORTS: &str = "/usr/share/cargo/ports";
++
++/// The packages in [`PORTS`].
++pub fn ported_packages(gctx: &GlobalContext) -> CargoResult<Vec<PackageId>> {
++    let mut ids = Vec::new();
++    if !Path::new(PORTS).is_dir() {
++        return Ok(ids);
++    }
++    let crates_io = SourceId::crates_io(gctx)?;
++    for port in walkdir::WalkDir::new(PORTS).min_depth(2).max_depth(2) {
++        let port = port?;
++        let name = port.path().parent().unwrap().file_name().unwrap();
++        let (name, version) = (name.to_string_lossy(), port.file_name().to_string_lossy());
++        ids.push(PackageId::try_new(&*name, &*version, crates_io)?);
++    }
++    Ok(ids)
++}
++
++/// Replaces the files that [`PORTS`] has for an unpacked package.
++fn apply_port(pkg: PackageId, unpack_dir: &Path) -> CargoResult<()> {
++    let port = Path::new(PORTS)
++        .join(pkg.name())
++        .join(pkg.version().to_string());
++    if !port.is_dir() {
++        let ports = Path::new(PORTS).join("libc");
++        if pkg.name() == "libc" && ports.is_dir() {
++            let mut versions = Vec::new();
++            for version in std::fs::read_dir(ports)? {
++                versions.push(version?.file_name().to_string_lossy().into_owned());
++            }
++            versions.sort();
++            anyhow::bail!(
++                "{pkg} has no port for this platform, only {all}\n\
++                 help: if Cargo.toml allows it, run `cargo update libc --precise {newest}`",
++                all = versions.join(", "),
++                newest = versions.last().unwrap(),
++            );
++        }
++        return Ok(());
++    }
++    for file in walkdir::WalkDir::new(&port) {
++        let file = file?;
++        if file.file_type().is_file() {
++            let path = unpack_dir.join(file.path().strip_prefix(&port).unwrap());
++            paths::create_dir_all(path.parent().unwrap())?;
++            paths::copy(file.path(), path)?;
++        }
++    }
++    Ok(())
++}
++
+ /// Workaround for rust-lang/cargo#16237
+ ///
+ /// Generated files should have the same deterministic mtime as other files.

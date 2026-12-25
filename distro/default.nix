@@ -1,5 +1,5 @@
-# What ../bootstrap doesn't need: the Nix SDK, the porting template and Rust, with
-# what they use.
+# What ../bootstrap doesn't need: the Nix SDK and the porting template, with what
+# they use.
 {
   pkgs,
   debug ? false,
@@ -61,9 +61,6 @@ in
         inherit (callPackage ./build-support/apk/tests { inherit apk; }) store-references;
         inherit (callPackage ./build-support/image/tests { }) resolver modes;
       };
-
-      rustPlatform = callPackage ./build-support/rust { };
-      fetchCrateSource = import ./build-support/rust/fetch-crate-source.nix { inherit pkgs; };
 
       node-workspace = callPackage ./build-support/node/workspace.nix { };
       playwright = callPackage ./build-support/node/playwright.nix { };
