@@ -20,6 +20,9 @@
   persistent OPFS-backed disks without keeping storage I/O on the main thread.
 - The Node runner boots a tested interactive userland and supports repeatable
   read-write and read-only host directory shares.
+- `lowland build` and `lowland/build` build files, directories and disk images
+  from descriptions in JavaScript. Commands run in Lowland machines, and
+  finished results are cached by content.
 - Multi-process workloads support `posix_spawn()`, private user memory, and
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
 - Programs can share in-memory files with `memfd_create()` and seal them. They
@@ -43,6 +46,8 @@
   system images from SquashFS to EROFS.
 - The kernel is about 10% smaller to download, because it no longer ships code
   that nothing uses.
+- Programs are compiled with Clang 23.1.8, and guests have BusyBox 1.38.0 and
+  OpenSSL 3.5.10.
 - One published package, `lowland`, holds the kernel, the machine and the guest
   client.
 - **Breaking:** `virtioDevice()` replaces `VirtioController` and
