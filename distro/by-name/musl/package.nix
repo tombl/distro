@@ -7,8 +7,8 @@
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "musl";
-    rev = "261777ddcaf9d6d02f9f7b07bf9fc8359acffd3c";
-    hash = "sha256-qf0Zfylfvj+U5zzUZI96flS+aF/RS/Be9rxC+qyFkIA=";
+    rev = "874bdf72251968251a9ace34a75c04fdabde1cc6";
+    hash = "sha256-jlck6KzaaoN3EQwyhOoU+tLGlJLhw1PVwHBljf5sB/c=";
   },
 }:
 
@@ -18,8 +18,8 @@ pkgs.stdenvNoCC.mkDerivation {
 
   nativeBuildInputs = [ llvm-toolchain-unwrapped ];
 
-  # TODO: split for size, only relevant for dynamic linking
-  # outputs = [ "out" "dev" ];
+  # The shared libc needs the compiler runtimes, which need this package, so
+  # musl-loader builds it.
   configurePhase = ''
     runHook preConfigure
 
@@ -28,6 +28,7 @@ pkgs.stdenvNoCC.mkDerivation {
     prefix=$out
     syslibdir=$out
     CFLAGS=${lib.optionalString debug "-g"}
+    SHARED_LIBS=
     EOF
 
     runHook postConfigure

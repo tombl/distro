@@ -4,6 +4,7 @@
   pkgs,
   stdenv,
   vm-test,
+  musl-loader,
 }:
 
 let
@@ -82,6 +83,26 @@ let
     name = "named-semaphore";
     heavy = true;
     cpus = 2;
+  };
+
+  # A program with a library that it is linked with, and one that it opens.
+  dlopenProgram = stdenv.mkDerivation {
+    name = "basic-init-dlopen";
+    inherit src;
+    buildPhase = ''
+      runHook preBuild
+      cd tests/dlopen
+      $CC -fPIC -shared -Wl,-soname,libone.so -o libone.so one.c
+      $CC -fPIC -shared -o libtwo.so two.c
+      $CC -fPIC -pie -Wl,--fatal-warnings,--max-memory=536870912 -o init main.c libone.so
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+      install -D init $out/bin/init
+      install -D -t $out/lib libone.so libtwo.so
+      runHook postInstall
+    '';
   };
 
   # Modules that no compiler emits.
@@ -170,6 +191,14 @@ in
       cxx-exceptions = installedCheck {
         name = "cxx-exceptions";
         source = "tests/cxx-exceptions.cpp";
+      };
+      dlopen = vm-test.installedTest {
+        name = "basic-init-dlopen";
+        init = "${dlopenProgram}/bin/init";
+        contents = [
+          dlopenProgram
+          musl-loader
+        ];
       };
       eventfd-unix = installedCheck { name = "eventfd-unix"; };
       epoll = installedCheck { name = "epoll"; };
