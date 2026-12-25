@@ -8,7 +8,7 @@ import {
   type MachinePluginInput,
   type MachineSetup,
 } from "./plugin.ts";
-import type { Device } from "./device.ts";
+import type { VirtioDevice } from "../virtio/index.ts";
 import { assert, unreachable } from "../assert.ts";
 import { asyncDispose, dispose } from "../disposal.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
@@ -142,7 +142,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     boot_console_controller.close();
   };
   const args = [...(options.args ?? [])];
-  const devices: Device[] = [];
+  const devices: VirtioDevice[] = [];
   const archives: ArrayBufferView[] = [];
   const plugins: MachinePlugin[] = [];
   // One object for the whole machine, so that plugins can recognise it.
@@ -154,6 +154,10 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   };
   try {
     for (const input of options.plugins ?? []) {
+      if ("virtio" in input) {
+        devices.push(input);
+        continue;
+      }
       const plugin = machinePlugin in input ? input[machinePlugin]() : input;
       plugins.push(plugin);
       await plugin.configure(setup);
@@ -206,6 +210,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const close = () => void finish();
 
   try {
+    bus.validate();
     const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
     if (options.initcpio) archives.unshift(await options.initcpio);
     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(

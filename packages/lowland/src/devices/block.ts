@@ -2,9 +2,14 @@
 
 import { Struct, U32LE, U64LE } from "../bytes/index.ts";
 import { assert } from "../assert.ts";
-import { type Device, public_handle } from "../machine/device.ts";
-import { VirtioDevice } from "../virtio/device.ts";
-import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
+import {
+  type VirtioContext,
+  type VirtioDevice,
+  virtioDevice,
+  type VirtioDriver,
+  type Virtqueue,
+  type VirtqueueChain,
+} from "../virtio/index.ts";
 
 const BlockDeviceFeatures = {
   SEG_MAX: 1n << 2n,
@@ -132,32 +137,35 @@ async function settle<T>(operation: () => MaybePromise<T>): Promise<T | null> {
   }
 }
 
-class BlockDevice extends VirtioDevice {
+class BlockDriver implements VirtioDriver {
+  readonly id = 2;
+  readonly queues = 1;
+  readonly features: bigint;
+  readonly config = new Uint8Array(BlockDeviceConfig.size);
+  readonly #context: VirtioContext;
   readonly #storage: BlockStorage;
   /** Writes in flight, which a flush must wait for. */
   readonly #writes = new Set<Promise<number>>();
   /** The advertised capacity in bytes: whole sectors only. */
   readonly #capacity: bigint;
 
-  constructor(storage: BlockStorage) {
-    const config = new Uint8Array(BlockDeviceConfig.size);
-    const fields = new BlockDeviceConfig(config);
+  constructor(context: VirtioContext, storage: BlockStorage) {
+    const fields = new BlockDeviceConfig(this.config);
     const sectors = BigInt(Math.floor(storage.capacity / 512));
     fields.capacity = sectors;
     fields.seg_max = SEG_MAX;
-    let features = BlockDeviceFeatures.SEG_MAX;
-    if (storage.flush) features |= BlockDeviceFeatures.FLUSH;
-    if (!storage.write) features |= BlockDeviceFeatures.RO;
-    // Storage works on guest memory directly; a guest reset waits for it.
-    super({ id: 2, queues: 1, features, config, views: true });
+    this.features = BlockDeviceFeatures.SEG_MAX;
+    if (storage.flush) this.features |= BlockDeviceFeatures.FLUSH;
+    if (!storage.write) this.features |= BlockDeviceFeatures.RO;
+    this.#context = context;
     this.#storage = storage;
     this.#capacity = sectors * 512n;
   }
 
-  protected kick(_vq: number, queue: Virtqueue) {
+  kick(_index: number, queue: Virtqueue) {
     // Requests are independent: start each one now and let them complete in
     // any order, rather than holding later chains behind slow storage.
-    for (const chain of queue) this.spawn(this.#request(chain));
+    for (const chain of queue) this.#context.waitUntil(this.#request(chain));
   }
 
   async #request(chain: VirtqueueChain) {
@@ -261,7 +269,7 @@ class BlockDevice extends VirtioDevice {
     chain.release(n);
   }
 
-  protected close() {
+  close() {
     return this.#storage.close?.();
   }
 }
@@ -281,11 +289,11 @@ class BlockDevice extends VirtioDevice {
  * })
  * ```
  */
-export function blockDevice(storage: BlockStorage): Device {
+export function blockDevice(storage: BlockStorage): VirtioDevice {
   // Byte offsets up to the capacity must be exact JavaScript numbers.
   assert(
     storage.capacity >= 0 && storage.capacity <= Number.MAX_SAFE_INTEGER,
     "block storage capacity must be a safe integer number of bytes",
   );
-  return public_handle(new BlockDevice(storage), {});
+  return virtioDevice((context) => new BlockDriver(context, storage));
 }

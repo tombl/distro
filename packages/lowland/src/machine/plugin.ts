@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import type { Machine } from "./boot.ts";
-import type { Device } from "./device.ts";
+import type { VirtioDevice } from "../virtio/index.ts";
 
 /** Returns the machine plugin represented by a higher-level object. */
 export const machinePlugin: unique symbol = Symbol("machinePlugin");
@@ -11,8 +11,8 @@ export interface MachinePluginProvider {
   [machinePlugin](): MachinePlugin;
 }
 
-/** A machine plugin or an object that provides one. */
-export type MachinePluginInput = MachinePlugin | MachinePluginProvider;
+/** A machine plugin, an object that provides one, or a device to attach. */
+export type MachinePluginInput = MachinePlugin | MachinePluginProvider | VirtioDevice;
 
 /** Kernel command-line arguments accumulated while configuring a machine. */
 export interface KernelArguments {
@@ -23,7 +23,7 @@ export interface KernelArguments {
 /** Devices accumulated while configuring a machine. */
 export interface MachineDevices {
   /** Attaches devices in device-tree order. */
-  add(...devices: Device[]): void;
+  add(...devices: VirtioDevice[]): void;
 }
 
 /** Initramfs archives accumulated while configuring a machine. */

@@ -2,10 +2,23 @@
 
 export { bootMachine, type BootMachineOptions, type Machine, MachinePanicError } from "./boot.ts";
 export { bootConsole } from "./plugin.ts";
-export type { Device } from "./device.ts";
 export { blockDevice, type BlockStorage } from "../devices/block.ts";
-export type { Endpoint } from "../platform.ts";
-export { serveDevice, serveDeviceError, workerDevice } from "../devices/remote.ts";
+export {
+  type Endpoint,
+  RxQueue,
+  serveDevice,
+  serveDeviceError,
+  type VirtioContext,
+  type VirtioDevice,
+  type VirtioDevice as Device,
+  virtioDevice,
+  type VirtioDriver,
+  type VirtioTransport,
+  type Virtqueue,
+  type VirtqueueBuffer,
+  type VirtqueueChain,
+  workerDevice,
+} from "../virtio/index.ts";
 export { type ConsoleDevice, consoleDevice } from "../devices/console.ts";
 export { entropyDevice } from "../devices/entropy.ts";
 export {

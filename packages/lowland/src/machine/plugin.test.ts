@@ -68,7 +68,7 @@ test("a failed configuration releases what earlier plugins contributed", async (
     }),
     (error) => error === failure,
   );
-  await disk.closed;
+  await disk.virtio.closed;
   assert.equal(closed, true);
   // The boot console lets go of its output once its pipe has ended.
   await new Promise((resolve) => setTimeout(resolve));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { blockDevice } from "lowland/devices/block.js";
-import { serveDevice, serveDeviceError } from "lowland/devices/remote.js";
+import { serveDevice, serveDeviceError } from "lowland/virtio/remote.js";
 
 const configuration = await new Promise((resolve) =>
   addEventListener("message", (event) => resolve(event.data), { once: true }),
