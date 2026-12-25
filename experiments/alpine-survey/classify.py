@@ -34,7 +34,7 @@ def classify(r, text):
         ctx = "\n".join(lines[max(0, i - 3): i + 12]); near = "\n".join(lines[i: i + 60])
         if re.search(r"\.a\(.*undefined symbol: (?!fork|mmap|dl)", l): return "static link misses a library", l
         if "COMPILER_AR-NOTFOUND" in l or "COMPILER_RANLIB-NOTFOUND" in l: return "toolchain option", l
-        if re.search(r"requires changing an RPATH", " ".join(lines[i:i+6])): return "toolchain option", "CMake: The install of the target requires changing an RPATH"
+        if re.search(r"requires changing an RPATH", " ".join(lines[i:i+7])): return "toolchain option", "CMake: The install of the target requires changing an RPATH"
         if re.search(r"Symbol versioning is not", l): return "assembly", l
         if re.search(r"needs to know about your machine|Unable to determine architecture|Unknown ELF machine", l): return "no port for wasm32", l
         if re.search(r"when cross compiling|Cannot use the installed version|--with-build-python|--with-cross-build", l): return "cannot cross-compile", l
@@ -73,10 +73,23 @@ def header(r, h):
     if re.match(r"(cpuid|[a-z]mmintrin|x86intrin|immintrin|arm_)", h): return "assembly"
     return "missing libc header" if LIBC.match(h) else "missing dependency"
 
+# First errors that mislead, read by hand: what stops these is something else.
+HAND = {
+    "bash": ("cannot cross-compile", "a helper for the build machine includes the target's config.h"),
+    "libdaemon": ("cannot cross-compile", "configure runs a test for setpgrp"), "libxkbcommon": ("cannot cross-compile", "meson runs a test program"),
+    "psmisc": ("cannot cross-compile", "configure cannot run its malloc(0) test, and links a replacement it does not have"),
+    "iproute2": ("calls gcc by name", "its Makefile sets CC := gcc"), "lerc": ("calls gcc by name", "links with the build machine's compiler"),
+    "eudev": ("file or shared mmap", "configure requires mmap()"), "lvm2": ("file or shared mmap", "configure requires mmap()"),
+    "libpipeline": ("fork", "configure requires fork()"), "grep": ("no port for wasm32", "gnulib's stack overflow handler"), "diffutils": ("no port for wasm32", "gnulib's stack overflow handler"),
+    "procps-ng": ("missing dependency", "-lintl"), "aspell": ("missing dependency", "-lintl"), "avahi": ("missing dependency", "-lintl"),
+    "json-c": ("clang's warnings with -Werror", "an unused variable in a test"), "bind": ("dlopen", "configure refuses a static build"), "sudo": ("anonymous mmap", "mmap_alloc.c"),
+    "gettext": ("harness", "autopoint"), "libunistring": ("harness", "time limit"), "snappy": ("harness", "static and shared options clash"), "protobuf": ("harness", "fetches at build time"), "nspr": ("harness", "its build tool nsinstall"),
+}
 if __name__ == "__main__":
     out = {}
     for f in sorted((root / "res" / tag).glob("*/result.json")):
         r = json.loads(f.read_text()); n = r["name"]
-        c, e = ("ok", "") if r["ok"] else classify(r, (f.parent / "log").read_text(errors="replace") if (f.parent / "log").exists() else "")
+        c, e = ("ok", "") if r["ok"] or (f.parent / "ok").exists() else classify(r, (f.parent / "log").read_text(errors="replace") if (f.parent / "log").exists() else "")
+        if c != "ok" and n in HAND and tag == "base": c, e = HAND[n]
         out[n] = dict(cls=c, evidence=e.strip()[:300], phase=r["phase"], missing=r["missing"], seconds=r["seconds"], wasm=len(r.get("wasm", [])), elf=len(r.get("elf", [])), elf_archives=r.get("elf_archives", 0), archives=r.get("archives", 0))
     json.dump(out, sys.stdout, indent=1)
