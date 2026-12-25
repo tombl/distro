@@ -214,8 +214,14 @@ export class ChildProcess implements AsyncDisposable {
           await fd.close().catch(() => {});
         }
       },
-      cancel: () => fd.close(),
+      cancel: () => this.#close_output(fd),
     });
+  }
+
+  // A read in flight ends once every program that has the other end of the pipe
+  // closes it, which may be much later. So this does not wait for the close.
+  #close_output(fd: GuestFd) {
+    void fd.close().catch(() => {});
   }
 
   async #reap(release: () => void): Promise<CommandStatus> {
@@ -263,19 +269,15 @@ export class ChildProcess implements AsyncDisposable {
   async #close_all(): Promise<void> {
     this.#remove_abort();
     this.#stdin_stopped = true;
-    // Kill before closing the pipe fds: closing an fd does not unblock a
-    // read already in flight on it, but the child dying EOFs the pipe. The
-    // reap is intentionally NOT cancelled: it must complete to free the
-    // agent's process-table slot.
+    // Kill before closing the pipe fds: closing an fd waits for a read in
+    // flight on it, but the child dying EOFs the pipe. The reap is
+    // intentionally NOT cancelled: it must complete to free the agent's
+    // process-table slot.
     await kill(this.#session, this.pid, SIG.KILL).catch(() => {});
     await this.#stdin_tail;
-    const closes = await Promise.allSettled([
-      this.#stdin.close(),
-      this.#stdout.close(),
-      this.#stderr.close(),
-    ]);
-    const failed = closes.find((result) => result.status === "rejected");
-    if (failed) throw failed.reason;
+    this.#close_output(this.#stdout);
+    this.#close_output(this.#stderr);
+    await this.#stdin.close();
   }
 
   async [asyncDispose](): Promise<void> {

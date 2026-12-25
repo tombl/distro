@@ -136,3 +136,7 @@
   that fills it gets `No space left on device` instead of having its programs
   killed, and `df` shows it.
 - Reading a sparse file on a tmpfs no longer uses memory for its holes.
+- Closing a process, or cancelling its output, right after starting it no longer
+  lets a read that was still on its way hit another file with the same number.
+  Its output could be the contents of a file opened next, or later calls to the
+  guest waited forever.
