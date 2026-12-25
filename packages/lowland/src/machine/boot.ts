@@ -76,7 +76,13 @@ async function read_resources() {
 }
 
 let resources: ReturnType<typeof read_resources> | undefined;
-const load_resources = () => (resources ??= read_resources());
+function load_resources() {
+  return (resources ??= read_resources().catch((error: unknown) => {
+    // Let the next boot try again.
+    resources = undefined;
+    throw error;
+  }));
+}
 
 const PAGE_SIZE = 0x10000;
 // Leave the final wasm32 page out so the physical-memory size fits in u32.
