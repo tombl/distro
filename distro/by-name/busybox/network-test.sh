@@ -27,8 +27,10 @@ wait_for_socket() {
   attempts=0
 
   while kill -0 "$pid" 2>/dev/null; do
+    # A server on every address, IPv4 included, is only in the second file.
     if awk -v port=":$port" -v state="$state" \
-      '$2 ~ port "$" && $4 == state { found = 1 } END { exit !found }' "/proc/net/$table"; then
+      '$2 ~ port "$" && $4 == state { found = 1 } END { exit !found }' \
+      "/proc/net/$table" "/proc/net/${table}6"; then
       return
     fi
     attempts=$((attempts + 1))
