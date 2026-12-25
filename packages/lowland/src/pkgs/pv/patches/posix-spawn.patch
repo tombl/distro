@@ -1,0 +1,200 @@
+Start programs with posix_spawn() rather than fork().
+
+musl has no fork() on this platform. pv starts the command it monitors, and
+pgrep. Monitoring both sides of a command needs a copy of pv itself, so "-M
+both" reports an error.
+
+diff --git a/src/main/main.c b/src/main/main.c
+index 185c9e1..5d36952 100644
+--- a/src/main/main.c
++++ b/src/main/main.c
+@@ -20,6 +20,8 @@
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #include <sys/wait.h>
++#include <signal.h>
++#include <spawn.h>
+ #ifdef HAVE_LANGINFO_H
+ #include <langinfo.h>
+ #endif
+@@ -379,6 +381,8 @@ static int pv__monitor(pvstate_t state, opts_t opts, pvformatoptions_s format_op
+ 	int pipefd_in_to_out[2];	 /* from in monitor to out monitor */
+ 	int pipefd_out_to_in[2];	 /* from out monitor to in monitor */
+ 	int retcode, pid_status;
++	extern char **environ;
++	posix_spawn_file_actions_t actions;
+ 	pid_t command_pid, in_monitor_pid, out_monitor_pid, waited_pid;
+ 	char *pidfile_main;
+ 	char *pidfile_sub;
+@@ -465,9 +469,21 @@ x = -1; \
+ }
+ 
+ 	/* Create a process to run the command. */
+-	command_pid = (pid_t) fork();
+-	if (command_pid < 0) {
+-		pv_perror("%s", "fork");
++	posix_spawn_file_actions_init(&actions);
++	if (-1 != pipefd_cmd_in[0]) {
++		posix_spawn_file_actions_addclose(&actions, pipefd_cmd_in[1]);
++		posix_spawn_file_actions_adddup2(&actions, pipefd_cmd_in[0], STDIN_FILENO);
++		posix_spawn_file_actions_addclose(&actions, pipefd_cmd_in[0]);
++	}
++	if (-1 != pipefd_cmd_out[0]) {
++		posix_spawn_file_actions_addclose(&actions, pipefd_cmd_out[0]);
++		posix_spawn_file_actions_adddup2(&actions, pipefd_cmd_out[1], STDOUT_FILENO);
++		posix_spawn_file_actions_addclose(&actions, pipefd_cmd_out[1]);
++	}
++	errno = posix_spawnp(&command_pid, opts->argv[0], &actions, NULL, (char *const *) (opts->argv), environ);
++	posix_spawn_file_actions_destroy(&actions);
++	if (0 != errno) {
++		pv_perror("%s", opts->argv[0]);
+ 		close_if_open(pipefd_cmd_in[0]);
+ 		close_if_open(pipefd_cmd_in[1]);
+ 		close_if_open(pipefd_cmd_out[0]);
+@@ -476,50 +492,6 @@ x = -1; \
+ 			pv_perror("%s", pidfile_main);
+ 		}
+ 		return PV_ERROREXIT_MONITOR;
+-	} else if (0 == command_pid) {
+-		/* Command process. */
+-
+-		/* Close the write end of the "in" pipe. */
+-		close_if_open(pipefd_cmd_in[1]);
+-
+-		/* Close the read end of the "out" pipe. */
+-		close_if_open(pipefd_cmd_out[0]);
+-
+-		/* Put the read end of the "in" pipe on stdin. */
+-		if (-1 != pipefd_cmd_in[0]) {
+-			debug("replacing command stdin with fd %d", pipefd_cmd_in[0]);
+-			if (dup2(pipefd_cmd_in[0], STDIN_FILENO) < 0) {
+-				pv_perror("%s", "dup2");
+-				exit(EXIT_FAILURE);
+-			}
+-			(void) close(pipefd_cmd_in[0]);
+-			debug("replaced command stdin with fd %d", pipefd_cmd_in[0]);
+-			pipefd_cmd_in[0] = -1;
+-		}
+-
+-		/* Put the write end of the "out" pipe on stdout. */
+-		if (-1 != pipefd_cmd_out[1]) {
+-			debug("replacing command stdout with fd %d", pipefd_cmd_out[1]);
+-			if (dup2(pipefd_cmd_out[1], STDOUT_FILENO) < 0) {
+-				pv_perror("%s", "dup2");
+-				exit(EXIT_FAILURE);
+-			}
+-			(void) close(pipefd_cmd_out[1]);
+-			debug("replaced command stdout with fd %d", pipefd_cmd_out[1]);
+-			pipefd_cmd_out[1] = -1;
+-		}
+-
+-		/* Execute the command. */
+-		(void) execvp(opts->argv[0], (char *const *) (opts->argv));	/* flawfinder: ignore */
+-		pv_perror("%s", "exec");
+-		exit(EXIT_FAILURE);
+-
+-		/*
+-		 * flawfinder recommends using a library call instead of
+-		 * executing another program with execvp(), but that isn't
+-		 * appropriate here, the whole purpose of monitor mode is to
+-		 * execute a process and monitor it.
+-		 */
+ 	}
+ 
+ 	/* Main process, not the command process. */
+@@ -573,7 +545,8 @@ x = -1; \
+ 	out_monitor_pid = -1;
+ 	if (PV_SIDE_BOTH == opts->side) {
+ 		in_monitor_pid = (pid_t) getpid();
+-		out_monitor_pid = (pid_t) fork();
++		/* That process would go on in this one's state, which only fork() allows. */
++		errno = ENOSYS;
+ 		if (out_monitor_pid < 0) {
+ 			pv_perror("%s", "fork");
+ 			close_if_open(pipefd_in_to_out[0]);
+diff --git a/src/main/options.c b/src/main/options.c
+index f96ec2d..cb67a7b 100644
+--- a/src/main/options.c
++++ b/src/main/options.c
+@@ -29,6 +29,7 @@
+ #include <limits.h>
+ #include <unistd.h>
+ #include <sys/wait.h>
++#include <spawn.h>
+ #ifdef HAVE_GETOPT_H
+ #include <getopt.h>
+ #endif
+@@ -185,6 +186,9 @@ static bool opts_watchfd_add_item(opts_t opts, pid_t pid, int fd)
+  */
+ static bool opts_watchfd_processname(opts_t opts, const char *process_name)
+ {
++	extern char **environ;
++	char *argv[] = { "pgrep", (char *) process_name, NULL };
++	posix_spawn_file_actions_t actions;
+ 	int fds[2];
+ 	pid_t pid;
+ 	FILE *fptr;
+@@ -201,54 +205,18 @@ static bool opts_watchfd_processname(opts_t opts, const char *process_name)
+ 	}
+ 
+ 	/* Subprocess in which to run pgrep. */
+-	pid = (pid_t) fork();
+-	if (pid < 0) {
+-		/* Fork failure - error return. */
+-		pv_perror("%s", "fork");
++	posix_spawn_file_actions_init(&actions);
++	posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
++	posix_spawn_file_actions_addclose(&actions, fds[0]);
++	posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
++	posix_spawn_file_actions_addclose(&actions, fds[1]);
++	errno = posix_spawnp(&pid, argv[0], &actions, NULL, argv, environ);
++	posix_spawn_file_actions_destroy(&actions);
++	if (0 != errno) {
++		pv_perror("%s", argv[0]);
+ 		(void) close(fds[0]);
+ 		(void) close(fds[1]);
+ 		return false;
+-
+-	} else if (0 == pid) {
+-		int nullfd;
+-
+-		/* Child process - close stdin, set up stdout, run pgrep. */
+-
+-		/* Replace stdin with /dev/null. */
+-		nullfd = open("/dev/null", O_RDONLY);	/* flawfinder: ignore */
+-		/* flawfinder: /dev/null is trusted. */
+-		if (nullfd < 0) {
+-			pv_perror("%s", "/dev/null");
+-			exit(EXIT_FAILURE);
+-		}
+-		if (!pv_fd_is_dev_null(nullfd, true)) {
+-			exit(EXIT_FAILURE);
+-		}
+-		if (dup2(nullfd, STDIN_FILENO) < 0) {
+-			pv_perror("%s", "dup2");
+-			exit(EXIT_FAILURE);
+-		}
+-		(void) close(nullfd);
+-
+-		/* Replace stdout with the write end of the pipe. */
+-		if (dup2(fds[1], STDOUT_FILENO) < 0) {
+-			pv_perror("%s", "dup2");
+-			exit(EXIT_FAILURE);
+-		}
+-		(void) close(fds[1]);
+-
+-		/* Close the read end of the pipe. */
+-		(void) close(fds[0]);
+-
+-		/* Run pgrep. */
+-		if (execlp("pgrep", "pgrep", process_name, NULL) < 0) {	/* flawfinder: ignore */
+-			pv_perror("%s", "pgrep");
+-		}
+-		/*
+-		 * flawfinder: deliberately calling pgrep as there isn't a
+-		 * portable library to use instead.
+-		 */
+-		exit(EXIT_FAILURE);
+ 	}
+ 
+ 	/* Close the write end of the pipe. */
