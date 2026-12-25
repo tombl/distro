@@ -12,6 +12,7 @@ import {
   type Unmount,
 } from "./client.ts";
 import { GuestSession } from "./conn.ts";
+import { link_disks } from "./disks.ts";
 import { platform } from "../platform.ts";
 import type { CommandStatus } from "./process.ts";
 import { chdir, kill, pivot_root } from "./syscalls.ts";
@@ -176,6 +177,7 @@ export function guestAgent(vsock = vsockDevice()): GuestAgent {
         for (const [fd, name] of ["stdin", "stdout", "stderr"].entries()) {
           await guest.fs.symlink(`/proc/self/fd/${fd}`, `/dev/${name}`);
         }
+        await link_disks(guest.fs);
         return guest;
       } catch (error) {
         guest.disconnect();
