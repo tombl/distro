@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# The compiler of the Node build, called as cc or c++. MODE chooses the build:
+#   static   as Node's own build files have it: -fPIE, linked with -static-pie
+#   nopic    static, without position-independent code
+#   dynamic  -fPIC, linked with -pie -rdynamic and the shared libc++
+# Programs that the build runs become scripts that run them in a Lowland guest.
+set -euo pipefail
+here=$(dirname "$(readlink -f "$0")")
+driver=$HOME/nodebuild/sdk/bin/wasm32-unknown-linux-musl-$(basename "$0")
+args=() out='' compile=
+while [ $# -gt 0 ]; do
+  case $1 in
+  -c | -E | -S | -M | -MM) compile=1 args+=("$1") ;;
+  -o) out=$2 args+=(-o "$2") && shift ;;
+  # lld needs no groups, and WebAssembly has the atomics.
+  -Wl,--start-group | -Wl,--end-group | -latomic) ;;
+  -fPIE | -fPIC | -pie | -static-pie | -rdynamic) ;;
+  *) args+=("$1") ;;
+  esac
+  shift
+done
+case $MODE in
+static) pic=-fPIE ;;
+nopic) pic=-fno-pie ;;
+dynamic) pic=-fPIC ;;
+esac
+if [ -n "$compile" ] || [ -z "$out" ]; then exec "$driver" $pic "${args[@]}"; fi
+
+name=$(basename "$out")
+limit=-Wl,--max-memory=2147483648
+stack=-Wl,-z,stack-size=4194304
+if [ "$name" = node ] && [ "$MODE" = dynamic ]; then
+  exec "$driver" $pic -pie -rdynamic $limit "${args[@]}"
+fi
+if [ "$MODE" = static ] || [ "$name" = node ]; then
+  "$driver" -O2 $pic -static $limit $stack "$here/main-tls.cc" "${args[@]}"
+fi
+# The programs that the build runs write the same files in each mode.
+if [ "$MODE" != static ] && [ -e "$HOME/nodebuild/static/out/Release/$name.wasm" ]; then
+  cp "$HOME/nodebuild/static/out/Release/$name.wasm" "$out"
+fi
+case $name in
+torque | mksnapshot | bytecode_builtins_list_generator | gen-regexp-special-case | node_js2c)
+  mv "$out" "$out.wasm"
+  cat >"$out" <<END
+#!/bin/sh
+exec $HOME/nodebuild/nodejs/bin/node $here/guest.mjs --cpus 4 --share $NODE_TREE -- $(readlink -f "$out.wasm") "\$@"
+END
+  chmod +x "$out"
+  ;;
+esac
