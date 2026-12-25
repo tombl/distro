@@ -13,7 +13,12 @@ import {
   type ParsedIpPacket,
 } from "./ip.ts";
 
-const TCP_MSS = 1200;
+/** The most data in one segment: an Ethernet frame without the IPv4 and TCP headers. */
+const TCP_MSS = 1460;
+/** What a guest takes that does not say, by RFC 9293. */
+const TCP_DEFAULT_MSS = 536;
+/** Linux sends no less than this either, whatever the other side asks for. */
+const TCP_MIN_MSS = 48;
 const TCP_RECEIVE_WINDOW = 0xffff;
 const TCP_TIMEOUT_MS = 30_000;
 // Linux may hold an acknowledgement back for 200 ms, so wait a little longer.
@@ -115,6 +120,8 @@ interface ParsedTcpSegment {
   acknowledgement: number;
   flags: number;
   window: number;
+  /** The most data the guest takes in one segment. Only a SYN says. */
+  mss: number;
   payload: Uint8Array;
 }
 
@@ -142,6 +149,12 @@ interface TcpFlow {
   advertised_window: number;
   /** The guest's room for data, as it last said. */
   peer_window: number;
+  /** The most data in one segment to the guest. */
+  mss: number;
+  /** How much may be on its way to the guest, whatever its room. */
+  congestion_window: number;
+  /** Up to here, `congestion_window` grows with every acknowledgement; then slowly. */
+  slow_start_threshold: number;
   /** Segments sent since the guest last gave an answer that counts. */
   unanswered: number;
   /** Everything that needs an acknowledgement, one after the other. */
@@ -160,6 +173,20 @@ function tcp_key(guest_ip: number, guest_port: number, peer_ip: number, peer_por
   return `${guest_ip}:${guest_port}:${peer_ip}:${peer_port}`;
 }
 
+function parse_mss(options: Uint8Array) {
+  for (let offset = 0; offset < options.byteLength;) {
+    const kind = options[offset];
+    if (kind === 0) break;
+    if (kind === 2 && offset + 4 <= options.byteLength) {
+      const mss = (options[offset + 2]! << 8) | options[offset + 3]!;
+      return Math.min(Math.max(mss, TCP_MIN_MSS), TCP_MSS);
+    }
+    // Only padding has no length. A length of 0 would not get past the option.
+    offset += kind === 1 ? 1 : Math.max(options[offset + 1] ?? 0, 2);
+  }
+  return TCP_DEFAULT_MSS;
+}
+
 function parse_tcp(payload: Uint8Array): ParsedTcpSegment | undefined {
   if (payload.byteLength < TcpHeader.size) return;
   const header = new TcpHeader(payload);
@@ -172,8 +199,14 @@ function parse_tcp(payload: Uint8Array): ParsedTcpSegment | undefined {
     acknowledgement: header.acknowledgement,
     flags: header.flags,
     window: header.window,
+    mss: parse_mss(payload.subarray(TcpHeader.size, header_length)),
     payload: payload.subarray(header_length),
   };
+}
+
+/** How a connection starts to send, by RFC 6928 and RFC 5681. */
+function congestion_control(mss: number) {
+  return { mss, congestion_window: 10 * mss, slow_start_threshold: Infinity };
 }
 
 /** What TCP needs from the network that it runs on. */
@@ -209,27 +242,33 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     payload: Uint8Array = new Uint8Array(),
     window = TCP_RECEIVE_WINDOW,
   ) {
+    // Without this option, the guest sends no more than 536 bytes at a time.
+    const options = Uint8Array.from(
+      flags & TcpFlag.SYN ? [2, 4, TCP_MSS >>> 8, TCP_MSS & 0xff] : [],
+    );
+    const header_length = TcpHeader.size + options.byteLength;
     const pseudo = new Bytes(TcpPseudoHeader.size);
     pseudo.alloc(TcpPseudoHeader).value = {
       source: source_ip,
       destination: destination_ip,
       zero: 0,
       protocol: IpProtocol.TCP,
-      length: TcpHeader.size + payload.byteLength,
+      length: header_length + payload.byteLength,
     };
-    const segment = new Bytes(TcpHeader.size + payload.byteLength);
+    const segment = new Bytes(header_length + payload.byteLength);
     const header = segment.alloc(TcpHeader);
     header.value = {
       source_port,
       destination_port,
       sequence,
       acknowledgement,
-      data_offset: 5 << 4,
+      data_offset: (header_length / 4) << 4,
       flags,
       window,
       header_checksum: 0,
       urgent_pointer: 0,
     };
+    segment.append(options);
     segment.append(payload);
     header.value.header_checksum = checksum(pseudo.array, segment.array);
     return segment.array;
@@ -292,16 +331,16 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     }
   }
 
-  /** Sends one segment, and waits until the guest has acknowledged all of it. */
-  async function deliver(flow: TcpFlow, flags: number, payload?: Uint8Array) {
+  /** Sends a SYN or a FIN, and waits until the guest has acknowledged it. */
+  async function deliver(flow: TcpFlow, flags: number) {
     const start = flow.send_sequence;
-    // A SYN or a FIN counts as one byte.
-    const end = sequence_add(start, payload?.byteLength ?? 1);
+    // Either counts as one byte.
+    const end = sequence_add(start, 1);
     flow.send_sequence = end;
     await send_until(
       flow,
       () => flow.acknowledged === end,
-      () => send_tcp(flow, flags, payload, start),
+      () => send_tcp(flow, flags, undefined, start),
     );
   }
 
@@ -310,7 +349,7 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     return send_until(
       flow,
       () => flow.peer_window > 0,
-      () => send_tcp(flow, TcpFlag.ACK, undefined, sequence_add(flow.send_sequence, -1)),
+      () => send_tcp(flow, TcpFlag.ACK, undefined, sequence_add(flow.acknowledged, -1)),
     );
   }
 
@@ -319,13 +358,59 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     return (flow.sending = flow.sending.then(send));
   }
 
+  /**
+   * Sends `data`, and waits until the guest has acknowledged all of it. Many
+   * segments can be on their way at once: as much as the guest has room for,
+   * and no more than the congestion window, which a lost segment makes small.
+   */
   async function send_tcp_data(flow: TcpFlow, data: Uint8Array) {
-    for (let offset = 0; offset < data.byteLength;) {
-      if (flow.local_ended) throw new Error("TCP connection is closed");
+    if (flow.local_ended) throw new Error("TCP connection is closed");
+    const start = flow.send_sequence;
+    const acknowledged = () => (flow.acknowledged - start) >>> 0;
+    // Both count from the start of `data`.
+    let offset = 0;
+    let sent = 0;
+    while (offset < data.byteLength) {
       await wait_for_peer_window(flow);
-      const payload = data.subarray(offset, offset + Math.min(TCP_MSS, flow.peer_window));
-      await deliver(flow, TcpFlag.ACK | TcpFlag.PSH, payload);
-      offset += payload.byteLength;
+      const window = flow.peer_window;
+      let timed_out = false;
+      await send_until(
+        flow,
+        () => acknowledged() > offset || flow.peer_window > window,
+        () => {
+          if (timed_out) {
+            // The guest keeps what came after a gap, so its next answer may
+            // skip most of this.
+            flow.slow_start_threshold = Math.max((sent - offset) / 2, 2 * flow.mss);
+            flow.congestion_window = flow.mss;
+            sent = offset;
+          }
+          timed_out = true;
+          const room = offset + Math.min(flow.congestion_window, flow.peer_window);
+          const end = Math.min(room, data.byteLength);
+          while (sent < end) {
+            const payload = data.subarray(sent, Math.min(sent + flow.mss, end));
+            const next = sent + payload.byteLength;
+            // Rather than a small segment now, send a full one after the next answer.
+            if (payload.byteLength < flow.mss && next < data.byteLength && sent > offset) break;
+            const sequence = sequence_add(start, sent);
+            sent = next;
+            if (sent > (flow.send_sequence - start) >>> 0) {
+              flow.send_sequence = sequence_add(start, sent);
+            }
+            send_tcp(flow, TcpFlag.ACK | TcpFlag.PSH, payload, sequence);
+          }
+        },
+      );
+      const progress = acknowledged() - offset;
+      offset += progress;
+      sent = Math.max(sent, offset);
+      if (progress > 0) {
+        flow.congestion_window +=
+          flow.congestion_window < flow.slow_start_threshold
+            ? Math.min(progress, flow.mss)
+            : flow.mss ** 2 / flow.congestion_window;
+      }
     }
   }
 
@@ -442,6 +527,7 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       sending: Promise.resolve(),
       advertised_window: TCP_RECEIVE_WINDOW,
       peer_window: segment.window,
+      ...congestion_control(segment.mss),
     };
     tcp_flows.set(key, flow);
     tcp_sessions.add(flow);
@@ -492,7 +578,10 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
         send_tcp(flow, TcpFlag.RST, undefined, segment.acknowledgement);
         return;
       }
-      if (segment.flags & TcpFlag.SYN) flow.receive_sequence = sequence_add(segment.sequence, 1);
+      if (segment.flags & TcpFlag.SYN) {
+        flow.receive_sequence = sequence_add(segment.sequence, 1);
+        Object.assign(flow, congestion_control(segment.mss));
+      }
       flow.state = "open";
       clearTimeout(flow.handshake_timeout);
     }
@@ -597,6 +686,7 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       sending: Promise.resolve(),
       advertised_window: TCP_RECEIVE_WINDOW,
       peer_window: 0,
+      ...congestion_control(TCP_DEFAULT_MSS),
     };
     tcp_flows.set(key, flow);
     if (options.signal) {

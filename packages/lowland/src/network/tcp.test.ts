@@ -87,6 +87,32 @@ guest_test(
       assert.deepEqual(await echo(data), data);
     });
 
+    await t.test("one of many segments on their way is lost", async () => {
+      const data = pattern_bytes(64 * 1024);
+      for (const mtu of [1500, 600]) {
+        await run(guest, `ifconfig eth0 mtu ${mtu}`);
+        const largest = { to_guest: 0, to_host: 0 };
+        let unanswered = 0;
+        let most = 0;
+        let lost = 0;
+        fate = ({ to_guest, length }) => {
+          const direction = to_guest ? "to_guest" : "to_host";
+          largest[direction] = Math.max(largest[direction], length);
+          unanswered = to_guest ? unanswered + 1 : 0;
+          most = Math.max(most, unanswered);
+          if (unanswered !== 5 || lost > 0) return;
+          lost++;
+          return "lost";
+        };
+        assert.deepEqual(await echo(data), data);
+        // The headers take 40 bytes.
+        assert.deepEqual(largest, { to_guest: mtu - 40, to_host: mtu - 40 });
+        assert.equal(lost, 1);
+        assert.ok(most >= 10, `the host sent ${most} segments before it waited`);
+      }
+      await run(guest, "ifconfig eth0 mtu 1500");
+    });
+
     await t.test("the news that there is room again is lost", async () => {
       const length = 256 * 1024;
       let lost = 0;
@@ -118,11 +144,20 @@ guest_test(
       const receiver = await guest.exec(receive);
       const to_guest = await connect_with_retry(() => guest.network.connect({ port: 92 }));
       void lose_news(false);
+      const lose = fate;
+      let room = Infinity; // Until the guest says.
+      let least_room = 0;
+      fate = (segment) => {
+        room = segment.to_guest ? room - segment.length : segment.window;
+        least_room = Math.min(least_room, room);
+        return lose(segment);
+      };
       const writer = to_guest.writable.getWriter();
       await writer.write(pattern_bytes(length));
       await writer.close();
       assert.equal((await receiver.status).code, 0);
       assert.equal(lost, 2);
+      assert.equal(least_room, 0, "the host sent more than the guest had room for");
     });
 
     await t.test("the host's reset is lost", async () => {

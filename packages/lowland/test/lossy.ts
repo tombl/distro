@@ -6,6 +6,8 @@ export interface Segment {
   readonly to_guest: boolean;
   readonly reset: boolean;
   readonly window: number;
+  /** How many bytes of data it holds. */
+  readonly length: number;
 }
 
 /** What happens to a segment: nothing if undefined. */
@@ -22,6 +24,7 @@ function parse(frame: Uint8Array, to_guest: boolean): Segment | undefined {
     to_guest,
     reset: (view.getUint8(tcp + 13) & 4) !== 0,
     window: view.getUint16(tcp + 14),
+    length: 14 + view.getUint16(16) - tcp - (view.getUint8(tcp + 12) >>> 4) * 4,
   };
 }
 
