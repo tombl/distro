@@ -1,0 +1,368 @@
+Start programs with posix_spawn() rather than fork().
+
+There is no fork() on this platform. A detached program gets a session of its
+own, and nnn collects it later in place of init. A plugin's side of the pipe
+runs in a function that clone() calls with a copy of the memory.
+
+diff --git a/src/nnn.c b/src/nnn.c
+index e5315c1..b6b1a6d 100644
+--- a/src/nnn.c
++++ b/src/nnn.c
+@@ -93,7 +93,9 @@
+ #else
+ #include <regex.h>
+ #endif
++#include <sched.h>
+ #include <signal.h>
++#include <spawn.h>
+ #include <stdarg.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -2562,54 +2564,45 @@ static char *parseargs(char *cmd, char **argv, int *pindex)
+ 	return cmd;
+ }
+ 
+-static void enable_signals(void)
++/* posix_spawnp(), with default signals; 0 on failure, as a failed exec exits with success */
++static pid_t xspawn(char *argv[], posix_spawn_file_actions_t *actions, short flags)
+ {
+-	struct sigaction dfl_act = {.sa_handler = SIG_DFL};
++	const int signals[] = {SIGHUP, SIGINT, SIGQUIT, SIGTSTP, SIGWINCH};
++	extern char **environ;
++	posix_spawnattr_t attr;
++	sigset_t set;
++	pid_t p = 0;
+ 
+-	sigaction(SIGHUP, &dfl_act, NULL);
+-	sigaction(SIGINT, &dfl_act, NULL);
+-	sigaction(SIGQUIT, &dfl_act, NULL);
+-	sigaction(SIGTSTP, &dfl_act, NULL);
+-	sigaction(SIGWINCH, &dfl_act, NULL);
++	posix_spawnattr_init(&attr);
++	if (flags & POSIX_SPAWN_SETSIGDEF) {
++		sigemptyset(&set);
++		for (size_t i = 0; i < sizeof(signals) / sizeof(*signals); ++i)
++			sigaddset(&set, signals[i]);
++		posix_spawnattr_setsigdefault(&attr, &set);
++	}
++	posix_spawnattr_setflags(&attr, flags);
++	if (posix_spawnp(&p, *argv, actions, &attr, argv, environ))
++		p = 0;
++	posix_spawnattr_destroy(&attr);
++	posix_spawn_file_actions_destroy(actions);
++	return p;
+ }
+ 
+-static pid_t xfork(uchar_t flag)
++/* Run a command with its output in fd, and wait for it */
++static void spawn_output(char *argv[], int fd, int unused)
+ {
+-	pid_t p = fork();
+-
+-	if (p > 0) {
+-		/* the parent ignores the interrupt, quit and hangup signals */
+-		sigaction(SIGHUP, &(struct sigaction){.sa_handler = SIG_IGN}, &oldsighup);
+-		sigaction(SIGTSTP, &(struct sigaction){.sa_handler = SIG_DFL}, &oldsigtstp);
+-		sigaction(SIGWINCH, &(struct sigaction){.sa_handler = SIG_IGN}, &oldsigwinch);
+-	} else if (p == 0) {
+-		/* We create a grandchild to detach */
+-		if (flag & F_NOWAIT) {
+-			p = fork();
+-
+-			if (p > 0)
+-				_exit(EXIT_SUCCESS);
+-			else if (p == 0) {
+-				enable_signals();
+-				setsid();
+-				return p;
+-			}
+-
+-			perror("fork");
+-			_exit(EXIT_FAILURE);
+-		}
++	posix_spawn_file_actions_t actions;
+ 
+-		/* So they can be used to stop the child */
+-		enable_signals();
+-	}
++	posix_spawn_file_actions_init(&actions);
++	posix_spawn_file_actions_addclose(&actions, unused);
++	posix_spawn_file_actions_adddup2(&actions, fd, STDOUT_FILENO);
++	posix_spawn_file_actions_adddup2(&actions, fd, STDERR_FILENO);
++	posix_spawn_file_actions_addclose(&actions, fd);
+ 
+-	/* This is the parent waiting for the child to create grandchild */
+-	if (flag & F_NOWAIT)
+-		waitpid(p, NULL, 0);
++	pid_t pid = xspawn(argv, &actions, 0);
+ 
+-	if (p == -1)
+-		perror("fork");
+-	return p;
++	if (pid > 0)
++		waitpid(pid, NULL, 0);
+ }
+ 
+ static int join(pid_t p, uchar_t flag)
+@@ -2645,6 +2638,7 @@ static int spawn(char *command, char *arg1, char *arg2, char *arg3, ushort_t fla
+ 	int index = 0, retstatus = 0xFFFF;
+ 	char *argv[EXEC_ARGS_MAX] = {0};
+ 	char *cmd = NULL;
++	posix_spawn_file_actions_t actions;
+ 
+ 	if (!command || !*command)
+ 		return retstatus;
+@@ -2668,40 +2662,42 @@ static int spawn(char *command, char *arg1, char *arg2, char *arg3, ushort_t fla
+ 	if (flag & F_NORMAL)
+ 		exitcurses();
+ 
+-	pid = xfork(flag);
+-	if (pid == 0) {
+-		/* Suppress stdout and stderr */
+-		if (flag & F_NOTRACE) {
+-			if (flag & F_NOSTDIN)
+-				dup2(devnullfd, STDIN_FILENO); // NOLINT
+-			dup2(devnullfd, STDOUT_FILENO); // NOLINT
+-			dup2(devnullfd, STDERR_FILENO); // NOLINT
+-		} else if (flag & F_TTY) {
+-			/* If stdout has been redirected to a non-tty, force output to tty */
+-			if (!isatty(STDOUT_FILENO)) {
+-				int fd = open(ctermid(NULL), O_WRONLY, 0200);
+-				dup2(fd, STDOUT_FILENO);
+-				close(fd);
+-			}
+-		}
++	posix_spawn_file_actions_init(&actions);
++	/* Suppress stdout and stderr */
++	if (flag & F_NOTRACE) {
++		if (flag & F_NOSTDIN)
++			posix_spawn_file_actions_adddup2(&actions, devnullfd, STDIN_FILENO);
++		posix_spawn_file_actions_adddup2(&actions, devnullfd, STDOUT_FILENO);
++		posix_spawn_file_actions_adddup2(&actions, devnullfd, STDERR_FILENO);
++	} else if ((flag & F_TTY) && !isatty(STDOUT_FILENO)) {
++		/* If stdout has been redirected to a non-tty, force output to tty */
++		posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, ctermid(NULL), O_WRONLY, 0);
++	}
+ 
+-		execvp(*argv, argv);
+-		_exit(EXIT_SUCCESS);
+-	} else {
++	/* Detached programs that have ended since the last one */
++	while (waitpid(-1, NULL, WNOHANG) > 0);
++
++	pid = xspawn(argv, &actions, POSIX_SPAWN_SETSIGDEF | ((flag & F_NOWAIT) ? POSIX_SPAWN_SETSID : 0));
++	if (pid > 0) {
++		/* the parent ignores the interrupt, quit and hangup signals */
++		sigaction(SIGHUP, &(struct sigaction){.sa_handler = SIG_IGN}, &oldsighup);
++		sigaction(SIGTSTP, &(struct sigaction){.sa_handler = SIG_DFL}, &oldsigtstp);
++		sigaction(SIGWINCH, &(struct sigaction){.sa_handler = SIG_IGN}, &oldsigwinch);
+ 		retstatus = join(pid, flag);
+-		DPRINTF_D(pid);
++	} else
++		retstatus = 0; /* As the exec of a missing program ended */
++	DPRINTF_D(pid);
+ 
+-		if ((flag & F_CONFIRM) || ((flag & F_CHKRTN) && retstatus)) {
+-			int status = write(STDOUT_FILENO, messages[MSG_ENTER], xstrlen(messages[MSG_ENTER]));
+-			(void)status;
+-			while ((read(STDIN_FILENO, &status, 1) > 0) && (status != '\n'));
+-		}
++	if ((flag & F_CONFIRM) || ((flag & F_CHKRTN) && retstatus)) {
++		int status = write(STDOUT_FILENO, messages[MSG_ENTER], xstrlen(messages[MSG_ENTER]));
++		(void)status;
++		while ((read(STDIN_FILENO, &status, 1) > 0) && (status != '\n'));
++	}
+ 
+-		if (flag & F_NORMAL)
+-			refresh();
++	if (flag & F_NORMAL)
++		refresh();
+ 
+-		free(cmd);
+-	}
++	free(cmd);
+ 
+ 	return retstatus;
+ }
+@@ -5292,7 +5288,6 @@ static bool handle_cur_move(enum action sel)
+  */
+ static bool get_output(char *command, char *arg1, char *arg2, int fdout, bool page)
+ {
+-	pid_t pid;
+ 	int pipefd[2];
+ 	int index = 0, flags;
+ 	bool ret = FALSE;
+@@ -5359,20 +5354,7 @@ static bool get_output(char *command, char *arg1, char *arg2, int fdout, bool pa
+ 	if (arg2)
+ 		argv[index] = arg2;
+ 
+-	pid = fork();
+-	if (pid == 0) {
+-		/* In child */
+-		close(cmd_in_fd);
+-		dup2(cmd_out_fd, STDOUT_FILENO);
+-		dup2(cmd_out_fd, STDERR_FILENO);
+-		close(cmd_out_fd);
+-
+-		execvp(*argv, argv);
+-		_exit(EXIT_SUCCESS);
+-	}
+-
+-	/* In parent */
+-	waitpid(pid, NULL, 0);
++	spawn_output(argv, cmd_out_fd, cmd_in_fd);
+ 
+ 	free(cmd);
+ 
+@@ -5425,18 +5407,7 @@ static bool buffer_command_output(char * const cmds[], char *arg1, char *arg2, s
+ 		if (arg2)
+ 			argv[index] = arg2;
+ 
+-		pid_t pid = fork();
+-		if (pid == 0) {
+-			close(pipefd[0]);
+-			dup2(pipefd[1], STDOUT_FILENO);
+-			dup2(pipefd[1], STDERR_FILENO);
+-			close(pipefd[1]);
+-			execvp(*argv, argv);
+-			_exit(EXIT_SUCCESS);
+-		}
+-
+-		if (pid > 0)
+-			waitpid(pid, NULL, 0);
++		spawn_output(argv, pipefd[1], pipefd[0]);
+ 		free(cmd);
+ 	}
+ 
+@@ -6550,6 +6521,51 @@ static char *readpipe(int fd, char *ctxnum, char **path)
+ 	return nextpath;
+ }
+ 
++#define PLUGIN_STACK (64 * 1024)
++
++struct plugin_child {
++	const char *file;
++	char *runfile;
++	char *lastname;
++	char *path;
++	uchar_t flags;
++	bool cmd_as_plugin;
++};
++
++/* Runs in a process of its own, with a copy of the memory */
++static int plugin_child(void *arg)
++{
++	struct plugin_child *c = arg;
++	int wfd = open(g_pipepath, O_WRONLY | O_CLOEXEC);
++
++	if (wfd == -1)
++		_exit(EXIT_FAILURE);
++
++	/* Restore sigpipe handler to default */
++	sigaction(SIGPIPE, &(struct sigaction){.sa_handler = SIG_DFL}, NULL);
++
++	if (!c->cmd_as_plugin) {
++		char *sel = NULL;
++		char std[2] = "-";
++
++		/* Generate absolute path to plugin */
++		mkpath(plgpath, c->file, g_buf);
++
++		if (g_state.picker)
++			sel = selpath ? selpath : std;
++
++		if (c->runfile && c->runfile[0]) {
++			xstrsncpy(c->lastname, c->runfile, NAME_MAX);
++			spawn(g_buf, c->lastname, c->path, sel, 0);
++		} else
++			spawn(g_buf, NULL, c->path, sel, 0);
++	} else
++		run_cmd_as_plugin(c->file, c->flags, NULL);
++
++	close(wfd);
++	_exit(EXIT_SUCCESS);
++}
++
+ static bool run_plugin(char **path, const char *file, char *runfile, char **lastname, char **lastdir, enum action *action)
+ {
+ 	pid_t p;
+@@ -6598,37 +6614,15 @@ static bool run_plugin(char **path, const char *file, char *runfile, char **last
+ 
+ 	exitcurses();
+ 
+-	p = fork();
+-
+-	if (!p) { // In child
+-		int wfd = open(g_pipepath, O_WRONLY | O_CLOEXEC);
+-
+-		if (wfd == -1)
+-			_exit(EXIT_FAILURE);
+-
+-		/* Restore sigpipe handler to default */
+-		sigaction(SIGPIPE, &(struct sigaction){.sa_handler = SIG_DFL}, NULL);
++	struct plugin_child child = {file, runfile, *lastname, *path, flags, cmd_as_plugin};
++	char *stack = malloc(PLUGIN_STACK);
+ 
+-		if (!cmd_as_plugin) {
+-			char *sel = NULL;
+-			char std[2] = "-";
+-
+-			/* Generate absolute path to plugin */
+-			mkpath(plgpath, file, g_buf);
+-
+-			if (g_state.picker)
+-				sel = selpath ? selpath : std;
+-
+-			if (runfile && runfile[0]) {
+-				xstrsncpy(*lastname, runfile, NAME_MAX);
+-				spawn(g_buf, *lastname, *path, sel, 0);
+-			} else
+-				spawn(g_buf, NULL, *path, sel, 0);
+-		} else
+-			run_cmd_as_plugin(file, flags, NULL);
+-
+-		close(wfd);
+-		_exit(EXIT_SUCCESS);
++	p = stack ? clone(plugin_child, stack + PLUGIN_STACK, SIGCHLD, &child) : -1;
++	free(stack);
++	if (p == -1) {
++		unlink(g_pipepath);
++		refresh();
++		return FALSE;
+ 	}
+ 
+ 	int rfd;
+@@ -8046,22 +8040,19 @@ static void preview_pane(const char *path)
+ 		if (pipe(pipefd) == -1)
+ 			return;
+ 
+-		pid_t pid = fork();
+-		if (pid == 0) {
+-			close(pipefd[0]);
+-			dup2(pipefd[1], STDOUT_FILENO);
+-			dup2(pipefd[1], STDERR_FILENO);
+-			close(pipefd[1]);
++		char widthbuf[16], heightbuf[16];
++		snprintf(widthbuf, sizeof(widthbuf), "%d", previewwidth);
++		snprintf(heightbuf, sizeof(heightbuf), "%d", xlines - 2);
++		char *argv[] = {previewer, fpath, widthbuf, heightbuf, NULL};
+ 
+-			char widthbuf[16], heightbuf[16];
+-			snprintf(widthbuf, sizeof(widthbuf), "%d", previewwidth);
+-			snprintf(heightbuf, sizeof(heightbuf), "%d", xlines - 2);
++		posix_spawn_file_actions_t actions;
++		posix_spawn_file_actions_init(&actions);
++		posix_spawn_file_actions_addclose(&actions, pipefd[0]);
++		posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDOUT_FILENO);
++		posix_spawn_file_actions_adddup2(&actions, pipefd[1], STDERR_FILENO);
++		posix_spawn_file_actions_addclose(&actions, pipefd[1]);
+ 
+-			execlp(previewer, previewer, fpath,
+-			       widthbuf, heightbuf,
+-			       (char *)NULL);
+-			_exit(EXIT_FAILURE);
+-		}
++		pid_t pid = xspawn(argv, &actions, 0);
+ 		close(pipefd[1]);
+ 
+ 		if (pid > 0) {

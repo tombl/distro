@@ -40,6 +40,7 @@ export { default as nano } from "./nano/recipe.ts";
 export { default as ncdu } from "./ncdu/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as ninja } from "./ninja/recipe.ts";
+export { default as nnn } from "./nnn/recipe.ts";
 export { default as oniguruma } from "./oniguruma/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";

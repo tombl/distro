@@ -1,0 +1,9 @@
+{
+  "version": "5.3",
+  "url": "https://github.com/jarun/nnn/releases/download/v5.3/nnn-v5.3.tar.gz",
+  "integrity": "sha256-xibVfQqqXv/gSn6MJOyQALw6ygEkYbgh7NPIH1Exu20=",
+  "fts": {
+    "url": "https://github.com/void-linux/musl-fts/archive/refs/tags/v1.2.7.tar.gz",
+    "integrity": "sha256-Sa5WepbbqyKCPQRf/r4NaxS5t5mSXpypJ01H0m/0gqY="
+  }
+}
