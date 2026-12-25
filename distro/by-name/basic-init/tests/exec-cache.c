@@ -2,7 +2,9 @@
 #include "test.h"
 
 #include <fcntl.h>
+#include <signal.h>
 #include <spawn.h>
+#include <stdbool.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -11,45 +13,60 @@
 /*
  * The kernel keeps programs compiled, by what identifies their contents. This
  * writes copies of itself that differ in one byte, and checks that each run is
- * of the bytes that the file has then, whatever its times say.
+ * of the bytes that the file has then, whatever its times say. It also checks
+ * how long the kernel keeps them.
  */
 #define MARK "exec-cache version "
 #define PROGRAM "/tmp/exec-cache/program"
-#define HITS "/sys/module/chunk/parameters/cache_hits"
+#define OTHER_PROGRAM "/tmp/exec-cache/other"
+#define PARAMETER(name) "/sys/module/chunk/parameters/" name
 
 static const volatile char version[] = MARK "A";
 static char *image, *digit;
 static size_t size;
 
-static void write_version(char value)
+static void write_program(const char *path, char value)
 {
-	int fd = open(PROGRAM, O_WRONLY | O_CREAT | O_TRUNC, 0755);
+	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0755);
 
 	if (fd < 0)
-		test_perror("open " PROGRAM);
+		test_perror(path);
 	*digit = value;
 	for (size_t done = 0; done < size;) {
 		ssize_t n = write(fd, image + done, size - done);
 
 		if (n <= 0)
-			test_perror("write " PROGRAM);
+			test_perror(path);
 		done += n;
 	}
 	close(fd);
 }
 
-static void expect_version(char value, const char *what)
+static pid_t start(char *path, char *what)
 {
-	char *argv[] = { PROGRAM, "version", NULL }, *envp[] = { NULL };
-	char message[128];
-	int status;
+	char *argv[] = { path, what, NULL }, *envp[] = { NULL };
 	pid_t pid;
 
-	errno = posix_spawn(&pid, PROGRAM, NULL, NULL, argv, envp);
+	errno = posix_spawn(&pid, path, NULL, NULL, argv, envp);
 	if (errno)
 		test_perror("posix_spawn");
+	return pid;
+}
+
+static int wait_for(pid_t pid)
+{
+	int status;
+
 	if (waitpid(pid, &status, 0) != pid)
 		test_perror("waitpid");
+	return status;
+}
+
+static void expect_version(char value, const char *what)
+{
+	int status = wait_for(start(PROGRAM, "version"));
+	char message[128];
+
 	if (WIFEXITED(status) && WEXITSTATUS(status) == value)
 		return;
 	snprintf(message, sizeof(message), "%s: status %#x, want version %c",
@@ -59,13 +76,74 @@ static void expect_version(char value, const char *what)
 
 static unsigned long cache_hits(void)
 {
-	FILE *file = fopen(HITS, "r");
+	FILE *file = fopen(PARAMETER("cache_hits"), "r");
 	unsigned long hits;
 
 	if (!file || fscanf(file, "%lu", &hits) != 1)
-		test_perror(HITS);
+		test_perror("cache_hits");
 	fclose(file);
 	return hits;
+}
+
+static void set_parameter(const char *path, const char *value)
+{
+	int fd = open(path, O_WRONLY);
+
+	if (fd < 0 || write(fd, value, strlen(value)) != (ssize_t)strlen(value))
+		test_perror(path);
+	close(fd);
+}
+
+static bool is_cached(char *path)
+{
+	unsigned long hits = cache_hits();
+
+	wait_for(start(path, "version"));
+	return cache_hits() > hits;
+}
+
+static void stop(pid_t pid)
+{
+	kill(pid, SIGKILL);
+	wait_for(pid);
+}
+
+/* Dropping a program that runs would free nothing, so that is not counted. */
+static void test_full(void)
+{
+	pid_t pid;
+
+	write_program(PROGRAM, 'A');
+	write_program(OTHER_PROGRAM, 'B');
+	set_parameter(PARAMETER("cache_entries"), "1");
+	pid = start(PROGRAM, "wait");
+	is_cached(OTHER_PROGRAM);
+	if (!is_cached(PROGRAM))
+		test_fail("a program that runs left the cache when it was full");
+	if (!is_cached(OTHER_PROGRAM))
+		test_fail("a program that runs took the place of another");
+	stop(pid);
+	if (is_cached(OTHER_PROGRAM))
+		test_fail("the cache kept more programs than it may");
+	set_parameter(PARAMETER("cache_entries"), "64");
+}
+
+static void test_idle(void)
+{
+	pid_t pid;
+
+	/* This counts from the next program that finishes. */
+	set_parameter(PARAMETER("cache_idle_secs"), "1");
+	pid = start(PROGRAM, "wait");
+	is_cached(OTHER_PROGRAM);
+	sleep(3);
+	if (!is_cached(PROGRAM))
+		test_fail("a program that runs left the cache when it was idle");
+	stop(pid);
+	sleep(3);
+	if (is_cached(PROGRAM))
+		test_fail("a program that finished stayed in the cache");
+	set_parameter(PARAMETER("cache_idle_secs"), "300");
 }
 
 static void test_filesystem(const char *type)
@@ -77,13 +155,13 @@ static void test_filesystem(const char *type)
 
 	/* Many versions within a clock tick. */
 	for (int i = 0; i < 40; i++) {
-		write_version('A' + i % 2);
+		write_program(PROGRAM, 'A' + i % 2);
 		for (int run = 0; run < 2; run++)
 			expect_version('A' + i % 2, type);
 	}
 
 	/* A version whose times and size are those of the last one. */
-	write_version('A');
+	write_program(PROGRAM, 'A');
 	if (stat(PROGRAM, &before) != 0)
 		test_perror("stat");
 	nanosleep(&tick, NULL);
@@ -95,7 +173,7 @@ static void test_filesystem(const char *type)
 	do {
 		if (clock_settime(CLOCK_REALTIME, &before.st_ctim) != 0)
 			test_perror("clock_settime");
-		write_version('B');
+		write_program(PROGRAM, 'B');
 		if (stat(PROGRAM, &after) != 0)
 			test_perror("stat");
 	} while ((before.st_ctim.tv_sec != after.st_ctim.tv_sec ||
@@ -110,6 +188,8 @@ int main(int argc, char **argv)
 	struct stat st;
 	int fd;
 
+	if (argc > 1 && strcmp(argv[1], "wait") == 0)
+		pause();
 	if (argc > 1)
 		return version[strlen(MARK)];
 
@@ -140,6 +220,8 @@ int main(int argc, char **argv)
 
 	mkdir("/tmp", 0755);
 	mkdir("/tmp/exec-cache", 0755);
+	test_full();
+	test_idle();
 	test_filesystem("the root filesystem");
 	if (mount("tmp", "/tmp/exec-cache", "tmpfs", 0, NULL) != 0)
 		test_perror("mount tmpfs");
