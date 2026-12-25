@@ -7,6 +7,7 @@
 #include <stdatomic.h>
 #include <stdint.h>
 #include <sys/stat.h>
+#include <sys/sysinfo.h>
 #include <sys/tmap.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -225,6 +226,60 @@ static void test_threads(void)
 	running = stop = 0;
 }
 
+static int wake[2];
+
+static void *sleeps_in_read(void *slot)
+{
+	char byte;
+
+	CHECK(call((tmap_slot)slot) == 1);
+	running++;
+	CHECK(read(wake[0], &byte, 1) == 1);
+	CHECK(call((tmap_slot)slot) == 2 && call(shared) == 5);
+	return 0;
+}
+
+static unsigned long used_memory(void)
+{
+	struct sysinfo info;
+
+	CHECK(sysinfo(&info) == 0);
+	return (info.totalram - info.freeram) * info.mem_unit;
+}
+
+/* However long a thread sleeps, it costs little memory, and it catches up. */
+static void test_sleeping_thread(void)
+{
+	static struct chunk_data one = { 1 }, two = { 2 }, five = { 5 };
+	const int count = 500;
+	tmap_slot first = map(&one, 0, 0);
+	unsigned long before;
+	pthread_t thread;
+
+	CHECK(first != TMAP_FAILED && pipe(wake) == 0);
+	CHECK(!pthread_create(&thread, 0, sleeps_in_read, (void *)first));
+	while (!running)
+		usleep(100);
+	before = used_memory();
+	CHECK(map(&two, first, TMAP_FIXED) == first);
+	for (int i = 0; i < count; i++) {
+		tmap_slot slot = map(&five, 0, 0);
+
+		/* The thread never sees the first of these. */
+		CHECK(slot != TMAP_FAILED && tunmap(slot, SLOTS, 0) == 0);
+		shared = map(&five, 0, 0);
+		CHECK(shared == slot);
+	}
+	CHECK(used_memory() < before + count * 16384);
+	CHECK(write(wake[1], "", 1) == 1);
+	pthread_join(thread, 0);
+	CHECK(tunmap(first, (count + 1) * SLOTS, 0) == 0);
+	close(wake[0]);
+	close(wake[1]);
+	shared = 0;
+	running = 0;
+}
+
 static struct chunk_data handled;
 
 static void *waits_for_signal(void *arg)
@@ -254,6 +309,50 @@ static void test_handler(void)
 	signal(SIGUSR1, SIG_DFL);
 	CHECK(tunmap(slot, SLOTS, 0) == 0);
 	running = 0;
+}
+
+/* Shares the memory of its parent, which is stopped once wake says so. */
+static int maps_handler_for_parent(void *arg)
+{
+	tmap_slot slot;
+	char byte;
+
+	CHECK(read(wake[0], &byte, 1) == 1);
+	slot = map(&handled, 0, 0);
+	CHECK(slot != TMAP_FAILED);
+	signal(SIGUSR1, (void (*)(int))next(slot, 2));
+	kill(getppid(), SIGUSR1);
+	kill(getppid(), SIGCONT);
+	_exit(0);
+}
+
+static int stops(void *arg)
+{
+	static char stack[65536] __attribute__((aligned(16)));
+
+	handled.signal = 0;
+	CHECK(clone(maps_handler_for_parent, stack + sizeof(stack),
+		    CLONE_VM | CLONE_SIGHAND | SIGCHLD, 0) > 0);
+	/* raise() would block SIGUSR1 meanwhile. */
+	kill(getpid(), SIGSTOP);
+	_exit(handled.signal == SIGUSR1 ? 0 : 1);
+}
+
+/* A handler that was mapped while its thread was stopped is there after. */
+static void test_handler_after_stop(void)
+{
+	static char stack[65536] __attribute__((aligned(16)));
+	int status;
+	pid_t pid;
+
+	CHECK(pipe(wake) == 0);
+	pid = clone(stops, stack + sizeof(stack), SIGCHLD, 0);
+	CHECK(pid > 0);
+	CHECK(waitpid(pid, &status, WUNTRACED) == pid && WIFSTOPPED(status));
+	CHECK(write(wake[1], "", 1) == 1);
+	CHECK(waitpid(pid, &status, 0) == pid && status == 0);
+	close(wake[0]);
+	close(wake[1]);
 }
 
 static double now(void)
@@ -362,7 +461,9 @@ int main(int argc, char **argv)
 	test_refuses();
 	test_copies();
 	test_threads();
+	test_sleeping_thread();
 	test_handler();
+	test_handler_after_stop();
 	test_waits(0);
 	test_waits(TMAP_NOWAIT);
 	test_ends_while_waiting();
