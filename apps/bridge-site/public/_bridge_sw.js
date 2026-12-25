@@ -46,10 +46,13 @@ function acquirePort() {
   if (!acquiring) {
     acquiring = (async () => {
       const clients = await self.clients.matchAll({ includeUncontrolled: true });
+      // A VM page embeds bridge.html. While it does, it will answer once it is
+      // free, and a browser never asks again for a script that got a 503.
+      const bound = clients.some(({ url }) => new URL(url).pathname === "/_bridge/bridge.html");
       for (const client of clients) client.postMessage({ type: "bridge:need-port" });
       await new Promise((resolve) => {
         onPort = resolve;
-        setTimeout(resolve, 1000);
+        setTimeout(resolve, bound ? 15_000 : 1000);
       });
       onPort = null;
       acquiring = null;

@@ -99,6 +99,34 @@ test("returns to the connecting page when the VM vanishes", async ({ context, pa
   await expect(guest.locator("#bridge-code")).toHaveText("BRIDGE_CONNECTING");
 });
 
+test("waits for a busy VM page after the worker restarts", async ({
+  browserName,
+  context,
+  page,
+}) => {
+  test.skip(browserName !== "chromium", "only Chromium lets a test stop a service worker");
+  trace(page);
+  await page.goto("/");
+  const hub = await hubFor(page);
+
+  const guest = await context.newPage();
+  trace(guest);
+  await bodyReaches(guest, `${origin(hub, 58080)}/warmup`, "::chunk::");
+
+  // A stopped worker forgets its port, and has to ask the VM page for a new one.
+  const devtools = await context.newCDPSession(guest);
+  await devtools.send("ServiceWorker.enable");
+  await devtools.send("ServiceWorker.stopAllWorkers");
+  await page.evaluate(() => {
+    setTimeout(() => {
+      const end = performance.now() + 3000;
+      while (performance.now() < end);
+    });
+  });
+  const status = await guest.evaluate(async () => (await fetch("/app.js")).status);
+  expect(status).toBe(200);
+});
+
 test("returns guest handler errors as plain text", async ({ context, page }) => {
   trace(page);
   await page.goto("/");
