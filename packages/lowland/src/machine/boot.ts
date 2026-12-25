@@ -58,10 +58,16 @@ export class MachinePanicError extends Error {
   }
 }
 
-async function read_resources() {
-  const { bytes, module: vmlinux } = await platform.read_wasm(
-    new URL("../../vmlinux.wasm", import.meta.url),
-  );
+// The display drivers make the kernel a tenth larger, so they are in a second
+// one that only machines with a display load. Bundlers find both files here.
+const kernels = {
+  plain: new URL("../../vmlinux.wasm", import.meta.url),
+  display: new URL("../../vmlinux-display.wasm", import.meta.url),
+};
+type Kernel = keyof typeof kernels;
+
+async function read_resources(kernel: Kernel) {
+  const { bytes, module: vmlinux } = await platform.read_wasm(kernels[kernel]);
 
   const memory = read_wasm_memories(bytes).imports[0]!.type;
   const section = (name: string) => WebAssembly.Module.customSections(vmlinux, name)[0]!;
@@ -90,11 +96,11 @@ function join_archives(archives: readonly ArrayBufferView[]) {
   return joined;
 }
 
-let resources: ReturnType<typeof read_resources> | undefined;
-function load_resources() {
-  return (resources ??= read_resources().catch((error: unknown) => {
+const resources: Partial<Record<Kernel, ReturnType<typeof read_resources>>> = {};
+function load_resources(kernel: Kernel) {
+  return (resources[kernel] ??= read_resources(kernel).catch((error: unknown) => {
     // Let the next boot try again.
-    resources = undefined;
+    delete resources[kernel];
     throw error;
   }));
 }
@@ -211,7 +217,12 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
   try {
     bus.validate();
-    const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
+    const {
+      sections,
+      vmlinux,
+      initramfs,
+      memory: memory_type,
+    } = await load_resources(bus.has_display ? "display" : "plain");
     if (options.initcpio) archives.unshift(await options.initcpio);
     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
       Number(memory_type.minimum),

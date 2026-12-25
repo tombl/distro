@@ -4,6 +4,8 @@ import type { DeviceTreeNode } from "./devicetree.ts";
 import type { Imports } from "./wasm.ts";
 import { claim_transport, type VirtioDevice, type VirtioTransport } from "../virtio/index.ts";
 
+const VIRTIO_ID_GPU = 16;
+
 /** A machine's virtio devices, in device-tree order. */
 export class VirtioBus {
   readonly #devices: VirtioTransport[] = [];
@@ -22,6 +24,11 @@ export class VirtioBus {
 
   validate() {
     if (this.#taken) throw new TypeError("virtio device already belongs to a machine or worker");
+  }
+
+  /** Whether the kernel needs its display drivers. */
+  get has_display() {
+    return this.#devices.some(({ id }) => id === VIRTIO_ID_GPU);
   }
 
   /** The `virtio{i}` device-tree nodes, keyed by node name. */

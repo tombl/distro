@@ -6,6 +6,8 @@
   lib,
   debug,
   llvm-toolchain-unwrapped,
+  # Whether to build the drivers for lowland's gpuDevice().
+  display ? false,
   src ? pkgs.fetchFromGitHub {
     passthru.commitDate = "2026-12-25";
     owner = "tombl";
@@ -94,6 +96,11 @@ pkgs.stdenvNoCC.mkDerivation {
     # IP_PNP_DHCP lets a guest get its address with ip=dhcp.
     # INOTIFY_USER lets programs wait for changes to files.
     bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER
+    # The text console would draw over what programs show.
+    ${lib.optionalString display ''
+      bash scripts/config --enable VIRTIO_MENU --enable DRM --enable DRM_VIRTIO_GPU \
+        --enable FB --disable FRAMEBUFFER_CONSOLE --enable UDMABUF
+    ''}
     make olddefconfig
 
     make vmlinux.wasm${

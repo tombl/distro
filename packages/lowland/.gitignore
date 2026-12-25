@@ -2,4 +2,5 @@ dist/
 node_modules/
 /agent.cpio
 /vmlinux.wasm
+/vmlinux-display.wasm
 *.wat.ts

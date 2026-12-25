@@ -151,6 +151,9 @@ with `echo 0 >/sys/class/graphics/fb0/blank`. `display.resize()` changes the
 size that the display prefers; the guest decides when to follow. There is no 3D
 acceleration.
 
+The display drivers are in a second kernel, `vmlinux-display.wasm`, which only
+machines with a display load.
+
 ## Host directory adapters
 
 `lowland/node` provides `NodeFS`, and
@@ -240,5 +243,5 @@ read-only EROFS disk, without writing an image file.
 ## License
 
 The TypeScript and JavaScript sources are available under the MIT license. The
-published package also contains `vmlinux.wasm`, which remains
-`GPL-2.0-only WITH Linux-syscall-note`. The guest agent is MIT-licensed and linked with MIT-licensed musl.
+published package also contains two builds of Linux, `vmlinux.wasm` and
+`vmlinux-display.wasm`, which remain `GPL-2.0-only WITH Linux-syscall-note`. The guest agent is MIT-licensed and linked with MIT-licensed musl.

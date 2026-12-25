@@ -7,6 +7,8 @@
 }:
 
 let
+  displayKernel = linux.override { display = true; };
+
   # The guest half of the protocol, built for the guest and booted from its
   # own initramfs.
   agent = callPackage ./agent/package.nix { };
@@ -62,6 +64,7 @@ let
       mkdir -p $out
       cp -r packages/lowland/dist $out/dist
       cp ${linux}/vmlinux.wasm packages/lowland/package.json $out/
+      cp ${displayKernel}/vmlinux.wasm $out/vmlinux-display.wasm
 
       runHook postInstall
     '';
@@ -87,6 +90,7 @@ let
       runHook preBuild
 
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
+      cp ${displayKernel}/vmlinux.wasm packages/lowland/vmlinux-display.wasm
       cp ${agent.initramfs} packages/lowland/agent.cpio
       pnpm --filter=lowland build
 
@@ -130,6 +134,7 @@ let
     ];
     command = ''
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
+      cp ${displayKernel}/vmlinux.wasm packages/lowland/vmlinux-display.wasm
       cp ${agent.initramfs} packages/lowland/agent.cpio
       pnpm --filter=lowland check
       timeout --kill-after=5 480 pnpm --filter=lowland test
@@ -138,7 +143,7 @@ let
 in
 package
 // {
-  inherit machine;
+  inherit displayKernel machine;
   # The images also serve as test assets; see
   # distro/build-support/node/test-assets.nix.
   inherit

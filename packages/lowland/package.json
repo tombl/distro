@@ -15,6 +15,7 @@
   "files": [
     "agent.cpio",
     "dist",
+    "vmlinux-display.wasm",
     "vmlinux.wasm"
   ],
   "type": "module",
