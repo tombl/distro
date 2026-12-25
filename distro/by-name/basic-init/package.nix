@@ -232,6 +232,7 @@ in
       futex = installedCheck { name = "futex"; };
       futex-mm = installedCheck { name = "futex-mm"; };
       initcpio = initcpioCheck;
+      inotify = installedCheck { name = "inotify"; };
       kernel-memory-growth = kernelMemoryGrowthCheck;
       large-executable = installedCheck { name = "large-executable"; };
       malloc = installedCheck { name = "malloc"; };
