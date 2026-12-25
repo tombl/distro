@@ -6,8 +6,8 @@
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "llvm-project";
-    rev = "4e2a1ee2c5e5db1d878e6dcada6cbe1423f9105d";
-    hash = "sha256-wzCX1v2ptjCKn7HPc3rHYpJl+0J1uNGiG7gvBiRmdYE=";
+    rev = "57891a799170b62dfa2fb61df4a51f2698ca9f18";
+    hash = "sha256-bCCTi/Ib2ZXQ3il/PbGfDF8vUhU6rG6Y+SMSAjWZ9wU=";
   },
 }:
 
