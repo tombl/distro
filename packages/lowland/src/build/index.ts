@@ -11,7 +11,10 @@
  *   argv: ["cc", "hello.c", "-o", "/out"],
  *   env: { PATH: "/usr/bin" },
  * });
- * const program = await build(hello, { store: diskStore("cache"), executor });
+ * const program = await build(hello, {
+ *   store: diskStore("cache"),
+ *   executor: machineExecutor(),
+ * });
  * ```
  */
 
@@ -29,4 +32,5 @@ export {
   union,
 } from "./artifact.ts";
 export { build, type BuildEvent, type BuildOptions, type Executor, type Step } from "./build.ts";
+export { machineExecutor } from "./machine.ts";
 export { type Hash, memoryStore, type Store } from "./store.ts";
