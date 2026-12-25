@@ -121,9 +121,9 @@
 - Fixed a process hanging when one of its threads crashed, such as by
   overflowing the call stack, while others were waiting. A crash in any thread
   now kills the whole process with `SIGSEGV`.
-- A program that computes without system calls no longer holds up starting other
-  programs, connections from the host, `ps`, `top` or reads of `/proc/cpuinfo`
-  while another CPU is free.
+- A signal ends a program that computes without system calls. Such a program no
+  longer holds up others on its CPU, connections from the host, `ps`, `top`,
+  `sync` or `poweroff`.
 - `clone3()` fails with `ENOSYS` instead of stopping the machine.
 - When memory runs out, a program that hasn't collected a killed child no longer
   waits for ever.
@@ -133,3 +133,6 @@
   that fills it gets `No space left on device` instead of having its programs
   killed, and `df` shows it.
 - Reading a sparse file on a tmpfs no longer uses memory for its holes.
+- Programs can read and write files that they open with `O_DIRECT`, also on a
+  tmpfs. Reads and writes failed with `Bad address`, and a tmpfs refused to open
+  them.

@@ -203,6 +203,47 @@ globalThis.spawnStress = () =>
     return collectProcess(await guest.exec(["sh", "-c", script]));
   });
 
+// A loop in BusyBox's awk makes no system calls.
+const compute = `awk 'BEGIN { while (1) i++ }'`;
+
+globalThis.killBusy = () =>
+  withGuest(
+    async (guest) => {
+      const script = `
+        for signal in KILL TERM; do
+          ${compute} & pid=$!
+          sleep 0.3; kill -$signal $pid; wait $pid; echo $signal $?
+        done
+        timeout 1 ${compute}; echo timeout $?
+        # These enter the kernel at random times, to race with the kill.
+        i=0
+        while [ $i -lt 30 ]; do
+          awk 'BEGIN { srand('$i'); while (1) { for (j = rand() * 5000; j > 0; j--); print > "/dev/null"; fflush() } }' &
+          pid=$!; sleep 0.1; kill -KILL $pid; wait $pid; [ $? = 137 ] || exit 1
+          i=$((i+1))
+        done
+        echo races $i`;
+      return collectProcess(await guest.exec(["sh", "-c", script]));
+    },
+    { cpus: 2 },
+  );
+
+globalThis.shareBusyCpu = () =>
+  withGuest(async (guest) => {
+    const script = `
+      ${compute} & a=$!
+      ${compute} & b=$!
+      sleep 0.3
+      ls / >/dev/null && echo program
+      mkdir /tmp/mount && mount -t tmpfs tmpfs /tmp/mount && umount /tmp/mount && echo unmount
+      sync && echo sync
+      echo 1 > /proc/sys/vm/drop_caches && echo caches
+      # It loses the CPU while it computes, and still gets the right sum.
+      awk 'BEGIN { for (i = 0; i < 10000000; i++) sum += i; print sum }'
+      kill -KILL $a $b; wait $a; echo $?; wait $b; echo $?`;
+    return collectProcess(await guest.exec(["sh", "-c", script]));
+  });
+
 // Counts the 4 GiB shared memories a fresh worker can still reserve: the
 // renderer-wide budget Chromium checks when the guest allocates user memory.
 async function memoryHeadroom() {

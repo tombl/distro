@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
-import { platform } from "../platform.ts";
+import { platform, type WorkerEndpoint } from "../platform.ts";
 import {
   machinePlugin,
   type MachinePlugin,
@@ -22,7 +22,7 @@ import {
   type UserContext,
   UserMemory,
 } from "./wasm.ts";
-import type { ForwardedInitMessage, InitMessage, WorkerMessage } from "./worker.ts";
+import type { ForwardedInitMessage, InitMessage, StartMessage, WorkerMessage } from "./worker.ts";
 
 type MaybePromise<T> = T | PromiseLike<T>;
 
@@ -169,8 +169,10 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     throw error;
   }
   const bus = new VirtioBus(devices);
-  /** How to end each running worker. */
-  const workers = new Set<() => Promise<void>>();
+  /** Every running worker, by the name the kernel knows it by. */
+  const workers = new Map<number, { worker: WorkerEndpoint; stop_listening: () => void }>();
+  let next_worker = 0;
+  const lock_prefix = `lowland-${crypto.randomUUID()}-`;
   let failure: { error: unknown } | undefined;
   let finished: Promise<void> | undefined;
 
@@ -194,7 +196,12 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         failure ??= { error };
       }
       try {
-        await Promise.all(Array.from(workers, (terminate) => terminate()));
+        await Promise.all(
+          Array.from(workers.values(), async ({ worker, stop_listening }) => {
+            stop_listening();
+            await worker.terminate();
+          }),
+        );
       } catch (error) {
         failure ??= { error };
       }
@@ -254,6 +261,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
       if (finished) return;
+      const id = next_worker++;
       const worker = platform.spawn_worker(name);
       const stop_listening = platform.listen(worker, {
         message(raw) {
@@ -296,11 +304,14 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
             case "run_on_main":
               instance.exports.__indirect_function_table.get(message.fn >>> 0)!(message.arg);
               break;
+            case "end_worker":
+              end_worker(message.worker, message.wait).catch(fail);
+              break;
             case "worker_exit": {
               // The worker closes itself after posting this message. Calling
               // terminate() here races that orderly shutdown and leaks the
               // worker's address-space reservations in WebKit.
-              workers.delete(terminate);
+              workers.delete(id);
               break;
             }
             default:
@@ -309,12 +320,29 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         },
         error: fail,
       });
-      const terminate = async () => {
-        stop_listening();
-        await worker.terminate();
-      };
-      workers.add(terminate);
-      worker.postMessage(init, init.type === "forwarded_init" ? [init.port] : undefined);
+      workers.set(id, { worker, stop_listening });
+      worker.postMessage(
+        { worker: id, lock: lock_prefix + id, init } satisfies StartMessage,
+        init.type === "forwarded_init" ? [init.port] : undefined,
+      );
+    };
+
+    // A kill took the task of a worker that runs user code.
+    const end_worker = async (id: number, wait: number) => {
+      const doomed = workers.get(id);
+      assert(doomed, "no such worker to end");
+      // A web worker's messages are lost once it is terminated, so let those
+      // it posted before that arrive first.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await platform.end_worker(doomed.worker, lock_prefix + id);
+      if (finished) return;
+      doomed.stop_listening();
+      workers.delete(id);
+      const words = new Int32Array(wasm_memory.buffer, wait, 2);
+      // The kernel may free the wait once it has a status.
+      const irq = words[1]!;
+      Atomics.store(words, 0, 1);
+      trigger_irq(irq);
     };
 
     const spawn_worker = (
@@ -359,6 +387,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         boot_console_close,
         terminate_machine: unavailable,
         run_on_main: unavailable,
+        worker_id: unavailable,
+        end_worker: unavailable,
         get_user_context: unavailable,
         worker_exit: unavailable,
       }),
