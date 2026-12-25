@@ -23,8 +23,4 @@ cp -r "$(build addons)/." "$out/node_modules/"
 chmod -R u+w "$out"
 # The loader looks for bin/linux-<process.arch>.
 install -D "$(build ripgrep)/bin/rg" "$out/node_modules/@vscode/ripgrep-universal/bin/linux-wasm32/rg"
-# What runs in Node, and not the pages.
-find "$out/out" "$out/extensions" "$out/node_modules" -type f -name '*.[cm]js' -o -type f -name '*.js' |
-  grep -vE '/(browser|webview-out|preview-out|markdown-editor-out|notebook-out|@xterm|worker)/|web\.main|/typescript/lib/' |
-  xargs grep -lE '\\[pP]\{' | xargs node experiments/code/properties.mjs >/dev/null
 du -sh "$out"
