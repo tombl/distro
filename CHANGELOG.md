@@ -26,6 +26,8 @@
   use them with `read()` and `write()`, as there is no `mmap()`.
 - A guest booted with `ip=dhcp` gets its address and gateway by DHCP before init
   starts.
+- `ps`, `top`, `getrusage()` and `/proc/PID/status` show how much memory each
+  process has.
 
 ### Changed
 
@@ -36,6 +38,8 @@
   `Symbol.asyncDispose`.
 - Updated the WebAssembly architecture port to Linux 7.1 and moved immutable
   system images from SquashFS to EROFS.
+- The kernel is about 10% smaller to download, because it no longer ships code
+  that nothing uses.
 - One published package, `lowland`, holds the kernel, the machine and the guest
   client.
 - **Breaking:** the machine API no longer exposes its virtio layer. Custom
@@ -121,3 +125,9 @@
 - `clone3()` fails with `ENOSYS` instead of stopping the machine.
 - When memory runs out, a program that hasn't collected a killed child no longer
   waits for ever.
+- A guest's clock is right from the start of its boot, instead of behind by about
+  as long as the boot took, and catches up after the host slept.
+- A tmpfs has a size limit: half of memory, or what `size=` asks for. A guest
+  that fills it gets `No space left on device` instead of having its programs
+  killed, and `df` shows it.
+- Reading a sparse file on a tmpfs no longer uses memory for its holes.
