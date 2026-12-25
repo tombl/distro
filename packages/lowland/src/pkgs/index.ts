@@ -3,6 +3,7 @@
 /** Lowland packages and the helpers for defining your own recipes. */
 export * as lib from "./lib/index.ts";
 export { default as apkTools } from "./apk-tools/recipe.ts";
+export { default as autoconf } from "./autoconf/recipe.ts";
 export { default as bash } from "./bash/recipe.ts";
 export { default as btop } from "./btop/recipe.ts";
 export { default as busybox } from "./busybox/recipe.ts";
