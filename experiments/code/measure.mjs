@@ -13,8 +13,10 @@ const browser = await playwright[engine].launch(
   process.env.CHROME && engine === "chromium" ? { executablePath: process.env.CHROME } : {},
 );
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+page.setDefaultTimeout(30_000);
 const results = {};
-const mod = "Control";
+// WebKit says it runs on macOS.
+const mod = engine === "webkit" ? "Meta" : "Control";
 
 async function time(name, work, timeout = 120_000) {
   const started = performance.now();
@@ -56,8 +58,23 @@ function memory(pid = String(process.pid), parents = null) {
   return Math.round(total / 1024);
 }
 
+// Playwright's own click never returns in WebKit here.
+async function click(locator) {
+  const box = await locator.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 let terminal;
 let code = page.mainFrame();
+const fail = async (error) => {
+  console.error(error);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT }).catch(() => {});
+  console.log(JSON.stringify(results, null, 2));
+  process.exit(1);
+};
+process.on("uncaughtException", fail);
+process.on("unhandledRejection", fail);
+page.on("pageerror", (error) => console.error("page:", String(error).slice(0, 200)));
 // With COMMAND, URL is the workspace, and its Terminal runs that first.
 if (process.env.COMMAND) {
   await page.goto(url);
@@ -70,7 +87,7 @@ if (process.env.COMMAND) {
   }
   await new Promise((resolve) => setTimeout(resolve, 3000));
   results["browser before, MB"] = memory();
-  await terminal.locator(".xterm-screen").first().click();
+  await click(terminal.locator(".xterm-screen").first());
   await page.keyboard.type(process.env.COMMAND);
 }
 await time("open to file tree", async () => {
@@ -91,31 +108,58 @@ await time("open to file tree", async () => {
   };
 });
 
-await code.locator(".explorer-folders-view .monaco-list-row").first().click();
+await click(code.locator(".explorer-folders-view .monaco-list-row").first());
 await pick("machine/index.ts");
 await time("open a file", async () => {
   await page.keyboard.press("Enter");
   return shown(code.locator(".editor-instance .view-line span span").first());
 });
-// Types a mistake and waits for the count of errors to rise. The first time,
-// that includes the rest of TypeScript's start.
-const errors = () =>
-  code.evaluate(
-    () => /Errors: (\d+)/.exec(document.getElementById("status.problems")?.ariaLabel ?? "")?.[1] ?? "0",
+// The file has errors of its own, as its dependencies are not installed. So: the
+// time until those are all there, and then until one more, typed, is.
+const errors = async () =>
+  Number(
+    await code.evaluate(
+      () =>
+        /Errors: (\d+)/.exec(document.getElementById("status.problems")?.ariaLabel ?? "")?.[1] ?? "0",
+    ),
   );
-await code.locator(".editor-instance .view-lines").first().click();
-await page.keyboard.press(`${mod}+End`);
-for (const name of ["TypeScript finds an error, first", "TypeScript finds an error, again"]) {
-  const before = Number(await errors());
-  await page.keyboard.type(`\nconst wrong${before}: number = "x";`);
-  await time(name, async () => async ({ timeout }) => {
-    const end = performance.now() + timeout;
-    while (Number(await errors()) <= before) {
-      if (performance.now() > end) throw new Error("no error found");
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-  });
+async function settle(quiet) {
+  const started = performance.now();
+  let [count, last] = [await errors(), 0];
+  for (;;) {
+    const elapsed = performance.now() - started;
+    const now = await errors();
+    if (now !== count) [count, last] = [now, elapsed];
+    if (count && elapsed - last > quiet) return [count, Math.round(last)];
+    if (elapsed > 120_000) throw new Error("the errors do not settle");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
+const opened = performance.now();
+const [own, settled] = await settle(8000);
+results["TypeScript checks the opened file"] = settled;
+results["errors of its own"] = own;
+console.error("TypeScript", settled, own, Math.round(performance.now() - opened));
+
+const editor = code.locator(".editor-instance .overflow-guard").first();
+const end = engine === "webkit" ? "Meta+ArrowDown" : "Control+End";
+await click(editor);
+await page.keyboard.press(end);
+results["TypeScript finds a new error"] = [];
+for (let i = 0; i < 5; i++) {
+  const [before] = await settle(3000);
+  await page.keyboard.type(`\nconst wrong${i}: number = "x"`);
+  const started = performance.now();
+  await page.keyboard.type(";");
+  while ((await errors()) <= before) {
+    if (performance.now() - started > 60_000) throw new Error("no new error found");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  results["TypeScript finds a new error"].push(Math.round(performance.now() - started));
+  if (!(await editor.innerText()).replace(/\s/g, " ").includes(`wrong${i}: number`))
+    throw new Error("the text did not arrive");
+}
+console.error("new errors", results["TypeScript finds a new error"]);
 await page.keyboard.press("Enter");
 results["typing, ms per key"] = await (async () => {
   const keys = [];
@@ -175,7 +219,7 @@ await query.fill("function");
   console.error("search", first, last, text);
 }
 
-await code.locator(".editor-instance .view-lines").first().click();
+await click(editor);
 await time("open a terminal", async () => {
   await page.keyboard.press("Control+Backquote");
   return shown(code.locator(".xterm-rows", { hasText: /[$#]/ }));
@@ -195,7 +239,7 @@ results["browser after, MB"] = memory();
 if (process.env.COMMAND) {
   const panes = () => page.frames().filter((frame) => frame.url().includes("folder=")).length;
   results["panes before the second"] = panes();
-  await terminal.locator(".xterm-screen").first().click();
+  await click(terminal.locator(".xterm-screen").first());
   await page.keyboard.type("code .");
   await time("second code . to file tree", async () => {
     await page.keyboard.press("Enter");
