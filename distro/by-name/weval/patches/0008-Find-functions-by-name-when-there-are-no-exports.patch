@@ -1,0 +1,206 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Sat, 26 Dec 2026 02:54:24 +0800
+Subject: [PATCH] Find functions by name when there are no exports
+
+A linker may leave out the exports of a program that runs on Linux, which
+has no use for them. The functions are still there, with their names.
+---
+ include/weval.h   | 13 ++++++++----
+ src/chunk.rs      | 13 ++++++------
+ src/directive.rs  |  6 +++---
+ src/eval.rs       |  6 +++---
+ src/intrinsics.rs | 51 ++++++++++++++++++++++++++++++++---------------
+ 5 files changed, 56 insertions(+), 33 deletions(-)
+
+diff --git a/include/weval.h b/include/weval.h
+index 01f0663..ccc9e53 100644
+--- a/include/weval.h
++++ b/include/weval.h
+@@ -69,23 +69,28 @@ struct weval_req_arg_t {
+ extern weval_req_t* weval_req_pending_head;
+ extern bool weval_is_wevaled;
+ 
++/* A linker may leave the exports out. weval then finds these functions by their
++ * names, so those are the same. */
+ #define WEVAL_DEFINE_GLOBALS()                                          \
+   weval_req_t* weval_req_pending_head;                                  \
++  weval_req_t** __weval_pending_head() __asm__("weval.pending.head");   \
+   __attribute__((export_name("weval.pending.head"))) weval_req_t**      \
+   __weval_pending_head() {                                              \
+     return &weval_req_pending_head;                                     \
+   }                                                                     \
+                                                                         \
+   bool weval_is_wevaled;                                                \
++  bool* __weval_is_wevaled() __asm__("weval.is.wevaled");               \
+   __attribute__((export_name("weval.is.wevaled"))) bool*                \
+   __weval_is_wevaled() {                                                \
+     return &weval_is_wevaled;                                           \
+   }
+ 
+-#define WEVAL_DEFINE_TARGET(index, func)             \
+-  __attribute__((export_name("weval.func." #index))) \
+-      weval_func_t __weval_func_##index() {          \
+-    return (weval_func_t) & (func);                  \
++#define WEVAL_DEFINE_TARGET(index, func)                             \
++  weval_func_t __weval_func_##index() __asm__("weval.func." #index); \
++  __attribute__((export_name("weval.func." #index)))                 \
++      weval_func_t __weval_func_##index() {                          \
++    return (weval_func_t) & (func);                                  \
+   }
+ 
+ static inline void weval_request(weval_req_t* req) {
+diff --git a/src/chunk.rs b/src/chunk.rs
+index 60ea3f8..93da56d 100644
+--- a/src/chunk.rs
++++ b/src/chunk.rs
+@@ -9,14 +9,13 @@
+ //! again, as it does the same to the same linked module.
+ 
+ use crate::directive::Directive;
+-use crate::intrinsics::find_global_data_by_exported_func;
++use crate::intrinsics::{find_global_data_by_named_func, named_funcs};
+ use anyhow::{anyhow, bail, Context};
+ use fxhash::FxHashMap as HashMap;
+ use std::collections::BTreeSet;
+ use waffle::{
+-    entity::EntityRef, wasm_encoder, CatchKind, Export, ExportKind, Func, FuncDecl, FunctionBody,
+-    Global, ImportKind, Memory, Module, Operator, Signature, SignatureData, Table, Tag, Terminator,
+-    Type, ValueDef,
++    entity::EntityRef, wasm_encoder, CatchKind, Func, FuncDecl, FunctionBody, Global, ImportKind,
++    Memory, Module, Operator, Signature, SignatureData, Table, Tag, Terminator, Type, ValueDef,
+ };
+ 
+ /// How a chunk reaches a global of the program.
+@@ -65,9 +64,9 @@ impl Links {
+             calls: HashMap::default(),
+             globals: HashMap::default(),
+         };
+-        for Export { name, kind } in &module.exports {
+-            if name.starts_with("weval.func.") && matches!(kind, ExportKind::Func(_)) {
+-                let slot = find_global_data_by_exported_func(module, name)
++        for (name, _) in named_funcs(module) {
++            if name.starts_with("weval.func.") {
++                let slot = find_global_data_by_named_func(module, name)
+                     .with_context(|| format!("{name} does not return a constant"))?;
+                 let func = module.tables[table].func_elements.as_ref().unwrap()[slot as usize];
+                 links.targets.insert(func);
+diff --git a/src/directive.rs b/src/directive.rs
+index fb66b46..fc8c0a9 100644
+--- a/src/directive.rs
++++ b/src/directive.rs
+@@ -1,7 +1,7 @@
+ //! Partial-evaluation directives.
+ 
+ use crate::image::Image;
+-use crate::intrinsics::find_global_data_by_exported_func;
++use crate::intrinsics::find_global_data_by_named_func;
+ use crate::value::{AbstractValue, MemoryBufferIndex, WasmVal};
+ use serde::{Deserialize, Serialize};
+ use std::sync::Arc;
+@@ -63,11 +63,11 @@ impl MemoryBuffer {
+ }
+ 
+ pub(crate) fn collect(module: &Module, im: &mut Image) -> anyhow::Result<Vec<Directive>> {
+-    // Is there a function called "weval.pending.head"?  If so, is the
++    // Is there a function named "weval.pending.head"?  If so, is the
+     // function body a simple constant? This provides the address of a
+     // doubly-linked list; we process requests and unlink them.
+ 
+-    let pending_head_addr = match find_global_data_by_exported_func(module, "weval.pending.head") {
++    let pending_head_addr = match find_global_data_by_named_func(module, "weval.pending.head") {
+         Some(x) => x,
+         _ => {
+             return Ok(vec![]);
+diff --git a/src/eval.rs b/src/eval.rs
+index 27bbab5..f18d28d 100644
+--- a/src/eval.rs
++++ b/src/eval.rs
+@@ -4,7 +4,7 @@ use crate::cache::{Cache, CacheData};
+ use crate::chunk::Links;
+ use crate::directive::{Directive, DirectiveArgs};
+ use crate::image::Image;
+-use crate::intrinsics::{find_global_data_by_exported_func, Intrinsics};
++use crate::intrinsics::{find_global_data_by_named_func, Intrinsics};
+ use crate::liveness::Liveness;
+ use crate::state::*;
+ use crate::stats::SpecializationStats;
+@@ -302,8 +302,8 @@ pub(crate) fn partially_evaluate<'a>(
+         im.write_u32(heap, addr, value as u32)?;
+     }
+ 
+-    // Update the `weval_is_wevaled` flag, if it exists and is exported.
+-    if let Some(is_wevaled) = find_global_data_by_exported_func(&module, "weval.is.wevaled") {
++    // Update the `weval_is_wevaled` flag, if it exists.
++    if let Some(is_wevaled) = find_global_data_by_named_func(&module, "weval.is.wevaled") {
+         log::info!("updating `is_wevaled` flag at {is_wevaled:#x} to 1");
+         im.write_u32(heap, is_wevaled, 1)?;
+     }
+diff --git a/src/intrinsics.rs b/src/intrinsics.rs
+index 2fa7569..b19a02f 100644
+--- a/src/intrinsics.rs
++++ b/src/intrinsics.rs
+@@ -126,24 +126,20 @@ pub(crate) fn find_imported_intrinsic(
+         })
+ }
+ 
+-pub(crate) fn find_exported_func(
+-    module: &Module,
+-    name: &str,
+-    in_tys: &[Type],
+-    out_tys: &[Type],
+-) -> Option<Func> {
+-    module
+-        .exports
+-        .iter()
+-        .find(|ex| ex.name == name)
+-        .and_then(|ex| match &ex.kind {
+-            &ExportKind::Func(f) if sig_matches(module, f, in_tys, out_tys) => Some(f),
+-            _ => None,
+-        })
++/// The functions that the module names, as exports or in its name section. A
++/// linker may leave out the exports of a program: Linux has no use for them.
++pub(crate) fn named_funcs<'a>(module: &'a Module) -> impl Iterator<Item = (&'a str, Func)> {
++    let exports = module.exports.iter().filter_map(|ex| match ex.kind {
++        ExportKind::Func(f) => Some((&ex.name[..], f)),
++        _ => None,
++    });
++    let names = module.funcs.entries().map(|(f, decl)| (decl.name(), f));
++    exports.chain(names)
+ }
+ 
+-pub(crate) fn find_global_data_by_exported_func(module: &Module, name: &str) -> Option<u32> {
+-    let f = find_exported_func(module, name, &[], &[Type::I32])?;
++pub(crate) fn find_global_data_by_named_func(module: &Module, name: &str) -> Option<u32> {
++    let (_, f) = named_funcs(module)
++        .find(|&(n, f)| n == name && sig_matches(module, f, &[], &[Type::I32]))?;
+     let mut body = module.funcs[f].clone();
+     body.parse(module).unwrap();
+     let body = body.body()?;
+@@ -189,3 +185,26 @@ pub(crate) fn find_global_data_by_exported_func(module: &Module, name: &str) ->
+         _ => None,
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use waffle::FrontendOptions;
++
++    #[test]
++    fn global_data_by_export_or_name() {
++        let wasm = wat::parse_str(
++            r#"(module
++                (func $a (export "exported") (result i32) i32.const 1)
++                (func $named (result i32) i32.const 2)
++                (func $other (param i32)))"#,
++        )
++        .unwrap();
++        let module = Module::from_wasm_bytes(&wasm, &FrontendOptions::default()).unwrap();
++        let find = |name| find_global_data_by_named_func(&module, name);
++        assert_eq!(find("exported"), Some(1));
++        assert_eq!(find("named"), Some(2));
++        assert_eq!(find("other"), None);
++        assert_eq!(find("absent"), None);
++    }
++}
