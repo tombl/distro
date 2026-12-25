@@ -204,12 +204,16 @@ function user_imports({
     }
   }
 
-  function user_atomic_word(uaddr: number): Int32Array | null {
-    const address = uaddr >>> 0;
-    if (!space || (address & 3) !== 0) return null;
-
-    const bytes = memory_bytes(space.memory, address, Int32Array.BYTES_PER_ELEMENT);
-    return bytes ? new Int32Array(bytes.buffer, bytes.byteOffset, 1) : null;
+  // The aligned value of 1, 2 or 4 bytes at `uaddr`, for Atomics to access
+  // whole. copy_bytes() copies a value in parts.
+  function user_value(uaddr: number, size: number): Uint8Array | Uint16Array | Uint32Array | null {
+    if (!space) return null;
+    const View = size === 1 ? Uint8Array : size === 2 ? Uint16Array : Uint32Array;
+    try {
+      return new View(space.memory.buffer, uaddr >>> 0, 1);
+    } catch {
+      return null; // misaligned, or outside the memory
+    }
   }
 
   function write_kernel_u32(addr: number, value: number): boolean {
@@ -262,6 +266,20 @@ function user_imports({
         user.fill(0, address, address + cleared);
       }
       return length - cleared;
+    },
+    put(to, value, size) {
+      if (space) copies?.copied(space.memory);
+      const user = user_value(to, size);
+      if (!user) return -14; // bad address
+      Atomics.store(user, 0, value);
+      return 0;
+    },
+    get(value, from, size) {
+      if (space) copies?.copied(space.memory);
+      const user = user_value(from, size);
+      if (!user) return -14; // bad address
+      new Uint32Array(kernel_memory.buffer, value >>> 0, 1)[0] = Atomics.load(user, 0);
+      return 0;
     },
   };
 
@@ -427,7 +445,7 @@ function user_imports({
       // memory:
       ...js_copies,
       futex_atomic_op(oldval, uaddr, op, oparg) {
-        const word = user_atomic_word(uaddr);
+        const word = user_value(uaddr, 4);
         if (!word) return -14; // bad address
 
         let old: number;
@@ -454,7 +472,7 @@ function user_imports({
         return write_kernel_u32(oldval, old) ? 0 : -14; // bad address
       },
       futex_atomic_cmpxchg(oldval, uaddr, expected, replacement) {
-        const word = user_atomic_word(uaddr);
+        const word = user_value(uaddr, 4);
         if (!word) return -14; // bad address
 
         const old = Atomics.compareExchange(word, 0, expected, replacement);

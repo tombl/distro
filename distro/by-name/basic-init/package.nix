@@ -272,6 +272,10 @@ in
       };
       user-memory-growth = installedCheck { name = "user-memory-growth"; };
       user-memory-rlimit = installedCheck { name = "user-memory-rlimit"; };
+      user-value-atomic = installedCheck {
+        name = "user-value-atomic";
+        cpus = 2;
+      };
       vfork-exec = vforkExecCheck "vfork-exec" 1;
       vfork-exec-smp = vforkExecCheck "vfork-exec-smp" 2;
       vsock = installedCheck { name = "vsock"; };

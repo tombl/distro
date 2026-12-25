@@ -166,6 +166,10 @@ export interface Imports {
     read(to: number, from: number, n: number): number;
     write(to: number, from: number, n: number): number;
     write_zeroes(to: number, n: number): number;
+    /** Writes an aligned value of 1, 2 or 4 bytes in one access. */
+    put(to: number, value: number, size: number): number;
+    /** Reads an aligned value of 1, 2 or 4 bytes in one access. */
+    get(value: number, from: number, size: number): number;
     futex_atomic_op(oldval: number, uaddr: number, op: number, oparg: number): number;
     futex_atomic_cmpxchg(
       oldval: number,

@@ -80,6 +80,35 @@ test("direct copies give the JS copies' results", { skip: !direct_copies_support
   assert.equal(copies.write_zeroes(100, 2), 0);
   assert.deepEqual([...u().subarray(100, 104)], [0, 0, 3, 4]);
 
+  // Values are extended with zeros, and leave their neighbours alone.
+  u().fill(0xff, 400, 416);
+  assert.equal(copies.put(400, 0x0102_0304, 4), 0);
+  assert.equal(copies.put(406, 0x0102_0304, 2), 0);
+  assert.equal(copies.put(409, 0x0102_0304, 1), 0);
+  assert.deepEqual([...u().subarray(400, 412)], [4, 3, 2, 1, 255, 255, 4, 3, 255, 4, 255, 255]);
+  for (const [from, size, value] of [
+    [400, 4, 0x0102_0304],
+    [404, 2, 0xffff],
+    [408, 1, 0xff],
+    [404, 4, 0x0304_ffff],
+  ] as const) {
+    assert.equal(copies.get(48, from, size), 0);
+    assert.equal(new DataView(kernel.buffer).getUint32(48, true), value);
+  }
+
+  // A misaligned value, and one outside user memory, is a bad address.
+  assert.equal(copies.put(PAGE - 4, 0, 4), 0);
+  for (const [address, size] of [
+    [401, 2],
+    [402, 4],
+    [PAGE, 1],
+    [PAGE, 4],
+    [0xffff_fffc, 4],
+  ] as const) {
+    assert.equal(copies.put(address, 1, size), -14);
+    assert.equal(copies.get(48, address, size), -14);
+  }
+
   // Growth in either memory is seen at once.
   user.grow(1);
   assert.equal(copies.write_zeroes(PAGE, 16), 0);
@@ -112,6 +141,16 @@ test(
         copies.copied(user);
         return 0;
       },
+      put: () => {
+        calls++;
+        copies.copied(user);
+        return 0;
+      },
+      get: () => {
+        calls++;
+        copies.copied(user);
+        return 0;
+      },
     };
     copies = KernelCopies.create(kernel)!;
     copies.bind(js);
@@ -121,10 +160,13 @@ test(
     assert.equal(copies.imports.read(0, 8, 1), 0);
     assert.equal(copies.imports.write(16, 0, 1), 0);
     assert.equal(copies.imports.write_zeroes(8, 1), 0);
+    assert.equal(copies.imports.put(24, 43, 4), 0);
+    assert.equal(copies.imports.get(4, 24, 4), 0);
     assert.equal(calls, 16);
     assert.equal(new Uint8Array(kernel.buffer)[0], 42);
     assert.equal(new Uint8Array(user.buffer)[16], 42);
     assert.equal(new Uint8Array(user.buffer)[8], 0);
+    assert.equal(new Uint8Array(kernel.buffer)[4], 43);
 
     // A new user memory starts with the JS copies again.
     copies.reset();
