@@ -5,13 +5,14 @@ links and boots with upstream's `vmlinux.lds.h` unedited. `sections.pl`,
 `sections.json`, wasm2wat, `chosen.sections`, `init_sections()` and the per-cpu
 remap are gone, on 7.1.5 and on Linux 7.4.
 
-This is a prototype on three branches. The test suites and the speed
+This is a prototype on branches in three repositories. The test suites and the speed
 measurements have not run yet. Two decisions are open: which lexer to use, and
 how the kernel repository's own CI gets a linker that reads scripts.
 
 | Repository | Branch | What it holds |
 | --- | --- | --- |
 | tombl/llvm-project | `lld/wasm-linker-script` | Script support, on `wasm-linux-23` |
+| tombl/llvm-project | `lld/wasm-linker-script-own-lexer` | The same, with a private lexer and `lld/ELF` untouched |
 | tombl/linux | `wasm-linker-script` | The script, on `wasm` 1924d3a0aac8 |
 | tombl/distro | `kernel/linker-script` | The host without section addresses |
 
@@ -21,7 +22,7 @@ The first report proposed moving ELF's lexer to `lld/Common`. That was based on
 an estimate that a private lexer costs 60 lines. We have now written both, and
 the comparison favours the private one.
 
-| | Move ELF's lexer (on the branch) | Copy it | Write our own (tried, not on the branch) |
+| | Move ELF's lexer | Copy it | Write our own |
 | --- | --- | --- | --- |
 | New lines in `lld/wasm` | 0 | 361 | 90 |
 | Lines moved | 361 | 0 | 0 |
