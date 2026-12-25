@@ -1,12 +1,10 @@
-# bash 5.3.9 with the patch of #617, for expected.tsv: the tests whose result
-# differs in a guest. Each could take 600 s.
-# guest: 79 PASS, 6 FAIL, 1 ERROR. native: 80 PASS, 6 FAIL.
-# run-builtins, run-cond, run-execscript, run-glob-bracket, run-glob-test and
-# run-intl fail on both. run-posixexp passes with the patch, and run-read within
-# 600 s.
+# bash 5.3.9 with the patch of #617, for expected.tsv: no test's result differs in
+# a guest.
+# guest and native: 80 PASS, 6 FAIL. run-builtins, run-cond, run-execscript,
+# run-glob-bracket, run-glob-test and run-intl fail on both.
 #
-# Causes:
-#   speed  It starts thousands of processes, and 600 s are not enough.
+# It needs a longer limit: each test could take 600 s, with three at once.
+# run-ifs-posix was killed even so, as it starts more than 10,000 subshells, and
+# passed in 228 s when run alone. run-posixexp passes with the patch.
 #
 # test	native	lowland	cause
-bash/run-ifs-posix	PASS	FAIL	speed
