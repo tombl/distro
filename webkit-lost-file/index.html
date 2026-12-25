@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>setup</title>
+<!-- Opens /page again and again. A service worker answers /page with a stored file and a
+     Cross-Origin-Opener-Policy header, so WebKit moves the page to a new process each time.
+     /page comes straight back here. When a load is lost, the tab stops on an error or loads
+     for ever. n in the last request to the server is the number of loads that worked.
+     ?body=file|blob|buffer  what the worker answers with (stored file, Blob in memory, bytes)
+     ?wait=20                milliseconds the worker waits first
+     ?gc=1                   the worker makes garbage after it replies, so that it is collected
+     ?coop=0                 no Cross-Origin-Opener-Policy, so the page stays in its process
+     ?size=100000            bytes of padding in the page
+     ?manual                 only set up, do not start -->
+<p id="status">setting up</p>
+<script type="module">
+  const q = new URL(location).searchParams;
+  const body = q.get("body") ?? "file";
+  const wait = q.get("wait") ?? "0";
+  const gc = q.get("gc") ?? "0";
+  const coop = q.get("coop") ?? "1";
+  const size = q.get("size") ?? "0";
+  const n = Number(q.get("n") ?? 0);
+  if (n === 0) {
+    const html =
+      "<!doctype html><title>page</title><body>stored page<script>" +
+      "const q = new URL(location).searchParams;" +
+      "if (q.has('n')) { q.set('n', Number(q.get('n')) + 1);" +
+      "setTimeout(() => location.replace('/?' + q), 0); }<" +
+      "/script><!--" + "x".repeat(Number(size)) + "-->";
+    // A worker, because Safari 18 can only write stored files from one.
+    const writer = new Worker("/write.js");
+    await new Promise((resolve, reject) => {
+      writer.onmessage = resolve;
+      writer.onerror = reject;
+      writer.postMessage(html);
+    });
+    await navigator.serviceWorker.register(`/sw.js?body=${body}&wait=${wait}&gc=${gc}&coop=${coop}`);
+    await navigator.serviceWorker.ready;
+  }
+  document.querySelector("#status").textContent = `${n} loads worked`;
+  document.title = "ready";
+  if (!q.has("manual")) {
+    q.set("n", n);
+    location.replace("/page?" + q);
+  }
+</script>
