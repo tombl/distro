@@ -1,0 +1,81 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -57,9 +57,6 @@
+ version = "0.16"
+ default-features = false
+ 
+-[dependencies.memmap2]
+-version = "0.9.5"
+-
+ [dependencies.notify]
+ version = "6.1.1"
+ optional = true
+--- a/src/buffer.rs
++++ b/src/buffer.rs
+@@ -6,8 +6,6 @@
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ use std::sync::{Mutex, MutexGuard};
+ 
+-use memmap2::MmapMut;
+-
+ /// Fillable buffer
+ ///
+ /// This struct enapsulates a memory-mapped buffer that can be simultaneously written to and read
+@@ -16,7 +14,7 @@
+ pub(crate) struct Buffer {
+     /// The underlying memory map.  This can be accessed for both reading and writing, and so is
+     /// stored in an UnsafeCell.
+-    _mmap: MmapMut,
++    _mmap: Vec<u8>,
+ 
+     /// Pointer to the data in `_mmap`.
+     data_ptr: *mut u8,
+@@ -45,7 +43,7 @@
+ 
+ impl Buffer {
+     pub(crate) fn new(capacity: usize) -> Buffer {
+-        let mut mmap = MmapMut::map_anon(capacity).unwrap();
++        let mut mmap = vec![0; capacity];
+         let data_ptr = mmap.as_mut_ptr();
+         Buffer {
+             _mmap: mmap,
+--- a/src/loaded_file.rs
++++ b/src/loaded_file.rs
+@@ -24,8 +24,6 @@
+ use std::time::Duration;
+ 
+ #[cfg(feature = "load_file")]
+-use memmap2::Mmap;
+-#[cfg(feature = "load_file")]
+ use notify::{DebouncedEvent, RecommendedWatcher, RecursiveMode, Watcher};
+ 
+ use crate::buffer::Buffer;
+@@ -61,7 +59,7 @@
+ 
+     #[cfg(feature = "load_file")]
+     /// Data content has been memory mapped.
+-    Mapped { mmap: Arc<Mmap> },
++    Mapped { mmap: Arc<Vec<u8>> },
+ 
+     #[cfg(feature = "load_file")]
+     /// File is empty.
+@@ -437,7 +435,7 @@
+     ///
+     /// Returns `FileData` containing the memory map.
+     fn new_mapped(
+-        file: StdFile,
++        mut file: StdFile,
+         meta: Arc<FileMeta>,
+         event_sender: EventSender,
+     ) -> Result<FileData> {
+@@ -448,7 +446,9 @@
+             event_sender.send(Event::Loaded(meta.index))?;
+             return Ok(FileData::Empty);
+         }
+-        let mmap = Arc::new(unsafe { Mmap::map(&file)? });
++        let mut mmap = Vec::new();
++        file.read_to_end(&mut mmap)?;
++        let mmap = Arc::new(mmap);
+         thread::Builder::new()
+             .name(format!("sp-mmap-{}", meta.index))
+             .spawn({
