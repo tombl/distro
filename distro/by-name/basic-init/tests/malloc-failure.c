@@ -1,3 +1,11 @@
+/*
+ * What a program sees when malloc runs out of memory: the payload doesn't fit,
+ * or the metadata that would describe it doesn't.
+ *
+ * The second case counts on malloc's second metadata reserve (four pages) being
+ * bigger than the gap that freeing `first` leaves (just over two). If it fit,
+ * the metadata would take the gap, and no room for a payload would be left.
+ */
 #define _DEFAULT_SOURCE
 #include "test.h"
 
