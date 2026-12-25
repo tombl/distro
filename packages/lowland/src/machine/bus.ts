@@ -43,6 +43,12 @@ export class VirtioBus {
       device.attach({ memory, trigger_irq, on_error }),
     );
     const at = (dev: number) => connected[dev]!;
+    const finish = (done: number) => {
+      if (!done) return;
+      const word = new Int32Array(memory.buffer, done >>> 0, 1);
+      Atomics.store(word, 0, 1);
+      Atomics.notify(word, 0);
+    };
 
     return {
       set_features: (dev, features) => at(dev).set_features(features),
@@ -58,12 +64,11 @@ export class VirtioBus {
         void at(dev)
           .reset()
           .catch(on_error)
-          .finally(() => {
-            if (!done) return;
-            const word = new Int32Array(memory.buffer, done >>> 0, 1);
-            Atomics.store(word, 0, 1);
-            Atomics.notify(word, 0);
-          });
+          .finally(() => finish(done));
+      },
+      config_written: (dev, done) => {
+        at(dev).config_written?.();
+        finish(done);
       },
     };
   }

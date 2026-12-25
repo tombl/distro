@@ -36,6 +36,10 @@
       "types": "./dist/browser/fs.d.ts",
       "default": "./dist/browser/fs.js"
     },
+    "./browser/display": {
+      "types": "./dist/browser/display.d.ts",
+      "default": "./dist/browser/display.js"
+    },
     "./node": {
       "types": "./dist/node/fs.d.ts",
       "default": "./dist/node/fs.js"

@@ -156,6 +156,7 @@ export type UserMemory = (typeof UserMemory)[keyof typeof UserMemory];
 export const MachineTerminationReason = {
   Clean: 0,
   Panic: 1,
+  Reboot: 2,
 } as const;
 
 /** Values for the kernel.terminate_machine guest/host ABI. */
@@ -167,6 +168,7 @@ export interface Imports {
   boot: {
     get_devicetree(buf: number, size: number): number;
     get_initramfs(buf: number, size: number): number;
+    get_initrd(buf: number, size: number): number;
   };
   kernel: {
     breakpoint(): void;
@@ -237,6 +239,8 @@ export interface Imports {
     setup(dev: number, config_irq: number, config_addr: number, config_len: number): void;
     /** `done` is a guest word set to 1 once the device has finished with guest memory. */
     reset(dev: number, done: number): void;
+    /** `done` is set to 1 once the device has seen the driver's config write. */
+    config_written(dev: number, done: number): void;
 
     enable_vring(dev: number, vq: number, size: number, desc_addr: number, irq: number): void;
     disable_vring(dev: number, vq: number): void;
