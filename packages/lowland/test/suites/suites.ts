@@ -17,6 +17,7 @@ export const PROGRAMS = [
   "diffutils",
   "findutils",
   "gawk",
+  "git",
   "grep",
   "jq",
   "make",
@@ -85,12 +86,17 @@ export function built(program: Program): Artifact {
   const { buildDeps, env, caches } = lib.ccache()(program);
   const deps = {
     bash: [pkgs.readline()],
+    git: [pkgs.zlib()],
   } as Partial<Record<Program, pkgs.lib.Package[]>>;
+  const settings: Partial<Record<Program, Record<string, string>>> = {
+    // Links to git for each of its commands, which would count as copies here.
+    git: { SKIP_DASHED_BUILT_INS: "1" },
+  };
   const root = lib.stdenv();
   return exec({
     label: `${program}'s suite`,
     root: merge(
-      program === "jq" ? with_max_memory(root, 1024 ** 3) : root,
+      program === "git" || program === "jq" ? with_max_memory(root, 1024 ** 3) : root,
       lib.install(...buildDeps, pkgs.perl(), ...(deps[program] ?? [])),
       tree({
         [CONFIG_SITE]: config_site,
@@ -99,7 +105,7 @@ export function built(program: Program): Artifact {
       }),
     ),
     cwd: "/out",
-    env: { ...lib.BUILD_ENV, CONFIG_SITE, ...env, LOWLAND: "1" },
+    env: { ...lib.BUILD_ENV, CONFIG_SITE, ...env, ...settings[program], LOWLAND: "1" },
     argv: ["sh", "/build.sh", program],
     caches,
   });

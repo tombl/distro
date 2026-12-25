@@ -246,7 +246,8 @@ async function native_side(program: Program): Promise<{ side: Side; list: string
     const child = sandbox(tools, partial, true, ["sh", "/build.sh", program], {
       PATH: `${tools}/cc:/usr/bin:/bin`,
       CORES: options.jobs,
-      LDFLAGS: "-static",
+      CPPFLAGS: `-I${tools}/include`,
+      LDFLAGS: `-static -L${tools}/lib`,
       // GCC 15 defaults to C23, in which `()` means no arguments. Clang defaults to this.
       CFLAGS: "-O2 -std=gnu17",
       NIX_HARDENING_ENABLE: "",
