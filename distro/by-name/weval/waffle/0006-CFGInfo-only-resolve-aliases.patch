@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 15:26:22 +0800
+Subject: [PATCH] CFGInfo: only resolve aliases
+
+Most values are neither an alias nor one of an instruction's results, and
+are looked up already.
+---
+ src/cfg/mod.rs | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/cfg/mod.rs b/src/cfg/mod.rs
+index db660e5..fc7c57d 100644
+--- a/src/cfg/mod.rs
++++ b/src/cfg/mod.rs
+@@ -135,7 +135,11 @@ impl CFGInfo {
+                 def_block[value] = block;
+             }
+         }
+-        for value in f.values.iter() {
++        for (value, def) in f.values.entries() {
++            // The others are set already, and most of them are neither.
++            if !matches!(def, ValueDef::Alias(..) | ValueDef::PickOutput(..)) {
++                continue;
++            }
+             let orig_value = f.resolve_alias(value);
+             let underlying_value = match &f.values[orig_value] {
+                 &ValueDef::PickOutput(value, ..) => value,

@@ -27,10 +27,20 @@ process loads with `tmap()`.
   calls.
 - V8 cannot switch from its baseline code to optimized code in the middle of a
   function. A specialized function that is called once and then loops stays slow,
-  and may lose to the interpreter.
+  and may lose to the interpreter. So let loops leave the function now and then,
+  and enter it again where they were: pass the number of the entry, take it
+  through `weval_specialize_value()`, and call `weval_update_context()` with the
+  entry's constant program counter. All entries then share their code.
+  Only enter at outermost loops: a loop with two ways in is compiled twice.
+- weval gives up on a function that needs more than a million values, and it
+  stays interpreted.
 - An interpreter's function may catch exceptions, but has to
   `weval_sync_stack()` first if it uses weval's virtual stack. It cannot throw or
   catch a tag that the program does not import.
+- What is left of an interpreter is its state in memory. V8 predicts the
+  dispatch well, so that Lua, which keeps its registers in memory, only gets up
+  to 1.6 times as fast. Blink's registers are in `weval_read_reg()` and
+  `weval_write_reg()`, and it gets more than 10 times as fast.
 
 ## Lua
 

@@ -1,0 +1,160 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 15:26:22 +0800
+Subject: [PATCH] Evaluate blocks in the order of the program
+
+Most blocks are then only evaluated once, after all of their
+predecessors, and the first abstract values are less often replaced.
+---
+ src/eval.rs  | 49 +++++++++++++++++++++++--------------------------
+ src/state.rs | 11 +++++++++++
+ 2 files changed, 34 insertions(+), 26 deletions(-)
+
+diff --git a/src/eval.rs b/src/eval.rs
+index a8d4464..aedf864 100644
+--- a/src/eval.rs
++++ b/src/eval.rs
+@@ -13,11 +13,11 @@ use fxhash::FxHashMap as HashMap;
+ use fxhash::FxHashSet as HashSet;
+ use rayon::prelude::*;
+ use std::borrow::Cow;
+-use std::collections::{hash_map::Entry as HashEntry, BTreeSet, VecDeque};
++use std::collections::{hash_map::Entry as HashEntry, BTreeSet};
+ use std::panic::AssertUnwindSafe;
+ use std::sync::Mutex;
+ use waffle::{
+-    cfg::CFGInfo, entity::EntityRef, entity::PerEntity, pool::ListRef, Block, BlockDef,
++    cfg::{CFGInfo, RPOIndex}, entity::EntityRef, entity::PerEntity, pool::ListRef, Block, BlockDef,
+     BlockTarget, Func, FuncDecl, FunctionBody, Memory, MemoryArg, Module, Operator, Signature,
+     SourceLoc, Table, Terminator, Type, Value, ValueDef,
+ };
+@@ -57,9 +57,11 @@ struct Evaluator<'a> {
+     reg_map: HashMap<(Context, Block, RegSlot), Value>,
+     /// Queue of blocks to (re)compute. List of (block_in_generic,
+     /// ctx, block_in_func).
+-    queue: VecDeque<(Block, Context, Block)>,
+-    /// Set to deduplicate `queue`.
+-    queue_set: HashSet<(Block, Context)>,
++    ///
++    /// In the order of the interpreted program, and then of the
++    /// generic function: most blocks then come after all of their
++    /// predecessors, and are only evaluated once.
++    queue: BTreeSet<(PC, Option<RPOIndex>, Block, Context)>,
+     /// Stats accumulated during specialization.
+     stats: SpecializationStats,
+ }
+@@ -353,18 +355,14 @@ fn partially_evaluate_func(
+         value_map: HashMap::default(),
+         value_dep_blocks: HashMap::default(),
+         reg_map: HashMap::default(),
+-        queue: VecDeque::new(),
+-        queue_set: HashSet::default(),
++        queue: BTreeSet::new(),
+         stats: SpecializationStats::default(),
+     };
+     let (ctx, entry_state) = evaluator.state.init(image);
+     log::trace!("after init_args, state is {:?}", evaluator.state);
+ 
+     let specialized_entry = evaluator.create_block(evaluator.generic.entry, ctx, entry_state);
+-    evaluator
+-        .queue
+-        .push_back((evaluator.generic.entry, ctx, specialized_entry));
+-    evaluator.queue_set.insert((evaluator.generic.entry, ctx));
++    evaluator.enqueue_block(evaluator.generic.entry, ctx);
+     evaluator.state.set_args(
+         evaluator.generic,
+         evaluator.directive.num_globals as usize,
+@@ -600,7 +598,8 @@ const MAX_VALUES: usize = 1_000_000;
+ 
+ impl<'a> Evaluator<'a> {
+     fn evaluate(&mut self) -> anyhow::Result<bool> {
+-        while let Some((orig_block, ctx, new_block)) = self.queue.pop_back() {
++        while let Some((_, _, orig_block, ctx)) = self.queue.pop_first() {
++            let new_block = self.block_map[&(ctx, orig_block)];
+             if self.func.blocks.len() > MAX_BLOCKS || self.func.values.len() > MAX_VALUES {
+                 log::info!(
+                     " -> too many blocks or values: {} blocks {} values",
+@@ -609,7 +608,6 @@ impl<'a> Evaluator<'a> {
+                 );
+                 return Ok(false);
+             }
+-            self.queue_set.remove(&(orig_block, ctx));
+             self.evaluate_block(orig_block, ctx, new_block)?;
+         }
+         self.finalize()?;
+@@ -724,9 +722,8 @@ impl<'a> Evaluator<'a> {
+             if let Some(deps) = self.value_dep_blocks.get(&(context, orig_val)) {
+                 for &new_block in deps {
+                     let (ctx, block) = self.block_rev_map[new_block];
+-                    if self.queue_set.insert((block, ctx)) {
+-                        self.queue.push_back((block, ctx, new_block));
+-                    }
++                    let pc = self.state.contexts.pc(ctx);
++                    self.queue.insert((pc, self.cfg.rpo_pos[block], block, ctx));
+                 }
+             }
+         }
+@@ -734,11 +731,15 @@ impl<'a> Evaluator<'a> {
+         changed
+     }
+ 
++    fn enqueue_block(&mut self, orig_block: Block, context: Context) {
++        let pc = self.state.contexts.pc(context);
++        self.queue
++            .insert((pc, self.cfg.rpo_pos[orig_block], orig_block, context));
++    }
++
+     fn enqueue_block_if_existing(&mut self, orig_block: Block, context: Context) {
+-        if let Some(block) = self.block_map.get(&(context, orig_block)).copied() {
+-            if self.queue_set.insert((orig_block, context)) {
+-                self.queue.push_back((orig_block, context, block));
+-            }
++        if self.block_map.contains_key(&(context, orig_block)) {
++            self.enqueue_block(orig_block, context);
+         }
+     }
+ 
+@@ -958,8 +959,7 @@ impl<'a> Evaluator<'a> {
+                 let block = self.create_block(target, target_context, state.flow.clone());
+                 log::trace!(" -> created block {block}");
+                 self.block_map.insert((target_context, target), block);
+-                self.queue_set.insert((target, target_context));
+-                self.queue.push_back((target, target_context, block));
++                self.enqueue_block(target, target_context);
+                 block
+             }
+             HashEntry::Occupied(o) => {
+@@ -973,10 +973,7 @@ impl<'a> Evaluator<'a> {
+                 );
+                 if changed {
+                     log::trace!("   -> changed");
+-                    if self.queue_set.insert((target, target_context)) {
+-                        self.queue
+-                            .push_back((target, target_context, target_specialized));
+-                    }
++                    self.enqueue_block(target, target_context);
+                 }
+                 target_specialized
+             }
+diff --git a/src/state.rs b/src/state.rs
+index 235cbef..6dc9ec2 100644
+--- a/src/state.rs
++++ b/src/state.rs
+@@ -79,6 +79,17 @@ impl Contexts {
+         self.contexts[context].0
+     }
+ 
++    /// The PC of the innermost loop.
++    pub(crate) fn pc(&self, mut context: Context) -> PC {
++        loop {
++            match &self.contexts[context] {
++                (_, ContextElem::Loop(pc)) => return *pc,
++                (_, ContextElem::Root) => return 0,
++                (parent, _) => context = *parent,
++            }
++        }
++    }
++
+     pub(crate) fn leaf_element(&self, context: Context) -> ContextElem {
+         self.contexts[context].1.clone()
+     }

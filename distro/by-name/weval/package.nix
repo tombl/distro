@@ -30,6 +30,7 @@ let
     ./waffle/0003-Support-exceptions-tags-try_table-throw-and-throw_re.patch
     ./waffle/0004-Leave-out-empty-sections.patch
     ./waffle/0005-merge_blocks-keep-the-edge-positions-right.patch
+    ./waffle/0006-CFGInfo-only-resolve-aliases.patch
   ];
   weval = patched "weval" weval-src [
     ./weval/0001-Take-memory-from-a-live-process-instead-of-Wizer.patch
@@ -37,6 +38,8 @@ let
     ./weval/0003-Specialize-functions-for-a-running-process.patch
     ./weval/0004-Build-the-release-with-link-time-optimization.patch
     ./weval/0005-Keep-the-module-loaded-between-specializations.patch
+    ./weval/0006-Evaluate-blocks-in-the-order-of-the-program.patch
+    ./weval/0007-Pass-registers-on-to-blocks-with-one-predecessor.patch
   ];
 in
 
