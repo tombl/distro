@@ -83,6 +83,13 @@ export const src = /* @__PURE__ */ merge(
 //   ffi                 needs dlopen(), and libffi has no WebAssembly port.
 //   Maglev, Sparkplug   write machine code.
 //   Temporal            is written in Rust, and there is no cargo package yet.
+//
+// WebAssembly inside of Node lacks what can't be done here. Programs that look
+// for these take their other path:
+//   WebAssembly.Suspending, WebAssembly.promising
+//                       need a second stack to switch to.
+//   memory.toResizableBuffer()
+//                       needs a buffer that grows in place.
 export const CONFIGURE = `
     python3 ./configure.py --dest-os=linux --prefix=/usr \\
       --shared-openssl --shared-zlib --openssl-use-def-ca-store \\
