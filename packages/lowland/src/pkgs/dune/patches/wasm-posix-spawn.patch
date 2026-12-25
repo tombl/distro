@@ -1,0 +1,165 @@
+Run without fork(), mmap() or mismatched C functions.
+
+wasm has no fork() or vfork(). Dune's own posix_spawn() code is for macOS, and
+only lacks a portable way to set the directory, which musl has.
+
+libev's io_uring backend and LMDB both need mmap(). libev has others. Dune only
+uses LMDB to cache Git repositories for `dune pkg`, so that cache is off, as it
+is on Windows.
+
+wasm traps when a call and a function disagree about parameters. OCaml passes
+unit as an argument, and the number of arguments after an array of them.
+
+--- a/otherlibs/stdune/src/spawn_stubs.c
++++ b/otherlibs/stdune/src/spawn_stubs.c
+@@ -209,12 +209,16 @@
+ 
+ #endif
+ 
++#if defined(__wasm__)
++# define USE_POSIX_SPAWN
++#endif
++
+ #if !defined(_WIN32)
+ 
+ # if defined(USE_POSIX_SPAWN)
+ #  include <spawn.h>
+ 
+-#  if !defined(__APPLE__)
++#  if !defined(__APPLE__) && !defined(__wasm__)
+ #   define posix_spawn_file_actions_addchdir_np(...)  ENOSYS
+ #   define posix_spawn_file_actions_addfchdir_np(...) ENOSYS
+ #  endif
+@@ -268,7 +272,7 @@
+ #define enter_safe_pipe_section() pthread_mutex_lock(&safe_pipe_mutex)
+ #define leave_safe_pipe_section() pthread_mutex_unlock(&safe_pipe_mutex)
+ 
+-CAMLprim value dune_spawn_pipe()
++CAMLprim value dune_spawn_pipe(value unit)
+ {
+   int fd[2];
+   int ret;
+@@ -296,7 +300,7 @@
+   return pipe2(fd, O_CLOEXEC);
+ }
+ 
+-CAMLprim value dune_spawn_pipe()
++CAMLprim value dune_spawn_pipe(value unit)
+ {
+   int fd[2];
+   value res;
+@@ -867,6 +871,22 @@
+ 
+   switch (info.cwd_kind) {
+     case INHERIT: break;
++#ifdef __wasm__
++    case PATH:
++      e_error = posix_spawn_file_actions_addchdir_np(&actions, info.cwd.path);
++      if (e_error) {
++        e_function = "posix_spawn_file_actions_addchdir_np";
++        goto cleanup;
++      }
++      break;
++    case FD:
++      e_error = posix_spawn_file_actions_addfchdir_np(&actions, info.cwd.fd);
++      if (e_error) {
++        e_function = "posix_spawn_file_actions_addfchdir_np";
++        goto cleanup;
++      }
++  }
++#else
+     case PATH:
+       if (__pthread_chdir(info.cwd.path) == -1) {
+         e_error = errno;
+@@ -882,14 +902,17 @@
+         goto cleanup;
+       }
+   }
++#endif
+   caml_enter_blocking_section();
+   e_error = posix_spawn(&pid, info.prog,
+                         &actions, &attr,
+                         info.argv, info.env);
++#ifndef __wasm__
+   if (info.cwd_kind != INHERIT) {
+     /* go back to inheriting the process cwd */
+     __pthread_fchdir(-1);
+   }
++#endif
+   caml_leave_blocking_section();
+ 
+   if (e_error) {
+@@ -1169,14 +1192,14 @@
+   return Val_long(pi.hProcess);
+ }
+ 
+-CAMLprim value dune_spawn_pipe()
++CAMLprim value dune_spawn_pipe(value unit)
+ {
+   unix_error(ENOSYS, "spawn_pipe", Nothing);
+ }
+ 
+ #endif
+ 
+-CAMLprim value dune_spawn_unix_byte(value * argv)
++CAMLprim value dune_spawn_unix_byte(value * argv, int argn)
+ {
+   return dune_spawn_unix(argv[0],
+                     argv[1],
+--- a/src/dune_pkg/rev_store.ml
++++ b/src/dune_pkg/rev_store.ml
+@@ -162,7 +162,7 @@
+         (* Enabled by default on non-Windows platforms. Windows is opted out
+            until we can determine that LMDB is not detrimental to performance
+            there. CR-someday Alizter: Do this. *)
+-      ~default:(if Sys.win32 then `Disabled else `Enabled)
++      ~default:`Disabled
+   ;;
+ 
+   let revision_store_dir =
+--- a/src/lev/vendor/ev.c
++++ b/src/lev/vendor/ev.c
+@@ -357,7 +357,7 @@
+ #endif
+ 
+ #ifndef EV_USE_IOURING
+-# if __linux /* later checks might disable again */
++# if __linux && !defined (__wasm__) /* later checks might disable again */
+ #  define EV_USE_IOURING 1
+ # else
+ #  define EV_USE_IOURING 0
+--- a/vendor/ocaml-inotify/src/inotify_stubs.c
++++ b/vendor/ocaml-inotify/src/inotify_stubs.c
+@@ -83,12 +83,12 @@
+   CAMLreturn(Val_unit);
+ }
+ 
+-value caml_inotify_struct_size(void) {
++value caml_inotify_struct_size(value unit) {
+   CAMLparam0();
+   CAMLreturn(Val_int(sizeof(struct inotify_event)));
+ }
+ 
+-value caml_inotify_name_max(void) {
++value caml_inotify_name_max(value unit) {
+   CAMLparam0();
+   CAMLreturn(Val_int(NAME_MAX));
+ }
+--- a/vendor/ocaml-lmdb/mdb.c
++++ b/vendor/ocaml-lmdb/mdb.c
+@@ -105,6 +105,15 @@
+ #include <sys/param.h>
+ #include <sys/uio.h>
+ #include <sys/mman.h>
++#ifdef __wasm__
++/* No mmap(), so opening an environment fails with ENOSYS. */
++#define	PROT_READ	1
++#define	PROT_WRITE	2
++#define	MAP_SHARED	1
++#define	mmap(...)	(errno = ENOSYS, MAP_FAILED)
++#define	munmap(...)	((void)0)
++#define	MDB_MSYNC(addr,len,flags)	0
++#endif
+ #ifdef HAVE_SYS_FILE_H
+ #include <sys/file.h>
+ #endif
