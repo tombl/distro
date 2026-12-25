@@ -31,6 +31,7 @@ export { default as openssl } from "./openssl/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
 export { default as perl } from "./perl/recipe.ts";
 export { default as pkgconf } from "./pkgconf/recipe.ts";
+export { default as pv } from "./pv/recipe.ts";
 export { default as python3 } from "./python3/recipe.ts";
 export { default as pythonView } from "./python-view/recipe.ts";
 export { default as quickjs } from "./quickjs/recipe.ts";
