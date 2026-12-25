@@ -35,7 +35,7 @@ export interface UsbConfiguration {
 /**
  * The part of WebUSB's `USBDevice` that a guest needs. A device granted by
  * `navigator.usb.requestDevice()` is one, and so is anything else that behaves
- * the same way.
+ * the same way, such as `serialUsbDevice()`.
  */
 export interface UsbDevice {
   readonly usbVersionMajor: number;
