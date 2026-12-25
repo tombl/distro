@@ -1,6 +1,6 @@
 // Times VS Code in a page, or in a pane of the workspace, wherever it runs:
-//   node experiments/code/measure.mjs [chromium|firefox|webkit] URL PROJECT-PATH
-// PROJECT-PATH has src/, TypeScript and Git, and is the folder that URL opens.
+//   [COMMAND='cd project; code .'] node experiments/code/measure.mjs ENGINE URL
+// The project is packages/lowland, with Git.
 import { createRequire } from "node:module";
 const { default: playwright } = await import(
   createRequire(new URL("../../packages/browser-tests/package.json", import.meta.url)).resolve(
@@ -35,8 +35,24 @@ async function pick(text) {
 }
 
 let code = page.mainFrame();
+// With COMMAND, URL is the workspace, and its Terminal runs that first.
+if (process.env.COMMAND) {
+  await page.goto(url);
+  const deadline = performance.now() + 60_000;
+  let terminal;
+  while (!terminal) {
+    if (performance.now() > deadline) throw new Error("no terminal");
+    for (const frame of page.frames())
+      if (await frame.locator(".xterm-rows, .xterm-screen").count().catch(() => 0)) terminal = frame;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  await terminal.locator(".xterm-screen").first().click();
+  await page.keyboard.type(process.env.COMMAND);
+}
 await time("open to file tree", async () => {
-  await page.goto(url, { waitUntil: "commit" });
+  if (process.env.COMMAND) await page.keyboard.press("Enter");
+  else await page.goto(url, { waitUntil: "commit" });
   return async ({ timeout }) => {
     const end = performance.now() + timeout;
     for (;;) {
@@ -52,6 +68,7 @@ await time("open to file tree", async () => {
   };
 });
 
+await code.locator(".explorer-folders-view .monaco-list-row").first().click();
 await pick("machine/index.ts");
 await time("open a file", async () => {
   await page.keyboard.press("Enter");

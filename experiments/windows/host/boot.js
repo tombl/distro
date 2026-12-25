@@ -31,7 +31,7 @@ export async function boot(image, output) {
     entropyDevice(),
   ];
   if (output) devices.push(consoleDevice(null, output()));
-  const machine = await bootMachine({ cpus: 1, devices, bootConsole: output?.() });
+  const machine = await bootMachine({ cpus: 4, devices, bootConsole: output?.() });
   machine.exited.then(() => {
     dhcp.close();
     router.close();

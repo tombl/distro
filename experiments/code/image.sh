@@ -59,7 +59,7 @@ if [ $# = 2 ]; then
   install $code/code "$root/usr/bin/code"
   # Its AI features need Copilot's runtime, a Linux program that is left out.
   mkdir -p "$root/root/.vscode-server-oss/data/User"
-  printf '{ "chat.disableAIFeatures": true, "workbench.startupEditor": "none" }\n' \
+  printf '{ "chat.disableAIFeatures": true, "workbench.startupEditor": "none", "terminal.integrated.gpuAcceleration": "off" }\n' \
     >"$root/root/.vscode-server-oss/data/User/settings.json"
   install $code/open "$root/usr/lib/code/open"
   install -m644 $code/land.low.Code.desktop "$root/usr/share/applications/"
