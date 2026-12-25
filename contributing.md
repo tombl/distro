@@ -125,6 +125,7 @@ each to a TypeScript module beside it, `name.wat.ts`, that exports the bytes.
 The API reference comes from the JSDoc in the source. After `pnpm build` in
 `packages/lowland`, `pnpm check` in `docs` writes it to `docs/reference`, which
 Git ignores. It fails if an export has no documentation or a link goes nowhere.
+`pnpm test` there runs the code in the guides and in the package's README.
 
 ## Working on dependencies
 
