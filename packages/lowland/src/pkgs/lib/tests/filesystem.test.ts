@@ -69,7 +69,7 @@ test("the kernel unpacks a cpio archive and mounts EROFS and ext4 images of the 
   });
   t.after(() => machine.close());
   // It powers off by itself.
-  await machine.closed;
+  assert.deepEqual(await machine.exited, { reason: "poweroff" });
 
   const listing = (root: string) =>
     [

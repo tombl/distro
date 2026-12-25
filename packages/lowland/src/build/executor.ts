@@ -220,13 +220,13 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   signal.throwIfAborted();
   // Scratch directories are the only host shares. There are no writable host
   // disks or network attachments.
-  const machine = await bootMachine({ cpus: BUILD_CPUS, plugins });
-  const stop = () => machine.close();
-  signal.addEventListener("abort", stop);
-  const stopped = machine.closed.then(
-    () => Promise.reject(new Error("the machine stopped")),
-    (cause) => Promise.reject(new Error(messages.after(`the machine failed: ${cause.message}`))),
-  );
+  const machine = await bootMachine({ cpus: BUILD_CPUS, plugins, signal });
+  const stopped = machine.exited.then((exit) => {
+    if (exit.reason !== "crash") throw new Error("the machine stopped");
+    const { error } = exit;
+    const reason = error instanceof Error ? error.message : error;
+    throw new Error(messages.after(`the machine failed: ${reason}`));
+  });
   stopped.catch(() => {});
   const run = async (): Promise<Captured> => {
     const guest = await agent.init(machine, { signal });
@@ -267,9 +267,7 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   } finally {
     // The root is private and scratch writes go straight to the host, so
     // nothing needs flushing.
-    signal.removeEventListener("abort", stop);
-    machine.close();
-    await machine.closed.catch(() => {});
+    await machine.close();
   }
   signal.throwIfAborted();
   return store_output(output, context);

@@ -221,7 +221,6 @@ test("tells a waiting watcher what happens to files", async (t) => {
     await watching;
     assert.deepEqual(events, ["create file", "modify file", "close file", "delete file"]);
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });

@@ -10,7 +10,7 @@ import {
 } from "./plugin.ts";
 import type { VirtioDevice } from "../virtio/index.ts";
 import { assert, unreachable } from "../assert.ts";
-import { asyncDispose, dispose } from "../disposal.ts";
+import { asyncDispose } from "../disposal.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
 import {
@@ -36,19 +36,35 @@ export interface BootMachineOptions {
   plugins?: readonly MachinePluginInput[];
   /** Initial ramdisk loaded into memory and passed to the kernel. */
   initcpio?: MaybePromise<ArrayBufferView>;
+  /** Aborting gives up booting, or pulls the plug on a running machine. */
+  signal?: AbortSignal;
 }
+
+/** How a machine ended. After a reboot, boot another machine with new devices. */
+export type MachineExit =
+  | { readonly reason: "poweroff" | "reboot" | "kill" }
+  | { readonly reason: "crash"; readonly error: unknown };
 
 /**
  * A booted Linux machine: one shared WebAssembly memory, one Web Worker per
  * virtual CPU, and its virtio devices.
  */
-export interface Machine extends Disposable, AsyncDisposable {
+export interface Machine extends AsyncDisposable {
   /** The machine's physical memory. */
   readonly memory: WebAssembly.Memory;
-  /** Settles when closed, rejecting if the machine failed unexpectedly. */
-  readonly closed: Promise<void>;
-  /** Idempotently shuts down the workers and owned devices. */
-  close(): void;
+  /**
+   * Resolves once the machine has ended. It never rejects, so check `reason`.
+   *
+   * After a poweroff or reboot, every device has closed. A kill or crash does
+   * not wait for them, because their I/O may be stalled: before using a disk's
+   * storage again, wait for its `device.virtio.closed`.
+   */
+  readonly exited: Promise<MachineExit>;
+  /**
+   * Pulls the plug, without shutting the guest down. Writes that the guest has
+   * not flushed are lost, so use `guest.shutdown()` when they matter.
+   */
+  close(): Promise<void>;
 }
 
 export class MachinePanicError extends Error {
@@ -122,6 +138,7 @@ const KERNEL_MEMORY_MAXIMUM_PAGES = 0xffff;
  *     blockDevice(disk),
  *   ],
  * });
+ * const exit = await machine.exited;
  * ```
  */
 export async function bootMachine(options: BootMachineOptions): Promise<Machine> {
@@ -168,16 +185,14 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     boot_console_close();
     throw error;
   }
+  const { signal } = options;
   const bus = new VirtioBus(devices);
   /** How to end each running worker. */
   const workers = new Set<() => Promise<void>>();
-  let failure: { error: unknown } | undefined;
-  let finished: Promise<void> | undefined;
-
-  const closed_promise = Promise.withResolvers<void>();
-  // Lifecycle promises on platform objects do not cause unhandled rejections
-  // merely because a consumer chooses not to observe them.
-  void closed_promise.promise.catch(() => {});
+  const exited = Promise.withResolvers<MachineExit>();
+  /** Resolves when a kill or a crash ends the wait for devices to close. */
+  const interrupted = Promise.withResolvers<void>();
+  let result: MachineExit | undefined;
 
   const boot_console_write = (message: ArrayBuffer) => {
     // Boot output is diagnostic and synchronous from the kernel's point of
@@ -186,33 +201,33 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       boot_console_controller.enqueue(new Uint8Array(message));
     }
   };
-  const finish = () => {
-    return (finished ??= (async () => {
-      try {
-        await bus.close();
-      } catch (error) {
-        failure ??= { error };
-      }
-      try {
-        await Promise.all(Array.from(workers, (terminate) => terminate()));
-      } catch (error) {
-        failure ??= { error };
-      }
-      boot_console_close();
-      if (failure) closed_promise.reject(failure.error);
-      else closed_promise.resolve();
-    })());
-  };
-  const fail = (error: unknown) => {
-    failure ??= { error };
-    return finish();
-  };
-  const close = () => void finish();
 
-  try {
+  const end = (exit: MachineExit) => {
+    const abrupt = exit.reason === "kill" || exit.reason === "crash";
+    if (abrupt) interrupted.resolve();
+    if (result) {
+      // Devices were still closing after a poweroff or a reboot.
+      if (abrupt && (result.reason === "poweroff" || result.reason === "reboot")) result = exit;
+      return;
+    }
+    result = exit;
+    boot_console_close();
+    const terminated = Promise.all(Array.from(workers, (terminate) => terminate())).catch(fail);
+    const closed = bus.close().catch(fail);
+    void Promise.all([terminated, Promise.race([closed, interrupted.promise])]).then(() => {
+      signal?.removeEventListener("abort", kill);
+      exited.resolve(result!);
+    });
+  };
+  const fail = (error: unknown) => end({ reason: "crash", error });
+  const kill = () => end({ reason: "kill" });
+
+  const start = async (): Promise<Machine | undefined> => {
+    signal?.throwIfAborted();
     bus.validate();
     const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
     if (options.initcpio) archives.unshift(await options.initcpio);
+    if (result) return;
     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
       Number(memory_type.minimum),
       KERNEL_MEMORY_MAXIMUM_PAGES,
@@ -250,10 +265,13 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // The imports must exist before instantiation returns the instance they
     // call back into, but they only run once exports.boot() starts the kernel.
     let instance: Instance;
-    const trigger_irq = (irq: number) => instance.exports.trigger_irq(irq);
+    const trigger_irq = (irq: number) => {
+      // A device can finish a request after the machine has ended.
+      if (!result) instance.exports.trigger_irq(irq);
+    };
 
     const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
-      if (finished) return;
+      if (result) return;
       const worker = platform.spawn_worker(name);
       const stop_listening = platform.listen(worker, {
         message(raw) {
@@ -266,7 +284,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                   port: message.port,
                 });
               } catch (error) {
-                void fail(error);
+                fail(error);
               }
               break;
             case "boot_console_write":
@@ -278,14 +296,16 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
             case "terminate_machine":
               switch (message.reason) {
                 case MachineTerminationReason.Clean:
+                  end({ reason: "poweroff" });
+                  break;
                 case MachineTerminationReason.Reboot:
-                  void finish();
+                  end({ reason: "reboot" });
                   break;
                 case MachineTerminationReason.Panic:
-                  void fail(new MachinePanicError());
+                  fail(new MachinePanicError());
                   break;
                 default:
-                  void fail(new Error(`unknown machine termination reason: ${message.reason}`));
+                  fail(new Error(`unknown machine termination reason: ${message.reason}`));
               }
               break;
             case "trigger_irq":
@@ -393,22 +413,35 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     } satisfies Imports;
 
     instance = (await WebAssembly.instantiate(vmlinux, imports)) as Instance;
+    if (result) return;
     instance.exports.boot();
 
+    const close = async () => {
+      kill();
+      await exited.promise;
+    };
     const machine: Machine = {
       memory: wasm_memory,
-      closed: closed_promise.promise,
+      exited: exited.promise,
       close,
-      [dispose]: close,
-      async [asyncDispose]() {
-        close();
-        await closed_promise.promise;
-      },
+      [asyncDispose]: close,
     };
     for (const plugin of plugins) await plugin.booted?.(machine);
     return machine;
+  };
+
+  signal?.addEventListener("abort", kill, { once: true });
+  try {
+    // Loading the kernel or an archive cannot be interrupted, so an abort does
+    // not wait for it.
+    const machine = await Promise.race([start(), exited.promise.then(() => undefined)]);
+    signal?.throwIfAborted();
+    if (machine) return machine;
+    const exit = await exited.promise;
+    throw exit.reason === "crash" ? exit.error : new Error(`machine ended: ${exit.reason}`);
   } catch (error) {
-    await finish();
+    fail(error);
+    await exited.promise;
     throw error;
   }
 }

@@ -53,7 +53,6 @@ test("reading a sparse file on tmpfs uses no memory for its holes", async (t) =>
       }),
     );
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });

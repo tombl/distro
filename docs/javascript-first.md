@@ -137,12 +137,17 @@ export interface BootMachineOptions {
   plugins?: readonly MachinePluginInput[];
   /** Low-level custom-embedding support; canonical packages boot from disks. */
   initcpio?: ArrayBufferView | PromiseLike<ArrayBufferView>;
+  signal?: AbortSignal;
 }
+
+export type MachineExit =
+  | { reason: "poweroff" | "reboot" | "kill" }
+  | { reason: "crash"; error: unknown };
 
 export interface Machine extends AsyncDisposable {
   readonly memory: WebAssembly.Memory;
-  readonly closed: Promise<void>;
-  close(): void;
+  readonly exited: Promise<MachineExit>;
+  close(): Promise<void>;
 }
 
 export function bootMachine(options: BootMachineOptions): Promise<Machine>;

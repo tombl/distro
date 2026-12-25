@@ -132,8 +132,7 @@ export function guest_test(
       });
     } finally {
       network.close();
-      for (const guest of guests) guest.machine.close();
-      await Promise.all(guests.map((guest) => guest.machine.closed));
+      await Promise.all(guests.map((guest) => guest.machine.close()));
     }
   });
 }

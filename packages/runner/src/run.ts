@@ -161,12 +161,10 @@ const machine = await bootMachine({
   plugins: [bootConsole(Writable.toWeb(process.stderr) as WritableStream<Uint8Array>), ...devices],
 });
 
-try {
-  await machine.closed;
-} catch (error) {
-  console.error(error);
+const exit = await machine.exited;
+if (exit.reason === "crash") {
+  console.error(exit.error);
   process.exitCode = 1;
-} finally {
-  restoreTerminal();
-  if (args.console) process.stdin.pause();
 }
+restoreTerminal();
+if (args.console) process.stdin.pause();

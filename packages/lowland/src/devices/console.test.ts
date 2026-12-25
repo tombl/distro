@@ -25,6 +25,5 @@ test("endless input is read only until the guest's buffers are full", async () =
     before = chunks;
     await setTimeout(100);
   } while (chunks !== before);
-  machine.close();
-  await machine.closed;
+  await machine.close();
 });

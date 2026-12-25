@@ -1,5 +1,5 @@
 import { vsockDevice, type VsockDevice } from "../devices/vsock.ts";
-import type { Machine } from "../machine/boot.ts";
+import type { Machine, MachineExit } from "../machine/boot.ts";
 import {
   machinePlugin,
   type MachinePlugin,
@@ -85,11 +85,12 @@ export interface Guest {
   disconnect(): void;
   /**
    * Asks PID 1 to stop every process, unmount the filesystems and power off.
-   * Resolves once the machine has ended.
+   * Resolves once the machine has ended, with `reason: "kill"` if it ran out of
+   * time.
    */
-  shutdown(options?: PowerOptions): Promise<void>;
+  shutdown(options?: PowerOptions): Promise<MachineExit>;
   /** Like `shutdown()`, but asks for a reboot. The machine ends, and you can boot another. */
-  reboot(options?: PowerOptions): Promise<void>;
+  reboot(options?: PowerOptions): Promise<MachineExit>;
   /**
    * Moves /dev, /sys and /proc into an existing mount and makes it the guest's
    * root. The mount needs those three directories. Do this before starting
@@ -144,9 +145,12 @@ export function guestAgent(vsock = vsockDevice()): GuestAgent {
   async function connect(machine: Machine, { signal }: ConnectOptions = {}) {
     if (connecting || (active && !active.dead)) throw new Error("guest session already active");
     const ended = new AbortController();
-    machine.closed.then(
-      () => ended.abort(new Error("the machine ended before the guest agent was ready")),
-      (error) => ended.abort(error),
+    void machine.exited.then((exit) =>
+      ended.abort(
+        exit.reason === "crash"
+          ? exit.error
+          : new Error("the machine ended before the guest agent was ready"),
+      ),
     );
     connecting = true;
     try {
@@ -219,11 +223,11 @@ function guest_session(session: GuestSession, machine: Machine): Guest {
   async function signal_init(signal: number, { timeoutMs = 30_000 }: PowerOptions = {}) {
     if (session.dead) throw new Error("guest session closed");
     const timer =
-      timeoutMs > MAX_TIMER_MS ? undefined : setTimeout(() => machine.close(), timeoutMs);
+      timeoutMs > MAX_TIMER_MS ? undefined : setTimeout(() => void machine.close(), timeoutMs);
     try {
       // The shutdown may end the session before the reply arrives.
       kill(session, 1, signal).catch(() => {});
-      await machine.closed;
+      return await machine.exited;
     } finally {
       clearTimeout(timer);
     }

@@ -50,6 +50,12 @@
   OpenSSL 3.5.10.
 - One published package, `lowland`, holds the kernel, the machine and the guest
   client.
+- **Breaking:** `machine.exited` replaces `machine.closed`. It never rejects and
+  says how the machine ended, as do `guest.shutdown()` and `guest.reboot()`.
+  `machine.close()` returns a promise, so `using` becomes `await using`. It no
+  longer waits for devices: wait for `device.virtio.closed` before using a
+  disk's storage again.
+- `bootMachine()` takes a `signal`, which stops a boot or the running machine.
 - **Breaking:** `virtioDevice()` replaces `VirtioController` and
   `VirtioDeviceOptions` for custom devices, with a new `VirtioDriver`. Drivers
   work on the guest's own memory, and a guest reset waits for them.

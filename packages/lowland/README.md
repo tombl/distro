@@ -79,6 +79,19 @@ await guest.enterRoot("/system");
 `shutdown()` and `reboot()` stop every process, unmount the filesystems and end
 the machine, so a disk keeps everything that was written to it.
 
+## How a machine ends
+
+`machine.exited` says how a machine ended: `poweroff`, `reboot`, `kill`, or
+`crash` with an `error`. It never rejects. A poweroff or reboot waits for the
+devices to close. `machine.close()` pulls the plug and, like a crash, does not
+wait for them. Before using a disk's storage again after either, wait for the
+disk itself:
+
+```js
+await machine.close();
+await root.virtio.closed;
+```
+
 ## Your own devices
 
 `virtioDevice()` makes a device for any virtio driver that the kernel has. Pass

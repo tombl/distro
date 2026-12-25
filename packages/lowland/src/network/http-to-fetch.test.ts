@@ -50,8 +50,7 @@ async function with_guest(options: NetworkOptions, fn: (guest: NetworkedGuest) =
     await fn({ ...guest, network: attachment });
   } finally {
     network.close();
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 }
 
