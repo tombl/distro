@@ -24,6 +24,8 @@
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
 - Programs can share in-memory files with `memfd_create()` and seal them. They
   use them with `read()` and `write()`, as there is no `mmap()`.
+- A guest booted with `ip=dhcp` gets its address and gateway by DHCP before init
+  starts.
 
 ### Changed
 
