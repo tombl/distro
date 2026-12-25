@@ -116,10 +116,34 @@ const PORTS: readonly Port[] = [
     patches: ["gix-commitgraph"],
   },
   {
+    name: "gix-commitgraph",
+    version: "0.42.0",
+    checksum: "60b53b700d2a506cf98075099df1fcc0558265cbb47fd86bc6d03c231e4bd72a",
+    patches: ["gix-commitgraph-0.42"],
+  },
+  {
+    name: "gix-commitgraph",
+    version: "0.43.0",
+    checksum: "cf9c1d5c9411f84b5e61edff9190542bec56e56d7643dd282c6c8befc9d7e80c",
+    patches: ["gix-commitgraph-0.42"],
+  },
+  {
     name: "gix-index",
     version: "0.53.0",
     checksum: "36d45f82ec5a4d7542ea595e9ad16e03e26c8cb4f221e5bc9fcdcf469f63a681",
     patches: ["gix-index"],
+  },
+  {
+    name: "gix-index",
+    version: "0.58.0",
+    checksum: "06bfc736774a623307eda890c918d308ef5acd37402bde2d6768fccb1f6ecb5d",
+    patches: ["gix-index-0.58"],
+  },
+  {
+    name: "gix-index",
+    version: "0.59.0",
+    checksum: "0dd26a69f9f1dc3d41140472d1494cde938a34a5ace620c2945df99a4317b628",
+    patches: ["gix-index-0.58"],
   },
   {
     name: "gix-odb",
@@ -128,16 +152,52 @@ const PORTS: readonly Port[] = [
     patches: ["gix-odb"],
   },
   {
+    name: "gix-odb",
+    version: "0.87.0",
+    checksum: "941b5b99fed282a5b05b54ea486c36c76b558afe151e6804c3acdd5c8f3c3459",
+    patches: ["gix-odb-0.87"],
+  },
+  {
+    name: "gix-odb",
+    version: "0.88.0",
+    checksum: "aa609d917320d748466e5be7f65243cdbb42f94eedc3d041d5ee3549d42c6c8e",
+    patches: ["gix-odb-0.87"],
+  },
+  {
     name: "gix-pack",
     version: "0.72.0",
     checksum: "ca3e7f1726cd2c0cd1cf1fc20be8a8e623f0b163f1f8d6fc836cfb9bc8cd758b",
     patches: ["gix-pack"],
   },
   {
+    name: "gix-pack",
+    version: "0.77.0",
+    checksum: "e2ef461798b1e6cb652192c69dfc9658dfc1bab457ef812dd1ab85d75104cbef",
+    patches: ["gix-pack-0.77"],
+  },
+  {
+    name: "gix-pack",
+    version: "0.78.0",
+    checksum: "d73ec40dd101c3fd10f83037e354ee4ac200f81cd45c39e63d517d3fc03a186a",
+    patches: ["gix-pack-0.78", "gix-pack-0.77"],
+  },
+  {
     name: "gix-ref",
     version: "0.65.0",
     checksum: "9bbfbce1dfd7d7f8469ddef6d3518376aff664348f153cbe0fc3e58ef993d24e",
     patches: ["gix-ref"],
+  },
+  {
+    name: "gix-ref",
+    version: "0.69.1",
+    checksum: "68686e4697b9cd15d1b152ef51df870513210ed22938eacc13b3672b76035f13",
+    patches: ["gix-ref-0.69"],
+  },
+  {
+    name: "gix-ref",
+    version: "0.70.0",
+    checksum: "f83eab15f4e13abd04d85b9e1e90f42d6590bdac03e1c2fa244423549b93bee7",
+    patches: ["gix-ref-0.69"],
   },
   {
     name: "grep-searcher",

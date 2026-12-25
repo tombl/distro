@@ -6,3 +6,17 @@ edition = "2021"
 [dependencies]
 gix-commitgraph = { version = "=0.37.1", features = ["sha1"] }
 gix-ref = { version = "=0.65.0", features = ["sha1"] }
+
+# What gix 0.90 uses.
+commitgraph-0-42 = { package = "gix-commitgraph", version = "=0.42.0", features = ["sha1"] }
+index-0-58 = { package = "gix-index", version = "=0.58.0", features = ["sha1"] }
+odb-0-87 = { package = "gix-odb", version = "=0.87.0", features = ["sha1"] }
+pack-0-77 = { package = "gix-pack", version = "=0.77.0", features = ["sha1"] }
+ref-0-69 = { package = "gix-ref", version = "=0.69.1", features = ["sha1"] }
+
+# What gix 0.91 uses.
+commitgraph-0-43 = { package = "gix-commitgraph", version = "=0.43.0", features = ["sha1"] }
+index-0-59 = { package = "gix-index", version = "=0.59.0", features = ["sha1"] }
+odb-0-88 = { package = "gix-odb", version = "=0.88.0", features = ["sha1"] }
+pack-0-78 = { package = "gix-pack", version = "=0.78.0", features = ["sha1"] }
+ref-0-70 = { package = "gix-ref", version = "=0.70.0", features = ["sha1"] }
