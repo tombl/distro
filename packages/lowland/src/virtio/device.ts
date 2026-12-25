@@ -9,8 +9,22 @@ import {
   type VirtqueueCompletion,
 } from "./queue.ts";
 
-/** Virtio hardware for one machine. Each transport belongs to a single machine. */
-export interface VirtioDevice {
+/** An uncompressed newc archive, or an archive that is still loading. */
+export type InitramfsArchive = Uint8Array | PromiseLike<Uint8Array>;
+
+/**
+ * What a device brings to one machine. Records can be spread and combined
+ * freely, but a transport belongs to a single machine, even across copies.
+ */
+export interface Device {
+  readonly virtio?: VirtioTransport;
+  /** Kernel command-line arguments. */
+  readonly args?: readonly string[];
+  readonly initramfs?: readonly InitramfsArchive[];
+}
+
+/** A device that contributes live hardware to the virtio bus. */
+export interface VirtioDevice extends Device {
   readonly virtio: VirtioTransport;
 }
 

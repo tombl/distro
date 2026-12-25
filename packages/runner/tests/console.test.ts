@@ -1,4 +1,5 @@
-import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
+import { blockDevice, consoleDevice } from "lowland/devices";
+import { bootMachine } from "lowland/machine";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -38,8 +39,8 @@ test("console preserves input queued before boot", { timeout: 45_000 }, async (t
   });
   const machine = await bootMachine({
     cpus: 1,
-    plugins: [root, consoleDevice(input, output_sink(output))],
-    initcpio: readFile(initramfs),
+    devices: [root, consoleDevice(input, output_sink(output))],
+    initramfs: [readFile(initramfs)],
   });
   t.after(() => machine.close());
 

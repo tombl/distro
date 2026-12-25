@@ -6,6 +6,8 @@
 // the kernel, into a bundle that never boots one.
 
 export {
+  type Device,
+  type InitramfsArchive,
   type VirtioContext,
   type VirtioDevice,
   type VirtioDriver,

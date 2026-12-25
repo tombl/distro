@@ -6,7 +6,7 @@ import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
 import { blob_storage } from "../../../../test/storage.ts";
 import { build, file, merge, tree } from "../../../build/index.ts";
-import { blockDevice } from "../../../machine/index.ts";
+import { blockDevice } from "../../../devices/index.ts";
 import { apkTools, busybox, lib } from "../../index.ts";
 
 const words = lib.pkg(() => ({

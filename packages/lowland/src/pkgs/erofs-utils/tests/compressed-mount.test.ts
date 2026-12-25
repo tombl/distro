@@ -6,7 +6,7 @@ import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
 import { blob_storage } from "../../../../test/storage.ts";
 import { build, exec, merge } from "../../../build/index.ts";
-import { blockDevice } from "../../../machine/index.ts";
+import { blockDevice } from "../../../devices/index.ts";
 import { busybox, erofsUtils, lib } from "../../index.ts";
 import pin from "./lz4.json" with { type: "json" };
 

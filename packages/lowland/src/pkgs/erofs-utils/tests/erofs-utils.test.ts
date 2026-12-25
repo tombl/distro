@@ -5,7 +5,7 @@ import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
 import { memory_storage } from "../../../../test/storage.ts";
-import { blockDevice } from "../../../machine/index.ts";
+import { blockDevice } from "../../../devices/index.ts";
 import { busybox, erofsUtils, lib } from "../../index.ts";
 
 const UUID = "01234567-89ab-cdef-0123-456789abcdef";

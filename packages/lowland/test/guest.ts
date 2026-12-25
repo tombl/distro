@@ -1,13 +1,6 @@
-import {
-  bootMachine,
-  consoleDevice,
-  entropyDevice,
-  ethernetNetwork,
-  type Machine,
-  type Device,
-} from "../src/machine/index.ts";
+import { consoleDevice, entropyDevice, ethernetNetwork } from "../src/devices/index.ts";
+import { bootMachine, type Device, type Machine } from "../src/machine/index.ts";
 import { type Guest, guestAgent, MountFlags } from "../src/guest/index.ts";
-import type { MachinePluginInput } from "../src/machine/plugin.ts";
 import type { Network, NetworkAttachment } from "../src/network/index.ts";
 import { network_on } from "../src/network/network.ts";
 import { resolve4 } from "node:dns/promises";
@@ -39,11 +32,8 @@ export interface TestFixture {
 }
 
 /** Boots the EROFS test system beneath a writable overlay. Its disk is /dev/vda. */
-export async function boot_system(
-  plugins: readonly MachinePluginInput[] = [],
-  agent = guestAgent(),
-) {
-  const machine = await bootMachine({ cpus: 1, plugins: [root_device(), agent, ...plugins] });
+export async function boot_system(devices: readonly Device[] = [], agent = guestAgent()) {
+  const machine = await bootMachine({ cpus: 1, devices: [root_device(), agent, ...devices] });
   const guest = await agent.init(machine);
   for (const path of ["/lower", "/overlay", "/system"]) await guest.fs.mkdir(path);
   await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });

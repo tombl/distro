@@ -1,10 +1,6 @@
 import { vsockDevice, type VsockDevice } from "../devices/vsock.ts";
 import type { Machine, MachineExit } from "../machine/boot.ts";
-import {
-  machinePlugin,
-  type MachinePlugin,
-  type MachinePluginProvider,
-} from "../machine/plugin.ts";
+import type { VirtioDevice } from "../virtio/index.ts";
 import { MountFlags, ProtocolError, SIG, UnmountFlags } from "./abi.ts";
 import {
   create_guest_client,
@@ -23,12 +19,12 @@ import { chdir, kill, pivot_root } from "./syscalls.ts";
 let agent_initramfs: Promise<Uint8Array<ArrayBuffer>> | undefined;
 
 function load_agent_initramfs() {
-  const url = new URL("../../agent.cpio", import.meta.url);
-  return (agent_initramfs ??= platform.read(url).catch((error: unknown) => {
-    // Let the next boot try again.
-    agent_initramfs = undefined;
-    throw error;
-  }));
+  if (!agent_initramfs) {
+    agent_initramfs = platform.read(new URL("../../agent.cpio", import.meta.url));
+    // Let the next agent try again. The boot reports the error.
+    agent_initramfs.catch(() => (agent_initramfs = undefined));
+  }
+  return agent_initramfs;
 }
 
 async function collect(stream: ReadableStream<Uint8Array>) {
@@ -59,10 +55,10 @@ export interface PowerOptions {
 
 /**
  * The guest agent, which runs as PID 1 from an initramfs, and the vsock device
- * that reaches it. Pass it to `bootMachine()` as a plugin, then call
+ * that reaches it. Pass it to `bootMachine()` as a device, then call
  * {@link GuestAgent.init}.
  */
-export interface GuestAgent extends MachinePluginProvider {
+export interface GuestAgent extends VirtioDevice {
   /** Shared with the application. Ports 1024 and 1025 belong to the agent. */
   readonly vsock: VsockDevice;
   /**
@@ -132,13 +128,6 @@ export async function connect_session(vsock: VsockDevice, signal: AbortSignal) {
 
 /** Creates the agent for one machine. Pass an existing vsock device to share it. */
 export function guestAgent(vsock = vsockDevice()): GuestAgent {
-  const plugin: MachinePlugin = {
-    async configure(setup) {
-      // Add the vsock before loading the agent, so that a failed load closes it.
-      setup.devices.add(vsock);
-      setup.initramfs.add(await load_agent_initramfs());
-    },
-  };
   let connecting = false;
   let active: GuestSession | undefined;
 
@@ -165,6 +154,8 @@ export function guestAgent(vsock = vsockDevice()): GuestAgent {
   }
 
   return {
+    virtio: vsock.virtio,
+    initramfs: [load_agent_initramfs()],
     vsock,
     connect,
     async init(machine, options) {
@@ -191,7 +182,6 @@ export function guestAgent(vsock = vsockDevice()): GuestAgent {
         throw error;
       }
     },
-    [machinePlugin]: () => plugin,
   };
 }
 

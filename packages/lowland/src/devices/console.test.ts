@@ -3,7 +3,7 @@
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { boot_system } from "../../test/guest.ts";
-import { consoleDevice } from "../machine/index.ts";
+import { consoleDevice } from "./index.ts";
 
 test("endless input is read only until the guest's buffers are full", async () => {
   let chunks = 0;
