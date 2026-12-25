@@ -29,6 +29,7 @@ const WEB: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "mio",
   "page_size",
   "sysinfo",
+  "tokio",
 ]);
 
 /** Whether a crate's tests for WebAssembly mean a web page, see `UNPACK` in cargo.ts. */
@@ -311,6 +312,21 @@ const PORTS: readonly Port[] = [
     version: "0.4.46",
     checksum: "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840",
     patches: ["tar"],
+  },
+  {
+    name: "tokio",
+    version: "1.46.1",
+    checksum: "0cc3a2344dafbe23a245241fe8b09735b521110d30fcefbbd5feb1797ca35d17",
+  },
+  {
+    name: "tokio",
+    version: "1.54.1",
+    checksum: "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3",
+  },
+  {
+    name: "tokio",
+    version: "1.55.0",
+    checksum: "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e",
   },
 ];
 
