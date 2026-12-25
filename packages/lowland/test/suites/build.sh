@@ -92,6 +92,15 @@ gawk)
     variable test $group
   done | grep -v '^$' | sort -u >LIST
   ;;
+git)
+  # The recipe's options. Without curl, whose tests need Apache.
+  set -- prefix=/usr CC=cc AR=ar CFLAGS="-O2 $CPPFLAGS" LDFLAGS="$LDFLAGS" SHELL_PATH=/bin/sh \
+    PERL_PATH=/usr/bin/perl NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 NO_OPENSSL=1 NO_PERL=1 \
+    NO_PYTHON=1 NO_REGEX=1 NO_RUST=1 NO_TCLTK=1 LINK_FUZZ_PROGRAMS=
+  if [ -n "$LOWLAND" ]; then set -- "$@" NO_MMAP=1 NO_POSIX_GOODIES=1; fi
+  make -j"$CORES" "$@"
+  (cd t && ls t[0-9]*.sh) | sed 's/\.sh$//' >LIST
+  ;;
 jq)
   configure --disable-shared --disable-docs --with-oniguruma=builtin
   make -j"$CORES"

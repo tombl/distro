@@ -125,6 +125,46 @@ gawk)
     log "$scratch/log"
   done
   ;;
+git)
+  # The tests write beside themselves unless told otherwise.
+  export TEST_OUTPUT_DIRECTORY="$scratch" TEST_NO_MALLOC_CHECK=1
+  cd $source/t || exit
+  for part; do
+    timeout -s KILL "$limit" sh "./$part.sh" -v </dev/null >"$scratch/log" 2>&1
+    [ $? -ne 137 ] || echo "not ok - timed out" >>"$scratch/log"
+    tr -cd '\11\12\40-\176' <"$scratch/log" | cut -c1-300 | awk -v part="$part" '
+      function report(result, text) {
+        ran = 1
+        print "@ " result " " part ": " text
+      }
+      # The output of a test comes first, and then its result.
+      /^(not )?ok [0-9]+ (-|# skip) / || /^not ok - timed out/ {
+        result = /^ok/ ? "PASS" : "FAIL"
+        # "ok 3 # skip name (missing PREREQUISITE)"
+        if (/^ok [0-9]+ # skip /) {
+          result = "SKIP"
+          sub(/# skip /, "- ")
+          sub(/ \([^()]*\)$/, "")
+        }
+        if (/ # TODO known breakage$/) result = result == "PASS" ? "XPASS" : "XFAIL"
+        if (/ # TODO known breakage vanished$/) result = "XPASS"
+        sub(/^(not )?ok /, ""); sub(/ # TODO known breakage.*/, "")
+        report(result, $0)
+        if (result == "FAIL") for (i = lines > 60 ? lines - 60 : 0; i < lines; i++) print "| " kept[i]
+        lines = 0
+        next
+      }
+      /^1\.\.0 # SKIP/ { report("SKIP", "all") }
+      /^(FATAL|error): / && !ran { fatal = 1 }
+      { kept[lines++] = $0 }
+      END {
+        if (!ran) report("ERROR", "no test ran")
+        if (!ran || fatal) for (i = lines > 60 ? lines - 60 : 0; i < lines; i++) print "| " kept[i]
+      }'
+    chmod -R u+rwx "$scratch"/trash* 2>/dev/null
+    rm -rf "$scratch"/trash*
+  done
+  ;;
 jq)
   # shtest runs "script -qec", and BusyBox does not know -e.
   mkdir "$scratch/bin"
