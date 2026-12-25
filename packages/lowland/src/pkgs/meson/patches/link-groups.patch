@@ -1,0 +1,17 @@
+wasm-ld always searches archives as if they were in a group, and has no
+argument for it, so don't give it --start-group.
+
+--- a/mesonbuild/compilers/mixins/clike.py
++++ b/mesonbuild/compilers/mixins/clike.py
+@@ -81,7 +81,10 @@
+         # This covers all ld.bfd, ld.gold, ld.gold, and xild on Linux, which
+         # all act like (or are) gnu ld
+         # TODO: this could probably be added to the DynamicLinker instead
+-        if isinstance(self.compiler.linker, (GnuLikeDynamicLinkerMixin, SolarisDynamicLinker, CompCertDynamicLinker)):
++        # wasm-ld always searches archives that way, and has no such argument.
++        machine = self.compiler.environment.machines[self.compiler.for_machine]
++        if (isinstance(self.compiler.linker, (GnuLikeDynamicLinkerMixin, SolarisDynamicLinker, CompCertDynamicLinker))
++                and not machine.cpu_family.startswith('wasm')):
+             group_start = -1
+             group_end = -1
+             for i, each in enumerate(new):
