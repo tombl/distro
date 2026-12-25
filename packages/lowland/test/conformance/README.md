@@ -46,8 +46,8 @@ Most likely to matter to a real program first.
 | config | A kernel option is off, such as inotify, fanotify, IPv6, Landlock or AIO. |
 | shm | `shm_open()` finds no `/dev/shm`. |
 | loop | A thread that makes no system calls can't be interrupted, not even by `SIGKILL`. |
-| tmpfs | tmpfs is the simple one for kernels without an MMU: no size limit, leases, file flags or option checks. |
-| direct | `O_DIRECT` and `vmsplice()` need to pin the program's memory, which the kernel can't, and fail with `EFAULT`. |
+| tmpfs | tmpfs is the simple one for kernels without an MMU: no size limit or option checks. |
+| direct | `vmsplice()` needs to pin the program's memory, which the kernel can't, and fails with `EFAULT`. |
 | altstack | `sigaltstack()` fails with `ENOSYS`: handlers run on the stack the engine manages. |
 | sysvipc | System V message queues, semaphores and shared memory are off in the kernel. |
 | clone3 | `clone3()` stops the machine. |

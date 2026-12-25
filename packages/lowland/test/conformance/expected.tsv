@@ -55,16 +55,14 @@ ltp/fanotify22	skip	skip	native
 ltp/fanotify23	pass	skip	config
 ltp/fanotify25	pass	fail	config
 ltp/fcntl12	pass	fail	fork
-ltp/fcntl23	pass	fail	tmpfs
 ltp/fcntl24	skip	skip	native
 ltp/fcntl25	skip	skip	native
 ltp/fcntl26	skip	skip	native
-ltp/fcntl27	pass	fail	tmpfs
 ltp/fcntl32	skip	skip	native
 ltp/fcntl38	pass	fail	config
 ltp/fcntl39	pass	fail	config
 ltp/fdatasync03	pass	skip	test
-ltp/file_attr01	pass	fail	tmpfs
+ltp/file_attr01	pass	fail	memory
 ltp/file_attr02	skip	skip	native
 ltp/file_attr03	skip	skip	native
 ltp/fmtmsg01	fail	fail	native
@@ -150,7 +148,7 @@ ltp/landlock06	pass	skip	config
 ltp/landlock07	pass	skip	config
 ltp/listmount04	pass	fail	memory
 ltp/listxattr04	skip	skip	native
-ltp/lseek11	pass	skip	tmpfs
+ltp/lseek11	pass	fail	tmpfs
 ltp/lsm_get_self_attr01	skip	skip	native
 ltp/lsm_get_self_attr02	skip	skip	native
 ltp/lsm_get_self_attr03	skip	skip	native
@@ -203,13 +201,11 @@ ltp/prctl07	skip	skip	native
 ltp/prctl08	pass	fail	signature
 ltp/prctl09	pass	flaky	timing
 ltp/prctl10	pass	skip	arch
-ltp/preadv03	pass	fail	direct
 ltp/preadv203	skip	skip	native
 ltp/profil01	skip	skip	native
 ltp/pselect01	fail	flaky	native
 ltp/pwrite02	pass	fail	memory
 ltp/pwrite04	fail	fail	native
-ltp/pwritev03	pass	fail	direct
 ltp/readlink03	fail	fail	native
 ltp/readlinkat02	fail	fail	native
 ltp/recvmsg02	pass	skip	config
@@ -248,7 +244,6 @@ ltp/setsockopt06	skip	skip	native
 ltp/setsockopt07	skip	skip	native
 ltp/setsockopt08	skip	skip	native
 ltp/setsockopt09	skip	skip	native
-ltp/setxattr03	pass	fail	tmpfs
 ltp/sgetmask01	skip	skip	native
 ltp/shmat01	pass	fail	sysvipc
 ltp/shmat02	pass	fail	sysvipc
@@ -279,6 +274,7 @@ ltp/sockioctl01	pass	fail	memory
 ltp/ssetmask01	skip	skip	native
 ltp/stat04	fail	fail	native
 ltp/statmount07	pass	fail	memory
+ltp/statx04	pass	fail	tmpfs
 ltp/statx05	skip	skip	native
 ltp/statx06	skip	skip	native
 ltp/statx07	skip	skip	native
@@ -300,7 +296,6 @@ ltp/timer_gettime01	pass	fail	memory
 ltp/timer_settime01	pass	fail	loop
 ltp/ulimit01	fail	fail	native
 ltp/umount02	pass	fail	memory
-ltp/unlink09	pass	fail	tmpfs
 ltp/unshare03	pass	fail	clone3
 ltp/unshare04	pass	fail	clone3
 ltp/unshare05	pass	fail	clone3
