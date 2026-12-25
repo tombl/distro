@@ -10,6 +10,9 @@
 #include "src/objects/code-kind.h"
 
 namespace v8::internal {
+namespace wasm {
+struct WasmCompilationResult;
+}  // namespace wasm
 class Code;
 class OptimizedCompilationInfo;
 namespace compiler {
@@ -19,7 +22,11 @@ namespace turboshaft {
 class PipelineData;
 
 #if V8_HOST_ARCH_WASM32
-inline bool WritesWasm(CodeKind kind) { return kind == CodeKind::TURBOFAN_JS; }
+inline bool WritesWasm(CodeKind kind) {
+  return kind == CodeKind::TURBOFAN_JS || kind == CodeKind::WASM_FUNCTION ||
+         kind == CodeKind::WASM_TO_JS_FUNCTION ||
+         kind == CodeKind::JS_TO_WASM_FUNCTION;
+}
 #else
 inline bool WritesWasm(CodeKind kind) { return false; }
 #endif
@@ -36,6 +43,13 @@ bool WriteWasmFunction(PipelineData* data, const CallDescriptor* descriptor);
 // and after that only gives each call and each deoptimization a pc for the
 // stack walker and the deoptimizer to look up.
 MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData* data);
+#if V8_ENABLE_WEBASSEMBLY
+// The same for functions of WebAssembly modules and wrappers of their imports.
+// Threads share these, and src/wasm/wasm-chunk-loader.h loads them when
+// they are first called.
+wasm::WasmCompilationResult FinishSharedWasmFunction(
+    OptimizedCompilationInfo* info);
+#endif  // V8_ENABLE_WEBASSEMBLY
 
 }  // namespace turboshaft
 }  // namespace compiler

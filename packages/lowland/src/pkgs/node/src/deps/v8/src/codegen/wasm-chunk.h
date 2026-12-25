@@ -43,8 +43,10 @@ struct Function {
   size_t code_at = 0;  // Where the code is in the finished module.
 };
 
+// The first {slots} functions get table slots; the others are only called by
+// those.
 Bytes BuildModule(const std::vector<Bytes>& types,
-                  std::vector<Function>* functions);
+                  std::vector<Function>* functions, uint32_t slots = 1);
 
 // Loads a module with {count} functions into consecutive slots and returns the
 // first, or 0. Runs on the isolate's thread.

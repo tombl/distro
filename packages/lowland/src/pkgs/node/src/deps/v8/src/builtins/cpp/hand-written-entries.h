@@ -526,7 +526,11 @@ REGEXP(RegExpInterpreterTrampoline, IrregexpInterpreter)
 REGEXP(RegExpExperimentalTrampoline, ExperimentalRegExp)
 #undef REGEXP
 
-void Builtins_WasmCEntry() { v8_unreachable("WasmCEntry"); }
+// Stacks don't switch here, so this is the same as for other callers.
+u32 Builtins_WasmCEntry(u32 function, u32 argc, u32 context) {
+  return Builtins_CEntry_Return1_ArgvOnStack_NoBuiltinExit(function, argc,
+                                                           context);
+}
 void Builtins_DirectCEntry() { v8_unreachable("DirectCEntry"); }
 
 // --- On-stack replacement ----------------------------------------------------

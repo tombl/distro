@@ -1,7 +1,7 @@
 build: compile Node for WebAssembly
 
 diff --git a/common.gypi b/common.gypi
-index 87281135b6ce..0a8de75914a1 100644
+index 87281135b6ce..3bf327948874 100644
 --- a/common.gypi
 +++ b/common.gypi
 @@ -122,7 +122,7 @@
@@ -13,6 +13,16 @@ index 87281135b6ce..0a8de75914a1 100644
          'v8_enable_pointer_compression': 0,
          'v8_enable_pointer_compression_shared_cage': 0,
          'v8_enable_31bit_smis_on_64bit_arch': 0,
+@@ -697,7 +697,8 @@
+           # image too. Every object in a PIE must be built with `-fPIC` or
+           # `-fPIE`. PIE flags should not apply to shared library objects,
+           # like addons. `--fully-static` uses `-static-pie`, see configure.py.
+-          [ 'OS=="linux" and configuring_node', {
++          # There is no PIE for WebAssembly, and -fPIE makes V8 2% larger.
++          [ 'OS=="linux" and configuring_node and target_arch!="wasm32"', {
+             'target_conditions': [
+               ['_type=="executable"', {
+                 'ldflags': [ '-pie' ],
 diff --git a/configure.py b/configure.py
 index ecd325186ac7..bb56dbb31924 100755
 --- a/configure.py

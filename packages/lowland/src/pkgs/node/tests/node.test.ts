@@ -12,7 +12,13 @@ async function start(t: TestContext) {
   const file = (name: string) => host(new URL(name, import.meta.url));
   const root = merge(
     lib.install(node(), busybox()),
-    tree({ "/batteries.mjs": file("batteries.mjs"), "/hot.mjs": file("hot.mjs") }),
+    tree({
+      "/batteries.mjs": file("batteries.mjs"),
+      "/hot.mjs": file("hot.mjs"),
+      "/regexps.mjs": file("regexps.mjs"),
+      "/webassembly.mjs": file("webassembly.mjs"),
+      "/types.ts": file("types.ts"),
+    }),
   );
   return boot(t, root, options, { cpus: 2 });
 }
@@ -29,6 +35,34 @@ test("optimized functions compute what the interpreter does", async (t) => {
   const interpreted = await guest.text(["node", "--no-turbofan", "/hot.mjs"]);
   assert.match(interpreted, /^[0-9a-f]{8}\n$/);
   assert.equal(await guest.text(["node", "/hot.mjs"]), interpreted);
+});
+
+test("compiled regular expressions match what the interpreter does", async (t) => {
+  const guest = await start(t);
+  const run = (...flags: string[]) =>
+    guest.text(["node", "--allow-natives-syntax", ...flags, "/regexps.mjs"]);
+  const [sum, compiled] = (await run("--regexp-interpret-all")).trim().split(" ");
+  assert.equal(compiled, "0/26");
+  assert.equal(await run(), `${sum} 26/26\n`);
+});
+
+test("WebAssembly works, with fetch(), which needs it", async (t) => {
+  const guest = await start(t);
+  const { status, stderr } = await guest.run(["node", "/webassembly.mjs"]);
+  assert.equal(new TextDecoder().decode(stderr), "");
+  assert.equal(status.code, 0);
+});
+
+test("a TypeScript file runs", async (t) => {
+  const guest = await start(t);
+  assert.equal(await guest.text(["node", "/types.ts"]), "hello types\n");
+});
+
+test("Intl knows more languages than English", async (t) => {
+  const guest = await start(t);
+  const script =
+    'new Intl.NumberFormat("de").format(1234.5) + new Date(0).toLocaleDateString("fr", { month: "long", timeZone: "UTC" })';
+  assert.equal(await guest.text(["node", "-p", script]), "1.234,5janvier\n");
 });
 
 test("npm packs a package and installs it", async (t) => {

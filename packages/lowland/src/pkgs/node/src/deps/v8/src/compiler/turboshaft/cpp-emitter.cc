@@ -105,7 +105,9 @@ std::string ReturnType(const CallDescriptor* d) {
   if (d->ReturnCount() == 1) {
     return CType(d->GetReturnType(0).representation());
   }
-  CHECK_EQ(d->ReturnCount(), 2);
+  // Only wrappers in machine code can use the results of the generic WebAssembly
+  // wrappers.
+  if (d->ReturnCount() > 2) return "void";
   for (int i = 0; i < 2; ++i) {
     CHECK_EQ(0, strcmp(CType(d->GetReturnType(i).representation()), "u32"));
   }
@@ -698,7 +700,6 @@ class CppEmitter {
         return Set(op, in(0));
       case Opcode::kWordBinop: {
         const WordBinopOp& b = op.Cast<WordBinopOp>();
-        CHECK_EQ(b.rep, WordRepresentation::Word32());
         using K = WordBinopOp::Kind;
         const char* o = nullptr;
         switch (b.kind) {
@@ -708,6 +709,9 @@ class CppEmitter {
           case K::kBitwiseAnd: o = "&"; break;
           case K::kBitwiseOr: o = "|"; break;
           case K::kBitwiseXor: o = "^"; break;
+          default: CHECK_EQ(b.rep, WordRepresentation::Word32());
+        }
+        switch (b.kind) {
           case K::kSignedMulOverflownBits:
             return Set(op, "(u32)(((i64)(i32)" + in(0) + " * (i32)" + in(1) +
                                ") >> 32)");
@@ -721,27 +725,31 @@ class CppEmitter {
             return Set(op, "v8_smod(" + in(0) + ", " + in(1) + ")");
           case K::kUnsignedMod:
             return Set(op, "v8_umod(" + in(0) + ", " + in(1) + ")");
+          default:
+            break;
         }
         return Set(op, in(0) + " " + o + " " + in(1));
       }
       case Opcode::kShift: {
         const ShiftOp& s = op.Cast<ShiftOp>();
-        CHECK_EQ(s.rep, WordRepresentation::Word32());
-        std::string count = "(" + in(1) + " & 31)";
+        bool wide = s.rep == WordRepresentation::Word64();
+        std::string count = "(" + in(1) + (wide ? " & 63)" : " & 31)");
+        std::string rotate =
+            wide ? "64(" + in(0) + ", " + count + ")"
+                 : "32(" + in(0) + ", " + count + ")";
         switch (s.kind) {
           case ShiftOp::Kind::kShiftRightArithmeticShiftOutZeros:
           case ShiftOp::Kind::kShiftRightArithmetic:
-            return Set(op, "(u32)((i32)" + in(0) + " >> " + count + ")");
+            return Set(op, (wide ? "(u64)((i64)" : "(u32)((i32)") + in(0) +
+                               " >> " + count + ")");
           case ShiftOp::Kind::kShiftRightLogical:
             return Set(op, in(0) + " >> " + count);
           case ShiftOp::Kind::kShiftLeft:
             return Set(op, in(0) + " << " + count);
           case ShiftOp::Kind::kRotateRight:
-            return Set(op, "__builtin_rotateright32(" + in(0) + ", " + count +
-                               ")");
+            return Set(op, "__builtin_rotateright" + rotate);
           case ShiftOp::Kind::kRotateLeft:
-            return Set(op,
-                       "__builtin_rotateleft32(" + in(0) + ", " + count + ")");
+            return Set(op, "__builtin_rotateleft" + rotate);
         }
         UNREACHABLE();
       }
@@ -819,7 +827,9 @@ class CppEmitter {
             const char* o =
                 c.kind == ComparisonOp::Kind::kSignedLessThan ? " < " : " <= ";
             if (is_float) return Set(op, in(0) + o + in(1));
-            return Set(op, "(i32)" + in(0) + o + "(i32)" + in(1));
+            const char* t =
+                c.rep == RegisterRepresentation::Word64() ? "(i64)" : "(i32)";
+            return Set(op, t + in(0) + o + t + in(1));
           }
         }
         UNREACHABLE();
@@ -1134,7 +1144,7 @@ bool EmitsCppBuiltins() {
 
 void EmitCppBuiltin(PipelineData* data, const CallDescriptor* descriptor) {
   Builtin builtin = data->info()->builtin();
-  if (!Builtins::IsBuiltinId(builtin)) return;
+  if (!Builtins::IsBuiltinId(builtin) || descriptor->ReturnCount() > 2) return;
   CppEmitter emitter(data, descriptor, builtin);
   std::string code = emitter.Emit();
   std::string leave = emitter.needs_frame() ? "#define LEAVE (v8_sp = entry_sp, v8_fp = parent_fp)\n"

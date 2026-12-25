@@ -16,6 +16,9 @@ const PATCHES = [
   "05-v8-turbofan",
   "06-v8-flags",
   "07-build-link",
+  "08-v8-wasm",
+  "09-v8-regexp",
+  "10-icu",
 ];
 
 // Files that Node doesn't have, at their path in its tree.
@@ -33,11 +36,15 @@ const FILES = [
   "deps/v8/src/compiler/turboshaft/wasm-writer.h",
   "deps/v8/src/execution/arm/wasm-host-call.h",
   "deps/v8/src/heap/base/asm/wasm32/push_registers.cc",
+  "deps/v8/src/regexp/wasm/regexp-macro-assembler-wasm.cc",
+  "deps/v8/src/regexp/wasm/regexp-macro-assembler-wasm.h",
+  "deps/v8/src/wasm/wasm-chunk-loader.cc",
+  "deps/v8/src/wasm/wasm-chunk-loader.h",
 ];
 
 // Nothing here is built, and the whole source is more than a step can put out.
 const UNUSED = [
-  ...["openssl/openssl", "openssl/config", "icu-small", "LIEF", "crates", "zlib"].map(
+  ...["openssl/openssl", "openssl/config", "LIEF", "crates", "zlib"].map(
     (name) => `*/deps/${name}`,
   ),
   // The build of V8 reads test/torque.
@@ -58,27 +65,39 @@ export const src = /* @__PURE__ */ merge(
   ),
 );
 
-// V8 has no WebAssembly port. During the build it generates its builtins and
+// V8 has no port to WebAssembly. During the build it generates its builtins and
 // the bytecode interpreter as C++, which is compiled into Node. Once a function
 // is hot, Turbofan writes it as a WebAssembly module, and tmap() loads that.
+// Regular expressions, and WebAssembly inside of Node, are compiled the same way.
 //
-// Left out: Intl, whose data is large; the inspector, amaro, ffi and LIEF;
-// and WebAssembly inside of Node, with what needs it, such as fetch().
+// The options are those of Node's own releases, except for:
+//   --dest-os           gyp takes a compiler for WebAssembly to mean that this
+//                       isn't Linux.
+//   --prefix, --shared-openssl, --shared-zlib, --openssl-use-def-ca-store
+//                       as in Alpine and Debian: we have these packages. Node's
+//                       copies of the other libraries stay, since we have none
+//                       or don't use them elsewhere.
+//   --without-lief      `node --build-sea` uses it to add to ELF, Mach-O and PE
+//                       programs. Ours are none of these.
 //
-// gyp takes a compiler for WebAssembly to mean that this isn't Linux.
+// configure turns these off by itself:
+//   ffi                 needs dlopen(), and libffi has no WebAssembly port.
+//   Maglev, Sparkplug   write machine code.
+//   Temporal            is written in Rust, and there is no cargo package yet.
 export const CONFIGURE = `
-    python3 ./configure.py --dest-os=linux --prefix=/usr --fully-static \\
+    python3 ./configure.py --dest-os=linux --prefix=/usr \\
       --shared-openssl --shared-zlib --openssl-use-def-ca-store \\
-      --without-intl --without-inspector --without-amaro --without-ffi --without-lief \\
-      --without-node-snapshot --without-node-code-cache \\
-      --v8-disable-maglev --v8-disable-temporal-support --v8-disable-object-print \\
-      -Dv8_postmortem_support=0
+      --without-lief
 `;
 
 export const ENV = {
   // configure looks for gcc.
   CC: "cc",
   CXX: "c++",
+  // Without our -O2, which would come after Node's -O3.
+  CFLAGS: "",
+  // Abseil's headers give 88 warnings in every file of V8.
+  CXXFLAGS: "-Wno-deprecated-attributes",
   // JavaScript's recursion uses more of the stack than a C program's.
   LDFLAGS: "-Wl,-z,stack-size=4194304",
 };

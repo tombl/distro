@@ -60,7 +60,9 @@ void AppendSection(Bytes* out, uint8_t id, const Bytes& content) {
 }
 
 Bytes MakeType(const Bytes& parameters, const Bytes& results) {
-  Bytes type = {0x60};
+  Bytes type;
+  type.reserve(parameters.size() + results.size() + 5);
+  type.push_back(0x60);
   AppendU32(&type, static_cast<uint32_t>(parameters.size()));
   type.insert(type.end(), parameters.begin(), parameters.end());
   AppendU32(&type, static_cast<uint32_t>(results.size()));
@@ -69,7 +71,7 @@ Bytes MakeType(const Bytes& parameters, const Bytes& results) {
 }
 
 Bytes BuildModule(const std::vector<Bytes>& types,
-                  std::vector<Function>* functions) {
+                  std::vector<Function>* functions, uint32_t slots) {
   Bytes out = {0, 'a', 's', 'm', 1, 0, 0, 0};
   Bytes type_section;
   AppendU32(&type_section, static_cast<uint32_t>(types.size()));
@@ -98,13 +100,11 @@ Bytes BuildModule(const std::vector<Bytes>& types,
   uint32_t count = static_cast<uint32_t>(functions->size());
   Bytes declarations;
   AppendU32(&declarations, count);
-  // At __table_base: every function in order.
+  for (const Function& f : *functions) AppendU32(&declarations, f.type);
+  // At __table_base.
   Bytes elements = {1, 0, 0x23, 0, 0x0b};
-  AppendU32(&elements, count);
-  for (uint32_t i = 0; i < count; ++i) {
-    AppendU32(&declarations, (*functions)[i].type);
-    AppendU32(&elements, i);
-  }
+  AppendU32(&elements, slots);
+  for (uint32_t i = 0; i < slots; ++i) AppendU32(&elements, i);
   AppendSection(&out, 3, declarations);
   AppendSection(&out, 9, elements);
 
@@ -139,15 +139,15 @@ Address Load(const Bytes& module, size_t count) {
       tmap(nullptr, count, TMAP_NOWAIT, -1,
            static_cast<off_t>(reinterpret_cast<uintptr_t>(module.data())),
            module.size(), 0);
-  if (slot == TMAP_FAILED) {
-    if (v8_flags.trace_opt) PrintF("[wasm-chunk: tmap: %s]\n", strerror(errno));
-    return kNullAddress;
-  }
   if (v8_flags.dump_wasm_chunks) {
     char name[32];
     snprintf(name, sizeof(name), "chunk-%d.wasm",
              static_cast<int>(reinterpret_cast<Address>(slot)));
     WriteBytes(name, module.data(), static_cast<int>(module.size()));
+  }
+  if (slot == TMAP_FAILED) {
+    if (v8_flags.trace_opt) PrintF("[wasm-chunk: tmap: %s]\n", strerror(errno));
+    return kNullAddress;
   }
   return reinterpret_cast<Address>(slot);
 }

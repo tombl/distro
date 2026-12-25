@@ -1,0 +1,41 @@
+icu: write the data as wasm assembly
+
+genccode's header for GCC has ELF sections. The same header with the types
+that LLVM's assembler wants for wasm keeps the full data out of the C
+compiler, which takes more than 2.5 GB for it.
+
+diff --git a/configure.py b/configure.py
+index 3e9046da56c3..02d824aea93b 100755
+--- a/configure.py
++++ b/configure.py
+@@ -2878,6 +2878,10 @@ def configure_intl(o):
+   if flavor == 'win':
+     icu_config['variables']['icu_asm_ext'] = 'obj'
+     icu_config['variables']['icu_asm_opts'] = [ '-o ' ]
++  elif o['variables']['target_arch'] == 'wasm32':
++    # As C, the full data takes the compiler more than 2.5 GB.
++    icu_config['variables']['icu_asm_ext'] = 'S'
++    icu_config['variables']['icu_asm_opts'] = [ '-a', 'gcc-wasm' ]
+   elif with_intl == 'small-icu' or options.cross_compiling:
+     icu_config['variables']['icu_asm_ext'] = 'c'
+     icu_config['variables']['icu_asm_opts'] = []
+diff --git a/deps/icu-small/source/tools/toolutil/pkg_genc.cpp b/deps/icu-small/source/tools/toolutil/pkg_genc.cpp
+index e2ecf079647b..a0c2766c060c 100644
+--- a/deps/icu-small/source/tools/toolutil/pkg_genc.cpp
++++ b/deps/icu-small/source/tools/toolutil/pkg_genc.cpp
+@@ -147,6 +147,15 @@ static const struct AssemblyType {
+ 
+         ".long ",".size %s, .-%s\n",HEX_0X
+     },
++    {"gcc-wasm",
++        ".globl %s\n"
++        "\t.section .rodata.%s,\"\",@\n"
++        "\t.balign 16\n"
++        "\t.type %s,@object\n"
++        "%s:\n\n",
++
++        ".long ",".size %s, .-%s\n",HEX_0X
++    },
+     {"gcc-darwin",
+         /*"\t.section __TEXT,__text,regular,pure_instructions\n"
+         "\t.section __TEXT,__picsymbolstub1,symbol_stubs,pure_instructions,32\n"*/

@@ -34,12 +34,21 @@
 #include "src/execution/isolate.h"
 #include "src/objects/deoptimization-data-inl.h"
 #include "src/roots/roots-inl.h"
+#if V8_ENABLE_WEBASSEMBLY
+#include "src/codegen/source-position-table.h"
+#include "src/wasm/function-compiler.h"
+#include "src/wasm/wasm-chunk-loader.h"
+#include "src/wasm/wasm-engine.h"
+#include "src/wasm/wasm-objects.h"
+#include "src/wasm/wasm-opcodes.h"
+#endif  // V8_ENABLE_WEBASSEMBLY
 
 #if V8_HOST_ARCH_WASM32
 
 // From src/builtins/cpp/prelude.h. mksnapshot doesn't have these.
 #define WEAK __attribute__((weak))
 extern WEAK __thread uint32_t v8_fp;
+extern WEAK __thread uint32_t v8_root;
 WEAK bool v8_handles(uint32_t fp);
 WEAK uint32_t v8_take_exception();
 extern "C" {
@@ -86,7 +95,9 @@ struct Exit {
 // An address in the Code object, which the code needs and only the finished
 // object has.
 struct Patch {
-  enum Kind { kCall, kEager, kLazy, kConstant } kind;
+  // The last two are only in WebAssembly functions: the entry of a function in
+  // the code pointer table, and its index there.
+  enum Kind { kCall, kEager, kLazy, kConstant, kEntry, kPointer } kind;
   size_t position;
   int index;
 };
@@ -111,7 +122,28 @@ struct WasmFunction : OptimizedCompilationInfo::WasmFunctionBase {
     double number;
   };
   std::vector<Constant> constants;
+#if V8_ENABLE_WEBASSEMBLY
+  // Of a function that threads share.
+  std::vector<Bytes> types;
+  Bytes locals, code;
+  // The second function, which all traps call, starts here if there is one.
+  size_t size = 0;
+  uint32_t trap_type = 0;
+  std::vector<SourcePosition> positions;  // Of the calls.
+#endif  // V8_ENABLE_WEBASSEMBLY
 };
+
+// Code that threads share gets this address from its caller, since each thread
+// has its own stack registers. They are at the same distances in all threads.
+uint32_t ThreadRegisters() {
+  return static_cast<uint32_t>(std::min(
+      {reinterpret_cast<uintptr_t>(&v8_sp), reinterpret_cast<uintptr_t>(&v8_fp),
+       reinterpret_cast<uintptr_t>(&v8_root)}));
+}
+uint32_t ThreadOffset(uint32_t* thread_register) {
+  return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(thread_register)) -
+         ThreadRegisters();
+}
 
 bool IsPlainC(const CallDescriptor* d) {
   return d->IsCFunctionCall() && (d->flags() & CallDescriptor::kNoAllocate);
@@ -122,6 +154,13 @@ bool IsStackInput(const CallDescriptor* d, size_t input) {
 int StackSlot(const CallDescriptor* d, size_t input) {
   return -d->GetInputLocation(input).AsCallerFrameSlot() - 1;
 }
+// Import wrappers have a last parameter that they don't use and callers don't
+// pass.
+uint32_t WasmParameterCount(const CallDescriptor* d) {
+  bool callable = d->IsWasmImportWrapper() || d->IsWasmCapiFunction();
+  return static_cast<uint32_t>(d->ParameterCount()) - callable;
+}
+
 int StackParameterCount(const CallDescriptor* d) {
   int count = 0;
   for (size_t i = 1; i < d->InputCount(); ++i) {
@@ -130,8 +169,12 @@ int StackParameterCount(const CallDescriptor* d) {
   return count;
 }
 
+constexpr uint8_t kV128 = 0x7b;
+
 uint8_t TypeOf(MachineRepresentation rep) {
   switch (rep) {
+    case MachineRepresentation::kSimd128:
+      return kV128;
     case MachineRepresentation::kWord64:
       return kI64;
     case MachineRepresentation::kFloat32:
@@ -144,6 +187,8 @@ uint8_t TypeOf(MachineRepresentation rep) {
 }
 uint8_t TypeOf(RegisterRepresentation rep) {
   switch (rep.value()) {
+    case RegisterRepresentation::Enum::kSimd128:
+      return kV128;
     case RegisterRepresentation::Enum::kWord64:
       return kI64;
     case RegisterRepresentation::Enum::kFloat32:
@@ -162,7 +207,13 @@ class WasmWriter {
         isolate_(data->isolate()),
         graph_(data->graph()),
         descriptor_(descriptor),
-        function_(new WasmFunction(data->info()->zone())) {}
+        function_(new WasmFunction(data->info()->zone())) {
+    CodeKind kind = info_->code_kind();
+    js_linkage_ = kind == CodeKind::TURBOFAN_JS;
+    shared_ = !js_linkage_ && kind != CodeKind::JS_TO_WASM_FUNCTION;
+    raw_base_ = js_linkage_ ? -16 : shared_ ? -12 : -8;
+    if (shared_) parameters_ = 1 + WasmParameterCount(descriptor);
+  }
 
   std::unique_ptr<WasmFunction> Write() {
     DefineFunctionLiterals();
@@ -172,6 +223,9 @@ class WasmWriter {
     if (!failed_) AssignLocals();
     if (!failed_) LayOutFrame();
     if (!failed_) {
+#if V8_ENABLE_WEBASSEMBLY
+      if (shared_) TypeIndex(OwnType());  // The first one.
+#endif  // V8_ENABLE_WEBASSEMBLY
       EmitPrologue();
       EmitTree(graph_.StartBlock());
       Op(0x00);  // unreachable
@@ -181,8 +235,20 @@ class WasmWriter {
         PrintF("[wasm-writer: giving up on %s: %s]\n",
                info_->GetDebugName().get(), why_.c_str());
       }
+#if V8_ENABLE_WEBASSEMBLY
+      if (info_->code_kind() == CodeKind::WASM_FUNCTION) {
+        WriteThrowingFunction();
+        return std::move(function_);
+      }
+#endif  // V8_ENABLE_WEBASSEMBLY
       return nullptr;
     }
+#if V8_ENABLE_WEBASSEMBLY
+    if (shared_) {
+      FinishShared();
+      return std::move(function_);
+    }
+#endif  // V8_ENABLE_WEBASSEMBLY
     BuildModule();
     return std::move(function_);
   }
@@ -248,7 +314,7 @@ class WasmWriter {
 
   uint32_t NewLocal(uint8_t type) {
     locals_.push_back(type);
-    return kParameters + static_cast<uint32_t>(locals_.size()) - 1;
+    return parameters_ + static_cast<uint32_t>(locals_.size()) - 1;
   }
   uint32_t AcquireTemp(uint8_t type) {
     std::vector<uint32_t>& free = free_temps_[type];
@@ -271,10 +337,33 @@ class WasmWriter {
     I32Const(slot);
     CallIndirect(type);
   }
-  void CallIndirect(const Bytes& type) {
-    Op(0x11);
+  void CallIndirect(const Bytes& type, bool tail = false) {
+    Op(tail ? 0x13 : 0x11);
     U32(TypeIndex(type));
     U32(0);
+  }
+
+  // The base of the addresses below. JavaScript functions belong to a thread.
+  void ThreadBase() {
+    if (shared_) {
+      Get(0);
+    } else {
+      I32Const(0);
+    }
+  }
+  uint32_t SpAddress() const {
+    return shared_ ? ThreadOffset(&v8_sp) : info_->wasm().sp_address;
+  }
+  uint32_t FpAddress() const {
+    return shared_ ? ThreadOffset(&v8_fp) : info_->wasm().fp_address;
+  }
+  void PushRoot() {
+    if (shared_) {
+      Get(0);
+      Load32(ThreadOffset(&v8_root));
+    } else {
+      I32Const(static_cast<int32_t>(isolate_->isolate_root()));
+    }
   }
 
   // --- Values ----------------------------------------------------------------
@@ -293,7 +382,8 @@ class WasmWriter {
     first_variable_.assign(ids, -1);
     uses_.assign(ids, 0);
     folded_.assign(ids, false);
-    if (ids > 60000) return Fail("too big");
+    // JavaScript can stay in the interpreter; WebAssembly has nothing else.
+    if (ids > 60000 && !shared_) return Fail("too big");
     for (const Block& block : graph_.blocks()) {
       for (const Operation& op : graph_.operations(block)) {
         auto reps = Outputs(op);
@@ -308,7 +398,8 @@ class WasmWriter {
               reps[i] != RegisterRepresentation::Word32() &&
               reps[i] != RegisterRepresentation::Word64() &&
               reps[i] != RegisterRepresentation::Float32() &&
-              reps[i] != RegisterRepresentation::Float64()) {
+              reps[i] != RegisterRepresentation::Float64() &&
+              reps[i] != RegisterRepresentation::Simd128()) {
             return Fail(std::string("representation of ") + op.ToString());
           }
           variables_.push_back({reps[i], kNoLocal, tagged});
@@ -359,6 +450,18 @@ class WasmWriter {
       case Opcode::kTaggedBitcast:
       case Opcode::kSelect:
       case Opcode::kBitcastWord32PairToFloat64:
+#if V8_ENABLE_WEBASSEMBLY
+      case Opcode::kSimd128Constant:
+      case Opcode::kSimd128Binop:
+      case Opcode::kSimd128Unary:
+      case Opcode::kSimd128Shift:
+      case Opcode::kSimd128Test:
+      case Opcode::kSimd128Splat:
+      case Opcode::kSimd128Ternary:
+      case Opcode::kSimd128ExtractLane:
+      case Opcode::kSimd128ReplaceLane:
+      case Opcode::kSimd128Shuffle:
+#endif  // V8_ENABLE_WEBASSEMBLY
         return true;
       case Opcode::kLoad:
         return !op.Cast<LoadOp>().kind.is_atomic;
@@ -368,6 +471,9 @@ class WasmWriter {
   }
   static bool Writes(const Operation& op) {
     return op.Is<StoreOp>() || op.Is<CallOp>() || op.Is<AtomicRMWOp>() ||
+#if V8_ENABLE_WEBASSEMBLY
+           op.Is<Simd128LaneMemoryOp>() ||
+#endif  // V8_ENABLE_WEBASSEMBLY
            op.Is<AtomicWord32PairOp>() || op.Is<MemoryBarrierOp>();
   }
   static bool IsAlias(const Operation& op) {
@@ -388,31 +494,32 @@ class WasmWriter {
         }
       }
     }
-    std::vector<int> position(graph_.op_id_count(), -1);
-    std::vector<int> block_of(graph_.op_id_count(), -1);
+    // Where each operation is written, and the writes and calls before it.
+    struct Place {
+      int position = -1, block = -1, writes, calls;
+    };
+    std::vector<Place> places(graph_.op_id_count());
+    int position = 0, writes = 0, calls = 0;
     for (const Block& block : graph_.blocks()) {
-      std::vector<const Operation*> ops;
-      std::vector<int> writes, calls;
-      int w = 0, c = 0;
       for (const Operation& op : graph_.operations(block)) {
-        block_of[graph_.Index(op).id()] = block.index().id();
-        ops.push_back(&op);
-        writes.push_back(w += Writes(op));
-        calls.push_back(c += op.Is<CallOp>());
+        places[graph_.Index(op).id()] = {
+            position++, static_cast<int>(block.index().id()), writes, calls};
+        writes += Writes(op);
+        calls += op.Is<CallOp>();
       }
-      for (int i = static_cast<int>(ops.size()) - 1; i >= 0; --i) {
-        uint32_t id = graph_.Index(*ops[i]).id();
-        position[id] = i;
-        if (uses_[id] != 1 || !IsPure(*ops[i])) continue;
-        if (block_of[user[id]] != static_cast<int>(block.index().id())) {
+      for (const Operation& op : base::Reversed(graph_.operations(block))) {
+        uint32_t id = graph_.Index(op).id();
+        if (uses_[id] != 1 || !IsPure(op)) continue;
+        Place& place = places[id];
+        const Place& at = places[user[id]];
+        // What the user itself does comes after it reads its inputs.
+        if (at.block != place.block || at.position <= place.position ||
+            at.calls != place.calls ||
+            (op.Is<LoadOp>() && at.writes != place.writes)) {
           continue;
         }
-        int at = position[user[id]];
-        // What the user itself does comes after it reads its inputs.
-        if (at <= i || calls[at - 1] != calls[i]) continue;
-        if (ops[i]->Is<LoadOp>() && writes[at - 1] != writes[i]) continue;
         folded_[id] = true;
-        position[id] = at;
+        place = at;
       }
     }
   }
@@ -471,23 +578,23 @@ class WasmWriter {
     }
   }
 
-  Set LiveOut(const Block& block) const {
-    Set live(tagged_count_ / 64 + 1);
+  void LiveOut(const Block& block, const Set& live_in, Set* live) const {
+    std::fill(live->begin(), live->end(), 0);
     for (const Block* s : SuccessorBlocks(block, graph_)) {
-      const Set& in = live_in_[s->index().id()];
-      for (size_t i = 0; i < in.size(); ++i) live[i] |= in[i];
+      const uint64_t* in = &live_in[s->index().id() * live->size()];
+      for (uint64_t& word : *live) word |= *in++;
       int predecessor = s->GetPredecessorIndex(&block);
       for (const Operation& op : graph_.operations(*s)) {
         if (const PhiOp* phi = op.TryCast<PhiOp>()) {
-          if (!IsUnused(op)) Use(phi->input(predecessor), &live);
+          if (!IsUnused(op)) Use(phi->input(predecessor), live);
         }
       }
     }
-    return live;
   }
 
   void ComputeLiveness() {
-    live_in_.assign(graph_.block_count(), Set(tagged_count_ / 64 + 1));
+    Set live(tagged_count_ / 64 + 1), after, state;
+    Set live_in(graph_.block_count() * live.size());  // Of all blocks.
     std::vector<int> tagged_variable;
     for (size_t i = 0; i < variables_.size(); ++i) {
       if (variables_[i].tagged >= 0) {
@@ -499,34 +606,33 @@ class WasmWriter {
       changed = false;
       for (int b = static_cast<int>(graph_.block_count()) - 1; b >= 0; --b) {
         const Block& block = graph_.Get(BlockIndex(b));
-        Set live = LiveOut(block);
-        std::vector<const Operation*> ops;
-        for (const Operation& op : graph_.operations(block)) ops.push_back(&op);
-        for (size_t i = ops.size(); i-- > 0;) {
+        LiveOut(block, live_in, &live);
+        for (const Operation& op : base::Reversed(graph_.operations(block))) {
           // Once nothing changes any more, note what each call has to spill.
-          if (last && ops[i]->Is<CallOp>()) {
-            const CallOp& call = ops[i]->Cast<CallOp>();
-            Set after = live;
+          if (last && op.Is<CallOp>()) {
+            const CallOp& call = op.Cast<CallOp>();
+            after = live;
             Kill(call, &after);
-            std::vector<int>& reload = reloads_[ops[i]];
+            std::vector<int>& reload = reloads_[&op];
             for (int t = 0; t < tagged_count_; ++t) {
               if (Has(after, t)) reload.push_back(tagged_variable[t]);
             }
-            Set state(live.size());
+            state.assign(live.size(), 0);
             if (call.HasFrameState()) {
               Use(call.frame_state().value(), &state);
             }
-            std::vector<int>& extra = spill_only_[ops[i]];
+            std::vector<int>& extra = spill_only_[&op];
             for (int t = 0; t < tagged_count_; ++t) {
               if (Has(state, t) && !Has(after, t)) {
                 extra.push_back(tagged_variable[t]);
               }
             }
           }
-          Transfer(*ops[i], &live);
+          Transfer(op, &live);
         }
-        if (live != live_in_[b]) {
-          live_in_[b] = std::move(live);
+        auto in = live_in.begin() + b * live.size();
+        if (!std::equal(live.begin(), live.end(), in)) {
+          std::copy(live.begin(), live.end(), in);
           changed = true;
         }
       }
@@ -576,13 +682,14 @@ class WasmWriter {
         }
         int defined = position;
         if (const PhiOp* phi = op.TryCast<PhiOp>()) {
-          // Phis are set together at the end of each predecessor.
+          // Phis are set together at the end of each predecessor, after reading
+          // all their inputs.
           defined = start;
           int v = first_variable_[id];
           int i = 0;
           for (const Block* predecessor : block.Predecessors()) {
             OpIndex input = phi->input(i++);
-            use(input, block_end[predecessor->index().id()]);
+            use(input, block_end[predecessor->index().id()] - 1);
             int from = VariableOf(input);
             if (from < 0) continue;
             if (IsBackedge(*predecessor, block)) {
@@ -658,9 +765,9 @@ class WasmWriter {
   // lowest one, since loads and stores can't have negative offsets.
   int FromFp(int offset) const { return frame_size_ - 8 + offset; }
   int RawSlot(int i) const {
-    return FromFp(-16) - stack_slot_bytes_ - 8 * (i + 1);
+    return FromFp(raw_base_) - stack_slot_bytes_ - 8 * (i + 1);
   }
-  int SpillSlot(int i) const { return FromFp(-16) - raw_size_ - 4 * (i + 1); }
+  int SpillSlot(int i) const { return FromFp(raw_base_) - raw_size_ - 4 * (i + 1); }
   int TranslationSlot(int offset) const {
     return (frame_size_ - offset) / 4 - 1;
   }
@@ -696,9 +803,8 @@ class WasmWriter {
                       LazyDeoptOnThrow::kYes;
           if (!IsPlainC(call->descriptor->descriptor)) {
             outgoing = std::max<int>(
-                outgoing,
-                reloads_[&op].size() + spill_only_[&op].size() +
-                    StackParameterCount(call->descriptor->descriptor));
+                outgoing, reloads_[&op].size() + spill_only_[&op].size() +
+                              StackArguments(*call));
           }
           if (call->HasFrameState()) {
             raw_values = std::max<int>(
@@ -712,7 +818,9 @@ class WasmWriter {
           raw_values = std::max<int>(
               raw_values, RawValues(d->frame_state(), true).size());
         } else if (const StackSlotOp* s = op.TryCast<StackSlotOp>()) {
-          if (s->is_tagged) return Fail("tagged stack slot");
+          // The garbage collector doesn't look there. WebAssembly has them only
+          // to pass references to C functions that don't allocate.
+          if (s->is_tagged && !shared_) return Fail("tagged stack slot");
           stack_slot_bytes_ = RoundUp(stack_slot_bytes_ + s->size, 8);
           stack_slots_[graph_.Index(op).id()] = stack_slot_bytes_;
         }
@@ -723,7 +831,7 @@ class WasmWriter {
     // is at least as large as the one that the engine is likely to need.
     int engine = 128 + 8 * std::min<int>(variables_.size(), 64);
     raw_size_ = std::max(stack_slot_bytes_ + 8 * raw_values, engine);
-    frame_size_ = 24 + raw_size_ + 4 * outgoing;
+    frame_size_ = 8 - raw_base_ + raw_size_ + 4 * outgoing;
     function_->stack_slots = frame_size_ / 4;
     function_->parameters =
         static_cast<int>(descriptor_->ParameterSlotCount());
@@ -739,13 +847,13 @@ class WasmWriter {
       SetLocal(native_sp_);
     }
     if (info_->is_osr()) return EmitOsrPrologue();
-    I32Const(0);
-    Load32(info_->wasm().sp_address);
+    ThreadBase();
+    Load32(SpAddress());
     I32Const(frame_size_);
     Op(0x6b);
     SetLocal(low_);
-    I32Const(0);
-    Load32(info_->wasm().fp_address);
+    ThreadBase();
+    Load32(FpAddress());
     SetLocal(parent_fp_);
     auto store = [&](int offset, uint32_t local) {
       Get(low_);
@@ -753,17 +861,24 @@ class WasmWriter {
       Store32(FromFp(offset));
     };
     store(0, parent_fp_);
-    store(-4, 3);  // context
-    store(-8, 0);  // function
-    store(-12, 2);  // argc
+    if (js_linkage_) {
+      store(-4, 3);  // context
+      store(-8, 0);  // function
+      store(-12, 2);  // argc
+    } else {
+      Get(low_);
+      I32Const(StackFrame::TypeToMarker(info_->GetOutputStackFrameType()));
+      Store32(FromFp(-4));
+      if (shared_) store(-8, 1);  // instance
+    }
     StoreRawSize(false);
     SetFp();
   }
   // On-stack replacement takes over the frame that the interpreter built. Its
   // registers are below the part that both kinds of frames have.
   void EmitOsrPrologue() {
-    I32Const(0);
-    Load32(info_->wasm().fp_address);
+    ThreadBase();
+    Load32(FpAddress());
     I32Const(FromFp(0));
     Op(0x6b);
     SetLocal(low_);
@@ -792,24 +907,24 @@ class WasmWriter {
   void StoreRawSize(bool handler) {
     Get(low_);
     I32Const(raw_size_ | (handler ? kCppFrameHasHandler : 0));
-    Store32(FromFp(-16));
+    Store32(FromFp(raw_base_));
   }
   void SetFp() {
-    I32Const(0);
+    ThreadBase();
     Get(low_);
     I32Const(FromFp(0));
     Op(0x6a);
-    Store32(info_->wasm().fp_address);
+    Store32(FpAddress());
   }
   void Leave() {
-    I32Const(0);
+    ThreadBase();
     Get(low_);
     I32Const(frame_size_);
     Op(0x6a);
-    Store32(info_->wasm().sp_address);
-    I32Const(0);
+    Store32(SpAddress());
+    ThreadBase();
     Get(parent_fp_);
-    Store32(info_->wasm().fp_address);
+    Store32(FpAddress());
   }
 
   // --- Control flow --------------------------------------------------------------
@@ -840,35 +955,48 @@ class WasmWriter {
     return forward > 1;
   }
 
-  void EmitTree(const Block& block) {
-    if (failed_) return;
+  void EmitTree(const Block& root) {
     if (++depth_ > 1500) return Fail("nesting");
-    if (block.IsLoop()) Open(0x03, {Label::kLoop, block.index().id()});
-    std::vector<const Block*> merges;
-    for (const Block* child : block.Children()) {
-      if (IsMerge(*child)) merges.push_back(child);
+    // The last merge comes after everything else, so it isn't nested. A long
+    // function is a chain of those.
+    for (const Block* block = &root; block && !failed_;) {
+      if (block->IsLoop()) Open(0x03, {Label::kLoop, block->index().id()});
+      base::SmallVector<const Block*, 8> merges;
+      for (const Block* child : block->Children()) {
+        if (IsMerge(*child)) merges.push_back(child);
+      }
+      std::sort(merges.begin(), merges.end(),
+                [](const Block* a, const Block* b) {
+                  return a->index() > b->index();
+                });
+      for (const Block* m : merges) {
+        Open(0x02, {Label::kBlock, m->index().id()});
+      }
+      EmitBlock(*block);
+      const Block* last = nullptr;
+      for (size_t i = merges.size(); i-- > 0;) {
+        Close();
+        if (i == 0 && !block->IsLoop()) {
+          last = merges[i];
+        } else {
+          EmitTree(*merges[i]);
+        }
+      }
+      if (block->IsLoop()) Close();
+      block = last;
     }
-    std::sort(merges.begin(), merges.end(), [](const Block* a, const Block* b) {
-      return a->index() > b->index();
-    });
-    for (const Block* m : merges) Open(0x02, {Label::kBlock, m->index().id()});
-    EmitBlock(block);
-    for (size_t i = merges.size(); i-- > 0;) {
-      Close();
-      EmitTree(*merges[i]);
-    }
-    if (block.IsLoop()) Close();
     --depth_;
   }
 
   void Branch(const Block& from, const Block& to) {
     int predecessor = to.GetPredecessorIndex(&from);
-    std::vector<uint32_t> targets;
+    base::SmallVector<uint32_t, 16> targets;
     for (const Operation& op : graph_.operations(to)) {
       const PhiOp* phi = op.TryCast<PhiOp>();
       if (!phi || IsUnused(op)) continue;
       int v = VariableOf(graph_.Index(op));
-      if (VariableOf(phi->input(predecessor)) == v) continue;
+      int from = VariableOf(phi->input(predecessor));
+      if (from >= 0 && variables_[from].local == variables_[v].local) continue;
       Push(phi->input(predecessor));
       targets.push_back(variables_[v].local);
     }
@@ -887,11 +1015,12 @@ class WasmWriter {
   }
 
   void EmitBlock(const Block& block) {
-    std::vector<const Operation*> ops;
-    for (const Operation& op : graph_.operations(block)) ops.push_back(&op);
-    for (size_t i = 0; i < ops.size() && !failed_; ++i) {
-      EmitStatement(block, *ops[i], i + 1 < ops.size() ? ops[i + 1] : nullptr);
+    const Operation* previous = nullptr;
+    for (const Operation& op : graph_.operations(block)) {
+      if (previous && !failed_) EmitStatement(block, *previous, &op);
+      previous = &op;
     }
+    if (previous && !failed_) EmitStatement(block, *previous, nullptr);
   }
 
   // --- Constants -------------------------------------------------------------------
@@ -930,6 +1059,12 @@ class WasmWriter {
         return I32Const(static_cast<int32_t>(
             TaggedIndex::FromIntptr(op.tagged_index()).ptr()));
       case ConstantOp::Kind::kExternal:
+        if (IsRootRelative(op)) {
+          PushRoot();
+          I32Const(static_cast<int32_t>(
+              op.external_reference().offset_from_root_register()));
+          return Op(0x6a);
+        }
         return I32Const(
             static_cast<int32_t>(AddressOf(op.external_reference())));
       case ConstantOp::Kind::kNumber: {
@@ -943,12 +1078,21 @@ class WasmWriter {
       }
       case ConstantOp::Kind::kHeapObject:
       case ConstantOp::Kind::kTrustedHeapObject:
+        if (shared_) return Fail("heap constant");
         return PushObject(op.handle());
+      case ConstantOp::Kind::kRelocatableWasmIndirectCallTarget:
+        return PatchedConst(Patch::kPointer, static_cast<int>(op.integral()));
+      case ConstantOp::Kind::kRelocatableWasmCanonicalSignatureId:
+        return I32Const(static_cast<int32_t>(op.integral()));
       default:
         return Fail("constant " + op.ToString());
     }
   }
 
+  bool IsRootRelative(const ConstantOp& op) const {
+    return shared_ && op.kind == ConstantOp::Kind::kExternal &&
+           op.external_reference().IsIsolateFieldId();
+  }
   uint32_t AddressOf(ExternalReference reference) {
     return static_cast<uint32_t>(
         reference.IsIsolateFieldId()
@@ -964,9 +1108,7 @@ class WasmWriter {
     if (const ConstantOp* constant = op.TryCast<ConstantOp>()) {
       return PushConstant(*constant);
     }
-    if (op.Is<LoadRootRegisterOp>()) {
-      return I32Const(static_cast<int32_t>(isolate_->isolate_root()));
-    }
+    if (op.Is<LoadRootRegisterOp>()) return PushRoot();
     if (folded_[index.id()]) return PushOperation(op);
     int v = first_variable_[index.id()];
     if (v < 0) return Fail("value of " + op.ToString());
@@ -982,13 +1124,19 @@ class WasmWriter {
     bool folded = constant && !index.valid() && !tagged_base &&
                   (constant->kind == ConstantOp::Kind::kExternal ||
                    constant->kind == ConstantOp::Kind::kWord32);
-    if (folded) {
+    if (folded && !IsRootRelative(*constant)) {
       I32Const(0);
       return offset + (constant->kind == ConstantOp::Kind::kExternal
                            ? AddressOf(constant->external_reference())
                            : constant->word32());
     }
-    if (!index.valid() && graph_.Get(base).Is<LoadRootRegisterOp>()) {
+    if (folded && IsRootRelative(*constant)) {
+      PushRoot();
+      return offset + static_cast<uint32_t>(
+                          constant->external_reference().offset_from_root_register());
+    }
+    if (!shared_ && !index.valid() &&
+        graph_.Get(base).Is<LoadRootRegisterOp>()) {
       I32Const(0);
       return static_cast<uint32_t>(isolate_->isolate_root()) + offset;
     }
@@ -1026,8 +1174,10 @@ class WasmWriter {
         return Memory(0x2a, 2, offset);
       case MemoryRepresentation::Enum::kFloat64:
         return Memory(0x2b, 3, offset);
-      case MemoryRepresentation::Enum::kFloat16:
       case MemoryRepresentation::Enum::kSimd128:
+        Op(0xfd);
+        return Memory(0x00, 4, offset);
+      case MemoryRepresentation::Enum::kFloat16:
       case MemoryRepresentation::Enum::kSimd256:
         return Fail("load representation");
       default:
@@ -1049,8 +1199,10 @@ class WasmWriter {
         return Memory(0x38, 2, offset);
       case MemoryRepresentation::Enum::kFloat64:
         return Memory(0x39, 3, offset);
-      case MemoryRepresentation::Enum::kFloat16:
       case MemoryRepresentation::Enum::kSimd128:
+        Op(0xfd);
+        return Memory(0x0b, 4, offset);
+      case MemoryRepresentation::Enum::kFloat16:
       case MemoryRepresentation::Enum::kSimd256:
         return Fail("store representation");
       default:
@@ -1164,6 +1316,10 @@ class WasmWriter {
             case K::kBitwiseAnd: return binary(0x83);
             case K::kBitwiseOr: return binary(0x84);
             case K::kBitwiseXor: return binary(0x85);
+            case K::kSignedDiv: return binary(0x7f);
+            case K::kUnsignedDiv: return binary(0x80);
+            case K::kSignedMod: return binary(0x81);
+            case K::kUnsignedMod: return binary(0x82);
             default: return Fail(op.ToString());
           }
         }
@@ -1192,7 +1348,20 @@ class WasmWriter {
       }
       case Opcode::kShift: {
         const ShiftOp& s = op.Cast<ShiftOp>();
-        if (s.rep != WordRepresentation::Word32()) return Fail(op.ToString());
+        if (s.rep == WordRepresentation::Word64()) {
+          Push(s.left());
+          Push(s.right());
+          Op(0xad);  // The amount is a Word32.
+          switch (s.kind) {
+            case ShiftOp::Kind::kShiftRightArithmeticShiftOutZeros:
+            case ShiftOp::Kind::kShiftRightArithmetic: return Op(0x87);
+            case ShiftOp::Kind::kShiftRightLogical: return Op(0x88);
+            case ShiftOp::Kind::kShiftLeft: return Op(0x86);
+            case ShiftOp::Kind::kRotateRight: return Op(0x8a);
+            case ShiftOp::Kind::kRotateLeft: return Op(0x89);
+          }
+          UNREACHABLE();
+        }
         switch (s.kind) {
           case ShiftOp::Kind::kShiftRightArithmeticShiftOutZeros:
           case ShiftOp::Kind::kShiftRightArithmetic:
@@ -1210,7 +1379,30 @@ class WasmWriter {
       }
       case Opcode::kWordUnary: {
         const WordUnaryOp& u = op.Cast<WordUnaryOp>();
-        if (u.rep != WordRepresentation::Word32()) return Fail(op.ToString());
+        if (u.rep == WordRepresentation::Word64()) {
+          switch (u.kind) {
+            case WordUnaryOp::Kind::kReverseBytes: {
+              // Of a vector with the word in each half.
+              Push(op.input(0));
+              Op(0xfd);
+              U32(18);  // i64x2.splat
+              Op(0xfd);
+              U32(12);  // v128.const
+              for (int i = 16; i-- > 0;) Op(i % 8);
+              Op(0xfd);
+              U32(14);  // i8x16.swizzle
+              Op(0xfd);
+              U32(29);  // i64x2.extract_lane
+              return Op(0);
+            }
+            case WordUnaryOp::Kind::kCountLeadingZeros: return unary(0x79);
+            case WordUnaryOp::Kind::kCountTrailingZeros: return unary(0x7a);
+            case WordUnaryOp::Kind::kPopCount: return unary(0x7b);
+            case WordUnaryOp::Kind::kSignExtend8: return unary(0xc2);
+            case WordUnaryOp::Kind::kSignExtend16: return unary(0xc3);
+          }
+          UNREACHABLE();
+        }
         switch (u.kind) {
           case WordUnaryOp::Kind::kReverseBytes: {
             // (rotl(x, 8) & 0x00ff00ff) | (rotr(x, 8) & 0xff00ff00)
@@ -1353,9 +1545,164 @@ class WasmWriter {
                                     l.offset, l.kind.tagged_base));
       }
       default:
+#if V8_ENABLE_WEBASSEMBLY
+        return PushSimd(op);
+#else
         return Fail(op.ToString());
+#endif  // V8_ENABLE_WEBASSEMBLY
     }
   }
+
+#if V8_ENABLE_WEBASSEMBLY
+  // The operations have the names of the instructions they come from.
+  static wasm::WasmOpcode SimdOpcode(const Operation& op) {
+#define SAME(name)  \
+  case Kind::k##name: \
+    return wasm::kExpr##name;
+#define SPLAT(name)   \
+  case Kind::k##name: \
+    return wasm::kExpr##name##Splat;
+    switch (op.opcode) {
+      case Opcode::kSimd128Binop: {
+        using Kind = Simd128BinopOp::Kind;
+        switch (op.Cast<Simd128BinopOp>().kind) {
+          FOREACH_SIMD_128_BINARY_MANDATORY_OPCODE(SAME)
+          default:
+            return wasm::kExprUnreachable;
+        }
+      }
+      case Opcode::kSimd128Unary: {
+        using Kind = Simd128UnaryOp::Kind;
+        switch (op.Cast<Simd128UnaryOp>().kind) {
+          FOREACH_SIMD_128_UNARY_NON_OPTIONAL_OPCODE(SAME)
+          SAME(F32x4Ceil)
+          SAME(F32x4Floor)
+          SAME(F32x4Trunc)
+          SAME(F32x4NearestInt)
+          SAME(F64x2Ceil)
+          SAME(F64x2Floor)
+          SAME(F64x2Trunc)
+          SAME(F64x2NearestInt)
+          default:
+            return wasm::kExprUnreachable;
+        }
+      }
+      case Opcode::kSimd128Shift: {
+        using Kind = Simd128ShiftOp::Kind;
+        switch (op.Cast<Simd128ShiftOp>().kind) {
+          FOREACH_SIMD_128_SHIFT_OPCODE(SAME)
+        }
+      }
+      case Opcode::kSimd128Test: {
+        using Kind = Simd128TestOp::Kind;
+        switch (op.Cast<Simd128TestOp>().kind) {
+          FOREACH_SIMD_128_TEST_OPCODE(SAME)
+        }
+      }
+      case Opcode::kSimd128Splat: {
+        using Kind = Simd128SplatOp::Kind;
+        switch (op.Cast<Simd128SplatOp>().kind) {
+          FOREACH_SIMD_128_SPLAT_MANDATORY_OPCODE(SPLAT)
+          default:
+            return wasm::kExprUnreachable;
+        }
+      }
+      case Opcode::kSimd128Ternary: {
+        using Kind = Simd128TernaryOp::Kind;
+        switch (op.Cast<Simd128TernaryOp>().kind) {
+          FOREACH_SIMD_128_TERNARY_MASK_OPCODE(SAME)
+          FOREACH_SIMD_128_TERNARY_OTHER_OPCODE(SAME)
+          default:
+            return wasm::kExprUnreachable;
+        }
+      }
+      case Opcode::kSimd128ExtractLane:
+        switch (op.Cast<Simd128ExtractLaneOp>().kind) {
+          case Simd128ExtractLaneOp::Kind::kI8x16S:
+            return wasm::kExprI8x16ExtractLaneS;
+          case Simd128ExtractLaneOp::Kind::kI8x16U:
+            return wasm::kExprI8x16ExtractLaneU;
+          case Simd128ExtractLaneOp::Kind::kI16x8S:
+            return wasm::kExprI16x8ExtractLaneS;
+          case Simd128ExtractLaneOp::Kind::kI16x8U:
+            return wasm::kExprI16x8ExtractLaneU;
+          case Simd128ExtractLaneOp::Kind::kI32x4:
+            return wasm::kExprI32x4ExtractLane;
+          case Simd128ExtractLaneOp::Kind::kI64x2:
+            return wasm::kExprI64x2ExtractLane;
+          case Simd128ExtractLaneOp::Kind::kF32x4:
+            return wasm::kExprF32x4ExtractLane;
+          case Simd128ExtractLaneOp::Kind::kF64x2:
+            return wasm::kExprF64x2ExtractLane;
+          case Simd128ExtractLaneOp::Kind::kF16x8:
+            return wasm::kExprUnreachable;
+        }
+      case Opcode::kSimd128ReplaceLane:
+        switch (op.Cast<Simd128ReplaceLaneOp>().kind) {
+          case Simd128ReplaceLaneOp::Kind::kI8x16:
+            return wasm::kExprI8x16ReplaceLane;
+          case Simd128ReplaceLaneOp::Kind::kI16x8:
+            return wasm::kExprI16x8ReplaceLane;
+          case Simd128ReplaceLaneOp::Kind::kI32x4:
+            return wasm::kExprI32x4ReplaceLane;
+          case Simd128ReplaceLaneOp::Kind::kI64x2:
+            return wasm::kExprI64x2ReplaceLane;
+          case Simd128ReplaceLaneOp::Kind::kF32x4:
+            return wasm::kExprF32x4ReplaceLane;
+          case Simd128ReplaceLaneOp::Kind::kF64x2:
+            return wasm::kExprF64x2ReplaceLane;
+          case Simd128ReplaceLaneOp::Kind::kF16x8:
+            return wasm::kExprUnreachable;
+        }
+      case Opcode::kSimd128Constant:
+        return wasm::kExprS128Const;
+      case Opcode::kSimd128Shuffle:
+        return wasm::kExprI8x16Shuffle;
+      default:
+        return wasm::kExprUnreachable;
+    }
+#undef SAME
+#undef SPLAT
+  }
+
+  static bool IsSelect(Simd128TernaryOp::Kind kind) {
+    switch (kind) {
+#define SELECT(name) case Simd128TernaryOp::Kind::k##name:
+      FOREACH_SIMD_128_TERNARY_MASK_OPCODE(SELECT)
+#undef SELECT
+      return true;
+      default:
+        return false;
+    }
+  }
+
+  void PushSimd(const Operation& op) {
+    uint32_t opcode = SimdOpcode(op);
+    if (opcode == wasm::kExprUnreachable) return Fail(op.ToString());
+    const auto* ternary = op.TryCast<Simd128TernaryOp>();
+    if (ternary && IsSelect(ternary->kind)) {
+      // V8 has the mask first, and WebAssembly last.
+      Push(ternary->second());
+      Push(ternary->third());
+      Push(ternary->first());
+    } else {
+      for (OpIndex input : op.inputs()) Push(input);
+    }
+    Op(0xfd);
+    // The prefix is the first byte, and the index the other one or three digits.
+    U32(opcode > 0xffff ? opcode & 0xfff : opcode & 0xff);
+    if (const auto* constant = op.TryCast<Simd128ConstantOp>()) {
+      for (uint8_t byte : constant->value) Op(byte);
+    } else if (const auto* shuffle = op.TryCast<Simd128ShuffleOp>()) {
+      // Of the ones that set fewer lanes, nobody reads the others.
+      for (uint8_t lane : shuffle->shuffle) Op(lane);
+    } else if (const auto* extract = op.TryCast<Simd128ExtractLaneOp>()) {
+      Op(extract->lane);
+    } else if (const auto* replace = op.TryCast<Simd128ReplaceLaneOp>()) {
+      Op(replace->lane);
+    }
+  }
+#endif  // V8_ENABLE_WEBASSEMBLY
 
   void PushPair(OpIndex low, OpIndex high) {
     Push(low);
@@ -1382,10 +1729,10 @@ class WasmWriter {
         if (c.from == c.to) return;
         return Op(from64 ? 0xb6 : 0xbb);
       case K::kSignedToFloat:
-        if (c.from != R::Word32()) break;
+        if (c.from == R::Word64()) return Op(to64 ? 0xb9 : 0xb4);
         return Op(to64 ? 0xb7 : 0xb2);
       case K::kUnsignedToFloat:
-        if (c.from != R::Word32()) break;
+        if (c.from == R::Word64()) return Op(to64 ? 0xba : 0xb5);
         return Op(to64 ? 0xb8 : 0xb3);
       case K::kZeroExtend:
         return Op(0xad);
@@ -1402,11 +1749,9 @@ class WasmWriter {
         Op(0x88);
         return Op(0xa7);
       case K::kSignedFloatTruncateOverflowToMin:
-        if (c.to != R::Word32()) break;
-        return Saturate(from64, true, false);
+        return Saturate(from64, true, c.to == R::Word64());
       case K::kUnsignedFloatTruncateOverflowToMin:
-        if (c.to != R::Word32()) break;
-        return Saturate(from64, false, false);
+        return Saturate(from64, false, c.to == R::Word64());
       case K::kJSFloatTruncate: {
         // The low half of a wider conversion, unless even that is too narrow.
         uint32_t x = AcquireTemp(kF64), t = AcquireTemp(kI64);
@@ -1473,7 +1818,9 @@ class WasmWriter {
       case Opcode::kParameter: {
         const ParameterOp& p = op.Cast<ParameterOp>();
         size_t input = p.parameter_index + 1;
-        if (IsStackInput(descriptor_, input)) {
+        if (shared_) {
+          Get(static_cast<uint32_t>(input));
+        } else if (IsStackInput(descriptor_, input)) {
           Get(low_);
           Load32(frame_size_ + 4 * StackSlot(descriptor_, input));
         } else {
@@ -1502,7 +1849,7 @@ class WasmWriter {
         return Set2(op);
       case Opcode::kStackSlot:
         Get(low_);
-        I32Const(FromFp(-16) - stack_slots_[graph_.Index(op).id()]);
+        I32Const(FromFp(raw_base_) - stack_slots_[graph_.Index(op).id()]);
         Op(0x6a);
         I32Const(~7);
         Op(0x71);
@@ -1613,16 +1960,44 @@ class WasmWriter {
       }
       case Opcode::kLoad: {  // Atomic ones.
         const LoadOp& l = op.Cast<LoadOp>();
-        if (l.loaded_rep.SizeInBytes() != 4) return Fail(op.ToString());
         uint32_t offset =
             PushAddress(l.base(), l.index(), l.element_size_log2, l.offset,
                         l.kind.tagged_base);
-        Op(0xfe);
-        Memory(0x10, 2, offset);
+        Atomic(0x10, l.loaded_rep, l.result_rep, offset);
         return Set2(op);
       }
+      case Opcode::kAtomicRMW:
+        EmitAtomicRMW(op.Cast<AtomicRMWOp>());
+        return Set2(op);
       case Opcode::kStore:
         return EmitStoreOperation(op.Cast<StoreOp>());
+#if V8_ENABLE_WEBASSEMBLY
+      case Opcode::kSimd128LoadTransform: {
+        // The kinds are in the order of the instructions.
+        using K = Simd128LoadTransformOp::TransformKind;
+        const auto& l = op.Cast<Simd128LoadTransformOp>();
+        static_assert(static_cast<int>(K::k64Splat) + 1 ==
+                      (wasm::kExprS128Load64Splat & 0xff));
+        int kind = static_cast<int>(l.transform_kind);
+        uint32_t offset = PushAddress(l.base(), l.index(), 0, l.offset, false);
+        Op(0xfd);
+        Memory(l.transform_kind == K::k32Zero   ? 0x5c
+               : l.transform_kind == K::k64Zero ? 0x5d
+                                                : kind + 1,
+               0, offset);
+        return Set2(op);
+      }
+      case Opcode::kSimd128LaneMemory: {
+        const auto& l = op.Cast<Simd128LaneMemoryOp>();
+        bool load = l.mode == Simd128LaneMemoryOp::Mode::kLoad;
+        uint32_t offset = PushAddress(l.base(), l.index(), 0, l.offset, false);
+        Push(l.value());
+        Op(0xfd);
+        Memory((load ? 0x54 : 0x58) + static_cast<int>(l.lane_kind), 0, offset);
+        Op(l.lane);
+        return load ? Set2(op) : void();
+      }
+#endif  // V8_ENABLE_WEBASSEMBLY
       case Opcode::kMemoryBarrier:
         Op(0xfe);
         Op(0x03);
@@ -1660,11 +2035,19 @@ class WasmWriter {
         return EmitSwitch(block, op.Cast<SwitchOp>());
       case Opcode::kReturn: {
         const ReturnOp& r = op.Cast<ReturnOp>();
-        if (r.return_values().size() != 1) return Fail("return");
-        Push(r.return_values()[0]);
+        // A function without results still has a value here.
+        size_t count = shared_ ? descriptor_->ReturnCount() : 1;
+        if (r.return_values().size() < count) return Fail("return");
+        for (size_t i = 0; i < count; ++i) Push(r.return_values()[i]);
         Leave();
         return Op(0x0f);
       }
+#if V8_ENABLE_WEBASSEMBLY
+      case Opcode::kTrapIf:
+        return EmitTrapIf(op.Cast<TrapIfOp>());
+      case Opcode::kTailCall:
+        return EmitTailCall(op.Cast<TailCallOp>());
+#endif  // V8_ENABLE_WEBASSEMBLY
       case Opcode::kUnreachable:
       case Opcode::kDebugBreak:
         return Op(0x00);
@@ -1730,10 +2113,54 @@ class WasmWriter {
     Branch(block, *s.default_case);
   }
 
-  void EmitStoreOperation(const StoreOp& s) {
-    if (s.kind.is_atomic && s.stored_rep.SizeInBytes() != 4) {
-      return Fail(s.ToString());
+  // Atomic instructions come in groups of seven, for two sizes of values and
+  // five narrower ones in memory.
+  void Atomic(uint8_t group, MemoryRepresentation rep,
+              RegisterRepresentation value, uint32_t offset) {
+    bool wide = value == RegisterRepresentation::Word64();
+    int size = rep.SizeInBytesLog2();
+    int full = wide ? 3 : 2;
+    if (size > full) return Fail("atomic representation");
+    Op(0xfe);
+    Memory(group + (size == full ? wide : (wide ? 4 : 2) + size), size, offset);
+    // They zero-extend.
+    if (group != 0x17 && size < full && IsNarrowSigned(rep)) {
+      Op((wide ? 0xc2 : 0xc0) + size);
     }
+  }
+  static bool IsNarrowSigned(MemoryRepresentation rep) {
+    return rep == MemoryRepresentation::Int8() ||
+           rep == MemoryRepresentation::Int16() ||
+           rep == MemoryRepresentation::Int32();
+  }
+
+  void EmitAtomicRMW(const AtomicRMWOp& op) {
+    using B = AtomicRMWOp::BinOp;
+    if (op.memory_rep.IsCompressibleTagged() ||
+        op.base_rep == RegisterRepresentation::Tagged()) {
+      return Fail(op.ToString());
+    }
+    Push(op.base());
+    Push(op.index());
+    Op(0x6a);
+    uint8_t group = 0x48;
+    if (op.bin_op == B::kCompareExchange) {
+      bool wide = op.in_out_rep == RegisterRepresentation::Word64();
+      Push(op.expected().value());
+      if (op.memory_rep.SizeInBytes() < (wide ? 8 : 4)) {
+        uint64_t mask = (uint64_t{1} << (8 * op.memory_rep.SizeInBytes())) - 1;
+        wide ? I64Const(mask) : I32Const(static_cast<int32_t>(mask));
+        Op(wide ? 0x83 : 0x71);
+      }
+    } else {
+      static_assert(static_cast<int>(B::kExchange) == 5);
+      group = 0x1e + 7 * static_cast<uint8_t>(op.bin_op);
+    }
+    Push(op.value());
+    Atomic(group, op.memory_rep, op.in_out_rep, 0);
+  }
+
+  void EmitStoreOperation(const StoreOp& s) {
     uint32_t offset = PushAddress(s.base(), s.index(), s.element_size_log2,
                                   s.offset, s.kind.tagged_base);
     bool barrier = s.write_barrier != WriteBarrierKind::kNoWriteBarrier &&
@@ -1749,8 +2176,10 @@ class WasmWriter {
       Tee(value);
     }
     if (s.kind.is_atomic) {
-      Op(0xfe);
-      Memory(0x17, 2, offset);
+      Atomic(0x17, s.stored_rep,
+             s.stored_rep.SizeInBytes() == 8 ? RegisterRepresentation::Word64()
+                                             : RegisterRepresentation::Word32(),
+             offset);
     } else {
       EmitStore(s.stored_rep, offset);
     }
@@ -1789,6 +2218,29 @@ class WasmWriter {
   }
 
   // --- Calls ---------------------------------------------------------------------------
+
+  // Whether this calls a WebAssembly function or an import, and not a builtin.
+  // Those get all their arguments as parameters.
+  bool IsWasmCall(const CallOp& op) const {
+#if V8_ENABLE_WEBASSEMBLY
+    switch (op.descriptor->descriptor->kind()) {
+      case CallDescriptor::kCallWasmFunction: {
+        const ConstantOp* constant = AsConstant(op.callee());
+        return !constant ||
+               constant->kind != ConstantOp::Kind::kRelocatableWasmStubCall;
+      }
+      case CallDescriptor::kCallWasmFunctionIndirect:
+      case CallDescriptor::kCallWasmImportWrapper:
+        return true;
+      default:
+        break;
+    }
+#endif  // V8_ENABLE_WEBASSEMBLY
+    return false;
+  }
+  int StackArguments(const CallOp& op) const {
+    return IsWasmCall(op) ? 0 : StackParameterCount(op.descriptor->descriptor);
+  }
 
   // The type of the C++ function of a builtin, and the registers that its
   // parameters stand for. Call sites may narrow or widen a builtin's own
@@ -1845,6 +2297,7 @@ class WasmWriter {
         case kI64: Memory(0x37, 3, offset); break;
         case kF32: Memory(0x38, 2, offset); break;
         case kF64: Memory(0x39, 3, offset); break;
+        default: UNREACHABLE();
       }
     }
   }
@@ -1906,6 +2359,16 @@ class WasmWriter {
     for (uint32_t i = 0; i < count; ++i) CollectInputs(it, variables);
   }
 
+  int NewCall(const Operation& op) {
+#if V8_ENABLE_WEBASSEMBLY
+    if (shared_) {
+      function_->positions.push_back(
+          graph_.source_positions()[graph_.Index(op)]);
+    }
+#endif  // V8_ENABLE_WEBASSEMBLY
+    return function_->calls++;
+  }
+
   static constexpr uint32_t kThrown = 3;
 
   void ReturnCallDeoptimizer() {
@@ -1951,27 +2414,28 @@ class WasmWriter {
                   spill_only_[&op].end());
     int call = -1;
     if (!c_call) {
-      call = function_->calls++;
+      call = NewCall(op);
       for (size_t i = 0; i < spills.size(); ++i) {
         Get(low_);
         Get(variables_[spills[i]].local);
         Store32(SpillSlot(static_cast<int>(i)));
       }
-      int sp = SpillSlot(static_cast<int>(spills.size()) +
-                         StackParameterCount(d) - 1);
+      bool wasm_call = IsWasmCall(op);
+      int sp = SpillSlot(static_cast<int>(spills.size()) + StackArguments(op) -
+                         1);
       for (size_t i = 0; i < op.arguments().size(); ++i) {
-        if (!IsStackInput(d, i + 1)) continue;
+        if (wasm_call || !IsStackInput(d, i + 1)) continue;
         Get(low_);
         Push(op.arguments()[i]);
         Store32(sp + 4 * StackSlot(d, i + 1));
       }
-      I32Const(0);
+      ThreadBase();
       Get(low_);
       if (sp) {
         I32Const(sp);
         Op(0x6a);
       }
-      Store32(info_->wasm().sp_address);
+      Store32(SpAddress());
       Get(low_);
       PatchedConst(Patch::kCall, call);
       Store32(FromFp(4));
@@ -2080,7 +2544,7 @@ class WasmWriter {
     I32Const(kind);
     PatchedConst(Patch::kLazy, exit);
     for (uint32_t r : {r0, r1}) {
-      if (locals_[r - kParameters] == kI32) {
+      if (locals_[r - parameters_] == kI32) {
         Get(r);
       } else {
         I32Const(0);
@@ -2089,12 +2553,202 @@ class WasmWriter {
     ReturnCallDeoptimizer();
   }
 
-  void EmitCallInstruction(const CallOp& op, const CallDescriptor* d) {
-    const ConstantOp* constant = AsConstant(op.callee());
-    Builtin builtin = Builtin::kNoBuiltinId;
-    if (constant && constant->kind == ConstantOp::Kind::kHeapObject) {
-      isolate_->builtins()->IsBuiltinHandle(constant->handle(), &builtin);
+#if V8_ENABLE_WEBASSEMBLY
+  // Pushes the arguments of a call to a WebAssembly function or an import, and
+  // its table slot. The code pointer table has that once the function is
+  // loaded, and an address in V8's jump table or of its code until then.
+  template <typename Op1>
+  Bytes PushWasmCall(const Op1& op, const CallDescriptor* d) {
+    Bytes parameters, results;
+    parameters.reserve(op.arguments().size() + 1);
+    parameters.push_back(kI32);
+    if (shared_) {
+      Get(0);
+    } else {
+      I32Const(info_->wasm().sp_address - ThreadOffset(&v8_sp));
     }
+    for (size_t i = 0; i < op.arguments().size(); ++i) {
+      parameters.push_back(TypeOf(d->GetInputType(i + 1).representation()));
+      Push(op.arguments()[i]);
+    }
+    for (size_t i = 0; i < d->ReturnCount(); ++i) {
+      results.push_back(TypeOf(d->GetReturnType(i).representation()));
+    }
+    uint32_t entry = AcquireTemp(kI32), slot = AcquireTemp(kI32);
+    const ConstantOp* constant = AsConstant(op.callee());
+    if (constant && constant->kind == ConstantOp::Kind::kRelocatableWasmCall) {
+      PatchedConst(Patch::kEntry, static_cast<int>(constant->integral()));
+    } else {
+      Push(op.callee());
+      I32Const(base::bits::WhichPowerOfTwo(
+          WasmCodePointer::kWasmCodePointerTableEntrySize));
+      Op(0x74);
+      if (Address base = ExternalReference::wasm_code_pointer_table().address()) {
+        I32Const(static_cast<int32_t>(base));
+        Op(0x6a);
+      }
+    }
+    Tee(entry);
+    Load32(0);
+    Tee(slot);
+    I32Const(wasm::kFirstUnloadedCodeAddress);
+    Op(0x4f);
+    Open(0x04);
+    Get(entry);
+    CallSlot(FunctionSlot(wasm::LoadWasmCode), MakeType({kI32}, {kI32}));
+    SetLocal(slot);
+    Close();
+    Get(slot);
+    ReleaseTemp(kI32, entry);
+    ReleaseTemp(kI32, slot);
+    return MakeType(parameters, results);
+  }
+
+  void EmitTailCall(const TailCallOp& op) {
+    const CallDescriptor* d = op.descriptor->descriptor;
+    if (!shared_ || !d->IsAnyWasmFunctionCall()) return Fail(op.ToString());
+    Bytes type = PushWasmCall(op, d);
+    Leave();
+    CallIndirect(type, true);
+  }
+
+  void EmitTrapIf(const TrapIfOp& op) {
+    Push(op.condition());
+    if (op.negated) Op(0x45);
+    Open(0x04);
+    int call = NewCall(op);
+    ThreadBase();
+    Get(low_);
+    Builtin builtin = static_cast<Builtin>(op.trap_id);
+    if (shared_) {
+      I32Const(call);
+      I32Const(static_cast<int32_t>(CppBuiltinStart(builtin)));
+      Op(0x10);  // call
+      U32(1);
+      traps_ = true;
+    } else {
+      I32Const(SpillSlot(-1));
+      Op(0x6a);
+      Store32(SpAddress());
+      Get(low_);
+      PatchedConst(Patch::kCall, call);
+      Store32(FromFp(4));
+      Callee callee = BuiltinCallee(builtin, nullptr);
+      for (size_t i = 0; i < callee.parameters.size(); ++i) I32Const(0);
+      I32Const(static_cast<int32_t>(CppBuiltinStart(builtin)));
+      CallIndirect(MakeType(callee.parameters, callee.results));
+    }
+    Op(0x00);
+    Close();
+  }
+
+  // A function can have thousands of traps, so what they have in common is in a
+  // second one: (thread base, low_, number of the call, function of the builtin).
+  void WriteTrapFunction() {
+    function_->trap_type = TypeIndex(MakeType({kI32, kI32, kI32, kI32}, {}));
+    Get(0);
+    Get(1);
+    I32Const(SpillSlot(-1));
+    Op(0x6a);
+    Store32(SpAddress());
+    Get(1);
+    PatchedConst(Patch::kCall, 0);
+    Get(2);
+    I32Const(kPcSize);
+    Op(0x6c);
+    Op(0x6a);
+    Store32(FromFp(4));
+    // They all have the same signature.
+    Callee callee = BuiltinCallee(Builtin::kThrowWasmTrapUnreachable, nullptr);
+    for (size_t i = 0; i < callee.parameters.size(); ++i) I32Const(0);
+    Get(3);
+    CallIndirect(MakeType(callee.parameters, callee.results));
+    Op(0x00);
+  }
+
+  // Nothing else can run a WebAssembly function, so one that can't be compiled
+  // throws when it is called.
+  void WriteThrowingFunction() {
+    function_ = std::make_unique<WasmFunction>(info_->zone());
+    types_.clear();
+    type_order_.clear();
+    locals_.clear();
+    code_.clear();
+    failed_ = catches_ = traps_ = false;
+    raw_size_ = 8;
+    frame_size_ = 8 - raw_base_ + raw_size_;
+    function_->stack_slots = frame_size_ / 4;
+    function_->positions.push_back(SourcePosition::Unknown());
+    function_->calls = 1;
+    TypeIndex(OwnType());
+    EmitPrologue();
+    ThreadBase();
+    Get(low_);
+    Store32(SpAddress());
+    Get(low_);
+    PatchedConst(Patch::kCall, 0);
+    Store32(FromFp(4));
+    I32Const(FunctionSlot(wasm::ThrowCantCompile));
+    I32Const(0);
+    Get(1);
+    Load32(WasmTrustedInstanceData::kNativeContextOffset - kHeapObjectTag);
+    CallSlot(static_cast<uint32_t>(CppBuiltinStart(Builtin::kWasmCEntry)),
+             MakeType({kI32, kI32, kI32}, {kI32}));
+    Op(0x00);
+    FinishShared();
+  }
+
+  void FinishShared() {
+    function_->size = code_.size();
+    if (traps_) WriteTrapFunction();
+    function_->types = std::move(type_order_);
+    function_->locals = std::move(locals_);
+    function_->code = std::move(code_);
+  }
+  Bytes OwnType() const {
+    Bytes parameters = {kI32}, results;
+    for (uint32_t i = 0; i < WasmParameterCount(descriptor_); ++i) {
+      parameters.push_back(
+          TypeOf(descriptor_->GetParameterType(i).representation()));
+    }
+    for (size_t i = 0; i < descriptor_->ReturnCount(); ++i) {
+      results.push_back(TypeOf(descriptor_->GetReturnType(i).representation()));
+    }
+    return MakeType(parameters, results);
+  }
+#endif  // V8_ENABLE_WEBASSEMBLY
+
+  // The builtin that a call's target stands for.
+  Builtin BuiltinOf(OpIndex callee, const CallDescriptor* d) {
+    Builtin builtin = Builtin::kNoBuiltinId;
+    const ConstantOp* constant = AsConstant(callee);
+    if (!constant) return builtin;
+    if (constant->kind == ConstantOp::Kind::kHeapObject) {
+      isolate_->builtins()->IsBuiltinHandle(constant->handle(), &builtin);
+    } else if (constant->kind == ConstantOp::Kind::kRelocatableWasmStubCall) {
+      builtin = static_cast<Builtin>(constant->integral());
+    } else if (d->kind() == CallDescriptor::kCallBuiltinPointer) {
+      if (constant->kind == ConstantOp::Kind::kSmi) {
+        builtin = static_cast<Builtin>(constant->smi().value());
+      } else if (constant->kind == ConstantOp::Kind::kWord32) {
+        builtin = static_cast<Builtin>(
+            Tagged<Smi>(static_cast<Address>(constant->word32())).value());
+      }
+    }
+    return builtin;
+  }
+
+  void EmitCallInstruction(const CallOp& op, const CallDescriptor* d) {
+#if V8_ENABLE_WEBASSEMBLY
+    if (IsWasmCall(op)) {
+      CallIndirect(PushWasmCall(op, d));
+      for (size_t i = d->ReturnCount(); i-- > 0;) {
+        Set2(op, static_cast<int>(i));
+      }
+      return;
+    }
+#endif  // V8_ENABLE_WEBASSEMBLY
+    Builtin builtin = BuiltinOf(op.callee(), d);
     bool with_target = d->IsJSFunctionCall();
     Callee callee = builtin != Builtin::kNoBuiltinId
                         ? BuiltinCallee(builtin, d)
@@ -2138,7 +2792,8 @@ class WasmWriter {
           I32Const(kJSDispatchTableEntrySizeLog2);
           Op(0x74);
           uint32_t base = static_cast<uint32_t>(
-              ExternalReference::js_dispatch_table_address(isolate_).address());
+              shared_ ? GetPlatformVirtualAddressSpace()->base()
+                      : isolate_->js_dispatch_table_base_address());
           Load32(base + JSDispatchEntry::kEntrypointOffset);
           break;
         }
@@ -2159,7 +2814,10 @@ class WasmWriter {
       if (callee.results[0] != kI64) return Fail("results");
       SetPair(LocalOf(op, 0), LocalOf(op, 1));
     } else {
-      if (callee.results[0] == kI64) Op(0xa7);
+      if (callee.results[0] == kI64 &&
+          op.results_rep()[0] != RegisterRepresentation::Word64()) {
+        Op(0xa7);
+      }
       Set2(op);
     }
   }
@@ -2480,7 +3138,12 @@ class WasmWriter {
     for (Patch& p : function_->patches) p.position += functions[0].code_at;
   }
 
-  static constexpr uint32_t kParameters = 4;
+  uint32_t parameters_ = 4;
+  // Whether this is a JavaScript function, and whether it is one that threads
+  // share. JavaScript can also call wrappers of WebAssembly functions, which
+  // belong to an isolate but have the frame of a stub.
+  bool js_linkage_, shared_;
+  int raw_base_;  // Where the size of the raw part is, from fp.
 
   OptimizedCompilationInfo* info_;
   Isolate* isolate_;
@@ -2495,7 +3158,6 @@ class WasmWriter {
   std::vector<int> uses_;
   std::vector<bool> folded_;
   int tagged_count_ = 0;
-  std::vector<Set> live_in_;
   // What each call has to reload, and what it only stores for the deoptimizer.
   std::map<const Operation*, std::vector<int>> reloads_, spill_only_;
 
@@ -2508,7 +3170,7 @@ class WasmWriter {
   std::vector<uint8_t> locals_;
   std::map<uint8_t, std::vector<uint32_t>> free_temps_;
   uint32_t low_ = 0, parent_fp_ = 0, exception_ = 0, native_sp_ = 0;
-  bool catches_ = false;
+  bool catches_ = false, traps_ = false;
   std::vector<Label> labels_;
   int depth_ = 0;
   std::map<Bytes, uint32_t> types_;
@@ -2707,9 +3369,97 @@ MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData* data) {
 
 }  // namespace v8::internal::compiler::turboshaft
 
+#if V8_ENABLE_WEBASSEMBLY
+namespace v8::internal::compiler::turboshaft {
+
+namespace {
+void Append32(Bytes* out, uint32_t value) {
+  for (int i = 0; i < 4; ++i) out->push_back(value >> (8 * i));
+}
+}  // namespace
+
+wasm::WasmCompilationResult FinishSharedWasmFunction(
+    OptimizedCompilationInfo* info) {
+  std::unique_ptr<WasmFunction> f(
+      static_cast<WasmFunction*>(info->wasm().function.release()));
+  if (!f) FATAL("can't compile %s", info->GetDebugName().get());
+
+  // Table slot, padding, a word for the pc of each call, and then what
+  // wasm::LoadWasmCode needs.
+  Bytes code;
+  int calls = std::max(f->calls, 1);
+  for (int i = 0; i < 2 + calls + 1; ++i) Append32(&code, 0);
+  size_t size_at = 4;
+  uint32_t record = static_cast<uint32_t>(code.size());
+  for (int i = 0; i < 4; ++i) code[size_at + i] = record >> (8 * i);
+  Append32(&code, static_cast<uint32_t>(f->types.size()));
+  Append32(&code, static_cast<uint32_t>(f->patches.size()));
+  Append32(&code, static_cast<uint32_t>(f->locals.size()));
+  Append32(&code, static_cast<uint32_t>(f->size));
+  Append32(&code, static_cast<uint32_t>(f->code.size() - f->size));
+  Append32(&code, f->trap_type);
+  for (const Bytes& type : f->types) {
+    Append32(&code, static_cast<uint32_t>(type.size()));
+    code.insert(code.end(), type.begin(), type.end());
+  }
+  for (const Patch& p : f->patches) {
+    using K = wasm::WasmCodePatch;
+    K kind = p.kind == Patch::kCall    ? K::kPc
+             : p.kind == Patch::kEntry ? K::kEntry
+                                       : K::kPointer;
+    CHECK(kind != K::kPointer || p.kind == Patch::kPointer);
+    Append32(&code, static_cast<uint32_t>(kind));
+    Append32(&code, static_cast<uint32_t>(p.position));
+    Append32(&code, p.kind == Patch::kCall ? kCallPcs + kPcSize * (p.index + 1)
+                                           : p.index);
+  }
+  code.insert(code.end(), f->locals.begin(), f->locals.end());
+  code.insert(code.end(), f->code.begin(), f->code.end());
+  while (code.size() % kPcSize) code.push_back(0);
+
+  // The position of a call is looked up just before its pc.
+  Zone zone(wasm::GetWasmEngine()->allocator(), ZONE_NAME);
+  SourcePositionTableBuilder positions(
+      &zone, SourcePositionTableBuilder::RECORD_SOURCE_POSITIONS);
+  for (size_t i = 0; i < f->positions.size(); ++i) {
+    if (!f->positions[i].IsKnown()) continue;
+    positions.AddPosition(kCallPcs + kPcSize * static_cast<int>(i),
+                          f->positions[i], false);
+  }
+
+  int size = static_cast<int>(code.size());
+  wasm::WasmCompilationResult result;
+  result.instr_buffer = NewAssemblerBuffer(size);
+  memcpy(result.instr_buffer->start(), code.data(), size);
+  CodeDesc& desc = result.code_desc;
+  desc.buffer = result.instr_buffer->start();
+  desc.buffer_size = result.instr_buffer->size();
+  desc.instr_size = size;
+  desc.safepoint_table_offset = desc.handler_table_offset =
+      desc.constant_pool_offset = desc.code_comments_offset =
+          desc.jump_table_info_offset = size;
+  desc.reloc_offset = desc.buffer_size;
+  result.frame_slot_count = f->stack_slots;
+  result.source_positions = positions.ToSourcePositionTableVector();
+  result.result_tier = wasm::ExecutionTier::kTurbofan;
+  if (info->code_kind() == CodeKind::WASM_TO_JS_FUNCTION) {
+    result.kind = wasm::WasmCompilationResult::kWasmToJsWrapper;
+  }
+  return result;
+}
+
+}  // namespace v8::internal::compiler::turboshaft
+#endif  // V8_ENABLE_WEBASSEMBLY
+
 #else
 
 namespace v8::internal::compiler::turboshaft {
+#if V8_ENABLE_WEBASSEMBLY
+wasm::WasmCompilationResult FinishSharedWasmFunction(
+    OptimizedCompilationInfo*) {
+  UNREACHABLE();
+}
+#endif  // V8_ENABLE_WEBASSEMBLY
 void PrepareWasmFunction(OptimizedCompilationInfo*) { UNREACHABLE(); }
 bool WriteWasmFunction(PipelineData*, const CallDescriptor*) { UNREACHABLE(); }
 MaybeIndirectHandle<Code> FinishWasmFunction(PipelineData*) { UNREACHABLE(); }

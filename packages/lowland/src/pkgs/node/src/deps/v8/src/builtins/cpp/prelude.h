@@ -77,7 +77,7 @@ u32 Builtins_CEntry_Return1_ArgvOnStack_NoBuiltinExit(u32 function, u32 argc,
                                                       u32 context);
 u64 Builtins_CEntry_Return2_ArgvOnStack_NoBuiltinExit(u32 function, u32 argc,
                                                       u32 context);
-void Builtins_WasmCEntry();
+u32 Builtins_WasmCEntry(u32 function, u32 argc, u32 context);
 void Builtins_DirectCEntry();
 u32 Builtins_RegExpInterpreterTrampoline(u32, u32, u32, u32, u32, u32, u32,
                                          u32, u32);

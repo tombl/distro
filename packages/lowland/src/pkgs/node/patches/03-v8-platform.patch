@@ -87,7 +87,7 @@ index f8f536ecf14c..a29fd66a2b33 100644
  
  SignalSafeMapsParser::SignalSafeMapsParser(int fd, bool should_close_fd)
 diff --git a/deps/v8/src/base/platform/platform-posix.cc b/deps/v8/src/base/platform/platform-posix.cc
-index 9363910367eb..8510863c1d65 100644
+index 9363910367eb..a23612bf5e42 100644
 --- a/deps/v8/src/base/platform/platform-posix.cc
 +++ b/deps/v8/src/base/platform/platform-posix.cc
 @@ -7,7 +7,10 @@
@@ -324,6 +324,16 @@ index 9363910367eb..8510863c1d65 100644
  }
  #endif  // !V8_OS_ZOS
  
+@@ -1340,6 +1492,9 @@ bool Thread::Start() {
+ #elif V8_OS_AIX
+     // Default on AIX is 96kB -- bump up to 2MB
+     stack_size = 2 * 1024 * 1024;
++#elif defined(__wasm__)
++    // Default in musl is 128kB -- bump up to 2MB
++    stack_size = 2 * 1024 * 1024;
+ #endif
+   }
+   if (stack_size > 0) {
 diff --git a/deps/v8/src/d8/d8-posix.cc b/deps/v8/src/d8/d8-posix.cc
 index e50dde0e3aab..7ff319bf54be 100644
 --- a/deps/v8/src/d8/d8-posix.cc
