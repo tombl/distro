@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import { platform } from "../platform.ts";
 import trap from "./trap.wat.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
 
@@ -276,6 +277,11 @@ export function uncatchable(error: unknown): WebAssembly.RuntimeError {
   return trap;
 }
 
+// The kernel reads the clock on every system call, and looking these up each
+// time costs more than reading it.
+const clock = performance;
+const time_origin = performance.timeOrigin;
+
 export function kernel_imports({
   memory,
   spawn_worker,
@@ -337,8 +343,12 @@ export function kernel_imports({
         `performance.now()` has 5μs precision in the browser.
         In server runtimes it has full nanosecond precision, but this code
         rounds to the same 5μs precision.
+
+        WebKit works out the origin from the wall clock on each read. That
+        keeps the time right after the computer slept, which stops now().
       */
-      return BigInt(Math.round((performance.now() + performance.timeOrigin) * 200)) * 5000n;
+      const origin = platform.time_origin_moves ? clock.timeOrigin : time_origin;
+      return BigInt(Math.round((clock.now() + origin) * 200)) * 5000n;
     },
 
     get_stacktrace: (buf, size) => {
