@@ -85,7 +85,7 @@ const mainPage = `<!doctype html>
         port,
         path: url.pathname + url.search,
         method: request.method,
-        body: new TextDecoder().decode(await request.arrayBuffer()),
+        body: new TextDecoder().decode(await new Response(request.body).arrayBuffer()),
       });
       const stream = new ReadableStream({
         start(controller) {
