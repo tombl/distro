@@ -39,7 +39,10 @@
 
 - **Breaking:** the kernel starts a program from its function table instead of
   an exported `_start`, so guest binaries must be rebuilt. An older one fails
-  to exec with `ENOEXEC`.
+  to exec with `ENOEXEC`. low.land has the new packages at a new address, so an
+  installed system keeps working and keeps the packages it has. To move it, run
+  `sed -i s,/apk/,/apk/2/, /etc/apk/repositories`, `apk update` and
+  `apk upgrade --no-self-upgrade`, and reload the page.
 - **Breaking:** guest binaries use the standardized exnref encoding of
   WebAssembly exception handling instead of the legacy one, so browsers need
   Chrome and Edge 137, Firefox 131 or Safari 27.0 or later, and Node needs

@@ -64,8 +64,8 @@ async function resolve(relative) {
   if (site) {
     if (relative === "service-worker.js") return { contents: await siteServiceWorker() };
     const directory = await testAssets();
-    return relative.startsWith("apk/")
-      ? join(directory, relative)
+    return relative.startsWith("apk/2/")
+      ? join(directory, "apk", relative.slice("apk/2/".length))
       : join(directory, "site", relative);
   }
   if (assets.has(relative)) return testAsset(relative);
