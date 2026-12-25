@@ -1,5 +1,5 @@
-# The site's opinionated immutable system image. The guest package supplies the
-# hidden agent disk; this image contains only the system userspace.
+# The site's opinionated immutable system image. The guest agent boots from an
+# initramfs; this image contains only the system userspace.
 {
   apk-tools,
   busybox,

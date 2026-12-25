@@ -83,7 +83,7 @@
     </script>
     <script type="module">
       import { FitAddon, Terminal, WebglAddon } from "./vendor/xterm/dist.js";
-      import { guestAgent } from "lowland/guest";
+      import { guestAgent, MountFlags } from "lowland/guest";
       import { createNetwork, guestFetchHandler, hostFetchNetwork } from "lowland/network";
       import {
         blockDevice,
@@ -299,8 +299,7 @@
         bootMode === "live"
           ? await openLiveDisk()
           : await openInstallDisk({ directory: opfs, requireFilesystem: true });
-      // A ?live=1 recovery boot alongside an existing installation must not
-      // expose two LOWLAND_ROOT disks to the general-purpose agent. Only an
+      // A ?live=1 recovery boot leaves an existing installation alone: only an
       // unformatted device is attached to a live installer.
       const installDisk =
         bootMode === "live" && persistentInstallSupported && opfs
@@ -309,32 +308,62 @@
       const bootDirectory = opfs
         ? await opfs.getDirectoryHandle("boot", { create: true })
         : undefined;
-      const guest = guestAgent();
-      const networkAttachment = network.attach(guest);
+      const agent = guestAgent();
+      const networkAttachment = network.attach(agent);
 
       const args = [];
       if (installDisk) args.push("lowland.install=1");
       const extraArgs = cmdline.replace(/\+/g, " ");
       if (extraArgs) args.push(extraArgs);
 
-      const plugins = [bootConsole(bootOut), guest, ttyConsole];
+      const plugins = [bootConsole(bootOut), agent, ttyConsole];
+      // The root is /dev/vda, and a disk to install to is /dev/vdb.
+      plugins.push(bootMode === "live" ? blockDevice(disk) : disk);
       if (installDisk) plugins.push(installDisk);
       plugins.push(entropyDevice());
       if (bootDirectory) {
         plugins.push(fileSystemDevice(new BrowserFS(bootDirectory), { tag: "boot", cache: false }));
       }
-      plugins.push(bootMode === "live" ? blockDevice(disk) : disk);
       plugins.push(networkAttachment);
 
-      await bootMachine({
+      const machine = await bootMachine({
         cpus: navigator.hardwareConcurrency,
         args,
         plugins,
       });
+      const guest = await agent.init(machine);
+      await guest.fs.mkdir("/system");
+      if (bootMode === "live") {
+        await guest.fs.mkdir("/lower");
+        await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+        await guest.fs.mkdir("/overlay");
+        await guest.mount("tmpfs", "/overlay", { type: "tmpfs" });
+        await guest.fs.mkdir("/overlay/upper");
+        await guest.fs.mkdir("/overlay/work");
+        await guest.mount("overlay", "/system", {
+          type: "overlay",
+          data: "lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work",
+        });
+      } else {
+        await guest.mount("/dev/vda", "/system", { type: "ext4" });
+      }
+      await guest.enterRoot("/system");
+      await guest.mount("tmpfs", "/run", { type: "tmpfs" });
+      await guest.mount("tmpfs", "/tmp", { type: "tmpfs" });
       if (bootDirectory) {
         await guest.fs.mkdir("/boot", { recursive: true });
         await guest.mount("boot", "/boot", { type: "virtiofs" });
       }
+
+      // The kernel names the machine after its address.
+      await guest.fs.writeTextFile("/proc/sys/kernel/hostname", "lowland");
+      const init = await guest.exec([
+        "sh",
+        "-c",
+        "exec /init </dev/console >/dev/console 2>/dev/console",
+      ]);
+      // Rejects if the machine ends first, as it does when a user powers it off.
+      init.status.then(() => guest.shutdown()).catch(() => {});
 
       // Service-worker and BroadcastChannel state is partitioned by site, so
       // only production low.land can provide its sibling guest-origin family.

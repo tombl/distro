@@ -2,27 +2,16 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { create_guest_client } from "../guest/client.ts";
-import { bootMachine } from "../machine/index.ts";
-import { agent_device, network_test, root_device } from "../../test/assets.ts";
-import { type VsockConnection, vsockDevice } from "./vsock.ts";
+import { guestAgent } from "../guest/index.ts";
+import { network_test } from "../../test/assets.ts";
+import { boot_system } from "../../test/guest.ts";
+import type { VsockConnection } from "./vsock.ts";
 
 test("a connection ends one direction at a time, or with its machine", async () => {
-  // The agent's own device, so that the test can listen on it.
-  const vsock = vsockDevice();
-  const machine = await bootMachine({
-    cpus: 1,
-    args: ["root=PARTLABEL=LOWLAND_AGENT", "rootfstype=erofs", "ro", "rootwait", "init=/init"],
-    plugins: [agent_device(), root_device(), vsock],
-  });
+  const agent = guestAgent();
+  const { vsock } = agent;
+  const { machine, guest } = await boot_system([], agent);
   try {
-    const guest = create_guest_client(vsock);
-    while (
-      !(await guest.ping(1000).then(
-        () => true,
-        () => false,
-      ))
-    );
     await guest.fs.writeFile("/tmp/network-test", network_test, { mode: 0o755 });
 
     const accepted = Promise.withResolvers<VsockConnection>();

@@ -26,10 +26,17 @@ export interface MachineDevices {
   add(...devices: Device[]): void;
 }
 
+/** Initramfs archives accumulated while configuring a machine. */
+export interface MachineInitramfs {
+  /** Appends cpio archives, which the kernel unpacks over one another in order. */
+  add(...archives: ArrayBufferView[]): void;
+}
+
 /** The configure-only surface made available to machine plugins. */
 export interface MachineSetup {
   readonly args: KernelArguments;
   readonly devices: MachineDevices;
+  readonly initramfs: MachineInitramfs;
   /**
    * Early kernel output. Consume this stream during configuration, before the
    * machine boots.

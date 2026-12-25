@@ -87,6 +87,8 @@ function define_struct<T extends object>(
 
 const nr = scalar_group("__NR_", {
   umount2: 39,
+  pivot_root: 41,
+  chdir: 49,
   mount: 40,
   openat: 56,
   close: 57,
@@ -146,6 +148,7 @@ export const AT = at.values;
 const mount_flags = scalar_group("MS_", {
   RDONLY: 1,
   BIND: 4096,
+  MOVE: 8192,
   REC: 16384,
 });
 

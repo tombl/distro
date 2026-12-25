@@ -6,10 +6,8 @@ async function asset(name: string) {
   return readFile(await testAsset(name));
 }
 
-export const agent_disk = await asset("agent.img");
 export const rootfs = await asset("rootfs.erofs");
 export const ext4_rootfs = await asset("rootfs.ext4");
-export const wrong_rootfs = await asset("wrong-root.erofs");
 
 export function root_device() {
   return blockDevice({
@@ -22,8 +20,7 @@ export function root_device() {
   });
 }
 
-export function ext4_root_device() {
-  const disk = new Uint8Array(ext4_rootfs);
+export function ext4_root_device(disk = new Uint8Array(ext4_rootfs)) {
   return blockDevice({
     capacity: disk.byteLength,
     read(offset, target) {
@@ -36,28 +33,6 @@ export function ext4_root_device() {
       return data.byteLength;
     },
     flush() {},
-  });
-}
-
-export function agent_device() {
-  return blockDevice({
-    capacity: agent_disk.byteLength,
-    read(offset, target) {
-      const source = agent_disk.subarray(offset, offset + target.byteLength);
-      target.set(source);
-      return source.byteLength;
-    },
-  });
-}
-
-export function wrong_root_device() {
-  return blockDevice({
-    capacity: wrong_rootfs.byteLength,
-    read(offset, target) {
-      const source = wrong_rootfs.subarray(offset, offset + target.byteLength);
-      target.set(source);
-      return source.byteLength;
-    },
   });
 }
 

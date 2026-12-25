@@ -12,7 +12,7 @@ import {
 } from "../machine/plugin.ts";
 import { dispose } from "../disposal.ts";
 import { Bytes, FixedArray, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
-import { wait_for_agent, type GuestAgent } from "../guest/agent.ts";
+import type { GuestAgent } from "../guest/agent.ts";
 import {
   checksum,
   GATEWAY_ADDRESS,
@@ -167,7 +167,7 @@ export interface Network extends Disposable {
   readonly gateway: string;
   /**
    * Attaches a guest agent to this network. The returned plugin contributes
-   * the NIC and configures it after the guest agent becomes ready. An agent
+   * the NIC and the `ip=` kernel argument that configures it. An agent
    * supports one network attachment.
    */
   attach(agent: GuestAgent): NetworkAttachment;
@@ -179,7 +179,7 @@ export interface Network extends Disposable {
    *
    * @example Reach a server running in the guest
    * ```ts
-   * const server = await agent.exec(["nc", "-l", "-p", "8080"]);
+   * const server = await guest.exec(["nc", "-l", "-p", "8080"]);
    * let connection;
    * for (;;) {
    *   try {
@@ -210,39 +210,6 @@ export interface NetworkAttachment extends MachinePluginProvider {
   /** Connects to a port on this guest — `network.connect` with the address filled in. */
   connect(options: Omit<TcpConnectOptions, "hostname">): Promise<TcpConnection>;
   connect(options: Omit<UdpConnectOptions, "hostname">): Promise<UdpConnection>;
-}
-
-async function configure_guest_network(agent: GuestAgent, address: string, gateway: string) {
-  const deadline = performance.now() + 10_000;
-  let failure: unknown;
-  while (performance.now() < deadline) {
-    try {
-      await agent.fs.stat("/sys/class/net/eth0");
-      failure = undefined;
-      break;
-    } catch (error) {
-      failure = error;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-  }
-  if (failure) throw new Error("guest network device did not appear", { cause: failure });
-
-  const result = await agent.run([
-    "/bin/sh",
-    "-c",
-    [
-      "/sbin/ifconfig lo up",
-      `/sbin/ifconfig eth0 ${address} netmask 255.255.255.0 up`,
-      `/sbin/route add default gw ${gateway} eth0`,
-    ].join(" && "),
-  ]);
-  if (!result.status.success) {
-    const decoder = new TextDecoder();
-    const output = `${decoder.decode(result.stdout)}${decoder.decode(result.stderr)}`.trim();
-    throw new Error(
-      `guest network configuration failed (${result.status.code})${output ? `: ${output}` : ""}`,
-    );
-  }
 }
 
 const do_attach_guest = Symbol("attach guest to network");
@@ -424,10 +391,12 @@ function dns_response(query: Uint8Array, addresses: readonly string[]) {
  * const attachment = network.attach(agent);
  * const machine = await bootMachine({
  *   cpus: 1,
- *   plugins: [agent, root, attachment],
+ *   plugins: [agent, attachment],
  * });
  * // Guests can now reach whatever the host process can:
- * const process = await agent.exec(["wget", "-qO-", "http://example.com"]);
+ * const guest = await agent.init(machine);
+ * // Mount a root and enter it, then:
+ * const process = await guest.exec(["wget", "-qO-", "http://example.com"]);
  * ```
  */
 export function createNetwork(options: NetworkOptions): Network {
@@ -873,10 +842,7 @@ function attach_guest(network: Network, agent: GuestAgent): NetworkAttachment {
       if (configured) throw new Error("guest network is already attached to a machine");
       configured = true;
       setup.devices.add(attachment.device);
-    },
-    async booted(machine) {
-      await wait_for_agent(agent, machine);
-      await configure_guest_network(agent, attachment.address, network.gateway);
+      setup.args.add(`ip=${attachment.address}::${network.gateway}:255.255.255.0::eth0:off`);
     },
   };
   void attachment.device.closed.finally(() => attachment.close()).catch(() => {});

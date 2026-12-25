@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
-import { bootMachine, vsockDevice } from "../machine/index.ts";
-import { O } from "./abi.ts";
-import { GuestSession } from "./conn.ts";
-import { SystemError } from "./index.ts";
-import { getpid, kill, openat, read, reap, spawn } from "./syscalls.ts";
-import { agent_device, root_device } from "../../test/assets.ts";
+import test from "node:test";
+import { guestAgent, SystemError } from "./index.ts";
 import abi_64_bit from "../../test/fixtures/abi-64-bit.wat.ts";
 import abi_copy_siginfo from "../../test/fixtures/abi-copy-siginfo.wat.ts";
 import abi_unknown_import from "../../test/fixtures/abi-unknown-import.wat.ts";
 import abi from "../../test/fixtures/abi.wat.ts";
-import { guest_test } from "../../test/guest.ts";
+import { boot_system, guest_test } from "../../test/guest.ts";
 import { collect, pattern_bytes } from "../../test/helpers.ts";
 
 guest_test("processes", async (t, fixture) => {
@@ -210,69 +206,31 @@ guest_test("processes", async (t, fixture) => {
   }
 });
 
-guest_test("session teardown", async (t) => {
-  await t.test("cleans resources before accepting a fresh session", async () => {
-    const vsock = vsockDevice();
-    const root = root_device();
-    const machine = await bootMachine({
-      cpus: 1,
-      args: ["root=PARTLABEL=LOWLAND_AGENT", "rootfstype=erofs", "ro", "rootwait", "init=/init"],
-      plugins: [agent_device(), root, vsock],
-    });
-    try {
-      let first: GuestSession | undefined;
-      const deadline = Date.now() + 30_000;
-      while (!first) {
-        try {
-          first = await GuestSession.connect(vsock, { timeoutMs: 1000 });
-        } catch (error) {
-          if (Date.now() >= deadline) throw error;
-        }
-      }
+test("disconnecting ends everything the session started, and nothing else", async () => {
+  const agent = guestAgent();
+  const { machine, guest } = await boot_system([], agent);
+  try {
+    await guest.run(["mkfifo", "/tmp/fifo"]);
+    // It left the shell's process group and session.
+    const { stdout } = await guest.run([
+      "sh",
+      "-c",
+      "setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $!",
+    ]);
+    const pid = Number(new TextDecoder().decode(stdout));
+    assert.ok((await guest.fs.stat(`/proc/${pid}`)).isDirectory);
+    const blocked = assert.rejects(guest.fs.open("/tmp/fifo"));
+    await assert.rejects(agent.connect(machine), /already active/);
 
-      const fifo_path = "/tmp/session-teardown-fifo";
-      const created = await spawn(first, ["mkfifo", fifo_path], "/tmp", [
-        "PATH=/bin:/usr/bin:/sbin:/usr/sbin",
-      ]);
-      await created.stdin.close();
-      assert.equal(await reap(first, created.pid), 0);
-      await Promise.all([created.stdout.close(), created.stderr.close()]);
+    guest.disconnect();
+    await blocked;
+    await assert.rejects(guest.run(["true"]));
 
-      const abandoned = await openat(first, "/tmp", O.RDONLY, 0);
-      const child = await spawn(
-        first,
-        ["sh", "-c", "sleep 30 </dev/null >/dev/null 2>&1 & echo $!"],
-        "/tmp",
-        ["PATH=/bin:/usr/bin:/sbin:/usr/sbin"],
-      );
-      await child.stdin.close();
-      const orphan_pid = Number(new TextDecoder().decode(await read(child.stdout, 64)).trim());
-      await reap(first, child.pid);
-      await Promise.all([child.stdout.close(), child.stderr.close()]);
-
-      const blocked = openat(first, fifo_path, O.RDONLY, 0);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      assert.ok((await getpid(first)) > 1);
-      first.close();
-      await assert.rejects(blocked);
-
-      const second = await GuestSession.connect(vsock);
-      try {
-        const replacement = await openat(second, "/tmp", O.RDONLY, 0);
-        // Lane sockets also consume descriptors, so their exact allocation
-        // order may differ. Re-entering the old descriptor range proves the
-        // abandoned session-owned file was closed.
-        assert.ok(replacement.fd <= abandoned.fd);
-        await replacement.close();
-        await assert.rejects(kill(second, orphan_pid, 0), (error) => {
-          return error instanceof SystemError && error.code === "ESRCH";
-        });
-      } finally {
-        second.close();
-      }
-    } finally {
-      machine.close();
-      await machine.closed;
-    }
-  });
+    const again = await agent.connect(machine);
+    await assert.rejects(again.fs.stat(`/proc/${pid}`), { code: "ENOENT" });
+    assert.equal((await again.run(["test", "-p", "/tmp/fifo"])).status.success, true);
+  } finally {
+    machine.close();
+    await machine.closed;
+  }
 });

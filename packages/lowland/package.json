@@ -10,7 +10,7 @@
     "directory": "packages/lowland"
   },
   "files": [
-    "agent.img",
+    "agent.cpio",
     "dist",
     "vmlinux.wasm"
   ],

@@ -5,7 +5,7 @@ target=/mnt
 repository=http://assets.low.land/apk/wasm32/Packages.adb
 
 mkdir -p "$target"
-mke2fs -q -t ext4 -F -L LOWLAND_ROOT -m 0 /dev/vdb
+mke2fs -q -t ext4 -F -m 0 /dev/vdb
 mount -t ext4 /dev/vdb "$target"
 mkdir -p \
   "$target/boot" \

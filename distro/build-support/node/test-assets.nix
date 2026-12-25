@@ -34,10 +34,8 @@ let
 
   assets = {
     # The guest image, kernel boot pieces and guest-side programs.
-    "agent.img" = lowland.agentDisk;
     "rootfs.erofs" = lowland.rootfs;
     "rootfs.ext4" = lowland.ext4Root;
-    "wrong-root.erofs" = lowland.wrongRoot;
     "boot.cpio" = vm-test.bootInitramfs;
     "lifecycle.erofs" = vm-test.installedDisk {
       name = "linux-guest-lifecycle";

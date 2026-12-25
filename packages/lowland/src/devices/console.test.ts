@@ -2,9 +2,8 @@
 
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { root_device } from "../../test/assets.ts";
-import { guestAgent } from "../guest/index.ts";
-import { bootMachine, consoleDevice } from "../machine/index.ts";
+import { boot_system } from "../../test/guest.ts";
+import { consoleDevice } from "../machine/index.ts";
 
 test("endless input is read only until the guest's buffers are full", async () => {
   let chunks = 0;
@@ -19,11 +18,7 @@ test("endless input is read only until the guest's buffers are full", async () =
     },
     { highWaterMark: 0 },
   );
-  const guest = guestAgent();
-  const machine = await bootMachine({
-    cpus: 1,
-    plugins: [root_device(), guest, consoleDevice(input, null)],
-  });
+  const { machine } = await boot_system([consoleDevice(input, null)]);
   // Nothing in the guest reads the console, so the count has to settle.
   let before;
   do {

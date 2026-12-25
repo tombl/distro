@@ -3,7 +3,7 @@ import type { MachinePlugin } from "./plugin.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guestAgent } from "../guest/index.ts";
-import { lifecycle_assets, root_device } from "../../test/assets.ts";
+import { lifecycle_assets } from "../../test/assets.ts";
 import { closed_input } from "../../test/helpers.ts";
 
 function output_sink(output: { text: string }) {
@@ -82,8 +82,9 @@ test("a machine boots with less memory where the engine cannot reserve 4 GiB", a
       }
     },
   );
-  const guest = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [root_device(), guest] });
+  const agent = guestAgent();
+  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const guest = await agent.init(machine);
   const meminfo = await guest.fs.readTextFile("/proc/meminfo");
   const total = Number(/MemTotal: +(\d+) kB/.exec(meminfo)![1]);
   assert.ok(total > 0.4 * 1024 ** 2 && total <= 1024 ** 2, `${total} kB`);

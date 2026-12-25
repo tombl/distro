@@ -13,7 +13,7 @@
 <p id="status">booting…</p>
 <pre id="log"></pre>
 <script type="module">
-  import { guestAgent } from "lowland/guest";
+  import { guestAgent, MountFlags } from "lowland/guest";
   import { createNetwork, guestFetchHandler } from "lowland/network";
   import { blockDevice, bootMachine, consoleDevice } from "lowland/machine";
   import { serveGuest } from "/client.js";
@@ -59,12 +59,17 @@
         return target.byteLength;
       },
     });
-    const guest = guestAgent();
-    const attachment = network.attach(guest);
-    await bootMachine({
+    const agent = guestAgent();
+    const attachment = network.attach(agent);
+    const machine = await bootMachine({
       cpus: 1,
-      plugins: [root, guest, boot_console, attachment],
+      plugins: [root, agent, boot_console, attachment],
     });
+    const guest = await agent.init(machine);
+    await guest.fs.mkdir("/system");
+    await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+    await guest.mount("tmpfs", "/system/tmp", { type: "tmpfs" });
+    await guest.enterRoot("/system");
     await guest.fs.mkdir("/tmp/www");
     await guest.fs.writeTextFile("/tmp/www/index.html", "<h1>hello from the guest</h1>\n");
     await guest.fs.mkdir("/tmp/www/cgi-bin");

@@ -8,16 +8,12 @@
 
 let
   # The guest half of the protocol, built for the guest and booted from its
-  # own disk.
+  # own initramfs.
   agent = callPackage ./agent/package.nix { };
-  agentDisk = callPackage ./agent-disk.nix { inherit agent; };
   rootfs = callPackage ./test-rootfs.nix { };
   ext4Root = callPackage ./test-rootfs.nix {
     format = "ext4";
     size = "64M";
-  };
-  wrongRoot = callPackage ./test-rootfs.nix {
-    label = "WRONG_ROOT";
   };
 
   inherit ((builtins.fromJSON (builtins.readFile ./package.json))) version;
@@ -88,7 +84,7 @@ let
       runHook preBuild
 
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
-      cp ${agentDisk} packages/lowland/agent.img
+      cp ${agent.initramfs} packages/lowland/agent.cpio
       pnpm --filter=lowland build
 
       runHook postBuild
@@ -118,7 +114,6 @@ let
       pkgs.wasm-tools
     ];
     assets = test-assets.select [
-      "agent.img"
       "boot.cpio"
       "getdents-inode"
       "lifecycle.erofs"
@@ -126,11 +121,10 @@ let
       "rootfs.erofs"
       "rootfs.ext4"
       "user-trap"
-      "wrong-root.erofs"
     ];
     command = ''
       cp ${linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
-      cp ${agentDisk} packages/lowland/agent.img
+      cp ${agent.initramfs} packages/lowland/agent.cpio
       pnpm --filter=lowland check
       timeout --kill-after=5 300 pnpm --filter=lowland test
     '';
@@ -143,10 +137,8 @@ package
   # distro/build-support/node/test-assets.nix.
   inherit
     agent
-    agentDisk
     ext4Root
     rootfs
-    wrongRoot
     ;
   tests = {
     tests.integration = integration;

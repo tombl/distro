@@ -22,8 +22,8 @@ signal).
   needs a death signal that cannot be stuck behind a blocked syscall. The
   agent parks the session process reading it; EOF — or any payload byte,
   which means the two sides disagree — exits that process, atomically closing
-  every lane and session-owned fd. PID 1 then SIGKILLs and reaps every
-  remaining descendant before returning to `accept()`, so a fresh host can
+  every lane and session-owned fd. Its keeper then SIGKILLs and reaps every
+  remaining descendant before PID 1 returns to `accept()`, so a fresh host can
   attach during development without inheriting resources from the abandoned
   session.
 - **Lanes, port 1025.** Up to 64 connections. The host opens them on demand
@@ -95,14 +95,27 @@ the guest toolchain, turning any drift into a build failure. Per-syscall
 semantics (argument shapes, 64-bit splitting, which argument is the path)
 live once each in `packages/lowland/src/guest/syscalls.ts`.
 
-## Agent startup
+## PID 1
 
-PID 1 ignores SIGPIPE, mounts `/proc` and `/sys` if absent (the host's
-`realPath` and `FsFile.stat` go through `/proc/self/fd/N`), and listens on the
-session port. Each accepted session runs in a child subreaper which owns the
-lane listener, lane threads, spawned children, and every injected fd. While a
-session is connected, that process polls the silent session connection and lane
-listener, creating a detached worker for each accepted lane. Session death
-exits the entire process, so blocked lane threads cannot delay teardown. PID 1
-kills and reaps any descendants that escaped the session process before
-accepting the next session.
+The kernel runs the agent as `/init` from an initramfs that holds only that file.
+PID 1 ignores SIGPIPE, mounts devtmpfs on `/dev`, holds fds 0 to 2 open on
+`/dev/null` if the kernel gave it no console, brings up the loopback interface
+and listens on the session port. The host mounts everything else, and keeps
+`/proc` mounted for its `realPath`, which goes through `/proc/self/fd/N`.
+
+PID 1 serves one session at a time. Each runs in a child subreaper which owns the
+lane listener, lane threads, spawned children, and every injected fd. That
+process polls the silent session connection and the lane listener, creating a
+detached worker for each accepted lane. Session death exits the entire process,
+so blocked lane threads cannot delay teardown. Its parent is a per-session
+keeper, itself a subreaper, which inherits every surviving descendant whatever
+process group or session it moved to. The keeper kills them all, and PID 1
+accepts the next session once the keeper exits.
+
+SIGUSR2 and SIGUSR1 (BusyBox `poweroff` and `halt`) power the machine off, and
+SIGTERM (`reboot`) reboots it. Each runs BusyBox init's shutdown sequence: SIGTERM
+to every process, up to 3 s for them to exit, SIGKILL, `sync`, unmount every
+mount in reverse order (remounting read-only whatever stays busy, and always
+`/`), then `reboot(2)`. PID 1 stays single-threaded: it blocks the signals it
+handles and waits for them only inside `ppoll`, so none arrive between a check
+and a blocking call.

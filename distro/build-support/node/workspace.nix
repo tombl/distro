@@ -48,7 +48,7 @@ rec {
     }:
     lib.optionalString (lowland != null) ''
       cp -rT ${lowland}/dist packages/lowland/dist
-      cp ${lowland}/vmlinux.wasm ${lowland}/agent.img packages/lowland/
+      cp ${lowland}/vmlinux.wasm ${lowland}/agent.cpio packages/lowland/
     '';
 
   # A check that runs a package's own scripts against the source tree, the

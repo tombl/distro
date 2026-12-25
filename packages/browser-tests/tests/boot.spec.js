@@ -14,7 +14,7 @@ test("boots the packaged guest, runs uname, and closes cleanly", async ({ page }
   expect(result.machineClosed).toBe(true);
 });
 
-for (const file of ["vmlinux.wasm", "agent.img"]) {
+for (const file of ["vmlinux.wasm", "agent.cpio"]) {
   test(`boots after ${file} failed to download`, async ({ page }) => {
     await page.route(`**/${file}`, (route) => route.abort(), { times: 1 });
     await page.goto("/");

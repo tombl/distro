@@ -8,8 +8,8 @@
   exposes extensible machine lifecycle and virtio block, console, filesystem,
   network, vsock, and entropy device APIs.
 - `lowland/guest` provides a bootable guest SDK with process execution and
-  streaming I/O, filesystem and mount operations, labeled EROFS or ext4 root
-  disks, and optional temporary writable overlays.
+  streaming I/O, filesystem and mount operations, and a clean `shutdown()` and
+  `reboot()`.
 - Node and browser virtio-fs adapters share host directories with guests,
   including backend-enforced read-only mounts and support for OPFS and the
   browser File System Access API.
@@ -39,6 +39,12 @@
   `DeviceTreeNode` and `MachineSetup.deviceTree` are removed. Devices are typed
   as the opaque `Device`, and `VsockDevice.close()` is removed because the
   machine owns device lifetime. `BlockDeviceStorage` is renamed `BlockStorage`.
+- **Breaking:** the guest agent boots from an initramfs instead of a disk.
+  `bootMachine()` no longer waits for it: `agent.init(machine)` does, and
+  resolves to the `Guest` that has `exec`, `run`, `fs` and `mount`. The
+  application mounts the root and enters it with `guest.enterRoot()`; the agent
+  no longer looks for a disk labeled `LOWLAND_ROOT` or starts its `/init`.
+  Commands start in `/` instead of `/tmp`.
 - **Breaking:** the plugin provider key `getMachinePlugin` is renamed
   `machinePlugin`.
 - Virtio-net no longer drops frames for a guest that has fallen behind. Past a

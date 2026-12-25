@@ -24,7 +24,7 @@ function memory_storage(bytes: Uint8Array): BlockStorage {
   };
 }
 
-/** The system disk is vda and the agent's vdb, so a test's own disk is vdc. */
+/** The system disk is vda, so a test's own disk is vdb. */
 async function dd(guest: TestGuest, ...args: string[]) {
   const { status, stderr } = await guest.run(["dd", ...args]);
   return { success: status.success, stderr: new TextDecoder().decode(stderr) };
@@ -47,8 +47,8 @@ guest_test("a disk keeps what the guest writes", async (t, fixture) => {
   const random = "dd if=/dev/urandom of=/tmp/data bs=1M count=3 && sha256sum </tmp/data";
   const { stdout: expected } = await guest.run(["sh", "-c", random]);
   for (const [disk, bytes] of [
-    ["/dev/vdc", local],
-    ["/dev/vdd", remote],
+    ["/dev/vdb", local],
+    ["/dev/vdc", remote],
   ] as const) {
     const script = `dd if=/tmp/data of=${disk} bs=1M seek=1 conv=fsync &&
       echo 3 >/proc/sys/vm/drop_caches &&
@@ -85,7 +85,7 @@ guest_test("a storage failure fails only its own request", async (_t, fixture) =
     }),
   ]);
   const read = (block: number, count = 1) =>
-    dd(guest, "if=/dev/vdc", "of=/dev/null", "bs=64k", `skip=${block}`, `count=${count}`);
+    dd(guest, "if=/dev/vdb", "of=/dev/null", "bs=64k", `skip=${block}`, `count=${count}`);
 
   // Requests are independent: another finishes while this one waits. It starts
   // at 0, because seeking would wait for the first read inside Linux.
@@ -100,7 +100,7 @@ guest_test("a storage failure fails only its own request", async (_t, fixture) =
     assert.equal(success, false);
     assert.match(stderr, /I\/O error/);
   }
-  const write = await dd(guest, "if=/dev/zero", "of=/dev/vdc", "bs=4096", "count=1", "conv=fsync");
+  const write = await dd(guest, "if=/dev/zero", "of=/dev/vdb", "bs=4096", "count=1", "conv=fsync");
   assert.equal(write.success, false);
   assert.match(write.stderr, /I\/O error/);
   assert.equal((await read(8)).success, true);

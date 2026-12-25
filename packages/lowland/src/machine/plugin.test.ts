@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guestAgent } from "../guest/index.ts";
-import { root_device } from "../../test/assets.ts";
 import { blockDevice, bootConsole, bootMachine } from "./index.ts";
 import type { MachinePlugin } from "./plugin.ts";
 
@@ -18,11 +17,11 @@ test("plugins configure a machine, and finish booting, in array order", async ()
       calls.push(`booted ${name}`);
     },
   });
-  const guest = guestAgent();
+  const agent = guestAgent();
   const machine = await bootMachine({
     cpus: 1,
     args: ["order=caller"],
-    plugins: [plugin("one"), root_device(), guest, plugin("two")],
+    plugins: [plugin("one"), agent, plugin("two")],
   });
   try {
     assert.deepEqual(calls, [
@@ -33,6 +32,7 @@ test("plugins configure a machine, and finish booting, in array order", async ()
       "booting two",
       "booted two",
     ]);
+    const guest = await agent.init(machine);
     const cmdline = await guest.fs.readTextFile("/proc/cmdline");
     assert.deepEqual(cmdline.match(/(?<=order=)\w+/g), ["caller", "one", "two"]);
   } finally {
