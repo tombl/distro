@@ -1,18 +1,21 @@
 // Makes a harness build work on one origin:
 //   node bundle.mjs EXPERIMENTS/WINDOWS/BUILD/HOST EXPERIMENTS/WINDOWS/BUILD/RELAY OUT
 // OUT is static files, for serve.mjs here or any host that sends its headers.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-const [host, relay, out] = process.argv.slice(2);
-rmSync(out, { recursive: true, force: true });
+// Files under _app/HASH/ never change, so browsers may keep them for good.
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+const [host, relay, site] = process.argv.slice(2);
+const out = `${site}/_app/new`;
+rmSync(site, { recursive: true, force: true });
 mkdirSync(`${out}/lowland`, { recursive: true });
-for (const name of ["index.html", "blank.html", "boot.js", "client.js", "window.js", "display"])
+for (const name of ["boot.js", "client.js", "display"])
   cpSync(`${host}/${name}`, `${out}/${name}`, { recursive: true });
 for (const name of ["dist", "assets", "LICENSE"])
   cpSync(`${host}/lowland/${name}`, `${out}/lowland/${name}`, { recursive: true });
 mkdirSync(`${out}/images`);
 cpSync(`${host}/images/workspace.erofs`, `${out}/images/workspace.erofs`);
-cpSync(`${relay}/_bridge`, `${out}/_bridge`, { recursive: true });
-cpSync(`${relay}/index.html`, `${out}/_bridge/unavailable.html`);
+cpSync(`${relay}/_bridge`, `${site}/_bridge`, { recursive: true });
+cpSync(`${relay}/index.html`, `${site}/_bridge/unavailable.html`);
 cpSync(new URL("http.js", import.meta.url), `${out}/http.js`);
 writeFileSync(`${out}/origins.json`, '{ "origins": { "8080": "", "8081": "" }, "dynamic": [] }\n');
 
@@ -27,17 +30,34 @@ function edit(from, to, changes) {
 edit(`${host}/boot.js`, `${out}/boot.js`, [
   ['new Request(origins[key] + "/window.js")', 'new Request(location.origin + "/window.js")'],
   ['new URL(origins[key]).host', "location.host"],
+  ['fetch("/images/" + name + ".erofs")', 'fetch(new URL("images/" + name + ".erofs", import.meta.url))'],
+  ['fetch("/origins.json")', 'fetch(new URL("origins.json", import.meta.url))'],
 ]);
+edit(`${host}/window.js`, `${out}/window.js`, [['"../display/display.js"', '"./display/display.js"']]);
 edit(`${host}/display-host.js`, `${out}/display-host.js`, [
   ["src.pathname = url.pathname;", 'src.pathname = src.pathname.replace(/\\/$/, "") + url.pathname;'],
 ]);
-edit(`${relay}/_bridge_sw.js`, `${out}/_bridge_sw.js`, [
+
+const hash = createHash("sha256");
+for (const entry of readdirSync(out, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile())
+  .map((entry) => `${entry.parentPath}/${entry.name}`)
+  .sort())
+  hash.update(entry.slice(out.length) + "\0").update(readFileSync(entry)).update("\0");
+const app = `/_app/${hash.digest("hex").slice(0, 16)}`;
+renameSync(out, site + app);
+const imports = ["devices", "guest", "machine", "network"].map((name) => [
+  `"/lowland/dist/${name}/index.js"`,
+  `"${app}/lowland/dist/${name}/index.js"`,
+]);
+edit(`${host}/index.html`, `${site}/index.html`, [...imports, ['"./boot.js"', `"${app}/boot.js"`]]);
+
+edit(`${relay}/_bridge_sw.js`, `${site}/_bridge_sw.js`, [
   [
     `sw.addEventListener("fetch", (event) => {
   const { pathname } = new URL(event.request.url);`,
     `// The page's own files. Everything else belongs to the port of the frame that asks.
-const own =
-  /^\\/(?:|(?:index|blank)\\.html|(?:boot|client|http|display-host)\\.js|origins\\.json|(?:display|lowland|images)\\/.*)$/;
+const own = /^\\/(?:|index\\.html|_app\\/.*)$/;
 const guest = /^\\/_guest\\/(\\d+)(\\/.*)$/;
 const in_guest = (href) => href && guest.exec(new URL(href).pathname)?.[1];
 

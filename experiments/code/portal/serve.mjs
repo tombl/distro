@@ -20,9 +20,11 @@ createServer((request, response) => {
     "Cross-Origin-Embedder-Policy": "require-corp",
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Amp-Review-Widget": "off",
-    "Cache-Control": "no-cache",
+    // As low.land sends for its versioned files.
+    "Cache-Control": path.startsWith("/_app/") ? "public, max-age=31556952, immutable" : "no-cache",
   };
-  if (!stat?.isFile()) return response.writeHead(404, headers).end("Not found");
+  if (!stat?.isFile())
+    return response.writeHead(404, { ...headers, "Cache-Control": "no-store" }).end("Not found");
   headers["Content-Type"] = types[extname(file)] ?? "application/octet-stream";
   headers.ETag = `"${stat.mtimeMs}-${stat.size}"`;
   if (request.headers["if-none-match"]?.replace("W/", "") === headers.ETag)
