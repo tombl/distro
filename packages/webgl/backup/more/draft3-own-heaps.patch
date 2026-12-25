@@ -1,0 +1,298 @@
+diff --git a/packages/webgl/demo/build.sh b/packages/webgl/demo/build.sh
+index 8ab1a17b..7095a9b1 100755
+--- a/packages/webgl/demo/build.sh
++++ b/packages/webgl/demo/build.sh
+@@ -11,6 +11,8 @@ $cc -o ../build/es2gears "$MESA_DEMOS/src/egl/opengles2/es2gears.c" "$MESA_DEMOS
+ $cc -o ../build/bench bench.c $libs
+ $cc -o ../build/share share.c $libs
+ $cc -I../guest -o ../build/isolation isolation.c $libs
++$cc -I../guest -o ../build/leak leak.c $libs
++$cc -o ../build/contexts contexts.c $libs
+ if [ -n "${WAYLAND:-}" ]; then
+   xml=$WAYLAND_PROTOCOLS/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
+   wayland-scanner client-header "$xml" ../build/xdg-shell-client-protocol.h
+diff --git a/packages/webgl/demo/contexts.c b/packages/webgl/demo/contexts.c
+new file mode 100644
+index 00000000..3278a663
+--- /dev/null
++++ b/packages/webgl/demo/contexts.c
+@@ -0,0 +1,54 @@
++/* SPDX-License-Identifier: MIT */
++/* contexts COUNT KILOBYTES SECONDS: makes contexts, has each upload some data
++ * and draw, checks what they drew, then keeps them for a while. */
++#include <EGL/egl.h>
++#include <GLES3/gl3.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <unistd.h>
++
++static int draws(int color)
++{
++	unsigned char pixel[4] = { 0 };
++	glClearColor(0, color / 255.0f, 0, 1);
++	glClear(GL_COLOR_BUFFER_BIT);
++	glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
++	return pixel[1] == color;
++}
++
++int main(int argc, char **argv)
++{
++	int count = argc > 1 ? atoi(argv[1]) : 1, size = (argc > 2 ? atoi(argv[2]) : 0) * 1024;
++	EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
++	eglInitialize(dpy, NULL, NULL);
++	EGLContext *contexts = calloc(count, sizeof(*contexts));
++	EGLSurface *surfaces = calloc(count, sizeof(*surfaces));
++	void *data = calloc(1, size + 1);
++	int made = 0, good = 0;
++	for (; made < count; made++) {
++		contexts[made] = eglCreateContext(dpy, 0, 0, 0);
++		if (!contexts[made]) {
++			printf("context %d: eglCreateContext failed, error 0x%x\n", made + 1, eglGetError());
++			break;
++		}
++		surfaces[made] = eglCreatePbufferSurface(dpy, 0, (EGLint[]){ EGL_WIDTH, 4, EGL_HEIGHT, 4, EGL_NONE });
++		eglMakeCurrent(dpy, surfaces[made], surfaces[made], contexts[made]);
++		if (size) {
++			GLuint buffer;
++			glGenBuffers(1, &buffer);
++			glBindBuffer(GL_ARRAY_BUFFER, buffer);
++			glBufferData(GL_ARRAY_BUFFER, size, data, GL_STATIC_DRAW);
++			glDeleteBuffers(1, &buffer);
++		}
++		good += draws(1 + made % 255);
++	}
++	/* Again, now that all exist. */
++	for (int i = 0; i < made; i++) {
++		eglMakeCurrent(dpy, surfaces[i], surfaces[i], contexts[i]);
++		good += draws(1 + (made - i) % 255);
++	}
++	printf("%d contexts, %d of %d draws right\n", made, good, 2 * made);
++	fflush(stdout);
++	if (argc > 3) sleep(atoi(argv[3]));
++	return good != 2 * made;
++}
+diff --git a/packages/webgl/demo/leak.c b/packages/webgl/demo/leak.c
+new file mode 100644
+index 00000000..1e96c22d
+--- /dev/null
++++ b/packages/webgl/demo/leak.c
+@@ -0,0 +1,76 @@
++/* SPDX-License-Identifier: MIT */
++/* A program must not reach another's data through the host. Another process
++ * sends SECRET to the host. This one then sends commands whose data offsets
++ * point outside the command, and looks for SECRET in what the host stored. */
++#include <EGL/egl.h>
++#include <spawn.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/wait.h>
++#include "gl.h"
++
++#define SECRET 0x5ec2e75e
++#define SIZE (4 << 20)
++
++extern char **environ;
++
++static int run(char *self, char *mode)
++{
++	pid_t pid;
++	int status;
++	if (posix_spawn(&pid, self, NULL, NULL, (char *[]){ self, mode, NULL }, environ) ||
++	    waitpid(pid, &status, 0) != pid)
++		return -1;
++	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
++}
++
++/* The opcode of glBufferData, from a command that a real call encodes. */
++static uint32_t buffer_data_opcode(void)
++{
++	struct gl_context *gl = gl_current();
++	gl_flush_batch(gl, 0);
++	glBufferData(GL_ARRAY_BUFFER, 4, "abc", GL_STATIC_DRAW);
++	return *(uint32_t *)gl->batch & 1023;
++}
++
++/* How many words of the secret a buffer upload from `offset` brings in. */
++static int found(uint32_t code, int32_t offset, uint32_t size)
++{
++	struct gl_context *gl = gl_current();
++	uint32_t command[] = { code | 5 << 10, GL_ARRAY_BUFFER, size, offset, GL_STATIC_DRAW };
++	gl_flush_batch(gl, 0);
++	gl->transport->submit(gl->transport, command, sizeof(command), 0);
++	int count = 0;
++	uint32_t *data = glMapBufferRange(GL_ARRAY_BUFFER, 0, size, GL_MAP_READ_BIT);
++	for (uint32_t i = 0; data && i < size / 4; i++)
++		count += data[i] == SECRET;
++	glUnmapBuffer(GL_ARRAY_BUFFER);
++	while (glGetError());
++	return count;
++}
++
++int main(int argc, char **argv)
++{
++	EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
++	eglInitialize(dpy, NULL, NULL);
++	EGLSurface surface = eglCreatePbufferSurface(dpy, 0, (EGLint[]){ EGL_WIDTH, 4, EGL_HEIGHT, 4, EGL_NONE });
++	eglMakeCurrent(dpy, surface, surface, eglCreateContext(dpy, 0, 0, 0));
++	GLuint buffer;
++	glGenBuffers(1, &buffer);
++	glBindBuffer(GL_ARRAY_BUFFER, buffer);
++	if (argc > 1 && !strcmp(argv[1], "victim")) {
++		uint32_t *secret = malloc(SIZE);
++		for (int i = 0; i < SIZE / 4; i++) secret[i] = SECRET;
++		glBufferData(GL_ARRAY_BUFFER, SIZE, secret, GL_STATIC_DRAW);
++		glFinish();
++		return glGetError() != 0;
++	}
++	uint32_t code = buffer_data_opcode();
++	if (run(argv[0], "victim")) return puts("the other program failed"), 1;
++	int leaked = 0;
++	for (int i = 0; i < 6; i++) leaked += found(code, 64 + i * (1 << 20), 1 << 20);
++	leaked += found(code, -(1 << 20), 1 << 20);
++	printf("another program's data: %d words leaked\n", leaked);
++	return leaked != 0;
++}
+diff --git a/packages/webgl/generate.mjs b/packages/webgl/generate.mjs
+index 27e97697..b475baeb 100644
+--- a/packages/webgl/generate.mjs
++++ b/packages/webgl/generate.mjs
+@@ -232,6 +232,7 @@ function host_case({ name, ret, args, opcode }) {
+ 
+ writeFileSync(guest_path, [
+   "/* Generated by generate.mjs. */",
++  `enum { OP_lgSync = ${commands.find(({ name }) => name === "lgSync").opcode} };`,
+   ...commands.map(guest_encoder),
+   "",
+ ].join("\n\n"));
+diff --git a/packages/webgl/guest/gles.c b/packages/webgl/guest/gles.c
+index d4a9d951..c55066ef 100644
+--- a/packages/webgl/guest/gles.c
++++ b/packages/webgl/guest/gles.c
+@@ -662,6 +662,14 @@ struct gl_context *gl_context_create(void)
+ 	gl->next_name = 1;
+ 	gl->pack.alignment = gl->unpack.alignment = 4;
+ 	gl->vao = &gl->default_vao;
++	/* The kernel does not say when the host could not make the context, but
++	 * then nothing answers. */
++	uint32_t command = OP_lgSync | 1 << 10, reply[2] = { 0 };
++	if (gl->transport->submit(gl->transport, &command, sizeof(command), sizeof(reply)) ||
++	    gl->transport->receive(gl->transport, reply, sizeof(reply)) || reply[0] != 1) {
++		gl_context_destroy(gl);
++		return NULL;
++	}
+ 	return gl;
+ }
+ 
+diff --git a/packages/webgl/host/lowland-gl.js b/packages/webgl/host/lowland-gl.js
+index ba6059e4..f903dc6f 100644
+--- a/packages/webgl/host/lowland-gl.js
++++ b/packages/webgl/host/lowland-gl.js
+@@ -6,6 +6,9 @@
+ // on one WebGL2 context. Each has its own object tables, which keep clients
+ // from naming each other's objects, and its own state, which is replayed when
+ // the stream switches clients.
++//
++// Commands hold offsets that nothing checks, so each client also has its own
++// heap. A bad offset reaches only what that client sent and received.
+ addToLibrary({
+   $lg__deps: ["$GL", "$lg_decode", "$lg_names", "$lg_state_key", "malloc", "glUseProgram"],
+   $lg__postset: "Module['lg'] = lg;",
+@@ -45,16 +48,35 @@ addToLibrary({
+       if (!handle) throw new Error("WebGL2 is not available");
+       GL.makeContextCurrent(handle);
+       lg.canvas = canvas;
++      lg.heap = HEAPU8.buffer;
+       lg.staging = _malloc(lg.STAGING);
+       lg.reply = _malloc(lg.REPLY);
+       return GLctx;
+     },
+ 
+-    create() {
++    // Makes a client's heap the one that the library reads and writes.
++    use({ heap }) {
++      if (HEAPU8.buffer === heap) return;
++      HEAP8 = new Int8Array(heap);
++      HEAPU8 = new Uint8Array(heap);
++      HEAP16 = new Int16Array(heap);
++      HEAPU16 = new Uint16Array(heap);
++      HEAP32 = new Int32Array(heap);
++      HEAPU32 = new Uint32Array(heap);
++      HEAPF32 = new Float32Array(heap);
++    },
++
++    create(heap = new ArrayBuffer(lg.heap.byteLength)) {
+       const tables = Object.fromEntries(lg.TABLES.map((name) => [name, []]));
+       // `state` maps a piece of context state to the last command that set it,
+       // oldest first. `vao` stands in for the default vertex array.
+       const client = {
++        // As large as the module's own, whose addresses it shares. Throws a
++        // RangeError, which the guest's eglCreateContext() reports, when the
++        // browser has no memory left.
++        heap,
++        // Strings that the library keeps in the heap.
++        strings: { stringCache: {}, stringiCache: {} },
+         tables,
+         state: new Map(),
+         units: new Map(),
+@@ -74,7 +96,8 @@ addToLibrary({
+       lg.switches++;
+       const old = lg.client;
+       lg.client = client;
+-      Object.assign(GL, client.tables);
++      lg.use(client);
++      Object.assign(GL, client.tables, client.strings);
+       const gl = GLctx;
+       if (old) lg.reset(old);
+       gl.bindFramebuffer(0x8d40, client.surface?.framebuffer ?? null);
+@@ -164,11 +187,13 @@ addToLibrary({
+     // Runs one batch and returns its reply, a view that the next batch reuses.
+     execute(client, batch, reply_length) {
+       if (batch.byteLength > lg.STAGING) throw new Error("GL batch is too large");
++      lg.use(client);
+       HEAPU8.set(batch, lg.staging);
+       return lg.run(client, lg.staging, batch.byteLength, reply_length);
+     },
+-    // Copies chunks to the staging area and returns their length.
+-    stage(chunks) {
++    // Copies chunks to the client's staging area and returns their length.
++    stage(client, chunks) {
++      lg.use(client);
+       let length = 0;
+       for (const chunk of chunks) {
+         if (length + chunk.byteLength > lg.STAGING) throw new RangeError("GL batch is too large");
+@@ -266,7 +291,7 @@ addToLibrary({
+     },
+     // Shows pixels drawn by the guest's CPU.
+     show_picture({ width, height, data }, { x, y, width: w, height: h }) {
+-      lg.host ??= lg.create();
++      lg.host ??= lg.create(lg.heap);
+       lg.enter(lg.host);
+       if (lg.picture?.width !== width || lg.picture.height !== height) {
+         if (lg.picture) lg.destroy_resource(-1);
+@@ -330,6 +355,7 @@ addToLibrary({
+       while (gl.getError());
+       GL.lastError = 0;
+       lg.client = null;
++      lg.use(lg); // so that the client's heap can be collected
+     },
+ 
+     generate(n, names, table, create) {
+diff --git a/packages/webgl/host/renderer.js b/packages/webgl/host/renderer.js
+index cc39c5f4..6667a843 100644
+--- a/packages/webgl/host/renderer.js
++++ b/packages/webgl/host/renderer.js
+@@ -47,10 +47,11 @@ export async function glRenderer(canvas, { vsync = true } = {}) {
+       clients.get(context).resources.delete(id);
+     },
+     submit(context, commands, buffer) {
+-      const length = lg.stage(commands);
++      const client = clients.get(context);
++      const length = lg.stage(client, commands);
+       const [reply_resource, reply_length] = lg.header();
+       const frames = lg.frames;
+-      const reply = lg.run(clients.get(context), lg.staging + 8, length - 8, reply_length);
++      const reply = lg.run(client, lg.staging + 8, length - 8, reply_length);
+       if (reply_length) buffer(reply_resource).write(0, reply);
+       if (vsync && lg.frames !== frames) return next_frame();
+       fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));

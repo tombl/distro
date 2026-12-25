@@ -1,0 +1,3 @@
+export AGENT_BROWSER_SESSION=gl
+agent-browser open "http://localhost:8090/?$1" >/dev/null; sleep ${2:-12}
+agent-browser eval 'globalThis.busy=0; for (const k of ["run","show"]) { const o=lg[k]; let depth=0; lg[k]=(...a)=>{const t=performance.now(); try{return o(...a)}finally{ if(k==="run"||!lg.inrun) busy+=performance.now()-t}} } const f=lg.frames,c=lg.commands,s=lg.switches,t=performance.now(); new Promise(r=>setTimeout(()=>{const d=(performance.now()-t)/1000,n=lg.frames-f; r(`fps ${(n/d).toFixed(1)}; host ms/frame ${(busy/n).toFixed(3)}; commands/frame ${((lg.commands-c)/n).toFixed(0)}; switches/frame ${((lg.switches-s)/n).toFixed(1)}`)},6000))'

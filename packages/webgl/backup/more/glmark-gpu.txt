@@ -1,0 +1,107 @@
+"host: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+=======================================================
+    glmark2 2023.01
+=======================================================
+    OpenGL Information
+    GL_VENDOR:      WebKit
+    GL_RENDERER:    WebKit WebGL
+    GL_VERSION:     OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))
+    Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+    Surface Size:   800x600 windowed
+=======================================================
+EGL_STATS: 16 calls, 4 synchronous, 216 bytes
+[build] use-vbo=false: Validation: Success
+EGL_STATS: 62 calls, 15 synchronous, 519048 bytes
+[build] use-vbo=true:EGL_STATS: 65 calls, 15 synchronous, 519092 bytes
+ Validation: Success
+[texture] texture-filter=nearest: Validation: Success
+EGL_STATS: 84 calls, 16 synchronous, 790712 bytes
+[texture] texture-filter=linear: Validation: Success
+EGL_STATS: 84 calls, 16 synchronous, 790712 bytes
+[texture] texture-filter=mipmap: Validation: Success
+EGL_STATS: 85 calls, 16 synchronous, 790720 bytes
+[shading] shading=gouraud: Validation: Success
+EGL_STATS: 67 calls, 17 synchronous, 1035820 bytes
+[shading] shading=blinn-phong-inf:EGL_STATS: 67 calls, 17 synchronous, 1036520 bytes
+ Validation: Success
+[shading] shading=phong: Validation: Success
+EGL_STATS: 68 calls, 17 synchronous, 1037140 bytes
+[shading] shading=cel: Validation: Unknown
+EGL_STATS: 68 calls, 17 synchronous, 1037840 bytes
+[bump] bump-render=high-poly:EGL_STATS: 72 calls, 19 synchronous, 3459524 bytes
+ Validation: Success
+[bump] bump-render=normals: Validation: Success
+EGL_STATS: 80 calls, 19 synchronous, 3178644 bytes
+[bump] bump-render=height:EGL_STATS: 98 calls, 21 synchronous, 4263096 bytes
+ Validation: Success
+[effect2d] kernel=0,1,0;1,-4,1;0,1,0;: Validation: Success
+EGL_STATS: 63 calls, 12 synchronous, 1443184 bytes
+[effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: Validation: Success
+EGL_STATS: 63 calls, 12 synchronous, 1443948 bytes
+[pulsar] light=false:quads=5:texture=false: Validation: Success
+EGL_STATS: 107 calls, 13 synchronous, 2948 bytes
+[desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: Validation: Success
+EGL_STATS: 877 calls, 79 synchronous, 2518340 bytes
+[desktop] effect=shadow:windows=4: Validation: Success
+EGL_STATS: 1296 calls, 29 synchronous, 2560292 bytes
+[buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map:EGL_STATS: 85 calls, 17 synchronous, 1156524 bytes
+ Validation: Success
+[buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata:EGL_STATS: 85 calls, 17 synchronous, 1156524 bytes
+ Validation: Success
+[buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map:EGL_STATS: 77 calls, 17 synchronous, 1156392 bytes
+ Validation: Success
+[ideas] speed=duration: Validation: Unknown
+EGL_STATS: 647 calls, 85 synchronous, 38792 bytes
+[jellyfish] <default>: Validation: Unknown
+EGL_STATS: 503 calls, 52 synchronous, 6727560 bytes
+[terrain] <default>: Validation: Unknown
+EGL_STATS: 794 calls, 178 synchronous, 19692352 bytes
+[shadow] <default>: Validation: Unknown
+EGL_STATS: 167 calls, 37 synchronous, 522908 bytes
+[refract] <default>: Validation: Unknown
+EGL_STATS: 162 calls, 35 synchronous, 6071908 bytes
+[conditionals] fragment-steps=0:vertex-steps=0: Validation: Success
+EGL_STATS: 53 calls, 12 synchronous, 76200 bytes
+[conditionals] fragment-steps=5:vertex-steps=0:EGL_STATS: 53 calls, 12 synchronous, 76612 bytes
+ Validation: Success
+[conditionals] fragment-steps=0:vertex-steps=5: Validation: Success
+EGL_STATS: 53 calls, 12 synchronous, 76612 bytes
+[function] fragment-complexity=low:fragment-steps=5:EGL_STATS: 53 calls, 12 synchronous, 76456 bytes
+ Validation: Success
+[function] fragment-complexity=medium:fragment-steps=5: Validation: Success
+EGL_STATS: 53 calls, 12 synchronous, 76496 bytes
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: Validation: Success
+EGL_STATS: 58 calls, 16 synchronous, 76552 bytes
+[loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5:EGL_STATS: 58 calls, 16 synchronous, 76492 bytes
+ Validation: Success
+[loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: Validation: Success
+EGL_STATS: 59 calls, 16 synchronous, 76516 bytes
+glmark2-es2: {\"success\":true,\"code\":0,\"signal\":null}
+=======================================================
+    glmark2 2023.01
+=======================================================
+    OpenGL Information
+    GL_VENDOR:      WebKit
+    GL_RENDERER:    WebKit WebGL
+    GL_VERSION:     OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))
+    Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+    Surface Size:   800x600 windowed
+EGL_STATS: 16 calls, 4 synchronous, 216 bytes
+=======================================================
+[build] duration=3: FPS: 116 FrameTime: 8.652 ms
+EGL_STATS: 5688 calls, 13 synchronous, 648064 bytes
+[texture] duration=3:EGL_STATS: 10036 calls, 14 synchronous, 989764 bytes
+ FPS: 133 FrameTime: 7.561 ms
+[shading] duration=3:shading=phong: FPS: 77 FrameTime: 13.101 ms
+EGL_STATS: 4898 calls, 15 synchronous, 1166368 bytes
+[bump] bump-render=normals:duration=3:EGL_STATS: 8442 calls, 17 synchronous, 3357704 bytes
+ FPS: 146 FrameTime: 6.858 ms
+[buffer] duration=3: FPS: 67 FrameTime: 14.928 ms
+EGL_STATS: 7939 calls, 1631 synchronous, 117064636 bytes
+[terrain] duration=3: FPS: 5 FrameTime: 221.470 ms
+EGL_STATS: 3587 calls, 177 synchronous, 19725396 bytes
+=======================================================
+                                  glmark2 Score: 89 
+=======================================================
+glmark2-es2: {\"success\":true,\"code\":0,\"signal\":null}
+"
