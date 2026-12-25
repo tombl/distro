@@ -220,6 +220,7 @@ in
       clone-signals = installedCheck { name = "clone-signals"; };
       clone-tid = installedCheck { name = "clone-tid"; };
       clone-tls = installedCheck { name = "clone-tls"; };
+      cpu-limit = installedCheck { name = "cpu-limit"; };
       credentials = installedCheck { name = "credentials"; };
       cwd = installedCheck { name = "cwd"; };
       cxx-exceptions = installedCheck {
