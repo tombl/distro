@@ -1,0 +1,81 @@
+name: iOS simulators (temporary)
+on:
+  push:
+    branches: ['test/ios-*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          skipPush: true
+      - run: |
+          base=github:tombl/distro
+          nix build --print-build-logs -o main "$base/2d78b2e2e68d6eaf2b3ebfd138e242bfec2a7edd#lowland"
+          nix build --print-build-logs -o new "$base/c8e2092ca03a3efb7d33bad507fe60ca52e27984#lowland"
+          nix build -o rootfs "$base/2d78b2e2e68d6eaf2b3ebfd138e242bfec2a7edd#lowland.rootfs"
+          cp -rL main experiments/ios/public/main
+          cp -rL new experiments/ios/public/608
+          cp -L rootfs experiments/ios/public/rootfs.erofs
+          chmod -R u+w experiments/ios; ls experiments/ios/public experiments/ios/public/main
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: experiments/ios
+  ios:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ios: '27.0', lib: '608', mode: visit, runner: 1 }
+          - { ios: '27.0', lib: '608', mode: visit, runner: 2 }
+          - { ios: '27.0', lib: '608', mode: visit, runner: 3 }
+          - { ios: '27.0', lib: '608', mode: visit, runner: 4 }
+          - { ios: '27.0', lib: '608', mode: visit, runner: 5 }
+          - { ios: '27.0', lib: '608', mode: reopen, runner: 1 }
+          - { ios: '27.0', lib: '608', mode: reopen, runner: 2 }
+          - { ios: '27.0', lib: 'main', mode: visit, runner: 1 }
+          - { ios: '27.0', lib: 'main', mode: visit, runner: 2 }
+          - { ios: '27.0', lib: 'main', mode: reopen, runner: 1 }
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios
+          path: ios
+      - timeout-minutes: 22
+        shell: bash
+        run: |
+          set -o pipefail
+          if [ ${{ matrix.ios }} = 27.3 ]; then
+            sudo xcode-select -s /Applications/Xcode_27.3.app
+            xcrun simctl list runtimes | grep -q 'iOS 27.3' || xcodebuild -downloadPlatform iOS | tail -3
+          fi
+          # Starting a simulator sometimes hangs for ever, so try a new one.
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          for try in 1 2 3 4; do
+            limit 60 xcrun simctl list runtimes | tee runtimes.txt | grep iOS || true
+            runtime=$(grep -E '^iOS ${{ matrix.ios }}' runtimes.txt | grep -oE 'com\.apple\.\S+' | head -1) || true
+            device=$(limit 60 xcrun simctl create "lowland$try" "iPhone 17" "$runtime") || continue
+            limit 150 xcrun simctl bootstatus "$device" -b | tail -1 && booted=1 && break
+            echo "SIMULATOR $try did not start" | tee -a results.txt
+            limit 30 killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
+          done
+          echo "SIMULATOR ${booted:-0} after try $try" | tee -a results.txt
+          perl -e 'alarm 660; exec @ARGV' node ios/drive.mjs "$device" 7 ${{ matrix.lib }} ${{ matrix.mode }} | tee -a results.txt || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ matrix.lib }}-${{ matrix.mode }}-${{ matrix.runner }}
+          path: |
+            results.txt
+            samples
