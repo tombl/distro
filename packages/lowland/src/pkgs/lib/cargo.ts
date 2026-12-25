@@ -12,11 +12,12 @@ import {
   tree,
 } from "../../build/value.ts";
 import gnu_patch from "../patch/recipe.ts";
-import { type Crate, crate_patches, ported_crates } from "../rust/crates.ts";
+import { type Crate, crate_patches, for_web, ported, ported_crates } from "../rust/crates.ts";
 import { BUILD_ENV, rustSeed, shell } from "./seed.ts";
 import { stdenv } from "./stdenv.ts";
 
 const CRATES = "/usr/src/crates";
+const LOCK = "/usr/src/Cargo.lock";
 
 // Cargo reads this in every project, as it is in a directory above.
 const SETTINGS = `[env]
@@ -78,13 +79,35 @@ export function locked_crates(lock: string): Crate[] {
   return crates;
 }
 
+/**
+ * A Cargo.lock with the crates that have no port moved to the nearest
+ * compatible version that has one, see {@link ported}. A crate's dependencies
+ * stay those of its old version, which `cargo update --workspace` corrects.
+ */
+export function port_lock(lock: string): string {
+  let text = lock.replaceAll("\r\n", "\n");
+  for (const crate of locked_crates(text)) {
+    const { name, version, checksum } = ported(crate);
+    if (version === crate.version) continue;
+    text = text
+      .replace(
+        `name = "${name}"\nversion = "${crate.version}"`,
+        `name = "${name}"\nversion = "${version}"`,
+      )
+      .replace(crate.checksum, checksum)
+      .replaceAll(` "${name} ${crate.version}"`, ` "${name} ${version}"`);
+  }
+  return text;
+}
+
 // Each archive has one directory, named after the crate. Cargo reads the
 // manifest of every crate in Cargo.lock, but only compiles those for this
-// platform. The bindings to Windows are most of the files otherwise.
+// platform. The bindings to Windows are most of the files otherwise. The files
+// that change are listed in /tmp/changed.
 const UNPACK = `
-mkdir /tmp/crates
+mkdir /tmp/crates /tmp/changed
 cd /tmp/crates
-while read -r crate name version checksum; do
+while read -r crate name version checksum web; do
   case "$name" in
     windows | windows[-_]* | winapi | winapi-*-windows-*)
       tar -xzf "/crates/$crate" "$crate/Cargo.toml"
@@ -94,8 +117,19 @@ while read -r crate name version checksum; do
       ;;
   esac
   tar -xzf "/crates/$crate"
+  if [ "$web" ]; then
+    gate='target_(family|arch) *= *(\\\\?")wasm(32|64)?(\\\\?")'
+    find "$crate" \\( -name '*.rs' -o -name Cargo.toml \\) \\
+      -exec busybox grep -lE "$gate" {} + > "/tmp/changed/$crate" || true
+    while read -r file; do
+      busybox sed -i -E "s/$gate/target_os = \\2unknown\\4/g" "$file"
+    done < "/tmp/changed/$crate"
+  fi
   for patch in "/patches/$crate"/*; do
     [ -e "$patch" ] || continue
+    while read -r mark file rest; do
+      if [ "$mark" = +++ ]; then echo "$crate/\${file#*/}"; fi
+    done < "$patch" >> "/tmp/changed/$crate"
     echo "$crate: \${patch##*/}"
     patch -p1 --no-backup-if-mismatch -d "$crate" < "$patch"
   done
@@ -112,7 +146,7 @@ function unpack_crates(label: string, crates: readonly Crate[], script: string):
     const url = `https://static.crates.io/crates/${name}/${id}.crate`;
     files[`/crates/${id}`] = fetch(url, integrity(checksum));
     for (const [i, patch] of crate_patches(crate).entries()) files[`/patches/${id}/${i}`] = patch;
-    list += `${id} ${name} ${version} ${checksum}\n`;
+    list += `${id} ${name} ${version} ${checksum}${for_web(crate) ? " web" : ""}\n`;
   }
   return exec({
     label,
@@ -131,7 +165,7 @@ const vendor = (lock: string) =>
     "crates",
     locked_crates(lock),
     `
-while read -r crate name version checksum; do
+while read -r crate name version checksum web; do
   printf '{"files":{},"package":"%s"}' "$checksum" > "$crate/.cargo-checksum.json"
 done < /list
 mv /tmp/crates /out
@@ -144,16 +178,13 @@ const ports = () =>
     "crate ports",
     ported_crates,
     `
-while read -r crate name version checksum; do
+while read -r crate name version rest; do
   mkdir -p "/out/$name/$version"
-  for patch in "/patches/$crate"/*; do
-    while read -r mark file rest; do
-      [ "$mark" = +++ ] || continue
-      file=\${file#*/}
-      case "$file" in */*) mkdir -p "/out/$name/$version/\${file%/*}" ;; esac
-      cp "$crate/$file" "/out/$name/$version/$file"
-    done < "$patch"
-  done
+  while read -r file; do
+    to="/out/$name/$version/\${file#*/}"
+    mkdir -p "\${to%/*}"
+    cp "$file" "$to"
+  done < "/tmp/changed/$crate"
 done < /list
 `,
   );
@@ -168,6 +199,14 @@ export interface CargoOptions {
 // Crash traces need the names of functions, which many programs leave out.
 // Debug information, which some leave in, can be most of a program.
 const PROFILE = "--config profile.release.debug=false --config profile.release.strip=false";
+
+// There is a diff to read when a crate moved.
+const UPDATE = `if ! cmp -s ${LOCK} Cargo.lock; then
+  diff -U1 Cargo.lock ${LOCK} | grep '^[+ -][nv]' || true
+  cp ${LOCK} Cargo.lock
+  cargo update --workspace --offline
+fi
+`;
 
 const quote = (arg: string) => `'${arg.replaceAll("'", `'\\''`)}'`;
 
@@ -196,9 +235,10 @@ export function cargo(src: Artifact, options: CargoOptions = {}) {
       rustSeed,
       tree({
         [CONFIG]: file(SETTINGS + VENDORED),
-        [CRATES]: derive(select(src, "/Cargo.lock"), vendor),
+        [LOCK]: derive(select(src, "/Cargo.lock"), (lock) => file(port_lock(lock))),
+        [CRATES]: derive(select(src, "/Cargo.lock"), (lock) => vendor(port_lock(lock))),
       }),
     ),
-    build: `cargo install ${PROFILE} --locked --no-track --root "$out/usr" ${args}\n`,
+    build: `${UPDATE}cargo install ${PROFILE} --locked --no-track --root "$out/usr" ${args}\n`,
   };
 }

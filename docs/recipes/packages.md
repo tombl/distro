@@ -106,9 +106,15 @@ buildDeps: [pkgs.pkgconf(), pkgs.openssl().dev],
 maxMemory: 1024 ** 3,
 ```
 
-Some crates take any WebAssembly target for a web page, or map files into memory. The
-ones known here are patched as they are unpacked, by exact version. If a build
-needs a different version, patch the source's `Cargo.lock`.
+Some crates take any WebAssembly target for a web page, or map files into
+memory. The ones known here change as they are unpacked:
+
+- Those listed as `WEB` in [crates.ts](https://github.com/tombl/distro/blob/main/packages/lowland/src/pkgs/rust/crates.ts)
+  get their code for Linux, in every version. Add a crate there if its code asks
+  for `target_family = "wasm"` or `target_arch = "wasm32"` and means a page.
+- Others have a patch for exact versions. A crate that `Cargo.lock` has at
+  another version moves to the newest compatible one with a patch, and the build
+  prints what moved. If none is compatible, add a patch.
 
 `lib.rustenv()` is a system with rustc, cargo and Clang. In a machine with
 `pkgs.caCertificates()` and a [network](networking.md), `cargo build` downloads
@@ -117,8 +123,6 @@ crates, and prefers versions with a patch here if there is no `Cargo.lock`.
 - A panic ends the program, so `catch_unwind()` can't recover from one. `cargo
   test` runs each test in a process of its own.
 - Procedural macros run as programs. There is no `dlopen()`.
-- tokio refuses its `net`, `fs`, `process`, `signal` and `rt-multi-thread`
-  features on WebAssembly.
 
 ## Find out why a build fails
 
