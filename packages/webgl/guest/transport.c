@@ -101,6 +101,6 @@ struct gl_transport *gl_transport_open(void)
 	}
 	struct vsock_transport *t = malloc(sizeof(*t));
 	*t = (struct vsock_transport){
-		{ vsock_submit, vsock_receive, vsock_frame, vsock_close, -1 }, fd, false };
+		{ vsock_submit, vsock_receive, vsock_frame, NULL, vsock_close, -1 }, fd, false };
 	return &t->base;
 }

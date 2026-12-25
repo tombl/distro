@@ -700,6 +700,16 @@ void gl_swap(struct gl_context *gl, GLuint surface, GLuint resource)
 	gl->batch_len = 0;
 }
 
+int gl_fence(struct gl_context *gl)
+{
+	if (!gl->transport->fence)
+		return -1;
+	int fd = gl->transport->fence(gl->transport, gl->batch, gl->batch_len);
+	gl->bytes += gl->batch_len;
+	gl->batch_len = 0;
+	return fd;
+}
+
 GL_APICALL void GL_APIENTRY glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image)
 {
 	enc_lgImageTexture(target, ((struct gl_image *)image)->resource);

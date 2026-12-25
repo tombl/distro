@@ -176,6 +176,12 @@ static int drm_frame(struct gl_transport *base, const void *cmds, uint32_t len)
 	return 0;
 }
 
+static int drm_fence(struct gl_transport *base, const void *cmds, uint32_t len)
+{
+	int fence;
+	return execute((struct drm_transport *)base, cmds, len, 0, &fence) ? -1 : fence;
+}
+
 static void drm_close(struct gl_transport *base)
 {
 	struct drm_transport *t = (struct drm_transport *)base;
@@ -205,7 +211,7 @@ struct gl_transport *gl_drm_open(void)
 	}
 	struct drm_transport *t = calloc(1, sizeof(*t));
 	*t = (struct drm_transport){
-		.base = { drm_submit, drm_receive, drm_frame, drm_close, fd },
+		.base = { drm_submit, drm_receive, drm_frame, drm_fence, drm_close, fd },
 		.fd = fd, .reply_fd = -1, .frame_fence = -1,
 	};
 	return &t->base;

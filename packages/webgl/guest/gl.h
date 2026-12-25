@@ -18,6 +18,9 @@ struct gl_transport {
 	int (*receive)(struct gl_transport *, void *reply, uint32_t reply_len);
 	/* Sends a frame's last batch, then waits for the frame before it. */
 	int (*frame)(struct gl_transport *, const void *cmds, uint32_t len);
+	/* Sends a batch and returns a file that polls readable once the host has
+	 * run it. NULL when not a GPU device. */
+	int (*fence)(struct gl_transport *, const void *cmds, uint32_t len);
 	void (*close)(struct gl_transport *);
 	int drm_fd; /* -1 when not a GPU device */
 };
@@ -90,6 +93,7 @@ struct gl_context *gl_context_create(void);
 void gl_context_destroy(struct gl_context *);
 void gl_flush_batch(struct gl_context *, uint32_t reply_len);
 void gl_swap(struct gl_context *, GLuint surface, GLuint resource);
+int gl_fence(struct gl_context *);
 void gl_surface(GLuint id, GLsizei width, GLsizei height);
 void gl_destroy_surface(GLuint id);
 void gl_bind_surface(GLuint id);

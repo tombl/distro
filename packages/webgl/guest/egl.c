@@ -1,10 +1,15 @@
 /* SPDX-License-Identifier: MIT */
-/* EGL 1.5 over the GL stream: one display, one RGBA8 D24S8 config. */
+/* EGL 1.5 over the GL stream: one display, and D24S8 configs with and without
+ * alpha. Drawing always has alpha; only what the config reports differs. */
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "gbm-lowland.h"
 
 struct surface {
@@ -21,10 +26,9 @@ struct fbdev_window { unsigned short width, height; };
 static _Thread_local EGLint error = EGL_SUCCESS;
 static _Thread_local struct surface *current_surface;
 static GLuint next_surface = 1;
-static int display_storage, config_storage;
+static int display_storage, configs[2];
 static bool gbm_platform;
 #define DISPLAY ((EGLDisplay)&display_storage)
-#define CONFIG ((EGLConfig)&config_storage)
 
 static EGLBoolean fail(EGLint code) { error = code; return EGL_FALSE; }
 
@@ -72,7 +76,8 @@ const char *eglQueryString(EGLDisplay dpy, EGLint name)
 	case EGL_CLIENT_APIS: return "OpenGL_ES";
 	case EGL_EXTENSIONS:
 		return dpy ? "EGL_KHR_surfaceless_context EGL_KHR_image_base EGL_KHR_no_config_context "
-			     "EGL_EXT_image_dma_buf_import"
+			     "EGL_EXT_image_dma_buf_import EGL_KHR_fence_sync EGL_KHR_wait_sync "
+			     "EGL_ANDROID_native_fence_sync"
 			   : "EGL_EXT_client_extensions EGL_EXT_platform_base EGL_KHR_platform_gbm "
 			     "EGL_MESA_platform_gbm EGL_MESA_platform_surfaceless";
 	}
@@ -82,14 +87,18 @@ const char *eglQueryString(EGLDisplay dpy, EGLint name)
 
 EGLBoolean eglGetConfigAttrib(EGLDisplay dpy, EGLConfig config, EGLint attribute, EGLint *value)
 {
-	(void)dpy, (void)config;
+	bool alpha = config != &configs[1];
+	(void)dpy;
 	switch (attribute) {
-	case EGL_BUFFER_SIZE: *value = 32; break;
-	case EGL_RED_SIZE: case EGL_GREEN_SIZE: case EGL_BLUE_SIZE: case EGL_ALPHA_SIZE:
+	case EGL_BUFFER_SIZE: *value = alpha ? 32 : 24; break;
+	case EGL_ALPHA_SIZE: *value = alpha ? 8 : 0; break;
+	case EGL_RED_SIZE: case EGL_GREEN_SIZE: case EGL_BLUE_SIZE:
 	case EGL_STENCIL_SIZE: *value = 8; break;
 	case EGL_DEPTH_SIZE: *value = 24; break;
-	case EGL_CONFIG_ID: *value = 1; break;
-	case EGL_NATIVE_VISUAL_ID: *value = gbm_platform ? GBM_FORMAT_ARGB8888 : 0; break;
+	case EGL_CONFIG_ID: *value = alpha ? 1 : 2; break;
+	case EGL_NATIVE_VISUAL_ID:
+		*value = !gbm_platform ? 0 : alpha ? GBM_FORMAT_ARGB8888 : GBM_FORMAT_XRGB8888;
+		break;
 	case EGL_CONFIG_CAVEAT: case EGL_TRANSPARENT_TYPE: *value = EGL_NONE; break;
 	case EGL_COLOR_BUFFER_TYPE: *value = EGL_RGB_BUFFER; break;
 	case EGL_SURFACE_TYPE: *value = EGL_WINDOW_BIT | EGL_PBUFFER_BIT; break;
@@ -102,35 +111,50 @@ EGLBoolean eglGetConfigAttrib(EGLDisplay dpy, EGLConfig config, EGLint attribute
 	return EGL_TRUE;
 }
 
-EGLBoolean eglChooseConfig(EGLDisplay dpy, const EGLint *attribs, EGLConfig *configs, EGLint size,
-			   EGLint *count)
+static bool matches(EGLDisplay dpy, EGLConfig config, const EGLint *attribs)
 {
-	*count = 1;
 	for (; attribs && *attribs != EGL_NONE; attribs += 2) {
 		EGLint value;
-		eglGetConfigAttrib(dpy, CONFIG, attribs[0], &value);
+		eglGetConfigAttrib(dpy, config, attribs[0], &value);
 		if (attribs[1] == EGL_DONT_CARE)
 			continue;
-		if (attribs[0] == EGL_SURFACE_TYPE || attribs[0] == EGL_RENDERABLE_TYPE ||
-		    attribs[0] == EGL_CONFORMANT) {
+		switch (attribs[0]) {
+		case EGL_SURFACE_TYPE: case EGL_RENDERABLE_TYPE: case EGL_CONFORMANT:
 			if ((value & attribs[1]) != attribs[1])
-				*count = 0;
-		} else if (attribs[0] >= EGL_ALPHA_SIZE && attribs[0] <= EGL_STENCIL_SIZE) {
+				return false;
+			break;
+		case EGL_RED_SIZE: case EGL_GREEN_SIZE: case EGL_BLUE_SIZE: case EGL_ALPHA_SIZE:
+		case EGL_BUFFER_SIZE: case EGL_DEPTH_SIZE: case EGL_STENCIL_SIZE: case EGL_SAMPLES:
+		case EGL_SAMPLE_BUFFERS:
 			if (value < attribs[1])
-				*count = 0;
-		} else if (attribs[0] == EGL_SAMPLES || attribs[0] == EGL_SAMPLE_BUFFERS) {
-			if (attribs[1] > 0)
-				*count = 0;
+				return false;
+			break;
+		case EGL_CONFIG_ID:
+			if (value != attribs[1])
+				return false;
 		}
 	}
-	if (configs && size && *count)
-		configs[0] = CONFIG;
+	return true;
+}
+
+EGLBoolean eglChooseConfig(EGLDisplay dpy, const EGLint *attribs, EGLConfig *out, EGLint size,
+			   EGLint *count)
+{
+	*count = 0;
+	for (int i = 0; i < 2; i++) {
+		if (!matches(dpy, &configs[i], attribs))
+			continue;
+		if (out && *count < size)
+			out[*count] = &configs[i];
+		if (!out || *count < size)
+			++*count;
+	}
 	return EGL_TRUE;
 }
 
-EGLBoolean eglGetConfigs(EGLDisplay dpy, EGLConfig *configs, EGLint size, EGLint *count)
+EGLBoolean eglGetConfigs(EGLDisplay dpy, EGLConfig *out, EGLint size, EGLint *count)
 {
-	return eglChooseConfig(dpy, NULL, configs, size, count);
+	return eglChooseConfig(dpy, NULL, out, size, count);
 }
 
 EGLContext eglCreateContext(EGLDisplay dpy, EGLConfig config, EGLContext share, const EGLint *attribs)
@@ -335,6 +359,72 @@ EGLBoolean eglDestroyImage(EGLDisplay dpy, EGLImage handle)
 	return EGL_TRUE;
 }
 
+/* Syncs: the kernel's fence files. */
+
+static EGLSync create_sync_khr(EGLDisplay dpy, EGLenum type, const EGLint *attribs)
+{
+	int fd = -1;
+	(void)dpy;
+	for (; attribs && *attribs != EGL_NONE; attribs += 2)
+		if (attribs[0] == EGL_SYNC_NATIVE_FENCE_FD_ANDROID)
+			fd = attribs[1];
+	if (!gl_current() || (type != EGL_SYNC_FENCE && type != EGL_SYNC_NATIVE_FENCE_ANDROID)) {
+		fail(EGL_BAD_MATCH);
+		return EGL_NO_SYNC;
+	}
+	if (fd < 0)
+		fd = gl_fence(gl_current());
+	if (fd < 0) {
+		fail(EGL_BAD_ALLOC);
+		return EGL_NO_SYNC;
+	}
+	int *sync = malloc(sizeof(*sync));
+	*sync = fd;
+	return sync;
+}
+
+EGLSync eglCreateSync(EGLDisplay dpy, EGLenum type, const EGLAttrib *attribs)
+{
+	return create_sync_khr(dpy, type, (const EGLint *)attribs);
+}
+
+EGLBoolean eglDestroySync(EGLDisplay dpy, EGLSync sync)
+{
+	(void)dpy;
+	close(*(int *)sync);
+	free(sync);
+	return EGL_TRUE;
+}
+
+EGLint eglClientWaitSync(EGLDisplay dpy, EGLSync sync, EGLint flags, EGLTime timeout)
+{
+	struct pollfd fence = { .fd = *(int *)sync, .events = POLLIN };
+	(void)dpy, (void)flags;
+	int ready = poll(&fence, 1, timeout / 1000000 > INT_MAX ? -1 : (int)(timeout / 1000000));
+	return ready > 0 ? EGL_CONDITION_SATISFIED : ready ? (fail(EGL_BAD_PARAMETER), EGL_FALSE)
+							   : EGL_TIMEOUT_EXPIRED;
+}
+
+/* The host runs every context's commands in the order they were sent. */
+EGLBoolean eglWaitSync(EGLDisplay dpy, EGLSync sync, EGLint flags)
+{
+	return eglClientWaitSync(dpy, sync, flags, EGL_FOREVER) == EGL_CONDITION_SATISFIED;
+}
+
+EGLBoolean eglGetSyncAttrib(EGLDisplay dpy, EGLSync sync, EGLint attribute, EGLAttrib *value)
+{
+	if (attribute != EGL_SYNC_STATUS)
+		return fail(EGL_BAD_ATTRIBUTE);
+	*value = eglClientWaitSync(dpy, sync, 0, 0) == EGL_CONDITION_SATISFIED ? EGL_SIGNALED : EGL_UNSIGNALED;
+	return EGL_TRUE;
+}
+
+static EGLint dup_native_fence_fd(EGLDisplay dpy, EGLSync sync)
+{
+	(void)dpy;
+	return fcntl(*(int *)sync, F_DUPFD_CLOEXEC, 0);
+}
+
 __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name)
 {
 #define PROC(f) { #f, (void *)f }
@@ -352,6 +442,13 @@ __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name)
 		PROC(eglCreateImage), PROC(eglDestroyImage),
 		{ "eglCreateImageKHR", (void *)create_image_khr },
 		{ "eglDestroyImageKHR", (void *)eglDestroyImage },
+		PROC(eglCreateSync), PROC(eglDestroySync), PROC(eglClientWaitSync), PROC(eglWaitSync),
+		PROC(eglGetSyncAttrib),
+		{ "eglCreateSyncKHR", (void *)create_sync_khr },
+		{ "eglDestroySyncKHR", (void *)eglDestroySync },
+		{ "eglClientWaitSyncKHR", (void *)eglClientWaitSync },
+		{ "eglWaitSyncKHR", (void *)eglWaitSync },
+		{ "eglDupNativeFenceFDANDROID", (void *)dup_native_fence_fd },
 		{ "eglGetPlatformDisplayEXT", (void *)get_platform_display_ext },
 	};
 	for (size_t i = 0; i < sizeof(procs) / sizeof(*procs); i++)

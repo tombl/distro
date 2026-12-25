@@ -425,7 +425,7 @@ addToLibrary({
   $webglGetExtensions: () => {
     const names = getEmscriptenSupportedExtensions(GLctx);
     return [...names, ...names.map((name) => `GL_${name}`), "GL_OES_mapbuffer",
-      "GL_OES_depth_texture", "GL_OES_standard_derivatives"];
+      "GL_OES_depth_texture", "GL_OES_standard_derivatives", "GL_OES_EGL_image"];
   },
   lgGetBufferSubData: (target, offset, size, out) =>
     GLctx.getBufferSubData(target, offset, HEAPU8, out, size),
