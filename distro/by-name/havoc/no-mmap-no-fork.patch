@@ -1,0 +1,233 @@
+diff --git a/glyph.c b/glyph.c
+index a5494c1..1e1c1c9 100644
+--- a/glyph.c
++++ b/glyph.c
+@@ -37,7 +37,7 @@ static struct node leaf = { false, { NULL, NULL }, 0, NULL };
+ struct font {
+ 	unsigned char *data;
+ 	size_t size;
+-	bool mmapped;
++	bool allocated;
+ 
+ 	int fontstart;
+ 
+@@ -1530,14 +1530,17 @@ static void open_font(char *path)
+ 	}
+ 
+ 	font.size = st.st_size;
+-	font.data = mmap(NULL, font.size, PROT_READ, MAP_PRIVATE, fd, 0);
+-	close(fd);
+-	if (font.data == MAP_FAILED) {
+-		fprintf(stderr, "could not mmap font file: %s\n",
++	font.data = malloc(font.size);
++	if (font.data == NULL ||
++	    read(fd, font.data, font.size) != (ssize_t)font.size) {
++		fprintf(stderr, "could not read font file: %s\n",
+ 			strerror(errno));
++		free(font.data);
++		close(fd);
+ 		goto err;
+ 	}
+-	font.mmapped = true;
++	close(fd);
++	font.allocated = true;
+ 	return;
+ 
+ err:
+@@ -1545,13 +1548,13 @@ err:
+ fb:
+ 	font.size = sizeof(fallback);
+ 	font.data = &fallback[0];
+-	font.mmapped = false;
++	font.allocated = false;
+ }
+ 
+ static void close_font(void)
+ {
+-	if (font.mmapped)
+-		munmap(font.data, font.size);
++	if (font.allocated)
++		free(font.data);
+ }
+ 
+ int font_init(int size, char *path, int *w, int *h)
+diff --git a/main.c b/main.c
+index fecdd33..7517a54 100644
+--- a/main.c
++++ b/main.c
+@@ -12,8 +12,9 @@
+ #include <sys/mman.h>
+ #include <sys/ioctl.h>
+ #include <fcntl.h>
++#include <signal.h>
++#include <spawn.h>
+ #include <unistd.h>
+-#include "ptyutil.h"
+ 
+ #include <xkbcommon/xkbcommon-compose.h>
+ #include <wayland-client-core.h>
+@@ -27,6 +28,10 @@
+ 
+ #define ARRAY_LENGTH(a) (sizeof (a) / sizeof (a)[0])
+ 
++extern char **environ;
++int shm_open(const char *, int, mode_t);
++int shm_unlink(const char *);
++
+ int font_init(int, char *, int *, int *);
+ void font_deinit(void);
+ unsigned char *get_glyph(uint32_t, uint32_t, int);
+@@ -67,7 +72,8 @@ static struct {
+ 
+ 	struct buffer {
+ 		struct wl_buffer *b;
+-		void *data;
++		void *data;	/* written to fd before each commit */
++		int fd;
+ 		int size;
+ 		bool busy;
+ 		tsm_age_t age;
+@@ -574,11 +580,10 @@ static int buffer_init(struct buffer *buf)
+ 		return -1;
+ 	}
+ 
+-	buf->data = mmap(NULL, buf->size, PROT_READ | PROT_WRITE, MAP_SHARED,
+-			 fd, 0);
+-
+-	if (buf->data == MAP_FAILED) {
+-		error("mmap failed");
++	buf->fd = fd;
++	buf->data = calloc(1, buf->size);
++	if (buf->data == NULL) {
++		error("calloc failed");
+ 		close(fd);
+ 		return -1;
+ 	}
+@@ -588,7 +593,6 @@ static int buffer_init(struct buffer *buf)
+ 					   stride, WL_SHM_FORMAT_ARGB8888);
+ 	wl_buffer_add_listener(buf->b, &buffer_listener, buf);
+ 	wl_shm_pool_destroy(pool);
+-	close(fd);
+ 
+ 	buf->age = 0;
+ 
+@@ -599,7 +603,8 @@ static void buffer_unmap(struct buffer *buf)
+ {
+ 	if (buf->b) {
+ 		wl_buffer_destroy(buf->b);
+-		munmap(buf->data, buf->size);
++		free(buf->data);
++		close(buf->fd);
+ 	}
+ }
+ 
+@@ -773,6 +778,10 @@ static void redraw(void)
+ 	buffer->age = tsm_screen_draw(term.screen, draw_cell, buffer);
+ 	if (buffer->age == 0)
+ 		term.buf[0].age = term.buf[1].age = 0;
++	if (term.resize && term.cfg.margin)
++		draw_margin(buffer);
++	if (pwrite(buffer->fd, buffer->data, buffer->size, 0) != buffer->size)
++		error("pwrite failed");
+ 	wl_surface_damage(term.surf, 0, 0, term.width, term.height);
+ 
+ 	term.cb = wl_surface_frame(term.surf);
+@@ -782,12 +791,8 @@ static void redraw(void)
+ 	buffer->busy = true;
+ 	term.can_redraw = false;
+ 	term.need_redraw = false;
+-	if (term.resize) {
++	if (term.resize)
+ 		--term.resize;
+-
+-		if (term.cfg.margin)
+-			draw_margin(buffer);
+-	}
+ }
+ 
+ static void paste(bool primary)
+@@ -950,8 +955,9 @@ static void kbd_keymap(void *data, struct wl_keyboard *k, uint32_t fmt,
+ 		return;
+ 	}
+ 
+-	map = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+-	if (map == MAP_FAILED) {
++	map = malloc(size);
++	if (map == NULL || pread(fd, map, size, 0) != size) {
++		free(map);
+ 		close(fd);
+ 		return;
+ 	}
+@@ -959,7 +965,7 @@ static void kbd_keymap(void *data, struct wl_keyboard *k, uint32_t fmt,
+ 	keymap = xkb_keymap_new_from_string(term.xkb_ctx, map,
+ 					    XKB_KEYMAP_FORMAT_TEXT_V1,
+ 					    XKB_KEYMAP_COMPILE_NO_FLAGS);
+-	munmap(map, size);
++	free(map);
+ 	close(fd);
+ 
+ 	if (!keymap) {
+@@ -1629,28 +1635,42 @@ static const struct wl_registry_listener reg_listener = {
+ 
+ static void setup_pty(char *argv[])
+ {
+-	pid_t pid = forkpty(&term.master_fd, NULL, NULL, NULL);
+-
+-	if (pid < 0) {
+-		error("forkpty failed");
++	char *shell[] = { term.cfg.shell, NULL };
++	posix_spawn_file_actions_t actions;
++	posix_spawnattr_t attr;
++	sigset_t none;
++	char *slave;
++	pid_t pid;
++	int err;
++
++	term.master_fd = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
++	if (term.master_fd < 0 || grantpt(term.master_fd) < 0 ||
++	    unlockpt(term.master_fd) < 0 ||
++	    (slave = ptsname(term.master_fd)) == NULL) {
++		error("could not open a pty");
+ 		exit(EXIT_FAILURE);
+-	} else if (pid == 0) {
+-		char *prog;
+-		setenv("TERM", "xterm-256color", 1);
+-		if (*argv) {
+-			execvp(*argv, argv);
+-			prog = *argv;
+-		} else {
+-			execlp(term.cfg.shell, term.cfg.shell, (char *) NULL);
+-			prog = term.cfg.shell;
+-		}
+-		fprintf(stderr, "could not execute %s: %s\n", prog,
+-			strerror(errno));
+-		fprintf(stderr, "running /bin/sh...\n");
+-		execl("/bin/sh", "/bin/sh", (char *) NULL);
+-		fprintf(stderr, "could not execute /bin/sh either: %s\n",
+-			strerror(errno));
+-		pause();
++	}
++
++	setenv("TERM", "xterm-256color", 1);
++	if (!*argv)
++		argv = shell;
++
++	/* The first tty that a session leader opens becomes its terminal. */
++	sigemptyset(&none);
++	posix_spawnattr_init(&attr);
++	posix_spawnattr_setsigmask(&attr, &none);
++	posix_spawnattr_setflags(&attr,
++				 POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK);
++	posix_spawn_file_actions_init(&actions);
++	posix_spawn_file_actions_addopen(&actions, 0, slave, O_RDWR, 0);
++	posix_spawn_file_actions_adddup2(&actions, 0, 1);
++	posix_spawn_file_actions_adddup2(&actions, 0, 2);
++	err = posix_spawnp(&pid, *argv, &actions, &attr, argv, environ);
++	posix_spawn_file_actions_destroy(&actions);
++	posix_spawnattr_destroy(&attr);
++	if (err) {
++		fprintf(stderr, "could not execute %s: %s\n", *argv,
++			strerror(err));
+ 		exit(EXIT_FAILURE);
+ 	}
+ 	fcntl(term.master_fd, F_SETFL, O_NONBLOCK);

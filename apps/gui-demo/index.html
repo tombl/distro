@@ -34,7 +34,8 @@
   import { canvasSink, forwardInput } from "/lowland/dist/browser/display.js";
 
   // ?run=<shell command> starts something other than the compositor.
-  const command = new URLSearchParams(location.search).get("run") ?? "tinywl -s weston-simple-shm";
+  const command = new URLSearchParams(location.search).get("run") ??
+    "tinywl -s 'weston-simple-shm & exec havoc' 2>/dev/null";
   const canvas = document.querySelector("#screen");
   const log = document.querySelector("#log");
   const stats = document.querySelector("#stats");

@@ -1,5 +1,114 @@
+diff --git a/cursor/os-compatibility.c b/cursor/os-compatibility.c
+index 2b54bae..00ea6b8 100644
+--- a/cursor/os-compatibility.c
++++ b/cursor/os-compatibility.c
+@@ -45,6 +45,11 @@
+ #define MFD_NOEXEC_SEAL 0
+ #endif
+ 
++#ifdef HAVE_MEMFD_CREATE
++#include <linux/memfd.h>
++int memfd_create(const char *, unsigned);
++#endif
++
+ #include "os-compatibility.h"
+ 
+ #ifndef HAVE_MKOSTEMP
+diff --git a/cursor/wayland-cursor.c b/cursor/wayland-cursor.c
+index 2e21db7..00a3552 100644
+--- a/cursor/wayland-cursor.c
++++ b/cursor/wayland-cursor.c
+@@ -33,7 +33,6 @@
+ #include <stdint.h>
+ #include <string.h>
+ #include <unistd.h>
+-#include <sys/mman.h>
+ #include <fcntl.h>
+ #include <errno.h>
+ 
+@@ -46,7 +45,6 @@ struct shm_pool {
+ 	int fd;
+ 	unsigned int size;
+ 	unsigned int used;
+-	char *data;
+ };
+ 
+ static struct shm_pool *
+@@ -62,23 +60,15 @@ shm_pool_create(struct wl_shm *shm, int size)
+ 	if (pool->fd < 0)
+ 		goto err_free;
+ 
+-	pool->data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED,
+-			  pool->fd, 0);
+-
+-	if (pool->data == MAP_FAILED)
+-		goto err_close;
+-
+ 	pool->pool = wl_shm_create_pool(shm, pool->fd, size);
+ 	if (!pool->pool)
+-		goto err_unmap;
++		goto err_close;
+ 
+ 	pool->size = size;
+ 	pool->used = 0;
+ 
+ 	return pool;
+ 
+-err_unmap:
+-	munmap(pool->data, size);
+ err_close:
+ 	close(pool->fd);
+ err_free:
+@@ -93,13 +83,6 @@ shm_pool_resize(struct shm_pool *pool, int size)
+ 		return 0;
+ 
+ 	wl_shm_pool_resize(pool->pool, size);
+-
+-	munmap(pool->data, pool->size);
+-
+-	pool->data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED,
+-			  pool->fd, 0);
+-	if (pool->data == MAP_FAILED)
+-		return 0;
+ 	pool->size = size;
+ 
+ 	return 1;
+@@ -123,7 +106,6 @@ shm_pool_allocate(struct shm_pool *pool, int size)
+ static void
+ shm_pool_destroy(struct shm_pool *pool)
+ {
+-	munmap(pool->data, pool->size);
+ 	wl_shm_pool_destroy(pool->pool);
+ 	close(pool->fd);
+ 	free(pool);
+@@ -239,8 +221,9 @@ wl_cursor_create_from_data(struct cursor_metadata *metadata,
+ 	if (image->offset < 0)
+ 		goto err_free_image;
+ 
+-	memcpy(theme->pool->data + image->offset,
+-	       cursor_data + metadata->offset, size);
++	if (pwrite(theme->pool->fd, cursor_data + metadata->offset, size,
++		   image->offset) != (ssize_t)size)
++		goto err_free_image;
+ 
+ 	return &cursor->cursor;
+ 
+@@ -329,8 +312,11 @@ wl_cursor_create_from_xcursor_images(struct xcursor_images *images,
+ 		}
+ 
+ 		/* copy pixels to shm pool */
+-		memcpy(theme->pool->data + image->offset,
+-		       images->images[i]->pixels, size);
++		if (pwrite(theme->pool->fd, images->images[i]->pixels, size,
++			   image->offset) != (ssize_t)size) {
++			free(image);
++			break;
++		}
+ 		cursor->total_delay += image->image.delay;
+ 		cursor->cursor.images[i] = (struct wl_cursor_image *) image;
+ 	}
 diff --git a/meson.build b/meson.build
-index 2c010be..c7a0dec 100644
+index 2c010be..60d454c 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -82,7 +82,6 @@ if get_option('libraries')
@@ -10,11 +119,10 @@ index 2c010be..c7a0dec 100644
  
  	decls = [
  		{ 'header': 'sys/signalfd.h', 'symbol': 'SFD_CLOEXEC' },
-@@ -119,8 +118,6 @@ src_inc = include_directories('src')
- subdir('src')
+@@ -120,7 +119,6 @@ subdir('src')
  
  if get_option('libraries')
--	subdir('cursor')
+ 	subdir('cursor')
 -	subdir('egl')
  endif
  if get_option('tests')

@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// `node server.js <initramfs.cpio>` serves the demo page on $PORT.
+// `node server.js <initramfs.cpio> [lowland package]` serves the demo on $PORT.
 import { createReadStream, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const lowland = join(here, "../../packages/lowland");
 const image = resolve(process.argv[2] ?? "gui.cpio");
+const lowland = resolve(process.argv[3] ?? join(here, "../../packages/lowland"));
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
