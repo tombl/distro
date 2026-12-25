@@ -20,14 +20,9 @@ let
 
   # Both drivers use the same config. The wasm-linux driver finds libc++ in
   # the sysroot, and libc++abi already includes the wasm unwinder.
-  # `$`-prefixed options apply only when clang drives a link, matching the
-  # stdenv's NIX_CFLAGS_LINK, so compile-only probes under -Werror never see
-  # unused linker arguments.
   clangConfig = pkgs.writeText "${triple}.cfg" ''
     --target=${triple}
     --sysroot=${sysroot}
-    ${toString platform.compilerFlags}
-    ${lib.concatMapStringsSep "\n" (flag: "$-Wl,${flag}") platform.linkerFlags}
     # Keep store paths out of __FILE__ and debug info: binaries are destined
     # for a guest without /nix/store, and APK packaging rejects references.
     -ffile-prefix-map=${sysroot}=/usr
