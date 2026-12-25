@@ -25,6 +25,7 @@ export { default as git } from "./git/recipe.ts";
 export { default as grep } from "./grep/recipe.ts";
 export { default as jq } from "./jq/recipe.ts";
 export { default as less } from "./less/recipe.ts";
+export { default as libtool } from "./libtool/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
 export { default as m4 } from "./m4/recipe.ts";
 export { default as make } from "./make/recipe.ts";
