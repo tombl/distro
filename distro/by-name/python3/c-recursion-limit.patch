@@ -1,0 +1,17 @@
+Limit recursion in C as upstream does for WASI.
+
+WebAssembly calls use the JavaScript engine's stack. In Node it holds about 7600
+rounds of a __repr__ that calls itself through __str__, fewer than the default
+limit of 10000, so Python crashed instead of raising RecursionError.
+
+--- a/Include/cpython/pystate.h
++++ b/Include/cpython/pystate.h
+@@ -220,7 +220,7 @@
+ #  define Py_C_RECURSION_LIMIT 3000
+ #elif defined(_Py_ADDRESS_SANITIZER)
+ #  define Py_C_RECURSION_LIMIT 4000
+-#elif defined(__wasi__)
++#elif defined(__wasm__)
+    // Based on wasmtime 16.
+ #  define Py_C_RECURSION_LIMIT 5000
+ #else

@@ -53,6 +53,18 @@ assert eval("6 * 7") == 42
 assert eval("'ab' * 3 + 'c'") == "abababc"
 assert sum(range(101)) == 5050
 
+# Endless recursion in C raises an exception before it overflows the stack.
+class Endless:
+    pass
+Endless.__repr__ = Endless.__str__
+for function in (str, repr):
+    try:
+        function(Endless())
+    except RecursionError:
+        pass
+    else:
+        raise AssertionError("endless recursion did not raise RecursionError")
+
 # json round-trip
 obj = {"n": 42, "xs": [1, 2, 3], "s": "héllo", "nested": {"ok": True}}
 assert json.loads(json.dumps(obj)) == obj
