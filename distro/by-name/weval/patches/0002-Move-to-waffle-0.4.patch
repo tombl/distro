@@ -1,0 +1,638 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:23:33 +0800
+Subject: [PATCH] Move to waffle 0.4
+
+Its exceptions, shared memories and imports of other things than functions
+go through specialization and the final filter pass.
+---
+ Cargo.lock    | 231 +++-----------------------------------------------
+ Cargo.toml    |   4 +-
+ src/dce.rs    |   5 +-
+ src/eval.rs   |  43 ++++++++--
+ src/filter.rs |  46 +++-------
+ src/image.rs  |   3 +
+ src/value.rs  |   5 +-
+ 7 files changed, 76 insertions(+), 261 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index f785d05..84e85e7 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2,39 +2,6 @@
+ # It is not intended for manual editing.
+ version = 4
+ 
+-[[package]]
+-name = "addr2line"
+-version = "0.21.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8a30b2e23b9e17a9f90641c7ab1549cd9b44f296d3ccbf309d2863cfe398a0cb"
+-dependencies = [
+- "cpp_demangle",
+- "fallible-iterator",
+- "gimli",
+- "memmap2",
+- "object",
+- "rustc-demangle",
+- "smallvec",
+-]
+-
+-[[package]]
+-name = "adler"
+-version = "1.0.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f26201604c87b1e01bd3d98f8d5d9a8fcbb815e8cedb41ffccbeb4bf593a35fe"
+-
+-[[package]]
+-name = "ahash"
+-version = "0.8.11"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e89da841a80418a9b391ebaea17f5c112ffaaa96f621d2c285b5174da76b9011"
+-dependencies = [
+- "cfg-if",
+- "once_cell",
+- "version_check",
+- "zerocopy",
+-]
+-
+ [[package]]
+ name = "aho-corasick"
+ version = "0.7.19"
+@@ -216,15 +183,6 @@ dependencies = [
+  "windows-sys 0.42.0",
+ ]
+ 
+-[[package]]
+-name = "cpp_demangle"
+-version = "0.4.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7e8227005286ec39567949b33df9896bcadfa6051bccca2488129f108ca23119"
+-dependencies = [
+- "cfg-if",
+-]
+-
+ [[package]]
+ name = "cpufeatures"
+ version = "0.2.7"
+@@ -234,15 +192,6 @@ dependencies = [
+  "libc",
+ ]
+ 
+-[[package]]
+-name = "crc32fast"
+-version = "1.3.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b540bd8bc810d3885c6ea91e2018302f68baba2129ab3e88f32389ee9370880d"
+-dependencies = [
+- "cfg-if",
+-]
+-
+ [[package]]
+ name = "crossbeam-deque"
+ version = "0.8.2"
+@@ -286,17 +235,6 @@ dependencies = [
+  "typenum",
+ ]
+ 
+-[[package]]
+-name = "derive_more"
+-version = "0.99.17"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4fb810d30a7c1953f91334de7244731fc3f3c10d7fe163338a35b9f640960321"
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "syn 1.0.99",
+-]
+-
+ [[package]]
+ name = "digest"
+ version = "0.10.7"
+@@ -348,28 +286,12 @@ version = "1.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5443807d6dff69373d433ab9ef5378ad8df50ca6298caf15de6e52e24aaf54d5"
+ 
+-[[package]]
+-name = "fallible-iterator"
+-version = "0.3.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "2acce4a10f12dc2fb14a218589d4f1f62ef011b2d0cc4b3cb1bba8e94da14649"
+-
+ [[package]]
+ name = "find-msvc-tools"
+ version = "0.1.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
+ 
+-[[package]]
+-name = "flate2"
+-version = "1.0.25"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a8a2db397cb1c8772f31494cb8917e48cd1e64f0fa7efac59fbd741a0a8ce841"
+-dependencies = [
+- "crc32fast",
+- "miniz_oxide",
+-]
+-
+ [[package]]
+ name = "fxhash"
+ version = "0.2.1"
+@@ -389,26 +311,6 @@ dependencies = [
+  "version_check",
+ ]
+ 
+-[[package]]
+-name = "gimli"
+-version = "0.28.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4271d37baee1b8c7e4b708028c57d816cf9d2434acb33a549475f78c181f6253"
+-dependencies = [
+- "fallible-iterator",
+- "stable_deref_trait",
+-]
+-
+-[[package]]
+-name = "hashbrown"
+-version = "0.14.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "290f1a1d9242c78d09ce40a5e87e7554ee637af1351968159f4952f028f75604"
+-dependencies = [
+- "ahash",
+- "serde",
+-]
+-
+ [[package]]
+ name = "hashbrown"
+ version = "0.17.1"
+@@ -446,9 +348,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d466e9454f08e4a911e14806c24e16fba1b4c121d1ea474396f396069cf949d9"
+ dependencies = [
+  "equivalent",
+- "hashbrown 0.17.1",
+- "serde",
+- "serde_core",
++ "hashbrown",
+ ]
+ 
+ [[package]]
+@@ -469,12 +369,6 @@ version = "1.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e2abad23fbc42b3700f2f279844dc832adb2b2eb069b2df918f455c4e18cc646"
+ 
+-[[package]]
+-name = "leb128"
+-version = "0.2.5"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "884e2677b40cc8c339eaefcb701c32ef1fd2493d71118dc0ca4b6a736c93bd67"
+-
+ [[package]]
+ name = "leb128fmt"
+ version = "0.1.0"
+@@ -499,15 +393,6 @@ version = "2.5.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "2dffe52ecf27772e601905b7522cb4ef790d2cc203488bbd0e2fe85fcb74566d"
+ 
+-[[package]]
+-name = "memmap2"
+-version = "0.5.10"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "83faa42c0a078c393f6b29d5db232d8be22776a891f8f56e5284faee4a20b327"
+-dependencies = [
+- "libc",
+-]
+-
+ [[package]]
+ name = "memoffset"
+ version = "0.6.5"
+@@ -517,38 +402,12 @@ dependencies = [
+  "autocfg",
+ ]
+ 
+-[[package]]
+-name = "miniz_oxide"
+-version = "0.6.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b275950c28b37e794e8c55d88aeb5e139d0ce23fdbbeda68f8d7174abdf9e8fa"
+-dependencies = [
+- "adler",
+-]
+-
+ [[package]]
+ name = "number_prefix"
+ version = "0.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "830b246a0e5f20af87141b25c173cd1b609bd7779a4617d6ec582abaf90870f3"
+ 
+-[[package]]
+-name = "object"
+-version = "0.32.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a6a622008b6e321afc04970976f62ee297fdbaa6f95318ca343e3eebb9648441"
+-dependencies = [
+- "flate2",
+- "memchr",
+- "ruzstd",
+-]
+-
+-[[package]]
+-name = "once_cell"
+-version = "1.19.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "3fdb12b2476b595f9358c5161aa467c2438859caa136dec86c26fdd2efe17b92"
+-
+ [[package]]
+ name = "pkg-config"
+ version = "0.3.31"
+@@ -640,23 +499,6 @@ version = "0.6.27"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "a3f87b73ce11b1619a3c6332f45341e0047173771e8b8b73f87bfeefb7b56244"
+ 
+-[[package]]
+-name = "rustc-demangle"
+-version = "0.1.27"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b50b8869d9fc858ce7266cce0194bd74df58b9d0e3f6df3a9fc8eb470d95c09d"
+-
+-[[package]]
+-name = "ruzstd"
+-version = "0.5.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "58c4eb8a81997cf040a091d1f7e1938aeab6749d3a0dfa73af43cdc32393483d"
+-dependencies = [
+- "byteorder",
+- "derive_more",
+- "twox-hash",
+-]
+-
+ [[package]]
+ name = "scopeguard"
+ version = "1.1.0"
+@@ -750,18 +592,6 @@ dependencies = [
+  "sqlite3-src",
+ ]
+ 
+-[[package]]
+-name = "stable_deref_trait"
+-version = "1.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a8f112729512f8e442d81f95a8a7ddf2b7c6b8a1a6f509a95864142b30cab2d3"
+-
+-[[package]]
+-name = "static_assertions"
+-version = "1.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+-
+ [[package]]
+ name = "strsim"
+ version = "0.8.0"
+@@ -823,16 +653,6 @@ dependencies = [
+  "unicode-width 0.1.10",
+ ]
+ 
+-[[package]]
+-name = "twox-hash"
+-version = "1.6.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "97fee6b57c6a41524a810daee9286c02d7752c4253064d0b05472833a438f675"
+-dependencies = [
+- "cfg-if",
+- "static_assertions",
+-]
+-
+ [[package]]
+ name = "typenum"
+ version = "1.16.0"
+@@ -883,31 +703,24 @@ checksum = "49874b5167b65d7193b8aba1567f5c7d93d001cafc34600cee003eda787e483f"
+ 
+ [[package]]
+ name = "waffle"
+-version = "0.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8c7858ff0cecd90d1b22d4ddc3102f0721a80146ba08d3af5bd904699ed9f2c9"
++version = "0.4.0"
+ dependencies = [
+- "addr2line",
+  "anyhow",
+- "env_logger",
+  "fxhash",
+- "lazy_static",
+- "libc",
+  "log",
+- "rayon",
+  "smallvec",
+- "structopt",
+- "wasm-encoder 0.212.0",
+- "wasmparser 0.212.0",
++ "wasm-encoder 0.248.0",
++ "wasmparser 0.248.0",
+ ]
+ 
+ [[package]]
+ name = "wasm-encoder"
+-version = "0.212.0"
++version = "0.248.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "501940df4418b8929eb6d52f1aade1fdd15a5b86c92453cb696e3c906bd3fc33"
++checksum = "ac92cf547bc18d27ecc521015c08c353b4f18b84ab388bb6d1b6b682c620d9b6"
+ dependencies = [
+- "leb128",
++ "leb128fmt",
++ "wasmparser 0.248.0",
+ ]
+ 
+ [[package]]
+@@ -922,16 +735,13 @@ dependencies = [
+ 
+ [[package]]
+ name = "wasmparser"
+-version = "0.212.0"
++version = "0.248.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8d28bc49ba1e5c5b61ffa7a2eace10820443c4b7d1c0b144109261d14570fdf8"
++checksum = "aa4439c5eee9df71ee0c6efb37f63b1fcb1fec38f85f5142c54e7ed05d33091a"
+ dependencies = [
+- "ahash",
+  "bitflags 2.11.0",
+- "hashbrown 0.14.3",
+  "indexmap",
+  "semver",
+- "serde",
+ ]
+ 
+ [[package]]
+@@ -983,6 +793,7 @@ dependencies = [
+  "sqlite",
+  "structopt",
+  "waffle",
++ "wasm-encoder 0.248.0",
+  "wat",
+ ]
+ 
+@@ -1137,23 +948,3 @@ name = "windows_x86_64_msvc"
+ version = "0.52.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
+-
+-[[package]]
+-name = "zerocopy"
+-version = "0.7.32"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "74d4d3961e53fa4c9a25a8637fc2bfaf2595b3d3ae34875568a5cf64787716be"
+-dependencies = [
+- "zerocopy-derive",
+-]
+-
+-[[package]]
+-name = "zerocopy-derive"
+-version = "0.7.32"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "9ce1b18ccd8e73a9321186f97e46f9f04b778851177567b1975109d26a08d2a6"
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "syn 2.0.117",
+-]
+diff --git a/Cargo.toml b/Cargo.toml
+index 4c1fea2..c92b73c 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -9,7 +9,9 @@ edition = "2021"
+ exclude = ["/npm", "/ci"]
+ 
+ [dependencies]
+-waffle = "0.2.0"
++waffle = { version = "0.4.0", path = "../waffle" }
++# As waffle has it, with conversions from wasmparser's types.
++wasm-encoder = { version = "0.248", features = ["wasmparser"] }
+ anyhow = "1.0"
+ structopt = "0.3"
+ log = "0.4"
+diff --git a/src/dce.rs b/src/dce.rs
+index 1d5e0d4..95fd7c0 100644
+--- a/src/dce.rs
++++ b/src/dce.rs
+@@ -74,7 +74,10 @@ fn scan_block(func: &FunctionBody, block: Block, used: &mut FxHashSet<Value>) ->
+                 changed |= mark_used(used, value);
+             }
+         }
+-        Terminator::Br { .. } | Terminator::Unreachable | Terminator::None => {}
++        Terminator::Br { .. }
++        | Terminator::Try { .. }
++        | Terminator::Unreachable
++        | Terminator::None => {}
+     }
+ 
+     for &inst in func.blocks[block].insts.iter().rev() {
+diff --git a/src/eval.rs b/src/eval.rs
+index 18b9099..48a1604 100644
+--- a/src/eval.rs
++++ b/src/eval.rs
+@@ -424,12 +424,8 @@ fn split_blocks_at_intrinsic_calls(func: &mut FunctionBody, intrinsics: &Intrins
+     log::trace!("After splitting:\n{}\n", func.display_verbose("| ", None));
+ }
+ 
+-fn find_cut_blocks(
+-    func: &FunctionBody,
+-    cfg: &CFGInfo,
+-    intrinsics: &Intrinsics,
+-) -> std::collections::HashSet<Block> {
+-    let mut blocks = std::collections::HashSet::default();
++fn find_cut_blocks(func: &FunctionBody, cfg: &CFGInfo, intrinsics: &Intrinsics) -> HashSet<Block> {
++    let mut blocks = HashSet::default();
+ 
+     // Find the blocks that change context on out-edges.
+     let mut change_ctx_blocks = HashSet::default();
+@@ -1196,6 +1192,41 @@ impl<'a> Evaluator<'a> {
+                     }
+                 }
+             }
++            &Terminator::Try {
++                ref normal,
++                ref catches,
++            } => {
++                let normal =
++                    self.evaluate_block_target(orig_block, new_block, state, new_context, normal);
++                // What could throw may have been an intrinsic, which is gone.
++                let throws = self.generic.blocks[orig_block]
++                    .insts
++                    .iter()
++                    .rev()
++                    .find(|&&inst| {
++                        matches!(&self.generic.values[inst], ValueDef::Operator(op, ..) if op.can_throw())
++                    })
++                    .and_then(|&inst| self.value_map.get(&(state.context, inst)))
++                    .is_some_and(|&val| matches!(&self.func.values[val], ValueDef::Operator(..)));
++                if throws {
++                    let catches = catches
++                        .iter()
++                        .map(|(kind, target)| {
++                            let target = self.evaluate_block_target(
++                                orig_block,
++                                new_block,
++                                state,
++                                new_context,
++                                target,
++                            );
++                            (*kind, target)
++                        })
++                        .collect();
++                    Terminator::Try { normal, catches }
++                } else {
++                    Terminator::Br { target: normal }
++                }
++            }
+             &Terminator::Return { ref values } => {
+                 let values = values
+                     .iter()
+diff --git a/src/filter.rs b/src/filter.rs
+index a656436..0844d8c 100644
+--- a/src/filter.rs
++++ b/src/filter.rs
+@@ -91,28 +91,6 @@ fn gen_replacement_bytecode(
+     }
+ }
+ 
+-fn parser_to_encoder_ty(ty: wasmparser::ValType) -> wasm_encoder::ValType {
+-    match ty {
+-        wasmparser::ValType::I32 => wasm_encoder::ValType::I32,
+-        wasmparser::ValType::I64 => wasm_encoder::ValType::I64,
+-        wasmparser::ValType::F32 => wasm_encoder::ValType::F32,
+-        wasmparser::ValType::F64 => wasm_encoder::ValType::F64,
+-        wasmparser::ValType::V128 => wasm_encoder::ValType::V128,
+-        wasmparser::ValType::Ref(wasmparser::RefType::FUNCREF) => {
+-            wasm_encoder::ValType::Ref(wasm_encoder::RefType::FUNCREF)
+-        }
+-        wasmparser::ValType::Ref(wasmparser::RefType::EXTERNREF) => {
+-            wasm_encoder::ValType::Ref(wasm_encoder::RefType::EXTERNREF)
+-        }
+-        wasmparser::ValType::Ref(r) => wasm_encoder::ValType::Ref(wasm_encoder::RefType {
+-            nullable: r.is_nullable(),
+-            heap_type: wasm_encoder::HeapType::Concrete(
+-                r.type_index().unwrap().as_module_index().unwrap(),
+-            ),
+-        }),
+-    }
+-}
+-
+ impl Rewrite {
+     pub(crate) fn process(mut self, module: &[u8]) -> anyhow::Result<Vec<u8>> {
+         let parser = Parser::new(0);
+@@ -159,7 +137,7 @@ impl Rewrite {
+                 Payload::ImportSection(imports) => {
+                     let mut out_imports = wasm_encoder::ImportSection::new();
+ 
+-                    for import in imports.into_iter() {
++                    for import in imports.into_imports() {
+                         let import = import?;
+                         match import.ty {
+                             TypeRef::Func(fty) => {
+@@ -189,7 +167,13 @@ impl Rewrite {
+                                     out_func_idx += 1;
+                                 }
+                             }
+-                            ty => anyhow::bail!("import type {ty:?} not supported"),
++                            ty => {
++                                out_imports.import(
++                                    import.module,
++                                    import.name,
++                                    wasm_encoder::EntityType::try_from(ty)?,
++                                );
++                            }
+                         }
+                     }
+ 
+@@ -227,12 +211,10 @@ impl Rewrite {
+                                     init_expr = init_expr.with_i64_const(value);
+                                 }
+                                 wasmparser::Operator::F32Const { value } => {
+-                                    init_expr =
+-                                        init_expr.with_f32_const(f32::from_bits(value.bits()));
++                                    init_expr = init_expr.with_f32_const(value.into());
+                                 }
+                                 wasmparser::Operator::F64Const { value } => {
+-                                    init_expr =
+-                                        init_expr.with_f64_const(f64::from_bits(value.bits()));
++                                    init_expr = init_expr.with_f64_const(value.into());
+                                 }
+                                 wasmparser::Operator::End => {}
+                                 op => {
+@@ -275,7 +257,7 @@ impl Rewrite {
+                     for export in exports {
+                         let export = export?;
+                         let (index, kind) = match &export.kind {
+-                            ExternalKind::Func => (
++                            ExternalKind::Func | ExternalKind::FuncExact => (
+                                 self.func_remap.get(&export.index).unwrap().as_index()?,
+                                 wasm_encoder::ExportKind::Func,
+                             ),
+@@ -309,7 +291,7 @@ impl Rewrite {
+                                     let new = self.func_remap.get(&f).unwrap().as_index()?;
+                                     out_items.push(new);
+                                 }
+-                                wasm_encoder::Elements::Functions(&out_items[..])
++                                wasm_encoder::Elements::Functions(out_items.into())
+                             }
+                             ElementItems::Expressions(ty, exprs) => {
+                                 let sig = ty.type_index().unwrap().as_module_index().unwrap();
+@@ -341,7 +323,7 @@ impl Rewrite {
+                                         nullable: true,
+                                         heap_type: wasm_encoder::HeapType::Concrete(sig),
+                                     },
+-                                    &out_exprs[..],
++                                    out_exprs.into(),
+                                 )
+                             }
+                         };
+@@ -394,7 +376,7 @@ impl Rewrite {
+                     let mut locals = vec![];
+                     for local in code.get_locals_reader()? {
+                         let (count, ty) = local?;
+-                        let ty = parser_to_encoder_ty(ty);
++                        let ty = wasm_encoder::ValType::try_from(ty)?;
+                         locals.push((count, ty));
+                     }
+ 
+diff --git a/src/image.rs b/src/image.rs
+index e89c747..3c6be94 100644
+--- a/src/image.rs
++++ b/src/image.rs
+@@ -570,6 +570,7 @@ mod tests {
+         let mem_id = module.memories.push(waffle::MemoryData {
+             initial_pages: 1,
+             maximum_pages: None,
++            shared: false,
+             segments: vec![],
+         });
+ 
+@@ -602,11 +603,13 @@ mod tests {
+         let m1 = module.memories.push(waffle::MemoryData {
+             initial_pages: 1,
+             maximum_pages: None,
++            shared: false,
+             segments: vec![],
+         });
+         let m2 = module.memories.push(waffle::MemoryData {
+             initial_pages: 1,
+             maximum_pages: None,
++            shared: false,
+             segments: vec![],
+         });
+ 
+diff --git a/src/value.rs b/src/value.rs
+index 1c69980..669affa 100644
+--- a/src/value.rs
++++ b/src/value.rs
+@@ -34,7 +34,10 @@ impl WasmVal {
+             waffle::Type::F32 => Some(WasmVal::F32(bits as u32)),
+             waffle::Type::F64 => Some(WasmVal::F64(bits)),
+             waffle::Type::V128 => Some(WasmVal::V128(bits as u128)),
+-            waffle::Type::FuncRef | waffle::Type::TypedFuncRef(..) => None,
++            waffle::Type::FuncRef
++            | waffle::Type::TypedFuncRef(..)
++            | waffle::Type::ExternRef
++            | waffle::Type::ExnRef => None,
+         }
+     }
+ }

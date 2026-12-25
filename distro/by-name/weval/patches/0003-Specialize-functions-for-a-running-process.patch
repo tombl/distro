@@ -1,0 +1,904 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:28:12 +0800
+Subject: [PATCH] Specialize functions for a running process
+
+A process on Linux on WebAssembly can load a module's functions into its
+table with tmap(). So output the specialized functions as such a module,
+and leave the program alone.
+
+They reach the program's functions, and globals such as the stack pointer,
+through table slots. 'weval prepare' hands those out after linking, and
+'weval chunk' finds them again.
+---
+ src/chunk.rs  | 463 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ src/eval.rs   |  25 ++-
+ src/filter.rs |   6 +
+ src/image.rs  |   2 +
+ src/main.rs   |  93 ++++++++++
+ src/module.rs | 121 +++++++++----
+ src/state.rs  |   5 +-
+ 7 files changed, 677 insertions(+), 38 deletions(-)
+ create mode 100644 src/chunk.rs
+
+diff --git a/src/chunk.rs b/src/chunk.rs
+new file mode 100644
+index 0000000..3a790e3
+--- /dev/null
++++ b/src/chunk.rs
+@@ -0,0 +1,463 @@
++//! Specialized functions as a module of their own, to load into the process
++//! that they came from.
++//!
++//! Such a module, a "chunk", is instantiated with the memory and the function
++//! table of a process that runs already, and only fills table slots. It cannot
++//! see the program's functions or its private globals by index, so what a
++//! specialized function needs of those has to have a table slot, too. `prepare`
++//! gives out these slots when the program is linked, and `Links` finds them
++//! again, as it does the same to the same linked module.
++
++use crate::directive::Directive;
++use crate::intrinsics::find_global_data_by_exported_func;
++use anyhow::{anyhow, bail, Context};
++use fxhash::FxHashMap as HashMap;
++use std::collections::BTreeMap;
++use waffle::{
++    entity::EntityRef, wasm_encoder, CatchKind, Export, ExportKind, Func, FuncDecl, FunctionBody,
++    Global, ImportKind, Memory, Module, Operator, Signature, SignatureData, Table, Tag, Terminator,
++    Type, ValueDef,
++};
++
++/// How a chunk reaches a global of the program.
++#[derive(Clone, Copy, Debug)]
++enum GlobalLink {
++    /// It never changes.
++    Const(Type, u64),
++    /// The chunk imports it, too, as this global.
++    Import(Global),
++    /// Through functions in these slots that read and write it.
++    Slots(Signature, u32, Signature, u32),
++}
++
++/// How the functions in a chunk reach what is outside of it. Signatures and
++/// tags are the program's on the left, and the chunk's on the right.
++pub(crate) struct Links {
++    /// The bodies of the functions to specialize, which take long to expand.
++    pub(crate) targets: BTreeMap<Func, FunctionBody>,
++    signatures: HashMap<Signature, Signature>,
++    tags: HashMap<Tag, Tag>,
++    calls: HashMap<Func, (Signature, u32)>,
++    globals: HashMap<Global, GlobalLink>,
++}
++
++impl Links {
++    /// Gives a slot to everything that specializations of the module's
++    /// `WEVAL_DEFINE_TARGET` functions may need one for.
++    pub(crate) fn add(module: &mut Module) -> anyhow::Result<Links> {
++        let table = Table::from(0);
++        if module.tables.len() != 1 || module.memories.len() != 1 {
++            bail!("the module has to have one table and one memory");
++        }
++        let mut slots: HashMap<Func, u32> = HashMap::default();
++        let elements = module.tables[table].func_elements.as_ref();
++        let elements = elements.ok_or_else(|| anyhow!("the table is not one of functions"))?;
++        for (slot, &func) in elements.iter().enumerate() {
++            if func.is_valid() {
++                slots.entry(func).or_insert(slot as u32);
++            }
++        }
++
++        let mut links = Links {
++            targets: BTreeMap::new(),
++            signatures: HashMap::default(),
++            tags: HashMap::default(),
++            calls: HashMap::default(),
++            globals: HashMap::default(),
++        };
++        for Export { name, kind } in &module.exports {
++            if name.starts_with("weval.func.") && matches!(kind, ExportKind::Func(_)) {
++                let slot = find_global_data_by_exported_func(module, name)
++                    .with_context(|| format!("{name} does not return a constant"))?;
++                let func = module.tables[table].func_elements.as_ref().unwrap()[slot as usize];
++                let body = module.clone_and_expand_body(func)?;
++                links.targets.insert(func, body);
++            }
++        }
++        if links.targets.is_empty() {
++            bail!("the module has no WEVAL_DEFINE_TARGET");
++        }
++
++        // In the order of the code, so that the slots are always the same.
++        let targets = std::mem::take(&mut links.targets);
++        for (&func, body) in &targets {
++            links.signature(module.funcs[func].sig());
++            for block in body.blocks.values() {
++                for &inst in &block.insts {
++                    if let ValueDef::Operator(op, ..) = &body.values[inst] {
++                        links.link(module, &mut slots, op)?;
++                    }
++                }
++                if let Terminator::Try { catches, .. } = &block.terminator {
++                    for &(kind, _) in catches {
++                        links.catch(module, kind)?;
++                    }
++                }
++            }
++        }
++        links.targets = targets;
++        Ok(links)
++    }
++
++    fn signature(&mut self, sig: Signature) -> Signature {
++        let next = Signature::from(self.signatures.len() as u32);
++        *self.signatures.entry(sig).or_insert(next)
++    }
++
++    fn link(
++        &mut self,
++        module: &mut Module,
++        slots: &mut HashMap<Func, u32>,
++        op: &Operator,
++    ) -> anyhow::Result<()> {
++        match *op {
++            Operator::Call { function_index } if !is_intrinsic(module, function_index) => {
++                let sig = module.funcs[function_index].sig();
++                let sig = self.signature(sig);
++                let slot = slot_of(module, slots, function_index);
++                self.calls.insert(function_index, (sig, slot));
++            }
++            Operator::CallIndirect { sig_index, .. } | Operator::CallRef { sig_index } => {
++                self.signature(sig_index);
++            }
++            Operator::GlobalGet { global_index } | Operator::GlobalSet { global_index }
++                if !self.globals.contains_key(&global_index) =>
++            {
++                let link = self.global(module, slots, global_index);
++                self.globals.insert(global_index, link);
++            }
++            Operator::Throw { tag_index } => self.tag(module, tag_index)?,
++            Operator::Catch { kind, sig_index } => {
++                self.catch(module, kind)?;
++                if sig_index.is_valid() {
++                    self.signature(sig_index);
++                }
++            }
++            _ => {}
++        }
++        Ok(())
++    }
++
++    fn global(
++        &mut self,
++        module: &mut Module,
++        slots: &mut HashMap<Func, u32>,
++        global: Global,
++    ) -> GlobalLink {
++        let data = &module.globals[global];
++        let ty = data.ty;
++        match data.value {
++            Some(value) if !data.mutable => return GlobalLink::Const(ty, value),
++            _ => {}
++        }
++        // An immutable one, such as `__memory_base`, is another in a chunk.
++        if data.mutable && import_name(module, &ImportKind::Global(global)).is_some() {
++            let imported = self
++                .globals
++                .values()
++                .filter(|link| matches!(link, GlobalLink::Import(_)))
++                .count();
++            // After `__table_base`.
++            return GlobalLink::Import(Global::new(1 + imported));
++        }
++        let mutable = data.mutable;
++        let get = signature_of(module, vec![], vec![ty]);
++        let get_slot = accessor(module, slots, get, "get", global);
++        let set = signature_of(module, vec![ty], vec![]);
++        let set_slot = match mutable {
++            true => accessor(module, slots, set, "set", global),
++            false => 0,
++        };
++        GlobalLink::Slots(self.signature(get), get_slot, self.signature(set), set_slot)
++    }
++
++    fn catch(&mut self, module: &Module, kind: CatchKind) -> anyhow::Result<()> {
++        match kind {
++            CatchKind::One(tag) | CatchKind::OneRef(tag) => self.tag(module, tag),
++            CatchKind::All | CatchKind::AllRef => Ok(()),
++        }
++    }
++
++    fn tag(&mut self, module: &Module, tag: Tag) -> anyhow::Result<()> {
++        if import_name(module, &ImportKind::Tag(tag)).is_none() {
++            bail!(
++                "a function to specialize throws or catches {tag}, which is private to the program"
++            );
++        }
++        self.signature(module.tags[tag]);
++        let next = Tag::new(self.tags.len());
++        self.tags.entry(tag).or_insert(next);
++        Ok(())
++    }
++
++    pub(crate) fn check(&self, directive: &Directive) -> anyhow::Result<()> {
++        if !self.targets.contains_key(&directive.func) {
++            bail!("{} is not a WEVAL_DEFINE_TARGET", directive.func);
++        }
++        Ok(())
++    }
++
++    /// Makes a function of the program one of the chunk.
++    pub(crate) fn relocate(&self, body: &mut FunctionBody) -> anyhow::Result<()> {
++        for block in body.blocks.iter() {
++            let insts = std::mem::take(&mut body.blocks[block].insts);
++            for inst in insts {
++                if let &ValueDef::Operator(op, args, tys) = &body.values[inst] {
++                    let (op, slot) = self.relocate_op(op)?;
++                    let args = match slot {
++                        Some(value) => {
++                            let slot =
++                                body.add_op(block, Operator::I32Const { value }, &[], &[Type::I32]);
++                            let mut args = body.arg_pool[args].to_vec();
++                            args.push(slot);
++                            body.arg_pool.from_iter(args.into_iter())
++                        }
++                        None => args,
++                    };
++                    body.values[inst] = ValueDef::Operator(op, args, tys);
++                }
++                body.blocks[block].insts.push(inst);
++            }
++            if let Terminator::Try { catches, .. } = &mut body.blocks[block].terminator {
++                for (kind, _) in catches {
++                    *kind = self.relocate_catch(*kind);
++                }
++            }
++        }
++        Ok(())
++    }
++
++    /// Returns the operator to use, and the slot if that is an indirect call.
++    fn relocate_op(&self, op: Operator) -> anyhow::Result<(Operator, Option<u32>)> {
++        let table_index = Table::from(0);
++        let call = |sig_index, slot| {
++            let call = Operator::CallIndirect {
++                sig_index,
++                table_index,
++            };
++            Ok((call, Some(slot)))
++        };
++        let op = match op {
++            Operator::Call { function_index } => {
++                return match self.calls.get(&function_index) {
++                    Some(&(sig, slot)) => call(sig, slot),
++                    None => bail!("a chunk cannot call the intrinsic {function_index}"),
++                };
++            }
++            Operator::GlobalGet { global_index } => match self.globals[&global_index] {
++                GlobalLink::Const(ty, value) => match ty {
++                    Type::I32 => Operator::I32Const {
++                        value: value as u32,
++                    },
++                    Type::I64 => Operator::I64Const { value },
++                    Type::F32 => Operator::F32Const {
++                        value: value as u32,
++                    },
++                    Type::F64 => Operator::F64Const { value },
++                    _ => bail!("cannot use {global_index}, a constant {ty}"),
++                },
++                GlobalLink::Import(global_index) => Operator::GlobalGet { global_index },
++                GlobalLink::Slots(sig, slot, _, _) => return call(sig, slot),
++            },
++            Operator::GlobalSet { global_index } => match self.globals[&global_index] {
++                GlobalLink::Const(..) => unreachable!("set of an immutable global"),
++                GlobalLink::Import(global_index) => Operator::GlobalSet { global_index },
++                GlobalLink::Slots(_, _, sig, slot) => return call(sig, slot),
++            },
++            Operator::CallIndirect {
++                sig_index,
++                table_index,
++            } => Operator::CallIndirect {
++                sig_index: self.signatures[&sig_index],
++                table_index,
++            },
++            Operator::CallRef { sig_index } => Operator::CallRef {
++                sig_index: self.signatures[&sig_index],
++            },
++            Operator::Throw { tag_index } => Operator::Throw {
++                tag_index: self.tags[&tag_index],
++            },
++            Operator::Catch { kind, sig_index } => Operator::Catch {
++                kind: self.relocate_catch(kind),
++                sig_index: self
++                    .signatures
++                    .get(&sig_index)
++                    .copied()
++                    .unwrap_or(sig_index),
++            },
++            Operator::RefFunc { .. } | Operator::MemoryInit { .. } | Operator::DataDrop { .. } => {
++                bail!("a chunk cannot have {op}")
++            }
++            op => op,
++        };
++        Ok((op, None))
++    }
++
++    fn relocate_catch(&self, kind: CatchKind) -> CatchKind {
++        match kind {
++            CatchKind::One(tag) => CatchKind::One(self.tags[&tag]),
++            CatchKind::OneRef(tag) => CatchKind::OneRef(self.tags[&tag]),
++            kind => kind,
++        }
++    }
++
++    /// Writes a chunk that puts these relocated functions into as many slots
++    /// from `__table_base`.
++    pub(crate) fn encode(&self, module: &Module, funcs: &[FuncDecl]) -> Vec<u8> {
++        let mut out = wasm_encoder::Module::new();
++
++        let mut types = wasm_encoder::TypeSection::new();
++        for sig in in_order(&self.signatures) {
++            let sig = &module.signatures[sig];
++            types.ty().function(
++                sig.params.iter().map(|&ty| ty.into()),
++                sig.returns.iter().map(|&ty| ty.into()),
++            );
++        }
++        out.section(&types);
++
++        let mut imports = wasm_encoder::ImportSection::new();
++        let memory = &module.memories[Memory::from(0)];
++        imports.import(
++            "env",
++            "memory",
++            wasm_encoder::MemoryType {
++                memory64: false,
++                shared: memory.shared,
++                minimum: memory.initial_pages as u64,
++                maximum: memory.maximum_pages.map(|pages| pages as u64),
++                page_size_log2: None,
++            },
++        );
++        imports.import(
++            "env",
++            "__indirect_function_table",
++            wasm_encoder::TableType {
++                element_type: wasm_encoder::RefType::FUNCREF,
++                minimum: 0,
++                maximum: None,
++                table64: false,
++                shared: false,
++            },
++        );
++        let mut global = |module: &str, name: &str, ty: Type, mutable| {
++            let val_type = ty.into();
++            let ty = wasm_encoder::GlobalType {
++                val_type,
++                mutable,
++                shared: false,
++            };
++            imports.import(module, name, ty);
++        };
++        global("env", "__table_base", Type::I32, false);
++        let imported = self.globals.iter().filter_map(|(&from, link)| match link {
++            &GlobalLink::Import(to) => Some((from, to)),
++            _ => None,
++        });
++        for from in in_order(&imported.collect()) {
++            let (from_module, name) = import_name(module, &ImportKind::Global(from)).unwrap();
++            global(from_module, name, module.globals[from].ty, true);
++        }
++        for tag in in_order(&self.tags) {
++            let (from_module, name) = import_name(module, &ImportKind::Tag(tag)).unwrap();
++            let func_type_idx = self.signatures[&module.tags[tag]].index() as u32;
++            let ty = wasm_encoder::TagType {
++                kind: wasm_encoder::TagKind::Exception,
++                func_type_idx,
++            };
++            imports.import(from_module, name, ty);
++        }
++        out.section(&imports);
++
++        let mut functions = wasm_encoder::FunctionSection::new();
++        let mut code = wasm_encoder::CodeSection::new();
++        let mut func_names = wasm_encoder::NameMap::new();
++        for (i, func) in funcs.iter().enumerate() {
++            let FuncDecl::Compiled(sig, name, body) = func else {
++                unreachable!("functions of a chunk are compiled");
++            };
++            functions.function(self.signatures[sig].index() as u32);
++            code.raw(body);
++            func_names.append(i as u32, name);
++        }
++        out.section(&functions);
++
++        let indices: Vec<u32> = (0..funcs.len() as u32).collect();
++        let mut elements = wasm_encoder::ElementSection::new();
++        elements.active(
++            None,
++            &wasm_encoder::ConstExpr::global_get(0),
++            wasm_encoder::Elements::Functions(indices.into()),
++        );
++        out.section(&elements);
++        out.section(&code);
++
++        let mut names = wasm_encoder::NameSection::new();
++        names.functions(&func_names);
++        out.section(&names);
++        out.finish()
++    }
++}
++
++/// What was numbered from 0 in a map, in that order.
++fn in_order<K: Copy, V: Copy + Ord>(map: &HashMap<K, V>) -> Vec<K> {
++    let mut entries: Vec<(V, K)> = map.iter().map(|(&k, &v)| (v, k)).collect();
++    entries.sort_by_key(|&(v, _)| v);
++    entries.into_iter().map(|(_, k)| k).collect()
++}
++
++fn import_name<'a>(module: &'a Module, kind: &ImportKind) -> Option<(&'a str, &'a str)> {
++    let import = module.imports.iter().find(|import| &import.kind == kind)?;
++    Some((&import.module, &import.name))
++}
++
++fn is_intrinsic(module: &Module, func: Func) -> bool {
++    import_name(module, &ImportKind::Func(func)).is_some_and(|(module, _)| module == "weval")
++}
++
++fn slot_of(module: &mut Module, slots: &mut HashMap<Func, u32>, func: Func) -> u32 {
++    *slots.entry(func).or_insert_with(|| {
++        let table = &mut module.tables[Table::from(0)];
++        let elements = table.func_elements.as_mut().unwrap();
++        // The linker may leave slots at the end empty.
++        let slot = std::cmp::max(elements.len(), table.initial as usize);
++        elements.resize(slot, Func::invalid());
++        elements.push(func);
++        table.initial = slot as u64 + 1;
++        table.max = table.max.map(|max| std::cmp::max(max, table.initial));
++        slot as u32
++    })
++}
++
++fn signature_of(module: &mut Module, params: Vec<Type>, returns: Vec<Type>) -> Signature {
++    let wanted = SignatureData { params, returns };
++    let found = module.signatures.entries().find(|(_, sig)| **sig == wanted);
++    match found.map(|(sig, _)| sig) {
++        Some(sig) => sig,
++        None => module.signatures.push(wanted),
++    }
++}
++
++/// Adds a function that reads or writes a global, and returns its slot.
++fn accessor(
++    module: &mut Module,
++    slots: &mut HashMap<Func, u32>,
++    sig: Signature,
++    verb: &str,
++    global_index: Global,
++) -> u32 {
++    let ty = module.globals[global_index].ty;
++    let mut body = FunctionBody::new(module, sig);
++    let entry = body.entry;
++    let values = if verb == "get" {
++        vec![body.add_op(entry, Operator::GlobalGet { global_index }, &[], &[ty])]
++    } else {
++        let value = body.blocks[entry].params[0].1;
++        body.add_op(entry, Operator::GlobalSet { global_index }, &[value], &[]);
++        vec![]
++    };
++    body.set_terminator(entry, Terminator::Return { values });
++    let name = format!("weval.{verb}.{global_index}");
++    let func = module.funcs.push(FuncDecl::Body(sig, name, body));
++    slot_of(module, slots, func)
++}
+diff --git a/src/eval.rs b/src/eval.rs
+index 48a1604..9a7c9b1 100644
+--- a/src/eval.rs
++++ b/src/eval.rs
+@@ -1,6 +1,7 @@
+ //! Partial evaluation.
+ 
+ use crate::cache::{Cache, CacheData};
++use crate::chunk::Links;
+ use crate::directive::{Directive, DirectiveArgs};
+ use crate::image::Image;
+ use crate::intrinsics::{find_global_data_by_exported_func, Intrinsics};
+@@ -66,14 +67,18 @@ pub(crate) struct PartialEvalResult<'a> {
+     pub module: Module<'a>,
+     pub global_base: usize,
+     pub stats: Vec<SpecializationStats>,
++    /// The specialized functions for a chunk, and the out-address of each.
++    pub chunk: Vec<(u32, FuncDecl<'a>)>,
+ }
+ 
+ /// Partially evaluates according to the given directives. Returns
+-/// clone of original module, with tracing added.
++/// clone of original module, with tracing added. Given links, leaves
++/// the module and the image alone, and returns functions for a chunk.
+ pub(crate) fn partially_evaluate<'a>(
+     mut module: Module<'a>,
+     im: &mut Image,
+     directives: &[Directive],
++    links: Option<&Links>,
+     mut progress: Option<indicatif::ProgressBar>,
+     output_ir: Option<std::path::PathBuf>,
+     cache: &Cache,
+@@ -123,7 +128,10 @@ pub(crate) fn partially_evaluate<'a>(
+     let mut funcs = HashMap::default();
+     for directive in &directives {
+         if !funcs.contains_key(&directive.func) {
+-            let mut f = module.clone_and_expand_body(directive.func)?;
++            let mut f = match links {
++                Some(links) => links.targets[&directive.func].clone(),
++                None => module.clone_and_expand_body(directive.func)?,
++            };
+ 
+             if let Some(path) = &output_ir {
+                 let mut generic_ir_file = path.clone();
+@@ -180,7 +188,7 @@ pub(crate) fn partially_evaluate<'a>(
+                 if let Some(p) = progress_ref {
+                     p.inc(1);
+                 }
+-                if let Some((body, sig, name, spec_stats)) = result {
++                if let Some((mut body, sig, name, spec_stats)) = result {
+                     stats.lock().unwrap().add_specialization(&spec_stats);
+                     let ir = if output_ir.is_some() {
+                         use std::fmt::Write;
+@@ -203,6 +211,10 @@ pub(crate) fn partially_evaluate<'a>(
+                         String::new()
+                     };
+                     let decl = {
++                        if let Some(Err(e)) = links.map(|links| links.relocate(&mut body)) {
++                            log::warn!("Failed to relocate function: {e:?}");
++                            return None;
++                        }
+                         let body = match body.compile() {
+                             Ok(body) => body,
+                             Err(e) => return Some(Err(e)),
+@@ -225,6 +237,7 @@ pub(crate) fn partially_evaluate<'a>(
+ 
+     // Compute memory updates.
+     let mut mem_updates = HashMap::default();
++    let mut chunk = vec![];
+     for (directive, decl, ir, cache_hit) in bodies {
+         // Add to cache.
+         if !cache_hit && cache.can_insert() {
+@@ -241,6 +254,11 @@ pub(crate) fn partially_evaluate<'a>(
+             cache_ctx.insert(&key, data)?;
+         }
+ 
++        if links.is_some() {
++            chunk.push((directive.func_index_out_addr, decl));
++            continue;
++        }
++
+         // Add function to module.
+         let func = module.funcs.push(decl);
+         // Append to table.
+@@ -290,6 +308,7 @@ pub(crate) fn partially_evaluate<'a>(
+         module,
+         global_base,
+         stats,
++        chunk,
+     })
+ }
+ 
+diff --git a/src/filter.rs b/src/filter.rs
+index 0844d8c..0b2d033 100644
+--- a/src/filter.rs
++++ b/src/filter.rs
+@@ -277,6 +277,12 @@ impl Rewrite {
+                     false
+                 }
+ 
++                Payload::StartSection { func, .. } => {
++                    let function_index = self.func_remap.get(&func).unwrap().as_index()?;
++                    out.section(&wasm_encoder::StartSection { function_index });
++                    false
++                }
++
+                 Payload::ElementSection(elements) => {
+                     let mut out_elements = wasm_encoder::ElementSection::new();
+                     for element in elements {
+diff --git a/src/image.rs b/src/image.rs
+index 3c6be94..d7be010 100644
+--- a/src/image.rs
++++ b/src/image.rs
+@@ -78,6 +78,8 @@ pub(crate) fn build_image(module: &Module, snapshot_bytes: Option<&[u8]>) -> any
+         globals: module
+             .globals
+             .entries()
++            // A process may have changed its mutable globals.
++            .filter(|(_, data)| snapshot_bytes.is_none() || !data.mutable)
+             .flat_map(|(global_id, data)| match data.value {
+                 Some(bits) => Some((global_id, WasmVal::from_bits(data.ty, bits)?)),
+                 _ => None,
+diff --git a/src/main.rs b/src/main.rs
+index a0712be..f6945d7 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -4,6 +4,7 @@ use std::path::PathBuf;
+ use structopt::StructOpt;
+ 
+ mod cache;
++mod chunk;
+ mod constant_offsets;
+ mod dce;
+ mod directive;
+@@ -55,6 +56,56 @@ pub enum Command {
+         #[structopt(short = "v", long = "verbose")]
+         verbose: bool,
+     },
++
++    /// Turn a linked module into a program that can load chunks: its
++    /// intrinsics are gone, and specialized functions can reach the rest of
++    /// it.
++    Prepare {
++        /// The module, as the linker made it.
++        #[structopt(short = "i")]
++        input_module: PathBuf,
++
++        /// The program.
++        #[structopt(short = "o")]
++        output_module: PathBuf,
++    },
++
++    /// Partially evaluate for a running process, and output only the new
++    /// functions, as a module to load into it.
++    Chunk {
++        /// The module that `prepare` made the program from.
++        #[structopt(short = "i")]
++        input_module: PathBuf,
++
++        /// The memory of the process, from address 0.
++        #[structopt(long = "memory")]
++        memory: PathBuf,
++
++        /// The output module. Its functions go into consecutive table slots.
++        #[structopt(short = "o")]
++        output_module: PathBuf,
++
++        /// Output file for the address that each function's pointer goes to,
++        /// as little-endian 32-bit integers in the order of the slots.
++        #[structopt(long = "addresses")]
++        addresses: Option<PathBuf>,
++
++        /// Cache file to use.
++        #[structopt(long = "cache")]
++        cache: Option<PathBuf>,
++
++        /// Read-only cache file to query.
++        #[structopt(long = "cache-ro")]
++        cache_ro: Option<PathBuf>,
++
++        /// Show stats on specialization code size.
++        #[structopt(long = "show-stats")]
++        show_stats: bool,
++
++        /// Output IR for generic and specialized functions to files in a directory.
++        #[structopt(long = "output-ir")]
++        output_ir: Option<PathBuf>,
++    },
+ }
+ 
+ fn main() -> anyhow::Result<()> {
+@@ -81,6 +132,48 @@ fn main() -> anyhow::Result<()> {
+             output_ir,
+             verbose,
+         ),
++        Command::Prepare {
++            input_module,
++            output_module,
++        } => {
++            let output = module::prepare(&std::fs::read(input_module)?)?;
++            Ok(std::fs::write(output_module, output)?)
++        }
++        Command::Chunk {
++            input_module,
++            memory,
++            output_module,
++            addresses,
++            cache,
++            cache_ro,
++            show_stats,
++            output_ir,
++        } => {
++            let raw_bytes = std::fs::read(input_module)?;
++            // Functions in chunks differ from those in the module.
++            let module_hash = match cache.is_some() || cache_ro.is_some() {
++                true => cache::compute_hash(&[&raw_bytes[..], b"chunk"].concat()),
++                false => Default::default(),
++            };
++            let (chunk, addrs) = module::chunk(
++                &raw_bytes,
++                module::Opts {
++                    memory: Some(std::fs::read(memory)?),
++                    cache,
++                    cache_ro,
++                    module_hash,
++                    show_stats,
++                    output_ir,
++                    verbose: false,
++                },
++            )?;
++            std::fs::write(output_module, chunk)?;
++            if let Some(addresses) = addresses {
++                let addrs: Vec<u8> = addrs.iter().flat_map(|a| a.to_le_bytes()).collect();
++                std::fs::write(addresses, addrs)?;
++            }
++            Ok(())
++        }
+     }
+ }
+ 
+diff --git a/src/module.rs b/src/module.rs
+index 9e0fee0..096a373 100644
+--- a/src/module.rs
++++ b/src/module.rs
+@@ -1,5 +1,7 @@
+ use std::path::PathBuf;
+ 
++use crate::chunk::Links;
++use crate::stats::SpecializationStats;
+ use crate::{cache, directive, eval, filter, image};
+ 
+ pub(crate) struct Opts {
+@@ -24,9 +26,7 @@ pub(crate) fn weval(module_bytes: &[u8], opts: Opts) -> anyhow::Result<Vec<u8>>
+     if opts.verbose {
+         eprintln!("Parsing the module...");
+     }
+-    let mut frontend_opts = waffle::FrontendOptions::default();
+-    frontend_opts.debug = true;
+-    let module = waffle::Module::from_wasm_bytes(module_bytes, &frontend_opts)?;
++    let module = parse(module_bytes)?;
+ 
+     // Build module image.
+     if opts.verbose {
+@@ -56,6 +56,7 @@ pub(crate) fn weval(module_bytes: &[u8], opts: Opts) -> anyhow::Result<Vec<u8>>
+         module,
+         &mut im,
+         &directives[..],
++        None,
+         progress,
+         opts.output_ir,
+         &cache,
+@@ -70,35 +71,7 @@ pub(crate) fn weval(module_bytes: &[u8], opts: Opts) -> anyhow::Result<Vec<u8>>
+     log::debug!("Final module:\n{}", result.module.display());
+ 
+     if opts.show_stats {
+-        for stats in result.stats {
+-            eprintln!(
+-                "Function {}: {} blocks, {} insts)",
+-                stats.generic, stats.generic_blocks, stats.generic_insts,
+-            );
+-            eprintln!(
+-                "   specialized ({} times): {} blocks, {} insts",
+-                stats.specializations, stats.specialized_blocks, stats.specialized_insts
+-            );
+-            eprintln!(
+-                "   virtstack: {} reads ({} mem), {} writes ({} mem)",
+-                stats.virtstack_reads,
+-                stats.virtstack_reads_mem,
+-                stats.virtstack_writes,
+-                stats.virtstack_writes_mem
+-            );
+-            eprintln!(
+-                "   locals: {} reads ({} mem), {} writes ({} mem)",
+-                stats.local_reads,
+-                stats.local_reads_mem,
+-                stats.local_writes,
+-                stats.local_writes_mem
+-            );
+-            eprintln!(
+-                "   live values at block starts: {} ({} per block)",
+-                stats.live_value_at_block_start,
+-                (stats.live_value_at_block_start as f64) / (stats.specialized_blocks as f64),
+-            );
+-        }
++        print_stats(&result.stats);
+     }
+ 
+     if opts.verbose {
+@@ -111,3 +84,87 @@ pub(crate) fn weval(module_bytes: &[u8], opts: Opts) -> anyhow::Result<Vec<u8>>
+     }
+     filter::filter(&bytes[..])
+ }
++
++fn print_stats(stats: &[SpecializationStats]) {
++    for stats in stats {
++        eprintln!(
++            "Function {}: {} blocks, {} insts)",
++            stats.generic, stats.generic_blocks, stats.generic_insts,
++        );
++        eprintln!(
++            "   specialized ({} times): {} blocks, {} insts",
++            stats.specializations, stats.specialized_blocks, stats.specialized_insts
++        );
++        eprintln!(
++            "   virtstack: {} reads ({} mem), {} writes ({} mem)",
++            stats.virtstack_reads,
++            stats.virtstack_reads_mem,
++            stats.virtstack_writes,
++            stats.virtstack_writes_mem
++        );
++        eprintln!(
++            "   locals: {} reads ({} mem), {} writes ({} mem)",
++            stats.local_reads, stats.local_reads_mem, stats.local_writes, stats.local_writes_mem
++        );
++        eprintln!(
++            "   live values at block starts: {} ({} per block)",
++            stats.live_value_at_block_start,
++            (stats.live_value_at_block_start as f64) / (stats.specialized_blocks as f64),
++        );
++    }
++}
++
++fn parse(module_bytes: &[u8]) -> anyhow::Result<waffle::Module<'_>> {
++    let mut frontend_opts = waffle::FrontendOptions::default();
++    frontend_opts.debug = true;
++    waffle::Module::from_wasm_bytes(module_bytes, &frontend_opts)
++}
++
++/// Makes a linked module one that runs, and that can load chunks.
++pub(crate) fn prepare(module_bytes: &[u8]) -> anyhow::Result<Vec<u8>> {
++    let mut module = parse(module_bytes)?;
++    Links::add(&mut module)?;
++    filter::filter(&module.to_wasm_bytes()?)
++}
++
++/// Specializes what a process asks for that runs what `prepare` made of the
++/// module. Returns a chunk, and for each function in it, in order, the address
++/// that the process wants a pointer to it at.
++pub(crate) fn chunk(module_bytes: &[u8], opts: Opts) -> anyhow::Result<(Vec<u8>, Vec<u32>)> {
++    let cache = cache::Cache::open(
++        opts.cache.as_deref(),
++        opts.cache_ro.as_deref(),
++        opts.module_hash,
++    )?;
++    let mut module = parse(module_bytes)?;
++    let links = Links::add(&mut module)?;
++    let mut im = image::build_image(&module, opts.memory.as_deref())?;
++    let directives = directive::collect(&module, &mut im)?;
++    for directive in &directives {
++        links.check(directive)?;
++    }
++    if let Some(dir) = &opts.output_ir {
++        std::fs::create_dir_all(dir)?;
++    }
++    let result = eval::partially_evaluate(
++        module,
++        &mut im,
++        &directives[..],
++        Some(&links),
++        None,
++        opts.output_ir,
++        &cache,
++    )?;
++    if opts.show_stats {
++        print_stats(&result.stats);
++    }
++    if result.chunk.len() < directives.len() {
++        eprintln!(
++            "{} of {} functions could not be specialized",
++            directives.len() - result.chunk.len(),
++            directives.len()
++        );
++    }
++    let (addrs, funcs): (Vec<_>, Vec<_>) = result.chunk.into_iter().unzip();
++    Ok((links.encode(&result.module, &funcs), addrs))
++}
+diff --git a/src/state.rs b/src/state.rs
+index bd3ad97..235cbef 100644
+--- a/src/state.rs
++++ b/src/state.rs
+@@ -279,9 +279,8 @@ impl ProgPointState {
+         let globals: BTreeMap<Global, AbstractValue> = im
+             .globals
+             .iter()
+-            .enumerate()
+-            .map(|(i, (global, init_val))| {
+-                if i == 0 {
++            .map(|(global, init_val)| {
++                if Some(*global) == im.stack_pointer {
+                     (*global, AbstractValue::Runtime(None))
+                 } else if let &WasmVal::I32(addr) = init_val {
+                     // GOT base global.

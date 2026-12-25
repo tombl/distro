@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 15:28:44 +0800
+Subject: [PATCH] Pass registers on to blocks with one predecessor
+
+Every register was a parameter of every block, for the optimizer to
+remove again. That was most of the values of a function.
+---
+ src/eval.rs  | 39 ++++++++++++++++++++++++++++++---------
+ src/state.rs |  2 +-
+ 2 files changed, 31 insertions(+), 10 deletions(-)
+
+diff --git a/src/eval.rs b/src/eval.rs
+index aedf864..27bbab5 100644
+--- a/src/eval.rs
++++ b/src/eval.rs
+@@ -904,9 +904,8 @@ impl<'a> Evaluator<'a> {
+         &mut self,
+         orig_block: Block,
+         context: Context,
+-        mut state: ProgPointState,
++        state: ProgPointState,
+     ) -> Block {
+-        state.update_across_edge();
+         let block = self.func.add_block();
+         self.func.blocks[block].desc = format!(
+             "Orig {} ctx {} ({})",
+@@ -954,9 +953,20 @@ impl<'a> Evaluator<'a> {
+             target_context
+         );
+ 
++        // A block with only this edge into it sees the same values. The
++        // edge must stay in its context: otherwise, there is also one from
++        // each other context that `orig_block` has.
++        let only_edge = target_context == state.context
++            && state.pending_context.is_none()
++            && self.cfg.preds[target].len() == 1;
++
+         match self.block_map.entry((target_context, target)) {
+             HashEntry::Vacant(_) => {
+-                let block = self.create_block(target, target_context, state.flow.clone());
++                let mut flow = state.flow.clone();
++                if !only_edge {
++                    flow.update_across_edge();
++                }
++                let block = self.create_block(target, target_context, flow);
+                 log::trace!(" -> created block {block}");
+                 self.block_map.insert((target_context, target), block);
+                 self.enqueue_block(target, target_context);
+@@ -965,12 +975,19 @@ impl<'a> Evaluator<'a> {
+             HashEntry::Occupied(o) => {
+                 let target_specialized = *o.get();
+                 log::trace!(" -> already existing block {target_specialized}");
+-                let changed = self.meet_into_block_entry(
+-                    target,
+-                    target_context,
+-                    target_specialized,
+-                    &state.flow,
+-                );
++                let changed = if only_edge {
++                    let entry = &mut self.state.block_entry[target_specialized];
++                    let changed = *entry != state.flow;
++                    *entry = state.flow.clone();
++                    changed
++                } else {
++                    self.meet_into_block_entry(
++                        target,
++                        target_context,
++                        target_specialized,
++                        &state.flow,
++                    )
++                };
+                 if changed {
+                     log::trace!("   -> changed");
+                     self.enqueue_block(target, target_context);
+@@ -2222,6 +2239,10 @@ impl<'a> Evaluator<'a> {
+ 
+             let mut regs = vec![];
+             let mut handle_value = |idx: RegSlot, val: &RegValue| -> anyhow::Result<()> {
++                if let RegValue::Value { .. } = val {
++                    // It's the only predecessor's.
++                    return Ok(());
++                }
+                 let ty = val.ty();
+                 let val_blockparam = self.func.add_blockparam(block, ty);
+                 let orig_val = *self.reg_map.get(&(ctx, orig_block, idx)).ok_or_else(|| {
+diff --git a/src/state.rs b/src/state.rs
+index 6dc9ec2..a55df8b 100644
+--- a/src/state.rs
++++ b/src/state.rs
+@@ -348,7 +348,7 @@ impl ProgPointState {
+         let create_merge = |value: &mut RegValue| {
+             if let RegValue::Value { ty, abs, .. } = value {
+                 // Ensure all specialization-register values become
+-                // blockparams, even if only one pred.
++                // blockparams, even if only one pred so far.
+                 *value = RegValue::Merge {
+                     ty: *ty,
+                     abs: abs.clone(),

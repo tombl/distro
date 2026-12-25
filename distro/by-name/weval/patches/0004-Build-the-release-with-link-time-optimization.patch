@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:44:00 +0800
+Subject: [PATCH] Build the release with link-time optimization
+
+It takes a third off the time that specialization takes.
+---
+ Cargo.toml | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Cargo.toml b/Cargo.toml
+index c92b73c..491538d 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -24,6 +24,10 @@ sha2 = "0.10.8"
+ sqlite = "0.36.0"
+ serde = { version = "1.0.197", features = ["derive"] }
+ 
++[profile.release]
++codegen-units = 1
++lto = true
++
+ [dev-dependencies]
+ wat = "1.245.1"
+ 
