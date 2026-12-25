@@ -16,6 +16,8 @@
 - Virtual Ethernet and an opinionated host IPv4 stack connect multiple guests
   and provide TCP, UDP, DNS, HTTP/Fetch adapters, and access to host TCP
   services through configurable connectors.
+- `guestFetchHandler()` handlers open WebSockets to a server in the guest with
+  `webSocket()`.
 - Browser block devices can be served from filesystem workers, allowing
   persistent OPFS-backed disks without keeping storage I/O on the main thread.
 - The Node runner boots a tested interactive userland and supports repeatable
