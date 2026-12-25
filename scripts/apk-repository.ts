@@ -20,7 +20,7 @@ type Recipe = () => pkgs.lib.Package;
 
 // In the collection, but not offered to installed systems yet.
 const unpublished = new Set([
-  ...["bat", "bottom", "delta", "dust", "eza", "fd", "hyperfine", "just", "ripgrep", "uutils", "zoxide"],
+  ...["bat", "bottom", "delta", "dust", "eza", "fd", "hyperfine", "just", "ripgrep", "sd", "uutils", "zoxide"],
 ]);
 
 /** Each package and its extra outputs, such as `bzip2-dev`, but not programs only its tests run. */
