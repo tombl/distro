@@ -12,7 +12,11 @@ async function start(t: TestContext) {
   const file = (name: string) => host(new URL(name, import.meta.url));
   const root = merge(
     lib.install(node(), busybox()),
-    tree({ "/batteries.mjs": file("batteries.mjs"), "/hot.mjs": file("hot.mjs") }),
+    tree({
+      "/batteries.mjs": file("batteries.mjs"),
+      "/hot.mjs": file("hot.mjs"),
+      "/regexps.mjs": file("regexps.mjs"),
+    }),
   );
   return boot(t, root, options, { cpus: 2 });
 }
@@ -29,6 +33,15 @@ test("optimized functions compute what the interpreter does", async (t) => {
   const interpreted = await guest.text(["node", "--no-turbofan", "/hot.mjs"]);
   assert.match(interpreted, /^[0-9a-f]{8}\n$/);
   assert.equal(await guest.text(["node", "/hot.mjs"]), interpreted);
+});
+
+test("compiled regular expressions match what the interpreter does", async (t) => {
+  const guest = await start(t);
+  const run = (...flags: string[]) =>
+    guest.text(["node", "--allow-natives-syntax", ...flags, "/regexps.mjs"]);
+  const [sum, compiled] = (await run("--regexp-interpret-all")).trim().split(" ");
+  assert.equal(compiled, "0/26");
+  assert.equal(await run(), `${sum} 26/26\n`);
 });
 
 test("npm packs a package and installs it", async (t) => {

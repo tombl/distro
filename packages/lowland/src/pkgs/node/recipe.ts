@@ -15,6 +15,7 @@ const PATCHES = [
   "04-v8-builtins",
   "05-v8-turbofan",
   "06-v8-flags",
+  "07-v8-regexp",
 ];
 
 // Files that Node doesn't have, at their path in its tree.
@@ -32,6 +33,8 @@ const FILES = [
   "deps/v8/src/compiler/turboshaft/wasm-writer.h",
   "deps/v8/src/execution/arm/wasm-host-call.h",
   "deps/v8/src/heap/base/asm/wasm32/push_registers.cc",
+  "deps/v8/src/regexp/wasm/regexp-macro-assembler-wasm.cc",
+  "deps/v8/src/regexp/wasm/regexp-macro-assembler-wasm.h",
 ];
 
 // Nothing here is built, and the whole source is more than a step can put out.
@@ -56,6 +59,7 @@ export const src = /* @__PURE__ */ merge(
 // V8 has no WebAssembly port. During the build it generates its builtins and
 // the bytecode interpreter as C++, which is compiled into Node. Once a function
 // is hot, Turbofan writes it as a WebAssembly module, and tmap() loads that.
+// Regular expressions start in an interpreter and are compiled the same way.
 //
 // Left out: Intl, whose data is large; the inspector, amaro, ffi and LIEF;
 // and WebAssembly inside of Node, with what needs it, such as fetch().

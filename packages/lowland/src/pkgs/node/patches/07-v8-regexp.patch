@@ -1,0 +1,378 @@
+v8-regexp: compile regular expressions to WebAssembly
+
+RegExpMacroAssemblerWasm is another of V8's native regexp macro assemblers.
+A regexp starts in the bytecode interpreter, and its bytecode goes through the
+macro assembler when it tiers up, as on other architectures.
+
+Loading a module takes as long as thousands of the interpreter's steps. So on
+wasm hosts a regexp tiers up after 4096 steps, not on its second use, and
+global replaces don't compile at once.
+
+diff --git a/deps/v8/BUILD.gn b/deps/v8/BUILD.gn
+index b0cb14b8b6f3..5b86ee4efa92 100644
+--- a/deps/v8/BUILD.gn
++++ b/deps/v8/BUILD.gn
+@@ -4506,6 +4506,7 @@ v8_header_set("v8_internal_headers") {
+     "src/regexp/regexp-stack.h",
+     "src/regexp/regexp-utils.h",
+     "src/regexp/regexp.h",
++    "src/regexp/wasm/regexp-macro-assembler-wasm.h",
+     "src/regexp/special-case.h",
+     "src/roots/roots-inl.h",
+     "src/roots/roots.h",
+@@ -6134,6 +6135,7 @@ v8_source_set("v8_base_without_compiler") {
+     "src/regexp/regexp-stack.cc",
+     "src/regexp/regexp-utils.cc",
+     "src/regexp/regexp.cc",
++    "src/regexp/wasm/regexp-macro-assembler-wasm.cc",
+     "src/roots/roots.cc",
+     "src/runtime/runtime-array.cc",
+     "src/runtime/runtime-atomics.cc",
+diff --git a/deps/v8/src/codegen/label.h b/deps/v8/src/codegen/label.h
+index af88468b0653..1f3bfe3a0239 100644
+--- a/deps/v8/src/codegen/label.h
++++ b/deps/v8/src/codegen/label.h
+@@ -105,6 +105,7 @@ class Label {
+   friend class Assembler;
+   friend class Displacement;
+   friend class RegExpBytecodeGenerator;
++  friend class RegExpMacroAssemblerWasm;
+   friend class RegExpBytecodeWriter;
+ };
+ 
+diff --git a/deps/v8/src/flags/flag-definitions.h b/deps/v8/src/flags/flag-definitions.h
+index 506ddbdcc407..c5c57e0d6b8c 100644
+--- a/deps/v8/src/flags/flag-definitions.h
++++ b/deps/v8/src/flags/flag-definitions.h
+@@ -938,8 +938,7 @@ DEFINE_STRING(
+     "default or cpuid")
+ 
+ // On a WebAssembly host, functions are modules of their own. They aren't in the
+-// code space, regular expressions have no compiler, and C++ functions can only
+-// be called with their exact type.
++// code space, and C++ functions can only be called with their exact type.
+ #if V8_HOST_ARCH_WASM32
+ #define V8_NATIVE_CODE_BOOL false
+ #else
+@@ -3302,8 +3301,7 @@ DEFINE_BOOL(regexp_optimization, true, "generate optimized regexp code")
+ DEFINE_BOOL(regexp_unroll, true, "unroll small {} repeats when optimizing")
+ DEFINE_BOOL(regexp_quick_check, true,
+             "generate quickcheck code when optimizing")
+-DEFINE_BOOL(regexp_interpret_all, !V8_NATIVE_CODE_BOOL,
+-            "interpret all regexp code")
++DEFINE_BOOL(regexp_interpret_all, false, "interpret all regexp code")
+ #ifdef V8_TARGET_BIG_ENDIAN
+ #define REGEXP_PEEPHOLE_OPTIMIZATION_BOOL false
+ #else
+@@ -3313,9 +3311,14 @@ DEFINE_BOOL(regexp_tier_up, true,
+             "enable regexp interpreter and tier up to the compiler after the "
+             "number of executions set by the tier up ticks flag")
+ DEFINE_NEG_IMPLICATION(regexp_interpret_all, regexp_tier_up)
+-DEFINE_INT(regexp_tier_up_ticks, 1,
++#if V8_HOST_ARCH_WASM32
++#define REGEXP_TIER_UP_TICKS 4096
++#else
++#define REGEXP_TIER_UP_TICKS 1
++#endif
++DEFINE_INT(regexp_tier_up_ticks, REGEXP_TIER_UP_TICKS,
+            "set the number of executions for the regexp interpreter before "
+-           "tiering-up to the compiler")
++           "tiering-up to the compiler (on wasm hosts, the number of its steps)")
+ DEFINE_BOOL(regexp_peephole_optimization, REGEXP_PEEPHOLE_OPTIMIZATION_BOOL,
+             "enable peephole optimization for regexp bytecode")
+ DEFINE_BOOL(regexp_results_cache, true, "enable the regexp results cache")
+diff --git a/deps/v8/src/objects/js-regexp.cc b/deps/v8/src/objects/js-regexp.cc
+index 31ebbdf22126..bd79a19b927e 100644
+--- a/deps/v8/src/objects/js-regexp.cc
++++ b/deps/v8/src/objects/js-regexp.cc
+@@ -409,18 +409,20 @@ bool IrRegExpData::MarkedForTierUp() {
+ }
+ 
+ void IrRegExpData::ResetLastTierUpTick() {
++  // An execution that has to start again hasn't ticked.
++  if (JSRegExp::kTierUpTicksAreSteps) return;
+   DCHECK(v8_flags.regexp_tier_up);
+   int tier_up_ticks = ticks_until_tier_up();
+   set_ticks_until_tier_up(tier_up_ticks + 1);
+ }
+ 
+-void IrRegExpData::TierUpTick() {
++void IrRegExpData::TierUpTick(int ticks) {
+   int tier_up_ticks = ticks_until_tier_up();
+   if (tier_up_ticks == 0) {
+     return;
+   }
+ 
+-  set_ticks_until_tier_up(tier_up_ticks - 1);
++  set_ticks_until_tier_up(std::max(0, tier_up_ticks - ticks));
+ }
+ 
+ void IrRegExpData::MarkTierUpForNextExec() {
+diff --git a/deps/v8/src/objects/js-regexp.h b/deps/v8/src/objects/js-regexp.h
+index e24caf2c14c5..174cf0a6f39c 100644
+--- a/deps/v8/src/objects/js-regexp.h
++++ b/deps/v8/src/objects/js-regexp.h
+@@ -135,7 +135,21 @@ class JSRegExp : public TorqueGeneratedJSRegExp<JSRegExp, JSObject> {
+ 
+   // The heuristic value for the length of the subject string for which we
+   // tier-up to the compiler immediately, instead of using the interpreter.
++#if V8_HOST_ARCH_WASM32
++  static constexpr int kTierUpForSubjectLengthValue = 16384;
++#else
+   static constexpr int kTierUpForSubjectLengthValue = 1000;
++#endif
++
++  // Loading a wasm module takes as long as thousands of the interpreter's steps,
++  // and one execution can take ten steps or a million. So there a tier-up tick
++  // is about one step, not one execution, and global execution alone is no
++  // reason to compile.
++#if V8_HOST_ARCH_WASM32
++  static constexpr bool kTierUpTicksAreSteps = true;
++#else
++  static constexpr bool kTierUpTicksAreSteps = false;
++#endif
+ 
+   // Maximum number of captures allowed.
+   static constexpr int kMaxCaptures = 1 << 16;
+@@ -274,7 +288,7 @@ class IrRegExpData : public RegExpData {
+   bool CanTierUp();
+   bool MarkedForTierUp();
+   void ResetLastTierUpTick();
+-  void TierUpTick();
++  void TierUpTick(int ticks = 1);
+   void MarkTierUpForNextExec();
+   bool ShouldProduceBytecode();
+ 
+diff --git a/deps/v8/src/regexp/regexp-code-generator.cc b/deps/v8/src/regexp/regexp-code-generator.cc
+index f69582293660..86a366e95355 100644
+--- a/deps/v8/src/regexp/regexp-code-generator.cc
++++ b/deps/v8/src/regexp/regexp-code-generator.cc
+@@ -57,7 +57,10 @@ RegExpCodeGenerator::Result RegExpCodeGenerator::Assemble(
+   iter_.reset();
+   VisitBytecodes();
+   if (has_unsupported_bytecode_) return Result::UnsupportedBytecode();
+-  DirectHandle<Code> code = CheckedCast<Code>(masm_->GetCode(source, flags));
++  DirectHandle<HeapObject> object = masm_->GetCode(source, flags);
++  // The code can't be loaded.
++  if (object.is_null()) return Result::UnsupportedBytecode();
++  DirectHandle<Code> code = CheckedCast<Code>(object);
+   return Result{code};
+ }
+ 
+diff --git a/deps/v8/src/regexp/regexp-compiler.cc b/deps/v8/src/regexp/regexp-compiler.cc
+index 7a9d7aead90c..34f4c2fc2baa 100644
+--- a/deps/v8/src/regexp/regexp-compiler.cc
++++ b/deps/v8/src/regexp/regexp-compiler.cc
+@@ -372,6 +372,7 @@ RegExpCompiler::CompilationResult RegExpCompiler::Assemble(
+   if (IsRegExpTooBig()) return ReportError();
+ 
+   DirectHandle<HeapObject> code = macro_assembler_->GetCode(pattern, flags_);
++  if (code.is_null()) return CompilationResult::RegExpTooBig();
+   isolate->IncreaseTotalRegexpCodeGenerated(code);
+   work_list_ = nullptr;
+ 
+diff --git a/deps/v8/src/regexp/regexp-interpreter.cc b/deps/v8/src/regexp/regexp-interpreter.cc
+index fa1a8f4ca727..3b6a5a30fe73 100644
+--- a/deps/v8/src/regexp/regexp-interpreter.cc
++++ b/deps/v8/src/regexp/regexp-interpreter.cc
+@@ -11,6 +11,7 @@
+ #include "src/base/small-vector.h"
+ #include "src/base/strings.h"
+ #include "src/execution/isolate.h"
++#include "src/heap/heap.h"
+ #include "src/logging/counters.h"
+ #include "src/objects/js-regexp-inl.h"
+ #include "src/objects/string-inl.h"
+@@ -506,7 +507,7 @@ IrregexpInterpreter::Result RawMatch(
+     Tagged<String>* subject_string, base::Vector<const Char> subject,
+     int* output_registers, int output_register_count, int total_register_count,
+     int current, uint32_t current_char, RegExp::CallOrigin call_origin,
+-    const uint32_t backtrack_limit) {
++    const uint32_t backtrack_limit, uint32_t* backtrack_count_out) {
+   DisallowGarbageCollection no_gc;
+ 
+ #if V8_USE_COMPUTED_GOTO
+@@ -664,11 +665,13 @@ IrregexpInterpreter::Result RawMatch(
+     BYTECODE(Fail) {
+       isolate->counters()->regexp_backtracks()->AddSample(
+           static_cast<int>(backtrack_count));
++      if (backtrack_count_out) *backtrack_count_out = backtrack_count;
+       return IrregexpInterpreter::FAILURE;
+     }
+     BYTECODE(Succeed) {
+       isolate->counters()->regexp_backtracks()->AddSample(
+           static_cast<int>(backtrack_count));
++      if (backtrack_count_out) *backtrack_count_out = backtrack_count;
+       registers.CopyToOutputRegisters();
+       return IrregexpInterpreter::SUCCESS;
+     }
+@@ -1234,7 +1237,12 @@ int IrregexpInterpreter::Match(Isolate* isolate,
+                                int* output_registers, int output_register_count,
+                                int start_position,
+                                RegExp::CallOrigin call_origin) {
+-  if (v8_flags.regexp_tier_up) regexp_data->TierUpTick();
++  if (v8_flags.regexp_tier_up && !JSRegExp::kTierUpTicksAreSteps) {
++    regexp_data->TierUpTick();
++  }
++  // Every character takes a few cheap steps, and the start some more.
++  int64_t steps = 16 + (subject_string->length() - start_position) / 4;
++  const GCEpoch gc_count = isolate->heap()->gc_count();
+ 
+   bool is_any_unicode =
+       IsEitherUnicode(JSRegExp::AsRegExpFlags(regexp_data->flags()));
+@@ -1271,12 +1279,14 @@ int IrregexpInterpreter::Match(Isolate* isolate,
+ #endif
+ 
+   int num_matches = 0;
++  uint32_t backtrack_count = 0;
+   int* current_output_registers = output_registers;
+   for (int i = 0; i < number_of_matches_in_output_registers; i++) {
+     auto current_result = MatchInternal(
+         isolate, &code_array, &subject_string, current_output_registers,
+         registers_per_match, total_register_count, start_position, call_origin,
+-        backtrack_limit);
++        backtrack_limit, &backtrack_count);
++    steps += backtrack_count;
+ 
+     if (current_result == SUCCESS) {
+       // Fall through.
+@@ -1308,6 +1318,11 @@ int IrregexpInterpreter::Match(Isolate* isolate,
+     current_output_registers += registers_per_match;
+   }
+ 
++  // A garbage collection, during an interrupt, could have moved {regexp_data}.
++  if (v8_flags.regexp_tier_up && JSRegExp::kTierUpTicksAreSteps &&
++      gc_count == isolate->heap()->gc_count()) {
++    regexp_data->TierUpTick(static_cast<int>(std::min<int64_t>(steps, kMaxInt)));
++  }
+   return num_matches;
+ }
+ 
+@@ -1315,7 +1330,8 @@ IrregexpInterpreter::Result IrregexpInterpreter::MatchInternal(
+     Isolate* isolate, Tagged<TrustedByteArray>* code_array,
+     Tagged<String>* subject_string, int* output_registers,
+     int output_register_count, int total_register_count, int start_position,
+-    RegExp::CallOrigin call_origin, uint32_t backtrack_limit) {
++    RegExp::CallOrigin call_origin, uint32_t backtrack_limit,
++    uint32_t* backtrack_count) {
+   DCHECK((*subject_string)->IsFlat());
+ 
+   // Note: Heap allocation *is* allowed in two situations if calling from
+@@ -1340,7 +1356,7 @@ IrregexpInterpreter::Result IrregexpInterpreter::MatchInternal(
+     return RawMatch(isolate, code_array, subject_string, subject_vector,
+                     output_registers, output_register_count,
+                     total_register_count, start_position, previous_char,
+-                    call_origin, backtrack_limit);
++                    call_origin, backtrack_limit, backtrack_count);
+   } else {
+     DCHECK(subject_content.IsTwoByte());
+     base::Vector<const base::uc16> subject_vector =
+@@ -1349,7 +1365,7 @@ IrregexpInterpreter::Result IrregexpInterpreter::MatchInternal(
+     return RawMatch(isolate, code_array, subject_string, subject_vector,
+                     output_registers, output_register_count,
+                     total_register_count, start_position, previous_char,
+-                    call_origin, backtrack_limit);
++                    call_origin, backtrack_limit, backtrack_count);
+   }
+ }
+ 
+diff --git a/deps/v8/src/regexp/regexp-interpreter.h b/deps/v8/src/regexp/regexp-interpreter.h
+index e6657c8717fc..00b9b44bbfb3 100644
+--- a/deps/v8/src/regexp/regexp-interpreter.h
++++ b/deps/v8/src/regexp/regexp-interpreter.h
+@@ -59,7 +59,8 @@ class V8_EXPORT_PRIVATE IrregexpInterpreter : public AllStatic {
+                               int* output_registers, int output_register_count,
+                               int total_register_count, int start_position,
+                               RegExp::CallOrigin call_origin,
+-                              uint32_t backtrack_limit);
++                              uint32_t backtrack_limit,
++                              uint32_t* backtrack_count = nullptr);
+ 
+  private:
+   static int Match(Isolate* isolate, Tagged<IrRegExpData> regexp_data,
+diff --git a/deps/v8/src/regexp/regexp-macro-assembler-arch.h b/deps/v8/src/regexp/regexp-macro-assembler-arch.h
+index 9f51800b47de..bb52e95af096 100644
+--- a/deps/v8/src/regexp/regexp-macro-assembler-arch.h
++++ b/deps/v8/src/regexp/regexp-macro-assembler-arch.h
+@@ -6,6 +6,7 @@
+ #define V8_REGEXP_REGEXP_MACRO_ASSEMBLER_ARCH_H_
+ 
+ #include "src/regexp/regexp-macro-assembler.h"
++#include "src/regexp/wasm/regexp-macro-assembler-wasm.h"
+ 
+ #if V8_TARGET_ARCH_IA32
+ #include "src/regexp/ia32/regexp-macro-assembler-ia32.h"
+diff --git a/deps/v8/src/regexp/regexp-macro-assembler.h b/deps/v8/src/regexp/regexp-macro-assembler.h
+index 7bb2bad0854b..cbe89eab084c 100644
+--- a/deps/v8/src/regexp/regexp-macro-assembler.h
++++ b/deps/v8/src/regexp/regexp-macro-assembler.h
+@@ -244,6 +244,7 @@ class RegExpMacroAssembler {
+   V(S390)                       \
+   V(PPC)                        \
+   V(X64)                        \
++  V(Wasm)                       \
+   V(Bytecode)
+ 
+   enum IrregexpImplementation {
+diff --git a/deps/v8/src/regexp/regexp.cc b/deps/v8/src/regexp/regexp.cc
+index 9614ea3d29f5..600a93fdb688 100644
+--- a/deps/v8/src/regexp/regexp.cc
++++ b/deps/v8/src/regexp/regexp.cc
+@@ -767,7 +767,10 @@ std::unique_ptr<RegExpMacroAssembler> CreateNativeMacroAssembler(
+   RegExpMacroAssembler::Mode mode =
+       is_one_byte ? RegExpMacroAssembler::LATIN1 : RegExpMacroAssembler::UC16;
+ 
+-#if V8_TARGET_ARCH_IA32
++#if V8_HOST_ARCH_WASM32
++  macro_assembler.reset(
++      new RegExpMacroAssemblerWasm(isolate, zone, mode, output_register_count));
++#elif V8_TARGET_ARCH_IA32
+   macro_assembler.reset(
+       new RegExpMacroAssemblerIA32(isolate, zone, mode, output_register_count));
+ #elif V8_TARGET_ARCH_X64
+@@ -883,6 +886,11 @@ bool RegExpImpl::CompileIrregexpFromBytecode(
+     // We only expect unsupported bytecodes here if assembling failed.
+     // This is an internal error, so we won't raise an exception.
+     DCHECK_EQ(result.error(), RegExpError::kUnsupportedBytecode);
++#if V8_HOST_ARCH_WASM32
++    // Compiling it from source wouldn't go better, so it stays interpreted.
++    re_data->set_ticks_until_tier_up(Smi::kMaxValue);
++    return true;
++#endif
+     return false;
+   }
+   re_data->set_code(is_one_byte, *result.code());
+@@ -1042,8 +1050,9 @@ std::optional<int> RegExpImpl::IrregexpExec(
+             "RegExpImpl::IrregexpExec\n");
+       }
+ #endif
+-    } else if (static_cast<uint32_t>(original_register_count) <
+-               result_offsets_vector_length) {
++    } else if (!JSRegExp::kTierUpTicksAreSteps &&
++               static_cast<uint32_t>(original_register_count) <
++                   result_offsets_vector_length) {
+       // Tier up because the interpreter doesn't do global execution.
+       regexp_data->MarkTierUpForNextExec();
+ #ifdef V8_ENABLE_REGEXP_DIAGNOSTICS
+diff --git a/deps/v8/src/runtime/runtime-regexp.cc b/deps/v8/src/runtime/runtime-regexp.cc
+index 6f4912222c3e..911beeddf600 100644
+--- a/deps/v8/src/runtime/runtime-regexp.cc
++++ b/deps/v8/src/runtime/runtime-regexp.cc
+@@ -1267,7 +1267,7 @@ static Tagged<UnionOf<ExceptionHole, Null, FixedArray>> SearchRegExpMultiple(
+   // native code expects an array to store all the matches, and the bytecode
+   // matches one at a time, so it's easier to tier-up to native code from the
+   // start.
+-  if (v8_flags.regexp_tier_up &&
++  if (v8_flags.regexp_tier_up && !JSRegExp::kTierUpTicksAreSteps &&
+       regexp_data->type_tag() == RegExpData::Type::IRREGEXP) {
+     TrustedCast<IrRegExpData>(regexp_data)->MarkTierUpForNextExec();
+     if (v8_flags.trace_regexp_tier_up) {
+@@ -1515,7 +1515,7 @@ V8_WARN_UNUSED_RESULT MaybeDirectHandle<String> RegExpReplace(
+     // native code expects an array to store all the matches, and the bytecode
+     // matches one at a time, so it's easier to tier-up to native code from the
+     // start.
+-    if (v8_flags.regexp_tier_up &&
++    if (v8_flags.regexp_tier_up && !JSRegExp::kTierUpTicksAreSteps &&
+         data->type_tag() == RegExpData::Type::IRREGEXP) {
+       TrustedCast<IrRegExpData>(data)->MarkTierUpForNextExec();
+       if (v8_flags.trace_regexp_tier_up) {
