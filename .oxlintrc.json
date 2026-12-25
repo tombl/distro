@@ -1,10 +1,22 @@
 {
-  "categories": { "correctness": "off" },
+  "categories": { "correctness": "error" },
   "jsPlugins": ["./scripts/lint-rules.ts"],
   "rules": {
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "prefer-const": ["error", { "ignoreReadBeforeAssign": true }],
+    "typescript/consistent-type-imports": ["error", { "fixStyle": "inline-type-imports" }],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-import-type-side-effects": "error",
+
     "lowland/no-internal-tag": "error",
     "lowland/no-private-keyword": "error",
-    "lowland/snake-case": "error"
+    "lowland/snake-case": "error",
+
+    // HTTP forbids control characters, so its patterns name them.
+    "no-control-regex": "off",
+    // Getters of returned objects need another name for the outer `this`.
+    "typescript/no-this-alias": "off",
+    // Misses `yield* this.#name`.
+    "no-unused-private-class-members": "off"
   }
 }

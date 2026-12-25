@@ -316,7 +316,7 @@ export function kernel_imports({
 }): Imports["kernel"] {
   return {
     breakpoint: () => {
-      debugger;
+      debugger; // oxlint-disable-line no-debugger
     },
     halt_worker: () => {
       worker_exit();

@@ -538,7 +538,7 @@ class VirtioVsock extends VirtioDevice {
   // Cancellation comes first, so a failure delivering the resets cannot
   // leave a handler blocked and shutdown waiting on it forever.
   protected stop() {
-    for (const listener of [...this.#listeners.values()]) listener.close();
+    for (const listener of this.#listeners.values()) listener.close();
     const states = [...this.#connections.values()];
     this.#connections.clear();
     this.#local_ports.clear();
