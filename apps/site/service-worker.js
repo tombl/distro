@@ -29,6 +29,15 @@ function contentType(name) {
   return types[extension] ?? "application/octet-stream";
 }
 
+function headers(name) {
+  return {
+    "Content-Type": contentType(name),
+    "Cross-Origin-Embedder-Policy": "require-corp",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+  };
+}
+
 async function bootFile(pathname) {
   const path = pathname.endsWith("/") ? `${pathname}index.html` : pathname;
   const parts = path.slice(1).split("/");
@@ -40,6 +49,38 @@ async function bootFile(pathname) {
     directory = await directory.getDirectoryHandle(part);
   }
   return await (await directory.getFileHandle(parts.at(-1))).getFile();
+}
+
+// Every program that a guest starts loads the library's modules again, but an upgrade in the guest
+// deletes the build that is running. So keep a copy of each build's modules, in a cache of its own.
+// `kept` only saves work while a module stays the same on the disk: the browser may stop this worker
+// at any time.
+const kept = new Map();
+
+async function readModule(event, build, url, file) {
+  const { lastModified, size } = file;
+  const known = kept.get(url);
+  if (known?.lastModified === lastModified && known.size === size) return known.body;
+  const body = await file.arrayBuffer();
+  kept.set(url, { lastModified, size, body });
+  event.waitUntil(keepModule(build, url, new Response(body, { headers: headers(url) })));
+  return body;
+}
+
+async function keepModule(build, url, response) {
+  try {
+    await (await caches.open(build)).put(url, response);
+    // A page opens the disk before it starts a machine, and only one page can have it open. So
+    // once a build starts a machine, no other build is running.
+    if (!url.endsWith("/machine/worker.js")) return;
+    for (const name of await caches.keys()) {
+      if (!name.startsWith("/static/") || name === build) continue;
+      await caches.delete(name);
+      kept.clear();
+    }
+  } catch {
+    kept.delete(url);
+  }
 }
 
 async function liveRequest(event, url) {
@@ -61,25 +102,19 @@ async function serve(event) {
     return fetch(request);
   }
 
+  const [build] = url.pathname.match(/^\/static\/[^/]+(?=\/.*\.js$)/) ?? [];
   try {
     const file = await bootFile(url.pathname);
     if (!file) return fetch(request);
-    let body = file;
+    let body = build ? await readModule(event, build, url.href, file) : file;
     if (request.destination === "document") {
       await new Promise((resolve) => setTimeout(resolve, pageDelay));
       // WebKit can also lose a file on its way to the new process, so send its contents.
       body = await file.arrayBuffer();
     }
-    return new Response(request.method === "HEAD" ? null : body, {
-      headers: {
-        "Content-Type": contentType(file.name),
-        "Cross-Origin-Embedder-Policy": "require-corp",
-        "Cross-Origin-Opener-Policy": "same-origin",
-        "Cross-Origin-Resource-Policy": "same-origin",
-      },
-    });
+    return new Response(request.method === "HEAD" ? null : body, { headers: headers(file.name) });
   } catch {
-    return fetch(request);
+    return (build && (await caches.match(url.href).catch(() => {}))) || fetch(request);
   }
 }
 
