@@ -43,10 +43,8 @@ export default /* @__PURE__ */ lib.pkg(
     // The whole of "install" would add links such as view, a name another
     // package has.
     build: `
-    ./configure --prefix=/usr --with-features=normal --with-tlib=ncurses --enable-fail-if-missing \\
-      --disable-gui --without-x --disable-netbeans --disable-channel --disable-cscope \\
-      --disable-gpm --disable-sysmouse --disable-canberra --disable-libsodium \\
-      --disable-selinux --disable-nls
+    ./configure --prefix=/usr --with-tlib=ncurses --enable-fail-if-missing \\
+      --without-x --disable-netbeans --disable-channel --disable-cscope
     make -j"$CORES"
     make -C src DESTDIR="$out" STRIP=true installvimbin installtools installruntime
   `,

@@ -6,7 +6,7 @@ import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
 import { exec, file, tree } from "../../../build/index.ts";
-import { apkTools, busybox, filesystem, lib, lua, patch } from "../../index.ts";
+import { apkTools, busybox, filesystem, lib, lua, ncurses, patch } from "../../index.ts";
 
 // Its post-install script records that it ran, and in which root.
 const scripted = () =>
@@ -30,7 +30,7 @@ const scripted = () =>
 
 test("apk installs, replaces and removes packages", async (t) => {
   const { options } = await fixture(t);
-  const repository = lib.apk.repository([busybox(), filesystem(), lua(), patch()], {
+  const repository = lib.apk.repository([busybox(), filesystem(), lua(), ncurses(), patch()], {
     files: { "scripted-1-r0.apk": scripted() },
   });
   const root = tree({ "/": lib.install(busybox(), apkTools()), "/repo": repository });

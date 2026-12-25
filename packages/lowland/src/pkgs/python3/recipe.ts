@@ -43,10 +43,12 @@ export default /* @__PURE__ */ lib.pkg(
     maxMemory: 1024 ** 3,
     // An empty CFLAGS keeps Python's own -O3.
     env: { CFLAGS: "" },
-    // ac_cv_prog_cc_g leaves out -g, for a smaller interpreter.
+    // Python's own tests are 16 MB, and a separate package in Alpine and Debian.
+    // So is pip, which ensurepip would unpack. ac_cv_prog_cc_g leaves out -g,
+    // for a smaller interpreter. mimalloc gets its memory from mmap().
     build: `
-    ./configure --prefix=/usr --disable-shared --with-ensurepip=no \
-      --disable-test-modules --without-mimalloc --with-openssl=/usr \
+    ./configure --prefix=/usr --with-ensurepip=no --disable-test-modules \
+      --without-mimalloc --with-openssl=/usr \
       ac_cv_prog_cc_g=no LIBREADLINE_LIBS="-lreadline -lncursesw" \
       py_cv_module__posixsubprocess=n/a py_cv_module_mmap=n/a \
       py_cv_module__ctypes=n/a py_cv_module__posixshmem=n/a

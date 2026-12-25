@@ -16,10 +16,10 @@ export const make = /* @__PURE__ */ pkg(() => ({
   // Everything else builds with this make, so it starts from the seed alone:
   // build.sh compiles it, and the result installs itself.
   root: seed,
-  // No dlopen(), which the load directive needs.
+  // No dlopen(), which the load directive needs. Tracking dependencies takes a
+  // make to set up.
   build: `
-    ./configure --prefix=/usr --disable-nls --without-guile --disable-load \\
-      --disable-dependency-tracking
+    ./configure --prefix=/usr --disable-load --disable-dependency-tracking
     sh ./build.sh
     ./make DESTDIR="$out" install
   `,

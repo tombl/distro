@@ -12,6 +12,7 @@ import pin from "./source.json" with { type: "json" };
 export default /* @__PURE__ */ lib.pkg(
   ({
     pkgconf = pkgs.pkgconf(),
+    perl = pkgs.perl(),
     openssl = pkgs.openssl(),
     zlib = pkgs.zlib(),
     busybox = pkgs.busybox(),
@@ -23,20 +24,17 @@ export default /* @__PURE__ */ lib.pkg(
     // The few ISC files stand in for functions that musl has.
     license: "curl",
     src: lib.source(pin),
-    buildDeps: [pkgconf, openssl.dev, zlib],
+    // Perl writes the manual page, and the one that `curl --manual` prints.
+    buildDeps: [pkgconf, perl, openssl.dev, zlib],
     // wcurl is a shell script.
     runtimeDeps: [busybox, caCertificates],
     outputs: { dev: { runtimeDeps: [openssl.dev, zlib] } },
     cache: lib.ccache(),
+    // configure stops unless it finds libpsl or is told to do without. The
+    // certificates are one file, so there is no directory of them.
     build: `
-    ./configure --prefix=/usr --disable-shared --enable-static \
-      --with-openssl --with-zlib --enable-http --enable-file \
-      --disable-threaded-resolver --disable-ares --disable-ldap --disable-ldaps \
-      --disable-manual --disable-docs --disable-ntlm \
-      --without-brotli --without-zstd --without-libpsl --without-libidn2 \
-      --without-nghttp2 --without-nghttp3 --without-ngtcp2 \
-      --without-libssh2 --without-libssh \
-      --with-ca-bundle=/etc/ssl/cert.pem --without-ca-path --without-ca-embed
+    ./configure --prefix=/usr --with-openssl --without-libpsl \
+      --with-ca-bundle=/etc/ssl/cert.pem --without-ca-path
     # That variable names copies of everything for curl's own tests.
     make -j"$CORES" noinst_LTLIBRARIES=
     make DESTDIR="$out" noinst_LTLIBRARIES= install

@@ -18,11 +18,12 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   // choose ar flags that record the time in the libraries.
   build: `
     ./configure --prefix=/usr cf_cv_ar_flags=-curv \
-      --without-shared --without-debug --without-ada --without-manpages \
+      --without-shared --without-debug --without-manpages \
       --without-cxx --without-cxx-binding --without-tests \
       --disable-stripping --disable-overwrite --enable-widec \
+      --enable-pc-files --with-pkg-config-libdir=/usr/lib/pkgconfig \
       --with-default-terminfo-dir=/usr/share/terminfo \
-      --with-terminfo-dirs=/usr/share/terminfo:/etc/terminfo
+      --with-terminfo-dirs=/etc/terminfo:/usr/share/terminfo
     make -j"$CORES"
     make DESTDIR="$dev" install.libs install.includes
     make DESTDIR="$out" install.data

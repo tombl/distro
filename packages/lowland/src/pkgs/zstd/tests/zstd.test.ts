@@ -24,13 +24,15 @@ test("zstd round-trips data and rejects a damaged stream", async (t) => {
   assert.equal(status.code, 1);
 });
 
-test("zstd can use the memory its highest level needs", async (t) => {
+test("zstd can use the memory its highest levels need", async (t) => {
   const { options } = await fixture(t);
   const guest = await boot(t, zstd(), options);
   // The window, and so the memory, grows with the input.
   const size = 160 * 1024 * 1024;
   await guest.fs.writeFile("/tmp/data", new Uint8Array(size));
-  await guest.text(["zstd", "-q", "--ultra", "-22", "data"]);
-  await guest.text(["zstd", "-dq", "data.zst", "-o", "back"]);
-  assert.equal((await guest.fs.stat("/tmp/back")).size, size);
+  for (const level of [["-21"], ["-22", "--single-thread"]]) {
+    await guest.text(["zstd", "-qf", "--ultra", ...level, "data"]);
+    await guest.text(["zstd", "-dqf", "data.zst", "-o", "back"]);
+    assert.equal((await guest.fs.stat("/tmp/back")).size, size);
+  }
 });

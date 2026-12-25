@@ -65,18 +65,15 @@ export default /* @__PURE__ */ lib.pkg(
     cache: lib.ccache(),
     // Two scripts that list error and system call names are for bash, but need
     // little of it. configure has no flag for the six programs that the second
-    // command leaves out.
+    // command leaves out. A build runs as root and has no names for users or
+    // groups, so what it installs can't be given to root or tty.
     build: `
     sed -i -e '1s/bash/sh/' -e '/^trap /d' \
       -e 's/^"$@" \\(.*\\) <<< \\("[^"]*"\\)/echo \\2 | "$@" \\1/' \
       tools/all_errnos tools/all_syscalls
     sed -i -E 's/@BUILD_(CHCPU|CORESCHED|LDATTACH|LSIPC|RTCWAKE|UCLAMPSET)_TRUE@/#/' Makefile.in
-    ./configure --prefix=/usr --bindir=/usr/bin --sbindir=/usr/bin --libdir=/usr/lib \
-      --disable-shared --enable-static --disable-nls --enable-liblastlog2 \
-      --disable-makeinstall-chown --disable-makeinstall-setuid \
-      --without-systemd --without-python --without-udev --without-ncurses \
-      --with-libz --without-cap-ng --without-selinux --without-audit \
-      --without-btrfs --without-econf --without-user \
+    ./configure --prefix=/usr --bindir=/usr/bin --sbindir=/usr/bin \
+      --without-systemd --without-udev --disable-makeinstall-chown \
       --disable-swapon --disable-eject --disable-zramctl --disable-rfkill \
       --disable-wdctl --disable-hwclock --disable-chmem \
       --disable-ipcmk --disable-ipcrm --disable-ipcs

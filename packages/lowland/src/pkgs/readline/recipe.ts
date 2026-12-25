@@ -17,7 +17,7 @@ export default /* @__PURE__ */ lib.pkg(({ ncurses = pkgs.ncurses() }) => ({
   runtimeDeps: [ncurses.dev],
   cache: lib.ccache(),
   build: `
-    ./configure --prefix=/usr --disable-shared --enable-static --with-curses \
+    ./configure --prefix=/usr --with-curses \
       bash_cv_termcap_lib=libncursesw
     make -j"$CORES"
     make DESTDIR="$out" install

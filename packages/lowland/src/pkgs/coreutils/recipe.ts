@@ -25,10 +25,10 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   // The build runs as root, which configure would refuse.
   env: { FORCE_UNSAFE_CONFIGURE: "1" },
   cache: lib.ccache(),
-  // SUBDIRS leaves out gnulib's own tests, which need mmap().
+  // stdbuf preloads a shared library. SUBDIRS leaves out gnulib's own tests,
+  // which need mmap().
   build: `
-    ./configure --prefix=/usr --disable-nls --disable-acl --disable-libcap --without-selinux \\
-      --enable-install-program=arch,hostname --enable-no-install-program=stdbuf
+    ./configure --prefix=/usr --enable-no-install-program=stdbuf
     make -j"$CORES" SUBDIRS=.
     make DESTDIR="$out" SUBDIRS=. install
   `,

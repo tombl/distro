@@ -22,7 +22,7 @@ export default /* @__PURE__ */ lib.pkg(
     env: { FORCE_UNSAFE_CONFIGURE: "1" },
     cache: lib.ccache(),
     build: `
-    ./configure --prefix=/usr --disable-nls
+    ./configure --prefix=/usr
     make -j"$CORES"
     make DESTDIR="$out" install
   `,

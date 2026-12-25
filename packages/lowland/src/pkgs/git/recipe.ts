@@ -14,6 +14,10 @@ import pin from "./source.json" with { type: "json" };
 //   it, "git gc --detach" and "git daemon --detach" report an error.
 // - NO_OPENSSL: only for imap-send and optional hashes. HTTPS is libcurl's.
 // - NO_EXPAT: only for pushing over WebDAV.
+// - NO_PERL, NO_PYTHON, NO_TCLTK: only for mail, Subversion, Perforce, gitweb
+//   and the windows of gitk and git-gui.
+// - NO_RUST: only for parts that Git also has in C. Alpine and Debian do
+//   without it too.
 export default /* @__PURE__ */ lib.pkg(
   ({
     zlib = pkgs.zlib(),

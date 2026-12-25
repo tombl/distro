@@ -56,7 +56,7 @@ export default /* @__PURE__ */ lib.pkg(
     // The probes that call fork() don't link, and their fallbacks are wrong.
     build: `
     cc -O2 -c bash-clone.c fork-shim.c
-    ./configure --prefix=/usr --enable-static-link --disable-nls --without-bash-malloc \\
+    ./configure --prefix=/usr --enable-static-link --without-bash-malloc \\
       --with-installed-readline \\
       LOCAL_LIBS="./bash-clone.o ./fork-shim.o" \\
       bash_cv_pgrp_pipe=no bash_cv_wexitstatus_offset=8
