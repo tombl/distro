@@ -1,0 +1,1085 @@
+Call callbacks as what they are.
+
+GLib asks a platform to let a function be called through a pointer of another
+type: with more arguments than it takes, with fewer, or for a result it doesn't
+have (docs/toolchain-requirements.md). WebAssembly traps instead. GLib will not
+do without this (https://gitlab.gnome.org/GNOME/glib/-/issues/3670), and most
+programs that use it rely on it too. So where GLib calls callbacks that are
+often of another type, find out a function's type first. For signals, libffi
+does that, so let it call all their handlers.
+
+
+--- a/gio/gcancellable.c
++++ b/gio/gcancellable.c
+@@ -23,6 +23,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ #include "glib.h"
+ #include <gioerror.h>
+ #include "glib-private.h"
+@@ -635,7 +636,7 @@ g_cancellable_connect (GCancellable   *cancellable,
+       _callback = (void *)callback;
+       id = 0;
+ 
+-      _callback (cancellable, data);
++      G_CALL (_callback, cancellable, data);
+     }
+   else
+     {
+--- a/gio/gsettingsbackend.c
++++ b/gio/gsettingsbackend.c
+@@ -22,6 +22,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "gsettingsbackendinternal.h"
+ #include "gsimplepermission.h"
+@@ -267,7 +268,7 @@ g_settings_backend_invoke_closure (gpointer user_data)
+ {
+   GSettingsBackendClosure *closure = user_data;
+ 
+-  closure->function (closure->target, closure->backend, closure->name,
++  G_CALL (closure->function, closure->target, closure->backend, closure->name,
+                      closure->origin_tag, closure->names);
+ 
+   if (closure->context)
+--- a/glib/garray.c
++++ b/glib/garray.c
+@@ -29,6 +29,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include <string.h>
+ #include <stdlib.h>
+@@ -1309,7 +1310,7 @@ ptr_array_new_from_array (gpointer       *data,
+   if (copy_func != NULL)
+     {
+       for (gsize i = 0; i < len; i++)
+-        rarray->pdata[i] = copy_func (data[i], copy_func_user_data);
++        rarray->pdata[i] = (gpointer) G_CALL (copy_func, data[i], copy_func_user_data);
+     }
+   else if (len != 0)
+     {
+@@ -1548,7 +1549,7 @@ g_ptr_array_copy (GPtrArray *array,
+               guint i;
+ 
+               for (i = 0; i < array->len; i++)
+-                new_array->pdata[i] = func (array->pdata[i], user_data);
++                new_array->pdata[i] = (gpointer) G_CALL (func, array->pdata[i], user_data);
+             }
+           else
+             {
+@@ -2290,7 +2291,7 @@ g_ptr_array_extend (GPtrArray  *array_to_extend,
+ 
+       for (i = 0; i < array->len; i++)
+         rarray_to_extend->pdata[i + rarray_to_extend->len] =
+-          func (array->pdata[i], user_data);
++          (gpointer) G_CALL (func, array->pdata[i], user_data);
+     }
+   else if (array->len > 0)
+     {
+@@ -2527,7 +2528,7 @@ compare_ptr_array_values (gconstpointer a, gconstpointer b, gpointer user_data)
+   gconstpointer bb = *((gconstpointer *) b);
+   GCompareFunc compare_func = user_data;
+ 
+-  return compare_func (aa, bb);
++  return G_CALL (compare_func, aa, bb);
+ }
+ 
+ /**
+@@ -2566,7 +2567,7 @@ compare_ptr_array_values_with_data (gconstpointer a,
+   gconstpointer bb = *((gconstpointer *) b);
+   GPtrArraySortValuesData *data = user_data;
+ 
+-  return data->compare_func (aa, bb, data->user_data);
++  return G_CALL (data->compare_func, aa, bb, data->user_data);
+ }
+ 
+ /**
+@@ -2615,7 +2616,7 @@ g_ptr_array_foreach (GPtrArray *array,
+   g_return_if_fail (array);
+ 
+   for (i = 0; i < array->len; i++)
+-    (*func) (array->pdata[i], user_data);
++    G_CALL (func, array->pdata[i], user_data);
+ }
+ 
+ /**
+--- a/glib/gbacktrace.c
++++ b/glib/gbacktrace.c
+@@ -30,6 +30,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ #include "glibconfig.h"
+ 
+ #include <signal.h>
+--- a/glib/gdataset.c
++++ b/glib/gdataset.c
+@@ -32,6 +32,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include <string.h>
+ 
+@@ -1315,7 +1316,7 @@ g_datalist_id_dup_data (GData          **datalist,
+     val = data->data;
+ 
+   if (dup_func)
+-    retval = dup_func (val, user_data);
++    retval = (gpointer) G_CALL (dup_func, val, user_data);
+   else
+     retval = val;
+ 
+@@ -1590,7 +1591,7 @@ g_datalist_foreach (GData	   **datalist,
+       for (j = 0; j < d->len; j++)
+ 	{
+ 	  if (d->data[j].key == keys[i]) {
+-	    func (d->data[i].key, d->data[i].data, user_data);
++	    G_CALL (func, d->data[i].key, d->data[i].data, user_data);
+ 	    break;
+ 	  }
+ 	}
+--- a/glib/ghash.c
++++ b/glib/ghash.c
+@@ -29,6 +29,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include <string.h>  /* memset */
+ 
+@@ -2014,7 +2015,7 @@ g_hash_table_foreach_remove_or_steal (GHashTable *hash_table,
+       gpointer node_value = g_hash_table_fetch_key_or_value (hash_table->values, i, hash_table->have_big_values);
+ 
+       if (HASH_IS_REAL (node_hash) &&
+-          (* func) (node_key, node_value, user_data))
++          G_CALL (func, node_key, node_value, user_data))
+         {
+           g_hash_table_remove_node (hash_table, i, notify);
+           deleted++;
+@@ -2133,7 +2134,7 @@ g_hash_table_foreach (GHashTable *hash_table,
+       gpointer node_value = g_hash_table_fetch_key_or_value (hash_table->values, i, hash_table->have_big_values);
+ 
+       if (HASH_IS_REAL (node_hash))
+-        (* func) (node_key, node_value, user_data);
++        G_CALL (func, node_key, node_value, user_data);
+ 
+ #ifndef G_DISABLE_ASSERT
+       g_return_if_fail (version == hash_table->version);
+--- a/glib/ghook.c
++++ b/glib/ghook.c
+@@ -32,6 +32,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "ghook.h"
+ 
+@@ -523,7 +524,7 @@ g_hook_list_invoke (GHookList *hook_list,
+       
+       was_in_call = G_HOOK_IN_CALL (hook);
+       hook->flags |= G_HOOK_FLAG_IN_CALL;
+-      func (hook->data);
++      G_CALL (func, hook->data);
+       if (!was_in_call)
+ 	hook->flags &= ~G_HOOK_FLAG_IN_CALL;
+       
+@@ -561,7 +562,7 @@ g_hook_list_invoke_check (GHookList *hook_list,
+       
+       was_in_call = G_HOOK_IN_CALL (hook);
+       hook->flags |= G_HOOK_FLAG_IN_CALL;
+-      need_destroy = !func (hook->data);
++      need_destroy = !G_CALL (func, hook->data);
+       if (!was_in_call)
+ 	hook->flags &= ~G_HOOK_FLAG_IN_CALL;
+       if (need_destroy)
+--- a/glib/glist.c
++++ b/glib/glist.c
+@@ -29,6 +29,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "glist.h"
+ #include "gslice.h"
+@@ -677,7 +678,7 @@ g_list_copy_deep (GList     *list,
+ 
+       new_list = _g_list_alloc ();
+       if (func)
+-        new_list->data = func (list->data, user_data);
++        new_list->data = (gpointer) G_CALL (func, list->data, user_data);
+       else
+         new_list->data = list->data;
+       new_list->prev = NULL;
+@@ -689,7 +690,7 @@ g_list_copy_deep (GList     *list,
+           last->next->prev = last;
+           last = last->next;
+           if (func)
+-            last->data = func (list->data, user_data);
++            last->data = (gpointer) G_CALL (func, list->data, user_data);
+           else
+             last->data = list->data;
+           list = list->next;
+@@ -1005,7 +1006,7 @@ g_list_foreach (GList    *list,
+   while (list)
+     {
+       GList *next = list->next;
+-      (*func) (list->data, user_data);
++      G_CALL (func, list->data, user_data);
+       list = next;
+     }
+ }
+@@ -1029,13 +1030,13 @@ g_list_insert_sorted_real (GList    *list,
+       return new_list;
+     }
+   
+-  cmp = ((GCompareDataFunc) func) (data, tmp_list->data, user_data);
++  cmp = G_CALL (func, data, tmp_list->data, user_data);
+ 
+   while ((tmp_list->next) && (cmp > 0))
+     {
+       tmp_list = tmp_list->next;
+ 
+-      cmp = ((GCompareDataFunc) func) (data, tmp_list->data, user_data);
++      cmp = G_CALL (func, data, tmp_list->data, user_data);
+     }
+ 
+   new_list = _g_list_alloc0 ();
+@@ -1134,7 +1135,7 @@ g_list_sort_merge (GList     *l1,
+ 
+   while (l1 && l2)
+     {
+-      cmp = ((GCompareDataFunc) compare_func) (l1->data, l2->data, user_data);
++      cmp = G_CALL (compare_func, l1->data, l2->data, user_data);
+ 
+       if (cmp <= 0)
+         {
+--- a/glib/gmain.c
++++ b/glib/gmain.c
+@@ -32,6 +32,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ /* We need to include this as early as possible, because on some
+  * platforms like AIX, <poll.h> redefines the names we use for
+@@ -1361,7 +1362,7 @@ g_source_destroy_internal (GSource      *source,
+       if (old_cb_funcs)
+ 	{
+ 	  UNLOCK_CONTEXT (context);
+-	  old_cb_funcs->unref (old_cb_data);
++	  G_CALL (old_cb_funcs->unref, old_cb_data);
+ 	  LOCK_CONTEXT (context);
+ 	}
+ 
+@@ -1852,7 +1853,7 @@ g_source_set_callback_indirect (GSource              *source,
+     }
+ 
+   if (old_cb_funcs)
+-    old_cb_funcs->unref (old_cb_data);
++    G_CALL (old_cb_funcs->unref, old_cb_data);
+ }
+ 
+ /**
+@@ -2606,7 +2607,7 @@ retry_beginning:
+           if (context)
+             UNLOCK_CONTEXT (context);
+ 
+-          old_cb_funcs->unref (old_cb_data);
++          G_CALL (old_cb_funcs->unref, old_cb_data);
+ 
+           if (context)
+             LOCK_CONTEXT (context);
+@@ -3706,7 +3707,7 @@ g_main_dispatch (GMainContext *context)
+ 	  cb_data = source->callback_data;
+ 
+ 	  if (cb_funcs)
+-	    cb_funcs->ref (cb_data);
++	    G_CALL (cb_funcs->ref, cb_data);
+ 	  
+ 	  if ((g_atomic_int_get (&source->flags) & G_SOURCE_CAN_RECURSE) == 0)
+ 	    block_source (source, context);
+@@ -3745,7 +3746,7 @@ g_main_dispatch (GMainContext *context)
+           current->depth--;
+ 
+ 	  if (cb_funcs)
+-	    cb_funcs->unref (cb_data);
++	    G_CALL (cb_funcs->unref, cb_data);
+ 
+  	  LOCK_CONTEXT (context);
+ 	  
+@@ -5507,12 +5508,12 @@ g_timeout_dispatch (GSource     *source,
+   if (timeout_source->one_shot)
+     {
+       GSourceOnceFunc once_callback = (GSourceOnceFunc) callback;
+-      once_callback (user_data);
++      G_CALL (once_callback, user_data);
+       again = G_SOURCE_REMOVE;
+     }
+   else
+     {
+-      again = callback (user_data);
++      again = G_CALL (callback, user_data);
+     }
+ 
+   TRACE (GLIB_TIMEOUT_DISPATCH (source, source->context, callback, user_data, again));
+@@ -6407,7 +6408,7 @@ g_child_watch_dispatch (GSource    *source,
+       return FALSE;
+     }
+ 
+-  (child_watch_callback) (child_watch_source->pid, wait_status, user_data);
++  G_CALL (child_watch_callback, child_watch_source->pid, wait_status, user_data);
+ 
+   /* We never keep a child watch source around as the child is gone */
+   return FALSE;
+@@ -6697,12 +6698,12 @@ g_idle_dispatch (GSource    *source,
+   if (idle_source->one_shot)
+     {
+       GSourceOnceFunc once_callback = (GSourceOnceFunc) callback;
+-      once_callback (user_data);
++      G_CALL (once_callback, user_data);
+       again = G_SOURCE_REMOVE;
+     }
+   else
+     {
+-      again = callback (user_data);
++      again = G_CALL (callback, user_data);
+     }
+ 
+   TRACE (GLIB_IDLE_DISPATCH (source, source->context, callback, user_data, again));
+--- a/glib/gnode.c
++++ b/glib/gnode.c
+@@ -32,6 +32,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "gnode.h"
+ 
+@@ -157,7 +158,7 @@ g_node_copy_deep (GNode     *node,
+     {
+       GNode *child, *new_child;
+       
+-      new_node = g_node_new (copy_func (node->data, data));
++      new_node = g_node_new ((gpointer) G_CALL (copy_func, node->data, data));
+       
+       for (child = g_node_last_child (node); child; child = child->prev) 
+ 	{
+@@ -494,7 +495,7 @@ g_node_traverse_pre_order (GNode	    *node,
+       GNode *child;
+       
+       if ((flags & G_TRAVERSE_NON_LEAFS) &&
+-	  func (node, data))
++	  G_CALL (func, node, data))
+ 	return TRUE;
+       
+       child = node->children;
+@@ -509,7 +510,7 @@ g_node_traverse_pre_order (GNode	    *node,
+ 	}
+     }
+   else if ((flags & G_TRAVERSE_LEAFS) &&
+-	   func (node, data))
++	   G_CALL (func, node, data))
+     return TRUE;
+   
+   return FALSE;
+@@ -527,7 +528,7 @@ g_node_depth_traverse_pre_order (GNode		  *node,
+       GNode *child;
+       
+       if ((flags & G_TRAVERSE_NON_LEAFS) &&
+-	  func (node, data))
++	  G_CALL (func, node, data))
+ 	return TRUE;
+       
+       depth--;
+@@ -546,7 +547,7 @@ g_node_depth_traverse_pre_order (GNode		  *node,
+ 	}
+     }
+   else if ((flags & G_TRAVERSE_LEAFS) &&
+-	   func (node, data))
++	   G_CALL (func, node, data))
+     return TRUE;
+   
+   return FALSE;
+@@ -574,12 +575,12 @@ g_node_traverse_post_order (GNode	     *node,
+ 	}
+       
+       if ((flags & G_TRAVERSE_NON_LEAFS) &&
+-	  func (node, data))
++	  G_CALL (func, node, data))
+ 	return TRUE;
+       
+     }
+   else if ((flags & G_TRAVERSE_LEAFS) &&
+-	   func (node, data))
++	   G_CALL (func, node, data))
+     return TRUE;
+   
+   return FALSE;
+@@ -612,12 +613,12 @@ g_node_depth_traverse_post_order (GNode		   *node,
+ 	}
+       
+       if ((flags & G_TRAVERSE_NON_LEAFS) &&
+-	  func (node, data))
++	  G_CALL (func, node, data))
+ 	return TRUE;
+       
+     }
+   else if ((flags & G_TRAVERSE_LEAFS) &&
+-	   func (node, data))
++	   G_CALL (func, node, data))
+     return TRUE;
+   
+   return FALSE;
+@@ -642,7 +643,7 @@ g_node_traverse_in_order (GNode		   *node,
+ 	return TRUE;
+       
+       if ((flags & G_TRAVERSE_NON_LEAFS) &&
+-	  func (node, data))
++	  G_CALL (func, node, data))
+ 	return TRUE;
+       
+       while (child)
+@@ -654,7 +655,7 @@ g_node_traverse_in_order (GNode		   *node,
+ 	}
+     }
+   else if ((flags & G_TRAVERSE_LEAFS) &&
+-	   func (node, data))
++	   G_CALL (func, node, data))
+     return TRUE;
+   
+   return FALSE;
+@@ -683,7 +684,7 @@ g_node_depth_traverse_in_order (GNode		 *node,
+ 	    return TRUE;
+ 	  
+ 	  if ((flags & G_TRAVERSE_NON_LEAFS) &&
+-	      func (node, data))
++	      G_CALL (func, node, data))
+ 	    return TRUE;
+ 	  
+ 	  while (child)
+@@ -695,11 +696,11 @@ g_node_depth_traverse_in_order (GNode		 *node,
+ 	    }
+ 	}
+       else if ((flags & G_TRAVERSE_NON_LEAFS) &&
+-	       func (node, data))
++	       G_CALL (func, node, data))
+ 	return TRUE;
+     }
+   else if ((flags & G_TRAVERSE_LEAFS) &&
+-	   func (node, data))
++	   G_CALL (func, node, data))
+     return TRUE;
+   
+   return FALSE;
+@@ -718,11 +719,11 @@ g_node_traverse_level (GNode		 *node,
+       if (node->children)
+ 	{
+ 	  *more_levels = TRUE;
+-	  return (flags & G_TRAVERSE_NON_LEAFS) && func (node, data);
++	  return (flags & G_TRAVERSE_NON_LEAFS) && G_CALL (func, node, data);
+ 	}
+       else
+ 	{
+-	  return (flags & G_TRAVERSE_LEAFS) && func (node, data);
++	  return (flags & G_TRAVERSE_LEAFS) && G_CALL (func, node, data);
+ 	}
+     }
+   else 
+@@ -1256,12 +1257,12 @@ g_node_children_foreach (GNode		  *node,
+       if (G_NODE_IS_LEAF (current))
+ 	{
+ 	  if (flags & G_TRAVERSE_LEAFS)
+-	    func (current, data);
++	    G_CALL (func, current, data);
+ 	}
+       else
+ 	{
+ 	  if (flags & G_TRAVERSE_NON_LEAFS)
+-	    func (current, data);
++	    G_CALL (func, current, data);
+ 	}
+     }
+ }
+--- a/glib/gqsort.c
++++ b/glib/gqsort.c
+@@ -20,6 +20,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include <limits.h>
+ #include <stdlib.h>
+@@ -92,7 +93,7 @@ msort_with_tmp (const struct msort_param *p, void *b, size_t n)
+     case 0:
+       while (n1 > 0 && n2 > 0)
+ 	{
+-	  if ((*cmp) (b1, b2, arg) <= 0)
++	  if (G_CALL (cmp, b1, b2, arg) <= 0)
+ 	    {
+ 	      *(guint32 *) tmp = *(guint32 *) b1;
+ 	      b1 += sizeof (guint32);
+@@ -110,7 +111,7 @@ msort_with_tmp (const struct msort_param *p, void *b, size_t n)
+     case 1:
+       while (n1 > 0 && n2 > 0)
+ 	{
+-	  if ((*cmp) (b1, b2, arg) <= 0)
++	  if (G_CALL (cmp, b1, b2, arg) <= 0)
+ 	    {
+ 	      *(guint64 *) tmp = *(guint64 *) b1;
+ 	      b1 += sizeof (guint64);
+@@ -132,7 +133,7 @@ msort_with_tmp (const struct msort_param *p, void *b, size_t n)
+ 	  guintptr *bl;
+ 
+ 	  tmp += s;
+-	  if ((*cmp) (b1, b2, arg) <= 0)
++	  if (G_CALL (cmp, b1, b2, arg) <= 0)
+ 	    {
+ 	      bl = (guintptr *) b1;
+ 	      b1 += s;
+@@ -151,7 +152,7 @@ msort_with_tmp (const struct msort_param *p, void *b, size_t n)
+     case 3:
+       while (n1 > 0 && n2 > 0)
+ 	{
+-	  if ((*cmp) (*(const void **) b1, *(const void **) b2, arg) <= 0)
++	  if (G_CALL (cmp, *(const void **) b1, *(const void **) b2, arg) <= 0)
+ 	    {
+ 	      *(void **) tmp = *(void **) b1;
+ 	      b1 += sizeof (void *);
+@@ -169,7 +170,7 @@ msort_with_tmp (const struct msort_param *p, void *b, size_t n)
+     default:
+       while (n1 > 0 && n2 > 0)
+ 	{
+-	  if ((*cmp) (b1, b2, arg) <= 0)
++	  if (G_CALL (cmp, b1, b2, arg) <= 0)
+ 	    {
+ 	      memcpy (tmp, b1, s);
+ 	      tmp += s;
+--- a/glib/gqueue.c
++++ b/glib/gqueue.c
+@@ -25,6 +25,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "gqueue.h"
+ 
+@@ -252,7 +253,7 @@ g_queue_foreach (GQueue   *queue,
+   while (list)
+     {
+       GList *next = list->next;
+-      func (list->data, user_data);
++      G_CALL (func, list->data, user_data);
+       list = next;
+     }
+ }
+--- a/glib/gsequence.c
++++ b/glib/gsequence.c
+@@ -19,6 +19,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "gsequence.h"
+ 
+@@ -193,7 +194,7 @@ iter_compare (GSequenceIter *node1,
+   if (node2 == info->end_node)
+     return -1;
+ 
+-  retval = info->cmp_func (node1->data, node2->data, info->cmp_data);
++  retval = G_CALL (info->cmp_func, node1->data, node2->data, info->cmp_data);
+ 
+   return retval;
+ }
+@@ -286,7 +287,7 @@ g_sequence_foreach_range (GSequenceIter *begin,
+     {
+       GSequenceIter *next = node_get_next (iter);
+ 
+-      func (iter->data, user_data);
++      G_CALL (func, iter->data, user_data);
+ 
+       iter = next;
+     }
+--- a/glib/gslist.c
++++ b/glib/gslist.c
+@@ -29,6 +29,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "gslist.h"
+ 
+@@ -561,7 +562,7 @@ g_slist_copy_deep (GSList *list, GCopyFunc func, gpointer user_data)
+ 
+       new_list = _g_slist_alloc ();
+       if (func)
+-        new_list->data = func (list->data, user_data);
++        new_list->data = (gpointer) G_CALL (func, list->data, user_data);
+       else
+         new_list->data = list->data;
+       last = new_list;
+@@ -571,7 +572,7 @@ g_slist_copy_deep (GSList *list, GCopyFunc func, gpointer user_data)
+           last->next = _g_slist_alloc ();
+           last = last->next;
+           if (func)
+-            last->data = func (list->data, user_data);
++            last->data = (gpointer) G_CALL (func, list->data, user_data);
+           else
+             last->data = list->data;
+           list = list->next;
+@@ -834,7 +835,7 @@ g_slist_foreach (GSList   *list,
+   while (list)
+     {
+       GSList *next = list->next;
+-      (*func) (list->data, user_data);
++      G_CALL (func, list->data, user_data);
+       list = next;
+     }
+ }
+@@ -860,14 +861,14 @@ g_slist_insert_sorted_real (GSList   *list,
+       return new_list;
+     }
+ 
+-  cmp = ((GCompareDataFunc) func) (data, tmp_list->data, user_data);
++  cmp = G_CALL (func, data, tmp_list->data, user_data);
+ 
+   while ((tmp_list->next) && (cmp > 0))
+     {
+       prev_list = tmp_list;
+       tmp_list = tmp_list->next;
+ 
+-      cmp = ((GCompareDataFunc) func) (data, tmp_list->data, user_data);
++      cmp = G_CALL (func, data, tmp_list->data, user_data);
+     }
+ 
+   new_list = _g_slist_alloc ();
+@@ -952,7 +953,7 @@ g_slist_sort_merge (GSList   *l1,
+ 
+   while (l1 && l2)
+     {
+-      cmp = ((GCompareDataFunc) compare_func) (l1->data, l2->data, user_data);
++      cmp = G_CALL (compare_func, l1->data, l2->data, user_data);
+ 
+       if (cmp <= 0)
+         {
+--- a/glib/gtestutils.c
++++ b/glib/gtestutils.c
+@@ -19,6 +19,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "gtestutils.h"
+ #include "gfileutils.h"
+@@ -3117,8 +3118,8 @@ test_case_run (GTestCase  *tc,
+               fixture = tc->fixture_size ? g_malloc0 (tc->fixture_size) : tc->test_data;
+               test_run_seed (test_run_seedstr);
+               if (tc->fixture_setup)
+-                tc->fixture_setup (fixture, tc->test_data);
+-              tc->fixture_test (fixture, tc->test_data);
++                G_CALL (tc->fixture_setup, fixture, tc->test_data);
++              G_CALL (tc->fixture_test, fixture, tc->test_data);
+               test_trap_clear();
+               while (test_destroy_queue)
+                 {
+@@ -3128,7 +3129,7 @@ test_case_run (GTestCase  *tc,
+                   g_slice_free (DestroyEntry, dentry);
+                 }
+               if (tc->fixture_teardown)
+-                tc->fixture_teardown (fixture, tc->test_data);
++                G_CALL (tc->fixture_teardown, fixture, tc->test_data);
+               tc->fixture_teardown = NULL;
+               if (tc->fixture_size)
+                 g_free (fixture);
+@@ -3337,7 +3338,7 @@ g_test_case_free (GTestCase *test_case)
+    * passed ownership of it into g_test_add_data_func_full() with a
+    * #GDestroyNotify. */
+   if (test_case->fixture_size == 0 && test_case->fixture_teardown != NULL)
+-    test_case->fixture_teardown (test_case->test_data, test_case->test_data);
++    G_CALL (test_case->fixture_teardown, test_case->test_data, test_case->test_data);
+ 
+   g_free (test_case->name);
+   g_slice_free (GTestCase, test_case);
+--- a/glib/gthread.c
++++ b/glib/gthread.c
+@@ -39,6 +39,7 @@
+ #define __G_THREAD_C__
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "glib-private.h"
+ #include "gthread.h"
+@@ -623,7 +624,7 @@ g_once_impl (GOnce       *once,
+       once->status = G_ONCE_STATUS_PROGRESS;
+       g_mutex_unlock (&g_once_mutex);
+ 
+-      retval = func (arg);
++      retval = (gpointer) G_CALL (func, arg);
+ 
+       g_mutex_lock (&g_once_mutex);
+ /* We prefer the new C11-style atomic extension of GCC if available. If not,
+@@ -894,7 +895,7 @@ g_thread_proxy (gpointer data)
+   else
+     g_system_thread_get_name (thread->name, sizeof (thread->name));
+ 
+-  thread->retval = thread->thread.func (thread->thread.data);
++  thread->retval = (gpointer) G_CALL (thread->thread.func, thread->thread.data);
+ 
+   return NULL;
+ }
+--- a/glib/gthreadpool.c
++++ b/glib/gthreadpool.c
+@@ -25,6 +25,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "gthreadpool.h"
+ 
+@@ -333,7 +334,7 @@ g_thread_pool_thread_proxy (gpointer data)
+               g_async_queue_unlock (pool->queue);
+               DEBUG_MSG (("thread %p in pool %p calling func.",
+                           g_thread_self (), pool));
+-              pool->pool.func (task, pool->pool.user_data);
++              G_CALL (pool->pool.func, task, pool->pool.user_data);
+               g_async_queue_lock (pool->queue);
+             }
+         }
+--- a/glib/gtree.c
++++ b/glib/gtree.c
+@@ -29,6 +29,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "gtree.h"
+ 
+@@ -594,7 +595,7 @@ g_tree_insert_internal (GTree    *tree,
+ 
+   while (1)
+     {
+-      int cmp = tree->key_compare (key, node->key, tree->key_compare_data);
++      int cmp = G_CALL (tree->key_compare, key, node->key, tree->key_compare_data);
+       
+       if (cmp == 0)
+         {
+@@ -798,7 +799,7 @@ g_tree_remove_internal (GTree         *tree,
+ 
+   while (1)
+     {
+-      int cmp = tree->key_compare (key, node->key, tree->key_compare_data);
++      int cmp = G_CALL (tree->key_compare, key, node->key, tree->key_compare_data);
+ 
+       if (cmp == 0)
+         break;
+@@ -1135,7 +1136,7 @@ g_tree_foreach (GTree         *tree,
+ 
+   while (node)
+     {
+-      if ((*func) (node->key, node->value, user_data))
++      if (G_CALL (func, node->key, node->value, user_data))
+         break;
+       
+       node = g_tree_node_next (node);
+@@ -1176,7 +1177,7 @@ g_tree_foreach_node (GTree             *tree,
+ 
+   while (node)
+     {
+-      if ((*func) (node, user_data))
++      if (G_CALL (func, node, user_data))
+         break;
+ 
+       node = g_tree_node_next (node);
+@@ -1342,7 +1343,7 @@ g_tree_lower_bound (GTree         *tree,
+   result = NULL;
+   while (1)
+     {
+-      cmp = tree->key_compare (key, node->key, tree->key_compare_data);
++      cmp = G_CALL (tree->key_compare, key, node->key, tree->key_compare_data);
+       if (cmp <= 0)
+         {
+           result = node;
+@@ -1396,7 +1397,7 @@ g_tree_upper_bound (GTree         *tree,
+   result = NULL;
+   while (1)
+     {
+-      cmp = tree->key_compare (key, node->key, tree->key_compare_data);
++      cmp = G_CALL (tree->key_compare, key, node->key, tree->key_compare_data);
+       if (cmp < 0)
+         {
+           result = node;
+@@ -1506,7 +1507,7 @@ g_tree_find_node (GTree        *tree,
+ 
+   while (1)
+     {
+-      cmp = tree->key_compare (key, node->key, tree->key_compare_data);
++      cmp = G_CALL (tree->key_compare, key, node->key, tree->key_compare_data);
+       if (cmp == 0)
+         return node;
+       else if (cmp < 0)
+@@ -1531,7 +1532,7 @@ g_tree_node_pre_order (GTreeNode     *node,
+                        GTraverseFunc  traverse_func,
+                        gpointer       data)
+ {
+-  if ((*traverse_func) (node->key, node->value, data))
++  if (G_CALL (traverse_func, node->key, node->value, data))
+     return TRUE;
+ 
+   if (node->left_child)
+@@ -1560,7 +1561,7 @@ g_tree_node_in_order (GTreeNode     *node,
+         return TRUE;
+     }
+ 
+-  if ((*traverse_func) (node->key, node->value, data))
++  if (G_CALL (traverse_func, node->key, node->value, data))
+     return TRUE;
+ 
+   if (node->right_child)
+@@ -1589,7 +1590,7 @@ g_tree_node_post_order (GTreeNode     *node,
+         return TRUE;
+     }
+ 
+-  if ((*traverse_func) (node->key, node->value, data))
++  if (G_CALL (traverse_func, node->key, node->value, data))
+     return TRUE;
+ 
+   return FALSE;
+--- /dev/null
++++ b/glib/gwasm.h
+@@ -0,0 +1,37 @@
++/* WebAssembly lacks some of what GLib asks for in toolchain-requirements.md. */
++#pragma once
++#include <glib.h>
++
++#ifdef __wasm__
++#include <errno.h>
++
++/* There is no fork(), and what still calls it handles its failure. */
++#define fork() (errno = ENOSYS, (pid_t) -1)
++
++/* An indirect call traps unless the function has exactly the type it is called
++ * as. Callbacks often take fewer arguments than they are given, or return
++ * something else. So this finds a function's type, and calls it as that. All
++ * arguments and results must be pointers or 32-bit integers. */
++static G_GNUC_UNUSED gintptr
++g_call (void (*f) (void), gintptr a, gintptr b, gintptr c, gintptr d, gintptr e)
++{
++#define TRY(types, values) \
++  if (__builtin_wasm_test_function_pointer_signature ((gintptr (*) types) f)) \
++    return ((gintptr (*) types) f) values; \
++  if (__builtin_wasm_test_function_pointer_signature ((void (*) types) f)) \
++    return ((void (*) types) f) values, 0;
++  TRY ((gintptr, gintptr), (a, b))
++  TRY ((gintptr), (a))
++  TRY ((gintptr, gintptr, gintptr), (a, b, c))
++  TRY ((void), ())
++  TRY ((gintptr, gintptr, gintptr, gintptr), (a, b, c, d))
++  TRY ((gintptr, gintptr, gintptr, gintptr, gintptr), (a, b, c, d, e))
++#undef TRY
++  g_error ("Callback %p takes arguments that its caller can't give", f);
++}
++#define G_CALL5(f, a, b, c, d, e, ...) \
++  g_call ((void (*) (void)) (f), (gintptr) (a), (gintptr) (b), (gintptr) (c), (gintptr) (d), (gintptr) (e))
++#define G_CALL(f, ...) G_CALL5 (f, __VA_ARGS__, 0, 0, 0, 0)
++#else
++#define G_CALL(f, ...) (f) (__VA_ARGS__)
++#endif
+--- a/gobject/gclosure.c
++++ b/gobject/gclosure.c
+@@ -23,6 +23,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "../glib/gvalgrind.h"
+ #include <string.h>
+@@ -290,7 +291,7 @@ closure_invoke_notifiers (GClosure *closure,
+ 	  ndata = closure->notifiers + CLOSURE_N_MFUNCS (closure) + n;
+ 	  closure->marshal = (GClosureMarshal) ndata->notify;
+ 	  closure->data = ndata->data;
+-	  ndata->notify (ndata->data, closure);
++	  G_CALL (ndata->notify, ndata->data, closure);
+ 	}
+       closure->marshal = NULL;
+       closure->data = NULL;
+@@ -305,7 +306,7 @@ closure_invoke_notifiers (GClosure *closure,
+ 	  ndata = closure->notifiers + CLOSURE_N_MFUNCS (closure) + closure->n_fnotifiers + n;
+ 	  closure->marshal = (GClosureMarshal) ndata->notify;
+ 	  closure->data = ndata->data;
+-	  ndata->notify (ndata->data, closure);
++	  G_CALL (ndata->notify, ndata->data, closure);
+ 	}
+       closure->marshal = NULL;
+       closure->data = NULL;
+@@ -317,7 +318,7 @@ closure_invoke_notifiers (GClosure *closure,
+       while (i--)
+ 	{
+ 	  ndata = closure->notifiers + offs + i;
+-	  ndata->notify (ndata->data, closure);
++	  G_CALL (ndata->notify, ndata->data, closure);
+ 	}
+       break;
+     case POST_NOTIFY:
+@@ -326,7 +327,7 @@ closure_invoke_notifiers (GClosure *closure,
+       while (i--)
+ 	{
+ 	  ndata = closure->notifiers + offs + i;
+-	  ndata->notify (ndata->data, closure);
++	  G_CALL (ndata->notify, ndata->data, closure);
+ 	}
+       break;
+     }
+--- a/gobject/gobject.c
++++ b/gobject/gobject.c
+@@ -22,6 +22,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include <signal.h>
+ #include <stdint.h>
+@@ -4068,7 +4069,7 @@ g_object_weak_release_all (GObject *object, gboolean release_all)
+                                          &wdata))
+         break;
+ 
+-      wdata.tuple.notify (wdata.tuple.data, object);
++      G_CALL (wdata.tuple.notify, wdata.tuple.data, object);
+ 
+       if (wdata.release_all_done)
+         break;
+--- a/gobject/gsignal.c
++++ b/gobject/gsignal.c
+@@ -1778,6 +1778,25 @@ g_signal_newv (const gchar       *signal_name,
+       ADD_CHECK (VARIANT)
+     }
+ 
++#ifdef __wasm__
++  /* Handlers may take fewer arguments than the signal has, and only libffi can
++   * call those here. So this replaces even the marshaller that was
++   * given, most often from glib-genmarshal, unless libffi may not know the type. */
++  builtin_c_marshaller = NULL;
++  if (n_params <= 7)
++    {
++      guint n_wide = 0;
++
++      for (i = 0; i < n_params; i++)
++        switch (G_TYPE_FUNDAMENTAL (param_types[i] & ~G_SIGNAL_TYPE_STATIC_SCOPE))
++          {
++          case G_TYPE_INT64: case G_TYPE_UINT64: case G_TYPE_FLOAT: case G_TYPE_DOUBLE:
++            n_wide++;
++          }
++      if (n_wide <= 2)
++        c_marshaller = NULL;
++    }
++#endif
+   if (c_marshaller == NULL)
+     {
+       if (builtin_c_marshaller)
+@@ -1832,6 +1851,10 @@ g_signal_set_va_marshaller (guint              signal_id,
+   
+   SIGNAL_LOCK ();
+   node = LOOKUP_SIGNAL_NODE (signal_id);
++#ifdef __wasm__
++  if (node && node->c_marshaller == g_cclosure_marshal_generic)
++    node = NULL;
++#endif
+   if (node)
+     {
+       node->va_marshaller = va_marshaller;
+--- a/gobject/gsourceclosure.c
++++ b/gobject/gsourceclosure.c
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "gsourceclosure.h"
+ #include "gboxed.h"
+@@ -73,7 +74,7 @@ source_closure_marshal_BOOLEAN__VOID (GClosure     *closure,
+ 
+   callback = (GSourceFunc) (marshal_data ? marshal_data : cc->callback);
+ 
+-  v_return = callback (closure->data);
++  v_return = G_CALL (callback, closure->data);
+ 
+   g_value_set_boolean (return_value, v_return);
+ }
+--- a/gobject/gtype.c
++++ b/gobject/gtype.c
+@@ -22,6 +22,7 @@
+  */
+ 
+ #include "config.h"
++#include "glib/gwasm.h"
+ 
+ #include "../glib/gvalgrind.h"
+ #include <string.h>
+@@ -1891,13 +1892,13 @@ g_type_create_instance (GType type)
+       if (pnode->data->instance.instance_init)
+ 	{
+ 	  instance->g_class = pnode->data->instance.class;
+-	  pnode->data->instance.instance_init (instance, class);
++	  G_CALL (pnode->data->instance.instance_init, instance, class);
+ 	}
+     }
+ 
+   instance->g_class = class;
+   if (node->data->instance.instance_init)
+-    node->data->instance.instance_init (instance, class);
++    G_CALL (node->data->instance.instance_init, instance, class);
+ 
+ #ifdef	G_ENABLE_DEBUG
+   IF_DEBUG (INSTANCE_COUNT)
+@@ -2004,7 +2005,7 @@ type_iface_ensure_dflt_vtable_Wm (TypeNode *iface)
+           if (iface->data->iface.vtable_init_base)
+             iface->data->iface.vtable_init_base (vtable);
+           if (iface->data->iface.dflt_init)
+-            iface->data->iface.dflt_init (vtable, (gpointer) iface->data->iface.dflt_data);
++            G_CALL (iface->data->iface.dflt_init, vtable, (gpointer) iface->data->iface.dflt_data);
+           G_WRITE_LOCK (&type_rw_lock);
+         }
+     }
+@@ -2091,7 +2092,7 @@ type_iface_vtable_iface_init_Wm (TypeNode *iface,
+     {
+       G_WRITE_UNLOCK (&type_rw_lock);
+       if (iholder->info->interface_init)
+-	iholder->info->interface_init (vtable, iholder->info->interface_data);
++	G_CALL (iholder->info->interface_init, vtable, iholder->info->interface_data);
+       G_WRITE_LOCK (&type_rw_lock);
+     }
+   
+@@ -2228,7 +2229,7 @@ type_class_init_Wm (TypeNode   *node,
+   G_WRITE_UNLOCK (&type_rw_lock);
+ 
+   if (node->data->class.class_init)
+-    node->data->class.class_init (class, (gpointer) node->data->class.class_data);
++    G_CALL (node->data->class.class_init, class, (gpointer) node->data->class.class_data);
+   
+   G_WRITE_LOCK (&type_rw_lock);
+   
