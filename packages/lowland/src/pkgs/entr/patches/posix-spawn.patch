@@ -1,0 +1,163 @@
+Start programs with posix_spawn() rather than fork().
+
+There is no fork() on this platform. entr only forks to run the command, and awk
+for -x. The handler for SIGCHLD needs the command's process ID, which arrives
+once the command has started, so the signal is held back until then.
+
+diff --git a/entr.c b/entr.c
+index fe765e4..a57bbe5 100644
+--- a/entr.c
++++ b/entr.c
+@@ -19,6 +19,7 @@
+ #include <limits.h>
+ #include <paths.h>
+ #include <signal.h>
++#include <spawn.h>
+ #include <stdbool.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -532,6 +533,10 @@ run_utility(char *argv[]) {
+ 	int pid;
+ 	int i, m;
+ 	int ret, status;
++	extern char **environ;
++	posix_spawn_file_actions_t actions;
++	posix_spawnattr_t attr;
++	sigset_t chldmask, oldmask;
+ 	struct timespec delay = { 0, 1000000 };
+ 	char **new_argv;
+ 	char *p, *arg_buf, *src;
+@@ -583,41 +588,50 @@ run_utility(char *argv[]) {
+ 		}
+ 	}
+ 
+-	pid = fork();
+-	if (pid == -1)
+-		err(1, "can't fork");
+-
+-	if (pid == 0) {
+-		/* 2J - erase the entire display
+-		 * 3J - clear scrollback buffer
+-		 * H  - set cursor position to the default
+-		 */
+-		if (clear_opt == 1)
+-			printf("\033[2J\033[H");
+-		if (clear_opt == 2)
+-			printf("\033[2J\033[3J\033[H");
+-		fflush(stdout);
+-
+-		/* Set process group so subprocess can be signaled */
+-		if (restart_opt == 1) {
+-			setpgid(0, getpid());
+-			close(STDIN_FILENO);
+-			open(_PATH_DEVNULL, O_RDONLY);
+-		}
+-		/* wait up to 1 seconds for each file to become available */
+-		for (i = 0; i < 10; i++) {
+-			ret = execvp(new_argv[0], new_argv);
+-			if (errno == ETXTBSY)
+-				nanosleep(&delay, NULL);
+-			else
+-				break;
+-		}
+-		if (ret != 0)
+-			err(1, "exec %s", new_argv[0]);
++	/* 2J - erase the entire display
++	 * 3J - clear scrollback buffer
++	 * H  - set cursor position to the default
++	 */
++	if (clear_opt == 1)
++		printf("\033[2J\033[H");
++	if (clear_opt == 2)
++		printf("\033[2J\033[3J\033[H");
++	fflush(stdout);
++
++	posix_spawn_file_actions_init(&actions);
++	posix_spawnattr_init(&attr);
++	/* proc_exit() needs child_pid, so hold SIGCHLD back until it is set */
++	sigemptyset(&chldmask);
++	sigaddset(&chldmask, SIGCHLD);
++	sigprocmask(SIG_BLOCK, &chldmask, &oldmask);
++	posix_spawnattr_setsigmask(&attr, &oldmask);
++	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK);
++	/* Set process group so subprocess can be signaled */
++	if (restart_opt == 1) {
++		posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETPGROUP);
++		posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, _PATH_DEVNULL, O_RDONLY, 0);
+ 	}
+-	child_pid = pid;
+-
+-	if (restart_opt == 0 && oneshot_opt == 0) {
++	/* wait up to 1 seconds for each file to become available */
++	for (i = 0; i < 10; i++) {
++		ret = posix_spawnp(&pid, new_argv[0], &actions, &attr, new_argv, environ);
++		if (ret == ETXTBSY)
++			nanosleep(&delay, NULL);
++		else
++			break;
++	}
++	posix_spawn_file_actions_destroy(&actions);
++	posix_spawnattr_destroy(&attr);
++	child_pid = ret == 0 ? pid : 0;
++	sigprocmask(SIG_SETMASK, &oldmask, NULL);
++	if (ret != 0) {
++		errno = ret;
++		warn("exec %s", new_argv[0]);
++		child_status = 1 << 8;
++		if (restart_opt == 0)
++			print_child_status(child_status);
++		if (oneshot_opt == 1)
++			exit(1);
++	} else if (restart_opt == 0 && oneshot_opt == 0) {
+ 		if (waitpid(child_pid, &status, 0) != -1)
+ 			child_status = status;
+ 
+diff --git a/status.c b/status.c
+index 0031da9..a6b8661 100644
+--- a/status.c
++++ b/status.c
+@@ -4,11 +4,13 @@
+  */
+ 
+ #include <err.h>
++#include <errno.h>
+ #include <fcntl.h>
+ #include <libgen.h>
+ #include <limits.h>
+ #include <pwd.h>
+ #include <signal.h>
++#include <spawn.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -26,6 +28,8 @@ start_log_filter(int safe) {
+ 	char *argv[8];
+ 	char *awk_script, *awk_script_path;
+ 	struct passwd *pw;
++	extern char **environ;
++	posix_spawn_file_actions_t actions;
+ 
+ 	awk_script = getenv("ENTR_STATUS_SCRIPT");
+ 	if ((!awk_script) || (strlen(awk_script) == 0)) {
+@@ -60,14 +64,13 @@ start_log_filter(int safe) {
+ 	if (rc == -1)
+ 		err(1, "pipe");
+ 
+-	status_pid = fork();
+-	if (status_pid == -1)
+-		err(1, "fork");
+-
+-	if (status_pid == 0) {
+-		close(status_stdin_pipe[1]);
+-		dup2(status_stdin_pipe[0], STDIN_FILENO);
+-		execvp("awk", argv);
++	posix_spawn_file_actions_init(&actions);
++	posix_spawn_file_actions_addclose(&actions, status_stdin_pipe[1]);
++	posix_spawn_file_actions_adddup2(&actions, status_stdin_pipe[0], STDIN_FILENO);
++	rc = posix_spawnp(&status_pid, "awk", &actions, NULL, argv, environ);
++	posix_spawn_file_actions_destroy(&actions);
++	if (rc != 0) {
++		errno = rc;
+ 		err(1, "could not exec %s", argv[0]);
+ 	}
+ 	close(status_stdin_pipe[0]);

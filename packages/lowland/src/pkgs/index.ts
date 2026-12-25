@@ -17,6 +17,7 @@ export { default as diffutils } from "./diffutils/recipe.ts";
 export { default as dos2unix } from "./dos2unix/recipe.ts";
 export { default as dropbear } from "./dropbear/recipe.ts";
 export { default as e2fsprogs } from "./e2fsprogs/recipe.ts";
+export { default as entr } from "./entr/recipe.ts";
 export { default as erofsUtils } from "./erofs-utils/recipe.ts";
 export { default as expat } from "./expat/recipe.ts";
 export { default as file } from "./file/recipe.ts";
