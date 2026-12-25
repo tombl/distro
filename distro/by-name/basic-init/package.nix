@@ -240,6 +240,7 @@ in
       malloc-thread = installedCheck { name = "malloc-thread"; };
       memory-abi = memoryAbiCheck;
       named-semaphore = namedSemaphoreCheck;
+      packet-socket = installedCheck { name = "packet-socket"; };
       proc-self-mem = installedCheck { name = "proc-self-mem"; };
       posix-spawn-stress = posixSpawnStressCheck;
       ptrace = installedCheck { name = "ptrace"; };
