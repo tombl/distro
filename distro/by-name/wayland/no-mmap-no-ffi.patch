@@ -1,0 +1,275 @@
+diff --git a/meson.build b/meson.build
+index 2c010be..c7a0dec 100644
+--- a/meson.build
++++ b/meson.build
+@@ -82,7 +82,6 @@ if get_option('libraries')
+ 		# Otherwise, assume that epoll(7) is supported natively.
+ 		epoll_dep = []
+ 	endif
+-	ffi_dep = dependency('libffi')
+ 
+ 	decls = [
+ 		{ 'header': 'sys/signalfd.h', 'symbol': 'SFD_CLOEXEC' },
+@@ -119,8 +118,6 @@ src_inc = include_directories('src')
+ subdir('src')
+ 
+ if get_option('libraries')
+-	subdir('cursor')
+-	subdir('egl')
+ endif
+ if get_option('tests')
+ 	subdir('tests')
+diff --git a/src/connection.c b/src/connection.c
+index 6ab20ab..060fd4f 100644
+--- a/src/connection.c
++++ b/src/connection.c
+@@ -40,7 +40,6 @@
+ #include <sys/types.h>
+ #include <sys/socket.h>
+ #include <time.h>
+-#include <ffi.h>
+ 
+ #include "wayland-util.h"
+ #include "wayland-private.h"
+@@ -1149,62 +1148,50 @@ wl_closure_lookup_objects(struct wl_closure *closure, struct wl_map *objects)
+ 	return 0;
+ }
+ 
++/*
++ * Calls a listener or request handler. libffi has no wasm port that works
++ * without JavaScript, and none is needed: a wasm function's type depends only
++ * on its arguments' value types, and every Wayland argument is an i32.
++ */
+ static void
+-convert_arguments_to_ffi(const char *signature, uint32_t flags,
+-			 union wl_argument *args,
+-			 int count, ffi_type **ffi_types, void** ffi_args)
++call_handler(void (*handler)(void), void *data, struct wl_object *target,
++	     const union wl_argument *args, int count)
+ {
++	uint32_t a[WL_CLOSURE_MAX_ARGS];
+ 	int i;
+-	const char *sig_iter;
+-	struct argument_details arg;
+ 
+-	sig_iter = signature;
+-	for (i = 0; i < count; i++) {
+-		sig_iter = get_next_argument(sig_iter, &arg);
+-
+-		switch(arg.type) {
+-		case WL_ARG_INT:
+-			ffi_types[i] = &ffi_type_sint32;
+-			ffi_args[i] = &args[i].i;
+-			break;
+-		case WL_ARG_UINT:
+-			ffi_types[i] = &ffi_type_uint32;
+-			ffi_args[i] = &args[i].u;
+-			break;
+-		case WL_ARG_FIXED:
+-			ffi_types[i] = &ffi_type_sint32;
+-			ffi_args[i] = &args[i].f;
+-			break;
+-		case WL_ARG_STRING:
+-			ffi_types[i] = &ffi_type_pointer;
+-			ffi_args[i] = &args[i].s;
+-			break;
+-		case WL_ARG_OBJECT:
+-			ffi_types[i] = &ffi_type_pointer;
+-			ffi_args[i] = &args[i].o;
+-			break;
+-		case WL_ARG_NEW_ID:
+-			if (flags & WL_CLOSURE_INVOKE_CLIENT) {
+-				ffi_types[i] = &ffi_type_pointer;
+-				ffi_args[i] = &args[i].o;
+-			} else {
+-				ffi_types[i] = &ffi_type_uint32;
+-				ffi_args[i] = &args[i].n;
+-			}
+-			break;
+-		case WL_ARG_ARRAY:
+-			ffi_types[i] = &ffi_type_pointer;
+-			ffi_args[i] = &args[i].a;
+-			break;
+-		case WL_ARG_FD:
+-			ffi_types[i] = &ffi_type_sint32;
+-			ffi_args[i] = &args[i].h;
+-			break;
+-		default:
+-			wl_abort("unknown type\n");
+-			break;
+-		}
++	_Static_assert(sizeof(union wl_argument) == sizeof(uint32_t),
++		      "every argument must be an i32");
++
++	for (i = 0; i < count; i++)
++		a[i] = args[i].u;
++
++#define U uint32_t
++	switch (count) {
++	case 0: ((void (*)(void *, struct wl_object *))handler)(data, target); break;
++	case 1: ((void (*)(void *, struct wl_object *, U))handler)(data, target, a[0]); break;
++	case 2: ((void (*)(void *, struct wl_object *, U, U))handler)(data, target, a[0], a[1]); break;
++	case 3: ((void (*)(void *, struct wl_object *, U, U, U))handler)(data, target, a[0], a[1], a[2]); break;
++	case 4: ((void (*)(void *, struct wl_object *, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3]); break;
++	case 5: ((void (*)(void *, struct wl_object *, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4]); break;
++	case 6: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5]); break;
++	case 7: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6]); break;
++	case 8: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]); break;
++	case 9: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]); break;
++	case 10: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]); break;
++	case 11: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10]); break;
++	case 12: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11]); break;
++	case 13: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12]); break;
++	case 14: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13]); break;
++	case 15: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14]); break;
++	case 16: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15]); break;
++	case 17: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15], a[16]); break;
++	case 18: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15], a[16], a[17]); break;
++	case 19: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15], a[16], a[17], a[18]); break;
++	case 20: ((void (*)(void *, struct wl_object *, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U, U))handler)(data, target, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15], a[16], a[17], a[18], a[19]); break;
++	default: wl_abort("too many arguments\n");
+ 	}
++#undef U
+ }
+ 
+ void
+@@ -1212,24 +1199,10 @@ wl_closure_invoke(struct wl_closure *closure, uint32_t flags,
+ 		  struct wl_object *target, uint32_t opcode, void *data)
+ {
+ 	int count;
+-	ffi_cif cif;
+-	ffi_type *ffi_types[WL_CLOSURE_MAX_ARGS + 2];
+-	void * ffi_args[WL_CLOSURE_MAX_ARGS + 2];
+ 	void (* const *implementation)(void);
+ 
+ 	count = arg_count_for_signature(closure->message->signature);
+ 
+-	ffi_types[0] = &ffi_type_pointer;
+-	ffi_args[0] = &data;
+-	ffi_types[1] = &ffi_type_pointer;
+-	ffi_args[1] = &target;
+-
+-	convert_arguments_to_ffi(closure->message->signature, flags, closure->args,
+-				 count, ffi_types + 2, ffi_args + 2);
+-
+-	ffi_prep_cif(&cif, FFI_DEFAULT_ABI,
+-		     count + 2, &ffi_type_void, ffi_types);
+-
+ 	implementation = target->implementation;
+ 	if (!implementation) {
+ 		wl_abort("Implementation of resource %d of %s is NULL\n",
+@@ -1240,7 +1213,7 @@ wl_closure_invoke(struct wl_closure *closure, uint32_t flags,
+ 		wl_abort("listener function for opcode %u of %s is NULL\n",
+ 			 opcode, target->interface->name);
+ 	}
+-	ffi_call(&cif, implementation[opcode], NULL, ffi_args);
++	call_handler(implementation[opcode], data, target, closure->args, count);
+ 
+ 	wl_closure_clear_fds(closure);
+ }
+diff --git a/src/meson.build b/src/meson.build
+index b3b9ea5..33b5af2 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -98,7 +98,7 @@ if get_option('libraries')
+ 			'connection.c',
+ 			'wayland-os.c'
+ 		],
+-		dependencies: [ epoll_dep, ffi_dep, rt_dep ]
++		dependencies: [ epoll_dep, rt_dep ]
+ 	)
+ 
+ 	wayland_private_dep = declare_dependency(
+@@ -176,7 +176,6 @@ if get_option('libraries')
+ 			wayland_server_protocol_h,
+ 			wayland_protocol_c,
+ 			'wayland-server.c',
+-			'wayland-shm.c',
+ 			'event-loop.c'
+ 		],
+ 		# To avoid an unnecessary SONAME bump, wayland 1.x.y produces
+@@ -184,7 +183,6 @@ if get_option('libraries')
+ 		version: '.'.join(['0', wayland_version[1], wayland_version[2]]),
+ 		dependencies: [
+ 			epoll_dep,
+-			ffi_dep,
+ 			wayland_private_dep,
+ 			wayland_util_dep,
+ 			mathlib_dep,
+@@ -198,7 +196,7 @@ if get_option('libraries')
+ 	wayland_server_dep = declare_dependency(
+ 		link_with: wayland_server,
+ 		include_directories: [ root_inc, include_directories('.') ],
+-		dependencies: [ epoll_dep, ffi_dep, mathlib_dep, threads_dep ],
++		dependencies: [ epoll_dep, mathlib_dep, threads_dep ],
+ 		sources: [
+ 			wayland_server_protocol_core_h,
+ 			wayland_server_protocol_h
+@@ -235,7 +233,6 @@ if get_option('libraries')
+ 		version: '.'.join(['0', wayland_version[1], wayland_version[2]]),
+ 		dependencies: [
+ 			epoll_dep,
+-			ffi_dep,
+ 			wayland_private_dep,
+ 			wayland_util_dep,
+ 			mathlib_dep,
+diff --git a/src/wayland-os.c b/src/wayland-os.c
+index f00ead4..f391835 100644
+--- a/src/wayland-os.c
++++ b/src/wayland-os.c
+@@ -34,7 +34,6 @@
+ #include <errno.h>
+ #include <string.h>
+ #include <sys/epoll.h>
+-#include <sys/mman.h>
+ #include <sys/un.h>
+ #ifdef HAVE_SYS_UCRED_H
+ #include <sys/ucred.h>
+@@ -231,32 +230,3 @@ wl_os_accept_cloexec(int sockfd, struct sockaddr *addr, socklen_t *addrlen)
+ 	fd = accept(sockfd, addr, addrlen);
+ 	return set_cloexec_or_close(fd);
+ }
+-
+-/*
+- * Fallback function for operating systems that don't implement
+- * mremap(MREMAP_MAYMOVE).
+- */
+-void *
+-wl_os_mremap_maymove(int fd, void *old_data, ssize_t *old_size,
+-		     ssize_t new_size, int prot, int flags)
+-{
+-	void *result;
+-
+-	/* Make sure any pending write is flushed. */
+-	if (msync(old_data, *old_size, MS_SYNC) != 0)
+-		return MAP_FAILED;
+-
+-	/* We could try mapping a new block immediately after the current one
+-	 * with MAP_FIXED, however that is not guaranteed to work and breaks
+-	 * on CHERI-enabled architectures since the data pointer will still
+-	 * have the bounds of the previous allocation.
+-	 */
+-	result = mmap(NULL, new_size, prot, flags, fd, 0);
+-	if (result == MAP_FAILED)
+-		return MAP_FAILED;
+-
+-	if (munmap(old_data, *old_size) == 0)
+-		*old_size = 0;
+-
+-	return result;
+-}
+diff --git a/src/wayland-os.h b/src/wayland-os.h
+index 068fd2f..ccd76ba 100644
+--- a/src/wayland-os.h
++++ b/src/wayland-os.h
+@@ -47,10 +47,6 @@ wl_os_epoll_create_cloexec(void);
+ int
+ wl_os_accept_cloexec(int sockfd, struct sockaddr *addr, socklen_t *addrlen);
+ 
+-void *
+-wl_os_mremap_maymove(int fd, void *old_data, ssize_t *old_size,
+-		     ssize_t new_size, int prot, int flags);
+-
+ 
+ /*
+  * The following are for wayland-os.c and the unit tests.
