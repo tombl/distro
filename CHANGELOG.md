@@ -76,3 +76,5 @@
 - Fixed a process hanging when one of its threads crashed, such as by
   overflowing the call stack, while others were waiting. A crash in any thread
   now kills the whole process with `SIGSEGV`.
+- A signal ends a program that computes without making system calls. Such a
+  program no longer keeps others from its CPU.

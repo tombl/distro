@@ -48,6 +48,19 @@ interface Platform {
   readonly parent: Endpoint | null;
   /** Ends this worker. Messages posted after this may not arrive. */
   exit(): void;
+  /**
+   * In a worker, runs `then` once this worker holds `lock`, which it does until
+   * it ends. Only a web page needs it, see `end_worker`.
+   */
+  hold(lock: string, then: () => void): void;
+  /**
+   * Terminates a worker that holds `lock`, whatever it runs, and resolves once
+   * none of its code can run any more: at once in Node and Firefox, and after
+   * 2 s in Chromium if the worker is busy. WebKit cannot stop a loop in Wasm
+   * (https://bugs.webkit.org/show_bug.cgi?id=328618), so there this may never
+   * resolve.
+   */
+  end_worker(worker: WorkerEndpoint, lock: string): Promise<void>;
   /** Returns a function that stops listening. */
   listen(endpoint: Endpoint, handlers: EndpointHandlers): () => void;
   /** Whether machine/webkit-memories.ts has a crash to work around. */
@@ -98,6 +111,23 @@ const web: Platform = {
   parent: globalThis as unknown as EventEndpoint,
   exit() {
     self.close();
+  },
+  hold(lock, then) {
+    // An error thrown in a microtask reaches the page, unlike a rejection.
+    const run = () => queueMicrotask(then);
+    navigator.locks
+      .request(lock, () => {
+        run();
+        return new Promise(() => {});
+      })
+      // Browsers refuse locks to a page whose user blocks cookies, for one.
+      .catch(run);
+  },
+  async end_worker(worker, lock) {
+    void worker.terminate();
+    // The only sign a page gets that a terminated worker has stopped. A page
+    // that may not use locks waits for ever.
+    await navigator.locks.request(lock, () => {}).catch(() => new Promise(() => {}));
   },
   listen(endpoint, { message, error }) {
     const target = endpoint as EventEndpoint;
@@ -153,6 +183,12 @@ function node(process: NodeProcess): Platform {
     parent,
     exit() {
       process.exit(0);
+    },
+    hold(_lock, then) {
+      then();
+    },
+    async end_worker(worker) {
+      await worker.terminate();
     },
     // Node's MessagePort is an EventTarget too, but that side loads undici on
     // first use, which costs each worker about 30 ms of CPU.
