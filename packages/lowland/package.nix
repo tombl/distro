@@ -115,6 +115,7 @@ let
       "getdents-inode"
       "lifecycle.erofs"
       "network-test"
+      "plain.erofs"
       "rootfs.erofs"
       "rootfs.ext4"
       "user-trap"
