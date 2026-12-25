@@ -1,5 +1,5 @@
 # What the suites run in on native Linux: a musl shell and the tools a guest has.
-# build.sh compiles each program under test from its recipe's release, with musl.
+# run.ts compiles each program under test from its recipe's release, with musl.
 {
   flake ? builtins.getFlake (toString ../../../..),
   pkgs ? flake.inputs.nixpkgs.legacyPackages.x86_64-linux,
@@ -41,6 +41,8 @@ pkgs.runCommand "suites-native" { } ''
   ln -sf ${cc}/bin/${cc.targetPrefix}cc $out/cc/cc
   # git's only library.
   ln -s ${static.zlib.dev}/include ${static.zlib}/lib $out/
+  # jq's tests need "script -e", which BusyBox doesn't have.
+  ln -s ${pkgs.util-linux}/bin/script $out/bin/
   # Everything else, and the shell, is BusyBox's.
   mkdir $out/sbin
   ln -s ${static.busybox}/bin/* $out/sbin/

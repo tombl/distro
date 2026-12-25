@@ -6,19 +6,46 @@
 //   run.ts PROGRAM... [--match REGEXP] [--native] [--out DIRECTORY] [--jobs N]
 //          [--shard I/N] [--limit SECONDS] [--update]
 
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import type { Artifact, BuildResult } from "../../src/build/index.ts";
 import { blockDevice, consoleDevice, entropyDevice } from "../../src/devices/index.ts";
-import { type Guest, guestAgent, MountFlags } from "../../src/guest/index.ts";
+import {
+  exitCode,
+  type Guest,
+  guestAgent,
+  MountFlags,
+  SystemError,
+} from "../../src/guest/index.ts";
 import { mount_overlay } from "../../src/internal/overlay.ts";
 import { bootMachine } from "../../src/machine/index.ts";
 import { build, read } from "../build.ts";
-import { extras, type Program, PROGRAMS, release, system } from "./suites.ts";
+import {
+  type Box,
+  build_command,
+  type Program,
+  PROGRAMS,
+  type Ran,
+  type RunOptions,
+  type Status,
+  suite,
+} from "./programs.ts";
+import { extras, release, system } from "./suites.ts";
 
 const { values: options, positionals } = parseArgs({
   allowPositionals: true,
@@ -40,7 +67,7 @@ for (const program of programs)
 const [shard, shards] = options.shard.split("/").map(Number) as [number, number];
 if (!(shard >= 1 && shard <= shards)) throw new Error("--shard takes I/N, such as 1/4");
 
-/** Seconds before run.sh kills a test. A guest is slower. */
+/** Seconds before a test is killed. A guest is slower. */
 const LIMIT = Number(options.limit ?? (options.native ? 90 : 900));
 
 /**
@@ -49,27 +76,22 @@ const LIMIT = Number(options.limit ?? (options.native ? 90 : 900));
  */
 const TOO_BIG: Partial<Record<Program, string[]>> = { tar: ["171", "173"] };
 
-/** How many tests one run.sh gets. Starting it costs little beside most tests. */
-const BATCH: Partial<Record<Program, number>> = {
-  coreutils: 6,
-  sed: 6,
-  grep: 6,
-  diffutils: 6,
-  findutils: 10,
-  gawk: 10,
-  tar: 6,
-};
-
 interface Result {
-  status: string;
+  status: Status;
   log: string;
 }
 type Results = Map<string, Result>;
 
-/** Something that runs a command, and gives its output, or undefined when it was too slow. */
-type Run = (argv: string[], seconds: number) => Promise<string | undefined>;
+/** A command took so long that its box must have stalled. */
+class Stalled extends Error {}
+
+interface Machine {
+  /** A box for one batch. Those of a guest share their files, and native ones don't. */
+  open(): { box: Box; discard(): void };
+  stop(): Promise<void>;
+}
 interface Side {
-  start(): Promise<{ run: Run; stop(): Promise<void> }>;
+  start(): Promise<Machine>;
 }
 
 const ENVIRONMENT = {
@@ -82,58 +104,82 @@ const ENVIRONMENT = {
   SHELL: "/bin/sh",
 };
 
-function parse(output: string, results: Results) {
-  let last: Result | undefined;
-  let log: string[] = [];
-  for (const line of output.split("\n")) {
-    const found = /^@ ([A-Z]+) (.*)$/.exec(line);
-    if (found) {
-      last = { status: found[1]!, log: "" };
-      log = [];
-      results.set(found[2]!, last);
-    } else if (line.startsWith("| ")) {
-      log.push(line.slice(2));
-    }
-    if (last && last.status !== "PASS" && !found) last.log = log.slice(-200).join("\n");
-  }
-}
+/** The end of a log, without what a terminal or JSON would mind. */
+const tail = (log: string) =>
+  log
+    .replace(/[^\t\n -~]/g, "")
+    .trimEnd()
+    .split("\n")
+    .slice(-200)
+    .map((line) => line.slice(0, 300))
+    .join("\n");
 
-async function run_parts(program: Program, parts: string[], side: Side, results: Results) {
-  const size = BATCH[program] ?? 1;
+/** Runs a suite, or those of its parts that `wanted` picks, and gives the parts. */
+async function run_suite(
+  program: Program,
+  side: Side,
+  wanted: (parts: string[]) => string[],
+  results: Results,
+): Promise<string[]> {
+  const { parts: list, run, batch: size = 1 } = suite(program);
+  let machine = await side.start();
+  const first = machine.open();
+  const parts = wanted(await list(first.box));
+  first.discard();
   const waiting: string[][] = [];
   for (let i = 0; i < parts.length; i += size) waiting.push(parts.slice(i, i + size));
   const total = waiting.length;
   let done = 0;
-  while (waiting.length) {
-    const machine = await side.start();
-    let broken = false;
-    await Promise.all(
-      Array.from({ length: Number(options.jobs) }, async () => {
-        while (!broken) {
-          const batch = waiting.shift();
-          if (!batch) return;
-          const output = await machine.run(
-            ["sh", "/run.sh", program, ...batch],
-            batch.length * LIMIT + 30,
-          );
-          if (output === undefined) {
-            broken = true;
-            if (batch.length > 1) waiting.push(...batch.map((part) => [part]));
-            else results.set(batch[0]!, { status: "ERROR", log: "stalled the machine" });
-            console.error(`${program}: ${batch.join(" ")} stalled the machine`);
-          } else {
-            const count = results.size;
-            parse(output, results);
-            if (results.size === count && !batch.some((part) => results.has(part)))
-              throw new Error(`${program}: ${batch.join(" ")} gave no result:\n${output}`);
-            if (++done % 20 === 0) console.error(`${program}: ${done} of ${total}`);
-          }
+  let scratches = 0;
+  for (;;) {
+    let stalled = false;
+    const work = async () => {
+      while (!stalled) {
+        const batch = waiting.shift();
+        if (!batch) return;
+        const { box, discard } = machine.open();
+        const scratch = `/tmp/${++scratches}`;
+        const env = { TMPDIR: scratch, HOME: scratch };
+        try {
+          await box.run(["mkdir", scratch]);
+          await run({
+            box: {
+              read: box.read,
+              run: (argv, options) =>
+                box.run(argv, { ...options, env: { ...env, ...options?.env } }),
+            },
+            parts: batch,
+            scratch,
+            limit: LIMIT,
+            report: (test, status, log = "") =>
+              results.set(test, { status, log: status === "PASS" ? "" : tail(log) }),
+          });
+          await box.run(["chmod", "-R", "u+rwx", scratch]);
+          await box.run(["rm", "-rf", scratch]);
+          if (++done % 20 === 0) console.error(`${program}: ${done} of ${total}`);
+        } catch (error) {
+          if (!(error instanceof Stalled)) throw error;
+          stalled = true;
+          console.error(`${program}: ${batch.join(" ")} stalled: ${error.message}`);
+          if (batch.length > 1) waiting.push(...batch.map((part) => [part]));
+          else results.set(batch[0]!, { status: "ERROR", log: "stalled the machine" });
+        } finally {
+          discard();
         }
-      }),
-    );
+      }
+    };
+    await Promise.all(Array.from({ length: Number(options.jobs) }, work));
     await machine.stop();
+    if (!waiting.length) return parts;
+    machine = await side.start();
   }
 }
+
+/** The command that ends another after `limit` seconds, and how long to wait for either. */
+const limited = (argv: string[], { limit, patience }: RunOptions = {}) => ({
+  argv: limit === undefined ? argv : ["timeout", "-s", "KILL", String(limit), ...argv],
+  seconds: patience ?? (limit ?? 60) + 60,
+});
 
 function guest_side(root: BuildResult): Side {
   return {
@@ -158,44 +204,78 @@ function guest_side(root: BuildResult): Side {
       await guest.mount("tmpfs", "/system/tmp", { type: "tmpfs", data: "mode=1777,size=1g" });
       await guest.enterRoot("/system");
       const decoder = new TextDecoder();
-      const setup = await guest.run([
-        "sh",
-        "-c",
-        "hostname lowland && find /out -type d -exec chown 1000:100 {} +",
+      const setup = await guest.run(["hostname", "lowland"]);
+      const owned = await guest.run([
+        ...["find", "/out", "-type", "d", "-exec", "chown", "1000:100", "{}", "+"],
       ]);
-      if (!setup.status.success) throw new Error(decoder.decode(setup.stderr));
-      return {
-        async run(argv, seconds) {
-          const timeout = new Promise<undefined>((resolve) =>
-            setTimeout(resolve, seconds * 1000).unref(),
+      for (const { status, stderr } of [setup, owned])
+        if (!status.success) throw new Error(decoder.decode(stderr));
+      const box: Box = {
+        async run(argv, options = {}) {
+          const { argv: command, seconds } = limited(argv, options);
+          const stalled = Promise.withResolvers<never>();
+          const timer = setTimeout(
+            () => stalled.reject(new Stalled(`${argv.join(" ")} took ${seconds} s`)),
+            seconds * 1000,
           );
-          const command = guest
-            .run(["/usr/bin/chroot", "--userspec=1000:100", "--groups=100", "/", ...argv], {
-              stdio: ["null", "pipe", "stdout"],
-              env: { ...ENVIRONMENT, LIMIT: String(LIMIT) },
+          const user = ["--skip-chdir", "--userspec=1000:100", "--groups=100", "/"];
+          await using stdin = options.stdin ? await guest.fs.open(options.stdin) : undefined;
+          const ran = guest
+            .run(["/usr/bin/chroot", ...user, ...command], {
+              cwd: options.cwd ?? "/out",
+              env: { ...ENVIRONMENT, ...options.env },
+              stdio: [stdin ?? "null", "pipe", options.split ? "pipe" : "stdout"],
             })
-            .then(({ stdout }) => decoder.decode(stdout))
-            .catch((error: unknown) => {
-              console.error(error);
-              return undefined;
-            });
-          return Promise.race([command, timeout]);
+            // The guest has run out of memory, say.
+            .catch((error: unknown) => Promise.reject(new Stalled(String(error))));
+          try {
+            const { status, stdout, stderr } = await Promise.race([ran, stalled.promise]);
+            return {
+              code: exitCode(status),
+              stdout: decoder.decode(stdout),
+              stderr: decoder.decode(stderr),
+            };
+          } finally {
+            clearTimeout(timer);
+          }
         },
-        stop: () => machine.close(),
+        read: (path) =>
+          guest.fs.readFile(path).then(
+            (data) => decoder.decode(data),
+            (error: unknown) => {
+              if (error instanceof SystemError && error.code === "ENOENT") return undefined;
+              throw error;
+            },
+          ),
       };
+      return { open: () => ({ box, discard() {} }), stop: () => machine.close() };
     },
   };
 }
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-/** Runs a command in a root with the musl tools from native.nix and `source` at /out. */
-function sandbox(tools: string, source: string, writable: boolean, argv: string[], env: object) {
-  const bind = writable
-    ? ["--bind", source, "/out"]
-    : ["--overlay-src", source, "--tmp-overlay", "/out"];
-  const variables = { ...ENVIRONMENT, ...env };
-  return spawn(
+/** Somewhere for native boxes to write: a tmpfs of limited size, which ends with this process. */
+const scratch_root = process.env.SUITES_SCRATCH;
+
+const scratch = (prefix: string) => mkdtempSync(join(scratch_root!, prefix));
+
+/**
+ * Runs a command in a root with the musl tools from native.nix, a source tree
+ * at /out and a writable /tmp. Gives undefined if it was killed after `seconds`.
+ */
+async function sandbox(
+  [tools, out, tmp]: [tools: string, out: string[], tmp: string],
+  argv: string[],
+  seconds: number,
+  { cwd = "/out", env, split }: RunOptions,
+  stdin?: string,
+): Promise<Ran | undefined> {
+  const directory = scratch("output-");
+  const files = ["stdout", "stderr"].map((name) => join(directory, name)) as [string, string];
+  const [stdout, stderr] = files.map((path) => openSync(path, "a")) as [number, number];
+  const input = openSync(stdin ?? "/dev/null", "r");
+  const child = spawn(
     "bwrap",
     [
       ...["--unshare-all", "--die-with-parent", "--new-session", "--uid", "1000", "--gid", "100"],
@@ -203,16 +283,21 @@ function sandbox(tools: string, source: string, writable: boolean, argv: string[
       ...["--ro-bind", "/nix/store", "/nix/store", "--ro-bind", join(tools, "bin"), "/usr/bin"],
       ...["--ro-bind", join(tools, "sbin"), "/bin"],
       ...["--ro-bind", here("etc"), "/etc", "--proc", "/proc", "--dev", "/dev"],
-      ...["--size", String(1024 ** 3), "--tmpfs", "/tmp"],
-      ...["--ro-bind", here("run.sh"), "/run.sh", "--ro-bind", here("build.sh"), "/build.sh"],
-      ...["--ro-bind", here("xargs.sh"), "/xargs.sh"],
-      ...bind,
-      ...["--chdir", "/out"],
-      ...Object.entries(variables).flatMap(([name, value]) => ["--setenv", name, String(value)]),
+      ...["--bind", tmp, "/tmp", ...out, "--chdir", cwd],
+      ...Object.entries({ ...ENVIRONMENT, ...env }).flatMap(([name, value]) => [
+        ...["--setenv", name, value],
+      ]),
       ...argv,
     ],
-    { stdio: ["ignore", "pipe", "pipe"] },
+    { stdio: [input, stdout, split ? stderr : stdout] },
   );
+  const timer = setTimeout(() => child.kill("SIGKILL"), seconds * 1000);
+  const [code] = (await once(child, "close")) as [number | null];
+  clearTimeout(timer);
+  for (const file of [input, stdout, stderr]) closeSync(file);
+  const texts = files.map((path) => readFileSync(path, "utf8")) as [string, string];
+  rmSync(directory, { recursive: true });
+  return code === null ? undefined : { code, stdout: texts[0], stderr: texts[1] };
 }
 
 const cache = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "lowland/suites");
@@ -237,7 +322,7 @@ async function unpack(program: Program, directory: string) {
     writeFileSync(join(directory, name), await read(await build(artifact)));
 }
 
-async function native_side(program: Program): Promise<{ side: Side; list: string }> {
+async function native_side(program: Program): Promise<Side> {
   mkdirSync(cache, { recursive: true });
   const nix = (file: string) =>
     execFileSync("nix", ["build", "--impure", "--no-link", "--print-out-paths", "-f", here(file)], {
@@ -249,41 +334,59 @@ async function native_side(program: Program): Promise<{ side: Side; list: string
   if (!existsSync(source)) {
     const partial = `${source}.partial`;
     await unpack(program, partial);
-    const child = sandbox(tools, partial, true, ["sh", "/build.sh", program], {
-      PATH: `${tools}/cc:/usr/bin:/bin`,
-      CORES: options.jobs,
-      CPPFLAGS: `-I${tools}/include`,
-      LDFLAGS: `-static -L${tools}/lib`,
-      // GCC 15 defaults to C23, in which `()` means no arguments. Clang defaults to this.
-      CFLAGS: "-O2 -std=gnu17",
-      NIX_HARDENING_ENABLE: "",
+    const command = build_command(program, false);
+    const box: [string, string[], string] = [tools, ["--bind", partial, "/out"], scratch("build-")];
+    const built = await sandbox(box, command, 3600, {
+      env: {
+        PATH: `${tools}/cc:/usr/bin:/bin`,
+        CORES: options.jobs,
+        CPPFLAGS: `-I${tools}/include`,
+        LDFLAGS: `-static -L${tools}/lib`,
+        // GCC 15 defaults to C23, in which `()` means no arguments. Clang defaults to this.
+        CFLAGS: "-O2 -std=gnu17",
+        NIX_HARDENING_ENABLE: "",
+      },
     });
-    let output = "";
-    child.stdout.on("data", (chunk) => (output += chunk));
-    child.stderr.on("data", (chunk) => (output += chunk));
-    const status = await new Promise((resolve) => child.once("close", resolve));
-    writeFileSync(join(cache, `${program}-native.log`), output);
-    if (status !== 0) throw new Error(`${program} failed to build\n${output.slice(-3000)}`);
+    writeFileSync(join(cache, `${program}-native.log`), built?.stdout ?? "it took an hour");
+    if (built?.code !== 0)
+      throw new Error(`${program} failed to build\n${built?.stdout.slice(-3000)}`);
     renameSync(partial, source);
   }
-  const side: Side = {
-    start: async () => ({
-      run: (argv, seconds) =>
-        new Promise((resolve) => {
-          const child = sandbox(tools, source, false, argv, { LIMIT });
-          const chunks: Buffer[] = [];
-          const timer = setTimeout(() => child.kill("SIGKILL"), seconds * 1000);
-          child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-          child.stderr.pipe(process.stderr);
-          child.once("close", (_, signal) => {
-            clearTimeout(timer);
-            resolve(signal ? undefined : Buffer.concat(chunks).toString());
-          });
-        }),
-      stop: async () => {},
-    }),
+  return {
+    start: async () => ({ open, stop: async () => {} }),
   };
-  return { side, list: readFileSync(join(source, "LIST"), "utf8") };
+
+  function open() {
+    const [upper, work, tmp] = ["upper-", "work-", "tmp-"].map(scratch) as [string, string, string];
+    const out = ["--overlay-src", source, "--overlay", upper, work, "/out"];
+    const box: Box = {
+      async run(argv, options = {}) {
+        const { argv: command, seconds } = limited(argv, options);
+        const ran = await sandbox(
+          [tools, out, tmp],
+          command,
+          seconds,
+          options,
+          options.stdin?.replace(/^\/out/, source),
+        );
+        if (!ran) throw new Stalled(`${argv.join(" ")} took ${seconds} s`);
+        return ran;
+      },
+      async read(path) {
+        const { code, stdout } = await box.run(["cat", path], { split: true });
+        return code === 0 ? stdout : undefined;
+      },
+    };
+    return {
+      box,
+      discard() {
+        for (const path of [upper, work, tmp]) {
+          execFileSync("chmod", ["-R", "u+rwx", path]);
+          rmSync(path, { recursive: true });
+        }
+      },
+    };
+  }
 }
 
 /**
@@ -350,26 +453,37 @@ function compare(program: Program, parts: Set<string>): boolean {
   return same;
 }
 
+// Native tests write to a tmpfs, as a guest's do. It goes away with this process.
+if (options.native && !scratch_root) {
+  const scratch = join(cache, "scratch");
+  mkdirSync(scratch, { recursive: true });
+  const { status } = spawnSync(
+    "bwrap",
+    [
+      ...["--die-with-parent", "--dev-bind", "/", "/"],
+      ...["--size", String(Number(options.jobs) * 1024 ** 3), "--tmpfs", scratch],
+      ...["--setenv", "SUITES_SCRATCH", scratch, process.execPath, ...process.argv.slice(1)],
+    ],
+    { stdio: "inherit" },
+  );
+  process.exit(status ?? 1);
+}
+
 const where: Where = options.native ? "native" : "lowland";
 for (const program of programs) {
   const began = performance.now();
-  let side: Side;
-  let list: string;
-  if (options.native) ({ side, list } = await native_side(program));
-  else {
-    const root = await build(system(program));
-    side = guest_side(root);
-    list = await (await root.read("/out/LIST")).text();
-  }
+  const side = options.native
+    ? await native_side(program)
+    : guest_side(await build(system(program)));
   const match = new RegExp(options.match);
-  const parts = list
-    .split(/\s+/)
-    .filter((part) => part && match.test(part))
-    .filter((part) => options.native || !TOO_BIG[program]?.includes(part))
-    .filter((_, index) => index % shards === shard - 1);
+  const wanted = (parts: string[]) =>
+    parts
+      .filter((part) => match.test(part))
+      .filter((part) => options.native || !TOO_BIG[program]?.includes(part))
+      .filter((_, index) => index % shards === shard - 1);
   const results: Results = new Map();
   const ready = performance.now();
-  await run_parts(program, parts, side, results);
+  const parts = await run_suite(program, side, wanted, results);
   const counts: Record<string, number> = {};
   for (const { status } of results.values()) counts[status] = (counts[status] ?? 0) + 1;
   console.log(

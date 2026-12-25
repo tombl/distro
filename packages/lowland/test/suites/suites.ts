@@ -7,24 +7,9 @@ import { type Artifact, exec, fetch, host, merge, tree } from "../../src/build/i
 import { config as busybox_config } from "../../src/pkgs/busybox/recipe.ts";
 import * as pkgs from "../../src/pkgs/index.ts";
 import { config_site, CONFIG_SITE, with_max_memory } from "../../src/pkgs/lib/stdenv.ts";
+import { build_command, type Program } from "./programs.ts";
 
 const { lib } = pkgs;
-
-export const PROGRAMS = [
-  "bash",
-  "busybox",
-  "coreutils",
-  "diffutils",
-  "findutils",
-  "gawk",
-  "git",
-  "grep",
-  "jq",
-  "make",
-  "sed",
-  "tar",
-] as const;
-export type Program = (typeof PROGRAMS)[number];
 
 const recipe = (program: Program, path: string) =>
   new URL(`../../src/pkgs/${program}/${path}`, import.meta.url);
@@ -82,17 +67,13 @@ function source(program: Program): Artifact {
   });
 }
 
-/** The source tree after build.sh, to go at /out. */
+/** The source tree after its build, to go at /out. */
 export function built(program: Program): Artifact {
   const { buildDeps, env, caches } = lib.ccache()(program);
   const deps = {
     bash: [pkgs.readline()],
     git: [pkgs.zlib()],
   } as Partial<Record<Program, pkgs.lib.Package[]>>;
-  const settings: Partial<Record<Program, Record<string, string>>> = {
-    // Links to git for each of its commands, which would count as copies here.
-    git: { SKIP_DASHED_BUILT_INS: "1" },
-  };
   const root = lib.stdenv();
   return exec({
     label: `${program}'s suite`,
@@ -101,13 +82,12 @@ export function built(program: Program): Artifact {
       lib.install(...buildDeps, pkgs.perl(), ...(deps[program] ?? [])),
       tree({
         [CONFIG_SITE]: config_site,
-        "/build.sh": host(new URL("build.sh", import.meta.url)),
         "/out": source(program),
       }),
     ),
     cwd: "/out",
-    env: { ...lib.BUILD_ENV, CONFIG_SITE, ...env, ...settings[program], LOWLAND: "1" },
-    argv: ["sh", "/build.sh", program],
+    env: { ...lib.BUILD_ENV, CONFIG_SITE, ...env },
+    argv: build_command(program, true),
     caches,
   });
 }
@@ -131,6 +111,8 @@ export function system(program: Program): Artifact {
       pkgs.sed(),
       pkgs.xz(),
       pkgs.zstd(),
+      // jq tests its colours with "script -e", which BusyBox doesn't have.
+      ...(program === "jq" ? [pkgs.utilLinux()] : []),
     ),
     tree({
       "/etc": host(new URL("etc/", import.meta.url)),
@@ -138,8 +120,6 @@ export function system(program: Program): Artifact {
       "/proc": directory,
       "/sys": directory,
       "/tmp": directory,
-      "/run.sh": host(new URL("run.sh", import.meta.url)),
-      "/xargs.sh": host(new URL("xargs.sh", import.meta.url)),
       "/out": built(program),
     }),
   );

@@ -17,11 +17,11 @@ doesn't say so. After a fix, `--update` records the new results. Fill in the
 cause of each new row. `--jobs N` is how many tests run at a time, and how many
 CPUs a guest has.
 
-- `build.sh` compiles a program and its tests' helpers, with its recipe's
-  patches and options in a guest, and unpatched natively.
-- `run.sh` runs parts of a suite and prints one line for each test.
+- `programs.ts` has how to build each program and its tests' helpers, which parts
+  its suite has, and how to run them and read the results.
+- `suites.ts` builds a program in a guest, with its recipe's patches.
+- `run.ts` runs the parts in a guest or a native sandbox, and compares the results.
 - `native.nix` has the native tools. It needs Nix, and `bwrap` in the `PATH`.
-- `xargs.sh` runs the xargs tests, which are written for DejaGnu.
 
 Tests run as an ordinary user, so those for root are skipped on both sides.
 A test may take 90 seconds natively, and 900 in a guest, unless `--limit` says
@@ -43,7 +43,7 @@ Most likely to matter to a script first.
 | Cause | Meaning |
 | --- | --- |
 | redirection | A redirection that can't expand, such as `cat <<<${X?message}`, crashes the shell. #617 fixed it on main. This goes when the recipe has that patch. |
-| fork | Our patches to coreutils leave out a `fork()`. `mkdir -p` and `install -d` fail in a directory that can't be read, and `sort` ignores `--compress-program`. `coreutils/no-fork-leftovers` fixes them. |
+| fork | Our patches to coreutils left out a `fork()`. `mkdir -p` and `install -d` fail in a directory that can't be read, and `sort` ignores `--compress-program`. #695 fixed them on main. These go when the recipe has its patches. |
 | speed | It starts thousands of processes, and can reach the time limit when others run beside it. |
 | pages | It expects pages of 4 KiB. Ours are 64 KiB, and a file in a tmpfs takes whole pages. |
 | ramfs | Without an MMU, the kernel's tmpfs is ramfs. It reports no size, so `df` leaves it out, and has no `SEEK_HOLE`. |
@@ -54,4 +54,4 @@ Most likely to matter to a script first.
 | kernel | It needs a `/proc/cmdline` that claims to be empty, and newer kernels give its size. Some native ones do too. |
 | agent | It expects one process called `init`. The guest agent has three. |
 | groups | The tester has one group in a guest. `bwrap` adds one that can't be assigned. |
-| native | It passes in a guest, and the native sandbox makes it fail or skip. |
+| native | It passes in a guest, and on some machines the native sandbox makes it fail or skip. |
