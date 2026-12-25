@@ -1,0 +1,17 @@
+wasm: let the host finish a garbage collection before a worker sleeps
+
+In WebKit a guest could stop for ever, or freeze its whole page. WebKit
+marks garbage with a few threads that all workers of a page share, and a
+worker that sleeps in the middle of its own collection keeps them. Any
+other collection that waits for them then never ends. A new process hung
+in new WebAssembly.Memory(), which collects first, and the page hung in a
+collection it runs by timer.
+
+A collection goes on only while its worker allocates in JavaScript or
+returns to its event loop, and a sleeping task does neither. So ask the
+host how long to wait before each wait that may be long: in
+__switch_to(), for a new task's first cpu and in the idle loop. The host
+can bound the wait, and lets the collection go on in between. With -1 the
+task sleeps at once as before.
+
+The host must provide kernel.next_wait_ms.

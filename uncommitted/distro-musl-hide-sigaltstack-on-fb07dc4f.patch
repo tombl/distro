@@ -1,0 +1,69 @@
+diff --git a/distro/by-name/musl/hide-sigaltstack.patch b/distro/by-name/musl/hide-sigaltstack.patch
+new file mode 100644
+index 00000000..f145ee88
+--- /dev/null
++++ b/distro/by-name/musl/hide-sigaltstack.patch
+@@ -0,0 +1,51 @@
++From 6457576f0d646d938effd4243168148c9dd7baed Mon Sep 17 00:00:00 2001
++From: Thomas Stokes <git@tombl.dev>
++Date: Fri, 25 Dec 2026 10:38:39 +0000
++Subject: [PATCH] wasm: hide sigaltstack()
++
++The kernel always fails it with ENOSYS: a handler runs on the engine's call
++stack, which a program cannot move. Hide it, as is done for mmap() and
++fork(), so that a program that needs it fails to build, and leave it out of
++libc.a so that configure scripts that only link it do not find it.
++
++stack_t, SA_ONSTACK and the SS_ and SIGSTKSZ constants stay. They do no harm
++on their own, and ucontext_t uses stack_t.
++---
++ include/signal.h         | 2 ++
++ src/signal/sigaltstack.c | 2 ++
++ 2 files changed, 4 insertions(+)
++
++diff --git a/include/signal.h b/include/signal.h
++index c347f861..35b8ec96 100644
++--- a/include/signal.h
+++++ b/include/signal.h
++@@ -237,7 +237,9 @@ void psignal(int, const char *);
++ 
++ #if defined(_XOPEN_SOURCE) || defined(_BSD_SOURCE) || defined(_GNU_SOURCE)
++ int killpg(pid_t, int);
+++#ifndef __wasm__
++ int sigaltstack(const stack_t *__restrict, stack_t *__restrict);
+++#endif
++ int sighold(int);
++ int sigignore(int);
++ int siginterrupt(int, int);
++diff --git a/src/signal/sigaltstack.c b/src/signal/sigaltstack.c
++index 616625c5..8ada0d14 100644
++--- a/src/signal/sigaltstack.c
+++++ b/src/signal/sigaltstack.c
++@@ -3,6 +3,7 @@
++ #include <unistd.h>
++ #include "syscall.h"
++ 
+++#ifndef __wasm__
++ int sigaltstack(const stack_t *restrict ss, stack_t *restrict old)
++ {
++ 	if (ss) {
++@@ -18,3 +19,4 @@ int sigaltstack(const stack_t *restrict ss, stack_t *restrict old)
++ 	}
++ 	return syscall(SYS_sigaltstack, ss, old);
++ }
+++#endif
++-- 
++2.55.0
++
+diff --git a/distro/by-name/musl/package.nix b/distro/by-name/musl/package.nix
+index 8e85602c..993f173a 100644
+--- a/distro/by-name/musl/package.nix
++++ b/distro/by-name/musl/package.nix
+@@ -13,6 +13,7 @@
+ 
+ pkgs.stdenvNoCC.mkDerivation {
+   name = "musl";
++  patches = [ ./hide-sigaltstack.patch ];
+   inherit src;
+ 
+   nativeBuildInputs = [ llvm-toolchain-unwrapped ];

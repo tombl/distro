@@ -1,0 +1,406 @@
+From 036ac6b60f336d31228f9fb569922644731564a0 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:47:23 +0800
+Subject: [PATCH] kernel: update to the current kernel branch
+
+The kernel now asks the host for the initial ramdisk instead of finding it in
+memory, and reports a reboot apart from a power-off. The host still ends the
+machine for both.
+
+It also brings the fixes that were waiting on the kernel's branch. A crash in
+one thread ends its whole process, a clone straight after a join or a vfork no
+longer fails, and an overlay can rename a directory that comes from its image.
+---
+ CHANGELOG.md                                  |   3 +
+ distro/by-name/basic-init/package.nix         |   5 +
+ distro/by-name/basic-init/tests/thread-trap.c | 186 ++++++++++++++++++
+ distro/by-name/linux/package.nix              |   4 +-
+ packages/lowland/src/machine/boot.ts          |  49 ++---
+ packages/lowland/src/machine/devicetree.ts    |  11 +-
+ packages/lowland/src/machine/wasm.ts          |   2 +
+ packages/lowland/src/machine/worker.ts        |   1 +
+ 8 files changed, 214 insertions(+), 47 deletions(-)
+ create mode 100644 distro/by-name/basic-init/tests/thread-trap.c
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 46b0c2dd..580fb544 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -67,3 +67,6 @@
+   transfers and resets reliable.
+ - A block storage call that throws or rejects fails only its request, which
+   the guest sees as EIO, instead of stopping the machine.
++- Fixed a process hanging when one of its threads crashed, such as by
++  overflowing the call stack, while others were waiting. A crash in any thread
++  now kills the whole process with `SIGSEGV`.
+diff --git a/distro/by-name/basic-init/package.nix b/distro/by-name/basic-init/package.nix
+index 7df6cf72..e419e8ce 100644
+--- a/distro/by-name/basic-init/package.nix
++++ b/distro/by-name/basic-init/package.nix
+@@ -266,6 +266,11 @@ in
+         source = "tests/thread-local-destructors.cpp";
+       };
+       threads = installedCheck { name = "threads"; };
++      thread-trap = installedCheck {
++        name = "thread-trap";
++        # Optimized, so that its recursion leaves the stack in linear memory alone.
++        extraFlags = "-O2";
++      };
+       syscall-64bit-args = installedCheck {
+         name = "syscall-64bit-args";
+         # The test grows its memory past 2 GiB for pointers with the sign bit set.
+diff --git a/distro/by-name/basic-init/tests/thread-trap.c b/distro/by-name/basic-init/tests/thread-trap.c
+new file mode 100644
+index 00000000..970fc1df
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/thread-trap.c
+@@ -0,0 +1,186 @@
++// A wasm trap in any thread, including the engine's stack overflow, must kill
++// the whole process with SIGSEGV, as a fault does on any other architecture.
++#include "test.h"
++
++#include <pthread.h>
++#include <signal.h>
++#include <spawn.h>
++#include <stdint.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++extern char **environ;
++
++static volatile int depth;
++
++// Keeps nothing on the stack in linear memory, so that the engine's own call
++// stack is what runs out.
++static __attribute__((noinline)) int recurse(int n)
++{
++	depth = n;
++	if (n < 0)
++		return 0;
++	return recurse(n + 1) + depth;
++}
++
++static void overflow(void)
++{
++	depth = recurse(0);
++}
++
++static void unreachable(void)
++{
++	__builtin_trap();
++}
++
++static void out_of_bounds(void)
++{
++	*(volatile int *)(UINTPTR_MAX - 15) = 1;
++}
++
++static const struct {
++	const char *name;
++	void (*run)(void);
++} traps[] = {
++	{ "overflow", overflow },
++	{ "unreachable", unreachable },
++	{ "out-of-bounds", out_of_bounds },
++};
++
++static void *trap_thread(void *trap)
++{
++	traps[(intptr_t)trap].run();
++	return NULL;
++}
++
++static void *blocked_thread(void *unused)
++{
++	(void)unused;
++	for (;;)
++		pause();
++}
++
++static void start(pthread_t *thread, void *(*fn)(void *), void *arg)
++{
++	if (pthread_create(thread, NULL, fn, arg) != 0)
++		_exit(2);
++}
++
++// Who traps, and what the rest of the process is doing.
++static void alone(intptr_t trap)
++{
++	traps[trap].run();
++}
++
++static void main_beside_blocked(intptr_t trap)
++{
++	pthread_t blocked;
++
++	start(&blocked, blocked_thread, NULL);
++	traps[trap].run();
++}
++
++static void thread_being_joined(intptr_t trap)
++{
++	pthread_t thread;
++
++	start(&thread, trap_thread, (void *)trap);
++	pthread_join(thread, NULL);
++}
++
++static void thread_beside_blocked(intptr_t trap)
++{
++	pthread_t blocked, thread;
++
++	start(&blocked, blocked_thread, NULL);
++	start(&thread, trap_thread, (void *)trap);
++	pthread_join(blocked, NULL);
++}
++
++static void thread_after_main_exits(intptr_t trap)
++{
++	pthread_t thread;
++
++	start(&thread, trap_thread, (void *)trap);
++	pthread_exit(NULL);
++}
++
++static const struct {
++	const char *name;
++	void (*run)(intptr_t trap);
++} scenarios[] = {
++	{ "the only thread", alone },
++	{ "main, beside a blocked thread", main_beside_blocked },
++	{ "a thread main is joining", thread_being_joined },
++	{ "a thread beside a blocked one", thread_beside_blocked },
++	{ "a thread, after main exits", thread_after_main_exits },
++};
++
++#define COUNT(array) (sizeof(array) / sizeof((array)[0]))
++
++static int check(char *self, size_t scenario, size_t trap)
++{
++	char scenario_arg[8], trap_arg[8];
++	char *argv[] = { self, scenario_arg, trap_arg, NULL };
++	siginfo_t info;
++	int status, ret;
++	pid_t pid;
++
++	snprintf(scenario_arg, sizeof(scenario_arg), "%zu", scenario);
++	snprintf(trap_arg, sizeof(trap_arg), "%zu", trap);
++	ret = posix_spawn(&pid, self, NULL, NULL, argv, environ);
++	if (ret) {
++		errno = ret;
++		test_perror("posix_spawn");
++	}
++
++	// SIGCHLD is blocked, so this waits for the child to die, but not for
++	// ever: a child left hanging fails the test.
++	sigset_t set;
++	const struct timespec limit = { .tv_sec = 20 };
++	sigemptyset(&set);
++	sigaddset(&set, SIGCHLD);
++	if (sigtimedwait(&set, &info, &limit) == -1) {
++		printf("FAIL %s: %s: still running\n", scenarios[scenario].name,
++		       traps[trap].name);
++		kill(pid, SIGKILL);
++		if (waitpid(pid, &status, 0) != pid)
++			test_perror("waitpid");
++		// The kill raised a SIGCHLD of its own.
++		sigtimedwait(&set, &info, &(struct timespec){ 0 });
++		return 1;
++	}
++	if (waitpid(pid, &status, 0) != pid)
++		test_perror("waitpid");
++	if (!WIFSIGNALED(status) || WTERMSIG(status) != SIGSEGV) {
++		printf("FAIL %s: %s: status %#x, want SIGSEGV\n",
++		       scenarios[scenario].name, traps[trap].name, status);
++		return 1;
++	}
++	printf("ok %s: %s\n", scenarios[scenario].name, traps[trap].name);
++	return 0;
++}
++
++int main(int argc, char *argv[])
++{
++	sigset_t set;
++	int failures = 0;
++
++	if (argc == 3) {
++		scenarios[atoi(argv[1])].run(atoi(argv[2]));
++		_exit(3);
++	}
++
++	sigemptyset(&set);
++	sigaddset(&set, SIGCHLD);
++	if (sigprocmask(SIG_BLOCK, &set, NULL) == -1)
++		test_perror("sigprocmask");
++
++	for (size_t scenario = 0; scenario < COUNT(scenarios); scenario++)
++		for (size_t trap = 0; trap < COUNT(traps); trap++)
++			failures += check("/init", scenario, trap);
++	if (failures)
++		test_fail("a trap did not kill its process with SIGSEGV");
++
++	test_pass();
++}
+diff --git a/distro/by-name/linux/package.nix b/distro/by-name/linux/package.nix
+index 6a3c9228..fabecec8 100644
+--- a/distro/by-name/linux/package.nix
++++ b/distro/by-name/linux/package.nix
+@@ -10,8 +10,8 @@
+     passthru.commitDate = "2026-12-25";
+     owner = "tombl";
+     repo = "linux";
+-    rev = "16e06e42ad41cc560eb4a7c6a1f7cb3459a25fc2";
+-    hash = "sha256-dK3tuMaChGBKkHpzNnaWVFKa3N+DABo8pgtdPfZuqEA=";
++    rev = "be70ec941bbfd40ba83c594208922bc4f46b2f22";
++    hash = "sha256-/LvqUlbt1pDAVmhSabDmGabdrbi/gkcI66260ZbZeNs=";
+   },
+ }:
+ 
+diff --git a/packages/lowland/src/machine/boot.ts b/packages/lowland/src/machine/boot.ts
+index e466cf79..600e8bdd 100644
+--- a/packages/lowland/src/machine/boot.ts
++++ b/packages/lowland/src/machine/boot.ts
+@@ -192,10 +192,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+   try {
+     const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
+     const initcpio = options.initcpio ? await options.initcpio : undefined;
+-    const module_pages = Number(memory_type.minimum);
+-    const initcpio_addr = module_pages * PAGE_SIZE;
+     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
+-      module_pages + Math.ceil((initcpio?.byteLength ?? 0) / PAGE_SIZE),
++      Number(memory_type.minimum),
+       KERNEL_MEMORY_MAXIMUM_PAGES,
+     );
+ 
+@@ -220,25 +218,13 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+     };
+ 
+     Object.assign(devicetree, bus.describe());
+-    const memory_reservations: { address: number; size: number }[] = [];
+-
+-    if (initcpio) {
+-      const chosen = devicetree.chosen as DeviceTreeNode;
+-      chosen["linux,initrd-start"] = initcpio_addr;
+-      chosen["linux,initrd-end"] = initcpio_addr + initcpio.byteLength;
+-      new Uint8Array(wasm_memory.buffer).set(
+-        new Uint8Array(initcpio.buffer, initcpio.byteOffset, initcpio.byteLength),
+-        initcpio_addr,
+-      );
+-      memory_reservations.push({
+-        address: initcpio_addr,
+-        size: initcpio.byteLength,
+-      });
+-    }
+-
+     (devicetree.chosen as DeviceTreeNode).sections = sections;
+ 
+-    const generated_devicetree = generate_devicetree(devicetree, memory_reservations);
++    // The kernel asks for a blob's size with no buffer, then for its contents.
++    const boot_blob = (blob: Uint8Array) => (buf: number, size: number) => {
++      if (size !== 0) new Uint8Array(wasm_memory.buffer, buf >>> 0, size >>> 0).set(blob);
++      return blob.byteLength;
++    };
+ 
+     // The imports must exist before instantiation returns the instance they
+     // call back into, but they only run once exports.boot() starts the kernel.
+@@ -271,6 +257,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+             case "terminate_machine":
+               switch (message.reason) {
+                 case MachineTerminationReason.Clean:
++                case MachineTerminationReason.Reboot:
+                   void finish();
+                   break;
+                 case MachineTerminationReason.Panic:
+@@ -340,21 +327,13 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
+     const imports = {
+       env: { memory: wasm_memory },
+       boot: {
+-        get_devicetree: (buf, size) => {
+-          const address = buf >>> 0;
+-          const capacity = size >>> 0;
+-          if (address === 0 && capacity === 0) return generated_devicetree.byteLength;
+-          assert(capacity >= generated_devicetree.byteLength, "Device tree truncated");
+-          new Uint8Array(wasm_memory.buffer).set(generated_devicetree, address);
+-          return generated_devicetree.byteLength;
+-        },
+-        get_initramfs: (buf, size) => {
+-          const address = buf >>> 0;
+-          const capacity = size >>> 0;
+-          assert(capacity >= initramfs.byteLength, "Initramfs truncated");
+-          new Uint8Array(wasm_memory.buffer).set(initramfs, address);
+-          return initramfs.byteLength;
+-        },
++        get_devicetree: boot_blob(generate_devicetree(devicetree)),
++        get_initramfs: boot_blob(initramfs),
++        get_initrd: boot_blob(
++          initcpio
++            ? new Uint8Array(initcpio.buffer, initcpio.byteOffset, initcpio.byteLength)
++            : new Uint8Array(),
++        ),
+       },
+       kernel: kernel_imports({
+         memory: wasm_memory,
+diff --git a/packages/lowland/src/machine/devicetree.ts b/packages/lowland/src/machine/devicetree.ts
+index f78f5f42..a1225a04 100644
+--- a/packages/lowland/src/machine/devicetree.ts
++++ b/packages/lowland/src/machine/devicetree.ts
+@@ -47,10 +47,7 @@ function align(bytes: Bytes, alignment: number) {
+   }
+ }
+ 
+-export function generate_devicetree(
+-  tree: DeviceTreeNode,
+-  memory_reservations: { address: number; size: number }[],
+-) {
++export function generate_devicetree(tree: DeviceTreeNode) {
+   const bytes = new Bytes(1024);
+   const strings: Record<string, Allocated<Property>[]> = {};
+   const header = bytes.alloc(FdtHeader);
+@@ -127,12 +124,6 @@ export function generate_devicetree(
+   align(bytes, 8);
+ 
+   header.value.off_mem_rsvmap = bytes.length;
+-  for (const { address, size } of memory_reservations) {
+-    bytes.alloc(FdtReserveEntry).value = {
+-      address: BigInt(address),
+-      size: BigInt(size),
+-    };
+-  }
+   bytes.alloc(FdtReserveEntry).value = { address: 0n, size: 0n };
+ 
+   const begin_dt_struct = bytes.length;
+diff --git a/packages/lowland/src/machine/wasm.ts b/packages/lowland/src/machine/wasm.ts
+index bc5990d8..18256bb0 100644
+--- a/packages/lowland/src/machine/wasm.ts
++++ b/packages/lowland/src/machine/wasm.ts
+@@ -157,6 +157,7 @@ export type UserMemory = (typeof UserMemory)[keyof typeof UserMemory];
+ export const MachineTerminationReason = {
+   Clean: 0,
+   Panic: 1,
++  Reboot: 2,
+ } as const;
+ 
+ /** Values for the kernel.terminate_machine guest/host ABI. */
+@@ -168,6 +169,7 @@ export interface Imports {
+   boot: {
+     get_devicetree(buf: number, size: number): number;
+     get_initramfs(buf: number, size: number): number;
++    get_initrd(buf: number, size: number): number;
+   };
+   kernel: {
+     breakpoint(): void;
+diff --git a/packages/lowland/src/machine/worker.ts b/packages/lowland/src/machine/worker.ts
+index 2d46b011..060c9c0d 100644
+--- a/packages/lowland/src/machine/worker.ts
++++ b/packages/lowland/src/machine/worker.ts
+@@ -677,6 +677,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
+     boot: {
+       get_devicetree: unavailable,
+       get_initramfs: unavailable,
++      get_initrd: unavailable,
+     },
+     user: user.imports,
+     kernel: kernel_imports({
+-- 
+2.55.0
+

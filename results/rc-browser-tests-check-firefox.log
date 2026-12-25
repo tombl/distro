@@ -1,0 +1,429 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+these 2 derivations will be built:
+  /nix/store/zjdwch5mhwp1a8drffmb59lan9ccp8bf-playwright-browsers.drv
+  /nix/store/wfzwa21pmd1vw085qa11102il2sv2m8p-browser-tests-firefox-0.0.0.drv
+these 109 paths will be fetched (205.6 MiB download, 628.0 MiB unpacked):
+  /nix/store/s50b2q182six0lm4m18w0g3lalx03k24-abseil-cpp-20260817.0
+  /nix/store/w4wcrdzp7rz777wn1wsz9ic25pr6w4w2-bluez-5.87
+  /nix/store/dc24wrzfb44xzb29lrwjmcvkr426q8bw-cdparanoia-iii-10.2
+  /nix/store/rsdkmq169cc8ds80jwl5mk4w3bpr0vky-cjson-1.7.19
+  /nix/store/5lpg7j8y8lf8c4zv318yi4rmgyn5yhip-curl-8.22.0-bin
+  /nix/store/lbvvv07w1kbxifkdswpl0ifn7sdcfcan-dav1d-1.5.3
+  /nix/store/2wry2xqrlwbff2dyvh7rglm0520jnsxg-ell-0.83
+  /nix/store/ffd7nw6xfksqhg381ic9l373jlsjm0b8-fdk-aac-2.0.3
+  /nix/store/pqqy3pjk72kfq4hyb3fzxdh954awg65g-ffado-2.5.0
+  /nix/store/xm2gnhglb8l8rw1ch6dg4mw0sqb1nk7n-ffmpeg-headless-9.0.2-data
+  /nix/store/hzig36pp5m4sb1lv8fhf2ynhfhv54qg4-ffmpeg-headless-9.0.2-lib
+  /nix/store/ns4gv6scdc4ylrf8x6brcrj8qbrby729-fftw-double-3.3.11
+  /nix/store/8cz3j0mwa34pl8w9bxw5a3n1sjzc2x3b-fftw-single-3.3.11
+  /nix/store/4s3dwj674yni7nlcri47k03g4y2wf8z3-flac-1.5.0
+  /nix/store/65khvcs7vbw9xgaydwlxizafgpvl7iga-gdk-pixbuf-2.44.8
+  /nix/store/w31zgyvxajp9sxi12h57cyyqwk473w08-giflib-6.1.3
+  /nix/store/vsvwra9379l4jk7qgrza5ng36g720z6n-gobject-introspection-1.86.0
+  /nix/store/4bg2r9rbk52d8dk5zg6v610hq1z3ws9k-graphene-1.10.8
+  /nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7
+  /nix/store/vcz8srac2kcxrnb8pa5bzaazxm581i98-gstreamer-1.28.7
+  /nix/store/r6azrvmzvvmcx9k74crac9kpqirnr9qf-gtk+3-3.24.52
+  /nix/store/ff3ilz57nlyr3cdpq52l3jgzrlr97jjr-iso-codes-4.20.1
+  /nix/store/kw9gc3ngdnifi75rg9j35qs94vblp3ys-json-glib-1.10.8
+  /nix/store/zb9rd5lni5cij4kljm97l1xjlhjv8nln-lame-4.0-lib
+  /nix/store/nkx33y7l8w9rfn3dw3p2d82q6mvk49i6-lcms2-2.19.1
+  /nix/store/lbs2v7cns7rz4nscvf2hhmc966na54qj-ldacbt-2.0.72
+  /nix/store/xj39gifjxb531dk7rfkld0sg4wfz6w3q-lerc-4.2.0
+  /nix/store/9rrbavk1yrmi9ww0321pplw9q9brh1km-libao-1.2.2
+  /nix/store/ajzrc8n8fksmaclsa0cggfv3804dk269-libaom-3.15.1
+  /nix/store/qjpvjcqwgxds7j3qjm06a8n7icw31hld-libass-0.17.4
+  /nix/store/mb56hccnhgymkb1avy5ilp90v8c7lbdq-libavc1394-0.5.4
+  /nix/store/vll2pn01zaifc4q3ph44hamv536hfg63-libbluray-1.4.1
+  /nix/store/xpxdff4887cz7ranlr9fks5n9ra062aw-libcamera-0.7.2
+  /nix/store/cvgylahgsdlmn0w42bmyw942yl5ckj44-libcanberra-0.30
+  /nix/store/1kv87cpja1kc821flcky6yy93dyhk8fk-libcap-2.78-lib
+  /nix/store/yha6fi7gasymz6ykmii7xhxjb40h5x2j-libconfig-1.8.2
+  /nix/store/39nhjpfdlqkfv14fh65ch7a52r76zq0r-libdeflate-1.26
+  /nix/store/kg06wnwzl079xhr962lqwkpsff3j9ahz-libebur128-1.2.6
+  /nix/store/k274l0cbb88vbfgfq2kr289pb6i2v413-libepoxy-1.5.10
+  /nix/store/xakprw3r92nxycgsa4ji4fz4jbbm13vg-libfreeaptx-0.2.2
+  /nix/store/5c86fvqjgg1b4qp2m7c4p82x7sdl9nzy-libical-3.0.20
+  /nix/store/l8lrcjnfm4q53c3bxiv14h2l653kjyr8-libiec61883-1.2.0
+  /nix/store/ybbna0k6p9rhqya8shf3iamx0azz4bkp-libjack2-1.9.22
+  /nix/store/aliq9nclm4w66msq9mkjhhv2lg98al2c-libjpeg-turbo-3.2.0
+  /nix/store/m7ylq094pybfgnsihkjk1zz2chlzgq4x-liblc3-1.1.3
+  /nix/store/qfqz1niw8rdhcpkpvhwf5paj3zbyvikf-libmad-0.15.1b
+  /nix/store/r4a1sv23s1w10qdnhdx2479fnkcz6pyy-libmpg123-1.33.7
+  /nix/store/hzz87nfp177x9ydl00q6wdb35qlmmz00-libmysofa-1.3.5
+  /nix/store/xqpbvavnjkz7739z5pzfdspa9zwlw7gq-libogg-1.3.6
+  /nix/store/pb2c8pnlh2m26nk2dac5xxak46g4aia2-libopenmpt-0.8.9
+  /nix/store/zllvn25rjq0xcbaxigy1w3qycd5nf4y6-libopus-1.6.1
+  /nix/store/ls0is10lli2hdyzqfp6kqfj1mvcpmkd7-libpulseaudio-17.0
+  /nix/store/a9yd3hdq2vhg5iipzv2rrz4llm7k78vh-libraw1394-2.1.2
+  /nix/store/wcafvjc2f3mdxqxrl4vh8dsa38kzim7f-librist-0.2.11
+  /nix/store/imwlqq779vhgq86xcw47grn6py9vngj9-libsamplerate-0.2.2
+  /nix/store/a0igfras3f519i9rddwaqfh3bx0xl0wb-libsndfile-1.2.2
+  /nix/store/lv20k7gyy31wlrmylw2rdqid0i5084wz-libsoup-3.8.0
+  /nix/store/cy4mcxgjx8mwj0k7kkgwp580hnvcblx6-libssh-0.12.2
+  /nix/store/jp2v8jndwripa6jr0w1y27mdyz5lsjs7-libtheora-1.2.0
+  /nix/store/3qkanq69zl9vrxbk0j38mdpr6fw0likc-libtiff-4.7.2
+  /nix/store/ikv3piky8wgm9ia0yfb9hi7hmky36z4y-libunwind-1.8.3
+  /nix/store/k0ac9glg0y925lxx2hs52b22ragnrglg-libusb-1.0.30
+  /nix/store/dcjhm8icbjp3mp0hlriqjmmmv3y9asg0-libva-2.24.1
+  /nix/store/05g15qq65fwabmlpaxhm7ihvqn8ihjmz-libva-minimal-2.24.1
+  /nix/store/cz1kyaqpw21ykdd8hmvsr9lxr953lygc-libvmaf-3.0.0
+  /nix/store/sna9yw41jddpb2wbnp6v8a5cdj2xm8v5-libvorbis-1.3.7
+  /nix/store/y7cjssj9ms0x61rdw33p7lfbwh579v2v-libvpx-1.17.0
+  /nix/store/48jp3zrc8rsgn441kfrk0dfx3n11ph26-libwebp-1.6.0
+  /nix/store/xg48dl68ar4ivqlid9rbdi3wz1q33fv6-libwebp-1.6.0
+  /nix/store/12c7cfgyy0mrwya6vizqs6bzfvp4fgdc-libxcursor-1.2.3
+  /nix/store/fgasngx36cpqjg6mjfjwjc9yzdx7zg81-libxinerama-1.1.6
+  /nix/store/dz8k35v4n82v0fr0a9jqlmlp1prz5fwr-libxv-1.0.13
+  /nix/store/15c5vkz8dsk3hrzpvlbc7pp0imgsslky-libyaml-0.2.5
+  /nix/store/rimm8a3m34yr31hp1pv9824l7nzck22y-libyuv-1908
+  /nix/store/milyn4x2925hfnsky3cfmqw49r8s0wq6-lilv-0.28.0
+  /nix/store/gf2iqp3d6959czjzbp8ppf6587r8d65p-lttng-ust-2.15.1
+  /nix/store/344r5869h2wrwny2whias302nls8aqsp-mbedtls-3.6.7
+  /nix/store/0qpmcf9gly26nfyyycpl5n9bk5mzbw5v-mpg123-1.33.7
+  /nix/store/2p3snqcv64488bywjdnbv1c3h6i04xb0-ocl-icd-2.3.5
+  /nix/store/asnxrxichhr7h1cg9p50kw655i2yfr92-openapv-1.1.2.0
+  /nix/store/qcffqk8kv1in82vljq29axa595ynk7qb-openfec-1.4.2.12
+  /nix/store/mg0l0ca5jg3f4sqjv6f25c4dk9d81mk7-openjpeg-2.5.4
+  /nix/store/cd10p6x6gmf6qp7p9v4sgxd0s0ipvq6a-opusfile-0.12
+  /nix/store/l4dqzj63fllqr4xk9dkdkyri74602kz6-orc-0.4.44
+  /nix/store/wfi1i34azyilqvh1q74fbr0p5rc78fmq-pipewire-1.6.9
+  /nix/store/dr9brb05xgnn445w0qaka3w5zfjz59gi-playwright-firefox
+  /nix/store/3wsq7ial3vxsc0p2iwjrhr6vfvmw2wgl-roc-toolkit-0.4.0
+  /nix/store/z2lc281ajq3jcgf68h6fms0nz5vj9m96-sbc-2.2
+  /nix/store/k3sjsf9zs4idrl7r5iv00di7cngs1f5v-serd-0.32.10
+  /nix/store/n8ak2fkin2f5rng4zh4sh0yf49v73syh-sord-0.16.22
+  /nix/store/7wpygdspn03kqp18yviywprckvvapkz1-sox-14.4.2-unstable-2021-05-09-lib
+  /nix/store/m898ik5yg008bq4g1n6gnixsnqhyh506-soxr-0.1.3
+  /nix/store/cz4933y97lxx4m69bli6cwfq6r548y4c-spandsp-0.0.6
+  /nix/store/j0ygkbxibghd91ybsy6kw9l3h6sxnl9n-speex-1.2.1
+  /nix/store/yggn2sv9jzkm9i4gfmx4sgly0awcd3jc-speexdsp-1.2.1
+  /nix/store/09dr4vql7n99k39lix142dsyl41p0ffv-sratom-0.6.22
+  /nix/store/5ky7c330gacmbaydqa46lg2q6qwpy7bl-srt-1.5.6
+  /nix/store/rgp8chq7s00hf9gi9v99wcgcbivd7xkq-svt-av1-4.1.0
+  /nix/store/hzjwpqwc8xlg8yqgcdlpi9dzj253lw09-tinysparql-3.11.1
+  /nix/store/p4ywwlssdqw087v10xwyl3vq1kycl7sq-v4l-utils-1.32.0
+  /nix/store/ba1ni0kw45bahlgkipghbncb42lm0lss-vid.stab-1.1.2
+  /nix/store/lfpmwdx9nf79msd5rz9nwdrkg9nv927z-wavpack-5.9.0
+  /nix/store/ak65gvab101agzj1q3za6imly957wd3d-webrtc-audio-processing-2.1
+  /nix/store/qf2ykvjn9z38aah27vb4dlzvg20mass7-x264-0-unstable-2025-09-10-lib
+  /nix/store/qhndvr2sqh9hcqbmb817f5hkidsrwwdf-x265-4.2
+  /nix/store/5hi9w7n1i38m2j11qsc8ls2jgxg8iky4-xvidcore-1.3.7
+  /nix/store/my6q0l633rqfb2azdrimgvjs40s8k0rp-zimg-3.0.6
+  /nix/store/kwp4qqwxzrjwjnr6l5r5amysil401acs-zix-0.8.2
+  /nix/store/0ycg7473h5i8ri1cx0gygs66n9cyljyd-zvbi-0.2.45
+copying path '/nix/store/5lpg7j8y8lf8c4zv318yi4rmgyn5yhip-curl-8.22.0-bin' from 'https://cache.nixos.org'...
+copying path '/nix/store/dcjhm8icbjp3mp0hlriqjmmmv3y9asg0-libva-2.24.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/12c7cfgyy0mrwya6vizqs6bzfvp4fgdc-libxcursor-1.2.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/ff3ilz57nlyr3cdpq52l3jgzrlr97jjr-iso-codes-4.20.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/ffd7nw6xfksqhg381ic9l373jlsjm0b8-fdk-aac-2.0.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/8cz3j0mwa34pl8w9bxw5a3n1sjzc2x3b-fftw-single-3.3.11' from 'https://cache.nixos.org'...
+copying path '/nix/store/kg06wnwzl079xhr962lqwkpsff3j9ahz-libebur128-1.2.6' from 'https://cache.nixos.org'...
+copying path '/nix/store/lbs2v7cns7rz4nscvf2hhmc966na54qj-ldacbt-2.0.72' from 'https://cache.nixos.org'...
+copying path '/nix/store/k274l0cbb88vbfgfq2kr289pb6i2v413-libepoxy-1.5.10' from 'https://cache.nixos.org'...
+copying path '/nix/store/xakprw3r92nxycgsa4ji4fz4jbbm13vg-libfreeaptx-0.2.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/aliq9nclm4w66msq9mkjhhv2lg98al2c-libjpeg-turbo-3.2.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/hzz87nfp177x9ydl00q6wdb35qlmmz00-libmysofa-1.3.5' from 'https://cache.nixos.org'...
+copying path '/nix/store/m7ylq094pybfgnsihkjk1zz2chlzgq4x-liblc3-1.1.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/zllvn25rjq0xcbaxigy1w3qycd5nf4y6-libopus-1.6.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/fgasngx36cpqjg6mjfjwjc9yzdx7zg81-libxinerama-1.1.6' from 'https://cache.nixos.org'...
+copying path '/nix/store/k0ac9glg0y925lxx2hs52b22ragnrglg-libusb-1.0.30' from 'https://cache.nixos.org'...
+copying path '/nix/store/rgp8chq7s00hf9gi9v99wcgcbivd7xkq-svt-av1-4.1.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/vll2pn01zaifc4q3ph44hamv536hfg63-libbluray-1.4.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/qjpvjcqwgxds7j3qjm06a8n7icw31hld-libass-0.17.4' from 'https://cache.nixos.org'...
+copying path '/nix/store/qhndvr2sqh9hcqbmb817f5hkidsrwwdf-x265-4.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/0ycg7473h5i8ri1cx0gygs66n9cyljyd-zvbi-0.2.45' from 'https://cache.nixos.org'...
+copying path '/nix/store/m898ik5yg008bq4g1n6gnixsnqhyh506-soxr-0.1.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/a9yd3hdq2vhg5iipzv2rrz4llm7k78vh-libraw1394-2.1.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/qf2ykvjn9z38aah27vb4dlzvg20mass7-x264-0-unstable-2025-09-10-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/lbvvv07w1kbxifkdswpl0ifn7sdcfcan-dav1d-1.5.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/asnxrxichhr7h1cg9p50kw655i2yfr92-openapv-1.1.2.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/my6q0l633rqfb2azdrimgvjs40s8k0rp-zimg-3.0.6' from 'https://cache.nixos.org'...
+copying path '/nix/store/j0ygkbxibghd91ybsy6kw9l3h6sxnl9n-speex-1.2.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/yha6fi7gasymz6ykmii7xhxjb40h5x2j-libconfig-1.8.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/2p3snqcv64488bywjdnbv1c3h6i04xb0-ocl-icd-2.3.5' from 'https://cache.nixos.org'...
+copying path '/nix/store/cy4mcxgjx8mwj0k7kkgwp580hnvcblx6-libssh-0.12.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/mb56hccnhgymkb1avy5ilp90v8c7lbdq-libavc1394-0.5.4' from 'https://cache.nixos.org'...
+copying path '/nix/store/l8lrcjnfm4q53c3bxiv14h2l653kjyr8-libiec61883-1.2.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/ba1ni0kw45bahlgkipghbncb42lm0lss-vid.stab-1.1.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/5hi9w7n1i38m2j11qsc8ls2jgxg8iky4-xvidcore-1.3.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/5ky7c330gacmbaydqa46lg2q6qwpy7bl-srt-1.5.6' from 'https://cache.nixos.org'...
+copying path '/nix/store/05g15qq65fwabmlpaxhm7ihvqn8ihjmz-libva-minimal-2.24.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/p4ywwlssdqw087v10xwyl3vq1kycl7sq-v4l-utils-1.32.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/z2lc281ajq3jcgf68h6fms0nz5vj9m96-sbc-2.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/2wry2xqrlwbff2dyvh7rglm0520jnsxg-ell-0.83' from 'https://cache.nixos.org'...
+copying path '/nix/store/5c86fvqjgg1b4qp2m7c4p82x7sdl9nzy-libical-3.0.20' from 'https://cache.nixos.org'...
+copying path '/nix/store/xm2gnhglb8l8rw1ch6dg4mw0sqb1nk7n-ffmpeg-headless-9.0.2-data' from 'https://cache.nixos.org'...
+copying path '/nix/store/y7cjssj9ms0x61rdw33p7lfbwh579v2v-libvpx-1.17.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/4bg2r9rbk52d8dk5zg6v610hq1z3ws9k-graphene-1.10.8' from 'https://cache.nixos.org'...
+copying path '/nix/store/dc24wrzfb44xzb29lrwjmcvkr426q8bw-cdparanoia-iii-10.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/dz8k35v4n82v0fr0a9jqlmlp1prz5fwr-libxv-1.0.13' from 'https://cache.nixos.org'...
+copying path '/nix/store/l4dqzj63fllqr4xk9dkdkyri74602kz6-orc-0.4.44' from 'https://cache.nixos.org'...
+copying path '/nix/store/xqpbvavnjkz7739z5pzfdspa9zwlw7gq-libogg-1.3.6' from 'https://cache.nixos.org'...
+copying path '/nix/store/pqqy3pjk72kfq4hyb3fzxdh954awg65g-ffado-2.5.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/1kv87cpja1kc821flcky6yy93dyhk8fk-libcap-2.78-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/ikv3piky8wgm9ia0yfb9hi7hmky36z4y-libunwind-1.8.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/15c5vkz8dsk3hrzpvlbc7pp0imgsslky-libyaml-0.2.5' from 'https://cache.nixos.org'...
+copying path '/nix/store/gf2iqp3d6959czjzbp8ppf6587r8d65p-lttng-ust-2.15.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/rimm8a3m34yr31hp1pv9824l7nzck22y-libyuv-1908' from 'https://cache.nixos.org'...
+copying path '/nix/store/imwlqq779vhgq86xcw47grn6py9vngj9-libsamplerate-0.2.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/yggn2sv9jzkm9i4gfmx4sgly0awcd3jc-speexdsp-1.2.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/r4a1sv23s1w10qdnhdx2479fnkcz6pyy-libmpg123-1.33.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/39nhjpfdlqkfv14fh65ch7a52r76zq0r-libdeflate-1.26' from 'https://cache.nixos.org'...
+copying path '/nix/store/w4wcrdzp7rz777wn1wsz9ic25pr6w4w2-bluez-5.87' from 'https://cache.nixos.org'...
+copying path '/nix/store/xj39gifjxb531dk7rfkld0sg4wfz6w3q-lerc-4.2.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/k3sjsf9zs4idrl7r5iv00di7cngs1f5v-serd-0.32.10' from 'https://cache.nixos.org'...
+copying path '/nix/store/kwp4qqwxzrjwjnr6l5r5amysil401acs-zix-0.8.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/qcffqk8kv1in82vljq29axa595ynk7qb-openfec-1.4.2.12' from 'https://cache.nixos.org'...
+copying path '/nix/store/ns4gv6scdc4ylrf8x6brcrj8qbrby729-fftw-double-3.3.11' from 'https://cache.nixos.org'...
+copying path '/nix/store/sna9yw41jddpb2wbnp6v8a5cdj2xm8v5-libvorbis-1.3.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/jp2v8jndwripa6jr0w1y27mdyz5lsjs7-libtheora-1.2.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/4s3dwj674yni7nlcri47k03g4y2wf8z3-flac-1.5.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/cz1kyaqpw21ykdd8hmvsr9lxr953lygc-libvmaf-3.0.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/vcz8srac2kcxrnb8pa5bzaazxm581i98-gstreamer-1.28.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/kw9gc3ngdnifi75rg9j35qs94vblp3ys-json-glib-1.10.8' from 'https://cache.nixos.org'...
+copying path '/nix/store/lv20k7gyy31wlrmylw2rdqid0i5084wz-libsoup-3.8.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/vsvwra9379l4jk7qgrza5ng36g720z6n-gobject-introspection-1.86.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/ybbna0k6p9rhqya8shf3iamx0azz4bkp-libjack2-1.9.22' from 'https://cache.nixos.org'...
+copying path '/nix/store/s50b2q182six0lm4m18w0g3lalx03k24-abseil-cpp-20260817.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/zb9rd5lni5cij4kljm97l1xjlhjv8nln-lame-4.0-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/344r5869h2wrwny2whias302nls8aqsp-mbedtls-3.6.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/rsdkmq169cc8ds80jwl5mk4w3bpr0vky-cjson-1.7.19' from 'https://cache.nixos.org'...
+copying path '/nix/store/w31zgyvxajp9sxi12h57cyyqwk473w08-giflib-6.1.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/n8ak2fkin2f5rng4zh4sh0yf49v73syh-sord-0.16.22' from 'https://cache.nixos.org'...
+copying path '/nix/store/nkx33y7l8w9rfn3dw3p2d82q6mvk49i6-lcms2-2.19.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/cd10p6x6gmf6qp7p9v4sgxd0s0ipvq6a-opusfile-0.12' from 'https://cache.nixos.org'...
+copying path '/nix/store/qfqz1niw8rdhcpkpvhwf5paj3zbyvikf-libmad-0.15.1b' from 'https://cache.nixos.org'...
+copying path '/nix/store/lfpmwdx9nf79msd5rz9nwdrkg9nv927z-wavpack-5.9.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/ajzrc8n8fksmaclsa0cggfv3804dk269-libaom-3.15.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/09dr4vql7n99k39lix142dsyl41p0ffv-sratom-0.6.22' from 'https://cache.nixos.org'...
+copying path '/nix/store/48jp3zrc8rsgn441kfrk0dfx3n11ph26-libwebp-1.6.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/a0igfras3f519i9rddwaqfh3bx0xl0wb-libsndfile-1.2.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/ak65gvab101agzj1q3za6imly957wd3d-webrtc-audio-processing-2.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/hzjwpqwc8xlg8yqgcdlpi9dzj253lw09-tinysparql-3.11.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/ls0is10lli2hdyzqfp6kqfj1mvcpmkd7-libpulseaudio-17.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/milyn4x2925hfnsky3cfmqw49r8s0wq6-lilv-0.28.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/xpxdff4887cz7ranlr9fks5n9ra062aw-libcamera-0.7.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/3qkanq69zl9vrxbk0j38mdpr6fw0likc-libtiff-4.7.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/wcafvjc2f3mdxqxrl4vh8dsa38kzim7f-librist-0.2.11' from 'https://cache.nixos.org'...
+copying path '/nix/store/cvgylahgsdlmn0w42bmyw942yl5ckj44-libcanberra-0.30' from 'https://cache.nixos.org'...
+copying path '/nix/store/0qpmcf9gly26nfyyycpl5n9bk5mzbw5v-mpg123-1.33.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/9rrbavk1yrmi9ww0321pplw9q9brh1km-libao-1.2.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/xg48dl68ar4ivqlid9rbdi3wz1q33fv6-libwebp-1.6.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/mg0l0ca5jg3f4sqjv6f25c4dk9d81mk7-openjpeg-2.5.4' from 'https://cache.nixos.org'...
+copying path '/nix/store/65khvcs7vbw9xgaydwlxizafgpvl7iga-gdk-pixbuf-2.44.8' from 'https://cache.nixos.org'...
+copying path '/nix/store/cz4933y97lxx4m69bli6cwfq6r548y4c-spandsp-0.0.6' from 'https://cache.nixos.org'...
+copying path '/nix/store/7wpygdspn03kqp18yviywprckvvapkz1-sox-14.4.2-unstable-2021-05-09-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/pb2c8pnlh2m26nk2dac5xxak46g4aia2-libopenmpt-0.8.9' from 'https://cache.nixos.org'...
+copying path '/nix/store/3wsq7ial3vxsc0p2iwjrhr6vfvmw2wgl-roc-toolkit-0.4.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/r6azrvmzvvmcx9k74crac9kpqirnr9qf-gtk+3-3.24.52' from 'https://cache.nixos.org'...
+copying path '/nix/store/hzig36pp5m4sb1lv8fhf2ynhfhv54qg4-ffmpeg-headless-9.0.2-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/wfi1i34azyilqvh1q74fbr0p5rc78fmq-pipewire-1.6.9' from 'https://cache.nixos.org'...
+copying path '/nix/store/dr9brb05xgnn445w0qaka3w5zfjz59gi-playwright-firefox' from 'https://cache.nixos.org'...
+building '/nix/store/zjdwch5mhwp1a8drffmb59lan9ccp8bf-playwright-browsers.drv'...
+building '/nix/store/wfzwa21pmd1vw085qa11102il2sv2m8p-browser-tests-firefox-0.0.0.drv'...
+browser-tests-firefox> Running phase: unpackPhase
+browser-tests-firefox> unpacking source archive /nix/store/jp9hfdfjjgclbii2mvw8gr2szkfflgmk-source
+browser-tests-firefox> source root is source
+browser-tests-firefox> Running phase: patchPhase
+browser-tests-firefox> Running phase: updateAutotoolsGnuConfigScriptsPhase
+browser-tests-firefox> Running phase: configurePhase
+browser-tests-firefox> no configure script, doing nothing
+browser-tests-firefox> Executing pnpmConfigHook
+browser-tests-firefox> ~ /build/source
+browser-tests-firefox> /build/source
+browser-tests-firefox> Found 'pnpm' with version '11.27.0'
+browser-tests-firefox> Using fetcherVersion: 4
+browser-tests-firefox> Configuring pnpm store
+browser-tests-firefox> Installing dependencies
+browser-tests-firefox> Final pnpm config:
+browser-tests-firefox> {
+browser-tests-firefox>   "@jsr:registry": "https://npm.jsr.io/",
+browser-tests-firefox>   "allowBuilds": {
+browser-tests-firefox>     "esbuild": true
+browser-tests-firefox>   },
+browser-tests-firefox>   "catalog": {
+browser-tests-firefox>     "@playwright/test": "1.64.1",
+browser-tests-firefox>     "@types/node": "^26",
+browser-tests-firefox>     "typescript": "^7.0.2"
+browser-tests-firefox>   },
+browser-tests-firefox>   "catalogs": {
+browser-tests-firefox>     "default": {
+browser-tests-firefox>       "@playwright/test": "1.64.1",
+browser-tests-firefox>       "@types/node": "^26",
+browser-tests-firefox>       "typescript": "^7.0.2"
+browser-tests-firefox>     }
+browser-tests-firefox>   },
+browser-tests-firefox>   "linkWorkspacePackages": true,
+browser-tests-firefox>   "packageImportMethod": "clone-or-copy",
+browser-tests-firefox>   "packages": [
+browser-tests-firefox>     "apps/bridge-site",
+browser-tests-firefox>     "packages/browser-tests",
+browser-tests-firefox>     "packages/lowland",
+browser-tests-firefox>     "packages/runner"
+browser-tests-firefox>   ],
+browser-tests-firefox>   "pmOnFail": "ignore",
+browser-tests-firefox>   "registries": {
+browser-tests-firefox>     "https://npm.jsr.io/": {
+browser-tests-firefox>       "scopes": [
+browser-tests-firefox>         "@jsr"
+browser-tests-firefox>       ]
+browser-tests-firefox>     },
+browser-tests-firefox>     "https://npm.pkg.github.com/": {
+browser-tests-firefox>       "prefix": "gh"
+browser-tests-firefox>     },
+browser-tests-firefox>     "https://registry.npmjs.org/": {
+browser-tests-firefox>       "scopes": [
+browser-tests-firefox>         "@"
+browser-tests-firefox>       ],
+browser-tests-firefox>       "prefix": "npmjs"
+browser-tests-firefox>     }
+browser-tests-firefox>   },
+browser-tests-firefox>   "registry": "https://registry.npmjs.org/",
+browser-tests-firefox>   "reporter": "append-only",
+browser-tests-firefox>   "storeDir": "/build/tmp.4ZLMGeSFkv",
+browser-tests-firefox>   "trustLockfile": true,
+browser-tests-firefox>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+browser-tests-firefox> }
+browser-tests-firefox> 
+browser-tests-firefox> Scope: all 5 workspace projects
+browser-tests-firefox> Lockfile is up to date, resolution step is skipped
+browser-tests-firefox> Progress: resolved 1, reused 0, downloaded 0, added 0
+browser-tests-firefox> Packages: +7
+browser-tests-firefox> +
+browser-tests-firefox> Packages are copied from the content-addressable store to the virtual store.
+browser-tests-firefox>   Content-addressable store is at: /build/tmp.4ZLMGeSFkv/v11
+browser-tests-firefox>   Virtual store is at:             node_modules/.pnpm
+browser-tests-firefox> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+browser-tests-firefox> 
+browser-tests-firefox> Done in 824ms using pnpm v11.27.0
+browser-tests-firefox> Patching scripts
+browser-tests-firefox> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+browser-tests-firefox> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-firefox> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-firefox> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-firefox> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-firefox> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-firefox> Finished pnpmConfigHook
+browser-tests-firefox> Running phase: buildPhase
+browser-tests-firefox> $ playwright test --list
+browser-tests-firefox> Listing tests:
+browser-tests-firefox>   [chromium] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox>   [chromium] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-firefox>   [chromium] › boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-firefox>   [chromium] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-firefox>   [chromium] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-firefox>   [chromium] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox>   [chromium] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-firefox>   [chromium] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-firefox>   [chromium] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-firefox>   [chromium] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-firefox>   [chromium] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-firefox>   [chromium] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox>   [chromium] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-firefox>   [chromium] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-firefox>   [chromium] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-firefox>   [chromium] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-firefox>   [firefox] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox>   [firefox] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-firefox>   [firefox] › boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-firefox>   [firefox] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-firefox>   [firefox] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-firefox>   [firefox] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox>   [firefox] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-firefox>   [firefox] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-firefox>   [firefox] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-firefox>   [firefox] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-firefox>   [firefox] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-firefox>   [firefox] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox>   [firefox] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-firefox>   [firefox] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-firefox>   [firefox] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-firefox>   [firefox] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-firefox>   [webkit] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox>   [webkit] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-firefox>   [webkit] › boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-firefox>   [webkit] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-firefox>   [webkit] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-firefox>   [webkit] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox>   [webkit] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-firefox>   [webkit] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-firefox>   [webkit] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-firefox>   [webkit] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-firefox>   [webkit] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-firefox>   [webkit] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox>   [webkit] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-firefox>   [webkit] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-firefox>   [webkit] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-firefox>   [webkit] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-firefox>   [service-worker] › service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+browser-tests-firefox>   [site-live] › site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+browser-tests-firefox>   [site-live] › site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+browser-tests-firefox> Total: 51 tests in 11 files
+browser-tests-firefox> $ playwright test --project=firefox --reporter=line
+browser-tests-firefox> 
+browser-tests-firefox> Running 16 tests using 1 worker
+browser-tests-firefox> 
+browser-tests-firefox> [1/16] [firefox] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox> [firefox] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-firefox> Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+browser-tests-firefox> 
+browser-tests-firefox> [2/16] [firefox] › tests/boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-firefox> [3/16] [firefox] › tests/boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-firefox> [4/16] [firefox] › tests/boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-firefox> [5/16] [firefox] › tests/disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-firefox> [6/16] [firefox] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox> [firefox] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-firefox> [browser] [JavaScript Warning: "WebAssembly.Memory failed to reserve a large virtual memory region. This may be due to low configured virtual memory limits on this system." {file: "blob:http://127.0.0.1:36277/bcfd6677-ac99-46df-aef9-f5b768ca5b51" line: 4}]
+browser-tests-firefox> 
+browser-tests-firefox> [browser] [JavaScript Warning: "WebAssembly.Memory failed to reserve a large virtual memory region. This may be due to low configured virtual memory limits on this system." {file: "blob:http://127.0.0.1:36277/b43f5ff0-9af9-4e26-941a-90a3176d01cc" line: 4}]
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"exec-reservations","before":996,"during":995,"status":{"success":true,"code":0,"signal":null},"stdout":"ready\n","stderr":""}
+browser-tests-firefox> 
+browser-tests-firefox> [7/16] [firefox] › tests/grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-firefox> [8/16] [firefox] › tests/opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-firefox> [9/16] [firefox] › tests/opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-firefox> [10/16] [firefox] › tests/posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-firefox> [11/16] [firefox] › tests/remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-firefox> [12/16] [firefox] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox> [firefox] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"before","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"batch-0","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"batch-1","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"batch-2","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> {"test":"remote-memory-lifecycle","stage":"after-close","memoryBytes":null}
+browser-tests-firefox> 
+browser-tests-firefox> [13/16] [firefox] › tests/remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-firefox> [14/16] [firefox] › tests/spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-firefox> [15/16] [firefox] › tests/virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-firefox> [16/16] [firefox] › tests/virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-firefox>   16 passed (1.8m)
+browser-tests-firefox> buildPhase completed in 1 minutes 49 seconds
+browser-tests-firefox> Running phase: installPhase
+browser-tests-firefox> Running phase: fixupPhase
+browser-tests-firefox> shrinking RPATHs of ELF executables and libraries in /nix/store/a4565zyki7y09l421rd1cx505b63brkc-browser-tests-firefox-0.0.0
+browser-tests-firefox> checking for references to /build/ in /nix/store/a4565zyki7y09l421rd1cx505b63brkc-browser-tests-firefox-0.0.0...
+browser-tests-firefox> patching script interpreter paths in /nix/store/a4565zyki7y09l421rd1cx505b63brkc-browser-tests-firefox-0.0.0

@@ -1,0 +1,364 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+$ pnpm wat && tsc
+$ node wat.js
+$ pnpm wat && node --test --test-concurrency=1 --test-timeout=120000 "src/**/*.test.ts"
+$ node wat.js
+✔ a stale negative lookup does not detach a recreated directory's child (18.179206ms)
+✔ a stale negative lookup does not detach a concurrently created sibling (12.174861ms)
+✔ a write during a file rename reaches the renamed file (32.93251ms)
+✔ a write in flight when a rename starts reaches the renamed file (23.142021ms)
+✔ a write during a directory rename reaches the renamed descendant (23.471157ms)
+virtio_blk virtio6: 1/0/0 default/read/poll queues
+virtio_blk virtio6: [vdc] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+virtio_blk virtio7: 1/0/0 default/read/poll queues
+virtio_blk virtio7: [vdd] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+sh (39): drop_caches: 3
+sh (44): drop_caches: 3
+✔ a disk keeps what the guest writes (6206.835097ms)
+virtio_blk virtio6: 1/0/0 default/read/poll queues
+virtio_blk virtio6: [vdc] 8192 512-byte logical blocks (4.19 MB/4.00 MiB)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+I/O error, dev vdc, sector 4096 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2
+I/O error, dev vdc, sector 4096 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+Buffer I/O error on dev vdc, logical block 32, async page read
+I/O error, dev vdc, sector 6144 op 0x0:(READ) flags 0x80700 phys_seg 1 prio class 2
+I/O error, dev vdc, sector 6144 op 0x0:(READ) flags 0x0 phys_seg 1 prio class 2
+Buffer I/O error on dev vdc, logical block 48, async page read
+I/O error, dev vdc, sector 0 op 0x1:(WRITE) flags 0x800 phys_seg 1 prio class 2
+Buffer I/O error on dev vdc, logical block 0, lost async page write
+✔ a storage failure fails only its own request (4665.419548ms)
+✔ virtio block fails requests outside its sectors or segment limit (2.814419ms)
+✔ virtio block flushes only after earlier writes complete (1.04887ms)
+✔ a block request failure that closes the device lets the close finish (0.771235ms)
+✔ a block reset waits for in-flight storage to finish with guest memory (1.088497ms)
+✔ a block reset still waits for storage when the device closes meanwhile (0.825407ms)
+✔ a remote block reset waits for the worker to finish with guest memory (2.38965ms)
+✔ a remote block reset still waits for the worker when the device closes meanwhile (1.107803ms)
+✔ endless input is read only until the guest's buffers are full (11082.840116ms)
+virtiofs virtio6: discovered new tag: test
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ virtio-fs (5166.174896ms)
+✔ a full network interface holds its senders, and closes regardless (7418.111135ms)
+✔ a connection ends one direction at a time, or with its machine (3444.283519ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+▶ guest
+  ✔ configures the network (430.767825ms)
+  ✔ runs and collects a command (110.683932ms)
+  ✔ closes stdin for a collected command (97.813112ms)
+  ✔ mounts an EROFS root beneath a writable overlay (208.155539ms)
+  ✔ hides the agent filesystem after pivot_root (626.126238ms)
+  ✔ mounts devpts (224.415863ms)
+✔ guest (5654.82387ms)
+virtio_blk virtio6: 1/0/0 default/read/poll queues
+virtio_blk virtio6: [vdc] 2544 512-byte logical blocks (1.30 MB/1.24 MiB)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ root discovery (3515.127627ms)
+✔ rejects more than one system disk (2310.541276ms)
+✔ rejects more than one guest agent (1.29096ms)
+✔ reports a failed command on a machine without a console (5025.790196ms)
+✔ boots a writable ext4 system disk (3061.956577ms)
+✔ waits for a guest whose programs keep its only CPU busy (11190.745297ms)
+✔ answers while a program keeps one CPU busy and the other is idle (6701.67747ms)
+✖ answers while a program keeps one CPU busy and the other is in system calls (16189.194314ms)
+✔ rejects a system disk with the wrong label (12543.870994ms)
+✔ rejects a system disk without a label (12340.463712ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+▶ filesystem
+  ✔ reads and writes text files (11.638491ms)
+  ✔ stats files (4.773952ms)
+  ✔ reads directories (15.604737ms)
+  ✔ resolves symbolic links (73.977313ms)
+  ✔ copies and renames files (30.150384ms)
+  ✔ rejects copying a file onto itself (9.307158ms)
+  ✔ changes file modes and sizes (9.064425ms)
+  ✔ reads, writes, seeks, and syncs open files (11.825586ms)
+  ✔ appends to open files (7.082765ms)
+  ✔ finishes queued file operations before closing (5.385907ms)
+  ✔ rejects a file in a recursive directory path (9.954173ms)
+  ✔ keeps many file descriptors open (1922.012014ms)
+  ✔ reads and writes large binary files (55.531683ms)
+  ✔ reports missing files (1.639526ms)
+✔ filesystem (7100.701911ms)
+virtiofs virtio6: discovered new tag: failing
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ reports why a write failed, not that closing failed too (3559.907174ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+▶ processes
+  ✔ streams stdio and configures the environment (517.496284ms)
+  ✔ runs processes concurrently with filesystem traffic (507.977577ms)
+  ✔ kills processes with signals (96.695075ms)
+  ✔ reports fatal process signals (98.491806ms)
+error running user module: RuntimeError: unreachable
+    at user-trap.__original_main (wasm://wasm/user-trap-cc8d5afe:wasm-function[5]:0x1c8)
+    at user-trap._start (wasm://wasm/user-trap-cc8d5afe:wasm-function[4]:0x1b8)
+    at call_start (file:///home/user/workspace/wt/dtests2/packages/lowland/src/machine/worker.ts:208:45)
+    at call (file:///home/user/workspace/wt/dtests2/packages/lowland/src/machine/worker.ts:397:11)
+    at vmlinux.o.run_user (wasm://wasm/vmlinux.o-0152c032:wasm-function[183]:0x2255f)
+    at vmlinux.o.task_entry_inner (wasm://wasm/vmlinux.o-0152c032:wasm-function[189]:0x22d9e)
+    at vmlinux.o.task_entry (wasm://wasm/vmlinux.o-0152c032:wasm-function[188]:0x22b80)
+    at start (file:///home/user/workspace/wt/dtests2/packages/lowland/src/machine/worker.ts:665:62)
+    at MessagePort.message (file:///home/user/workspace/wt/dtests2/packages/lowland/src/machine/worker.ts:759:11)
+    at [nodejs.internal.kHybridDispatch] (node:internal/event_target:872:20)
+  ✔ isolates user module traps to the offending process (423.86176ms)
+linux-guest-agent: spawning /tmp/processes/abi in /tmp: Exec format error
+linux-guest-agent: spawning /tmp/processes/abi in /tmp: Exec format error
+linux-guest-agent: spawning /tmp/processes/abi in /tmp: Exec format error
+  ✔ runs only programs built for this kernel's ABI (513.740549ms)
+  ✔ reports explicit exit statuses (111.874447ms)
+  ✔ resolves commands from the supplied PATH and cwd (134.02794ms)
+  ✔ aborts processes (103.622403ms)
+  ✔ settles buffered stdin before its descriptor is reused (690.226353ms)
+  ✔ reaps adopted orphan processes (501.972749ms)
+✔ processes (7910.675567ms)
+▶ session teardown
+  ✔ cleans resources before accepting a fresh session (3511.636849ms)
+✔ session teardown (3512.417407ms)
+▶ guest lifecycle terminates the host
+  ✔ resolves after poweroff (6539.179703ms)
+  ✔ rejects after a panic with diagnostics visible (5691.063684ms)
+✔ guest lifecycle terminates the host (12232.300936ms)
+✔ a booted hook failure closes the machine before bootMachine rejects (22.453527ms)
+✔ a machine boots with less memory where the engine cannot reserve 4 GiB (2345.932639ms)
+✔ plugins configure a machine, and finish booting, in array order (3014.452183ms)
+✔ a failed configuration releases what earlier plugins contributed (15.084974ms)
+✔ fork releases the CPU while its worker is queued (3889.602672ms)
+✔ exec releases the CPU while its worker is queued (3227.674793ms)
+✔ adapter agrees with node:http on the generated corpus (seed 24301, scale 1) (1645.201381ms)
+ℹ corpus 1700 (valid 600, edge 500, mutant 600 per scale): 834 forwarded and matched, 674 both rejected, 6 token-method divergences, 186 stricter than node, 69 interim 100s, 0 oracle timeouts
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+▶ guest-fetch-handler
+  ✔ serves a site over busybox httpd (437.983753ms)
+  ✔ decodes a chunked response and discards trailers (662.549106ms)
+  ✔ reads an HTTP/1.0 close-delimited response (593.2593ms)
+  ✔ handles a 204 with no body (784.055753ms)
+  ✔ serializes a bodyless GET (643.811739ms)
+  ✔ serializes a POST with a content-length body (669.677304ms)
+  ✔ serializes a streamed body as chunked (730.490532ms)
+  ✔ POST echo through httpd CGI (550.286027ms)
+  ✔ returns an early final response without finishing the upload (408.716238ms)
+  ✔ rejects an already-aborted request before connecting (1.800016ms)
+✔ guest-fetch-handler (9873.787249ms)
+✔ guestFetchHandler abort cancels a stalled request body (2.79016ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ resolves any name and reconstructs the request over fetch (4209.851527ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ streams a large response through with its bytes intact (4302.708779ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ streams concurrent large responses into one guest without loss (7569.817685ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ serializes a 502 when fetch rejects (3916.082703ms)
+✔ streams request bodies larger than the former adapter cap (7.193706ms)
+✔ backpressures an upstream fetch response when the guest stops reading (52.751199ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ rejecting before first I/O refuses the pending guest connection (3694.202938ms)
+✔ message heads and lines have a maximum size (9.100047ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+▶ networking
+  ✔ connects from the host over TCP (137.845846ms)
+  ✔ backpressures guest TCP output until the host reads (1384.923122ms)
+  ✔ keeps what the guest sent when a reset follows (207.419907ms)
+  ✔ backpressures host TCP output until the guest reads (5614.376825ms)
+TCP: request_sock_TCP: Possible SYN flooding on port 0.0.0.0:12007. Dropping request.
+  ✔ waits for a guest that is too busy to accept (1680.899151ms)
+  ✔ connects from the host over UDP (125.006064ms)
+  ✔ transfers a maximum-size UDP datagram (162.177494ms)
+  ✔ connects from the guest to the host (107.86104ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+  ✔ connects between guests (3666.938637ms)
+✔ networking (17162.13775ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+▶ outbound TCP
+  ✔ delivers a complete response, then FIN, without a reset (1773.888261ms)
+  ✔ delivers a large response intact (5282.387384ms)
+  ✔ delivers a response delimited by the server's FIN (416.52744ms)
+  ✔ ends the session's readable when the guest closes first (101.730245ms)
+  ✔ aborts the signal when the guest resets (99.998454ms)
+  ✔ takes data from the guest at the host's pace (5394.354676ms)
+  ✔ answers the guest's keepalives (5594.562955ms)
+  ✔ aborts a gracefully closed session when the network closes (483.470139ms)
+✔ outbound TCP (23660.467905ms)
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+▶ TCP on a bad link
+  ✔ any one segment is lost (11288.134582ms)
+  ✔ any one segment is repeated (10651.31434ms)
+  ✔ any one segment is late (11602.27911ms)
+  ✔ every tenth segment is lost (3195.528478ms)
+  ✔ the news that there is room again is lost (3136.102216ms)
+  ✔ the host's reset is lost (2047.967432ms)
+  ✔ the guest still has an old connection on the same ports (1719.659781ms)
+✔ TCP on a bad link (48594.78876ms)
+virtiofs virtio6: discovered new tag: node-test
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ node virtio-fs adapter mounts in a guest (4891.093232ms)
+virtiofs virtio6: discovered new tag: node-test
+erofs (device vdb1): mounted with root inode @ nid 36.
+VFS: Mounted root (erofs filesystem) readonly on device 254:17.
+VFS: Pivoted into new rootfs
+This architecture does not have kernel memory protection.
+Run /init as init process
+erofs (device vda): mounted with root inode @ nid 36.
+linux-guest-agent: ready on vsock port 1024
+✔ a shared file opens while another program holds a lease on it (4476.221293ms)
+✔ node virtio-fs adapter rejects adversarial path components (6.62164ms)
+✔ node virtio-fs adapter exposes a final symlink without following it (13.834071ms)
+✔ node virtio-fs adapter never follows a final symlink for metadata operations (10.185383ms)
+✔ node virtio-fs adapter keeps open files distinct across unlink and recreate (16.462333ms)
+✔ node virtio-fs adapter preserves inode generations across replacement rename (9.781663ms)
+✔ node virtio-fs adapter enforces read-only shares in the backend (4.522941ms)
+✔ node virtio-fs adapter rejects Linux open modes it cannot implement (6.361675ms)
+✔ node virtio-fs adapter creates symbolic links (3.851893ms)
+✔ node virtio-fs adapter detects an ancestor replaced by a symlink (1.882918ms)
+✔ node virtio-fs adapter moves known descendants with a renamed directory (5.875907ms)
+✔ node virtio-fs adapter detaches the descendants of a replaced or removed name (11.288518ms)
+✔ finds WebKit older than Safari 27.3 by its user agent (1.78426ms)
+✔ virtio reset invalidates stale chains and pending notifications (3.261626ms)
+✔ a virtqueue rejects an indirect table longer than the queue (0.938873ms)
+✔ a worker-device failure after ready is observed before attachment (7.293768ms)
+ℹ tests 139
+ℹ suites 0
+ℹ pass 138
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 307913.368999
+
+✖ failing tests:
+
+test at src/guest/agent.test.ts:159:3
+✖ answers while a program keeps one CPU busy and the other is in system calls (16189.194314ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  false !== true
+  
+      at TestContext.<anonymous> (file:///home/user/workspace/wt/dtests2/packages/lowland/src/guest/agent.test.ts:193:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+/home/user/workspace/wt/dtests2/packages/lowland:
+[ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL] lowland@0.0.0 test: `pnpm wat && node --test --test-concurrency=1 --test-timeout=120000 "src/**/*.test.ts"`
+Exit status 1

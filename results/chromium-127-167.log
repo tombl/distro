@@ -1,0 +1,40 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/7s608b4a6rzadixy40yj8zjviismr60w-browser-tests-chromium-0.0.0-env.drv'...
+$ playwright test --project=chromium --reporter=list
+[WebServer] (node:1310052) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:1310060) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 16 tests using 1 worker
+
+(node:1310067) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓   1 [chromium] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly (1.3s)
+  ✓   2 [chromium] › tests/boot.spec.js:18:3 › boots after vmlinux.wasm failed to download (1.3s)
+  ✓   3 [chromium] › tests/boot.spec.js:18:3 › boots after agent.img failed to download (1.3s)
+  ✓   4 [chromium] › tests/boot.spec.js:29:1 › hands CPUs between wasm workers under load (2.2s)
+  ✓   5 [chromium] › tests/disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose (1.2s)
+{"test":"exec-reservations","before":122,"during":121,"status":{"success":true,"code":0,"signal":null},"stdout":"ready\n","stderr":""}
+  ✓   6 [chromium] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation (1.6s)
+  ✓   7 [chromium] › tests/grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end (9.9s)
+  ✓   8 [chromium] › tests/opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker (2.5s)
+  ✓   9 [chromium] › tests/opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error (1.5s)
+  ✓  10 [chromium] › tests/posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children (9.0s)
+  ✓  11 [chromium] › tests/remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU (1.5s)
+{"test":"remote-memory-lifecycle","stage":"before","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"batch-0","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"batch-1","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"batch-2","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"after-close","memoryBytes":null}
+  ✓  12 [chromium] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn (25.7s)
+  ✓  13 [chromium] › tests/remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests (12.0s)
+  ✓  14 [chromium] › tests/spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory (6.9s)
+  ✓  15 [chromium] › tests/virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract (199ms)
+  ✓  16 [chromium] › tests/virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file (1.2s)
+
+  16 passed (1.4m)

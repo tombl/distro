@@ -1,0 +1,7 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this path will be fetched (0.1 KiB download, 0.1 KiB unpacked):
+  /nix/store/m5mhh4x66hqwkwdjq1y3j8pmxc4jm4ih-vm-test-basic-init-remote-memory
+copying path '/nix/store/m5mhh4x66hqwkwdjq1y3j8pmxc4jm4ih-vm-test-basic-init-remote-memory' from 'https://linuxwasm.cachix.org'...

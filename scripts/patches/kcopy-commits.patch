@@ -1,0 +1,170 @@
+From a9e8eeb752c0c6addd3d6c68f0038c9e2c4f58b2 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 10:02:50 +0000
+Subject: [PATCH] wasm: exec COPY clones in place, in their snapshot's memory
+
+When a shell forks to run a command, the child is a COPY clone: its
+worker copies the parent's memory into a fresh one, and the child's exec
+then spawns a successor worker with fresh memory again. So every command
+costs two workers and two memories.
+
+Run a COPY clone's first exec in place when no other task uses its
+memory. The host zeroes the snapshot's memory past the point of no return
+and instantiates the new image in it. For an image that cannot use that
+memory, because its maximum differs from the snapshot's, the host's
+exec_prepare() returns WASM_EXEC_PREPARE_SUCCESSOR and the exec falls
+back to a successor.
+
+The new image is now instantiated only past the point of no return, so
+its start function runs then, with exec_preparing set as in
+exec_prepare(). exec_instantiate() returns an error for one that fails,
+and the task gets SIGSEGV, as one that faulted in its new image would.
+
+A host that knows neither change must not run this kernel: it would
+allocate a second memory and keep the snapshot for as long as the process
+lives.
+---
+ arch/wasm/include/asm/thread_info.h  |  6 ++++++
+ arch/wasm/include/asm/wasm_imports.h | 10 ++++++++-
+ arch/wasm/kernel/binfmt_wasm.c       | 32 +++++++++++++++++++++++++---
+ arch/wasm/kernel/process.c           |  4 ++++
+ 4 files changed, 48 insertions(+), 4 deletions(-)
+
+diff --git a/arch/wasm/include/asm/thread_info.h b/arch/wasm/include/asm/thread_info.h
+index cf613c7ea4a5..e7860eef2ee7 100644
+--- a/arch/wasm/include/asm/thread_info.h
++++ b/arch/wasm/include/asm/thread_info.h
+@@ -48,6 +48,11 @@ struct thread_info {
+ 	 * CLONE_VM child that has not exec'd yet. See load_wasm_binary().
+ 	 */
+ 	bool borrowed_user_memory;
++	/*
++	 * This worker made the task's user memory as a COPY clone's snapshot,
++	 * and the task has not exec'd since. See exec_in_place().
++	 */
++	bool copied_user_memory;
+ 	/* exec_prepare() is instantiating the new image; see wasm_syscall(). */
+ 	bool exec_preparing;
+ 	/*
+@@ -75,6 +80,7 @@ struct thread_info {
+ 		.exec_handoff = false,               \
+ 		.exec_restart = false,               \
+ 		.borrowed_user_memory = false,       \
++		.copied_user_memory = false,         \
+ 		.exec_preparing = false,             \
+ 		.spawns_pending = ATOMIC_INIT(0),    \
+ 	}
+diff --git a/arch/wasm/include/asm/wasm_imports.h b/arch/wasm/include/asm/wasm_imports.h
+index e9291dc63465..1b60a8159d9b 100644
+--- a/arch/wasm/include/asm/wasm_imports.h
++++ b/arch/wasm/include/asm/wasm_imports.h
+@@ -87,9 +87,17 @@ void wasm_import(user, exec_handoff)(void) __attribute__((noreturn));
+  * and instantiate it, while exec can still fail (-ENOMEM, or -ENOEXEC if
+  * instantiation fails; compile_abort() drops it). Past the point of no
+  * return, exec_instantiate() installs it, which cannot fail.
++ *
++ * For a worker that hosts a COPY clone's own snapshot, exec_prepare() only
++ * checks that the image can reuse the snapshot's memory, or returns
++ * WASM_EXEC_PREPARE_SUCCESSOR, keeping the image for a successor. Past the
++ * point of no return, exec_instantiate() zeroes that memory and instantiates
++ * the image in it, which can fail (a negative errno), as when the image's
++ * start function traps.
+  */
++#define WASM_EXEC_PREPARE_SUCCESSOR 1
+ int wasm_import(user, exec_prepare)(void);
+-void wasm_import(user, exec_instantiate)(void);
++int wasm_import(user, exec_instantiate)(void);
+ /*
+  * Abandons the user stack and returns from call() with true, so the kernel
+  * can enter the image that exec_instantiate() installed.
+diff --git a/arch/wasm/kernel/binfmt_wasm.c b/arch/wasm/kernel/binfmt_wasm.c
+index c3963c95e284..6a3be02cee22 100644
+--- a/arch/wasm/kernel/binfmt_wasm.c
++++ b/arch/wasm/kernel/binfmt_wasm.c
+@@ -341,11 +341,23 @@ static int spawn_exec_successor(struct linux_binprm *bprm)
+  * exec'd, the worker owns its memory and later execs hand off as usual. If
+  * the parent has already gone, the child is the last user, and handing off
+  * releases the memory.
++ *
++ * A COPY clone's first exec, as when a shell forks to run a command, also
++ * runs in place, if no other task uses the snapshot. The host zeroes the
++ * snapshot's memory past the point of no return and instantiates the new
++ * image in it, or asks for a successor if the image cannot use that memory.
++ * It must reuse that memory rather than drop it for a new one: only a garbage
++ * collection in this worker would free the old one, and V8 never runs one
++ * while the worker waits in the kernel, which it does for as long as the
++ * process lives.
+  */
+ static bool exec_in_place(void)
+ {
+-	return current_thread_info()->borrowed_user_memory &&
+-	       atomic_read(&current->mm->mm_users) > 1;
++	struct thread_info *ti = current_thread_info();
++	int users = atomic_read(&current->mm->mm_users);
++
++	return (ti->borrowed_user_memory && users > 1) ||
++	       (ti->copied_user_memory && users == 1);
+ }
+ 
+ static int load_wasm_binary(struct linux_binprm *bprm)
+@@ -417,6 +429,10 @@ static int load_wasm_binary(struct linux_binprm *bprm)
+ 		current_thread_info()->exec_preparing = true;
+ 		ret = wasm_user_exec_prepare();
+ 		current_thread_info()->exec_preparing = false;
++		if (ret == WASM_EXEC_PREPARE_SUCCESSOR) {
++			in_place = false;
++			ret = spawn_exec_successor(bprm);
++		}
+ 	} else
+ 		ret = spawn_exec_successor(bprm);
+ 	if (ret)
+@@ -434,6 +450,7 @@ static int load_wasm_binary(struct linux_binprm *bprm)
+ 	WRITE_ONCE(current_thread_info()->context_mm, NULL);
+ 	/* Either way, the task now owns the memory of its image. */
+ 	current_thread_info()->borrowed_user_memory = false;
++	current_thread_info()->copied_user_memory = false;
+ 
+ 	set_personality(PER_LINUX_32BIT);
+ 	setup_new_exec(bprm);
+@@ -449,7 +466,16 @@ static int load_wasm_binary(struct linux_binprm *bprm)
+ 	finalize_exec(bprm);
+ 
+ 	if (in_place) {
+-		wasm_user_exec_instantiate();
++		/*
++		 * In a reused snapshot, the image's start function runs only
++		 * now, and gets no syscalls, as in exec_prepare(). If it fails,
++		 * the task dies, as one that faulted in its new image would.
++		 */
++		current_thread_info()->exec_preparing = true;
++		ret = wasm_user_exec_instantiate();
++		current_thread_info()->exec_preparing = false;
++		if (ret)
++			force_fatal_sig(SIGSEGV);
+ 		WRITE_ONCE(current_thread_info()->context_mm, current->mm);
+ 		/* Serve remote access queued while there was no context. */
+ 		wasm_service_remote_request(current);
+diff --git a/arch/wasm/kernel/process.c b/arch/wasm/kernel/process.c
+index 26c7528fe3ee..fd496aef7bc4 100644
+--- a/arch/wasm/kernel/process.c
++++ b/arch/wasm/kernel/process.c
+@@ -170,6 +170,7 @@ int arch_dup_task_struct(struct task_struct *dst, struct task_struct *src)
+ 	task_thread_info(dst)->bootstrap = NULL;
+ 	task_thread_info(dst)->exec_restart = false;
+ 	task_thread_info(dst)->borrowed_user_memory = false;
++	task_thread_info(dst)->copied_user_memory = false;
+ 	task_thread_info(dst)->exec_preparing = false;
+ 	atomic_set(&task_thread_info(dst)->spawns_pending, 0);
+ 	return 0;
+@@ -621,5 +622,8 @@ int copy_thread(struct task_struct *p, const struct kernel_clone_args *args)
+ 	}
+ 
+ 	task_thread_info(p)->bootstrap = bootstrap_args;
++	/* COPY needs !CLONE_VM, so the snapshot is this process's alone. */
++	task_thread_info(p)->copied_user_memory =
++		user_memory == WASM_USER_MEMORY_COPY;
+ 	return 0;
+ }
+-- 
+2.55.0
+

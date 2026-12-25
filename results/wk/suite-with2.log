@@ -1,0 +1,52 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+copying path '/nix/store/abh8qkx4k55mcww28jxhq7p0gvli50hd-basic-init-remote-memory-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/p7p8bhm8sq1n3g1dbhirv3294h2izfhr-basic-init-scheduler-handoff-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/g03kmrqvrma349h4b7csl7lcnz1bib0m-basic-init-grow-while-threads-end-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/vx02s509vmr8dsc2lpch5bv0072bi6zz-opfs-disk-worker-0.0.0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/9nxw20f4rhwn103i1hdw3krj3ly9wsz3-basic-init-posix-spawn-stress-system.erofs' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/dmrpikjwm4nmslafy7yykqkicyjccf5l-lowland-test-assets.drv'...
+copying path '/nix/store/p294qxkz5hxxz6012jmpfssj247bpngq-lowland-0.0.0' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/62m02cs8y0w99836ll6xm87qz3bxzzb0-browser-tests-webkit-0.0.0-env.drv'...
+$ playwright test --project=webkit --reporter=list
+[WebServer] (node:383502) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:383510) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 17 tests using 1 worker
+
+(node:383519) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓   1 [webkit] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly (3.0s)
+  ✓   2 [webkit] › tests/boot.spec.js:18:3 › boots after vmlinux.wasm failed to download (2.5s)
+  ✓   3 [webkit] › tests/boot.spec.js:18:3 › boots after agent.img failed to download (2.5s)
+  ✓   4 [webkit] › tests/boot.spec.js:29:1 › hands CPUs between wasm workers under load (3.2s)
+  ✓   5 [webkit] › tests/disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose (2.6s)
+{"test":"exec-reservations","before":12,"during":10,"status":{"success":true,"code":0,"signal":null},"stdout":"ready\n","stderr":""}
+  ✓   6 [webkit] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation (3.0s)
+  ✓   7 [webkit] › tests/grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end (8.1s)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓   8 [webkit] › tests/opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker (4.5s)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓   9 [webkit] › tests/opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error (2.4s)
+  ✓  10 [webkit] › tests/posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children (11.2s)
+  ✓  11 [webkit] › tests/remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU (2.4s)
+{"test":"remote-memory-lifecycle","stage":"before","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"batch-0","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"batch-1","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"batch-2","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"after-close","memoryBytes":null}
+  ✓  12 [webkit] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn (25.9s)
+  ✓  13 [webkit] › tests/remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests (12.8s)
+  ✓  14 [webkit] › tests/reopen.spec.js:3:1 › opens and closes many guests in one page (15.6s)
+  ✓  15 [webkit] › tests/spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory (9.3s)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓  16 [webkit] › tests/virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract (2.5s)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓  17 [webkit] › tests/virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file (3.7s)
+
+  17 passed (2.0m)

@@ -1,0 +1,49 @@
+From fffc33b9171a87c230a86492eeccd06bc6232f96 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Sun, 20 Dec 2026 16:32:29 +0800
+Subject: [PATCH] wasm: raise NR_IRQS to 1024
+
+Each virtio device takes an irq for config changes and one per queue,
+so with 256 irqs a machine stopped probing devices at about 120 disks,
+failing the rest with -ENOSPC. 1024 allows about 500.
+
+The irq descriptors are a static array, so this costs about 192 KiB of
+kernel memory, which compresses away in vmlinux.wasm.
+---
+ arch/wasm/include/asm/irq.h | 7 ++++++-
+ arch/wasm/kernel/irq.c      | 1 +
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/arch/wasm/include/asm/irq.h b/arch/wasm/include/asm/irq.h
+index ce2165947ceb..d7429752ed2c 100644
+--- a/arch/wasm/include/asm/irq.h
++++ b/arch/wasm/include/asm/irq.h
+@@ -6,7 +6,12 @@
+ #define IPI_IRQ 1
+ #define TIMER_IRQ 2
+ #define FIRST_EXT_IRQ 3
+-#define NR_IRQS 256
++/*
++ * Each virtio device takes an irq for config changes and one per queue, so
++ * this bounds how many devices a machine can have, about 500 disks. The
++ * pending bitmap in irq.c covers at most 64 * 64.
++ */
++#define NR_IRQS 1024
+ 
+ int wasm_alloc_irq(void);
+ void wasm_free_irq(int irq);
+diff --git a/arch/wasm/kernel/irq.c b/arch/wasm/kernel/irq.c
+index 82f520daf75a..f69dbd078da7 100644
+--- a/arch/wasm/kernel/irq.c
++++ b/arch/wasm/kernel/irq.c
+@@ -18,6 +18,7 @@ struct pending_irqs {
+ 	atomic64_t summary;
+ 	atomic64_t words[NR_IRQS / 64];
+ };
++static_assert(NR_IRQS % 64 == 0 && NR_IRQS / 64 <= 64);
+ 
+ static DEFINE_PER_CPU(unsigned long, irqflags);
+ static DEFINE_PER_CPU(struct pending_irqs, irq_pending);
+-- 
+2.55.0
+

@@ -1,0 +1,121 @@
+diff --git a/packages/browser-tests/app.js b/packages/browser-tests/app.js
+index 32859f8b..bebe098f 100644
+--- a/packages/browser-tests/app.js
++++ b/packages/browser-tests/app.js
+@@ -193,6 +193,20 @@ globalThis.spawnStress = () =>
+     return collectProcess(await guest.exec(["sh", "-c", script]));
+   });
+ 
++// Closes each guest while its idle threads sleep. WebKit can take longer to
++// give their memory back, so a page may run out of room at about 17 guests.
++globalThis.reopenGuests = async (count) => {
++  for (let i = 0; i < count; i++) {
++    await withGuest(
++      async (guest) => {
++        const { status, stderr } = await collectProcess(await guest.exec(["ls", "/"]));
++        if (!status.success) throw new Error(`guest ${i + 1}: ${stderr}`);
++      },
++      { cpus: 4 },
++    );
++  }
++};
++
+ // Counts the 4 GiB shared memories a fresh worker can still reserve: the
+ // renderer-wide budget Chromium checks when the guest allocates user memory.
+ async function memoryHeadroom() {
+diff --git a/packages/browser-tests/tests/reopen.spec.js b/packages/browser-tests/tests/reopen.spec.js
+new file mode 100644
+index 00000000..2d829200
+--- /dev/null
++++ b/packages/browser-tests/tests/reopen.spec.js
+@@ -0,0 +1,10 @@
++import { expect, test } from "@playwright/test";
++
++test("opens and closes many guests in one page", async ({ page }) => {
++  page.on("console", (message) => console.log(`[browser] ${message.text()}`));
++  page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));
++
++  await page.goto("/");
++  await expect.poll(() => page.evaluate(() => typeof globalThis.reopenGuests)).toBe("function");
++  await page.evaluate(() => globalThis.reopenGuests(12));
++});
+diff --git a/packages/lowland/src/machine/collection.ts b/packages/lowland/src/machine/collection.ts
+new file mode 100644
+index 00000000..a8828cdc
+--- /dev/null
++++ b/packages/lowland/src/machine/collection.ts
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: MIT
++
++/*
++ * WebKit's workers share the threads that mark garbage. A worker that sleeps
++ * in the middle of its own collection keeps those threads, and any collection
++ * that waits for them never ends: a program hangs as it starts, or the whole
++ * page freezes. A worker that runs Wasm only lets its collection go on when it
++ * allocates in JavaScript, so a guest thread does that before it sleeps, and
++ * wakes to do it again, soon at first and then ever less often.
++ *
++ * This covers threads that wait for work. Waits that another worker ends
++ * within moments, for a lock or an exec, still have no limit.
++ */
++
++/** Allocating again after this long lets a collection that is under way finish. */
++const FIRST_MS = 20;
++/** How often a sleeping thread does that before it slows down. */
++const FIRST_POLLS = 3;
++/** The longest sleep, in case a collection takes longer. */
++const LAST_MS = 5000;
++
++/**
++ * Returns `kernel.next_wait_ms` for one worker: how long a thread that has
++ * nothing to do may sleep. `waits` counts its sleeps since it last had work.
++ */
++export function create_next_wait_ms(): (waits: number) => number {
++  // The buffer is the allocation. It holds the time of the last one, because a
++  // minifier would remove an unused buffer.
++  const allocate = (time: number) => new Float64Array(new ArrayBuffer(512)).fill(time);
++  let last = allocate(-Infinity);
++  let polls = 0;
++  return (waits) => {
++    if (waits === 0) polls = 0;
++    const time = performance.now();
++    // Work can wake a thread again and again before its sleep runs out, so
++    // this goes by the time and not by `waits`.
++    if (time - last[0]! >= FIRST_MS) {
++      last = allocate(time);
++      if (waits > 0) polls++;
++    }
++    const distance = Math.min(FIRST_MS * 2 ** Math.max(0, polls - FIRST_POLLS + 1), LAST_MS);
++    return Math.max(1, Math.ceil(last[0]! + distance - time));
++  };
++}
+diff --git a/packages/lowland/src/machine/wasm.ts b/packages/lowland/src/machine/wasm.ts
+index 213a3d91..3899771e 100644
+--- a/packages/lowland/src/machine/wasm.ts
++++ b/packages/lowland/src/machine/wasm.ts
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: MIT
+ 
+ import { platform } from "../platform.ts";
++import { create_next_wait_ms } from "./collection.ts";
+ import trap from "./trap.wat.ts";
+ import { read_wasm_function_imports } from "./wasm_binary.ts";
+ 
+@@ -182,6 +183,8 @@ export interface Imports {
+     return_address(_level: number): number;
+     /** Unix time in nanoseconds, monotonically advancing during this session. */
+     get_now_nsec(): bigint;
++    /** How long a thread with nothing to do may sleep, in ms: see collection.ts. */
++    next_wait_ms(waits: number): number;
+     get_stacktrace(buf: number, size: number): void;
+     spawn_worker(
+       fn: number,
+@@ -353,6 +356,8 @@ export function kernel_imports({
+       return BigInt(Math.round((clock.now() + origin) * 200)) * 5000n;
+     },
+ 
++    next_wait_ms: create_next_wait_ms(),
++
+     get_stacktrace: (buf, size) => {
+       const address = buf >>> 0;
+       const capacity = size >>> 0;

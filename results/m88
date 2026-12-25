@@ -1,0 +1,22 @@
+wasm: exec COPY clones in place, in their snapshot's memory
+
+When a shell forks to run a command, the child is a COPY clone: its
+worker copies the parent's memory into a fresh one, and the child's exec
+then spawns a successor worker with fresh memory again. So every command
+costs two workers and two memories.
+
+Run a COPY clone's first exec in place when no other task uses its
+memory. The host zeroes the snapshot's memory past the point of no return
+and instantiates the new image in it. For an image that cannot use that
+memory, because its maximum differs from the snapshot's, the host's
+exec_prepare() returns WASM_EXEC_PREPARE_SUCCESSOR and the exec falls
+back to a successor.
+
+The new image is now instantiated only past the point of no return, so
+its start function runs then, with exec_preparing set as in
+exec_prepare(). exec_instantiate() returns an error for one that fails,
+and the task gets SIGSEGV, as one that faulted in its new image would.
+
+A host that knows neither change must not run this kernel: it would
+allocate a second memory and keep the snapshot for as long as the process
+lives.

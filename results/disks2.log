@@ -1,0 +1,24 @@
+distro extra=100 RESULT disks=102 boot=3551ms poweroff=2250ms
+distroreset extra=100 RESULT disks=102 boot=1801ms poweroff=175ms
+distro extra=100 RESULT disks=102 boot=3862ms poweroff=2232ms
+distroreset extra=100 RESULT disks=102 boot=1585ms poweroff=171ms
+distro extra=100 RESULT disks=102 boot=3829ms poweroff=2222ms
+distroreset extra=100 RESULT disks=102 boot=1741ms poweroff=183ms
+distro extra=100 RESULT disks=102 boot=3649ms poweroff=2235ms
+distroreset extra=100 RESULT disks=102 boot=1675ms poweroff=173ms
+distro extra=100 RESULT disks=102 boot=3476ms poweroff=2199ms
+distroreset extra=100 RESULT disks=102 boot=1771ms poweroff=184ms
+distro extra=0 RESULT disks=2 boot=1491ms poweroff=196ms
+distroreset extra=0 RESULT disks=2 boot=1326ms poweroff=168ms
+distro extra=0 RESULT disks=2 boot=1497ms poweroff=217ms
+distroreset extra=0 RESULT disks=2 boot=1508ms poweroff=151ms
+distro extra=0 RESULT disks=2 boot=1529ms poweroff=243ms
+distroreset extra=0 RESULT disks=2 boot=1506ms poweroff=186ms
+distro extra=0 RESULT disks=2 boot=1499ms poweroff=228ms
+distroreset extra=0 RESULT disks=2 boot=1662ms poweroff=180ms
+distro extra=0 RESULT disks=2 boot=1670ms poweroff=209ms
+distroreset extra=0 RESULT disks=2 boot=1553ms poweroff=190ms
+$ pnpm wat && tsc
+$ node wat.js
+$ pnpm wat && tsc
+$ node wat.js

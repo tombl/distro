@@ -1,0 +1,44 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+$ playwright test --project=webkit --reporter=list
+[WebServer] (node:196969) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:196977) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 17 tests using 1 worker
+
+(node:196984) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓   1 [webkit] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly (2.1s)
+  ✓   2 [webkit] › tests/boot.spec.js:18:3 › boots after vmlinux.wasm failed to download (2.2s)
+  ✓   3 [webkit] › tests/boot.spec.js:18:3 › boots after agent.img failed to download (2.4s)
+  ✓   4 [webkit] › tests/boot.spec.js:29:1 › hands CPUs between wasm workers under load (3.0s)
+  ✓   5 [webkit] › tests/disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose (2.2s)
+{"test":"exec-reservations","before":12,"during":11,"status":{"success":true,"code":0,"signal":null},"stdout":"ready\n","stderr":""}
+  ✓   6 [webkit] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation (2.5s)
+  ✓   7 [webkit] › tests/grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end (6.8s)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓   8 [webkit] › tests/opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker (4.4s)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓   9 [webkit] › tests/opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error (2.4s)
+  ✓  10 [webkit] › tests/posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children (9.6s)
+  ✓  11 [webkit] › tests/remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU (3.9s)
+{"test":"remote-memory-lifecycle","stage":"before","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"batch-0","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"batch-1","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"batch-2","memoryBytes":null}
+{"test":"remote-memory-lifecycle","stage":"after-close","memoryBytes":null}
+  ✓  12 [webkit] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn (22.6s)
+  ✓  13 [webkit] › tests/remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests (12.6s)
+  ✓  14 [webkit] › tests/reopen15.spec.js:3:1 › opens and closes many guests in one page (14.7s)
+  ✓  15 [webkit] › tests/spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory (7.9s)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓  16 [webkit] › tests/virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract (2.1s)
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+  ✓  17 [webkit] › tests/virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file (3.6s)
+
+  17 passed (1.8m)

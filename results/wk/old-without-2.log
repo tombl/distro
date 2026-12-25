@@ -1,0 +1,17 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+page 1 26.4 48.4s FAIL page.evaluate: Error: guest agent did not become ready
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+page 2 26.4 47.7s FAIL page.evaluate: Error: guest agent did not become ready
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+page 3 26.4 50.5s FAIL page.evaluate: Error: guest agent did not become ready
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+page 4 26.4 57.8s FAIL page.evaluate: Error: guest agent did not become ready
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+page 5 26.4 90.6s FAIL timed out after 90 s
+Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+page 6 26.4 47.4s FAIL page.evaluate: Error: guest agent did not become ready
+good 0 of 6

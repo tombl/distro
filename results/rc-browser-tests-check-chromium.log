@@ -1,0 +1,647 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+these 6 derivations will be built:
+  /nix/store/ank2i4lardgnl6pfpw1ylda99kcfp6v8-lowland-machine-0.0.0.drv
+  /nix/store/fwrl7ny54c2m2xr29xpq96h05lqfiw0i-opfs-disk-worker-0.0.0.drv
+  /nix/store/n2985zaa7xs2znqkiyy1z0z8slwi0hxh-lowland-0.0.0.drv
+  /nix/store/zbsqkrp4cw9igz7pfh6c3ay9p7rq8zvn-playwright-browsers.drv
+  /nix/store/zvaqi9h9la0l007mwx382r929zghzn9n-lowland-test-assets.drv
+  /nix/store/hg63kpkwfyk4n9gcw6a0xpl0ign492w1-browser-tests-chromium-0.0.0.drv
+these 100 paths will be fetched (538.7 MiB download, 1.7 GiB unpacked):
+  /nix/store/4kj51k0kzrbwx5m4h3fpjkkl5wc2gdbd-alsa-lib-1.2.16.1
+  /nix/store/l1l9kgbbgq92qi8zgnvlpvmx0fbr22sh-alsa-topology-conf-1.2.5.1
+  /nix/store/43crihl8i42yk2jb5ji9x3g4givl9wph-alsa-ucm-conf-1.2.16.1
+  /nix/store/f071zdsvhigzjm4c4xk4chvpfmkl0cvd-at-spi2-core-2.60.6
+  /nix/store/8rxkbw9n3j1p52d1mzmd50jxyrv1xrf6-avahi-0.8
+  /nix/store/g03kmrqvrma349h4b7csl7lcnz1bib0m-basic-init-grow-while-threads-end-system.erofs
+  /nix/store/9nxw20f4rhwn103i1hdw3krj3ly9wsz3-basic-init-posix-spawn-stress-system.erofs
+  /nix/store/abh8qkx4k55mcww28jxhq7p0gvli50hd-basic-init-remote-memory-system.erofs
+  /nix/store/p7p8bhm8sq1n3g1dbhirv3294h2izfhr-basic-init-scheduler-handoff-system.erofs
+  /nix/store/3jf4p2dcb16lvj1q6jc595qwn6gf8ppk-cairo-1.18.4
+  /nix/store/kmg50f91xsyzx2nk6nlb78kb7c1rv11w-cracklib-2.10.3
+  /nix/store/m3mqq2v5pdzxgf74zv1mdwn07z9a5b0d-cryptsetup-2.8.8
+  /nix/store/w8r5qi0wrca9ia83z3q0dvhp15xx3jsn-cups-2.4.19-lib
+  /nix/store/xj28m1zm1qn3a0zjlvwcz0v4jlg0csi8-dbus-1.16.2-lib
+  /nix/store/hpj1833w18rih4aaaykq4s0r27jq7zlz-dconf-0.49.0-lib
+  /nix/store/mz1hvwkd5i24d93ihpdczqhn65mik69d-dejavu-fonts-2.37
+  /nix/store/cis3qxbpsfh0ppj31iyrzpyixfjgw9my-dejavu-fonts-minimal-2.37
+  /nix/store/nh6v5wa41gapkbzkg7nh32f0l6a95s26-dns-root-data-2025-04-14
+  /nix/store/v6ppyca2xzw1ppsvlc66w4dif0idap9d-esbuild-0.27.2
+  /nix/store/wv3n2jd5f80wq4qiphhd4k6yrlv25p8q-fontconfig-2.18.3
+  /nix/store/p3y4rk4gjnhs80339qq7jixjbhplqc16-fontconfig-2.18.3-lib
+  /nix/store/2g6xjpjkzi3g83slz71392l5bfpsr0kh-fonts.conf
+  /nix/store/acflz7lgbm5cqxd03f6hzaasp57q28yq-fonts.conf
+  /nix/store/zj7yb55h1zpmxmw6dp817n6y0370wji0-freetype-2.14.3
+  /nix/store/6a63xisb7didii1h4w4n82w6983p95ak-fribidi-1.0.17
+  /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3
+  /nix/store/wj12aprggq4q95sh3b6m4cj1pc2yrkgv-gnutls-3.8.13
+  /nix/store/f3zwjyjpb0qjjv1m1b8mszlskycl6r76-graphite2-1.3.15
+  /nix/store/cwaxgdj59phlv6hc6rfqfd7m3hdxvjly-gsettings-desktop-schemas-50.1
+  /nix/store/wny32h9l38jf8qw8rhhjfak9zbcgwkym-harfbuzz-14.5.1
+  /nix/store/rr6dh94zg2nmyw3axxp5dz1c0rcwrd8a-hwdata-0.412
+  /nix/store/jk66bz3lrb948zi24hhyfy8wqvki1na3-kbd-2.9.0
+  /nix/store/29kicl00w0drvl3rajbv8ia6q5mijylg-kexec-tools-2.0.32
+  /nix/store/d03jsfz5lq08cc8s9f4bdnnxs91bb40r-kmod-31
+  /nix/store/lli1anw5ddf2qppf78vhp9l5bxlqgz52-kmod-31-lib
+  /nix/store/alal124kklhnav6h2d7444iz3z0kq0f2-libapparmor-5.0.2
+  /nix/store/g5r5v78yig5lf2srpcm1dwcnzs2g522v-libbpf-1.8.0
+  /nix/store/4v80m0p93sk0glz555sxasacf7hvxz9w-libcbor-0.14.0
+  /nix/store/rxbg8mp3ald16g03326z2sq6fd3b5jvj-libdaemon-0.14
+  /nix/store/7f5fa94bakvlwm4xn1hv0ig1yk1hgamv-libdatrie-2019-12-20-lib
+  /nix/store/05qiq1wpq0v63fhfsj851jkib1zjdsc1-libdisplay-info-0.4.0
+  /nix/store/f5bymphw4ci3j34w3iw63v32pqpkxkjf-libdrm-2.4.134
+  /nix/store/hbqm1ll9fkvsf66dhlfnv0wn081n2gya-libdrm-2.4.134-bin
+  /nix/store/bvfayc21wafivfm336sis18p2f5dq1s1-libdrm-2.4.134-dev
+  /nix/store/irdalsbs99v3gyc8wr0imfx4c449rhf2-libevent-2.1.13
+  /nix/store/ngx10bp7v6bxi29hww1k2bmzmy07qhs7-libfido2-1.17.0
+  /nix/store/wwfxbskbriy9w5cyabx4z2sdak6n6jvs-libglvnd-1.7.0
+  /nix/store/vvi17a5j76749706ipn561p9g0467fxq-libmicrohttpd-1.0.10
+  /nix/store/ykj1kjkdb4ahqrb29w5n3ljxia1id5qm-libpciaccess-0.19
+  /nix/store/f0x9fvndvxhjcr6ggbl0di49ba5alfzm-libpng-apng-1.6.59
+  /nix/store/qhkdylk9qqn0pslsw9hsbyp5g359m5mq-libpwquality-1.4.5-lib
+  /nix/store/gn6svwq2sl76fdvcypx6hnczll34ffyq-libseccomp-2.6.1-lib
+  /nix/store/slq0bpajkf5n95nhc0lm7a8f8vha8dw5-libselinux-3.11
+  /nix/store/1imbrrc9cknszx9xfg1ivfaz0h3saprf-libtasn1-4.21.0
+  /nix/store/bbba3a3sfc4nxadx24g00fz4ga9csx5a-libthai-0.1.30
+  /nix/store/zhwqxiv3fcbrm8hhbzc7zaz2ar94ycrv-libtpms-0.10.2-unstable-2026-05-06
+  /nix/store/d6ygipmny4pw7h61b255yafbnvqjbmnx-libx11-1.8.14
+  /nix/store/anh1ib7l6ksrwr45kiwgz906vfi0vr5x-libxau-1.0.12
+  /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0
+  /nix/store/hkqzh1vx6kr4mis703ph6gmnl3790x9k-libxcb-keysyms-0.4.1
+  /nix/store/a4g87k8a55dj4pp8g03wjy04aighrfa4-libxcomposite-0.4.7
+  /nix/store/x0mrv10p8wk6h8znq6fkn6rgkgdwbgr3-libxdamage-1.1.7
+  /nix/store/zfls1iw1bpglz5w2lqg3b8mjay1hg7dr-libxdmcp-1.1.5
+  /nix/store/0c701ppqas1m3ldi0l7yzgbjqzc4i0xa-libxext-1.3.7
+  /nix/store/nmazql7qnldjj5bwaldiyaw2hgbz7aha-libxfixes-6.0.2
+  /nix/store/9nlj3zhc1gq14psanbj33mpz5bjcsfp4-libxft-2.3.9
+  /nix/store/3wp2a2rafjwa3amvbp66l9l529a7sbg9-libxi-1.8.4
+  /nix/store/mp9krn4yrm1hwh657y1aa2jv0x97fbin-libxkbcommon-1.13.2
+  /nix/store/rn85i5gfri2zsalrvbcihqbb4g84sbsq-libxrandr-1.5.5
+  /nix/store/nrqgpz0cvlyd3kxl8sd858yn01l3l001-libxrender-0.9.13
+  /nix/store/v4j317f11g4px2cc4ad7cldqkn0wdbqz-libxshmfence-1.3.3
+  /nix/store/i16gl3mqqn816xfn1lmp5k6yiq1z75ka-libxtst-1.2.5
+  /nix/store/s54n8pfkbnw5g52y1ha9vpnnni4y7psr-libxxf86vm-1.1.7
+  /nix/store/mr6cbi3rdy6w5y4cd6875gf4y0pqn0jf-llvm-21.1.8-lib
+  /nix/store/0lalp8bqwbvxkrqmvsawagzx2w18w4h5-lm-sensors-3.6.2
+  /nix/store/3pdar6fkzj8gx57g9x7xq41nsad8ab8p-lvm2-2.03.41-lib
+  /nix/store/hfxfmghrymgj3f5kzcpyfv4fvavglzj5-lzo-2.10
+  /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5
+  /nix/store/b1l7xgbsd30sxxyg4ky013j2y4m4xrww-mesa-libgbm-26.1.3
+  /nix/store/ffk5f7hpjjdd51vynphc766vnv6a161h-nettle-3.10.2
+  /nix/store/wbikdcgx3q49lbvlcgscg0bb8xdkaiz7-nspr-4.40
+  /nix/store/a5diwsvrwyx715bb1i8hgbji0wyinpsc-nss-3.112.5
+  /nix/store/5ff4xwxd1fcr0m0c8w3dnfi3wvzy9mjv-p11-kit-0.26.5
+  /nix/store/ki2kvwrf412v6dpvawn981qkljgkp6zz-pango-1.57.1
+  /nix/store/vh1bd92ajxwfavcmqsixyxrbg7mbdjqj-pciutils-3.15.0
+  /nix/store/5klggq4viaanvn5sgnk71ar1hclv1gk7-pcsclite-2.4.1-lib
+  /nix/store/hdkn50x441a5r9l2i3p0wmjk8kb98bs8-pixman-0.46.4
+  /nix/store/54v4lgbn7fr4qgkw98rd0as82ym7j9ag-playwright-chromium
+  /nix/store/njr943r36lzagx4r31d4c6bfm71j3kjs-playwright-chromium-headless-shell
+  /nix/store/jbfv21xy9i681ba417khn554xwmcfzyg-qrencode-4.1.1
+  /nix/store/avshcbcrykiffn4vlhmz848ab69wbp9n-systemd-262
+  /nix/store/sqhzxndf435ylw3d2mgaa493vh78izgr-systemd-minimal-262
+  /nix/store/l5w7843yw9c27hxcdrl4pnqxkmb0n8qg-tpm2-tss-4.2.0
+  /nix/store/pm0iwmyzwhnlkb92knzwj58avriy7i7q-unbound-1.26.1-lib
+  /nix/store/9b21b18iq20d67isg1bwhik42rifzpvs-util-linux-minimal-2.42.4-login
+  /nix/store/qqwfnfl9mxbq498b3nwg68id0f8izrja-util-linux-minimal-2.42.4-mount
+  /nix/store/zrr9acf2m60fkzdhrk434wf69sfgavl6-util-linux-minimal-2.42.4-swap
+  /nix/store/la62431p5qf1ggr3rdzql9dksv5fhicc-vulkan-loader-1.4.363.0
+  /nix/store/8vz293r6dqfci9p6m955yziz2agxx990-wayland-1.26.0
+  /nix/store/ghnpw9rvjiz7iski1gl7ifmkrvf8pkrx-xkeyboard-config-2.48
+copying path '/nix/store/9nxw20f4rhwn103i1hdw3krj3ly9wsz3-basic-init-posix-spawn-stress-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/g03kmrqvrma349h4b7csl7lcnz1bib0m-basic-init-grow-while-threads-end-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/abh8qkx4k55mcww28jxhq7p0gvli50hd-basic-init-remote-memory-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/p7p8bhm8sq1n3g1dbhirv3294h2izfhr-basic-init-scheduler-handoff-system.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/cis3qxbpsfh0ppj31iyrzpyixfjgw9my-dejavu-fonts-minimal-2.37' from 'https://cache.nixos.org'...
+copying path '/nix/store/05qiq1wpq0v63fhfsj851jkib1zjdsc1-libdisplay-info-0.4.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/f0x9fvndvxhjcr6ggbl0di49ba5alfzm-libpng-apng-1.6.59' from 'https://cache.nixos.org'...
+copying path '/nix/store/v4j317f11g4px2cc4ad7cldqkn0wdbqz-libxshmfence-1.3.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/mr6cbi3rdy6w5y4cd6875gf4y0pqn0jf-llvm-21.1.8-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/0lalp8bqwbvxkrqmvsawagzx2w18w4h5-lm-sensors-3.6.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/wbikdcgx3q49lbvlcgscg0bb8xdkaiz7-nspr-4.40' from 'https://cache.nixos.org'...
+copying path '/nix/store/la62431p5qf1ggr3rdzql9dksv5fhicc-vulkan-loader-1.4.363.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/8vz293r6dqfci9p6m955yziz2agxx990-wayland-1.26.0' from 'https://cache.nixos.org'...
+building '/nix/store/n2985zaa7xs2znqkiyy1z0z8slwi0hxh-lowland-0.0.0.drv'...
+copying path '/nix/store/l1l9kgbbgq92qi8zgnvlpvmx0fbr22sh-alsa-topology-conf-1.2.5.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/cwaxgdj59phlv6hc6rfqfd7m3hdxvjly-gsettings-desktop-schemas-50.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/ghnpw9rvjiz7iski1gl7ifmkrvf8pkrx-xkeyboard-config-2.48' from 'https://cache.nixos.org'...
+copying path '/nix/store/mz1hvwkd5i24d93ihpdczqhn65mik69d-dejavu-fonts-2.37' from 'https://cache.nixos.org'...
+copying path '/nix/store/acflz7lgbm5cqxd03f6hzaasp57q28yq-fonts.conf' from 'https://cache.nixos.org'...
+copying path '/nix/store/v6ppyca2xzw1ppsvlc66w4dif0idap9d-esbuild-0.27.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/zj7yb55h1zpmxmw6dp817n6y0370wji0-freetype-2.14.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/6a63xisb7didii1h4w4n82w6983p95ak-fribidi-1.0.17' from 'https://cache.nixos.org'...
+copying path '/nix/store/29kicl00w0drvl3rajbv8ia6q5mijylg-kexec-tools-2.0.32' from 'https://cache.nixos.org'...
+copying path '/nix/store/jk66bz3lrb948zi24hhyfy8wqvki1na3-kbd-2.9.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/d03jsfz5lq08cc8s9f4bdnnxs91bb40r-kmod-31' from 'https://cache.nixos.org'...
+copying path '/nix/store/lli1anw5ddf2qppf78vhp9l5bxlqgz52-kmod-31-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/alal124kklhnav6h2d7444iz3z0kq0f2-libapparmor-5.0.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/g5r5v78yig5lf2srpcm1dwcnzs2g522v-libbpf-1.8.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/gn6svwq2sl76fdvcypx6hnczll34ffyq-libseccomp-2.6.1-lib' from 'https://cache.nixos.org'...
+lowland> Running phase: unpackPhase
+lowland> unpacking source archive /nix/store/ck8hy1by4d5xyd95ja9zyljsmk5zc28k-source
+lowland> source root is source
+lowland> Running phase: patchPhase
+lowland> Running phase: updateAutotoolsGnuConfigScriptsPhase
+lowland> Running phase: configurePhase
+copying path '/nix/store/wv3n2jd5f80wq4qiphhd4k6yrlv25p8q-fontconfig-2.18.3' from 'https://cache.nixos.org'...
+lowland> no configure script, doing nothing
+lowland> Executing pnpmConfigHook
+lowland> ~ /build/source
+copying path '/nix/store/1imbrrc9cknszx9xfg1ivfaz0h3saprf-libtasn1-4.21.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/ffk5f7hpjjdd51vynphc766vnv6a161h-nettle-3.10.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/nh6v5wa41gapkbzkg7nh32f0l6a95s26-dns-root-data-2025-04-14' from 'https://cache.nixos.org'...
+copying path '/nix/store/4v80m0p93sk0glz555sxasacf7hvxz9w-libcbor-0.14.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/f3zwjyjpb0qjjv1m1b8mszlskycl6r76-graphite2-1.3.15' from 'https://cache.nixos.org'...
+copying path '/nix/store/5klggq4viaanvn5sgnk71ar1hclv1gk7-pcsclite-2.4.1-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/rr6dh94zg2nmyw3axxp5dz1c0rcwrd8a-hwdata-0.412' from 'https://cache.nixos.org'...
+copying path '/nix/store/kmg50f91xsyzx2nk6nlb78kb7c1rv11w-cracklib-2.10.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/7f5fa94bakvlwm4xn1hv0ig1yk1hgamv-libdatrie-2019-12-20-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/zhwqxiv3fcbrm8hhbzc7zaz2ar94ycrv-libtpms-0.10.2-unstable-2026-05-06' from 'https://cache.nixos.org'...
+copying path '/nix/store/vh1bd92ajxwfavcmqsixyxrbg7mbdjqj-pciutils-3.15.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/43crihl8i42yk2jb5ji9x3g4givl9wph-alsa-ucm-conf-1.2.16.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/hdkn50x441a5r9l2i3p0wmjk8kb98bs8-pixman-0.46.4' from 'https://cache.nixos.org'...
+copying path '/nix/store/2g6xjpjkzi3g83slz71392l5bfpsr0kh-fonts.conf' from 'https://cache.nixos.org'...
+copying path '/nix/store/hfxfmghrymgj3f5kzcpyfv4fvavglzj5-lzo-2.10' from 'https://cache.nixos.org'...
+copying path '/nix/store/rxbg8mp3ald16g03326z2sq6fd3b5jvj-libdaemon-0.14' from 'https://cache.nixos.org'...
+copying path '/nix/store/3pdar6fkzj8gx57g9x7xq41nsad8ab8p-lvm2-2.03.41-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/p3y4rk4gjnhs80339qq7jixjbhplqc16-fontconfig-2.18.3-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/slq0bpajkf5n95nhc0lm7a8f8vha8dw5-libselinux-3.11' from 'https://cache.nixos.org'...
+copying path '/nix/store/anh1ib7l6ksrwr45kiwgz906vfi0vr5x-libxau-1.0.12' from 'https://cache.nixos.org'...
+copying path '/nix/store/zfls1iw1bpglz5w2lqg3b8mjay1hg7dr-libxdmcp-1.1.5' from 'https://cache.nixos.org'...
+copying path '/nix/store/5ff4xwxd1fcr0m0c8w3dnfi3wvzy9mjv-p11-kit-0.26.5' from 'https://cache.nixos.org'...
+copying path '/nix/store/9b21b18iq20d67isg1bwhik42rifzpvs-util-linux-minimal-2.42.4-login' from 'https://cache.nixos.org'...
+copying path '/nix/store/irdalsbs99v3gyc8wr0imfx4c449rhf2-libevent-2.1.13' from 'https://cache.nixos.org'...
+copying path '/nix/store/ykj1kjkdb4ahqrb29w5n3ljxia1id5qm-libpciaccess-0.19' from 'https://cache.nixos.org'...
+copying path '/nix/store/bbba3a3sfc4nxadx24g00fz4ga9csx5a-libthai-0.1.30' from 'https://cache.nixos.org'...
+copying path '/nix/store/jbfv21xy9i681ba417khn554xwmcfzyg-qrencode-4.1.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/4kj51k0kzrbwx5m4h3fpjkkl5wc2gdbd-alsa-lib-1.2.16.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/l5w7843yw9c27hxcdrl4pnqxkmb0n8qg-tpm2-tss-4.2.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/ngx10bp7v6bxi29hww1k2bmzmy07qhs7-libfido2-1.17.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/qqwfnfl9mxbq498b3nwg68id0f8izrja-util-linux-minimal-2.42.4-mount' from 'https://cache.nixos.org'...
+copying path '/nix/store/zrr9acf2m60fkzdhrk434wf69sfgavl6-util-linux-minimal-2.42.4-swap' from 'https://cache.nixos.org'...
+copying path '/nix/store/m3mqq2v5pdzxgf74zv1mdwn07z9a5b0d-cryptsetup-2.8.8' from 'https://cache.nixos.org'...
+copying path '/nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/qhkdylk9qqn0pslsw9hsbyp5g359m5mq-libpwquality-1.4.5-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/f5bymphw4ci3j34w3iw63v32pqpkxkjf-libdrm-2.4.134' from 'https://cache.nixos.org'...
+copying path '/nix/store/pm0iwmyzwhnlkb92knzwj58avriy7i7q-unbound-1.26.1-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/a5diwsvrwyx715bb1i8hgbji0wyinpsc-nss-3.112.5' from 'https://cache.nixos.org'...
+copying path '/nix/store/sqhzxndf435ylw3d2mgaa493vh78izgr-systemd-minimal-262' from 'https://cache.nixos.org'...
+copying path '/nix/store/d6ygipmny4pw7h61b255yafbnvqjbmnx-libx11-1.8.14' from 'https://cache.nixos.org'...
+copying path '/nix/store/hkqzh1vx6kr4mis703ph6gmnl3790x9k-libxcb-keysyms-0.4.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/hbqm1ll9fkvsf66dhlfnv0wn081n2gya-libdrm-2.4.134-bin' from 'https://cache.nixos.org'...
+copying path '/nix/store/wj12aprggq4q95sh3b6m4cj1pc2yrkgv-gnutls-3.8.13' from 'https://cache.nixos.org'...
+copying path '/nix/store/hpj1833w18rih4aaaykq4s0r27jq7zlz-dconf-0.49.0-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/wny32h9l38jf8qw8rhhjfak9zbcgwkym-harfbuzz-14.5.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/0c701ppqas1m3ldi0l7yzgbjqzc4i0xa-libxext-1.3.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/nmazql7qnldjj5bwaldiyaw2hgbz7aha-libxfixes-6.0.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/mp9krn4yrm1hwh657y1aa2jv0x97fbin-libxkbcommon-1.13.2' from 'https://cache.nixos.org'...
+copying path '/nix/store/a4g87k8a55dj4pp8g03wjy04aighrfa4-libxcomposite-0.4.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/nrqgpz0cvlyd3kxl8sd858yn01l3l001-libxrender-0.9.13' from 'https://cache.nixos.org'...
+copying path '/nix/store/bvfayc21wafivfm336sis18p2f5dq1s1-libdrm-2.4.134-dev' from 'https://cache.nixos.org'...
+copying path '/nix/store/xj28m1zm1qn3a0zjlvwcz0v4jlg0csi8-dbus-1.16.2-lib' from 'https://cache.nixos.org'...
+copying path '/nix/store/vvi17a5j76749706ipn561p9g0467fxq-libmicrohttpd-1.0.10' from 'https://cache.nixos.org'...
+copying path '/nix/store/wwfxbskbriy9w5cyabx4z2sdak6n6jvs-libglvnd-1.7.0' from 'https://cache.nixos.org'...
+copying path '/nix/store/3wp2a2rafjwa3amvbp66l9l529a7sbg9-libxi-1.8.4' from 'https://cache.nixos.org'...
+copying path '/nix/store/s54n8pfkbnw5g52y1ha9vpnnni4y7psr-libxxf86vm-1.1.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/x0mrv10p8wk6h8znq6fkn6rgkgdwbgr3-libxdamage-1.1.7' from 'https://cache.nixos.org'...
+copying path '/nix/store/9nlj3zhc1gq14psanbj33mpz5bjcsfp4-libxft-2.3.9' from 'https://cache.nixos.org'...
+copying path '/nix/store/3jf4p2dcb16lvj1q6jc595qwn6gf8ppk-cairo-1.18.4' from 'https://cache.nixos.org'...
+copying path '/nix/store/rn85i5gfri2zsalrvbcihqbb4g84sbsq-libxrandr-1.5.5' from 'https://cache.nixos.org'...
+copying path '/nix/store/8rxkbw9n3j1p52d1mzmd50jxyrv1xrf6-avahi-0.8' from 'https://cache.nixos.org'...
+copying path '/nix/store/avshcbcrykiffn4vlhmz848ab69wbp9n-systemd-262' from 'https://cache.nixos.org'...
+copying path '/nix/store/b1l7xgbsd30sxxyg4ky013j2y4m4xrww-mesa-libgbm-26.1.3' from 'https://cache.nixos.org'...
+copying path '/nix/store/i16gl3mqqn816xfn1lmp5k6yiq1z75ka-libxtst-1.2.5' from 'https://cache.nixos.org'...
+copying path '/nix/store/f071zdsvhigzjm4c4xk4chvpfmkl0cvd-at-spi2-core-2.60.6' from 'https://cache.nixos.org'...
+copying path '/nix/store/w8r5qi0wrca9ia83z3q0dvhp15xx3jsn-cups-2.4.19-lib' from 'https://cache.nixos.org'...
+lowland> /build/source
+lowland> Found 'pnpm' with version '11.27.0'
+lowland> Using fetcherVersion: 4
+lowland> Configuring pnpm store
+copying path '/nix/store/ki2kvwrf412v6dpvawn981qkljgkp6zz-pango-1.57.1' from 'https://cache.nixos.org'...
+copying path '/nix/store/njr943r36lzagx4r31d4c6bfm71j3kjs-playwright-chromium-headless-shell' from 'https://cache.nixos.org'...
+copying path '/nix/store/54v4lgbn7fr4qgkw98rd0as82ym7j9ag-playwright-chromium' from 'https://cache.nixos.org'...
+copying path '/nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5' from 'https://cache.nixos.org'...
+lowland> Installing dependencies
+lowland> Final pnpm config:
+lowland> {
+lowland>   "@jsr:registry": "https://npm.jsr.io/",
+lowland>   "allowBuilds": {
+lowland>     "esbuild": true
+lowland>   },
+lowland>   "catalog": {
+lowland>     "@playwright/test": "1.64.1",
+lowland>     "@types/node": "^26",
+lowland>     "typescript": "^7.0.2"
+lowland>   },
+lowland>   "catalogs": {
+lowland>     "default": {
+lowland>       "@playwright/test": "1.64.1",
+lowland>       "@types/node": "^26",
+lowland>       "typescript": "^7.0.2"
+lowland>     }
+lowland>   },
+lowland>   "linkWorkspacePackages": true,
+lowland>   "packageImportMethod": "clone-or-copy",
+lowland>   "packages": [
+lowland>     "apps/bridge-site",
+lowland>     "packages/browser-tests",
+lowland>     "packages/lowland",
+lowland>     "packages/runner"
+lowland>   ],
+lowland>   "pmOnFail": "ignore",
+lowland>   "registries": {
+lowland>     "https://npm.jsr.io/": {
+lowland>       "scopes": [
+lowland>         "@jsr"
+lowland>       ]
+lowland>     },
+lowland>     "https://npm.pkg.github.com/": {
+lowland>       "prefix": "gh"
+lowland>     },
+lowland>     "https://registry.npmjs.org/": {
+lowland>       "scopes": [
+lowland>         "@"
+lowland>       ],
+lowland>       "prefix": "npmjs"
+lowland>     }
+lowland>   },
+lowland>   "registry": "https://registry.npmjs.org/",
+lowland>   "reporter": "append-only",
+lowland>   "storeDir": "/build/tmp.K12pm0L2Hi",
+lowland>   "trustLockfile": true,
+lowland>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+lowland> }
+lowland> 
+lowland> Scope: all 5 workspace projects
+lowland> Lockfile is up to date, resolution step is skipped
+lowland> Progress: resolved 1, reused 0, downloaded 0, added 0
+lowland> Packages: +7
+lowland> +
+lowland> Packages are copied from the content-addressable store to the virtual store.
+lowland>   Content-addressable store is at: /build/tmp.K12pm0L2Hi/v11
+lowland>   Virtual store is at:             node_modules/.pnpm
+lowland> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+lowland> 
+lowland> Done in 1s using pnpm v11.27.0
+lowland> Patching scripts
+lowland> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+lowland> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> Finished pnpmConfigHook
+lowland> Running phase: buildPhase
+lowland> $ pnpm wat && tsc
+lowland> $ node wat.js
+lowland> Running phase: installPhase
+lowland> npm warn Unknown env config "platform". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> npm warn Unknown env config "arch". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> npm warn Unknown env config "platform". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> npm warn Unknown env config "arch". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> lowland: /nix/store/zmcwki4zh14w5kngxaxwp6hbb3gc3grw-lowland-0.0.0/package.tgz
+lowland> Running phase: fixupPhase
+lowland> shrinking RPATHs of ELF executables and libraries in /nix/store/zmcwki4zh14w5kngxaxwp6hbb3gc3grw-lowland-0.0.0
+lowland> checking for references to /build/ in /nix/store/zmcwki4zh14w5kngxaxwp6hbb3gc3grw-lowland-0.0.0...
+lowland> patching script interpreter paths in /nix/store/zmcwki4zh14w5kngxaxwp6hbb3gc3grw-lowland-0.0.0
+building '/nix/store/ank2i4lardgnl6pfpw1ylda99kcfp6v8-lowland-machine-0.0.0.drv'...
+lowland-machine> Running phase: unpackPhase
+lowland-machine> unpacking source archive /nix/store/c3amk5nm88bcq5125wafp85i73mapvgx-source
+lowland-machine> source root is source
+lowland-machine> Running phase: patchPhase
+lowland-machine> Running phase: updateAutotoolsGnuConfigScriptsPhase
+lowland-machine> Running phase: configurePhase
+lowland-machine> no configure script, doing nothing
+lowland-machine> Executing pnpmConfigHook
+lowland-machine> ~ /build/source
+lowland-machine> /build/source
+lowland-machine> Found 'pnpm' with version '11.27.0'
+lowland-machine> Using fetcherVersion: 4
+lowland-machine> Configuring pnpm store
+lowland-machine> Installing dependencies
+lowland-machine> Final pnpm config:
+lowland-machine> {
+lowland-machine>   "@jsr:registry": "https://npm.jsr.io/",
+lowland-machine>   "allowBuilds": {
+lowland-machine>     "esbuild": true
+lowland-machine>   },
+lowland-machine>   "catalog": {
+lowland-machine>     "@playwright/test": "1.64.1",
+lowland-machine>     "@types/node": "^26",
+lowland-machine>     "typescript": "^7.0.2"
+lowland-machine>   },
+lowland-machine>   "catalogs": {
+lowland-machine>     "default": {
+lowland-machine>       "@playwright/test": "1.64.1",
+lowland-machine>       "@types/node": "^26",
+lowland-machine>       "typescript": "^7.0.2"
+lowland-machine>     }
+lowland-machine>   },
+lowland-machine>   "linkWorkspacePackages": true,
+lowland-machine>   "packageImportMethod": "clone-or-copy",
+lowland-machine>   "packages": [
+lowland-machine>     "apps/bridge-site",
+lowland-machine>     "packages/browser-tests",
+lowland-machine>     "packages/lowland",
+lowland-machine>     "packages/runner"
+lowland-machine>   ],
+lowland-machine>   "pmOnFail": "ignore",
+lowland-machine>   "registries": {
+lowland-machine>     "https://npm.jsr.io/": {
+lowland-machine>       "scopes": [
+lowland-machine>         "@jsr"
+lowland-machine>       ]
+lowland-machine>     },
+lowland-machine>     "https://npm.pkg.github.com/": {
+lowland-machine>       "prefix": "gh"
+lowland-machine>     },
+lowland-machine>     "https://registry.npmjs.org/": {
+lowland-machine>       "scopes": [
+lowland-machine>         "@"
+lowland-machine>       ],
+lowland-machine>       "prefix": "npmjs"
+lowland-machine>     }
+lowland-machine>   },
+lowland-machine>   "registry": "https://registry.npmjs.org/",
+lowland-machine>   "reporter": "append-only",
+lowland-machine>   "storeDir": "/build/tmp.s8a6vM5iss",
+lowland-machine>   "trustLockfile": true,
+lowland-machine>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+lowland-machine> }
+lowland-machine> 
+lowland-machine> Scope: all 5 workspace projects
+lowland-machine> Lockfile is up to date, resolution step is skipped
+lowland-machine> Progress: resolved 1, reused 0, downloaded 0, added 0
+lowland-machine> Packages: +7
+lowland-machine> +
+lowland-machine> Packages are copied from the content-addressable store to the virtual store.
+lowland-machine>   Content-addressable store is at: /build/tmp.s8a6vM5iss/v11
+lowland-machine>   Virtual store is at:             node_modules/.pnpm
+lowland-machine> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+lowland-machine> 
+lowland-machine> Done in 862ms using pnpm v11.27.0
+lowland-machine> Patching scripts
+lowland-machine> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+lowland-machine> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-machine> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland-machine> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-machine> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-machine> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland-machine> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland-machine> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland-machine> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland-machine> Finished pnpmConfigHook
+lowland-machine> Running phase: buildPhase
+lowland-machine> $ pnpm wat && tsc
+lowland-machine> $ node wat.js
+lowland-machine> Running phase: installPhase
+lowland-machine> Running phase: fixupPhase
+lowland-machine> shrinking RPATHs of ELF executables and libraries in /nix/store/xrkaap7ifgm8skx65pql3824vymvmb4q-lowland-machine-0.0.0
+lowland-machine> checking for references to /build/ in /nix/store/xrkaap7ifgm8skx65pql3824vymvmb4q-lowland-machine-0.0.0...
+lowland-machine> patching script interpreter paths in /nix/store/xrkaap7ifgm8skx65pql3824vymvmb4q-lowland-machine-0.0.0
+building '/nix/store/zbsqkrp4cw9igz7pfh6c3ay9p7rq8zvn-playwright-browsers.drv'...
+building '/nix/store/fwrl7ny54c2m2xr29xpq96h05lqfiw0i-opfs-disk-worker-0.0.0.drv'...
+opfs-disk-worker> Running phase: patchPhase
+opfs-disk-worker> Running phase: updateAutotoolsGnuConfigScriptsPhase
+opfs-disk-worker> Running phase: configurePhase
+opfs-disk-worker> no configure script, doing nothing
+opfs-disk-worker> Running phase: buildPhase
+opfs-disk-worker> no Makefile or custom buildPhase, doing nothing
+opfs-disk-worker> Running phase: installPhase
+opfs-disk-worker> 
+opfs-disk-worker>   ...ga7dzyyv8cpwdsxmrcs5nf-opfs-disk-worker-0.0.0/opfs-disk-worker.js  13.0kb
+opfs-disk-worker> 
+opfs-disk-worker> ⚡ Done in 6ms
+opfs-disk-worker> Running phase: fixupPhase
+opfs-disk-worker> shrinking RPATHs of ELF executables and libraries in /nix/store/j4b3pnns55ga7dzyyv8cpwdsxmrcs5nf-opfs-disk-worker-0.0.0
+opfs-disk-worker> checking for references to /build/ in /nix/store/j4b3pnns55ga7dzyyv8cpwdsxmrcs5nf-opfs-disk-worker-0.0.0...
+opfs-disk-worker> patching script interpreter paths in /nix/store/j4b3pnns55ga7dzyyv8cpwdsxmrcs5nf-opfs-disk-worker-0.0.0
+building '/nix/store/zvaqi9h9la0l007mwx382r929zghzn9n-lowland-test-assets.drv'...
+building '/nix/store/hg63kpkwfyk4n9gcw6a0xpl0ign492w1-browser-tests-chromium-0.0.0.drv'...
+browser-tests-chromium> Running phase: unpackPhase
+browser-tests-chromium> unpacking source archive /nix/store/jp9hfdfjjgclbii2mvw8gr2szkfflgmk-source
+browser-tests-chromium> source root is source
+browser-tests-chromium> Running phase: patchPhase
+browser-tests-chromium> Running phase: updateAutotoolsGnuConfigScriptsPhase
+browser-tests-chromium> Running phase: configurePhase
+browser-tests-chromium> no configure script, doing nothing
+browser-tests-chromium> Executing pnpmConfigHook
+browser-tests-chromium> ~ /build/source
+browser-tests-chromium> /build/source
+browser-tests-chromium> Found 'pnpm' with version '11.27.0'
+browser-tests-chromium> Using fetcherVersion: 4
+browser-tests-chromium> Configuring pnpm store
+browser-tests-chromium> Installing dependencies
+browser-tests-chromium> Final pnpm config:
+browser-tests-chromium> {
+browser-tests-chromium>   "@jsr:registry": "https://npm.jsr.io/",
+browser-tests-chromium>   "allowBuilds": {
+browser-tests-chromium>     "esbuild": true
+browser-tests-chromium>   },
+browser-tests-chromium>   "catalog": {
+browser-tests-chromium>     "@playwright/test": "1.64.1",
+browser-tests-chromium>     "@types/node": "^26",
+browser-tests-chromium>     "typescript": "^7.0.2"
+browser-tests-chromium>   },
+browser-tests-chromium>   "catalogs": {
+browser-tests-chromium>     "default": {
+browser-tests-chromium>       "@playwright/test": "1.64.1",
+browser-tests-chromium>       "@types/node": "^26",
+browser-tests-chromium>       "typescript": "^7.0.2"
+browser-tests-chromium>     }
+browser-tests-chromium>   },
+browser-tests-chromium>   "linkWorkspacePackages": true,
+browser-tests-chromium>   "packageImportMethod": "clone-or-copy",
+browser-tests-chromium>   "packages": [
+browser-tests-chromium>     "apps/bridge-site",
+browser-tests-chromium>     "packages/browser-tests",
+browser-tests-chromium>     "packages/lowland",
+browser-tests-chromium>     "packages/runner"
+browser-tests-chromium>   ],
+browser-tests-chromium>   "pmOnFail": "ignore",
+browser-tests-chromium>   "registries": {
+browser-tests-chromium>     "https://npm.jsr.io/": {
+browser-tests-chromium>       "scopes": [
+browser-tests-chromium>         "@jsr"
+browser-tests-chromium>       ]
+browser-tests-chromium>     },
+browser-tests-chromium>     "https://npm.pkg.github.com/": {
+browser-tests-chromium>       "prefix": "gh"
+browser-tests-chromium>     },
+browser-tests-chromium>     "https://registry.npmjs.org/": {
+browser-tests-chromium>       "scopes": [
+browser-tests-chromium>         "@"
+browser-tests-chromium>       ],
+browser-tests-chromium>       "prefix": "npmjs"
+browser-tests-chromium>     }
+browser-tests-chromium>   },
+browser-tests-chromium>   "registry": "https://registry.npmjs.org/",
+browser-tests-chromium>   "reporter": "append-only",
+browser-tests-chromium>   "storeDir": "/build/tmp.rg41uXO6Qc",
+browser-tests-chromium>   "trustLockfile": true,
+browser-tests-chromium>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+browser-tests-chromium> }
+browser-tests-chromium> 
+browser-tests-chromium> Scope: all 5 workspace projects
+browser-tests-chromium> Lockfile is up to date, resolution step is skipped
+browser-tests-chromium> Progress: resolved 1, reused 0, downloaded 0, added 0
+browser-tests-chromium> Packages: +7
+browser-tests-chromium> +
+browser-tests-chromium> Packages are copied from the content-addressable store to the virtual store.
+browser-tests-chromium>   Content-addressable store is at: /build/tmp.rg41uXO6Qc/v11
+browser-tests-chromium>   Virtual store is at:             node_modules/.pnpm
+browser-tests-chromium> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+browser-tests-chromium> 
+browser-tests-chromium> Done in 875ms using pnpm v11.27.0
+browser-tests-chromium> Patching scripts
+browser-tests-chromium> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+browser-tests-chromium> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-chromium> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-chromium> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-chromium> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-chromium> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-chromium> Finished pnpmConfigHook
+browser-tests-chromium> Running phase: buildPhase
+browser-tests-chromium> $ playwright test --list
+browser-tests-chromium> Listing tests:
+browser-tests-chromium>   [chromium] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium>   [chromium] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-chromium>   [chromium] › boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-chromium>   [chromium] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-chromium>   [chromium] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-chromium>   [chromium] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium>   [chromium] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-chromium>   [chromium] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-chromium>   [chromium] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-chromium>   [chromium] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-chromium>   [chromium] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-chromium>   [chromium] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium>   [chromium] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-chromium>   [chromium] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-chromium>   [chromium] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-chromium>   [chromium] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-chromium>   [firefox] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium>   [firefox] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-chromium>   [firefox] › boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-chromium>   [firefox] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-chromium>   [firefox] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-chromium>   [firefox] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium>   [firefox] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-chromium>   [firefox] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-chromium>   [firefox] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-chromium>   [firefox] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-chromium>   [firefox] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-chromium>   [firefox] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium>   [firefox] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-chromium>   [firefox] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-chromium>   [firefox] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-chromium>   [firefox] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-chromium>   [webkit] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium>   [webkit] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-chromium>   [webkit] › boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-chromium>   [webkit] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-chromium>   [webkit] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-chromium>   [webkit] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium>   [webkit] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-chromium>   [webkit] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-chromium>   [webkit] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-chromium>   [webkit] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-chromium>   [webkit] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-chromium>   [webkit] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium>   [webkit] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-chromium>   [webkit] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-chromium>   [webkit] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-chromium>   [webkit] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-chromium>   [service-worker] › service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+browser-tests-chromium>   [site-live] › site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+browser-tests-chromium>   [site-live] › site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+browser-tests-chromium> Total: 51 tests in 11 files
+browser-tests-chromium> $ playwright test --project=chromium --reporter=line
+browser-tests-chromium> 
+browser-tests-chromium> Running 16 tests using 1 worker
+browser-tests-chromium> 
+browser-tests-chromium> [1/16] [chromium] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium> [chromium] › tests/boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-chromium> Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+browser-tests-chromium> 
+browser-tests-chromium> [2/16] [chromium] › tests/boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-chromium> [3/16] [chromium] › tests/boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-chromium> [4/16] [chromium] › tests/boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-chromium> [5/16] [chromium] › tests/disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-chromium> [6/16] [chromium] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium> [chromium] › tests/exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-chromium> {"test":"exec-reservations","before":121,"during":120,"status":{"success":true,"code":0,"signal":null},"stdout":"ready\n","stderr":""}
+browser-tests-chromium> 
+browser-tests-chromium> [7/16] [chromium] › tests/grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-chromium> [8/16] [chromium] › tests/opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-chromium> [9/16] [chromium] › tests/opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-chromium> [10/16] [chromium] › tests/posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-chromium> [11/16] [chromium] › tests/remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-chromium> [12/16] [chromium] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium> [chromium] › tests/remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"before","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"batch-0","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"batch-1","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"batch-2","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> {"test":"remote-memory-lifecycle","stage":"after-close","memoryBytes":null}
+browser-tests-chromium> 
+browser-tests-chromium> [13/16] [chromium] › tests/remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-chromium> [14/16] [chromium] › tests/spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-chromium> [15/16] [chromium] › tests/virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-chromium> [16/16] [chromium] › tests/virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-chromium>   16 passed (1.2m)
+browser-tests-chromium> buildPhase completed in 1 minutes 13 seconds
+browser-tests-chromium> Running phase: installPhase
+browser-tests-chromium> Running phase: fixupPhase
+browser-tests-chromium> shrinking RPATHs of ELF executables and libraries in /nix/store/6k4nn9lgdcwyw20hifa84ijhjjw10dqr-browser-tests-chromium-0.0.0
+browser-tests-chromium> checking for references to /build/ in /nix/store/6k4nn9lgdcwyw20hifa84ijhjjw10dqr-browser-tests-chromium-0.0.0...
+browser-tests-chromium> patching script interpreter paths in /nix/store/6k4nn9lgdcwyw20hifa84ijhjjw10dqr-browser-tests-chromium-0.0.0

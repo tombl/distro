@@ -1,0 +1,43 @@
+== k91
+round 0: 20 programs 6.79 s, busy for 7.79 s
+round 1: 20 programs 1.99 s, busy for 6.79 s
+round 2: 20 programs 1.97 s, busy for 6.67 s
+round 3: 20 programs 1.80 s, busy for 6.65 s
+round 4: 20 programs 1.97 s, busy for 6.71 s
+round 5: 20 programs 1.83 s, busy for 6.68 s
+round 6: 20 programs 1.77 s, busy for 6.56 s
+round 7: 20 programs 1.76 s, busy for 7.71 s
+RESULT spawn cpus=2 busy=1 1.76 1.77 1.8 1.83 1.97 1.97 1.99 6.79
+== k108
+round 0: 20 programs 1.91 s, busy for 7.21 s
+round 1: 20 programs 1.97 s, busy for 6.92 s
+round 2: 20 programs 1.78 s, busy for 6.68 s
+round 3: 20 programs 1.92 s, busy for 6.76 s
+round 4: 20 programs 1.78 s, busy for 6.99 s
+round 5: 20 programs 1.96 s, busy for 7.15 s
+round 6: 20 programs 1.93 s, busy for 7.07 s
+round 7: 20 programs 1.85 s, busy for 6.72 s
+RESULT spawn cpus=2 busy=1 1.78 1.78 1.85 1.91 1.92 1.93 1.96 1.97
+== base
+round 0: 20 programs 1.72 s, busy for 2.72 s
+round 1: 20 programs 1.71 s, busy for 2.71 s
+round 2: 20 programs 1.70 s, busy for 2.70 s
+RESULT spawn cpus=2 busy=0 1.7 1.71 1.72
+== k91
+round 0: 20 programs 1.71 s, busy for 2.71 s
+round 1: 20 programs 1.59 s, busy for 2.59 s
+round 2: 20 programs 1.69 s, busy for 2.69 s
+RESULT spawn cpus=2 busy=0 1.59 1.69 1.71
+== base
+round 0: longest wait 42 ms
+round 1: longest wait 48 ms
+round 2: longest wait 6587 ms
+round 3: longest wait 6014 ms
+RESULT connect cpus=4 busy=2 42 48 6014 6587
+== k108
+round 0: longest wait 47 ms
+round 1: longest wait 40 ms
+round 2: longest wait 36 ms
+round 3: longest wait 38 ms
+RESULT connect cpus=4 busy=2 36 38 40 47
+ALLDONE

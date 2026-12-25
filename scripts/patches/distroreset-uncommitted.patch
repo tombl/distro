@@ -1,0 +1,71 @@
+diff --git a/packages/lowland/src/devices/block.test.ts b/packages/lowland/src/devices/block.test.ts
+index 54850c16..7b37b8a4 100644
+--- a/packages/lowland/src/devices/block.test.ts
++++ b/packages/lowland/src/devices/block.test.ts
+@@ -293,7 +293,7 @@ async function reset_during_slow_read(
+ 
+     const done = 0x8000;
+     const done_word = () => new Int32Array(memory.buffer, done, 1)[0];
+-    imports.reset(0, done);
++    imports.reset(0, done, 0);
+     imports.disable_vring(0, 0);
+     const closing = close_while_waiting ? close() : undefined;
+     await turns();
+diff --git a/packages/lowland/src/machine/bus.ts b/packages/lowland/src/machine/bus.ts
+index b25d52f9..1ec0e9d3 100644
+--- a/packages/lowland/src/machine/bus.ts
++++ b/packages/lowland/src/machine/bus.ts
+@@ -52,17 +52,16 @@ export class VirtioBus {
+         at(dev).enable_queue(vq, size, desc_addr >>> 0, irq),
+       disable_vring: (dev, vq) => at(dev).disable_queue(vq),
+       notify: (dev, vq) => at(dev).notify(vq),
+-      reset: (dev, done) => {
+-        // The guest sleeps until `done` is set before it reuses the memory
+-        // it gave this device.
++      reset: (dev, done, irq) => {
++        // The guest sleeps until `done` is set, and `irq` wakes it, before it
++        // reuses the memory it gave this device.
+         void at(dev)
+           .reset()
+           .catch(on_error)
+           .finally(() => {
+             if (!done) return;
+-            const word = new Int32Array(memory.buffer, done >>> 0, 1);
+-            Atomics.store(word, 0, 1);
+-            Atomics.notify(word, 0);
++            Atomics.store(new Int32Array(memory.buffer, done >>> 0, 1), 0, 1);
++            trigger_irq(irq);
+           });
+       },
+     };
+diff --git a/packages/lowland/src/machine/wasm.ts b/packages/lowland/src/machine/wasm.ts
+index 18256bb0..b65f74ac 100644
+--- a/packages/lowland/src/machine/wasm.ts
++++ b/packages/lowland/src/machine/wasm.ts
+@@ -242,8 +242,11 @@ export interface Imports {
+     set_features(dev: number, features: bigint): void;
+ 
+     setup(dev: number, config_irq: number, config_addr: number, config_len: number): void;
+-    /** `done` is a guest word set to 1 once the device has finished with guest memory. */
+-    reset(dev: number, done: number): void;
++    /**
++     * `done` is a guest word set to 1 once the device has finished with guest
++     * memory, and `irq` is raised after it.
++     */
++    reset(dev: number, done: number, irq: number): void;
+ 
+     enable_vring(dev: number, vq: number, size: number, desc_addr: number, irq: number): void;
+     disable_vring(dev: number, vq: number): void;
+diff --git a/packages/lowland/src/virtio/device.test.ts b/packages/lowland/src/virtio/device.test.ts
+index e6f813c7..f7813962 100644
+--- a/packages/lowland/src/virtio/device.test.ts
++++ b/packages/lowland/src/virtio/device.test.ts
+@@ -66,7 +66,7 @@ test("virtio reset invalidates stale chains and pending notifications", async ()
+   imports.notify(0, 0);
+   assert.equal(notifications, 1);
+ 
+-  imports.reset(0, 0);
++  imports.reset(0, 0, 0);
+   assert.equal(resets, 1);
+   // Linux deletes each queue after resetting the device. This must remain
+   // harmless even though reset already invalidated and detached the queue.

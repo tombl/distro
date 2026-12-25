@@ -1,0 +1,341 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+these 9 derivations will be built:
+  /nix/store/srp7ifwgxlksiiz7y16qq1vpw6zsmcww-site-assets.drv
+  /nix/store/5gds3181ng2g00rc6acfbspgf9scy35b-site-files-installed.drv
+  /nix/store/1miyvcihwqcla9ab3d4wd7pi84v11p9s-lowland-boot-0.1798200668.drv
+  /nix/store/73w1zf7gdz4fh699a314x59zn3qsnh5n-site-files-live.drv
+  /nix/store/cqx5q0zz9cv6h528dprgafybfy598f1h-site-0.0.0.drv
+  /nix/store/kxra2ngzvrjwxydpzzy80ylmmz0s9l3g-apk-lowland-boot-0.1798200668-r0.drv
+  /nix/store/pr6aypr1grkw006y61bahdqw4kkv6v1p-repository-apk-repository.drv
+  /nix/store/gicj75b9yxzvw3yljmcawpg3yydl4158-lowland-test-assets.drv
+  /nix/store/f49xn1as5zb26bqchdv9ba9yj8qdnqqx-browser-tests-site-live-0.0.0.drv
+these 43 paths will be fetched (125.1 MiB download, 129.7 MiB unpacked):
+  /nix/store/jnz3rkllqgyppv45m80kb7625j2ccd01-apk-apk-tools-3.0.5-r0
+  /nix/store/nahdqajh655jyxp1ribd45d495xnyv2y-apk-bash-5.3-r0
+  /nix/store/n3bpibpf3nbds85jyyk26qgpwsqg4xid-apk-basic-init-0.0.0-r0
+  /nix/store/vkw8w3wzgkm9l87lvdyjvagh465n6m6h-apk-btop-1.4.7-r0
+  /nix/store/hpk0prxsk1izr092181jg51mik5r0yzz-apk-busybox-1.37.0-r0
+  /nix/store/82ibjyjg4m5apgkcw4y4crn7kd4242sg-apk-bzip2-1.0.8-r0
+  /nix/store/1hf79625936s5fbxp0lsx6z6nkmi2zyp-apk-ca-certificates-3.131.1-r0
+  /nix/store/2bfkpgwp9h7pwi4lxq5fm0ipnygcqrpa-apk-check-store-references
+  /nix/store/s9c2h3g1cr3wqasmlxq4ng0l9nfnfpmw-apk-clang-22.1.8-r0
+  /nix/store/l3xcrqasgxwj96zx2nxy0g3g3n6pir1c-apk-coreutils-9.7-r0
+  /nix/store/h6y4jl0g903jhg8k8nsj4yawzjm8svys-apk-curl-8.21.0-r0
+  /nix/store/lqhbdz3cbv5m357p5pyrgn4ivndsw3v7-apk-diffutils-3.10-r0
+  /nix/store/pl7k3951jag5pkzapfs5wkaiic5frzr0-apk-dropbear-2026.92-r0
+  /nix/store/5i1ddjky80vyx895kqkyf7mzajd0ry0r-apk-e2fsprogs-1.47.4-r0
+  /nix/store/wzag37swq1cpify1n0fgl3pbhlxihw2x-apk-erofs-utils-1.9.4_git20261212-r0
+  /nix/store/vx78fg2b2ifyshq30mf3rlfjdgdwl9xy-apk-file-5.48-r0
+  /nix/store/fzxi0ijabg3c5fld78lkkd8hwqsca22l-apk-findutils-4.10.0-r0
+  /nix/store/b04ivh4vsql6s71dqcdgzya0nnncl07v-apk-gawk-5.3.1-r0
+  /nix/store/1lpm6fb6wrfilz0cm3jzb9qc99aks7jp-apk-git-2.55.0-r0
+  /nix/store/0ssyzrswzwsi0synfdwd5gx02ni21mww-apk-grep-3.11-r0
+  /nix/store/wvsfczf9syw0b8qy14ipbdr5xpxkvrrw-apk-jq-1.7.1-r0
+  /nix/store/1c2xcdlhdidv4lm4lm7idjghxhvci0jl-apk-less-668-r0
+  /nix/store/drh7zsakhnr2y23v1qbq1r6wpsczz192-apk-lua-5.4.8-r0
+  /nix/store/x0n0pi6pm5dlk4zg853yivqgz2b0aw6z-apk-make-4.4.1-r0
+  /nix/store/ai1c8smfjzq6vbh78b7ipf8njsdqq36b-apk-ncurses-6.6-r0
+  /nix/store/rj61rmvgjmi7la2vy4xifqvw568ps91w-apk-openssl-3.5.7-r0
+  /nix/store/iiim2gjanc0a4l402zfbhkxy8vdbw6s3-apk-patch-2.7.6-r0
+  /nix/store/zpsh2b3x1361zn65sd9y8kkj9xra2iv8-apk-python3-3.13.14-r0
+  /nix/store/vzv9p52xskz8pxm0fa3jrrnbah1v6ngp-apk-quickjs-0.15.1-r0
+  /nix/store/xdyh61pigfn4f94x4fg9cn0b4f5dii3v-apk-readline-8.3-r0
+  /nix/store/m4px6aygdb84fj6s323rdjswqq324xan-apk-sed-4.9-r0
+  /nix/store/crkiqvlx98rqfywk0ya3w24lvbxhvmnr-apk-socat-1.8.1.3-r0
+  /nix/store/k8wffzrksvlv33byiyxbhm04r6ddjhjm-apk-sqlite3-3.51.0-r0
+  /nix/store/zamhiz0w8i3263nknzzvpgzqbkg8drqc-apk-tar-1.35-r0
+  /nix/store/78fv8vrzp10pzi82pcqqicj47xhgg351-apk-tools-3.0.5
+  /nix/store/8ajg7va6xpxcrhs4qsci02ylvsc1q6h6-apk-util-linux-2.42.2-r0
+  /nix/store/xl7glg1k4sfxvva511jdz55c3q1v26md-apk-vim-9.1.2148-r0
+  /nix/store/jj1iqsrrxsl4sv2cn06khqy3vkwlb2nr-apk-xz-5.6.4-r0
+  /nix/store/9x1350nhx1b91qa5n6b4zlp4g5wfmhwi-apk-zlib-1.3.1-r0
+  /nix/store/4ny41yhnxgg4y9c4q1ndqyz2hnpmi43z-apk-zstd-1.5.6-r0
+  /nix/store/v55pnk6hmykw3jsk117iw9yc09sq4429-fakeroot-1.38.1
+  /nix/store/dp9vl9kcxl26lqfq6d2xmqpk4zng9ym7-getopt-1.1.6
+  /nix/store/7r61ij3kw8z2d7qbd74h4rbx2ym2g03m-site-rootfs.erofs
+copying path '/nix/store/78fv8vrzp10pzi82pcqqicj47xhgg351-apk-tools-3.0.5' from 'https://cache.nixos.org'...
+copying path '/nix/store/jnz3rkllqgyppv45m80kb7625j2ccd01-apk-apk-tools-3.0.5-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/n3bpibpf3nbds85jyyk26qgpwsqg4xid-apk-basic-init-0.0.0-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/hpk0prxsk1izr092181jg51mik5r0yzz-apk-busybox-1.37.0-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/vkw8w3wzgkm9l87lvdyjvagh465n6m6h-apk-btop-1.4.7-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/nahdqajh655jyxp1ribd45d495xnyv2y-apk-bash-5.3-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/82ibjyjg4m5apgkcw4y4crn7kd4242sg-apk-bzip2-1.0.8-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/1hf79625936s5fbxp0lsx6z6nkmi2zyp-apk-ca-certificates-3.131.1-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/s9c2h3g1cr3wqasmlxq4ng0l9nfnfpmw-apk-clang-22.1.8-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/l3xcrqasgxwj96zx2nxy0g3g3n6pir1c-apk-coreutils-9.7-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/h6y4jl0g903jhg8k8nsj4yawzjm8svys-apk-curl-8.21.0-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/lqhbdz3cbv5m357p5pyrgn4ivndsw3v7-apk-diffutils-3.10-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/pl7k3951jag5pkzapfs5wkaiic5frzr0-apk-dropbear-2026.92-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/5i1ddjky80vyx895kqkyf7mzajd0ry0r-apk-e2fsprogs-1.47.4-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/wzag37swq1cpify1n0fgl3pbhlxihw2x-apk-erofs-utils-1.9.4_git20261212-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/vx78fg2b2ifyshq30mf3rlfjdgdwl9xy-apk-file-5.48-r0' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/srp7ifwgxlksiiz7y16qq1vpw6zsmcww-site-assets.drv'...
+copying path '/nix/store/fzxi0ijabg3c5fld78lkkd8hwqsca22l-apk-findutils-4.10.0-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/b04ivh4vsql6s71dqcdgzya0nnncl07v-apk-gawk-5.3.1-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/1lpm6fb6wrfilz0cm3jzb9qc99aks7jp-apk-git-2.55.0-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/0ssyzrswzwsi0synfdwd5gx02ni21mww-apk-grep-3.11-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/wvsfczf9syw0b8qy14ipbdr5xpxkvrrw-apk-jq-1.7.1-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/1c2xcdlhdidv4lm4lm7idjghxhvci0jl-apk-less-668-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/drh7zsakhnr2y23v1qbq1r6wpsczz192-apk-lua-5.4.8-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/x0n0pi6pm5dlk4zg853yivqgz2b0aw6z-apk-make-4.4.1-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/ai1c8smfjzq6vbh78b7ipf8njsdqq36b-apk-ncurses-6.6-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/rj61rmvgjmi7la2vy4xifqvw568ps91w-apk-openssl-3.5.7-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/iiim2gjanc0a4l402zfbhkxy8vdbw6s3-apk-patch-2.7.6-r0' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/5gds3181ng2g00rc6acfbspgf9scy35b-site-files-installed.drv'...
+copying path '/nix/store/vzv9p52xskz8pxm0fa3jrrnbah1v6ngp-apk-quickjs-0.15.1-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/zpsh2b3x1361zn65sd9y8kkj9xra2iv8-apk-python3-3.13.14-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/xdyh61pigfn4f94x4fg9cn0b4f5dii3v-apk-readline-8.3-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/m4px6aygdb84fj6s323rdjswqq324xan-apk-sed-4.9-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/crkiqvlx98rqfywk0ya3w24lvbxhvmnr-apk-socat-1.8.1.3-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/k8wffzrksvlv33byiyxbhm04r6ddjhjm-apk-sqlite3-3.51.0-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/zamhiz0w8i3263nknzzvpgzqbkg8drqc-apk-tar-1.35-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/8ajg7va6xpxcrhs4qsci02ylvsc1q6h6-apk-util-linux-2.42.2-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/xl7glg1k4sfxvva511jdz55c3q1v26md-apk-vim-9.1.2148-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/jj1iqsrrxsl4sv2cn06khqy3vkwlb2nr-apk-xz-5.6.4-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/9x1350nhx1b91qa5n6b4zlp4g5wfmhwi-apk-zlib-1.3.1-r0' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/73w1zf7gdz4fh699a314x59zn3qsnh5n-site-files-live.drv'...
+copying path '/nix/store/4ny41yhnxgg4y9c4q1ndqyz2hnpmi43z-apk-zstd-1.5.6-r0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/7r61ij3kw8z2d7qbd74h4rbx2ym2g03m-site-rootfs.erofs' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/2bfkpgwp9h7pwi4lxq5fm0ipnygcqrpa-apk-check-store-references' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/dp9vl9kcxl26lqfq6d2xmqpk4zng9ym7-getopt-1.1.6' from 'https://cache.nixos.org'...
+copying path '/nix/store/v55pnk6hmykw3jsk117iw9yc09sq4429-fakeroot-1.38.1' from 'https://cache.nixos.org'...
+building '/nix/store/1miyvcihwqcla9ab3d4wd7pi84v11p9s-lowland-boot-0.1798200668.drv'...
+lowland-boot> Running phase: patchPhase
+lowland-boot> Running phase: updateAutotoolsGnuConfigScriptsPhase
+lowland-boot> Running phase: configurePhase
+lowland-boot> no configure script, doing nothing
+lowland-boot> Running phase: buildPhase
+lowland-boot> no Makefile or custom buildPhase, doing nothing
+lowland-boot> Running phase: installPhase
+lowland-boot> Running phase: fixupPhase
+lowland-boot> shrinking RPATHs of ELF executables and libraries in /nix/store/cnghsg6gymh35jjk1l7lv9pj219ikxd7-lowland-boot-0.1798200668
+lowland-boot> checking for references to /build/ in /nix/store/cnghsg6gymh35jjk1l7lv9pj219ikxd7-lowland-boot-0.1798200668...
+lowland-boot> patching script interpreter paths in /nix/store/cnghsg6gymh35jjk1l7lv9pj219ikxd7-lowland-boot-0.1798200668
+building '/nix/store/kxra2ngzvrjwxydpzzy80ylmmz0s9l3g-apk-lowland-boot-0.1798200668-r0.drv'...
+building '/nix/store/cqx5q0zz9cv6h528dprgafybfy598f1h-site-0.0.0.drv'...
+site> Running phase: patchPhase
+site> Running phase: updateAutotoolsGnuConfigScriptsPhase
+site> Running phase: configurePhase
+site> no configure script, doing nothing
+site> Running phase: buildPhase
+site> no Makefile or custom buildPhase, doing nothing
+site> Running phase: installPhase
+site> Running phase: fixupPhase
+site> shrinking RPATHs of ELF executables and libraries in /nix/store/sq5rfdc4km96i1q4z54x3r68pfni1vim-site-0.0.0
+site> checking for references to /build/ in /nix/store/sq5rfdc4km96i1q4z54x3r68pfni1vim-site-0.0.0...
+site> patching script interpreter paths in /nix/store/sq5rfdc4km96i1q4z54x3r68pfni1vim-site-0.0.0
+building '/nix/store/pr6aypr1grkw006y61bahdqw4kkv6v1p-repository-apk-repository.drv'...
+repository-apk-repository> WARNING: staging/apk-tools-3.0.5-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/bash-5.3-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/basic-init-0.0.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/btop-1.4.7-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/busybox-1.37.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/bzip2-1.0.8-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/ca-certificates-3.131.1-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/clang-22.1.8-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/coreutils-9.7-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/curl-8.21.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/diffutils-3.10-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/dropbear-2026.92-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/e2fsprogs-1.47.4-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/erofs-utils-1.9.4_git20261212-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/file-5.48-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/findutils-4.10.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/gawk-5.3.1-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/git-2.55.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/grep-3.11-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/jq-1.7.1-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/less-668-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/lowland-boot-0.1798200668-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/lua-5.4.8-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/make-4.4.1-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/ncurses-6.6-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/openssl-3.5.7-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/patch-2.7.6-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/python3-3.13.14-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/quickjs-0.15.1-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/readline-8.3-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/sed-4.9-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/socat-1.8.1.3-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/sqlite3-3.51.0-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/tar-1.35-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/util-linux-2.42.2-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/vim-9.1.2148-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/xz-5.6.4-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/zlib-1.3.1-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> WARNING: staging/zstd-1.5.6-r0.apk: not matching package name specification '${name}-${version}.${hash:16}.apk'
+repository-apk-repository> Index has 39 packages (of which 39 are new)
+building '/nix/store/gicj75b9yxzvw3yljmcawpg3yydl4158-lowland-test-assets.drv'...
+building '/nix/store/f49xn1as5zb26bqchdv9ba9yj8qdnqqx-browser-tests-site-live-0.0.0.drv'...
+browser-tests-site-live> Running phase: unpackPhase
+browser-tests-site-live> unpacking source archive /nix/store/jp9hfdfjjgclbii2mvw8gr2szkfflgmk-source
+browser-tests-site-live> source root is source
+browser-tests-site-live> Running phase: patchPhase
+browser-tests-site-live> Running phase: updateAutotoolsGnuConfigScriptsPhase
+browser-tests-site-live> Running phase: configurePhase
+browser-tests-site-live> no configure script, doing nothing
+browser-tests-site-live> Executing pnpmConfigHook
+browser-tests-site-live> ~ /build/source
+browser-tests-site-live> /build/source
+browser-tests-site-live> Found 'pnpm' with version '11.27.0'
+browser-tests-site-live> Using fetcherVersion: 4
+browser-tests-site-live> Configuring pnpm store
+browser-tests-site-live> Installing dependencies
+browser-tests-site-live> Final pnpm config:
+browser-tests-site-live> {
+browser-tests-site-live>   "@jsr:registry": "https://npm.jsr.io/",
+browser-tests-site-live>   "allowBuilds": {
+browser-tests-site-live>     "esbuild": true
+browser-tests-site-live>   },
+browser-tests-site-live>   "catalog": {
+browser-tests-site-live>     "@playwright/test": "1.64.1",
+browser-tests-site-live>     "@types/node": "^26",
+browser-tests-site-live>     "typescript": "^7.0.2"
+browser-tests-site-live>   },
+browser-tests-site-live>   "catalogs": {
+browser-tests-site-live>     "default": {
+browser-tests-site-live>       "@playwright/test": "1.64.1",
+browser-tests-site-live>       "@types/node": "^26",
+browser-tests-site-live>       "typescript": "^7.0.2"
+browser-tests-site-live>     }
+browser-tests-site-live>   },
+browser-tests-site-live>   "linkWorkspacePackages": true,
+browser-tests-site-live>   "packageImportMethod": "clone-or-copy",
+browser-tests-site-live>   "packages": [
+browser-tests-site-live>     "apps/bridge-site",
+browser-tests-site-live>     "packages/browser-tests",
+browser-tests-site-live>     "packages/lowland",
+browser-tests-site-live>     "packages/runner"
+browser-tests-site-live>   ],
+browser-tests-site-live>   "pmOnFail": "ignore",
+browser-tests-site-live>   "registries": {
+browser-tests-site-live>     "https://npm.jsr.io/": {
+browser-tests-site-live>       "scopes": [
+browser-tests-site-live>         "@jsr"
+browser-tests-site-live>       ]
+browser-tests-site-live>     },
+browser-tests-site-live>     "https://npm.pkg.github.com/": {
+browser-tests-site-live>       "prefix": "gh"
+browser-tests-site-live>     },
+browser-tests-site-live>     "https://registry.npmjs.org/": {
+browser-tests-site-live>       "scopes": [
+browser-tests-site-live>         "@"
+browser-tests-site-live>       ],
+browser-tests-site-live>       "prefix": "npmjs"
+browser-tests-site-live>     }
+browser-tests-site-live>   },
+browser-tests-site-live>   "registry": "https://registry.npmjs.org/",
+browser-tests-site-live>   "reporter": "append-only",
+browser-tests-site-live>   "storeDir": "/build/tmp.pH5SITDakW",
+browser-tests-site-live>   "trustLockfile": true,
+browser-tests-site-live>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+browser-tests-site-live> }
+browser-tests-site-live> 
+browser-tests-site-live> Scope: all 5 workspace projects
+browser-tests-site-live> Lockfile is up to date, resolution step is skipped
+browser-tests-site-live> Progress: resolved 1, reused 0, downloaded 0, added 0
+browser-tests-site-live> Packages: +7
+browser-tests-site-live> +
+browser-tests-site-live> Packages are copied from the content-addressable store to the virtual store.
+browser-tests-site-live>   Content-addressable store is at: /build/tmp.pH5SITDakW/v11
+browser-tests-site-live>   Virtual store is at:             node_modules/.pnpm
+browser-tests-site-live> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+browser-tests-site-live> 
+browser-tests-site-live> Done in 856ms using pnpm v11.27.0
+browser-tests-site-live> Patching scripts
+browser-tests-site-live> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+browser-tests-site-live> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-site-live> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-site-live> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-site-live> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-site-live> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+browser-tests-site-live> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+browser-tests-site-live> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-site-live> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+browser-tests-site-live> Finished pnpmConfigHook
+browser-tests-site-live> Running phase: buildPhase
+browser-tests-site-live> $ playwright test --list
+browser-tests-site-live> Listing tests:
+browser-tests-site-live>   [chromium] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-site-live>   [chromium] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-site-live>   [chromium] › boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-site-live>   [chromium] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-site-live>   [chromium] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-site-live>   [chromium] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-site-live>   [chromium] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-site-live>   [chromium] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-site-live>   [chromium] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-site-live>   [chromium] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-site-live>   [chromium] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-site-live>   [chromium] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-site-live>   [chromium] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-site-live>   [chromium] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-site-live>   [chromium] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-site-live>   [chromium] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-site-live>   [firefox] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-site-live>   [firefox] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-site-live>   [firefox] › boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-site-live>   [firefox] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-site-live>   [firefox] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-site-live>   [firefox] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-site-live>   [firefox] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-site-live>   [firefox] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-site-live>   [firefox] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-site-live>   [firefox] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-site-live>   [firefox] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-site-live>   [firefox] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-site-live>   [firefox] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-site-live>   [firefox] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-site-live>   [firefox] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-site-live>   [firefox] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-site-live>   [webkit] › boot.spec.js:3:1 › boots the packaged guest, runs uname, and closes cleanly
+browser-tests-site-live>   [webkit] › boot.spec.js:18:3 › boots after vmlinux.wasm failed to download
+browser-tests-site-live>   [webkit] › boot.spec.js:18:3 › boots after agent.img failed to download
+browser-tests-site-live>   [webkit] › boot.spec.js:29:1 › hands CPUs between wasm workers under load
+browser-tests-site-live>   [webkit] › disposal.spec.js:16:1 › runs a guest without Symbol.dispose and Symbol.asyncDispose
+browser-tests-site-live>   [webkit] › exec-reservations.spec.js:3:1 › exec releases the previous image's memory reservation
+browser-tests-site-live>   [webkit] › grow-while-threads-end.spec.js:3:1 › grows a program's memory while its threads end
+browser-tests-site-live>   [webkit] › opfs-disk.spec.js:3:1 › persists a virtio block device through an OPFS worker
+browser-tests-site-live>   [webkit] › opfs-disk.spec.js:24:1 › reports an OPFS disk that is already open with the browser's error
+browser-tests-site-live>   [webkit] › posix-spawn-stress.spec.js:3:1 › hands grown user memory to posix_spawn children
+browser-tests-site-live>   [webkit] › remote-memory.spec.js:3:1 › reads live process metadata with one logical CPU
+browser-tests-site-live>   [webkit] › remote-memory.spec.js:20:1 › reclaims process workers after remote-memory churn
+browser-tests-site-live>   [webkit] › remote-memory.spec.js:110:1 › cancels and pumps reciprocal remote-memory requests
+browser-tests-site-live>   [webkit] › spawn-stress.spec.js:3:1 › spawns processes in a burst without exhausting memory
+browser-tests-site-live>   [webkit] › virtio-fs.spec.js:3:1 › adapts OPFS to the virtio filesystem contract
+browser-tests-site-live>   [webkit] › virtio-fs.spec.js:30:1 › mounts OPFS in a guest and persists a multi-page file
+browser-tests-site-live>   [service-worker] › service-worker.spec.js:3:1 › serves an installed boot tree from OPFS and supports live recovery
+browser-tests-site-live>   [site-live] › site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+browser-tests-site-live>   [site-live] › site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+browser-tests-site-live> Total: 51 tests in 11 files
+browser-tests-site-live> $ playwright test --project=site-live --reporter=line
+browser-tests-site-live> 
+browser-tests-site-live> Running 2 tests using 1 worker
+browser-tests-site-live> 
+browser-tests-site-live> [1/2] [site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+browser-tests-site-live> [site-live] › tests/site-live.spec.js:56:1 › boots and formats a blank persistent disk into the canonical system
+browser-tests-site-live> Skipping host requirements validation logic because `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS` env variable is set.
+browser-tests-site-live> 
+browser-tests-site-live> [2/2] [site-live] › tests/site-live.spec.js:121:1 › falls back to live-only mode when persistent storage is unavailable
+browser-tests-site-live>   2 passed (42.4s)
+browser-tests-site-live> buildPhase completed in 45 seconds
+browser-tests-site-live> Running phase: installPhase
+browser-tests-site-live> Running phase: fixupPhase
+browser-tests-site-live> shrinking RPATHs of ELF executables and libraries in /nix/store/v39rqx0nchniwj6pk53x7krfjlzf0jch-browser-tests-site-live-0.0.0
+browser-tests-site-live> checking for references to /build/ in /nix/store/v39rqx0nchniwj6pk53x7krfjlzf0jch-browser-tests-site-live-0.0.0...
+browser-tests-site-live> patching script interpreter paths in /nix/store/v39rqx0nchniwj6pk53x7krfjlzf0jch-browser-tests-site-live-0.0.0

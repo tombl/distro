@@ -1,0 +1,18 @@
+wasm: deliver spawn and virtio irqs to an idle cpu
+
+The kernel never preempts user code, so a cpu running it takes an irq
+only at its next kernel entry, which a program that computes can put off
+for seconds. The spawn irq always went to cpu 0, and a virtqueue's irq
+to the cpu that last notified the queue. While that cpu computed, every
+clone and exec in the machine, or the device, waited for it with other
+cpus idle.
+
+Mark these irqs with wasm_irq_prefer_idle_cpu(). trigger_irq() sends a
+marked irq to an idle cpu, its target if that is one.
+
+Often no cpu is idle only because a free one is in the kernel for a few
+microseconds. Falling back to the target then would still wait for a cpu
+that computes. Leave the irq in irq_unclaimed instead, for the first cpu
+that enables irqs or goes idle. trigger_irq() looks for an idle cpu again
+after it leaves the irq, and a cpu that goes idle looks for unclaimed
+irqs before it sleeps, so one of them sees the other.

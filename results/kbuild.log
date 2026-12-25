@@ -1,0 +1,15 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+copying path '/nix/store/8jm5wmkly3almpfkdcl3f26nl4awzk1b-source' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/l5g8gpyqnpn7g4csaraiav1fyc3f0abz-linux-0.0.0-env.drv'...
+this path will be fetched (107.5 KiB download, 107.4 KiB unpacked):
+  /nix/store/lgiispyin8621zdwxgl9x89cbnvdkxd6-bash-interactive-5.3p20-man
+copying path '/nix/store/lgiispyin8621zdwxgl9x89cbnvdkxd6-bash-interactive-5.3p20-man' from 'https://cache.nixos.org'...
+built main698 6ef2b9e4596d 82s warnings-in-arch=26
+built fix698 4d6de80790e9 84s warnings-in-arch=25
+built w0 1924d3a0aac8 77s warnings-in-arch=25
+built w0d 169fe946e7f8 67s warnings-in-arch=15
+built s0 d3f9f0a83ed6 72s warnings-in-arch=16
+built s0d 4f34dbf03c7a 66s warnings-in-arch=16

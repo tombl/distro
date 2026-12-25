@@ -1,0 +1,7 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+this path will be fetched (0.1 KiB download, 0.1 KiB unpacked):
+  /nix/store/3l2q72j0h29d2nmz5n80wnsl39cr3761-browser-tests-service-worker-0.0.0
+copying path '/nix/store/3l2q72j0h29d2nmz5n80wnsl39cr3761-browser-tests-service-worker-0.0.0' from 'https://linuxwasm.cachix.org'...

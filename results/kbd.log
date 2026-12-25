@@ -1,0 +1,7 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+built disks fffc33b9171a 83s warnings-in-arch=25
+built reset 634ae0837eeb 84s warnings-in-arch=25
+done

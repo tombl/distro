@@ -1,0 +1,15 @@
+== base
+round 0: 20 programs 7.79 s, busy for 8.79 s
+round 1: 20 programs 7.45 s, busy for 8.45 s
+round 2: 20 programs 9.41 s, busy for 10.41 s
+RESULT spawn cpus=2 busy=1 7.45 7.79 9.41
+== k91
+round 0: 20 programs 2.19 s, busy for 6.73 s
+round 1: 20 programs 1.96 s, busy for 7.35 s
+round 2: 20 programs 2.21 s, busy for 7.33 s
+RESULT spawn cpus=2 busy=1 1.96 2.19 2.21
+== k108
+round 0: 20 programs 2.17 s, busy for 7.28 s
+round 1: 20 programs 2.02 s, busy for 6.81 s
+round 2: 20 programs 1.81 s, busy for 6.90 s
+RESULT spawn cpus=2 busy=1 1.81 2.02 2.17

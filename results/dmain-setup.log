@@ -1,0 +1,56 @@
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+building '/nix/store/9a0b99mmyghv66bam9ra0z8p1msfbh5k-lowland-test-assets.drv'...
+copying path '/nix/store/xka10brcv7bdmgkk8xrms0lz14nlrv2b-linux-0.0.0' from 'https://linuxwasm.cachix.org'...
+copying path '/nix/store/p60zbf36i3kmcvfa4ksz7p2vk58qcnba-linux-guest-agent.cpio' from 'https://linuxwasm.cachix.org'...
+building '/nix/store/4zsk0kqff6g49v5p4rcw5kp0p5yzjzl5-lowland-integration-test-0.0.0-env.drv'...
+ASSETS /nix/store/wk05vsalq446fv8cdgiir75lsv8h2mb2-lowland-test-assets
+total 1088
+dr-xr-xr-x    2 user user    4096 Jan  1  1970 .
+drwxr-xr-x 1073 user user 1077248 Dec 25 15:52 ..
+lrwxrwxrwx    1 user user      63 Jan  1  1970 boot.cpio -> /nix/store/jj9w1w77h4njbgb5dvxp5fs9xxwkz4c8-boot-initramfs.cpio
+lrwxrwxrwx    1 user user     128 Jan  1  1970 getdents-inode -> /nix/store/8ir1xrsw73byh4g4ws3hbzb1hljnlsn5-linux-guest-getdents-inode-static-wasm32-unknown-linux-musl-0.0.0/bin/getdents-inode
+lrwxrwxrwx    1 user user      78 Jan  1  1970 lifecycle.erofs -> /nix/store/jkmywza3d2s1ia6q7lvkv00yqbfxhqvw-linux-guest-lifecycle-system.erofs
+lrwxrwxrwx    1 user user     124 Jan  1  1970 network-test -> /nix/store/a9qh7r6q196n52dq6caicxxgpsi04xa8-linux-guest-network-test-static-wasm32-unknown-linux-musl-0.0.0/bin/network-test
+lrwxrwxrwx    1 user user      62 Jan  1  1970 rootfs.erofs -> /nix/store/2z01m0ygq0p356qs527i3k6b4d07y05n-guest-rootfs.erofs
+lrwxrwxrwx    1 user user      61 Jan  1  1970 rootfs.ext4 -> /nix/store/wn3550d5z3bg3bxsqh5rdn621744q0p7-guest-rootfs.ext4
+lrwxrwxrwx    1 user user     118 Jan  1  1970 user-trap -> /nix/store/z2crai3czrj3a71p14jyacvd7jbw0vq3-linux-guest-user-trap-static-wasm32-unknown-linux-musl-0.0.0/bin/user-trap
+Progress: resolved 7, reused 7, downloaded 0, added 7, done
+
+Done in 1s using pnpm v11.13.1
+$ pnpm wat && tsc
+$ node wat.js
+packages/lowland:
+LICENSE
+README.md
+agent
+dist
+node_modules
+package.json
+package.nix
+src
+test
+test-rootfs.nix
+tsconfig.json
+tsconfig.web.json
+wat.js
+
+packages/lowland/dist:
+abort.d.ts
+abort.js
+assert.d.ts
+assert.js
+browser
+bytes
+devices
+disposal.d.ts
+disposal.js
+guest
+machine
+network
+node
+platform.d.ts
+platform.js
+virtio
