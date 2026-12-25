@@ -1,0 +1,6 @@
+# test	native	lowland	cause, from README.md
+bash/run-ifs-posix	PASS	flaky	speed
+bash/run-posixexp	PASS	FAIL	redirection
+bash/run-read	PASS	flaky	speed
+grep/spencer1-locale	PASS	flaky	speed
+grep/stack-overflow	PASS	FAIL	stack
