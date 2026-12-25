@@ -59,6 +59,14 @@ read -r daemon_pid </tmp/test-daemon.pid || fail "start-stop-daemon did not crea
 kill -0 "$daemon_pid" || fail "start-stop-daemon child is not running"
 start-stop-daemon -K -p /tmp/test-daemon.pid || fail "start-stop-daemon failed to stop its child"
 
+# A daemon lets go of its caller's output.
+httpd -p 18081 -h /tmp >/tmp/daemon.log 2>&1 || fail "httpd did not start"
+httpd_pid=$(pidof httpd) || fail "httpd is not running"
+for fd in 1 2; do
+  [ "$(readlink /proc/"$httpd_pid"/fd/$fd)" = /dev/null ] || fail "httpd kept fd $fd of its caller"
+done
+kill "$httpd_pid" || fail "stopping httpd failed"
+
 printf '%s\n' \
   'iface test inet manual' \
   '  up printf "%s\n" up > /tmp/ifup-result' \
