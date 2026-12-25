@@ -23,7 +23,7 @@ import {
 import { build, file as host_file, image as image_tree, memoryStore } from "../build/index.ts";
 import { concatStorage } from "./storage.ts";
 import type { BlockStorage } from "../devices/block.ts";
-import { memory_storage } from "../../test/storage.ts";
+import { memoryStorage } from "../devices/index.ts";
 
 /** Deterministic pseudo-random bytes. */
 function bytes(length: number, seed = length) {
@@ -203,7 +203,7 @@ test("mounts files whose bytes lie in other segments", async () => {
   const raw = bytes(10_000, 1);
   const blob = new Blob([bytes(70_000, 2)]);
   const file_bytes = bytes(8192, 3);
-  const storage = memory_storage(file_bytes);
+  const storage = memoryStorage(file_bytes);
   const segments = [raw, blob, storage];
   const tail = text("the tail");
 

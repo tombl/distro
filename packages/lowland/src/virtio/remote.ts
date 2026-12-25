@@ -447,8 +447,7 @@ export function serveDevice(endpoint: Endpoint, { virtio: device }: VirtioDevice
  *   // Throws NoModificationAllowedError (InvalidStateError in WebKit) while
  *   // another tab holds the file.
  *   const access = await file.createSyncAccessHandle();
- *   // `storage(access)` builds the application's BlockStorage over the handle.
- *   serveDevice(self, blockDevice(storage(access)));
+ *   serveDevice(self, blockDevice(opfsStorage(access, { writable: true })));
  * } catch (error) {
  *   serveDeviceError(self, error);
  * }

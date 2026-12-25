@@ -48,8 +48,8 @@
       "default": "./dist/erofs/index.js"
     },
     "./browser": {
-      "types": "./dist/browser/fs.d.ts",
-      "default": "./dist/browser/fs.js"
+      "types": "./dist/browser/index.d.ts",
+      "default": "./dist/browser/index.js"
     },
     "./node": {
       "types": "./dist/node/index.d.ts",

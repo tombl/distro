@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
-import { memory_storage } from "../../../../test/storage.ts";
-import { blockDevice } from "../../../devices/index.ts";
+import { blockDevice, memoryStorage } from "../../../devices/index.ts";
 import { busybox, erofsUtils, lib } from "../../index.ts";
 
 const UUID = "01234567-89ab-cdef-0123-456789abcdef";
@@ -15,7 +14,7 @@ const UUID = "01234567-89ab-cdef-0123-456789abcdef";
 // uncompressed, although their ends compress a little.
 test("mkfs.erofs makes a root the kernel mounts and fsck.erofs accepts", async (t) => {
   const { options } = await fixture(t);
-  const disk = memory_storage(new Uint8Array(32 * 1024 * 1024), { writable: true });
+  const disk = memoryStorage(new Uint8Array(32 * 1024 * 1024), { writable: true });
   const guest = await boot(t, lib.install(busybox(), erofsUtils()), options, {
     devices: [blockDevice(disk)],
   });

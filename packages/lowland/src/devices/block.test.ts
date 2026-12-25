@@ -7,24 +7,10 @@ import { attach_devices } from "../../test/virtio.ts";
 import { guestAgent } from "../guest/index.ts";
 import { bootMachine } from "../machine/index.ts";
 import { serveDevice, workerDevice } from "../virtio/index.ts";
-import { blockDevice, type BlockStorage } from "./block.ts";
+import { blockDevice } from "./block.ts";
+import { memoryStorage } from "./storage.ts";
 
 const MIB = 1024 * 1024;
-
-function memory_storage(bytes: Uint8Array): BlockStorage {
-  return {
-    capacity: bytes.byteLength,
-    read(offset, target) {
-      target.set(bytes.subarray(offset, offset + target.byteLength));
-      return target.byteLength;
-    },
-    write(offset, data) {
-      bytes.set(data, offset);
-      return data.byteLength;
-    },
-    flush() {},
-  };
-}
 
 /** The system disk is vda, so a test's own disk is vdb. */
 async function dd(guest: TestGuest, ...args: string[]) {
@@ -40,9 +26,9 @@ guest_test("a disk keeps what the guest writes", async (t, fixture) => {
     channel.port1.close();
     channel.port2.close();
   });
-  serveDevice(channel.port1, blockDevice(memory_storage(remote)));
+  serveDevice(channel.port1, blockDevice(memoryStorage(remote, { writable: true })));
   const guest = await fixture.spawn([
-    blockDevice(memory_storage(local)),
+    blockDevice(memoryStorage(local, { writable: true })),
     await workerDevice(channel.port2),
   ]);
 
@@ -66,7 +52,7 @@ guest_test("a disk keeps what the guest writes", async (t, fixture) => {
 guest_test("a disk with a serial has a name that doesn't change", async (_t, fixture) => {
   const longest = "0123456789#+.:=@_-aZ";
   const disk = (first: number, serial?: string) =>
-    blockDevice(memory_storage(new Uint8Array(512).fill(first)), { serial });
+    blockDevice(memoryStorage(new Uint8Array(512).fill(first), { writable: true }), { serial });
   const guest = await fixture.spawn([disk(1, "data"), disk(2), disk(3, longest)]);
 
   for (const [name, serial, first] of [
@@ -89,7 +75,7 @@ guest_test("a disk with a serial has a name that doesn't change", async (_t, fix
 });
 
 test("a disk's serial can name a file", () => {
-  const storage = memory_storage(new Uint8Array(512));
+  const storage = memoryStorage(new Uint8Array(512), { writable: true });
   for (const serial of ["a/b", "a b", "\u00e9", "x".repeat(21)]) {
     assert.throws(() => blockDevice(storage, { serial }), /at most 20 characters/);
   }
@@ -145,7 +131,7 @@ guest_test("a disk can be used again once it has closed after a kill", async (_t
   const started = Promise.withResolvers<void>();
   const slow = Promise.withResolvers<void>();
   const device = blockDevice({
-    ...memory_storage(bytes),
+    ...memoryStorage(bytes, { writable: true }),
     async write(offset, data) {
       started.resolve();
       await slow.promise;
@@ -165,7 +151,7 @@ guest_test("a disk can be used again once it has closed after a kill", async (_t
   slow.resolve();
   await device.virtio.closed;
 
-  const again = await fixture.spawn([blockDevice(memory_storage(bytes))]);
+  const again = await fixture.spawn([blockDevice(memoryStorage(bytes, { writable: true }))]);
   const { stdout } = await again.run(["head", "-c", "4096", "/dev/vdb"]);
   assert.equal(new TextDecoder().decode(stdout), "y\n".repeat(2048));
 });

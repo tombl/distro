@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
-import { blob_storage } from "../../../../test/storage.ts";
+import { blobStorage, blockDevice } from "../../../devices/index.ts";
 import { build, file, merge, tree } from "../../../build/index.ts";
-import { blockDevice } from "../../../devices/index.ts";
 import { apkTools, busybox, lib } from "../../index.ts";
 
 const words = lib.pkg(() => ({
@@ -39,7 +38,7 @@ test("an installed system can upgrade its packages and remove them", async (t) =
   );
   const files = await Promise.all(images.map((image) => image.read()));
   const guest = await boot(t, root, options, {
-    devices: files.map((image) => blockDevice(blob_storage(image))),
+    devices: files.map((image) => blockDevice(blobStorage(image))),
   });
 
   await t.test("everything is in /usr, and the links that lead there are first", async () => {

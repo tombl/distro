@@ -20,21 +20,12 @@ npm install lowland
 ## Usage
 
 ```js
-import { blockDevice } from "lowland/devices";
+import { blobStorage, blockDevice } from "lowland/devices";
 import { bootMachine } from "lowland/machine";
 import { guestAgent, MountFlags } from "lowland/guest";
 
-const rootfs = new Uint8Array(
-  await fetch("/rootfs.erofs").then((response) => response.arrayBuffer()),
-);
-const root = blockDevice({
-  capacity: rootfs.byteLength,
-  read(offset, target) {
-    const source = rootfs.subarray(offset, offset + target.byteLength);
-    target.set(source);
-    return source.byteLength;
-  },
-});
+const rootfs = await fetch("/rootfs.erofs").then((response) => response.blob());
+const root = blockDevice(blobStorage(rootfs));
 
 const agent = guestAgent();
 await using machine = await bootMachine({
