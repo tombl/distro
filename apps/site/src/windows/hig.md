@@ -325,7 +325,7 @@ update `aria-pressed` on both. Use the same attribute for a toggle such as Fit.
 Use `.scroll` for a nested results area. Apply [`.rows`](lib/rows.css) to
 a listbox or a table. Rows share their spacing, stripe, selection and
 focus ring. Use native table cells for data with [column headings](lib/table.css).
-Keep styles specific to the content nearby.
+Keep styles specific to the content nearby, as in [Source](lib/source.css).
 
 ### Choosing items
 

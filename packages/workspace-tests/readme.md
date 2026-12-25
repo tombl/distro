@@ -18,8 +18,18 @@ writable layer.
 
 ## What to try
 
+```sh
+preview README.md
+edit notes.txt
+ls /etc | pick
+seq 100 | awk '{print $1, sin($1/6), cos($1/6)}' | plot
+sqlite3 -header -csv :memory: < guide/commands.sql | preview -t csv
+```
+
 The default session is a terminal inside **Workspace**. A foreground app
-returns to the prompt when you close it. Add `&` to keep the prompt.
+returns to the prompt when you close it. Add `&` to keep the prompt. Try
+`find /usr/share -type f -print0 | pick -0 | xargs -0 -r preview` to
+inspect one of the installed files.
 
 Drag a title to an edge to split, to the strip to detach, or over another
 tab to see its layout. Escape cancels. Double-click a split pane title to
@@ -71,6 +81,7 @@ pnpm --filter=@lowland/workspace-tests test --project=chromium
 ```
 
 The [browser tests](tests) run real commands inside the guest. They cover
-the display, workspace interactions and terminal. The pure
-[layout](../../apps/site/src/windows/workspace/layout.test.mjs) tests run with
+the display, workspace interactions, terminal, documents and pipe tools.
+The pure [layout](../../apps/site/src/windows/workspace/layout.test.mjs)
+and [plot](../../apps/site/src/windows/plot/data.test.mjs) tests run with
 `pnpm --filter=@lowland/site test`, beside the [display](../../apps/site/src/display/readme.md) tests.

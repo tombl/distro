@@ -1,0 +1,53 @@
+#!/bin/sh
+# Open local files and directories. A pipe has no file to pass as %f.
+set -eu
+case $# in
+  0) [ "${0##*/}" = open ] && exec preview ;;
+  1) path=$1 ;;
+esac
+[ -n "${path:-}" ] || { echo "usage: ${0##*/} path" >&2; exit 2; }
+[ "$path" != - ] || exec preview
+case "$path" in /*) ;; *) path=$PWD/$path ;; esac
+if [ -d "$path" ]; then
+  mime=inode/directory
+  fallback=land.low.Files
+elif [ -f "$path" ]; then
+  fallback=land.low.Preview
+  case "$path" in
+    *.md|*.markdown) mime=text/markdown ;;
+    *.txt|*.log) mime=text/plain ;;
+    *.csv) mime=text/csv ;;
+    *.tsv) mime=text/tab-separated-values ;;
+    *.html|*.htm) mime=text/html ;;
+    *.png) mime=image/png ;;
+    *.jpg|*.jpeg) mime=image/jpeg ;;
+    *.gif) mime=image/gif ;;
+    *.webp) mime=image/webp ;;
+    *) mime=application/octet-stream ;;
+  esac
+else
+  echo "Cannot open $path" >&2
+  exit 1
+fi
+. /usr/share/lowland/desktop.sh
+# Check the user's ordered defaults, including handlers hidden from launchers.
+defaults=${XDG_CONFIG_HOME:-${HOME:-/root}/.config}/mimeapps.list
+if [ -f "$defaults" ]; then
+  group=
+  while IFS= read -r pref || [ -n "$pref" ]; do
+    case "$pref" in
+      '['*) group=$pref ;;
+      "$mime="*)
+        [ "$group" = '[Default Applications]' ] || continue
+        ids=${pref#*=}
+        while [ -n "$ids" ]; do
+          id=${ids%%;*}
+          case "$ids" in *';'*) ids=${ids#*;} ;; *) ids= ;; esac
+          desktop_entry "${id%.desktop}" && [ "$accepts" = true ] || continue
+          case ";$types;" in *";$mime;"*) exec "$program" "$path" ;; esac
+        done ;;
+    esac
+  done < "$defaults"
+fi
+desktop_entry "$fallback" && [ "$accepts" = true ] || { echo "Missing handler for $mime" >&2; exit 1; }
+exec "$program" "$path"

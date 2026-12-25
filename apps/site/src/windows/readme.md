@@ -29,6 +29,10 @@ last command. Neither JavaScript nor launcher registration is required.
 | --- | --- | --- |
 | [workspace](workspace) | `workspace` | One split tree per tab, including folded phone layouts |
 | [terminal](terminal) | `terminal [command ...]` | xterm, PTY and WebSocket server |
+| [pick](pick) | `pick [-0] [file]` | Select one input record and write it to stdout |
+| [plot](plot) | `plot [file]` | Inspect numeric samples while a producer is running |
+| [preview](preview) | `preview [-t extension] [file]` | Read a file or a pipe, with optional rendering |
+| [edit](edit) | `edit file` | Edit one document and save it back to Linux |
 
 Use `view` directly to present a live URL. [packages.ts](packages.ts)
 builds the guest packages. Their pages come from [one script](../../scripts/windows.ts),
@@ -36,8 +40,8 @@ which needs no Nix: `pnpm --filter @lowland/site build:windows` writes them
 to `apps/site/build/windows`. App directories contain their entry point,
 HTML and TypeScript. The small C programs use [lib/http.h](lib/http.h)
 for a port-zero listener, bounded requests and writes. Each process owns
-the routes it serves. [lib](lib) also holds the shared
-[listboxes](lib/listbox.ts) and table controls. Apps bundle their own assets.
+the routes it serves. [lib](lib) also holds the shared CodeMirror setup,
+file detection, [listboxes](lib/listbox.ts) and table controls. Apps bundle their own assets.
 
 ## Who owns a view
 
@@ -220,6 +224,16 @@ Tools like Pick and Plot that expect a pipeline stay shell commands.
 
 ## Data and limits
 
+- **Pick** buffers at most 4 MiB or 100,000 records. Space-separated search
+  terms match in any order. Arrows move the selection, Enter accepts, and
+  Escape clears the filter or cancels. The guest writes the original bytes
+  with one delimiter. `-0` uses NUL on both sides. Cancellation and empty
+  input return status 1 without writing.
+- **Plot** accepts one column of values, or x followed by up to six series.
+  Separate numbers with spaces, tabs or commas. An optional first row names
+  the columns. Blank lines and lines beginning with `#` are ignored. Hover,
+  tap, or use the arrows to inspect a sample. End returns to the latest
+  sample. It stops at 100,000 rows or the first malformed row.
 - **Terminal** starts a shell or command on a new PTY. The server opens the
   slave in the child after creating a session. Binary WebSocket messages
   carry PTY bytes. Text messages carry size changes and acknowledge parsed
@@ -229,3 +243,79 @@ Tools like Pick and Plot that expect a pipeline stay shell commands.
   with Ctrl+Shift+F, or use ⌘C, ⌘V and ⌘F on a Mac. Ctrl+C always reaches
   the program. Ctrl/⌘-click a link to open a browser tab. A guest
   `localhost` address opens at its public `PORT.localhost.low.land` name.
+
+## Edit
+
+`edit FILE` opens one CodeMirror editor in the caller’s working directory.
+Save with Ctrl/⌘ S, or save and return to the shell with Ctrl/⌘ Enter.
+Click the line and column readout to go to a line. Find opens search and replace.
+The filename and shell shebang select syntax
+highlighting. The demo’s interactive login shell reads [its profile](../../../../packages/workspace-tests/guest/profile),
+which defaults to `EDITOR=edit` and `PAGER=preview`. Edit accepts a single
+path. Programs can wait for the editor to close, just as they would with vi.
+
+A missing file is created on the first save. The [guest process](edit/edit.c)
+serves its own page and a single `/file` resource. A PUT stages the new
+contents beside the file, checks that the current contents still match the
+last read or save, then replaces the file. If another program changed it,
+the editor keeps your draft open. Copy the draft before discarding it.
+The check does not lock out concurrent writers.
+
+Edit accepts regular UTF-8 files up to 4 MiB. It preserves a UTF-8 BOM,
+uses the first line ending throughout the file on save, and keeps ordinary
+permission bits. It refuses symbolic and hard links. Saved files live
+inside this VM and disappear when the page reloads.
+
+## Preview
+
+`preview [-t extension] [file | -]` reads a file or standard input. Use
+Ctrl/⌘ F to search, the command menu to toggle line wrapping, `g` and
+`G` to jump to the start and end, and `q` to close.
+
+Text streams in as the writer produces it. Once input ends, Preview can
+render Markdown, HTML, CSV and TSV. Choose Source to inspect the original text and
+Page or Table to return to the rendered view. If you already scrolled through the incoming
+text, Preview leaves you in Source.
+
+Recognised code opens in read-only CodeMirror. Rendered documents and tables
+start fetching the reader in the background and build the source view on
+first use. Preview and Edit share language detection,
+highlighting and styles at build time. Each package serves its own assets.
+Plain text and live pipes use the browser’s native text selection and search.
+
+- Use an extension to override detection. For example, `preview -t html`
+  renders a piped HTML fragment, `preview -t py` highlights Python, and
+  `preview -t txt` forces plain text.
+- Otherwise, text files use their extension. For pipes and extensionless
+  files, Preview looks for a Git or unified diff header, an HTML doctype or
+  root element, a Markdown heading followed by a blank line, or at least
+  three consistently sized comma- or tab-separated rows. Ambiguous input
+  stays plain text.
+- The guest configures Git to send plain text to its pager. Preview colours
+  additions and deletions using the same grammar as Edit for `.patch` and
+  `.diff` files. Both apps also highlight SQLite queries in `.sql` files.
+- In Markdown, relative links open regular files in the same pane. A path is
+  relative to the file containing the link, or the command’s directory for
+  piped input. Back or Alt+Left returns to the previous page. Inside Files,
+  the selection and Edit follow the document. See the [guest guide](../../../../packages/workspace-tests/guest/README.md).
+- Fenced examples use the editor’s language parsers and colours. Unlabelled
+  blocks, unknown languages and blocks over 65,536 characters stay plain text.
+- Markdown runs in a sandbox with an opaque origin. Only Preview’s navigation
+  script receives a CSP nonce. HTML is scriptless and cannot follow local
+  links. Fragment links jump within the document and HTTP and HTTPS links
+  open in a fresh browser context. External subresources stay disabled. Use
+  `view http://localhost:8081/file.html` for a live page.
+- Tables use the first record as headings. Click a heading to sort. The number beside each record is its first source line. Select
+  a row and choose Source to see that record highlighted, including quoted
+  newlines. Table returns to the same sort and selection. Use Up and
+  Down on a row number to move the selection.
+  The limits are 10,000 data rows and 50,000 cells. `table` runs
+  `preview -t tsv`. `processes` uses the same table UI for live guest data.
+- PNG, JPEG, GIF and WebP use signature detection. Click the image to switch
+  between fitting the pane and actual size. A NUL in the initial sample
+  selects hex for other binary files. Text and hex stop at 4 MiB and 64 KiB
+  respectively. Images must fit in 16 MiB.
+
+Each invocation serves one input stream on its own guest port. Closing
+the view releases the reader, even on a quiet pipe. No temporary file
+is created. `command | open` also runs Preview.

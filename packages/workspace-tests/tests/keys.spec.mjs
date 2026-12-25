@@ -56,3 +56,48 @@ test("a chord draws the title's ring even after a click", async ({ page }) => {
   await expect(input(nested(desk, "Terminal"))).toBeFocused();
   await expect(pane).toHaveCSS("outline-width", "1px");
 });
+
+test("a focused title shows its ring and moves its pane", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  await shell_command(page, term, "cd /tmp; echo x >note.md; edit note.md &");
+  const note = desk.locator("article", { has: desk.locator('iframe[title="note.md"]') });
+  const shell = desk.locator("article").first();
+  await expect(nested(desk, "note.md").locator(".cm-content")).toBeFocused();
+  const box = async (el) => {
+    await expect(desk.locator("article[data-moving]")).toHaveCount(0);
+    return el.boundingBox();
+  };
+  const right = await box(note);
+  const left = await box(shell);
+  expect(right.x).toBeGreaterThan(left.x);
+
+  // Even when the workspace itself last saw a mouse, not a key.
+  await note.locator(".caption").click();
+  await expect(nested(desk, "note.md").locator(".cm-content")).toBeFocused();
+  await page.keyboard.press("Control+Shift+.");
+  await expect(note.locator(".caption")).toBeFocused();
+  await expect(note).toHaveCSS("outline-width", "2px");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect.poll(async () => (await box(note)).x).toBe(left.x);
+  await expect.poll(async () => (await box(shell)).x).toBeGreaterThan(left.x);
+  await expect(note.locator(".caption")).toBeFocused();
+
+  // With no neighbour below, the pane takes the whole bottom edge.
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect.poll(async () => (await box(note)).y).toBeGreaterThan(left.y);
+  await expect.poll(async () => (await box(note)).width).toBeGreaterThan(left.width * 1.5);
+
+  await page.keyboard.press("Shift+PageDown");
+  await expect(tabs(desk)).toHaveCount(2);
+  await expect(desk.locator("article:visible")).toHaveCount(1);
+  await expect(note.locator(".caption")).toBeFocused();
+  await page.keyboard.press("Shift+PageUp");
+  await expect(tabs(desk)).toHaveCount(1);
+  await expect(desk.locator("article:visible")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(nested(desk, "note.md").locator(".cm-content")).toBeFocused();
+  await expect(note).toHaveCSS("outline-width", "1px");
+});

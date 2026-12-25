@@ -71,6 +71,46 @@ test("workspace preserves live splits and zoom across phone widths", async ({ pa
   await expect(editor).toHaveValue("still editing");
 });
 
+test("closing a nested workspace asks about unsaved work inside it", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "workspace &");
+  const inner = nested(desk, "Workspaces");
+  await check_shell(page, inner);
+  await shell_command(page, nested(inner, "Terminal"), "edit notes.txt &");
+  const editor = nested(inner, "notes.txt");
+  await editor.locator(".cm-content").click();
+  await page.keyboard.type("unsaved");
+  await button(inner, "New workspace").click();
+  await expect(editor.locator("body")).toBeHidden();
+  await button(desk.locator(":scope article.active"), "Close pane").click();
+  await button(editor, "Discard").click();
+  await expect(inner.locator(`iframe[title^="notes.txt"]`)).toHaveCount(0);
+  await expect(inner.locator("article")).toHaveCount(2);
+});
+
+test("closing a terminal asks about unsaved work in what it runs", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "edit notes.txt");
+  const editor = nested(desk, "notes.txt");
+  await editor.locator(".cm-content").click();
+  await page.keyboard.type("unsaved");
+  const panes = desk.locator("article");
+  await button(panes.first(), "Close pane").click();
+  await button(editor, "Cancel").click();
+  await expect(editor.locator(".cm-content")).toHaveText("unsaved");
+  await button(desk, "Panes").click({ button: "right" });
+  await desk.getByRole("menuitem", { name: "Close" }).click();
+  await desk.locator(".decision").getByText("Close all", { exact: true }).click();
+  await button(editor, "Discard").click();
+  await expect(panes).toHaveCount(1);
+  await button(panes, "Close pane").click();
+  await expect(panes).toHaveCount(0);
+});
+
 test("workspace opens a separate tab on a phone and returns to the shell", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
@@ -135,6 +175,97 @@ test("workspace cards keep the live documents and preview tab order before drop"
   await card.click();
   await expect(card).toBeHidden();
   await expect(editor).toHaveValue("unsaved in the card");
+});
+
+test("workspace frame focus traverses the terminal, editor and its controls", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const terminal = nested(desk, "Terminal");
+  const term_title = desk.locator("article:has(iframe[title=Terminal]) .caption");
+  const press = (key) => page.keyboard.press(key);
+  await page.keyboard.type("edit draft.txt &");
+  await press("Enter");
+  const editor = nested(desk, "draft.txt");
+  const field = editor.locator(".cm-content");
+  const title = desk.locator('article:has(iframe[title="draft.txt"]) .caption');
+  await expect(field).toBeEditable();
+  await field.focus();
+  await page.keyboard.type("Draft notes");
+  await press("Home");
+  await press("ArrowRight");
+  await press("Escape");
+  await press("Tab");
+  await expect(button(editor, "Go to line")).toBeFocused();
+  await press("Tab");
+  await expect(button(editor, "Find")).toBeFocused();
+  await press("Tab");
+  await expect(button(editor, "Save")).toBeFocused();
+  await press("Tab");
+  await expect(title).toBeFocused();
+  await press("ArrowLeft");
+  await expect(term_title).toBeFocused();
+  await press("Enter");
+  await expect(terminal.locator(".xterm-helper-textarea")).toBeFocused();
+  await press("Escape");
+  await press("Tab");
+  await expect(term_title).toBeFocused();
+  await expect(desk.locator(".caption:focus-visible")).toHaveCount(1);
+  await press("Space");
+  await expect(title).toBeHidden();
+  await expect(term_title).toBeFocused();
+  await press("Space");
+  await expect(title).toBeVisible();
+  await press("ArrowRight");
+  await expect(title).toBeFocused();
+  await press("Enter");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("!");
+  await expect(field).toHaveText("D!raft notes");
+});
+
+test("workspace docks a split tab without reloading either half", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const terminal = nested(desk, "Terminal");
+  await shell_command(page, terminal, "edit scratch.txt");
+  const editor = nested(desk, "scratch.txt").locator(".cm-content");
+  await expect(editor).toBeVisible();
+  await editor.fill("A draft that only exists in this editor.");
+  await button(desk, "New workspace").click();
+  await expect(desk.locator("nav section")).toHaveCount(2);
+  const second = desk.frameLocator("article:not([hidden]) iframe");
+  await expect(second.locator(".xterm-rows")).toContainText("#");
+  const tabs = desk.locator("nav section");
+  const lift = async () => {
+    const tab = await tabs.first().locator(".label").boundingBox();
+    await page.mouse.move(tab.x + 50, tab.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(520, 540, { steps: 12 });
+    await expect(desk.locator(".drop")).toHaveCount(2);
+  };
+  await lift();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(tabs).toHaveCount(2);
+  await lift();
+  const boxes = async (sel) =>
+    desk.locator(sel).evaluateAll((items) =>
+      items.map((item) => {
+        const { x, y, width, height } = item.getBoundingClientRect();
+        return [x, y, width, height];
+      }),
+    );
+  const stage = await desk.locator("main").boundingBox();
+  await expect
+    .poll(async () => (await boxes(".drop")).map((b) => b[3]))
+    .toEqual(Array(2).fill((stage.height - 8) / 2));
+  const expected = await boxes(".drop");
+  await page.mouse.up();
+  await expect(tabs).toHaveCount(1);
+  await expect(editor).toHaveText("A draft that only exists in this editor.");
+  await expect.poll(async () => (await boxes("article")).slice(0, 2)).toEqual(expected);
 });
 
 test("workspace pane drags are reversible across tabs and cards", async ({ page }) => {

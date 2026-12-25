@@ -4,8 +4,8 @@
 // Each app gets a page with its scripts and styles inlined, so it can serve
 // its own assets when embedded under another guest origin.
 import { build, type BuildOptions } from "esbuild";
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 
 const [directory] = process.argv.slice(2);
 if (!directory) throw Error("usage: node scripts/windows.ts <directory>");
@@ -51,17 +51,38 @@ const theme =
 const styles: Record<string, string> = {
   "theme.css": theme,
   "icons.css": icons,
+  "source.css": await css("lib/source.css"),
   "table.css": await css("lib/table.css"),
   "return.css": await css("terminal/return.css"),
+  "syntax.css": read("lib/syntax.css"),
   "xterm.css": read(modules + "/@xterm/xterm/css/xterm.css"),
 };
+
+// Include the notices for only the packages in a bundle.
+function notices(inputs: string[]) {
+  const packages = new Set<string>();
+  for (const path of inputs) {
+    if (!path.includes("node_modules/")) continue;
+    let dir = dirname(resolve(root, path));
+    while (!existsSync(dir + "/package.json")) dir = dirname(dir);
+    packages.add(dir);
+  }
+  return [...packages]
+    .sort()
+    .map((dir) => {
+      const { name, version } = JSON.parse(read(dir + "/package.json"));
+      return `${name} ${version}\n${read(dir + "/LICENSE")}\n`;
+    })
+    .join("");
+}
 
 function license(name: string, file: string, dir: string) {
   cpSync(`${modules}/${file}`, `${out}/${dir}/LICENSE.${name}`);
 }
 
-for (const app of ["terminal"]) {
-  const script = await framed(`${app}/${app}.ts`);
+for (const app of ["edit", "pick", "plot", "preview", "terminal"]) {
+  // Preview loads its CodeMirror reader on demand.
+  const script = await framed(`${app}/${app}.ts`, { external: ["./reader.js"] });
   // Replace the comment line naming each asset. An HTML parser treats
   // "<!--" inside a script specially, even in a string or regular expression.
   const page = read(app + "/index.html").replace(
@@ -75,8 +96,14 @@ for (const app of ["terminal"]) {
   mkdirSync(`${out}/${app}`, { recursive: true });
   writeFileSync(`${out}/${app}/index.html`, page);
   license("phosphor", "@phosphor-icons/core/LICENSE", app);
+  if (app === "edit") writeFileSync(`${out}/edit/LICENSES`, notices(script.inputs));
 }
 
+const reader = await bundle("preview/reader.ts");
+writeFileSync(`${out}/preview/reader.js`, reader.text);
+writeFileSync(`${out}/preview/LICENSES`, notices(reader.inputs));
+license("marked", "marked/LICENSE.md", "preview");
+license("d3-dsv", "d3-dsv/LICENSE", "preview");
 license("xterm", "@xterm/xterm/LICENSE", "terminal");
 license("fit", "@xterm/addon-fit/LICENSE", "terminal");
 license("search", "@xterm/addon-search/LICENSE", "terminal");

@@ -11,6 +11,8 @@ const source = (path: string) => host(new URL(path, import.meta.url));
 
 const system = lib.apk.install([
   pkgs.busybox(),
+  pkgs.git(),
+  pkgs.sqlite3(),
   ...Object.values(windows).map((recipe) => recipe()),
 ]);
 
@@ -20,9 +22,14 @@ const launch = readFileSync(
 );
 const files = tree({
   "/init": source("guest/init.sh"),
+  "/root/README.md": source("guest/README.md"),
+  "/root/guide": source("guest/guide"),
   "/usr/bin/notes": source("guest/notes"),
   "/usr/bin/system": source("guest/system"),
   "/usr/bin/tiles": source("guest/tiles"),
+  // The pager highlights unified diffs itself. Leave terminal colours alone.
+  "/etc/gitconfig": file("[color]\n  pager = false\n"),
+  "/etc/profile": source("guest/profile"),
   "/www": source("guest/www"),
   ...Object.fromEntries(
     ["notes", "system"].map((command) => [

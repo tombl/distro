@@ -14,6 +14,26 @@ const source = (path: string) => host(new URL(path, import.meta.url));
 const web = (path: string) => host(new URL("../../build/windows/" + path, import.meta.url));
 const metadata = { version, license: "MIT" };
 
+/** The program that serves an application's page. */
+const server = (name: string) =>
+  lib.pkg(() => ({
+    name: `${name}-server`,
+    version,
+    src: tree({
+      "/lib/http.c": source("lib/http.c"),
+      "/lib/http.h": source("lib/http.h"),
+      "/pico": lib.source(picohttpparser),
+      "/app.c": source(`${name}/${name}.c`),
+    }),
+    buildDeps: [pkgs.view()],
+    build: `
+      cc -Os -Wall -Ipico -Ilib app.c lib/http.c pico/picohttpparser.c -o app
+      install -Dm755 app "$out/usr/bin/${name}"
+      sed -n 1,25p pico/picohttpparser.c > LICENSE.pico
+      install -Dm644 LICENSE.pico "$out/usr/share/${name}/LICENSE.pico"
+    `,
+  }))().output;
+
 const terminal_server = lib.pkg(() => ({
   name: "terminal-server",
   version,
@@ -40,7 +60,7 @@ interface Application {
   readonly license?: string;
   /** Its Desktop Entry, for the launcher. */
   readonly entry?: string;
-  readonly server: pkgs.lib.Package["output"];
+  readonly server?: pkgs.lib.Package["output"];
   readonly runtimeDeps?: readonly Recipe[];
   readonly files?: Parameters<typeof tree>[0];
 }
@@ -55,7 +75,7 @@ const application = (name: string, options: Application): Recipe =>
       description,
       runtimeDeps: [pkgs.view(), ...runtimeDeps.map((dep) => dep())],
       output: union(
-        options.server,
+        options.server ?? server(name),
         tree({
           [`/usr/share/${name}`]: web(name),
           ...(entry && { [`/usr/share/applications/${entry}`]: source(`${name}/${entry}`) }),
@@ -80,6 +100,7 @@ export const desktop_entries = lib.pkg(() => ({
   runtimeDeps: [pkgs.busybox()],
   output: tree({
     "/usr/share/lowland/desktop.sh": source("lib/desktop.sh"),
+    "/usr/bin/xdg-open": source("open"),
   }),
 }));
 
@@ -89,6 +110,27 @@ export const terminal = application("terminal", {
   server: terminal_server().output,
   runtimeDeps: [window_client, pkgs.busybox],
 });
+
+export const edit = application("edit", {
+  description: "Edit text files in a pane",
+  entry: "land.low.Edit.desktop",
+});
+
+export const preview = application("preview", {
+  description: "Read Markdown, tables, code and images",
+  // It includes d3-dsv.
+  license: "MIT AND ISC",
+  entry: "land.low.Preview.desktop",
+  runtimeDeps: [pkgs.busybox],
+  files: {
+    "/usr/lib/preview/launch": source("preview/launch"),
+    "/usr/bin/table": source("preview/table"),
+  },
+});
+
+export const pick = application("pick", { description: "Choose one line and print it" });
+
+export const plot = application("plot", { description: "Chart columns of numbers, live" });
 
 export const workspace = lib.pkg(() => ({
   ...metadata,

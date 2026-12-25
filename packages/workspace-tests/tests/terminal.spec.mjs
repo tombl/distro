@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from "node:crypto";
-import { test, expect, app, button, nested, check_shell, shell_command, note, expect_blank_note } from "./guest.mjs";
+import {
+  test,
+  expect,
+  app,
+  button,
+  nested,
+  check_shell,
+  shell_command,
+  note,
+  expect_blank_note,
+} from "./guest.mjs";
 
 test("standalone terminal uses its local display for ordinary commands", async ({ page }) => {
   await page.goto("/?image=term");
@@ -44,6 +54,43 @@ test("narrowing the terminal loses no text", async ({ page }) => {
   await page.keyboard.type("end");
   await expect(rows).toContainText(output + "end");
   await expect(rows).toContainText("above-9");
+});
+
+test("terminal owns a guest PTY, resizes it and returns a child status", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const first = nested(desk, "Terminal");
+  const rows = first.locator(".xterm-rows");
+  const size = async () => {
+    await shell_command(page, first, "stty size");
+    const count = await first.locator(".xterm-rows > div").count();
+    await expect(rows).toContainText(new RegExp("size" + count + " [0-9]+"));
+    return count;
+  };
+  const before = await size();
+  await page.setViewportSize({ width: 1120, height: 900 });
+  await expect.poll(() => first.locator(".xterm-rows > div").count()).toBeGreaterThan(before);
+  await size();
+  await shell_command(page, first, "sh -c 'echo ready-$((2+3)); exec sleep 60'");
+  await expect(rows).toContainText("ready-5");
+  await page.keyboard.press("Control+c");
+  await shell_command(page, first, "echo interrupt-$?");
+  await expect(rows).toContainText("interrupt-130");
+  // Exercise several windows of output credit before sending the next command.
+  await shell_command(page, first, "yes 123456789 | head -n 30000; echo drained-$((4+5))");
+  await expect(rows).toContainText("drained-9", { timeout: 45000 });
+  await shell_command(
+    page,
+    first,
+    "cd /tmp; terminal sh -c 'pwd; read x; exit 17'; echo returned-$?",
+  );
+  const second = desk.locator('iframe[title="Terminal"]').last().contentFrame();
+  await expect(desk.locator('iframe[title="Terminal"]')).toHaveCount(2);
+  await expect(second.locator(".xterm-rows")).toContainText("/tmp");
+  await shell_command(page, second, "done");
+  await expect(desk.locator('iframe[title="Terminal"]')).toHaveCount(1);
+  await expect(rows).toContainText("returned-17");
 });
 
 test("terminal titles follow the prompt directory and running programs", async ({ page }) => {

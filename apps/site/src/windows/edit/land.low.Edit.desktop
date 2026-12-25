@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Edit
+Exec=edit %f
+Icon=edit
+MimeType=text/plain;

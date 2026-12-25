@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Edit</title>
+  <style id="syntax">
+    /* syntax.css */
+  </style>
+  <style>
+    /* theme.css */
+    /* source.css */
+    .app > main {
+      overflow: hidden;
+    }
+    output {
+      text-align: end;
+    }
+    output.quiet {
+      clip-path: inset(50%);
+    }
+    #position {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding-inline: 8px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 400;
+    }
+    @media (max-width: 380px) {
+      #position {
+        padding-inline: 3px;
+      }
+      #position::after {
+        display: none;
+      }
+    }
+  </style>
+  <body class="app">
+    <main></main>
+    <footer class="bar">
+      <button
+        id="position"
+        aria-pressed="false"
+        disabled
+        title="Go to line"
+        aria-label="Go to line"
+      ></button>
+      <output class="grow">Opening…</output>
+      <button id="find" data-icon="find" aria-label="Find" title="Find" disabled></button>
+      <button id="save" class="primary" disabled>Save</button>
+    </footer>
+    <script type="module">
+      // edit.js
+    </script>
+  </body>
+</html>

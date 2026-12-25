@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { test, expect, app, button, nested, check_shell } from "./guest.mjs";
+import { test, expect, app, button, nested, check_shell, choose_command, shell_command } from "./guest.mjs";
 
 const field = (root) => root.getByRole("combobox", { name: "Search commands" });
 const action = (root, label) => root.getByRole("option").filter({ hasText: label });
@@ -8,6 +8,65 @@ async function open(page, root) {
   await page.keyboard.press("Control+Shift+p");
   await expect(field(root)).toBeFocused();
 }
+
+test("commands preserve an editor's caret and never offer a sibling's Save", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  const term = nested(desk, "Terminal");
+  await shell_command(page, term, "edit one.txt &");
+  const first = nested(desk, "one.txt");
+  const text = first.locator(".cm-content");
+  await text.fill("hello");
+  await shell_command(page, term, "edit two.txt &");
+  const second = nested(desk, "two.txt");
+  await second.locator(".cm-content").fill("two");
+  await text.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  await open(page, desk);
+  await field(desk).fill("sv");
+  await expect(desk.getByRole("option")).toHaveCount(2);
+  await field(desk).press("PageDown");
+  await expect(desk.getByRole("option", { selected: true })).toContainText("Save and close");
+  await field(desk).press("PageUp");
+  await expect(desk.getByRole("option", { selected: true })).not.toContainText("and close");
+  await field(desk).press("ArrowDown");
+  await expect(desk.getByRole("option", { selected: true })).toContainText("Save and close");
+  await field(desk).press("Escape");
+  await expect(text).toBeFocused();
+  await page.keyboard.type("!");
+  await expect(text).toHaveText("h!ello");
+
+  await open(page, desk);
+  await field(desk).fill("save");
+  await page.keyboard.press("Enter");
+  await expect(first.locator("output")).toHaveText("Saved");
+  await expect(second.locator("output")).toHaveText("Unsaved");
+  await button(desk, "Commands").click();
+  await expect(action(desk, "Go to line")).toBeVisible();
+  await action(desk, "Focus two.txt").click();
+  await expect(second.locator(".cm-content")).toBeFocused();
+});
+
+test("a standalone terminal presents its own and its child's commands", async ({ page }) => {
+  await page.goto("/?image=term");
+  const term = app(page);
+  await expect(term.locator(".xterm-rows")).toContainText("#");
+  await term.locator(".xterm-helper-textarea").focus();
+  await open(page, term);
+  await expect(action(term, "Clear scrollback")).toBeVisible();
+  await expect(term.getByRole("option", { name: "Terminal", exact: true })).toHaveCount(0);
+  await field(term).press("Escape");
+  await shell_command(page, term, "edit notes.txt");
+  const editor = term.frameLocator(".shell-view iframe");
+  await editor.locator(".cm-content").fill("test");
+  await open(page, term);
+  await expect(action(term, "Return to shell")).toBeVisible();
+  await expect(action(term, "Clear scrollback")).toHaveCount(0);
+  await action(term, "Save and close").click();
+  await expect(term.locator(".shell-view")).toHaveCount(0);
+});
 
 test("a narrow workspace offers keyboard and button access without app shortcuts", async ({
   page,
@@ -54,6 +113,26 @@ test("the menu opens and closes at the same point across strip sizes", async ({ 
     await expect(desk.locator(".palette")).toHaveCount(0);
     await expect(nested(desk, "Terminal").locator(".xterm-helper-textarea")).toBeFocused();
   }
+});
+
+test("Edit keeps the selection through multi-cursor commands and history", async ({ page }) => {
+  await page.goto("/");
+  const desk = app(page);
+  await check_shell(page, desk);
+  await shell_command(page, nested(desk, "Terminal"), "echo 'aa / aa' > two.txt; edit two.txt");
+  const text = nested(desk, "two.txt").locator(".cm-content");
+  await expect(text).toContainText("aa / aa");
+  await text.press("Control+Home");
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await choose_command(desk, "Select all occurrences");
+  await expect(text).toBeFocused();
+  await page.keyboard.type("b");
+  await expect(text).toContainText("b / b");
+  await choose_command(desk, "Undo");
+  await expect(text).toContainText("aa / aa");
+  await choose_command(desk, "Redo");
+  await expect(text).toContainText("b / b");
 });
 
 test("late application results cannot replace a pressed command", async ({ page }) => {
