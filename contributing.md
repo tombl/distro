@@ -14,11 +14,16 @@
 
 ## Repository layout
 
-- `distro/default.nix`: the wasm32 package scope. This attrset is the
-  product. It imports every package from `distro/by-name/` and defines the
-  rest of the scope (the stdenv, build support, JavaScript packages, and
-  applications).
-- `distro/by-name/<name>/package.nix`: package definitions, written like
+- `packages/lowland/src/pkgs/<name>`: the packages. Each directory holds a
+  recipe, `recipe.ts`, with its patches and tests, and
+  [index.ts](packages/lowland/src/pkgs/index.ts) exports every recipe. See
+  [Package recipes](docs/packages.md).
+- `distro/default.nix`: the wasm32 package scope that Nix builds: the
+  toolchain, the kernel, the Clang and BusyBox that recipes start from, and
+  the disks of the guest tests. It imports every package from
+  `distro/by-name/` and defines the rest of the scope (the stdenv, build
+  support, and what `nix run` needs of the JavaScript packages).
+- `distro/by-name/<name>/package.nix`: Nix package definitions, written like
   nixpkgs packages against the scope's wasm `stdenv`. Each directory becomes
   the attribute `<name>` with no registration, and holds everything only that
   package uses: patches, test scripts, configuration. Nothing in it refers to
@@ -30,38 +35,34 @@
   cc-wrapper; `platform.nix` and `config.site` hold the target's flags and
   autoconf answers; the toolchain assembly and sysroot sit beside them.
 - `distro/build-support/`: functions packages call rather than packages:
-  `apk` (APK packages and repositories), `image` (`mkImage`), `vm-test` (the
-  guest test harness), `rust` (`rustPlatform`), and `node` (the pnpm workspace
-  and Playwright runtime for JavaScript recipes). `apk` and `image` keep
-  their tests in `tests/`.
-- `packages/*`: the JavaScript packages, built and tested with pnpm, and the
-  scope's `jsPackages`. Each package's Nix recipe is its `package.nix`, and
-  the native artifacts it owns sit beside it: `packages/lowland/agent/` is
-  the guest agent (`jsPackages.lowland.agent`) and
+  `apk` (APK packages and repositories), `image` (`mkImage`, with its tests in
+  `tests/`), `vm-test` (the guest test harness), `rust` (`rustPlatform`), and
+  `node` (the pnpm workspace for JavaScript recipes).
+- `packages/*`: the JavaScript packages, built and tested with pnpm.
+  `packages/lowland/agent/` is the guest agent, which Nix builds, and
   `packages/lowland/test/fixtures/` holds the guest programs its tests
   run.
-- `apps/*`: deployables, the scope's `apps`, each with its recipe and the
-  artifacts it owns. `apps/site` is low.land, including its root filesystem,
-  the `lowland-boot` package, the repository it publishes, and the deployment
-  configuration. `apps/bridge-site` is the `*.localhost.low.land` bridge.
+- `apps/*`: deployables. `apps/site` is low.land, including its root
+  filesystem, the `lowland-boot` package and the deployment configuration, and
+  builds without Nix. `apps/bridge-site` is the `*.localhost.low.land` bridge.
 - `flake.nix`: pins nixpkgs and instantiates the scope. Its `packages` output
-  flattens the scope, `jsPackages`, and `apps` into one namespace, so
-  `nix build .#lowland` and `nix build .#site` work.
+  flattens the scope and `jsPackages` into one namespace, so
+  `nix build .#lowland` works.
 
 ## Publishing packages
 
-The APK repository publishes every by-name package by default. Opt out with
-metadata, not a list:
+The APK repository at `http://assets.low.land/apk` has every recipe that
+`packages/lowland/src/pkgs/index.ts` exports, each of its extra outputs, such as
+`bzip2-dev`, and the site's `lowland-boot`. After building the site,
+`node scripts/apk-repository.ts DIRECTORY` writes the same repository locally,
+and [apk-sign.ts](scripts/apk-sign.ts) signs its index.
 
-- Tools that run on the build machine, such as compilers, set
-  `meta.badPlatforms = [ lib.systems.inspect.patterns.isWasm ];`.
-- Guest programs that are not for users, such as test suites, smoke tests, and
-  libraries the stdenv links, set `meta.hydraPlatforms = [ ];`.
+A package file's name includes a hash of its contents and metadata, so a change
+to either gives it a new URL. Publishing only adds files, and replaces the
+signed index last. Installed machines with an older index can still download
+the packages it lists. To roll back, publish the earlier packages again.
 
-A package's own tests are `passthru.tests`. CI builds each one as the flake
-check `<package>-check-<test>`.
-
-## Package outputs
+## Nix package outputs
 
 Target derivations are FHS-shaped filesystem fragments rooted at `$out`, not
 bare collections of build artifacts. Static linkage makes libraries in
@@ -85,11 +86,16 @@ depending on image composition order.
   without seeing the file you just added.
 - `nix run` builds and starts the system in your terminal. Run
   `nix run . -- --help` for debug flags and host integration options.
-- `nix build .#site && nix run nixpkgs#wrangler -- dev --assets result` builds
-  low.land and serves it locally, with the headers it needs, so you can poke it
-  with browser devtools.
-- `nix build .#<pkg>` builds one package; `nix flake check` builds every VM and
-  formatting check.
+- `pnpm --filter=lowland build && pnpm --filter=@lowland/site build` builds
+  low.land into `apps/site/dist`, and
+  `nix run nixpkgs#wrangler -- dev --assets apps/site/dist` serves it locally,
+  with the headers it needs, so you can poke it with browser devtools.
+- Recipes start from the Clang and BusyBox that Nix builds. In
+  `packages/lowland`, put them in your store once with
+  `node ci/packages.ts seed $(nix build --no-link --print-out-paths .#build-seed)`.
+  Then `node --test src/pkgs/zlib/tests/zlib.test.ts` builds and tests one
+  package, with `LOWLAND_FETCHED` set to that store, `~/.cache/lowland/build`.
+- `nix flake check` builds every VM and formatting check that Nix has.
 - `nix develop .#sdk` is a shell for porting outside Nix: `$CC`, `$CXX`,
   `./configure`, CMake, and `meson setup --cross-file wasm32-unknown-linux-musl`
   all target the guest with no extra flags.

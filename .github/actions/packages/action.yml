@@ -6,11 +6,14 @@ inputs:
   main:
     description: The cache entry with what main has built, from the plan job
     required: true
+  earlier:
+    description: The artifacts with what earlier runs built, from the plan job
+    default: ""
   finished:
     description: Download the results the collect job gathered
     default: "false"
   bootstrap:
-    description: Download the kernel, the guest agent and the seeds
+    description: Download the kernel, the guest agent, the seeds and the built library
     default: "true"
 runs:
   using: composite
@@ -39,6 +42,21 @@ runs:
         path: ${{ runner.temp }}/main
         key: ${{ inputs.main }}
         fail-on-cache-miss: true
+    - if: inputs.earlier != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ARTIFACTS: ${{ inputs.earlier }}
+      run: |
+        archive=$RUNNER_TEMP/earlier.zip
+        for id in $ARTIFACTS; do
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$archive"
+          mkdir -p "$RUNNER_TEMP/earlier/$id"
+          unzip -p "$archive" packages.tar.zst | tar --zstd -x -C "$RUNNER_TEMP/earlier/$id"
+          LOWLAND_FINISHED="${LOWLAND_FINISHED:+$LOWLAND_FINISHED:}$RUNNER_TEMP/earlier/$id"
+        done
+        rm "$archive"
+        echo "LOWLAND_FINISHED=$LOWLAND_FINISHED" >> "$GITHUB_ENV"
     - if: inputs.bootstrap == 'true'
       uses: actions/download-artifact@v4
       with:

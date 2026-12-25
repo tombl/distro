@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { blockDevice } from "../src/devices/index.ts";
-import { testAsset } from "../../../scripts/test-assets.ts";
+import { test_asset } from "../../../scripts/test-assets.ts";
 
 async function asset(name: string) {
-  return readFile(await testAsset(name));
+  return readFile(await test_asset(name));
 }
 
 export const rootfs = await asset("rootfs.erofs");

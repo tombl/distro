@@ -15,8 +15,9 @@ pnpm artifacts && pnpm -r build    # once, from the repository root
 pnpm --filter=@lowland/browser-tests test --project=chromium
 ```
 
-The server reads images from `$LOWLAND_TEST_ASSETS`, or builds
-`.#test-assets` on first use when it is unset.
+The server reads images from `$LOWLAND_TEST_ASSETS`, or builds each from
+recipes on first use when it is unset. The build starts from the seed that
+[Contributing](../../contributing.md#building-and-running) describes.
 
 `playwright.config.js` has one project per engine, plus two Chromium-only
 projects with their own served roots:
@@ -24,22 +25,9 @@ projects with their own served roots:
 - `service-worker` exercises the site's service worker, served from
   `apps/site/service-worker.js`.
 - `site-live` runs against the built site (`node server.js --site`), installing
-  from the candidate apk repository rather than production.
+  from the candidate apk repository rather than production. It reads both from
+  `apps/site/dist` and `apk` in the repository root. To make them, run
+  `npm run --prefix apps/site build` and `node scripts/apk-repository.ts apk`.
 
-Each project is an ordinary flake check that runs the same `pnpm test` in the
-Nix build sandbox, with nixpkgs' browser builds and only the assets it needs:
-
-```console
-nix build .#checks.x86_64-linux.browser-tests-check-chromium -L
-```
-
-The browser builds belong to one Playwright release, so the check fails early
-if the `@playwright/test` version in the pnpm catalog differs from nixpkgs'
-`playwright-driver`.
-
-## Headless graphics
-
-The checks use nixpkgs' Mesa EGL vendor and DRI drivers with software
-rendering. This keeps the browser environment independent of host GPU drivers
-and works on GitHub's Ubuntu runners, inside the Nix sandbox, and on NixOS
-without relying on `/run/opengl-driver`.
+CI runs every project on Ubuntu, with the browsers that
+`playwright install --with-deps` gets.

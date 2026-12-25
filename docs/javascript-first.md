@@ -29,7 +29,8 @@ API without preserving its multiple machine constructors.
 ```text
 packages/                  JavaScript workspace; package.nix is each package's recipe
   lowland/                 lowland: machine, devices, network and guest client,
-                           with the guest agent in agent/
+                           with the guest agent in agent/ and the packages in
+                           src/pkgs/
   image/                   @lowland/image
 
 apps/                      deployables, with the artifacts they own
@@ -53,9 +54,9 @@ the native artifacts only it uses live in its own directory; tests sit with
 their subject as `passthru.tests`. "Toolchain" and "test helper" are roles,
 not directories: a toolchain is a recipe built for the build machine, and a
 test suite is a package that is not published. Each `distro/by-name/<name>/`
-is self-contained (nothing in it refers outside it), its name is the
-attribute name and the APK name, and the APK repository publishes every
-by-name package whose metadata does not opt out.
+is self-contained (nothing in it refers outside it), and its name is the
+attribute name and the APK name. The APK repository publishes the recipes in
+`packages/lowland/src/pkgs/`.
 
 ## Package factoring
 
@@ -293,8 +294,8 @@ pnpm artifacts
 It builds and copies the native artifacts the packages ship as regular ignored
 files to their owning packages: the kernel wasm and the guest agent's initramfs. It
 does not create store symlinks, provenance sidecars, or an alternative
-downloader. Test images are not artifacts: tests read them from
-`$LOWLAND_TEST_ASSETS`, and build `.#test-assets` themselves when it is unset.
+downloader. Test images are not artifacts: `scripts/test-assets.ts` describes them,
+and tests build them from recipes, or read them from `$LOWLAND_TEST_ASSETS`.
 
 Normal iteration is then conventional:
 
@@ -320,12 +321,10 @@ ordinary URLs. Early platform tests still boot a tiny test-specific EROFS image
 and inspect console assertions without the guest agent, so a guest regression
 cannot conceal a kernel or libc failure.
 
-Nix builds individual test assets into one fixed layout, `.#test-assets`
-(`distro/build-support/node/test-assets.nix`), and `scripts/test-assets.ts` is the only code
-that finds them. Each Nix check gets a link farm of just the assets it reads,
-and runs the package's own `pnpm check` and `pnpm test` against the source
-tree, Playwright suites included, rather than maintaining a parallel VM-test
-protocol.
+`scripts/test-assets.ts` describes the disks and programs that tests boot, and
+is the only code that finds them. CI builds them once, and then runs each
+package's own `pnpm check` and `pnpm test`, Playwright suites included, rather
+than maintaining a parallel VM-test protocol.
 
 GitHub Actions remains split into jobs appropriate to caching and deployment,
 but each YAML job delegates its behavior to a locally runnable Nix app, for
@@ -340,9 +339,8 @@ Networking is opt-in. `lowland/network` documents separate recipes for native
 TCP networking in Node and Fetch-backed HTTP networking in browsers; the
 zero-argument facade does not silently select either transport.
 
-Release tarballs are assembled by Nix from pnpm-built JavaScript plus the exact
-native artifacts, checked as ordinary npm packages, and published by the Nix
-CI application.
+`scripts/pack-package.mjs` assembles the release tarballs from pnpm-built
+JavaScript plus the native artifacts, and CI publishes them.
 
 ## Migration sequence
 
