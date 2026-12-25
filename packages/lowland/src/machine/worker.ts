@@ -717,6 +717,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
       set_features: unavailable,
       setup: unavailable,
       reset: unavailable,
+      config_written: unavailable,
       enable_vring: unavailable,
       disable_vring: unavailable,
       notify: unavailable,
