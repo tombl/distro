@@ -206,6 +206,26 @@ except FileNotFoundError:
 else:
     raise AssertionError("missing PATH command did not raise FileNotFoundError")
 
+# The error names the directory if that is what is missing.
+try:
+    subprocess.run(["true"], cwd="/tmp/no-such-directory")
+except FileNotFoundError as exc:
+    assert exc.filename == "/tmp/no-such-directory", exc
+else:
+    raise AssertionError("missing cwd did not raise FileNotFoundError")
+
+# A child can have its parent's standard output and error swapped.
+swap = "import subprocess; subprocess.run(['sh', '-c', 'echo out; echo err >&2'], stdout=2, stderr=1)"
+r = subprocess.run([sys.executable, "-c", swap], capture_output=True, text=True)
+assert (r.stdout, r.stderr) == ("err\n", "out\n"), r
+
+# os.spawn*() work without fork().
+assert os.spawnlp(os.P_WAIT, "sh", "sh", "-c", "exit 3") == 3
+assert os.spawnve(os.P_WAIT, "/bin/sh", ["sh", "-c", "exit $X"], {"X": "4"}) == 4
+assert os.spawnv(os.P_WAIT, "/no/such/file", ["file"]) == 127
+_, status = os.waitpid(os.spawnvp(os.P_NOWAIT, "sh", ["sh", "-c", "kill $$"]), 0)
+assert os.waitstatus_to_exitcode(status) == -15, status
+
 # Session and process-group controls map directly to musl spawn attributes.
 identity = "import os; print(os.getpid(), os.getsid(0), os.getpgrp())"
 r = subprocess.run(
