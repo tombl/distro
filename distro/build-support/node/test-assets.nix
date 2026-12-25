@@ -61,6 +61,8 @@ let
     };
 
     # Browser scenarios.
+    "busy-cpu.erofs" = basic-init.busyCpuDisk;
+    "kill-busy.erofs" = basic-init.killBusyDisk;
     "scheduler-handoff.erofs" = basic-init.schedulerHandoffDisk;
     "remote-vm.erofs" = basic-init.remoteMemoryDisk;
     "posix-spawn-stress.erofs" = basic-init.posixSpawnStressDisk;
