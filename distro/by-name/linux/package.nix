@@ -76,6 +76,7 @@ pkgs.stdenvNoCC.mkDerivation {
     pkgs.gnumake
     pkgs.perl
     pkgs.wabt
+    pkgs.binaryen
   ];
 
   buildPhase = ''
@@ -96,8 +97,11 @@ pkgs.stdenvNoCC.mkDerivation {
       --disable VT --disable HID_SUPPORT \
       --disable XZ_DEC_X86 --disable XZ_DEC_POWERPC --disable XZ_DEC_ARM \
       --disable XZ_DEC_ARMTHUMB --disable XZ_DEC_ARM64 --disable XZ_DEC_SPARC \
-      --disable XZ_DEC_RISCV
+      --disable XZ_DEC_RISCV ${lib.optionalString (!debug) "--enable WASM_OPT"}
     make olddefconfig
+    ${lib.optionalString (!debug) ''
+      grep -qx CONFIG_WASM_OPT=y .config || { echo "error: .config lacks CONFIG_WASM_OPT=y" >&2; exit 1; }
+    ''}
 
     make vmlinux.wasm${
       # Kbuild accepts flags for individual host tools. Only usr/gen_init_cpio
