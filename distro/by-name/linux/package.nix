@@ -107,6 +107,8 @@ pkgs.stdenvNoCC.mkDerivation {
     make defconfig ${lib.optionalString debug "debug.config"}
 
     # Optional features are chosen here, not in the kernel's defconfig.
+    # BINFMT_MISC starts programs for other CPUs by name, with an emulator.
+    bash scripts/config --enable BINFMT_MISC
     # IP_PNP_DHCP lets a guest get its address with ip=dhcp.
     # INOTIFY_USER lets programs wait for changes to files.
     # VT is for text on a display, HID_SUPPORT for devices such as Bluetooth
