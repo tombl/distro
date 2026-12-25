@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { FSError } from "../devices/fs.ts";
 import { BrowserFS } from "./fs.ts";
 
 const not_found = () => new DOMException("entry not found", "NotFoundError");
@@ -36,13 +37,26 @@ async function deliver<T>(method: string, name: string, answer: () => T): Promis
 class FakeDirectory {
   readonly kind = "directory";
   readonly children = new Map<string, FakeDirectory | FakeFile>();
+  /** Finds names in any case and keeps the one given first, as APFS and NTFS do. */
+  readonly ignores_case: boolean;
   removed = false;
+  full = false;
+
+  constructor(ignores_case = false) {
+    this.ignores_case = ignores_case;
+  }
+
+  #key(name: string) {
+    if (!this.ignores_case) return name;
+    return [...this.children.keys()].find((k) => k.toLowerCase() === name.toLowerCase()) ?? name;
+  }
 
   #entry(name: string, kind: "directory" | "file", create?: boolean) {
     if (this.removed) throw not_found();
-    let entry = this.children.get(name);
+    let entry = this.children.get(this.#key(name));
     if (!entry && create) {
-      entry = kind === "directory" ? new FakeDirectory() : new FakeFile(name);
+      entry =
+        kind === "directory" ? new FakeDirectory(this.ignores_case) : new FakeFile(name, this);
       this.children.set(name, entry);
     }
     if (!entry) throw not_found();
@@ -65,32 +79,40 @@ class FakeDirectory {
   }
 
   async removeEntry(name: string, options?: { recursive?: boolean }) {
-    const entry = this.children.get(name);
+    const entry = this.children.get(this.#key(name));
     if (!entry) throw not_found();
     if (entry.kind === "directory" && entry.children.size && !options?.recursive) {
       throw new DOMException("directory not empty", "InvalidModificationError");
     }
     entry.remove();
-    this.children.delete(name);
+    this.children.delete(this.#key(name));
   }
 
+  // Not atomic: a busy file stops it, but what it already removed stays gone.
   remove() {
+    for (const [name, child] of this.children) {
+      child.remove();
+      this.children.delete(name);
+    }
     this.removed = true;
-    for (const child of this.children.values()) child.remove();
   }
 }
 
 class FakeFile {
   readonly kind = "file";
   readonly name: string;
+  readonly parent: FakeDirectory;
   data = new Uint8Array();
   removed = false;
+  busy = false;
 
-  constructor(name: string) {
+  constructor(name: string, parent: FakeDirectory) {
     this.name = name;
+    this.parent = parent;
   }
 
   remove() {
+    if (this.busy) throw new DOMException("file is busy", "NoModificationAllowedError");
     this.removed = true;
   }
 
@@ -118,6 +140,7 @@ class FakeWritable extends WritableStream<Uint8Array> {
       write: (chunk) => this.#put(chunk),
       close: () => {
         if (file.removed) throw not_found();
+        if (file.parent.full) throw new DOMException("disk full", "QuotaExceededError");
         file.data = this.#buffer;
       },
     });
@@ -152,8 +175,8 @@ class FakeWritable extends WritableStream<Uint8Array> {
 
 const context = { mode: 0o755, uid: 0, gid: 0 };
 
-function browser_fs() {
-  return new BrowserFS(new FakeDirectory() as unknown as FileSystemDirectoryHandle);
+function browser_fs(root = new FakeDirectory()) {
+  return new BrowserFS(root as unknown as FileSystemDirectoryHandle);
 }
 
 test("a stale negative lookup does not detach a recreated directory's child", async () => {
@@ -196,12 +219,146 @@ test("a stale negative lookup does not detach a concurrently created sibling", a
 
 const text = new TextEncoder();
 
+const fails_with = (code: ConstructorParameters<typeof FSError>[0]) => ({
+  errno: new FSError(code).errno,
+});
+
 async function contents(fs: BrowserFS, parent: Parameters<BrowserFS["lookup"]>[0], name: string) {
   const node = await fs.lookup(parent, name);
   assert.ok(node);
   const handle = await fs.open(node, 0);
   return new TextDecoder().decode(await fs.read(node, handle, 0n, 64));
 }
+
+async function create(
+  fs: BrowserFS,
+  parent: Parameters<BrowserFS["create"]>[0],
+  name: string,
+  data: string,
+) {
+  const created = await fs.create(parent, name, 0, context);
+  await fs.write(created.node, created.handle, 0n, text.encode(data));
+  return created;
+}
+
+test("a failed replacement keeps the old file, its handle and the source", async () => {
+  const directory = new FakeDirectory();
+  const fs = browser_fs(directory);
+  const old = await create(fs, fs.root, "index", "old");
+  const next = await create(fs, fs.root, "update", "new");
+
+  directory.full = true;
+  await assert.rejects(fs.rename(fs.root, "update", fs.root, "index"), fails_with("ENOSPC"));
+  assert.equal(await contents(fs, fs.root, "index"), "old");
+  assert.equal(await contents(fs, fs.root, "update"), "new");
+  assert.deepEqual(await fs.read(old.node, old.handle, 0n, 64), text.encode("old"));
+
+  directory.full = false;
+  await fs.rename(fs.root, "update", fs.root, "index");
+  assert.equal(await contents(fs, fs.root, "index"), "new");
+  assert.equal(await fs.lookup(fs.root, "update"), undefined);
+  await assert.rejects(
+    fs.write(old.node, old.handle, 0n, text.encode("stale")),
+    fails_with("ENOENT"),
+  );
+  assert.equal(await fs.lookup(fs.root, "index"), next.node);
+});
+
+test("a tab that closes during a replacement leaves both files", async () => {
+  const directory = new FakeDirectory();
+  const fs = browser_fs(directory);
+  await create(fs, fs.root, "index", "old");
+  await create(fs, fs.root, "update", "new");
+
+  // The next tab finds the directory as the rename has left it here.
+  const release = hold("createWritable", "index");
+  const rename = fs.rename(fs.root, "update", fs.root, "index");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  const reopened = browser_fs(directory);
+  assert.equal(await contents(reopened, reopened.root, "index"), "old");
+  assert.equal(await contents(reopened, reopened.root, "update"), "new");
+  release();
+  await rename;
+});
+
+test("a write in progress at the destination finishes before its replacement", async () => {
+  const fs = browser_fs();
+  const old = await create(fs, fs.root, "index", "");
+  await create(fs, fs.root, "update", "new");
+  const release = hold("createWritable", "index");
+  const write = fs.write(old.node, old.handle, 0n, text.encode("old"));
+  const rename = fs.rename(fs.root, "update", fs.root, "index");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  release();
+  await Promise.all([write, rename]);
+  assert.equal(await contents(fs, fs.root, "index"), "new");
+});
+
+test("a source that cannot be removed does not undo its replacement", async () => {
+  const directory = new FakeDirectory();
+  const fs = browser_fs(directory);
+  const old = await create(fs, fs.root, "index", "old");
+  await create(fs, fs.root, "update", "new");
+  (directory.children.get("update") as FakeFile).busy = true;
+  await assert.rejects(fs.rename(fs.root, "update", fs.root, "index"), fails_with("EACCES"));
+  assert.equal(await contents(fs, fs.root, "index"), "new");
+  assert.equal(await contents(fs, fs.root, "update"), "new");
+  await assert.rejects(fs.read(old.node, old.handle, 0n, 3), fails_with("ENOENT"));
+});
+
+test("a directory that is only partly removed after its copy keeps the copy", async () => {
+  const directory = new FakeDirectory();
+  const fs = browser_fs(directory);
+  const source = await fs.mkdir(fs.root, "d", context);
+  await create(fs, source, "first", "1");
+  await create(fs, source, "second", "2");
+  const files = (directory.children.get("d") as FakeDirectory).children;
+  (files.get("second") as FakeFile).busy = true;
+  await assert.rejects(fs.rename(fs.root, "d", fs.root, "g"), fails_with("EACCES"));
+  const copy = await fs.lookup(fs.root, "g");
+  assert.ok(copy);
+  assert.equal(await contents(fs, copy, "first"), "1");
+  assert.equal(await contents(fs, copy, "second"), "2");
+});
+
+// Each case renames between two spellings of one path, on a disk that has the first.
+for (const [on_disk, from, to] of [
+  ["d/readme", "d/readme", "d/README"],
+  ["d/readme", "d/README", "d/readme"],
+  ["d/readme", "d/Readme", "d/README"],
+  ["d/readme", "d/readme", "D/readme"],
+  ["d/readme", "d", "D"],
+] as const) {
+  test(`renaming ${from} to ${to} keeps ${on_disk} if the disk ignores case`, async () => {
+    const directory = new FakeDirectory(true);
+    const fs = browser_fs(directory);
+    await create(fs, await fs.mkdir(fs.root, "d", context), "readme", "only copy");
+    const find = async (path: string) => {
+      const names = path.split("/");
+      const name = names.pop()!;
+      const parent = names.length ? await fs.lookup(fs.root, names[0]!) : fs.root;
+      assert.ok(parent);
+      return [parent, name] as const;
+    };
+    await assert.rejects(
+      fs.rename(...(await find(from)), ...(await find(to))),
+      fails_with("EEXIST"),
+    );
+    const files = (directory.children.get("d") as FakeDirectory).children;
+    assert.equal(new TextDecoder().decode((files.get("readme") as FakeFile).data), "only copy");
+  });
+}
+
+test("a rename can replace a file whose name differs only by case", async () => {
+  const directory = new FakeDirectory();
+  const fs = browser_fs(directory);
+  await create(fs, fs.root, "readme", "new");
+  await fs.rename(fs.root, "readme", fs.root, "Readme");
+  await create(fs, fs.root, "README", "old");
+  await fs.rename(fs.root, "Readme", fs.root, "README");
+  assert.deepEqual([...directory.children.keys()], ["README"]);
+  assert.equal(await contents(fs, fs.root, "README"), "new");
+});
 
 test("a write during a file rename reaches the renamed file", async () => {
   const fs = browser_fs();

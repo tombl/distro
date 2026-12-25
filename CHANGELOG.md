@@ -93,6 +93,9 @@
   keep every CPU busy for more than 5 seconds. Once a guest has answered,
   `connect()` on its vsock device has no deadline unless you pass `timeoutMs`.
 - Fixed `Invalid argument` when a guest starts a program from a `NodeFS` share.
+- A rename in a `BrowserFS` share no longer loses files when the disk fills, the
+  page closes or part of the source cannot be removed. On a disk that ignores
+  case, a rename that only changes case fails instead of deleting the file.
 - `guest.exec` no longer looks successful when a program cannot start on a
   machine without a console. The first failure gave a process with a garbage
   id, and using it failed with `EBADF`.
