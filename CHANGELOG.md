@@ -22,6 +22,8 @@
   read-write and read-only host directory shares.
 - Multi-process workloads support `posix_spawn()`, private user memory, and
   kernel-backed POSIX named semaphores without relying on `fork()` or `mmap()`.
+- `guest.attachUsb()` plugs a USB device that a page holds through WebUSB into
+  the guest, where ordinary drivers and programs use it.
 
 ### Changed
 

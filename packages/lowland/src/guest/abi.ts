@@ -106,6 +106,8 @@ const nr = scalar_group("__NR_", {
   fchownat: 54,
   kill: 129,
   getpid: 172,
+  socket: 198,
+  connect: 203,
 });
 
 /** asm-generic syscall numbers, e.g. `NR.openat === 56`. */
