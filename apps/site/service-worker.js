@@ -9,6 +9,12 @@ const types = {
   wasm: "application/wasm",
 };
 
+// WebKit moves an isolated page to a new process when its reply arrives. It can cancel the page if
+// the reply overtakes its own message that the load started, and the tab then loads for ever.
+// Nothing here can see that message, so give it time. In tests on an overloaded computer, 5 ms was
+// still too short once in 1,495 loads, and 20 ms never was.
+const pageDelay = 20;
+
 // Existing Firefox installations may still start this worker after the page
 // becomes live-only. Retire their registration during the normal update cycle;
 // see https://bugzilla.mozilla.org/show_bug.cgi?id=1613912.
@@ -57,7 +63,13 @@ async function serve(event) {
   try {
     const file = await bootFile(url.pathname);
     if (!file) return fetch(request);
-    return new Response(request.method === "HEAD" ? null : file, {
+    let body = file;
+    if (request.destination === "document") {
+      await new Promise((resolve) => setTimeout(resolve, pageDelay));
+      // WebKit can also lose a file on its way to the new process, so send its contents.
+      body = await file.arrayBuffer();
+    }
+    return new Response(request.method === "HEAD" ? null : body, {
       headers: {
         "Content-Type": contentType(file.name),
         "Cross-Origin-Embedder-Policy": "require-corp",
