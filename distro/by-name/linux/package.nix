@@ -7,15 +7,19 @@
   debug,
   llvm-toolchain-unwrapped,
   src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-12-25";
+    passthru.commitDate = "2026-12-26";
     owner = "tombl";
     repo = "linux";
-    rev = "396bee589df8613625eb292552750afa99855f76";
-    hash = "sha256-VpPk/HiSOX4+CmuvPavMdbjZ92vXUPWN3/N9k8shL4Q=";
+    rev = "e9986de9362ff84ffdb3845fea6c9c77063f96bd";
+    hash = "sha256-hs3ExN5SbsFxWat6Ss3Voc+sZB+y84QdB1KHKsu7QwQ=";
   },
 }:
 
 let
+  # With LLVM=1 kbuild links its host programs with the ld.lld in PATH. Ours only
+  # links wasm, so use the host compiler's own linker.
+  hostFlags = "HOSTCC=${pkgs.llvmPackages_22.clang}/bin/clang HOSTLDFLAGS=-fuse-ld=ld";
+
   # A kernel-only bump should keep the sysroot and its consumers cached.
   headerAttrs = {
     pname = "linux-headers";
@@ -24,7 +28,7 @@ let
 
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-3N4tqkvk2stD5MOAOeMCBId0MPSr0jqwbKbn8+Marh0=";
+    outputHash = "sha256-pUzCayNXLZ2ADlajvUSiHNJrzA9vwQgxt6T8rI27U6w=";
 
     dontFixup = true;
 
@@ -36,8 +40,7 @@ let
 
     buildPhase = ''
       runHook preBuild
-      make -j$NIX_BUILD_CORES HOSTCC=${pkgs.llvmPackages_22.clang}/bin/clang \
-        headers_install INSTALL_HDR_PATH=$out
+      make -j$NIX_BUILD_CORES ${hostFlags} headers_install INSTALL_HDR_PATH=$out
       runHook postBuild
     '';
 
@@ -70,6 +73,7 @@ pkgs.stdenvNoCC.mkDerivation {
   nativeBuildInputs = [
     llvm-toolchain-unwrapped
     pkgs.bc
+    pkgs.binaryen
     pkgs.bison
     pkgs.findutils
     pkgs.flex
@@ -82,7 +86,7 @@ pkgs.stdenvNoCC.mkDerivation {
     runHook preBuild
 
     make() {
-      command make -j$NIX_BUILD_CORES HOSTCC=${pkgs.llvmPackages_22.clang}/bin/clang "$@"
+      command make -j$NIX_BUILD_CORES ${hostFlags} "$@"
     }
 
     make mrproper
