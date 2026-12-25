@@ -116,5 +116,3 @@ async function main() {
 }
 
 await main();
-
-export {}; // to make typescript happy

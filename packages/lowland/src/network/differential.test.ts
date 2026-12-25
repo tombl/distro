@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import net from "node:net";
-import { type Duplex } from "node:stream";
+import type { Duplex } from "node:stream";
 import { test } from "node:test";
 import { hostFetchNetwork } from "./http-to-fetch.ts";
 import type { NetworkOptions, TcpSession } from "./index.ts";

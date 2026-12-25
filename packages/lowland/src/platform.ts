@@ -20,6 +20,7 @@ interface EventEndpoint {
 
 interface EmitterEndpoint {
   // Node's type for what can be transferred differs from the web's.
+  // oxlint-disable-next-line typescript/no-explicit-any
   postMessage(message: unknown, transfer?: any[]): void;
   on(type: "message", listener: (message: unknown) => void): void;
   on(type: "messageerror" | "error", listener: (error: Error) => void): void;

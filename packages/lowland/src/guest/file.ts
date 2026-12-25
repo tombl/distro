@@ -2,7 +2,7 @@
 // types and the Stat -> FileInfo presentation shared with client.ts.
 
 import { asyncDispose } from "../disposal.ts";
-import { E, O, S_IF, Stat, SystemError } from "./abi.ts";
+import { E, O, S_IF, type Stat, SystemError } from "./abi.ts";
 import {
   CHUNK,
   fstatat64,

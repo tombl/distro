@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { once } from "node:events";
-import { type AddressInfo } from "node:net";
+import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { bootMachine, consoleDevice, entropyDevice } from "../machine/index.ts";
 import { guestAgent, type GuestAgent } from "../guest/index.ts";

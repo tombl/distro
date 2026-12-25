@@ -63,7 +63,10 @@ guest_test(
         once_per_connection(what);
         const data = new TextEncoder().encode("ping");
         const from_host = await Promise.all(Array.from({ length: connections }, () => echo(data)));
-        assert.deepEqual(from_host, new Array(connections).fill(data));
+        assert.deepEqual(
+          from_host,
+          Array.from({ length: connections }, () => data),
+        );
 
         once_per_connection(what);
         const from_guest = await run(
