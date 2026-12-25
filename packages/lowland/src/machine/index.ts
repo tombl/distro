@@ -3,21 +3,11 @@
 /// <reference lib="esnext.disposable" preserve="true" />
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
-import {
-  EXEC_IMAGE_IRQ,
-  EXEC_IMAGE_PUBLISHED,
-  EXEC_IMAGE_WORDS,
-  exec_cache_args,
-  type ExecCacheOptions,
-  ExecModules,
-  register_exec_modules,
-} from "./exec-cache.ts";
 import { platform } from "./platform.ts";
 import { spawner, type WorkerHandle } from "./spawn.ts";
 import { boot_inputs } from "./config.ts";
 import type { Device, InitramfsArchive } from "../virtio/index.ts";
 import { assert, unreachable } from "../internal/assert.ts";
-import { read_wasm_memories, type WasmMemoryType } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
 import {
   allocate_shared_memory,
@@ -25,18 +15,12 @@ import {
   type Instance,
   kernel_imports,
   MachineTerminationReason,
+  type Modules,
+  pick_modules,
   type UserContext,
   UserMemory,
 } from "./wasm.ts";
-import type {
-  DropSpareMessage,
-  ForwardedInitMessage,
-  Held,
-  InitMessage,
-  PrewarmMessage,
-  QuitMessage,
-  WorkerMessage,
-} from "./worker.ts";
+import type { ForwardedInitMessage, InitMessage, WorkerMessage } from "./worker.ts";
 import { asyncDispose } from "../internal/disposal.ts";
 
 export {
@@ -56,7 +40,6 @@ export {
   type VirtqueueChain,
   workerDevice,
 } from "../virtio/index.ts";
-export type { ExecCacheOptions } from "./exec-cache.ts";
 export { type ErrnoCode, SystemError } from "../internal/error.ts";
 
 /** The resources and boot configuration of a Linux machine. */
@@ -81,25 +64,6 @@ export interface BootMachineOptions {
    * is private to this runtime version and has no stability guarantees.
    */
   readonly kernel?: URL;
-  /** Optional host runtime tuning. */
-  readonly runtime?: {
-    /**
-     * Bounds of the cache of compiled executables, which a boot keeps so that
-     * running a program again skips compiling it. `false` turns it off.
-     */
-    readonly execCache?: ExecCacheOptions | false;
-    /**
-     * Web Workers to keep started ahead of the threads that need them, so that
-     * a clone or exec takes a worker that is ready instead of waiting for one
-     * to start. An idle worker has also made its instance of the kernel, so
-     * the thread it gets starts at once. A worker whose thread ended returns to
-     * the pool for another, within limits on the dead user memories the pool's
-     * workers hold until their engine collects them. An idle worker costs an
-     * engine isolate and a kernel instance, a few MB. The default is the
-     * number of CPUs plus two; 0 turns the pool off.
-     */
-    readonly workerPool?: number;
-  };
 }
 
 /** A reboot ends this machine. An embedder can boot fresh devices in response. */
@@ -132,22 +96,7 @@ export class MachinePanicError extends Error {
 }
 
 async function read_resources(url: URL) {
-  const { bytes, module: vmlinux } = await platform.load_wasm(url);
-
-  const memories = read_wasm_memories(bytes);
-  assert(
-    memories.imports.length === 1 && memories.definitions.length === 0,
-    "Kernel must define exactly one imported memory",
-  );
-  const memory = memories.imports[0]!;
-  assert(
-    memory.module === "env" && memory.name === "memory",
-    "Kernel memory must be imported as env.memory",
-  );
-  assert(
-    memory.type.address === "i32" && memory.type.shared,
-    "Kernel memory must be a shared memory32",
-  );
+  const { module: vmlinux } = await platform.load_wasm(url);
 
   const custom_section = (name: string) => {
     const sections = WebAssembly.Module.customSections(vmlinux, name);
@@ -156,12 +105,15 @@ async function read_resources(url: URL) {
     return section;
   };
 
-  const sections = JSON.parse(new TextDecoder().decode(custom_section(".linux.sections")));
+  const {
+    memory_pages: [minimum_pages],
+    ...sections
+  } = JSON.parse(new TextDecoder().decode(custom_section(".linux.sections")));
   const initramfs = new Uint8Array(custom_section(".linux.initramfs"));
 
   return {
     vmlinux,
-    memory: memory.type,
+    minimum_pages: minimum_pages as number,
     sections,
     initramfs,
   };
@@ -193,23 +145,8 @@ const PAGE_SIZE = 0x10000;
 /** The kernel's CONFIG_NR_CPUS. The worker pool starts more than one worker per CPU. */
 const MAX_CPUS = 64;
 
-/*
- * Workers whose threads ended return to the idle pool, which they may grow
- * to this many times its size: the pool refills as soon as a spawn takes a
- * worker, before that worker's thread ends.
- */
-const REUSE_LIMIT = 2;
 // Leave the final wasm32 page out so the physical-memory size fits in u32.
 const KERNEL_MEMORY_MAXIMUM_PAGES = 0xffff;
-
-function kernel_initial_pages(memory: WasmMemoryType): number {
-  const maximum = BigInt(KERNEL_MEMORY_MAXIMUM_PAGES);
-  assert(
-    memory.minimum <= maximum && memory.maximum !== undefined && memory.maximum >= maximum,
-    "Kernel memory limits are incompatible with a 4 GiB - 64 KiB memory",
-  );
-  return Number(memory.minimum);
-}
 
 /**
  * The kernel pulls each boot blob with the device tree's convention: called
@@ -243,12 +180,11 @@ function boot_blob(memory: WebAssembly.Memory, blob: Uint8Array, name: string) {
  */
 export async function bootMachine(options: BootMachineOptions): Promise<Machine> {
   const bus = new VirtioBus(options.devices ?? []);
-  const { cpus, signal, runtime } = options;
+  const { cpus, signal } = options;
   const workers = new Set<WorkerHandle>();
   const exited = Promise.withResolvers<MachineExit>();
   const interrupt = Promise.withResolvers<void>();
   let result: MachineExit | undefined;
-  let exec_modules: ExecModules | undefined;
   let writer: WritableStreamDefaultWriter<Uint8Array> | undefined;
 
   const kill = () => end({ reason: "kill" });
@@ -270,7 +206,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     result = outcome;
     writer?.releaseLock();
     writer = undefined;
-    exec_modules?.clear();
     const terminated = Promise.allSettled(
       Array.from(workers, async (worker) => worker.terminate()),
     );
@@ -301,19 +236,12 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     if (!Number.isSafeInteger(cpus) || cpus < 1 || cpus > MAX_CPUS) {
       throw new TypeError(`cpus must be a whole number from 1 to ${MAX_CPUS}`);
     }
-    const pool_size = runtime?.workerPool ?? cpus + 2;
-    if (!Number.isSafeInteger(pool_size) || pool_size < 0) {
-      throw new TypeError("workerPool must be a nonnegative whole number");
-    }
     writer = options.bootConsole?.getWriter();
-    const cache = new ExecModules();
-    exec_modules = cache;
-    const [{ sections, vmlinux, initramfs, memory: memory_type }, initrd] = await Promise.all([
+    const [{ sections, vmlinux, initramfs, minimum_pages: pages }, initrd] = await Promise.all([
       load_resources(options.kernel),
       inputs.initramfs,
     ]);
     if (!current()) return;
-    const pages = kernel_initial_pages(memory_type);
     const allocated = allocate_shared_memory(pages, KERNEL_MEMORY_MAXIMUM_PAGES);
     const { maximum_pages } = allocated;
     const memory = allocated.memory;
@@ -348,33 +276,11 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     // call back into, but they only run once exports.boot() starts the kernel.
     let booted_instance: Instance | undefined;
 
-    // Started workers waiting for a thread, newest last. Each makes its
-    // kernel instance while it waits, or kept the one of its last thread.
-    const idle: WorkerHandle[] = [];
-    // What each reused worker holds, idle or not: see worker_idle below.
-    const holding = new Map<WorkerHandle, Held>();
-    // Whether the reused workers hold no more than the limit, with or
-    // without their spares. Workers share memories, as the children of a
-    // shell borrow its memory, and each counts once.
-    const within_limit = (spares: boolean) => {
-      const sizes = new Map<string, number>();
-      for (const { memories, spare } of holding.values()) {
-        for (const [id, bytes] of memories) {
-          if (spares || id !== spare) sizes.set(id, Math.max(bytes, sizes.get(id) ?? 0));
-        }
-      }
-      let bytes = 0;
-      for (const size of sizes.values()) bytes += size;
-      const limit = platform.held_memory_limit;
-      return sizes.size <= limit.memories && bytes <= limit.bytes;
-    };
-    // The handles of the exec cache images each worker holds. A worker gets
-    // the images with its thread, so that a cache hit can run in place, but
-    // cloning a Module into a worker costs a few µs: send each one once,
-    // and most of them to a pooled worker before its thread.
-    const held = new WeakMap<WorkerHandle, Set<number>>();
+    /** The compiled programs that the kernel wants kept. */
+    const modules: Modules = new Map();
 
-    const create_worker = (name: string): WorkerHandle => {
+    const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
+      if (!current()) return;
       const worker = spawner.spawn_worker(name, {
         on_message(raw) {
           if (!current()) return;
@@ -385,26 +291,23 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                 start_worker(message.name, {
                   type: "forwarded_init",
                   port: message.port,
-                  ...(message.exec_cached !== undefined
-                    ? { exec_module: cache.take(message.exec_cached) }
-                    : {}),
-                  exec_modules: [],
-                  exec_handles: [],
-                  exec_in_place: message.exec_in_place,
+                  modules:
+                    message.modules === "all"
+                      ? modules
+                      : pick_modules(message.modules, (handle) => modules.get(handle)),
                 });
                 break;
-              case "exec_cache_put": {
-                // The kernel takes the image only once the page holds it.
-                cache.put(message.handle, message.module);
-                held.get(worker)?.add(message.handle);
-                const image = new Int32Array(memory.buffer, message.image >>> 0, EXEC_IMAGE_WORDS);
-                Atomics.store(image, EXEC_IMAGE_PUBLISHED, 1);
+              case "module_put": {
+                modules.set(message.handle, message.module);
+                // The kernel's struct wasm_publish.
+                const publish = new Int32Array(memory.buffer, message.publish, 2);
+                Atomics.store(publish, 1, 1);
                 assert(booted_instance);
-                booted_instance.exports.trigger_irq(Atomics.load(image, EXEC_IMAGE_IRQ));
+                booted_instance.exports.trigger_irq(publish[0]!);
                 break;
               }
-              case "exec_cache_drop":
-                cache.drop(message.handle);
+              case "module_drop":
+                modules.delete(message.handle);
                 break;
               case "boot_console_write":
                 boot_console_write(message.message);
@@ -440,50 +343,11 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
                   message.arg,
                 );
                 break;
-              case "worker_idle":
-                // A worker whose thread ended keeps its kernel instance for
-                // another, which saves starting a worker and instantiating the
-                // kernel. But it holds the user memories of its past threads
-                // until it collects them, which may be never if its next
-                // thread lives on, so reused workers hold a bounded total.
-                // A spare, the dead memory a worker keeps for its next thread,
-                // gives way instead: the page keeps a worker if it would
-                // without its spare, then asks the longest idle workers to
-                // drop theirs until the spares fit too. The engines that bound
-                // the memories collect a dropped spare promptly.
-                holding.set(worker, { memories: message.memories, spare: message.spare });
-                if (current() && idle.length < REUSE_LIMIT * pool_size && within_limit(false)) {
-                  // The worker drops images when its thread cannot use them.
-                  held.set(worker, new Set(message.exec_handles));
-                  idle.push(worker);
-                  for (const other of idle) {
-                    if (within_limit(true)) break;
-                    const { memories, spare } = holding.get(other) ?? {};
-                    if (!memories || spare == null) continue;
-                    other.post({ type: "drop_spare" } satisfies DropSpareMessage);
-                    holding.set(other, {
-                      memories: memories.filter(([id]) => id !== spare),
-                      spare: null,
-                    });
-                  }
-                } else {
-                  holding.delete(worker);
-                  worker.post({ type: "quit" } satisfies QuitMessage);
-                }
-                break;
-              case "worker_held":
-                // From an idle worker, which may have taken a thread since.
-                if (holding.has(worker)) {
-                  const spare = idle.includes(worker) ? message.spare : null;
-                  holding.set(worker, { memories: message.memories, spare });
-                }
-                break;
               case "worker_exit": {
                 // The worker closes itself after posting this message. Calling
                 // terminate() here races that orderly shutdown and leaks the
                 // worker's address-space reservations in WebKit.
                 workers.delete(worker);
-                holding.delete(worker);
                 break;
               }
               default:
@@ -498,64 +362,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         },
       });
       workers.add(worker);
-      return worker;
-    };
-
-    // Starts workers for the pool off the critical path: a spawn takes one
-    // that has already started, or starts its own if none is left.
-    // The workers the page has sent the kernel, which their threads run.
-    const has_machine = new WeakSet<WorkerHandle>();
-    let refilling = false;
-    const refill = () => {
-      refilling = false;
-      while (current() && idle.length < pool_size) {
-        const worker = create_worker("lowland");
-        const exec_modules = cache.entries();
-        held.set(worker, new Set(exec_modules.map(([handle]) => handle)));
-        worker.post({ type: "prewarm", vmlinux, memory, exec_modules } satisfies PrewarmMessage);
-        has_machine.add(worker);
-        idle.push(worker);
-      }
-    };
-
-    const start_worker = (name: string, init: InitMessage | ForwardedInitMessage) => {
-      if (!current()) return;
-      const worker = idle.pop() ?? create_worker(name);
-      // Its thread takes its spare or drops it, but a CLONE_VM child keeps
-      // it for an exec in place, as long as it lives: count it then.
-      const reused = holding.get(worker);
-      if (reused?.spare != null) {
-        const { memories, spare } = reused;
-        const keeps = init.type === "forwarded_init" && init.exec_in_place;
-        holding.set(worker, {
-          memories: keeps ? memories : memories.filter(([id]) => id !== spare),
-          spare: null,
-        });
-      }
-      if (!has_machine.has(worker)) {
-        init.machine = { vmlinux, memory };
-        has_machine.add(worker);
-      }
-      if (init.type === "forwarded_init") {
-        // The worker drops the images the cache no longer holds, or all of
-        // them for a thread that cannot use them.
-        if (init.exec_in_place) {
-          init.exec_modules = cache.entries(held.get(worker));
-          init.exec_handles = cache.handles();
-        }
-        held.set(worker, new Set(init.exec_handles));
-      }
       worker.post(init, init.type === "forwarded_init" ? [init.port] : undefined);
-      if (!refilling && idle.length < pool_size) {
-        refilling = true;
-        setTimeout(() => {
-          try {
-            refill();
-          } catch (error) {
-            fail(error);
-          }
-        }, 0);
-      }
     };
 
     const spawn_worker = (
@@ -574,6 +381,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         type: "init",
         fn,
         arg,
+        vmlinux,
+        memory,
         user: null,
         copy: false,
         spawn_wait: null,
@@ -594,7 +403,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         get_initrd: boot_blob(memory, initrd, "Initramfs"),
       },
       kernel: kernel_imports({
-        is_worker: false,
         memory,
         spawn_worker,
         boot_console_write,
@@ -602,27 +410,28 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         terminate_machine: unavailable,
         run_on_main: unavailable,
         get_user_context: unavailable,
-        halt_worker: unavailable,
-        exec_cache_drop: (handle) => cache.drop(handle),
+        worker_exit: unavailable,
+        module_drop: (handle) => void modules.delete(handle >>> 0),
       }),
       user: {
-        compile_begin: unavailable,
-        compile_write: unavailable,
-        compile_end: unavailable,
-        exec_cached: unavailable,
-        compile_abort: unavailable,
+        compile: unavailable,
+        module_held: unavailable,
+        space_new: unavailable,
+        space_enter: unavailable,
+        space_drop: unavailable,
+        instantiate: unavailable,
+        clear: unavailable,
         exec_handoff: unavailable,
-        exec_prepare: unavailable,
-        exec_instantiate: unavailable,
         unwind: unavailable,
         call: unavailable,
-        switch_entry: unavailable,
         call_signal_handler: unavailable,
         rethrow: unavailable,
         call_siginfo_handler: unavailable,
         read: unavailable,
         write: unavailable,
         write_zeroes: unavailable,
+        put: unavailable,
+        get: unavailable,
         futex_atomic_op: unavailable,
         futex_atomic_cmpxchg: unavailable,
       },
@@ -645,8 +454,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
     check_imports(vmlinux, imports);
     booted_instance = (await WebAssembly.instantiate(vmlinux, imports)) as Instance;
     if (!current()) return;
-    // The kernel's first threads can take these as they boot.
-    refill();
     booted_instance.exports.boot();
     const close = async () => {
       kill();
@@ -658,7 +465,6 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       close,
       [asyncDispose]: close,
     };
-    register_exec_modules(machine, () => cache.size);
     return machine;
   };
 

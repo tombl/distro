@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import { exec_cache_args } from "./exec-cache.ts";
 import type { BootMachineOptions } from "./index.ts";
 import type { InitramfsArchive } from "../virtio/index.ts";
 
@@ -32,7 +31,7 @@ function concatenate_archives(archives: readonly ArrayBufferView[]): Uint8Array 
 
 /** Snapshot contributions before waiting for any individual archive. */
 export function boot_inputs(options: BootMachineOptions) {
-  const args = ["console=hvc0", ...exec_cache_args(options.runtime?.execCache)];
+  const args = ["console=hvc0"];
   const archives: InitramfsArchive[] = [];
   for (const device of options.devices ?? []) {
     if (device.args) args.push(...device.args);
