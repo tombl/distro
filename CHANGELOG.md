@@ -34,6 +34,8 @@
 - `ps`, `top`, `getrusage()` and `/proc/PID/status` show how much memory each
   process has.
 - Guests can ping the gateway of a `createNetwork()` network.
+- The kernel keeps the programs it has compiled, so running one again skips
+  reading and compiling it. `/sys/module/chunk/parameters` has the limits.
 
 ### Changed
 

@@ -11,10 +11,26 @@ export interface Instance extends WebAssembly.Instance {
   };
 }
 
+/** Modules, by the kernel's names for them. */
+export type Modules = Map<number, WebAssembly.Module>;
+
+/** Those of the modules that `find` has. */
+export function pick_modules(
+  handles: Iterable<number>,
+  find: (handle: number) => WebAssembly.Module | undefined,
+): Modules {
+  const modules: Modules = new Map();
+  for (const handle of handles) {
+    const module = find(handle);
+    if (module) modules.set(handle, module);
+  }
+  return modules;
+}
+
 /** What the threads of a process share. */
 export interface UserContext {
   /** What the kernel fills each thread's function table with. */
-  module: WebAssembly.Module;
+  modules: Modules;
   memory: WebAssembly.Memory;
   // The JS API cannot recover a memory's maximum after construction.
   maximum_pages: number;
@@ -90,6 +106,8 @@ export const UserMemory = {
   Copy: 2,
   /** The spawning worker's successor, running the image it is execing. */
   Exec: 3,
+  /** A CLONE_VM process, which is likely to exec soon. */
+  Borrow: 4,
 } as const;
 
 /** Values for the kernel.spawn_worker guest/host ABI. */
@@ -146,17 +164,32 @@ export interface Imports {
       wait: number,
     ): number;
     run_on_main(fn: number, arg: number): void;
+    /** Drops a module that the page holds. */
+    module_drop(handle: number): void;
   };
   user: {
-    /** Takes a module's bytes in order, and compiles it once it has them all. */
-    compile(bytes: number, offset: number, length: number, size: number): number;
+    /**
+     * Takes a module's bytes in order, and compiles it once it has them all.
+     * `publish`, if not 0, is a struct wasm_publish: the page then holds the
+     * module too, and says so there.
+     */
+    compile(
+      handle: number,
+      bytes: number,
+      offset: number,
+      length: number,
+      size: number,
+      publish: number,
+    ): number;
+    /** Whether this worker holds a module. */
+    module_held(handle: number): number;
     /** Makes the space of an exec in place, which space_enter() enters. */
-    space_new(minimum_pages: number, maximum_pages: number): number;
+    space_new(handle: number, minimum_pages: number, maximum_pages: number): number;
     space_enter(): void;
     /** Drops what an exec that failed made, and ends its successor. */
     space_drop(): void;
     /** Fills the function table, offering the module a list of struct wasm_offer. */
-    instantiate(table_size: number, offers: number, count: number): number;
+    instantiate(handle: number, table_size: number, offers: number, count: number): number;
     /**
      * Starts the successor spawned for an exec, then ends this worker without
      * returning.
@@ -240,6 +273,7 @@ export function kernel_imports({
   boot_console_close,
   terminate_machine,
   run_on_main,
+  module_drop,
   get_user_context,
   worker_exit,
 }: {
@@ -257,6 +291,7 @@ export function kernel_imports({
   boot_console_close: () => void;
   terminate_machine: (reason: MachineTerminationReason) => void;
   run_on_main: (fn: number, arg: number) => void;
+  module_drop: (handle: number) => void;
   get_user_context: () => UserContext | null;
   /** Ends this worker, whose kernel thread halted. */
   worker_exit: () => void;
@@ -332,10 +367,11 @@ export function kernel_imports({
           if (!wait) return -22; // invalid argument
           return spawn_worker(fn, arg, name, user_memory, null, wait >>> 0);
         case UserMemory.Share:
+        case UserMemory.Borrow:
         case UserMemory.Copy: {
           const context = get_user_context();
           if (!context) return -22; // invalid argument
-          if (user_memory === UserMemory.Share) {
+          if (user_memory !== UserMemory.Copy) {
             return spawn_worker(fn, arg, name, user_memory, context, null);
           }
           if (!wait) return -22; // invalid argument
@@ -347,5 +383,6 @@ export function kernel_imports({
     },
 
     run_on_main,
+    module_drop,
   };
 }

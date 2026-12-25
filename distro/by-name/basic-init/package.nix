@@ -209,6 +209,10 @@ in
       eventfd-unix = installedCheck { name = "eventfd-unix"; };
       epoll = installedCheck { name = "epoll"; };
       exec-args = installedCheck { name = "exec-args"; };
+      exec-cache = installedCheck {
+        name = "exec-cache";
+        cpus = 2;
+      };
       exec-refused = installedCheck {
         name = "exec-refused";
         contents = [ watModules ];
