@@ -3,6 +3,8 @@
 /** Lowland packages and the helpers for defining your own recipes. */
 export * as lib from "./lib/index.ts";
 export { default as apkTools } from "./apk-tools/recipe.ts";
+export { default as autoconf } from "./autoconf/recipe.ts";
+export { default as automake } from "./automake/recipe.ts";
 export { default as bash } from "./bash/recipe.ts";
 export { default as btop } from "./btop/recipe.ts";
 export { default as busybox } from "./busybox/recipe.ts";
@@ -23,7 +25,9 @@ export { default as git } from "./git/recipe.ts";
 export { default as grep } from "./grep/recipe.ts";
 export { default as jq } from "./jq/recipe.ts";
 export { default as less } from "./less/recipe.ts";
+export { default as libtool } from "./libtool/recipe.ts";
 export { default as lua } from "./lua/recipe.ts";
+export { default as m4 } from "./m4/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
