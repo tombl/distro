@@ -53,6 +53,9 @@ stdenv.mkDerivation (finalAttrs: {
   #       fails to compile). Disabling it makes CRYPTO_secure_malloc fall back
   #       to the ordinary heap. No real guarantee is lost: wasm has no mmap,
   #       mlock or swap for the arena to have protected in the first place.
+  #   --with-rand-seed=getrandom -- the default also reads /dev/random on
+  #       kernels before 4.8 and marks it as seeded in shared memory, which
+  #       processes don't have here. getrandom() always works in the guest.
   #   no-apps is deliberately NOT set: the `openssl` CLI is useful userland
   #       and is installed to $out/bin.
   #
@@ -73,7 +76,8 @@ stdenv.mkDerivation (finalAttrs: {
       no-async \
       no-afalgeng \
       no-secure-memory \
-      no-tests
+      no-tests \
+      --with-rand-seed=getrandom
     runHook postConfigure
   '';
 
