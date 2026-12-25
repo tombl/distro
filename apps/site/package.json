@@ -5,13 +5,18 @@
   "scripts": {
     "build:files": "node scripts/build.ts",
     "build": "node scripts/build.ts && node ../../scripts/build.ts rootfs.ts build/rootfs.erofs && node scripts/image.ts build/rootfs.erofs dist",
-    "check": "tsc"
+    "check": "tsc && tsc -p tsconfig.build.json && tsc -p scripts",
+    "build:windows": "node scripts/windows.ts build/windows",
+    "test": "node --test \"src/**/*.test.mjs\""
   },
   "dependencies": {
+    "@lowland/bridge-site": "workspace:*",
+    "@phosphor-icons/core": "2.1.1",
     "lowland": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "esbuild": "^0.28.2",
     "typescript": "catalog:"
   }
 }

@@ -1,0 +1,44 @@
+.notes header,
+.notes footer {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  padding-block: 7px;
+}
+.notes header,
+.system {
+  font-size: 14px;
+}
+.notes textarea {
+  padding-top: 2px;
+}
+.notes button,
+.system button {
+  border: 0;
+  border-radius: 5px;
+  padding: 5px 8px;
+}
+.notes button.primary {
+  color: var(--accent);
+  background: transparent;
+}
+.notes button:disabled {
+  color: var(--muted);
+}
+.notes button:enabled:hover,
+.system button:hover {
+  background: var(--hover);
+}
+.system dt {
+  color: var(--muted);
+}
+[data-failed],
+.system output {
+  color: light-dark(#ad422a, #ffad98);
+}
+@media (pointer: coarse) {
+  .notes button,
+  .system button {
+    min-height: 40px;
+  }
+}

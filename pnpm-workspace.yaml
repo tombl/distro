@@ -5,6 +5,7 @@ packages:
   - packages/browser-tests
   - packages/lowland
   - packages/runner
+  - packages/workspace-tests
 
 catalog:
   "@playwright/test": 1.64.1

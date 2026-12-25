@@ -1,0 +1,8 @@
+{
+  "extends": "../../../tsconfig.node.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "lib": ["es2024", "esnext.disposable", "dom", "dom.iterable", "dom.asynciterable"]
+  },
+  "include": ["*.ts"]
+}

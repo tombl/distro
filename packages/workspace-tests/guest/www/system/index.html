@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>System</title>
+    <link rel="stylesheet" href="/base.css" />
+    <style>
+      body {
+        padding: var(--pad);
+        min-width: 230px;
+        max-width: 42rem;
+        margin: auto;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      h1 {
+        font-size: 16px;
+        font-weight: 650;
+      }
+      code {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      dl {
+        margin: 18px 0 9px;
+      }
+      dl div {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 0;
+        border-top: 1px solid var(--rule);
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      output {
+        color: #ad422a;
+      }
+    </style>
+    <link rel="stylesheet" href="/demo.css" />
+  </head>
+  <body class="system">
+    <header>
+      <div>
+        <h1>Lowland</h1>
+        <code id="kernel">Querying Linux…</code>
+      </div>
+    </header>
+    <dl>
+      <div>
+        <dt>Hostname</dt>
+        <dd id="name"></dd>
+      </div>
+      <div>
+        <dt>CPUs</dt>
+        <dd id="processors"></dd>
+      </div>
+      <div>
+        <dt>Memory in use</dt>
+        <dd id="memory"></dd>
+      </div>
+      <div>
+        <dt>Uptime</dt>
+        <dd id="uptime"></dd>
+      </div>
+    </dl>
+    <output></output>
+    <script type="module">
+      import { session } from "/window.js";
+      const error = document.querySelector("output");
+      session().then((app) => {
+        app.title("System", "system");
+      });
+      async function refresh() {
+        try {
+          const response = await fetch("/cgi-bin/system");
+          if (!response.ok) throw new Error("Guest returned " + response.status);
+          const [kernel, name, up, total, available, cpus] = (await response.text()).split("\n");
+          const put = (id, value) => {
+            document.getElementById(id).textContent = value;
+          };
+          put("kernel", kernel);
+          put("name", name);
+          put("uptime", Math.floor(up / 60) + "m " + (up % 60) + "s");
+          put("processors", cpus);
+          put("memory", Math.round((total - available) / 1024) + " MiB");
+          error.textContent = "";
+        } catch (cause) {
+          error.textContent = cause.message;
+        }
+        setTimeout(refresh, 5000);
+      }
+      refresh();
+    </script>
+  </body>
+</html>

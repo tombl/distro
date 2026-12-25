@@ -1,0 +1,6 @@
+// These use packages/lowland's sources, which need tsconfig.base.json's web
+// types.
+{
+  "extends": ["../tsconfig.node.json", "../tsconfig.base.json"],
+  "include": ["build.ts", "apk-*.ts"]
+}

@@ -685,10 +685,14 @@ jobs:
         with:
           main: ${{ needs.plan-packages.outputs.main }}
           finished: true
-      - run: npm run --prefix apps/site build
+      - *install-workspace
+      - run: pnpm --filter=@lowland/site build
+      - run: pnpm --filter=@lowland/site build:windows
+      - run: pnpm --filter=@lowland/site test
       - run: node scripts/apk-repository.ts apk
       - run: node --test scripts/apk-repository.test.ts
-      - run: tar --zstd -cf site.tar.zst apk -C apps/site dist
+      - run: pnpm --filter=@lowland/workspace-tests build
+      - run: tar --zstd -cf site.tar.zst apk apps/site/dist packages/workspace-tests/build
       - uses: actions/upload-artifact@v4
         with:
           name: site
@@ -698,18 +702,26 @@ jobs:
           retention-days: 7
 
   site-tests:
-    name: Site tests
+    name: Site tests / ${{ matrix.suite }} / ${{ matrix.browser }}
     needs:
       - bootstrap
       - site
     if: "!cancelled() && needs.site.result == 'success'"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: browser-tests, project: site-live, browser: chromium }
+          - { suite: workspace-tests, project: chromium, browser: chromium }
+          - { suite: workspace-tests, project: firefox, browser: firefox }
+          - { suite: workspace-tests, project: webkit, browser: webkit }
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: read
     env:
-      SUITE: "@lowland/browser-tests"
-      BROWSER: chromium
+      SUITE: "@lowland/${{ matrix.suite }}"
+      BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/packages
@@ -719,12 +731,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: site
-      - name: Put the site and repository where the tests look
-        run: |
-          tar -xf site.tar.zst
-          mv dist apps/site
+      - run: tar -xf site.tar.zst
       - *install-browser
-      - run: pnpm --filter="$SUITE" test --project=site-live
+      - run: pnpm --filter="$SUITE" test --project=${{ matrix.project }}
 
   deploy-site:
     name: Deploy site
@@ -778,7 +787,7 @@ jobs:
       - name: Unpack the site
         run: |
           tar -xf site.tar.zst
-          mv dist deploy
+          mv apps/site/dist deploy
       - name: Test the publisher
         run: |
           nix shell --inputs-from . nixpkgs#rclone --command \

@@ -1,0 +1,60 @@
+@import "/icons.css";
+* {
+  box-sizing: border-box;
+}
+:root {
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+body,
+h1,
+p {
+  margin: 0;
+}
+button,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: transparent;
+  border: 1px solid currentColor;
+  padding: 3px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+button:hover {
+  background: #0001;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.52;
+}
+:focus-visible {
+  outline: 2px solid #3da596;
+  outline-offset: 1px;
+}
+button.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--paper);
+  padding-inline: 15px;
+}
+button.primary:hover:not(:disabled) {
+  filter: brightness(1.2);
+}
+code {
+  font: inherit;
+}
+[hidden] {
+  display: none !important;
+}

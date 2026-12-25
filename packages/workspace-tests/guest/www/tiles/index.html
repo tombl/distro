@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tiles</title>
+  <link rel="stylesheet" href="/base.css" />
+  <link rel="stylesheet" href="/manager.css" />
+  <link rel="stylesheet" href="/demo.css" />
+  <style>
+    main {
+      display: grid;
+      gap: 8px;
+      padding: 0 8px 8px;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      grid-auto-rows: minmax(270px, 1fr);
+      overflow: auto;
+    }
+    .panel {
+      border-radius: 4px;
+    }
+    .panel:focus-within header {
+      background: #d3dcf2;
+    }
+    .panel:first-child:nth-last-child(2) {
+      order: 1;
+    }
+  </style>
+  <header>
+    <strong data-icon="tiles">Tiles</strong>
+    <button data-icon="notes" data-launch="notes">Notes</button>
+    <button data-icon="system" data-launch="system">System</button>
+  </header>
+  <main aria-label="Tiles"></main>
+  <script type="module" src="/manager.js"></script>
+</html>
