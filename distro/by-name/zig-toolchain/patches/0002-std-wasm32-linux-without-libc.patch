@@ -1,0 +1,325 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 13:41:51 +0800
+Subject: [PATCH] std: wasm32-linux without libc
+
+---
+ lib/std/Thread.zig            | 136 +++++++++++++++++++++++++++++++++-
+ lib/std/heap.zig              |   2 +-
+ lib/std/heap/BrkAllocator.zig |  18 ++++-
+ lib/std/os/linux.zig          |   2 +-
+ lib/std/os/linux/wasm32.zig   |  13 ++++
+ lib/std/start.zig             |  24 ++++++
+ 6 files changed, 189 insertions(+), 6 deletions(-)
+
+diff --git a/lib/std/Thread.zig b/lib/std/Thread.zig
+index 9d987fd0..654ed7f9 100644
+--- a/lib/std/Thread.zig
++++ b/lib/std/Thread.zig
+@@ -19,6 +19,8 @@ const Impl = if (native_os == .windows)
+     WindowsThreadImpl
+ else if (use_pthreads)
+     PosixThreadImpl
++else if (native_os == .linux and target.cpu.arch.isWasm())
++    WasmLinuxThreadImpl
+ else if (native_os == .linux)
+     LinuxThreadImpl
+ else if (native_os == .wasi)
+@@ -404,7 +406,7 @@ const Completion = std.atomic.Value(enum(if (builtin.zig_backend == .stage2_risc
+ /// thread entry point `f` with `args` and handles the result.
+ fn callFn(comptime f: anytype, args: anytype) switch (Impl) {
+     WindowsThreadImpl => windows.NTSTATUS,
+-    LinuxThreadImpl => u8,
++    LinuxThreadImpl, WasmLinuxThreadImpl => u8,
+     PosixThreadImpl => ?*anyopaque,
+     else => unreachable,
+ } {
+@@ -412,7 +414,7 @@ fn callFn(comptime f: anytype, args: anytype) switch (Impl) {
+ 
+     const default_value = switch (Impl) {
+         WindowsThreadImpl => .SUCCESS,
+-        LinuxThreadImpl => 0,
++        LinuxThreadImpl, WasmLinuxThreadImpl => 0,
+         PosixThreadImpl => null,
+         else => unreachable,
+     };
+@@ -434,7 +436,7 @@ fn callFn(comptime f: anytype, args: anytype) switch (Impl) {
+             const status = @call(.auto, f, args);
+             switch (Impl) {
+                 WindowsThreadImpl => return @fromBackingInt(@intCast(status)),
+-                LinuxThreadImpl => return status,
++                LinuxThreadImpl, WasmLinuxThreadImpl => return status,
+                 // pthreads don't support exit status, ignore value
+                 PosixThreadImpl => return default_value,
+                 else => unreachable,
+@@ -1120,6 +1122,134 @@ const WasiThreadImpl = struct {
+     }
+ };
+ 
++/// The kernel and its futexes are Linux's, but there is no mmap or munmap for
++/// the stack, and the linker lays out thread-local storage.
++const WasmLinuxThreadImpl = struct {
++    const linux = std.os.linux;
++
++    pub const ThreadHandle = LinuxThreadImpl.ThreadHandle;
++    const getCurrentId = LinuxThreadImpl.getCurrentId;
++    const getCpuCount = LinuxThreadImpl.getCpuCount;
++
++    const ThreadCompletion = struct {
++        state: Completion = .init(.running),
++        /// The kernel clears it once nothing uses `memory`.
++        child_tid: std.atomic.Value(i32) = .init(1),
++        parent_tid: i32 = undefined,
++        memory: []align(16) u8,
++        next: ?*ThreadCompletion = undefined,
++    };
++
++    thread: *ThreadCompletion,
++
++    /// Detached threads that exited. None can free its own stack.
++    var exited: std.atomic.Value(?*ThreadCompletion) = .init(null);
++
++    extern fn __wasm_init_tls(memory: [*]u8) void;
++
++    fn spawn(config: SpawnConfig, comptime f: anytype, args: anytype) !WasmLinuxThreadImpl {
++        const Instance = struct {
++            args: @TypeOf(args),
++            thread: ThreadCompletion,
++            tls: [*]u8,
++
++            fn entry(raw: usize) callconv(.c) u8 {
++                const self: *@This() = @ptrFromInt(raw);
++                __wasm_init_tls(self.tls);
++                defer switch (self.thread.state.swap(.completed, .seq_cst)) {
++                    .running => {},
++                    .completed => unreachable,
++                    .detached => retire(&self.thread),
++                };
++                return callFn(f, self.args);
++            }
++        };
++        reap();
++
++        const tls_align: usize = @max(tlsAlign(), @alignOf(Instance), 16);
++        // The stack grows down from the thread-local storage.
++        const tls_offset = std.mem.alignForward(usize, @max(config.stack_size, 64 * 1024), tls_align);
++        const instance_offset = std.mem.alignForward(usize, tls_offset + tlsSize(), @alignOf(Instance));
++        const memory = std.heap.page_allocator.alignedAlloc(u8, .@"16", instance_offset + @sizeOf(Instance) + tls_align) catch
++            return error.OutOfMemory;
++        errdefer std.heap.page_allocator.free(memory);
++        const base = std.mem.alignForward(usize, @intFromPtr(memory.ptr), tls_align);
++
++        const instance: *Instance = @ptrFromInt(base + instance_offset);
++        instance.* = .{ .args = args, .thread = .{ .memory = memory }, .tls = @ptrFromInt(base + tls_offset) };
++        const flags: u32 = linux.CLONE.THREAD | linux.CLONE.DETACHED |
++            linux.CLONE.VM | linux.CLONE.FS | linux.CLONE.FILES |
++            linux.CLONE.PARENT_SETTID | linux.CLONE.CHILD_CLEARTID |
++            linux.CLONE.SIGHAND | linux.CLONE.SYSVSEM;
++        return switch (linux.errno(linux.clone(
++            Instance.entry,
++            base + tls_offset,
++            flags,
++            @intFromPtr(instance),
++            &instance.thread.parent_tid,
++            0,
++            &instance.thread.child_tid.raw,
++        ))) {
++            .SUCCESS => .{ .thread = &instance.thread },
++            .AGAIN => error.ThreadQuotaExceeded,
++            .NOMEM => error.SystemResources,
++            else => |err| posix.unexpectedErrno(err),
++        };
++    }
++
++    fn retire(thread: *ThreadCompletion) void {
++        thread.next = exited.load(.monotonic);
++        while (exited.cmpxchgWeak(thread.next, thread, .release, .monotonic)) |head| thread.next = head;
++    }
++
++    fn reap() void {
++        var list = exited.swap(null, .acquire);
++        while (list) |thread| {
++            list = thread.next;
++            if (thread.child_tid.load(.acquire) == 0) std.heap.page_allocator.free(thread.memory) else retire(thread);
++        }
++    }
++
++    fn getHandle(self: WasmLinuxThreadImpl) ThreadHandle {
++        return self.thread.parent_tid;
++    }
++
++    fn detach(self: WasmLinuxThreadImpl) void {
++        switch (self.thread.state.swap(.detached, .seq_cst)) {
++            .running => {},
++            .completed => self.join(),
++            .detached => unreachable,
++        }
++    }
++
++    fn join(self: WasmLinuxThreadImpl) void {
++        while (true) {
++            const tid = self.thread.child_tid.load(.seq_cst);
++            if (tid == 0) break;
++            _ = linux.futex_4arg(&self.thread.child_tid.raw, .{ .cmd = .WAIT, .private = false }, @bitCast(tid), null);
++        }
++        std.heap.page_allocator.free(self.thread.memory);
++    }
++
++    fn tlsSize() usize {
++        return asm (
++            \\ .globaltype __tls_size, i32, immutable
++            \\ global.get __tls_size
++            \\ local.set %[ret]
++            : [ret] "=r" (-> usize),
++        );
++    }
++
++    fn tlsAlign() usize {
++        return asm (
++            \\ .globaltype __tls_align, i32, immutable
++            \\ global.get __tls_align
++            \\ local.set %[ret]
++            : [ret] "=r" (-> usize),
++        );
++    }
++};
++
+ const LinuxThreadImpl = struct {
+     const linux = std.os.linux;
+ 
+diff --git a/lib/std/heap.zig b/lib/std/heap.zig
+index 2b221cdf..d1d27317 100644
+--- a/lib/std/heap.zig
++++ b/lib/std/heap.zig
+@@ -18,7 +18,7 @@ pub const PageAllocator = @import("heap/PageAllocator.zig");
+ pub const WasmAllocator = if (builtin.cpu.arch == .wasm32 and builtin.os.tag == .linux and
+     builtin.link_libc and builtin.target.isMuslLibC())
+     c_allocator_impl
+-else if (builtin.single_threaded)
++else if (builtin.single_threaded or builtin.os.tag == .linux)
+     BrkAllocator
+ else
+     @compileError("unimplemented");
+diff --git a/lib/std/heap/BrkAllocator.zig b/lib/std/heap/BrkAllocator.zig
+index 9cb18673..09bc1568 100644
+--- a/lib/std/heap/BrkAllocator.zig
++++ b/lib/std/heap/BrkAllocator.zig
+@@ -11,8 +11,20 @@ const Alignment = std.mem.Alignment;
+ const assert = std.debug.assert;
+ const math = std.math;
+ 
++/// There is no mmap, so this is also the page allocator, which must be thread-safe.
++const is_wasm_linux = builtin.cpu.arch.isWasm() and builtin.os.tag == .linux;
++var mutex: std.atomic.Mutex = .unlocked;
++
++fn lock() void {
++    if (is_wasm_linux and !builtin.single_threaded) while (!mutex.tryLock()) std.Thread.yield() catch {};
++}
++
++fn unlock() void {
++    if (is_wasm_linux and !builtin.single_threaded) mutex.unlock();
++}
++
+ comptime {
+-    if (!builtin.single_threaded) @compileError("unsupported");
++    if (!builtin.single_threaded and !is_wasm_linux) @compileError("unsupported");
+ }
+ 
+ next_addrs: [size_class_count]usize = @splat(0),
+@@ -50,6 +62,8 @@ const big_size_class_count = math.log2(bigpage_count) + 1;
+ fn alloc(ctx: *anyopaque, len: usize, alignment: Alignment, return_address: usize) ?[*]u8 {
+     _ = ctx;
+     _ = return_address;
++    lock();
++    defer unlock();
+     // Make room for the freelist next pointer.
+     const actual_len = @max(len +| @sizeOf(usize), alignment.toByteUnits());
+     const slot_size = math.ceilPowerOfTwo(usize, actual_len) catch return null;
+@@ -129,6 +143,8 @@ fn free(
+ ) void {
+     _ = ctx;
+     _ = return_address;
++    lock();
++    defer unlock();
+     const buf_align = alignment.toByteUnits();
+     const actual_len = @max(buf.len + @sizeOf(usize), buf_align);
+     const slot_size = math.ceilPowerOfTwoAssert(usize, actual_len);
+diff --git a/lib/std/os/linux.zig b/lib/std/os/linux.zig
+index 30b20a5c..17a697f5 100644
+--- a/lib/std/os/linux.zig
++++ b/lib/std/os/linux.zig
+@@ -2699,7 +2699,7 @@ pub fn sigaction(sig: SIG, noalias act: ?*const Sigaction, noalias oact: ?*Sigac
+         } else {
+             // Zig needs to install our arch restorer function with any signal handler, so
+             // must copy the Sigaction struct
+-            const restorer_fn = if ((new.flags & SA.SIGINFO) != 0) &restore_rt else &restore;
++            const restorer_fn: *const anyopaque = if ((new.flags & SA.SIGINFO) != 0) @ptrCast(&restore_rt) else @ptrCast(&restore);
+             ksa = .{
+                 .handler = new.handler.handler,
+                 .flags = new.flags | SA.RESTORER,
+diff --git a/lib/std/os/linux/wasm32.zig b/lib/std/os/linux/wasm32.zig
+index 777f384c..5ca0e645 100644
+--- a/lib/std/os/linux/wasm32.zig
++++ b/lib/std/os/linux/wasm32.zig
+@@ -96,6 +96,19 @@ fn tlsBase() usize {
+     );
+ }
+ 
++/// Handlers run as calls from the kernel, so there is no frame to restore.
++pub fn restore() callconv(.c) void {}
++
++extern "linux" fn copy_siginfo(info: *linux.siginfo_t) c_int;
++
++/// The kernel calls this to call a handler with SA_SIGINFO.
++pub fn restore_rt(handler: linux.Sigaction.sigaction_fn, sig: linux.SIG) callconv(.c) void {
++    var info: linux.siginfo_t = undefined;
++    if (copy_siginfo(&info) != 0) return;
++    // The interrupted registers cannot be represented.
++    handler(sig, &info, null);
++}
++
+ pub const time_t = i64;
+ 
+ pub const VDSO = void;
+diff --git a/lib/std/start.zig b/lib/std/start.zig
+index 7bc48589..d1af06e9 100644
+--- a/lib/std/start.zig
++++ b/lib/std/start.zig
+@@ -69,6 +69,8 @@ comptime {
+                 // case it's not required to provide an entrypoint such as main.
+                 @export(&startWasi, .{ .name = wasm_start_sym });
+             }
++        } else if (is_wasm and native_os == .linux) {
++            if (!@hasDecl(root, start_sym_name)) @export(&startWasmLinux, .{ .name = start_sym_name });
+         } else if (is_wasm and native_os == .freestanding) {
+             // Only call main when defined. For WebAssembly it's allowed to pass `-fno-entry` in which
+             // case it's not required to provide an entrypoint such as main.
+@@ -124,6 +126,28 @@ fn wasm_freestanding_start() callconv(.c) void {
+     _ = @call(.always_inline, callMain, .{ {}, std.process.Environ.Block.global });
+ }
+ 
++/// The kernel copies the arguments, environment and auxiliary vector on request.
++fn startWasmLinux() callconv(.c) noreturn {
++    const linux = std.os.linux;
++    const Args = extern struct {
++        len: c_int,
++        envc: c_int,
++        argc: c_int,
++        argv: [*][*:0]u8,
++        envp: [*:null]?[*:0]u8,
++        // The kernel passes at most 256 KiB.
++        var buffer: [256 * 1024]u8 align(16) = undefined;
++    };
++    if (linux.errno(linux.syscall2(.wasm_get_args, @intFromPtr(&Args.buffer), Args.buffer.len)) != .SUCCESS) @trap();
++    const args: *const Args = @ptrCast(&Args.buffer);
++    const envc: usize = @intCast(args.envc);
++    linux.elf_aux_maybe = @ptrCast(@alignCast(args.envp + envc + 1));
++    __wasm_call_ctors();
++    std.process.exit(callMainWithArgs(@intCast(args.argc), args.argv, args.envp[0..envc :null]));
++}
++
++extern fn __wasm_call_ctors() void;
++
+ fn startWasi() callconv(.c) void {
+     // The function call is marked inline because for some reason LLVM in
+     // release mode fails to inline it, and we want fewer call frames in stack traces.
