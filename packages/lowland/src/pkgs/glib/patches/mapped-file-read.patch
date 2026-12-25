@@ -1,0 +1,51 @@
+Read a file into memory where there is no mmap().
+
+GMappedFile's mappings are private, so a copy is as good. Without this it can't
+open any file.
+
+
+--- a/glib/gmappedfile.c
++++ b/glib/gmappedfile.c
+@@ -101,6 +101,8 @@ g_mapped_file_destroy (GMappedFile *file)
+     {
+ #ifdef HAVE_MMAP
+       munmap (file->contents, file->length);
++#elif !defined (G_OS_WIN32)
++      g_free (file->contents);
+ #endif
+ #ifdef G_OS_WIN32
+       UnmapViewOfFile (file->contents);
+@@ -177,6 +179,33 @@ mapped_file_new_from_fd (int           fd,
+ 				       writable ? PROT_READ|PROT_WRITE : PROT_READ,
+ 				       MAP_PRIVATE, fd, 0);
+     }
++#elif !defined (G_OS_WIN32)
++  /* The mapping is private, so a copy does as well. */
++  if ((guint64) st.st_size <= G_MAXSIZE &&
++      (file->contents = g_try_malloc0 (st.st_size)) != NULL)
++    {
++      gssize n;
++
++      while (file->length < (gsize) st.st_size &&
++             ((n = pread (fd, file->contents + file->length, st.st_size - file->length, file->length)) > 0 ||
++              (n < 0 && errno == EINTR)))
++        file->length += MAX (n, 0);
++
++      if (file->length < (gsize) st.st_size && n < 0)
++        {
++          int save_errno = errno;
++
++          g_free (file->contents);
++          file->contents = MAP_FAILED;
++          errno = save_errno;
++        }
++      file->length = st.st_size;
++    }
++  else
++    {
++      file->contents = MAP_FAILED;
++      errno = ENOMEM;
++    }
+ #endif
+ #ifdef G_OS_WIN32
+   file->length = st.st_size;
