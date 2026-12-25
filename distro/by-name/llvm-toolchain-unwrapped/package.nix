@@ -6,13 +6,13 @@
   src ? pkgs.fetchFromGitHub {
     owner = "tombl";
     repo = "llvm-project";
-    rev = "6b041328fe840f222095dc35aa759534d42ba24d";
-    hash = "sha256-HN1337PLZ+IJGAIaybfal56P9HHx4a1mEKOE+kEKAsY=";
+    rev = "4e2a1ee2c5e5db1d878e6dcada6cbe1423f9105d";
+    hash = "sha256-wzCX1v2ptjCKn7HPc3rHYpJl+0J1uNGiG7gvBiRmdYE=";
   },
 }:
 
 let
-  llvmPackages = pkgs.llvmPackages_22;
+  llvmPackages = pkgs.llvmPackages_23;
 
   nativeTarget =
     if pkgs.stdenv.hostPlatform.isx86_64 then
@@ -58,7 +58,7 @@ in
 
 llvmPackages.stdenv.mkDerivation {
   pname = "llvm-toolchain-unwrapped";
-  version = llvmPackages.release_version;
+  version = "23.1.8";
   inherit src;
 
   nativeBuildInputs = [

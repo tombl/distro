@@ -128,16 +128,16 @@ assert sha256_backend == "_hashlib", sha256_backend
 assert sha3_backend == "_hashlib", sha3_backend
 assert blake2_backend == "_blake2", blake2_backend
 
-# --- ssl: module present and linked against the ported OpenSSL 3.5.7 ---
+# --- ssl: module present and linked against the ported OpenSSL 3.5.10 ---
 log("import ssl")
 import ssl
 log("ssl imported: " + ssl.OPENSSL_VERSION)
-# OPENSSL_VERSION carries the build date too ("OpenSSL 3.5.7 9 Jun 2026"), so
+# OPENSSL_VERSION carries the build date too ("OpenSSL 3.5.10 <date>"), so
 # match the prefix; OPENSSL_VERSION_INFO is the structured (major,minor,patch).
-assert ssl.OPENSSL_VERSION.startswith("OpenSSL 3.5.7"), ssl.OPENSSL_VERSION
-# OPENSSL_VERSION_INFO is (major, minor, fix, patch, status); 3.5.7 -> patch 7.
+assert ssl.OPENSSL_VERSION.startswith("OpenSSL 3.5.10"), ssl.OPENSSL_VERSION
+# OPENSSL_VERSION_INFO is (major, minor, fix, patch, status); 3.5.10 -> patch 10.
 assert ssl.OPENSSL_VERSION_INFO[:2] == (3, 5), ssl.OPENSSL_VERSION_INFO
-assert ssl.OPENSSL_VERSION_INFO[3] == 7, ssl.OPENSSL_VERSION_INFO
+assert ssl.OPENSSL_VERSION_INFO[3] == 10, ssl.OPENSSL_VERSION_INFO
 
 # OpenSSL and Python must expose guest paths, never the Nix staging store path.
 paths = ssl.get_default_verify_paths()

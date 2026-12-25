@@ -117,8 +117,9 @@ contains "$(cat /tmp/irqtop.typescript)" IRQTOP_TTY_RESTORED ||
 # Drive more through a real PTY. Its child command paths must return to the
 # pager, and every exit path must restore the terminal mode seen by its shell.
 seq 1 200 >/tmp/more-input || fail "create more fixture"
+# The shell clears its mask once it has started a program, so read it with builtins.
 printf '%s\n' '#!/bin/sh' \
-  '{ printf "PID:%s\nARGS:%s\n" "$$" "$*"; awk '\''/^SigBlk:/ { print "MASK:" $2 }'\'' /proc/self/status; } >/tmp/more-shell.marker' \
+  '{ printf "PID:%s\nARGS:%s\n" "$$" "$*"; while read -r key value; do [ "$key" = SigBlk: ] && echo "MASK:$value"; done </proc/self/status; } >/tmp/more-shell.marker' \
   >/tmp/more-fake-shell || fail "create fake more shell"
 printf '%s\n' '#!/bin/sh' \
   'printf "PID:%s\nARGS:%s\n" "$$" "$*" >/tmp/more-editor.marker' \

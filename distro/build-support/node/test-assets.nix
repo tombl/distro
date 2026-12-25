@@ -48,6 +48,19 @@ let
     "user-trap" = "${test-program "user-trap"}/bin/user-trap";
     "getdents-inode" = "${test-program "getdents-inode"}/bin/getdents-inode";
 
+    # What mkfs.erofs writes without compression, for the JavaScript reader.
+    "plain.erofs" = pkgs.runCommand "plain.erofs" { nativeBuildInputs = [ pkgs.erofs-utils ]; } ''
+      mkdir -p tree/directory
+      seq 1 2000 >tree/large
+      echo small >tree/small
+      touch tree/empty
+      chmod 700 tree/directory
+      chmod 755 tree/small
+      ln tree/small "tree/small again"
+      ln -s ../small tree/directory/link
+      mkfs.erofs -T0 -x-1 --all-root $out tree
+    '';
+
     # The runner's own disks.
     "runner-rootfs.erofs" = runner.rootfs;
     "runner-console.erofs" = vm-test.installedDisk {

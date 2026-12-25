@@ -10,7 +10,6 @@
 
 let
   llvmMajorVersion = lib.versions.major llvm-toolchain-unwrapped.version;
-  wasmCompileFlags = "--sysroot=${sysroot-base} ${toString platform.compilerFlags}";
 
   cmakeFlags = [
     "-DCMAKE_BUILD_TYPE=Release"
@@ -25,7 +24,6 @@ let
     "-DCMAKE_C_COMPILER_TARGET=${platform.targetTriple}"
     "-DCMAKE_CXX_COMPILER_TARGET=${platform.targetTriple}"
     "-DCMAKE_ASM_COMPILER_TARGET=${platform.targetTriple}"
-    "-DCMAKE_ASM_FLAGS=-mexception-handling"
     "-DCMAKE_BUILD_WITH_INSTALL_RPATH=OFF"
     "-DCMAKE_SKIP_BUILD_RPATH=ON"
     "-DCMAKE_SKIP_INSTALL_RPATH=ON"
@@ -87,7 +85,7 @@ pkgs.stdenvNoCC.mkDerivation {
     runHook preConfigure
     # Assertions in compiler-rt and libc++abi embed __FILE__. These builds
     # use Clang directly, without the stdenv wrapper's path remapping.
-    flags="${wasmCompileFlags} -ffile-prefix-map=$PWD=."
+    flags="-ffile-prefix-map=$PWD=."
     cmake -S runtimes -B build -G Ninja -DCMAKE_INSTALL_PREFIX="$out" \
       "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags" ${lib.escapeShellArgs cmakeFlags}
     runHook postConfigure
