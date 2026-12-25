@@ -1,0 +1,32 @@
+Keep floating-point status in software on WebAssembly
+
+WebAssembly has no floating-point status flags, and musl's fenv.h functions do
+nothing there. NumPy also raises them itself, to report a singular matrix from
+numpy.linalg or an integer division by zero. Without this, inv() of a singular
+matrix returns NaN instead of raising LinAlgError. What the hardware would
+raise, such as for 1.0 / 0.0, stays silent.
+
+--- a/numpy/_core/src/npymath/ieee754.c.src
++++ b/numpy/_core/src/npymath/ieee754.c.src
+@@ -331,6 +331,21 @@
+ #  include <fenv.h>
+ 
+ /*
++ * WebAssembly has no status flags. Keep the ones NumPy raises itself, so that
++ * a singular matrix is an error and integer division by zero still warns.
++ */
++#ifdef __wasm__
++static NPY_TLS int npy_fpstatus;
++#define FE_DIVBYZERO NPY_FPE_DIVIDEBYZERO
++#define FE_OVERFLOW NPY_FPE_OVERFLOW
++#define FE_UNDERFLOW NPY_FPE_UNDERFLOW
++#define FE_INVALID NPY_FPE_INVALID
++#define fetestexcept(flags) (npy_fpstatus & (flags))
++#define feclearexcept(flags) (npy_fpstatus &= ~(flags))
++#define feraiseexcept(flags) (npy_fpstatus |= (flags))
++#endif
++
++/*
+  * According to the C99 standard FE_DIVBYZERO, etc. may not be provided when
+  * unsupported.  In such cases NumPy will not report these correctly, but we
+  * should still allow compiling (whether tests pass or not).

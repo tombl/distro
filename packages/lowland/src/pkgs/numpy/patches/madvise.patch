@@ -1,0 +1,15 @@
+Compile without madvise()
+
+Linux without an MMU has no madvise(). NumPy's build already looks for it.
+
+--- a/numpy/_core/src/multiarray/alloc.c
++++ b/numpy/_core/src/multiarray/alloc.c
+@@ -103,7 +103,7 @@
+ 
+ NPY_FINLINE void
+ indicate_hugepages(void *p, size_t size) {
+-#ifdef NPY_OS_LINUX
++#if defined(NPY_OS_LINUX) && defined(HAVE_MADVISE)
+     /* allow kernel allocating huge pages for large arrays */
+     if (NPY_UNLIKELY(size >= ((1u<<22u))) &&
+         npy_global_state.madvise_hugepage) {

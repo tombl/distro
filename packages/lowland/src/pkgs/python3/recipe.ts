@@ -50,6 +50,10 @@ export default /* @__PURE__ */ lib.pkg(
     echo '#define HAVE_POSIX_SPAWN_FILE_ACTIONS_ADDCHDIR_NP 1' >> pyconfig.h
     make -j"$CORES"
     make DESTDIR="$out" install
+    # What libpython3.13.a needs besides libraries, for linking an interpreter
+    # with more modules, as numpy does.
+    cp Modules/_hacl/libHacl_Hash_SHA2.a Modules/expat/libexpat.a \
+      Modules/_decimal/libmpdec/libmpdec.a "$out"/usr/lib/python3.13/config-3.13*/
   `,
   }),
 );
