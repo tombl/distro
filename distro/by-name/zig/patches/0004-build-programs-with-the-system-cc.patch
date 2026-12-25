@@ -8,13 +8,15 @@ Subject: [PATCH] compiler: build wasm32-linux programs with the system's cc
  lib/std/Target.zig               |  4 ++-
  lib/std/debug.zig                |  2 +-
  lib/std/os.zig                   |  2 ++
- lib/std/zig.zig                  |  7 ++++-
- lib/std/zig/LibCInstallation.zig |  6 ++++-
- lib/std/zig/system.zig           |  4 +++
- src/link/C.zig                   | 46 ++++++++++++++++++++++++++++++++
- src/main.zig                     | 10 +++++--
- src/target.zig                   |  5 ++++
- 10 files changed, 81 insertions(+), 7 deletions(-)
+ lib/std/zig.zig                  |  7 +++-
+ lib/std/zig/LibCInstallation.zig |  6 +++-
+ lib/std/zig/system.zig           |  5 +++
+ src/Compilation.zig              | 29 +++++++++++-----
+ src/Compilation/Config.zig       |  2 ++
+ src/link/C.zig                   | 75 ++++++++++++++++++++++++++++++++++++++--
+ src/main.zig                     | 10 ++++--
+ src/target.zig                   |  5 +++
+ 12 files changed, 132 insertions(+), 17 deletions(-)
 
 diff --git a/lib/compiler/Maker/Watch.zig b/lib/compiler/Maker/Watch.zig
 index 563c74a6..50175ff4 100644
@@ -106,22 +108,132 @@ index 5191bb32..7bfb8467 100644
              else => {},
          }
 diff --git a/lib/std/zig/system.zig b/lib/std/zig/system.zig
-index 9b8eba1f..d880ab02 100644
+index 9b8eba1f..3269aa80 100644
 --- a/lib/std/zig/system.zig
 +++ b/lib/std/zig/system.zig
-@@ -395,6 +395,10 @@ pub fn resolveTargetQuery(io: Io, query: Target.Query) DetectError!Target {
+@@ -395,6 +395,11 @@ pub fn resolveTargetQuery(io: Io, query: Target.Query) DetectError!Target {
          .thumb, .thumbeb => {
              cpu.features.addFeature(@backingInt(Target.arm.Feature.thumb_mode));
          },
 +        // What the kernel and every C program built for it need.
 +        .wasm32 => if (os.tag == .linux) cpu.features.addFeatureSet(Target.wasm.featureSet(&.{
-+            .atomics, .bulk_memory, .exception_handling, .mutable_globals, .sign_ext,
++            .atomics,    .bulk_memory,     .exception_handling, .mutable_globals,
++            .multivalue, .reference_types, .sign_ext,
 +        })),
          else => {},
      }
      updateCpuFeatures(
+diff --git a/src/Compilation.zig b/src/Compilation.zig
+index 46083d98..92ed0b63 100644
+--- a/src/Compilation.zig
++++ b/src/Compilation.zig
+@@ -2374,7 +2374,8 @@ pub fn create(gpa: Allocator, arena: Allocator, io: Io, diag: *CreateDiagnostic,
+     };
+     errdefer comp.destroy();
+ 
+-    if (target.ofmt == .c) return comp;
++    const system_cc = target_util.isWasmLinux(target);
++    if (target.ofmt == .c and !system_cc) return comp;
+ 
+     // Add a `CObject` for each `c_source_files`.
+     try comp.c_objects.ensureTotalCapacity(gpa, options.c_source_files.len);
+@@ -2388,6 +2389,7 @@ pub fn create(gpa: Allocator, arena: Allocator, io: Io, diag: *CreateDiagnostic,
+         };
+         comp.c_objects.appendAssumeCapacity(c_object);
+     }
++    if (system_cc) return comp; // cc links its own C runtime.
+ 
+     // Add a `Win32Resource` for each `rc_source_files` and one for `manifest_file`.
+     const win32_resource_count =
+@@ -4827,6 +4829,12 @@ fn workerDocsWasmFallible(comp: *Compilation, prog_node: std.Progress.Node) SubU
+     const gpa = comp.gpa;
+     const io = comp.io;
+ 
++    // Zig's own linker cannot build this without LLVM.
++    if (target_util.isWasmLinux(comp.getTarget())) return comp.copyDocsWasm(.{
++        .root_dir = comp.dirs.zig_lib,
++        .sub_path = "prebuilt" ++ fs.path.sep_str ++ "docs.wasm",
++    });
++
+     var arena_allocator = std.heap.ArenaAllocator.init(gpa);
+     defer arena_allocator.deinit();
+     const arena = arena_allocator.allocator();
+@@ -4946,7 +4954,11 @@ fn workerDocsWasmFallible(comp: *Compilation, prog_node: std.Progress.Node) SubU
+ 
+     const docs_bin_file = crt_file.full_object_path;
+     assert(docs_bin_file.sub_path.len > 0); // emitted binary is not a directory
++    try comp.copyDocsWasm(docs_bin_file);
++}
+ 
++fn copyDocsWasm(comp: *Compilation, docs_bin_file: Cache.Path) SubUpdateError!void {
++    const io = comp.io;
+     const docs_path = comp.resolveEmitPath(comp.emit_docs.?);
+     var out_dir = docs_path.root_dir.handle.createDirPathOpen(io, docs_path.sub_path, .{}) catch |err| {
+         comp.lockAndSetMiscFailure(
+@@ -4959,15 +4971,15 @@ fn workerDocsWasmFallible(comp: *Compilation, prog_node: std.Progress.Node) SubU
+     defer out_dir.close(io);
+ 
+     Io.Dir.copyFile(
+-        crt_file.full_object_path.root_dir.handle,
+-        crt_file.full_object_path.sub_path,
++        docs_bin_file.root_dir.handle,
++        docs_bin_file.sub_path,
+         out_dir,
+         "main.wasm",
+         io,
+         .{},
+     ) catch |err| {
+         comp.lockAndSetMiscFailure(.docs_copy, "unable to copy '{f}' to '{f}': {t}", .{
+-            crt_file.full_object_path, docs_path, err,
++            docs_bin_file, docs_path, err,
+         });
+         return error.AlreadyReported;
+     };
+@@ -5470,7 +5482,8 @@ fn updateCObject(
+     if (comp.config.c_frontend == .aro) {
+         return comp.failCObj(c_object, "aro does not support compiling C objects yet", .{});
+     }
+-    if (!build_options.have_llvm) {
++    const system_cc = target_util.isWasmLinux(comp.getTarget());
++    if (!build_options.have_llvm and !system_cc) {
+         return comp.failCObj(c_object, "clang not available: compiler built without LLVM extensions", .{});
+     }
+     const self_exe_path = comp.self_exe_path orelse
+@@ -5523,8 +5536,8 @@ fn updateCObject(
+         c_source_basename[0 .. c_source_basename.len - fs.path.extension(c_source_basename).len];
+ 
+     const target = comp.getTarget();
+-    assert(target.ofmt != .c);
+-    const o_ext = target.ofmt.fileExt(target.cpu.arch);
++    assert(target.ofmt != .c or system_cc);
++    const o_ext = if (system_cc) ".o" else target.ofmt.fileExt(target.cpu.arch);
+     const digest = d: {
+         if (!comp.disable_c_depfile) {
+             var diagnostic: Cache.Manifest.CheckDiagnostic = undefined;
+@@ -5556,7 +5569,7 @@ fn updateCObject(
+         const o_basename = try std.fmt.allocPrint(arena, "{s}{s}", .{ o_basename_noext, out_ext });
+         const ext = c_object.src.ext orelse classifyFileExt(c_object.src.src_path);
+ 
+-        try argv.appendSlice(&[_][]const u8{ self_exe_path, "clang" });
++        try argv.appendSlice(if (system_cc) &.{"cc"} else &.{ self_exe_path, "clang" });
+         // if "ext" is explicit, add "-x <lang>". Otherwise let clang do its thing.
+         if (c_object.src.ext != null or ext.clangNeedsLanguageOverride()) {
+             try argv.appendSlice(&[_][]const u8{ "-x", switch (ext) {
+diff --git a/src/Compilation/Config.zig b/src/Compilation/Config.zig
+index 3691b1eb..f31157c5 100644
+--- a/src/Compilation/Config.zig
++++ b/src/Compilation/Config.zig
+@@ -200,6 +200,8 @@ pub fn resolve(options: Options) ResolveError!Config {
+ 
+     // Make a decision on whether to use Clang or Aro for translate-c and compiling C files.
+     const c_frontend: CFrontend = b: {
++        // The system's cc, which is Clang.
++        if (target_util.isWasmLinux(target)) break :b .clang;
+         if (!build_options.have_llvm) {
+             if (options.use_clang == true) return error.ClangUnavailable;
+             break :b .aro;
 diff --git a/src/link/C.zig b/src/link/C.zig
-index 646e258f..27e779ec 100644
+index e2245881..275d4dfb 100644
 --- a/src/link/C.zig
 +++ b/src/link/C.zig
 @@ -19,6 +19,7 @@ const Alignment = InternPool.Alignment;
@@ -132,7 +244,26 @@ index 646e258f..27e779ec 100644
  const trace = @import("../tracy.zig").trace;
  const Type = @import("../Type.zig");
  const Value = @import("../Value.zig");
-@@ -1209,6 +1210,51 @@ pub fn flush(c: *C, arena: Allocator, tid: Zcu.PerThread.Id, prog_node: std.Prog
+@@ -477,7 +478,8 @@ pub fn prelink(c: *C, prog_node: std.Progress.Node) !void {
+ 
+     var header_aw: std.Io.Writer.Allocating = .init(comp.gpa);
+     defer header_aw.deinit();
+-    codegen.genHeader(comp.zcu.?, &header_aw.writer) catch |err| switch (err) {
++    const zcu = comp.zcu orelse return; // only C sources
++    codegen.genHeader(zcu, &header_aw.writer) catch |err| switch (err) {
+         error.WriteFailed => return error.OutOfMemory,
+         else => |e| return e,
+     };
+@@ -741,7 +743,7 @@ pub fn flush(c: *C, arena: Allocator, tid: Zcu.PerThread.Id, prog_node: std.Prog
+     const diags = &comp.link_diags;
+     const gpa = comp.gpa;
+     const io = comp.io;
+-    const zcu = c.base.comp.zcu.?;
++    const zcu = c.base.comp.zcu orelse return c.runCc(arena);
+     const ip = &zcu.intern_pool;
+     const active = zcu.activate(tid);
+     defer active.deactivate();
+@@ -1207,6 +1209,75 @@ pub fn flush(c: *C, arena: Allocator, tid: Zcu.PerThread.Id, prog_node: std.Prog
              std.fmt.alt(c.base.emit, .formatEscapeChar), @errorName(fw.err.?),
          }),
      };
@@ -140,47 +271,71 @@ index 646e258f..27e779ec 100644
 +    if (target_util.isWasmLinux(zcu.getTarget())) try c.runCc(arena);
 +}
 +
-+/// Replaces the emitted C with what the system's C compiler makes of it.
++/// Compiles the emitted C with the system's C compiler, and replaces it with
++/// what that makes of it and the other inputs.
 +fn runCc(c: *C, arena: Allocator) link.Error!void {
 +    const comp = c.base.comp;
 +    const io = comp.io;
-+    const diags = &comp.link_diags;
-+    const emit = c.base.emit;
-+    const source = try emit.toString(arena);
-+    const output = try std.fmt.allocPrint(arena, "{s}.tmp", .{source});
++    const emit = try c.base.emit.toString(arena);
++    const output = try std.fmt.allocPrint(arena, "{s}.tmp", .{emit});
++    const is_exe = comp.config.output_mode == .Exe;
++    if (comp.config.output_mode == .Lib and comp.config.link_mode == .dynamic)
++        return comp.link_diags.fail("this system has no shared libraries", .{});
 +
-+    var argv: std.ArrayList([]const u8) = .empty;
-+    try argv.appendSlice(arena, &.{
-+        "cc", "-std=gnu11",                            "-w", "-fno-strict-aliasing", "-fwrapv",
-+        "-I", try comp.dirs.zig_lib.join(arena, &.{}),
-+        switch (comp.root_mod.optimize_mode) {
-+            .debug => "-O0",
-+            .safe, .fast => "-O2",
-+            .small => "-Os",
-+        },
-+    });
-+    if (comp.config.output_mode != .Exe) try argv.append(arena, "-c");
-+    try argv.append(arena, try std.fmt.allocPrint(arena, "-Wl,-z,stack-size={d}", .{c.base.stack_size}));
-+    try argv.appendSlice(arena, &.{ "-x", "c", source, "-x", "none", "-o", output });
-+    if (comp.config.output_mode == .Exe) for (comp.link_inputs) |input| switch (input) {
-+        .object, .archive => |object| try argv.append(arena, try object.path.toString(arena)),
++    var inputs: std.ArrayList([]const u8) = .empty;
++    for (comp.link_inputs) |input| switch (input) {
++        .object => |object| try inputs.append(arena, try object.path.toString(arena)),
++        .archive => |archive| if (is_exe) try inputs.append(arena, try archive.path.toString(arena)),
 +        else => {},
 +    };
-+    // Libraries the emitted C needs beyond Clang's own, such as f128 rounding.
-+    if (comp.config.output_mode == .Exe) try argv.append(
-+        arena,
-+        try comp.dirs.zig_lib.join(arena, &.{ "prebuilt", "libcompiler_rt.a" }),
-+    );
-+    if (comp.verbose_link) try Compilation.dumpArgv(io, argv.items);
++    for (comp.c_objects.items) |c_object|
++        try inputs.append(arena, try c_object.status.success.object_path.toString(arena));
 +
-+    const result = std.process.run(comp.gpa, io, .{ .argv = argv.items }) catch |err|
-+        return diags.fail("failed to run cc: {t}", .{err});
-+    defer comp.gpa.free(result.stdout);
-+    defer comp.gpa.free(result.stderr);
++    if (comp.zcu != null) {
++        const object = try std.fmt.allocPrint(arena, "{s}.o", .{emit});
++        try c.runTool(arena, &.{
++            "cc",   "-std=gnu11",                            "-w", "-fno-strict-aliasing", "-fwrapv",
++            "-I",   try comp.dirs.zig_lib.join(arena, &.{}),
++            switch (comp.root_mod.optimize_mode) {
++                .debug => "-O0",
++                .safe, .fast => "-O2",
++                .small => "-Os",
++            },
++            "-c",   "-x",                                    "c",  emit,                   "-o",
++            object,
++        });
++        try inputs.append(arena, object);
++    }
++    defer if (comp.zcu != null) std.Io.Dir.cwd().deleteFile(io, inputs.getLast()) catch {};
++
++    var argv: std.ArrayList([]const u8) = .empty;
++    switch (comp.config.output_mode) {
++        .Exe => try argv.appendSlice(arena, &.{
++            if (comp.config.link_libcpp) "c++" else "cc",
++            try std.fmt.allocPrint(arena, "-Wl,-z,stack-size={d}", .{c.base.stack_size}),
++            "-o",
++            output,
++        }),
++        .Obj => try argv.appendSlice(arena, &.{ "wasm-ld", "-r", "-o", output }),
++        .Lib => try argv.appendSlice(arena, &.{ "ar", "rcs", output }),
++    }
++    try argv.appendSlice(arena, inputs.items);
++    // Helpers that the emitted C and sanitized C need beyond Clang's own.
++    if (is_exe) for ([_][]const u8{ "libcompiler_rt.a", "libubsan_rt.a" }) |name|
++        try argv.append(arena, try comp.dirs.zig_lib.join(arena, &.{ "prebuilt", name }));
++    try c.runTool(arena, argv.items);
++
++    std.Io.Dir.cwd().rename(output, std.Io.Dir.cwd(), emit, io) catch |err|
++        return comp.link_diags.fail("failed to rename {s}: {t}", .{ output, err });
++}
++
++fn runTool(c: *C, arena: Allocator, argv: []const []const u8) link.Error!void {
++    const comp = c.base.comp;
++    if (comp.verbose_link) try Compilation.dumpArgv(comp.io, argv);
++    const result = std.process.run(arena, comp.io, .{ .argv = argv }) catch |err|
++        return comp.link_diags.fail("failed to run {s}: {t}", .{ argv[0], err });
 +    if (result.term != .exited or result.term.exited != 0)
-+        return diags.fail("cc failed on {s}:\n{s}", .{ source, result.stderr });
-+    std.Io.Dir.cwd().rename(output, std.Io.Dir.cwd(), source, io) catch |err|
-+        return diags.fail("failed to rename {s}: {t}", .{ output, err });
++        return comp.link_diags.fail("{s} failed on {s}:\n{s}", .{ argv[0], c.base.emit.sub_path, result.stderr });
  }
  
  const Flush = struct {

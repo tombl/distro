@@ -26,39 +26,96 @@ child argument
 exit 7
 tcp 8 clients' ] || fail "full printed: $actual"
 
-# A C object, linked in and run at once, and a source file's own tests.
-echo 'int add(int a, int b) { return a + b; }' >add.c
-cc -c add.c -o add.o
+# A C source beside Zig, run at once, tested, and in a library with it.
+cat >add.c <<'EOF'
+#include <setjmp.h>
+
+static jmp_buf done;
+
+int add(int a, int b)
+{
+	int code = setjmp(done);
+	if (!code)
+		longjmp(done, a + b);
+	return code;
+}
+EOF
 cat >mixed.zig <<'EOF'
 const std = @import("std");
 extern fn add(a: c_int, b: c_int) c_int;
 
-pub fn main() !void {
-    if (add(40, 2) != 42) return error.WrongSum;
+export fn twice(a: c_int) c_int {
+    return add(a, a);
 }
 
-test add {
-    try std.testing.expectEqual(42, add(40, 2));
+pub fn main() !void {
+    if (twice(21) != 42) return error.WrongSum;
+}
+
+test twice {
+    try std.testing.expectEqual(42, twice(21));
 }
 EOF
-zig run mixed.zig add.o -lc || fail "zig run exited with $?"
-zig test mixed.zig add.o -lc || fail "zig test exited with $?"
+zig run mixed.zig add.c -lc || fail "zig run exited with $?"
+zig test mixed.zig add.c -lc || fail "zig test exited with $?"
+sed '/^pub fn main/,/^}/d' mixed.zig >library.zig
+zig build-lib library.zig add.c -lc || fail "zig build-lib exited with $?"
 
-# C sources need Clang inside Zig. They must be refused, not left out.
-if zig build-exe mixed.zig add.c -lc 2>errors; then fail "a C source file was accepted"; fi
-grep -q 'undefined symbol: add' errors || fail "wrong C source error: $(cat errors)"
-if zig cc -c add.c -o add2.o 2>errors; then fail "zig cc was accepted"; fi
-grep -q 'the C backend cannot compile C source files' errors || fail "wrong zig cc error: $(cat errors)"
+# A program without any Zig, linked with that library.
+cat >main.c <<'EOF'
+#include <stdio.h>
+#include <stdlib.h>
 
-# A build.zig with a library module, a program and tests.
+int twice(int a);
+
+int main(int argc, char **argv)
+{
+	int a = atoi(argv[1]);
+	printf("%d %d\n", twice(21), a * 2);
+	return 0;
+}
+EOF
+zig cc -Wall main.c liblibrary.a -o main || fail "zig cc exited with $?"
+actual=$(./main 4) || fail "main exited with $?"
+[ "$actual" = '42 8' ] || fail "main printed: $actual"
+# In Debug mode, Zig makes C report undefined behavior.
+if ./main 2000000000 2>errors; then fail "an overflow passed"; fi
+grep -q 'signed integer overflow' errors || fail "wrong overflow report: $(cat errors)"
+
+# A library found with -l, whose functions name it as theirs.
+echo 'int seven(void) { return 7; }' >seven.c
+zig cc -c seven.c -o seven.o || fail "zig cc -c exited with $?"
+ar rcs libseven.a seven.o || fail "ar exited with $?"
+cat >system.zig <<'EOF'
+extern "seven" fn seven() c_int;
+
+pub fn main() !void {
+    if (seven() != 7) return error.WrongNumber;
+}
+EOF
+zig run system.zig -L. -lseven -lc || fail "zig run with -lseven exited with $?"
+
+# A build.zig with a Zig module, C, C++, a translated C header and tests.
 cp -r /usr/src/project project
 cd project || fail "no project"
 zig build test --summary all || fail "zig build test exited with $?"
+zig build --summary all || fail "zig build exited with $?"
+actual=$(zig-out/bin/project 20 22) || fail "project exited with $?"
+[ "$actual" = 'sum 42' ] || fail "project printed: $actual"
+# This one throws and catches a C++ exception.
+actual=$(zig-out/bin/project 2147483647 1) || fail "project exited with $?"
+[ "$actual" = 'sum -1' ] || fail "project printed: $actual"
+
+# A changed header rebuilds what includes it.
+sed -i 's/"sum"/"total"/' src/greeting.h
 zig build || fail "zig build exited with $?"
 actual=$(zig-out/bin/project 20 22) || fail "project exited with $?"
-[ "$actual" = 42 ] || fail "project printed: $actual"
+[ "$actual" = 'total 42' ] || fail "the changed project printed: $actual"
 
-# Errors must be errors: a compile error and a failing test.
+# Errors must be errors: in C, and a failing test.
+sed -i 's/greeting->value/greeting->valeu/' src/greeting.c
+if zig build 2>errors; then fail "a C error was accepted"; fi
+grep -q "greeting.c:5:.*no member named 'valeu'" errors || fail "wrong C error: $(cat errors)"
 sed -i 's/a + b/a - b/' src/root.zig
 if zig build test 2>errors; then fail "a failing test passed"; fi
 grep -q 'expected 42, found -2' errors || fail "wrong test failure: $(cat errors)"
