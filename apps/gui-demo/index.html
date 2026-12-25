@@ -1,0 +1,96 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Lowland display</title>
+<style>
+  body {
+    margin: 0;
+    background: #1c1c1c;
+    color: #ddd;
+    font: 13px monospace;
+  }
+  canvas {
+    display: block;
+    width: 1280px;
+    height: 720px;
+    background: #000;
+    outline: none;
+  }
+  pre {
+    margin: 8px;
+    white-space: pre-wrap;
+  }
+</style>
+<canvas id="screen" width="1280" height="720"></canvas>
+<pre id="stats"></pre>
+<pre id="log"></pre>
+<script type="module">
+  import {
+    bootMachine,
+    consoleDevice,
+    entropyDevice,
+    gpuDevice,
+    inputDevices,
+  } from "/lowland/dist/machine/index.js";
+  import { canvasSink, forwardInput } from "/lowland/dist/browser/display.js";
+
+  // ?run=<shell command> starts something other than the compositor.
+  const command = new URLSearchParams(location.search).get("run") ?? "tinywl -s weston-simple-shm";
+  const canvas = document.querySelector("#screen");
+  const log = document.querySelector("#log");
+  const stats = document.querySelector("#stats");
+
+  const demo = (globalThis.demo = { log: "", presents: [], costs: [], onpresent: undefined });
+  const sink = canvasSink(canvas);
+  const input = inputDevices();
+  demo.input = input;
+  forwardInput(canvas, input);
+
+  let tty;
+  const stdin = new ReadableStream({ start: (controller) => void (tty = controller) });
+  const decoder = new TextDecoder();
+  let started = false;
+  const stdout = new WritableStream({
+    write(bytes) {
+      demo.log += decoder.decode(bytes, { stream: true });
+      log.textContent = demo.log.slice(-4000);
+      if (started || !/[#$] $/.test(demo.log)) return;
+      started = true;
+      demo.run(command);
+    },
+  });
+  demo.run = (line) => tty.enqueue(new TextEncoder().encode(line + "\n"));
+
+  setInterval(() => {
+    const since = performance.now() - 1000;
+    stats.textContent = `${demo.presents.filter((time) => time > since).length} frames per second`;
+  }, 1000);
+
+  const initcpio = new Uint8Array(await (await fetch("/gui.cpio")).arrayBuffer());
+  demo.machine = await bootMachine({
+    cpus: 4,
+    initcpio,
+    plugins: [
+      consoleDevice(stdin, stdout),
+      entropyDevice(),
+      gpuDevice({
+        width: 1280,
+        height: 720,
+        sink: {
+          ...sink,
+          present(image, dirty) {
+            const start = performance.now();
+            sink.present(image, dirty);
+            const end = performance.now();
+            demo.presents.push(end);
+            demo.costs.push(end - start);
+            demo.onpresent?.(image, dirty, end);
+          },
+        },
+      }),
+      input.keyboard,
+      input.pointer,
+      input.touch,
+    ],
+  });
+  demo.machine.closed.catch((error) => (log.textContent += `\n${error}`));
+</script>
