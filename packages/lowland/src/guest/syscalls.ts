@@ -84,7 +84,7 @@ type Arg =
   | { in: Uint8Array }
   | { out: number; ret_sized?: boolean };
 
-async function syscall(
+export async function syscall(
   session: GuestSession,
   nr: number,
   ...args: Arg[]

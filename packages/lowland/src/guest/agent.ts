@@ -105,7 +105,7 @@ export interface Guest {
   readonly unmount: Unmount;
 }
 
-async function connect_session(vsock: VsockDevice, signal: AbortSignal) {
+export async function connect_session(vsock: VsockDevice, signal: AbortSignal) {
   const aborted = Promise.withResolvers<never>();
   aborted.promise.catch(() => {});
   signal.addEventListener("abort", () => aborted.reject(signal.reason), { once: true });
