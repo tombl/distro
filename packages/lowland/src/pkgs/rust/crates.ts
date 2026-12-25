@@ -225,6 +225,12 @@ const PORTS: readonly Port[] = [
   // platform's, for everything the rustix crate uses.
   {
     name: "linux-raw-sys",
+    version: "0.4.15",
+    checksum: "d26c52dbd32dccf2d10cac7725f8eae5296885fb5703b261f7d0a0739ec807ab",
+    patches: ["linux-raw-sys-0.4"],
+  },
+  {
+    name: "linux-raw-sys",
     version: "0.11.0",
     checksum: "df1d3c3b53da64cf5760482273a98e575c651a67eec7f77df96b5b642de8f039",
     patches: ["linux-raw-sys"],
@@ -283,6 +289,14 @@ const PORTS: readonly Port[] = [
     version: "0.1.3",
     checksum: "7b75f676a1e053fc562eafbb47838d67c84801e38fc1ba459e8f180deabd5071",
     patches: ["rand_os"],
+  },
+  // Its patch also takes the older errno and Windows bindings that a Cargo.lock
+  // with an earlier 0.38 has, so that one can move to it.
+  {
+    name: "rustix",
+    version: "0.38.44",
+    checksum: "fdb5bc1ae2baa591800df16c9ca78619bf65c0488b41b96ccec5d11220d8c154",
+    patches: ["rustix-1.1.7", "rustix-0.38"],
   },
   {
     name: "rustix",

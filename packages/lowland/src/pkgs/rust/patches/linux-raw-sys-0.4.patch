@@ -1,0 +1,97 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -953,3 +953,3 @@
+ #[cfg(feature = "bootparam")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/bootparam.rs"]
+@@ -957,3 +957,3 @@
+ #[cfg(feature = "btrfs")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/btrfs.rs"]
+@@ -961,3 +961,3 @@
+ #[cfg(feature = "elf_uapi")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/elf_uapi.rs"]
+@@ -965,3 +965,3 @@
+ #[cfg(feature = "errno")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/errno.rs"]
+@@ -969,3 +969,3 @@
+ #[cfg(feature = "general")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/general.rs"]
+@@ -973,3 +973,3 @@
+ #[cfg(feature = "if_arp")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/if_arp.rs"]
+@@ -977,3 +977,3 @@
+ #[cfg(feature = "if_ether")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/if_ether.rs"]
+@@ -981,3 +981,3 @@
+ #[cfg(feature = "if_packet")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/if_packet.rs"]
+@@ -985,3 +985,3 @@
+ #[cfg(feature = "io_uring")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/io_uring.rs"]
+@@ -989,3 +989,3 @@
+ #[cfg(feature = "ioctl")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/ioctl.rs"]
+@@ -993,3 +993,3 @@
+ #[cfg(feature = "landlock")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/landlock.rs"]
+@@ -997,3 +997,3 @@
+ #[cfg(feature = "loop_device")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/loop_device.rs"]
+@@ -1001,3 +1001,3 @@
+ #[cfg(feature = "mempolicy")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/mempolicy.rs"]
+@@ -1005,3 +1005,3 @@
+ #[cfg(feature = "net")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/net.rs"]
+@@ -1009,3 +1009,3 @@
+ #[cfg(feature = "netlink")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/netlink.rs"]
+@@ -1013,3 +1013,3 @@
+ #[cfg(feature = "prctl")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/prctl.rs"]
+@@ -1017,3 +1017,3 @@
+ #[cfg(feature = "ptrace")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/ptrace.rs"]
+@@ -1021,3 +1021,3 @@
+ #[cfg(feature = "system")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/system.rs"]
+@@ -1025,3 +1025,3 @@
+ #[cfg(feature = "xdp")]
+-#[cfg(target_arch = "riscv32")]
++#[cfg(any(target_arch = "riscv32", all(target_arch = "wasm32", target_os = "linux")))]
+ #[path = "riscv32/xdp.rs"]

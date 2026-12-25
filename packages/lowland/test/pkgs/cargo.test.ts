@@ -53,6 +53,7 @@ test("a libc without a port is an error, as it would compile with the wrong type
 test("a crate without a port moves to the nearest compatible version with one", () => {
   const version = (name: string, version: string) => ported({ name, version, checksum: "" }).version;
   assert.equal(version("rustix", "1.1.6"), "1.1.7");
+  assert.equal(version("rustix", "0.38.20"), "0.38.44");
   // It has a port of its own.
   assert.equal(version("rustix", "1.1.2"), "1.1.2");
   // Never to an older version, or to an incompatible one.
