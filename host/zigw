@@ -1,0 +1,10 @@
+#!/bin/bash
+# host/zigw COMMAND ARGUMENTS...: the native compiler, targeting guests. For `zig build`, use -Dtarget and -Dcpu.
+here=$(cd "$(dirname "$0")" && pwd); work=$here/work command=$1; shift
+export PATH=$work/bin:$PATH ZIG_LIBC=$work/libc.txt ZIG_GLOBAL_CACHE_DIR=${ZIG_GLOBAL_CACHE_DIR:-/tmp/zigw-cache}
+case $command in
+  build) exec "$work/zig" build --zig-lib-dir "$work/lib" "$@" ;;
+  build-*|test|run) set -- --zig-lib-dir "$work/lib" --libc "$work/libc.txt" "$@" ;;
+  *) export ZIG_LIB_DIR=$work/lib ;;
+esac
+exec "$work/zig" "$command" -target wasm32-linux-musl -mcpu "$(cat "$here/cpu")" "$@"

@@ -1,0 +1,17 @@
+pub const have_llvm = false;
+pub const llvm_has_m68k = false;
+pub const llvm_has_csky = false;
+pub const llvm_has_arc = false;
+pub const llvm_has_xtensa = false;
+pub const version: [:0]const u8 = "0.17.1";
+pub const semver = @import("std").SemanticVersion.parse(version) catch unreachable;
+pub const enable_debug_extensions = false;
+pub const enable_logging = false;
+pub const enable_link_snapshots = false;
+pub const enable_tracy = false;
+pub const value_tracing = false;
+pub const debug_gpa = false;
+pub const dev = .full;
+pub const io_mode: enum { threaded, evented } = .threaded;
+pub const value_interpret_mode = .direct;
+pub const skip_non_native = false;
