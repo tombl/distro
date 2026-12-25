@@ -1,7 +1,7 @@
 name: Compare builds with and without the compiler cache
 on:
   push:
-    branches: [check/ccache]
+    branches: [check/bash]
 permissions:
   contents: read
   actions: read
@@ -11,7 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: ["bash","btop","coreutils","curl","diffutils","dropbear","e2fsprogs","file","findutils","gawk","git","grep","jq","less","ncurses","openssl","perl","python3","quickjs","readline","sed","socat","sqlite3","tar","util-linux","vim","zstd"]
+        package: ["bash"]
+        copy: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     env:
@@ -44,5 +45,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ccache-${{ matrix.package }}
-          path: ${{ runner.temp }}/work/result.md
+          name: again-${{ matrix.package }}-${{ matrix.copy }}
+          path: |
+            ${{ runner.temp }}/work/result.md
+            ${{ runner.temp }}/work/built-0
