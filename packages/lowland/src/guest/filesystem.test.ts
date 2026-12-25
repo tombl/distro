@@ -15,7 +15,8 @@ import { guest_test } from "../../test/guest.ts";
 import { pattern_bytes } from "../../test/helpers.ts";
 
 guest_test("filesystem", async (t, fixture) => {
-  const { fs } = await fixture.spawn();
+  const guest = await fixture.spawn();
+  const { fs } = guest;
 
   const directory = "/tmp/filesystem";
   await fs.mkdir(`${directory}/child`, { recursive: true });
@@ -135,11 +136,35 @@ guest_test("filesystem", async (t, fixture) => {
     assert.deepEqual(await fs.readFile(`${directory}/large.bin`), large);
   });
 
-  await t.test("reports missing files", async () => {
-    await assert.rejects(
-      fs.readFile(`${directory}/missing`),
-      (error) => error instanceof SystemError && error.code === "ENOENT",
-    );
+  await t.test("says what failed", async () => {
+    const [missing, there] = [`${directory}/missing`, `${directory}/open.txt`];
+    await assert.rejects(fs.readFile(missing), {
+      name: "SystemError",
+      message: `ENOENT: no such file or directory, open '${missing}'`,
+      errno: 2,
+      code: "ENOENT",
+      syscall: "open",
+      path: missing,
+    });
+    await assert.rejects(fs.stat(missing), { code: "ENOENT", syscall: "stat", path: missing });
+    await assert.rejects(fs.rename(missing, there), {
+      message: `ENOENT: no such file or directory, rename '${missing}' -> '${there}'`,
+      path: missing,
+      dest: there,
+    });
+    await assert.rejects(guest.mount("none", directory, { type: "missing" }), {
+      message: `ENODEV: no such device or filesystem type, mount 'none' -> '${directory}'`,
+    });
+    await assert.rejects(guest.unmount(missing), { syscall: "umount", path: missing });
+    await assert.rejects(guest.exec(["missing"]), {
+      message: "ENOENT: no such file or directory, spawn 'missing'",
+    });
+    await assert.rejects(guest.exec(["true"], { cwd: missing }), {
+      message: `ENOENT: no such file or directory, chdir '${missing}'`,
+    });
+    await assert.rejects(guest.exec(["true"], { cwd: there }), {
+      message: `ENOTDIR: not a directory, chdir '${there}'`,
+    });
   });
 
   await fs.remove(directory, { recursive: true });

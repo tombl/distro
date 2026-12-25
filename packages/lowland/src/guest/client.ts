@@ -258,7 +258,7 @@ async function write_all(fd: GuestFd, data: Uint8Array, signal?: AbortSignal) {
   while (offset < data.byteLength) {
     signal?.throwIfAborted();
     const written = await write(fd, data.subarray(offset, offset + CHUNK));
-    if (written === 0) throw new SystemError(E.IO);
+    if (written === 0) throw new SystemError(E.IO, { syscall: "write" });
     offset += written;
   }
 }
@@ -438,7 +438,7 @@ class GuestClient {
         if (!(error instanceof SystemError && error.code === "EEXIST")) throw error;
         const info = await fstatat64(session, prefix, 0);
         if (!stat_to_info(info).isDirectory) {
-          throw new SystemError(E.NOTDIR);
+          throw new SystemError(E.NOTDIR, { syscall: "mkdir", path: prefix });
         }
       }
     }
@@ -486,7 +486,7 @@ class GuestClient {
       if (!(error instanceof SystemError && error.code === "ENOENT")) throw error;
     }
     if (dst && dst.dev === src.dev && dst.ino === src.ino) {
-      throw new SystemError(E.INVAL);
+      throw new SystemError(E.INVAL, { syscall: "copy", path: from, dest: to });
     }
     const src_fd = await openat(session, from, O.RDONLY, 0);
     await closing(src_fd, async () => {
@@ -513,7 +513,8 @@ class GuestClient {
 
   async readLink(path: string) {
     const target = await readlinkat(this.#session, path, 4096);
-    if (target.byteLength === 4096) throw new SystemError(E.NAMETOOLONG);
+    if (target.byteLength === 4096)
+      throw new SystemError(E.NAMETOOLONG, { syscall: "readlink", path });
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target);
   }
 
