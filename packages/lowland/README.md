@@ -52,8 +52,9 @@ const result = await guest.run(["uname", "-a"]);
 console.log(new TextDecoder().decode(result.stdout));
 ```
 
-`exec()` returns a live `ChildProcess` with streaming standard I/O. `run()`
-collects its status, stdout, and stderr and is convenient for bounded commands.
+`spawn()` returns a live `ChildProcess` with streaming standard I/O. `run()`
+collects its status, stdout, and stderr and is convenient for bounded commands,
+which it can give an `input`.
 Both methods accept an argv array without shell parsing.
 
 The kernel runs the agent as PID 1 from the initramfs. `init()` waits for it and

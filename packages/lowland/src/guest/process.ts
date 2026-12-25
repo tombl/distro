@@ -3,7 +3,7 @@
 // pipe fds spawn returned.
 
 import { asyncDispose } from "../disposal.ts";
-import { E, SIG, SystemError, WEXITSTATUS, WIFEXITED, WIFSIGNALED, WTERMSIG } from "./abi.ts";
+import { E, SIG, SystemError, WEXITSTATUS, WIFSIGNALED, WTERMSIG } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 import { CHUNK, type GuestFd, kill, read, reap, write } from "./syscalls.ts";
 
@@ -16,6 +16,9 @@ export type Signal =
   | "SIGTERM"
   | "SIGUSR1"
   | "SIGUSR2";
+
+/** Bytes of stdin buffered on the host before writes wait for the guest. */
+const STDIN_BUFFER = 1024 * 1024;
 
 const signal_numbers: Record<Signal, number> = {
   SIGHUP: SIG.HUP,
@@ -32,18 +35,31 @@ const signal_names = new Map<number, Signal>(
 );
 
 /**
- * How a guest process ended.
- *
- * A process killed by a signal reports the signal and a `code` of `0`, so
- * check `success` rather than decoding the pair.
+ * How a guest process ended: it exited with a `code`, or a `signal` killed
+ * it. Exactly one of the two is `null`.
  */
 export interface CommandStatus {
   /** The process exited with code 0. */
   readonly success: boolean;
-  /** The exit code. */
-  readonly code: number;
+  /** The exit code, or `null` if a signal killed the process. */
+  readonly code: number | null;
   /** The signal that killed the process, or `null` if it exited. */
   readonly signal: Signal | number | null;
+}
+
+/**
+ * The exit status a shell would report for a process: its exit code, or
+ * 128 plus the number of the signal that killed it.
+ *
+ * @example Exit with a guest command's status
+ * ```ts
+ * const result = await guest.run(["make"]);
+ * process.exitCode = exitCode(result.status);
+ * ```
+ */
+export function exitCode({ code, signal }: CommandStatus): number {
+  if (signal === null) return code ?? 0;
+  return 128 + (typeof signal === "number" ? signal : signal_numbers[signal]);
 }
 
 export interface ChildProcessInit {
@@ -60,7 +76,7 @@ export interface ChildProcessInit {
 }
 
 /**
- * A guest process spawned by `guest.exec`.
+ * A guest process spawned by `guest.spawn`.
  *
  * `stdin` is a `WritableStream`, `stdout` and `stderr` are
  * `ReadableStream`s, and `status` resolves when the process exits. The
@@ -75,11 +91,13 @@ export class ChildProcess implements AsyncDisposable {
    * it to send EOF, which is how programs such as `cat` know to finish.
    *
    * Writes are buffered on the host side, so filling stdin before reading
-   * stdout does not deadlock, even once the guest's pipe is full.
+   * stdout does not deadlock, even once the guest's pipe is full. Once more
+   * than 1 MiB is buffered, writes wait for the guest to catch up, so a
+   * fast producer cannot exhaust host memory.
    *
    * @example Feed input to a command
    * ```ts
-   * const process = await guest.exec(["cat"]);
+   * const process = await guest.spawn(["cat"]);
    * const writer = process.stdin.getWriter();
    * await writer.write(new TextEncoder().encode("hello from the page\n"));
    * await writer.close();
@@ -94,7 +112,7 @@ export class ChildProcess implements AsyncDisposable {
    *
    * @example Stream output as it arrives
    * ```ts
-   * const process = await guest.exec([
+   * const process = await guest.spawn([
    *   "sh",
    *   "-c",
    *   "for i in 1 2 3; do echo line $i; sleep 1; done",
@@ -109,12 +127,12 @@ export class ChildProcess implements AsyncDisposable {
   readonly stderr: ReadableStream<Uint8Array>;
   /**
    * Resolves to the process's `CommandStatus` when it exits. If the process
-   * was aborted through the `signal` exec option, rejects with the abort
+   * was aborted through the `signal` spawn option, rejects with the abort
    * reason instead.
    *
    * @example Check how a command ended
    * ```ts
-   * const process = await guest.exec(["sh", "-c", "exit 37"]);
+   * const process = await guest.spawn(["sh", "-c", "exit 37"]);
    * console.log(await process.status);
    * // { success: false, code: 37, signal: null }
    * ```
@@ -131,8 +149,12 @@ export class ChildProcess implements AsyncDisposable {
   #abort_reason: unknown;
   #remove_abort = () => {};
   #stdin_tail: Promise<void> = Promise.resolve();
+  #stdin_buffered = 0;
   #stdin_error: unknown = null;
   #stdin_stopped = false;
+  // Set once the guest has reaped the process, after which its pid is not
+  // ours to signal.
+  #reaped = false;
 
   constructor(init: ChildProcessInit) {
     const { session, pid, stdin, stdout, stderr, signal, release } = init;
@@ -151,6 +173,12 @@ export class ChildProcess implements AsyncDisposable {
       }
     };
     this.stdin = new WritableStream({
+      start: (controller) => {
+        // A write that waits for the guest holds off abort() below until it
+        // settles, so stop it first.
+        const abort = () => void this.close().catch(() => {});
+        controller.signal.addEventListener("abort", abort, { once: true });
+      },
       write: (chunk) => {
         // A blocking injected write returns only once the guest pipe accepts
         // the bytes, and the pipe drains through the child and back out via
@@ -160,7 +188,9 @@ export class ChildProcess implements AsyncDisposable {
         if (this.#stdin_error !== null) {
           return Promise.reject(this.#stdin_error);
         }
-        const data = chunk.slice();
+        // Not slice(), which on a Buffer still shares the caller's memory.
+        const data = new Uint8Array(chunk);
+        this.#stdin_buffered += data.byteLength;
         this.#stdin_tail = this.#stdin_tail
           .then(() => {
             if (this.#stdin_error !== null) return;
@@ -168,8 +198,9 @@ export class ChildProcess implements AsyncDisposable {
           })
           .catch((error) => {
             this.#stdin_error = error;
-          });
-        return Promise.resolve();
+          })
+          .finally(() => (this.#stdin_buffered -= data.byteLength));
+        return this.#stdin_buffered > STDIN_BUFFER ? this.#stdin_tail : Promise.resolve();
       },
       close: async () => {
         await this.#stdin_tail;
@@ -221,12 +252,14 @@ export class ChildProcess implements AsyncDisposable {
   async #reap(release: () => void): Promise<CommandStatus> {
     try {
       const status = await reap(this.#session, this.pid);
+      this.#reaped = true;
       if (this.#aborted) throw this.#abort_reason;
+      if (WIFSIGNALED(status)) {
+        const signal = signal_names.get(WTERMSIG(status)) ?? WTERMSIG(status);
+        return { success: false, code: null, signal };
+      }
       const code = WEXITSTATUS(status);
-      const signal = WIFSIGNALED(status)
-        ? (signal_names.get(WTERMSIG(status)) ?? WTERMSIG(status))
-        : null;
-      return { success: WIFEXITED(status) && code === 0, code, signal };
+      return { success: code === 0, code, signal: null };
     } catch (error) {
       if (this.#aborted) throw this.#abort_reason;
       throw error;
@@ -238,23 +271,24 @@ export class ChildProcess implements AsyncDisposable {
 
   /**
    * Sends a signal, defaulting to `SIGTERM`. `status` then resolves with
-   * the signal set.
+   * the signal set. Does nothing once the process has ended.
    *
    * @example Stop a runaway process
    * ```ts
-   * const process = await guest.exec(["sleep", "30"]);
+   * const process = await guest.spawn(["sleep", "30"]);
    * await process.kill();
    * console.log(await process.status);
-   * // { success: false, code: 0, signal: "SIGTERM" }
+   * // { success: false, code: null, signal: "SIGTERM" }
    * ```
    */
   async kill(signal: Signal = "SIGTERM") {
+    if (this.#reaped) return;
     await kill(this.#session, this.pid, signal_numbers[signal]);
   }
 
   /**
-   * Kills the process with `SIGKILL` and waits for it to be reaped.
-   * Idempotent, and also called when an `await using` scope ends.
+   * Kills the process with `SIGKILL`, unless it has ended, and waits for it
+   * to be reaped. Idempotent, and also called when an `await using` scope ends.
    */
   close(): Promise<void> {
     return (this.#close ??= this.#close_all());
@@ -267,7 +301,7 @@ export class ChildProcess implements AsyncDisposable {
     // read already in flight on it, but the child dying EOFs the pipe. The
     // reap is intentionally NOT cancelled: it must complete to free the
     // agent's process-table slot.
-    await kill(this.#session, this.pid, SIG.KILL).catch(() => {});
+    if (!this.#reaped) await kill(this.#session, this.pid, SIG.KILL).catch(() => {});
     await this.#stdin_tail;
     const closes = await Promise.allSettled([
       this.#stdin.close(),

@@ -21,7 +21,7 @@ test("a connection ends one direction at a time, or with its machine", async () 
       const bytes = await connection.readExactly("still sending".length);
       received.resolve(new TextDecoder().decode(bytes));
     });
-    const child = await guest.exec(["/tmp/network-test", "half-close-vsock", "12005"]);
+    const child = await guest.spawn(["/tmp/network-test", "half-close-vsock", "12005"]);
     const connection = await accepted.promise;
     // Writes until the guest's shutdown arrives, even with its buffer full.
     await assert.rejects(async () => {
@@ -39,7 +39,7 @@ test("a connection ends one direction at a time, or with its machine", async () 
       reading.resolve();
       await connection.readExactly(1);
     });
-    await guest.exec(["/tmp/network-test", "half-close-vsock", "12006"]);
+    await guest.spawn(["/tmp/network-test", "half-close-vsock", "12006"]);
     await reading.promise;
     void machine.close();
     await blocked.finished;

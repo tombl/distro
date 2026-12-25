@@ -18,7 +18,7 @@ guest_test("networking", async (t, fixture) => {
   const guest = await fixture.spawn();
 
   await t.test("connects from the host over TCP", async () => {
-    const server = await guest.exec(["/tmp/network-test", "listen", "tcp", "12001"]);
+    const server = await guest.spawn(["/tmp/network-test", "listen", "tcp", "12001"]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
     const connection = await connect_with_retry(() => guest.network.connect({ port: 12001 }));
@@ -37,7 +37,7 @@ guest_test("networking", async (t, fixture) => {
 
   await t.test("backpressures guest TCP output until the host reads", async () => {
     const length = 256 * 1024;
-    const server = await guest.exec([
+    const server = await guest.spawn([
       "/tmp/network-test",
       "listen",
       "tcp",
@@ -67,7 +67,7 @@ guest_test("networking", async (t, fixture) => {
   });
 
   await t.test("keeps what the guest sent when a reset follows", async () => {
-    const server = await guest.exec(["/tmp/network-test", "listen", "tcp", "12008", "50000"]);
+    const server = await guest.spawn(["/tmp/network-test", "listen", "tcp", "12008", "50000"]);
     const connection = await connect_with_retry(() => guest.network.connect({ port: 12008 }));
     await server.status;
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -78,7 +78,7 @@ guest_test("networking", async (t, fixture) => {
 
   await t.test("backpressures host TCP output until the guest reads", async () => {
     const length = 1024 * 1024;
-    const server = await guest.exec([
+    const server = await guest.spawn([
       "/tmp/network-test",
       "receive",
       "tcp",
@@ -113,7 +113,7 @@ guest_test("networking", async (t, fixture) => {
   await t.test("waits for a guest that is too busy to accept", async () => {
     // One connection at a time. Linux drops the first segment of a connection
     // when two others wait already.
-    const server = await guest.exec(["tcpsvd", "-b", "1", "-c", "1", "0", "12007", "cat"]);
+    const server = await guest.spawn(["tcpsvd", "-b", "1", "-c", "1", "0", "12007", "cat"]);
     await connect_with_retry(() => guest.network.connect({ port: 12007 })).then((c) => c.close());
     const answers = Array.from({ length: 6 }, async (_, index) => {
       const connection = await guest.network.connect({ port: 12007 });
@@ -128,7 +128,7 @@ guest_test("networking", async (t, fixture) => {
   });
 
   await t.test("connects from the host over UDP", async () => {
-    const server = await guest.exec(["/tmp/network-test", "listen", "udp", "12002"]);
+    const server = await guest.spawn(["/tmp/network-test", "listen", "udp", "12002"]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
     const connection = await guest.network.connect({ port: 12002, transport: "udp" });
@@ -149,7 +149,7 @@ guest_test("networking", async (t, fixture) => {
   });
 
   await t.test("transfers a maximum-size UDP datagram", async () => {
-    const server = await guest.exec(["/tmp/network-test", "listen", "udp", "12004"]);
+    const server = await guest.spawn(["/tmp/network-test", "listen", "udp", "12004"]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
     const connection = await guest.network.connect({ port: 12004, transport: "udp" });
@@ -195,7 +195,7 @@ guest_test("networking", async (t, fixture) => {
     });
     const address = listener.address() as AddressInfo;
     try {
-      const outbound = await guest.exec([
+      const outbound = await guest.spawn([
         "/tmp/network-test",
         "connect",
         fixture.network.gateway,
@@ -219,11 +219,11 @@ guest_test("networking", async (t, fixture) => {
 
   await t.test("connects between guests", async () => {
     const second = await fixture.spawn();
-    const server = await guest.exec(["/tmp/network-test", "listen", "tcp", "12003"]);
+    const server = await guest.spawn(["/tmp/network-test", "listen", "tcp", "12003"]);
     const server_output = collect(server.stdout);
     const server_error = collect(server.stderr);
     await new Promise((resolve) => setTimeout(resolve, 25));
-    const client = await second.exec([
+    const client = await second.spawn([
       "/tmp/network-test",
       "connect",
       guest.network.address,
@@ -250,8 +250,8 @@ guest_test("networking", async (t, fixture) => {
   await t.test("ends everything a guest has with the host when it is detached", async () => {
     const leaving = await fixture.spawn();
     const connections = [];
-    for (const { exec, network } of [guest, leaving]) {
-      await exec(["tcpsvd", "0", "12009", "cat"]);
+    for (const { spawn, network } of [guest, leaving]) {
+      await spawn(["tcpsvd", "0", "12009", "cat"]);
       connections.push(await connect_with_retry(() => network.connect({ port: 12009 })));
     }
     const [staying, ended] = connections.map(({ readable, writable }) => ({
@@ -264,7 +264,7 @@ guest_test("networking", async (t, fixture) => {
     await new Promise<void>((resolve) => listener.listen(0, "127.0.0.1", resolve));
     const { port } = listener.address() as AddressInfo;
     const connected = new Promise((resolve) => listener.once("connection", resolve));
-    await leaving.exec(["nc", fixture.network.gateway, String(port)]);
+    await leaving.spawn(["nc", fixture.network.gateway, String(port)]);
     await connected;
     const { signal } = fixture.outbound.at(-1)!;
 
@@ -311,7 +311,7 @@ test("a UDP channel outlives datagrams from before the guest is up", async (t) =
   const { machine, guest } = await boot_system([attachment], agent);
   await guest.fs.writeFile("/tmp/network-test", network_test);
   await guest.fs.chmod("/tmp/network-test", 0o755);
-  await guest.exec(["/tmp/network-test", "listen", "udp", "12011"]);
+  await guest.spawn(["/tmp/network-test", "listen", "udp", "12011"]);
   const answer = await read_with_retransmit(connection.readable.getReader(), () =>
     writer.write(Uint8Array.of(2)),
   );

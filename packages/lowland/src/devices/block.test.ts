@@ -120,7 +120,11 @@ guest_test("a disk can be used again once it has closed after a kill", async (_t
     },
   });
   const guest = await fixture.spawn([device]);
-  await guest.exec(["sh", "-c", "yes | dd of=/dev/vdb bs=4096 count=1 iflag=fullblock conv=fsync"]);
+  await guest.spawn([
+    "sh",
+    "-c",
+    "yes | dd of=/dev/vdb bs=4096 count=1 iflag=fullblock conv=fsync",
+  ]);
   await started.promise;
 
   let closed = false;

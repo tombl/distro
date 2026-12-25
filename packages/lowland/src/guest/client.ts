@@ -39,7 +39,8 @@ import { ChildProcess } from "./process.ts";
 /** Data that can be written to a guest file: bytes, a `Blob`, or a stream of bytes. */
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
 
-export interface ExecOptions {
+/** Options for `spawn()`. */
+export interface SpawnOptions {
   /** Working directory for the process. Defaults to `/`. */
   cwd?: string;
   /**
@@ -53,7 +54,7 @@ export interface ExecOptions {
    *
    * @example Give a command a time budget
    * ```ts
-   * const process = await guest.exec(["sleep", "30"], {
+   * const process = await guest.spawn(["sleep", "30"], {
    *   signal: AbortSignal.timeout(1000),
    * });
    * try {
@@ -64,6 +65,15 @@ export interface ExecOptions {
    * ```
    */
   signal?: AbortSignal;
+}
+
+/** Options for `run()`: those of `spawn()`, plus the command's input. */
+export interface RunOptions extends SpawnOptions {
+  /**
+   * What the command reads on standard input, as text or as data, after
+   * which its input ends. Without it, the input ends at once.
+   */
+  input?: FileData | string;
 }
 
 /**
@@ -175,43 +185,6 @@ export interface FileSystem {
   open(path: string, options?: OpenOptions): Promise<FsFile>;
 }
 
-/**
- * Runs a program in the guest and resolves to the running process.
- *
- * Takes an argv array rather than a command string: the array is the argv
- * the program receives, exactly as `execve` would see it, with no shell in
- * between to quote, split, or expand. An argument containing spaces is one
- * element. The first element is looked up on the guest's `PATH`; if the
- * program does not exist, the promise rejects with a `SystemError` whose
- * code is `"ENOENT"`.
- *
- * A guest runs a bounded number of processes at once — currently eight —
- * and further calls wait for a slot rather than failing.
- *
- * @example Run a command and collect its output
- * ```ts
- * const process = await guest.exec(["uname", "-a"]);
- * console.log(await new Response(process.stdout).text());
- * ```
- *
- * @example Run a shell pipeline
- * ```ts
- * const process = await guest.exec(["sh", "-c", "echo hello | tr a-z A-Z"]);
- * console.log(await new Response(process.stdout).text());
- * ```
- *
- * @example Run commands in parallel
- * ```ts
- * const [date, uname] = await Promise.all([
- *   guest.exec(["date"]),
- *   guest.exec(["uname", "-a"]),
- * ]);
- * console.log(await new Response(date.stdout).text());
- * console.log(await new Response(uname.stdout).text());
- * ```
- */
-export type Exec = (argv: readonly string[], options?: ExecOptions) => Promise<ChildProcess>;
-
 export interface MountOptions {
   /** Filesystem type, such as `virtiofs`, `ext4`, or `tmpfs`. Omit for bind mounts. */
   type?: string;
@@ -231,7 +204,7 @@ export type Unmount = (target: string, options?: { flags?: number }) => Promise<
 
 export interface GuestClientCapabilities {
   readonly fs: FileSystem;
-  readonly exec: Exec;
+  spawn(argv: readonly string[], options?: SpawnOptions): Promise<ChildProcess>;
   readonly mount: Mount;
   readonly unmount: Unmount;
 }
@@ -242,7 +215,7 @@ export interface GuestClientCapabilities {
 // pipe read - can always get a lane.
 const MAX_PROCESSES = 8;
 
-function byte_stream(data: FileData): ReadableStream<Uint8Array> {
+export function byte_stream(data: FileData): ReadableStream<Uint8Array> {
   if (data instanceof ReadableStream) return data;
   if (data instanceof Blob) return data.stream();
   return new ReadableStream<Uint8Array>({
@@ -558,9 +531,8 @@ class GuestClient {
     return new Promise((resolve) => this.#process_waiters.push(() => resolve(release)));
   }
 
-  async exec(argv: readonly string[], options: ExecOptions = {}) {
-    if (!argv.length) throw new TypeError("exec argv must not be empty");
-    options.signal?.throwIfAborted();
+  async spawn(argv: readonly string[], options: SpawnOptions = {}) {
+    if (!argv.length) throw new TypeError("spawn argv must not be empty");
     const session = this.#session;
     options.signal?.throwIfAborted();
     const environment = {
@@ -609,7 +581,7 @@ export function create_guest_client(session: GuestSession): GuestClientCapabilit
       truncate: client.truncate.bind(client),
       open: client.open.bind(client),
     },
-    exec: client.exec.bind(client),
+    spawn: client.spawn.bind(client),
     mount: client.mount.bind(client),
     unmount: client.unmount.bind(client),
   };

@@ -3,17 +3,18 @@ import type { Machine, MachineExit } from "../machine/boot.ts";
 import type { VirtioDevice } from "../virtio/index.ts";
 import { MountFlags, ProtocolError, SIG, UnmountFlags } from "./abi.ts";
 import {
+  byte_stream,
   create_guest_client,
-  type Exec,
-  type ExecOptions,
   type FileSystem,
   type GuestClientCapabilities,
   type Mount,
+  type RunOptions,
+  type SpawnOptions,
   type Unmount,
 } from "./client.ts";
 import { GuestSession } from "./conn.ts";
 import { platform } from "../platform.ts";
-import type { CommandStatus } from "./process.ts";
+import type { ChildProcess, CommandStatus } from "./process.ts";
 import { chdir, kill, pivot_root } from "./syscalls.ts";
 
 let agent_initramfs: Promise<Uint8Array<ArrayBuffer>> | undefined;
@@ -29,6 +30,28 @@ function load_agent_initramfs() {
 
 async function collect(stream: ReadableStream<Uint8Array>) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** Writes all of an input to a process, then closes its stdin, also if the input fails. */
+async function feed(
+  stdin: WritableStream<Uint8Array>,
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+) {
+  const writer = stdin.getWriter();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      // A process may end without reading all of its input.
+      const written = await writer.write(value).then(
+        () => true,
+        () => false,
+      );
+      if (!written) return;
+    }
+  } finally {
+    await writer.close().catch(() => {});
+  }
 }
 
 /** The collected result of a guest command. Nonzero exit status does not reject `run()`. */
@@ -94,10 +117,53 @@ export interface Guest {
    */
   enterRoot(path: string): Promise<void>;
   readonly fs: FileSystem;
-  /** Starts a process with streaming standard I/O. */
-  readonly exec: Exec;
-  /** Runs a process and collects its status, stdout, and stderr. */
-  run(argv: readonly string[], options?: ExecOptions): Promise<RunResult>;
+  /**
+   * Starts a program with streaming standard I/O, and resolves to the
+   * running process.
+   *
+   * Pass the argv array exactly as the program should receive it. No shell
+   * quotes, splits or expands it. An argument containing spaces is one
+   * element. The first element is looked up on the guest's `PATH`. If the
+   * program does not exist, the promise rejects with a `SystemError` whose
+   * code is `"ENOENT"`.
+   *
+   * A guest runs a bounded number of processes at once, currently eight.
+   * Further calls wait for one to end.
+   *
+   * @example Run a command and collect its output
+   * ```ts
+   * const process = await guest.spawn(["uname", "-a"]);
+   * console.log(await new Response(process.stdout).text());
+   * ```
+   *
+   * @example Run a shell pipeline
+   * ```ts
+   * const process = await guest.spawn(["sh", "-c", "echo hello | tr a-z A-Z"]);
+   * console.log(await new Response(process.stdout).text());
+   * ```
+   *
+   * @example Run commands in parallel
+   * ```ts
+   * const [date, uname] = await Promise.all([
+   *   guest.spawn(["date"]),
+   *   guest.spawn(["uname", "-a"]),
+   * ]);
+   * console.log(await new Response(date.stdout).text());
+   * console.log(await new Response(uname.stdout).text());
+   * ```
+   */
+  spawn(argv: readonly string[], options?: SpawnOptions): Promise<ChildProcess>;
+  /**
+   * Runs a program and collects its status, stdout, and stderr. A status
+   * that is not success does not reject.
+   *
+   * @example Feed a command its input
+   * ```ts
+   * const sorted = await guest.run(["sort"], { input: "b\na\n" });
+   * console.log(new TextDecoder().decode(sorted.stdout)); // "a\nb\n"
+   * ```
+   */
+  run(argv: readonly string[], options?: RunOptions): Promise<RunResult>;
   readonly mount: Mount;
   readonly unmount: Unmount;
 }
@@ -230,15 +296,34 @@ function guest_session(session: GuestSession, machine: Machine): Guest {
     reboot: (options) => signal_init(SIG.TERM, options),
     enterRoot: (path) => enter_root(session, client, path),
     ...client,
-    async run(argv, options) {
-      const child = await client.exec(argv, options);
-      const [status, stdout, stderr] = await Promise.all([
-        child.status,
-        collect(child.stdout),
-        collect(child.stderr),
-        child.stdin.close(),
-      ]);
-      return { status, stdout, stderr };
+    async run(argv, { input = "", ...options } = {}) {
+      const data = typeof input === "string" ? new TextEncoder().encode(input) : input;
+      // A stream that can't be read fails here, before there is a process.
+      const reader = byte_stream(data).getReader();
+      let child: ChildProcess;
+      try {
+        child = await client.spawn(argv, options);
+      } catch (error) {
+        reader.releaseLock();
+        throw error;
+      }
+      let input_failure: { error: unknown } | undefined;
+      feed(child.stdin, reader).catch((error: unknown) => (input_failure = { error }));
+      try {
+        const [status, stdout, stderr] = await Promise.all([
+          child.status,
+          collect(child.stdout),
+          collect(child.stderr),
+        ]);
+        if (input_failure) throw input_failure.error;
+        return { status, stdout, stderr };
+      } finally {
+        // Nobody wants the rest of the input. Closing isn't waited for, as a
+        // process left in the background can hold up the last write.
+        reader.cancel().catch(() => {});
+        reader.releaseLock();
+        child.close().catch(() => {});
+      }
     },
   };
 }

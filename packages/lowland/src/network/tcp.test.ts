@@ -42,7 +42,7 @@ guest_test(
   async (t, fixture) => {
     const guest = await fixture.spawn();
     // Both servers speak first, then echo.
-    await guest.exec(["tcpsvd", "-b", "99", "-c", "99", "0", "90", "sh", "-c", "echo hi; cat"]);
+    await guest.spawn(["tcpsvd", "-b", "99", "-c", "99", "0", "90", "sh", "-c", "echo hi; cat"]);
     await connect_with_retry(() => guest.network.connect({ port: 90 })).then((c) => c.close());
     const server = await listen((socket) => {
       socket.write("hi\n");
@@ -133,7 +133,7 @@ guest_test(
         return full.promise;
       };
 
-      await guest.exec(["/tmp/network-test", "listen", "tcp", "91", String(length)]);
+      await guest.spawn(["/tmp/network-test", "listen", "tcp", "91", String(length)]);
       const from_guest = await connect_with_retry(() => guest.network.connect({ port: 91 }));
       await lose_news(true);
       assert.deepEqual(await collect(from_guest.readable), pattern_bytes(length));
@@ -141,7 +141,7 @@ guest_test(
 
       await run(guest, "echo 4096 8192 8192 > /proc/sys/net/ipv4/tcp_rmem");
       const receive = ["/tmp/network-test", "receive", "tcp", "92", String(length), "1"];
-      const receiver = await guest.exec(receive);
+      const receiver = await guest.spawn(receive);
       const to_guest = await connect_with_retry(() => guest.network.connect({ port: 92 }));
       void lose_news(false);
       const lose = fate;
@@ -186,7 +186,7 @@ guest_test(
         connection.close();
         old = await listen(accepted.resolve, port).catch(() => undefined);
       } while (!old);
-      const client = await guest.exec(["nc", "-p", "95", fixture.network.gateway, String(port)]);
+      const client = await guest.spawn(["nc", "-p", "95", fixture.network.gateway, String(port)]);
       const socket = await accepted.promise;
       // Once the guest has received something, it is connected.
       socket.write("old");
@@ -203,7 +203,7 @@ guest_test(
       await lost.promise;
       old.close();
 
-      await guest.exec(["tcpsvd", "0", "95", "echo", "new"]);
+      await guest.spawn(["tcpsvd", "0", "95", "echo", "new"]);
       await run(guest, "until netstat -ltn | grep -q :95; do sleep 0.1; done");
       const connection = await guest.network.connect({ port: 95 });
       assert.equal(connection.localAddr.port, port);

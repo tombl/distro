@@ -86,7 +86,7 @@ export interface Network extends Disposable {
    *
    * @example Reach a server running in the guest
    * ```ts
-   * const server = await guest.exec(["nc", "-l", "-p", "8080"]);
+   * const server = await guest.spawn(["nc", "-l", "-p", "8080"]);
    * let connection;
    * for (;;) {
    *   try {
@@ -232,7 +232,7 @@ function dns_response(query: Uint8Array, addresses: readonly string[]) {
  * // Guests can now reach whatever the host process can:
  * const guest = await agent.init(machine);
  * // Mount a root and enter it, then:
- * const process = await guest.exec(["wget", "-qO-", "http://example.com"]);
+ * const process = await guest.spawn(["wget", "-qO-", "http://example.com"]);
  * ```
  */
 export function createNetwork(options: NetworkOptions): Network {

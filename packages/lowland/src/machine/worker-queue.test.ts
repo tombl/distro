@@ -24,11 +24,11 @@ for (const [operation, command] of [
       // can itself start workers when a pipe is used for the first time.
       const ready = new TextEncoder().encode(".");
       const line = new TextEncoder().encode("\n");
-      const peer = await guest.exec(["cat"]);
+      const peer = await guest.spawn(["cat"]);
       const input = peer.stdin.getWriter();
       await input.write(ready);
       assert.deepEqual((await peer.stdout.getReader().read()).value, ready);
-      const child = await guest.exec([
+      const child = await guest.spawn([
         "sh",
         "-c",
         `read -r init; printf . >&2; read -r go; ${command}`,
