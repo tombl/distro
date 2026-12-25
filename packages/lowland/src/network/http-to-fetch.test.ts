@@ -139,6 +139,30 @@ test("serializes a 502 when fetch rejects", async () => {
   });
 });
 
+test("keeps header bytes and paths as they are, and cancels a body it doesn't send", async () => {
+  let seen: Request | undefined;
+  let cancelled = false;
+  const network = hostFetchNetwork({
+    fetch(request) {
+      seen = request;
+      const body = new ReadableStream({ cancel: () => void (cancelled = true) });
+      return new Response(body, { headers: { "x-reply": "caf\xe9" } });
+    },
+  });
+  await with_guest(network, async (guest) => {
+    // "voilà" in UTF-8 ends in 0xa0, which is a space to JavaScript's trim().
+    const request =
+      "HEAD //other.test/x HTTP/1.1\\r\\nHost: example.test:80\\r\\nX-Name: voil\\303\\240\\r\\n\\r\\n";
+    const nc = await guest.exec(["sh", "-c", `printf '${request}' | nc 198.18.0.1 80`]);
+    const output = Buffer.from(await collect(nc.stdout)).toString("latin1");
+    assert.match(output, /^HTTP\/1\.1 200 /);
+    assert.match(output, /\r\nx-reply: caf\xe9\r\n/);
+  });
+  assert.equal(seen?.url, "https://example.test//other.test/x");
+  assert.equal(seen.headers.get("x-name"), "voil\xc3\xa0");
+  assert.equal(cancelled, true);
+});
+
 test("streams request bodies larger than the former adapter cap", async () => {
   const length = 17 * 1024 * 1024;
   let received = 0;

@@ -15,7 +15,7 @@ import type { NetworkOptions } from "./network.ts";
 import type { TcpSession } from "./tcp.ts";
 
 const PLACEHOLDER_ADDRESS = "198.18.0.1";
-const INVALID_HOST_RE = /[/\\?#@\s\u0000-\u001f\u007f]/;
+const INVALID_HOST_RE = /[/\\?#@\s\u0000-\u001f\u007f-\uffff]/;
 const encoder = new TextEncoder();
 const CONTINUE = encoder.encode("HTTP/1.1 100 Continue\r\n\r\n");
 const BAD_REQUEST = response_bytes("HTTP/1.1 400 Bad Request", "Bad Request\n");
@@ -45,11 +45,12 @@ function response_bytes(status: string, text: string) {
 function request_url(host: string, target: string) {
   if (INVALID_HOST_RE.test(host)) throw new Error("invalid HTTP Host");
   const origin = new URL(`https://${host}/`);
+  // The guest's default port stands for the same site over HTTPS.
+  if (origin.port === "80") origin.port = "";
   if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash)
     throw new Error("invalid HTTP Host");
-  const url = new URL(target, origin);
-  if (url.origin !== origin.origin) throw new Error("invalid HTTP request target");
-  return url;
+  // Joined as text: resolved, a target starting with `//` would name a host.
+  return new URL(origin.origin + target);
 }
 
 async function exchange(
@@ -131,14 +132,15 @@ async function exchange(
       out.set("connection", "close");
       final_output_started = true;
       await writer.write(serialize_head(`HTTP/1.1 ${response.status} ${response.statusText}`, out));
+      // Taken even when the body isn't sent, so that it is cancelled below.
+      response_reader = response.body?.getReader();
       if (
-        response.body &&
+        response_reader &&
         method !== "HEAD" &&
         response.status !== 204 &&
         response.status !== 205 &&
         response.status !== 304
       ) {
-        response_reader = response.body.getReader();
         for (;;) {
           const { value, done } = await response_reader.read();
           if (done) break;

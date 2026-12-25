@@ -11,12 +11,22 @@ const decoder = new TextDecoder();
 const NON_CRLF_LINE_ENDING_RE = /(^|[^\r])\n/;
 const OPTIONAL_CRLF_RE = /\r?\n/;
 const HEADER_NAME_WHITESPACE_RE = /\s/;
+// Unlike trim(), this keeps 0xa0, the last byte of a UTF-8 "à". The lookbehind
+// keeps long runs of spaces inside a value from taking quadratic time.
+const HEADER_VALUE_PADDING_RE = /^[ \t]+|(?<![ \t])[ \t]+$/g;
 const INVALID_HEADER_VALUE_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\r]/;
 const REQUEST_LINE_RE = /^([A-Z]+) (\/[^ ]*) HTTP\/1\.[01]$/;
 const INVALID_REQUEST_TARGET_RE = /[#\\\u0000-\u001f\u007f-\uffff]/;
 const STATUS_LINE_RE = /^HTTP\/1\.[01] (\d{3})(?: (.*))?$/;
 const DECIMAL_RE = /^[0-9]+$/;
 const TOKEN_RE = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
+/** Fetch holds each header byte as one code unit. TextDecoder's latin1 is windows-1252. */
+function decode_head(bytes: Uint8Array) {
+  let text = "";
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return text;
+}
 
 /** A parsed HTTP message head: the start line and its header block. */
 export interface HttpHead {
@@ -46,7 +56,7 @@ function parse_head(text: string, strict_crlf: boolean): HttpHead {
     if (INVALID_HEADER_VALUE_RE.test(raw_value)) {
       throw new Error(`malformed HTTP header: ${header}`);
     }
-    const value = raw_value.trim();
+    const value = raw_value.replace(HEADER_VALUE_PADDING_RE, "");
     raw_headers.push([name, value]);
     headers.append(name, value);
   }
@@ -122,7 +132,7 @@ export class ByteReader {
           end = next + 1;
         }
         if (end > MAX_HEAD_BYTES) throw new Error("HTTP head too large");
-        const text = decoder.decode(this.#consume(end));
+        const text = decode_head(this.#consume(end));
         return parse_head(text, this.#strict_crlf);
       }
       searched = Math.max(0, bytes.byteLength - 3);
@@ -357,5 +367,6 @@ export function strip_hop_by_hop(headers: Headers, additional: readonly string[]
 export function serialize_head(line: string, headers: Headers): Uint8Array {
   let text = `${line}\r\n`;
   for (const [name, value] of headers) text += `${name}: ${value}\r\n`;
-  return encoder.encode(`${text}\r\n`);
+  // Node decodes status texts as UTF-8, so one can hold U+010A, whose low byte is LF.
+  return Uint8Array.from(`${text}\r\n`, (char) => (char <= "\xff" ? char.charCodeAt(0) : 0x3f));
 }

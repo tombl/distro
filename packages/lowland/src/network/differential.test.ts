@@ -270,7 +270,7 @@ function node_host(headers: string[]): string {
 
 function assert_request_fields(entry: CorpusEntry, node: NodeParse, ours: OursParse) {
   const ours_url = ours.url!;
-  const node_url = new URL(node.url!, "https://placeholder");
+  const node_url = new URL(`https://placeholder${node.url!}`);
   assert.equal(ours.method, node.method, "method");
   assert.equal(
     ours_url.pathname + ours_url.search,
