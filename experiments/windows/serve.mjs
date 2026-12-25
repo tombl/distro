@@ -4,7 +4,6 @@ import { createReadStream, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { join, extname } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 
 const root = process.argv[2] ?? "build";
 const hostRoot = process.env.SITE ?? join(root, "host");
@@ -41,10 +40,7 @@ for (const address of addresses) {
   const count = 3 + (loopback ? 8 : 0);
   for (let offset = 0; offset < count; offset++) {
     const relay = offset !== 0;
-    const server = createServer(async (request, response) => {
-      // WebKit can cancel an isolated page for good if the reply comes within a few milliseconds.
-      // apps/site/src/scripts/service-worker.ts explains the wait.
-      if (request.headers["sec-fetch-dest"] === "document") await sleep(20);
+    const server = createServer((request, response) => {
       const host = request.headers.host ?? "";
       const origins = originList(host);
       const shared = offset === 1 && base?.slice(3).some(url => new URL(url).host === host);

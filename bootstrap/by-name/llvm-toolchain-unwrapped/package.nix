@@ -7,7 +7,7 @@
     owner = "tombl";
     repo = "llvm-project";
     rev = "847ef69908377bbe25d4728ecbab5e4d5c90a417";
-    hash = "sha256-XUUfdUUb5J6tj1CIG5ornj1YvW8pD1B72ERQSdC95sk=";
+    hash = "sha256-jyeei1lzQjca46OI4s6wwhmqLA95L7tDRV/oFt1gPa0=";
   },
 }:
 

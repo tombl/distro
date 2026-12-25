@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { stripTypeScriptTypes } from "node:module";
 import { extname, join, normalize } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { build, read } from "../lowland/test/build.ts";
 import { busybox_image } from "../lowland/test/images.ts";
@@ -130,9 +129,6 @@ async function relay() {
 const [workspace, ...dynamic] = site ? await Promise.all(Array.from({ length: 7 }, relay)) : [];
 
 const server = createServer(async (request, response) => {
-  // WebKit can cancel an isolated page for good if the reply comes within a few milliseconds.
-  // apps/site/src/scripts/service-worker.ts explains the wait.
-  if (request.headers["sec-fetch-dest"] === "document") await sleep(20);
   const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
   const relative = normalize(pathname === "/" ? "index.html" : pathname.slice(1));
   if (site && relative === "origins.json") {
