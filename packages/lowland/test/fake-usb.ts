@@ -77,10 +77,10 @@ export class FakeUsbDevice implements UsbDevice {
 
   constructor() {
     const claimed = this.#claimed;
-    const entry = (interfaceNumber: number, endpoints: { type: string; packetSize: number }[]) => ({
-      interfaceNumber,
+    const entry = (id: number, endpoints: { type: string; packetSize: number }[]) => ({
+      interfaceNumber: id,
       get claimed() {
-        return claimed.has(interfaceNumber);
+        return claimed.has(id);
       },
       alternates: [{ endpoints }],
     });
