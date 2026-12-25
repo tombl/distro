@@ -46,9 +46,19 @@ zig test mixed.zig add.o -lc || fail "zig test exited with $?"
 
 # C sources need Clang inside Zig. They must be refused, not left out.
 if zig build-exe mixed.zig add.c -lc 2>errors; then fail "a C source file was accepted"; fi
-grep -q 'undefined symbol: add' errors || fail "wrong C source error: $(cat errors)"
+grep -q 'does not support compiling C objects' errors || fail "wrong C source error: $(cat errors)"
 if zig cc -c add.c -o add2.o 2>errors; then fail "zig cc was accepted"; fi
-grep -q 'the C backend cannot compile C source files' errors || fail "wrong zig cc error: $(cat errors)"
+grep -q 'does not support compiling C objects' errors || fail "wrong zig cc error: $(cat errors)"
+
+# A function that no library has must fail here, not when the program starts.
+if zig build-exe mixed.zig -lc 2>errors; then fail "a missing function was accepted"; fi
+grep -q 'undefined symbol: add' errors || fail "wrong missing function error: $(cat errors)"
+
+# A static library, for a C program.
+echo 'export fn twice(n: c_int) c_int { return n * 2; }' >twice.zig
+echo 'int twice(int); int main(void) { return twice(21) != 42; }' >use.c
+zig build-lib twice.zig -OReleaseSmall || fail "build-lib exited with $?"
+cc use.c libtwice.a -o use && ./use || fail "the library's caller exited with $?"
 
 # A build.zig with a library module, a program and tests.
 cp -r /usr/src/project project

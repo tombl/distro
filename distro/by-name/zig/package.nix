@@ -1,7 +1,7 @@
 # The Zig compiler as a guest program, cross-built by zig-toolchain. It has no
-# LLVM: its C backend writes the program as C, and the guest's own Clang
-# compiles and links that. Zig's own WebAssembly backend can't be used, because
-# it has no thread-local variables or inline assembly.
+# LLVM: Zig writes the program as LLVM bitcode, which needs none, and the
+# guest's own Clang compiles and links that. Zig's own WebAssembly backend
+# can't be used, because it has no thread-local variables.
 {
   lib,
   pkgs,
@@ -22,8 +22,7 @@ let
     name = "zig-${version}-wasm32-linux";
     src = zig-toolchain.source;
     patches = zig-toolchain.patches ++ [
-      ./patches/0003-c-backend-webassembly-builtins-and-imports.patch
-      ./patches/0004-build-programs-with-the-system-cc.patch
+      ./patches/0003-build-programs-with-the-system-clang.patch
     ];
     postPatch = "cp ${zig-toolchain.syscalls} lib/std/os/linux/wasm32-syscalls.zig";
   };
@@ -109,12 +108,12 @@ stdenv.mkDerivation (finalAttrs: {
       --dep build_options -Mroot=src/main.zig -Mbuild_options=${buildOptions}
     $CC zig.o -o zig -Wl,--max-memory=4294967296 -Wl,-z,stack-size=67108864
 
-    # What runs build.zig. Other targets compile it on first use, which takes
-    # minutes here because it passes through C.
+    # What runs build.zig. Other targets compile it on first use, which would
+    # make the first `zig build` slow here.
     build -OReleaseSafe -femit-bin=maker.o lib/compiler/Maker.zig
     $CC maker.o -o maker -Wl,--max-memory=2147483648 -Wl,-z,stack-size=16777216
 
-    # Helpers the emitted C calls that Clang's builtins library doesn't have.
+    # Helpers that programs call and Clang's builtins library doesn't have.
     ${zig-toolchain.compiler}/zig build-lib --zig-lib-dir $PWD/lib \
       -target ${platform.multiarchTriple} -mcpu ${zig-toolchain.cpu} \
       -fno-single-threaded -fstrip -OReleaseSmall \
