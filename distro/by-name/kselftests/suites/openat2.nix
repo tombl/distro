@@ -5,7 +5,8 @@
 # wire KHDR_INCLUDES). The other two binaries are held out (see openat2-test.sh):
 # resolve_test needs mount namespaces + tmpfs, rename_attack_test needs fork().
 {
-  dir = "tools/testing/selftests/openat2";
+  dir = "tools/testing/selftests/filesystems/openat2";
   binaries = [ "openat2_test" ];
+  makeFlags = [ "CPPFLAGS=-DKSELFTEST_HARNESS_NO_FORK=" ];
   run = ./openat2-test.sh;
 }
