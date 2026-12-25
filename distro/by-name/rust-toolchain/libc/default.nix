@@ -39,6 +39,7 @@ let
     in
     pkgs.runCommand "libc-${version}-wasm32-linux"
       {
+        inherit (upstream) passthru;
         nativeBuildInputs = [ pkgs.patch ];
       }
       ''
