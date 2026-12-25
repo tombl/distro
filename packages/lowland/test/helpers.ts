@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+
 export function closed_input() {
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -24,6 +26,16 @@ export function pattern_bytes(length: number) {
     result[index] = index & 0xff;
   }
   return result;
+}
+
+/** `assert.deepEqual()` needs more than 4 GB to describe a difference in 256 KiB. */
+export function assert_bytes(actual: Uint8Array, expected: Uint8Array, name = "data") {
+  if (Buffer.compare(actual, expected) === 0) return;
+  const index = expected.findIndex((byte, index) => byte !== actual[index]);
+  const start = index === -1 ? expected.byteLength : index;
+  assert.fail(
+    `${name}: ${actual.byteLength} bytes instead of ${expected.byteLength}, different from byte ${start}`,
+  );
 }
 
 export async function connect_with_retry<T>(connect: () => Promise<T>) {
