@@ -1,0 +1,705 @@
+/* SPDX-License-Identifier: MIT */
+/* OpenGL ES 3.0 by sending calls to the host. encode.gen.h has every call that
+ * only needs encoding; this file has the rest: memory the host cannot see
+ * (client arrays, mapped buffers) and answers worth keeping in the guest. */
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "gl.h"
+#include <GLES2/gl2ext.h>
+
+#define BATCH_SIZE (256 * 1024)
+#define MAX_COMMAND (16 * 1024 * 1024 - 4)
+
+static _Thread_local struct gl_context *current;
+
+struct gl_context *gl_current(void) { return current; }
+void gl_make_current(struct gl_context *gl) { current = gl; }
+
+static void gl_error(GLenum error)
+{
+	if (!current->error)
+		current->error = error;
+}
+
+static void *reserve(uint8_t **buffer, uint32_t *size, uint32_t need)
+{
+	if (need > *size) {
+		uint8_t *grown = realloc(*buffer, need);
+		if (!grown)
+			abort();
+		*buffer = grown;
+		*size = need;
+	}
+	return *buffer;
+}
+
+static void receive(struct gl_context *gl, uint32_t reply_len)
+{
+	reserve(&gl->reply, &gl->reply_size, reply_len);
+	if (gl->transport->receive(gl->transport, gl->reply, reply_len))
+		abort();
+}
+
+void gl_flush_batch(struct gl_context *gl, uint32_t reply_len)
+{
+	if (!gl->batch_len && !reply_len)
+		return;
+	if (gl->transport->submit(gl->transport, gl->batch, gl->batch_len, reply_len))
+		abort();
+	gl->bytes += gl->batch_len;
+	gl->batch_len = 0;
+}
+
+static uint32_t *gl_command(uint32_t opcode, uint32_t size)
+{
+	struct gl_context *gl = current;
+	if (size > MAX_COMMAND)
+		abort();
+	if (gl->batch_len + size > BATCH_SIZE)
+		gl_flush_batch(gl, 0);
+	reserve(&gl->batch, &gl->batch_size, size > BATCH_SIZE ? size : BATCH_SIZE);
+	uint32_t *cmd = (uint32_t *)(gl->batch + gl->batch_len);
+	cmd[0] = opcode | (size / 4) << 10;
+	gl->batch_len += size;
+	gl->calls++;
+	return cmd;
+}
+
+static uint32_t gl_data(uint32_t *cmd, uint32_t *at, const void *data, uint32_t size)
+{
+	if (!data)
+		return 0;
+	uint32_t offset = *at;
+	memcpy((uint8_t *)cmd + offset, data, size);
+	*at += ALIGN4(size);
+	return offset;
+}
+
+/* Runs the batch and returns its reply, valid until the next call. */
+static const uint8_t *gl_sync(uint32_t reply_len)
+{
+	struct gl_context *gl = current;
+	gl_flush_batch(gl, reply_len);
+	for (; gl->frames_in_flight; gl->frames_in_flight--)
+		receive(gl, 8);
+	receive(gl, reply_len);
+	gl->syncs++;
+	return gl->reply;
+}
+
+static uint32_t float_bits(float f)
+{
+	uint32_t bits;
+	memcpy(&bits, &f, 4);
+	return bits;
+}
+
+/* Names come from the guest, so creating an object never waits for the host. */
+static void gl_new_names(GLsizei n, GLuint *names)
+{
+	for (GLsizei i = 0; i < n; i++)
+		names[i] = current->next_name++;
+}
+
+static uint32_t get_count(GLenum pname)
+{
+	switch (pname) {
+	case GL_VIEWPORT: case GL_SCISSOR_BOX: case GL_COLOR_CLEAR_VALUE:
+	case GL_BLEND_COLOR: case GL_COLOR_WRITEMASK:
+		return 4;
+	case GL_MAX_VIEWPORT_DIMS: case GL_DEPTH_RANGE:
+	case GL_ALIASED_LINE_WIDTH_RANGE: case GL_ALIASED_POINT_SIZE_RANGE:
+		return 2;
+	case GL_COMPRESSED_TEXTURE_FORMATS: case GL_SHADER_BINARY_FORMATS:
+	case GL_PROGRAM_BINARY_FORMATS:
+		return 0;
+	default:
+		return 1;
+	}
+}
+
+static uint32_t clear_count(GLenum buffer) { return buffer == GL_COLOR ? 4 : 1; }
+
+static uint32_t block_count(GLuint program, GLuint block, GLenum pname)
+{
+	GLint count = 1;
+	if (pname == GL_UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES)
+		glGetActiveUniformBlockiv(program, block, GL_UNIFORM_BLOCK_ACTIVE_UNIFORMS, &count);
+	return count;
+}
+
+static uint32_t type_size(GLenum type)
+{
+	switch (type) {
+	case GL_BYTE: case GL_UNSIGNED_BYTE:
+		return 1;
+	case GL_SHORT: case GL_UNSIGNED_SHORT: case GL_HALF_FLOAT: case GL_HALF_FLOAT_OES:
+		return 2;
+	default:
+		return 4;
+	}
+}
+
+static uint32_t pixel_size(GLenum format, GLenum type)
+{
+	uint32_t channels = 4;
+	switch (type) {
+	case GL_UNSIGNED_SHORT_5_6_5: case GL_UNSIGNED_SHORT_4_4_4_4:
+	case GL_UNSIGNED_SHORT_5_5_5_1:
+		return 2;
+	case GL_UNSIGNED_INT_2_10_10_10_REV: case GL_UNSIGNED_INT_10F_11F_11F_REV:
+	case GL_UNSIGNED_INT_5_9_9_9_REV: case GL_UNSIGNED_INT_24_8:
+		return 4;
+	case GL_FLOAT_32_UNSIGNED_INT_24_8_REV:
+		return 8;
+	}
+	switch (format) {
+	case GL_RED: case GL_RED_INTEGER: case GL_ALPHA: case GL_LUMINANCE: case GL_DEPTH_COMPONENT:
+		channels = 1;
+		break;
+	case GL_RG: case GL_RG_INTEGER: case GL_LUMINANCE_ALPHA:
+		channels = 2;
+		break;
+	case GL_RGB: case GL_RGB_INTEGER:
+		channels = 3;
+		break;
+	}
+	return channels * type_size(type);
+}
+
+static uint32_t image_size(GLsizei width, GLsizei height, GLsizei depth, GLenum format,
+			   GLenum type, const struct pixel_store *store)
+{
+	uint32_t pixel = pixel_size(format, type);
+	uint32_t columns = store->row_length ? store->row_length : width;
+	uint32_t rows = store->image_height ? store->image_height : height;
+	uint32_t stride = (columns * pixel + store->alignment - 1) & -store->alignment;
+	if (width <= 0 || height <= 0 || depth <= 0)
+		return 0;
+	return (store->skip_images + depth - 1) * rows * stride +
+	       (store->skip_rows + height - 1) * stride + (store->skip_pixels + width) * pixel;
+}
+
+#include "encode.gen.h"
+
+/* Buffers and vertex arrays: tracked to tell client memory from offsets. */
+
+GL_APICALL void GL_APIENTRY glBindBuffer(GLenum target, GLuint buffer)
+{
+	struct gl_context *gl = current;
+	switch (target) {
+	case GL_ARRAY_BUFFER: gl->array_buffer = buffer; break;
+	case GL_ELEMENT_ARRAY_BUFFER: gl->vao->element_buffer = buffer; break;
+	case GL_PIXEL_PACK_BUFFER: gl->pack_buffer = buffer; break;
+	case GL_PIXEL_UNPACK_BUFFER: gl->unpack_buffer = buffer; break;
+	}
+	enc_glBindBuffer(target, buffer);
+}
+
+GL_APICALL void GL_APIENTRY glBindBufferBase(GLenum target, GLuint index, GLuint buffer)
+{
+	enc_glBindBufferBase(target, index, buffer);
+}
+
+GL_APICALL void GL_APIENTRY glBindBufferRange(GLenum target, GLuint index, GLuint buffer,
+					      GLintptr offset, GLsizeiptr size)
+{
+	enc_glBindBufferRange(target, index, buffer, offset, size);
+}
+
+GL_APICALL void GL_APIENTRY glDeleteBuffers(GLsizei n, const GLuint *buffers)
+{
+	struct gl_context *gl = current;
+	for (GLsizei i = 0; i < n; i++) {
+		if (!buffers[i])
+			continue;
+		if (gl->array_buffer == buffers[i]) gl->array_buffer = 0;
+		if (gl->pack_buffer == buffers[i]) gl->pack_buffer = 0;
+		if (gl->unpack_buffer == buffers[i]) gl->unpack_buffer = 0;
+		if (gl->vao->element_buffer == buffers[i]) gl->vao->element_buffer = 0;
+	}
+	enc_glDeleteBuffers(n, buffers);
+}
+
+GL_APICALL void GL_APIENTRY glPixelStorei(GLenum pname, GLint param)
+{
+	struct gl_context *gl = current;
+	switch (pname) {
+	case GL_PACK_ALIGNMENT: gl->pack.alignment = param; break;
+	case GL_PACK_ROW_LENGTH: gl->pack.row_length = param; break;
+	case GL_PACK_SKIP_PIXELS: gl->pack.skip_pixels = param; break;
+	case GL_PACK_SKIP_ROWS: gl->pack.skip_rows = param; break;
+	case GL_UNPACK_ALIGNMENT: gl->unpack.alignment = param; break;
+	case GL_UNPACK_ROW_LENGTH: gl->unpack.row_length = param; break;
+	case GL_UNPACK_IMAGE_HEIGHT: gl->unpack.image_height = param; break;
+	case GL_UNPACK_SKIP_PIXELS: gl->unpack.skip_pixels = param; break;
+	case GL_UNPACK_SKIP_ROWS: gl->unpack.skip_rows = param; break;
+	case GL_UNPACK_SKIP_IMAGES: gl->unpack.skip_images = param; break;
+	}
+	enc_glPixelStorei(pname, param);
+}
+
+GL_APICALL void GL_APIENTRY glBindVertexArray(GLuint name)
+{
+	struct gl_context *gl = current;
+	struct gl_vao **slot = &gl->default_vao.next;
+	if (name) {
+		while (*slot && (*slot)->name != name)
+			slot = &(*slot)->next;
+		if (!*slot) {
+			*slot = calloc(1, sizeof(**slot));
+			(*slot)->name = name;
+		}
+	}
+	gl->vao = name ? *slot : &gl->default_vao;
+	enc_glBindVertexArray(name);
+}
+
+GL_APICALL void GL_APIENTRY glDeleteVertexArrays(GLsizei n, const GLuint *names)
+{
+	struct gl_context *gl = current;
+	for (GLsizei i = 0; i < n; i++) {
+		struct gl_vao **slot = &gl->default_vao.next;
+		while (*slot && (*slot)->name != names[i])
+			slot = &(*slot)->next;
+		if (!names[i] || !*slot)
+			continue;
+		struct gl_vao *vao = *slot;
+		if (gl->vao == vao)
+			gl->vao = &gl->default_vao;
+		*slot = vao->next;
+		free(vao);
+	}
+	enc_glDeleteVertexArrays(n, names);
+}
+
+GL_APICALL void GL_APIENTRY glEnableVertexAttribArray(GLuint index)
+{
+	if (index >= MAX_ATTRIBS)
+		return gl_error(GL_INVALID_VALUE);
+	current->vao->attribs[index].enabled = 1;
+	enc_glEnableVertexAttribArray(index);
+}
+
+GL_APICALL void GL_APIENTRY glDisableVertexAttribArray(GLuint index)
+{
+	if (index >= MAX_ATTRIBS)
+		return gl_error(GL_INVALID_VALUE);
+	current->vao->attribs[index].enabled = 0;
+	enc_glDisableVertexAttribArray(index);
+}
+
+static void attrib_pointer(GLuint index, struct gl_attrib attrib)
+{
+	struct gl_context *gl = current;
+	if (index >= MAX_ATTRIBS)
+		return gl_error(GL_INVALID_VALUE);
+	attrib.enabled = gl->vao->attribs[index].enabled;
+	attrib.buffer = gl->array_buffer;
+	gl->vao->attribs[index] = attrib;
+	if (!attrib.buffer)
+		return; /* sent by the draw call that uses it */
+	if (attrib.integer)
+		enc_glVertexAttribIPointer(index, attrib.size, attrib.type, attrib.stride,
+					   attrib.pointer);
+	else
+		enc_glVertexAttribPointer(index, attrib.size, attrib.type, attrib.normalized,
+					  attrib.stride, attrib.pointer);
+}
+
+GL_APICALL void GL_APIENTRY glVertexAttribPointer(GLuint index, GLint size, GLenum type,
+						  GLboolean normalized, GLsizei stride,
+						  const void *pointer)
+{
+	attrib_pointer(index, (struct gl_attrib){ .pointer = pointer, .size = size, .type = type,
+						  .normalized = normalized, .stride = stride });
+}
+
+GL_APICALL void GL_APIENTRY glVertexAttribIPointer(GLuint index, GLint size, GLenum type,
+						   GLsizei stride, const void *pointer)
+{
+	attrib_pointer(index, (struct gl_attrib){ .pointer = pointer, .size = size, .type = type,
+						  .stride = stride, .integer = 1 });
+}
+
+static bool has_client_arrays(const struct gl_vao *vao)
+{
+	for (int i = 0; i < MAX_ATTRIBS; i++)
+		if (vao->attribs[i].enabled && !vao->attribs[i].buffer)
+			return true;
+	return false;
+}
+
+static GLuint stream_buffer(struct gl_context *gl, int slot)
+{
+	if (!gl->stream_buffers[slot])
+		glGenBuffers(1, &gl->stream_buffers[slot]);
+	return gl->stream_buffers[slot];
+}
+
+/* Copies the first `count` vertices of every client array into buffers. */
+static void upload_arrays(GLsizei count)
+{
+	struct gl_context *gl = current;
+	for (int i = 0; i < MAX_ATTRIBS; i++) {
+		struct gl_attrib *a = &gl->vao->attribs[i];
+		if (!a->enabled || a->buffer)
+			continue;
+		uint32_t element = a->type == GL_INT_2_10_10_10_REV ||
+				   a->type == GL_UNSIGNED_INT_2_10_10_10_REV
+			? 4 : a->size * type_size(a->type);
+		uint32_t stride = a->stride ? a->stride : element;
+		enc_glBindBuffer(GL_ARRAY_BUFFER, stream_buffer(gl, i));
+		glBufferData(GL_ARRAY_BUFFER, count ? (count - 1) * stride + element : 0,
+			     a->pointer, GL_STREAM_DRAW);
+		if (a->integer)
+			enc_glVertexAttribIPointer(i, a->size, a->type, stride, 0);
+		else
+			enc_glVertexAttribPointer(i, a->size, a->type, a->normalized, stride, 0);
+	}
+	enc_glBindBuffer(GL_ARRAY_BUFFER, gl->array_buffer);
+}
+
+static GLsizei vertices_used(GLsizei count, GLenum type, const void *indices)
+{
+	uint32_t max = 0;
+	for (GLsizei i = 0; i < count; i++) {
+		uint32_t index = type == GL_UNSIGNED_BYTE ? ((const uint8_t *)indices)[i]
+			: type == GL_UNSIGNED_SHORT ? ((const uint16_t *)indices)[i]
+			: ((const uint32_t *)indices)[i];
+		if (index > max)
+			max = index;
+	}
+	return count ? max + 1 : 0;
+}
+
+/* Returns the offset to draw from after moving client memory into buffers. */
+static const void *prepare_elements(GLsizei count, GLenum type, const void *indices)
+{
+	struct gl_context *gl = current;
+	uint32_t size = count * type_size(type);
+	if (has_client_arrays(gl->vao)) {
+		void *copy = NULL;
+		if (gl->vao->element_buffer) {
+			copy = malloc(size);
+			enc_lgGetBufferSubData(GL_ELEMENT_ARRAY_BUFFER, (GLintptr)indices, size, copy);
+		}
+		upload_arrays(vertices_used(count, type, copy ? copy : indices));
+		free(copy);
+	}
+	if (gl->vao->element_buffer)
+		return indices;
+	enc_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, stream_buffer(gl, MAX_ATTRIBS));
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, size, indices, GL_STREAM_DRAW);
+	return 0;
+}
+
+static void finish_elements(void)
+{
+	if (!current->vao->element_buffer)
+		enc_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+}
+
+GL_APICALL void GL_APIENTRY glDrawArrays(GLenum mode, GLint first, GLsizei count)
+{
+	if (has_client_arrays(current->vao))
+		upload_arrays(first + count);
+	enc_glDrawArrays(mode, first, count);
+}
+
+GL_APICALL void GL_APIENTRY glDrawArraysInstanced(GLenum mode, GLint first, GLsizei count,
+						  GLsizei instances)
+{
+	if (has_client_arrays(current->vao))
+		upload_arrays(first + count);
+	enc_glDrawArraysInstanced(mode, first, count, instances);
+}
+
+GL_APICALL void GL_APIENTRY glDrawElements(GLenum mode, GLsizei count, GLenum type,
+					   const void *indices)
+{
+	enc_glDrawElements(mode, count, type, prepare_elements(count, type, indices));
+	finish_elements();
+}
+
+GL_APICALL void GL_APIENTRY glDrawRangeElements(GLenum mode, GLuint start, GLuint end,
+						GLsizei count, GLenum type, const void *indices)
+{
+	(void)start, (void)end; /* hints; WebGL2 only checks them */
+	glDrawElements(mode, count, type, indices);
+}
+
+GL_APICALL void GL_APIENTRY glDrawElementsInstanced(GLenum mode, GLsizei count, GLenum type,
+						    const void *indices, GLsizei instances)
+{
+	enc_glDrawElementsInstanced(mode, count, type, prepare_elements(count, type, indices),
+				    instances);
+	finish_elements();
+}
+
+/* Mapped buffers are private copies, written back when flushed or unmapped. */
+
+static struct gl_mapping *mapping(GLenum target)
+{
+	static const GLenum targets[] = {
+		GL_ARRAY_BUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER,
+		GL_PIXEL_PACK_BUFFER, GL_PIXEL_UNPACK_BUFFER, GL_TRANSFORM_FEEDBACK_BUFFER,
+		GL_UNIFORM_BUFFER,
+	};
+	for (int i = 0; i < 8; i++)
+		if (targets[i] == target)
+			return &current->mappings[i];
+	gl_error(GL_INVALID_ENUM);
+	return NULL;
+}
+
+GL_APICALL void *GL_APIENTRY glMapBufferRange(GLenum target, GLintptr offset, GLsizeiptr length,
+					      GLbitfield access)
+{
+	struct gl_mapping *map = mapping(target);
+	if (!map)
+		return NULL;
+	if (map->data || length <= 0) {
+		gl_error(GL_INVALID_OPERATION);
+		return NULL;
+	}
+	*map = (struct gl_mapping){ malloc(length), offset, length, access };
+	/* Bytes the program does not write must survive the copy back. */
+	bool whole = !(access & (GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT |
+				 GL_MAP_FLUSH_EXPLICIT_BIT));
+	if (map->data && ((access & GL_MAP_READ_BIT) || whole))
+		enc_lgGetBufferSubData(target, offset, length, map->data);
+	return map->data;
+}
+
+GL_APICALL void GL_APIENTRY glFlushMappedBufferRange(GLenum target, GLintptr offset,
+						     GLsizeiptr length)
+{
+	struct gl_mapping *map = mapping(target);
+	if (map && map->data)
+		glBufferSubData(target, map->offset + offset, length, (char *)map->data + offset);
+}
+
+GL_APICALL GLboolean GL_APIENTRY glUnmapBuffer(GLenum target)
+{
+	struct gl_mapping *map = mapping(target);
+	if (!map || !map->data) {
+		gl_error(GL_INVALID_OPERATION);
+		return GL_FALSE;
+	}
+	if ((map->access & (GL_MAP_WRITE_BIT | GL_MAP_FLUSH_EXPLICIT_BIT)) == GL_MAP_WRITE_BIT)
+		glBufferSubData(target, map->offset, map->length, map->data);
+	free(map->data);
+	map->data = NULL;
+	return GL_TRUE;
+}
+
+GL_APICALL void GL_APIENTRY glGetBufferPointerv(GLenum target, GLenum pname, void **params)
+{
+	struct gl_mapping *map = mapping(target);
+	(void)pname;
+	if (map)
+		*params = map->data;
+}
+
+GL_APICALL void GL_APIENTRY glGetVertexAttribPointerv(GLuint index, GLenum pname, void **pointer)
+{
+	(void)pname;
+	if (index < MAX_ATTRIBS)
+		*pointer = (void *)current->vao->attribs[index].pointer;
+}
+
+/* Reading back, finishing and errors. */
+
+GL_APICALL void GL_APIENTRY glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height,
+					 GLenum format, GLenum type, void *pixels)
+{
+	if (current->pack_buffer)
+		enc_lgReadPixelsToBuffer(x, y, width, height, format, type, (GLuint)(uintptr_t)pixels);
+	else
+		enc_glReadPixels(x, y, width, height, format, type, pixels);
+}
+
+GL_APICALL void GL_APIENTRY glFlush(void)
+{
+	enc_glFlush();
+	gl_flush_batch(current, 0);
+}
+
+GL_APICALL void GL_APIENTRY glFinish(void)
+{
+	enc_glFinish();
+	enc_lgSync();
+}
+
+GL_APICALL GLsync GL_APIENTRY glFenceSync(GLenum condition, GLbitfield flags)
+{
+	(void)condition, (void)flags;
+	GLuint id;
+	gl_new_names(1, &id);
+	enc_lgFenceSync(id);
+	return (GLsync)(uintptr_t)id;
+}
+
+/* WebGL never blocks here and only updates a sync between tasks, so poll. */
+GL_APICALL GLenum GL_APIENTRY glClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout)
+{
+	for (GLuint64 waited = 0;; waited += 1000000) {
+		GLenum status = enc_glClientWaitSync(sync, flags, 0);
+		if (status != GL_TIMEOUT_EXPIRED || waited >= timeout)
+			return status;
+		nanosleep(&(struct timespec){ .tv_nsec = 1000000 }, NULL);
+	}
+}
+
+/* Objects whose names the generated code cannot allocate. */
+
+GL_APICALL GLuint GL_APIENTRY glCreateShader(GLenum type)
+{
+	GLuint id;
+	gl_new_names(1, &id);
+	enc_lgCreateShader(type, id);
+	return id;
+}
+
+GL_APICALL GLuint GL_APIENTRY glCreateProgram(void)
+{
+	GLuint id;
+	gl_new_names(1, &id);
+	enc_lgCreateProgram(id);
+	return id;
+}
+
+static char *join(GLsizei count, const GLchar *const *strings, const GLint *lengths, bool list,
+		  uint32_t *size)
+{
+	*size = 1;
+	for (GLsizei i = 0; i < count; i++)
+		*size += (lengths && lengths[i] >= 0 ? (size_t)lengths[i] : strlen(strings[i])) + list;
+	char *joined = malloc(*size), *at = joined;
+	for (GLsizei i = 0; i < count; i++) {
+		size_t length = lengths && lengths[i] >= 0 ? (size_t)lengths[i] : strlen(strings[i]);
+		memcpy(at, strings[i], length);
+		at += length;
+		if (list)
+			*at++ = 0;
+	}
+	*at = 0;
+	return joined;
+}
+
+GL_APICALL void GL_APIENTRY glShaderSource(GLuint shader, GLsizei count,
+					   const GLchar *const *string, const GLint *length)
+{
+	uint32_t size;
+	char *source = join(count, string, length, false, &size);
+	enc_lgShaderSource(shader, source);
+	free(source);
+}
+
+GL_APICALL void GL_APIENTRY glTransformFeedbackVaryings(GLuint program, GLsizei count,
+							const GLchar *const *varyings, GLenum mode)
+{
+	uint32_t size;
+	char *names = join(count, varyings, NULL, true, &size);
+	enc_lgTransformFeedbackVaryings(program, mode, size, names);
+	free(names);
+}
+
+GL_APICALL const GLubyte *GL_APIENTRY glGetString(GLenum name)
+{
+	unsigned slot = name == GL_SHADING_LANGUAGE_VERSION ? 4 : name - GL_VENDOR;
+	if (slot > 4) {
+		gl_error(GL_INVALID_ENUM);
+		return NULL;
+	}
+	if (!current->strings[slot]) {
+		char *buffer = malloc(8192);
+		enc_lgGetString(name, 8192, buffer);
+		current->strings[slot] = buffer;
+	}
+	return (const GLubyte *)current->strings[slot];
+}
+
+GL_APICALL const GLubyte *GL_APIENTRY glGetStringi(GLenum name, GLuint index)
+{
+	if (name != GL_EXTENSIONS || index >= 256) {
+		gl_error(GL_INVALID_VALUE);
+		return NULL;
+	}
+	if (!current->extensions[index]) {
+		char buffer[128];
+		enc_lgGetStringi(name, index, sizeof(buffer), buffer);
+		current->extensions[index] = strdup(buffer);
+	}
+	return (const GLubyte *)current->extensions[index];
+}
+
+GL_APICALL void GL_APIENTRY glReleaseShaderCompiler(void) {}
+
+/* Contexts and surfaces, for egl.c. */
+
+struct gl_context *gl_context_create(void)
+{
+	struct gl_context *gl = calloc(1, sizeof(*gl));
+	if (!gl)
+		return NULL;
+	gl->transport = gl_transport_open();
+	if (!gl->transport) {
+		free(gl);
+		return NULL;
+	}
+	gl->next_name = 1;
+	gl->pack.alignment = gl->unpack.alignment = 4;
+	gl->vao = &gl->default_vao;
+	return gl;
+}
+
+void gl_context_destroy(struct gl_context *gl)
+{
+	gl->transport->close(gl->transport);
+	while (gl->default_vao.next) {
+		struct gl_vao *next = gl->default_vao.next->next;
+		free(gl->default_vao.next);
+		gl->default_vao.next = next;
+	}
+	for (int i = 0; i < 8; i++)
+		free(gl->strings[i]);
+	for (int i = 0; i < 256; i++)
+		free(gl->extensions[i]);
+	free(gl->batch);
+	free(gl->reply);
+	free(gl);
+}
+
+void gl_surface(GLuint id, GLsizei width, GLsizei height, GLuint resource)
+{
+	enc_lgSurface(id, width, height, resource);
+}
+
+void gl_destroy_surface(GLuint id) { enc_lgDestroySurface(id); }
+void gl_bind_surface(GLuint id) { enc_lgMakeCurrent(id); }
+
+/* Lets one frame queue behind the one being drawn. */
+void gl_swap(struct gl_context *gl, GLuint surface)
+{
+	enc_lgSwap(surface);
+	gl_flush_batch(gl, 8);
+	if (++gl->frames_in_flight > 1) {
+		receive(gl, 8);
+		gl->frames_in_flight--;
+	}
+}
+
+static const struct { const char *name; void *proc; } procs[] = {
+#include "procs.gen.h"
+};
+
+void *gl_proc_address(const char *name)
+{
+	for (size_t i = 0; i < sizeof(procs) / sizeof(*procs); i++)
+		if (!strcmp(procs[i].name, name))
+			return procs[i].proc;
+	return NULL;
+}

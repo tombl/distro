@@ -1,0 +1,86 @@
+// Boots a guest and draws its GL streams, carried over vsock, on the canvas.
+//   ?run=es2gears&env=WIDTH=640,FRAMES=100
+import { blockDevice, bootMachine } from "/lowland/dist/machine/index.js";
+import { guestAgent } from "/lowland/dist/guest/index.js";
+import create from "/build/lowland-gl.mjs";
+
+const GL_PORT = 7070;
+const params = new URLSearchParams(location.search);
+const canvas = document.querySelector("#screen");
+const element = document.querySelector("#log");
+const log = (text) => { element.textContent += text; };
+const bytes = async (path) => new Uint8Array(await (await fetch(path)).arrayBuffer());
+
+const { lg } = await create();
+const gl = lg.init(canvas);
+globalThis.lg = lg;
+const info = gl.getExtension("WEBGL_debug_renderer_info");
+log(`host: ${gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)}\n`);
+
+async function serve(connection) {
+  const client = lg.create();
+  try {
+    for (;;) {
+      const header = await connection.readExactly(8);
+      if (header.byteLength < 8) return;
+      const view = new DataView(header.buffer, header.byteOffset, 8);
+      const length = view.getUint32(0, true);
+      const reply_length = view.getUint32(4, true);
+      const batch = length ? await connection.readExactly(length) : new Uint8Array();
+      const reply = lg.execute(client, batch, reply_length);
+      if (reply_length) await connection.write(reply.slice());
+    }
+  } catch (error) {
+    log(`GL stream failed: ${error.stack}\n`);
+    throw error;
+  } finally {
+    lg.destroy(client);
+  }
+}
+
+const rootfs = await bytes("/rootfs.erofs");
+const root = blockDevice({
+  capacity: rootfs.byteLength,
+  read(offset, target) {
+    const source = rootfs.subarray(offset, offset + target.byteLength);
+    target.set(source);
+    return source.byteLength;
+  },
+});
+// The agent owns the machine's only vsock device, so borrow it as it is added.
+const borrow = {
+  configure(setup) {
+    const { add } = setup.devices;
+    setup.devices.add = (...devices) => {
+      for (const device of devices) device.listen?.(GL_PORT, serve);
+      add(...devices);
+    };
+  },
+};
+const agent = guestAgent();
+const machine = await bootMachine({
+  cpus: Number(params.get("cpus") ?? 2),
+  plugins: [borrow, agent, root],
+});
+globalThis.machine = machine;
+machine.closed.catch((error) => log(`machine failed: ${error.stack}\n`));
+
+globalThis.run = async (program, env = "", args = []) => {
+  const path = `/tmp/${program}`;
+  await agent.fs.writeFile(path, await bytes(`/build/${program}`), { mode: 0o755 });
+  await agent.fs.chmod(path, 0o755);
+  const child = await agent.exec(["env", "EGL_STATS=1", ...env.split(",").filter(Boolean), path, ...args]);
+  let output = "";
+  const pipe = (stream) => stream.pipeTo(new WritableStream({
+    write(chunk) {
+      const text = new TextDecoder().decode(chunk.slice());
+      output += text;
+      log(text);
+    },
+  }));
+  const [status] = await Promise.all([child.status, pipe(child.stdout), pipe(child.stderr)]);
+  log(`${program}: ${JSON.stringify(status)}\n`);
+  return { status, output };
+};
+globalThis.ready = true;
+if (params.has("run")) await globalThis.run(params.get("run"), params.get("env") ?? "", params.getAll("arg"));
