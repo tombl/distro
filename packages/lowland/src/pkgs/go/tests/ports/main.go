@@ -2,6 +2,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +21,10 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+	"github.com/shirou/gopsutil/v4/cpu"
+	"github.com/shirou/gopsutil/v4/host"
+	"github.com/shirou/gopsutil/v4/process"
+	"github.com/tklauser/go-sysconf"
 	bolt "go.etcd.io/bbolt"
 	"golang.org/x/net/ipv4"
 	"golang.org/x/net/ipv6"
@@ -176,6 +181,59 @@ var tests = []struct {
 	{"bbolt: refuses to open", func() {
 		_, err := bolt.Open(filepath.Join(os.TempDir(), "db"), 0o600, nil)
 		expect(err != nil, "opened without mmap")
+	}},
+	{"sysconf", func() {
+		for name, want := range map[int]int64{
+			sysconf.SC_CLK_TCK:          100,
+			sysconf.SC_PAGESIZE:         int64(os.Getpagesize()),
+			sysconf.SC_NPROCESSORS_ONLN: int64(runtime.NumCPU()),
+		} {
+			value, err := sysconf.Sysconf(name)
+			check(err)
+			expect(value == want, "sysconf(%d) is %d, not %d", name, value, want)
+		}
+	}},
+	{"gopsutil: processes and cpus", func() {
+		command := exec.Command("sleep", "100")
+		command.Dir = "/proc"
+		check(command.Start())
+		p, err := process.NewProcess(int32(command.Process.Pid))
+		check(err)
+		args, err := p.CmdlineSlice()
+		check(err)
+		dir, err := p.Cwd()
+		check(err)
+		parent, err := p.Ppid()
+		check(err)
+		expect(strings.Join(args, " ") == "sleep 100" && dir == "/proc" && int(parent) == os.Getpid(), "%q in %s of %d", args, dir, parent)
+		created, err := p.CreateTime()
+		check(err)
+		expect(time.Since(time.UnixMilli(created)).Abs() < 10*time.Second, "created %d", created)
+		check(p.Kill())
+		command.Wait()
+		alive, err := process.PidExists(p.Pid)
+		check(err)
+		expect(!alive, "survived")
+		count, err := cpu.Counts(true)
+		check(err)
+		expect(count == runtime.NumCPU(), "%d cpus", count)
+	}},
+	{"gopsutil: users", func() {
+		// A struct utmpx, as the guest's utmpx.h lays it out: 400 bytes.
+		record := make([]byte, 400)
+		binary.LittleEndian.PutUint16(record, 7) // USER_PROCESS
+		copy(record[8:], "pts/3")
+		copy(record[44:], "alice")
+		copy(record[76:], "example.com")
+		binary.LittleEndian.PutUint64(record[344:], 1<<30)
+		dir := os.TempDir()
+		check(os.MkdirAll(filepath.Join(dir, "run"), 0o755))
+		check(os.WriteFile(filepath.Join(dir, "run/utmp"), append(record, record...), 0o644))
+		check(os.Setenv("HOST_VAR", dir))
+		users, err := host.Users()
+		check(err)
+		want := host.UserStat{User: "alice", Terminal: "pts/3", Host: "example.com", Started: 1 << 30}
+		expect(len(users) == 2 && users[0] == want && users[1] == want, "users %+v", users)
 	}},
 	{"processes", func() {
 		command := exec.Command("sh", "-c", "tr a-z A-Z; echo $WHO in $PWD; exit 3")

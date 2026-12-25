@@ -1,0 +1,12 @@
+The constants of another 32-bit processor. No lines around the change, so
+that it fits releases with a "+build" line too.
+
+diff --git a/zsysconf_values_linux_386.go b/zsysconf_values_linux_wasm32.go
+similarity index 99%
+copy from zsysconf_values_linux_386.go
+copy to zsysconf_values_linux_wasm32.go
+--- a/zsysconf_values_linux_386.go
++++ b/zsysconf_values_linux_wasm32.go
+@@ -4 +4 @@
+-//go:build linux && 386
++//go:build linux && wasm32

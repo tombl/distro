@@ -34,12 +34,21 @@ const PORTS: Readonly<Record<string, Port>> = {
       integrity: "sha256-EPnLYoEU4RzIY0VfrckwE+G2ZtyZJnw365El2rq0sCw=",
     },
   },
-  // These copy the files for another 32-bit processor.
+  // These copy the files for another processor, mostly a 32-bit one.
   "golang.org/x/net": { patch: "x-net" },
   "github.com/creack/pty": { patch: "creack-pty" },
+  "github.com/tklauser/go-sysconf": { patch: "go-sysconf" },
+  "github.com/shirou/gopsutil/v3": { patch: "gopsutil" },
+  "github.com/shirou/gopsutil/v4": { patch: "gopsutil" },
   // This only lets it build. It keeps its database in mapped memory, so opening
-  // one fails.
-  "go.etcd.io/bbolt": { patch: "bbolt" },
+  // one fails. Older releases have the file it copies elsewhere.
+  "go.etcd.io/bbolt": {
+    patch: "bbolt",
+    release: {
+      version: "v1.5.0",
+      integrity: "sha256-LDUMo2r7pwe5F1KagEmwAccZFcmcFS1eJgDtS6xvvDc=",
+    },
+  },
   // It builds func values from what reflect.Value.Pointer returns. Here that is
   // the address of the code, and a func value holds an index of a table.
   "github.com/goccy/go-json": {

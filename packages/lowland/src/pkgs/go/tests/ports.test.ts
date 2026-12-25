@@ -37,12 +37,14 @@ test("a Go program uses the ported modules", async (t) => {
     await t.test(name, async () => void (await guest.text(["ports", name])));
 });
 
-test("a program can use an older x/sys than the ported one, but no newer one", () => {
+test("a program can use an older module than the ported one, but no newer one", () => {
   const module = { path: "golang.org/x/sys", integrity: "" };
   const port = go_port({ ...module, version: "v0.9.0" });
   assert.match(port!.from.version, /^v0\.\d\d\.0$/);
   assert.throws(() => go_port({ ...module, version: "v0.999.0" }), /this program needs v0\.999\.0/);
   assert.equal(go_port({ ...module, path: "golang.org/x/text", version: "v0.1.0" }), undefined);
+  const bbolt = { ...module, path: "go.etcd.io/bbolt", version: "v1.4.0" };
+  assert.equal(go_port(bbolt)!.from.version, "v1.5.0");
   const json = { ...module, path: "github.com/goccy/go-json" };
   assert.equal(go_port({ ...json, version: "v0.10.6" }), undefined);
   assert.equal(go_port({ ...json, version: "v0.11.0" })!.from.version, "v0.12.0");
