@@ -1,0 +1,1183 @@
+Start the daemon and the workers with clone() on WebAssembly.
+
+There is no fork(), so what a child runs moves out of main() to functions, which
+both ways of starting one call. A passphrase command runs with posix_spawn().
+External checks start from a process with threads, which clone() can't copy, so
+they are compiled out, and so is what maps a file with mmap(): the backing file
+of a ring and shared statistics. Their keywords are errors.
+
+HAProxy also calls its startup functions as if they all took three arguments. C
+leaves that undefined, and WebAssembly stops the program, so call each with the
+type it has.
+
+diff --git a/include/haproxy/compat.h b/include/haproxy/compat.h
+index 39f7af7..d441cc0 100644
+--- a/include/haproxy/compat.h
++++ b/include/haproxy/compat.h
+@@ -23,8 +23,10 @@
+ #define _HAPROXY_COMPAT_H
+ 
+ #include <limits.h>
++#include <stdlib.h>
+ #include <unistd.h>
+ #include <fcntl.h>
++#include <sys/mman.h>
+ /* This is needed on Linux for Netfilter includes */
+ #include <sys/param.h>
+ #include <sys/types.h>
+@@ -347,6 +349,39 @@ typedef struct { } empty_t;
+ #define IPPROTO_MPTCP 262
+ #endif
+ 
++/* WebAssembly has neither fork() nor mmap(). A child process starts in a
++ * function there, see start_child().
++ */
++#ifndef __wasm__
++#define HA_HAVE_FORK
++#define HA_HAVE_MMAP
++#endif
++
++/* Allocates <size> bytes of zeroed memory that is shared with child processes.
++ * Without mmap() no memory can be shared between processes, so it's ordinary
++ * memory, which each of them has its own copy of. Returns NULL on failure. To
++ * be released with ha_shared_free().
++ */
++static inline void *ha_shared_alloc(size_t size)
++{
++#ifdef HA_HAVE_MMAP
++	void *area = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
++
++	return area == MAP_FAILED ? NULL : area;
++#else
++	return calloc(1, size);
++#endif
++}
++
++static inline void ha_shared_free(void *area, size_t size)
++{
++#ifdef HA_HAVE_MMAP
++	munmap(area, size);
++#else
++	free(area);
++#endif
++}
++
+ #endif /* _HAPROXY_COMPAT_H */
+ 
+ /*
+diff --git a/include/haproxy/extcheck.h b/include/haproxy/extcheck.h
+index 233d7c5..d4d0bc0 100644
+--- a/include/haproxy/extcheck.h
++++ b/include/haproxy/extcheck.h
+@@ -27,9 +27,11 @@
+ #include <haproxy/proxy-t.h>
+ #include <haproxy/task-t.h>
+ 
++#ifdef HA_HAVE_FORK
+ struct task *process_chk_proc(struct task *t, void *context, unsigned int state);
+ int prepare_external_check(struct check *check);
+ int init_pid_list(void);
++#endif
+ 
+ int proxy_parse_extcheck(char **args, int section, struct proxy *curpx,
+                          struct proxy *defpx, const char *file, int line,
+diff --git a/include/haproxy/global.h b/include/haproxy/global.h
+index 8548244..5a1beaf 100644
+--- a/include/haproxy/global.h
++++ b/include/haproxy/global.h
+@@ -72,6 +72,8 @@ void run_poll_loop(void);
+ void *run_thread_poll_loop(void *data); /* takes the thread config in argument or NULL for any thread */
+ int tell_old_pids(int sig);
+ int delete_oldpid(int pid);
++pid_t start_child(void (*fct)(int argc, char **argv), int argc, char **argv);
++void run_process(int argc, char **argv);
+ void hap_register_build_opts(const char *str, int must_free);
+ void hap_register_feature(const char *name);
+ int split_version(const char *version, unsigned int *value);
+diff --git a/include/haproxy/initcall.h b/include/haproxy/initcall.h
+index 39c43d7..262c9df 100644
+--- a/include/haproxy/initcall.h
++++ b/include/haproxy/initcall.h
+@@ -85,27 +85,33 @@ struct initcall {
+ };
+ 
+ 
++/* Declares function __initfn_<linenum>() to perform <call>. All initcalls are
++ * called with three pointers, and calling a function through another type than
++ * its own is undefined. On WebAssembly it stops the program.
++ */
++#define __DECLARE_INITFN(linenum, call)                            \
++	static void __initfn_##linenum(void *_1, void *_2, void *_3) { call; }
++
+ #if !defined(USE_OBSOLETE_LINKER)
+ 
+ #define HA_INIT_SECTION(s)  HA_SECTION("i_" # s)
+ 
+ /* Declare a static variable in the init section dedicated to stage <stg>,
+- * with an element referencing function <function> and arguments <a1..a3>.
++ * with an element referencing a function that performs <call>, whose arguments
++ * are <a1..a3>.
+  * <linenum> is needed to deduplicate entries created from a same file. The
+  * trick with (stg<STG_SIZE) consists in verifying that stg if a valid enum
+  * value from the initcall set, and to emit a warning or error if it is not.
+- * The function's type is cast so that it is technically possible to call a
+- * function taking other argument types, provided they are all the same size
+- * as a pointer (args are cast to (void*)). Do not use this macro directly,
+- * use INITCALL{0..3}() instead.
++ * Do not use this macro directly, use INITCALL{0..3}() instead.
+  */
+-#define __DECLARE_INITCALL(stg, linenum, function, a1, a2, a3)     \
++#define __DECLARE_INITCALL(stg, linenum, call, a1, a2, a3)         \
++	__DECLARE_INITFN(linenum, call)                            \
+         HA_GLOBL(__start_i_##stg );                                \
+         HA_GLOBL(__stop_i_##stg );                                 \
+ 	static const struct initcall *__initcb_##linenum           \
+ 	    __attribute__((__used__)) HA_INIT_SECTION(stg) =	   \
+ 	        (stg < STG_SIZE) ? &(const struct initcall) {      \
+-		.fct = (void (*)(void *,void *,void *))function,   \
++		.fct = __initfn_##linenum,                         \
+ 		.arg1 = (void *)(a1),                              \
+ 		.arg2 = (void *)(a2),                              \
+ 		.arg3 = (void *)(a3),                              \
+@@ -117,21 +123,19 @@ struct initcall {
+ #else // USE_OBSOLETE_LINKER
+ 
+ /* Declare a static constructor function to register a static descriptor for
+- * stage <stg>, with an element referencing function <function> and arguments
+- * <a1..a3>. <linenum> is needed to deduplicate entries created from a same
++ * stage <stg>, with an element referencing a function that performs <call>, whose
++ * arguments are <a1..a3>. <linenum> is needed to deduplicate entries created from a same
+  * file. The trick with (stg<STG_SIZE) consists in verifying that stg if a
+  * valid enum value from the initcall set, and to emit a warning or error if
+  * it is not.
+- * The function's type is cast so that it is technically possible to call a
+- * function taking other argument types, provided they are all the same size
+- * as a pointer (args are cast to (void*)). Do not use this macro directly,
+- * use INITCALL{0..3}() instead.
++ * Do not use this macro directly, use INITCALL{0..3}() instead.
+  */
+-#define __DECLARE_INITCALL(stg, linenum, function, a1, a2, a3)     \
++#define __DECLARE_INITCALL(stg, linenum, call, a1, a2, a3)         \
++__DECLARE_INITFN(linenum, call)                                    \
+ __attribute__((constructor)) static void __initcb_##linenum()      \
+ {                                                                  \
+ 	static struct initcall entry = {                           \
+-		.fct  = (void (*)(void *,void *,void *))function,  \
++		.fct  = __initfn_##linenum,                        \
+ 		.arg1 = (void *)(a1),                              \
+ 		.arg2 = (void *)(a2),                              \
+ 		.arg3 = (void *)(a3),                              \
+@@ -157,25 +161,25 @@ __attribute__((constructor)) static void __initcb_##linenum()      \
+  * during init stage <stage> which must be one of init_stage.
+  */
+ #define INITCALL0(stage, function)                                     \
+-	_DECLARE_INITCALL(stage, __LINE__, function, 0, 0, 0)
++	_DECLARE_INITCALL(stage, __LINE__, function(), 0, 0, 0)
+ 
+ /* This requires that function <function> is called with pointer argument
+  * <arg1> during init stage <stage> which must be one of init_stage.
+  */
+ #define INITCALL1(stage, function, arg1)                               \
+-	_DECLARE_INITCALL(stage, __LINE__, function, arg1, 0, 0)
++	_DECLARE_INITCALL(stage, __LINE__, function(arg1), arg1, 0, 0)
+ 
+ /* This requires that function <function> is called with pointer arguments
+  * <arg1..2> during init stage <stage> which must be one of init_stage.
+  */
+ #define INITCALL2(stage, function, arg1, arg2)                         \
+-	_DECLARE_INITCALL(stage, __LINE__, function, arg1, arg2, 0)
++	_DECLARE_INITCALL(stage, __LINE__, function(arg1, arg2), arg1, arg2, 0)
+ 
+ /* This requires that function <function> is called with pointer arguments
+  * <arg1..3> during init stage <stage> which must be one of init_stage.
+  */
+ #define INITCALL3(stage, function, arg1, arg2, arg3)                   \
+-	_DECLARE_INITCALL(stage, __LINE__, function, arg1, arg2, arg3)
++	_DECLARE_INITCALL(stage, __LINE__, function(arg1, arg2, arg3), arg1, arg2, arg3)
+ 
+ #if !defined(USE_OBSOLETE_LINKER)
+ /* Iterate pointer p (of type initcall**) over all registered calls at
+diff --git a/include/haproxy/mworker.h b/include/haproxy/mworker.h
+index 6924650..f3a9f9c 100644
+--- a/include/haproxy/mworker.h
++++ b/include/haproxy/mworker.h
+@@ -52,6 +52,6 @@ void mworker_create_master_cli(void);
+ 
+ void mworker_prepare_master(void);
+ void mworker_run_master(void);
+-void mworker_apply_master_worker_mode(void);
++void mworker_apply_master_worker_mode(int argc, char **argv);
+ 
+ #endif /* _HAPROXY_MWORKER_H_ */
+diff --git a/include/haproxy/pool-os.h b/include/haproxy/pool-os.h
+index 59bb41b..c693f4f 100644
+--- a/include/haproxy/pool-os.h
++++ b/include/haproxy/pool-os.h
+@@ -49,6 +49,7 @@ static forceinline void pool_free_area(void *area, size_t __maybe_unused size)
+ 
+ /************* use-after-free allocator *************/
+ 
++#ifdef HA_HAVE_MMAP
+ /* allocates an area of size <size> and returns it. The semantics are similar
+  * to those of malloc(). However the allocation is rounded up to 4kB so that a
+  * full page is allocated. This ensures the object can be freed alone so that
+@@ -100,6 +101,7 @@ static inline void pool_free_area_uaf(void *area, size_t size)
+ 	/* better know immediately if an address calculation was wrong! */
+ 	BUG_ON(munmap(area - pad, (size + 4095) & -4096) == -1);
+ }
++#endif /* HA_HAVE_MMAP */
+ 
+ #endif /* _HAPROXY_POOL_OS_H */
+ 
+diff --git a/include/haproxy/pool.h b/include/haproxy/pool.h
+index e05b95c..5e60f3f 100644
+--- a/include/haproxy/pool.h
++++ b/include/haproxy/pool.h
+@@ -105,6 +105,17 @@
+ 	static struct pool_head *(ptr) __read_mostly; \
+ 	_REGISTER_TYPED_POOL(&ptr, name, type, ##args, 0, 0)
+ 
++/* The address which the calling function returns to, to tell who uses a pool.
++ * WebAssembly programs can't read their call stack, so it's unknown there, and
++ * there is no "caller" debugging option.
++ */
++#ifndef __wasm__
++# define POOL_HAVE_CALLER
++# define POOL_CALLER() __builtin_return_address(0)
++#else
++# define POOL_CALLER() NULL
++#endif
++
+ /* By default, free objects are linked by a pointer stored at the beginning of
+  * the memory area. When DEBUG_MEMORY_POOLS is set, the allocated area is
+  * inflated by the size of a pointer so that the link is placed at the end
+@@ -128,7 +139,7 @@
+ 		typeof(item) __i = (item);				\
+ 		if (likely(!(pool_debugging & POOL_DBG_TAG)))		\
+ 			break;						\
+-		*(typeof(pool)*)(((char *)__i) + __p->size) = __builtin_return_address(0); \
++		*(typeof(pool)*)(((char *)__i) + __p->size) = POOL_CALLER(); \
+ 	} while (0)
+ 
+ # define POOL_DEBUG_CHECK_MARK(pool, item, caller)				\
+diff --git a/src/cfgparse-global.c b/src/cfgparse-global.c
+index 64648a0..bc4e211 100644
+--- a/src/cfgparse-global.c
++++ b/src/cfgparse-global.c
+@@ -211,6 +211,7 @@ int cfg_parse_global(const char *file, int linenum, char **args, int kwm)
+ 		}
+ 	}
+ 	else if (strcmp(args[0], "external-check") == 0) {
++#ifdef HA_HAVE_FORK
+ 		if (alertif_too_many_args(1, file, linenum, args, &err_code))
+ 			goto out;
+ 		global.external_check = 1;
+@@ -221,6 +222,11 @@ int cfg_parse_global(const char *file, int linenum, char **args, int kwm)
+ 			err_code |= ERR_ALERT | ERR_FATAL;
+ 	                goto out;
+ 		}
++#else
++		ha_alert("parsing [%s:%d] : '%s' is not supported on this platform (no fork()).\n", file, linenum, args[0]);
++		err_code |= ERR_ALERT | ERR_FATAL;
++		goto out;
++#endif
+ 	}
+ 	/* user/group name handling */
+ 	else if (strcmp(args[0], "user") == 0) {
+@@ -1649,6 +1655,7 @@ static int cfg_parse_global_shm_stats_file(char **args, int section_type,
+ 				           struct proxy *curpx, const struct proxy *defpx,
+ 				           const char *file, int line, char **err)
+ {
++#ifdef HA_HAVE_MMAP
+ 	if (global.shm_stats_file != NULL) {
+ 		memprintf(err, "'%s' already specified.\n", args[0]);
+ 		return -1;
+@@ -1661,12 +1668,17 @@ static int cfg_parse_global_shm_stats_file(char **args, int section_type,
+ 
+ 	global.shm_stats_file = strdup(args[1]);
+ 	return 0;
++#else
++	memprintf(err, "'%s' is not supported on this platform (no mmap()).", args[0]);
++	return -1;
++#endif
+ }
+ 
+ static int cfg_parse_global_shm_stats_file_max_objects(char **args, int section_type,
+ 				                       struct proxy *curpx, const struct proxy *defpx,
+ 				                       const char *file, int line, char **err)
+ {
++#ifdef HA_HAVE_MMAP
+ 	if (shm_stats_file_max_objects != -1) {
+ 		memprintf(err, "'%s' already specified.\n", args[0]);
+ 		return -1;
+@@ -1679,6 +1691,10 @@ static int cfg_parse_global_shm_stats_file_max_objects(char **args, int section_
+ 
+ 	shm_stats_file_max_objects = atoi(args[1]);
+ 	return 0;
++#else
++	memprintf(err, "'%s' is not supported on this platform (no mmap()).", args[0]);
++	return -1;
++#endif
+ }
+ 
+ static int cfg_parse_global_parser_pause(char **args, int section_type,
+diff --git a/src/check.c b/src/check.c
+index 24565a5..4517a4a 100644
+--- a/src/check.c
++++ b/src/check.c
+@@ -1612,10 +1612,12 @@ void check_purge(struct check *check)
+  */
+ struct task *process_chk(struct task *t, void *context, unsigned int state)
+ {
++#ifdef HA_HAVE_FORK
+ 	struct check *check = context;
+ 
+ 	if (check->type == PR_O2_EXT_CHK)
+ 		return process_chk_proc(t, context, state);
++#endif
+ 	return process_chk_conn(t, context, state);
+ 
+ }
+@@ -1729,20 +1731,24 @@ static int start_checks()
+ 	 * list.
+ 	 */
+ 	for (px = proxies_list; px; px = px->next) {
++#ifdef HA_HAVE_FORK
+ 		if ((px->options2 & PR_O2_CHK_ANY) == PR_O2_EXT_CHK) {
+ 			if (init_pid_list()) {
+ 				ha_alert("Starting [%s] check: out of memory.\n", px->id);
+ 				return ERR_ALERT | ERR_FATAL;
+ 			}
+ 		}
++#endif
+ 
+ 		for (s = px->srv; s; s = s->next) {
+ 			/* A task for the main check */
+ 			if (s->check.state & CHK_ST_CONFIGURED) {
++#ifdef HA_HAVE_FORK
+ 				if (s->check.type == PR_O2_EXT_CHK) {
+ 					if (!prepare_external_check(&s->check))
+ 						return ERR_ALERT | ERR_FATAL;
+ 				}
++#endif
+ 				if (!start_check_task(&s->check, mininter, nbcheck, srvpos))
+ 					return ERR_ALERT | ERR_FATAL;
+ 				srvpos++;
+diff --git a/src/connection.c b/src/connection.c
+index ac2c8a5..a43af27 100644
+--- a/src/connection.c
++++ b/src/connection.c
+@@ -3263,10 +3263,9 @@ static int allocate_mux_cleanup(void)
+ }
+ REGISTER_PER_THREAD_ALLOC(allocate_mux_cleanup);
+ 
+-static int deallocate_mux_cleanup(void)
++static void deallocate_mux_cleanup(void)
+ {
+ 	task_destroy(mux_stopping_data[tid].task);
+-	return 1;
+ }
+ REGISTER_PER_THREAD_FREE(deallocate_mux_cleanup);
+ 
+diff --git a/src/counters.c b/src/counters.c
+index 5473c54..57fd8fc 100644
+--- a/src/counters.c
++++ b/src/counters.c
+@@ -84,7 +84,9 @@ static int _counters_shared_prepare(struct counters_shared *shared,
+ 	struct be_counters_shared *be_shared;
+ 	int it = 0;
+ 
++#ifdef HA_HAVE_MMAP
+ 	if (!guid->key || !shm_stats_file_hdr)
++#endif
+ 		shared->flags |= COUNTERS_SHARED_F_LOCAL;
+ 
+ 	if (!shared->tg) {
+@@ -104,6 +106,7 @@ static int _counters_shared_prepare(struct counters_shared *shared,
+ 			if (!shared->tg[it])
+ 				memprintf(errmsg, "memory error, calloc failed");
+ 		}
++#ifdef HA_HAVE_MMAP
+ 		else if (!shared->tg[it]) {
+ 			struct shm_stats_file_object *shm_obj;
+ 
+@@ -124,6 +127,7 @@ static int _counters_shared_prepare(struct counters_shared *shared,
+ 				HA_ATOMIC_STORE(&shm_obj->tgid, it + 1);
+ 			}
+ 		}
++#endif
+ 		if (!shared->tg[it]) {
+ 			_counters_shared_drop(shared);
+ 			return 0;
+diff --git a/src/errors.c b/src/errors.c
+index 651bdc8..b891e5e 100644
+--- a/src/errors.c
++++ b/src/errors.c
+@@ -47,8 +47,8 @@ static struct ring *startup_logs_init_shm()
+ 	struct ring *r = NULL;
+ 	char *area = NULL;
+ 
+-	area = mmap(NULL, STARTUP_LOG_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+-	if (area == MAP_FAILED || area == NULL)
++	area = ha_shared_alloc(STARTUP_LOG_SIZE);
++	if (area == NULL)
+ 		goto error;
+ 
+         r = ring_make_from_area(area, STARTUP_LOG_SIZE, 1);
+@@ -59,8 +59,8 @@ static struct ring *startup_logs_init_shm()
+ 
+ 	return r;
+ error:
+-	if (area != MAP_FAILED && area != NULL)
+-		munmap(area, STARTUP_LOG_SIZE);
++	if (area != NULL)
++		ha_shared_free(area, STARTUP_LOG_SIZE);
+ 
+ 	return r;
+ }
+@@ -78,7 +78,7 @@ void startup_logs_init()
+ void startup_logs_free(struct ring *r)
+ {
+ 	if (r == shm_startup_logs)
+-		munmap(ring_allocated_area(r), STARTUP_LOG_SIZE);
++		ha_shared_free(ring_allocated_area(r), STARTUP_LOG_SIZE);
+ 	ring_free(r);
+ 	startup_logs = NULL;
+ }
+diff --git a/src/extcheck.c b/src/extcheck.c
+index 3d325ea..6441174 100644
+--- a/src/extcheck.c
++++ b/src/extcheck.c
+@@ -43,6 +43,7 @@
+ #include <haproxy/tools.h>
+ 
+ 
++#ifdef HA_HAVE_FORK
+ static struct list pid_list = LIST_HEAD_INIT(pid_list);
+ static struct pool_head *pool_head_pid_list __read_mostly;
+ __decl_spinlock(pid_list_lock);
+@@ -632,6 +633,7 @@ struct task *process_chk_proc(struct task *t, void *context, unsigned int state)
+ 	HA_SPIN_UNLOCK(SERVER_LOCK, &check->server->lock);
+ 	return t;
+ }
++#endif /* HA_HAVE_FORK */
+ 
+ /* Parses the "external-check" proxy keyword */
+ int proxy_parse_extcheck(char **args, int section, struct proxy *curpx,
+diff --git a/src/haproxy.c b/src/haproxy.c
+index ff77abd..d2c20ae 100644
+--- a/src/haproxy.c
++++ b/src/haproxy.c
+@@ -1976,11 +1976,69 @@ static void generate_random_cluster_secret()
+ 	cluster_secret_isset = 1;
+ }
+ 
+-/*
+- * This function does daemonization fork. It only returns if everything is OK.
+- * If something fails, it exits.
++static void run_configured_modes(int argc, char **argv);
++
++#ifndef HA_HAVE_FORK
++#define CHILD_STACK_SIZE (1024 * 1024)
++
++struct child_args {
++	void (*fct)(int argc, char **argv);
++	int argc;
++	char **argv;
++};
++
++static int run_child(void *arg)
++{
++	struct child_args *args = arg;
++
++	args->fct(args->argc, args->argv);
++	return 0;
++}
++#endif
++
++/* Starts a child process, which gets its own copy of this process's memory and
++ * calls <fct> with <argc> and <argv>. <fct> must not return. This must not be
++ * used once there are threads. Returns the child's PID, or -1 on failure.
+  */
+-static void apply_daemon_mode()
++pid_t start_child(void (*fct)(int argc, char **argv), int argc, char **argv)
++{
++	pid_t ret;
++
++#ifdef HA_HAVE_FORK
++	ret = fork();
++	if (ret == 0)
++		fct(argc, argv);
++#else
++	struct child_args args = { .fct = fct, .argc = argc, .argv = argv };
++	char *stack = malloc(CHILD_STACK_SIZE);
++
++	if (!stack)
++		return -1;
++
++	ret = clone(run_child, stack + CHILD_STACK_SIZE, SIGCHLD, &args);
++	free(stack); /* the child uses its own copy */
++#endif
++	return ret;
++}
++
++/* The part of apply_daemon_mode() that runs in the child. */
++static void run_daemon(int argc, char **argv)
++{
++	/* in child, change the process group ID, in the master-worker
++	 * mode, this will be the master process
++	 */
++	close(daemon_fd[0]);
++	daemon_fd[0] = -1;
++	setsid();
++
++	run_configured_modes(argc, argv);
++}
++
++/*
++ * This function does daemonization fork. The child calls
++ * run_configured_modes(), and this function never returns.
++ */
++static void apply_daemon_mode(int argc, char **argv)
+ {
+ 	int ret;
+ 	int wstatus = 0;
+@@ -1995,55 +2053,45 @@ static void apply_daemon_mode()
+ 		exit(EXIT_FAILURE);
+ 	}
+ 
+-	ret = fork();
+-	switch(ret) {
+-	case -1:
++	ret = start_child(run_daemon, argc, argv);
++	if (ret == -1) {
+ 		ha_alert("[%s.main()] Cannot fork.\n", progname);
+ 		protocol_unbind_all();
+ 		exit(1); /* there has been an error */
+-	case 0:
+-		/* in child, change the process group ID, in the master-worker
+-		 * mode, this will be the master process
+-		 */
+-		close(daemon_fd[0]);
+-		daemon_fd[0] = -1;
+-		setsid();
+-
+-		break;
+-	default:
+-		/* in parent */
+-		close(daemon_fd[1]);
+-		daemon_fd[1] = -1;
+-		/* In standalone + daemon modes: parent (launcher process) tries
+-		 * to read the child's (daemonized process) "READY" message. Child
+-		 * writes this message, when he has finished initialization. If
+-		 * child failed to start, we get his status.
+-		 * In master-worker mode: daemonized process is the master. He
+-		 * sends his READY message to launcher, only when
+-		 * he has received the READY message from the worker, see
+-		 * _send_status().
+-		 */
+-		if (read(daemon_fd[0], buf, 1) == 0) {
+-			child_pid = waitpid(ret, &wstatus, 0);
+-			if (child_pid < 0) {
+-				ha_alert("[%s.main()] waitpid() failed: %s\n",
+-					 progname, strerror(errno));
+-				exit(EXIT_FAILURE);
+-			}
+-			if (WIFEXITED(wstatus))
+-				wstatus = WEXITSTATUS(wstatus);
+-			else if (WIFSIGNALED(wstatus))
+-				wstatus = 128 + WTERMSIG(wstatus);
+-			else
+-				wstatus = 255;
+-
+-			ha_alert("Process %d exited with code %d (%s)\n",
+-				 child_pid, wstatus, (wstatus >= 128) ? strsignal(wstatus - 128) : "Exit");
+-			if (wstatus != 0 && wstatus != 143)
+-				exitcode = wstatus;
+-		}
+-		exit(exitcode);
+ 	}
++
++	/* in parent */
++	close(daemon_fd[1]);
++	daemon_fd[1] = -1;
++	/* In standalone + daemon modes: parent (launcher process) tries
++	 * to read the child's (daemonized process) "READY" message. Child
++	 * writes this message, when he has finished initialization. If
++	 * child failed to start, we get his status.
++	 * In master-worker mode: daemonized process is the master. He
++	 * sends his READY message to launcher, only when
++	 * he has received the READY message from the worker, see
++	 * _send_status().
++	 */
++	if (read(daemon_fd[0], buf, 1) == 0) {
++		child_pid = waitpid(ret, &wstatus, 0);
++		if (child_pid < 0) {
++			ha_alert("[%s.main()] waitpid() failed: %s\n",
++				 progname, strerror(errno));
++			exit(EXIT_FAILURE);
++		}
++		if (WIFEXITED(wstatus))
++			wstatus = WEXITSTATUS(wstatus);
++		else if (WIFSIGNALED(wstatus))
++			wstatus = 128 + WTERMSIG(wstatus);
++		else
++			wstatus = 255;
++
++		ha_alert("Process %d exited with code %d (%s)\n",
++			 child_pid, wstatus, (wstatus >= 128) ? strsignal(wstatus - 128) : "Exit");
++		if (wstatus != 0 && wstatus != 143)
++			exitcode = wstatus;
++	}
++	exit(exitcode);
+ }
+ 
+ /* Returns 0, if everything is OK. If open() fails, returns -1. */
+@@ -2256,7 +2304,9 @@ static void step_init_2(int argc, char** argv)
+ 	/* now that config was parsed and checked
+ 	 * prepare and preload shm-stats-file (if set)
+ 	 */
++#ifdef HA_HAVE_MMAP
+ 	err_code |= shm_stats_file_prepare();
++#endif
+ 	if (err_code & (ERR_ABORT|ERR_FATAL))
+ 		exit(1);
+ 
+@@ -3429,9 +3479,6 @@ int main(int argc, char **argv)
+ {
+ 	struct rlimit limit;
+ 	int intovf = (unsigned char)argc + 1; /* let the compiler know it's strictly positive */
+-	struct cfgfile *cfg, *cfg_tmp;
+-	struct ring *tmp_startup_logs = NULL;
+-	struct mworker_proc *proc;
+ 
+ 	/* Catch broken toolchains */
+ 	if (sizeof(long) != sizeof(void *) || (intovf + 0x7FFFFFFF >= intovf)) {
+@@ -3590,14 +3637,33 @@ int main(int argc, char **argv)
+ 	 */
+ 	if ((getenv("HAPROXY_MWORKER_REEXEC") == NULL) && (global.mode & MODE_DAEMON)
+ 	    && !(global.mode & MODE_CHECK))
+-		apply_daemon_mode();
++		apply_daemon_mode(argc, argv);
+ 
++	run_configured_modes(argc, argv);
++}
++
++/* The rest of main(), which apply_daemon_mode() calls in the child process */
++static void run_configured_modes(int argc, char **argv)
++{
+ 	/* Master-worker and program forks */
+ 	if (global.mode & MODE_MWORKER) {
+ 		/* fork worker */
+-		mworker_apply_master_worker_mode();
++		mworker_apply_master_worker_mode(argc, argv);
+ 	}
+ 
++	run_process(argc, argv);
++}
++
++/* The rest of main() for the master, and for the worker which
++ * mworker_apply_master_worker_mode() starts. It never returns.
++ */
++void run_process(int argc, char **argv)
++{
++	struct rlimit limit;
++	struct cfgfile *cfg, *cfg_tmp;
++	struct ring *tmp_startup_logs = NULL;
++	struct mworker_proc *proc;
++
+ 	/* Worker, daemon, foreground, configuration with files modes read the rest
+ 	 * of the config.
+ 	 */
+diff --git a/src/mworker.c b/src/mworker.c
+index eee44c0..64791b9 100644
+--- a/src/mworker.c
++++ b/src/mworker.c
+@@ -1268,6 +1268,53 @@ void mworker_run_master(void)
+ 	exit(0);
+ }
+ 
++/* The part of mworker_apply_master_worker_mode() that runs in the worker. */
++static void run_worker(int argc, char **argv)
++{
++	struct mworker_proc *child;
++
++	if (daemon_fd[1] >= 0) {
++		close(daemon_fd[1]);
++		daemon_fd[1] = -1;
++	}
++
++	/* This one must not be exported, it's internal! */
++	unsetenv("HAPROXY_MWORKER_REEXEC");
++	ha_random_jump128(1);
++
++	list_for_each_entry(child, &proc_list, list) {
++		if ((child->options & PROC_O_TYPE_WORKER) && (child->options & PROC_O_INIT)) {
++			close(child->ipc_fd[0]);
++			child->ipc_fd[0] = -1;
++			/* proc_self needs to point to the new forked worker in
++			 * worker's context, as it's dereferenced in
++			 * mworker_sockpair_register_per_thread(), called for
++			 * master and for worker.
++			 */
++			proc_self = child;
++			/* attach listener to GLOBAL proxy on child->ipc_fd[1] */
++			if (mworker_cli_global_proxy_new_listener(child) < 0)
++				exit(EXIT_FAILURE);
++
++			break;
++		}
++
++		/* need to close reload sockpair fds, inherited after master's execvp and fork(),
++		 * we can't close these fds in master before the fork(), as ipc_fd[1] serves after
++		 * the mworker_reexec to obtain the MCLI client connection fd, like this we can
++		 * write to this connection fd the content of the startup_logs ring.
++		 */
++		if (child->options & PROC_O_TYPE_MASTER) {
++			if (child->ipc_fd[0] > 0)
++				close(child->ipc_fd[0]);
++			if (child->ipc_fd[1] > 0)
++				close(child->ipc_fd[1]);
++		}
++	}
++
++	run_process(argc, argv);
++}
++
+ /* This function at first does master-worker fork. It creates then GLOBAL and
+  * MASTER proxies, allocates listeners for these proxies and binds a GLOBAL
+  * proxy listener in worker process on ipc_fd[1] and MASTER proxy listener
+@@ -1277,108 +1324,67 @@ void mworker_run_master(void)
+  * (master CLI applet is attached in master process to MASTER proxy). This
+  * function returns only if everything is OK. If something fails, it exits.
+  */
+-void mworker_apply_master_worker_mode(void)
++void mworker_apply_master_worker_mode(int argc, char **argv)
+ {
+ 	int worker_pid;
+ 	struct mworker_proc *child;
+ 	char *sock_name = NULL;
+ 	char *errmsg = NULL;
+ 
+-	worker_pid = fork();
+-	switch (worker_pid) {
+-	case -1:
++	worker_pid = start_child(run_worker, argc, argv);
++	if (worker_pid == -1) {
+ 		ha_alert("[%s.main()] Cannot fork.\n", progname);
+ 
+ 		exit(EXIT_FAILURE);
+-	case 0:
+-		if (daemon_fd[1] >= 0) {
+-			close(daemon_fd[1]);
+-			daemon_fd[1] = -1;
+-		}
++	}
+ 
+-		/* This one must not be exported, it's internal! */
+-		unsetenv("HAPROXY_MWORKER_REEXEC");
+-		ha_random_jump128(1);
++	/* in parent */
++	ha_notice("Initializing new worker (%d)\n", worker_pid);
++	master = 1;
+ 
+-		list_for_each_entry(child, &proc_list, list) {
+-			if ((child->options & PROC_O_TYPE_WORKER) && (child->options & PROC_O_INIT)) {
+-				close(child->ipc_fd[0]);
+-				child->ipc_fd[0] = -1;
+-				/* proc_self needs to point to the new forked worker in
+-				 * worker's context, as it's dereferenced in
+-				 * mworker_sockpair_register_per_thread(), called for
+-				 * master and for worker.
+-				 */
+-				proc_self = child;
+-				/* attach listener to GLOBAL proxy on child->ipc_fd[1] */
+-				if (mworker_cli_global_proxy_new_listener(child) < 0)
+-					exit(EXIT_FAILURE);
++	/* in exec mode, there's always exactly one thread. Failure to
++	 * set these ones now will result in nbthread being detected
++	 * automatically.
++	 */
++	global.nbtgroups = 1;
++	global.nbthread = 1;
+ 
+-				break;
+-			}
++	/* creates MASTER proxy */
++	if (mworker_cli_create_master_proxy(&errmsg) < 0) {
++		ha_alert("Can't create MASTER proxy: %s\n", errmsg);
++		free(errmsg);
++		exit(EXIT_FAILURE);
++	}
+ 
+-			/* need to close reload sockpair fds, inherited after master's execvp and fork(),
+-			 * we can't close these fds in master before the fork(), as ipc_fd[1] serves after
+-			 * the mworker_reexec to obtain the MCLI client connection fd, like this we can
+-			 * write to this connection fd the content of the startup_logs ring.
+-			 */
+-			if (child->options & PROC_O_TYPE_MASTER) {
+-				if (child->ipc_fd[0] > 0)
+-					close(child->ipc_fd[0]);
+-				if (child->ipc_fd[1] > 0)
+-					close(child->ipc_fd[1]);
+-			}
+-		}
+-		break;
+-	default:
+-		/* in parent */
+-		ha_notice("Initializing new worker (%d)\n", worker_pid);
+-		master = 1;
++	/* attaches servers to all existed workers on its shared MCLI sockpair ends, ipc_fd[0] */
++	if (mworker_cli_attach_server(&errmsg) < 0) {
++		ha_alert("Can't attach servers needed for master CLI %s\n", errmsg ? errmsg : "");
++		free(errmsg);
++		exit(EXIT_FAILURE);
++	}
+ 
+-		/* in exec mode, there's always exactly one thread. Failure to
+-		 * set these ones now will result in nbthread being detected
+-		 * automatically.
+-		 */
+-		global.nbtgroups = 1;
+-		global.nbthread = 1;
++	/* creates reload sockpair and listeners for master CLI (-S) */
++	mworker_create_master_cli();
+ 
+-		/* creates MASTER proxy */
+-		if (mworker_cli_create_master_proxy(&errmsg) < 0) {
+-			ha_alert("Can't create MASTER proxy: %s\n", errmsg);
+-			free(errmsg);
+-			exit(EXIT_FAILURE);
+-		}
++	/* find the right mworker_proc */
++	list_for_each_entry(child, &proc_list, list) {
++		if ((child->options & PROC_O_TYPE_WORKER) && (child->options & PROC_O_INIT)) {
++			child->timestamp = date.tv_sec;
++			child->pid = worker_pid;
++			child->version = strdup(haproxy_version);
+ 
+-		/* attaches servers to all existed workers on its shared MCLI sockpair ends, ipc_fd[0] */
+-		if (mworker_cli_attach_server(&errmsg) < 0) {
+-			ha_alert("Can't attach servers needed for master CLI %s\n", errmsg ? errmsg : "");
+-			free(errmsg);
+-			exit(EXIT_FAILURE);
+-		}
++			close(child->ipc_fd[1]);
++			child->ipc_fd[1] = -1;
+ 
+-		/* creates reload sockpair and listeners for master CLI (-S) */
+-		mworker_create_master_cli();
+-
+-		/* find the right mworker_proc */
+-		list_for_each_entry(child, &proc_list, list) {
+-			if ((child->options & PROC_O_TYPE_WORKER) && (child->options & PROC_O_INIT)) {
+-				child->timestamp = date.tv_sec;
+-				child->pid = worker_pid;
+-				child->version = strdup(haproxy_version);
+-
+-				close(child->ipc_fd[1]);
+-				child->ipc_fd[1] = -1;
+-
+-				/* attach listener to MASTER proxy on child->ipc_fd[0] */
+-				memprintf(&sock_name, "sockpair@%d", child->ipc_fd[0]);
+-				if (mworker_cli_master_proxy_new_listener(sock_name) == NULL) {
+-					ha_free(&sock_name);
+-					exit(EXIT_FAILURE);
+-				}
++			/* attach listener to MASTER proxy on child->ipc_fd[0] */
++			memprintf(&sock_name, "sockpair@%d", child->ipc_fd[0]);
++			if (mworker_cli_master_proxy_new_listener(sock_name) == NULL) {
+ 				ha_free(&sock_name);
+-
+-				break;
++				exit(EXIT_FAILURE);
+ 			}
++			ha_free(&sock_name);
++
++			break;
+ 		}
+ 	}
+ }
+diff --git a/src/pool.c b/src/pool.c
+index 391c755..a7a8fb5 100644
+--- a/src/pool.c
++++ b/src/pool.c
+@@ -81,10 +81,14 @@ static const struct {
+ 	{ POOL_DBG_INTEGRITY,  "integrity",  "no-integrity", "enable cache integrity checks" },
+ 	{ POOL_DBG_NO_GLOBAL,  "no-global",  "global",       "disable global shared cache" },
+ 	{ POOL_DBG_NO_CACHE,   "no-cache",   "cache",        "disable thread-local cache" },
++#ifdef POOL_HAVE_CALLER
+ 	{ POOL_DBG_CALLER,     "caller",     "no-caller",    "save caller information in cache" },
++#endif
+ 	{ POOL_DBG_TAG,        "tag",        "no-tag",       "add tag at end of allocated objects" },
+ 	{ POOL_DBG_POISON,     "poison",     "no-poison",    "poison newly allocated objects" },
++#ifdef HA_HAVE_MMAP
+ 	{ POOL_DBG_UAF,        "uaf",        "no-uaf",       "enable use-after-free checks (slow)" },
++#endif
+ 	{ POOL_DBG_BACKUP,     "backup",     "no-backup",    "compare object contents on re-alloc" },
+ 	{ 0 /* end */ }
+ };
+@@ -518,9 +522,11 @@ void *pool_get_from_os_noinc(struct pool_head *pool)
+ 	if (!pool->limit || pool_allocated(pool) < pool->limit) {
+ 		void *ptr;
+ 
++#ifdef HA_HAVE_MMAP
+ 		if ((pool_debugging & POOL_DBG_UAF) || (pool->flags & MEM_F_UAF))
+ 			ptr = pool_alloc_area_uaf(pool->alloc_sz, pool->align);
+ 		else
++#endif
+ 			ptr = pool_alloc_area(pool->alloc_sz, pool->align);
+ 		if (ptr)
+ 			return ptr;
+@@ -537,9 +543,11 @@ void *pool_get_from_os_noinc(struct pool_head *pool)
+  */
+ void pool_put_to_os_nodec(struct pool_head *pool, void *ptr)
+ {
++#ifdef HA_HAVE_MMAP
+ 	if ((pool_debugging & POOL_DBG_UAF) || (pool->flags & MEM_F_UAF))
+ 		pool_free_area_uaf(ptr, pool->alloc_sz);
+ 	else
++#endif
+ 		pool_free_area(ptr, pool->alloc_sz);
+ }
+ 
+@@ -672,7 +680,7 @@ static void pool_evict_last_items(struct pool_head *pool, struct pool_cache_head
+ {
+ 	struct pool_cache_item *item;
+ 	struct pool_item *pi, *head = NULL;
+-	void *caller = __builtin_return_address(0);
++	void *caller = POOL_CALLER();
+ 	uint released = 0;
+ 	uint cluster = 0;
+ 	uint to_free_max;
+@@ -1019,7 +1027,7 @@ void pool_gc(struct pool_head *pool_ctx)
+ void *__pool_alloc(struct pool_head *pool, unsigned int flags)
+ {
+ 	void *p = NULL;
+-	void *caller = __builtin_return_address(0);
++	void *caller = POOL_CALLER();
+ 
+ 	if (unlikely(pool_debugging & POOL_DBG_FAIL_ALLOC))
+ 		if (!(flags & POOL_F_NO_FAIL) && mem_should_fail(pool))
+@@ -1077,7 +1085,7 @@ void *__pool_alloc(struct pool_head *pool, unsigned int flags)
+  */
+ void __pool_free(struct pool_head *pool, void *ptr)
+ {
+-	const void *caller = __builtin_return_address(0);
++	const void *caller = POOL_CALLER();
+ 
+ 	/* we'll get late corruption if we refill to the wrong pool or double-free */
+ 	POOL_DEBUG_CHECK_MARK(pool, ptr, caller);
+diff --git a/src/proto_quic.c b/src/proto_quic.c
+index 02edc11..f537060 100644
+--- a/src/proto_quic.c
++++ b/src/proto_quic.c
+@@ -633,7 +633,7 @@ static int quic_alloc_dghdlrs(void)
+ }
+ REGISTER_POST_CHECK(quic_alloc_dghdlrs);
+ 
+-static int quic_deallocate_dghdlrs(void)
++static void quic_deallocate_dghdlrs(void)
+ {
+ 	int i;
+ 
+@@ -644,8 +644,6 @@ static int quic_deallocate_dghdlrs(void)
+ 		}
+ 		free(quic_dghdlrs);
+ 	}
+-
+-	return 1;
+ }
+ REGISTER_POST_DEINIT(quic_deallocate_dghdlrs);
+ 
+diff --git a/src/quic_cid.c b/src/quic_cid.c
+index 13bc280..9bd07a9 100644
+--- a/src/quic_cid.c
++++ b/src/quic_cid.c
+@@ -501,10 +501,9 @@ static int quic_alloc_global_fe_cid_tree(void)
+ }
+ REGISTER_POST_CHECK(quic_alloc_global_fe_cid_tree);
+ 
+-static int quic_deallocate_global_fe_cid_tree(void)
++static void quic_deallocate_global_fe_cid_tree(void)
+ {
+ 	ha_free(&quic_fe_cid_trees);
+-	return 1;
+ }
+ REGISTER_POST_DEINIT(quic_deallocate_global_fe_cid_tree);
+ 
+@@ -527,9 +526,8 @@ static int quic_alloc_global_be_cid_tree(void)
+ }
+ REGISTER_POST_CHECK(quic_alloc_global_be_cid_tree);
+ 
+-static int quic_deallocate_global_be_cid_tree(void)
++static void quic_deallocate_global_be_cid_tree(void)
+ {
+ 	ha_free(&quic_be_cid_trees);
+-	return 1;
+ }
+ REGISTER_POST_DEINIT(quic_deallocate_global_be_cid_tree);
+diff --git a/src/quic_sock.c b/src/quic_sock.c
+index 3bf6bff..020b059 100644
+--- a/src/quic_sock.c
++++ b/src/quic_sock.c
+@@ -1221,7 +1221,7 @@ static int quic_alloc_accept_queues(void)
+ }
+ REGISTER_POST_CHECK(quic_alloc_accept_queues);
+ 
+-static int quic_deallocate_accept_queues(void)
++static void quic_deallocate_accept_queues(void)
+ {
+ 	int i;
+ 
+@@ -1230,7 +1230,5 @@ static int quic_deallocate_accept_queues(void)
+ 			tasklet_free(quic_accept_queues[i].tasklet);
+ 		free(quic_accept_queues);
+ 	}
+-
+-	return 1;
+ }
+ REGISTER_POST_DEINIT(quic_deallocate_accept_queues);
+diff --git a/src/shctx.c b/src/shctx.c
+index 2d44313..db87207 100644
+--- a/src/shctx.c
++++ b/src/shctx.c
+@@ -271,7 +271,6 @@ int shctx_init(struct shared_context **orig_shctx, int maxblocks, int blocksize,
+ 	struct shared_context *shctx;
+ 	int ret;
+ 	void *cur;
+-	int maptype = MAP_SHARED;
+ 	size_t totalsize = sizeof(struct shared_context) + extra + (maxblocks * (sizeof(struct shared_block) + blocksize));
+ 
+ 	if (maxblocks <= 0)
+@@ -281,8 +280,8 @@ int shctx_init(struct shared_context **orig_shctx, int maxblocks, int blocksize,
+ 	blocksize = (blocksize + sizeof(void *) - 1) & -sizeof(void *);
+ 	extra     = (extra     + sizeof(void *) - 1) & -sizeof(void *);
+ 
+-	shctx = (struct shared_context *)mmap(NULL, totalsize, PROT_READ | PROT_WRITE, maptype | MAP_ANON, -1, 0);
+-	if (!shctx || shctx == MAP_FAILED) {
++	shctx = ha_shared_alloc(totalsize);
++	if (!shctx) {
+ 		shctx = NULL;
+ 		ret = SHCTX_E_ALLOC_CACHE;
+ 		goto err;
+diff --git a/src/sink.c b/src/sink.c
+index c803135..700a1fc 100644
+--- a/src/sink.c
++++ b/src/sink.c
+@@ -829,6 +829,7 @@ static void sink_free(struct sink *sink)
+ 	if (!sink)
+ 		return;
+ 	if (sink->type == SINK_TYPE_BUFFER) {
++#ifdef HA_HAVE_MMAP
+ 		if (sink->store) {
+ 			size_t size = (ring_allocated_size(sink->ctx.ring) + 4095UL) & -4096UL;
+ 			void *area = ring_allocated_area(sink->ctx.ring);
+@@ -837,6 +838,7 @@ static void sink_free(struct sink *sink)
+ 			munmap(area, size);
+ 			ha_free(&sink->store);
+ 		}
++#endif
+ 		ring_free(sink->ctx.ring);
+ 	}
+ 	LIST_DEL_INIT(&sink->sink_list); // remove from parent list
+@@ -1060,6 +1062,7 @@ int cfg_parse_ring(const char *file, int linenum, char **args, int kwm)
+ 		}
+ 	}
+ 	else if (strcmp(args[0], "backing-file") == 0) {
++#ifdef HA_HAVE_MMAP
+ 		/* This tries to mmap file <file> for size <size> and to use it as a backing store
+ 		 * for ring <ring>. Existing data are delete. NULL is returned on error.
+ 		 */
+@@ -1117,6 +1120,11 @@ int cfg_parse_ring(const char *file, int linenum, char **args, int kwm)
+ 		/* never fails */
+ 		ring_free(cfg_sink->ctx.ring);
+ 		cfg_sink->ctx.ring = ring_make_from_area(area, size, 1);
++#else
++		ha_alert("parsing [%s:%d] : 'backing-file' is not supported on this platform (no mmap()).\n", file, linenum);
++		err_code |= ERR_ALERT | ERR_FATAL;
++		goto err;
++#endif
+ 	}
+ 	else if (strcmp(args[0],"server") == 0) {
+ 		if (!cfg_sink || (cfg_sink->type != SINK_TYPE_BUFFER)) {
+diff --git a/src/ssl_sock.c b/src/ssl_sock.c
+index 986e962..2ac711d 100644
+--- a/src/ssl_sock.c
++++ b/src/ssl_sock.c
+@@ -29,6 +29,7 @@
+ #include <dirent.h>
+ #include <errno.h>
+ #include <stdio.h>
++#include <spawn.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <unistd.h>
+@@ -4076,6 +4077,8 @@ int ssl_sock_passwd_cb(char *buf, int size, int rwflag, void *userdata)
+ 	int wstatus = 0;
+ 	int fd[2];
+ 	char *bufstart = buf;
++	extern char **environ;
++	posix_spawn_file_actions_t actions;
+ 	struct ckch_data *ckch_data = NULL;
+ 
+ 	struct passphrase_cb_data *data = userdata;
+@@ -4141,23 +4144,19 @@ int ssl_sock_passwd_cb(char *buf, int size, int rwflag, void *userdata)
+ 		return -1;
+ 	}
+ 
+-	pid = fork();
++	posix_spawn_file_actions_init(&actions);
++	if (posix_spawn_file_actions_adddup2(&actions, devnullfd, 0) != 0 ||
++	    posix_spawn_file_actions_adddup2(&actions, fd[1], 1) != 0 ||
++	    posix_spawnp(&pid, global_ssl.passphrase_cmd[0], &actions, NULL,
++	                 global_ssl.passphrase_cmd, environ) != 0)
++		pid = -1;
++	posix_spawn_file_actions_destroy(&actions);
+ 
+ 	switch(pid) {
+ 	case -1:
+-		ha_alert("ssl_sock_passwd_cb: could not fork");
++		ha_alert("ssl_sock_passwd_cb: could not run the external tool\n");
+ 		goto error;
+-	case 0:
+-		/* In child process, need to call external tool via execv to get
+-		 * passphrase */
+-		dup2(devnullfd, 0);
+-		dup2(fd[1], 1);
+-
+-		execvp(global_ssl.passphrase_cmd[0], global_ssl.passphrase_cmd);
+-		exit(1);
+-		break;
+ 	default:
+-		/* in parent */
+ 		/* Close write side of pipe, it won't be used by the parent */
+ 		close(fd[1]);
+ 
+diff --git a/src/stats-file.c b/src/stats-file.c
+index 9a7b136..6bfe10a 100644
+--- a/src/stats-file.c
++++ b/src/stats-file.c
+@@ -31,7 +31,9 @@
+ #include <haproxy/tools.h>
+ 
+ struct shm_stats_file_hdr *shm_stats_file_hdr = NULL;
++#ifdef HA_HAVE_MMAP
+ static int shm_stats_file_fd = -1;
++#endif
+ int shm_stats_file_slot = -1;
+ int shm_stats_file_max_objects = -1;
+ 
+@@ -478,6 +480,7 @@ void apply_stats_file(void)
+ 	fclose(file);
+ }
+ 
++#ifdef HA_HAVE_MMAP
+ /* returns 1 if <hdr> shm version is compatible with current version
+  * defined in stats-file-t.h or 0 if it is not compatible.
+  */
+@@ -1027,3 +1030,4 @@ static void cleanup_shm_stats_file(void)
+ 	}
+ }
+ REGISTER_POST_DEINIT(cleanup_shm_stats_file);
++#endif /* HA_HAVE_MMAP */

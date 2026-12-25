@@ -25,6 +25,7 @@ export { default as findutils } from "./findutils/recipe.ts";
 export { default as gawk } from "./gawk/recipe.ts";
 export { default as git } from "./git/recipe.ts";
 export { default as grep } from "./grep/recipe.ts";
+export { default as haproxy } from "./haproxy/recipe.ts";
 export { default as jq } from "./jq/recipe.ts";
 export { default as less } from "./less/recipe.ts";
 export { default as libarchive } from "./libarchive/recipe.ts";
