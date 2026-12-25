@@ -162,6 +162,20 @@ test("a run passes on the archives of the run it continues, but not published on
   assert.deepEqual(await readdir(join(out, "objects")), [archive]);
 });
 
+test("a damaged download is fetched again, wherever it was kept", async (t) => {
+  const directory = await temporary(t);
+  const finished = join(directory, "finished");
+  const url = new URL(`file://${join(directory, "source")}`);
+  await writeFile(url, "whole");
+  const hash = await memoryStore().put(new Blob(["whole"]));
+  await mkdir(join(finished, "objects"), { recursive: true });
+  await writeFile(join(finished, "objects", hash), "cut");
+  const store = ciStore({ built: directory, fetched: directory, finished: [finished] });
+  const targets = [{ name: "source", artifact: fetch(url, integrity(hash)) }];
+  assert.deepEqual(await buildAll(targets, { store }), [{ name: "source" }]);
+  assert.equal(await (await store.get(hash))!.text(), "whole");
+});
+
 test("a shared step runs once, and a failure stops only the packages that need it", async (t) => {
   const directory = await temporary(t);
   const store = ciStore({ built: directory, fetched: directory });
