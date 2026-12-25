@@ -8,7 +8,7 @@
 +        target_arch = "wasm32",
 +        target_os = "linux",
 +        target_env = "musl",
-+        target_vendor = "unknown",
++        target_vendor = "lowland",
 +    ))] {
 +        mod wasm32;
 +        pub use self::wasm32::*;
@@ -23,9 +23,9 @@
          target_arch = "loongarch64",
 -        // musl-linux ABI for wasm32 follows b64 convention
 -        target_arch = "wasm32",
-+        // WALI's wasm32-musl ABI follows b64. Lowland's vendor-unknown target
-+        // is selected explicitly by the b32 branch below.
-+        all(target_arch = "wasm32", not(target_vendor = "unknown")),
++        // WALI's wasm32-musl ABI follows b64. Lowland's wasm32 target is
++        // selected explicitly by the b32 branch below.
++        all(target_arch = "wasm32", not(target_vendor = "lowland")),
      ))] {
          mod b64;
          pub use self::b64::*;
@@ -39,7 +39,7 @@
 +            target_arch = "wasm32",
 +            target_os = "linux",
 +            target_env = "musl",
-+            target_vendor = "unknown",
++            target_vendor = "lowland",
 +        )
      ))] {
          mod b32;

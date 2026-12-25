@@ -5,7 +5,7 @@ diff --git a/build.rs b/build.rs
 
      let target = env::var("TARGET").unwrap();
      let windows = target.contains("windows");
-+    let wasm32_linux = target == "wasm32-unknown-linux-musl";
++    let wasm32_linux = target == "wasm32-lowland-linux-musl";
      let dst = PathBuf::from(env::var_os("OUT_DIR").unwrap());
      let include = dst.join("include");
      let mut cfg = cc::Build::new();
@@ -30,7 +30,7 @@ diff --git a/build.rs b/build.rs
 +            // The Unix process implementation is only used by SSH transports,
 +            // and this target has no fork. Do not compile it when the crate's
 +            // SSH feature is disabled.
-+            if env::var("TARGET").ok().as_deref() == Some("wasm32-unknown-linux-musl")
++            if env::var("TARGET").ok().as_deref() == Some("wasm32-lowland-linux-musl")
 +                && env::var_os("CARGO_FEATURE_SSH").is_none()
 +                && path.file_name().and_then(|name| name.to_str()) == Some("process.c")
 +                && path

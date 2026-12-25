@@ -1,29 +1,41 @@
 --- a/library/std/src/sys/pal/unix/stack_overflow.rs
 +++ b/library/std/src/sys/pal/unix/stack_overflow.rs
-@@ -26,7 +26,7 @@
- }
- 
+@@ -27,6 +27,12 @@
+
  #[cfg(all(
--    not(miri),
-+    not(any(miri, target_arch = "wasm32")),
+     not(miri),
++    not(all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland",
++    )),
      any(
          target_os = "linux",
          target_os = "freebsd",
-@@ -44,7 +44,7 @@
- // synchronization properties that we don't want to expose to user code,
+@@ -45,6 +51,12 @@
  // hence we disable it on miri.
  #[cfg(all(
--    not(miri),
-+    not(any(miri, target_arch = "wasm32")),
+     not(miri),
++    not(all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland",
++    )),
      any(
          target_os = "linux",
          target_os = "freebsd",
-@@ -635,7 +635,7 @@
- // is shipped with the OS):
+@@ -636,6 +648,12 @@
  // <https://github.com/apple/swift/blob/swift-5.10-RELEASE/stdlib/public/runtime/CrashHandlerMacOS.cpp>
  #[cfg(any(
--    miri,
-+    any(miri, target_arch = "wasm32"),
+     miri,
++    all(
++        target_arch = "wasm32",
++        target_os = "linux",
++        target_env = "musl",
++        target_vendor = "lowland",
++    ),
      not(any(
          target_os = "linux",
          target_os = "freebsd",
