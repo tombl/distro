@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Your devices in Linux</title>
+    <link rel="stylesheet" href="vendor/xterm/xterm.css" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        --line: light-dark(#d5d5da, #3a3a40);
+        --quiet: light-dark(#5c5c66, #a3a3ad);
+      }
+      body {
+        margin: 0;
+        height: 100vh;
+        display: grid;
+        grid-template: 1fr / 22rem 1fr;
+      }
+      main {
+        padding: 1.25rem;
+        overflow: auto;
+        border-right: 1px solid var(--line);
+      }
+      h1 {
+        font-size: 1.25rem;
+        margin: 0 0 0.5rem;
+      }
+      h2 {
+        font-size: 1rem;
+        margin: 0 0 0.5rem;
+      }
+      p {
+        margin: 0.5rem 0;
+        line-height: 1.45;
+      }
+      section {
+        margin-top: 1.25rem;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--line);
+      }
+      button {
+        font: inherit;
+        padding: 0.35rem 0.7rem;
+      }
+      code {
+        font-size: 0.85rem;
+      }
+      .try {
+        display: block;
+        width: 100%;
+        text-align: left;
+        margin-top: 0.4rem;
+        font-family: ui-monospace, monospace;
+        font-size: 0.8rem;
+      }
+      .status {
+        color: var(--quiet);
+        font-size: 0.9rem;
+        overflow-wrap: anywhere;
+      }
+      #terminal {
+        background: #000;
+        padding: 0.5rem;
+        min-width: 0;
+        overflow: hidden;
+      }
+      @media (max-width: 50rem) {
+        body {
+          grid-template: auto 60vh / 1fr;
+          height: auto;
+        }
+        main {
+          border-right: 0;
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "lowland/machine": "./lowland/dist/machine/index.js",
+          "lowland/guest": "./lowland/dist/guest/index.js"
+        }
+      }
+    </script>
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Your devices in Linux</h1>
+      <p>
+        Lend a device to the Linux on the right. Your browser asks which one. The commands below
+        type themselves into the terminal.
+      </p>
+      <p class="status" id="machine">Starting Linux…</p>
+      <section data-kind="serial">
+        <h2>Serial port</h2>
+        <button data-connect="real">Choose a port</button>
+        <button data-connect="fake">Use a fake one</button>
+        <p class="status"></p>
+      </section>
+      <section data-kind="usb">
+        <h2>USB device</h2>
+        <button data-connect="real">Choose a device</button>
+        <button data-connect="fake">Use a fake one</button>
+        <p class="status"></p>
+      </section>
+    </main>
+    <div id="terminal"></div>
+  </body>
+</html>
