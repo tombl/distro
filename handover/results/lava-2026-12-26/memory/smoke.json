@@ -1,0 +1,293 @@
+{
+ "steps": {
+  "shell": {
+   "counted, MiB": 2170,
+   "resident, MiB": 588,
+   "threads": 88,
+   "memories": [
+    116,
+    17,
+    10,
+    9,
+    9,
+    9,
+    9,
+    8,
+    8,
+    8
+   ],
+   "owners": {
+    "malloc and other": [
+     790,
+     924,
+     189
+    ],
+    "V8 code range": [
+     512,
+     1,
+     1
+    ],
+    "thread stacks": [
+     432,
+     54,
+     2
+    ],
+    "wasm memories": [
+     203,
+     10,
+     64
+    ],
+    "disk image": [
+     136,
+     1,
+     136
+    ],
+    "JS heaps": [
+     75,
+     10,
+     60
+    ],
+    "wasm code": [
+     17,
+     2,
+     6
+    ],
+    "array buffers": [
+     4,
+     3,
+     2
+    ],
+    "files": [
+     1,
+     83,
+     1
+    ]
+   }
+  },
+  "code": {
+   "counted, MiB": 4998,
+   "resident, MiB": 1790,
+   "threads": 119,
+   "memories": [
+    928,
+    273,
+    220,
+    143,
+    17,
+    10,
+    9,
+    9,
+    9,
+    9,
+    8,
+    8,
+    8,
+    8
+   ],
+   "owners": {
+    "wasm memories": [
+     1658,
+     14,
+     575
+    ],
+    "malloc and other": [
+     1595,
+     1684,
+     531
+    ],
+    "V8 code range": [
+     512,
+     1,
+     8
+    ],
+    "thread stacks": [
+     472,
+     59,
+     2
+    ],
+    "JS heaps": [
+     364,
+     317,
+     324
+    ],
+    "disk image": [
+     136,
+     1,
+     136
+    ],
+    "wasm code": [
+     136,
+     397,
+     47
+    ],
+    "array buffers": [
+     122,
+     66,
+     17
+    ],
+    "files": [
+     1,
+     83,
+     1
+    ]
+   }
+  },
+  "typescript": {
+   "counted, MiB": 6627,
+   "resident, MiB": 2340,
+   "threads": 149,
+   "memories": [
+    928,
+    286,
+    273,
+    143,
+    132,
+    131,
+    124,
+    103,
+    17,
+    16,
+    16,
+    12,
+    10,
+    9,
+    9,
+    9,
+    9,
+    8,
+    8,
+    8,
+    8,
+    1
+   ],
+   "owners": {
+    "malloc and other": [
+     2540,
+     2795,
+     694
+    ],
+    "wasm memories": [
+     2261,
+     22,
+     895
+    ],
+    "V8 code range": [
+     512,
+     1,
+     10
+    ],
+    "thread stacks": [
+     464,
+     58,
+     2
+    ],
+    "JS heaps": [
+     437,
+     393,
+     379
+    ],
+    "wasm code": [
+     148,
+     573,
+     53
+    ],
+    "disk image": [
+     136,
+     1,
+     136
+    ],
+    "array buffers": [
+     124,
+     66,
+     17
+    ],
+    "files": [
+     1,
+     83,
+     1
+    ]
+   }
+  },
+  "readme": {
+   "counted, MiB": 8123,
+   "resident, MiB": 2861,
+   "threads": 165,
+   "memories": [
+    928,
+    323,
+    273,
+    229,
+    228,
+    147,
+    143,
+    124,
+    115,
+    105,
+    17,
+    16,
+    16,
+    10,
+    9,
+    9,
+    9,
+    9,
+    9,
+    8,
+    8,
+    8,
+    8,
+    1
+   ],
+   "owners": {
+    "malloc and other": [
+     3381,
+     3889,
+     763
+    ],
+    "wasm memories": [
+     2751,
+     24,
+     1173
+    ],
+    "JS heaps": [
+     574,
+     524,
+     510
+    ],
+    "V8 code range": [
+     512,
+     1,
+     13
+    ],
+    "thread stacks": [
+     464,
+     58,
+     2
+    ],
+    "wasm code": [
+     166,
+     711,
+     70
+    ],
+    "array buffers": [
+     138,
+     73,
+     30
+    ],
+    "disk image": [
+     136,
+     1,
+     136
+    ],
+    "files": [
+     1,
+     83,
+     1
+    ]
+   }
+  }
+ },
+ "processes": [
+  "1 1 /init"
+ ]
+}

@@ -1,0 +1,313 @@
+{
+ "flags": "",
+ "steps": {
+  "shell": {
+   "counted, MiB": 1910,
+   "resident, MiB": 542,
+   "threads": 64,
+   "memories": [
+    116,
+    17,
+    10,
+    9,
+    9,
+    9,
+    9,
+    8,
+    8,
+    8
+   ],
+   "owners": {
+    "V8 code range": [
+     512,
+     1,
+     1
+    ],
+    "thread stacks": [
+     504,
+     63,
+     0
+    ],
+    "malloc and other": [
+     475,
+     818,
+     154
+    ],
+    "wasm memories": [
+     203,
+     10,
+     59
+    ],
+    "disk image": [
+     136,
+     1,
+     136
+    ],
+    "JS heaps": [
+     58,
+     10,
+     47
+    ],
+    "wasm code": [
+     17,
+     2,
+     6
+    ],
+    "array buffers": [
+     4,
+     3,
+     2
+    ],
+    "files": [
+     1,
+     83,
+     1
+    ]
+   }
+  },
+  "code": {
+   "counted, MiB": 4423,
+   "resident, MiB": 1828,
+   "threads": 102,
+   "memories": [
+    464,
+    293,
+    228,
+    143,
+    17,
+    10,
+    9,
+    9,
+    9,
+    9,
+    8,
+    8,
+    8,
+    8
+   ],
+   "owners": {
+    "wasm memories": [
+     1224,
+     14,
+     585
+    ],
+    "malloc and other": [
+     1077,
+     1611,
+     510
+    ],
+    "thread stacks": [
+     808,
+     101,
+     0
+    ],
+    "V8 code range": [
+     512,
+     1,
+     8
+    ],
+    "JS heaps": [
+     364,
+     312,
+     326
+    ],
+    "array buffers": [
+     164,
+     88,
+     63
+    ],
+    "wasm code": [
+     137,
+     417,
+     47
+    ],
+    "disk image": [
+     136,
+     1,
+     136
+    ],
+    "files": [
+     1,
+     83,
+     1
+    ]
+   }
+  },
+  "typescript": {
+   "counted, MiB": 6734,
+   "resident, MiB": 2505,
+   "threads": 125,
+   "memories": [
+    928,
+    298,
+    285,
+    161,
+    144,
+    143,
+    124,
+    103,
+    17,
+    16,
+    16,
+    10,
+    9,
+    9,
+    9,
+    9,
+    8,
+    8,
+    8,
+    8,
+    1
+   ],
+   "owners": {
+    "wasm memories": [
+     2315,
+     21,
+     943
+    ],
+    "malloc and other": [
+     2056,
+     3023,
+     730
+    ],
+    "thread stacks": [
+     944,
+     118,
+     0
+    ],
+    "V8 code range": [
+     512,
+     1,
+     11
+    ],
+    "JS heaps": [
+     443,
+     353,
+     379
+    ],
+    "array buffers": [
+     165,
+     88,
+     24
+    ],
+    "wasm code": [
+     156,
+     587,
+     59
+    ],
+    "disk image": [
+     136,
+     1,
+     136
+    ],
+    "files": [
+     1,
+     83,
+     1
+    ]
+   }
+  },
+  "readme": {
+   "counted, MiB": 7639,
+   "resident, MiB": 2829,
+   "threads": 143,
+   "memories": [
+    928,
+    299,
+    289,
+    229,
+    229,
+    147,
+    143,
+    124,
+    114,
+    105,
+    17,
+    16,
+    16,
+    10,
+    9,
+    9,
+    9,
+    9,
+    9,
+    8,
+    8,
+    8,
+    8,
+    1
+   ],
+   "owners": {
+    "wasm memories": [
+     2745,
+     24,
+     1175
+    ],
+    "malloc and other": [
+     2235,
+     3335,
+     742
+    ],
+    "thread stacks": [
+     1104,
+     138,
+     0
+    ],
+    "JS heaps": [
+     568,
+     508,
+     502
+    ],
+    "V8 code range": [
+     512,
+     1,
+     13
+    ],
+    "array buffers": [
+     172,
+     91,
+     31
+    ],
+    "wasm code": [
+     167,
+     721,
+     69
+    ],
+    "disk image": [
+     136,
+     1,
+     136
+    ],
+    "files": [
+     1,
+     83,
+     1
+    ]
+   }
+  }
+ },
+ "processes": [
+  "1:1:/init",
+  "110:1:viewhttp://localhost:9888/?folder=/root/project",
+  "118:12:nodeout/bootstrap-fork--type=fileWatcher",
+  "124:11:node--dns-result-order=ipv4firstout/bootstrap-fork--type=extensionHost--transfo",
+  "180:6:nodejson-language-features/server/dist/node/jsonServerMain--node-ipc--clientProce",
+  "187:6:node--max-old-space-size=3072node_modules/typescript/lib/tsserver.js--serverMode",
+  "188:6:node--max-old-space-size=3072node_modules/typescript/lib/tsserver.js--useInferred",
+  "204:6:nodenode_modules/typescript/lib/typingsInstaller.js--globalTypingsCacheLocation/r",
+  "218:11:nodeout/bootstrap-fork--type=ptyHost--logsPath/root/.vscode-server-oss/data/log",
+  "228:1:/bin/sh",
+  "242:6:nodemarkdown-language-features/dist/serverWorkerMain--node-ipc--clientProcessId=1",
+  "33:1:/init",
+  "34:2:/init",
+  "39:1:/bin/sh/init",
+  "45:1:httpd-f-p8080-h/www",
+  "46:1:httpd-f-p8081-h/www",
+  "51:1:viewhttp://localhost:8080/workspace/?pid=51",
+  "61:1:terminal",
+  "62:1:/bin/sh-il",
+  "86:10:nodeout/server-main.js--host0.0.0.0--port9888--without-connection-token--acce",
+  ""
+ ]
+}

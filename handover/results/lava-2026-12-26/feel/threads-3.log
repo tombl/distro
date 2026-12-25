@@ -1,0 +1,10 @@
+file:///home/tom/.t3/worktrees/distro/vscode/experiments/code/measure/feel.mjs:31
+    if (since(start) > 60_000) throw new Error("no new error shown");
+                                     ^
+
+Error: no new error shown
+    at mistake (file:///home/tom/.t3/worktrees/distro/vscode/experiments/code/measure/feel.mjs:31:38)
+    at async mistakes (file:///home/tom/.t3/worktrees/distro/vscode/experiments/code/measure/feel.mjs:39:42)
+    at async file:///home/tom/.t3/worktrees/distro/vscode/experiments/code/measure/feel.mjs:68:47
+
+Node.js v26.15.0
