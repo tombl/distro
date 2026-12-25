@@ -679,6 +679,7 @@ function worker_imports(
     boot: {
       get_devicetree: unavailable,
       get_initramfs: unavailable,
+      get_initrd: unavailable,
     },
     user: user.imports,
     kernel: kernel_imports({
