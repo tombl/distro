@@ -89,6 +89,7 @@
 
 ### Fixed
 
+- Clang in a guest can replace a program while it is running.
 - Made machine shutdown, virtio reset, in-flight queue handling, and device
   cleanup safe and deterministic.
 - Fixed SMP synchronization and stale shared-memory views during cross-worker
