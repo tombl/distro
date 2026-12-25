@@ -118,8 +118,8 @@ crates, and prefers versions with a patch here if there is no `Cargo.lock`.
 - A panic ends the program, so `catch_unwind()` can't recover from one. `cargo
   test` runs each test in a process of its own.
 - Procedural macros run as programs. There is no `dlopen()`.
-- tokio refuses its `net`, `fs`, `process`, `signal` and `rt-multi-thread`
-  features on WebAssembly.
+- tokio works in full in the versions with a patch. Others refuse their `net`,
+  `fs`, `process`, `signal` and `rt-multi-thread` features on WebAssembly.
 
 ## Find out why a build fails
 

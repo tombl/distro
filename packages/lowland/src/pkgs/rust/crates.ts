@@ -316,6 +316,26 @@ const PORTS: readonly Port[] = [
     checksum: "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840",
     patches: ["tar"],
   },
+  // Its net, fs, process, signal and rt-multi-thread features work here. Upstream
+  // allows them on Emscripten, but on no other WebAssembly target.
+  {
+    name: "tokio",
+    version: "1.46.1",
+    checksum: "0cc3a2344dafbe23a245241fe8b09735b521110d30fcefbbd5feb1797ca35d17",
+    patches: ["tokio-1.46"],
+  },
+  {
+    name: "tokio",
+    version: "1.54.1",
+    checksum: "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3",
+    patches: ["tokio"],
+  },
+  {
+    name: "tokio",
+    version: "1.55.0",
+    checksum: "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e",
+    patches: ["tokio"],
+  },
 ];
 
 // The digits a compatible update can't change, by Cargo's rules, and the rest.

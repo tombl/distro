@@ -1,0 +1,21 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -809,7 +809,7 @@
+ [target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dev-dependencies.rand]
+ version = "0.9"
+ 
+-[target.'cfg(not(target_family = "wasm"))'.dependencies.socket2]
++[target.'cfg(any(not(target_family = "wasm"), target_os = "linux"))'.dependencies.socket2]
+ version = "0.5.5"
+ features = ["all"]
+ optional = true
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -463,6 +463,7 @@
+ #[cfg(all(
+     not(tokio_unstable),
+     target_family = "wasm",
++    not(target_os = "linux"),
+     any(
+         feature = "fs",
+         feature = "io-std",
