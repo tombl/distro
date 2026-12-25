@@ -81,6 +81,12 @@ guest_test("guest", async (t, fixture) => {
     assert.deepEqual(status, { success: true, code: 0, signal: null });
     assert.equal(error.byteLength, 0);
   });
+
+  await t.test("mounts /dev/shm", async () => {
+    // Every user can create files there, and nobody else's can be removed.
+    assert.match(await guest.fs.readTextFile("/proc/mounts"), /^tmpfs \/dev\/shm tmpfs /m);
+    assert.equal((await guest.fs.stat("/dev/shm")).mode & 0o7777, 0o1777);
+  });
 });
 
 guest_test("root discovery", async (_t, fixture) => {
