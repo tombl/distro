@@ -1,0 +1,83 @@
+diff --git a/src/dnsmasq.c b/src/dnsmasq.c
+index adaa692..bb52a27 100644
+--- a/src/dnsmasq.c
++++ b/src/dnsmasq.c
+@@ -602,6 +602,7 @@ int main (int argc, char **argv)
+       if (chdir("/") != 0)
+ 	die(_("cannot chdir to filesystem root: %s"), NULL, EC_MISC); 
+ 
++#ifndef __wasm__ /* Without fork(), stay in the foreground. */
+       if (!option_bool(OPT_NO_FORK))
+ 	{
+ 	  pid_t pid;
+@@ -641,6 +642,7 @@ int main (int argc, char **argv)
+ 	  if (pid != 0)
+ 	    _exit(0);
+ 	}
++#endif
+             
+       /* write pidfile _after_ forking ! */
+       if (daemon->runfile)
+@@ -2008,6 +2010,43 @@ static void check_dns_listeners(time_t now)
+ 	}
+ }
+ 
++#ifdef __wasm__
++/* A process here starts in a function: there is no fork(). The child is a copy
++   of the parent, so it can use the objects that this points to. */
++#include <sched.h>
++
++struct tcp_child {
++  int confd, auth_dns, *pipefd;
++  time_t now;
++  struct iovec *tcpbuff;
++  union mysockaddr *tcp_addr;
++  struct in_addr netmask;
++};
++
++static int tcp_child(void *arg)
++{
++  struct tcp_child *c = arg;
++  unsigned char a = 0;
++  int flags;
++
++  /* See the comment about the netlink socket in do_tcp_connection() */
++  close(daemon->netlinkfd);
++  read_write(c->pipefd[1], &a, 1, RW_WRITE);
++  alarm(CHILD_LIFETIME);
++  close(c->pipefd[0]);
++  daemon->pipe_to_parent = c->pipefd[1];
++
++  if ((flags = fcntl(c->confd, F_GETFL, 0)) != -1)
++    while(retry_send(fcntl(c->confd, F_SETFL, flags & ~O_NONBLOCK)));
++
++  tcp_request(c->confd, c->now, c->tcpbuff, c->tcp_addr, c->netmask, c->auth_dns);
++
++  close(daemon->pipe_to_parent);
++  flush_log();
++  _exit(0);
++}
++#endif
++
+ static void do_tcp_connection(struct listener *listener, time_t now, int slot)
+ {
+   int confd;
+@@ -2125,7 +2164,17 @@ static void do_tcp_connection(struct listener *listener, time_t now, int slot)
+       if (pipe(pipefd) == -1)
+ 	goto closeconandreturn; /* pipe failed */
+ 
+-      if ((p = fork()) == -1)
++#ifdef __wasm__
++      {
++	static char stack[256 * 1024] __attribute__((aligned(16)));
++	struct tcp_child child = { confd, auth_dns, pipefd, now, &tcpbuff, &tcp_addr, netmask };
++
++	p = clone(tcp_child, stack + sizeof(stack), SIGCHLD, &child);
++      }
++#else
++      p = fork();
++#endif
++      if (p == -1)
+ 	{
+ 	  /* fork failed */
+ 	  close(pipefd[0]);
