@@ -1,0 +1,7 @@
+#!/bin/sh
+mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys
+mkdir -p /dev/shm /tmp /run; mount -t tmpfs tmp /dev/shm; mount -t tmpfs tmp /tmp; mount -t tmpfs tmp /run
+export PATH=/bin
+ls -l /dev/dri /dev/fb0 /dev/udmabuf /dev/input 2>&1
+[ -x /start ] && . /start
+exec sh

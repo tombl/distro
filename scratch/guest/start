@@ -1,0 +1,1 @@
+export XDG_RUNTIME_DIR=/run LIBSEAT_BACKEND=noop WLR_RENDERER=pixman

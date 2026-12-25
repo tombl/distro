@@ -1,0 +1,24 @@
+From 8b456938a8ce1fadff80110ee08796e8f23362c0 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 10:10:12 +0000
+Subject: [PATCH 2/2] wasm: defconfig: enable udmabuf
+
+---
+ arch/wasm/configs/defconfig | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/wasm/configs/defconfig b/arch/wasm/configs/defconfig
+index b4433d23bd5b..20a52444beec 100644
+--- a/arch/wasm/configs/defconfig
++++ b/arch/wasm/configs/defconfig
+@@ -48,6 +48,7 @@ CONFIG_DRM_VIRTIO_GPU=y
+ CONFIG_FB=y
+ # CONFIG_FRAMEBUFFER_CONSOLE is not set
+ # CONFIG_USB_SUPPORT is not set
++CONFIG_UDMABUF=y
+ # CONFIG_VHOST_MENU is not set
+ CONFIG_EXT2_FS=y
+ CONFIG_EXT4_FS=y
+-- 
+2.55.0
+

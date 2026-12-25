@@ -1,0 +1,103 @@
+diff --git a/distro/by-name/basic-init/package.nix b/distro/by-name/basic-init/package.nix
+index a84fe794..b0dc080a 100644
+--- a/distro/by-name/basic-init/package.nix
++++ b/distro/by-name/basic-init/package.nix
+@@ -237,6 +237,7 @@ in
+       malloc = installedCheck { name = "malloc"; };
+       malloc-failure = installedCheck { name = "malloc-failure"; };
+       malloc-thread = installedCheck { name = "malloc-thread"; };
++      memfd = installedCheck { name = "memfd"; };
+       memory-abi = memoryAbiCheck;
+       named-semaphore = namedSemaphoreCheck;
+       proc-self-mem = installedCheck { name = "proc-self-mem"; };
+diff --git a/distro/by-name/basic-init/tests/memfd.c b/distro/by-name/basic-init/tests/memfd.c
+new file mode 100644
+index 00000000..e39fb5e0
+--- /dev/null
++++ b/distro/by-name/basic-init/tests/memfd.c
+@@ -0,0 +1,85 @@
++#define _GNU_SOURCE
++#include "test.h"
++
++#include <fcntl.h>
++#include <linux/memfd.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++/* musl does not declare it yet. */
++int memfd_create(const char *name, unsigned flags);
++
++static int sealed(int seal)
++{
++	int fd = memfd_create("test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
++
++	if (fd == -1)
++		test_perror("memfd_create");
++	if (ftruncate(fd, 1000) == -1)
++		test_perror("ftruncate");
++	if (fcntl(fd, F_ADD_SEALS, seal) == -1)
++		test_perror("F_ADD_SEALS");
++	if (fcntl(fd, F_GET_SEALS) != seal)
++		test_fail("F_GET_SEALS did not return the seal that was added");
++	return fd;
++}
++
++static void refused(long result, const char *what)
++{
++	if (result != -1 || errno != EPERM)
++		test_fail(what);
++	errno = 0;
++}
++
++int main(void)
++{
++	char buffer[4];
++	struct stat st;
++	int fd;
++
++	fd = memfd_create("test", MFD_CLOEXEC);
++	if (fd == -1)
++		test_perror("memfd_create");
++	if (ftruncate(fd, 200000) == -1)
++		test_perror("ftruncate");
++	if (pwrite(fd, "end", 3, 199999) != 3)
++		test_perror("pwrite");
++	if (fstat(fd, &st) == -1)
++		test_perror("fstat");
++	if (st.st_size != 200002)
++		test_fail("a write past the end did not grow the file");
++	if (pread(fd, buffer, 4, 199998) != 4)
++		test_perror("pread");
++	if (memcmp(buffer, "\0end", 4) != 0)
++		test_fail("the file read back the wrong data");
++	refused(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK),
++		"sealed a file made without MFD_ALLOW_SEALING");
++	close(fd);
++
++	fd = sealed(F_SEAL_SHRINK);
++	refused(ftruncate(fd, 999), "shrank a file sealed against it");
++	if (ftruncate(fd, 1001) == -1)
++		test_perror("grow a file sealed against shrinking");
++	close(fd);
++
++	fd = sealed(F_SEAL_GROW);
++	refused(ftruncate(fd, 1001), "grew a file sealed against it");
++	refused(pwrite(fd, "end", 3, 998), "a write grew a file sealed against it");
++	refused(fallocate(fd, 0, 0, 1001), "fallocate grew a file sealed against it");
++	if (pwrite(fd, "end", 3, 997) != 3)
++		test_perror("write up to the end of a file sealed against growing");
++	close(fd);
++
++	fd = sealed(F_SEAL_WRITE);
++	refused(pwrite(fd, "x", 1, 0), "wrote to a file sealed against it");
++	if (pread(fd, buffer, 4, 0) != 4)
++		test_perror("read a file sealed against writing");
++	close(fd);
++
++	fd = sealed(F_SEAL_SEAL);
++	refused(fcntl(fd, F_ADD_SEALS, F_SEAL_WRITE),
++		"added a seal to a file sealed against it");
++	close(fd);
++
++	test_pass();
++}

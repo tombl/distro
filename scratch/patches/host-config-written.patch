@@ -1,0 +1,100 @@
+diff --git a/packages/lowland/src/machine/bus.ts b/packages/lowland/src/machine/bus.ts
+index b25d52f9..7aab87a1 100644
+--- a/packages/lowland/src/machine/bus.ts
++++ b/packages/lowland/src/machine/bus.ts
+@@ -43,6 +43,12 @@ export class VirtioBus {
+       device.attach({ memory, trigger_irq, on_error }),
+     );
+     const at = (dev: number) => connected[dev]!;
++    const finish = (done: number) => {
++      if (!done) return;
++      const word = new Int32Array(memory.buffer, done >>> 0, 1);
++      Atomics.store(word, 0, 1);
++      Atomics.notify(word, 0);
++    };
+ 
+     return {
+       set_features: (dev, features) => at(dev).set_features(features),
+@@ -58,12 +64,11 @@ export class VirtioBus {
+         void at(dev)
+           .reset()
+           .catch(on_error)
+-          .finally(() => {
+-            if (!done) return;
+-            const word = new Int32Array(memory.buffer, done >>> 0, 1);
+-            Atomics.store(word, 0, 1);
+-            Atomics.notify(word, 0);
+-          });
++          .finally(() => finish(done));
++      },
++      config_written: (dev, done) => {
++        at(dev).config_written?.();
++        finish(done);
+       },
+     };
+   }
+diff --git a/packages/lowland/src/machine/wasm.ts b/packages/lowland/src/machine/wasm.ts
+index 18256bb0..b21822c7 100644
+--- a/packages/lowland/src/machine/wasm.ts
++++ b/packages/lowland/src/machine/wasm.ts
+@@ -244,6 +244,8 @@ export interface Imports {
+     setup(dev: number, config_irq: number, config_addr: number, config_len: number): void;
+     /** `done` is a guest word set to 1 once the device has finished with guest memory. */
+     reset(dev: number, done: number): void;
++    /** `done` is set to 1 once the device has seen the driver's config write. */
++    config_written(dev: number, done: number): void;
+ 
+     enable_vring(dev: number, vq: number, size: number, desc_addr: number, irq: number): void;
+     disable_vring(dev: number, vq: number): void;
+diff --git a/packages/lowland/src/machine/worker.ts b/packages/lowland/src/machine/worker.ts
+index 060c9c0d..303da22f 100644
+--- a/packages/lowland/src/machine/worker.ts
++++ b/packages/lowland/src/machine/worker.ts
+@@ -738,6 +738,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
+       set_features: unavailable,
+       setup: unavailable,
+       reset: unavailable,
++      config_written: unavailable,
+       enable_vring: unavailable,
+       disable_vring: unavailable,
+       notify: unavailable,
+diff --git a/packages/lowland/src/virtio/device.ts b/packages/lowland/src/virtio/device.ts
+index 69538941..79a4589c 100644
+--- a/packages/lowland/src/virtio/device.ts
++++ b/packages/lowland/src/virtio/device.ts
+@@ -16,6 +16,8 @@ export interface ConnectedVirtioDevice {
+   enable_queue(vq: number, size: number, descriptor_address: number, irq: number): void;
+   disable_queue(vq: number): void;
+   notify(vq: number): void;
++  /** The driver wrote to the config space. Absent if the device ignores that. */
++  config_written?(): void;
+   /** Settles once the device has finished with the guest memory it was given. */
+   reset(): Promise<void>;
+ }
+@@ -122,6 +124,12 @@ export abstract class VirtioDevice implements BusDevice {
+    */
+   protected abstract kick(vq: number, queue: Virtqueue): void | PromiseLike<void>;
+ 
++  /**
++   * The driver wrote to its config space, which `config` now holds. Changes
++   * made to `config` here are what the driver reads next.
++   */
++  protected config_written(): void {}
++
+   /** The guest reset the device: drop guest-owned state, keep host state. */
+   protected reset(): void {}
+ 
+@@ -290,6 +298,13 @@ export abstract class VirtioDevice implements BusDevice {
+         queues[vq]!.pending = true;
+         void drain(vq);
+       },
++      config_written: () => {
++        if (!this.#attached || this.#stopped) return;
++        const { config } = this.#attached;
++        this.config.set(config.subarray(0, this.config.length));
++        this.config_written();
++        config.set(this.config);
++      },
+       reset: () => {
+         for (const state of queues) {
+           state.queue = undefined;

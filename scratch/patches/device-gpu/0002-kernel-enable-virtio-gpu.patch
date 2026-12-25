@@ -1,0 +1,27 @@
+From 730a7d76184bdb3f46a7059517aedb2b3dfb2ab6 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 10:31:42 +0000
+Subject: [PATCH 2/2] kernel: enable virtio-gpu
+
+---
+ distro/by-name/linux/package.nix | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/distro/by-name/linux/package.nix b/distro/by-name/linux/package.nix
+index fabecec8..cb172019 100644
+--- a/distro/by-name/linux/package.nix
++++ b/distro/by-name/linux/package.nix
+@@ -10,8 +10,8 @@
+     passthru.commitDate = "2026-12-25";
+     owner = "tombl";
+     repo = "linux";
+-    rev = "be70ec941bbfd40ba83c594208922bc4f46b2f22";
+-    hash = "sha256-/LvqUlbt1pDAVmhSabDmGabdrbi/gkcI66260ZbZeNs=";
++    rev = "f79254008f6e6d12e5cd619c3d0066e365743940";
++    hash = "sha256-CszDxQ9Q1OXqoz2cyXBNbf0DLh02c3MueCx4Y2RvmPc=";
+   },
+ }:
+ 
+-- 
+2.55.0
+

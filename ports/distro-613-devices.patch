@@ -1,0 +1,1196 @@
+diff --git a/packages/lowland/package.json b/packages/lowland/package.json
+index ec759b18..fc795f2f 100644
+--- a/packages/lowland/package.json
++++ b/packages/lowland/package.json
+@@ -36,6 +36,10 @@
+       "types": "./dist/browser/fs.d.ts",
+       "default": "./dist/browser/fs.js"
+     },
++    "./browser/display": {
++      "types": "./dist/browser/display.d.ts",
++      "default": "./dist/browser/display.js"
++    },
+     "./node": {
+       "types": "./dist/node/fs.d.ts",
+       "default": "./dist/node/fs.js"
+diff --git a/packages/lowland/src/browser/display.ts b/packages/lowland/src/browser/display.ts
+new file mode 100644
+index 00000000..627cb744
+--- /dev/null
++++ b/packages/lowland/src/browser/display.ts
+@@ -0,0 +1,192 @@
++// SPDX-License-Identifier: MIT
++
++/// <reference lib="dom" />
++
++import { assert } from "../assert.ts";
++import type { DisplaySink } from "../devices/gpu.ts";
++import type { EvdevEvent, InputDevices } from "../devices/input.ts";
++import {
++  ABS_MAX,
++  ABS_MT_POSITION_X,
++  ABS_MT_POSITION_Y,
++  ABS_MT_SLOT,
++  ABS_MT_TRACKING_ID,
++  ABS_X,
++  ABS_Y,
++  BTN_TOUCH,
++  EV_ABS,
++  EV_KEY,
++  EV_REL,
++  REL_HWHEEL,
++  REL_HWHEEL_HI_RES,
++  REL_WHEEL,
++  REL_WHEEL_HI_RES,
++  TOUCH_SLOTS,
++  buttons,
++  keys,
++} from "../devices/input_codes.ts";
++
++/** Draws a GPU device's output on a canvas, resizing it to the guest's mode. */
++export function canvasSink(canvas: HTMLCanvasElement | OffscreenCanvas): DisplaySink {
++  const context = canvas.getContext("2d", { alpha: false }) as
++    | CanvasRenderingContext2D
++    | OffscreenCanvasRenderingContext2D
++    | null;
++  assert(context, "the canvas already has another kind of context");
++  return {
++    present(picture, { x, y, width, height }) {
++      const image = new ImageData(picture.data, picture.width);
++      if (canvas.width !== image.width || canvas.height !== image.height) {
++        canvas.width = image.width;
++        canvas.height = image.height;
++        context.putImageData(image, 0, 0);
++        return;
++      }
++      context.putImageData(image, 0, 0, x, y, width, height);
++    },
++    blank() {
++      context.clearRect(0, 0, canvas.width, canvas.height);
++    },
++    cursor(image, hot_x, hot_y) {
++      // Only an element has a pointer over it; a worker's canvas does not.
++      if (!("style" in canvas)) return;
++      if (!image) {
++        canvas.style.cursor = "none";
++        return;
++      }
++      const picture = document.createElement("canvas");
++      picture.width = image.width;
++      picture.height = image.height;
++      picture.getContext("2d")!.putImageData(new ImageData(image.data, image.width), 0, 0);
++      canvas.style.cursor = `url(${picture.toDataURL()}) ${hot_x} ${hot_y}, default`;
++    },
++  };
++}
++
++const PIXELS_PER_NOTCH = 100;
++const LINES_PER_NOTCH = 3;
++
++/**
++ * Sends an element's browser events to `devices` until `signal` aborts. The
++ * element is made focusable, and takes the keyboard when it is clicked.
++ */
++export function forwardInput(
++  element: HTMLElement,
++  devices: InputDevices,
++  { signal }: { signal?: AbortSignal } = {},
++) {
++  const { keyboard, pointer, touch } = devices;
++  const down = new Set<number>();
++  const slots = new Map<number, number>();
++  let tracking_id = 0;
++  // evdev wheel events are whole notches, with 120ths beside them.
++  const wheel = { x: 0, y: 0 };
++
++  if (element.tabIndex < 0) element.tabIndex = 0;
++  element.style.touchAction = "none";
++
++  const position = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
++    const box = element.getBoundingClientRect();
++    const scale = (value: number, size: number) =>
++      Math.round(Math.min(Math.max(value / size, 0), 1) * ABS_MAX);
++    return [scale(clientX - box.left, box.width), scale(clientY - box.top, box.height)] as const;
++  };
++  const key = (event: KeyboardEvent) => {
++    const code = keys[event.code];
++    if (code === undefined) return;
++    event.preventDefault();
++    // The guest repeats held keys itself.
++    if (event.repeat) return;
++    if (event.type === "keydown") down.add(code);
++    else down.delete(code);
++    keyboard.send([[EV_KEY, code, event.type === "keydown" ? 1 : 0]]);
++  };
++  const release_keys = () => {
++    keyboard.send([...down].map((code) => [EV_KEY, code, 0] as const));
++    down.clear();
++  };
++
++  const point = (event: PointerEvent) => {
++    const [x, y] = position(event);
++    if (event.pointerType === "touch") {
++      touch_point(event, x, y);
++      return;
++    }
++    const events: EvdevEvent[] = [
++      [EV_ABS, ABS_X, x],
++      [EV_ABS, ABS_Y, y],
++    ];
++    // Buttons pressed while another is held arrive as moves, not as downs.
++    const button = buttons[event.button];
++    if (button !== undefined) {
++      const mask = [1, 4, 2, 8, 16][event.button]!;
++      const pressed = (event.buttons & mask) !== 0;
++      events.push([EV_KEY, button, pressed ? 1 : 0]);
++      if (pressed) {
++        element.focus();
++        element.setPointerCapture(event.pointerId);
++      }
++      event.preventDefault();
++    }
++    pointer.send(events);
++  };
++  const touch_point = (event: PointerEvent, x: number, y: number) => {
++    const { type, pointerId } = event;
++    event.preventDefault();
++    let slot = slots.get(pointerId);
++    const events: EvdevEvent[] = [];
++    if (type === "pointerdown") {
++      element.focus();
++      const used = new Set(slots.values());
++      slot = Array.from({ length: TOUCH_SLOTS }, (_, i) => i).find((i) => !used.has(i));
++      if (slot === undefined) return;
++      slots.set(pointerId, slot);
++      tracking_id = (tracking_id + 1) & 0xffff;
++      events.push([EV_ABS, ABS_MT_SLOT, slot], [EV_ABS, ABS_MT_TRACKING_ID, tracking_id]);
++      if (slots.size === 1) events.push([EV_KEY, BTN_TOUCH, 1]);
++    } else {
++      if (slot === undefined) return;
++      events.push([EV_ABS, ABS_MT_SLOT, slot]);
++    }
++    if (type === "pointerup" || type === "pointercancel") {
++      slots.delete(pointerId);
++      events.push([EV_ABS, ABS_MT_TRACKING_ID, -1]);
++      if (slots.size === 0) events.push([EV_KEY, BTN_TOUCH, 0]);
++    } else {
++      events.push([EV_ABS, ABS_MT_POSITION_X, x], [EV_ABS, ABS_MT_POSITION_Y, y]);
++      if (slot === 0) events.push([EV_ABS, ABS_X, x], [EV_ABS, ABS_Y, y]);
++    }
++    touch.send(events);
++  };
++
++  const scroll = (event: WheelEvent) => {
++    event.preventDefault();
++    const notch = [PIXELS_PER_NOTCH, LINES_PER_NOTCH, 1][event.deltaMode]!;
++    const events: EvdevEvent[] = [];
++    const axis = (name: "x" | "y", delta: number, code: number, hi_res: number) => {
++      const amount = Math.round((delta / notch) * 120);
++      if (amount === 0) return;
++      events.push([EV_REL, hi_res, amount]);
++      wheel[name] += amount;
++      const notches = Math.trunc(wheel[name] / 120);
++      if (notches === 0) return;
++      wheel[name] -= notches * 120;
++      events.push([EV_REL, code, notches]);
++    };
++    // evdev counts scrolling up as positive, and the browser as negative.
++    axis("y", -event.deltaY, REL_WHEEL, REL_WHEEL_HI_RES);
++    axis("x", event.deltaX, REL_HWHEEL, REL_HWHEEL_HI_RES);
++    pointer.send(events);
++  };
++
++  const options = { signal };
++  element.addEventListener("keydown", key, options);
++  element.addEventListener("keyup", key, options);
++  element.addEventListener("blur", release_keys, options);
++  element.addEventListener("pointerdown", point, options);
++  element.addEventListener("pointermove", point, options);
++  element.addEventListener("pointerup", point, options);
++  element.addEventListener("pointercancel", point, options);
++  element.addEventListener("wheel", scroll, { ...options, passive: false });
++  element.addEventListener("contextmenu", (event) => event.preventDefault(), options);
++}
+diff --git a/packages/lowland/src/devices/gpu.ts b/packages/lowland/src/devices/gpu.ts
+new file mode 100644
+index 00000000..16a4a70b
+--- /dev/null
++++ b/packages/lowland/src/devices/gpu.ts
+@@ -0,0 +1,486 @@
++// SPDX-License-Identifier: MIT
++
++import { FixedArray, Reader, Struct, U32LE, U64LE, U8 } from "../bytes/index.ts";
++import { assert } from "../assert.ts";
++import { type Device, public_handle } from "../machine/device.ts";
++import { VirtioDevice, type VirtioConnectionContext } from "../virtio/device.ts";
++import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
++
++const Features = {
++  RESOURCE_BLOB: 1n << 3n,
++} as const;
++
++const EVENT_DISPLAY = 1 << 0;
++const FLAG_FENCE = 1 << 0;
++const MAX_SCANOUTS = 16;
++/** The cursor plane's fixed size, in pixels. */
++const CURSOR_SIZE = 64;
++
++const Command = {
++  GET_DISPLAY_INFO: 0x0100,
++  RESOURCE_CREATE_2D: 0x0101,
++  RESOURCE_UNREF: 0x0102,
++  SET_SCANOUT: 0x0103,
++  RESOURCE_FLUSH: 0x0104,
++  TRANSFER_TO_HOST_2D: 0x0105,
++  RESOURCE_ATTACH_BACKING: 0x0106,
++  RESOURCE_DETACH_BACKING: 0x0107,
++  RESOURCE_CREATE_BLOB: 0x010c,
++  SET_SCANOUT_BLOB: 0x010d,
++  UPDATE_CURSOR: 0x0300,
++  MOVE_CURSOR: 0x0301,
++} as const;
++
++const Response = {
++  OK_NODATA: 0x1100,
++  OK_DISPLAY_INFO: 0x1101,
++  ERR_UNSPEC: 0x1200,
++  ERR_INVALID_SCANOUT_ID: 0x1202,
++  ERR_INVALID_RESOURCE_ID: 0x1203,
++  ERR_INVALID_PARAMETER: 0x1205,
++} as const;
++
++class GpuConfig extends Struct({
++  events_read: U32LE,
++  events_clear: U32LE,
++  num_scanouts: U32LE,
++  num_capsets: U32LE,
++}) {}
++
++class Header extends Struct({
++  type: U32LE,
++  flags: U32LE,
++  fence_id: U64LE,
++  ctx_id: U32LE,
++  ring_idx: U8,
++  padding: FixedArray(U8, 3),
++}) {}
++
++interface Rect {
++  x: number;
++  y: number;
++  width: number;
++  height: number;
++}
++class RectStruct extends Struct({ x: U32LE, y: U32LE, width: U32LE, height: U32LE }) {}
++
++class DisplayMode extends Struct({ rect: RectStruct, enabled: U32LE, flags: U32LE }) {}
++class CreateResource extends Struct({
++  resource_id: U32LE,
++  format: U32LE,
++  width: U32LE,
++  height: U32LE,
++}) {}
++class ResourceId extends Struct({ resource_id: U32LE, padding: U32LE }) {}
++class SetScanout extends Struct({ rect: RectStruct, scanout_id: U32LE, resource_id: U32LE }) {}
++class Flush extends Struct({ rect: RectStruct, resource_id: U32LE, padding: U32LE }) {}
++class Transfer extends Struct({
++  rect: RectStruct,
++  offset: U64LE,
++  resource_id: U32LE,
++  padding: U32LE,
++}) {}
++class AttachBacking extends Struct({ resource_id: U32LE, nr_entries: U32LE }) {}
++class MemoryEntry extends Struct({ addr: U64LE, length: U32LE, padding: U32LE }) {}
++class CreateBlob extends Struct({
++  resource_id: U32LE,
++  blob_mem: U32LE,
++  blob_flags: U32LE,
++  nr_entries: U32LE,
++  blob_id: U64LE,
++  size: U64LE,
++}) {}
++class SetScanoutBlob extends Struct({
++  rect: RectStruct,
++  scanout_id: U32LE,
++  resource_id: U32LE,
++  width: U32LE,
++  height: U32LE,
++  format: U32LE,
++  padding: U32LE,
++  strides: FixedArray(U32LE, 4),
++  offsets: FixedArray(U32LE, 4),
++}) {}
++class Cursor extends Struct({
++  scanout_id: U32LE,
++  x: U32LE,
++  y: U32LE,
++  pos_padding: U32LE,
++  resource_id: U32LE,
++  hot_x: U32LE,
++  hot_y: U32LE,
++  padding: U32LE,
++}) {}
++
++/** How a virtio format's 32-bit little-endian pixels map to canvas RGBA. */
++const formats: Record<number, { swap: boolean; opaque: boolean }> = {
++  1: { swap: true, opaque: false }, // B8G8R8A8
++  2: { swap: true, opaque: true }, // B8G8R8X8
++  67: { swap: false, opaque: false }, // R8G8B8A8
++  134: { swap: false, opaque: true }, // R8G8B8X8
++};
++
++/** Canvas RGBA pixels, in the shape of an `ImageData`, which Node lacks. */
++export interface Picture {
++  readonly width: number;
++  readonly height: number;
++  readonly data: Uint8ClampedArray<ArrayBuffer>;
++}
++
++const create_picture = (width: number, height: number): Picture => ({
++  width,
++  height,
++  data: new Uint8ClampedArray(width * height * 4),
++});
++
++/** The guest pages behind a resource, as one byte range. */
++class Backing {
++  #memory: WebAssembly.Memory;
++  #segments: { offset: number; address: number; length: number }[] = [];
++
++  constructor(memory: WebAssembly.Memory, entries: Iterable<{ addr: bigint; length: number }>) {
++    this.#memory = memory;
++    let offset = 0;
++    for (const { addr, length } of entries) {
++      const address = Number(addr);
++      const last = this.#segments.at(-1);
++      if (last && last.address + last.length === address) last.length += length;
++      else this.#segments.push({ offset, address, length });
++      offset += length;
++    }
++  }
++
++  /** The views of guest memory that make up `length` bytes from `offset`. */
++  *views(offset: number, length: number): Generator<Uint8Array> {
++    const end = offset + length;
++    for (const segment of this.#segments) {
++      const from = Math.max(offset, segment.offset);
++      const to = Math.min(end, segment.offset + segment.length);
++      if (from >= to) continue;
++      yield new Uint8Array(this.#memory.buffer, segment.address + from - segment.offset, to - from);
++      offset = to;
++    }
++    if (offset < end) throw new RangeError("read past the end of a GPU resource");
++  }
++}
++
++/** Where a framebuffer's pixels are within its backing. */
++interface Layout {
++  format: number;
++  width: number;
++  height: number;
++  stride: number;
++  offset: number;
++}
++
++interface Resource {
++  backing?: Backing;
++  /** Set for 2D resources. A blob gets its layout when it is scanned out. */
++  layout?: Layout;
++  /** What the display shows, as canvas RGBA. Filled by transfers and flushes. */
++  image?: Picture;
++  blob: boolean;
++}
++
++interface Scanout {
++  resource_id: number;
++  rect: Rect;
++}
++
++const intersect = (a: Rect, width: number, height: number): Rect => {
++  const x = Math.min(a.x, width);
++  const y = Math.min(a.y, height);
++  return {
++    x,
++    y,
++    width: Math.min(a.width, width - x),
++    height: Math.min(a.height, height - y),
++  };
++};
++
++/** Copies `rect` out of guest memory, converting it to canvas RGBA. */
++function copy_pixels(backing: Backing, layout: Layout, rect: Rect, image: Picture) {
++  const format = formats[layout.format];
++  if (!format) throw new RangeError(`unsupported GPU format ${layout.format}`);
++  const target = new Uint32Array(image.data.buffer);
++  const alpha = format.opaque ? 0xff000000 : 0;
++  for (let y = rect.y; y < rect.y + rect.height; y++) {
++    let to = y * image.width + rect.x;
++    const start = layout.offset + y * layout.stride + rect.x * 4;
++    for (const bytes of backing.views(start, rect.width * 4)) {
++      const source = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
++      if (format.swap) {
++        for (let i = 0; i < source.length; i++) {
++          const pixel = source[i]!;
++          target[to++] =
++            (pixel & 0xff00ff00) | alpha | ((pixel >>> 16) & 0xff) | ((pixel & 0xff) << 16);
++        }
++      } else {
++        for (let i = 0; i < source.length; i++) target[to++] = source[i]! | alpha;
++      }
++    }
++  }
++}
++
++/** Shows a GPU device's output. Calls arrive in the order the guest made them. */
++export interface DisplaySink {
++  /**
++   * Shows `dirty`, a part of `image`, which holds the whole framebuffer. The
++   * image is reused for the next frame, so copy what must outlive the call.
++   */
++  present(image: Picture, dirty: { x: number; y: number; width: number; height: number }): void;
++  /** Shows nothing: the guest turned the display off. */
++  blank?(): void;
++  /** Replaces the pointer's image, or hides the pointer when it is `null`. */
++  cursor?(image: Picture | null, hot_x: number, hot_y: number): void;
++}
++
++export interface GpuDeviceOptions {
++  /** The display's preferred size in pixels. The guest may pick another. */
++  width: number;
++  height: number;
++  sink: DisplaySink;
++}
++
++export interface GpuDevice extends Device {
++  /** Changes the preferred size, as if another monitor were plugged in. */
++  resize(width: number, height: number): void;
++}
++
++class VirtioGpu extends VirtioDevice {
++  readonly #sink: DisplaySink;
++  readonly #gpu_config: GpuConfig;
++  readonly #resources = new Map<number, Resource>();
++  #memory: WebAssembly.Memory | undefined;
++  #size: { width: number; height: number };
++  #scanout: Scanout | undefined;
++
++  constructor({ width, height, sink }: GpuDeviceOptions) {
++    const config = new Uint8Array(GpuConfig.size);
++    super({ id: 16, queues: 2, features: Features.RESOURCE_BLOB, config });
++    this.#gpu_config = new GpuConfig(config);
++    this.#gpu_config.num_scanouts = 1;
++    this.#size = { width, height };
++    this.#sink = sink;
++  }
++
++  override attach(context: VirtioConnectionContext) {
++    this.#memory = context.memory;
++    return super.attach(context);
++  }
++
++  resize(width: number, height: number) {
++    if (this.#size.width === width && this.#size.height === height) return;
++    this.#size = { width, height };
++    this.#gpu_config.events_read = EVENT_DISPLAY;
++    this.update_config();
++  }
++
++  protected kick(_vq: number, queue: Virtqueue) {
++    for (const chain of queue) this.#request(chain);
++  }
++
++  protected override reset() {
++    this.#resources.clear();
++    this.#scanout = undefined;
++    this.#sink.blank?.();
++  }
++
++  #request(chain: VirtqueueChain) {
++    const buffers = [...chain];
++    const inputs = buffers.filter(({ writable }) => !writable).map(({ array }) => array);
++    // The driver sends a command and its trailing data as separate buffers.
++    const input = new Uint8Array(inputs.reduce((total, { length }) => total + length, 0));
++    let length = 0;
++    for (const array of inputs) {
++      input.set(array, length);
++      length += array.length;
++    }
++    const reader = new Reader(input);
++    const header = reader.struct(Header);
++
++    const output = buffers.find(({ writable }) => writable)?.array;
++    let type: number;
++    let written = Header.size;
++    try {
++      if (header.type === Command.GET_DISPLAY_INFO) {
++        assert(output, "display info needs a response buffer");
++        this.#display_info(output.subarray(Header.size));
++        written += DisplayMode.size * MAX_SCANOUTS;
++        type = Response.OK_DISPLAY_INFO;
++      } else {
++        type = this.#command(header.type, reader);
++      }
++    } catch (error) {
++      if (!(error instanceof RangeError)) throw error;
++      type = Response.ERR_INVALID_PARAMETER;
++    }
++    // Cursor commands have no response.
++    if (!output) {
++      chain.release(0);
++      return;
++    }
++    const response = new Header(output);
++    response.type = type;
++    // Everything is done by now, so the response also signals the fence.
++    response.flags = header.flags & FLAG_FENCE;
++    response.fence_id = header.fence_id;
++    response.ctx_id = header.ctx_id;
++    chain.release(written);
++  }
++
++  #display_info(output: Uint8Array) {
++    const mode = new DisplayMode(output);
++    mode.rect.width = this.#size.width;
++    mode.rect.height = this.#size.height;
++    mode.enabled = 1;
++    this.#gpu_config.events_read = 0;
++  }
++
++  #command(type: number, reader: Reader): number {
++    switch (type) {
++      case Command.RESOURCE_CREATE_2D: {
++        const { resource_id, format, width, height } = reader.struct(CreateResource);
++        if (!resource_id || this.#resources.has(resource_id)) {
++          return Response.ERR_INVALID_RESOURCE_ID;
++        }
++        if (!formats[format] || !width || !height) return Response.ERR_INVALID_PARAMETER;
++        const layout = { format, width, height, stride: width * 4, offset: 0 };
++        this.#resources.set(resource_id, {
++          layout,
++          image: create_picture(width, height),
++          blob: false,
++        });
++        return Response.OK_NODATA;
++      }
++      case Command.RESOURCE_CREATE_BLOB: {
++        const { resource_id, nr_entries } = reader.struct(CreateBlob);
++        if (!resource_id || this.#resources.has(resource_id)) {
++          return Response.ERR_INVALID_RESOURCE_ID;
++        }
++        this.#resources.set(resource_id, {
++          backing: this.#backing(reader, nr_entries),
++          blob: true,
++        });
++        return Response.OK_NODATA;
++      }
++      case Command.RESOURCE_UNREF: {
++        const { resource_id } = reader.struct(ResourceId);
++        if (!this.#resources.delete(resource_id)) return Response.ERR_INVALID_RESOURCE_ID;
++        if (this.#scanout?.resource_id === resource_id) this.#blank();
++        return Response.OK_NODATA;
++      }
++      case Command.RESOURCE_ATTACH_BACKING: {
++        const { resource_id, nr_entries } = reader.struct(AttachBacking);
++        const resource = this.#resources.get(resource_id);
++        if (!resource) return Response.ERR_INVALID_RESOURCE_ID;
++        resource.backing = this.#backing(reader, nr_entries);
++        return Response.OK_NODATA;
++      }
++      case Command.RESOURCE_DETACH_BACKING: {
++        const resource = this.#resources.get(reader.struct(ResourceId).resource_id);
++        if (!resource) return Response.ERR_INVALID_RESOURCE_ID;
++        resource.backing = undefined;
++        return Response.OK_NODATA;
++      }
++      case Command.TRANSFER_TO_HOST_2D: {
++        const { rect, offset, resource_id } = reader.struct(Transfer);
++        const resource = this.#resources.get(resource_id);
++        if (!resource) return Response.ERR_INVALID_RESOURCE_ID;
++        // The driver also sends these for its own blobs, which need none.
++        if (resource.blob) return Response.OK_NODATA;
++        const { backing, layout, image } = resource;
++        if (!backing || !layout || !image) return Response.ERR_UNSPEC;
++        const { x, y, width, height } = intersect(rect, layout.width, layout.height);
++        // `offset` is that of the rectangle's first pixel.
++        const origin = Number(offset) - y * layout.stride - x * 4;
++        copy_pixels(backing, { ...layout, offset: origin }, { x, y, width, height }, image);
++        return Response.OK_NODATA;
++      }
++      case Command.SET_SCANOUT: {
++        const { rect, scanout_id, resource_id } = reader.struct(SetScanout);
++        return this.#set_scanout(scanout_id, resource_id, rect);
++      }
++      case Command.SET_SCANOUT_BLOB: {
++        const { rect, scanout_id, resource_id, width, height, format, strides, offsets } =
++          reader.struct(SetScanoutBlob);
++        const resource = this.#resources.get(resource_id);
++        if (resource) {
++          if (!formats[format] || !width || !height) return Response.ERR_INVALID_PARAMETER;
++          resource.layout = { format, width, height, stride: strides[0]!, offset: offsets[0]! };
++          if (resource.image?.width !== width || resource.image.height !== height) {
++            resource.image = create_picture(width, height);
++          }
++        }
++        return this.#set_scanout(scanout_id, resource_id, rect);
++      }
++      case Command.RESOURCE_FLUSH: {
++        const { rect, resource_id } = reader.struct(Flush);
++        const { backing, layout, image, blob } = this.#resources.get(resource_id) ?? {};
++        if (!layout || !image) return Response.ERR_INVALID_RESOURCE_ID;
++        const dirty = intersect(rect, layout.width, layout.height);
++        if (blob) {
++          if (!backing) return Response.ERR_UNSPEC;
++          copy_pixels(backing, layout, dirty, image);
++        }
++        if (this.#scanout?.resource_id === resource_id) this.#sink.present(image, dirty);
++        return Response.OK_NODATA;
++      }
++      case Command.UPDATE_CURSOR: {
++        const { resource_id, hot_x, hot_y } = reader.struct(Cursor);
++        this.#sink.cursor?.(this.#cursor_image(resource_id), hot_x, hot_y);
++        return Response.OK_NODATA;
++      }
++      case Command.MOVE_CURSOR:
++        // The host's own pointer is already where the guest was told it is.
++        return Response.OK_NODATA;
++      default:
++        return Response.ERR_UNSPEC;
++    }
++  }
++
++  #backing(reader: Reader, count: number) {
++    return new Backing(
++      this.#memory!,
++      Array.from({ length: count }, () => reader.struct(MemoryEntry)),
++    );
++  }
++
++  #set_scanout(scanout_id: number, resource_id: number, rect: Rect) {
++    if (scanout_id !== 0) return Response.ERR_INVALID_SCANOUT_ID;
++    if (resource_id === 0) {
++      this.#blank();
++      return Response.OK_NODATA;
++    }
++    if (!this.#resources.has(resource_id)) return Response.ERR_INVALID_RESOURCE_ID;
++    this.#scanout = { resource_id, rect };
++    return Response.OK_NODATA;
++  }
++
++  #blank() {
++    this.#scanout = undefined;
++    this.#sink.blank?.();
++  }
++
++  #cursor_image(resource_id: number) {
++    const resource = this.#resources.get(resource_id);
++    if (!resource) return null;
++    if (!resource.blob) return resource.image ?? null;
++    const image = create_picture(CURSOR_SIZE, CURSOR_SIZE);
++    const size = { width: CURSOR_SIZE, height: CURSOR_SIZE };
++    const layout = { format: 1, ...size, stride: CURSOR_SIZE * 4, offset: 0 };
++    if (resource.backing) copy_pixels(resource.backing, layout, { x: 0, y: 0, ...size }, image);
++    return image;
++  }
++}
++
++/**
++ * A virtio GPU with one display, visible in the guest as `/dev/dri/card0` and
++ * `/dev/fb0`. It has no 3D acceleration: the guest draws, `sink` shows.
++ */
++export function gpuDevice(options: GpuDeviceOptions): GpuDevice {
++  const device = new VirtioGpu(options);
++  return public_handle(device, {
++    resize: (width: number, height: number) => device.resize(width, height),
++  });
++}
+diff --git a/packages/lowland/src/devices/input.ts b/packages/lowland/src/devices/input.ts
+new file mode 100644
+index 00000000..46884baf
+--- /dev/null
++++ b/packages/lowland/src/devices/input.ts
+@@ -0,0 +1,204 @@
++// SPDX-License-Identifier: MIT
++
++import { Struct, U16LE, U32LE } from "../bytes/index.ts";
++import { type Device, public_handle } from "../machine/device.ts";
++import { VirtioDevice } from "../virtio/device.ts";
++import type { Virtqueue } from "../virtio/queue.ts";
++import { RxQueue } from "../virtio/rx.ts";
++import {
++  ABS_MAX,
++  ABS_MT_POSITION_X,
++  ABS_MT_POSITION_Y,
++  ABS_MT_SLOT,
++  ABS_MT_TRACKING_ID,
++  ABS_X,
++  ABS_Y,
++  BTN_TOUCH,
++  EV_ABS,
++  EV_KEY,
++  EV_REL,
++  EV_REP,
++  EV_SYN,
++  INPUT_PROP_DIRECT,
++  REL_HWHEEL,
++  REL_HWHEEL_HI_RES,
++  REL_WHEEL,
++  REL_WHEEL_HI_RES,
++  TOUCH_SLOTS,
++  buttons,
++  keys,
++} from "./input_codes.ts";
++
++const Select = {
++  ID_NAME: 0x01,
++  PROP_BITS: 0x10,
++  EV_BITS: 0x11,
++  ABS_INFO: 0x12,
++} as const;
++
++/** Offset of the answer in the config space, after select, subsel and size. */
++const ANSWER = 8;
++
++class InputEvent extends Struct({ type: U16LE, code: U16LE, value: U32LE }) {}
++class AbsInfo extends Struct({ min: U32LE, max: U32LE, fuzz: U32LE, flat: U32LE, res: U32LE }) {}
++
++/** One evdev event: its type, code and value. */
++export type EvdevEvent = readonly [type: number, code: number, value: number];
++
++interface Capabilities {
++  name: string;
++  props?: readonly number[];
++  /** The codes the device can send, by event type. */
++  events: Record<number, readonly number[]>;
++  /** The largest value of each absolute axis. Every axis starts at 0. */
++  axes?: Record<number, number>;
++}
++
++const bitmap = (bits: readonly number[]) => {
++  const bytes = new Uint8Array(Math.floor(Math.max(...bits) / 8) + 1);
++  for (const bit of bits) bytes[bit >> 3]! |= 1 << (bit & 7);
++  return bytes;
++};
++
++class VirtioInput extends VirtioDevice {
++  readonly #capabilities: Capabilities;
++  readonly #rx = new RxQueue();
++  #pending: EvdevEvent[] = [];
++
++  constructor(capabilities: Capabilities) {
++    super({ id: 18, queues: 2, config: new Uint8Array(ANSWER + 128) });
++    this.#capabilities = capabilities;
++  }
++
++  protected override config_written() {
++    const answer = this.#answer(this.config[0]!, this.config[1]!);
++    this.config[2] = answer.length;
++    this.config.fill(0, ANSWER);
++    this.config.set(answer, ANSWER);
++  }
++
++  #answer(select: number, subsel: number): Uint8Array {
++    const { name, props, events, axes } = this.#capabilities;
++    switch (select) {
++      case Select.ID_NAME:
++        return new TextEncoder().encode(name);
++      case Select.PROP_BITS:
++        if (props) return bitmap(props);
++        break;
++      case Select.EV_BITS:
++        if (events[subsel]) return bitmap(events[subsel]);
++        break;
++      case Select.ABS_INFO: {
++        const max = axes?.[subsel];
++        if (max === undefined) break;
++        const info = new Uint8Array(AbsInfo.size);
++        new AbsInfo(info).max = max;
++        return info;
++      }
++    }
++    return new Uint8Array();
++  }
++
++  protected kick(vq: number, queue: Virtqueue) {
++    if (vq === 0) {
++      this.#rx.post(queue);
++      this.#flush();
++      return;
++    }
++    // Status such as keyboard LEDs, which a browser cannot set.
++    for (const chain of queue) chain.release(0);
++  }
++
++  protected override reset() {
++    this.#rx.reset();
++    this.#pending = [];
++  }
++
++  protected override stop() {
++    this.#rx.close();
++  }
++
++  /** Sends one report: events that happened together. */
++  send(events: readonly EvdevEvent[]) {
++    if (this.stopped || events.length === 0) return;
++    this.#pending.push(...events, [EV_SYN, 0, 0]);
++    this.#flush();
++  }
++
++  #flush() {
++    while (this.#pending.length > 0) {
++      const [type, code, value] = this.#pending[0]!;
++      const sent = this.#rx.deliver((chain) => {
++        const [buffer] = chain;
++        const event = new InputEvent(buffer!.array);
++        event.type = type;
++        event.code = code;
++        event.value = value;
++        return InputEvent.size;
++      });
++      if (!sent) return;
++      this.#pending.shift();
++    }
++  }
++}
++
++export interface InputDevice extends Device {
++  /** Sends events that happened together, as one evdev report. */
++  send(events: readonly EvdevEvent[]): void;
++}
++
++function input_device(capabilities: Capabilities): InputDevice {
++  const device = new VirtioInput(capabilities);
++  return public_handle(device, {
++    send: (events: readonly EvdevEvent[]) => device.send(events),
++  });
++}
++
++/** A keyboard, a mouse and a touchscreen, to attach to one machine. */
++export interface InputDevices {
++  keyboard: InputDevice;
++  pointer: InputDevice;
++  touch: InputDevice;
++}
++
++export function inputDevices(): InputDevices {
++  return {
++    keyboard: input_device({
++      name: "Lowland keyboard",
++      events: { [EV_KEY]: Object.values(keys), [EV_REP]: [0] },
++    }),
++    // Absolute, like a VM's tablet: the guest's pointer is the host's pointer.
++    pointer: input_device({
++      name: "Lowland pointer",
++      events: {
++        [EV_KEY]: buttons,
++        [EV_REL]: [REL_HWHEEL, REL_WHEEL, REL_WHEEL_HI_RES, REL_HWHEEL_HI_RES],
++        [EV_ABS]: [ABS_X, ABS_Y],
++      },
++      axes: { [ABS_X]: ABS_MAX, [ABS_Y]: ABS_MAX },
++    }),
++    touch: input_device({
++      name: "Lowland touchscreen",
++      props: [INPUT_PROP_DIRECT],
++      events: {
++        [EV_KEY]: [BTN_TOUCH],
++        [EV_ABS]: [
++          ABS_X,
++          ABS_Y,
++          ABS_MT_SLOT,
++          ABS_MT_POSITION_X,
++          ABS_MT_POSITION_Y,
++          ABS_MT_TRACKING_ID,
++        ],
++      },
++      axes: {
++        [ABS_X]: ABS_MAX,
++        [ABS_Y]: ABS_MAX,
++        [ABS_MT_SLOT]: TOUCH_SLOTS - 1,
++        [ABS_MT_POSITION_X]: ABS_MAX,
++        [ABS_MT_POSITION_Y]: ABS_MAX,
++        [ABS_MT_TRACKING_ID]: 0xffff,
++      },
++    }),
++  };
++}
+diff --git a/packages/lowland/src/devices/input_codes.ts b/packages/lowland/src/devices/input_codes.ts
+new file mode 100644
+index 00000000..7e921363
+--- /dev/null
++++ b/packages/lowland/src/devices/input_codes.ts
+@@ -0,0 +1,151 @@
++// SPDX-License-Identifier: MIT
++
++/* Event codes from linux/input-event-codes.h. */
++
++export const EV_SYN = 0x00;
++export const EV_KEY = 0x01;
++export const EV_REL = 0x02;
++export const EV_ABS = 0x03;
++export const EV_REP = 0x14;
++
++export const INPUT_PROP_DIRECT = 0x01;
++
++export const REL_HWHEEL = 0x06;
++export const REL_WHEEL = 0x08;
++export const REL_WHEEL_HI_RES = 0x0b;
++export const REL_HWHEEL_HI_RES = 0x0c;
++
++export const ABS_X = 0x00;
++export const ABS_Y = 0x01;
++export const ABS_MT_SLOT = 0x2f;
++export const ABS_MT_POSITION_X = 0x35;
++export const ABS_MT_POSITION_Y = 0x36;
++export const ABS_MT_TRACKING_ID = 0x39;
++
++export const BTN_LEFT = 0x110;
++export const BTN_TOUCH = 0x14a;
++
++/** The range of absolute coordinates, whatever the display's size. */
++export const ABS_MAX = 0x7fff;
++export const TOUCH_SLOTS = 10;
++
++/** Linux key codes by `KeyboardEvent.code`, which also names a key by position. */
++export const keys: Record<string, number> = {
++  Escape: 1,
++  Digit1: 2,
++  Digit2: 3,
++  Digit3: 4,
++  Digit4: 5,
++  Digit5: 6,
++  Digit6: 7,
++  Digit7: 8,
++  Digit8: 9,
++  Digit9: 10,
++  Digit0: 11,
++  Minus: 12,
++  Equal: 13,
++  Backspace: 14,
++  Tab: 15,
++  KeyQ: 16,
++  KeyW: 17,
++  KeyE: 18,
++  KeyR: 19,
++  KeyT: 20,
++  KeyY: 21,
++  KeyU: 22,
++  KeyI: 23,
++  KeyO: 24,
++  KeyP: 25,
++  BracketLeft: 26,
++  BracketRight: 27,
++  Enter: 28,
++  ControlLeft: 29,
++  KeyA: 30,
++  KeyS: 31,
++  KeyD: 32,
++  KeyF: 33,
++  KeyG: 34,
++  KeyH: 35,
++  KeyJ: 36,
++  KeyK: 37,
++  KeyL: 38,
++  Semicolon: 39,
++  Quote: 40,
++  Backquote: 41,
++  ShiftLeft: 42,
++  Backslash: 43,
++  KeyZ: 44,
++  KeyX: 45,
++  KeyC: 46,
++  KeyV: 47,
++  KeyB: 48,
++  KeyN: 49,
++  KeyM: 50,
++  Comma: 51,
++  Period: 52,
++  Slash: 53,
++  ShiftRight: 54,
++  NumpadMultiply: 55,
++  AltLeft: 56,
++  Space: 57,
++  CapsLock: 58,
++  F1: 59,
++  F2: 60,
++  F3: 61,
++  F4: 62,
++  F5: 63,
++  F6: 64,
++  F7: 65,
++  F8: 66,
++  F9: 67,
++  F10: 68,
++  NumLock: 69,
++  ScrollLock: 70,
++  Numpad7: 71,
++  Numpad8: 72,
++  Numpad9: 73,
++  NumpadSubtract: 74,
++  Numpad4: 75,
++  Numpad5: 76,
++  Numpad6: 77,
++  NumpadAdd: 78,
++  Numpad1: 79,
++  Numpad2: 80,
++  Numpad3: 81,
++  Numpad0: 82,
++  NumpadDecimal: 83,
++  IntlBackslash: 86,
++  F11: 87,
++  F12: 88,
++  IntlRo: 89,
++  Convert: 92,
++  KanaMode: 93,
++  NonConvert: 94,
++  NumpadEnter: 96,
++  ControlRight: 97,
++  NumpadDivide: 98,
++  PrintScreen: 99,
++  AltRight: 100,
++  Home: 102,
++  ArrowUp: 103,
++  PageUp: 104,
++  ArrowLeft: 105,
++  ArrowRight: 106,
++  End: 107,
++  ArrowDown: 108,
++  PageDown: 109,
++  Insert: 110,
++  Delete: 111,
++  NumpadEqual: 117,
++  Pause: 119,
++  NumpadComma: 121,
++  Lang1: 122,
++  Lang2: 123,
++  IntlYen: 124,
++  MetaLeft: 125,
++  MetaRight: 126,
++  ContextMenu: 127,
++};
++
++/** `MouseEvent.button` to evdev: left, middle, right, back and forward. */
++export const buttons = [BTN_LEFT, 0x112, 0x111, 0x113, 0x114];
+diff --git a/packages/lowland/src/machine/bus.ts b/packages/lowland/src/machine/bus.ts
+index b25d52f9..7aab87a1 100644
+--- a/packages/lowland/src/machine/bus.ts
++++ b/packages/lowland/src/machine/bus.ts
+@@ -43,6 +43,12 @@ export class VirtioBus {
+       device.attach({ memory, trigger_irq, on_error }),
+     );
+     const at = (dev: number) => connected[dev]!;
++    const finish = (done: number) => {
++      if (!done) return;
++      const word = new Int32Array(memory.buffer, done >>> 0, 1);
++      Atomics.store(word, 0, 1);
++      Atomics.notify(word, 0);
++    };
+ 
+     return {
+       set_features: (dev, features) => at(dev).set_features(features),
+@@ -58,12 +64,11 @@ export class VirtioBus {
+         void at(dev)
+           .reset()
+           .catch(on_error)
+-          .finally(() => {
+-            if (!done) return;
+-            const word = new Int32Array(memory.buffer, done >>> 0, 1);
+-            Atomics.store(word, 0, 1);
+-            Atomics.notify(word, 0);
+-          });
++          .finally(() => finish(done));
++      },
++      config_written: (dev, done) => {
++        at(dev).config_written?.();
++        finish(done);
+       },
+     };
+   }
+diff --git a/packages/lowland/src/machine/index.ts b/packages/lowland/src/machine/index.ts
+index 7202e660..9ce17693 100644
+--- a/packages/lowland/src/machine/index.ts
++++ b/packages/lowland/src/machine/index.ts
+@@ -7,6 +7,19 @@ export { blockDevice, type BlockStorage } from "../devices/block.ts";
+ export type { Endpoint } from "../platform.ts";
+ export { serveDevice, serveDeviceError, workerDevice } from "../devices/remote.ts";
+ export { type ConsoleDevice, consoleDevice } from "../devices/console.ts";
++export {
++  type DisplaySink,
++  type GpuDevice,
++  gpuDevice,
++  type GpuDeviceOptions,
++  type Picture,
++} from "../devices/gpu.ts";
++export {
++  type EvdevEvent,
++  type InputDevice,
++  type InputDevices,
++  inputDevices,
++} from "../devices/input.ts";
+ export { entropyDevice } from "../devices/entropy.ts";
+ export {
+   type FS,
+diff --git a/packages/lowland/src/machine/wasm.ts b/packages/lowland/src/machine/wasm.ts
+index 18256bb0..b21822c7 100644
+--- a/packages/lowland/src/machine/wasm.ts
++++ b/packages/lowland/src/machine/wasm.ts
+@@ -244,6 +244,8 @@ export interface Imports {
+     setup(dev: number, config_irq: number, config_addr: number, config_len: number): void;
+     /** `done` is a guest word set to 1 once the device has finished with guest memory. */
+     reset(dev: number, done: number): void;
++    /** `done` is set to 1 once the device has seen the driver's config write. */
++    config_written(dev: number, done: number): void;
+ 
+     enable_vring(dev: number, vq: number, size: number, desc_addr: number, irq: number): void;
+     disable_vring(dev: number, vq: number): void;
+diff --git a/packages/lowland/src/machine/worker.ts b/packages/lowland/src/machine/worker.ts
+index 060c9c0d..303da22f 100644
+--- a/packages/lowland/src/machine/worker.ts
++++ b/packages/lowland/src/machine/worker.ts
+@@ -738,6 +738,7 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
+       set_features: unavailable,
+       setup: unavailable,
+       reset: unavailable,
++      config_written: unavailable,
+       enable_vring: unavailable,
+       disable_vring: unavailable,
+       notify: unavailable,
+diff --git a/packages/lowland/src/virtio/device.ts b/packages/lowland/src/virtio/device.ts
+index 69538941..79a4589c 100644
+--- a/packages/lowland/src/virtio/device.ts
++++ b/packages/lowland/src/virtio/device.ts
+@@ -16,6 +16,8 @@ export interface ConnectedVirtioDevice {
+   enable_queue(vq: number, size: number, descriptor_address: number, irq: number): void;
+   disable_queue(vq: number): void;
+   notify(vq: number): void;
++  /** The driver wrote to the config space. Absent if the device ignores that. */
++  config_written?(): void;
+   /** Settles once the device has finished with the guest memory it was given. */
+   reset(): Promise<void>;
+ }
+@@ -122,6 +124,12 @@ export abstract class VirtioDevice implements BusDevice {
+    */
+   protected abstract kick(vq: number, queue: Virtqueue): void | PromiseLike<void>;
+ 
++  /**
++   * The driver wrote to its config space, which `config` now holds. Changes
++   * made to `config` here are what the driver reads next.
++   */
++  protected config_written(): void {}
++
+   /** The guest reset the device: drop guest-owned state, keep host state. */
+   protected reset(): void {}
+ 
+@@ -290,6 +298,13 @@ export abstract class VirtioDevice implements BusDevice {
+         queues[vq]!.pending = true;
+         void drain(vq);
+       },
++      config_written: () => {
++        if (!this.#attached || this.#stopped) return;
++        const { config } = this.#attached;
++        this.config.set(config.subarray(0, this.config.length));
++        this.config_written();
++        config.set(this.config);
++      },
+       reset: () => {
+         for (const state of queues) {
+           state.queue = undefined;

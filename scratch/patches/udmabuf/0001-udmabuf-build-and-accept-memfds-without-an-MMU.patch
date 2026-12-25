@@ -1,0 +1,45 @@
+From 7eaa5655cc8de2f40318f29c1d4abe6813073c66 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 10:10:12 +0000
+Subject: [PATCH 1/2] udmabuf: build and accept memfds without an MMU
+
+Only mmap() of the buffers needs an MMU. Without it, programs can still write
+to a memfd, wrap it with udmabuf and hand it to a display driver with PRIME.
+
+The check that the file is shmem or hugetlbfs rejected memfds there, because
+they are ramfs files. It is redundant: files of any other type have no seals,
+so F_GET_SEALS fails and the caller gets the same EBADFD.
+---
+ drivers/dma-buf/Kconfig   | 1 -
+ drivers/dma-buf/udmabuf.c | 3 ---
+ 2 files changed, 4 deletions(-)
+
+diff --git a/drivers/dma-buf/Kconfig b/drivers/dma-buf/Kconfig
+index 8d4f2f89f24e..152ecf609abf 100644
+--- a/drivers/dma-buf/Kconfig
++++ b/drivers/dma-buf/Kconfig
+@@ -35,7 +35,6 @@ config UDMABUF
+ 	default n
+ 	depends on DMA_SHARED_BUFFER
+ 	depends on MEMFD_CREATE || COMPILE_TEST
+-	depends on MMU
+ 	help
+ 	  A driver to let userspace turn memfd regions into dma-bufs.
+ 	  Qemu can use this to create host dmabufs for guest framebuffers.
+diff --git a/drivers/dma-buf/udmabuf.c b/drivers/dma-buf/udmabuf.c
+index 2f94be1df525..a896d22ec2b7 100644
+--- a/drivers/dma-buf/udmabuf.c
++++ b/drivers/dma-buf/udmabuf.c
+@@ -295,9 +295,6 @@ static int check_memfd_seals(struct file *memfd)
+ {
+ 	int seals;
+ 
+-	if (!shmem_file(memfd) && !is_file_hugepages(memfd))
+-		return -EBADFD;
+-
+ 	seals = memfd_fcntl(memfd, F_GET_SEALS, 0);
+ 	if (seals == -EINVAL)
+ 		return -EBADFD;
+-- 
+2.55.0
+

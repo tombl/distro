@@ -1,0 +1,148 @@
+diff --git a/clients/simple-shm.c b/clients/simple-shm.c
+index 534acfa..6cb3ebf 100644
+--- a/clients/simple-shm.c
++++ b/clients/simple-shm.c
+@@ -31,7 +31,6 @@
+ #include <stdbool.h>
+ #include <assert.h>
+ #include <unistd.h>
+-#include <sys/mman.h>
+ #include <signal.h>
+ #include <errno.h>
+ #include <assert.h>
+@@ -74,7 +73,8 @@ struct display {
+ struct buffer {
+ 	struct window *window;
+ 	struct wl_buffer *buffer;
+-	void *shm_data;
++	void *shm_data;	/* written to fd before each commit */
++	int fd;
+ 	int busy;
+ 	int width, height;
+ 	size_t size;	/* width * 4 * height */
+@@ -182,7 +182,8 @@ destroy_buffer(struct buffer *buffer)
+ 	if (buffer->buffer)
+ 		wl_buffer_destroy(buffer->buffer);
+ 
+-	munmap(buffer->shm_data, buffer->size);
++	free(buffer->shm_data);
++	close(buffer->fd);
+ 	wl_list_remove(&buffer->buffer_link);
+ 	free(buffer);
+ }
+@@ -251,9 +252,9 @@ create_shm_buffer(struct window *window, struct buffer *buffer,
+ 		return -1;
+ 	}
+ 
+-	data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+-	if (data == MAP_FAILED) {
+-		fprintf(stderr, "mmap failed: %s\n", strerror(errno));
++	data = calloc(1, size);
++	if (data == NULL) {
++		fprintf(stderr, "calloc failed: %s\n", strerror(errno));
+ 		close(fd);
+ 		return -1;
+ 	}
+@@ -264,8 +265,8 @@ create_shm_buffer(struct window *window, struct buffer *buffer,
+ 						   stride, format->code);
+ 	wl_buffer_add_listener(buffer->buffer, &buffer_listener, buffer);
+ 	wl_shm_pool_destroy(pool);
+-	close(fd);
+ 
++	buffer->fd = fd;
+ 	buffer->size = size;
+ 	buffer->shm_data = data;
+ 
+@@ -705,6 +706,9 @@ redraw(void *data, struct wl_callback *callback, uint32_t time)
+ 		paint_pixels(buffer->shm_data, 20, window->width,
+ 			     window->height, time);
+ 
++	if (pwrite(buffer->fd, buffer->shm_data, buffer->size, 0) < 0)
++		fprintf(stderr, "pwrite failed: %s\n", strerror(errno));
++
+ 	wl_surface_attach(window->surface, buffer->buffer, 0, 0);
+ 	wl_surface_damage(window->surface,
+ 			  20, 20, window->width - 40, window->height - 40);
+diff --git a/shared/os-compatibility.c b/shared/os-compatibility.c
+index d19d0a4..4c743ff 100644
+--- a/shared/os-compatibility.c
++++ b/shared/os-compatibility.c
+@@ -34,10 +34,13 @@
+ #include <string.h>
+ #include <stdlib.h>
+ #include <libweston/zalloc.h>
+-#include <sys/mman.h>
++#include <linux/memfd.h>
+ 
+ #include "os-compatibility.h"
+ 
++/* musl hides the declaration on wasm, along with that of mmap() */
++int memfd_create(const char *name, unsigned flags);
++
+ #define READONLY_SEALS (F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE)
+ 
+ /* Fallback to no flag when missing the definition */
+@@ -288,7 +291,6 @@ os_ro_anonymous_file_create(size_t size,
+ 			    const char *data)
+ {
+ 	struct ro_anonymous_file *file;
+-	void *map;
+ 
+ 	file = zalloc(sizeof *file);
+ 	if (!file) {
+@@ -301,14 +303,9 @@ os_ro_anonymous_file_create(size_t size,
+ 	if (file->fd == -1)
+ 		goto err_free;
+ 
+-	map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, file->fd, 0);
+-	if (map == MAP_FAILED)
++	if (pwrite(file->fd, data, size, 0) != (ssize_t)size)
+ 		goto err_close;
+ 
+-	memcpy(map, data, size);
+-
+-	munmap(map, size);
+-
+ #ifdef HAVE_MEMFD_CREATE
+ 	/* try to put seals on the file to make it read-only so that we can
+ 	 * return the fd later directly when support_shared is not set.
+@@ -371,7 +368,8 @@ int
+ os_ro_anonymous_file_get_fd(struct ro_anonymous_file *file,
+ 			    enum ro_anonymous_file_mapmode mapmode)
+ {
+-	void *src, *dst;
++	void *data;
++	int ok;
+ 	int fd;
+ 
+ #ifdef HAVE_MEMFD_CREATE
+@@ -392,23 +390,16 @@ os_ro_anonymous_file_get_fd(struct ro_anonymous_file *file,
+ 	if (fd == -1)
+ 		return fd;
+ 
+-	src = mmap(NULL, file->size, PROT_READ, MAP_PRIVATE, file->fd, 0);
+-	if (src == MAP_FAILED) {
+-		close(fd);
+-		return -1;
+-	}
+-
+-	dst = mmap(NULL, file->size, PROT_WRITE, MAP_SHARED, fd, 0);
+-	if (dst == MAP_FAILED) {
++	data = malloc(file->size);
++	ok = data &&
++	     pread(file->fd, data, file->size, 0) == (ssize_t)file->size &&
++	     pwrite(fd, data, file->size, 0) == (ssize_t)file->size;
++	free(data);
++	if (!ok) {
+ 		close(fd);
+-		munmap(src, file->size);
+ 		return -1;
+ 	}
+ 
+-	memcpy(dst, src, file->size);
+-	munmap(src, file->size);
+-	munmap(dst, file->size);
+-
+ 	return fd;
+ }
+ 

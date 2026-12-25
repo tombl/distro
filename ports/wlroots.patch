@@ -1,0 +1,884 @@
+diff --git a/backend/wayland/backend.c b/backend/wayland/backend.c
+index 14a783b..2b7d15b 100644
+--- a/backend/wayland/backend.c
++++ b/backend/wayland/backend.c
+@@ -144,9 +144,10 @@ static void linux_dmabuf_feedback_v1_handle_format_table(void *data,
+ 
+ 	feedback_data->format_table = NULL;
+ 
+-	void *table_data = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+-	if (table_data == MAP_FAILED) {
+-		wlr_log_errno(WLR_ERROR, "failed to mmap DMA-BUF format table");
++	void *table_data = malloc(size);
++	if (table_data == NULL || pread(fd, table_data, size, 0) != (ssize_t)size) {
++		wlr_log_errno(WLR_ERROR, "failed to read DMA-BUF format table");
++		free(table_data);
+ 	} else {
+ 		feedback_data->format_table = table_data;
+ 		feedback_data->format_table_size = size;
+@@ -670,7 +671,7 @@ struct wlr_backend *wlr_wl_backend_create(struct wl_event_loop *loop,
+ 		wl_display_roundtrip(wl->remote_display); // get linux-dmabuf feedback events
+ 
+ 		if (feedback_data.format_table != NULL) {
+-			munmap(feedback_data.format_table, feedback_data.format_table_size);
++			free(feedback_data.format_table);
+ 		}
+ 
+ 		zwp_linux_dmabuf_feedback_v1_destroy(linux_dmabuf_feedback_v1);
+diff --git a/include/render/pixman.h b/include/render/pixman.h
+index 0984214..ad22f05 100644
+--- a/include/render/pixman.h
++++ b/include/render/pixman.h
+@@ -28,6 +28,7 @@ struct wlr_pixman_buffer {
+ 	struct wlr_pixman_renderer *renderer;
+ 
+ 	pixman_image_t *image;
++	void *data; // the image's pixels, if the buffer is a file
+ 
+ 	struct wl_listener buffer_destroy;
+ 	struct wl_list link; // wlr_pixman_renderer.buffers
+@@ -42,13 +43,14 @@ struct wlr_pixman_texture {
+ 	pixman_format_code_t format;
+ 	const struct wlr_pixel_format_info *format_info;
+ 
+-	void *data; // if created via texture_from_pixels
++	void *data; // a copy, if the buffer is a file
+ 	struct wlr_buffer *buffer; // if created via texture_from_buffer
+ };
+ 
+ struct wlr_pixman_render_pass {
+ 	struct wlr_render_pass base;
+ 	struct wlr_pixman_buffer *buffer;
++	pixman_region32_t damage;
+ };
+ 
+ pixman_format_code_t get_pixman_format_from_drm(uint32_t fmt);
+@@ -58,6 +60,9 @@ const uint32_t *get_pixman_drm_formats(size_t *len);
+ bool begin_pixman_data_ptr_access(struct wlr_buffer *buffer, pixman_image_t **image_ptr,
+ 	uint32_t flags);
+ 
++bool copy_shm_rows(const struct wlr_shm_attributes *shm, void *data, int y1, int y2,
++	bool write);
++
+ struct wlr_pixman_render_pass *begin_pixman_render_pass(
+ 	struct wlr_pixman_buffer *buffer);
+ 
+diff --git a/meson.build b/meson.build
+index 41ce1ea..7bbdcd6 100644
+--- a/meson.build
++++ b/meson.build
+@@ -153,7 +153,6 @@ lib_wlr = library(
+ 	dependencies: wlr_deps,
+ 	include_directories: [wlr_inc],
+ 	install: true,
+-	link_args: symbols_flag,
+ 	link_depends: symbols_file,
+ )
+ 
+@@ -174,7 +173,6 @@ meson.override_dependency(versioned_name, wlroots)
+ summary(features + internal_features, bool_yn: true)
+ 
+ if get_option('examples')
+-	subdir('examples')
+ 	subdir('tinywl')
+ endif
+ 
+diff --git a/render/allocator/allocator.c b/render/allocator/allocator.c
+index b7dbf3d..dae41ba 100644
+--- a/render/allocator/allocator.c
++++ b/render/allocator/allocator.c
+@@ -9,8 +9,6 @@
+ #include <wlr/util/log.h>
+ #include <xf86drm.h>
+ #include <xf86drmMode.h>
+-#include "render/allocator/drm_dumb.h"
+-#include "render/allocator/shm.h"
+ #include "render/wlr_renderer.h"
+ 
+ #if WLR_HAS_GBM_ALLOCATOR
+@@ -127,33 +125,8 @@ struct wlr_allocator *wlr_allocator_autocreate(struct wlr_backend *backend,
+ #endif
+ 	}
+ 
+-	uint32_t shm_caps = WLR_BUFFER_CAP_SHM | WLR_BUFFER_CAP_DATA_PTR;
+-	if ((backend_caps & shm_caps) && (renderer_caps & shm_caps)) {
+-		wlr_log(WLR_DEBUG, "Trying to create shm allocator");
+-		if ((alloc = wlr_shm_allocator_create()) != NULL) {
+-			return alloc;
+-		}
+-		wlr_log(WLR_DEBUG, "Failed to create shm allocator");
+-	}
+-
+-	uint32_t drm_caps = WLR_BUFFER_CAP_DMABUF | WLR_BUFFER_CAP_DATA_PTR;
+-	if ((backend_caps & drm_caps) && (renderer_caps & drm_caps)
+-			&& drm_fd >= 0 && drmIsMaster(drm_fd)) {
+-		wlr_log(WLR_DEBUG, "Trying to create drm dumb allocator");
+-		int dumb_fd = reopen_drm_node(drm_fd, false);
+-		if (dumb_fd < 0) {
+-			return NULL;
+-		}
+-		if ((alloc = wlr_drm_dumb_allocator_create(dumb_fd)) != NULL) {
+-			return alloc;
+-		}
+-		close(dumb_fd);
+-		wlr_log(WLR_DEBUG, "Failed to create drm dumb allocator");
+-	}
+-
+ 	uint32_t udmabuf_caps = WLR_BUFFER_CAP_DMABUF | WLR_BUFFER_CAP_SHM;
+-	if ((backend_caps & udmabuf_caps) && (renderer_caps & udmabuf_caps) &&
+-			drm_fd < 0) {
++	if ((backend_caps & udmabuf_caps) && (renderer_caps & udmabuf_caps)) {
+ #if WLR_HAS_UDMABUF_ALLOCATOR
+ 		wlr_log(WLR_DEBUG, "Trying udmabuf allocator");
+ 		if ((alloc = wlr_udmabuf_allocator_create()) != NULL) {
+diff --git a/render/allocator/meson.build b/render/allocator/meson.build
+index b812f69..a98da23 100644
+--- a/render/allocator/meson.build
++++ b/render/allocator/meson.build
+@@ -7,8 +7,6 @@ endif
+ 
+ wlr_files += files(
+ 	'allocator.c',
+-	'shm.c',
+-	'drm_dumb.c',
+ )
+ 
+ gbm = disabler()
+@@ -28,7 +26,7 @@ if 'udmabuf' in allocators or 'auto' in allocators
+ 		'#include <sys/mman.h>',
+ 		'#include <fcntl.h>',
+ 	]
+-	udmabuf = (cc.has_function('memfd_create', args: args, prefix: prefix) and
++	udmabuf = (cc.has_function('memfd_create', args: args) and
+ 		cc.has_define('F_ADD_SEALS', args: args, prefix: prefix) and
+ 		cc.has_header('linux/udmabuf.h'))
+ endif
+diff --git a/render/allocator/udmabuf.c b/render/allocator/udmabuf.c
+index 8a7109a..33f3d11 100644
+--- a/render/allocator/udmabuf.c
++++ b/render/allocator/udmabuf.c
+@@ -3,6 +3,7 @@
+ 
+ #include <drm_fourcc.h>
+ #include <fcntl.h>
++#include <linux/memfd.h>
+ #include <linux/udmabuf.h>
+ #include <stdlib.h>
+ #include <sys/ioctl.h>
+@@ -17,6 +18,9 @@
+ #include "render/allocator/udmabuf.h"
+ #include "render/pixel_format.h"
+ 
++// musl hides the declaration on wasm, along with that of mmap()
++int memfd_create(const char *name, unsigned flags);
++
+ static bool buffer_get_shm(struct wlr_buffer *wlr_buffer, struct wlr_shm_attributes *shm) {
+ 	struct wlr_udmabuf_buffer *buffer = wl_container_of(wlr_buffer, buffer, base);
+ 	*shm = buffer->shm;
+diff --git a/render/pixman/pass.c b/render/pixman/pass.c
+index af738bb..e3dfdca 100644
+--- a/render/pixman/pass.c
++++ b/render/pixman/pass.c
+@@ -18,12 +18,32 @@ static struct wlr_pixman_texture *get_texture(struct wlr_texture *wlr_texture) {
+ 
+ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
+ 	struct wlr_pixman_render_pass *pass = get_render_pass(wlr_pass);
++	bool ok = true;
+ 
+-	wlr_buffer_end_data_ptr_access(pass->buffer->buffer);
++	if (pass->buffer->data != NULL) {
++		struct wlr_shm_attributes shm;
++		const pixman_box32_t *extents = pixman_region32_extents(&pass->damage);
++		ok = wlr_buffer_get_shm(pass->buffer->buffer, &shm) &&
++			copy_shm_rows(&shm, pass->buffer->data, extents->y1, extents->y2, true);
++	} else {
++		wlr_buffer_end_data_ptr_access(pass->buffer->buffer);
++	}
+ 	wlr_buffer_unlock(pass->buffer->buffer);
++	pixman_region32_fini(&pass->damage);
+ 	free(pass);
+ 
+-	return true;
++	return ok;
++}
++
++static void render_pass_add_damage(struct wlr_pixman_render_pass *pass,
++		const struct wlr_box *box, const pixman_region32_t *clip) {
++	pixman_region32_t region;
++	pixman_region32_init_rect(&region, box->x, box->y, box->width, box->height);
++	if (clip != NULL) {
++		pixman_region32_intersect(&region, &region, clip);
++	}
++	pixman_region32_union(&pass->damage, &pass->damage, &region);
++	pixman_region32_fini(&region);
+ }
+ 
+ static pixman_op_t get_pixman_blending(enum wlr_render_blend_mode mode) {
+@@ -61,6 +81,7 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
+ 
+ 	struct wlr_box dst_box;
+ 	wlr_render_texture_options_get_dst_box(options, &dst_box);
++	render_pass_add_damage(pass, &dst_box, options->clip);
+ 
+ 	pixman_image_t *mask = NULL;
+ 	float alpha = wlr_render_texture_options_get_alpha(options);
+@@ -205,6 +226,7 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
+ 	struct wlr_pixman_buffer *buffer = pass->buffer;
+ 	struct wlr_box box;
+ 	wlr_render_rect_options_get_box(options, pass->buffer->buffer, &box);
++	render_pass_add_damage(pass, &box, options->clip);
+ 
+ 	pixman_op_t op = get_pixman_blending(options->color.a == 1 ?
+ 		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode);
+@@ -241,7 +263,7 @@ struct wlr_pixman_render_pass *begin_pixman_render_pass(
+ 
+ 	wlr_render_pass_init(&pass->base, &render_pass_impl);
+ 
+-	if (!begin_pixman_data_ptr_access(buffer->buffer, &buffer->image,
++	if (buffer->data == NULL && !begin_pixman_data_ptr_access(buffer->buffer, &buffer->image,
+ 			WLR_BUFFER_DATA_PTR_ACCESS_READ | WLR_BUFFER_DATA_PTR_ACCESS_WRITE)) {
+ 		free(pass);
+ 		return NULL;
+@@ -249,6 +271,7 @@ struct wlr_pixman_render_pass *begin_pixman_render_pass(
+ 
+ 	wlr_buffer_lock(buffer->buffer);
+ 	pass->buffer = buffer;
++	pixman_region32_init(&pass->damage);
+ 
+ 	return pass;
+ }
+diff --git a/render/pixman/renderer.c b/render/pixman/renderer.c
+index 4631a33..537c7f8 100644
+--- a/render/pixman/renderer.c
++++ b/render/pixman/renderer.c
+@@ -1,7 +1,10 @@
+ #include <assert.h>
+ #include <drm_fourcc.h>
+ #include <pixman.h>
++#include <errno.h>
+ #include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
+ #include <wayland-util.h>
+ #include <wlr/render/interface.h>
+ #include <wlr/util/box.h>
+@@ -56,6 +59,38 @@ bool begin_pixman_data_ptr_access(struct wlr_buffer *wlr_buffer, pixman_image_t
+ 	return true;
+ }
+ 
++/**
++ * Copy the rows from y1 up to y2 between a shared memory file and private
++ * memory, which both have the file's stride. Whole rows need one system call
++ * rather than one each, which costs more than the extra bytes.
++ */
++bool copy_shm_rows(const struct wlr_shm_attributes *shm, void *data, int y1, int y2,
++		bool write) {
++	y1 = y1 < 0 ? 0 : y1;
++	y2 = y2 > shm->height ? shm->height : y2;
++
++	size_t pos = (size_t)y1 * shm->stride;
++	size_t end = y2 > y1 ? (size_t)y2 * shm->stride : pos;
++	while (pos < end) {
++		char *ptr = (char *)data + pos;
++		off_t offset = shm->offset + pos;
++		ssize_t n = write ? pwrite(shm->fd, ptr, end - pos, offset) :
++			pread(shm->fd, ptr, end - pos, offset);
++		if (n < 0 && errno == EINTR) {
++			continue;
++		} else if (n < 0) {
++			wlr_log_errno(WLR_ERROR, "Failed to access shared memory");
++			return false;
++		} else if (n == 0) {
++			// The client shrunk the file
++			memset(ptr, 0, end - pos);
++			break;
++		}
++		pos += n;
++	}
++	return true;
++}
++
+ static struct wlr_pixman_buffer *get_buffer(
+ 		struct wlr_pixman_renderer *renderer, struct wlr_buffer *wlr_buffer) {
+ 	struct wlr_pixman_buffer *buffer;
+@@ -122,7 +157,23 @@ static uint32_t pixman_texture_preferred_read_format(struct wlr_texture *wlr_tex
+ 	return get_drm_format_from_pixman(pixman_format);
+ }
+ 
++static bool texture_update_from_buffer(struct wlr_texture *wlr_texture,
++		struct wlr_buffer *buffer, const pixman_region32_t *damage) {
++	struct wlr_pixman_texture *texture = get_texture(wlr_texture);
++
++	struct wlr_shm_attributes shm;
++	if (texture->data == NULL || !wlr_buffer_get_shm(buffer, &shm) ||
++			shm.format != texture->format_info->drm_format ||
++			shm.stride != pixman_image_get_stride(texture->image)) {
++		return false;
++	}
++
++	const pixman_box32_t *extents = pixman_region32_extents(damage);
++	return copy_shm_rows(&shm, texture->data, extents->y1, extents->y2, false);
++}
++
+ static const struct wlr_texture_impl texture_impl = {
++	.update_from_buffer = texture_update_from_buffer,
+ 	.read_pixels = texture_read_pixels,
+ 	.preferred_read_format = pixman_texture_preferred_read_format,
+ 	.destroy = texture_destroy,
+@@ -134,6 +185,7 @@ static void destroy_buffer(struct wlr_pixman_buffer *buffer) {
+ 
+ 	pixman_image_unref(buffer->image);
+ 
++	free(buffer->data);
+ 	free(buffer);
+ }
+ 
+@@ -156,13 +208,23 @@ static struct wlr_pixman_buffer *create_buffer(
+ 	void *data = NULL;
+ 	uint32_t drm_format;
+ 	size_t stride;
+-	if (!wlr_buffer_begin_data_ptr_access(wlr_buffer,
++	struct wlr_shm_attributes shm;
++	if (wlr_buffer_get_shm(wlr_buffer, &shm)) {
++		data = buffer->data = calloc(shm.height, shm.stride);
++		if (data == NULL) {
++			wlr_log_errno(WLR_ERROR, "Allocation failed");
++			goto error_buffer;
++		}
++		drm_format = shm.format;
++		stride = shm.stride;
++	} else if (wlr_buffer_begin_data_ptr_access(wlr_buffer,
+ 			WLR_BUFFER_DATA_PTR_ACCESS_READ | WLR_BUFFER_DATA_PTR_ACCESS_WRITE,
+ 			&data, &drm_format, &stride)) {
++		wlr_buffer_end_data_ptr_access(wlr_buffer);
++	} else {
+ 		wlr_log(WLR_ERROR, "Failed to get buffer data");
+ 		goto error_buffer;
+ 	}
+-	wlr_buffer_end_data_ptr_access(wlr_buffer);
+ 
+ 	pixman_format_code_t format = get_pixman_format_from_drm(drm_format);
+ 	if (format == 0) {
+@@ -189,6 +251,7 @@ static struct wlr_pixman_buffer *create_buffer(
+ 	return buffer;
+ 
+ error_buffer:
++	free(buffer->data);
+ 	free(buffer);
+ 	return NULL;
+ }
+@@ -248,28 +311,46 @@ static struct wlr_texture *pixman_texture_from_buffer(
+ 	void *data = NULL;
+ 	uint32_t drm_format;
+ 	size_t stride;
+-	if (!wlr_buffer_begin_data_ptr_access(buffer, WLR_BUFFER_DATA_PTR_ACCESS_READ,
++	struct wlr_shm_attributes shm;
++	bool is_shm = wlr_buffer_get_shm(buffer, &shm);
++	if (is_shm) {
++		data = malloc((size_t)shm.height * shm.stride);
++		if (data == NULL || !copy_shm_rows(&shm, data, 0, shm.height, false)) {
++			free(data);
++			return NULL;
++		}
++		drm_format = shm.format;
++		stride = shm.stride;
++	} else if (wlr_buffer_begin_data_ptr_access(buffer, WLR_BUFFER_DATA_PTR_ACCESS_READ,
+ 			&data, &drm_format, &stride)) {
++		wlr_buffer_end_data_ptr_access(buffer);
++	} else {
+ 		return NULL;
+ 	}
+-	wlr_buffer_end_data_ptr_access(buffer);
+ 
+ 	struct wlr_pixman_texture *texture = pixman_texture_create(renderer,
+ 		drm_format, buffer->width, buffer->height);
+ 	if (texture == NULL) {
++		if (is_shm) {
++			free(data);
++		}
+ 		return NULL;
+ 	}
++	texture->data = is_shm ? data : NULL;
+ 
+ 	texture->image = pixman_image_create_bits_no_clear(texture->format,
+ 		buffer->width, buffer->height, data, stride);
+ 	if (!texture->image) {
+ 		wlr_log(WLR_ERROR, "Failed to create pixman image");
+ 		wl_list_remove(&texture->link);
++		free(texture->data);
+ 		free(texture);
+ 		return NULL;
+ 	}
+ 
+-	texture->buffer = wlr_buffer_lock(buffer);
++	if (!is_shm) {
++		texture->buffer = wlr_buffer_lock(buffer);
++	}
+ 
+ 	return &texture->wlr_texture;
+ }
+@@ -326,7 +407,8 @@ struct wlr_renderer *wlr_pixman_renderer_create(void) {
+ 	}
+ 
+ 	wlr_log(WLR_INFO, "Creating pixman renderer");
+-	wlr_renderer_init(&renderer->wlr_renderer, &renderer_impl, WLR_BUFFER_CAP_DATA_PTR);
++	wlr_renderer_init(&renderer->wlr_renderer, &renderer_impl,
++		WLR_BUFFER_CAP_DATA_PTR | WLR_BUFFER_CAP_SHM);
+ 	renderer->wlr_renderer.features.output_color_transform = false;
+ 	wl_list_init(&renderer->buffers);
+ 	wl_list_init(&renderer->textures);
+diff --git a/tinywl/tinywl.c b/tinywl/tinywl.c
+index fe242e1..8baabc2 100644
+--- a/tinywl/tinywl.c
++++ b/tinywl/tinywl.c
+@@ -1,6 +1,7 @@
+ #include <assert.h>
+ #include <getopt.h>
+ #include <stdbool.h>
++#include <spawn.h>
+ #include <stdlib.h>
+ #include <stdio.h>
+ #include <time.h>
+@@ -25,6 +26,8 @@
+ #include <wlr/util/log.h>
+ #include <xkbcommon/xkbcommon.h>
+ 
++extern char **environ;
++
+ /* For brevity's sake, struct members are annotated where they are used. */
+ enum tinywl_cursor_mode {
+ 	TINYWL_CURSOR_PASSTHROUGH,
+@@ -1057,9 +1060,9 @@ int main(int argc, char *argv[]) {
+ 	 * startup command if requested. */
+ 	setenv("WAYLAND_DISPLAY", socket, true);
+ 	if (startup_cmd) {
+-		if (fork() == 0) {
+-			execl("/bin/sh", "/bin/sh", "-c", startup_cmd, (void *)NULL);
+-		}
++		pid_t pid;
++		char *argv[] = {"/bin/sh", "-c", startup_cmd, NULL};
++		posix_spawn(&pid, argv[0], NULL, NULL, argv, environ);
+ 	}
+ 	/* Run the Wayland event loop. This does not return until you exit the
+ 	 * compositor. Starting the backend rigged up all of the necessary event
+diff --git a/types/wlr_keyboard.c b/types/wlr_keyboard.c
+index adc705d..feb2a99 100644
+--- a/types/wlr_keyboard.c
++++ b/types/wlr_keyboard.c
+@@ -223,17 +223,14 @@ bool wlr_keyboard_set_keymap(struct wlr_keyboard *kb, struct xkb_keymap *keymap)
+ 		goto error_keymap_str;
+ 	}
+ 
+-	void *dst = mmap(NULL, keymap_size, PROT_READ | PROT_WRITE, MAP_SHARED, rw_fd, 0);
++	ssize_t written = pwrite(rw_fd, keymap_str, keymap_size, 0);
+ 	close(rw_fd);
+-	if (dst == MAP_FAILED) {
+-		wlr_log_errno(WLR_ERROR, "mmap failed");
++	if (written != (ssize_t)keymap_size) {
++		wlr_log_errno(WLR_ERROR, "Failed to write keymap");
+ 		close(ro_fd);
+ 		goto error_keymap_str;
+ 	}
+ 
+-	memcpy(dst, keymap_str, keymap_size);
+-	munmap(dst, keymap_size);
+-
+ 	keyboard_unset_keymap(kb);
+ 	kb->keymap = xkb_keymap_ref(keymap);
+ 	kb->xkb_state = xkb_state;
+diff --git a/types/wlr_linux_dmabuf_v1.c b/types/wlr_linux_dmabuf_v1.c
+index 3165e88..3122c45 100644
+--- a/types/wlr_linux_dmabuf_v1.c
++++ b/types/wlr_linux_dmabuf_v1.c
+@@ -539,16 +539,14 @@ static struct wlr_linux_dmabuf_feedback_v1_compiled *feedback_compile(
+ 	}
+ 
+ 	struct wlr_linux_dmabuf_feedback_v1_table_entry *table =
+-		mmap(NULL, table_size, PROT_READ | PROT_WRITE, MAP_SHARED, rw_fd, 0);
+-	if (table == MAP_FAILED) {
+-		wlr_log_errno(WLR_ERROR, "mmap failed");
++		malloc(table_size);
++	if (table == NULL) {
++		wlr_log_errno(WLR_ERROR, "Allocation failed");
+ 		close(rw_fd);
+ 		close(ro_fd);
+ 		goto err_all_formats;
+ 	}
+ 
+-	close(rw_fd);
+-
+ 	size_t n = 0;
+ 	for (size_t i = 0; i < all_formats.len; i++) {
+ 		const struct wlr_drm_format *fmt = &all_formats.formats[i];
+@@ -563,7 +561,14 @@ static struct wlr_linux_dmabuf_feedback_v1_compiled *feedback_compile(
+ 	}
+ 	assert(n == table_len);
+ 
+-	munmap(table, table_size);
++	ssize_t written = pwrite(rw_fd, table, table_size, 0);
++	free(table);
++	close(rw_fd);
++	if (written != (ssize_t)table_size) {
++		wlr_log_errno(WLR_ERROR, "Failed to write format table");
++		close(ro_fd);
++		goto err_all_formats;
++	}
+ 
+ 	struct wlr_linux_dmabuf_feedback_v1_compiled *compiled = calloc(1, sizeof(*compiled) +
+ 		tranches_len * sizeof(struct wlr_linux_dmabuf_feedback_v1_compiled_tranche));
+diff --git a/types/wlr_shm.c b/types/wlr_shm.c
+index 1717244..351bcb9 100644
+--- a/types/wlr_shm.c
++++ b/types/wlr_shm.c
+@@ -1,11 +1,6 @@
+-#undef _POSIX_C_SOURCE
+-#define _DEFAULT_SOURCE // for MAP_ANONYMOUS
+ #include <assert.h>
+ #include <drm_fourcc.h>
+-#include <signal.h>
+-#include <stdatomic.h>
+ #include <stdlib.h>
+-#include <sys/mman.h>
+ #include <unistd.h>
+ #include <wayland-server-protocol.h>
+ #include <wlr/interfaces/wlr_buffer.h>
+@@ -15,13 +10,6 @@
+ #include <wlr/util/log.h>
+ #include "render/pixel_format.h"
+ 
+-#ifdef __STDC_NO_ATOMICS__
+-#error "C11 atomics are required"
+-#endif
+-#if ATOMIC_POINTER_LOCK_FREE == 0
+-#error "Lock-free C11 atomic pointers are required"
+-#endif
+-
+ #define SHM_VERSION 2
+ 
+ struct wlr_shm_pool {
+@@ -29,27 +17,7 @@ struct wlr_shm_pool {
+ 	struct wlr_shm *shm;
+ 	struct wl_list buffers; // wlr_shm_buffer.link
+ 	int fd;
+-	struct wlr_shm_mapping *mapping;
+-};
+-
+-/**
+- * A mapped space to a client-owned file.
+- *
+- * Clients may resize pools via wl_shm_pool.resize, in which case we need to
+- * re-map the FD with a larger size. However we might be at the same time still
+- * accessing the old mapping (via wlr_buffer_begin_data_ptr_access()). We need
+- * to keep the old mapping alive in that case.
+- */
+-struct wlr_shm_mapping {
+-	void *data;
+ 	size_t size;
+-	bool dropped; // false while a wlr_shm_pool references this mapping
+-};
+-
+-struct wlr_shm_sigbus_data {
+-	struct wlr_shm_mapping *mapping;
+-	struct sigaction prev_action;
+-	struct wlr_shm_sigbus_data *_Atomic next;
+ };
+ 
+ struct wlr_shm_buffer {
+@@ -62,13 +30,8 @@ struct wlr_shm_buffer {
+ 	struct wl_resource *resource; // may be NULL
+ 
+ 	struct wl_listener release;
+-
+-	struct wlr_shm_sigbus_data sigbus_data;
+ };
+ 
+-// Needs to be a lock-free atomic because it's accessed from a signal handler
+-static struct wlr_shm_sigbus_data *_Atomic sigbus_data = NULL;
+-
+ static const struct wl_buffer_interface wl_buffer_impl;
+ static const struct wl_shm_pool_interface pool_impl;
+ static const struct wl_shm_interface shm_impl;
+@@ -98,53 +61,6 @@ static struct wlr_shm *shm_from_resource(struct wl_resource *resource) {
+ 	return wl_resource_get_user_data(resource);
+ }
+ 
+-static struct wlr_shm_mapping *mapping_create(int fd, size_t size) {
+-	void *data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+-	if (data == MAP_FAILED) {
+-		wlr_log_errno(WLR_DEBUG, "mmap failed");
+-		return NULL;
+-	}
+-
+-	struct wlr_shm_mapping *mapping = calloc(1, sizeof(*mapping));
+-	if (mapping == NULL) {
+-		munmap(data, size);
+-		return NULL;
+-	}
+-
+-	mapping->data = data;
+-	mapping->size = size;
+-	return mapping;
+-}
+-
+-static void mapping_consider_destroy(struct wlr_shm_mapping *mapping) {
+-	if (!mapping->dropped) {
+-		return;
+-	}
+-
+-	for (struct wlr_shm_sigbus_data *cur = sigbus_data; cur != NULL; cur = cur->next) {
+-		if (cur->mapping == mapping) {
+-			return;
+-		}
+-	}
+-
+-	munmap(mapping->data, mapping->size);
+-	free(mapping);
+-}
+-
+-/**
+- * Indicate that this mapping is no longer used by its wlr_shm_pool owner.
+- *
+- * May destroy the mapping.
+- */
+-static void mapping_drop(struct wlr_shm_mapping *mapping) {
+-	if (mapping == NULL) {
+-		return;
+-	}
+-
+-	mapping->dropped = true;
+-	mapping_consider_destroy(mapping);
+-}
+-
+ static const struct wlr_buffer_resource_interface buffer_resource_interface = {
+ 	.name = "wl_shm",
+ 	.is_instance = buffer_resource_is_instance,
+@@ -179,112 +95,9 @@ static bool buffer_get_shm(struct wlr_buffer *wlr_buffer,
+ 	return true;
+ }
+ 
+-static void handle_sigbus(int sig, siginfo_t *info, void *context) {
+-	assert(sigbus_data != NULL);
+-	struct sigaction prev_action = sigbus_data->prev_action;
+-
+-	// Check whether the offending address is inside of the wl_shm_pool's mapped
+-	// space
+-	uintptr_t addr = (uintptr_t)info->si_addr;
+-	struct wlr_shm_mapping *mapping = NULL;
+-	for (struct wlr_shm_sigbus_data *data = sigbus_data; data != NULL; data = data->next) {
+-		uintptr_t mapping_start = (uintptr_t)data->mapping->data;
+-		size_t mapping_size = data->mapping->size;
+-		if (addr >= mapping_start && addr < mapping_start + mapping_size) {
+-			mapping = data->mapping;
+-			break;
+-		}
+-	}
+-	if (mapping == NULL) {
+-		goto reraise;
+-	}
+-
+-	// Replace the mapping with a new one which won't cause SIGBUS (instead, it
+-	// will read as zeroes). Technically mmap() isn't part of the
+-	// async-signal-safe functions...
+-	if (mmap(mapping->data, mapping->size, PROT_READ | PROT_WRITE,
+-			MAP_PRIVATE | MAP_FIXED | MAP_ANONYMOUS, -1, 0) == MAP_FAILED) {
+-		goto reraise;
+-	}
+-
+-	return;
+-
+-reraise:
+-	if (prev_action.sa_flags & SA_SIGINFO) {
+-		prev_action.sa_sigaction(sig, info, context);
+-	} else {
+-		prev_action.sa_handler(sig);
+-	}
+-}
+-
+-static bool buffer_begin_data_ptr_access(struct wlr_buffer *wlr_buffer,
+-		uint32_t flags, void **data, uint32_t *format, size_t *stride) {
+-	struct wlr_shm_buffer *buffer = wl_container_of(wlr_buffer, buffer, base);
+-
+-	if (!atomic_is_lock_free(&sigbus_data)) {
+-		wlr_log(WLR_ERROR, "Lock-free atomic pointers are required");
+-		return false;
+-	}
+-
+-	// Install a SIGBUS handler. SIGBUS is triggered if the client shrinks the
+-	// backing file, and then we try to access the mapping.
+-	struct sigaction prev_action;
+-	if (sigbus_data == NULL) {
+-		struct sigaction new_action = {
+-			.sa_sigaction = handle_sigbus,
+-			.sa_flags = SA_SIGINFO | SA_NODEFER,
+-		};
+-		if (sigaction(SIGBUS, &new_action, &prev_action) != 0) {
+-			wlr_log_errno(WLR_ERROR, "sigaction failed");
+-			return false;
+-		}
+-	} else {
+-		prev_action = sigbus_data->prev_action;
+-	}
+-
+-	struct wlr_shm_mapping *mapping = buffer->pool->mapping;
+-
+-	buffer->sigbus_data = (struct wlr_shm_sigbus_data){
+-		.mapping = mapping,
+-		.prev_action = prev_action,
+-		.next = sigbus_data,
+-	};
+-	sigbus_data = &buffer->sigbus_data;
+-
+-	*data = (char *)mapping->data + buffer->offset;
+-	*format = buffer->drm_format;
+-	*stride = buffer->stride;
+-	return true;
+-}
+-
+-static void buffer_end_data_ptr_access(struct wlr_buffer *wlr_buffer) {
+-	struct wlr_shm_buffer *buffer = wl_container_of(wlr_buffer, buffer, base);
+-
+-	if (sigbus_data == &buffer->sigbus_data) {
+-		sigbus_data = buffer->sigbus_data.next;
+-	} else {
+-		for (struct wlr_shm_sigbus_data *cur = sigbus_data; cur != NULL; cur = cur->next) {
+-			if (cur->next == &buffer->sigbus_data) {
+-				cur->next = buffer->sigbus_data.next;
+-				break;
+-			}
+-		}
+-	}
+-
+-	if (sigbus_data == NULL) {
+-		if (sigaction(SIGBUS, &buffer->sigbus_data.prev_action, NULL) != 0) {
+-			wlr_log_errno(WLR_ERROR, "sigaction failed");
+-		}
+-	}
+-
+-	mapping_consider_destroy(buffer->sigbus_data.mapping);
+-}
+-
+ static const struct wlr_buffer_impl buffer_impl = {
+ 	.destroy = buffer_destroy,
+ 	.get_shm = buffer_get_shm,
+-	.begin_data_ptr_access = buffer_begin_data_ptr_access,
+-	.end_data_ptr_access = buffer_end_data_ptr_access,
+ };
+ 
+ static void destroy_resource(struct wl_client *client,
+@@ -318,7 +131,7 @@ static void pool_handle_create_buffer(struct wl_client *client,
+ 
+ 	// Convert to uint64_t to avoid integer overflow
+ 	if (offset < 0 || width <= 0 || height <= 0 || stride < width ||
+-			offset + (uint64_t)stride * height > pool->mapping->size) {
++			offset + (uint64_t)stride * height > pool->size) {
+ 		wl_resource_post_error(pool_resource, WL_SHM_ERROR_INVALID_STRIDE,
+ 			"Invalid width, height or stride (%dx%d, %d)",
+ 			width, height, stride);
+@@ -376,22 +189,14 @@ static void pool_handle_resize(struct wl_client *client,
+ 		struct wl_resource *pool_resource, int32_t size) {
+ 	struct wlr_shm_pool *pool = pool_from_resource(pool_resource);
+ 
+-	if (size <= 0 || (size_t)size < pool->mapping->size) {
++	if (size <= 0 || (size_t)size < pool->size) {
+ 		wl_resource_post_error(pool_resource, WL_SHM_ERROR_INVALID_STRIDE,
+ 			"Shrinking a pool (%zu to %d) is forbidden",
+-			pool->mapping->size, size);
+-		return;
+-	}
+-
+-	struct wlr_shm_mapping *mapping = mapping_create(pool->fd, size);
+-	if (mapping == NULL) {
+-		wl_resource_post_error(pool_resource, WL_SHM_ERROR_INVALID_FD,
+-			"Failed to create memory mapping");
++			pool->size, size);
+ 		return;
+ 	}
+ 
+-	mapping_drop(pool->mapping);
+-	pool->mapping = mapping;
++	pool->size = size;
+ }
+ 
+ static const struct wl_shm_pool_interface pool_impl = {
+@@ -405,7 +210,6 @@ static void pool_consider_destroy(struct wlr_shm_pool *pool) {
+ 		return;
+ 	}
+ 
+-	mapping_drop(pool->mapping);
+ 	close(pool->fd);
+ 	free(pool);
+ }
+@@ -426,17 +230,10 @@ static void shm_handle_create_pool(struct wl_client *client,
+ 		goto error_fd;
+ 	}
+ 
+-	struct wlr_shm_mapping *mapping = mapping_create(fd, size);
+-	if (mapping == NULL) {
+-		wl_resource_post_error(shm_resource, WL_SHM_ERROR_INVALID_FD,
+-			"Failed to create memory mapping");
+-		goto error_fd;
+-	}
+-
+ 	struct wlr_shm_pool *pool = calloc(1, sizeof(*pool));
+ 	if (pool == NULL) {
+ 		wl_resource_post_no_memory(shm_resource);
+-		goto error_mapping;
++		goto error_fd;
+ 	}
+ 
+ 	uint32_t version = wl_resource_get_version(shm_resource);
+@@ -449,7 +246,7 @@ static void shm_handle_create_pool(struct wl_client *client,
+ 	wl_resource_set_implementation(pool->resource, &pool_impl, pool,
+ 		pool_handle_resource_destroy);
+ 
+-	pool->mapping = mapping;
++	pool->size = size;
+ 	pool->shm = shm;
+ 	pool->fd = fd;
+ 	wl_list_init(&pool->buffers);
+@@ -457,8 +254,6 @@ static void shm_handle_create_pool(struct wl_client *client,
+ 
+ error_pool:
+ 	free(pool);
+-error_mapping:
+-	mapping_drop(mapping);
+ error_fd:
+ 	close(fd);
+ }
+diff --git a/types/wlr_virtual_keyboard_v1.c b/types/wlr_virtual_keyboard_v1.c
+index 465b97d..c4d63a7 100644
+--- a/types/wlr_virtual_keyboard_v1.c
++++ b/types/wlr_virtual_keyboard_v1.c
+@@ -48,13 +48,14 @@ static void virtual_keyboard_keymap(struct wl_client *client,
+ 	if (!context) {
+ 		goto context_fail;
+ 	}
+-	void *data = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
+-	if (data == MAP_FAILED) {
++	void *data = malloc(size);
++	if (data == NULL || pread(fd, data, size, 0) != (ssize_t)size) {
++		free(data);
+ 		goto fd_fail;
+ 	}
+ 	struct xkb_keymap *keymap = xkb_keymap_new_from_buffer(context, data, size,
+ 		XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+-	munmap(data, size);
++	free(data);
+ 	if (!keymap) {
+ 		goto keymap_fail;
+ 	}
+diff --git a/util/shm.c b/util/shm.c
+index 5eb87bb..a017c64 100644
+--- a/util/shm.c
++++ b/util/shm.c
+@@ -8,6 +8,10 @@
+ #include <wlr/config.h>
+ #include "util/shm.h"
+ 
++// musl hides the declarations on wasm, along with that of mmap()
++int shm_open(const char *name, int flags, mode_t mode);
++int shm_unlink(const char *name);
++
+ #define RANDNAME_PATTERN "/wlroots-XXXXXX"
+ 
+ static void randname(char *buf) {
