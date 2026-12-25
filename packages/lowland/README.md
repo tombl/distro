@@ -3,9 +3,10 @@
 `lowland/machine` runs a Linux kernel compiled to WebAssembly and exposes
 low-level machine and virtio device APIs.
 
-`lowland/guest` is the Lowland guest-agent integration. It contributes its
-private boot filesystem and vsock transport to a `lowland/machine` machine and
-exposes processes, files and mounts through the returned agent.
+`lowland/guest` is the Lowland guest-agent integration. It adds an initramfs
+that holds the agent, and a vsock device to reach it, to a `lowland/machine`
+machine. The host then runs processes and works with files and mounts through
+it.
 
 `lowland/network` connects guests to each other, to the host and to `fetch()`.
 
@@ -19,7 +20,7 @@ npm install lowland
 
 ```js
 import { blockDevice, bootMachine } from "lowland/machine";
-import { guestAgent } from "lowland/guest";
+import { guestAgent, MountFlags } from "lowland/guest";
 
 const rootfs = new Uint8Array(
   await fetch("/rootfs.erofs").then((response) => response.arrayBuffer()),
@@ -33,11 +34,17 @@ const root = blockDevice({
   },
 });
 
-const guest = guestAgent();
+const agent = guestAgent();
 await using machine = await bootMachine({
   cpus: 1,
-  plugins: [root, guest],
+  plugins: [root, agent],
 });
+
+const guest = await agent.init(machine);
+await guest.fs.mkdir("/system");
+await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+await guest.mount("tmpfs", "/system/tmp", { type: "tmpfs" });
+await guest.enterRoot("/system");
 
 const result = await guest.run(["uname", "-a"]);
 console.log(new TextDecoder().decode(result.stdout));
@@ -47,16 +54,30 @@ console.log(new TextDecoder().decode(result.stdout));
 collects its status, stdout, and stderr and is convenient for bounded commands.
 Both methods accept an argv array without shell parsing.
 
-The plugin boots its private EROFS using the GPT partition label
-`LOWLAND_AGENT`, so its position among block-device plugins is irrelevant. The
-agent then requires exactly one attached EROFS or ext4 filesystem labeled
-`LOWLAND_ROOT`, pivots into it, and unmounts its private boot filesystem.
-Missing and duplicate system roots fail `bootMachine()` through the plugin
-readiness hook.
+The kernel runs the agent as PID 1 from the initramfs. `init()` waits for it and
+mounts `/proc`, `/sys`, `/dev/pts` and `/dev/shm`. It takes an `AbortSignal` to stop waiting,
+and rejects if the machine ends first.
 
-An EROFS system image is always mounted read-only beneath a temporary writable
-OverlayFS, so the system root is writable for the lifetime of the boot. An ext4
-system disk is mounted read-write directly.
+The agent mounts nothing else and looks for no disk. Mount whatever the guest
+should run on, then call `enterRoot()`, which needs `/dev`, `/proc` and `/sys`
+directories there. For a writable system on an immutable image, mount an overlay
+with the image as its lower layer:
+
+```js
+for (const path of ["/lower", "/overlay", "/system"]) await guest.fs.mkdir(path);
+await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+await guest.mount("tmpfs", "/overlay", { type: "tmpfs" });
+await guest.fs.mkdir("/overlay/upper");
+await guest.fs.mkdir("/overlay/work");
+await guest.mount("overlay", "/system", {
+  type: "overlay",
+  data: "lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work",
+});
+await guest.enterRoot("/system");
+```
+
+`shutdown()` and `reboot()` stop every process, unmount the filesystems and end
+the machine, so a disk keeps everything that was written to it.
 
 ## Networking
 
@@ -65,20 +86,20 @@ Networking is another plugin:
 ```js
 import { createNetwork } from "lowland/network";
 
-const guest = guestAgent();
+const agent = guestAgent();
 const network = createNetwork({ connectTcp, resolveDns });
-const attachment = network.attach(guest);
+const attachment = network.attach(agent);
 
 await using machine = await bootMachine({
   cpus: 1,
-  plugins: [root, guest, attachment],
+  plugins: [root, agent, attachment],
 });
 
 console.log(attachment.address);
 ```
 
-The attachment contributes the virtio NIC and configures it after the agent is
-ready. Each agent supports one network attachment; attach multiple agents to
+The attachment contributes the virtio NIC and the kernel argument that configures
+it. Each agent supports one network attachment; attach multiple agents to
 the same network to put them on one private IPv4 subnet.
 
 ## Host directory adapters
@@ -96,13 +117,14 @@ const shared = fileSystemDevice(new NodeFS("/srv/guest-share"), {
   tag: "host",
   cache: false,
 });
-const guest = guestAgent();
+const agent = guestAgent();
 await using machine = await bootMachine({
   cpus: 1,
-  plugins: [root, guest, shared],
+  plugins: [root, agent, shared],
 });
-await guest.fs.mkdir("/tmp/host");
-await guest.mount("host", "/tmp/host", { type: "virtiofs" });
+const guest = await agent.init(machine);
+await guest.fs.mkdir("/host");
+await guest.mount("host", "/host", { type: "virtiofs" });
 ```
 
 Pass `{ readOnly: true }` to `NodeFS` when read-only access is part of the trust
@@ -124,4 +146,4 @@ caching, but not the guest's data page cache.
 
 The TypeScript and JavaScript sources are available under the MIT license. The
 published package also contains `vmlinux.wasm`, which remains
-`GPL-2.0-only WITH Linux-syscall-note`. The agent image also contains GPL-2.0-only BusyBox and MIT-licensed musl.
+`GPL-2.0-only WITH Linux-syscall-note`. The guest agent is MIT-licensed and linked with MIT-licensed musl.

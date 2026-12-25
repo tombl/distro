@@ -1,6 +1,6 @@
-/* Guest agent (protocol v3): a dumb syscall executor.
+/* Guest agent (protocol v3): a dumb syscall executor, and PID 1.
  *
- * The host opens one connection to the session port plus up to `max_lanes`
+ * The kernel runs the agent as /init from its initramfs. The host opens one connection to the session port plus up to `max_lanes`
  * lanes on the lane port. A lane carries strictly serial request/reply
  * exchanges served by a dedicated thread created when the lane connects, so
  * there is no request queue, no reply multiplexing, and no shared write path:
@@ -10,8 +10,10 @@
  * The session connection carries no requests. Its only job is to be a death
  * signal that cannot be stuck behind a blocked syscall. Each session runs in
  * its own process, so EOF tears down its threads and descriptors atomically;
- * PID 1 then kills and reaps the remaining descendants before accepting the
- * next session.
+ * that process's parent, a per-session keeper, then kills and reaps the
+ * remaining descendants before PID 1 accepts the next session.
+ *
+ * The agent knows no filesystems: the host mounts everything.
  *
  * See packages/lowland/agent/protocol.md for the frozen contract.
  */
@@ -21,6 +23,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <mntent.h>
+#include <net/if.h>
 #include <poll.h>
 #include <pthread.h>
 #include <sched.h>
@@ -31,14 +35,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/reboot.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <linux/vm_sockets.h>
 #include <unistd.h>
 
@@ -54,6 +59,7 @@ enum {
 	max_arguments = 256,
 	max_environment = 256,
 	process_capacity = 16,
+	shutdown_grace_ms = 3000,
 };
 
 enum request_kind {
@@ -68,6 +74,9 @@ enum arg_kind {
 	arg_out_full = 2,
 	arg_out_ret = 3,
 };
+
+/* PID 1's signal mask from before it blocked the signals it handles. */
+static sigset_t original_mask;
 
 static struct {
 	pid_t pid;
@@ -287,7 +296,7 @@ static void close_fd(int *fd)
 	}
 }
 
-/* PID 1 owns every child, including descendants orphaned by commands. Keep
+/* The session owns every child, including descendants orphaned by commands. Keep
  * waitpid in exactly one thread so adopted children are discarded without
  * racing status delivery for children registered by the host protocol. */
 static void *reap_children(void *unused)
@@ -707,6 +716,7 @@ static int listener(unsigned port, int backlog)
 }
 
 enum { session_stack_size = 64 * 1024 };
+static _Alignas(16) char keeper_stack[session_stack_size];
 static _Alignas(16) char session_stack[session_stack_size];
 
 struct session_worker_args {
@@ -721,11 +731,6 @@ static int session_worker(void *opaque)
 	pthread_t reaper;
 	int lane_listener, rc;
 
-	/* Keep commands and their descendants in a session-owned process group.
-	 * PID 1 can then tear down only that session without touching /init. */
-	if (setpgid(0, 0) == -1)
-		_exit(1);
-	close(args->session_listener);
 	/* Adopt descendants orphaned by commands so the session's reaper can
 	 * collect them while the session is still alive. */
 	if (prctl(PR_SET_CHILD_SUBREAPER, 1) == -1)
@@ -747,127 +752,60 @@ static int session_worker(void *opaque)
 	_exit(rc ? 1 : 0);
 }
 
-static int mount_if_needed(const char *source, const char *target,
-			   const char *type)
+/* SIGKILLs every process until this subreaper has no children left. Only one
+ * session runs at a time, so every process but PID 1 and this keeper
+ * descends from it, whatever sessions and process groups commands created;
+ * a killed process's own children are adopted here in turn. */
+static int kill_descendants(void)
 {
-	if (mount(source, target, type, 0, NULL) == -1 && errno != EBUSY)
-		return -1;
-	return 0;
-}
+	for (;;) {
+		pid_t waited;
 
-enum {
-	erofs_super_offset = 1024,
-	erofs_volume_name_offset = 64,
-	erofs_probe_size = 80,
-	erofs_magic = 0xe0f5e1e2,
-	ext4_super_offset = 1024,
-	ext4_magic_offset = 56,
-	ext4_volume_name_offset = 120,
-	ext4_probe_size = 136,
-	ext4_magic = 0xef53,
-};
-
-enum root_filesystem {
-	root_filesystem_none,
-	root_filesystem_erofs,
-	root_filesystem_ext4,
-};
-
-struct system_root {
-	char device[32];
-	enum root_filesystem filesystem;
-};
-
-static enum root_filesystem probe_system_root(const char *device)
-{
-	static const uint8_t label[16] = "LOWLAND_ROOT";
-	uint8_t super[ext4_probe_size];
-	ssize_t length;
-	int fd;
-
-	fd = open(device, O_RDONLY | O_CLOEXEC);
-	if (fd == -1)
-		return false;
-	do
-		length = pread(fd, super, sizeof(super), erofs_super_offset);
-	while (length == -1 && errno == EINTR);
-	close(fd);
-	if (length < (ssize_t)erofs_probe_size)
-		return root_filesystem_none;
-	if (load_u32(super) == erofs_magic &&
-	    !memcmp(super + erofs_volume_name_offset, label, sizeof(label)))
-		return root_filesystem_erofs;
-	if (length >= (ssize_t)ext4_probe_size &&
-	    load_u16(super + ext4_magic_offset) == ext4_magic &&
-	    !memcmp(super + ext4_volume_name_offset, label, sizeof(label)))
-		return root_filesystem_ext4;
-	return root_filesystem_none;
-}
-
-static int find_system_root(struct system_root *root)
-{
-	int attempt;
-
-	for (attempt = 0; attempt < 100; attempt++) {
-		struct system_root found = { 0 };
-		int roots = 0;
-		char suffix;
-
-		for (suffix = 'a'; suffix <= 'z'; suffix++) {
-			char device[sizeof(root->device)];
-			enum root_filesystem filesystem;
-			int length = snprintf(device, sizeof(device), "/dev/vd%c",
-					      suffix);
-
-			if (length < 0 || (size_t)length >= sizeof(device)) {
-				errno = ENAMETOOLONG;
-				return -1;
-			}
-			filesystem = probe_system_root(device);
-			if (filesystem == root_filesystem_none)
-				continue;
-			found.filesystem = filesystem;
-			memcpy(found.device, device, sizeof(found.device));
-			roots++;
-		}
-		if (roots > 1) {
-			errno = EEXIST;
-			return -1;
-		}
-		if (roots == 1) {
-			*root = found;
-			return 0;
-		}
-		usleep(100000);
+		kill(-1, SIGKILL);
+		do
+			waited = waitpid(-1, NULL, 0);
+		while (waited == -1 && errno == EINTR);
+		if (waited == -1)
+			return errno == ECHILD ? 0 : -1;
+		while (waitpid(-1, NULL, WNOHANG) > 0)
+			;
 	}
-	errno = ENODEV;
-	return -1;
 }
 
-static int make_directory(const char *path, mode_t mode)
+/* Each session runs under a keeper: a subreaper parent that outlives the
+ * session worker. Commands may leave the session's process group, and a
+ * terminal command leads its own session, so neither can identify them once
+ * the worker is gone; instead its exit hands every surviving descendant to
+ * the keeper, which kills them before PID 1 accepts another session. */
+static int session_keeper(void *opaque)
 {
-	if (mkdir(path, mode) == -1 && errno != EEXIST)
-		return -1;
-	return 0;
-}
+	struct session_worker_args *args = opaque;
+	pid_t worker, waited;
+	int status;
 
-/* An ext4 root is persistent and mounts read-write directly. An EROFS root is
- * immutable, so it always sits beneath a temporary OverlayFS upper layer: the
- * system then behaves like a normal writable root for the lifetime of a boot. */
-static int mount_system_root(const struct system_root *root)
-{
-	if (root->filesystem == root_filesystem_ext4)
-		return mount(root->device, "/mnt", "ext4", 0, NULL);
-	if (make_directory("/lower", 0755) ||
-	    make_directory("/overlay", 0755) ||
-	    mount(root->device, "/lower", "erofs", MS_RDONLY, NULL) == -1 ||
-	    mount("tmpfs", "/overlay", "tmpfs", 0, NULL) == -1 ||
-	    make_directory("/overlay/upper", 0755) ||
-	    make_directory("/overlay/work", 0755) ||
-	    mount("overlay", "/mnt", "overlay", 0,
-		  "lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work") == -1)
-		return -1;
-	return 0;
+	/* PID 1's signal handling is its own: a session dies of SIGTERM like
+	 * any other process. */
+	signal(SIGCHLD, SIG_DFL);
+	signal(SIGTERM, SIG_DFL);
+	signal(SIGUSR1, SIG_DFL);
+	signal(SIGUSR2, SIG_DFL);
+	sigprocmask(SIG_SETMASK, &original_mask, NULL);
+	/* Keep the session out of PID 1's process group, so no signal aimed at
+	 * /init's group reaches it. */
+	if (setpgid(0, 0) == -1 || prctl(PR_SET_CHILD_SUBREAPER, 1) == -1)
+		_exit(1);
+	close(args->session_listener);
+	worker = clone(session_worker, session_stack + session_stack_size,
+		       SIGCHLD, args);
+	if (worker == -1)
+		_exit(1);
+	close(args->fd);
+	do
+		waited = waitpid(worker, &status, 0);
+	while (waited == -1 && errno == EINTR);
+	if (waited == -1 || kill_descendants())
+		_exit(1);
+	_exit(WIFEXITED(status) ? WEXITSTATUS(status) : 1);
 }
 
 /* A machine without a console starts PID 1 with descriptors 0 to 2 closed.
@@ -883,46 +821,137 @@ static int open_missing_stdio(void)
 	return fd == -1 ? -1 : close(fd);
 }
 
-static int prepare_system_root(void)
+/* The only mount in C: every other mount is the host's. */
+static int mount_dev(void)
 {
-	struct system_root root;
-
-	if (make_directory("/dev", 0755) ||
-	    mount_if_needed("devtmpfs", "/dev", "devtmpfs") ||
-	    open_missing_stdio() ||
-	    make_directory("/dev/pts", 0755) ||
-	    mount_if_needed("devpts", "/dev/pts", "devpts") ||
-	    /* Where shm_open() keeps its files. */
-	    make_directory("/dev/shm", 0755) ||
-	    mount("tmpfs", "/dev/shm", "tmpfs", 0, "mode=1777") == -1 ||
-	    make_directory("/proc", 0555) ||
-	    mount_if_needed("proc", "/proc", "proc") ||
-	    make_directory("/sys", 0555) ||
-	    mount_if_needed("sysfs", "/sys", "sysfs"))
+	if ((mkdir("/dev", 0755) == -1 && errno != EEXIST) ||
+	    (mount("devtmpfs", "/dev", "devtmpfs", 0, NULL) == -1 &&
+	     errno != EBUSY))
 		return -1;
+	return open_missing_stdio();
+}
 
-	if (find_system_root(&root)) {
-		if (errno == EEXIST)
-			fprintf(stderr, "linux-guest-agent: multiple filesystems are labeled LOWLAND_ROOT\n");
-		else
-			fprintf(stderr, "linux-guest-agent: no supported filesystem is labeled LOWLAND_ROOT\n");
-		return -1;
+/* The kernel brings up lo as part of ip= autoconfiguration. A guest
+ * without a network card still needs it for local clients and servers. */
+static int init_loopback(void)
+{
+	struct ifreq req = { .ifr_name = "lo" };
+	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+	int rc, saved;
+
+	if (fd == -1)
+		return errno == EAFNOSUPPORT ? 0 : -1;
+	rc = ioctl(fd, SIOCGIFFLAGS, &req);
+	if (!rc && !(req.ifr_flags & IFF_UP)) {
+		req.ifr_flags |= IFF_UP;
+		rc = ioctl(fd, SIOCSIFFLAGS, &req);
 	}
-	if (mount_system_root(&root) ||
-	    mount("tmpfs", "/mnt/run", "tmpfs", 0, NULL) == -1 ||
-	    mount("tmpfs", "/mnt/tmp", "tmpfs", 0, NULL) == -1 ||
-	    chmod("/mnt/tmp", 01777) == -1)
-		return -1;
+	saved = errno;
+	close(fd);
+	errno = saved;
+	return rc;
+}
 
-	if (mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL) == -1 ||
-	    mount("/dev", "/mnt/dev", NULL, MS_MOVE, NULL) == -1 ||
-	    mount("/proc", "/mnt/proc", NULL, MS_MOVE, NULL) == -1 ||
-	    mount("/sys", "/mnt/sys", NULL, MS_MOVE, NULL) == -1 ||
-	    chdir("/mnt") == -1 ||
-	    syscall(SYS_pivot_root, ".", "mnt") == -1 ||
-	    chdir("/") == -1 || umount2("/mnt", MNT_DETACH) == -1)
-		return -1;
-	return 0;
+static int64_t monotonic_ms(void)
+{
+	struct timespec now;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/* Unmounts the mount table in reverse order, remounting read-only whatever
+ * stays busy and always the root: umount -a -r. Every entry counts: the table
+ * is read whole before anything is unmounted, however long it is. */
+static void unmount_all(void)
+{
+	char **targets = NULL;
+	size_t count = 0, capacity = 0;
+	struct mntent *entry;
+	FILE *mounts = setmntent("/proc/self/mounts", "re");
+
+	if (!mounts) {
+		perror("linux-guest-agent: reading mounts");
+		return;
+	}
+	/* getmntent undoes the octal escapes, such as \040 for a space. */
+	while ((entry = getmntent(mounts))) {
+		if (count == capacity) {
+			size_t grown = capacity ? capacity * 2 : 64;
+			char **resized = realloc(targets, grown * sizeof(*targets));
+
+			if (!resized)
+				break;
+			targets = resized;
+			capacity = grown;
+		}
+		targets[count] = strdup(entry->mnt_dir);
+		if (targets[count])
+			count++;
+	}
+	endmntent(mounts);
+	while (count--) {
+		char *target = targets[count];
+
+		if (strcmp(target, "/") && !umount2(target, 0)) {
+			free(target);
+			continue;
+		}
+		if (mount(NULL, target, NULL, MS_REMOUNT | MS_RDONLY, NULL) == -1 &&
+		    errno != EINVAL && errno != EACCES)
+			fprintf(stderr,
+				"linux-guest-agent: remounting %s read-only: %s\n",
+				target, strerror(errno));
+		free(target);
+	}
+	free(targets);
+}
+
+/* BusyBox init's shutdown sequence: SIGTERM to everything, a grace period,
+ * SIGKILL, then the filesystems, then the kernel. Every process descends
+ * from PID 1, so once it has no children left nothing else is running. */
+static void __attribute__((noreturn)) shut_down(int command)
+{
+	int64_t deadline = monotonic_ms() + shutdown_grace_ms;
+	sigset_t child;
+
+	fprintf(stderr, "linux-guest-agent: %s\n",
+		command == RB_AUTOBOOT ? "rebooting" : "powering off");
+	sigemptyset(&child);
+	sigaddset(&child, SIGCHLD);
+	kill(-1, SIGTERM);
+	for (;;) {
+		struct timespec timeout;
+		int64_t left;
+		pid_t pid;
+
+		while ((pid = waitpid(-1, NULL, WNOHANG)) > 0)
+			;
+		left = deadline - monotonic_ms();
+		if ((pid == -1 && errno == ECHILD) || left <= 0)
+			break;
+		timeout.tv_sec = left / 1000;
+		timeout.tv_nsec = left % 1000 * 1000000;
+		sigtimedwait(&child, NULL, &timeout);
+	}
+	kill(-1, SIGKILL);
+	while (waitpid(-1, NULL, 0) > 0)
+		;
+	sync();
+	unmount_all();
+	sync();
+	reboot(command);
+	perror("linux-guest-agent: reboot");
+	abort();
+}
+
+static volatile sig_atomic_t power_request;
+
+/* BusyBox init's power signals, which its poweroff, reboot and halt
+ * commands send to PID 1. Halt powers off: there is no console to halt on. */
+static void power_signal(int signal)
+{
+	power_request = signal == SIGTERM ? RB_AUTOBOOT : RB_POWER_OFF;
 }
 
 static void child_exited(int signal)
@@ -930,75 +959,59 @@ static void child_exited(int signal)
 	(void)signal;
 }
 
-static void check_system_init(pid_t pid)
+/* Collects PID 1's exited children. Returns the keeper's status once it has
+ * exited, or -1 while it runs. */
+static int reap(pid_t keeper)
 {
-	pid_t waited;
-	int status;
+	int keeper_status = -1;
 
-	if (!pid)
-		return;
-	do
-		waited = waitpid(pid, &status, WNOHANG);
-	while (waited == -1 && errno == EINTR);
-	if (!waited)
-		return;
-	if (waited == -1) {
-		perror("linux-guest-agent: waiting for system init");
-		abort();
-	}
-	fprintf(stderr, "linux-guest-agent: system init exited; powering off\n");
-	if (reboot(RB_POWER_OFF) == -1) {
-		perror("linux-guest-agent: powering off");
-		abort();
-	}
-	abort();
-}
+	for (;;) {
+		int status;
+		pid_t pid = waitpid(-1, &status, WNOHANG);
 
-static int start_system_init(pid_t *pid)
-{
-	char *const argv[] = { "/init", NULL };
-	char *const envp[] = {
-		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-		NULL,
-	};
-	int error;
-
-	*pid = 0;
-	if (access("/init", X_OK) == -1)
-		return errno == ENOENT ? 0 : -1;
-	error = posix_spawn(pid, "/init", NULL, NULL, argv, envp);
-	if (error) {
-		errno = error;
-		return -1;
+		if (pid <= 0)
+			return keeper_status;
+		if (pid == keeper)
+			keeper_status = status;
 	}
-	return 0;
 }
 
 int main(void)
 {
 	struct sigaction child_action = { .sa_handler = child_exited };
-	pid_t system_init;
+	struct sigaction power_action = { .sa_handler = power_signal };
+	sigset_t handled;
 	int session_listener;
+	pid_t keeper = 0;
 
+	/* A supervisor pthread would share PID 1's address space. The wasm
+	 * kernel refuses to snapshot an address space with another user, so that
+	 * would make every later clone of a session keeper fail with EOPNOTSUPP.
+	 * Keep PID 1 single-threaded: it blocks the signals it handles and waits
+	 * for them only in ppoll, so none can arrive between a check and a
+	 * blocking call. PID 1 receives only signals it has a handler for. */
 	signal(SIGPIPE, SIG_IGN);
+	sigemptyset(&handled);
+	sigaddset(&handled, SIGCHLD);
+	sigaddset(&handled, SIGTERM);
+	sigaddset(&handled, SIGUSR1);
+	sigaddset(&handled, SIGUSR2);
+	sigprocmask(SIG_BLOCK, &handled, &original_mask);
 	sigemptyset(&child_action.sa_mask);
-	if (sigaction(SIGCHLD, &child_action, NULL) == -1) {
-		perror("linux-guest-agent: installing SIGCHLD handler");
+	sigemptyset(&power_action.sa_mask);
+	if (sigaction(SIGCHLD, &child_action, NULL) == -1 ||
+	    sigaction(SIGTERM, &power_action, NULL) == -1 ||
+	    sigaction(SIGUSR1, &power_action, NULL) == -1 ||
+	    sigaction(SIGUSR2, &power_action, NULL) == -1) {
+		perror("linux-guest-agent: installing signal handlers");
 		return 1;
 	}
-	/* /proc remains load-bearing after the root transition: the host's
-	 * realPath and FsFile.stat go through /proc/self/fd/N. */
-	if (prepare_system_root()) {
-		perror("linux-guest-agent: preparing system root");
+	if (mount_dev()) {
+		perror("linux-guest-agent: mounting /dev");
 		return 1;
 	}
-	/* A supervisor pthread would share PID 1's address space. The wasm kernel
-	 * refuses to snapshot an address space with another user, so that would
-	 * make every later clone of a session worker fail with EOPNOTSUPP. Keep PID
-	 * 1 single-threaded and let SIGCHLD interrupt its blocking operations so it
-	 * can check the system init here instead. */
-	if (start_system_init(&system_init)) {
-		perror("linux-guest-agent: starting system init");
+	if (init_loopback()) {
+		perror("linux-guest-agent: bringing up loopback");
 		return 1;
 	}
 	session_listener = listener(session_port, 1);
@@ -1007,59 +1020,52 @@ int main(void)
 		return 1;
 	}
 	printf("linux-guest-agent: ready on vsock port %d\n", session_port);
+	fflush(stdout);
 	for (;;) {
-		int fd = accept4(session_listener, NULL, NULL, SOCK_CLOEXEC);
-		pid_t worker, waited;
-		int status;
+		struct pollfd accepting = { .fd = session_listener, .events = POLLIN };
 		struct session_worker_args args;
+		int status, fd;
 
+		status = reap(keeper);
+		if (status != -1) {
+			keeper = 0;
+			if (WIFSIGNALED(status)) {
+				/* Such as a kill(-1, SIGTERM) sent over a lane. */
+				fprintf(stderr, "linux-guest-agent: session killed by signal %d\n",
+					WTERMSIG(status));
+			} else if (WEXITSTATUS(status)) {
+				fprintf(stderr, "session worker failed\n");
+				return 1;
+			}
+		}
+		if (power_request)
+			shut_down(power_request);
+		/* One session at a time: while the keeper runs, only wait for
+		 * signals. */
+		if (ppoll(keeper ? NULL : &accepting, keeper ? 0 : 1, NULL,
+			  &original_mask) == -1 && errno != EINTR) {
+			perror("linux-guest-agent: waiting");
+			return 1;
+		}
+		if (keeper || !(accepting.revents & POLLIN))
+			continue;
+		fd = accept4(session_listener, NULL, NULL, SOCK_CLOEXEC);
 		if (fd == -1) {
-			if (errno == EINTR)
-				check_system_init(system_init);
-			else
+			if (errno != EINTR && errno != EAGAIN)
 				perror("accept session");
 			continue;
 		}
-		args = (struct session_worker_args) {
+		args = (struct session_worker_args){
 			.fd = fd,
 			.session_listener = session_listener,
 		};
-		worker = clone(session_worker, session_stack + session_stack_size,
+		/* The keeper's exit means the session's worker and every one of
+		 * its descendants are gone, so the next session starts clean. */
+		keeper = clone(session_keeper, keeper_stack + session_stack_size,
 			       SIGCHLD, &args);
-		if (worker == -1) {
-			perror("clone session");
-			close(fd);
-			return 1;
-		}
 		close(fd);
-		do {
-			waited = waitpid(worker, &status, 0);
-			if (waited == -1 && errno == EINTR)
-				check_system_init(system_init);
-		} while (waited == -1 && errno == EINTR);
-		if (waited == -1) {
-			perror("wait session");
-			return 1;
-		}
-
-		/* The worker's exit closes every session-owned descriptor and lane.
-		 * Its descendants are now owned by PID 1; kill and reap its process
-		 * group before allowing another session to start. */
-		if (kill(-worker, SIGKILL) == -1 && errno != ESRCH) {
-			perror("kill session descendants");
-			return 1;
-		}
-		for (;;) {
-			waited = waitpid(-worker, NULL, 0);
-			if (waited > 0 || (waited == -1 && errno == EINTR))
-				continue;
-			if (waited == -1 && errno == ECHILD)
-				break;
-			perror("reap session descendants");
-			return 1;
-		}
-		if (!WIFEXITED(status) || WEXITSTATUS(status)) {
-			fprintf(stderr, "session worker failed\n");
+		if (keeper == -1) {
+			perror("clone session");
 			return 1;
 		}
 	}

@@ -1,20 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { blockDevice, bootMachine } from "../machine/index.ts";
+import { bootMachine } from "../machine/index.ts";
 import { guestAgent, SystemError } from "./index.ts";
-import { ext4_root_device, root_device, wrong_root_device } from "../../test/assets.ts";
-import { guest_test } from "../../test/guest.ts";
+import { ext4_root_device, ext4_rootfs } from "../../test/assets.ts";
+import { boot_system, guest_test } from "../../test/guest.ts";
 import { collect } from "../../test/helpers.ts";
-
-async function boot(
-  root: ReturnType<typeof root_device>,
-  extra = [] as ReturnType<typeof root_device>[],
-) {
-  const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [root, ...extra, agent] });
-  return { agent, machine };
-}
 
 guest_test("guest", async (t, fixture) => {
   const guest = await fixture.spawn();
@@ -47,28 +38,11 @@ guest_test("guest", async (t, fixture) => {
     assert.equal(result.stderr.byteLength, 0);
   });
 
-  await t.test("mounts an EROFS root beneath a writable overlay", async () => {
+  await t.test("replaces the initramfs with the root it enters", async () => {
     await guest.fs.writeTextFile("/etc/overlay-write-test", "writable\n");
     assert.equal(await guest.fs.readTextFile("/etc/overlay-write-test"), "writable\n");
-    const probe = await guest.exec(["sh", "-c", "grep -q ' / overlay ' /proc/mounts"]);
-    const [error, status] = await Promise.all([collect(probe.stderr), probe.status]);
-    assert.deepEqual(status, { success: true, code: 0, signal: null });
-    assert.equal(error.byteLength, 0);
-  });
-
-  await t.test("hides the agent filesystem after pivot_root", async () => {
-    await assert.rejects(
-      guest.fs.stat("/bin/linux-guest-agent"),
-      (error) => error instanceof SystemError && error.code === "ENOENT",
-    );
-    const probe = await guest.exec([
-      "sh",
-      "-c",
-      "! grep -q ' /mnt ' /proc/mounts && readlink /proc/1/exe | grep -q linux-guest-agent",
-    ]);
-    const [error, status] = await Promise.all([collect(probe.stderr), probe.status]);
-    assert.deepEqual(status, { success: true, code: 0, signal: null });
-    assert.equal(error.byteLength, 0);
+    assert.match(await guest.fs.readTextFile("/proc/mounts"), /^overlay \/ overlay rw/m);
+    await assert.rejects(guest.fs.stat("/init"), { code: "ENOENT" });
   });
 
   await t.test("mounts devpts", async () => {
@@ -89,31 +63,71 @@ guest_test("guest", async (t, fixture) => {
   });
 });
 
-guest_test("root discovery", async (_t, fixture) => {
-  const guest = await fixture.spawn([wrong_root_device()]);
-  const command = await guest.exec(["uname", "-s"]);
-  const [output, status] = await Promise.all([collect(command.stdout), command.status]);
-  assert.equal(new TextDecoder().decode(output).trim(), "Linux");
-  assert.deepEqual(status, { success: true, code: 0, signal: null });
-});
-
-test("rejects more than one system disk", async () => {
-  await assert.rejects(() => boot(root_device(), [root_device()]));
-});
-
-test("rejects more than one guest agent", async () => {
-  await assert.rejects(
-    () =>
-      bootMachine({
-        cpus: 1,
-        plugins: [root_device(), guestAgent(), guestAgent()],
-      }),
-    /one guest agent/,
+test("connect() gives up when it is aborted or the machine ends", async () => {
+  const agent = guestAgent();
+  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const controller = new AbortController();
+  const reason = new Error("enough");
+  const aborted = assert.rejects(
+    agent.connect(machine, { signal: controller.signal }),
+    (error) => error === reason,
   );
+  controller.abort(reason);
+  await aborted;
+  // The agent is still free for the next session.
+  const guest = await agent.connect(machine);
+  guest.disconnect();
+  const ended = assert.rejects(agent.connect(machine), /machine ended/);
+  machine.close();
+  await ended;
+});
+
+for (const action of ["shutdown", "reboot"] as const) {
+  test(`${action}() keeps what an ext4 root was given`, async () => {
+    const disk = new Uint8Array(ext4_rootfs);
+    const boot = async () => {
+      const agent = guestAgent();
+      const machine = await bootMachine({ cpus: 1, plugins: [ext4_root_device(disk), agent] });
+      const guest = await agent.init(machine);
+      await guest.fs.mkdir("/system");
+      await guest.mount("/dev/vda", "/system", { type: "ext4" });
+      await guest.enterRoot("/system");
+      return { machine, guest };
+    };
+    const { machine, guest } = await boot();
+    await guest.fs.writeTextFile("/kept", "kept\n");
+    await guest[action]();
+    await machine.closed;
+    // Unmounting left nothing for the journal to replay.
+    const incompatible = new DataView(disk.buffer, 1024).getUint32(0x60, true);
+    assert.equal(incompatible & 0x4, 0);
+    const again = await boot();
+    assert.equal(await again.guest.fs.readTextFile("/kept"), "kept\n");
+    // BusyBox's own command signals PID 1 too.
+    await again.guest.exec([action === "shutdown" ? "poweroff" : "reboot"]);
+    await again.machine.closed;
+  });
+}
+
+test("enterRoot() leaves the guest as it was when it fails", async () => {
+  const agent = guestAgent();
+  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const guest = await agent.init(machine);
+  try {
+    for (const path of ["/system/dev", "/system/sys"]) {
+      await guest.fs.mkdir(path, { recursive: true });
+    }
+    await assert.rejects(guest.enterRoot("/system"), { code: "ENOENT" });
+    for (const path of ["/init", "/dev/null", "/sys/block", "/proc/self"])
+      await guest.fs.stat(path);
+  } finally {
+    machine.close();
+    await machine.closed;
+  }
 });
 
 test("reports a failed command on a machine without a console", async () => {
-  const { agent: guest, machine } = await boot(root_device());
+  const { guest, machine } = await boot_system();
   try {
     // The agent also prints a message about each failure to its stderr.
     for (let i = 0; i < 8; i++) {
@@ -128,21 +142,8 @@ test("reports a failed command on a machine without a console", async () => {
   }
 });
 
-test("boots a writable ext4 system disk", async () => {
-  const { agent: guest, machine } = await boot(ext4_root_device());
-  try {
-    await guest.fs.writeTextFile("/persistent-write-test", "writable\n");
-    assert.equal(await guest.fs.readTextFile("/persistent-write-test"), "writable\n");
-    const probe = await guest.exec(["sh", "-c", "grep -q ' / ext4 rw' /proc/mounts"]);
-    assert.deepEqual(await probe.status, { success: true, code: 0, signal: null });
-  } finally {
-    machine.close();
-    await machine.closed;
-  }
-});
-
 test("waits for a guest whose programs keep its only CPU busy", async () => {
-  const { agent: guest, machine } = await boot(root_device());
+  const { guest, machine } = await boot_system();
   try {
     await guest.exec(["sh", "-c", "sleep 1; exec awk 'BEGIN { while (1) i++ }'"]);
     await setTimeout(2000);
@@ -157,24 +158,4 @@ test("waits for a guest whose programs keep its only CPU busy", async () => {
     machine.close();
     await machine.closed;
   }
-});
-
-test("rejects a system disk with the wrong label", async () => {
-  await assert.rejects(() => boot(wrong_root_device()));
-});
-
-test("rejects a system disk without a label", async () => {
-  const empty = new Uint8Array(4096);
-  await assert.rejects(() =>
-    boot(
-      blockDevice({
-        capacity: empty.byteLength,
-        read(offset, target) {
-          const source = empty.subarray(offset, offset + target.byteLength);
-          target.set(source);
-          return source.byteLength;
-        },
-      }),
-    ),
-  );
 });

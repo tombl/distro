@@ -3,8 +3,8 @@ import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { bootMachine, consoleDevice, entropyDevice } from "../machine/index.ts";
-import { guestAgent, type GuestAgent } from "../guest/index.ts";
+import { consoleDevice, entropyDevice } from "../machine/index.ts";
+import { type Guest, guestAgent } from "../guest/index.ts";
 import {
   createNetwork,
   hostFetchNetwork,
@@ -13,7 +13,7 @@ import {
   type TcpSession,
 } from "./index.ts";
 import { ByteReader } from "./http.ts";
-import { root_device } from "../../test/assets.ts";
+import { boot_system } from "../../test/guest.ts";
 import { closed_input, collect, console_output, pattern_bytes } from "../../test/helpers.ts";
 
 const decoder = new TextDecoder();
@@ -36,25 +36,18 @@ function loopback_fetch(port: number): (request: Request) => Promise<Response> {
   };
 }
 
-type NetworkedAgent = GuestAgent & { readonly network: NetworkAttachment };
+type NetworkedGuest = Guest & { readonly network: NetworkAttachment };
 
-async function with_guest(options: NetworkOptions, fn: (guest: NetworkedAgent) => Promise<void>) {
+async function with_guest(options: NetworkOptions, fn: (guest: NetworkedGuest) => Promise<void>) {
   const network = createNetwork(options);
   const agent = guestAgent();
   const attachment = network.attach(agent);
-  const machine = await bootMachine({
-    cpus: 1,
-    plugins: [
-      root_device(),
-      agent,
-      consoleDevice(closed_input(), console_output()),
-      entropyDevice(),
-      attachment,
-    ],
-  });
-  const guest = Object.assign(agent, { network: attachment });
+  const { machine, guest } = await boot_system(
+    [consoleDevice(closed_input(), console_output()), entropyDevice(), attachment],
+    agent,
+  );
   try {
-    await fn(guest);
+    await fn({ ...guest, network: attachment });
   } finally {
     network.close();
     machine.close();

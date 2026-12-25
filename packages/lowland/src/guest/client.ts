@@ -2,9 +2,8 @@
 // Every operation here reads like the C it replaces; errno-based control
 // flow catches SystemError, because exceptions are the errno channel.
 
-import type { VsockDevice } from "../devices/vsock.ts";
 import { AT, DT, E, O, parse_dirents, SystemError } from "./abi.ts";
-import { GuestSession } from "./conn.ts";
+import type { GuestSession } from "./conn.ts";
 import {
   CHUNK,
   fchmodat,
@@ -12,7 +11,6 @@ import {
   fstatat64,
   ftruncate64,
   getdents64,
-  getpid,
   type GuestFd,
   mkdirat,
   mount,
@@ -42,7 +40,7 @@ import { ChildProcess } from "./process.ts";
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
 
 export interface ExecOptions {
-  /** Working directory for the process. Defaults to `/tmp`. */
+  /** Working directory for the process. Defaults to `/`. */
   cwd?: string;
   /**
    * Environment for the process, merged over the defaults of
@@ -71,10 +69,9 @@ export interface ExecOptions {
 /**
  * File operations in the guest, available as `guest.fs`.
  *
- * Paths are guest paths. The packaged root image mounts writable space at
- * `/tmp`; the system directories are read-only. A failed
- * operation rejects with a `SystemError` carrying the errno code — for
- * example `"ENOENT"` when a path does not exist.
+ * Paths are guest paths. A failed operation rejects with a `SystemError`
+ * carrying the errno code — for example `"ENOENT"` when a path does not
+ * exist.
  */
 export interface FileSystem {
   /** Reads the whole file into memory. */
@@ -233,7 +230,6 @@ export type Mount = (
 export type Unmount = (target: string, options?: { flags?: number }) => Promise<void>;
 
 export interface GuestClientCapabilities {
-  ping(timeoutMs?: number): Promise<void>;
   readonly fs: FileSystem;
   readonly exec: Exec;
   readonly mount: Mount;
@@ -296,38 +292,17 @@ function* prefixes(path: string): Generator<string> {
 }
 
 class GuestClient {
-  #session: Promise<GuestSession> | null = null;
+  readonly #session: GuestSession;
   #processes = 0;
   #process_waiters: (() => void)[] = [];
-  readonly #vsock: VsockDevice;
 
-  constructor(vsock: VsockDevice) {
-    this.#vsock = vsock;
-  }
-
-  // Lazy, memoized connect; cleared on failure so the next call retries. This
-  // is what machine.ts's readiness loop depends on.
-  #connect(timeout_ms?: number): Promise<GuestSession> {
-    if (!this.#session) {
-      const attempt = GuestSession.connect(
-        this.#vsock,
-        timeout_ms !== undefined ? { timeoutMs: timeout_ms } : undefined,
-      ).catch((error: unknown) => {
-        if (this.#session === attempt) this.#session = null;
-        throw error;
-      });
-      this.#session = attempt;
-    }
-    return this.#session;
-  }
-
-  async ping(timeout_ms = 5000) {
-    await getpid(await this.#connect(timeout_ms));
+  constructor(session: GuestSession) {
+    this.#session = session;
   }
 
   async mount(source: string | null, target: string, options: MountOptions = {}) {
     await mount(
-      await this.#connect(),
+      this.#session,
       source,
       target,
       options.type ?? null,
@@ -337,11 +312,11 @@ class GuestClient {
   }
 
   async unmount(target: string, options: { flags?: number } = {}) {
-    await umount2(await this.#connect(), target, options.flags ?? 0);
+    await umount2(this.#session, target, options.flags ?? 0);
   }
 
   async readFile(path: string, options: { signal?: AbortSignal } = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     options.signal?.throwIfAborted();
     const fd = await openat(session, path, O.RDONLY | O.CLOEXEC, 0);
     return closing(fd, async () => {
@@ -369,7 +344,7 @@ class GuestClient {
   }
 
   async writeFile(path: string, data: FileData, options: WriteFileOptions = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     options.signal?.throwIfAborted();
     let flags = O.WRONLY;
     if (options.create ?? true) flags |= O.CREAT;
@@ -421,7 +396,7 @@ class GuestClient {
   }
 
   async *readDir(path: string): AsyncIterable<DirEntry> {
-    const session = await this.#connect();
+    const session = this.#session;
     const fd = await openat(session, path, O.RDONLY | O.DIRECTORY | O.CLOEXEC, 0);
     try {
       for (;;) {
@@ -442,15 +417,15 @@ class GuestClient {
   }
 
   async stat(path: string) {
-    return stat_to_info(await fstatat64(await this.#connect(), path, 0));
+    return stat_to_info(await fstatat64(this.#session, path, 0));
   }
 
   async lstat(path: string) {
-    return stat_to_info(await fstatat64(await this.#connect(), path, AT.SYMLINK_NOFOLLOW));
+    return stat_to_info(await fstatat64(this.#session, path, AT.SYMLINK_NOFOLLOW));
   }
 
   async mkdir(path: string, options: MkdirOptions = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     const mode = options.mode ?? 0o777;
     if (!options.recursive) {
       await mkdirat(session, path, mode);
@@ -471,7 +446,7 @@ class GuestClient {
 
   async remove(path: string, options: { recursive?: boolean } = {}) {
     if (options.recursive) return this.#remove_recursive(path);
-    await this.#unlink(await this.#connect(), path);
+    await this.#unlink(this.#session, path);
   }
 
   async #unlink(session: GuestSession, path: string) {
@@ -486,7 +461,7 @@ class GuestClient {
 
   async #remove_recursive(path: string) {
     const info = await this.lstat(path);
-    const session = await this.#connect();
+    const session = this.#session;
     if (!info.isDirectory) {
       await this.#unlink(session, path);
       return;
@@ -498,11 +473,11 @@ class GuestClient {
   }
 
   async rename(from: string, to: string) {
-    await renameat(await this.#connect(), from, to);
+    await renameat(this.#session, from, to);
   }
 
   async copyFile(from: string, to: string) {
-    const session = await this.#connect();
+    const session = this.#session;
     const src = await this.stat(from);
     let dst: FileInfo | null = null;
     try {
@@ -528,7 +503,7 @@ class GuestClient {
   }
 
   async realPath(path: string) {
-    const session = await this.#connect();
+    const session = this.#session;
     const fd = await openat(session, path, O.PATH | O.CLOEXEC, 0);
     return closing(fd, async () => {
       const target = await readlinkat(session, `/proc/self/fd/${fd.fd}`, 4096);
@@ -537,25 +512,25 @@ class GuestClient {
   }
 
   async readLink(path: string) {
-    const target = await readlinkat(await this.#connect(), path, 4096);
+    const target = await readlinkat(this.#session, path, 4096);
     if (target.byteLength === 4096) throw new SystemError(E.NAMETOOLONG);
     return new TextDecoder("utf-8", { fatal: true }).decode(target);
   }
 
   async symlink(target: string, path: string) {
-    await symlinkat(await this.#connect(), target, path);
+    await symlinkat(this.#session, target, path);
   }
 
   async chmod(path: string, mode: number) {
-    await fchmodat(await this.#connect(), path, mode);
+    await fchmodat(this.#session, path, mode);
   }
 
   async chown(path: string, uid: number, gid: number) {
-    await fchownat(await this.#connect(), path, uid, gid);
+    await fchownat(this.#session, path, uid, gid);
   }
 
   async truncate(path: string, length = 0) {
-    const session = await this.#connect();
+    const session = this.#session;
     const fd = await openat(session, path, O.WRONLY, 0);
     await closing(fd, async () => {
       await ftruncate64(fd, BigInt(length));
@@ -563,7 +538,7 @@ class GuestClient {
   }
 
   async open(path: string, options: OpenOptions = {}) {
-    const session = await this.#connect();
+    const session = this.#session;
     return new FsFile(await openat(session, path, open_flags(options), options.mode ?? 0o666));
   }
 
@@ -586,7 +561,7 @@ class GuestClient {
   async exec(argv: readonly string[], options: ExecOptions = {}) {
     if (!argv.length) throw new TypeError("exec argv must not be empty");
     options.signal?.throwIfAborted();
-    const session = await this.#connect();
+    const session = this.#session;
     options.signal?.throwIfAborted();
     const environment = {
       PATH: "/bin:/usr/bin:/sbin:/usr/sbin",
@@ -597,7 +572,7 @@ class GuestClient {
     const env = Object.entries(environment).map(([key, value]) => `${key}=${value}`);
     const release = await this.#acquire_process_slot();
     try {
-      const spawned = await spawn(session, argv, options.cwd ?? "/tmp", env);
+      const spawned = await spawn(session, argv, options.cwd ?? "/", env);
       return new ChildProcess({
         session,
         ...spawned,
@@ -611,10 +586,9 @@ class GuestClient {
   }
 }
 
-export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities {
-  const client = new GuestClient(vsock);
+export function create_guest_client(session: GuestSession): GuestClientCapabilities {
+  const client = new GuestClient(session);
   return {
-    ping: client.ping.bind(client),
     fs: {
       readFile: client.readFile.bind(client),
       readTextFile: client.readTextFile.bind(client),

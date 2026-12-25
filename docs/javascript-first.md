@@ -89,14 +89,13 @@ This part owns one optional integration: the Lowland guest agent.
 
 - The host protocol client exposes the existing process, filesystem and syscall
   APIs. Networking is a separate part, `lowland/network`.
-- It ships the agent boot disk as an EROFS asset.
-- `guestAgent()` returns the agent API and is also a machine plugin provider.
+- It ships the agent as an initramfs asset.
+- `guestAgent()` returns a machine plugin provider. `init()` on it connects to a
+  booted machine and returns the guest API.
 - It does not boot machines, re-export kernel devices, or ship BusyBox.
 
-The agent executable is PID 1 on its EROFS filesystem. It mounts `devtmpfs`, `devpts`,
-`/dev/shm`, `proc`, `sysfs`, and writable temporary filesystems itself, then serves the
-host protocol. This makes it a small bootloader and control plane without an
-additional CPIO archive or second copy of libc.
+The agent executable is PID 1 in its initramfs. It mounts `devtmpfs` and serves
+the host protocol. The host mounts everything else.
 
 ### `@lowland/image`
 
@@ -183,16 +182,14 @@ export interface MachineSetup {
 
 `bootMachine()` normalizes a provider by checking for `machinePlugin`, runs
 each `configure()` callback against a private in-progress setup, boots once,
-then awaits each `booted()` callback. A guest-agent provider can therefore add
-its EROFS and vsock devices during configuration and make `bootMachine()`
-resolve only once the agent answers. The setup value is not sealed or exposed
+then awaits each `booted()` callback. The setup value is not sealed or exposed
 on the resulting machine; plugin authors are responsible for not retaining and
 misusing a configure-only value.
 
 Simple devices can implement the plugin protocol themselves. A logical
 integration can contribute multiple devices and kernel arguments.
 The protocol does not mix capabilities into `Machine`: callers invoke guest
-operations on the object returned by `guestAgent()`.
+operations on the object that `agent.init(machine)` resolves to.
 
 ```ts
 const agent = guestAgent();
@@ -202,7 +199,9 @@ await using machine = await bootMachine({
   plugins: [agent, image, entropyDevice(), consoleDevice(terminal)],
 });
 
-const result = await agent.run(["uname", "-a"]);
+const guest = await agent.init(machine);
+// Mount the image and enter it, then:
+const result = await guest.run(["uname", "-a"]);
 ```
 
 The block-storage primitive stays reusable. A range-request-backed disk should
@@ -215,42 +214,18 @@ transport must not grow device-specific hooks such as an Ethernet `onClose`.
 
 ## Block-root boot contract
 
-The canonical host path does not supply an initramfs. The kernel first boots a
-small agent filesystem:
+The kernel runs the agent from an initramfs that holds only the agent. The host
+connects to it, mounts the system image and calls `enterRoot()`, which moves
+`/dev`, `/proc` and `/sys` into the image and makes it the root. The initramfs is
+then no longer visible. The agent looks for no disk: which one to mount, and how,
+is the application's choice.
 
-```text
-root=PARTLABEL=LOWLAND_AGENT rootfstype=erofs ro rootwait init=/init
-```
-
-The agent runs as PID 1. It mounts `devtmpfs`, `devpts`, `/dev/shm`, `proc`, and
-`sysfs`.
-It then finds the system image and mounts it. It moves the required virtual
-filesystems into the new root and calls `pivot_root`. It then unmounts the agent
-filesystem. Programs in the system cannot browse the agent files. The running
-agent can remain visible through normal process information in `/proc`.
-
-The agent finds the system image by filesystem label. It recognizes EROFS and
-ext4, and requires exactly one attached filesystem labeled `LOWLAND_ROOT`. It
-fails boot if that label is absent or appears more than once. It does not use
-virtio device order, a kernel argument, or information returned by
-`devices.add()` to choose a disk. `LOWLAND_AGENT` identifies the private boot
-disk and cannot be mistaken for the system image.
-
-An ext4 filesystem is persistent and mounts read-write directly. An EROFS
-filesystem is immutable, so the agent always mounts it read-only beneath a
-temporary OverlayFS upper layer. The system then behaves like a normal
-writable root for one boot without claiming persistence. There is no option
-to disable the overlay.
-
-The canonical live site attaches one `LOWLAND_ROOT` EROFS image, which the
-agent mounts beneath the temporary overlay. It also attaches an unformatted
-persistent block device; the installer creates and labels its ext4 filesystem
-inside the guest. Once
-installed, the site does not attach the live EROFS image and mounts only that
-`LOWLAND_ROOT` ext4 disk directly. A `?live=1` recovery boot does not attach an
-existing installed disk, because exposing it alongside the live image would
-create two roots with the canonical label. The private agent filesystem is
-attached in both cases and is never copied into the installed system.
+The live site mounts its EROFS image as the lower layer of an overlay, so the
+system behaves like a normal writable root for one boot without claiming
+persistence. It also attaches an unformatted persistent block device; the
+installer creates its ext4 filesystem inside the guest. Once installed, the site
+mounts that disk directly. A `?live=1` recovery boot does not attach an existing
+installed disk.
 
 EROFS is the canonical immutable-image format. SquashFS remains enabled in the
 kernel for other embedders, but the canonical packages do not produce or ship
@@ -330,7 +305,7 @@ pnpm artifacts
 ```
 
 It builds and copies the native artifacts the packages ship as regular ignored
-files to their owning packages: the kernel wasm and the guest-agent EROFS. It
+files to their owning packages: the kernel wasm and the guest agent's initramfs. It
 does not create store symlinks, provenance sidecars, or an alternative
 downloader. Test images are not artifacts: tests read them from
 `$LOWLAND_TEST_ASSETS`, and build `.#test-assets` themselves when it is unset.
@@ -391,8 +366,7 @@ CI application.
    devices as plugins without changing their device APIs.
 3. Boot every canonical low-level test from a block device while retaining the
    kernel initramfs ABI for non-canonical embeddings.
-4. Make the guest agent a PID-1 EROFS plugin and retain its capabilities on
-   the agent object.
+4. Make the guest agent a plugin that boots from its own initramfs.
 5. Define the image-to-`/root` association, publish the minimal image package
    shape, and add the Nix image-to-npm helper.
 6. Build the `Linux` facade and one-shot `lowland` CLI.

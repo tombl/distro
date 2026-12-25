@@ -6,7 +6,8 @@ import {
   type Machine,
   type Device,
 } from "../src/machine/index.ts";
-import { guestAgent, type GuestAgent } from "../src/guest/index.ts";
+import { type Guest, guestAgent, MountFlags } from "../src/guest/index.ts";
+import type { MachinePluginInput } from "../src/machine/plugin.ts";
 import type { Network, NetworkAttachment } from "../src/network/index.ts";
 import { network_on } from "../src/network/network.ts";
 import { resolve4 } from "node:dns/promises";
@@ -37,7 +38,28 @@ export interface TestFixture {
   spawn(devices?: readonly Device[]): Promise<TestGuest>;
 }
 
-export interface TestGuest extends GuestAgent {
+/** Boots the EROFS test system beneath a writable overlay. Its disk is /dev/vda. */
+export async function boot_system(
+  plugins: readonly MachinePluginInput[] = [],
+  agent = guestAgent(),
+) {
+  const machine = await bootMachine({ cpus: 1, plugins: [root_device(), agent, ...plugins] });
+  const guest = await agent.init(machine);
+  for (const path of ["/lower", "/overlay", "/system"]) await guest.fs.mkdir(path);
+  await guest.mount("/dev/vda", "/lower", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("tmpfs", "/overlay", { type: "tmpfs" });
+  await guest.fs.mkdir("/overlay/upper");
+  await guest.fs.mkdir("/overlay/work");
+  await guest.mount("overlay", "/system", {
+    type: "overlay",
+    data: "lowerdir=/lower,upperdir=/overlay/upper,workdir=/overlay/work",
+  });
+  await guest.enterRoot("/system");
+  for (const path of ["/run", "/tmp"]) await guest.mount("tmpfs", path, { type: "tmpfs" });
+  return { machine, guest };
+}
+
+export interface TestGuest extends Guest {
   readonly machine: Machine;
   readonly network: NetworkAttachment;
 }
@@ -83,21 +105,16 @@ export function guest_test(
     async function spawn(extra_devices: readonly Device[] = []) {
       const agent = guestAgent();
       const attachment = network.attach(agent);
-      const machine = await bootMachine({
-        cpus: 1,
-        // Put both a system disk and an agent-dependent plugin before the
-        // agent deliberately. Neither device discovery nor readiness depends
-        // on plugin array order.
-        plugins: [
-          root_device(),
+      const { machine, guest: system } = await boot_system(
+        [
           attachment,
-          agent,
           consoleDevice(closed_input(), console_output()),
           entropyDevice(),
           ...extra_devices,
         ],
-      });
-      const guest: TestGuest = Object.assign(agent, { machine, network: attachment });
+        agent,
+      );
+      const guest: TestGuest = { ...system, machine, network: attachment };
       guests.push(guest);
       await guest.fs.writeFile("/tmp/network-test", network_test);
       await guest.fs.chmod("/tmp/network-test", 0o755);

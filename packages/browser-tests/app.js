@@ -8,7 +8,7 @@ import {
   vsockDevice,
   workerDevice,
 } from "lowland/machine";
-import { guestAgent } from "lowland/guest";
+import { guestAgent, MountFlags } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
 import { STATUS_PORT, decide, readStatus } from "/vm-test-protocol.js";
 
@@ -55,16 +55,24 @@ async function opfsDiskDevice(handle, capacity) {
   }
 }
 
+// The root's disk is /dev/vda, so a scenario's own disks start at /dev/vdb.
+async function bootGuest({ cpus = 1, devices = [] } = {}) {
+  const agent = guestAgent();
+  const machine = await bootMachine({ cpus, plugins: [agent, await rootDevice(), ...devices] });
+  const guest = await agent.init(machine);
+  await guest.fs.mkdir("/system");
+  await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });
+  await guest.mount("tmpfs", "/system/tmp", { type: "tmpfs" });
+  await guest.enterRoot("/system");
+  return { guest, machine };
+}
+
 // Boots a guest, runs the scenario, and always shuts the machine down.
 // Scenarios return plain JSON so specs assert on the result directly.
 async function withGuest(scenario, options) {
-  const agent = guestAgent();
-  const machine = await bootMachine({
-    cpus: options?.cpus ?? 1,
-    plugins: [agent, ...(options?.devices ?? []), await rootDevice()],
-  });
+  const { guest, machine } = await bootGuest(options);
   try {
-    return await scenario(agent);
+    return await scenario(guest);
   } finally {
     machine.close();
     await machine.closed;
@@ -274,9 +282,7 @@ let lifecycleGuest;
 
 globalThis.startRemoteMemoryLifecycle = async () => {
   if (lifecycleGuest) throw new Error("remote-memory lifecycle guest is already running");
-  const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent, await rootDevice()] });
-  lifecycleGuest = { agent, machine };
+  lifecycleGuest = await bootGuest();
 };
 
 globalThis.runRemoteMemoryLifecycleBatch = async (batch, iterations) => {
@@ -307,7 +313,7 @@ globalThis.runRemoteMemoryLifecycleBatch = async (batch, iterations) => {
     "done",
     "printf 'batch=%s processes=%s\\n' \"" + batch + '" "$i"',
   ].join("\n");
-  return collectProcess(await lifecycleGuest.agent.exec(["sh", "-c", script]));
+  return collectProcess(await lifecycleGuest.guest.exec(["sh", "-c", script]));
 };
 
 globalThis.closeRemoteMemoryLifecycle = async () => {

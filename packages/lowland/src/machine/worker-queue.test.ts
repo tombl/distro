@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Worker } from "node:worker_threads";
-import { bootMachine } from "./index.ts";
-import { guestAgent } from "../guest/index.ts";
-import { root_device } from "../../test/assets.ts";
+import { boot_system } from "../../test/guest.ts";
 import { collect } from "../../test/helpers.ts";
 
 // Firefox can queue a new worker until another process exits. Delay the
@@ -17,8 +15,7 @@ for (const [operation, command] of [
     `${operation} releases the CPU while its worker is queued`,
     { timeout: 30_000 },
     async (t) => {
-      const agent = guestAgent();
-      const machine = await bootMachine({ cpus: 1, plugins: [root_device(), agent] });
+      const { machine, guest } = await boot_system();
       t.after(async () => {
         machine.close();
         await machine.closed;
@@ -28,11 +25,11 @@ for (const [operation, command] of [
       // can itself start workers when a pipe is used for the first time.
       const ready = new TextEncoder().encode(".");
       const line = new TextEncoder().encode("\n");
-      const peer = await agent.exec(["cat"]);
+      const peer = await guest.exec(["cat"]);
       const input = peer.stdin.getWriter();
       await input.write(ready);
       assert.deepEqual((await peer.stdout.getReader().read()).value, ready);
-      const child = await agent.exec([
+      const child = await guest.exec([
         "sh",
         "-c",
         `read -r init; printf . >&2; read -r go; ${command}`,

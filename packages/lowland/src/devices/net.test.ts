@@ -2,10 +2,9 @@
 
 import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
-import { guestAgent } from "../guest/index.ts";
 import test from "node:test";
-import { root_device } from "../../test/assets.ts";
-import { bootMachine, ethernetDevice, ethernetNetwork } from "../machine/index.ts";
+import { boot_system } from "../../test/guest.ts";
+import { ethernetDevice, ethernetNetwork } from "../machine/index.ts";
 
 const guest_mac = [2, 0, 0, 0, 0, 1] as const;
 const broadcast = [255, 255, 255, 255, 255, 255];
@@ -19,11 +18,9 @@ function frame(to: readonly number[], from: readonly number[]) {
 
 test("a full network interface holds its senders, and closes regardless", async () => {
   const network = ethernetNetwork();
-  const guest = guestAgent();
-  const machine = await bootMachine({
-    cpus: 1,
-    plugins: [root_device(), guest, ethernetDevice(network, { macAddress: [...guest_mac] })],
-  });
+  const { machine, guest } = await boot_system([
+    ethernetDevice(network, { macAddress: [...guest_mac] }),
+  ]);
   const run = async (script: string) => {
     const { stdout } = await guest.run(["sh", "-c", script]);
     return new TextDecoder().decode(stdout);

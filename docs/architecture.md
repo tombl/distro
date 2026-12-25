@@ -6,7 +6,7 @@ This repository builds the userspace and opinionated SDK for WebAssembly Linux. 
 
 `lowland/machine`, published from this repository, owns the raw kernel-to-JavaScript ABI, Web Worker lifecycle, virtio transport, and core devices. The compiled kernel remains sourced from the Linux repository. The package remains useful without this distro and exposes devices as the extension point.
 
-`lowland/guest` owns the guest agent and its host client, the supported root filesystem contract, and the APIs for running commands and moving data across the guest boundary. `guestAgent()` is a kernel plugin provider rather than another machine constructor: it contributes the GPT-wrapped agent EROFS, vsock transport, boot arguments, and readiness hook while retaining the bound guest capabilities on the returned object. The GPT partition label makes the agent disk independent of virtio device ordering using the kernel's standard `PARTLABEL` root lookup. Applications compose it with ordinary kernel plugins and call the kernel's sole `bootMachine()` function.
+`lowland/guest` owns the guest agent and its host client, and the APIs for running commands and moving data across the guest boundary. `guestAgent()` is a kernel plugin provider rather than another machine constructor: it contributes an initramfs holding the agent, and the vsock transport. Applications compose it with ordinary kernel plugins, call the kernel's sole `bootMachine()` function, and then `agent.init(machine)` for a session with the guest. The agent runs as PID 1 and mounts only `/dev`: the host mounts everything else, including the root the guest moves into with `enterRoot()`.
 
 ## Userspace
 
@@ -26,8 +26,8 @@ Ethernet frames without involving the guest agent or host TCP/IP endpoint.
 
 `lowland/network` builds an opinionated IPv4 network on that primitive.
 `network.attach(agent)` returns a plugin which attaches a NIC, assigns a static
-address in `192.0.2.0/24`, and configures the kernel's address and default route
-after the agent becomes ready. Its JavaScript endpoint
+address in `192.0.2.0/24`, and has the kernel configure the address and default
+route as it boots, with an `ip=` argument. Its JavaScript endpoint
 implements ARP, IPv4, TCP, UDP, and DNS. TCP connections to addresses outside
 the virtual subnet are proxied through the caller's `connectTcp` adapter, which
 can be implemented with Node's `net.connect`. The gateway address maps to the

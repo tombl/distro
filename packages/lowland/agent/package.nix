@@ -5,8 +5,8 @@
 }:
 
 let
-  # Only what the compiler reads, so documentation and the boot disk's init
-  # script can change without rebuilding the agent.
+  # Only what the compiler reads, so documentation can change without
+  # rebuilding the agent.
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
@@ -58,8 +58,17 @@ let
 
     installPhase = "touch $out";
   };
+
+  # An archive that holds only /init. The kernel unpacks it over its built-in
+  # one and runs the agent as PID 1.
+  initramfs = pkgs.runCommand "linux-guest-agent.cpio" { nativeBuildInputs = [ pkgs.cpio ]; } ''
+    install -m 0755 ${package}/bin/linux-guest-agent init
+    touch -d @1 init
+    printf 'init\0' | cpio --null --reproducible --owner=0:0 -H newc -o --quiet > $out
+  '';
 in
 package
 // {
+  inherit initramfs;
   tests.abi = abi;
 }

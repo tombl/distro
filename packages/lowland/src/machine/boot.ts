@@ -76,6 +76,20 @@ async function read_resources() {
   };
 }
 
+/** Joins cpio archives. The kernel expects each to start on a 4-byte boundary. */
+function join_archives(archives: readonly ArrayBufferView[]) {
+  const align = (size: number) => Math.ceil(size / 4) * 4;
+  const joined = new Uint8Array(
+    archives.reduce((size, archive) => size + align(archive.byteLength), 0),
+  );
+  let offset = 0;
+  for (const { buffer, byteOffset, byteLength } of archives) {
+    joined.set(new Uint8Array(buffer, byteOffset, byteLength), offset);
+    offset += align(byteLength);
+  }
+  return joined;
+}
+
 let resources: ReturnType<typeof read_resources> | undefined;
 function load_resources() {
   return (resources ??= read_resources().catch((error: unknown) => {
@@ -129,12 +143,14 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   };
   const args = [...(options.args ?? [])];
   const devices: Device[] = [];
+  const archives: ArrayBufferView[] = [];
   const plugins: MachinePlugin[] = [];
   // One object for the whole machine, so that plugins can recognise it.
   const setup: MachineSetup = {
     bootConsole: boot_console,
     args: { add: (...next) => void args.push(...next) },
     devices: { add: (...next) => void devices.push(...next) },
+    initramfs: { add: (...next) => void archives.push(...next) },
   };
   try {
     for (const input of options.plugins ?? []) {
@@ -191,7 +207,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
 
   try {
     const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
-    const initcpio = options.initcpio ? await options.initcpio : undefined;
+    if (options.initcpio) archives.unshift(await options.initcpio);
     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
       Number(memory_type.minimum),
       KERNEL_MEMORY_MAXIMUM_PAGES,
@@ -329,11 +345,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       boot: {
         get_devicetree: boot_blob(generate_devicetree(devicetree)),
         get_initramfs: boot_blob(initramfs),
-        get_initrd: boot_blob(
-          initcpio
-            ? new Uint8Array(initcpio.buffer, initcpio.byteOffset, initcpio.byteLength)
-            : new Uint8Array(),
-        ),
+        get_initrd: boot_blob(join_archives(archives)),
       },
       kernel: kernel_imports({
         memory: wasm_memory,

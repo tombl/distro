@@ -300,6 +300,18 @@ export async function umount2(session: GuestSession, target: string, flags: numb
   await syscall(session, NR.umount2, c_string(target), flags);
 }
 
+export async function chdir(session: GuestSession, path: string): Promise<void> {
+  await syscall(session, NR.chdir, c_string(path));
+}
+
+export async function pivot_root(
+  session: GuestSession,
+  new_root: string,
+  put_old: string,
+): Promise<void> {
+  await syscall(session, NR.pivot_root, c_string(new_root), c_string(put_old));
+}
+
 export async function kill(session: GuestSession, pid: number, signal: number): Promise<void> {
   await syscall(session, NR.kill, pid, signal);
 }

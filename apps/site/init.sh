@@ -7,9 +7,6 @@ HOME=/root
 TERM=xterm-256color
 export PATH HOME TERM
 
-# A name for the machine so the motd reads like a real host.
-[ "$(hostname)" = "(none)" ] && hostname lowland
-
 # A neofetch-style motd for the live browser machine.
 kernel="$(uname -sr)"
 arch="$(uname -m)"
