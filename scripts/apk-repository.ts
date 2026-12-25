@@ -30,6 +30,7 @@ const unpublished = new Set([
     "hyperfine",
     "just",
     "ripgrep",
+    "sd",
     "uutils",
     "zoxide",
   ],
