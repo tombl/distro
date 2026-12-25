@@ -23,13 +23,9 @@ export default /* @__PURE__ */ pkg(() => ({
   }),
   apk: { replaces: ["busybox"] },
   cache: ccache(),
+  // libuuid starts uuidd with fork().
   build: `
-    ./configure --prefix=/usr --disable-backtrace --disable-debugfs \
-      --disable-defrag --disable-e2initrd-helper --disable-fsck \
-      --disable-fuse2fs --disable-imager --disable-mmp --disable-nls \
-      --disable-resizer --disable-rpath --disable-tdb --disable-tls \
-      --disable-uuidd --without-libarchive --without-pthread \
-      --with-crond-dir=no --with-systemd-unit-dir=no --with-udev-rules-dir=no
+    ./configure --prefix=/usr --sysconfdir=/etc --disable-nls --disable-uuidd
     make top-deps
     for directory in lib/et lib/uuid lib/blkid lib/support lib/ext2fs lib/e2p; do
       make -j"$CORES" -C "$directory"

@@ -36,7 +36,7 @@ const OPTIONS = `
 
 // The patch starts commands with posix_spawn(), and terminal sessions with
 // clone().
-export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
+export default /* @__PURE__ */ lib.pkg(({ zlib = pkgs.zlib(), busybox = pkgs.busybox() }) => ({
   name: "dropbear",
   version: pin.version,
   description: "Small SSH server and client",
@@ -50,14 +50,16 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
     }),
     "/localoptions.h": file(OPTIONS),
   }),
+  buildDeps: [zlib],
   runtimeDeps: [busybox],
   cache: lib.ccache(),
   // Nothing calls daemon(), but without this answer Dropbear compiles its own,
   // which forks.
   env: { ac_cv_func_daemon: "yes" },
+  // Nothing here writes or reads records of who logged in. Alpine and Debian
+  // turn these off too.
   build: `
-    ./configure --prefix=/usr --sbindir=/usr/bin --disable-zlib --disable-pam \
-      --disable-lastlog --disable-wtmp --disable-utmp --disable-loginfunc
+    ./configure --prefix=/usr --sbindir=/usr/bin --disable-lastlog --disable-wtmp --disable-utmp
     make -j"$CORES"
     make DESTDIR="$out" install
   `,

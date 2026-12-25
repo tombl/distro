@@ -18,7 +18,7 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   // JSON, and 25 times the size of arrays of small numbers.
   maxMemory: 1024 ** 3,
   build: `
-    ./configure --prefix=/usr --disable-shared --disable-docs --with-oniguruma=builtin
+    ./configure --prefix=/usr --disable-shared
     make -j"$CORES"
     make DESTDIR="$out" install
     mkdir -p "$dev/usr"

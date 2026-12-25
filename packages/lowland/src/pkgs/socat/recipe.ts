@@ -30,7 +30,7 @@ export default /* @__PURE__ */ lib.pkg(
     // Readline is under the GPL's version 3 and socat is under version 2 alone.
     // The three wrappers need bash, and the "fork" option.
     build: `
-    ./configure --prefix=/usr --enable-openssl --disable-readline --disable-libwrap
+    ./configure --prefix=/usr --disable-readline
     make -j"$CORES" progs
     make DESTDIR="$out" install
     rm "$out"/usr/bin/socat-*.sh
