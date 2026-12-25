@@ -35,6 +35,7 @@ let
     inherit version;
     src = node-workspace.sourceWithoutTests [
       "packages/lowland/src/assert.ts"
+      "packages/lowland/src/bluetooth"
       "packages/lowland/src/bytes"
       "packages/lowland/src/devices"
       "packages/lowland/src/machine"

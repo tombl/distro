@@ -141,6 +141,8 @@ export class FakeUsbDevice implements UsbDevice {
       if (value >> 8 === 1) data = device_descriptor;
       if (value >> 8 === 2) data = configuration_descriptor;
       if (value >> 8 === 3) data = string_descriptor(value & 0xff);
+    } else if (requestType === "standard" && request === 0) {
+      data = [0, 0]; // GET_STATUS: bus powered, not halted
     } else if (requestType === "class") {
       data = this.#dfu_in(request, value, length);
     }

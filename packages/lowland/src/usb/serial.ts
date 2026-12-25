@@ -37,6 +37,7 @@ const BUFFER_SIZE = 64 * 1024;
 const SIGNAL_POLL_MS = 100;
 
 const Request = {
+  GET_STATUS: 0x00,
   GET_DESCRIPTOR: 0x06,
   SET_LINE_CODING: 0x20,
   GET_LINE_CODING: 0x21,
@@ -204,6 +205,7 @@ class SerialUsbDevice implements UsbDevice {
 
   async controlTransferIn({ request, value }: UsbControlSetup, length: number) {
     let data: Uint8Array | undefined;
+    if (request === Request.GET_STATUS) data = new Uint8Array(2);
     if (request === Request.GET_LINE_CODING) data = this.#coding;
     if (request === Request.GET_DESCRIPTOR) {
       const { usbVendorId, usbProductId } = this.#port.getInfo();
