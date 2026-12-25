@@ -1,0 +1,52 @@
+Start each test with posix_spawn().
+
+--- a/test/runner-unix.c
++++ b/test/runner-unix.c
+@@ -26,6 +26,7 @@
+ #include <stdint.h> /* uintptr_t */
+ 
+ #include <errno.h>
++#include <spawn.h>
+ #include <unistd.h> /* usleep */
+ #include <string.h> /* strdup */
+ #include <stdio.h>
+@@ -135,30 +136,21 @@
+   p->terminated = 0;
+   p->status = 0;
+ 
+-#if defined(__APPLE__) && (TARGET_OS_TV || TARGET_OS_WATCH)
+-  pid = -1;
+-#else
+-  pid = fork();
+-#endif
++  posix_spawn_file_actions_t actions;
++  posix_spawn_file_actions_init(&actions);
++  if (is_helper)
++    posix_spawn_file_actions_addclose(&actions, pipefd[0]);
++  posix_spawn_file_actions_adddup2(&actions, stdout_fd, STDOUT_FILENO);
++  posix_spawn_file_actions_adddup2(&actions, stdout_fd, STDERR_FILENO);
++  if (posix_spawn(&pid, args[0], &actions, NULL, args, environ))
++    pid = -1;
++  posix_spawn_file_actions_destroy(&actions);
+ 
+   if (pid < 0) {
+     perror("fork");
+     return -1;
+   }
+ 
+-  if (pid == 0) {
+-    /* child */
+-    if (is_helper)
+-      closefd(pipefd[0]);
+-    dup2(stdout_fd, STDOUT_FILENO);
+-    dup2(stdout_fd, STDERR_FILENO);
+-#if !(defined(__APPLE__) && (TARGET_OS_TV || TARGET_OS_WATCH))
+-    execve(args[0], args, environ);
+-#endif
+-    perror("execve()");
+-    _exit(127);
+-  }
+-
+   /* parent */
+   p->pid = pid;
+   p->name = strdup(name);
