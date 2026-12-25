@@ -22,6 +22,7 @@ chmod -R u+w "$root"
 chmod -R u+w "$root"
 [ -z "${TESTS-}" ] || install -D experiments/code/addons.cjs "$root/root/addons.cjs"
 # A project to work on.
+mkdir -p "$root/root"
 [ -z "${PROJECT-}" ] || cp -r "$PROJECT" "$root/root/project"
 chmod -R u+w "$root"
 rm -rf "$root"/{include,nix-support} "$root"/lib/*.a "$root"/usr/{include,lib/*.a}
