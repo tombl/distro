@@ -27,9 +27,13 @@ export function pick_modules(
   return modules;
 }
 
-/** What the threads of a process share. */
+/** What a worker's user code runs in. The threads of a process share the memory. */
 export interface UserContext {
-  /** What the kernel fills each thread's function table with. */
+  /**
+   * What fills this worker's function table. The kernel tells each thread's
+   * worker on its own what to map, so this is not shared. Threads and forks
+   * made here start with a copy.
+   */
   modules: Modules;
   memory: WebAssembly.Memory;
   // The JS API cannot recover a memory's maximum after construction.
@@ -121,6 +125,8 @@ export const OfferKind = {
   Memory: 1,
   /** The thread's function table. */
   Table: 2,
+  /** A global that holds a number. */
+  Number: 3,
 } as const;
 
 /** Values for the kernel.terminate_machine guest/host ABI. */
@@ -190,6 +196,10 @@ export interface Imports {
     space_drop(): void;
     /** Fills the function table, offering the module a list of struct wasm_offer. */
     instantiate(handle: number, table_size: number, offers: number, count: number): number;
+    /** Empties slots of the function table. */
+    clear(slot: number, slots: number): void;
+    /** Lets go of a module that filled slots. */
+    module_drop(handle: number): void;
     /**
      * Starts the successor spawned for an exec, then ends this worker without
      * returning.
