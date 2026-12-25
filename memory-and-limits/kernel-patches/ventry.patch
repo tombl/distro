@@ -1,0 +1,27 @@
+From 55f0a595aa5adfbb1047ed0bb5fc35eb5cac4560 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 12:08:33 +0000
+Subject: [PATCH] variant: account at every syscall
+
+---
+ arch/wasm/kernel/syscall.c | 4 +---
+ 1 file changed, 1 insertion(+), 3 deletions(-)
+
+diff --git a/arch/wasm/kernel/syscall.c b/arch/wasm/kernel/syscall.c
+index 51c8f3edeb94..6ebe7f56322a 100644
+--- a/arch/wasm/kernel/syscall.c
++++ b/arch/wasm/kernel/syscall.c
+@@ -66,9 +66,7 @@ static noinline long wasm_do_syscall(long nr, unsigned long arg0,
+ 		wasm_timer_check();
+ 		wasm_service_remote_request(current);
+ 
+-		if (unlikely(nr == __NR_exit_group || nr == __NR_exit ||
+-			     nr == __NR_getrusage))
+-			wasm_account_user_memory();
++		wasm_account_user_memory();
+ 
+ 		if (nr < 0 || nr >= ARRAY_SIZE(syscall_table))
+ 			regs->syscall_return = -ENOSYS;
+-- 
+2.55.0
+

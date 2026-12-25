@@ -1,0 +1,25 @@
+wbase      basic-init-check-zz-oom                  exit=0 12.3s
+big started first: big rss -1 kB score 666, small rss -1 kB score 666, free 4051 MB
+big started first: victim 1: small, status 0x9, free after 4048 MB
+RESULT big started first: first victim small (right); big survived: yes
+small started first: big rss -1 kB score 666, small rss -1 kB score 666, free 4049 MB
+small started first: victim 1: BIG, status 0x9, free after 4048 MB
+small started first: victim 2: small, status 0x9, free after 4048 MB
+RESULT small started first: first victim BIG (wrong); big survived: no
+acctpr     basic-init-check-zz-oom                  exit=0 12.4s
+big started first: big rss 261504 kB score 708, small rss 8576 kB score 668, free 4050 MB
+big started first: victim 1: BIG, status 0x9, free after 4048 MB
+big started first: victim 2: small, status 0x9, free after 4048 MB
+RESULT big started first: first victim BIG (wrong); big survived: no
+small started first: big rss 8576 kB score 668, small rss 8576 kB score 668, free 4048 MB
+small started first: victim 1: BIG, status 0x9, free after 4048 MB
+small started first: victim 2: small, status 0x9, free after 4048 MB
+RESULT small started first: first victim BIG (wrong); big survived: no
+acctoom    basic-init-check-zz-oom                  exit=0 12.4s
+big started first: big rss 8576 kB score 666, small rss 8576 kB score 666, free 4051 MB
+big started first: victim 1: small, status 0x9, free after 4049 MB
+RESULT big started first: first victim small (right); big survived: yes
+small started first: big rss 8576 kB score 666, small rss 8576 kB score 666, free 4049 MB
+small started first: victim 1: BIG, status 0x9, free after 4049 MB
+small started first: victim 2: small, status 0x9, free after 4049 MB
+RESULT small started first: first victim BIG (wrong); big survived: no

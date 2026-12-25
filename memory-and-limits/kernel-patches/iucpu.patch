@@ -1,0 +1,111 @@
+From 5fe6878f5dfa0992b9912d6b3d9d7751628e34a0 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 10:30:49 +0000
+Subject: [PATCH] test: linux#106 without the timer thread
+
+---
+ arch/wasm/kernel/irq.c     |  5 +++--
+ arch/wasm/kernel/syscall.c |  4 ++++
+ arch/wasm/kernel/time.c    | 26 ++++++++++++++++++++++++++
+ 3 files changed, 33 insertions(+), 2 deletions(-)
+
+diff --git a/arch/wasm/kernel/irq.c b/arch/wasm/kernel/irq.c
+index 88272b3cb4cd..3d5338861a79 100644
+--- a/arch/wasm/kernel/irq.c
++++ b/arch/wasm/kernel/irq.c
+@@ -8,6 +8,8 @@
+ #include <linux/irqchip.h>
+ #include <linux/irqdomain.h>
+ #include <linux/processor.h>
++#include <linux/ptrace.h>
++#include <linux/sched.h>
+ 
+ /*
+  * Two-level pending bitmap. A wasm atomic wait can only watch a single
+@@ -133,9 +135,8 @@ void cpu_relax(void)
+ 
+ static void run_irq(irq_hw_number_t hwirq)
+ {
+-	static struct pt_regs dummy;
+ 	unsigned long flags;
+-	struct pt_regs *old_regs = set_irq_regs((struct pt_regs *)&dummy);
++	struct pt_regs *old_regs = set_irq_regs(current_pt_regs());
+ 
+ 	/* interrupt handlers need to run with interrupts disabled */
+ 	local_irq_save(flags);
+diff --git a/arch/wasm/kernel/syscall.c b/arch/wasm/kernel/syscall.c
+index 92825b1c98e1..a6b3034f0263 100644
+--- a/arch/wasm/kernel/syscall.c
++++ b/arch/wasm/kernel/syscall.c
+@@ -56,7 +56,9 @@ static noinline long wasm_do_syscall(long nr, unsigned long arg0,
+ 		 * kernel for syscalls; nothing else polls the clockevent deadline
+ 		 * for it.
+ 		 */
++		regs->user_mode = 1;
+ 		wasm_timer_check();
++		regs->user_mode = 0;
+ 		wasm_service_remote_request(current);
+ 
+ 		if (nr < 0 || nr >= ARRAY_SIZE(syscall_table))
+@@ -64,6 +66,8 @@ static noinline long wasm_do_syscall(long nr, unsigned long arg0,
+ 		else
+ 			regs->syscall_return = syscall_table[nr](regs);
+ 
++		wasm_timer_check();
++
+ 		/*
+ 		 * A successful exec continues in its successor worker, which
+ 		 * completes this return to userspace in the new image.
+diff --git a/arch/wasm/kernel/time.c b/arch/wasm/kernel/time.c
+index 151b78b42319..e23d22f4945e 100644
+--- a/arch/wasm/kernel/time.c
++++ b/arch/wasm/kernel/time.c
+@@ -6,8 +6,10 @@
+ #include <linux/interrupt.h>
+ #include <linux/irq.h>
+ #include <linux/irqdomain.h>
++#include <linux/kernel_stat.h>
+ #include <linux/timekeeping.h>
+ #include <asm/irq.h>
++#include <asm/irq_regs.h>
+ #include <asm/wasm_imports.h>
+ #include <asm/param.h>
+ #include <asm/timex.h>
+@@ -70,10 +72,34 @@ void read_persistent_clock64(struct timespec64 *ts)
+ 
+ static DEFINE_PER_CPU(struct clock_event_device, clockevent);
+ 
++/*
++ * A running task takes timer interrupts only as it enters or leaves the
++ * kernel, so one interrupt can stand for many ticks. The tick handler charges
++ * the task for one of them. Charge it for the rest here, or a program that
++ * computes for a second between two syscalls would seem to use 10 ms.
++ */
++static void account_missed_ticks(struct clock_event_device *evt)
++{
++	/* the tick is due at the first multiple of its period from here */
++	u64 tick = roundup_u64(ktime_to_ns(evt->next_event), TICK_NSEC);
++	u64 now = ktime_get_ns();
++	u64 missed;
++
++	if (is_idle_task(current) || now < tick + TICK_NSEC)
++		return;
++
++	missed = div_u64(now - tick, TICK_NSEC) * TICK_NSEC;
++	if (user_mode(get_irq_regs()))
++		account_user_time(current, missed);
++	else
++		account_system_time(current, HARDIRQ_OFFSET, missed);
++}
++
+ static irqreturn_t timer_interrupt(int irq, void *dev)
+ {
+ 	struct clock_event_device *evt = this_cpu_ptr(&clockevent);
+ 
++	account_missed_ticks(evt);
+ 	if (evt->event_handler)
+ 		evt->event_handler(evt);
+ 
+-- 
+2.55.0
+

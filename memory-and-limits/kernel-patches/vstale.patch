@@ -1,0 +1,26 @@
+From 156153b528ec908dc508ed3ff64306f59128fa6b Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 12:45:33 +0000
+Subject: [PATCH] throwaway: report stale counts
+
+---
+ arch/wasm/mm/init.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/arch/wasm/mm/init.c b/arch/wasm/mm/init.c
+index 27b80a6b6c9d..e7bdb6fb529c 100644
+--- a/arch/wasm/mm/init.c
++++ b/arch/wasm/mm/init.c
+@@ -48,6 +48,9 @@ void wasm_account_user_memory(void)
+ 		return;
+ 	/* A worker without the task's memory has nothing to say about it. */
+ 	pages = wasm_user_memory_size() * (SZ_64K / PAGE_SIZE);
++	if (pages && current_thread_info()->context_mm != current->mm)
++		pr_info("STALE %s: counting %lu pages of the old program\n",
++			current->comm, pages);
+ 	if (pages)
+ 		set_user_pages(current->mm, pages);
+ }
+-- 
+2.55.0
+

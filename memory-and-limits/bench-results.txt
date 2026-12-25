@@ -1,0 +1,16 @@
+idle_rss_kb  v_wasm    median     -1.00  [-1.00 - -1.00] n=8
+idle_rss_kb  v_old     median   8512.00  [8512.00 - 8512.00] n=8
+idle_rss_kb  v_switch  median  74048.00  [74048.00 - 74048.00] n=8
+idle_rss_kb  v_entry   median  74048.00  [74048.00 - 74048.00] n=8
+null_ns      v_wasm    median    196.00  [161.00 - 226.00] n=8
+null_ns      v_old     median    190.50  [152.00 - 201.00] n=8
+null_ns      v_switch  median    193.50  [156.00 - 208.00] n=8
+null_ns      v_entry   median    366.50  [288.00 - 402.00] n=8
+pingpong_us  v_wasm    median     89.55  [86.82 - 121.66] n=8
+pingpong_us  v_old     median     92.08  [89.71 - 99.38] n=8
+pingpong_us  v_switch  median     94.06  [84.87 - 98.83] n=8
+pingpong_us  v_entry   median    113.31  [109.58 - 145.91] n=8
+spawn300_ms  v_wasm    median   7302.50  [6902.00 - 8368.00] n=8
+spawn300_ms  v_old     median   7302.00  [6966.00 - 7957.00] n=8
+spawn300_ms  v_switch  median   7387.00  [6910.00 - 8613.00] n=8
+spawn300_ms  v_entry   median   7542.00  [6961.00 - 8842.00] n=8
