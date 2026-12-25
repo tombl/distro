@@ -14,61 +14,38 @@ const CONFIG: Readonly<Record<string, boolean | string>> = {
   EXTRA_LDLIBS: "c",
   INSTALL_NO_USR: true,
 
-  MOUNT: true,
-  SWITCH_ROOT: true,
-  CHROOT: true,
-  ASH: true,
+  // sh is ash, the only shell.
   HUSH: false,
-  SH_IS_ASH: true,
-  SH_IS_HUSH: false,
-  SH_IS_NONE: false,
-  BASH_IS_ASH: false,
-  BASH_IS_HUSH: false,
-  BASH_IS_NONE: true,
 
-  BOOTCHARTD: false,
-  CONSPY: false,
-  CROND: true,
-  CRONTAB: true,
-  DEVMEM: false,
-  FBSPLASH: false,
-  FTPD: true,
-  FEATURE_FTPD_AUTHENTICATION: false,
-  HDPARM: false,
-  HEXEDIT: false,
-  HTTPD: true,
-  IFDOWN: true,
-  IFUP: true,
-  INETD: false,
-  NC: true,
-  NSENTER: false,
-  SCRIPT: true,
-  START_STOP_DAEMON: true,
-  SWAPOFF: false,
-  SWAPON: false,
-  // Linux 7.1 removed the CBQ interface this release's tc still uses.
-  TC: false,
-  TCPSVD: true,
-  TELNETD: false,
-  TIME: true,
-  TS: true,
-  UDPSVD: true,
-  WGET: true,
-
-  SENDMAIL: false,
-  REFORMIME: false,
-  MAKEMIME: false,
-  POPMAILDIR: false,
-
+  // These start programs with vfork(), which doesn't exist here.
   INIT: false,
   LINUXRC: false,
-
+  INETD: false,
+  TELNETD: false,
+  REFORMIME: false,
   RUNSV: false,
   RUNSVDIR: false,
   SVLOGD: false,
 
+  // These map a device or a file, or lock memory.
+  DEVMEM: false,
+  FBSPLASH: false,
+  HEXEDIT: false,
+  HDPARM: false,
+
+  // The kernel has no swap, real-time clock or virtual consoles.
+  SWAPOFF: false,
+  SWAPON: false,
   HWCLOCK: false,
   RTCWAKE: false,
+  CONSPY: false,
+
+  // Alpine and Debian leave these out too.
+  BOOTCHARTD: false,
+  POPMAILDIR: false,
+
+  // Linux 7.1 removed the CBQ interface this release's tc still uses.
+  TC: false,
 
   // Processes can't share memory. These need shmget() or shmat().
   FEATURE_IPC_SYSLOG: false,

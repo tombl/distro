@@ -24,7 +24,7 @@ export default /* @__PURE__ */ lib.pkg(() => ({
   build: `
     engine="dtoa libregexp libunicode quickjs quickjs-libc"
     for file in $engine gen/repl gen/standalone qjs qjsc; do
-      cc -D_GNU_SOURCE -O2 -I. -c "$file.c" -o "$file.o"
+      cc -D_GNU_SOURCE -funsigned-char -O2 -I. -c "$file.c" -o "$file.o"
     done
     engine=$(printf '%s.o ' $engine)
     mkdir -p "$out/usr/bin"

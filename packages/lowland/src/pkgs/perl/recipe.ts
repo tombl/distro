@@ -21,7 +21,8 @@ export default /* @__PURE__ */ lib.pkg(({ busybox = pkgs.busybox() }) => ({
   cache: lib.ccache(),
   // d_fork: Configure only finds a fork() in libc, and the patch adds perl's own.
   // Configure reads config.over last. Without it, perl would record when it was
-  // built and on which kernel.
+  // built and on which kernel. usenm would look for libc's functions with nm,
+  // which this compiler doesn't have. No threads, upstream's default.
   build: `
     cat > config.over <<'END'
 cf_time='Thu Jan  1 00:00:00 UTC 1970'

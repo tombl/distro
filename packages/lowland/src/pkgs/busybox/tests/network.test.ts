@@ -46,16 +46,33 @@ test("network clients and servers talk over loopback", async (t) => {
     );
   });
 
-  await t.test("ftpd lists a directory over a data connection", async () => {
-    await using _ = await serve(["tcpsvd", "127.0.0.1", "18083", "ftpd", "/tmp/ftp"], 18083);
+  /** Sends commands to an ftpd of its own, and returns its replies. */
+  async function ftp(argv: string[], commands: string[]) {
+    await using _ = await serve(["tcpsvd", "127.0.0.1", "18083", "ftpd", ...argv], 18083);
+    const input = [...commands, "QUIT"].map((command) => `${command}\\r\\n`).join("");
+    return await guest.sh(`printf '${input}' | nc -w 2 127.0.0.1 18083`);
+  }
+
+  async function check_listing(argv: string[], login: string[]) {
     const data = await serve(["sh", "-c", "nc -l -p 18084 > /tmp/listing"], 18084);
     // The data port, 18084, is 70 * 256 + 164.
-    await guest.sh(`
-      printf 'USER anonymous\\r\\nPASS guest\\r\\nPORT 127,0,0,1,70,164\\r\\nLIST\\r\\nQUIT\\r\\n' |
-        nc -w 2 127.0.0.1 18083
-    `);
+    assert.match(await ftp(argv, [...login, "PORT 127,0,0,1,70,164", "LIST"]), /^226 /m);
     assert.equal((await data.status).code, 0);
     assert.match(await guest.fs.readTextFile("/tmp/listing"), /listing-file/);
+  }
+
+  await t.test("ftpd lists a directory over a data connection", () =>
+    check_listing(["-A", "/tmp/ftp"], []),
+  );
+
+  await t.test("ftpd asks for a password", async () => {
+    const hash = (await guest.sh("mkdir -p /etc; cryptpw -m sha256 secret")).trim();
+    await guest.fs.writeTextFile("/etc/passwd", `user:${hash}:1000:1000::/:/bin/sh\n`);
+    assert.match(
+      await ftp(["/tmp/ftp"], ["USER user", "PASS wrong", "LIST"]),
+      /^530 Login failed/m,
+    );
+    await check_listing(["/tmp/ftp"], ["USER user", "PASS secret"]);
   });
 
   await t.test("tcpsvd and udpsvd run a program for each client", async () => {
