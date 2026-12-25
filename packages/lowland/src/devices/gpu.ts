@@ -7,11 +7,14 @@ import { VirtioDevice, type VirtioConnectionContext } from "../virtio/device.ts"
 import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
 
 const Features = {
+  VIRGL: 1n << 0n,
   RESOURCE_BLOB: 1n << 3n,
+  CONTEXT_INIT: 1n << 4n,
 } as const;
 
 const EVENT_DISPLAY = 1 << 0;
 const FLAG_FENCE = 1 << 0;
+const FLAG_RING_IDX = 1 << 1;
 const MAX_SCANOUTS = 16;
 /** The cursor plane's fixed size, in pixels. */
 const CURSOR_SIZE = 64;
@@ -25,8 +28,18 @@ const Command = {
   TRANSFER_TO_HOST_2D: 0x0105,
   RESOURCE_ATTACH_BACKING: 0x0106,
   RESOURCE_DETACH_BACKING: 0x0107,
+  GET_CAPSET_INFO: 0x0108,
+  GET_CAPSET: 0x0109,
   RESOURCE_CREATE_BLOB: 0x010c,
   SET_SCANOUT_BLOB: 0x010d,
+  CTX_CREATE: 0x0200,
+  CTX_DESTROY: 0x0201,
+  CTX_ATTACH_RESOURCE: 0x0202,
+  CTX_DETACH_RESOURCE: 0x0203,
+  RESOURCE_CREATE_3D: 0x0204,
+  TRANSFER_TO_HOST_3D: 0x0205,
+  TRANSFER_FROM_HOST_3D: 0x0206,
+  SUBMIT_3D: 0x0207,
   UPDATE_CURSOR: 0x0300,
   MOVE_CURSOR: 0x0301,
 } as const;
@@ -34,9 +47,12 @@ const Command = {
 const Response = {
   OK_NODATA: 0x1100,
   OK_DISPLAY_INFO: 0x1101,
+  OK_CAPSET_INFO: 0x1102,
+  OK_CAPSET: 0x1103,
   ERR_UNSPEC: 0x1200,
   ERR_INVALID_SCANOUT_ID: 0x1202,
   ERR_INVALID_RESOURCE_ID: 0x1203,
+  ERR_INVALID_CONTEXT_ID: 0x1204,
   ERR_INVALID_PARAMETER: 0x1205,
 } as const;
 
@@ -101,6 +117,27 @@ class SetScanoutBlob extends Struct({
   strides: FixedArray(U32LE, 4),
   offsets: FixedArray(U32LE, 4),
 }) {}
+class CapsetInfo extends Struct({
+  capset_id: U32LE,
+  max_version: U32LE,
+  max_size: U32LE,
+  padding: U32LE,
+}) {}
+class CreateResource3D extends Struct({
+  resource_id: U32LE,
+  target: U32LE,
+  format: U32LE,
+  bind: U32LE,
+  width: U32LE,
+  height: U32LE,
+  depth: U32LE,
+  array_size: U32LE,
+  last_level: U32LE,
+  nr_samples: U32LE,
+  flags: U32LE,
+  padding: U32LE,
+}) {}
+class Submit extends Struct({ size: U32LE, padding: U32LE }) {}
 class Cursor extends Struct({
   scanout_id: U32LE,
   x: U32LE,
@@ -111,6 +148,17 @@ class Cursor extends Struct({
   hot_y: U32LE,
   padding: U32LE,
 }) {}
+
+/** A response's type, and how many bytes follow its header. */
+interface Reply {
+  type: number;
+  written?: number;
+}
+
+function refusal(error: unknown): Reply {
+  if (!(error instanceof RangeError)) throw error;
+  return { type: Response.ERR_INVALID_PARAMETER };
+}
 
 /** How a virtio format's 32-bit little-endian pixels map to canvas RGBA. */
 const formats: Record<number, { swap: boolean; opaque: boolean }> = {
@@ -134,7 +182,7 @@ const create_picture = (width: number, height: number): Picture => ({
 });
 
 /** The guest pages behind a resource, as one byte range. */
-class Backing {
+class Backing implements GuestBuffer {
   #memory: WebAssembly.Memory;
   #segments: { offset: number; address: number; length: number }[] = [];
 
@@ -160,7 +208,15 @@ class Backing {
       yield new Uint8Array(this.#memory.buffer, segment.address + from - segment.offset, to - from);
       offset = to;
     }
-    if (offset < end) throw new RangeError("read past the end of a GPU resource");
+    if (offset < end) throw new RangeError("access past the end of a GPU resource");
+  }
+
+  write(offset: number, data: Uint8Array) {
+    let at = 0;
+    for (const view of this.views(offset, data.byteLength)) {
+      view.set(data.subarray(at, at + view.byteLength));
+      at += view.byteLength;
+    }
   }
 }
 
@@ -174,6 +230,10 @@ interface Layout {
 }
 
 interface Resource {
+  /** Set when the renderer holds the contents. */
+  rendered?: boolean;
+  /** Contexts it is attached to. */
+  contexts?: Set<number>;
   backing?: Backing;
   /** Set for 2D resources. A blob gets its layout when it is scanned out. */
   layout?: Layout;
@@ -235,7 +295,43 @@ export interface DisplaySink {
   cursor?(image: Picture | null, hot_x: number, hot_y: number): void;
 }
 
+/** Guest memory that a renderer may write results to. */
+export interface GuestBuffer {
+  write(offset: number, data: Uint8Array): void;
+}
+
+/**
+ * Draws for the guest's 3D contexts. A context can only name the resources
+ * that the kernel attached to it. Methods throw a `RangeError` to refuse a
+ * request, which the guest sees as an error response.
+ */
+export interface GpuRenderer {
+  /** Tells guest programs which command stream this is. At most 63. */
+  readonly capset: number;
+  create_context(context_id: number): void;
+  destroy_context(context_id: number): void;
+  create_resource(resource_id: number, format: number, width: number, height: number): void;
+  destroy_resource(resource_id: number): void;
+  attach_resource(context_id: number, resource_id: number): void;
+  detach_resource(context_id: number, resource_id: number): void;
+  /**
+   * Runs a command buffer. Its fence signals when this returns, or when the
+   * promise it returns settles. `buffer` finds guest memory by resource.
+   */
+  submit(
+    context_id: number,
+    commands: readonly Uint8Array[],
+    buffer: (resource_id: number) => GuestBuffer,
+  ): void | Promise<void>;
+  /** Shows a resource that `create_resource` made. */
+  present(resource_id: number): void | Promise<void>;
+  /** Forgets every context and resource. */
+  reset(): void;
+}
+
 export interface GpuDeviceOptions {
+  /** Adds 3D. It must share the display with `sink`, normally one canvas. */
+  renderer?: GpuRenderer;
   /** The display's preferred size in pixels. The guest may pick another. */
   width: number;
   height: number;
@@ -249,17 +345,23 @@ export interface GpuDevice extends Device {
 
 class VirtioGpu extends VirtioDevice {
   readonly #sink: DisplaySink;
+  readonly #renderer: GpuRenderer | undefined;
+  readonly #contexts = new Set<number>();
   readonly #gpu_config: GpuConfig;
   readonly #resources = new Map<number, Resource>();
   #memory: WebAssembly.Memory | undefined;
   #size: { width: number; height: number };
   #scanout: Scanout | undefined;
 
-  constructor({ width, height, sink }: GpuDeviceOptions) {
+  constructor({ width, height, sink, renderer }: GpuDeviceOptions) {
     const config = new Uint8Array(GpuConfig.size);
-    super({ id: 16, queues: 2, features: Features.RESOURCE_BLOB, config });
+    let features = Features.RESOURCE_BLOB as bigint;
+    if (renderer) features |= Features.VIRGL | Features.CONTEXT_INIT;
+    super({ id: 16, queues: 2, features, config });
+    this.#renderer = renderer;
     this.#gpu_config = new GpuConfig(config);
     this.#gpu_config.num_scanouts = 1;
+    this.#gpu_config.num_capsets = renderer ? 1 : 0;
     this.#size = { width, height };
     this.#sink = sink;
   }
@@ -282,6 +384,8 @@ class VirtioGpu extends VirtioDevice {
 
   protected override reset() {
     this.#resources.clear();
+    this.#contexts.clear();
+    this.#renderer?.reset();
     this.#scanout = undefined;
     this.#sink.blank?.();
   }
@@ -289,6 +393,40 @@ class VirtioGpu extends VirtioDevice {
   #request(chain: VirtqueueChain) {
     const buffers = [...chain];
     const inputs = buffers.filter(({ writable }) => !writable).map(({ array }) => array);
+    const header = new Reader(inputs[0]!).struct(Header);
+    const output = buffers.find(({ writable }) => writable)?.array;
+
+    let result: Reply | Promise<Reply>;
+    try {
+      result = this.#dispatch(header, inputs, output);
+    } catch (error) {
+      result = refusal(error);
+    }
+    const respond = ({ type, written = 0 }: Reply) => {
+      // Cursor commands have no response.
+      if (!output) {
+        chain.release(0);
+        return;
+      }
+      const response = new Header(output);
+      response.type = type;
+      // The command is done, so the response also signals its fence.
+      response.flags = header.flags & (FLAG_FENCE | FLAG_RING_IDX);
+      response.fence_id = header.fence_id;
+      response.ctx_id = header.ctx_id;
+      response.ring_idx = header.ring_idx;
+      chain.release(Header.size + written);
+    };
+    if (result instanceof Promise) this.spawn(result.catch(refusal).then(respond));
+    else respond(result);
+  }
+
+  #dispatch(
+    header: Header,
+    inputs: Uint8Array[],
+    output: Uint8Array | undefined,
+  ): Reply | Promise<Reply> {
+    if (header.type === Command.SUBMIT_3D) return this.#submit(header.ctx_id, inputs);
     // The driver sends a command and its trailing data as separate buffers.
     const input = new Uint8Array(inputs.reduce((total, { length }) => total + length, 0));
     let length = 0;
@@ -297,36 +435,69 @@ class VirtioGpu extends VirtioDevice {
       length += array.length;
     }
     const reader = new Reader(input);
-    const header = reader.struct(Header);
-
-    const output = buffers.find(({ writable }) => writable)?.array;
-    let type: number;
-    let written = Header.size;
-    try {
-      if (header.type === Command.GET_DISPLAY_INFO) {
-        assert(output, "display info needs a response buffer");
-        this.#display_info(output.subarray(Header.size));
-        written += DisplayMode.size * MAX_SCANOUTS;
-        type = Response.OK_DISPLAY_INFO;
-      } else {
-        type = this.#command(header.type, reader);
+    reader.struct(Header);
+    const body = output?.subarray(Header.size);
+    switch (header.type) {
+      case Command.GET_DISPLAY_INFO:
+        assert(body, "display info needs a response buffer");
+        this.#display_info(body);
+        return { type: Response.OK_DISPLAY_INFO, written: DisplayMode.size * MAX_SCANOUTS };
+      case Command.GET_CAPSET_INFO: {
+        assert(body, "capset info needs a response buffer");
+        if (!this.#renderer) return { type: Response.ERR_UNSPEC };
+        const info = new CapsetInfo(body);
+        info.capset_id = this.#renderer.capset;
+        info.max_version = 1;
+        info.max_size = 4;
+        return { type: Response.OK_CAPSET_INFO, written: CapsetInfo.size };
       }
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error;
-      type = Response.ERR_INVALID_PARAMETER;
+      case Command.GET_CAPSET:
+        // Its contents are only a version, zero so far.
+        assert(body, "a capset needs a response buffer");
+        body.fill(0, 0, 4);
+        return { type: Response.OK_CAPSET, written: 4 };
+      case Command.RESOURCE_FLUSH: {
+        const { rect, resource_id } = reader.struct(Flush);
+        const done = this.#flush(resource_id, rect);
+        return done instanceof Promise ? done.then((type) => ({ type })) : { type: done };
+      }
+      default:
+        return { type: this.#command(header.type, header.ctx_id, reader) };
     }
-    // Cursor commands have no response.
-    if (!output) {
-      chain.release(0);
-      return;
+  }
+
+  #submit(context_id: number, [command, ...data]: Uint8Array[]): Reply | Promise<Reply> {
+    if (!this.#renderer || !this.#contexts.has(context_id)) {
+      return { type: Response.ERR_INVALID_CONTEXT_ID };
     }
-    const response = new Header(output);
-    response.type = type;
-    // Everything is done by now, so the response also signals the fence.
-    response.flags = header.flags & FLAG_FENCE;
-    response.fence_id = header.fence_id;
-    response.ctx_id = header.ctx_id;
-    chain.release(written);
+    // The commands follow the request, normally in buffers of their own.
+    const rest = command!.subarray(Header.size + Submit.size);
+    if (rest.length) data.unshift(rest);
+    const done = this.#renderer.submit(context_id, data, (resource_id) => {
+      const { backing, contexts } = this.#resources.get(resource_id) ?? {};
+      if (!backing || !contexts?.has(context_id)) {
+        throw new RangeError(`resource ${resource_id} is not a buffer of this context`);
+      }
+      return backing;
+    });
+    return done ? done.then(() => ({ type: Response.OK_NODATA })) : { type: Response.OK_NODATA };
+  }
+
+  #flush(resource_id: number, rect: Rect): number | Promise<number> {
+    const { backing, layout, image, blob, rendered } = this.#resources.get(resource_id) ?? {};
+    const shown = this.#scanout?.resource_id === resource_id;
+    if (rendered) {
+      const done = shown ? this.#renderer!.present(resource_id) : undefined;
+      return done ? done.then(() => Response.OK_NODATA) : Response.OK_NODATA;
+    }
+    if (!layout || !image) return Response.ERR_INVALID_RESOURCE_ID;
+    const dirty = intersect(rect, layout.width, layout.height);
+    if (blob) {
+      if (!backing) return Response.ERR_UNSPEC;
+      copy_pixels(backing, layout, dirty, image);
+    }
+    if (shown) this.#sink.present(image, dirty);
+    return Response.OK_NODATA;
   }
 
   #display_info(output: Uint8Array) {
@@ -337,7 +508,7 @@ class VirtioGpu extends VirtioDevice {
     this.#gpu_config.events_read = 0;
   }
 
-  #command(type: number, reader: Reader): number {
+  #command(type: number, context_id: number, reader: Reader): number {
     switch (type) {
       case Command.RESOURCE_CREATE_2D: {
         const { resource_id, format, width, height } = reader.struct(CreateResource);
@@ -366,7 +537,9 @@ class VirtioGpu extends VirtioDevice {
       }
       case Command.RESOURCE_UNREF: {
         const { resource_id } = reader.struct(ResourceId);
+        const resource = this.#resources.get(resource_id);
         if (!this.#resources.delete(resource_id)) return Response.ERR_INVALID_RESOURCE_ID;
+        if (resource?.rendered) this.#renderer!.destroy_resource(resource_id);
         if (this.#scanout?.resource_id === resource_id) this.#blank();
         return Response.OK_NODATA;
       }
@@ -414,16 +587,44 @@ class VirtioGpu extends VirtioDevice {
         }
         return this.#set_scanout(scanout_id, resource_id, rect);
       }
-      case Command.RESOURCE_FLUSH: {
-        const { rect, resource_id } = reader.struct(Flush);
-        const { backing, layout, image, blob } = this.#resources.get(resource_id) ?? {};
-        if (!layout || !image) return Response.ERR_INVALID_RESOURCE_ID;
-        const dirty = intersect(rect, layout.width, layout.height);
-        if (blob) {
-          if (!backing) return Response.ERR_UNSPEC;
-          copy_pixels(backing, layout, dirty, image);
+      case Command.CTX_CREATE:
+        if (!this.#renderer || this.#contexts.has(context_id)) {
+          return Response.ERR_INVALID_CONTEXT_ID;
         }
-        if (this.#scanout?.resource_id === resource_id) this.#sink.present(image, dirty);
+        this.#renderer.create_context(context_id);
+        this.#contexts.add(context_id);
+        return Response.OK_NODATA;
+      case Command.CTX_DESTROY:
+        if (!this.#contexts.delete(context_id)) return Response.ERR_INVALID_CONTEXT_ID;
+        for (const { contexts } of this.#resources.values()) contexts?.delete(context_id);
+        this.#renderer!.destroy_context(context_id);
+        return Response.OK_NODATA;
+      case Command.CTX_ATTACH_RESOURCE:
+      case Command.CTX_DETACH_RESOURCE: {
+        const { resource_id } = reader.struct(ResourceId);
+        const resource = this.#resources.get(resource_id);
+        if (!resource) return Response.ERR_INVALID_RESOURCE_ID;
+        const attach = type === Command.CTX_ATTACH_RESOURCE;
+        resource.contexts ??= new Set();
+        if (attach) resource.contexts.add(context_id);
+        else resource.contexts.delete(context_id);
+        // The driver detaches files that never made a context.
+        if (resource.rendered && this.#contexts.has(context_id)) {
+          if (attach) this.#renderer!.attach_resource(context_id, resource_id);
+          else this.#renderer!.detach_resource(context_id, resource_id);
+        }
+        return Response.OK_NODATA;
+      }
+      case Command.RESOURCE_CREATE_3D: {
+        const { resource_id, format, width, height } = reader.struct(CreateResource3D);
+        if (!resource_id || this.#resources.has(resource_id)) {
+          return Response.ERR_INVALID_RESOURCE_ID;
+        }
+        if (!this.#renderer || !formats[format] || !width || !height) {
+          return Response.ERR_INVALID_PARAMETER;
+        }
+        this.#renderer.create_resource(resource_id, format, width, height);
+        this.#resources.set(resource_id, { rendered: true, blob: false });
         return Response.OK_NODATA;
       }
       case Command.UPDATE_CURSOR: {
@@ -476,7 +677,7 @@ class VirtioGpu extends VirtioDevice {
 
 /**
  * A virtio GPU with one display, visible in the guest as `/dev/dri/card0` and
- * `/dev/fb0`. It has no 3D acceleration: the guest draws, `sink` shows.
+ * `/dev/fb0`. Without a `renderer` the guest draws and `sink` shows.
  */
 export function gpuDevice(options: GpuDeviceOptions): GpuDevice {
   const device = new VirtioGpu(options);
