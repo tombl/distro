@@ -230,7 +230,7 @@
  static void fork_testrun(void)
  {
  	int status;
-+	const size_t child_stack_size = 256 * 1024;
++	const size_t child_stack_size = 8 * 1024 * 1024;
 +	char *child_stack;
 +	struct child_response response;
 +	ssize_t rd;

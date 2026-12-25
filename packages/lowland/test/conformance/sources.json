@@ -1,0 +1,11 @@
+{
+  "ltp": {
+    "url": "https://github.com/linux-test-project/ltp/releases/download/20260529/ltp-full-20260529.tar.xz",
+    "integrity": "sha256-aF2DxuNwrAkgH7eVk0Evho/gMe4okOIEtXJ/7c9R+0c="
+  },
+  "libc-test": {
+    "url": "https://repo.or.cz/libc-test.git",
+    "rev": "63e36e934e8f2bedf645303a90b64098e2af6c8f",
+    "hash": "sha256-6oaoIwCFRxcPh2xZrexpU7epIGG5AOAsRzg4gCc8mvQ="
+  }
+}

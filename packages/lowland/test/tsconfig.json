@@ -11,6 +11,7 @@
     "../src/pkgs/*/tests/*.ts",
     "*.ts",
     "kernel/*.ts",
+    "conformance/*.ts",
     "machine/*.ts",
     "network/*.ts",
     "guest/*.ts",
