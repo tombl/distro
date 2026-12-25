@@ -28,6 +28,7 @@ export { default as make } from "./make/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
+export { default as pcre2 } from "./pcre2/recipe.ts";
 export { default as perl } from "./perl/recipe.ts";
 export { default as pkgconf } from "./pkgconf/recipe.ts";
 export { default as python3 } from "./python3/recipe.ts";
