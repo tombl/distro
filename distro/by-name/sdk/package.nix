@@ -44,6 +44,25 @@ let
     cross_compiling=yes
     # Static-only target: libtool otherwise tries to build shared libraries.
     : ''${enable_shared=no}
+    # What Autoconf finds out by running a program. In a cross build it assumes the
+    # worst, and AC_FUNC_SETPGRP of Autoconf 2.69 stops. Its programs gave these
+    # answers in a guest.
+    : ''${ac_cv_func_malloc_0_nonnull=yes}
+    : ''${ac_cv_func_realloc_0_nonnull=yes}
+    : ''${ac_cv_func_setpgrp_void=yes}
+    : ''${ac_cv_func_chown_works=yes}
+    : ''${ac_cv_func_closedir_void=no}
+    : ''${ac_cv_func_fnmatch_works=yes}
+    : ''${ac_cv_func_getgroups_works=yes}
+    : ''${ac_cv_func_lstat_dereferences_slashed_symlink=yes}
+    : ''${ac_cv_func_lstat_empty_string_bug=no}
+    : ''${ac_cv_func_stat_empty_string_bug=no}
+    : ''${ac_cv_func_memcmp_working=yes}
+    : ''${ac_cv_func_strcoll_works=yes}
+    : ''${ac_cv_func_strtod=yes}
+    : ''${ac_cv_func_working_mktime=yes}
+    # OpenLDAP's own, and it stops without one.
+    : ''${ol_cv_pthread_select_yields=yes}
     . ${platform.configSite}
   '';
 
