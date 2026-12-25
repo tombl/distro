@@ -108,7 +108,11 @@ let
       "scripts/lint-rules.ts"
     ];
     built = { };
-    nativeBuildInputs = [ pkgs.wasm-tools ];
+    nativeBuildInputs = [
+      # A test holds a file lease, which Node cannot take.
+      pkgs.python3
+      pkgs.wasm-tools
+    ];
     assets = test-assets.select [
       "agent.img"
       "boot.cpio"

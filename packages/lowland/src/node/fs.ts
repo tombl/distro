@@ -144,7 +144,6 @@ function translate_open_flags(flags: number) {
   map(linux_open.no_terminal, constants.O_NOCTTY, "O_NOCTTY");
   map(linux_open.truncate, constants.O_TRUNC, "O_TRUNC");
   map(linux_open.append, constants.O_APPEND, "O_APPEND");
-  map(linux_open.nonblocking, constants.O_NONBLOCK, "O_NONBLOCK");
   if (remaining & linux_open.sync) {
     remaining &= ~(linux_open.sync | linux_open.data_sync);
     result |= constants.O_SYNC;
@@ -158,8 +157,10 @@ function translate_open_flags(flags: number) {
 
   // File descriptors never cross the JavaScript boundary, and Node already
   // opens its own descriptors close-on-exec. O_LARGEFILE is similarly a guest
-  // ABI implementation detail rather than a host open mode.
-  remaining &= ~(linux_open.large_file | linux_open.close_on_exec);
+  // ABI implementation detail rather than a host open mode. O_NONBLOCK does
+  // nothing for a regular file, except that the open fails if another program
+  // holds a lease on it, as an NFS server does for a file its client has cached.
+  remaining &= ~(linux_open.large_file | linux_open.close_on_exec | linux_open.nonblocking);
 
   if (remaining & (linux_open.path | linux_open.temporary_file)) {
     throw new FSError("EOPNOTSUPP", "unsupported Linux open mode");
