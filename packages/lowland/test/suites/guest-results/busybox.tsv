@@ -1,37 +1,25 @@
 # BusyBox 1.38.0, for expected.tsv: the tests whose result differs in a guest.
-# guest: 980 PASS, 38 FAIL, 24 SKIP. native: 1006 PASS, 27 FAIL, 21 SKIP.
-# The guest has 12 fewer results: 20 are missing, all from the six checksum
-# scripts, which were killed at the 120 s limit, and 8 exist only there, one
-# "timed out" for each of those scripts and two pidof tests.
+# guest: 990 PASS, 33 FAIL, 24 SKIP. native: 1006 PASS, 27 FAIL, 21 SKIP.
+# md5sum, sha1sum, sha256sum, sha384sum and sha512sum were killed at the 120 s limit and passed with
+# --limit 900, in about 300 s each with three at once.
 #
 # Causes:
 #   pages  It expects pages of 4 KB. Ours are 64 KB, and a file in tmpfs takes whole pages.
 #   long   It is for a long of 64 bits.
 #   tools  coreutils' hostname comes first in the PATH, and has no -s.
 #   agent  It expects one process called init. The guest agent has three.
-#   limit  Not explained yet: killed at the time limit, to be run again alone with a longer one.
+#   limit  Not known: killed at the 120 s limit, and stopped unfinished after 6
+#          minutes in a second run. It repeats five times what the others do once.
 #
 # test	native	lowland	cause
 busybox/du: du-k-works	PASS	FAIL	pages
 busybox/du: du-l-works	PASS	FAIL	pages
 busybox/hostname: hostname-s-works	PASS	FAIL	tools
-busybox/md5sum: md5sum	PASS	missing	limit
-busybox/md5sum: md5sum -c EMPTY	PASS	missing	limit
-busybox/md5sum: timed out	missing	FAIL	limit
 busybox/od: od -I (little-endian)	PASS	SKIP	long
 busybox/od: od -L (little-endian)	PASS	SKIP	long
 busybox/od: od -l (little-endian)	PASS	SKIP	long
 busybox/pidof: pidof -o %PPID NOP	missing	FAIL	agent
 busybox/pidof: pidof -s	missing	FAIL	agent
-busybox/sha1sum: sha1sum	PASS	missing	limit
-busybox/sha1sum: sha1sum -c EMPTY	PASS	missing	limit
-busybox/sha1sum: timed out	missing	FAIL	limit
-busybox/sha256sum: sha256sum	PASS	missing	limit
-busybox/sha256sum: sha256sum -c EMPTY	PASS	missing	limit
-busybox/sha256sum: timed out	missing	FAIL	limit
-busybox/sha384sum: sha384sum	PASS	missing	limit
-busybox/sha384sum: sha384sum -c EMPTY	PASS	missing	limit
-busybox/sha384sum: timed out	missing	FAIL	limit
 busybox/sha3sum: sha3sum	PASS	missing	limit
 busybox/sha3sum: sha3sum -a224	PASS	missing	limit
 busybox/sha3sum: sha3sum -a224 -c EMPTY	PASS	missing	limit
@@ -43,6 +31,3 @@ busybox/sha3sum: sha3sum -a512	PASS	missing	limit
 busybox/sha3sum: sha3sum -a512 -c EMPTY	PASS	missing	limit
 busybox/sha3sum: sha3sum -c EMPTY	PASS	missing	limit
 busybox/sha3sum: timed out	missing	FAIL	limit
-busybox/sha512sum: sha512sum	PASS	missing	limit
-busybox/sha512sum: sha512sum -c EMPTY	PASS	missing	limit
-busybox/sha512sum: timed out	missing	FAIL	limit
