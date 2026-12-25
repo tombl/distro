@@ -1,0 +1,386 @@
+diff --git a/Zend/zend_alloc.c b/Zend/zend_alloc.c
+index db82e862..446a8928 100644
+--- a/Zend/zend_alloc.c
++++ b/Zend/zend_alloc.c
+@@ -620,6 +620,8 @@ static void zend_mm_munmap(void *addr, size_t size)
+ #endif
+ 		}
+ 	}
++#elif defined(__wasm__)
++	free(addr);
+ #else
+ 	if (munmap(addr, size) != 0) {
+ #if ZEND_MM_ERROR
+@@ -629,7 +631,7 @@ static void zend_mm_munmap(void *addr, size_t size)
+ #endif
+ }
+ 
+-#ifndef HAVE_MREMAP
++#if !defined(HAVE_MREMAP) && !defined(__wasm__)
+ static void *zend_mm_mmap_fixed(void *addr, size_t size)
+ {
+ #ifdef _WIN32
+@@ -671,6 +673,18 @@ static void *zend_mm_mmap_fixed(void *addr, size_t size)
+ }
+ #endif
+ 
++#ifdef __wasm__
++static void *zend_mm_chunk_alloc_int(size_t size, size_t alignment)
++{
++	void *ptr;
++	if (posix_memalign(&ptr, alignment, size) != 0) {
++		return NULL;
++	}
++	/* zend_mm_init() expects the heap in a chunk's first page to be zero */
++	memset(ptr, 0, ZEND_MM_FIRST_PAGE * ZEND_MM_PAGE_SIZE);
++	return ptr;
++}
++#else
+ static void *zend_mm_mmap(size_t size)
+ {
+ #ifdef _WIN32
+@@ -715,6 +729,7 @@ static void *zend_mm_mmap(size_t size)
+ 	return ptr;
+ #endif
+ }
++#endif
+ 
+ /***********/
+ /* Bitmask */
+@@ -890,6 +905,7 @@ static zend_always_inline void zend_mm_hugepage(void* ptr, size_t size)
+ #endif
+ }
+ 
++#ifndef __wasm__
+ static void *zend_mm_chunk_alloc_int(size_t size, size_t alignment)
+ {
+ 	void *ptr = zend_mm_mmap(size);
+@@ -952,6 +968,7 @@ static void *zend_mm_chunk_alloc_int(size_t size, size_t alignment)
+ 		return ptr;
+ 	}
+ }
++#endif
+ 
+ static void *zend_mm_chunk_alloc(zend_mm_heap *heap, size_t size, size_t alignment)
+ {
+@@ -987,7 +1004,7 @@ static int zend_mm_chunk_truncate(zend_mm_heap *heap, void *addr, size_t old_siz
+ 		}
+ 	}
+ #endif
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__wasm__)
+ 	zend_mm_munmap((char*)addr + new_size, old_size - new_size);
+ 	return 1;
+ #else
+@@ -1015,7 +1032,7 @@ static int zend_mm_chunk_extend(zend_mm_heap *heap, void *addr, size_t old_size,
+ 	/* Sanity check: The mapping shouldn't have moved. */
+ 	ZEND_ASSERT(ptr == addr);
+ 	return 1;
+-#elif !defined(_WIN32)
++#elif !defined(_WIN32) && !defined(__wasm__)
+ 	return (zend_mm_mmap_fixed((char*)addr + old_size, new_size - old_size) != NULL);
+ #else
+ 	return 0;
+diff --git a/Zend/zend_call_stack.c b/Zend/zend_call_stack.c
+index d49feda4..9ce5a9e8 100644
+--- a/Zend/zend_call_stack.c
++++ b/Zend/zend_call_stack.c
+@@ -136,7 +136,9 @@ static bool zend_call_stack_get_linux_pthread(zend_call_stack *stack)
+ 
+ 	/* pthread_getattr_np() will return bogus values for the main thread with
+ 	 * musl or with some old glibc versions */
++#  ifndef __wasm__
+ 	ZEND_ASSERT(!zend_call_stack_is_main_thread());
++#  endif
+ 
+ 	error = pthread_getattr_np(pthread_self(), &attr);
+ 	if (UNEXPECTED(error)) {
+@@ -264,9 +266,12 @@ static bool zend_call_stack_get_linux_proc_maps(zend_call_stack *stack)
+ 
+ static bool zend_call_stack_get_linux(zend_call_stack *stack)
+ {
++# ifndef __wasm__
++	/* musl for wasm knows the main thread's stack too, and /proc has no maps */
+ 	if (zend_call_stack_is_main_thread()) {
+ 		return zend_call_stack_get_linux_proc_maps(stack);
+ 	}
++# endif
+ 
+ 	return zend_call_stack_get_linux_pthread(stack);
+ }
+diff --git a/Zend/zend_fibers.c b/Zend/zend_fibers.c
+index be797008..b91f8bad 100644
+--- a/Zend/zend_fibers.c
++++ b/Zend/zend_fibers.c
+@@ -37,6 +37,11 @@
+ # include <valgrind/valgrind.h>
+ #endif
+ 
++#ifdef __wasm__
++/* musl has <ucontext.h>, but no functions for it. Threads do the job. */
++# undef ZEND_FIBER_UCONTEXT
++#endif
++
+ #ifdef ZEND_FIBER_UCONTEXT
+ # include <ucontext.h>
+ #endif
+@@ -171,10 +176,14 @@ typedef struct {
+ 	zend_fiber_transfer *transfer;
+ } boost_context_data;
+ 
++#ifdef __wasm__
++# include "zend_fibers_wasm.h"
++#else
+ /* These functions are defined in assembler files provided by boost.context (located in "Zend/asm"). */
+ extern void *make_fcontext(void *sp, size_t size, void (*fn)(boost_context_data));
+ extern ZEND_INDIRECT_RETURN boost_context_data jump_fcontext(void *to, zend_fiber_transfer *transfer);
+ #endif
++#endif
+ 
+ ZEND_API zend_class_entry *zend_ce_fiber;
+ static zend_class_entry *zend_ce_fiber_error;
+@@ -244,6 +253,11 @@ static zend_fiber_stack *zend_fiber_stack_allocate(size_t size)
+ 		return NULL;
+ 	}
+ # endif
++#elif defined(__wasm__)
++	if (posix_memalign(&pointer, page_size, alloc_size) != 0) {
++		zend_throw_exception_ex(NULL, 0, "Fiber stack allocate failed: out of memory");
++		return NULL;
++	}
+ #else
+ 	pointer = mmap(NULL, alloc_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_STACK, -1, 0);
+ 
+@@ -322,6 +336,8 @@ static void zend_fiber_stack_free(zend_fiber_stack *stack)
+ 
+ #ifdef ZEND_WIN32
+ 	VirtualFree(pointer, 0, MEM_RELEASE);
++#elif defined(__wasm__)
++	free(pointer);
+ #else
+ 	munmap(pointer, stack->size + ZEND_FIBER_GUARD_PAGES * page_size);
+ #endif
+@@ -447,6 +463,13 @@ ZEND_API zend_result zend_fiber_init_context(zend_fiber_context *context, void *
+ #endif
+ 
+ 	context->handle = make_fcontext(stack, context->stack->size, zend_fiber_trampoline);
++#ifdef __wasm__
++	if (UNEXPECTED(!context->handle)) {
++		zend_throw_exception_ex(NULL, 0, "Fiber thread create failed: %s (%d)", strerror(errno), errno);
++		zend_fiber_stack_free(context->stack);
++		return FAILURE;
++	}
++#endif
+ 	ZEND_ASSERT(context->handle != NULL && "make_fcontext() never returns NULL");
+ #endif
+ 
+@@ -469,6 +492,9 @@ ZEND_API void zend_fiber_destroy_context(zend_fiber_context *context)
+ 		context->cleanup(context);
+ 	}
+ 
++#ifdef __wasm__
++	free_fcontext(context->handle);
++#endif
+ 	zend_fiber_stack_free(context->stack);
+ }
+ 
+diff --git a/Zend/zend_fibers.h b/Zend/zend_fibers.h
+index ec495c9a..07191f9a 100644
+--- a/Zend/zend_fibers.h
++++ b/Zend/zend_fibers.h
+@@ -22,7 +22,11 @@
+ #include "zend_API.h"
+ #include "zend_types.h"
+ 
+-#define ZEND_FIBER_GUARD_PAGES 1
++#ifdef __wasm__
++# define ZEND_FIBER_GUARD_PAGES 0 /* there is no mprotect() */
++#else
++# define ZEND_FIBER_GUARD_PAGES 1
++#endif
+ 
+ #define ZEND_FIBER_DEFAULT_C_STACK_SIZE (4096 * (((sizeof(void *)) < 8) ? 256 : 512))
+ 
+diff --git a/Zend/zend_fibers_wasm.h b/Zend/zend_fibers_wasm.h
+new file mode 100644
+index 00000000..a97c740b
+--- /dev/null
++++ b/Zend/zend_fibers_wasm.h
+@@ -0,0 +1,96 @@
++/* Boost.Context's interface for fibers, on threads.
++ *
++ * A wasm program can't switch call stacks, so every fiber has a thread to keep
++ * its own. Only one of the threads runs at a time: jump_fcontext() wakes the
++ * target and sleeps until something jumps back. Programs see one thread, so the
++ * sleeping ones block all signals, and the signal mask moves with the control. */
++
++#include <pthread.h>
++#include <semaphore.h>
++#include <signal.h>
++
++typedef struct {
++	pthread_t thread;
++	sem_t wake;
++	void (*function)(boost_context_data);
++	boost_context_data data;
++	sigset_t mask;
++	bool finished;
++} zend_fiber_thread;
++
++static zend_fiber_thread main_fcontext;
++static zend_fiber_thread *current_fcontext = &main_fcontext;
++
++static void wait_fcontext(zend_fiber_thread *self)
++{
++	while (sem_wait(&self->wake) != 0) {}
++	if (self->finished) {
++		pthread_exit(NULL);
++	}
++	pthread_sigmask(SIG_SETMASK, &self->mask, NULL);
++}
++
++static void *run_fcontext(void *arg)
++{
++	zend_fiber_thread *self = arg;
++
++	wait_fcontext(self);
++	self->function(self->data);
++	return NULL;
++}
++
++/* Returns NULL and sets errno if there can't be another thread. */
++static void *make_fcontext(void *sp, size_t size, void (*function)(boost_context_data))
++{
++	zend_fiber_thread *self = calloc(1, sizeof(*self));
++	pthread_attr_t attr;
++	sigset_t all, mask;
++	int error;
++
++	if (!self) {
++		return NULL;
++	}
++	self->function = function;
++	sem_init(&self->wake, 0, 0);
++	pthread_attr_init(&attr);
++	pthread_attr_setstack(&attr, (char *) sp - size, size);
++	/* The thread starts with the mask of this one. */
++	sigfillset(&all);
++	pthread_sigmask(SIG_SETMASK, &all, &mask);
++	error = pthread_create(&self->thread, &attr, run_fcontext, self);
++	pthread_sigmask(SIG_SETMASK, &mask, NULL);
++	pthread_attr_destroy(&attr);
++	if (error) {
++		free(self);
++		errno = error;
++		return NULL;
++	}
++	return self;
++}
++
++static boost_context_data jump_fcontext(void *to, zend_fiber_transfer *transfer)
++{
++	zend_fiber_thread *self = current_fcontext, *target = to;
++	sigset_t all;
++
++	sigfillset(&all);
++	pthread_sigmask(SIG_SETMASK, &all, &target->mask);
++	target->data.handle = self;
++	target->data.transfer = transfer;
++	current_fcontext = target;
++	sem_post(&target->wake);
++	wait_fcontext(self);
++	return self->data;
++}
++
++/* The context sleeps in jump_fcontext(), and nothing will jump to it again. */
++static void free_fcontext(void *context)
++{
++	zend_fiber_thread *thread = context;
++
++	thread->finished = true;
++	sem_post(&thread->wake);
++	pthread_join(thread->thread, NULL);
++	sem_destroy(&thread->wake);
++	free(thread);
++}
+diff --git a/configure b/configure
+index 7a310c77..c1582b50 100755
+--- a/configure
++++ b/configure
+@@ -52349,7 +52349,7 @@ printf "%s\n" "$ext_output" >&6; }
+ 
+ 
+ if test "$PHP_PCNTL" != "no"; then
+-  for function in fork sigaction waitpid; do
++  for function in sigaction waitpid; do
+     as_ac_var=`printf "%s\n" "ac_cv_func_$function" | sed "$as_sed_sh"`
+ ac_fn_c_check_func "$LINENO" "$function" "$as_ac_var"
+ if eval test \"x\$"$as_ac_var"\" = x"yes"
+@@ -72646,7 +72646,7 @@ esac
+ fi
+ 
+ 
+-  for ac_func in fork CreateProcess
++  for ac_func in fork posix_spawnp CreateProcess
+ do :
+   as_ac_var=`printf "%s\n" "ac_cv_func_$ac_func" | sed "$as_sed_sh"`
+ ac_fn_c_check_func "$LINENO" "$ac_func" "$as_ac_var"
+diff --git a/ext/opcache/ZendAccelerator.c b/ext/opcache/ZendAccelerator.c
+index d074fd24..a297f252 100644
+--- a/ext/opcache/ZendAccelerator.c
++++ b/ext/opcache/ZendAccelerator.c
+@@ -5496,7 +5496,11 @@ static zend_result accel_finish_startup_preload_subprocess(pid_t *pid)
+ 		return SUCCESS;
+ 	}
+ 
++#ifdef HAVE_FORK
+ 	*pid = fork();
++#else
++	*pid = -1;
++#endif
+ 	if (*pid == -1) {
+ 		zend_shared_alloc_unlock();
+ 		zend_accel_error_noreturn(ACCEL_LOG_FATAL, "Preloading failed to fork()");
+diff --git a/ext/pcntl/pcntl.c b/ext/pcntl/pcntl.c
+index b247e4c6..3a49f9a0 100644
+--- a/ext/pcntl/pcntl.c
++++ b/ext/pcntl/pcntl.c
+@@ -271,7 +271,12 @@ PHP_FUNCTION(pcntl_fork)
+ 
+ 	ZEND_PARSE_PARAMETERS_NONE();
+ 
++#ifdef __wasm__
++	id = -1;
++	errno = ENOSYS;
++#else
+ 	id = fork();
++#endif
+ 	if (id == -1) {
+ 		PCNTL_G(last_error) = errno;
+ 		switch (errno) {
+diff --git a/ext/readline/readline_cli.c b/ext/readline/readline_cli.c
+index 1fe7c9c6..4a96cbbd 100644
+--- a/ext/readline/readline_cli.c
++++ b/ext/readline/readline_cli.c
+@@ -740,6 +740,8 @@ typedef cli_shell_callbacks_t *(__cdecl *get_cli_shell_callbacks)(void);
+ 		} \
+ 	} while(0)
+ 
++#elif defined(__wasm__) /* no dlsym() */
++#define GET_SHELL_CB(cb) (cb) = php_cli_get_shell_callbacks()
+ #else
+ /*
+ #ifdef COMPILE_DL_READLINE
+diff --git a/sapi/cli/php_cli_server.c b/sapi/cli/php_cli_server.c
+index 0822b29d..8ecb171a 100644
+--- a/sapi/cli/php_cli_server.c
++++ b/sapi/cli/php_cli_server.c
+@@ -2551,7 +2551,7 @@ static char *php_cli_server_parse_addr(const char *addr, int *pport) {
+ 	return pestrndup(addr, end - addr, 1);
+ }
+ 
+-#if defined(HAVE_PRCTL) || defined(HAVE_PROCCTL)
++#if defined(HAVE_FORK) && (defined(HAVE_PRCTL) || defined(HAVE_PROCCTL))
+ static void php_cli_server_worker_install_pdeathsig(void)
+ {
+ 	// Ignore failure to register PDEATHSIG, it's not available on all platforms anyway
