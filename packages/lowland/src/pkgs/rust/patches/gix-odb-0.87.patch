@@ -1,0 +1,42 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 4e50b28..4a0df9d 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -108,7 +108,7 @@ features = ["progress"]
+ [dependencies.gix-zlib]
+ version = "^0.4.0"
+ 
+-[dependencies.memmap2]
++[target.'cfg(not(target_os = "linux"))'.dependencies.memmap2]
+ version = "0.9.11"
+ 
+ [dependencies.parking_lot]
+diff --git a/src/store_impls/loose/find.rs b/src/store_impls/loose/find.rs
+index 746fa2e..2451ef0 100644
+--- a/src/store_impls/loose/find.rs
++++ b/src/store_impls/loose/find.rs
+@@ -181,7 +181,7 @@ impl Store {
+         Ok(())
+     }
+ 
+-    fn map_loose_object(&self, path: &std::path::Path) -> Result<Option<memmap2::Mmap>> {
++    fn map_loose_object(&self, path: &std::path::Path) -> Result<Option<Vec<u8>>> {
+         let map = match mmap::read_only(path) {
+             Ok(map) => map,
+             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+@@ -197,13 +197,8 @@ impl Store {
+ mod mmap {
+     use std::path::Path;
+ 
+-    pub fn read_only(path: &Path) -> std::io::Result<memmap2::Mmap> {
+-        let file = std::fs::File::open(path)?;
+-        // SAFETY: we have to take the risk of somebody changing the file underneath. Git never writes into the same file.
+-        #[allow(unsafe_code)]
+-        unsafe {
+-            memmap2::MmapOptions::new().map_copy_read_only(&file)
+-        }
++    pub fn read_only(path: &Path) -> std::io::Result<Vec<u8>> {
++        std::fs::read(path)
+     }
+ }
+ 
