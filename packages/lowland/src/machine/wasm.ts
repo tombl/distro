@@ -157,6 +157,7 @@ export type UserMemory = (typeof UserMemory)[keyof typeof UserMemory];
 export const MachineTerminationReason = {
   Clean: 0,
   Panic: 1,
+  Reboot: 2,
 } as const;
 
 /** Values for the kernel.terminate_machine guest/host ABI. */
@@ -168,6 +169,7 @@ export interface Imports {
   boot: {
     get_devicetree(buf: number, size: number): number;
     get_initramfs(buf: number, size: number): number;
+    get_initrd(buf: number, size: number): number;
   };
   kernel: {
     breakpoint(): void;

@@ -47,10 +47,7 @@ function align(bytes: Bytes, alignment: number) {
   }
 }
 
-export function generate_devicetree(
-  tree: DeviceTreeNode,
-  memory_reservations: { address: number; size: number }[],
-) {
+export function generate_devicetree(tree: DeviceTreeNode) {
   const bytes = new Bytes(1024);
   const strings: Record<string, Allocated<Property>[]> = {};
   const header = bytes.alloc(FdtHeader);
@@ -127,12 +124,6 @@ export function generate_devicetree(
   align(bytes, 8);
 
   header.value.off_mem_rsvmap = bytes.length;
-  for (const { address, size } of memory_reservations) {
-    bytes.alloc(FdtReserveEntry).value = {
-      address: BigInt(address),
-      size: BigInt(size),
-    };
-  }
   bytes.alloc(FdtReserveEntry).value = { address: 0n, size: 0n };
 
   const begin_dt_struct = bytes.length;
