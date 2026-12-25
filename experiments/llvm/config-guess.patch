@@ -1,0 +1,12 @@
+--- a/llvm/cmake/config.guess	2026-12-24 11:38:28.091609104 +0800
++++ b/llvm/cmake/config.guess	2026-12-24 11:38:54.360874598 +0800
+@@ -869,6 +869,9 @@
+     aarch64*:Linux:*)
+ 	    echo ${UNAME_MACHINE}-unknown-linux-gnu
+ 	exit ;;
++    wasm:Linux:*:*)
++	echo wasm32-unknown-linux-musl
++	exit ;;
+     alpha:Linux:*:*)
+ 	case `sed -n '/^cpu model/s/^.*: \(.*\)/\1/p' < /proc/cpuinfo` in
+ 	  EV5)   UNAME_MACHINE=alphaev5 ;;

@@ -1,0 +1,79 @@
+diff -ur a/Source/kwsys/ProcessUNIX.c b/Source/kwsys/ProcessUNIX.c
+--- a/Source/kwsys/ProcessUNIX.c	2025-09-30 22:48:33.000000000 +0800
++++ b/Source/kwsys/ProcessUNIX.c	2026-12-24 11:17:51.072016986 +0800
+@@ -2450,7 +2450,17 @@
+   _exit(0);
+ }
+ 
+-#if !defined(__VMS)
++#if defined(__wasm__)
++/* There is no fork(). Only exec_program() and ctest use this. */
++static pid_t kwsysProcessFork(kwsysProcess* cp,
++                              kwsysProcessCreateInformation* si)
++{
++  (void)cp;
++  (void)si;
++  errno = ENOSYS;
++  return -1;
++}
++#elif !defined(__VMS)
+ static pid_t kwsysProcessFork(kwsysProcess* cp,
+                               kwsysProcessCreateInformation* si)
+ {
+diff -ur a/Utilities/cmlibuv/src/unix/process.c b/Utilities/cmlibuv/src/unix/process.c
+--- a/Utilities/cmlibuv/src/unix/process.c	2025-09-30 22:48:33.000000000 +0800
++++ b/Utilities/cmlibuv/src/unix/process.c	2026-12-24 11:25:13.277319761 +0800
+@@ -56,6 +56,17 @@
+ #  define POSIX_SPAWN_SETSID 1024
+ # endif
+ 
++#elif defined(__wasm__)
++/* There is no fork(). musl's posix_spawn() can do all this needs: its dup2
++ * action on one descriptor makes it inheritable. */
++# define UV_USE_APPLE_POSIX_SPAWN
++# include <spawn.h>
++# include <paths.h>
++# include <limits.h>
++# define POSIX_SPAWN_CLOEXEC_DEFAULT 0
++# define posix_spawn_file_actions_addinherit_np(actions, fd) \
++  posix_spawn_file_actions_adddup2(actions, fd, fd)
++extern char **environ;
+ #else
+ extern char **environ;
+ #endif
+@@ -464,6 +475,14 @@
+ static int posix_spawn_can_use_setsid;
+ 
+ 
++#if defined(__wasm__)
++static void uv__spawn_init_posix_spawn(void) {
++  posix_spawn_fncs.file_actions.addchdir_np =
++    (int (*)(const posix_spawn_file_actions_t*, const char*))
++    posix_spawn_file_actions_addchdir_np;
++  posix_spawn_can_use_setsid = 1;
++}
++#else
+ static void uv__spawn_init_posix_spawn_fncs(void) {
+   /* Try to locate all non-portable functions at runtime */
+   posix_spawn_fncs.file_actions.addchdir_np =
+@@ -498,6 +517,7 @@
+   /* Init feature detection for POSIX_SPAWN_SETSID flag */
+   uv__spawn_init_can_use_setsid();
+ }
++#endif
+ 
+ 
+ static int uv__spawn_set_posix_spawn_attrs(
+@@ -872,7 +892,12 @@
+   if (pthread_sigmask(SIG_BLOCK, &signewset, &sigoldset) != 0)
+     abort();
+ 
++#if defined(__wasm__)
++  *pid = -1;
++  errno = ENOSYS;
++#else
+   *pid = fork();
++#endif
+ 
+   if (*pid == 0) {
+     /* Fork succeeded, in the child process */
