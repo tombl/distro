@@ -32,15 +32,17 @@ in
 rec {
   inherit wasmpkgs pkgs;
 
-  # The workspace gets its address by DHCP as it boots.
+  # The workspace gets its address by DHCP as it boots, and VS Code watches
+  # files with inotify.
   linux = wasmpkgs.linux.overrideAttrs (old: {
     buildPhase =
       lib.replaceStrings
         [ "make vmlinux.wasm" ]
         [
           ''
-            bash scripts/config --enable IP_PNP_DHCP
+            bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER
             make olddefconfig
+            grep -x CONFIG_INOTIFY_USER=y .config
             make vmlinux.wasm''
         ]
         old.buildPhase;
@@ -199,6 +201,7 @@ rec {
         $CC -o tmap tmap.c
         $CC -o pass-socket ${./pass-socket.c}
         $CC -o pty ${./pty.c}
+        $CC -o inotify ${./inotify.c}
         mkdir modules
         for wat in *.wat; do ${pkgs.wasm-tools}/bin/wasm-tools parse $wat -o modules/$(basename $wat .wat); done
         cd ..
@@ -206,7 +209,7 @@ rec {
       '';
       installPhase = ''
         runHook preInstall
-        install -D -t $out/usr/bin tests/dlopen/dlopen tests/tmap tests/pass-socket tests/pty
+        install -D -t $out/usr/bin tests/dlopen/dlopen tests/tmap tests/{pass-socket,pty,inotify}
         install -D -t $out/bin tests/modules/*
         install -D -t $out/lib tests/dlopen/lib{one,two}.so
         runHook postInstall
