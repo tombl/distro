@@ -49,6 +49,8 @@ printf '[color]\n  pager = false\n' >"$root/etc/gitconfig"
 printf 'root:x:0:0:root:/root:/bin/sh\n' >"$root/etc/passwd"
 printf 'root:x:0:\n' >"$root/etc/group"
 printf '#!/bin/sh\nexec /usr/bin/workspace\n' >"$root/etc/session"
+# The demo: a Terminal starts in the project and says what to try. VS Code's own terminals don't.
+[ -z "${HINT-}" ] || printf '\nif [ "${TERM_PROGRAM-}" != vscode ]; then case $- in *i*) cd /root/project; cat <<"HINT"\n%s\nHINT\n;; esac; fi\n' "$HINT" >>"$root/etc/profile"
 chmod 755 "$root/etc/session"
 
 if [ $# = 2 ]; then
