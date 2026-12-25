@@ -29,7 +29,7 @@ stdenv.mkDerivation (finalAttrs: {
   # Everything else, including upstream's optional arch and hostname programs,
   # is installed and exercised by the passthru VM checks.
   patches = [
-    # gnulib's cwd-saving fallback forks; guard it behind HAVE_WORKING_FORK.
+    # gnulib forks to keep a working directory it cannot read; use O_PATH.
     ./savewd-no-fork.patch
     # Direct fork+exec callers converted to posix_spawn (clone+exec).
     ./install-posix-spawn.patch
