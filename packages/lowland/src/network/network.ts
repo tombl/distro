@@ -1,6 +1,7 @@
 import {
   ethernetDevice,
   ethernetNetwork,
+  type EthernetDevice,
   type EthernetNetwork,
   type MacAddress,
 } from "../devices/net.ts";
@@ -12,15 +13,13 @@ import {
 import { dispose } from "../disposal.ts";
 import { Bytes, Struct, U16BE, U32BE } from "../bytes/index.ts";
 import type { GuestAgent } from "../guest/agent.ts";
-import { GATEWAY_ADDRESS, GATEWAY_IP, IpProtocol, ipv4_number, type Attachment } from "./ip.ts";
+import { ipv4_number } from "./ip.ts";
 import { ipv4_host } from "./ipv4.ts";
 import type { TcpConnection, TcpConnectOptions, TcpSession } from "./tcp.ts";
-import {
-  udp_datagram,
-  type ParsedUdpDatagram,
-  type UdpConnection,
-  type UdpConnectOptions,
-} from "./udp.ts";
+import type { UdpConnection, UdpConnectOptions } from "./udp.ts";
+
+const GATEWAY_ADDRESS = "192.0.2.1";
+const GATEWAY_MAC: MacAddress = [0x02, 0, 0, 0, 0, 1];
 
 const networked_agents = new WeakSet<GuestAgent>();
 
@@ -122,6 +121,12 @@ export interface NetworkAttachment extends MachinePluginProvider {
   /** Connects to a port on this guest — `network.connect` with the address filled in. */
   connect(options: Omit<TcpConnectOptions, "hostname">): Promise<TcpConnection>;
   connect(options: Omit<UdpConnectOptions, "hostname">): Promise<UdpConnection>;
+}
+
+interface Attachment {
+  readonly address: string;
+  readonly device: EthernetDevice;
+  close(): void;
 }
 
 const do_attach_guest = Symbol("attach guest to network");
@@ -237,17 +242,36 @@ export function network_on(
   ethernet: EthernetNetwork,
   { connectTcp, resolveDns }: NetworkOptions,
 ): Network {
-  const attachments = new Map<number, Attachment>();
-  const host = ipv4_host(ethernet, { attachments, connectTcp, receive_dns });
+  /** Aborts when the guest at an address is detached. */
+  const guests = new Map<string, AbortController>();
+  /** The same by MAC address, which tells whose port a frame came from. */
+  const ports = new Map<string, AbortSignal>();
+  const host = ipv4_host(
+    {
+      addPort: (receive) =>
+        ethernet.addPort((frame) => {
+          const port = ports.get(frame.subarray(6, 12).join());
+          if (port) receive(frame, port);
+        }),
+    },
+    {
+      ip: ipv4_number(GATEWAY_ADDRESS),
+      mac_address: GATEWAY_MAC,
+      connectTcp(session) {
+        const { hostname, port } = session.target;
+        if (hostname !== GATEWAY_ADDRESS) return connectTcp(session);
+        return connectTcp({ ...session, target: { hostname: "127.0.0.1", port } });
+      },
+    },
+  );
+  host.bind_udp(53, receive_dns);
   let next_address = 2;
   let closed = false;
 
-  async function receive_dns(guest: Attachment, datagram: ParsedUdpDatagram) {
+  async function receive_dns(query: Uint8Array, reply: (response: Uint8Array) => Promise<void>) {
     try {
-      const { hostname } = decode_dns_name(datagram.payload, 12);
-      const response = dns_response(datagram.payload, await resolveDns(hostname));
-      const udp = udp_datagram(53, datagram.source_port, response);
-      await host.send_ip(guest.mac_address, GATEWAY_IP, guest.ip, IpProtocol.UDP, udp);
+      const { hostname } = decode_dns_name(query, 12);
+      await reply(dns_response(query, await resolveDns(hostname)));
     } catch {
       // A malformed or failed DNS query behaves like an unreachable resolver.
     }
@@ -260,37 +284,40 @@ export function network_on(
     },
     connect(options: TcpConnectOptions | UdpConnectOptions) {
       if (closed) return Promise.reject(new Error("network is closed"));
-      return options.transport === "udp" ? host.connect_udp(options) : host.connect_tcp(options);
+      const guest = guests.get(options.hostname);
+      if (!guest) {
+        return Promise.reject(new Error(`${options.hostname} is not attached to this network`));
+      }
+      if (options.transport === "udp") return host.connect_udp(options, guest.signal);
+      const signals = options.signal ? [options.signal, guest.signal] : [guest.signal];
+      return host.connect_tcp(options, AbortSignal.any(signals));
     },
     [do_attach_guest]() {
       if (closed) throw new Error("network is closed");
       if (next_address > 254) throw new Error("network has no guest addresses left");
       const suffix = next_address++;
       const address = `192.0.2.${suffix}`;
-      const ip = ipv4_number(address);
       const mac_address: MacAddress = [0x02, 0, 0, 0, 0, suffix];
       const device = ethernetDevice(ethernet, { macAddress: mac_address });
-      let attached = true;
-      const attachment: Attachment = {
+      const guest = new AbortController();
+      guests.set(address, guest);
+      ports.set(mac_address.join(), guest.signal);
+      return {
         address,
-        ip,
-        mac_address,
         device,
         close() {
-          if (!attached) return;
-          attached = false;
-          attachments.delete(ip);
-          host.detach(new Error("guest detached from network"), attachment);
+          guests.delete(address);
+          ports.delete(mac_address.join());
+          guest.abort(new Error("guest detached from network"));
         },
       };
-      attachments.set(ip, attachment);
-      return attachment;
     },
     close() {
       if (closed) return;
       closed = true;
-      host.close(new Error("network closed"));
-      attachments.clear();
+      for (const guest of guests.values()) guest.abort(new Error("network closed"));
+      guests.clear();
+      ports.clear();
       ethernet.close();
     },
     [dispose]() {

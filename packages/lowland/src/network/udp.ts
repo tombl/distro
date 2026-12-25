@@ -3,12 +3,11 @@
 import { Bytes, Struct, U16BE } from "../bytes/index.ts";
 import type { MacAddress } from "../devices/net.ts";
 import {
-  GATEWAY_ADDRESS,
-  GATEWAY_IP,
   IpProtocol,
   ipv4_number,
+  ipv4_string,
   valid_port,
-  type Attachment,
+  type LinkPeer,
   type NetworkAddress,
   type ParsedIpPacket,
 } from "./ip.ts";
@@ -50,21 +49,17 @@ export interface UdpConnectOptions {
   transport: "udp";
 }
 
-export interface ParsedUdpDatagram {
+interface ParsedUdpDatagram {
   source_port: number;
   destination_port: number;
   payload: Uint8Array;
 }
 
-interface UdpFlow {
-  readonly key: string;
-  readonly guest: Attachment;
-  readonly guest_port: number;
-  readonly host_port: number;
-  readonly readable: ReadableStream<Uint8Array>;
-  controller: ReadableStreamDefaultController<Uint8Array>;
-  closed: boolean;
-}
+/** Takes each datagram to one port, and may answer it. */
+export type UdpHandler = (
+  payload: Uint8Array,
+  reply: (payload: Uint8Array) => Promise<void>,
+) => void;
 
 function udp_key(guest_ip: number, guest_port: number, host_port: number) {
   return `${guest_ip}:${guest_port}:${host_port}`;
@@ -81,7 +76,7 @@ function parse_udp(payload: Uint8Array): ParsedUdpDatagram | undefined {
   };
 }
 
-export function udp_datagram(source_port: number, destination_port: number, payload: Uint8Array) {
+function udp_datagram(source_port: number, destination_port: number, payload: Uint8Array) {
   const datagram = new Bytes(UdpHeader.size + payload.byteLength);
   datagram.alloc(UdpHeader).value = {
     source_port,
@@ -93,10 +88,11 @@ export function udp_datagram(source_port: number, destination_port: number, payl
   return datagram.array;
 }
 
-/** What UDP needs from the network that it runs on. */
+/** What UDP needs from the host that it runs on. */
 interface UdpOptions {
-  readonly attachments: ReadonlyMap<number, Attachment>;
+  readonly ip: number;
   allocate_port(in_use: (port: number) => boolean): number;
+  resolve(target: number, signal: AbortSignal): Promise<LinkPeer>;
   send_ip(
     destination_mac: MacAddress,
     source_ip: number,
@@ -104,53 +100,64 @@ interface UdpOptions {
     protocol: number,
     payload: Uint8Array,
   ): Promise<void>;
-  receive_dns(guest: Attachment, datagram: ParsedUdpDatagram): Promise<void>;
 }
 
 /** The host's side of every UDP channel on one network. */
-export function udp_endpoint({ attachments, allocate_port, send_ip, receive_dns }: UdpOptions) {
-  const udp_flows = new Map<string, UdpFlow>();
+export function udp_endpoint({ ip, allocate_port, resolve, send_ip }: UdpOptions) {
+  const udp_flows = new Map<string, ReadableStreamDefaultController<Uint8Array>>();
+  const udp_handlers = new Map<number, UdpHandler>();
 
-  function receive_udp(ip: ParsedIpPacket) {
-    const datagram = parse_udp(ip.payload);
-    if (!datagram) return;
-    const guest = attachments.get(ip.source);
-    if (!guest) return;
-    if (ip.destination === GATEWAY_IP && datagram.destination_port === 53) {
-      void receive_dns(guest, datagram);
+  function receive_udp({ source, destination, payload, peer }: ParsedIpPacket) {
+    const datagram = parse_udp(payload);
+    if (!datagram || destination !== ip) return;
+    const { source_port, destination_port } = datagram;
+    const handler = udp_handlers.get(destination_port);
+    if (handler) {
+      handler(datagram.payload, (answer) => {
+        const reply = udp_datagram(destination_port, source_port, answer);
+        return send_ip(peer.mac, ip, source, IpProtocol.UDP, reply);
+      });
       return;
     }
-    if (ip.destination !== GATEWAY_IP) return;
-    const flow = udp_flows.get(udp_key(ip.source, datagram.source_port, datagram.destination_port));
-    if (flow && (flow.controller.desiredSize ?? 0) > 0) {
-      flow.controller.enqueue(datagram.payload.slice());
-    }
+    const flow = udp_flows.get(udp_key(source, source_port, destination_port));
+    if (flow && (flow.desiredSize ?? 0) > 0) flow.enqueue(datagram.payload.slice());
   }
 
-  function connect_udp(options: UdpConnectOptions): Promise<UdpConnection> {
-    if (!valid_port(options.port)) return Promise.reject(new TypeError("invalid UDP port"));
-    let address: number;
-    try {
-      address = ipv4_number(options.hostname);
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    const guest = attachments.get(address);
-    if (!guest)
-      return Promise.reject(new Error(`${options.hostname} is not attached to this network`));
+  /** Has `handler` take every datagram to the host's own `port`. */
+  function bind_udp(port: number, handler: UdpHandler) {
+    udp_handlers.set(port, handler);
+  }
+
+  /** The channel closes when `signal` aborts. */
+  async function connect_udp(
+    options: UdpConnectOptions,
+    signal: AbortSignal,
+  ): Promise<UdpConnection> {
+    if (!valid_port(options.port)) throw new TypeError("invalid UDP port");
+    const guest_ip = ipv4_number(options.hostname);
     const host_port = allocate_port((candidate) =>
-      udp_flows.has(udp_key(guest.ip, options.port, candidate)),
+      udp_flows.has(udp_key(guest_ip, options.port, candidate)),
     );
-    const key = udp_key(guest.ip, options.port, host_port);
+    const key = udp_key(guest_ip, options.port, host_port);
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      udp_flows.delete(key);
+      signal.removeEventListener("abort", close);
+      try {
+        controller.close();
+      } catch {
+        // The stream was already cancelled.
+      }
+    };
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const readable = new ReadableStream<Uint8Array>(
       {
         start(value) {
           controller = value;
         },
-        cancel() {
-          close();
-        },
+        cancel: close,
       },
       {
         highWaterMark: UDP_READABLE_QUEUE_CAP,
@@ -159,52 +166,26 @@ export function udp_endpoint({ attachments, allocate_port, send_ip, receive_dns 
         },
       },
     );
-    const flow: UdpFlow = {
-      key,
-      guest,
-      guest_port: options.port,
-      host_port,
-      readable,
-      controller,
-      closed: false,
-    };
-    udp_flows.set(key, flow);
-    const close = () => {
-      if (flow.closed) return;
-      flow.closed = true;
-      udp_flows.delete(key);
-      try {
-        controller.close();
-      } catch {
-        // The stream was already cancelled.
-      }
-    };
+    udp_flows.set(key, controller);
+    signal.addEventListener("abort", close);
     const writable = new WritableStream<Uint8Array>({
       async write(payload) {
-        if (flow.closed) throw new Error("UDP connection is closed");
+        if (closed) throw new Error("UDP connection is closed");
         const datagram = udp_datagram(host_port, options.port, payload);
-        await send_ip(guest.mac_address, GATEWAY_IP, guest.ip, IpProtocol.UDP, datagram);
+        const { mac } = await resolve(guest_ip, signal);
+        await send_ip(mac, ip, guest_ip, IpProtocol.UDP, datagram);
       },
       close,
       abort: close,
     });
-    return Promise.resolve({
+    return {
       readable,
       writable,
-      localAddr: { transport: "udp", hostname: GATEWAY_ADDRESS, port: host_port },
-      remoteAddr: { transport: "udp", hostname: guest.address, port: options.port },
+      localAddr: { transport: "udp", hostname: ipv4_string(ip), port: host_port },
+      remoteAddr: { transport: "udp", hostname: options.hostname, port: options.port },
       close,
-    });
+    };
   }
 
-  function close_udp_flows(guest?: Attachment) {
-    for (const flow of udp_flows.values()) {
-      if (guest && flow.guest !== guest) continue;
-      flow.closed = true;
-      udp_flows.delete(flow.key);
-      flow.controller.close();
-    }
-  }
-
-  return { receive_udp, connect_udp, close_udp_flows };
+  return { receive_udp, bind_udp, connect_udp };
 }

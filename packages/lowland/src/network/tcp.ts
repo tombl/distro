@@ -2,13 +2,11 @@ import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
 import type { MacAddress } from "../devices/net.ts";
 import {
   checksum,
-  GATEWAY_ADDRESS,
-  GATEWAY_IP,
   IpProtocol,
   ipv4_number,
   ipv4_string,
   valid_port,
-  type Attachment,
+  type LinkPeer,
   type NetworkAddress,
   type ParsedIpPacket,
 } from "./ip.ts";
@@ -127,7 +125,9 @@ interface ParsedTcpSegment {
 
 interface TcpFlow {
   readonly key: string;
-  readonly guest: Attachment;
+  /** Where the guest's segments come from. Others can't add to the flow. */
+  readonly link: LinkPeer;
+  readonly guest_ip: number;
   readonly guest_port: number;
   readonly peer_ip: number;
   readonly peer_port: number;
@@ -209,10 +209,11 @@ function congestion_control(mss: number) {
   return { mss, congestion_window: 10 * mss, slow_start_threshold: Infinity };
 }
 
-/** What TCP needs from the network that it runs on. */
+/** What TCP needs from the host that it runs on. */
 interface TcpOptions {
-  readonly attachments: ReadonlyMap<number, Attachment>;
+  readonly ip: number;
   allocate_port(in_use: (port: number) => boolean): number;
+  resolve(target: number, signal: AbortSignal): Promise<LinkPeer>;
   send_ip(
     destination_mac: MacAddress,
     source_ip: number,
@@ -224,7 +225,13 @@ interface TcpOptions {
 }
 
 /** The host's side of every TCP connection on one network. */
-export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }: TcpOptions) {
+export function tcp_endpoint({
+  ip: host_ip,
+  allocate_port,
+  resolve,
+  send_ip,
+  connectTcp,
+}: TcpOptions) {
   const tcp_flows = new Map<string, TcpFlow>();
   // Outbound flows whose `connectTcp` callback is still running. A graceful
   // close removes the flow from `tcp_flows` while the callback may still be
@@ -283,7 +290,7 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     const window = tcp_receive_window(flow);
     const segment = tcp_segment(
       flow.peer_ip,
-      flow.guest.ip,
+      flow.guest_ip,
       flow.peer_port,
       flow.guest_port,
       sequence,
@@ -293,13 +300,9 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       window,
     );
     flow.advertised_window = window;
-    void send_ip(
-      flow.guest.mac_address,
-      flow.peer_ip,
-      flow.guest.ip,
-      IpProtocol.TCP,
-      segment,
-    ).catch((error) => close_tcp_flow(flow, error));
+    void send_ip(flow.link.mac, flow.peer_ip, flow.guest_ip, IpProtocol.TCP, segment).catch(
+      (error) => close_tcp_flow(flow, error),
+    );
   }
 
   // The stream's high water mark is 0, so its desired size is minus what it
@@ -316,7 +319,10 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
   async function send_until(flow: TcpFlow, done: () => boolean, send: () => void) {
     for (let pause = TCP_RETRY_MS; !done(); pause = Math.min(2 * pause, TCP_MAX_RETRY_MS)) {
       if (flow.unanswered++ === TCP_RETRIES) {
-        abort_tcp_flow(flow, new Error(`${flow.guest.address}:${flow.guest_port} does not answer`));
+        abort_tcp_flow(
+          flow,
+          new Error(`${ipv4_string(flow.guest_ip)}:${flow.guest_port} does not answer`),
+        );
       }
       if (flow.state === "closed") throw flow.error;
       await new Promise<void>((resolve) => {
@@ -447,11 +453,12 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     close_tcp_flow(flow, error ?? new Error("TCP connection reset"));
   }
 
-  // Resets the flows of `guest`, or of every guest, including sessions whose
-  // flow closed gracefully but whose callback is still flushing.
-  function abort_tcp_flows(error: Error, guest?: Attachment) {
+  // Resets the flows from `port`, including sessions whose flow closed
+  // gracefully but whose callback is still flushing.
+  function abort_tcp_flows(port: AbortSignal) {
+    const error = port.reason;
     for (const flow of new Set([...tcp_flows.values(), ...tcp_sessions])) {
-      if (guest && flow.guest !== guest) continue;
+      if (flow.link.port !== port) continue;
       abort_tcp_flow(flow, error);
       flow.abort?.abort(error);
     }
@@ -500,20 +507,21 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     return {
       readable,
       writable,
-      localAddr: { transport: "tcp", hostname: GATEWAY_ADDRESS, port: flow.peer_port },
-      remoteAddr: { transport: "tcp", hostname: flow.guest.address, port: flow.guest_port },
+      localAddr: { transport: "tcp", hostname: ipv4_string(host_ip), port: flow.peer_port },
+      remoteAddr: { transport: "tcp", hostname: ipv4_string(flow.guest_ip), port: flow.guest_port },
       close() {
         abort_tcp_flow(flow);
       },
     };
   }
 
-  function start_outbound_tcp(guest: Attachment, ip: ParsedIpPacket, segment: ParsedTcpSegment) {
+  function start_outbound_tcp(ip: ParsedIpPacket, segment: ParsedTcpSegment) {
     const key = tcp_key(ip.source, segment.source_port, ip.destination, segment.destination_port);
     const initial = random_sequence();
     const flow: TcpFlow = {
       key,
-      guest,
+      link: ip.peer,
+      guest_ip: ip.source,
       guest_port: segment.source_port,
       peer_ip: ip.destination,
       peer_port: segment.destination_port,
@@ -534,7 +542,7 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     const abort = new AbortController();
     flow.abort = abort;
     flow.handshake_timeout = setTimeout(() => {
-      const from = `${guest.address}:${flow.guest_port}`;
+      const from = `${ipv4_string(flow.guest_ip)}:${flow.guest_port}`;
       const to = `${ipv4_string(flow.peer_ip)}:${flow.peer_port}`;
       abort_tcp_flow(flow, new Error(`timed out connecting from ${from} to ${to}`));
     }, TCP_TIMEOUT_MS);
@@ -543,7 +551,7 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     const streams = host_tcp_connection(flow, activate);
     const session: TcpSession = {
       target: {
-        hostname: ip.destination === GATEWAY_IP ? "127.0.0.1" : ipv4_string(ip.destination),
+        hostname: ipv4_string(ip.destination),
         port: segment.destination_port,
       },
       readable: streams.readable,
@@ -625,19 +633,16 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
     }
   }
 
-  function receive_tcp(ip: ParsedIpPacket, source_mac: MacAddress) {
+  function receive_tcp(ip: ParsedIpPacket) {
     const segment = parse_tcp(ip.payload);
     if (!segment) return;
-    const guest = attachments.get(ip.source);
-    if (!guest) return;
-    // The latest frame is authoritative if a guest's NIC address changed.
-    if (source_mac.some((byte, index) => byte !== guest.mac_address[index])) return;
     const key = tcp_key(ip.source, segment.source_port, ip.destination, segment.destination_port);
     const flow = tcp_flows.get(key);
     if (flow) {
+      if (flow.link.port !== ip.peer.port) return;
       process_tcp(flow, segment);
     } else if (segment.flags & TcpFlag.SYN && !(segment.flags & TcpFlag.ACK)) {
-      start_outbound_tcp(guest, ip, segment);
+      start_outbound_tcp(ip, segment);
     } else if (!(segment.flags & TcpFlag.RST)) {
       // The guest does not know yet that this connection is gone.
       const reset = tcp_segment(
@@ -649,32 +654,30 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
         0,
         TcpFlag.RST,
       );
-      void send_ip(source_mac, ip.destination, ip.source, IpProtocol.TCP, reset).catch(() => {});
+      void send_ip(ip.peer.mac, ip.destination, ip.source, IpProtocol.TCP, reset).catch(() => {});
     }
   }
 
-  function connect_tcp(options: TcpConnectOptions): Promise<TcpConnection> {
-    if (options.signal?.aborted) return Promise.reject(options.signal.reason);
-    if (!valid_port(options.port)) return Promise.reject(new TypeError("invalid TCP port"));
-    let address: number;
-    try {
-      address = ipv4_number(options.hostname);
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    const guest = attachments.get(address);
-    if (!guest)
-      return Promise.reject(new Error(`${options.hostname} is not attached to this network`));
+  /** Aborts the connection, pending or not, when `signal` aborts. */
+  async function connect_tcp(
+    options: TcpConnectOptions,
+    signal: AbortSignal,
+  ): Promise<TcpConnection> {
+    if (!valid_port(options.port)) throw new TypeError("invalid TCP port");
+    const guest_ip = ipv4_number(options.hostname);
+    const link = await resolve(guest_ip, signal);
+    signal.throwIfAborted();
     const port = allocate_port((candidate) =>
-      tcp_flows.has(tcp_key(guest.ip, options.port, GATEWAY_IP, candidate)),
+      tcp_flows.has(tcp_key(guest_ip, options.port, host_ip, candidate)),
     );
     const initial = random_sequence();
-    const key = tcp_key(guest.ip, options.port, GATEWAY_IP, port);
+    const key = tcp_key(guest_ip, options.port, host_ip, port);
     const flow: TcpFlow = {
       key,
-      guest,
+      link,
+      guest_ip,
       guest_port: options.port,
-      peer_ip: GATEWAY_IP,
+      peer_ip: host_ip,
       peer_port: port,
       state: "opening",
       local_ended: false,
@@ -689,14 +692,13 @@ export function tcp_endpoint({ attachments, allocate_port, send_ip, connectTcp }
       ...congestion_control(TCP_DEFAULT_MSS),
     };
     tcp_flows.set(key, flow);
-    if (options.signal) {
-      const abort = () => abort_tcp_flow(flow, options.signal!.reason);
-      options.signal.addEventListener("abort", abort, { once: true });
-      flow.remove_external_abort = () => options.signal!.removeEventListener("abort", abort);
-    }
+    const abort = () => abort_tcp_flow(flow, signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    flow.remove_external_abort = () => signal.removeEventListener("abort", abort);
     // The streams come first: the guest may send as soon as it is connected.
     const connection = host_tcp_connection(flow);
-    return send_next(flow, () => deliver(flow, TcpFlag.SYN)).then(() => connection);
+    await send_next(flow, () => deliver(flow, TcpFlag.SYN));
+    return connection;
   }
 
   return { receive_tcp, connect_tcp, abort_tcp_flows };

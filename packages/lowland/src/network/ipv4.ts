@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 
 import { Bytes, Struct, U16BE, U32BE, U8 } from "../bytes/index.ts";
-import type { EthernetNetwork, EthernetPort, MacAddress } from "../devices/net.ts";
+import type { EthernetPort, MacAddress } from "../devices/net.ts";
 import { arp_endpoint } from "./arp.ts";
 import { EthernetHeader, EthernetType } from "./ethernet.ts";
-import { checksum, IpProtocol, type Attachment, type ParsedIpPacket } from "./ip.ts";
+import { echo_reply } from "./icmp.ts";
+import { checksum, IpProtocol, type LinkPeer, type ParsedIpPacket } from "./ip.ts";
 import { tcp_endpoint, type TcpSession } from "./tcp.ts";
-import { udp_endpoint, type ParsedUdpDatagram } from "./udp.ts";
+import { udp_endpoint } from "./udp.ts";
 
-const GATEWAY_MAC: MacAddress = [0x02, 0, 0, 0, 0, 1];
 const ETHERNET_MTU = 1500;
 const IP_REASSEMBLY_TIMEOUT_MS = 60_000;
 const MAX_IP_REASSEMBLIES = 64;
@@ -30,7 +30,7 @@ class Ipv4Header extends Struct({
 const MAX_IP_PAYLOAD = 0xffff - Ipv4Header.size;
 const IP_FRAGMENT_PAYLOAD = Math.floor((ETHERNET_MTU - Ipv4Header.size) / 8) * 8;
 
-interface ParsedIpFragment extends ParsedIpPacket {
+interface ParsedIpFragment extends Omit<ParsedIpPacket, "peer"> {
   identification: number;
   header_length: number;
   offset: number;
@@ -43,6 +43,7 @@ interface IpFragment {
 }
 
 interface IpReassembly {
+  readonly port: AbortSignal;
   readonly source: number;
   readonly destination: number;
   readonly protocol: number;
@@ -53,7 +54,6 @@ interface IpReassembly {
 
 function parse_ip(frame: Uint8Array): ParsedIpFragment | undefined {
   if (frame.byteLength < EthernetHeader.size + Ipv4Header.size) return;
-  if (new EthernetHeader(frame).type !== EthernetType.IPv4) return;
   const bytes = frame.subarray(EthernetHeader.size);
   const header = new Ipv4Header(bytes);
   const header_length = (header.version_and_header_length & 0x0f) * 4;
@@ -82,34 +82,46 @@ function parse_ip(frame: Uint8Array): ParsedIpFragment | undefined {
   };
 }
 
-/** What the host needs from the network that it runs on. */
-interface Ipv4HostOptions {
-  readonly attachments: ReadonlyMap<number, Attachment>;
-  connectTcp(session: TcpSession): void | PromiseLike<void>;
-  receive_dns(guest: Attachment, datagram: ParsedUdpDatagram): Promise<void>;
+/** A switch that also says which of its ports sent a frame. */
+interface Ipv4Link {
+  /** `port` is the same for every frame from one port, and aborts when that closes. */
+  addPort(receive: (frame: Uint8Array, port: AbortSignal) => void): EthernetPort;
 }
 
-/** The host's end of a network: the gateway that guests send IPv4 packets to. */
-export function ipv4_host(
-  ethernet: EthernetNetwork,
-  { attachments, connectTcp, receive_dns }: Ipv4HostOptions,
-) {
+interface Ipv4HostOptions {
+  readonly ip: number;
+  readonly mac_address: MacAddress;
+  /**
+   * Handles every TCP connection that a guest opens through the host, or to
+   * the host itself.
+   */
+  connectTcp(session: TcpSession): void | PromiseLike<void>;
+}
+
+/**
+ * An IPv4 host on a switch. It answers pings, talks TCP and UDP to others on
+ * the switch, and is the gateway for their TCP connections to everyone else.
+ */
+export function ipv4_host(link: Ipv4Link, { ip, mac_address, connectTcp }: Ipv4HostOptions) {
+  const { receive_arp, resolve, forget_peers } = arp_endpoint({
+    ip,
+    mac_address,
+    send: (frame) => switch_port.send(frame),
+  });
   const { receive_tcp, connect_tcp, abort_tcp_flows } = tcp_endpoint({
-    attachments,
+    ip,
     allocate_port,
+    resolve,
     send_ip,
     connectTcp,
   });
-  const { receive_udp, connect_udp, close_udp_flows } = udp_endpoint({
-    attachments,
+  const { receive_udp, bind_udp, connect_udp } = udp_endpoint({
+    ip,
     allocate_port,
+    resolve,
     send_ip,
-    receive_dns,
   });
-  const { receive_arp } = arp_endpoint({
-    mac_address: GATEWAY_MAC,
-    send: (frame) => gateway.send(frame),
-  });
+  const known_ports = new WeakSet<AbortSignal>();
   const ip_reassemblies = new Map<string, IpReassembly>();
   let next_port = 49152;
   let ip_identifier = 0;
@@ -135,7 +147,7 @@ export function ipv4_host(
     const frame = new Bytes(EthernetHeader.size + Ipv4Header.size + payload.byteLength);
     frame.alloc(EthernetHeader).value = {
       destination: [...destination_mac],
-      source: [...GATEWAY_MAC],
+      source: [...mac_address],
       type: EthernetType.IPv4,
     };
     const allocated = frame.alloc(Ipv4Header);
@@ -168,7 +180,7 @@ export function ipv4_host(
     if (payload.byteLength > MAX_IP_PAYLOAD) throw new RangeError("IPv4 payload is too large");
     const identification = ip_identifier++ & 0xffff;
     if (payload.byteLength <= IP_FRAGMENT_PAYLOAD) {
-      await gateway.send(
+      await switch_port.send(
         ip_packet(
           destination_mac,
           source_ip,
@@ -183,7 +195,7 @@ export function ipv4_host(
     }
     for (let offset = 0; offset < payload.byteLength; offset += IP_FRAGMENT_PAYLOAD) {
       const end = Math.min(offset + IP_FRAGMENT_PAYLOAD, payload.byteLength);
-      await gateway.send(
+      await switch_port.send(
         ip_packet(
           destination_mac,
           source_ip,
@@ -208,11 +220,11 @@ export function ipv4_host(
     ip_reassemblies.delete(key);
   }
 
-  function reassemble_ip(fragment: ParsedIpFragment): ParsedIpPacket | undefined {
+  function reassemble_ip(fragment: ParsedIpFragment, peer: LinkPeer): ParsedIpPacket | undefined {
     const key = ip_reassembly_key(fragment);
     if (fragment.offset === 0 && !fragment.more_fragments) {
       discard_ip_reassembly(key);
-      return fragment;
+      return { ...fragment, peer };
     }
     let reassembly = ip_reassemblies.get(key);
     if (!reassembly) {
@@ -220,6 +232,7 @@ export function ipv4_host(
         discard_ip_reassembly(ip_reassemblies.keys().next().value!);
       }
       reassembly = {
+        port: peer.port,
         source: fragment.source,
         destination: fragment.destination,
         protocol: fragment.protocol,
@@ -298,40 +311,48 @@ export function ipv4_host(
       destination: reassembly.destination,
       protocol: reassembly.protocol,
       payload,
+      peer,
     };
   }
 
-  function receive_frame(frame: Uint8Array) {
-    receive_arp(frame);
-    // A switch also passes on frames for guests that it does not know.
-    const { destination } = new EthernetHeader(frame);
-    if (destination.some((byte, index) => byte !== GATEWAY_MAC[index])) return;
-    const fragment = parse_ip(frame);
-    if (!fragment) return;
-    const ip = reassemble_ip(fragment);
-    if (!ip) return;
-    const source_mac = new EthernetHeader(frame).source as unknown as MacAddress;
-    if (ip.protocol === IpProtocol.TCP) receive_tcp(ip, source_mac);
-    else if (ip.protocol === IpProtocol.UDP) receive_udp(ip);
-  }
-
-  const gateway: EthernetPort = ethernet.addPort(receive_frame);
-
-  /** Ends everything that `guest` has with the host. */
-  function detach(error: Error, guest: Attachment) {
-    abort_tcp_flows(error, guest);
-    close_udp_flows(guest);
+  /** Ends everything that came from `port`. */
+  function forget_port(port: AbortSignal) {
+    forget_peers(port);
+    abort_tcp_flows(port);
     for (const [key, reassembly] of ip_reassemblies) {
-      if (reassembly.source === guest.ip) discard_ip_reassembly(key);
+      if (reassembly.port === port) discard_ip_reassembly(key);
     }
   }
 
-  function close(error: Error) {
-    abort_tcp_flows(error);
-    close_udp_flows();
-    for (const key of ip_reassemblies.keys()) discard_ip_reassembly(key);
-    gateway.close();
+  function receive_ip(frame: Uint8Array, peer: LinkPeer) {
+    const fragment = parse_ip(frame);
+    if (!fragment) return;
+    const packet = reassemble_ip(fragment, peer);
+    if (!packet) return;
+    if (packet.protocol === IpProtocol.TCP) receive_tcp(packet);
+    else if (packet.protocol === IpProtocol.UDP) receive_udp(packet);
+    else if (packet.protocol === IpProtocol.ICMP && packet.destination === ip) {
+      const reply = echo_reply(packet.payload);
+      if (reply) void send_ip(peer.mac, ip, packet.source, IpProtocol.ICMP, reply).catch(() => {});
+    }
   }
 
-  return { connect_tcp, connect_udp, send_ip, detach, close };
+  const switch_port = link.addPort((frame, port) => {
+    if (!known_ports.has(port)) {
+      known_ports.add(port);
+      port.addEventListener("abort", () => forget_port(port), { once: true });
+    }
+    const { destination, source, type } = new EthernetHeader(frame);
+    const peer: LinkPeer = { mac: [...source] as unknown as MacAddress, port };
+    if (type === EthernetType.ARP) receive_arp(frame, peer);
+    // A switch also passes on frames for others that it does not know.
+    else if (
+      type === EthernetType.IPv4 &&
+      destination.every((byte, index) => byte === mac_address[index])
+    ) {
+      receive_ip(frame, peer);
+    }
+  });
+
+  return { bind_udp, connect_tcp, connect_udp };
 }

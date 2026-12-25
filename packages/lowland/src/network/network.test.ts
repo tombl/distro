@@ -163,6 +163,15 @@ guest_test("networking", async (t, fixture) => {
     assert.equal((await server_error).byteLength, 0);
   });
 
+  await t.test("answers pings", async () => {
+    // The second kind takes three packets each way.
+    for (const size of [56, 4000]) {
+      const ping = `ping -c 3 -i 0.1 -s ${size} ${fixture.network.gateway}`;
+      const { stdout } = await guest.run(["sh", "-c", ping]);
+      assert.match(new TextDecoder().decode(stdout), / 3 packets received/);
+    }
+  });
+
   await t.test("connects from the guest to the host", async () => {
     let settle_echo!: (error?: Error) => void;
     const host_echo = new Promise<void>((resolve, reject) => {
@@ -230,5 +239,38 @@ guest_test("networking", async (t, fixture) => {
     });
     assert.equal((await server_output).byteLength, 0);
     assert.equal((await server_error).byteLength, 0);
+  });
+
+  await t.test("ends everything a guest has with the host when it is detached", async () => {
+    const leaving = await fixture.spawn();
+    const connections = [];
+    for (const { exec, network } of [guest, leaving]) {
+      await exec(["tcpsvd", "0", "12009", "cat"]);
+      connections.push(await connect_with_retry(() => network.connect({ port: 12009 })));
+    }
+    const [staying, ended] = connections.map(({ readable, writable }) => ({
+      reader: readable.getReader(),
+      writer: writable.getWriter(),
+    }));
+    const udp = await leaving.network.connect({ port: 12010, transport: "udp" });
+
+    const listener = createServer((socket) => void socket.on("error", () => {}));
+    await new Promise<void>((resolve) => listener.listen(0, "127.0.0.1", resolve));
+    const { port } = listener.address() as AddressInfo;
+    const connected = new Promise((resolve) => listener.once("connection", resolve));
+    await leaving.exec(["nc", fixture.network.gateway, String(port)]);
+    await connected;
+    const { signal } = fixture.outbound.at(-1)!;
+
+    leaving.machine.close();
+    await leaving.machine.closed;
+    assert.match(String(signal.reason), /guest detached/);
+    await assert.rejects(ended!.reader.read(), /guest detached/);
+    assert.deepEqual(await udp.readable.getReader().read(), { done: true, value: undefined });
+    await assert.rejects(leaving.network.connect({ port: 12009 }), /not attached/);
+    listener.close();
+
+    await staying!.writer.write(Uint8Array.of(1));
+    assert.deepEqual((await staying!.reader.read()).value, Uint8Array.of(1));
   });
 });
