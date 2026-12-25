@@ -165,9 +165,12 @@ sandbox or native helper when that stronger boundary is required.
 `BrowserFS` accepts OPFS and user-selected `FileSystemDirectoryHandle` values.
 The browser API has no Unix inode metadata or atomic portable rename, so the
 adapter synthesizes metadata and implements rename as copy-then-remove. A
-failed rename can leave a partial destination or both names. Use `cache: false`
-for directories modified outside the guest; this disables metadata and name
-caching, but not the guest's data page cache.
+replaced file keeps its old contents until the new ones are complete, but a
+failed rename can leave both names, and closing the page during one can leave a
+partial copy beside the source. On a disk that ignores case, a rename that only
+changes case fails with `EEXIST`. Use `cache: false` for directories modified
+outside the guest; this disables metadata and name caching, but not the guest's
+data page cache.
 
 ## License
 
