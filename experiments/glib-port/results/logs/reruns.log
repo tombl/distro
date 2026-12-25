@@ -1,0 +1,11 @@
+R 0 gsettings ok=54
+# End of per-desktop tests
+# End of gsettings tests
+R 0 signals ok=33
+# End of signals tests
+# End of gobject tests
+R 0 gwakeup ok=2
+R 0 gwakeup-fallback ok=2
+R 0 mainloop ok=51
+# End of ownerless-polling tests
+# End of mainloop tests

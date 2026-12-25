@@ -1,0 +1,352 @@
+PASS libffi.call.align_mixed
+PASS libffi.call.align_stdcall
+PASS libffi.call.arm_va_hfa_struct
+PASS libffi.call.bpo_38748
+PASS libffi.call.callback
+PASS libffi.call.callback2
+PASS libffi.call.callback3
+PASS libffi.call.callback4
+Aborted
+FAIL(134) libffi.call.closure_raw 
+Aborted
+FAIL(134) libffi.call.closure_raw_struct 
+PASS libffi.call.closure_thiscall_fastcall_pop
+PASS libffi.call.err_bad_size
+PASS libffi.call.err_bad_typedef
+PASS libffi.call.err_vector_unsupported
+Aborted
+FAIL(134) libffi.call.float libffi: can't call function 0x3 as i(ifdjj)
+PASS libffi.call.float1
+PASS libffi.call.float2
+PASS libffi.call.float3
+PASS libffi.call.float4
+PASS libffi.call.float_va
+PASS libffi.call.generic_offsets_laid_out
+Aborted
+FAIL(134) libffi.call.generic_raw_wide_args libffi: can't call function 0x3 as i(jidiji)
+PASS libffi.call.generic_struct_nesting
+PASS libffi.call.i128-1
+PASS libffi.call.large_struct_by_value
+PASS libffi.call.longjmp
+Aborted
+FAIL(134) libffi.call.many libffi: can't call function 0x3 as f(fffffffffffff)
+PASS libffi.call.many2
+Aborted
+FAIL(134) libffi.call.many_double libffi: can't call function 0x3 as d(ddddddddddddd)
+PASS libffi.call.many_large_structs
+PASS libffi.call.many_large_structs_i128
+Aborted
+FAIL(134) libffi.call.many_mixed libffi: can't call function 0x3 as d(ddiddiddiddiddid) with this many arguments
+Aborted
+FAIL(134) libffi.call.many_small_structs libffi: can't call function 0x3 as v(iiiiiiiiiiiiiiii) with this many arguments
+PASS libffi.call.negint
+PASS libffi.call.offsets
+Aborted
+FAIL(134) libffi.call.plan libffi: can't call function 0x3 as j(jjjjjj)
+Aborted
+FAIL(134) libffi.call.plan_mixed libffi: can't call function 0x3 as d(idifjd)
+Aborted
+FAIL(134) libffi.call.plan_size libffi: can't call function 0x3 as j(jjjjjj)
+Aborted
+FAIL(134) libffi.call.plan_spill libffi: can't call function 0x3 as j(jjjjjjjjjj)
+PASS libffi.call.plan_struct
+PASS libffi.call.plan_var
+Aborted
+FAIL(134) libffi.call.ppc_darwin_aix_longdouble_f13 libffi: can't call function 0x3 as v(ddddddddddddjjd)
+PASS libffi.call.pr1172638
+PASS libffi.call.promotion
+PASS libffi.call.pyobjc_tc
+PASS libffi.call.raw_call
+PASS libffi.call.return_dbl
+PASS libffi.call.return_dbl1
+PASS libffi.call.return_dbl2
+PASS libffi.call.return_fl
+PASS libffi.call.return_fl1
+PASS libffi.call.return_fl2
+PASS libffi.call.return_fl3
+PASS libffi.call.return_ldl
+PASS libffi.call.return_ll
+PASS libffi.call.return_ll1
+PASS libffi.call.return_sc
+PASS libffi.call.return_sl
+PASS libffi.call.return_uc
+PASS libffi.call.return_ul
+PASS libffi.call.return_void
+PASS libffi.call.rv_la_misc_struct_dd_null_rvalue
+PASS libffi.call.rv_la_misc_struct_fi_result
+PASS libffi.call.s55
+PASS libffi.call.strlen
+PASS libffi.call.strlen2
+PASS libffi.call.strlen3
+PASS libffi.call.strlen4
+PASS libffi.call.struct1
+PASS libffi.call.struct10
+PASS libffi.call.struct2
+PASS libffi.call.struct3
+PASS libffi.call.struct4
+PASS libffi.call.struct5
+PASS libffi.call.struct6
+PASS libffi.call.struct7
+PASS libffi.call.struct8
+PASS libffi.call.struct9
+PASS libffi.call.struct_by_value_2
+PASS libffi.call.struct_by_value_3
+PASS libffi.call.struct_by_value_3f
+PASS libffi.call.struct_by_value_4
+PASS libffi.call.struct_by_value_4f
+PASS libffi.call.struct_by_value_big
+PASS libffi.call.struct_by_value_small
+Aborted
+FAIL(134) libffi.call.struct_double_spill libffi: can't call function 0x3 as d(iddddddddddddddd) with this many arguments
+PASS libffi.call.struct_int_float
+PASS libffi.call.struct_layout_order
+PASS libffi.call.struct_overaligned
+PASS libffi.call.struct_ret_discard
+PASS libffi.call.struct_return_2H
+PASS libffi.call.struct_return_8H
+Aborted
+FAIL(134) libffi.call.struct_stack_small 
+PASS libffi.call.uninitialized
+PASS libffi.call.va_1
+PASS libffi.call.va_2
+PASS libffi.call.va_3
+PASS libffi.call.va_hfa_named_return
+PASS libffi.call.va_struct1
+PASS libffi.call.va_struct2
+PASS libffi.call.va_struct3
+PASS libffi.call.x32
+PASS libffi.call.x86_fastcall_after_int64
+PASS libffi.call.x86_nested_union_classify
+PASS libffi.call.x86_raw_closure_thiscall
+PASS libffi.call.x86_struct_return_nested
+Aborted
+FAIL(134) libffi.closures.arm_vfp_overflow_core libffi: can't call function 0x3 as i(dddddddddiiijii)
+Aborted
+FAIL(134) libffi.closures.closure_fn0 
+Aborted
+FAIL(134) libffi.closures.closure_fn1 
+Aborted
+FAIL(134) libffi.closures.closure_fn2 
+Aborted
+FAIL(134) libffi.closures.closure_fn3 
+Aborted
+FAIL(134) libffi.closures.closure_fn4 
+Aborted
+FAIL(134) libffi.closures.closure_fn5 
+Aborted
+FAIL(134) libffi.closures.closure_fn6 
+PASS libffi.closures.closure_int128
+Aborted
+FAIL(134) libffi.closures.closure_loc_fn0 
+PASS libffi.closures.closure_mmap_failure
+Aborted
+FAIL(134) libffi.closures.closure_simple 
+Aborted
+FAIL(134) libffi.closures.closure_trampoline_table 
+Aborted
+FAIL(134) libffi.closures.cls_12byte 
+Aborted
+FAIL(134) libffi.closures.cls_16byte 
+Aborted
+FAIL(134) libffi.closures.cls_18byte 
+Aborted
+FAIL(134) libffi.closures.cls_19byte 
+Aborted
+FAIL(134) libffi.closures.cls_1_1byte 
+Aborted
+FAIL(134) libffi.closures.cls_20byte 
+Aborted
+FAIL(134) libffi.closures.cls_20byte1 
+Aborted
+FAIL(134) libffi.closures.cls_24byte 
+Aborted
+FAIL(134) libffi.closures.cls_2byte 
+Aborted
+FAIL(134) libffi.closures.cls_3_1byte 
+Aborted
+FAIL(134) libffi.closures.cls_3byte1 
+Aborted
+FAIL(134) libffi.closures.cls_3byte2 
+Aborted
+FAIL(134) libffi.closures.cls_3float 
+Aborted
+FAIL(134) libffi.closures.cls_4_1byte 
+Aborted
+FAIL(134) libffi.closures.cls_4byte 
+Aborted
+FAIL(134) libffi.closures.cls_5_1_byte 
+Aborted
+FAIL(134) libffi.closures.cls_5byte 
+Aborted
+FAIL(134) libffi.closures.cls_64byte 
+Aborted
+FAIL(134) libffi.closures.cls_6_1_byte 
+Aborted
+FAIL(134) libffi.closures.cls_6byte 
+Aborted
+FAIL(134) libffi.closures.cls_7_1_byte 
+Aborted
+FAIL(134) libffi.closures.cls_7byte 
+Aborted
+FAIL(134) libffi.closures.cls_8byte 
+Aborted
+FAIL(134) libffi.closures.cls_9byte1 
+Aborted
+FAIL(134) libffi.closures.cls_9byte2 
+Aborted
+FAIL(134) libffi.closures.cls_align_double 
+Aborted
+FAIL(134) libffi.closures.cls_align_float 
+Aborted
+FAIL(134) libffi.closures.cls_align_longdouble 
+Aborted
+FAIL(134) libffi.closures.cls_align_longdouble_split 
+Aborted
+FAIL(134) libffi.closures.cls_align_longdouble_split2 
+Aborted
+FAIL(134) libffi.closures.cls_align_pointer 
+Aborted
+FAIL(134) libffi.closures.cls_align_sint16 
+Aborted
+FAIL(134) libffi.closures.cls_align_sint32 
+Aborted
+FAIL(134) libffi.closures.cls_align_sint64 
+Aborted
+FAIL(134) libffi.closures.cls_align_uint16 
+Aborted
+FAIL(134) libffi.closures.cls_align_uint32 
+Aborted
+FAIL(134) libffi.closures.cls_align_uint64 
+Aborted
+FAIL(134) libffi.closures.cls_dbls_struct 
+Aborted
+FAIL(134) libffi.closures.cls_double 
+Aborted
+FAIL(134) libffi.closures.cls_double_va 
+Aborted
+FAIL(134) libffi.closures.cls_float 
+Aborted
+FAIL(134) libffi.closures.cls_longdouble libffi: can't call function 0x3 as v(ijjjjjjjjjjjjjjj) with this many arguments
+Aborted
+FAIL(134) libffi.closures.cls_longdouble_va 
+Aborted
+FAIL(134) libffi.closures.cls_many_mixed_args 
+Aborted
+FAIL(134) libffi.closures.cls_many_mixed_float_double 
+Aborted
+FAIL(134) libffi.closures.cls_multi_schar 
+Aborted
+FAIL(134) libffi.closures.cls_multi_sshort 
+Aborted
+FAIL(134) libffi.closures.cls_multi_sshortchar 
+Aborted
+FAIL(134) libffi.closures.cls_multi_uchar 
+Aborted
+FAIL(134) libffi.closures.cls_multi_ushort 
+Aborted
+FAIL(134) libffi.closures.cls_multi_ushortchar 
+Aborted
+FAIL(134) libffi.closures.cls_pointer 
+Aborted
+FAIL(134) libffi.closures.cls_pointer_stack 
+Aborted
+FAIL(134) libffi.closures.cls_schar 
+Aborted
+FAIL(134) libffi.closures.cls_sint 
+Aborted
+FAIL(134) libffi.closures.cls_sshort 
+Aborted
+FAIL(134) libffi.closures.cls_struct_double_spill 
+Aborted
+FAIL(134) libffi.closures.cls_struct_float_psave 
+Aborted
+FAIL(134) libffi.closures.cls_struct_fp_return 
+Aborted
+FAIL(134) libffi.closures.cls_struct_ld_return 
+Aborted
+FAIL(134) libffi.closures.cls_struct_longdouble_hfa 
+Aborted
+FAIL(134) libffi.closures.cls_struct_overaligned 
+Aborted
+FAIL(134) libffi.closures.cls_struct_va1 
+Aborted
+FAIL(134) libffi.closures.cls_uchar 
+Aborted
+FAIL(134) libffi.closures.cls_uint 
+Aborted
+FAIL(134) libffi.closures.cls_uint_va 
+Aborted
+FAIL(134) libffi.closures.cls_ulong_va 
+Aborted
+FAIL(134) libffi.closures.cls_ulonglong 
+Aborted
+FAIL(134) libffi.closures.cls_ushort 
+PASS libffi.closures.err_bad_abi
+Aborted
+FAIL(134) libffi.closures.generic_closefrom 
+PASS libffi.closures.generic_dualmap_fork
+PASS libffi.closures.generic_dualmap_growth
+PASS libffi.closures.generic_fd_shortage
+Aborted
+FAIL(134) libffi.closures.generic_threads_segments 
+Aborted
+FAIL(134) libffi.closures.huge_struct libffi: can't call function 0x3 as v(iiiiiiijjfdjjiii) with this many arguments
+Aborted
+FAIL(134) libffi.closures.legacy1_nested_struct_ret 
+Aborted
+FAIL(134) libffi.closures.legacy2_cls_mixed_small_args 
+Aborted
+FAIL(134) libffi.closures.legacy2_small_struct_return 
+Aborted
+FAIL(134) libffi.closures.mips_misc_cls_align_longdouble_odd libffi: can't call function 0x3 as i(ijjji)
+Aborted
+FAIL(134) libffi.closures.nested_struct 
+Aborted
+FAIL(134) libffi.closures.nested_struct1 
+Aborted
+FAIL(134) libffi.closures.nested_struct10 
+PASS libffi.closures.nested_struct11
+PASS libffi.closures.nested_struct12
+Aborted
+FAIL(134) libffi.closures.nested_struct13 
+Aborted
+FAIL(134) libffi.closures.nested_struct2 
+Aborted
+FAIL(134) libffi.closures.nested_struct3 
+Aborted
+FAIL(134) libffi.closures.nested_struct4 
+Aborted
+FAIL(134) libffi.closures.nested_struct5 
+Aborted
+FAIL(134) libffi.closures.nested_struct6 
+Aborted
+FAIL(134) libffi.closures.nested_struct7 
+Aborted
+FAIL(134) libffi.closures.nested_struct8 
+Aborted
+FAIL(134) libffi.closures.nested_struct9 
+Aborted
+FAIL(134) libffi.closures.ppc_darwin_aix_nested_float_struct 
+Aborted
+FAIL(134) libffi.closures.problem1 
+Aborted
+FAIL(134) libffi.closures.rv_la_misc_cls_double_int_va 
+Aborted
+FAIL(134) libffi.closures.single_entry_structs1 
+Aborted
+FAIL(134) libffi.closures.single_entry_structs2 
+Aborted
+FAIL(134) libffi.closures.single_entry_structs3 
+Aborted
+FAIL(134) libffi.closures.stret_large 
+Aborted
+FAIL(134) libffi.closures.stret_large2 
+Aborted
+FAIL(134) libffi.closures.stret_medium 
+Aborted
+FAIL(134) libffi.closures.stret_medium2 
+Aborted
+FAIL(134) libffi.closures.testclosure 
+PASS libffi.closures.x86_closure_int128_align
+PASS libffi.closures.x86_struct_float_padding
+status 0 

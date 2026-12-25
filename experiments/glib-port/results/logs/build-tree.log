@@ -1,0 +1,59 @@
+R 0 fuzz_bookmark
+R 0 fuzz_canonicalize_filename
+R 0 fuzz_data_input_stream_read_line
+R 0 fuzz_data_input_stream_read_line_utf8
+R 0 fuzz_data_input_stream_read_upto
+R 0 fuzz_date_parse
+R 0 fuzz_date_time_new_from_iso8601
+R 0 fuzz_dbus_message
+R 0 fuzz_dbus_node_info_new_for_xml
+R 0 fuzz_filename_from_uri
+R 0 fuzz_filename_to_uri
+R 0 fuzz_get_locale_variants
+R 0 fuzz_inet_address_mask_new_from_string
+R 0 fuzz_inet_address_new_from_string
+R 0 fuzz_inet_socket_address_new_from_string
+R 0 fuzz_key
+R 0 fuzz_markup_escape_text
+R 0 fuzz_network_address_parse
+R 0 fuzz_network_address_parse_uri
+R 0 fuzz_paths
+R 0 fuzz_resolver
+R 0 fuzz_special_dirs
+R 0 fuzz_string
+R 0 fuzz_uri_escape
+R 0 fuzz_uri_parse
+R 0 fuzz_uri_parse_params
+R 0 fuzz_utf8_normalize
+R 0 fuzz_utf8_validate
+R 0 fuzz_uuid_string_is_valid
+R 0 fuzz_variant_binary
+R 0 fuzz_variant_binary_byteswap
+R 0 fuzz_variant_text
+R 0 gio-max ok=1
+R 0 glib-max ok=1
+R 0 gmodule-max ok=1
+R 0 gobject-max ok=1
+R 143 1bit-emufutex ok=1
+R 0 gwakeup ok=2
+R 0 gwakeup-fallback ok=2
+R 134 gschema-compile ok=0
+GLib-GIO:ERROR:../src/glib-2.90.3/gio/tests/gschema-compile.c:49:test_schema: stderr of child process (/gschema/no-default/subprocess/do_compile [516]) failed to match: *<default> is required in <key>*
+not ok /gschema/no-default - GLib-GIO:ERROR:../src/glib-2.90.3/gio/tests/gschema-compile.c:49:test_schema: stderr of child process (/gschema/no-default/subprocess/do_compile [516]) failed to match: *<default> is required in <key>*
+Bail out!
+Aborted
+R 134 gsettings ok=0
+**
+GLib-GIO:ERROR:../src/glib-2.90.3/gio/tests/gsettings.c:3424:main: 'g_spawn_command_line_sync (GLIB_MKENUMS " " "--template " SRCDIR "/enums.xml.template " SRCDIR "/testenum.h", &enums, NULL, &result, NULL)' should be TRUE
+Bail out! GLib-GIO:ERROR:../src/glib-2.90.3/gio/tests/gsettings.c:3424:main: 'g_spawn_command_line_sync (GLIB_MKENUMS " " "--template " SRCDIR "/enums.xml.template " SRCDIR "/testenum.h", &enums, NULL, &result, NULL)' should be TRUE
+Aborted
+R 134 appinfo ok=2
+not ok /appinfo/launch - GLib-GIO:ERROR:../src/glib-2.90.3/gio/tests/appinfo.c:81:test_launch: 'G_IS_APP_INFO (appinfo)' should be TRUE
+Bail out!
+Aborted
+dbus-daemon[529]: [session uid=0 pid=529 pidfd=4] Cannot initialize inotify: Function not implemented
+R 134 desktop-app-info ok=10
+GLib-GIO:ERROR:../src/glib-2.90.3/gio/tests/desktop-app-info.c:2065:test_app_path: 'G_IS_DESKTOP_APP_INFO (appinfo)' should be TRUE
+not ok /desktop-app-info/app-path - GLib-GIO:ERROR:../src/glib-2.90.3/gio/tests/desktop-app-info.c:2065:test_app_path: 'G_IS_DESKTOP_APP_INFO (appinfo)' should be TRUE
+Bail out!
+Aborted

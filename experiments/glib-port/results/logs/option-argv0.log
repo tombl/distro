@@ -1,0 +1,18 @@
+# Start of option tests
+ok 1 /option/argv0
+# End of option tests
+# Bug Reference: https://gitlab.gnome.org/GNOME/glib/-/merge_requests/3459
+ok 17 /glib-unix/pipe/fd-cloexec
+# End of pipe tests
+# Start of sighup tests
+**
+GLib:ERROR:../src/glib-2.90.3/glib/tests/unix.c:625:test_signal_alternate_stack: assertion failed (sigaltstack (&stack, &old_stack) >= 0): errno 38: Function not implemented
+not ok /glib-unix/sighup/alternate-stack - GLib:ERROR:../src/glib-2.90.3/glib/tests/unix.c:625:test_signal_alternate_stack: assertion failed (sigaltstack (&stack, &old_stack) >= 0): errno 38: Function not implemented
+Bail out!
+Aborted
+Aborted
+**
+GLib:ERROR:../src/glib-2.90.3/glib/tests/unix.c:625:test_signal_alternate_stack: assertion failed (sigaltstack (&stack, &old_stack) >= 0): errno 38: Function not implemented
+not ok /glib-unix/sigterm/alternate-stack - GLib:ERROR:../src/glib-2.90.3/glib/tests/unix.c:625:test_signal_alternate_stack: assertion failed (sigaltstack (&stack, &old_stack) >= 0): errno 38: Function not implemented
+Bail out!
+status { success: true, code: 0, signal: null }

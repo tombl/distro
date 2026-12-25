@@ -1,0 +1,25 @@
+--- a/configure.host	2026-12-04 13:14:08.000000000 +0000
++++ b/configure.host	2026-12-25 08:20:52.145063509 +0000
+@@ -265,6 +265,11 @@
+ 	SOURCES="ffi.c elfbsd.S"
+ 	;;
+ 
++  wasm32-*-linux*)
++	TARGET=wasm32; TARGETDIR=wasm
++	SOURCES="static.c"
++	;;
++
+   wasm32-*-*)
+ 	TARGET=wasm32; TARGETDIR=wasm
+ 	SOURCES="ffi.c"
+--- a/src/closures.c	2026-12-04 13:14:08.000000000 +0000
++++ b/src/closures.c	2026-12-25 08:20:52.145063509 +0000
+@@ -31,7 +31,7 @@
+ #define _GNU_SOURCE 1
+ #endif
+ 
+-#ifndef __EMSCRIPTEN__
++#ifndef __wasm__
+ 
+ #include <fficonfig.h>
+ #include <ffi.h>

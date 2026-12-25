@@ -1,0 +1,7 @@
+ok 1 /gthread/spawn-childs # SKIP by request (-s option)
+ok 2 /gthread/spawn-childs-threads # SKIP by request (-s option)
+ok 3 /gthread/spawn-sync
+ok 4 /gthread/spawn-async
+ok 1 /glib/1bit-mutex-emufutex/int
+ok 2 /glib/1bit-mutex-emufutex/pointer
+status { success: true, code: 0, signal: null }

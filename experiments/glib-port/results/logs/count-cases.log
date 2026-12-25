@@ -1,0 +1,47 @@
+appmonitor ok=1 skipflag=1 bad: /monitor/app
+gdbus-names ok=10 skipflag=8 bad: /gdbus/bus-own-name /gdbus/bus-watch-name /gdbus/bus-watch-name-auto-start /gdbus/bus-watch-name-auto-start-service-exist /gdbus/bus-watch-name-closures /gdbus/bus-watch-name-closures-auto-start /gdbus/bus-watch-different-context /gdbus/bus-unwatch-early
+gsubprocess ok=84 skipflag=1 bad: /gsubprocess/exit-status/trapped
+hook ok=2 skipflag=1 bad: /hook/basics
+iptosmessage ok=2 skipflag=1 bad: /iptosmessage/ipv6tclass
+error running user module: RuntimeError: function signature mismatch
+    at mainloop.counter_source_dispatch (wasm://wasm/mainloop-001ca402:wasm-function[85]:0x7736)
+    at mainloop.g_main_context_dispatch_unlocked (wasm://wasm/mainloop-001ca402:wasm-function[291]:0x13776)
+    at mainloop.g_main_context_iterate_unlocked (wasm://wasm/mainloop-001ca402:wasm-function[294]:0x13f0c)
+    at mainloop.g_main_loop_run (wasm://wasm/mainloop-001ca402:wasm-function[299]:0x142ba)
+    at mainloop.test_recursive_child_sources (wasm://wasm/mainloop-001ca402:wasm-function[26]:0x343e)
+    at mainloop.g_call (wasm://wasm/mainloop-001ca402:wasm-function[497]:0x25b12)
+    at mainloop.g_test_run_suite_internal (wasm://wasm/mainloop-001ca402:wasm-function[489]:0x25042)
+    at mainloop.g_test_run_suite_internal (wasm://wasm/mainloop-001ca402:wasm-function[489]:0x25449)
+    at mainloop.g_test_run_suite (wasm://wasm/mainloop-001ca402:wasm-function[484]:0x2468b)
+    at mainloop.g_test_run (wasm://wasm/mainloop-001ca402:wasm-function[482]:0x2440b)
+mainloop ok=28 skipflag=2 bad:
+network-monitor ok=6 skipflag=1 bad: /network-monitor/netlink/can-reach-loopback6
+error running user module: RuntimeError: function signature mismatch
+    at signals.test_VOID__INT_BOOLEAN_CHAR_UCHAR_UINT_LONG_ULONG_ENUM_FLAGS_FLOAT_DOUBLE_STRING_PARAM_BOXED_POINTER_OBJECT_VARIANT_INT64_UINT64 (wasm://wasm/signals-003b1f1a:wasm-function[8]:0x832f)
+    at signals.g_type_class_meta_marshal (wasm://wasm/signals-003b1f1a:wasm-function[676]:0x402e3)
+    at signals.g_closure_invoke (wasm://wasm/signals-003b1f1a:wasm-function[667]:0x3fc67)
+    at signals.signal_emit_unlocked_R (wasm://wasm/signals-003b1f1a:wasm-function[988]:0x51746)
+    at signals.signal_emit_valist_unlocked (wasm://wasm/signals-003b1f1a:wasm-function[989]:0x5274f)
+    at signals.g_signal_emit_by_name (wasm://wasm/signals-003b1f1a:wasm-function[991]:0x52b80)
+    at signals.test_all_types (wasm://wasm/signals-003b1f1a:wasm-function[18]:0x8cef)
+    at signals.g_call (wasm://wasm/signals-003b1f1a:wasm-function[449]:0x2d8fb)
+    at signals.g_test_run_suite_internal (wasm://wasm/signals-003b1f1a:wasm-function[442]:0x2ce59)
+    at signals.g_test_run_suite_internal (wasm://wasm/signals-003b1f1a:wasm-function[442]:0x2d260)
+error running user module: RuntimeError: function signature mismatch
+    at signals.test_VOID__INT_BOOLEAN_CHAR_UCHAR_UINT_LONG_ULONG_ENUM_FLAGS_FLOAT_DOUBLE_STRING_PARAM_BOXED_POINTER_OBJECT_VARIANT_INT64_UINT64 (wasm://wasm/signals-003b1f1a:wasm-function[8]:0x832f)
+    at signals.g_type_class_meta_marshal (wasm://wasm/signals-003b1f1a:wasm-function[676]:0x402e3)
+    at signals.g_closure_invoke (wasm://wasm/signals-003b1f1a:wasm-function[667]:0x3fc67)
+    at signals.signal_emit_unlocked_R (wasm://wasm/signals-003b1f1a:wasm-function[988]:0x51746)
+    at signals.signal_emit_valist_unlocked (wasm://wasm/signals-003b1f1a:wasm-function[989]:0x5274f)
+    at signals.g_signal_emit_by_name (wasm://wasm/signals-003b1f1a:wasm-function[991]:0x52b80)
+    at signals.test_all_types (wasm://wasm/signals-003b1f1a:wasm-function[18]:0x8cef)
+    at signals.g_call (wasm://wasm/signals-003b1f1a:wasm-function[449]:0x2d8fb)
+    at signals.g_test_run_suite_internal (wasm://wasm/signals-003b1f1a:wasm-function[442]:0x2ce59)
+    at signals.g_test_run_suite_internal (wasm://wasm/signals-003b1f1a:wasm-function[442]:0x2d260)
+signals ok=0 skipflag=0 bad: TAP version 14
+socket ok=32 skipflag=7 bad: /socket/unix-connection-ancillary-data
+spawn-multithreaded ok=0 skipflag=0 bad: TAP version 14
+testfilemonitor ok=9 skipflag=8 bad: /monitor/atomic-replace /monitor/file-changes /monitor/dir-monitor /monitor/dir-not-existent /monitor/cross-dir-moves /monitor/root /monitor/cancel-alias-keeps-watch /monitor/file/hard-links
+unix ok=22 skipflag=4 bad: /glib-unix/closefrom /glib-unix/sighup/alternate-stack /glib-unix/sigterm/alternate-stack /glib-unix/sighup_again/alternate-stack
+unicode-encoding ok=1 skipflag=0 bad:
+status { success: true, code: 0, signal: null }

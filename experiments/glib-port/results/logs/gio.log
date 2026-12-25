@@ -1,0 +1,9 @@
+R 0 gschema-compile ok=82
+R 134 gsettings ok=29
+# GLib-GIO-DEBUG: _g_io_module_get_default: Found default implementation local (GLocalVfs) for ‘gio-vfs’
+not ok /gsettings/keyfile - GLib-GIO-FATAL-WARNING: Failed to create file monitor for /tmp/test_gsettings_AKKI03/gio-test-gsettings_GG7S03/keyfile/gsettings.store: Unable to find default local file monitor type
+Bail out!
+Aborted
+R 0 appinfo ok=15
+R 0 desktop-app-info ok=62
+status { success: true, code: 0, signal: null }

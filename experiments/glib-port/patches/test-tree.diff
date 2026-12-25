@@ -1,0 +1,81 @@
+diff --git a/gio/tests/gdbus-non-socket.c b/gio/tests/gdbus-non-socket.c
+index 598c37ecb..ca89cafb7 100644
+--- a/gio/tests/gdbus-non-socket.c
++++ b/gio/tests/gdbus-non-socket.c
+@@ -152,7 +152,7 @@ test_non_socket (void)
+   g_assert (G_IS_INPUT_STREAM (g_io_stream_get_input_stream (streams[1])));
+   g_assert (G_IS_OUTPUT_STREAM (g_io_stream_get_output_stream (streams[1])));
+ 
+-  switch ((first_child = fork ()))
++  switch ((first_child = (-1) /* no fork */))
+     {
+     case -1:
+       g_assert_not_reached ();
+diff --git a/gio/tests/gsubprocess.c b/gio/tests/gsubprocess.c
+index 2d38b41b2..f2a432e3a 100644
+--- a/gio/tests/gsubprocess.c
++++ b/gio/tests/gsubprocess.c
+@@ -2106,7 +2106,7 @@ test_exit_status_trapped (void)
+    * of #GSubprocess.
+    * See https://gitlab.gnome.org/GNOME/glib/-/merge_requests/3433#note_1749055 */
+   args = get_test_subprocess_args ("sleep-and-kill", NULL);
+-  test_child = fork ();
++  test_child = (-1) /* no fork */;
+   if (test_child == 0)
+     {
+       /* Between fork() and exec() we can only call async-signal-safe functions. */
+diff --git a/gio/tests/socket.c b/gio/tests/socket.c
+index 02f7c72bc..d0ef6533e 100644
+--- a/gio/tests/socket.c
++++ b/gio/tests/socket.c
+@@ -1469,7 +1469,7 @@ test_unix_connection_ancillary_data (void)
+   status = socketpair (PF_UNIX, SOCK_STREAM, 0, sv);
+   g_assert_cmpint (status, ==, 0);
+ 
+-  pid = fork ();
++  pid = (-1) /* no fork */;
+   g_assert_cmpint (pid, >=, 0);
+ 
+   /* Child: close its copy of the write end of the pipe, receive it
+diff --git a/glib/tests/spawn-multithreaded.c b/glib/tests/spawn-multithreaded.c
+index b9da90552..c7c6d02a5 100644
+--- a/glib/tests/spawn-multithreaded.c
++++ b/glib/tests/spawn-multithreaded.c
+@@ -87,7 +87,7 @@ get_a_child (gint ttl)
+ 
+   return pid;
+ #else
+-  pid = fork ();
++  pid = (-1) /* no fork */;
+   if (pid < 0)
+     exit (1);
+ 
+diff --git a/glib/tests/unix.c b/glib/tests/unix.c
+index 2403a1ad3..8fdcb3678 100644
+--- a/glib/tests/unix.c
++++ b/glib/tests/unix.c
+@@ -91,7 +91,7 @@ test_closefrom (void)
+       fds[i + 1] = pipefd[1];
+     }
+ 
+-  child = fork ();
++  child = (-1) /* no fork */;
+ 
+   /* Child process exits with status = 100 + the first wrong fd,
+    * or 0 if all were correct */
+diff --git a/meson.build b/meson.build
+index 84ad2993e..38976552d 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1145,9 +1145,9 @@ int main (int argc, char ** argv) {
+ }'''
+ libdl_dep = []
+ if cc.links(dlopen_dlsym_test_code, name : 'dlopen() and dlsym() in system libraries')
+-  have_dlopen_dlsym = true
++  have_dlopen_dlsym = false
+ elif cc.links(dlopen_dlsym_test_code, args : '-ldl', name : 'dlopen() and dlsym() in libdl')
+-  have_dlopen_dlsym = true
++  have_dlopen_dlsym = false
+   libdl_dep = cc.find_library('dl')
+ else
+   have_dlopen_dlsym = false

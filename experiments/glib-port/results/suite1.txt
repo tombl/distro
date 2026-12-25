@@ -1,0 +1,315 @@
+0	642026-ec	1	0	0	2.3s
+0	642026	1	0	0	1.8s
+0	accumulator	1	0	0	0.4s
+0	actions	13	0	0	3.2s
+0	application-command-line	1	0	0	0.3s
+134	appmonitor	0	1	0	3.7s
+0	array-test	120	0	4	0.3s
+0	async-close-output-stream	3	0	0	0.3s
+0	async-splice-output-stream	11	0	0	0.7s
+0	autoptr-gio	1	0	0	0.3s
+0	autoptr	6	0	0	0.3s
+0	base64	28	0	0	0.2s
+0	basic-signals	1	0	0	0.4s
+0	basics-gobject	1	0	0	0.5s
+0	binding	19	0	0	15.3s
+0	bindinggroup	11	0	0	0.2s
+0	bitlock	2	0	0	0.4s
+0	bookmarkfile	96	0	0	0.2s
+0	boxed	27	0	0	0.2s
+0	buffered-input-stream	10	0	0	0.2s
+0	buffered-output-stream	5	0	0	0.5s
+0	bytes	21	0	1	0.3s
+0	cache	1	0	0	0.2s
+0	cancellable	18	0	1	2.1s
+0	charset	2	0	0	0.2s
+0	checksum	1851	0	0	0.5s
+0	closure-refcount	1	0	0	5.8s
+0	closure	6	0	0	0.4s
+0	cmph-bdz	2	0	0	0.6s
+134	collate	0	1	0	0.2s
+0	completion	1	0	0	0.2s
+0	cond	4	0	0	2.4s
+0	contenttype	14	0	11	0.3s
+0	contexts	5	0	0	1.5s
+134	convert	2	1	0	0.3s
+134	converter-stream	8	1	0	0.8s
+0	converter	5	0	0	0.3s
+0	credentials	1	0	0	0.3s
+0	custom-dispatch	2	0	0	0.3s
+0	cxx-03	2	0	0	0.3s
+0	cxx-11	2	0	0	0.2s
+0	cxx-14	2	0	0	0.2s
+0	cxx-17	2	0	0	0.2s
+0	cxx-20	2	0	0	0.2s
+0	cxx-23	2	0	0	0.2s
+0	cxx-2c	2	0	0	0.2s
+0	cxx-98	2	0	0	0.1s
+0	cxx	2	0	0	0.1s
+0	data-input-stream	10	0	0	0.2s
+0	data-output-stream	7	0	0	0.2s
+0	dataset	15	0	0	0.1s
+134	date	6	1	0	0.1s
+0	dbus-appinfo	9	0	0	0.5s
+0	debugcontroller	3	0	0	0.3s
+0	defaultiface	2	0	0	0.1s
+0	defaultvalue	86	0	33	0.2s
+0	deftype	0	0	0	0.3s
+0	deprecated-properties	3	0	0	0.4s
+0	dir	3	0	0	0.1s
+0	documentportal	7	0	0	0.5s
+134	dump	0	1	0	0.3s
+0	dynamictests	2	0	0	6.3s
+0	dynamictype	2	0	0	0.2s
+0	enums	4	0	0	0.3s
+0	environment	7	0	1	0.2s
+0	error	3	0	1	0.3s
+0	fdo-notification-backend	2	0	0	0.5s
+0	file-enumerator	1	0	0	0.3s
+0	file-thumbnail	7	0	0	0.3s
+0	file	55	0	12	2.4s
+0	fileattributematcher	3	0	0	0.3s
+0	filenamecompleter	1	0	0	0.3s
+0	fileutils	27	0	2	0.3s
+0	filter-streams	4	0	0	0.3s
+0	flags	1	0	0	0.3s
+0	g-file-info-filesystem-readonly	2	0	2	0.3s
+0	g-file-info	8	0	2	0.2s
+0	g-file	8	0	0	0.3s
+0	g-icon	7	0	0	0.3s
+0	gapplication	25	0	0	1.6s
+134	gdatetime	38	1	1	0.6s
+0	gdbus-address-get-session	2	0	0	0.3s
+0	gdbus-addresses	9	0	0	0.2s
+0	gdbus-auth-mechanism-sha1	1	0	0	0.4s
+0	gdbus-auth	7	0	0	0.4s
+0	gdbus-bz627724	1	0	0	0.3s
+0	gdbus-close-pending	2	0	0	1.4s
+0	gdbus-connection-flush	2	0	0	0.4s
+0	gdbus-connection-loss	1	0	0	1.1s
+0	gdbus-connection-slow	2	0	0	3.8s
+0	gdbus-connection	11	0	0	2.5s
+0	gdbus-error	4	0	0	0.3s
+0	gdbus-exit-on-close	4	0	0	1.1s
+0	gdbus-export	10	0	0	2.9s
+0	gdbus-introspection	5	0	0	0.5s
+0	gdbus-message	3	0	0	0.2s
+0	gdbus-method-invocation	1	0	0	0.3s
+134	gdbus-names	4	1	0	0.4s
+134	gdbus-non-socket	0	1	0	0.1s
+0	gdbus-peer-object-manager	2	0	0	0.7s
+0	gdbus-peer	12	0	0	2.8s
+0	gdbus-proxy-threads	1	0	0	3.9s
+0	gdbus-proxy-unique-name	1	0	0	0.6s
+0	gdbus-proxy-well-known-name	1	0	0	0.6s
+0	gdbus-proxy	5	0	0	6.4s
+0	gdbus-sasl	1	0	0	0.4s
+0	gdbus-server-auth	10	0	9	0.6s
+0	gdbus-subscribe	24	0	0	1.2s
+0	gdbus-test-codegen-min-required-2-64	8	0	0	0.7s
+0	gdbus-test-codegen-old	8	0	0	1.2s
+0	gdbus-test-codegen	8	0	0	1.4s
+0	gdbus-threading	3	0	0	14.3s
+0	giomodule	3	0	2	0.1s
+0	glistmodel	18	0	0	0.2s
+0	gmenumodel	15	0	0	9.9s
+0	gnotification	2	0	0	0.3s
+0	gobject-private	3	0	0	0.3s
+134	gsubprocess	83	1	0	10.9s
+0	gthash	1	0	0	0.1s
+0	guuid	2	0	0	0.1s
+0	gvariant	76	0	0	8.1s
+0	hash	34	0	0	0.3s
+0	hmac	37	0	0	0.2s
+134	hook	0	1	0	0.2s
+0	hostutils	4	0	0	0.2s
+0	ifaceproperties	7	0	0	0.3s
+0	include	1	0	0	0.3s
+0	inet-address	11	0	0	0.4s
+0	init	2	0	0	0.2s
+0	io-channel-basic	1	0	0	12.7s
+0	io-channel	4	0	0	0.1s
+0	io-stream	3	0	0	0.2s
+134	iptosmessage	1	1	0	0.2s
+0	keyfile	38	0	0	0.1s
+0	list	20	0	0	0.1s
+0	logging	21	0	0	0.5s
+0	macros-c-11	4	0	0	0.1s
+0	macros-c-17	4	0	0	0.1s
+0	macros-c-23	4	0	0	0.2s
+0	macros-c-89	4	0	0	0.1s
+0	macros-c-99	4	0	0	0.1s
+0	macros	3	0	0	0.1s
+error running user module: RuntimeError: function signature mismatch
+    at mainloop.counter_source_dispatch (wasm://wasm/mainloop-001ca402:wasm-function[85]:0x7736)
+    at mainloop.g_main_context_dispatch_unlocked (wasm://wasm/mainloop-001ca402:wasm-function[291]:0x13776)
+    at mainloop.g_main_context_iterate_unlocked (wasm://wasm/mainloop-001ca402:wasm-function[294]:0x13f0c)
+    at mainloop.g_main_loop_run (wasm://wasm/mainloop-001ca402:wasm-function[299]:0x142ba)
+    at mainloop.test_recursive_child_sources (wasm://wasm/mainloop-001ca402:wasm-function[26]:0x343e)
+    at mainloop.g_call (wasm://wasm/mainloop-001ca402:wasm-function[497]:0x25b12)
+    at mainloop.g_test_run_suite_internal (wasm://wasm/mainloop-001ca402:wasm-function[489]:0x25042)
+    at mainloop.g_test_run_suite_internal (wasm://wasm/mainloop-001ca402:wasm-function[489]:0x25449)
+    at mainloop.g_test_run_suite (wasm://wasm/mainloop-001ca402:wasm-function[484]:0x2468b)
+    at mainloop.g_test_run (wasm://wasm/mainloop-001ca402:wasm-function[482]:0x2440b)
+139	mainloop	28	0	2	5.9s
+0	mappedfile	7	0	0	0.2s
+0	mapping	3	0	0	0.2s
+0	markup-collect	22	0	0	0.2s
+0	markup-escape	42	0	0	0.2s
+0	markup-parse	74	0	0	0.4s
+0	markup-subparser	14	0	0	0.2s
+0	markup	1	0	0	0.2s
+0	mem-overflow	2	0	0	0.4s
+0	memchunk	1	0	0	0.1s
+0	memory-input-stream	6	0	0	0.3s
+127	memory-monitor-dbus	0	0	0	0.1s
+0	memory-monitor-poll	4	0	0	0.4s
+127	memory-monitor-portal	0	0	0	0.4s
+0	memory-monitor-psi-env-set	5	0	0	0.4s
+0	memory-monitor-psi	1	0	0	0.5s
+0	memory-monitor	1	0	0	0.3s
+0	memory-output-stream	10	0	0	0.1s
+0	memory-settings-backend	1	0	0	0.2s
+0	mimeapps	13	0	0	0.3s
+134	module-test-library	1	1	1	0.1s
+134	module-test-plugin	1	1	1	0.2s
+0	monotonic-time	5	0	0	4.1s
+0	mount-operation	2	0	0	0.2s
+0	network-address	72	0	2	16.7s
+0	network-monitor-race	1	0	0	2.8s
+134	network-monitor	5	1	0	0.2s
+0	node	6	0	0	0.3s
+0	notify-init	1	0	0	0.2s
+0	notify-init2	1	0	0	0.3s
+0	null-settings-backend	1	0	0	0.2s
+0	object	2	0	0	0.3s
+0	objects-refcount1	1	0	0	5.2s
+0	objects-refcount2	1	0	0	7.2s
+0	once	5	0	0	5.9s
+0	onceinit	1	0	0	1.1s
+134	option-argv0	0	1	0	0.1s
+134	option-context	23	1	0	0.4s
+0	overflow-fallback	6	0	0	0.3s
+0	overflow	6	0	0	0.3s
+0	override	1	0	0	0.3s
+0	param	32	0	1	0.4s
+0	pathbuf	3	0	0	0.1s
+0	pattern	90	0	0	0.2s
+0	permission	1	0	0	0.2s
+0	poll-fdset	1	0	1	0.2s
+0	pollable	6	0	0	0.2s
+0	portal-support-env-var	1	0	0	0.2s
+0	portal-support-flatpak-full	1	0	0	0.1s
+0	portal-support-flatpak-gsettings-only	1	0	0	0.2s
+0	portal-support-flatpak-network-only	1	0	0	0.2s
+0	portal-support-flatpak-none	1	0	0	0.3s
+0	portal-support-none	1	0	0	0.2s
+0	portal-support-snap-classic	3	0	0	0.1s
+0	portal-support-snap	7	0	0	0.4s
+127	power-profile-monitor-dbus	0	0	0	0.1s
+127	power-profile-monitor-portal	0	0	0	0.1s
+0	power-profile-monitor	1	0	0	0.2s
+0	print	1	0	1	0.1s
+0	private	8	0	0	4.7s
+0	properties-introspection	2	0	0	0.8s
+0	properties	14	0	0	0.7s
+0	protocol	9	0	0	0.6s
+0	proxy-test	11	0	0	0.4s
+0	qdata	2	0	0	2.4s
+0	queue	12	0	0	0.6s
+0	rand	2	0	0	0.2s
+0	rcbox	9	0	0	0.3s
+0	readwrite	3	0	0	0.7s
+0	refcount-macro	4	0	0	0.3s
+0	refcount	4	0	0	0.4s
+0	reference	29	0	0	1.4s
+0	references	4	0	0	0.3s
+0	refstring	8	0	0	0.7s
+0	regex	878	0	0	0.4s
+0	relation	1	0	0	0.2s
+0	resolver-parsing	21	0	0	0.2s
+0	rwlock	8	0	0	82.8s
+0	sandbox	4	0	0	0.3s
+0	scannerapi	8	0	0	0.4s
+0	search-utils	6	0	0	0.2s
+0	sequence	16	0	0	8.6s
+0	shell	52	0	0	0.2s
+0	signal-handler	7	0	0	0.2s
+0	signalgroup	9	0	0	0.4s
+0	signals-refcount1	1	0	0	5.2s
+0	signals-refcount2	1	0	0	5.3s
+0	signals-refcount3	1	0	0	5.3s
+0	signals-refcount4	1	0	0	5.3s
+error running user module: RuntimeError: function signature mismatch
+    at signals.test_VOID__INT_BOOLEAN_CHAR_UCHAR_UINT_LONG_ULONG_ENUM_FLAGS_FLOAT_DOUBLE_STRING_PARAM_BOXED_POINTER_OBJECT_VARIANT_INT64_UINT64 (wasm://wasm/signals-003b1f1a:wasm-function[8]:0x832f)
+    at signals.g_type_class_meta_marshal (wasm://wasm/signals-003b1f1a:wasm-function[676]:0x402e3)
+    at signals.g_closure_invoke (wasm://wasm/signals-003b1f1a:wasm-function[667]:0x3fc67)
+    at signals.signal_emit_unlocked_R (wasm://wasm/signals-003b1f1a:wasm-function[988]:0x51746)
+    at signals.signal_emit_valist_unlocked (wasm://wasm/signals-003b1f1a:wasm-function[989]:0x5274f)
+    at signals.g_signal_emit_by_name (wasm://wasm/signals-003b1f1a:wasm-function[991]:0x52b80)
+    at signals.test_all_types (wasm://wasm/signals-003b1f1a:wasm-function[18]:0x8cef)
+    at signals.g_call (wasm://wasm/signals-003b1f1a:wasm-function[449]:0x2d8fb)
+    at signals.g_test_run_suite_internal (wasm://wasm/signals-003b1f1a:wasm-function[442]:0x2ce59)
+    at signals.g_test_run_suite_internal (wasm://wasm/signals-003b1f1a:wasm-function[442]:0x2d260)
+139	signals	0	0	0	0.2s
+0	simple-async-result	2	0	0	0.2s
+0	simple-proxy	3	0	0	0.2s
+0	singleton	2	0	0	0.3s
+0	sleepy-stream	2	0	0	0.3s
+0	slice	4	0	0	2.0s
+0	slist	14	0	0	0.3s
+0	socket-address	4	0	0	0.4s
+error running user module: RuntimeError: function signature mismatch
+    at socket-listener.socket (wasm://wasm/socket-listener-009361be:wasm-function[10]:0x9fc9)
+    at socket-listener.g_socket (wasm://wasm/socket-listener-009361be:wasm-function[1994]:0x9a6a0)
+    at socket-listener.g_socket_constructed (wasm://wasm/socket-listener-009361be:wasm-function[2042]:0x9f877)
+    at socket-listener.g_object_new_internal (wasm://wasm/socket-listener-009361be:wasm-function[1199]:0x744f0)
+    at socket-listener.g_object_new_valist (wasm://wasm/socket-listener-009361be:wasm-function[1200]:0x74baf)
+    at socket-listener.g_initable_new_valist (wasm://wasm/socket-listener-009361be:wasm-function[1963]:0x991cb)
+    at socket-listener.g_initable_new (wasm://wasm/socket-listener-009361be:wasm-function[1962]:0x990cd)
+    at socket-listener.g_socket_new (wasm://wasm/socket-listener-009361be:wasm-function[1995]:0x9a830)
+    at socket-listener.g_socket_listener_add_address (wasm://wasm/socket-listener-009361be:wasm-function[3037]:0xcf456)
+    at socket-listener.test_event_signal (wasm://wasm/socket-listener-009361be:wasm-function[15]:0xa1d4)
+139	socket-listener	0	0	0	0.3s
+0	socket-service	4	0	0	0.3s
+134	socket	11	1	4	3.3s
+0	sort	5	0	0	0.2s
+1	spawn-multithreaded	0	0	0	0.3s
+0	spawn-path-search	7	0	0	0.3s
+0	spawn-singlethread	9	0	0	0.3s
+0	spawn-test	2	0	0	0.6s
+0	srvtarget	1	0	0	1.4s
+127	static-link	0	0	0	0.1s
+0	stream-rw_all	3	0	0	0.4s
+0	strfuncs	54	0	1	0.2s
+0	string	25	0	0	0.3s
+0	strvbuilder	7	0	0	0.2s
+0	task	37	0	1	2.1s
+0	test-printf	24	0	0	0.3s
+134	testfilemonitor	0	1	0	2.4s
+0	testing-nonfatal	0	0	0	0.4s
+0	testing	1	0	0	0.3s
+0	thumbnail-verification	1	0	0	0.4s
+0	timeout	5	0	0	16.7s
+0	timer	10	0	1	0.3s
+0	tls-bindings	2	0	0	0.3s
+0	tls-certificate	19	0	0	0.2s
+0	tls-database	1	0	0	0.3s
+0	tls-interaction	42	0	0	0.3s
+0	trash	3	0	2	0.3s
+0	tree	7	0	0	0.2s
+0	type-flags	4	0	0	0.1s
+0	type	6	0	0	0.2s
+0	types	1	0	0	0.2s
+0	unix-fd	2	0	0	0.1s
+0	unix-mounts	5	0	0	0.1s
+0	unix-streams	9	0	0	1.3s
+134	unix	0	1	0	0.2s
+0	uri	24	0	0	0.2s
+0	utf8-misc	7	0	0	0.2s
+0	utf8-performance	36	0	0	0.3s
+0	utf8-pointer	3	0	0	1.4s
+0	utf8-private	3	0	0	0.4s
+0	utf8-validate	238	0	0	0.4s
+hang	utils-c-11	0	0	0	136.9s
+hang	utils-c-17	0	0	0	133.2s

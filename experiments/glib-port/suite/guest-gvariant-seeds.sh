@@ -1,0 +1,2 @@
+T=/usr/libexec/installed-tests/glib; for s in R02S7c8aced1b2321c36bb7caa12367b3fae R02Sd017eff2542116b40a1c2d784f15175e R02S7c8aced1b2321c36bb7caa12367b3fae; do $T/gvariant --tap --seed $s > /tmp/o 2>&1; echo "R $? $s $(grep -c '^ok' /tmp/o) $(grep -v DEBUG /tmp/o | grep 'failed to')"; done
+$T/gvariant --tap --seed R02S7c8aced1b2321c36bb7caa12367b3fae -p /gvariant/parser 2>&1 | grep -v DEBUG | tail -3
