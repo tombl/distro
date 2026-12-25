@@ -1,0 +1,139 @@
+diff --git a/gio/gtestdbus.c b/gio/gtestdbus.c
+index 29727e2..6397dc2 100644
+--- a/gio/gtestdbus.c
++++ b/gio/gtestdbus.c
+@@ -51,6 +51,11 @@
+ #ifdef G_OS_UNIX
+ #include "glib-unix.h"
+ #include "glib-unixprivate.h"
++
++#ifdef __wasm__
++/* A program can't fork() here. Every caller handles it failing. */
++#define fork() (errno = ENOSYS, (pid_t) -1)
++#endif
+ #endif
+ 
+ /* -------------------------------------------------------------------------- */
+diff --git a/glib/gbacktrace.c b/glib/gbacktrace.c
+index 19923ae..b344518 100644
+--- a/glib/gbacktrace.c
++++ b/glib/gbacktrace.c
+@@ -70,6 +70,11 @@
+ #include "gunicode.h"
+ #include "gutils.h"
+ 
++#ifdef __wasm__
++/* A program can't fork() here. Every caller handles it failing. */
++#define fork() (errno = ENOSYS, (pid_t) -1)
++#endif
++
+ #ifndef G_OS_WIN32
+ static void stack_trace (const char * const *args);
+ #endif
+diff --git a/glib/gspawn-posix.c b/glib/gspawn-posix.c
+index 62a6e6a..d71587a 100644
+--- a/glib/gspawn-posix.c
++++ b/glib/gspawn-posix.c
+@@ -75,6 +75,20 @@
+ #include <sys/proc_info.h>
+ #endif
+ 
++#ifdef __wasm__
++/* A program can't fork() here, so posix_spawn() does all it can, and what
++ * still needs a fork() fails: a child_setup function, or running a script
++ * that has no #! line. */
++#define fork() (errno = ENOSYS, (pid_t) -1)
++
++static gpointer
++reap_child (gpointer pid)
++{
++  while (waitpid (GPOINTER_TO_INT (pid), NULL, 0) < 0 && errno == EINTR);
++  return NULL;
++}
++#endif
++
+ #define INHERITS_OR_NULL_STDIN  (G_SPAWN_STDIN_FROM_DEV_NULL | G_SPAWN_CHILD_INHERITS_STDIN)
+ #define INHERITS_OR_NULL_STDOUT (G_SPAWN_STDOUT_TO_DEV_NULL | G_SPAWN_CHILD_INHERITS_STDOUT)
+ #define INHERITS_OR_NULL_STDERR (G_SPAWN_STDERR_TO_DEV_NULL | G_SPAWN_CHILD_INHERITS_STDERR)
+@@ -1004,6 +1018,7 @@ do_posix_spawn (const gchar * const *argv,
+                 gboolean    stderr_to_null,
+                 gboolean    child_inherits_stdin,
+                 gboolean    file_and_argv_zero,
++                const gchar *working_directory,
+                 GPid       *child_pid,
+                 gint       *child_close_fds,
+                 gint        stdin_fd,
+@@ -1066,6 +1081,15 @@ do_posix_spawn (const gchar * const *argv,
+   if (r != 0)
+     goto out_free_spawnattr;
+ 
++#ifdef __wasm__
++  if (working_directory != NULL)
++    {
++      r = posix_spawn_file_actions_addchdir_np (&file_actions, working_directory);
++      if (r != 0)
++        goto out_close_fds;
++    }
++#endif
++
+   /* Redirect pipes as required */
+ 
+   if (stdin_fd >= 0)
+@@ -1330,8 +1354,15 @@ fork_exec (gboolean              intermediate_child,
+   child_close_fds[n_child_close_fds++] = -1;
+ 
+ #ifdef POSIX_SPAWN_AVAILABLE
++#ifdef __wasm__
++  if (close_descriptors)
++    g_fdwalk_set_cloexec (3);
++
++  if (!search_path_from_envp && child_setup == NULL)
++#else
+   if (!intermediate_child && working_directory == NULL && !close_descriptors &&
+       !search_path_from_envp && child_setup == NULL)
++#endif
+     {
+       g_trace_mark (G_TRACE_CURRENT_TIME, 0,
+                     "GLib", "posix_spawn",
+@@ -1344,7 +1375,12 @@ fork_exec (gboolean              intermediate_child,
+                                stderr_to_null,
+                                child_inherits_stdin,
+                                file_and_argv_zero,
++                               working_directory,
++#ifdef __wasm__
++                               &pid,
++#else
+                                child_pid,
++#endif
+                                child_close_fds,
+                                stdin_fd,
+                                stdout_fd,
+@@ -1352,6 +1388,12 @@ fork_exec (gboolean              intermediate_child,
+                                source_fds,
+                                target_fds,
+                                n_fds);
++#ifdef __wasm__
++      if (status == 0 && intermediate_child)
++        g_thread_unref (g_thread_new ("gspawn-reap", reap_child, GINT_TO_POINTER (pid)));
++      if (status == 0 && child_pid != NULL)
++        *child_pid = pid;
++#endif
+       if (status == 0)
+         goto success;
+ 
+diff --git a/glib/gtestutils.c b/glib/gtestutils.c
+index 99d6e4c..93f300c 100644
+--- a/glib/gtestutils.c
++++ b/glib/gtestutils.c
+@@ -65,6 +65,11 @@
+ #include "glib-private.h"
+ #include "gutilsprivate.h"
+ 
++#ifdef __wasm__
++/* A program can't fork() here. Every caller handles it failing. */
++#define fork() (errno = ENOSYS, (pid_t) -1)
++#endif
++
+ #define TAP_VERSION G_STRINGIFY (14)
+ #define TAP_SUBTEST_PREFIX "    "  /* a 4-space indented line */
+ 

@@ -131,7 +131,7 @@ def build(name, beneath=False):
             if f := fragment(d): merge_into(f, usr)
         (w / "work").mkdir(); (w / "work/APKBUILD").write_text(rewrite((aport / "APKBUILD").read_text())); (w / "tmp").mkdir()
         cmd = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--setenv", "PATH", "/usr/bin", "--setenv", "JOBS", str(jobs),
-               "--setenv", "LW_FIX", fixes, *([] if os.environ.get("NOCACHE") else ["--ro-bind", root / "cache.site", "/cache.site"]), "--setenv", "OVERRIDE", os.environ.get("OVERRIDE", ""),
+               "--setenv", "LW_FIX", fixes, *([] if os.environ.get("NOCACHE") else ["--ro-bind", root / "cache.site", "/cache.site"]), "--setenv", "NINJA_K", os.environ.get("NINJA_K", ""), "--setenv", "OVERRIDE", os.environ.get("OVERRIDE", ""),
                "--ro-bind", "/nix/store", "/nix/store", "--ro-bind", usr, "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/bin", "/sbin", "--symlink", "usr/lib", "/lib",
                "--ro-bind", root / "etc", "/etc", "--ro-bind", root / "aports", "/aports", "--setenv", "REPO", info[name]["repo"], "--setenv", "NAME", name, "--ro-bind", dl, "/dl", "--ro-bind", here, "/survey", "--bind", w / "work", "/work", "--bind", w / "tmp", "/tmp",
                "--proc", "/proc", "--dev", "/dev", "--chdir", "/work", "bash", "/survey/sandbox.sh"]
@@ -162,9 +162,24 @@ def job(name):
     r = build(name)
     if r["ok"] or tag != "base" or r["phase"] in ("fetch", "unpack", "prepare"): return
     log = (res / name / "log").read_text(errors="replace")
-    if classify.classify(r, log)[0] not in HOPELESS: build(name, beneath=True)
+    if classify.classify(r, log)[0] not in HOPELESS and users.get(name): build(name, beneath=True)
 
 (root / "cache.site").touch(); harvest((root / "res" / "base").glob("*/*-config.log"))
+def cause(name):
+    r = json.loads((res / name / "result.json").read_text())
+    return "ok" if r["ok"] else classify.classify(r, (res / name / "log").read_text(errors="replace") if (res / name / "log").exists() else "")[0]
+def stale():
+    """What failed for want of something that has been built since."""
+    out = []
+    for n in info:
+        f = res / n / "result.json"
+        if not f.exists() or (work / n).exists() or cause(n) not in ("missing dependency", "configure, other", "unclassified", "static link misses a library", "missing libc header", "timeout"): continue
+        if any(fragment(d) for d in json.loads(f.read_text()).get("missing", [])): out.append(n)
+    return out
+def unlooked(): return [n for n in info if (res / n / "result.json").exists() and not (root / "res/beneath" / n / "result.json").exists() and not (root / "work/beneath" / n).exists() and cause(n) not in HOPELESS | {"no source"}]
+if only == ["stale"]: only = stale() or sys.exit("none stale")
+if only == ["unlooked"]: only = unlooked() or sys.exit("none unlooked")
+if only: print("again:", *only, flush=True)
 todo = only or [n for n in top + data["helpers"] if not (res / n / "result.json").exists()]
 want = set(todo); rank = {n: i for i, n in enumerate(top + data["helpers"])}; users = {}
 for n in info:

@@ -7,7 +7,7 @@ root=$1 sdk=$(readlink -f "$2") tools=$(readlink -f "$3") triple=wasm32-unknown-
 usr=$root/base-usr
 sysroot=$(sed -n 's/^--sysroot=//p' "$(sed -n 's/.*--config=\([^ ]*\).*/\1/p' "$sdk/bin/$triple-cc")")
 llvm=$(sed -n 's/^exec \([^ ]*\)\/bin\/clang .*/\1/p' "$sdk/bin/$triple-cc")
-mkdir -p "$usr/bin" "$usr/lib" "$usr/share/survey" "$root/etc"
+mkdir -p "$usr/bin" "$usr/lib/pkgconfig" "$usr/share/survey" "$root/etc"
 cp -r --no-preserve=mode "$sysroot/include" "$usr/"
 cp -r --no-preserve=mode "$sysroot/lib/." "$usr/lib/"
 # Directories are real, so that dependencies can add to them.
@@ -22,7 +22,7 @@ drv() { rm -f "$usr/bin/$1"; printf '#!%s\nexec %s/bin/%s --config=/usr/share/su
 dash=$(ls -d /nix/store/*-dash-0.5.1*/bin/dash | head -1); ln -sf "$dash" "$usr/bin/sh" # Alpine has ash, and it starts faster
 for n in cc clang $triple-cc $triple-clang $triple-gcc; do drv $n clang; done
 for n in c++ clang++ $triple-c++ $triple-clang++ $triple-g++; do drv $n clang++; done
-drv $triple-cpp "clang -E"
+for n in cpp $triple-cpp; do drv $n "clang --driver-mode=cpp"; done
 for t in ar ranlib nm strip objcopy objdump readelf size strings addr2line; do
   ln -sf "$llvm/bin/llvm-$t" "$usr/bin/$triple-$t"; ln -sf "$llvm/bin/llvm-$t" "$usr/bin/$t"
 done
@@ -58,3 +58,5 @@ users:x:$(id -g):" > "$root/etc/group"
 echo "test ! -r /cache.site || . /cache.site" >> "$usr/share/config.site"
 # Alpine's cmake package has these.
 for t in cmake ctest; do printf '#!%s\nexport CMAKE_POLICY_VERSION_MINIMUM=3.5\nexec %s "$@"\n' "$dash" $t > "$usr/bin/${t}3.5"; chmod +x "$usr/bin/${t}3.5"; done
+# Meson asks pkg-config for this one, and it runs on the build machine.
+printf 'pkgdatadir=/usr/share/wayland\nwayland_scanner=/usr/bin/wayland-scanner\nName: Wayland Scanner\nDescription: Wayland scanner\nVersion: 1.24.0\n' > "$usr/lib/pkgconfig/wayland-scanner.pc"

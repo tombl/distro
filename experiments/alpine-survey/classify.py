@@ -34,6 +34,7 @@ def classify(r, text):
         ctx = "\n".join(lines[max(0, i - 3): i + 12]); near = "\n".join(lines[i: i + 60])
         if re.search(r"/usr/lib/\S+\.a\(.*undefined symbol", l): return "static link misses a library", l
         if "COMPILER_AR-NOTFOUND" in l or "COMPILER_RANLIB-NOTFOUND" in l: return "toolchain option", l
+        if re.search(r"requires changing an RPATH", " ".join(lines[i:i+6])): return "toolchain option", "CMake: The install of the target requires changing an RPATH"
         if re.search(r"emscripten", l): return "no port for wasm32", l
         if re.search(r"is missing, either", l): return "missing dependency", l
         if m := re.search(r"undeclared (?:function|identifier) '(\w+)'|undefined symbol: (\S+)|unknown type name '(\w+)'|use of undeclared (?:identifier|library function) '(\w+)'|call to undeclared library function '(\w+)'|incomplete .*type '(?:struct )?(\w+)'|no member named '(\w+)' in", l):
@@ -50,11 +51,11 @@ def classify(r, text):
         if re.search(r"<inline asm>|unknown directive|invalid instruction|invalid operand|[^ ]\.[sS]:\d|unknown register|couldn't allocate|invalid (output|input) constraint|unknown use of instruction mnemonic", l): return "assembly", l
         if re.search(r"incompatible (function )?pointer types|conflicting types|signature mismatch", l): return "wrong function type", l
         if m := re.search(r"fatal error: '([^']+)' file not found|cannot find '([^']+\.h)'", l): return header(r, m[1] or m[2]), l
-        if m := re.search(r"unable to find library -l(\S+)|cannot find -l(\S+)", l): return "missing dependency", l
-        if re.search(r"Package requirements|Dependency .*not found|Could NOT find|Couldn't find|could not find|is needed|is required|package '[^']+'.*not found|Package '[^']+'|not found \(tried|required .* not found|requires |not installed|--atleast-version|No package|missing required|dependencies? .*(missing|not)|Dependency lookup|you need|please install|library .* (not found|missing)|does not exist|-l\w+ ", l, re.I): return "missing dependency", l
-        if re.search(r"run test program while cross|cross.?compil|Exec format|cannot execute|cannot run|not executable|can't be run|exe.?wrapper", l, re.I): return "cannot cross-compile", l
+        if m := re.search(r"unable to find library -l(\S+)|cannot find -l(\S+)", l): return "toolchain option" if (m[1] or m[2]) in ("gcc", "gcc_s", "gcc_eh", "atomic", "stdc++") else "missing dependency", l
+        if re.search(r"Package requirements|Dependency .*not found|Could NOT find|Couldn't find|\.pc not found|file not available|not available$|could not find|is needed|is required|package '[^']+'.*not found|Package '[^']+'|not found \(tried|required .* not found|requires |not installed|--atleast-version|No package|missing required|dependencies? .*(missing|not)|Dependency lookup|you need|please install|library .* (not found|missing)|does not exist|-l\w+ ", l, re.I): return "missing dependency", l
+        if re.search(r"run test program while cross|cross(ing)?.?compil|Exec format|cannot execute|cannot run|not executable|can't be run|exe.?wrapper", l, re.I): return "cannot cross-compile", l
         if re.search(r"\.so[.\d]*(:|'| )", l) and re.search(r"No such|cannot stat|not found", l): return "shared library", l
-        if re.search(r"rchitecture|unknown machine|[Uu]nsupported (cpu|platform|system|host|arch)|not supported|unknown (cpu|target|host|system)|#error|port ", l): return "no port for wasm32", l
+        if re.search(r"rchitecture|unknown machine|[Uu]nsupported (cpu|platform|system|host|arch)|not supported|unknown (cpu|target|host|system)|#error", l): return "no port for wasm32", l
         if re.search(r"command not found|Program .* not found", l): return "tool missing here", l
         if re.search(r"No such file", l) and re.search(r"/usr/(lib|include|share)", l): return "missing dependency", l
         if re.search(r": error: ", l): return "other compile error", l
