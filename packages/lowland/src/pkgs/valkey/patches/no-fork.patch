@@ -1,0 +1,136 @@
+diff --git a/src/config.c b/src/config.c
+index b0d438c..d20c9a9 100644
+--- a/src/config.c
++++ b/src/config.c
+@@ -3487,7 +3487,7 @@ standardConfig static_configs[] = {
+     createBoolConfig("replica-ignore-maxmemory", "slave-ignore-maxmemory", MODIFIABLE_CONFIG, server.repl_replica_ignore_maxmemory, 1, NULL, NULL),
+     createBoolConfig("jemalloc-bg-thread", NULL, MODIFIABLE_CONFIG, server.jemalloc_bg_thread, 1, NULL, updateJemallocBgThread),
+     createBoolConfig("activedefrag", NULL, DEBUG_CONFIG | MODIFIABLE_CONFIG, server.active_defrag_enabled, CONFIG_ACTIVE_DEFRAG_DEFAULT, isValidActiveDefrag, NULL),
+-    createBoolConfig("forkless-infrastructure-enabled", NULL, IMMUTABLE_CONFIG, server.forkless_infrastructure_enabled, 0, NULL, NULL),
++    createBoolConfig("forkless-infrastructure-enabled", NULL, IMMUTABLE_CONFIG, server.forkless_infrastructure_enabled, FORKLESS_DEFAULT, NULL, NULL),
+     createBoolConfig("syslog-enabled", NULL, IMMUTABLE_CONFIG, server.syslog_enabled, 0, NULL, NULL),
+     createBoolConfig("cluster-enabled", NULL, IMMUTABLE_CONFIG, server.cluster_enabled, 0, NULL, NULL),
+     createBoolConfig("appendonly", NULL, MODIFIABLE_CONFIG | DENY_LOADING_CONFIG, server.aof_enabled, 0, NULL, updateAppendOnly),
+@@ -3572,7 +3572,7 @@ standardConfig static_configs[] = {
+     createEnumConfig("rdbcompression", NULL, MODIFIABLE_CONFIG, rdb_compression_enum, server.rdb_compression, RDB_COMPRESSION_YES, isValidRdbCompression, NULL),
+     createEnumConfig("cluster-replica-no-failover", "cluster-slave-no-failover", MODIFIABLE_CONFIG, cluster_replica_no_failover_enum, server.cluster_replica_no_failover, CLUSTER_REPLICA_NO_FAILOVER_NO, NULL, updateClusterFlags), /* Failover by default. */
+     createEnumConfig("repl-compression", NULL, MODIFIABLE_CONFIG, repl_compression_enum, server.repl_compression, REPL_COMPRESSION_NO, isValidReplCompression, NULL),
+-    createEnumConfig("forkless-policy", NULL, MODIFIABLE_CONFIG, forkless_policy_enum, server.forkless_policy, FORKLESS_POLICY_REQUIRE_FORK, isValidForklessPolicy, updateForklessPolicy),
++    createEnumConfig("forkless-policy", NULL, MODIFIABLE_CONFIG, forkless_policy_enum, server.forkless_policy, FORKLESS_DEFAULT ? FORKLESS_POLICY_PREFER_FORKLESS : FORKLESS_POLICY_REQUIRE_FORK, isValidForklessPolicy, updateForklessPolicy),
+ 
+     /* Integer configs */
+     createIntConfig("databases", NULL, IMMUTABLE_CONFIG, 1, INT_MAX, server.config_databases, 16, INTEGER_CONFIG, NULL, NULL),
+diff --git a/src/debug.c b/src/debug.c
+index 4829657..df4598c 100644
+--- a/src/debug.c
++++ b/src/debug.c
+@@ -567,7 +567,11 @@ void debugCommand(client *c) {
+         /* Compiler gives warnings about writing to a random address
+          * e.g "*((char*)-1) = 'x';". As a workaround, we map a read-only area
+          * and try to write there to trigger segmentation fault. */
++#ifdef __wasm__
++        char *p = (char *)-1; /* Past the end of memory. */
++#else
+         char *p = mmap(NULL, 4096, PROT_READ, MAP_PRIVATE | MAP_ANON, -1, 0);
++#endif
+         *p = 'x';
+     } else if (!strcasecmp(objectGetVal(c->argv[1]), "panic")) {
+         serverPanic("DEBUG PANIC called at Unix time %lld", (long long)time(NULL));
+diff --git a/src/module.c b/src/module.c
+index 8072925..dda5c79 100644
+--- a/src/module.c
++++ b/src/module.c
+@@ -14110,6 +14110,19 @@ int moduleLoad(const char *path, void **module_argv, int module_argc, int is_loa
+  * in the current process via dlopen(NULL)/dlsym(). On success, '*out' is set
+  * to the symbol address, '*handle' is set to the dlopen handle, and C_OK is
+  * returned. On failure C_ERR is returned and an appropriate warning is logged. */
++#if defined(__wasm__) && STATIC_LUA
++/* A static program can't search itself, so name the only static module's. */
++int ValkeyModule_OnLoad_lua(ValkeyModuleCtx *ctx, ValkeyModuleString **argv, int argc);
++int ValkeyModule_OnUnload_lua(ValkeyModuleCtx *ctx);
++
++static int moduleLoadStaticSymbol(void **out, void **handle, const char *symbol_name, const char *module_name) {
++    serverAssert(!strcmp(module_name, "lua"));
++    *handle = NULL;
++    *out = strcmp(symbol_name, "ValkeyModule_OnLoad") ? (void *)ValkeyModule_OnUnload_lua
++                                                      : (void *)ValkeyModule_OnLoad_lua;
++    return C_OK;
++}
++#else
+ static int moduleLoadStaticSymbol(void **out, void **handle, const char *symbol_name, const char *module_name) {
+     char symbol_full_name[128];
+     int n = snprintf(symbol_full_name, sizeof(symbol_full_name), "%s_%s", symbol_name, module_name);
+@@ -14141,6 +14154,7 @@ static int moduleLoadStaticSymbol(void **out, void **handle, const char *symbol_
+     }
+     return C_OK;
+ }
++#endif
+ 
+ /* Load a statically linked module and initialize it. This is the static
+  * counterpart of moduleLoad(): instead of dlopen()ing a shared object from
+diff --git a/src/server.c b/src/server.c
+index f40b888..0a7621a 100644
+--- a/src/server.c
++++ b/src/server.c
+@@ -2453,7 +2453,7 @@ void initServerConfig(void) {
+     for (j = 0; j < CONFIG_DEFAULT_BINDADDR_COUNT; j++) server.bindaddr[j] = zstrdup(default_bindaddr[j]);
+     memset(server.listeners, 0x00, sizeof(server.listeners));
+     server.active_expire_enabled = 1;
+-    server.forkless_infrastructure_enabled = 0;
++    server.forkless_infrastructure_enabled = FORKLESS_DEFAULT;
+     server.lazy_expire_disabled = 0;
+     server.skip_checksum_validation = 0;
+     server.loading = 0;
+@@ -7363,8 +7363,13 @@ void createPidFile(void) {
+ 
+ void daemonize(void) {
+     int fd;
++    pid_t pid = valkey_fork();
+ 
+-    if (valkey_fork() != 0) exit(0); /* parent exits */
++    if (pid == -1) {
++        serverLog(LL_WARNING, "Can't run as a daemon: fork: %s", strerror(errno));
++        exit(1);
++    }
++    if (pid != 0) exit(0); /* parent exits */
+     setsid();                        /* create a new session */
+ 
+     /* Every output goes to /dev/null. If the server is daemonized but
+diff --git a/src/server.h b/src/server.h
+index 8d35933..dcb3306 100644
+--- a/src/server.h
++++ b/src/server.h
+@@ -95,11 +95,18 @@
+ #include <sys/types.h>
+ static_assert(sizeof(off_t) >= 8, "off_t must be 64-bit; ensure _FILE_OFFSET_BITS=64 is in effect before system headers");
+ 
++#ifdef __wasm__
++/* There is no fork(), so save without it unless told otherwise. */
++#define valkey_fork() (errno = ENOSYS, -1)
++#define FORKLESS_DEFAULT 1
++#else
++#define FORKLESS_DEFAULT 0
+ #ifdef USE_LTTNG
+ #define valkey_fork() do_fork()
+ #else
+ #define valkey_fork() fork()
+ #endif
++#endif
+ 
+ #define dismissMemory zmadvise_dontneed
+ 
+diff --git a/src/valkeymodule.h b/src/valkeymodule.h
+index 704a7fb..480efb2 100644
+--- a/src/valkeymodule.h
++++ b/src/valkeymodule.h
+@@ -1461,7 +1461,9 @@ typedef struct ValkeyModuleReplyHandlersV1 {
+ #endif
+ 
+ #ifndef VALKEYMODULE_ATTR_COMMON
+-#if defined(__GNUC__) && !(defined(__clang__) && defined(__cplusplus))
++#ifdef __wasm__ /* Clang has no common symbols there. */
++#define VALKEYMODULE_ATTR_COMMON __attribute__((weak))
++#elif defined(__GNUC__) && !(defined(__clang__) && defined(__cplusplus))
+ #define VALKEYMODULE_ATTR_COMMON __attribute__((__common__))
+ #else
+ #define VALKEYMODULE_ATTR_COMMON
