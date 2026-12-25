@@ -64,6 +64,7 @@ export interface TcpConnection {
   close(): void;
 }
 
+/** Where to connect over TCP. */
 export interface TcpConnectOptions {
   /** The guest's address on the network, e.g. `attachment.address`. */
   hostname: string;

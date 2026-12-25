@@ -1,3 +1,9 @@
+/**
+ * Commands, files and mounts in a machine, over its {@link guestAgent}.
+ *
+ * @module
+ */
+
 export { MountFlags, ProtocolError, SystemError, UnmountFlags } from "./abi.ts";
 export {
   type ConnectOptions,

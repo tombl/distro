@@ -45,6 +45,7 @@ export class RxQueue {
     return this.#chains.length;
   }
 
+  /** Whether `close()` has been called. */
   get closed() {
     return this.#closed;
   }

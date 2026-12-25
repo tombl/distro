@@ -112,9 +112,18 @@ const Errno = {
   EOPNOTSUPP: 95,
 } as const;
 
+/** The errors that an {@link FSError} can have. */
 export type FSErrorCode = keyof typeof Errno;
 
-/** An expected filesystem failure which should be returned to the guest. */
+/**
+ * A failure that the guest's program should see as `code`. Any other error
+ * that a filesystem throws reaches the guest as `EIO`.
+ *
+ * @example
+ * ```ts
+ * throw new FSError("EACCES", "the share is read-only");
+ * ```
+ */
 export class FSError extends Error {
   readonly errno: number;
 
@@ -125,22 +134,28 @@ export class FSError extends Error {
   }
 }
 
+/** A time in the guest's filesystem. */
 export interface FSTimestamp {
+  /** Whole seconds since the epoch. */
   seconds: bigint;
   nanoseconds?: number;
 }
 
 /**
- * Unix metadata presented to the guest. `mode` includes both the file type
- * bits and permissions (for example `0o100644` for a regular file).
+ * Unix metadata presented to the guest. What is left out gets a plain default:
+ * owned by root, dated 1970, in 4 KiB blocks.
  */
 export interface FSAttributes {
+  /** File type and permission bits, such as `0o100644` or `0o040755`. */
   mode: number;
+  /** Size in bytes. */
   size: bigint;
   atime?: FSTimestamp;
   mtime?: FSTimestamp;
   ctime?: FSTimestamp;
+  /** Space used, in 512-byte blocks. Defaults to what `size` needs. */
   blocks?: bigint;
+  /** Hard links. Defaults to 2 for a directory and 1 for anything else. */
   nlink?: number;
   uid?: number;
   gid?: number;
@@ -148,6 +163,7 @@ export interface FSAttributes {
   blockSize?: number;
 }
 
+/** The metadata to change. What is absent stays as it is. */
 export interface FSSetAttributes {
   mode?: number;
   size?: bigint;
@@ -158,61 +174,110 @@ export interface FSSetAttributes {
   ctime?: FSTimestamp;
 }
 
+/** One entry of a directory. Leave out `.` and `..`, which the device adds. */
 export interface FSDirectoryEntry<TNode> {
   name: string;
+  /** The same object that `lookup` returns for this entry. */
   node: TNode;
   /**
    * The entry's mode, if the backend already knows it. Only the file type
-   * bits are used. Without it, READDIR calls getattr for the entry's type.
+   * bits are used. Without it, listing the directory calls `getattr` for each entry.
    */
   mode?: number;
 }
 
+/** The size and free space of a filesystem, as `df` shows them. */
 export interface FSStat {
   blocks?: bigint;
   blocksFree?: bigint;
+  /** Free blocks that users other than root may take. */
   blocksAvailable?: bigint;
   files?: bigint;
   filesFree?: bigint;
   blockSize?: number;
+  /** The unit of the three block counts. Defaults to `blockSize`. */
   fragmentSize?: number;
+  /** The longest name, in bytes. Defaults to 255. */
   nameLength?: number;
 }
 
+/** What a new file, directory or symlink starts out with. */
 export interface FSCreateContext {
+  /** File type and permission bits, after the program's umask. */
   mode: number;
   uid: number;
   gid: number;
 }
 
 /**
- * The host-side filesystem contract used by virtio-fs.
+ * A filesystem in JavaScript, for `fileSystemDevice()` to share with a guest.
  *
- * Names are single, valid UTF-8 path components. Methods which are absent are
- * reported to the guest as unsupported; sync methods may return promises.
+ * `TNode` is your object for a file or directory, and `THandle` is what you
+ * make of an open one. The device passes them back to you and never looks
+ * inside. It tells files apart by the identity of their nodes, so return the
+ * same object each time for the same file.
  *
- * `TNode` and `THandle` are the backend's node and open-file types; the device
- * never inspects them. A writable backend (one providing `write` or `create`)
- * must also provide `flush` and `fsync` — no-ops are the explicit way to
- * declare an already-durable or ephemeral store.
+ * Every method may return a promise. Throw an `FSError` for a failure that the
+ * guest should see. Names are single path components in valid UTF-8, never `.`
+ * or `..`.
+ *
+ * A read-only filesystem needs `lookup`, `getattr`, `open`, `read`, `opendir`
+ * and `readdir`. One with `write` or `create` must also have `flush` and
+ * `fsync`, which can do nothing if there is nothing to save. `release`,
+ * `releasedir`, `access`, `statfs` and `destroy` can always be left out. A
+ * call that needs any other missing method fails with `ENOSYS`.
+ *
+ * @example A directory with one file
+ * ```ts
+ * const text = new TextEncoder().encode("hello\n");
+ * const root = { mode: 0o040755, size: 0n };
+ * const hello = { mode: 0o100644, size: BigInt(text.length) };
+ *
+ * const files: FS<FSAttributes, null> = {
+ *   root,
+ *   lookup: (_parent, name) => (name === "hello.txt" ? hello : undefined),
+ *   getattr: (node) => node,
+ *   open: () => null,
+ *   read: (_node, _handle, offset, length) =>
+ *     text.subarray(Number(offset), Number(offset) + length),
+ *   opendir: () => null,
+ *   readdir: () => [{ name: "hello.txt", node: hello }],
+ * };
+ * const device = fileSystemDevice(files, { tag: "hello" });
+ * ```
  */
 export interface FS<TNode, THandle> {
+  /** The directory that the guest mounts. */
   readonly root: TNode;
+  /** Finds an entry of a directory. `undefined` means that there is none. */
   lookup(parent: TNode, name: string): MaybePromise<TNode | undefined>;
+  /** Reads metadata. `handle` is there when the program asked through an open file. */
   getattr(node: TNode, handle?: THandle): MaybePromise<FSAttributes>;
+  /**
+   * Changes metadata, for `chmod`, `chown`, `utimes` and `truncate`, and
+   * returns all of it as it is then.
+   */
   setattr?(node: TNode, attributes: FSSetAttributes, handle?: THandle): MaybePromise<FSAttributes>;
+  /** Returns the target of a symlink. */
   readlink?(node: TNode): MaybePromise<string>;
+  /** Creates a symlink and returns its node. */
   symlink?(
     parent: TNode,
     name: string,
     target: string,
     context: FSCreateContext,
   ): MaybePromise<TNode>;
+  /** Creates a directory and returns its node. */
   mkdir?(parent: TNode, name: string, context: FSCreateContext): MaybePromise<TNode>;
+  /** Removes a file or symlink. Programs that have it open can go on using it. */
   unlink?(parent: TNode, name: string): MaybePromise<void>;
+  /** Removes a directory, which must be empty: throw `ENOTEMPTY` if it isn't. */
   rmdir?(parent: TNode, name: string): MaybePromise<void>;
+  /** Moves an entry, replacing one that has the new name. The node stays the same object. */
   rename?(oldParent: TNode, oldName: string, newParent: TNode, newName: string): MaybePromise<void>;
+  /** Opens a file. `flags` are Linux's, such as `O_RDWR`. */
   open?(node: TNode, flags: number): MaybePromise<THandle>;
+  /** Creates a file and opens it. Without it, no program can create one. */
   create?(
     parent: TNode,
     name: string,
@@ -222,30 +287,53 @@ export interface FS<TNode, THandle> {
     node: TNode;
     handle: THandle;
   }>;
+  /** Reads up to `length` bytes. Fewer mean the end of the file. */
   read?(node: TNode, handle: THandle, offset: bigint, length: number): MaybePromise<Uint8Array>;
+  /** Writes bytes and returns how many it took. */
   write?(node: TNode, handle: THandle, offset: bigint, data: Uint8Array): MaybePromise<number>;
+  /**
+   * Runs each time a program closes the file, which may be often for one
+   * `open`. An error here is the last one that a program can see.
+   */
   flush?(node: TNode, handle: THandle): MaybePromise<void>;
+  /**
+   * Saves a file or directory for good. With `dataOnly`, metadata that isn't
+   * needed to read the data back can wait.
+   */
   fsync?(node: TNode, handle: THandle, dataOnly: boolean): MaybePromise<void>;
+  /** Runs once, when nothing has the file open any more. */
   release?(node: TNode, handle: THandle): MaybePromise<void>;
+  /** Opens a directory for `readdir`. */
   opendir?(node: TNode, flags: number): MaybePromise<THandle>;
+  /** Lists a directory. It runs once per listing, however long that is. */
   readdir?(
     node: TNode,
     handle: THandle,
   ): MaybePromise<Iterable<FSDirectoryEntry<TNode>> | AsyncIterable<FSDirectoryEntry<TNode>>>;
+  /** Runs once, when a listing ends. */
   releasedir?(node: TNode, handle: THandle): MaybePromise<void>;
+  /**
+   * Throws `EACCES` if the bits in `mask` aren't allowed: 4 to read, 2 to write
+   * and 1 to execute. Without it, everything is.
+   */
   access?(node: TNode, mask: number): MaybePromise<void>;
+  /** The filesystem's size and free space. Without it, both are zero. */
   statfs?(node: TNode): MaybePromise<FSStat>;
+  /** Runs once, when the guest unmounts the filesystem or the device closes. */
   destroy?(): MaybePromise<void>;
 }
 
+/** Options for `fileSystemDevice()`. */
 export interface FSDeviceOptions {
-  /** Mount tag advertised to the guest. */
+  /**
+   * The name to mount the filesystem by, of 1 to 36 bytes in UTF-8:
+   * `guest.mount(tag, path, { type: "virtiofs" })`.
+   */
   tag: string;
   /**
-   * Cache metadata and names in the guest for one second. Defaults to true.
-   *
-   * When false, FUSE entry and attribute validity are zero. This does not
-   * disable the guest data page cache and does not provide direct I/O.
+   * Lets the guest remember names and metadata for a second. Defaults to true.
+   * Turn it off for a directory that also changes outside the guest. The guest
+   * still keeps the contents of files that it has read.
    */
   cache?: boolean;
 }
@@ -637,16 +725,17 @@ function create_context(header: FuseInHeaderValue, mode: number, umask: number):
 }
 
 /**
- * Creates a virtio-fs device backed by a JavaScript filesystem object.
+ * Shares a filesystem with the guest over virtio-fs: `NodeFS` from
+ * `lowland/node`, `BrowserFS` from `lowland/browser`, or your own {@link FS}.
+ * Programs can't open its files with `O_DIRECT`.
  *
- * Cached devices use one-second metadata/name validity; `cache: false` uses
- * zero validity. Both retain the guest data page cache. This transport does not
- * advertise direct I/O: upstream virtio-fs extracts the caller's user pages,
- * while wasm process memory is private to its owner worker and cannot be placed
- * directly on the shared virtqueue. Supporting it would require a separate
- * kernel bounce-buffer implementation.
- *
- * Neither policy enables DAX or a writeback cache.
+ * @example Share a directory
+ * ```ts
+ * const share = fileSystemDevice(new NodeFS("./src", { readOnly: true }), { tag: "src" });
+ * // Boot with `share`, then:
+ * await guest.fs.mkdir("/src");
+ * await guest.mount("src", "/src", { type: "virtiofs" });
+ * ```
  */
 export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNode, THandle>>(
   filesystem: T & RequiresDurability<T>,

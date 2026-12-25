@@ -37,8 +37,10 @@ import {
 import { ChildProcess } from "./process.ts";
 
 /** Data that can be written to a guest file: bytes, a `Blob`, or a stream of bytes. */
+/** The contents of a file to write. */
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
 
+/** Options for `guest.exec()` and `guest.run()`. */
 export interface ExecOptions {
   /** Working directory for the process. Defaults to `/`. */
   cwd?: string;
@@ -212,27 +214,44 @@ export interface FileSystem {
  */
 export type Exec = (argv: readonly string[], options?: ExecOptions) => Promise<ChildProcess>;
 
+/** Options for `guest.mount()`. */
 export interface MountOptions {
   /** Filesystem type, such as `virtiofs`, `ext4`, or `tmpfs`. Omit for bind mounts. */
   type?: string;
-  /** Linux mount flags. */
+  /** {@link MountFlags}, or other `MS_` flags of Linux. */
   flags?: number;
-  /** Optional filesystem-specific mount data. */
+  /** Options of the filesystem itself, as after `mount -o`, such as `size=64m`. */
   data?: string;
 }
 
+/**
+ * Mounts a filesystem at `target`, a directory that exists. `source` is a disk
+ * such as `/dev/vda`, the `tag` of a shared directory, or any text for a
+ * filesystem without one, such as tmpfs.
+ *
+ * @example
+ * ```ts
+ * await guest.mount("/dev/vda", "/mnt", { type: "erofs", flags: MountFlags.RDONLY });
+ * await guest.mount("tmpfs", "/tmp", { type: "tmpfs", data: "mode=1777" });
+ * await guest.mount("/usr/share", "/mnt/share", { flags: MountFlags.BIND });
+ * ```
+ */
 export type Mount = (
   source: string | null,
   target: string,
   options?: MountOptions,
 ) => Promise<void>;
 
+/** Unmounts what is mounted at `target`. `flags` are {@link UnmountFlags}. */
 export type Unmount = (target: string, options?: { flags?: number }) => Promise<void>;
 
 export interface GuestClientCapabilities {
+  /** The guest's files. */
   readonly fs: FileSystem;
   readonly exec: Exec;
+  /** Mounts a filesystem. */
   readonly mount: Mount;
+  /** Unmounts a filesystem. */
   readonly unmount: Unmount;
 }
 

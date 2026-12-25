@@ -72,7 +72,7 @@ function place_part(part: StoragePart, start: number): Placed {
  * @example Serve an EROFS disk to the guest
  * ```ts
  * const disk = concatStorage([mounted.metadata, base, app]);
- * blockDevice(disk, { serial: "root" })
+ * blockDevice(disk)
  * ```
  */
 export function concatStorage(parts: readonly StoragePart[]): BlockStorage {

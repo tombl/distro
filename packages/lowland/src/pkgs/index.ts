@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-/** Lowland packages and the helpers for defining your own recipes. */
+/**
+ * Packages to build with `lowland/build`. Each is a function: call it for the
+ * package, or with other packages to use in place of the ones it depends on.
+ *
+ * @module
+ */
+
+/** What the packages are made with, for making your own. */
 export * as lib from "./lib/index.ts";
 export { default as apkTools } from "./apk-tools/recipe.ts";
 export { default as bash } from "./bash/recipe.ts";

@@ -6,7 +6,9 @@ import { CONFIG_SITE, config_site, stdenv, with_max_memory } from "./stdenv.ts";
 
 /** Packaging metadata. Build commands never see these fields. */
 export interface ApkOptions {
+  /** The `r1` in an APK's version `3.51.0-r1`. Defaults to 0. Raise it to ship the same version again. */
   readonly revision?: number;
+  /** Other names that the package can be asked for by, such as `cmd:sh`. */
   readonly provides?: readonly string[];
   /**
    * Packages whose files this one's replace, such as BusyBox's for GNU sed.
@@ -117,7 +119,7 @@ function combine(packages: readonly Installable[]): Artifact {
  * The files of these packages and everything they need at run time, as apk
  * would install them. A package's files win over those of the packages it
  * `replaces`. Any other file that two packages disagree on is a build error,
- * as in {@link union}.
+ * as in `union()`.
  */
 export function install(...packages: Package[]): Artifact {
   return combine(check_packages(packages, "install()'s arguments"));
@@ -130,10 +132,10 @@ export interface OutputOptions {
 }
 
 /**
- * Extra outputs by name, each `true` or its {@link OutputOptions}. (`& object`
- * keeps `false` out: TypeScript skips the weak-type check inside the
- * intersection {@link PackageOptions.outputs} is checked against.)
+ * Extra outputs by name, each `true` or its {@link OutputOptions}.
  */
+// `& object` keeps `false` out: TypeScript skips the weak-type check inside the
+// intersection that `PackageOptions.outputs` is checked against.
 export type Outputs = { readonly [name: string]: true | (OutputOptions & object) };
 
 /**
@@ -401,6 +403,8 @@ type WithOutputs<Names extends PropertyKey> = [Names] extends [never]
  * sqlite3().dev;
  * sqlite3({ zlib: customZlib() });
  * ```
+ *
+ * @typeParam R Inferred from `define`.
  */
 export function pkg<R extends Recipe<BuildRecipe>>(
   define: R,

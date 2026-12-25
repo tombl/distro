@@ -84,6 +84,10 @@ export interface Executor {
   run(step: Step, context: StepContext): Promise<Built>;
 }
 
+/**
+ * What a build reports about one step, known by its `key`. A step that a store
+ * has already only gets a `done`, with `cached: true`.
+ */
 export type BuildEvent =
   | { readonly type: "start"; readonly key: Hash; readonly label: string | undefined }
   | {
@@ -100,6 +104,7 @@ export type BuildEvent =
       readonly ms: number;
     };
 
+/** Options for {@link build}. */
 export interface BuildOptions {
   /** Where outputs are kept and looked up. */
   readonly store: Store;
@@ -112,6 +117,7 @@ export interface BuildOptions {
   readonly jobs?: number;
   /** Cancels the build and kills its machines. Use AbortSignal.timeout() for a deadline. */
   readonly signal?: AbortSignal;
+  /** Told when a step starts, writes to its log and ends. Without it, a build is silent. */
   readonly onProgress?: (event: BuildEvent) => void;
   /** For the command line: the content key of each step, including shared ones. */
   readonly onStep?: (recipe: Exec, key: Hash) => void;

@@ -107,6 +107,7 @@ let
   integration = node-workspace.mkTest {
     name = "lowland-integration-test";
     paths = [
+      "docs"
       "packages/lowland"
       "scripts/lint-rules.ts"
     ];
@@ -133,6 +134,8 @@ let
       cp ${agent.initramfs} packages/lowland/agent.cpio
       pnpm --filter=lowland check
       timeout --kill-after=5 480 pnpm --filter=lowland test
+      pnpm --filter=lowland build
+      pnpm --filter=@lowland/docs check
     '';
   };
 in
