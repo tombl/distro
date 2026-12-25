@@ -34,6 +34,17 @@ test("bash runs scripts", async (t) => {
     ["a loop in the background", "for i in 1 2; do echo $i; done & wait", "1\n2\n"],
     ["a here-document", "x=1; cat <<EOF\n$x\nEOF", "1\n"],
     ["a here-string", "cat <<<text", "text\n"],
+    // The child fails with a message, and doesn't die of a signal.
+    [
+      "a here-document that can't expand",
+      "cat 2>/dev/null <<EOF\n${unset?}\nEOF\necho $(($? < 128))",
+      "1\n",
+    ],
+    [
+      "a group with a redirection that can't expand",
+      "{ :; } 2>/dev/null <${unset?} | :; echo $((PIPESTATUS[0] < 128))",
+      "1\n",
+    ],
     ["a redirection alone", "</dev/null; echo $?", "0\n"],
     ["a process substitution", "cat <(echo one) <(echo two)", "one\ntwo\n"],
     [

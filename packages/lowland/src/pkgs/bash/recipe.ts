@@ -17,6 +17,7 @@ const PATCHES = [
   "wasm-coproc-clone",
   "wasm-null-command-clone",
   "wasm-launch-sigint",
+  "wasm-child-redirection-jump",
 ];
 
 // There is no fork(), so Bash starts each child process with clone(), at a
