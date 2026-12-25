@@ -1,0 +1,54 @@
+wasm has no mmap(), so usbfs cannot share its buffers with a process. These two
+operations are optional: libusb_dev_mem_alloc() returns NULL without them, and
+its documentation tells callers to use ordinary memory then.
+
+--- a/libusb/os/linux_usbfs.c
++++ b/libusb/os/linux_usbfs.c
+@@ -33,7 +33,6 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <sys/ioctl.h>
+-#include <sys/mman.h>
+ #include <sys/utsname.h>
+ #include <sys/vfs.h>
+ #include <unistd.h>
+@@ -1735,30 +1734,6 @@ static int op_free_streams(struct libusb_device_handle *handle,
+ 				endpoints, num_endpoints);
+ }
+ 
+-static void *op_dev_mem_alloc(struct libusb_device_handle *handle, size_t len)
+-{
+-	struct linux_device_handle_priv *hpriv = usbi_get_device_handle_priv(handle);
+-	void *buffer;
+-
+-	buffer = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_SHARED, hpriv->fd, 0);
+-	if (buffer == MAP_FAILED) {
+-		usbi_err(HANDLE_CTX(handle), "alloc dev mem failed, errno=%d", errno);
+-		return NULL;
+-	}
+-	return buffer;
+-}
+-
+-static int op_dev_mem_free(struct libusb_device_handle *handle, void *buffer,
+-	size_t len)
+-{
+-	if (munmap(buffer, len) != 0) {
+-		usbi_err(HANDLE_CTX(handle), "free dev mem failed, errno=%d", errno);
+-		return LIBUSB_ERROR_OTHER;
+-	} else {
+-		return LIBUSB_SUCCESS;
+-	}
+-}
+-
+ static int op_kernel_driver_active(struct libusb_device_handle *handle,
+ 	uint8_t interface)
+ {
+@@ -2855,8 +2830,6 @@ const struct usbi_os_backend usbi_backend = {
+ 	.alloc_streams = op_alloc_streams,
+ 	.free_streams = op_free_streams,
+ 
+-	.dev_mem_alloc = op_dev_mem_alloc,
+-	.dev_mem_free = op_dev_mem_free,
+ 
+ 	.kernel_driver_active = op_kernel_driver_active,
+ 	.detach_kernel_driver = op_detach_kernel_driver,
