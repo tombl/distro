@@ -96,6 +96,7 @@ stdenv.mkDerivation (finalAttrs: {
     vm-test.installedTest {
       name = "kselftests-${name}";
       init = suite.run;
+      cpus = suite.cpus or 1;
       contents = [
         busybox
         suiteBin
