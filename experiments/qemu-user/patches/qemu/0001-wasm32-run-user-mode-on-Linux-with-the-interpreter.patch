@@ -1,0 +1,805 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 14:39:51 +0800
+Subject: [PATCH] wasm32: run user mode on Linux with the interpreter
+
+wasm32 has 32-bit pointers but 64-bit registers and atomics, like x32, so it
+gets by without the 32-bit host support that QEMU 11 removed. Only vaddr has
+to be made 64 bits wide again.
+
+There is no MMU. The guest's address space is one block (-R, 256 MiB by
+default), and mmap() inside it reads and clears memory. TCI calls helpers
+through a table of calls, one per function type, instead of libffi.
+---
+ common-user/host/wasm32/safe-syscall.c       |  31 ++++++
+ common-user/meson.build                      |   7 +-
+ common-user/probe-guest-base.c               |  13 +++
+ common-user/selfmap.c                        |   4 +
+ configure                                    |   5 +
+ include/exec/helper-head.h.inc               |   6 +-
+ include/exec/vaddr.h                         |  11 ++
+ include/qemu/cacheflush.h                    |   2 +-
+ include/qemu/mman-wasm32.h                   |  36 +++++++
+ include/qemu/osdep.h                         |   4 +
+ include/tcg/ffi-wasm32.h                     |  40 +++++++
+ include/tcg/helper-info.h                    |   4 +
+ include/tcg/tcg-op-common.h                  |   2 +-
+ include/tcg/tcg.h                            |   4 +-
+ linux-user/include/host/wasm32/host-signal.h |  32 ++++++
+ linux-user/main.c                            |   5 +
+ linux-user/x86_64/elfload.c                  |   4 +
+ meson.build                                  |   7 +-
+ tcg/ffi-wasm32.c                             |  95 +++++++++++++++++
+ tcg/meson.build                              |  10 +-
+ tcg/tcg.c                                    |   4 +-
+ tcg/tci.c                                    |   8 +-
+ util/cacheflush.c                            |   2 +-
+ util/meson.build                             |   3 +
+ util/mman-wasm32.c                           | 104 +++++++++++++++++++
+ util/oslib-posix.c                           |   5 +
+ 26 files changed, 429 insertions(+), 19 deletions(-)
+ create mode 100644 common-user/host/wasm32/safe-syscall.c
+ create mode 100644 include/qemu/mman-wasm32.h
+ create mode 100644 include/tcg/ffi-wasm32.h
+ create mode 100644 linux-user/include/host/wasm32/host-signal.h
+ create mode 100644 tcg/ffi-wasm32.c
+ create mode 100644 util/mman-wasm32.c
+
+diff --git a/common-user/host/wasm32/safe-syscall.c b/common-user/host/wasm32/safe-syscall.c
+new file mode 100644
+index 00000000..afec8a2c
+--- /dev/null
++++ b/common-user/host/wasm32/safe-syscall.c
+@@ -0,0 +1,31 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * safe-syscall for WebAssembly, in C.
++ *
++ * Signals are only delivered at system calls, so none can arrive between
++ * the check and the call.
++ */
++#include "qemu/osdep.h"
++#include "qemu/atomic.h"
++#include "user/safe-syscall.h"
++#include "special-errno.h"
++
++/* No program counter is ever between these. */
++char safe_syscall_start[1], safe_syscall_end[1];
++
++long safe_syscall_base(int *pending, long number, ...)
++{
++    long a[6];
++    va_list ap;
++
++    va_start(ap, number);
++    for (int i = 0; i < 6; i++) {
++        a[i] = va_arg(ap, long);
++    }
++    va_end(ap);
++
++    if (qatomic_read(pending)) {
++        return safe_syscall_set_errno_tail(QEMU_ERESTARTSYS);
++    }
++    return syscall(number, a[0], a[1], a[2], a[3], a[4], a[5]);
++}
+diff --git a/common-user/meson.build b/common-user/meson.build
+index 78dea613..3e4f8205 100644
+--- a/common-user/meson.build
++++ b/common-user/meson.build
+@@ -7,7 +7,12 @@ common_user_inc += include_directories('host/' / host_arch)
+ user_ss.add(files(
+   'mmap-min-addr.c',
+   'probe-guest-base.c',
+-  'safe-syscall.S',
+   'safe-syscall-error.c',
+   'selfmap.c',
+ ))
++
++if host_arch == 'wasm32'
++  user_ss.add(files('host/wasm32/safe-syscall.c'))
++else
++  user_ss.add(files('safe-syscall.S'))
++endif
+diff --git a/common-user/probe-guest-base.c b/common-user/probe-guest-base.c
+index 6f1247cf..89df91f4 100644
+--- a/common-user/probe-guest-base.c
++++ b/common-user/probe-guest-base.c
+@@ -335,11 +335,24 @@ void probe_guest_base(const char *image_name, const PGBRange *image_range,
+         exit(EXIT_FAILURE);
+     }
+ 
++#ifdef __wasm32__
++    /* The guest gets one block of the memory that holds QEMU itself. */
++    void *p = mmap(NULL, reserved_va + 1, PROT_NONE,
++                   MAP_ANONYMOUS | MAP_PRIVATE | MAP_NORESERVE, -1, 0);
++    if (p == MAP_FAILED) {
++        error_report("%s: no room for %lu bytes of guest memory (see -R)",
++                     image_name, reserved_va + 1);
++        exit(EXIT_FAILURE);
++    }
++    guest_base = (uintptr_t)p;
++    have_guest_base = true;
++#else
+     if (have_guest_base) {
+         pgb_fixed(image_name, image_range, commpage_range, align);
+     } else {
+         pgb_dynamic(image_name, image_range, commpage_range, align);
+     }
++#endif
+ 
+     assert(QEMU_IS_ALIGNED(guest_base, align));
+     qemu_log_mask(CPU_LOG_PAGE, "Locating guest address space "
+diff --git a/common-user/selfmap.c b/common-user/selfmap.c
+index 139dae15..e5e410be 100644
+--- a/common-user/selfmap.c
++++ b/common-user/selfmap.c
+@@ -21,6 +21,10 @@ IntervalTreeRoot *read_self_maps(void)
+     gchar *maps, **lines;
+     guint i, nlines;
+ 
++#ifdef __wasm32__
++    return NULL;    /* The kernel doesn't know the guest's memory map. */
++#endif
++
+     if (!g_file_get_contents("/proc/self/maps", &maps, NULL, NULL)) {
+         return NULL;
+     }
+diff --git a/configure b/configure
+index 745899b0..b5f85770 100755
+--- a/configure
++++ b/configure
+@@ -394,6 +394,8 @@ elif check_define __aarch64__ ; then
+   cpu="aarch64"
+ elif check_define __loongarch64 ; then
+   cpu="loongarch64"
++elif check_define __wasm32__ && check_define __linux__ ; then
++  cpu="wasm32"
+ elif check_define EMSCRIPTEN ; then
+   error_exit "wasm64 must be specified to the cpu flag"
+ else
+@@ -471,6 +473,9 @@ case "$cpu" in
+     linux_arch=x86
+     CPU_CFLAGS="-m64"
+     ;;
++  wasm32)
++    host_arch=wasm32
++    ;;
+   wasm64)
+     CPU_CFLAGS="-m64 -sMEMORY64=$wasm64_memory64"
+     ;;
+diff --git a/include/exec/helper-head.h.inc b/include/exec/helper-head.h.inc
+index fd03b1f1..4045f527 100644
+--- a/include/exec/helper-head.h.inc
++++ b/include/exec/helper-head.h.inc
+@@ -63,16 +63,16 @@
+ # define dh_ctype_tl target_ulong
+ #endif /* COMPILING_PER_TARGET */
+ 
+-#if __SIZEOF_POINTER__ == 4
++#if __SIZEOF_POINTER__ == 4 && !defined(__wasm32__)
+ # define dh_alias_vaddr i32
+ # define dh_typecode_vaddr dh_typecode_i32
+-#elif __SIZEOF_POINTER__ == 8
++#elif __SIZEOF_POINTER__ == 8 || defined(__wasm32__)
+ # define dh_alias_vaddr i64
+ # define dh_typecode_vaddr dh_typecode_i64
+ #else
+ # error "sizeof pointer is different from {4,8}"
+ #endif /* __SIZEOF_POINTER__ */
+-# define dh_ctype_vaddr uintptr_t
++# define dh_ctype_vaddr vaddr
+ 
+ /* We can't use glue() here because it falls foul of C preprocessor
+    recursive expansion rules.  */
+diff --git a/include/exec/vaddr.h b/include/exec/vaddr.h
+index 28bec632..4f425621 100644
+--- a/include/exec/vaddr.h
++++ b/include/exec/vaddr.h
+@@ -9,6 +9,16 @@
+  * We do not support 64-bit guest on 32-host and detect at configure time.
+  * Therefore, a host pointer width will always fit a guest pointer.
+  */
++#ifdef __wasm32__
++/* The exception: pointers have 32 bits, but registers have 64. */
++typedef uint64_t vaddr;
++#define VADDR_PRId PRId64
++#define VADDR_PRIu PRIu64
++#define VADDR_PRIo PRIo64
++#define VADDR_PRIx PRIx64
++#define VADDR_PRIX PRIX64
++#define VADDR_MAX UINT64_MAX
++#else
+ typedef uintptr_t vaddr;
+ #define VADDR_PRId PRIdPTR
+ #define VADDR_PRIu PRIuPTR
+@@ -16,5 +26,6 @@ typedef uintptr_t vaddr;
+ #define VADDR_PRIx PRIxPTR
+ #define VADDR_PRIX PRIXPTR
+ #define VADDR_MAX UINTPTR_MAX
++#endif
+ 
+ #endif
+diff --git a/include/qemu/cacheflush.h b/include/qemu/cacheflush.h
+index 0618966d..91f5e05e 100644
+--- a/include/qemu/cacheflush.h
++++ b/include/qemu/cacheflush.h
+@@ -26,7 +26,7 @@ static inline void flush_idcache_range(uintptr_t rx, uintptr_t rw, size_t len)
+     /* icache is coherent and does not require flushing. */
+ }
+ 
+-#elif defined(EMSCRIPTEN)
++#elif defined(__wasm__)
+ 
+ static inline void flush_idcache_range(uintptr_t rx, uintptr_t rw, size_t len)
+ {
+diff --git a/include/qemu/mman-wasm32.h b/include/qemu/mman-wasm32.h
+new file mode 100644
+index 00000000..c328dafd
+--- /dev/null
++++ b/include/qemu/mman-wasm32.h
+@@ -0,0 +1,36 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * The mmap() family for WebAssembly, which has one flat memory and no MMU.
++ *
++ * Blocks come from the heap.  A mapping at an address, fixed or not, fills or
++ * clears memory that the caller already owns: the guest's reserved address
++ * space.  Protection isn't enforced, and shared writable file mappings fail.
++ */
++#ifndef QEMU_MMAN_WASM32_H
++#define QEMU_MMAN_WASM32_H
++
++/* musl leaves the constants out too, so that ports notice. */
++#include <sys/mman.h>
++#include <linux/mman.h>
++
++#define MAP_ANON MAP_ANONYMOUS
++
++void *wasm_mmap(void *addr, size_t len, int prot, int flags, int fd, off_t off);
++int wasm_munmap(void *addr, size_t len);
++void *wasm_mremap(void *old, size_t old_len, size_t len, int flags, ...);
++int wasm_madvise(void *addr, size_t len, int advice);
++
++#define mmap(...)       wasm_mmap(__VA_ARGS__)
++#define munmap(...)     wasm_munmap(__VA_ARGS__)
++#define mremap(...)     wasm_mremap(__VA_ARGS__)
++#define madvise(...)    wasm_madvise(__VA_ARGS__)
++#define mprotect(...)   ((void)(__VA_ARGS__), 0)
++#define msync(...)      ((void)(__VA_ARGS__), 0)
++#define mlock(...)      ((void)(__VA_ARGS__), 0)
++#define mlock2(...)     ((void)(__VA_ARGS__), 0)
++#define munlock(...)    ((void)(__VA_ARGS__), 0)
++#define mlockall(...)   ((void)(__VA_ARGS__), 0)
++#define munlockall()    0
++#define mincore(...)    ((void)(__VA_ARGS__), errno = ENOSYS, -1)
++
++#endif
+diff --git a/include/qemu/osdep.h b/include/qemu/osdep.h
+index b5dbfc8a..c24dba11 100644
+--- a/include/qemu/osdep.h
++++ b/include/qemu/osdep.h
+@@ -155,6 +155,10 @@ QEMU_EXTERN_C int daemon(int, int);
+ #include <sys/shm.h>
+ #endif
+ 
++#ifdef __wasm32__
++#include "qemu/mman-wasm32.h"
++#endif
++
+ #ifndef _WIN32
+ #include <sys/wait.h>
+ #else
+diff --git a/include/tcg/ffi-wasm32.h b/include/tcg/ffi-wasm32.h
+new file mode 100644
+index 00000000..d8d0c961
+--- /dev/null
++++ b/include/tcg/ffi-wasm32.h
+@@ -0,0 +1,40 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * The part of libffi's interface that TCI uses, for WebAssembly.
++ *
++ * libffi's own port makes calls through JavaScript.  Without it, the only way
++ * to call a function whose type isn't known at build time is to have a call
++ * for every type; helpers take at most 7 arguments, so that's a finite list.
++ */
++#ifndef TCG_FFI_WASM32_H
++#define TCG_FFI_WASM32_H
++
++typedef uint32_t ffi_arg;
++typedef struct ffi_type {
++    size_t size;
++    unsigned short alignment;
++    unsigned short type;
++    struct ffi_type **elements;
++} ffi_type;
++
++typedef struct {
++    unsigned nargs;
++    unsigned key;
++    ffi_type *rtype;
++    ffi_type **arg_types;
++} ffi_cif;
++
++typedef enum { FFI_OK } ffi_status;
++
++enum { FFI_DEFAULT_ABI };
++enum { FFI_TYPE_VOID, FFI_TYPE_I32, FFI_TYPE_I64, FFI_TYPE_STRUCT };
++
++extern ffi_type ffi_type_void, ffi_type_pointer;
++extern ffi_type ffi_type_uint32, ffi_type_sint32;
++extern ffi_type ffi_type_uint64, ffi_type_sint64;
++
++ffi_status ffi_prep_cif(ffi_cif *cif, int abi, unsigned nargs,
++                        ffi_type *rtype, ffi_type **arg_types);
++void ffi_call(ffi_cif *cif, void *fn, void *ret, void **args);
++
++#endif
+diff --git a/include/tcg/helper-info.h b/include/tcg/helper-info.h
+index d5bda83a..9d5aba71 100644
+--- a/include/tcg/helper-info.h
++++ b/include/tcg/helper-info.h
+@@ -21,7 +21,11 @@
+  */
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wundef"
++#ifdef __wasm32__
++#include "tcg/ffi-wasm32.h"
++#else
+ #include <ffi.h>
++#endif
+ #pragma GCC diagnostic pop
+ #endif
+ #include "tcg/target-reg-bits.h"
+diff --git a/include/tcg/tcg-op-common.h b/include/tcg/tcg-op-common.h
+index f80a8956..4645f792 100644
+--- a/include/tcg/tcg-op-common.h
++++ b/include/tcg/tcg-op-common.h
+@@ -17,7 +17,7 @@ TCGv_i32 tcg_constant_i32(int32_t val);
+ QEMU_RET_NONNULL
+ TCGv_i64 tcg_constant_i64(int64_t val);
+ QEMU_RET_NONNULL
+-TCGv_vaddr tcg_constant_vaddr(uintptr_t val);
++TCGv_vaddr tcg_constant_vaddr(uint64_t val);
+ QEMU_RET_NONNULL
+ TCGv_vec tcg_constant_vec(TCGType type, unsigned vece, int64_t val);
+ QEMU_RET_NONNULL
+diff --git a/include/tcg/tcg.h b/include/tcg/tcg.h
+index 3dc26b91..e2a3d952 100644
+--- a/include/tcg/tcg.h
++++ b/include/tcg/tcg.h
+@@ -217,9 +217,9 @@ typedef struct TCGv_ptr_d *TCGv_ptr;
+ typedef struct TCGv_vec_d *TCGv_vec;
+ typedef TCGv_ptr TCGv_env;
+ 
+-#if __SIZEOF_POINTER__ == 4
++#if __SIZEOF_POINTER__ == 4 && !defined(__wasm32__)
+ typedef TCGv_i32 TCGv_vaddr;
+-#elif __SIZEOF_POINTER__ == 8
++#elif __SIZEOF_POINTER__ == 8 || defined(__wasm32__)
+ typedef TCGv_i64 TCGv_vaddr;
+ #else
+ # error "sizeof pointer is different from {4,8}"
+diff --git a/linux-user/include/host/wasm32/host-signal.h b/linux-user/include/host/wasm32/host-signal.h
+new file mode 100644
+index 00000000..bdaf39cd
+--- /dev/null
++++ b/linux-user/include/host/wasm32/host-signal.h
+@@ -0,0 +1,32 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/*
++ * host-signal.h: signal info dependent on the host architecture
++ *
++ * WebAssembly has no program counter to read or set, and Linux delivers
++ * signals to it only at system calls.
++ */
++#ifndef WASM32_HOST_SIGNAL_H
++#define WASM32_HOST_SIGNAL_H
++
++typedef ucontext_t host_sigcontext;
++
++static inline uintptr_t host_signal_pc(host_sigcontext *uc)
++{
++    return 0;
++}
++
++static inline void host_signal_set_pc(host_sigcontext *uc, uintptr_t pc)
++{
++}
++
++static inline void *host_signal_mask(host_sigcontext *uc)
++{
++    return &uc->uc_sigmask;
++}
++
++static inline bool host_signal_write(siginfo_t *info, host_sigcontext *uc)
++{
++    return false;
++}
++
++#endif
+diff --git a/linux-user/main.c b/linux-user/main.c
+index 60a695b7..834153e3 100644
+--- a/linux-user/main.c
++++ b/linux-user/main.c
+@@ -844,6 +844,11 @@ int main(int argc, char **argv, char **envp)
+         /* MAX_RESERVED_VA + 1 is a large power of 2, so is aligned. */
+         reserved_va = max_reserved_va;
+     }
++#ifdef __wasm32__
++    if (reserved_va == 0) {
++        reserved_va = 256 * MiB - 1;
++    }
++#endif
+     if (reserved_va != 0) {
+         guest_addr_max = reserved_va;
+     } else if (MIN(TARGET_VIRT_ADDR_SPACE_BITS, TARGET_ABI_BITS) <= 32) {
+diff --git a/linux-user/x86_64/elfload.c b/linux-user/x86_64/elfload.c
+index 4560106f..46cf7a88 100644
+--- a/linux-user/x86_64/elfload.c
++++ b/linux-user/x86_64/elfload.c
+@@ -33,6 +33,10 @@ bool init_guest_commpage(void)
+      */
+     if (reserved_va != 0 &&
+         TARGET_VSYSCALL_PAGE + TARGET_PAGE_SIZE - 1 > reserved_va) {
++#ifdef __wasm32__
++        /* Guest memory is always reserved here; only old programs use it. */
++        return true;
++#endif
+         error_report("Cannot allocate vsyscall page");
+         exit(EXIT_FAILURE);
+     }
+diff --git a/meson.build b/meson.build
+index 54b9cafd..96d626a4 100644
+--- a/meson.build
++++ b/meson.build
+@@ -56,7 +56,7 @@ qapi_trace_events = []
+ bsd_oses = ['gnu/kfreebsd', 'freebsd', 'netbsd', 'openbsd', 'dragonfly', 'darwin']
+ supported_oses = ['windows', 'freebsd', 'netbsd', 'openbsd', 'darwin', 'sunos', 'linux', 'emscripten']
+ supported_cpus = ['ppc64', 's390x', 'riscv64', 'x86_64',
+-  'aarch64', 'loongarch64', 'sparc64', 'wasm64']
++  'aarch64', 'loongarch64', 'sparc64', 'wasm32', 'wasm64']
+ 
+ cpu = host_machine.cpu_family()
+ 
+@@ -326,7 +326,8 @@ endif
+ # Compiler flags #
+ ##################
+ 
+-if (cc.sizeof('void *') < 8) and (have_system or have_user)
++# wasm32 has 32-bit pointers, but 64-bit registers and atomics.
++if (cc.sizeof('void *') < 8) and cpu != 'wasm32' and (have_system or have_user)
+   error('QEMU emulator requires a 64-bit CPU host architecture. Only tools may be built for 32-bit.')
+ endif
+ 
+@@ -937,7 +938,7 @@ if have_tcg
+     if not get_option('tcg_interpreter')
+       error('Unsupported CPU @0@, try --enable-tcg-interpreter'.format(cpu))
+     endif
+-  elif host_arch == 'wasm64'
++  elif host_arch in ['wasm32', 'wasm64']
+     if not get_option('tcg_interpreter')
+       error('WebAssembly host requires --enable-tcg-interpreter')
+     endif
+diff --git a/tcg/ffi-wasm32.c b/tcg/ffi-wasm32.c
+new file mode 100644
+index 00000000..cd5dce4f
+--- /dev/null
++++ b/tcg/ffi-wasm32.c
+@@ -0,0 +1,95 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#include "qemu/osdep.h"
++#include "tcg/ffi-wasm32.h"
++
++#define TYPE(NAME, SIZE, TYPE) ffi_type ffi_type_##NAME = { SIZE, SIZE, TYPE }
++TYPE(void, 1, FFI_TYPE_VOID);
++TYPE(pointer, 4, FFI_TYPE_I32);
++TYPE(uint32, 4, FFI_TYPE_I32);
++TYPE(sint32, 4, FFI_TYPE_I32);
++TYPE(uint64, 8, FFI_TYPE_I64);
++TYPE(sint64, 8, FFI_TYPE_I64);
++
++/*
++ * A signature's key has a leading 1 and then one bit per parameter: 1 for i64.
++ * Structures go by reference, and are returned through a first parameter.
++ */
++ffi_status ffi_prep_cif(ffi_cif *cif, int abi, unsigned nargs,
++                        ffi_type *rtype, ffi_type **arg_types)
++{
++    cif->nargs = nargs;
++    cif->rtype = rtype;
++    cif->arg_types = arg_types;
++    cif->key = rtype->type == FFI_TYPE_STRUCT ? 2 : 1;
++    for (unsigned i = 0; i < nargs; i++) {
++        cif->key = cif->key * 2 + (arg_types[i]->type == FFI_TYPE_I64);
++    }
++    return FFI_OK;
++}
++
++#define LIST(...)       __VA_ARGS__
++#define ADD(L, X)       (LIST L, X)
++#define W(I)            *(uint32_t *)a[I]
++#define D(I)            *(uint64_t *)a[I]
++
++#define CALL(KEY, T, V)                                             \
++    case KEY:                                                       \
++        switch (cif->rtype->type) {                                 \
++        case FFI_TYPE_I32:                                          \
++            *(uint32_t *)ret = ((uint32_t (*)T)fn)V;                \
++            return;                                                 \
++        case FFI_TYPE_I64:                                          \
++            *(uint64_t *)ret = ((uint64_t (*)T)fn)V;                \
++            return;                                                 \
++        default:                                                    \
++            ((void (*)T)fn)V;                                       \
++            return;                                                 \
++        }
++
++#define ARGS8(KEY, T, V) CALL(KEY, T, V)
++#define ARGS7(KEY, T, V) CALL(KEY, T, V)                            \
++    ARGS8((KEY) * 2, ADD(T, uint32_t), ADD(V, W(7)))                  \
++    ARGS8((KEY) * 2 + 1, ADD(T, uint64_t), ADD(V, D(7)))
++#define ARGS6(KEY, T, V) CALL(KEY, T, V)                            \
++    ARGS7((KEY) * 2, ADD(T, uint32_t), ADD(V, W(6)))                  \
++    ARGS7((KEY) * 2 + 1, ADD(T, uint64_t), ADD(V, D(6)))
++#define ARGS5(KEY, T, V) CALL(KEY, T, V)                            \
++    ARGS6((KEY) * 2, ADD(T, uint32_t), ADD(V, W(5)))                  \
++    ARGS6((KEY) * 2 + 1, ADD(T, uint64_t), ADD(V, D(5)))
++#define ARGS4(KEY, T, V) CALL(KEY, T, V)                            \
++    ARGS5((KEY) * 2, ADD(T, uint32_t), ADD(V, W(4)))                  \
++    ARGS5((KEY) * 2 + 1, ADD(T, uint64_t), ADD(V, D(4)))
++#define ARGS3(KEY, T, V) CALL(KEY, T, V)                            \
++    ARGS4((KEY) * 2, ADD(T, uint32_t), ADD(V, W(3)))                  \
++    ARGS4((KEY) * 2 + 1, ADD(T, uint64_t), ADD(V, D(3)))
++#define ARGS2(KEY, T, V) CALL(KEY, T, V)                            \
++    ARGS3((KEY) * 2, ADD(T, uint32_t), ADD(V, W(2)))                  \
++    ARGS3((KEY) * 2 + 1, ADD(T, uint64_t), ADD(V, D(2)))
++#define ARGS1(KEY, T, V) CALL(KEY, T, V)                            \
++    ARGS2((KEY) * 2, ADD(T, uint32_t), ADD(V, W(1)))                  \
++    ARGS2((KEY) * 2 + 1, ADD(T, uint64_t), ADD(V, D(1)))
++
++void ffi_call(ffi_cif *cif, void *fn, void *ret, void **args)
++{
++    void *a[8], **p = a;
++    void *refs[8];
++
++    if (cif->rtype->type == FFI_TYPE_STRUCT) {
++        refs[0] = ret;
++        *p++ = &refs[0];
++    }
++    for (unsigned i = 0; i < cif->nargs; i++, p++) {
++        *p = args[i];
++        if (cif->arg_types[i]->type == FFI_TYPE_STRUCT) {
++            refs[p - a] = args[i];
++            *p = &refs[p - a];
++        }
++    }
++
++    switch (cif->key) {
++    CALL(1, (void), ())
++    ARGS1(2, (uint32_t), (W(0)))
++    ARGS1(3, (uint64_t), (D(0)))
++    }
++    g_assert_not_reached();
++}
+diff --git a/tcg/meson.build b/tcg/meson.build
+index 706a6eb2..21956277 100644
+--- a/tcg/meson.build
++++ b/tcg/meson.build
+@@ -16,9 +16,13 @@ tcg_ss.add(files(
+ ))
+ 
+ if get_option('tcg_interpreter')
+-  libffi = dependency('libffi', version: '>=3.0', required: true,
+-                      method: 'pkg-config')
+-  tcg_ss.add(libffi)
++  if host_arch == 'wasm32'
++    tcg_ss.add(files('ffi-wasm32.c'))
++  else
++    libffi = dependency('libffi', version: '>=3.0', required: true,
++                        method: 'pkg-config')
++    tcg_ss.add(libffi)
++  endif
+   tcg_ss.add(files('tci.c'))
+ endif
+ 
+diff --git a/tcg/tcg.c b/tcg/tcg.c
+index d19c3fb8..852e63ae 100644
+--- a/tcg/tcg.c
++++ b/tcg/tcg.c
+@@ -2292,9 +2292,9 @@ TCGv_i64 tcg_constant_i64(int64_t val)
+     return temp_tcgv_i64(tcg_constant_internal(TCG_TYPE_I64, val));
+ }
+ 
+-TCGv_vaddr tcg_constant_vaddr(uintptr_t val)
++TCGv_vaddr tcg_constant_vaddr(uint64_t val)
+ {
+-    return temp_tcgv_vaddr(tcg_constant_internal(TCG_TYPE_PTR, val));
++    return temp_tcgv_vaddr(tcg_constant_internal(TCG_TYPE_I64, val));
+ }
+ 
+ TCGv_ptr tcg_constant_ptr_int(intptr_t val)
+diff --git a/tcg/tci.c b/tcg/tci.c
+index 29ecb399..676a9182 100644
+--- a/tcg/tci.c
++++ b/tcg/tci.c
+@@ -23,7 +23,11 @@
+ #include "tcg/tcg-ldst.h"
+ #include "disas/dis-asm.h"
+ #include "tcg-has.h"
++#ifdef __wasm32__
++#include "tcg/ffi-wasm32.h"
++#else
+ #include <ffi.h>
++#endif
+ 
+ 
+ /*
+@@ -351,8 +355,8 @@ uintptr_t QEMU_DISABLE_CFI tcg_qemu_tb_exec(CPUArchState *env,
+                 unsigned i, s, n;
+ 
+                 tci_args_nl(insn, tb_ptr, &len, &ptr);
+-                func = ((void **)ptr)[0];
+-                cif = ((void **)ptr)[1];
++                func = (void *)(uintptr_t)((tcg_target_ulong *)ptr)[0];
++                cif = (void *)(uintptr_t)((tcg_target_ulong *)ptr)[1];
+ 
+                 n = cif->nargs;
+                 for (i = s = 0; i < n; ++i) {
+diff --git a/util/cacheflush.c b/util/cacheflush.c
+index a44fb136..589f923b 100644
+--- a/util/cacheflush.c
++++ b/util/cacheflush.c
+@@ -227,7 +227,7 @@ static void __attribute__((constructor)) init_cache_info(void)
+ 
+ /* Caches are coherent and do not require flushing; symbol inline. */
+ 
+-#elif defined(EMSCRIPTEN)
++#elif defined(__wasm__)
+ 
+ /* Wasm doesn't have executable region of memory. */
+ 
+diff --git a/util/meson.build b/util/meson.build
+index fa174c07..aa3f8704 100644
+--- a/util/meson.build
++++ b/util/meson.build
+@@ -18,6 +18,9 @@ if host_os != 'windows'
+   util_ss.add(files('oslib-posix.c'), freebsd_dep)
+   util_ss.add(files('qemu-thread-posix.c'))
+   util_ss.add(files('memfd.c'))
++  if host_arch == 'wasm32'
++    util_ss.add(files('mman-wasm32.c'))
++  endif
+   util_ss.add(files('drm.c'))
+ else
+   util_ss.add(files('aio-win32.c'))
+diff --git a/util/mman-wasm32.c b/util/mman-wasm32.c
+new file mode 100644
+index 00000000..2c9a2423
+--- /dev/null
++++ b/util/mman-wasm32.c
+@@ -0,0 +1,104 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#include "qemu/osdep.h"
++#include <malloc.h>
++
++/* Blocks we handed out are the only ones munmap() gives back to the heap. */
++static GHashTable *blocks;
++static GMutex lock;
++
++static bool fill(char *p, size_t len, int fd, off_t off)
++{
++    while (len) {
++        ssize_t n = pread(fd, p, len, off);
++
++        if (n < 0 && errno == EINTR) {
++            continue;
++        }
++        if (n < 0) {
++            return false;
++        }
++        if (n == 0) {
++            memset(p, 0, len);
++            break;
++        }
++        p += n;
++        off += n;
++        len -= n;
++    }
++    return true;
++}
++
++void *wasm_mmap(void *addr, size_t len, int prot, int flags, int fd, off_t off)
++{
++    void *p = addr;
++
++    if (!(flags & MAP_ANONYMOUS) && (flags & MAP_SHARED) &&
++        (prot & PROT_WRITE)) {
++        errno = ENODEV;
++        return MAP_FAILED;
++    }
++    if (!addr) {
++        /* Fresh memory is already zero, so big blocks aren't touched here. */
++        uintptr_t end = (uintptr_t)sbrk(0);
++
++        p = memalign(64 * 1024, len);
++        if (!p) {
++            errno = ENOMEM;
++            return MAP_FAILED;
++        }
++        if ((uintptr_t)p < end) {
++            memset(p, 0, MIN(len, end - (uintptr_t)p));
++        }
++        g_mutex_lock(&lock);
++        if (!blocks) {
++            blocks = g_hash_table_new(NULL, NULL);
++        }
++        g_hash_table_add(blocks, p);
++        g_mutex_unlock(&lock);
++    } else if ((flags & MAP_ANONYMOUS) && prot != PROT_NONE) {
++        memset(p, 0, len);
++    }
++    if (!(flags & MAP_ANONYMOUS) && !fill(p, len, fd, off)) {
++        return MAP_FAILED;
++    }
++    return p;
++}
++
++int wasm_munmap(void *addr, size_t len)
++{
++    bool ours;
++
++    g_mutex_lock(&lock);
++    ours = blocks && g_hash_table_remove(blocks, addr);
++    g_mutex_unlock(&lock);
++    if (ours) {
++        free(addr);
++    }
++    return 0;
++}
++
++void *wasm_mremap(void *old, size_t old_len, size_t len, int flags, ...)
++{
++    void *p = old;
++
++    if (flags & MREMAP_FIXED) {
++        va_list ap;
++
++        va_start(ap, flags);
++        p = va_arg(ap, void *);
++        va_end(ap);
++        memmove(p, old, MIN(old_len, len));
++    }
++    if (len > old_len) {
++        memset(p + old_len, 0, len - old_len);
++    }
++    return p;
++}
++
++int wasm_madvise(void *addr, size_t len, int advice)
++{
++    if (advice == MADV_DONTNEED) {
++        memset(addr, 0, len);
++    }
++    return 0;
++}
+diff --git a/util/oslib-posix.c b/util/oslib-posix.c
+index dc001da6..1c7351bc 100644
+--- a/util/oslib-posix.c
++++ b/util/oslib-posix.c
+@@ -129,7 +129,12 @@ int qemu_kill_thread(int tid, int sig)
+ 
+ int qemu_daemon(int nochdir, int noclose)
+ {
++#ifdef __wasm32__
++    errno = ENOSYS;     /* needs fork() */
++    return -1;
++#else
+     return daemon(nochdir, noclose);
++#endif
+ }
+ 
+ bool qemu_write_pidfile(const char *path, Error **errp)
+-- 
+2.56.1
+
