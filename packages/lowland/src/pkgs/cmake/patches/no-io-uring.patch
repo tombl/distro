@@ -1,0 +1,30 @@
+Leave out libuv's io_uring, whose rings need a shared mmap(). libuv uses epoll
+and threads instead, as on kernels without io_uring.
+
+--- a/Utilities/cmlibuv/src/unix/linux.c
++++ b/Utilities/cmlibuv/src/unix/linux.c
+@@ -555,6 +555,7 @@
+                          struct uv__iou* iou,
+                          uint32_t entries,
+                          uint32_t flags) {
++#ifndef __wasm__
+   struct uv__io_uring_params params;
+   struct epoll_event e;
+   size_t cqlen;
+@@ -676,13 +677,16 @@
+     munmap(sqe, sqelen);
+ 
+   uv__close(ringfd);
++#endif
+ }
+ 
+ 
+ static void uv__iou_delete(struct uv__iou* iou) {
+   if (iou->ringfd > -1) {
++#ifndef __wasm__
+     munmap(iou->sq, iou->maxlen);
+     munmap(iou->sqe, iou->sqelen);
++#endif
+     uv__close(iou->ringfd);
+     iou->ringfd = -1;
+   }

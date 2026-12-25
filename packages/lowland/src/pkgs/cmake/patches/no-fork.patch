@@ -1,0 +1,134 @@
+Start programs without fork() or vfork(), which a wasm program can't have.
+
+libuv, which runs nearly everything, already prefers posix_spawn(). It only
+has to skip its test of vfork(), and find posix_spawn_file_actions_addchdir_np()
+without dlsym(). kwsys, which exec_program() uses, runs its child in a
+function that clone() calls with a private copy of memory.
+
+--- a/Utilities/cmlibuv/src/unix/process.c
++++ b/Utilities/cmlibuv/src/unix/process.c
+@@ -547,7 +547,8 @@
+ #elif defined(__sun__)
+   /* posix_spawn on Solaris has been observed to cause hangs.  */
+ #else
+-#if !defined(__linux__) && !defined(_AIX) && !defined(__PASE__)
++#if (!defined(__linux__) && !defined(_AIX) && !defined(__PASE__)) || \
++    defined(__wasm__)
+   posix_spawn_works = 1;
+ #elif defined(__clang_analyzer__)
+   /* Avoid clang-analyzer warning about vfork().  */
+@@ -579,6 +580,10 @@
+   if (posix_spawn_fncs.file_actions.addchdir == NULL)
+     posix_spawn_fncs.file_actions.addchdir =
+       dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addchdir_np");
++#ifdef __wasm__
++  posix_spawn_fncs.file_actions.addchdir =
++    posix_spawn_file_actions_addchdir_np;
++#endif
+ 
+ #ifdef __APPLE__
+   /* Init feature detection for POSIX_SPAWN_SETSID flag. */
+@@ -974,6 +979,9 @@
+                                          int (*pipes)[2],
+                                          int error_fd,
+                                          pid_t* pid) {
++#ifdef __wasm__
++  return UV_ENOSYS;
++#else
+   sigset_t signewset;
+   sigset_t sigoldset;
+ 
+@@ -1008,6 +1016,7 @@
+ 
+   /* Fork succeeded, in the parent process */
+   return 0;
++#endif
+ }
+ 
+ static int uv__spawn_and_init_child(
+--- a/Source/kwsys/ProcessUNIX.c
++++ b/Source/kwsys/ProcessUNIX.c
+@@ -1,6 +1,8 @@
+ /* Distributed under the OSI-approved BSD 3-Clause License.  See accompanying
+    file Copyright.txt or https://cmake.org/licensing#kwsys for details.  */
+-#if !defined(_WIN32) && !defined(__APPLE__) && !defined(__OpenBSD__)
++#if defined(__wasm__)
++#  define _GNU_SOURCE /* clone */
++#elif !defined(_WIN32) && !defined(__APPLE__) && !defined(__OpenBSD__)
+ /* NOLINTNEXTLINE(bugprone-reserved-identifier) */
+ #  define _XOPEN_SOURCE 600
+ #endif
+@@ -1694,6 +1696,50 @@
+   }
+ }
+ 
++#ifdef __wasm__
++#  include <sched.h>
++
++struct kwsysProcessChildArgs
++{
++  kwsysProcess* cp;
++  int prIndex;
++  kwsysProcessCreateInformation* si;
++  int* pgidPipe;
++  sigset_t* old_mask;
++};
++
++/* The child's side of kwsysProcessCreate, on its own stack.  */
++static int kwsysProcessChild(void* data)
++{
++  struct kwsysProcessChildArgs* args = data;
++  kwsysProcessCreateInformation* si = args->si;
++  char** command = (char**)args->cp->Commands[args->prIndex];
++  close(si->ErrorPipe[0]);
++  close(args->pgidPipe[0]);
++  if (si->StdIn > 0) {
++    dup2(si->StdIn, 0);
++  } else if (si->StdIn < 0) {
++    close(0);
++  }
++  if (si->StdOut != 1) {
++    dup2(si->StdOut, 1);
++  }
++  if (si->StdErr != 2) {
++    dup2(si->StdErr, 2);
++  }
++  fcntl(0, F_SETFD, 0);
++  fcntl(1, F_SETFD, 0);
++  fcntl(2, F_SETFD, 0);
++  kwsysProcessRestoreDefaultSignalHandlers();
++  sigprocmask(SIG_SETMASK, args->old_mask, 0);
++  if (!args->cp->CreateProcessGroup || setsid() >= 0) {
++    execvp(command[0], command);
++  }
++  kwsysProcessChildErrorExit(si->ErrorPipe[1]);
++  return 1;
++}
++#endif
++
+ static int kwsysProcessSetNonBlocking(int fd)
+ {
+   int flags = fcntl(fd, F_GETFL);
+@@ -1760,6 +1806,13 @@
+      parent!  TODO: OptionDetach.  Also
+      TODO:  CreateProcessGroup.  */
+   cp->ForkPIDs[prIndex] = vfork();
++#elif defined(__wasm__)
++  struct kwsysProcessChildArgs args = { cp, prIndex, si, pgidPipe, &old_mask };
++  char* stack = malloc(64 * 1024);
++  cp->ForkPIDs[prIndex] = !stack || cp->OptionDetach
++    ? -1
++    : clone(kwsysProcessChild, stack + 64 * 1024, SIGCHLD, &args);
++  free(stack);
+ #else
+   cp->ForkPIDs[prIndex] = kwsysProcessFork(cp, si);
+ #endif
+@@ -2456,7 +2509,7 @@
+   _exit(0);
+ }
+ 
+-#if !defined(__VMS)
++#if !defined(__VMS) && !defined(__wasm__)
+ static pid_t kwsysProcessFork(kwsysProcess* cp,
+                               kwsysProcessCreateInformation* si)
+ {
