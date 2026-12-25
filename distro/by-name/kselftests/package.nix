@@ -58,6 +58,8 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preBuild
     ${lib.concatStrings (
       lib.mapAttrsToList (_name: suite: ''
+        (cd ${suite.dir} && ${suite.prepare or ":"}
+        )
         make -C ${suite.dir} \
           OUTPUT=. \
           CC="$CC" \
