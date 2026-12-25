@@ -34,6 +34,8 @@
 - `ps`, `top`, `getrusage()` and `/proc/PID/status` show how much memory each
   process has.
 - Guests can ping the gateway of a `createNetwork()` network.
+- `inputDevices()` gives a guest a keyboard, a pointer and a touchscreen, and
+  `forwardInput()` in `lowland/browser/input` drives them from a page.
 - `gpuDevice()` gives a guest a display, and `canvasSink()` in
   `lowland/browser/display` shows it on a canvas.
 
@@ -86,6 +88,10 @@
 - Machines with many disks boot and power off faster. With 100 extra disks,
   booting takes about 1.7 s instead of 3.6 s, and powering off 0.2 s instead of
   2.2 s.
+- **Breaking (kernel ABI):** the kernel calls the new `virtio.config_written`
+  import after a driver writes to a device's config space, and waits for the
+  host's answer as for a reset. The kernel and `lowland` must be updated
+  together.
 
 ### Fixed
 

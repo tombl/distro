@@ -6,7 +6,7 @@
   lib,
   debug,
   llvm-toolchain-unwrapped,
-  # Whether to build the drivers for lowland's gpuDevice().
+  # Whether to build the drivers for lowland's gpuDevice() and inputDevices().
   display ? false,
   src ? pkgs.fetchFromGitHub {
     passthru.commitDate = "2026-12-25";
@@ -102,7 +102,9 @@ pkgs.stdenvNoCC.mkDerivation {
     # The text console would draw over what programs show.
     ${lib.optionalString display ''
       bash scripts/config --enable VIRTIO_MENU --enable DRM --enable DRM_VIRTIO_GPU \
-        --enable FB --disable FRAMEBUFFER_CONSOLE --enable UDMABUF
+        --enable FB --disable FRAMEBUFFER_CONSOLE --enable UDMABUF \
+        --enable INPUT --enable INPUT_EVDEV --enable VIRTIO_INPUT \
+        --disable INPUT_KEYBOARD --disable INPUT_MOUSE
     ''}
     make olddefconfig
     # Kconfig drops an option without an error when it can't be set.

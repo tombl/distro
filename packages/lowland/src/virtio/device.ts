@@ -21,6 +21,8 @@ export interface ConnectedVirtioDevice {
   enable_queue(vq: number, size: number, descriptor_address: number, irq: number): void;
   disable_queue(vq: number): void;
   notify(vq: number): void;
+  /** The guest wrote to the config space. Settles once it holds the answer. */
+  config_written(): Promise<void>;
   /** Settles once the device has finished with the guest memory it was given. */
   reset(): Promise<void>;
 }
@@ -103,6 +105,11 @@ export interface VirtioDriver {
    * for anything that may never happen, such as a reader of the output.
    */
   kick(index: number, queue: Virtqueue, signal: AbortSignal): void | PromiseLike<void>;
+  /**
+   * The guest wrote to `config`, which holds the new bytes. It waits until this
+   * returns, and then reads what this left there.
+   */
+  configWritten?(): void;
   /** Forget guest state after a driver reset. No kick or `waitUntil` work is in flight. */
   reset?(): void | PromiseLike<void>;
   /** Release the backend, once, after the last kick and `waitUntil` work settles. */
@@ -283,6 +290,7 @@ class DriverTransport implements VirtioTransport {
     };
     const attachment: Attachment = { revoke };
     this.#attachment = attachment;
+    let guest_config: Uint8Array | undefined;
 
     return {
       set_features: (features) => {
@@ -297,6 +305,7 @@ class DriverTransport implements VirtioTransport {
           ? context.config_target(config_length)
           : new Uint8Array(context.memory.buffer, config_address, config_length);
         config.set(this.config);
+        guest_config = config;
         attachment.update_config = () => {
           config.set(this.config);
           if (context.publish_config) context.publish_config(config_irq, config.slice(), true);
@@ -345,6 +354,12 @@ class DriverTransport implements VirtioTransport {
         if (this.#stopped) return;
         pending.add(vq);
         void drain(vq);
+      },
+      config_written: async () => {
+        if (this.#stopped || !guest_config) return;
+        this.config.set(guest_config.subarray(0, this.config.byteLength));
+        this.#driver.configWritten?.();
+        guest_config.set(this.config);
       },
       reset: async () => {
         revoke();

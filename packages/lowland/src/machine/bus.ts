@@ -5,6 +5,7 @@ import type { Imports } from "./wasm.ts";
 import { claim_transport, type VirtioDevice, type VirtioTransport } from "../virtio/index.ts";
 
 const VIRTIO_ID_GPU = 16;
+const VIRTIO_ID_INPUT = 18;
 
 /** A machine's virtio devices, in device-tree order. */
 export class VirtioBus {
@@ -26,9 +27,9 @@ export class VirtioBus {
     if (this.#taken) throw new TypeError("virtio device already belongs to a machine or worker");
   }
 
-  /** Whether the kernel needs its display drivers. */
+  /** Whether the kernel needs its display and input drivers. */
   get has_display() {
-    return this.#devices.some(({ id }) => id === VIRTIO_ID_GPU);
+    return this.#devices.some(({ id }) => id === VIRTIO_ID_GPU || id === VIRTIO_ID_INPUT);
   }
 
   /** The `virtio{i}` device-tree nodes, keyed by node name. */
@@ -61,6 +62,12 @@ export class VirtioBus {
       device.attach({ memory, trigger_irq, on_error }),
     );
     const at = (dev: number) => connected[dev]!;
+    // The guest sleeps until the word at `done` is set, and `irq` wakes it.
+    const finish = (done: number, irq: number) => {
+      if (!done) return;
+      Atomics.store(new Int32Array(memory.buffer, done >>> 0, 1), 0, 1);
+      trigger_irq(irq);
+    };
 
     return {
       set_features: (dev, features) => at(dev).set_features(features),
@@ -71,16 +78,17 @@ export class VirtioBus {
       disable_vring: (dev, vq) => at(dev).disable_queue(vq),
       notify: (dev, vq) => at(dev).notify(vq),
       reset: (dev, done, irq) => {
-        // The guest sleeps until `done` is set, and `irq` wakes it, before it
-        // reuses the memory it gave this device.
+        // The guest reuses the memory it gave this device once this is finished.
         void at(dev)
           .reset()
           .catch(on_error)
-          .finally(() => {
-            if (!done) return;
-            Atomics.store(new Int32Array(memory.buffer, done >>> 0, 1), 0, 1);
-            trigger_irq(irq);
-          });
+          .finally(() => finish(done, irq));
+      },
+      config_written: (dev, done, irq) => {
+        void at(dev)
+          .config_written()
+          .catch(on_error)
+          .finally(() => finish(done, irq));
       },
     };
   }

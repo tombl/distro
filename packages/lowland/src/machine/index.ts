@@ -27,6 +27,12 @@ export {
   type GpuDeviceOptions,
   type Picture,
 } from "../devices/gpu.ts";
+export {
+  type EvdevEvent,
+  type InputDevice,
+  type InputDevices,
+  inputDevices,
+} from "../devices/input.ts";
 export { entropyDevice } from "../devices/entropy.ts";
 export {
   type FS,

@@ -129,6 +129,28 @@ The attachment contributes the virtio NIC and the kernel argument that configure
 it. Each agent supports one network attachment; attach multiple agents to
 the same network to put them on one private IPv4 subnet.
 
+## Keyboard, mouse and touch
+
+`inputDevices()` makes a keyboard, a pointer and a touchscreen, which the guest
+sees as `/dev/input/event*`. In a browser, `forwardInput()` sends them what
+happens on an element:
+
+```js
+import { inputDevices } from "lowland/machine";
+import { forwardInput } from "lowland/browser/input";
+
+const input = inputDevices();
+forwardInput(element, input);
+await using machine = await bootMachine({
+  cpus: 1,
+  plugins: [root, agent, input.keyboard, input.pointer, input.touch],
+});
+```
+
+The element gets the keyboard when it is clicked. The pointer has an absolute
+position, like a drawing tablet, so the guest's pointer follows the browser's.
+Other hosts can send evdev events themselves, with `input.keyboard.send()`.
+
 ## Display
 
 `gpuDevice()` adds a display, which the guest sees as `/dev/dri/card0` and

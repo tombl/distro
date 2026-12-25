@@ -59,7 +59,7 @@ export class MachinePanicError extends Error {
 }
 
 // The display drivers make the kernel a tenth larger, so they are in a second
-// one that only machines with a display load. Bundlers find both files here.
+// one that only machines with a display or input load. Bundlers find both here.
 const kernels = {
   plain: new URL("../../vmlinux.wasm", import.meta.url),
   display: new URL("../../vmlinux-display.wasm", import.meta.url),

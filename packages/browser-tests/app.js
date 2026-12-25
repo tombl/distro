@@ -11,6 +11,7 @@ import {
 } from "lowland/machine";
 import { guestAgent, MountFlags } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
+import { forwardInput } from "lowland/browser/input";
 import { canvasSink } from "lowland/browser/display";
 import { STATUS_PORT, decide, readStatus } from "/vm-test-protocol.js";
 
@@ -86,6 +87,24 @@ globalThis.bootSmoke = () =>
     const result = await collectProcess(await guest.exec(["uname", "-a"]));
     return { ...result, machineClosed: true };
   });
+
+// Shows an element whose input is recorded instead of sent to a guest.
+globalThis.recordInput = () => {
+  const element = document.body.appendChild(document.createElement("div"));
+  element.style.cssText = "position: fixed; left: 100px; top: 50px; width: 200px; height: 100px";
+  const reports = [];
+  const recorder = (name) => ({
+    send: (events) => events.length && reports.push([name, ...events]),
+  });
+  const stop = new AbortController();
+  forwardInput(
+    element,
+    { keyboard: recorder("keyboard"), pointer: recorder("pointer"), touch: recorder("touch") },
+    { signal: stop.signal },
+  );
+  globalThis.takeInput = () => reports.splice(0);
+  globalThis.stopInput = () => stop.abort();
+};
 
 globalThis.framebuffer = async () => {
   const canvas = document.body.appendChild(document.createElement("canvas"));

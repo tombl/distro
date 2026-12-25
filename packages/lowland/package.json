@@ -52,6 +52,10 @@
       "types": "./dist/browser/fs.d.ts",
       "default": "./dist/browser/fs.js"
     },
+    "./browser/input": {
+      "types": "./dist/browser/input.d.ts",
+      "default": "./dist/browser/input.js"
+    },
     "./browser/display": {
       "types": "./dist/browser/display.d.ts",
       "default": "./dist/browser/display.js"

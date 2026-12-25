@@ -48,6 +48,7 @@ type WorkerMessage =
   | ReadyMessage
   | CompletionMessage
   | { type: "config"; irq: number; config: Uint8Array; interrupt: boolean }
+  | { type: "config_answer"; config: Uint8Array }
   | { type: "reset_done" }
   | { type: "error"; error: SerializedError }
   | { type: "closed"; error?: SerializedError };
@@ -56,6 +57,7 @@ type DeviceMessage =
   | { type: "bind"; memory: WebAssembly.Memory; control: SharedArrayBuffer }
   | { type: "features"; features: bigint }
   | { type: "setup"; config_irq: number; config_length: number }
+  | { type: "config_written"; config: Uint8Array }
   | {
       type: "enable";
       vq: number;
@@ -145,7 +147,7 @@ function create_remote_device(endpoint: Endpoint, ready: ReadyMessage): VirtioDe
       cleanup();
       connection?.revoke();
       // The worker has drained its device, so nothing touches guest memory.
-      connection?.release_resets();
+      connection?.release_guest();
       if (message.error) {
         const error = deserialize_error(message.error);
         connection?.fail(error);
@@ -213,6 +215,8 @@ function connect_remote_device(
   // never by revocation or failure alone. A worker that never answers leaves
   // the guest waiting, which is harmless once the machine has failed.
   const resets: (() => void)[] = [];
+  // Config writes the worker has not yet answered, oldest first.
+  const config_writes: (() => void)[] = [];
 
   const fail = (error: unknown) => {
     if (failed) return;
@@ -237,6 +241,10 @@ function connect_remote_device(
         transport.config.set(message.config.subarray(0, transport.config.byteLength));
         config_target?.set(message.config);
         if (message.interrupt) context.trigger_irq(message.irq);
+        return;
+      case "config_answer":
+        config_target?.set(message.config);
+        config_writes.shift()?.();
         return;
       case "reset_done":
         resets.shift()?.();
@@ -282,6 +290,16 @@ function connect_remote_device(
     notify(vq) {
       endpoint.postMessage({ type: "notify", vq } satisfies DeviceMessage);
     },
+    async config_written() {
+      if (!config_target) return;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      config_writes.push(resolve);
+      endpoint.postMessage({
+        type: "config_written",
+        config: config_target.slice(),
+      } satisfies DeviceMessage);
+      await promise;
+    },
     reset() {
       // This executes inside the synchronous Wasm import. Since completions are
       // also committed on this thread, none can interleave between revocation
@@ -301,8 +319,8 @@ function connect_remote_device(
     revoke() {
       Atomics.add(control, 0, 1);
     },
-    release_resets() {
-      for (const resolve of resets.splice(0)) resolve();
+    release_guest() {
+      for (const resolve of [...resets.splice(0), ...config_writes.splice(0)]) resolve();
     },
   };
 }
@@ -328,6 +346,7 @@ export function serveDevice(endpoint: Endpoint, { virtio: device }: VirtioDevice
   };
   let connected: ConnectedVirtioDevice | undefined;
   let control: Int32Array | undefined;
+  let config = new Uint8Array();
   let device_epoch = 0;
   const queue_epochs = new Int32Array(description.queues);
   let closing = false;
@@ -350,7 +369,7 @@ export function serveDevice(endpoint: Endpoint, { virtio: device }: VirtioDevice
             memory: message.memory,
             trigger_irq: () => assert(false, "remote interrupts are published with state"),
             on_error: send_error,
-            config_target: (length) => new Uint8Array(length),
+            config_target: (length) => (config = new Uint8Array(length)),
             publish_config: (irq, value, interrupt) => {
               const copy = value.slice();
               endpoint.postMessage(
@@ -378,6 +397,14 @@ export function serveDevice(endpoint: Endpoint, { virtio: device }: VirtioDevice
           return;
         case "setup":
           connected?.setup(message.config_irq, 0, message.config_length);
+          return;
+        case "config_written":
+          config.set(message.config);
+          void connected?.config_written();
+          endpoint.postMessage({
+            type: "config_answer",
+            config: config.slice(),
+          } satisfies WorkerMessage);
           return;
         case "enable":
           device_epoch = message.device_epoch;

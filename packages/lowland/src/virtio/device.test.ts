@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { blockDevice, consoleDevice, ethernetDevice, ethernetNetwork } from "../machine/index.ts";
 import { attach_devices, test_device } from "../../test/virtio.ts";
-import { serveDevice, workerDevice } from "./index.ts";
+import { serveDevice, virtioDevice, workerDevice } from "./index.ts";
 
 const turns = async (n = 10) => {
   for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -162,6 +162,38 @@ test("a virtqueue rejects an indirect table longer than the queue", async () => 
   assert.match(String(await failure.promise), /malformed indirect buffer/);
   assert(kicked);
   await device.virtio.close().catch(() => {});
+});
+
+test("a config write waits for the answer of a device in a worker", async () => {
+  const config = new Uint8Array(2);
+  const served = virtioDevice(() => ({
+    id: 1,
+    queues: 0,
+    config,
+    kick() {},
+    configWritten() {
+      config[1] = config[0]! * 2;
+    },
+  }));
+  const channel = new MessageChannel();
+  serveDevice(channel.port1, served);
+  const device = await workerDevice(channel.port2);
+  const { memory, done } = test_memory();
+  const finished = Promise.withResolvers<number>();
+  const imports = attach_devices({
+    memory,
+    devices: [device],
+    trigger_irq: finished.resolve,
+    on_error: finished.reject,
+  });
+
+  const guest_config = new Uint8Array(memory.buffer, 256, config.byteLength);
+  imports.setup(0, 1, guest_config.byteOffset, guest_config.byteLength);
+  guest_config[0] = 21;
+  imports.config_written(0, done, 7);
+  assert.equal(await finished.promise, 7);
+  assert.deepEqual([...guest_config], [21, 42]);
+  await device.virtio.close();
 });
 
 test("a worker-device failure after ready is observed before attachment", async () => {

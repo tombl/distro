@@ -252,6 +252,11 @@ export interface Imports {
      * memory, and `irq` is raised after it.
      */
     reset(dev: number, done: number, irq: number): void;
+    /**
+     * The driver wrote to the config space. `done` is set to 1 once the device
+     * has acted on it, and `irq` is raised after it.
+     */
+    config_written(dev: number, done: number, irq: number): void;
 
     enable_vring(dev: number, vq: number, size: number, desc_addr: number, irq: number): void;
     disable_vring(dev: number, vq: number): void;
