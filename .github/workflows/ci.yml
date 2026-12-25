@@ -375,16 +375,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: browser-tests, project: chromium, browser: chromium }
-          - { suite: browser-tests, project: firefox, browser: firefox }
-          - { suite: browser-tests, project: webkit, browser: webkit }
-          - { suite: browser-tests, project: service-worker, browser: chromium }
-          - { suite: browser-tests, project: site-live, browser: chromium }
-          - { suite: browser-tests, project: site-live-firefox, browser: firefox }
-          - { suite: bridge-site, project: chromium, browser: chromium }
-          - { suite: bridge-site, project: firefox, browser: firefox }
-          - { suite: windows-tests, project: chromium, browser: chromium }
-          - { suite: windows-tests, project: firefox, browser: firefox }
+          - { suite: browser-tests, project: chromium }
+          - { suite: browser-tests, project: firefox }
+          - { suite: browser-tests, project: webkit }
+          - { suite: browser-tests, project: service-worker }
+          - { suite: browser-tests, project: site-live }
+          - { suite: browser-tests, project: site-live-firefox }
+          - { suite: bridge-site, project: chromium }
+          - { suite: bridge-site, project: firefox }
+          - { suite: windows-tests, project: chromium }
+          - { suite: windows-tests, project: firefox }
           # Not webkit yet: guests there can stop for good when the machine is busy.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -396,16 +396,17 @@ jobs:
       - run: npm install --global pnpm@11.13.1
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter=lowland build
-      # Ubuntu's package mirror sometimes stalls. An install takes under a minute.
-      - name: Install the browser
+      # Playwright's image has the browsers and the libraries they need, so
+      # nothing comes from Ubuntu's package mirror, which sometimes stalls.
+      - name: Test in Playwright's image
         run: |
-          for _ in 1 2 3; do
-            timeout 3m pnpm --filter=@lowland/${{ matrix.suite }} \
-              exec playwright install --with-deps ${{ matrix.browser }} && exit
-            sudo pkill apt-get || true
-          done
-          exit 1
-      - run: pnpm --filter=@lowland/${{ matrix.suite }} test --project=${{ matrix.project }}
+          version=$(pnpm --filter=@lowland/${{ matrix.suite }} exec playwright --version)
+          docker run --rm --init --ipc=host --network=host --user="$(id -u):$(id -g)" \
+            --volume="$HOME:$HOME" --volume=/opt/hostedtoolcache:/opt/hostedtoolcache:ro \
+            --workdir="$PWD" --env=HOME --env=PATH --env=CI \
+            --env=LOWLAND_BUILT --env=LOWLAND_FETCHED --env=LOWLAND_FINISHED --env=LOWLAND_CACHE \
+            "mcr.microsoft.com/playwright:v${version#Version }-noble" \
+            pnpm --filter=@lowland/${{ matrix.suite }} test --project=${{ matrix.project }}
 
   site-tests:
     name: Site tests
