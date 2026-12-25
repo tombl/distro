@@ -1,0 +1,139 @@
+name: iOS simulators (temporary)
+on:
+  push:
+    branches: ['test/ios-*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          skipPush: true
+      - run: |
+          base=github:tombl/distro
+          nix build --print-build-logs -o main "$base/0d786978cde2bccc590875f2461788f8c89e6c77#lowland"
+          nix build --print-build-logs -o new "$base/4842164c14223cfeef33fce82cbdc8fc2edd2abd#lowland"
+          nix build -o rootfs "$base/0d786978cde2bccc590875f2461788f8c89e6c77#lowland.rootfs"
+          cp -rL main experiments/ios/public/main
+          cp -rL new experiments/ios/public/608
+          cp -L rootfs experiments/ios/public/rootfs.erofs
+          chmod -R u+w experiments/ios; ls experiments/ios/public experiments/ios/public/main
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: experiments/ios
+  ios:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ios: '27.0', lib: '608', mode: visit, runner: 1 }
+          - { ios: '27.0', lib: '608', mode: visit, runner: 2 }
+          - { ios: '27.0', lib: '608', mode: visit, runner: 3 }
+          - { ios: '27.0', lib: '608', mode: visit, runner: 4 }
+          - { ios: '27.0', lib: '608', mode: visit, runner: 5 }
+          - { ios: '27.0', lib: '608', mode: reopen, runner: 1 }
+          - { ios: '27.0', lib: '608', mode: reopen, runner: 2 }
+          - { ios: '27.0', lib: 'main', mode: visit, runner: 1 }
+          - { ios: '27.0', lib: 'main', mode: visit, runner: 2 }
+          - { ios: '27.0', lib: 'main', mode: reopen, runner: 1 }
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios
+          path: ios
+      - timeout-minutes: 18
+        run: |
+          if [ ${{ matrix.ios }} = 27.3 ]; then
+            sudo xcode-select -s /Applications/Xcode_27.3.app
+            xcrun simctl list runtimes | grep -q 'iOS 27.3' || xcodebuild -downloadPlatform iOS | tail -3
+          fi
+          xcrun simctl list runtimes | grep iOS
+          runtime=$(xcrun simctl list runtimes | grep -E '^iOS ${{ matrix.ios }}' | grep -oE 'com\.apple\.\S+' | head -1)
+          device=$(xcrun simctl create lowland "iPhone 17" "$runtime")
+          xcrun simctl bootstatus "$device" -b | tail -1
+          perl -e 'alarm 660; exec @ARGV' node ios/drive.mjs "$device" 7 ${{ matrix.lib }} ${{ matrix.mode }} | tee results.txt || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ matrix.lib }}-${{ matrix.mode }}-${{ matrix.runner }}
+          path: |
+            results.txt
+            samples
+  build-cost:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          skipPush: true
+      - run: |
+          main=0d786978cde2
+          new=4842164c14223cfeef33fce82cbdc8fc2edd2abd
+          git clone -q https://github.com/tombl/distro /tmp/distro
+          variant() { # NAME KERNEL: main with another kernel
+            git -C /tmp/distro worktree add -q --detach /tmp/$1 $main
+            hash=$(nix flake prefetch --json github:tombl/linux/$2 | jq -r .hash)
+            sed -i "s|rev = \"[0-9a-f]*\"|rev = \"$2\"|; s|hash = \"sha256-tAZE8[^\"]*\"|hash = \"$hash\"|" /tmp/$1/distro/by-name/linux/package.nix
+            git -C /tmp/$1 diff | cat
+            nix build --print-build-logs -o $1 "git+file:///tmp/$1#lowland"
+            cp -rL $1 experiments/ios/public/$1
+          }
+          variant k163 f5f6c4f419d3e8e70be9b784e6e2709044536e37
+          nix build -o file "github:tombl/distro/2bf957516762c31a90222a899e93135dad1f2dfd#lowland"
+          cp -rL file experiments/ios/public/file
+          nix build -o main "github:tombl/distro/$(git -C /tmp/distro rev-parse $main)#lowland"
+          nix build -o new "github:tombl/distro/$new#lowland"
+          nix build -o rootfs "github:tombl/distro/$(git -C /tmp/distro rev-parse $main)#lowland.rootfs"
+          cp -rL main experiments/ios/public/main
+          cp -rL new experiments/ios/public/608
+          cp -L rootfs experiments/ios/public/rootfs.erofs
+          chmod -R u+w experiments/ios; sha256sum experiments/ios/public/*/vmlinux.wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cost
+          path: experiments/ios
+  cost:
+    needs: build-cost
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [node, chromium, firefox, webkit]
+        runner: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cost
+          path: ios
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+      - run: |
+          cd ios
+          echo '{"type":"module"}' > package.json
+          if [ ${{ matrix.engine }} != node ]; then
+            npm install --silent playwright
+            npx playwright install --with-deps ${{ matrix.engine }} | tail -2
+          fi
+          node cost.mjs ${{ matrix.engine }} 20 | tee ../results.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cost-${{ matrix.engine }}-${{ matrix.runner }}
+          path: results.txt
