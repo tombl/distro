@@ -1,0 +1,15 @@
+{
+  "name": "@lowland/docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "typedoc"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "lowland": "workspace:*",
+    "typedoc": "0.28.20",
+    "typedoc-plugin-markdown": "4.14.1",
+    "typescript": "6.0.3"
+  }
+}
