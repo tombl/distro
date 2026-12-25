@@ -1,7 +1,4 @@
-import type { EthernetDevice, MacAddress } from "../devices/net.ts";
-
-export const GATEWAY_ADDRESS = "192.0.2.1";
-export const GATEWAY_IP = ipv4_number(GATEWAY_ADDRESS);
+import type { MacAddress } from "../devices/net.ts";
 
 export const IpProtocol = { ICMP: 1, TCP: 6, UDP: 17 } as const;
 
@@ -12,12 +9,11 @@ export interface NetworkAddress {
   readonly port: number;
 }
 
-export interface Attachment {
-  readonly address: string;
-  readonly ip: number;
-  readonly mac_address: MacAddress;
-  readonly device: EthernetDevice;
-  close(): void;
+/** A sender on the network, as the switch and its frames describe it. */
+export interface LinkPeer {
+  readonly mac: MacAddress;
+  /** Tells one switch port from another, and aborts when the port closes. */
+  readonly port: AbortSignal;
 }
 
 export function ipv4_number(address: string) {
@@ -64,4 +60,6 @@ export interface ParsedIpPacket {
   destination: number;
   protocol: number;
   payload: Uint8Array;
+  /** Who sent it. */
+  peer: LinkPeer;
 }
