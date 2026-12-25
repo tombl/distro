@@ -2,8 +2,7 @@
 # toolchain, built for wasm32-unknown-linux-musl with only the WebAssembly
 # backend. The guest gets a self-contained C/C++ toolchain under /usr: the
 # drivers, the resource directory with compiler-rt builtins, and the sysroot's
-# musl and libc++. Compiles default to the platform's code generation flags
-# through a clang config file beside the driver.
+# musl and libc++.
 {
   callPackage,
   lib,
@@ -21,14 +20,6 @@ let
   inherit (llvm-toolchain-unwrapped) version;
   llvmMajorVersion = lib.versions.major version;
   native = llvm-toolchain-unwrapped;
-
-  # The guest's default target configuration, found by clang next to its own
-  # executable. It mirrors the SDK's, minus the build-machine sysroot: the
-  # guest's sysroot is its own root.
-  clangConfig = pkgs.writeText "${platform.targetTriple}.cfg" ''
-    ${toString platform.compilerFlags}
-    ${lib.concatMapStringsSep "\n" (flag: "$-Wl,${flag}") platform.linkerFlags}
-  '';
 in
 
 stdenv.mkDerivation (finalAttrs: {
@@ -47,13 +38,6 @@ stdenv.mkDerivation (finalAttrs: {
     pkgs.ninja
     pkgs.python3
   ];
-
-  # musl lacks __cxa_thread_atexit_impl, which libc++abi needs for lld's
-  # thread_local objects with destructors.
-  preConfigure = ''
-    $CC -O2 -c ${./cxa-thread-atexit.c} -o $NIX_BUILD_TOP/cxa-thread-atexit.o
-    cmakeFlagsArray+=("-DCMAKE_EXE_LINKER_FLAGS=$NIX_BUILD_TOP/cxa-thread-atexit.o")
-  '';
 
   cmakeDir = "../llvm";
   cmakeBuildType = "Release";
@@ -128,7 +112,6 @@ stdenv.mkDerivation (finalAttrs: {
     ln -s llvm-ar $usr/bin/llvm-ranlib
     ln -s llvm-ar $usr/bin/ar
     ln -s llvm-ar $usr/bin/ranlib
-    cp ${clangConfig} $usr/bin/${platform.targetTriple}.cfg
 
     cp -r lib/clang/${llvmMajorVersion}/include $usr/lib/clang/${llvmMajorVersion}/
     for dir in ${platform.targetTriple} wasm32 wasm32-unknown; do
