@@ -12,6 +12,13 @@
 
 #define BATCH_SIZE (256 * 1024)
 #define MAX_COMMAND (16 * 1024 * 1024 - 4)
+/* Larger uploads take several commands, so that none needs much contiguous
+ * memory in the kernel. Smaller pieces make uploads slower in Firefox. */
+#define MAX_UPLOAD (1024 * 1024)
+/* The host has room for a reply of twice this size. */
+#define MAX_READ (16 * 1024 * 1024)
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 static _Thread_local struct gl_context *current;
 
@@ -397,6 +404,37 @@ static GLuint stream_buffer(struct gl_context *gl, int slot)
 	return gl->stream_buffers[slot];
 }
 
+GL_APICALL void GL_APIENTRY glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size,
+					    const void *data)
+{
+	if (size < 0)
+		return gl_error(GL_INVALID_VALUE);
+	GLsizeiptr done = 0;
+	do {
+		GLsizeiptr piece = MIN(size - done, MAX_UPLOAD);
+		enc_glBufferSubData(target, offset + done, piece, (const char *)data + done);
+		done += piece;
+	} while (done < size);
+}
+
+GL_APICALL void GL_APIENTRY glBufferData(GLenum target, GLsizeiptr size, const void *data,
+					 GLenum usage)
+{
+	if (size < 0)
+		return gl_error(GL_INVALID_VALUE);
+	bool split = data && size > MAX_UPLOAD;
+	enc_glBufferData(target, size, split ? NULL : data, usage);
+	if (split)
+		glBufferSubData(target, 0, size, data);
+}
+
+static void read_buffer(GLenum target, GLintptr offset, GLsizeiptr size, void *data)
+{
+	for (GLsizeiptr done = 0; done < size; done += MAX_READ)
+		enc_lgGetBufferSubData(target, offset + done, MIN(size - done, MAX_READ),
+				       (char *)data + done);
+}
+
 /* Copies the first `count` vertices of every client array into buffers. */
 static void upload_arrays(GLsizei count)
 {
@@ -442,7 +480,7 @@ static const void *prepare_elements(GLsizei count, GLenum type, const void *indi
 		void *copy = NULL;
 		if (gl->vao->element_buffer) {
 			copy = malloc(size);
-			enc_lgGetBufferSubData(GL_ELEMENT_ARRAY_BUFFER, (GLintptr)indices, size, copy);
+			read_buffer(GL_ELEMENT_ARRAY_BUFFER, (GLintptr)indices, size, copy);
 		}
 		upload_arrays(vertices_used(count, type, copy ? copy : indices));
 		free(copy);
@@ -528,7 +566,7 @@ GL_APICALL void *GL_APIENTRY glMapBufferRange(GLenum target, GLintptr offset, GL
 	bool whole = !(access & (GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_INVALIDATE_BUFFER_BIT |
 				 GL_MAP_FLUSH_EXPLICIT_BIT));
 	if (map->data && ((access & GL_MAP_READ_BIT) || whole))
-		enc_lgGetBufferSubData(target, offset, length, map->data);
+		read_buffer(target, offset, length, map->data);
 	return map->data;
 }
 
@@ -577,6 +615,98 @@ GL_APICALL void GL_APIENTRY glGetVertexAttribPointerv(GLuint index, GLenum pname
 	(void)pname;
 	if (index < MAX_ATTRIBS)
 		*pointer = (void *)current->vao->attribs[index].pointer;
+}
+
+/* Texture uploads. `pixels` is an offset when an unpack buffer is bound. */
+
+static bool must_split(const void *pixels, GLsizei width, GLsizei height, GLsizei depth,
+		       GLenum format, GLenum type)
+{
+	return pixels && !current->unpack_buffer &&
+	       image_size(width, height, depth, format, type, &current->unpack) > MAX_UPLOAD;
+}
+
+static void upload_2d(GLenum target, GLint level, GLint x, GLint y, GLsizei width, GLsizei height,
+		      GLenum format, GLenum type, const char *pixels)
+{
+	uint32_t stride = image_stride(width, pixel_size(format, type), &current->unpack);
+	GLsizei rows = height, row = 0;
+	if (must_split(pixels, width, height, 1, format, type))
+		rows = MAX(MAX_UPLOAD / stride, 1);
+	do {
+		enc_glTexSubImage2D(target, level, x, y + row, width, MIN(rows, height - row),
+				    format, type, pixels + row * stride);
+		row += rows;
+	} while (row < height);
+}
+
+/* A command has either whole images or rows of one. */
+static void upload_3d(GLenum target, GLint level, GLint x, GLint y, GLint z, GLsizei width,
+		      GLsizei height, GLsizei depth, GLenum format, GLenum type,
+		      const char *pixels)
+{
+	const struct pixel_store *store = &current->unpack;
+	uint32_t stride = image_stride(width, pixel_size(format, type), store);
+	uint32_t image = (store->image_height ? store->image_height : height) * stride;
+	GLsizei images = depth, rows = height;
+	if (must_split(pixels, width, height, depth, format, type)) {
+		images = MAX(MAX_UPLOAD / image, 1);
+		if (image > MAX_UPLOAD)
+			rows = MAX(MAX_UPLOAD / stride, 1);
+	}
+	GLsizei i = 0;
+	do {
+		GLsizei row = 0;
+		do {
+			enc_glTexSubImage3D(target, level, x, y + row, z + i, width,
+					    MIN(rows, height - row), MIN(images, depth - i),
+					    format, type, pixels + i * image + row * stride);
+			row += rows;
+		} while (row < height);
+		i += images;
+	} while (i < depth);
+}
+
+GL_APICALL void GL_APIENTRY glTexSubImage2D(GLenum target, GLint level, GLint xoffset,
+					    GLint yoffset, GLsizei width, GLsizei height,
+					    GLenum format, GLenum type, const void *pixels)
+{
+	upload_2d(target, level, xoffset, yoffset, width, height, format, type,
+		  first_pixel(pixels, width, height, format, type, false));
+}
+
+GL_APICALL void GL_APIENTRY glTexSubImage3D(GLenum target, GLint level, GLint xoffset,
+					    GLint yoffset, GLint zoffset, GLsizei width,
+					    GLsizei height, GLsizei depth, GLenum format,
+					    GLenum type, const void *pixels)
+{
+	upload_3d(target, level, xoffset, yoffset, zoffset, width, height, depth, format, type,
+		  first_pixel(pixels, width, height, format, type, true));
+}
+
+GL_APICALL void GL_APIENTRY glTexImage2D(GLenum target, GLint level, GLint internalformat,
+					 GLsizei width, GLsizei height, GLint border,
+					 GLenum format, GLenum type, const void *pixels)
+{
+	pixels = first_pixel(pixels, width, height, format, type, false);
+	bool split = must_split(pixels, width, height, 1, format, type);
+	enc_glTexImage2D(target, level, internalformat, width, height, border, format, type,
+			 split ? NULL : pixels);
+	if (split)
+		upload_2d(target, level, 0, 0, width, height, format, type, pixels);
+}
+
+GL_APICALL void GL_APIENTRY glTexImage3D(GLenum target, GLint level, GLint internalformat,
+					 GLsizei width, GLsizei height, GLsizei depth,
+					 GLint border, GLenum format, GLenum type,
+					 const void *pixels)
+{
+	pixels = first_pixel(pixels, width, height, format, type, true);
+	bool split = must_split(pixels, width, height, depth, format, type);
+	enc_glTexImage3D(target, level, internalformat, width, height, depth, border, format,
+			 type, split ? NULL : pixels);
+	if (split)
+		upload_3d(target, level, 0, 0, 0, width, height, depth, format, type, pixels);
 }
 
 /* Reading back, finishing and errors. */

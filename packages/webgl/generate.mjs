@@ -71,7 +71,8 @@ const WRAPPED = new Set([
   "glDisableVertexAttribArray", "glVertexAttribPointer", "glVertexAttribIPointer",
   "glDrawArrays", "glDrawElements", "glDrawRangeElements", "glDrawArraysInstanced",
   "glDrawElementsInstanced", "glReadPixels", "glFinish", "glFlush", "glClientWaitSync",
-  "glGetError", "glGetIntegerv",
+  "glGetError", "glGetIntegerv", "glBufferData", "glBufferSubData", "glTexImage2D",
+  "glTexImage3D", "glTexSubImage2D", "glTexSubImage3D",
 ]);
 // Commands that are not GL calls. host/decode.js implements them.
 const EXTRA = [
@@ -170,8 +171,6 @@ function guest_encoder({ name, ret, args, sync, opcode, params }) {
   const generate = /^glGen[A-Z]\w+s$/.test(name);
   if (data.some(({ kind }) => kind === "q") || args.some(({ size }) => size?.includes("gl->")))
     lines.push("\tstruct gl_context *gl = gl_current();");
-  if (args.some(({ name, kind }) => kind === "q" && name === "pixels"))
-    lines.push(`\tpixels = first_pixel(pixels, width, height, format, type, ${/3D$/.test(name)});`);
   if (generate) lines.push(`\tgl_new_names(${args[0].name}, ${args[1].name});`);
   for (const { name, size, kind } of data) {
     const inline = kind === "q" ? `${name} && !gl->unpack_buffer` : name;
@@ -181,6 +180,9 @@ function guest_encoder({ name, ret, args, sync, opcode, params }) {
   const width = { i: 1, f: 1, l: 2, p: 1, q: 2, o: 1 };
   const words = 1 + args.reduce((total, { kind }) => total + width[kind], 0);
   const total = [`${words * 4}`, ...data.map(({ name }) => `ALIGN4(${name}_size)`)].join(" + ");
+  // WebGL cannot take a compressed image in pieces, so its size has a limit.
+  if (name.startsWith("glCompressed"))
+    lines.push(`\tif (${total} > MAX_COMMAND)\n\t\treturn gl_error(GL_OUT_OF_MEMORY);`);
   lines.push(`\tuint32_t *cmd = gl_command(${opcode}, ${total});`);
   if (data.length) lines.push(`\tuint32_t at = ${words * 4};`);
   if (outs.length) lines.push("\tuint32_t out = 4;");

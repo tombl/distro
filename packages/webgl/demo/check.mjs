@@ -26,7 +26,7 @@ try {
   await page.waitForFunction(() => globalThis.ready);
   // `leak` looks for another program's data in what the host kept, `isolation`
   // forges buffers and sends broken batches, and the others check what they draw.
-  for (const program of ["leak", "isolation", "contexts", "share", "skip"]) {
+  for (const program of ["leak", "isolation", "contexts", "share", "skip", "upload"]) {
     const { status, output } = await page.evaluate((program) => run(program), program);
     console.log(`${status.success ? "ok" : "FAILED"} ${program}: ${output.trim()}`);
     if (!status.success) process.exitCode = 1;

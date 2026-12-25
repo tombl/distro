@@ -19,6 +19,7 @@ Drag the gears. Other pages:
 - `?run=leak`: whether a program can reach another's data
 - `?run=reset`: a program that carries on after the browser takes the WebGL
   context away. Do that with `loseContext()` in the console
+- `?run=upload`: whether 64 MB of pixels arrive
 - `?run=contexts&arg=32&arg=1024`: 32 contexts that each upload 1024 KB
 
 ## Parts
@@ -51,6 +52,11 @@ This is also needed when the decoder starts to call another GL function.
 - Each context has a heap of 50 MB in the page, so that a bad offset in a
   command reaches only its own data. Browsers commit what is used. When one
   refuses, `eglCreateContext()` fails with `EGL_BAD_ALLOC`.
+- Uploads over 1 MB take several commands. One that reaches past the end of its
+  buffer or texture still reports an error, but the part before may arrive.
+- A compressed texture of 16 MB or more fails with `GL_OUT_OF_MEMORY`: a command
+  cannot be larger, and WebGL cannot take the image in pieces.
+- `glReadPixels()` can return at most 32 MB.
 - A GL error can reach the wrong context when several are live, because asking
   after each switch would stall the page.
 - When the browser takes the WebGL context away, every program's EGL context is
