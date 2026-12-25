@@ -98,6 +98,7 @@ const linux_open = {
   readonly: 0,
   writeonly: 0x1,
   readwrite: 0x2,
+  exec: 0x20,
   create: 0x40,
   exclusive: 0x80,
   no_terminal: 0x100,
@@ -119,7 +120,8 @@ const linux_open = {
 const host_constants = constants as unknown as Record<string, number | undefined>;
 
 function translate_open_flags(flags: number) {
-  let remaining = flags;
+  // The guest's kernel marks its own opens of programs with __FMODE_EXEC.
+  let remaining = flags & ~linux_open.exec;
   const access = remaining & linux_open.access;
   remaining &= ~linux_open.access;
   let result: number;
