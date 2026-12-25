@@ -1,13 +1,5 @@
-import {
-  blockDevice,
-  bootConsole,
-  bootMachine,
-  type BootMachineOptions,
-  consoleDevice,
-  type MachineExit,
-  MachinePanicError,
-} from "./index.ts";
-import type { MachinePlugin } from "./plugin.ts";
+import { blockDevice, consoleDevice } from "../devices/index.ts";
+import { bootMachine, type BootMachineOptions, MachinePanicError } from "./index.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
@@ -33,13 +25,13 @@ async function run_machine(mode: string, options: Partial<BootMachineOptions> = 
     ...options,
     args: [`lifecycle=${mode}`],
     cpus: 1,
-    plugins: [
-      bootConsole(output_sink(output)),
+    devices: [
       lifecycle_assets.root(),
       consoleDevice(closed_input(), output_sink(output)),
-      ...(options.plugins ?? []),
+      ...(options.devices ?? []),
     ],
-    initcpio: lifecycle_assets.initramfs,
+    initramfs: [lifecycle_assets.initramfs],
+    bootConsole: output_sink(output),
   });
   return { machine, output };
 }
@@ -62,7 +54,8 @@ function slow_disk() {
 test("a poweroff waits for devices to close, unless the plug is pulled", async () => {
   for (const pulled of [false, true]) {
     const { device, closing, finish } = slow_disk();
-    const { machine } = await run_machine("poweroff", { plugins: [device] });
+    // The caller's /init replaces the agent, which would not power off.
+    const { machine } = await run_machine("poweroff", { devices: [guestAgent(), device] });
     let exited = false;
     void machine.exited.then(() => (exited = true));
     await closing;
@@ -84,36 +77,50 @@ test("a panic is a crash, with its diagnostics visible", async () => {
   assert.match(output.text, /Kernel panic - not syncing/);
 });
 
-test("a booted hook failure closes the machine before bootMachine rejects", async () => {
-  const failure = new Error("booted hook failed");
-  let exited: Promise<MachineExit> | undefined;
-  const plugin: MachinePlugin = {
-    configure() {},
-    booted(machine) {
-      exited = machine.exited;
-      throw failure;
-    },
-  };
-  const booting = bootMachine({
-    cpus: 1,
-    initcpio: lifecycle_assets.initramfs,
-    plugins: [lifecycle_assets.root(), plugin],
-  });
-  await assert.rejects(booting, (error) => error === failure);
-  assert.deepEqual(await exited, { reason: "crash", error: failure });
+test("a boot that fails closes its devices, but not another machine's", async () => {
+  const agent = guestAgent();
+  const owned = lifecycle_assets.root();
+  const machine = await bootMachine({ cpus: 1, devices: [agent, owned] });
+  let owned_closed = false;
+  void owned.virtio.closed.then(() => (owned_closed = true));
+
+  const failure = new Error("archive failed to load");
+  const output = new WritableStream<Uint8Array>();
+  for (const [options, expected] of [
+    [{ initramfs: [Promise.reject(failure)] }, failure],
+    [{ signal: AbortSignal.abort(failure) }, failure],
+    [{ devices: [owned] }, /already belongs to a machine/],
+  ] as const) {
+    const disk = lifecycle_assets.root();
+    const booting = bootMachine({
+      cpus: 1,
+      bootConsole: output,
+      ...options,
+      devices: [...("devices" in options ? options.devices : []), disk],
+    });
+    await assert.rejects(booting, expected);
+    await disk.virtio.closed;
+    assert.equal(output.locked, false);
+  }
+
+  const guest = await agent.init(machine);
+  assert.equal((await guest.fs.readFile("/dev/vda")).byteLength > 0, true);
+  assert.equal(owned_closed, false);
+  await machine.close();
 });
 
-test("a signal gives up booting, and pulls the plug on a running machine", async () => {
-  const reason = new Error("enough");
-  const disk = lifecycle_assets.root();
-  const booting = bootMachine({ cpus: 1, plugins: [disk], signal: AbortSignal.abort(reason) });
-  await assert.rejects(booting, reason);
-  await disk.virtio.closed;
-
+test("the caller's arguments follow the devices', and its signal pulls the plug", async () => {
   const agent = guestAgent();
   const controller = new AbortController();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent], signal: controller.signal });
-  await agent.init(machine);
+  const machine = await bootMachine({
+    cpus: 1,
+    args: ["order=caller"],
+    devices: [{ args: ["order=one"] }, agent, { args: ["order=two"] }],
+    signal: controller.signal,
+  });
+  const guest = await agent.init(machine);
+  const cmdline = await guest.fs.readTextFile("/proc/cmdline");
+  assert.deepEqual(cmdline.match(/(?<=order=)\w+/g), ["one", "two", "caller"]);
   controller.abort();
   assert.deepEqual(await machine.exited, { reason: "kill" });
 });
@@ -132,7 +139,7 @@ test("a machine boots with less memory where the engine cannot reserve 4 GiB", a
     },
   );
   const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const machine = await bootMachine({ cpus: 1, devices: [agent] });
   const guest = await agent.init(machine);
   const meminfo = await guest.fs.readTextFile("/proc/meminfo");
   const total = Number(/MemTotal: +(\d+) kB/.exec(meminfo)![1]);

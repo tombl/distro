@@ -92,8 +92,9 @@ shows each step's command.
 
 ```ts
 import { build, file, tree, union } from "lowland/build";
+import { blockDevice } from "lowland/devices";
 import { guestAgent, MountFlags } from "lowland/guest";
-import { blockDevice, bootMachine } from "lowland/machine";
+import { bootMachine } from "lowland/machine";
 import { diskStore } from "lowland/node";
 import * as pkgs from "lowland/pkgs";
 
@@ -107,7 +108,7 @@ const result = await build(root, { store: diskStore() });
 const disk = blockDevice(await result.disk());
 
 const agent = guestAgent();
-await using machine = await bootMachine({ cpus: 1, plugins: [disk, agent] });
+await using machine = await bootMachine({ cpus: 1, devices: [disk, agent] });
 const guest = await agent.init(machine);
 await guest.fs.mkdir("/system");
 await guest.mount("/dev/vda", "/system", { type: "erofs", flags: MountFlags.RDONLY });

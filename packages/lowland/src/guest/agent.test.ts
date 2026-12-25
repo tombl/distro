@@ -65,7 +65,7 @@ guest_test("guest", async (t, fixture) => {
 
 test("connect() gives up when it is aborted or the machine ends", async () => {
   const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const machine = await bootMachine({ cpus: 1, devices: [agent] });
   const controller = new AbortController();
   const reason = new Error("enough");
   const aborted = assert.rejects(
@@ -87,7 +87,7 @@ for (const action of ["shutdown", "reboot"] as const) {
     const disk = new Uint8Array(ext4_rootfs);
     const boot = async () => {
       const agent = guestAgent();
-      const machine = await bootMachine({ cpus: 1, plugins: [ext4_root_device(disk), agent] });
+      const machine = await bootMachine({ cpus: 1, devices: [ext4_root_device(disk), agent] });
       const guest = await agent.init(machine);
       await guest.fs.mkdir("/system");
       await guest.mount("/dev/vda", "/system", { type: "ext4" });
@@ -111,7 +111,7 @@ for (const action of ["shutdown", "reboot"] as const) {
 
 test("enterRoot() leaves the guest as it was when it fails", async () => {
   const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const machine = await bootMachine({ cpus: 1, devices: [agent] });
   const guest = await agent.init(machine);
   try {
     for (const path of ["/system/dev", "/system/sys"]) {

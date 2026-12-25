@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { FSError } from "../machine/index.ts";
+import { FSError } from "../devices/index.ts";
 import { NodeFS } from "./fs.ts";
 
 // Virtio-fs carries Linux ABI flags even when this test runs on another host.

@@ -46,15 +46,11 @@ if (
   );
 }
 
-const {
-  MachinePanicError,
-  blockDevice,
-  bootConsole,
-  bootMachine,
-  consoleDevice,
-  entropyDevice,
-  vsockDevice,
-} = await import(pathToFileURL(linuxPath).href);
+const linuxModule = pathToFileURL(linuxPath);
+const { MachinePanicError, bootMachine } = await import(linuxModule.href);
+const { blockDevice, consoleDevice, entropyDevice, vsockDevice } = await import(
+  new URL("../devices/index.js", linuxModule).href
+);
 
 // The outcome is settled once: by how the machine stopped (with the status
 // test-init reported, if any), by the timeout, or early by a host-side check
@@ -281,12 +277,7 @@ async function serveGuestListener(port) {
 
 const input = new TransformStream();
 const inputWriter = input.writable.getWriter();
-const devices = [
-  bootConsole(consoleOutput()),
-  consoleDevice(input.readable, consoleOutput()),
-  entropyDevice(),
-  vsock,
-];
+const devices = [consoleDevice(input.readable, consoleOutput()), entropyDevice(), vsock];
 
 const disks = [];
 for (const diskPath of diskPaths) {
@@ -319,8 +310,9 @@ for (const diskPath of diskPaths) {
 
 machine = await bootMachine({
   cpus,
-  plugins: devices,
-  initcpio: readFileSync(initramfsPath),
+  devices,
+  initramfs: [readFileSync(initramfsPath)],
+  bootConsole: consoleOutput(),
 }).catch((error) => {
   harnessError(`machine failed to boot: ${error}`);
   return null;

@@ -2,13 +2,7 @@
 
 import { type DeviceTreeNode, generate_devicetree } from "./devicetree.ts";
 import { platform } from "../platform.ts";
-import {
-  machinePlugin,
-  type MachinePlugin,
-  type MachinePluginInput,
-  type MachineSetup,
-} from "./plugin.ts";
-import type { VirtioDevice } from "../virtio/index.ts";
+import type { Device, InitramfsArchive } from "../virtio/index.ts";
 import { assert, unreachable } from "../assert.ts";
 import { asyncDispose } from "../disposal.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
@@ -24,20 +18,32 @@ import {
 } from "./wasm.ts";
 import type { ForwardedInitMessage, InitMessage, WorkerMessage } from "./worker.ts";
 
-type MaybePromise<T> = T | PromiseLike<T>;
-
 /** The resources and boot configuration of a Linux machine. */
 export interface BootMachineOptions {
   /** Virtual CPUs to boot, one Web Worker each. */
-  cpus: number;
-  /** Kernel command-line arguments, appended after `console=hvc0`. */
-  args?: readonly string[];
-  /** Plugins to configure in array order before the machine boots. */
-  plugins?: readonly MachinePluginInput[];
-  /** Initial ramdisk loaded into memory and passed to the kernel. */
-  initcpio?: MaybePromise<ArrayBufferView>;
+  readonly cpus: number;
+  /**
+   * Hardware and what it contributes to the boot, in device-tree order. The
+   * machine owns the devices from the call on, and closes them even if it
+   * fails to boot.
+   */
+  readonly devices?: readonly Device[];
+  /** Kernel command-line arguments, after `console=hvc0` and those of `devices`. */
+  readonly args?: readonly string[];
+  /**
+   * Uncompressed newc archives, unpacked after those of `devices`. A later
+   * file replaces an earlier one at the same path.
+   */
+  readonly initramfs?: readonly InitramfsArchive[];
+  /** Receives early kernel output. It stays open when the machine ends. */
+  readonly bootConsole?: WritableStream<Uint8Array>;
   /** Aborting gives up booting, or pulls the plug on a running machine. */
-  signal?: AbortSignal;
+  readonly signal?: AbortSignal;
+  /**
+   * Another build of the kernel, instead of the packaged one. The interface
+   * between the two is private, so it must be built for this version.
+   */
+  readonly kernel?: URL;
 }
 
 /** How a machine ended. After a reboot, boot another machine with new devices. */
@@ -74,10 +80,8 @@ export class MachinePanicError extends Error {
   }
 }
 
-async function read_resources() {
-  const { bytes, module: vmlinux } = await platform.read_wasm(
-    new URL("../../vmlinux.wasm", import.meta.url),
-  );
+async function read_resources(url: URL) {
+  const { bytes, module: vmlinux } = await platform.read_wasm(url);
 
   const memory = read_wasm_memories(bytes).imports[0]!.type;
   const section = (name: string) => WebAssembly.Module.customSections(vmlinux, name)[0]!;
@@ -93,22 +97,24 @@ async function read_resources() {
 }
 
 /** Joins cpio archives. The kernel expects each to start on a 4-byte boundary. */
-function join_archives(archives: readonly ArrayBufferView[]) {
+function join_archives(archives: readonly Uint8Array[]) {
   const align = (size: number) => Math.ceil(size / 4) * 4;
   const joined = new Uint8Array(
     archives.reduce((size, archive) => size + align(archive.byteLength), 0),
   );
   let offset = 0;
-  for (const { buffer, byteOffset, byteLength } of archives) {
-    joined.set(new Uint8Array(buffer, byteOffset, byteLength), offset);
-    offset += align(byteLength);
+  for (const archive of archives) {
+    joined.set(archive, offset);
+    offset += align(archive.byteLength);
   }
   return joined;
 }
 
 let resources: ReturnType<typeof read_resources> | undefined;
-function load_resources() {
-  return (resources ??= read_resources().catch((error: unknown) => {
+function load_resources(kernel?: URL) {
+  if (kernel) return read_resources(kernel);
+  const url = new URL("../../vmlinux.wasm", import.meta.url);
+  return (resources ??= read_resources(url).catch((error: unknown) => {
     // Let the next boot try again.
     resources = undefined;
     throw error;
@@ -131,61 +137,14 @@ const KERNEL_MEMORY_MAXIMUM_PAGES = 0xffff;
  * ```ts
  * const machine = await bootMachine({
  *   cpus: navigator.hardwareConcurrency,
- *   initcpio: initramfs,
- *   plugins: [
- *     consoleDevice(input, output),
- *     entropyDevice(),
- *     blockDevice(disk),
- *   ],
+ *   initramfs: [archive],
+ *   devices: [consoleDevice(input, output), entropyDevice(), blockDevice(disk)],
  * });
  * const exit = await machine.exited;
  * ```
  */
 export async function bootMachine(options: BootMachineOptions): Promise<Machine> {
-  let boot_console_controller!: ReadableStreamDefaultController<Uint8Array>;
-  let boot_console_closed = false;
-  const boot_console = new ReadableStream<Uint8Array>({
-    start(controller) {
-      boot_console_controller = controller;
-    },
-    cancel() {
-      boot_console_closed = true;
-    },
-  });
-  // Closing is skipped once a reader cancelled the stream, which would throw.
-  const boot_console_close = () => {
-    if (boot_console_closed) return;
-    boot_console_closed = true;
-    boot_console_controller.close();
-  };
-  const args = [...(options.args ?? [])];
-  const devices: VirtioDevice[] = [];
-  const archives: ArrayBufferView[] = [];
-  const plugins: MachinePlugin[] = [];
-  // One object for the whole machine, so that plugins can recognise it.
-  const setup: MachineSetup = {
-    bootConsole: boot_console,
-    args: { add: (...next) => void args.push(...next) },
-    devices: { add: (...next) => void devices.push(...next) },
-    initramfs: { add: (...next) => void archives.push(...next) },
-  };
-  try {
-    for (const input of options.plugins ?? []) {
-      if ("virtio" in input) {
-        devices.push(input);
-        continue;
-      }
-      const plugin = machinePlugin in input ? input[machinePlugin]() : input;
-      plugins.push(plugin);
-      await plugin.configure(setup);
-    }
-  } catch (error) {
-    await new VirtioBus(devices).close().catch(() => {});
-    // Close the stream so a bootConsole() pipe ends and releases its output.
-    boot_console_close();
-    throw error;
-  }
-  const { signal } = options;
+  const { devices = [], signal } = options;
   const bus = new VirtioBus(devices);
   /** How to end each running worker. */
   const workers = new Set<() => Promise<void>>();
@@ -193,13 +152,15 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   /** Resolves when a kill or a crash ends the wait for devices to close. */
   const interrupted = Promise.withResolvers<void>();
   let result: MachineExit | undefined;
+  let boot_console: WritableStreamDefaultWriter<Uint8Array> | undefined;
 
+  // Boot output is diagnostic, so nothing waits for it to be taken.
   const boot_console_write = (message: ArrayBuffer) => {
-    // Boot output is diagnostic and synchronous from the kernel's point of
-    // view. Discard it unless a plugin attached a reader before boot.
-    if (!boot_console_closed && boot_console.locked) {
-      boot_console_controller.enqueue(new Uint8Array(message));
-    }
+    void boot_console?.write(new Uint8Array(message)).catch(() => {});
+  };
+  const boot_console_close = () => {
+    boot_console?.releaseLock();
+    boot_console = undefined;
   };
 
   const end = (exit: MachineExit) => {
@@ -223,10 +184,25 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const kill = () => end({ reason: "kill" });
 
   const start = async (): Promise<Machine | undefined> => {
+    const initramfs_archives = Promise.all([
+      ...devices.flatMap((device) => device.initramfs ?? []),
+      ...(options.initramfs ?? []),
+    ]);
+    // Boot may fail before it gets to an archive that fails to load.
+    initramfs_archives.catch(() => {});
+    const args = [
+      "console=hvc0",
+      ...devices.flatMap((device) => device.args ?? []),
+      ...(options.args ?? []),
+    ];
     signal?.throwIfAborted();
     bus.validate();
-    const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
-    if (options.initcpio) archives.unshift(await options.initcpio);
+    boot_console = options.bootConsole?.getWriter();
+
+    const [{ sections, vmlinux, initramfs, memory: memory_type }, archives] = await Promise.all([
+      load_resources(options.kernel),
+      initramfs_archives,
+    ]);
     if (result) return;
     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
       Number(memory_type.minimum),
@@ -238,7 +214,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       "#size-cells": 1,
       chosen: {
         "rng-seed": crypto.getRandomValues(new Uint8Array(64)),
-        bootargs: `console=hvc0 ${args.join(" ")}`,
+        bootargs: args.join(" "),
         ncpus: options.cpus,
       },
       aliases: {},
@@ -420,14 +396,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       kill();
       await exited.promise;
     };
-    const machine: Machine = {
-      memory: wasm_memory,
-      exited: exited.promise,
-      close,
-      [asyncDispose]: close,
-    };
-    for (const plugin of plugins) await plugin.booted?.(machine);
-    return machine;
+    return { memory: wasm_memory, exited: exited.promise, close, [asyncDispose]: close };
   };
 
   signal?.addEventListener("abort", kill, { once: true });

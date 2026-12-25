@@ -7,7 +7,7 @@ import {
   FSError,
   type FSSetAttributes,
   fileSystemDevice,
-} from "../machine/index.ts";
+} from "./index.ts";
 import { SeekMode } from "../guest/index.ts";
 import { getdents_inode } from "../../test/assets.ts";
 import { guest_test } from "../../test/guest.ts";

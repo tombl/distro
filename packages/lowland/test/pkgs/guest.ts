@@ -16,13 +16,11 @@ import {
 } from "../../src/guest/index.ts";
 import {
   blockDevice,
-  bootMachine,
   consoleDevice,
-  type Device,
   entropyDevice,
-  type Machine,
   type VsockDevice,
-} from "../../src/machine/index.ts";
+} from "../../src/devices/index.ts";
+import { bootMachine, type Device, type Machine } from "../../src/machine/index.ts";
 import { mount_overlay } from "../../src/internal/overlay.ts";
 import { shell } from "../../src/pkgs/lib/index.ts";
 
@@ -174,7 +172,7 @@ export async function boot(
   const messages: string[] = [];
   const machine = await bootMachine({
     cpus,
-    plugins: [
+    devices: [
       agent,
       entropyDevice(),
       blockDevice(disk),
