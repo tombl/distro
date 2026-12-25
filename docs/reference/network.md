@@ -395,7 +395,8 @@ an HTTPS `Request` for the `Host` the client named and passed to `fetch`.
 The response streams back with `connection: close`. The callback controls
 the Fetch implementation and its platform policy; ambient `fetch` is never
 used, and nothing here resolves names, so route the client's traffic to
-this handler however the network allows.
+this handler however the network allows. An HTTP/1.0 request without a
+`Host` is for the address it was sent to.
 
 **Example** · Give a guest HTTPS access through the host's fetch
 

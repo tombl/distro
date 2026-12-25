@@ -222,6 +222,17 @@ describe("httpToFetch", () => {
     assert.equal(url, "https://a.test/");
   });
 
+  it("takes an HTTP/1.0 request without a Host to be for the address it came to", async () => {
+    const urls: string[] = [];
+    const handler = httpToFetch((request) => {
+      urls.push(request.url);
+      return new Response("");
+    });
+    await exchange_raw(handler, "GET /health HTTP/1.0\r\n\r\n");
+    await exchange_raw(handler, "GET /health HTTP/1.0\r\nHost: a.test\r\n\r\n");
+    assert.deepEqual(urls, ["https://10.0.0.1/health", "https://a.test/health"]);
+  });
+
   it("answers what it cannot translate with an HTTP error", async () => {
     const never = httpToFetch(() => assert.fail("fetch must not run"));
     const status = async (...request: string[]) =>
@@ -235,6 +246,10 @@ describe("httpToFetch", () => {
       "HTTP/1.1 501 Not Implemented",
     );
     assert.equal(await status("GET / HTTP/1.1\r\n\r\n"), "HTTP/1.1 400 Bad Request");
+    assert.equal(
+      await status("GET / HTTP/1.0\r\nHost: a.test\r\nHost: b.test\r\n\r\n"),
+      "HTTP/1.1 400 Bad Request",
+    );
     assert.equal(
       await status("GET / HTTP/1.1\r\nHost: a.test@evil.test\r\n\r\n"),
       "HTTP/1.1 400 Bad Request",

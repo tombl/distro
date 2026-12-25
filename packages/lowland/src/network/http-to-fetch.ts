@@ -85,7 +85,13 @@ async function exchange(
         return;
       }
       const hosts = head.rawHeaders.filter(([name]) => name.toLowerCase() === "host");
-      if (hosts.length !== 1) throw new Error("HTTP request requires one Host header");
+      let host = hosts[0]?.[1];
+      // HTTP/1.0 has no Host header, so such a request is for the address it was
+      // sent to. HAProxy checks its servers this way.
+      if (host === undefined && head.line.endsWith("HTTP/1.0"))
+        host = `${session.target.hostname}:${session.target.port}`;
+      if (host === undefined || hosts.length > 1)
+        throw new Error("HTTP request requires one Host header");
       const framing = declared_raw_body(head);
       const expectation = (head.headers.get("expect") ?? "").toLowerCase();
       if (expectation !== "" && expectation !== "100-continue") {
@@ -106,7 +112,7 @@ async function exchange(
       if ((method === "GET" || method === "HEAD") && body) {
         throw new Error(`${method} request cannot carry a Fetch body`);
       }
-      const request = new Request(request_url(hosts[0]![1], target), {
+      const request = new Request(request_url(host, target), {
         method,
         headers,
         body,
@@ -173,7 +179,8 @@ async function exchange(
  * The response streams back with `connection: close`. The callback controls
  * the Fetch implementation and its platform policy; ambient `fetch` is never
  * used, and nothing here resolves names, so route the client's traffic to
- * this handler however the network allows.
+ * this handler however the network allows. An HTTP/1.0 request without a
+ * `Host` is for the address it was sent to.
  *
  * @example Give a guest HTTPS access through the host's fetch
  * ```ts
