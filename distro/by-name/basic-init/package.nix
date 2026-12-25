@@ -46,8 +46,8 @@ let
       name,
       source ? "tests/${name}.c",
       extraFlags ? "",
-      # Raises the program's declared memory maximum above the platform's
-      # defaultMaxMemory.
+      # Raises the program's declared memory maximum above the
+      # compiler's default.
       maxMemory ? null,
       contents ? [ ],
       cpus ? 1,
@@ -196,6 +196,10 @@ in
       auxv = installedCheck { name = "auxv"; };
       boot = installedCheck { name = "boot"; };
       brk = installedCheck { name = "brk"; };
+      cancel-blocked = installedCheck {
+        name = "cancel-blocked";
+        cpus = 2;
+      };
       cancellation = installedCheck { name = "cancellation"; };
       c-cleanup = installedCheck {
         name = "c-cleanup";
@@ -245,6 +249,10 @@ in
       pty = installedCheck { name = "pty"; };
       ramfs-fallocate = installedCheck { name = "ramfs-fallocate"; };
       ramfs-truncate = installedCheck { name = "ramfs-truncate"; };
+      realloc-large = installedCheck {
+        name = "realloc-large";
+        cpus = 2;
+      };
       remote-memory = remoteMemoryCheck;
       scheduler-handoff = schedulerHandoffCheck;
       setjmp = setjmpCheck;
@@ -257,6 +265,10 @@ in
       signal-temporary-mask = installedCheck { name = "signal-temporary-mask"; };
       sigsetjmp = sigsetjmpCheck;
       sigsetjmp-handler = sigsetjmpHandlerCheck;
+      spawn-stop = installedCheck {
+        name = "spawn-stop";
+        cpus = 2;
+      };
       stdint-limits = installedCheck { name = "stdint-limits"; };
       stdio-unbuffered-proc = installedCheck { name = "stdio-unbuffered-proc"; };
       pthread-getattr-main = installedCheck { name = "pthread-getattr-main"; };
@@ -267,6 +279,11 @@ in
         source = "tests/thread-local-destructors.cpp";
       };
       threads = installedCheck { name = "threads"; };
+      thread-trap = installedCheck {
+        name = "thread-trap";
+        # Optimized, so that its recursion leaves the stack in linear memory alone.
+        extraFlags = "-O2";
+      };
       syscall-64bit-args = installedCheck {
         name = "syscall-64bit-args";
         # The test grows its memory past 2 GiB for pointers with the sign bit set.
