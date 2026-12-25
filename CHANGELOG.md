@@ -27,6 +27,9 @@
 
 ### Changed
 
+- **Breaking:** the kernel starts a program from its function table instead of
+  an exported `_start`, so guest binaries must be rebuilt. An older one fails
+  to exec with `ENOEXEC`.
 - **Breaking:** guest binaries use the standardized exnref encoding of
   WebAssembly exception handling instead of the legacy one, so browsers need
   Chrome and Edge 137, Firefox 131 or Safari 18.4 or later, and Node needs

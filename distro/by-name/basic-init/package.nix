@@ -113,41 +113,21 @@ let
     cpus = 2;
   };
 
-  moduleDefinedMemory =
-    pkgs.runCommand "module-defined-memory.wasm"
-      {
-        nativeBuildInputs = [ pkgs.wasm-tools ];
-      }
-      ''
-        mkdir -p $out/bin
-        wasm-tools parse ${./tests/module-defined-memory.wat} -o $out/bin/module-defined-memory
-        chmod 0755 $out/bin/module-defined-memory
-      '';
-
-  memoryAbiCheck = installedCheck {
-    name = "memory-abi";
-    contents = [ moduleDefinedMemory ];
-  };
-
-  vforkExecModules =
-    pkgs.runCommand "vfork-exec-modules"
-      {
-        nativeBuildInputs = [ pkgs.wasm-tools ];
-      }
-      ''
-        mkdir -p $out/bin
-        wasm-tools parse ${./tests/data-past-memory.wat} -o $out/bin/data-past-memory
-        wasm-tools parse ${./tests/start-syscall.wat} -o $out/bin/start-syscall
-        wasm-tools parse ${./tests/start-trap.wat} -o $out/bin/start-trap
-        chmod 0755 $out/bin/*
-      '';
+  # Modules that no compiler emits.
+  watModules = pkgs.runCommand "wat-modules" { nativeBuildInputs = [ pkgs.wasm-tools ]; } ''
+    mkdir -p $out/bin
+    for wat in ${src}/tests/*.wat; do
+      wasm-tools parse $wat -o $out/bin/$(basename $wat .wat)
+    done
+    chmod 0755 $out/bin/*
+  '';
 
   vforkExecCheck =
     name: cpus:
     installedCheck {
       inherit name cpus;
       source = "tests/vfork-exec.c";
-      contents = [ vforkExecModules ];
+      contents = [ watModules ];
     };
 
   initcpioPayload = pkgs.runCommand "basic-init-initcpio-payload" { } ''
@@ -234,6 +214,10 @@ in
       eventfd-unix = installedCheck { name = "eventfd-unix"; };
       epoll = installedCheck { name = "epoll"; };
       exec-args = installedCheck { name = "exec-args"; };
+      exec-refused = installedCheck {
+        name = "exec-refused";
+        contents = [ watModules ];
+      };
       futex = installedCheck { name = "futex"; };
       futex-mm = installedCheck { name = "futex-mm"; };
       initcpio = initcpioCheck;
@@ -243,7 +227,6 @@ in
       malloc-failure = installedCheck { name = "malloc-failure"; };
       malloc-thread = installedCheck { name = "malloc-thread"; };
       memfd = installedCheck { name = "memfd"; };
-      memory-abi = memoryAbiCheck;
       named-semaphore = namedSemaphoreCheck;
       proc-busy-args = installedCheck {
         name = "proc-busy-args";

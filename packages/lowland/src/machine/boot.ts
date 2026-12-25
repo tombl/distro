@@ -11,7 +11,6 @@ import {
 import type { Device } from "./device.ts";
 import { assert, unreachable } from "../assert.ts";
 import { asyncDispose, dispose } from "../disposal.ts";
-import { read_wasm_memories } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
 import {
   allocate_shared_memory,
@@ -59,18 +58,18 @@ export class MachinePanicError extends Error {
 }
 
 async function read_resources() {
-  const { bytes, module: vmlinux } = await platform.read_wasm(
-    new URL("../../vmlinux.wasm", import.meta.url),
-  );
+  const vmlinux = await platform.read_wasm(new URL("../../vmlinux.wasm", import.meta.url));
 
-  const memory = read_wasm_memories(bytes).imports[0]!.type;
   const section = (name: string) => WebAssembly.Module.customSections(vmlinux, name)[0]!;
-  const sections = JSON.parse(new TextDecoder().decode(section(".linux.sections")));
+  const {
+    memory_pages: [minimum_pages],
+    ...sections
+  } = JSON.parse(new TextDecoder().decode(section(".linux.sections")));
   const initramfs = new Uint8Array(section(".linux.initramfs"));
 
   return {
     vmlinux,
-    memory,
+    minimum_pages,
     sections,
     initramfs,
   };
@@ -190,10 +189,10 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
   const close = () => void finish();
 
   try {
-    const { sections, vmlinux, initramfs, memory: memory_type } = await load_resources();
+    const { sections, vmlinux, initramfs, minimum_pages } = await load_resources();
     const initcpio = options.initcpio ? await options.initcpio : undefined;
     const { memory: wasm_memory, maximum_pages } = allocate_shared_memory(
-      Number(memory_type.minimum),
+      minimum_pages,
       KERNEL_MEMORY_MAXIMUM_PAGES,
     );
 
@@ -346,16 +345,14 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         worker_exit: unavailable,
       }),
       user: {
-        compile_begin: unavailable,
-        compile_write: unavailable,
-        compile_end: unavailable,
-        compile_abort: unavailable,
+        compile: unavailable,
+        space_new: unavailable,
+        space_enter: unavailable,
+        space_drop: unavailable,
+        instantiate: unavailable,
         exec_handoff: unavailable,
-        exec_prepare: unavailable,
-        exec_instantiate: unavailable,
         unwind: unavailable,
         call: unavailable,
-        switch_entry: unavailable,
         call_signal_handler: unavailable,
         rethrow: unavailable,
         call_siginfo_handler: unavailable,

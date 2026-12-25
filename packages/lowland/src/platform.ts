@@ -40,7 +40,7 @@ export interface EndpointHandlers {
 
 interface Platform {
   read(url: URL): Promise<Uint8Array<ArrayBuffer>>;
-  read_wasm(url: URL): Promise<{ bytes: Uint8Array<ArrayBuffer>; module: WebAssembly.Module }>;
+  read_wasm(url: URL): Promise<WebAssembly.Module>;
   /** Starts machine/worker.ts. */
   spawn_worker(name: string): WorkerEndpoint;
   /** In a worker, the endpoint to the thread that started it. */
@@ -85,10 +85,8 @@ const web: Platform = {
     return new Uint8Array(await (await fetch_ok(url)).arrayBuffer());
   },
   async read_wasm(url) {
-    const response = await fetch_ok(url);
     // Browsers cache compiled code only for the streaming functions.
-    const module = await WebAssembly.compileStreaming(response.clone());
-    return { module, bytes: new Uint8Array(await response.arrayBuffer()) };
+    return WebAssembly.compileStreaming(await fetch_ok(url));
   },
   spawn_worker(name) {
     // Bundlers find the worker by this exact expression.
@@ -143,8 +141,7 @@ function node(process: NodeProcess): Platform {
   return {
     read,
     async read_wasm(url) {
-      const bytes = await read(url);
-      return { bytes, module: await WebAssembly.compile(bytes) };
+      return WebAssembly.compile(await read(url));
     },
     spawn_worker(name) {
       return new Worker(new URL("./machine/worker.js", import.meta.url), { name });
