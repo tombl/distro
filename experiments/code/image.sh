@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Puts the guest side of the experiment where the browser harness serves it:
+#   pnpm --filter=lowland build && pnpm --filter=@lowland/windows-tests build
+#   experiments/code/image.sh [VSCODE-TREE NODE-ROOT]
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+build() { nix build --log-format raw --no-link --print-out-paths -f experiments/code "$1" 2>/dev/null; }
+out=experiments/windows/build/host/images
+assets=packages/lowland/assets
+web=apps/site/build/windows
+guest=experiments/windows/guest
+windows=apps/site/src/windows
+
+install -Dm644 "$(build linux)/vmlinux.wasm" $assets/vmlinux.wasm
+install -Dm644 "$(build agent)" $assets/agent.cpio
+
+root=$(mktemp -d)
+trap 'chmod -R u+w "$root"; rm -rf "$root"' EXIT
+cp -a "$(build root)/." "$root"
+chmod -R u+w "$root"
+[ -z "${TESTS-}" ] || cp -a "$(build tests)/." "$root"
+chmod -R u+w "$root"
+rm -rf "$root"/{include,nix-support} "$root"/lib/*.a "$root"/usr/{include,lib/*.a}
+mkdir -p "$root"/{dev,proc,sys,tmp,root,etc,srv} "$root"/usr/{bin,share/applications,share/lowland}
+
+# The pages and scripts that packages.ts and images.ts install.
+for app in edit files pick plot preview processes terminal; do
+  cp -r "$web/$app" "$root/usr/share/$app"
+  cp "$windows/$app"/*.desktop "$root/usr/share/applications/" 2>/dev/null || true
+done
+install -D "$windows/preview/launch" "$root/usr/lib/preview/launch"
+install "$windows/preview/table" "$windows/workspace/workspace" "$root/usr/bin/"
+install "$windows/open" "$root/usr/bin/xdg-open"
+ln -s xdg-open "$root/usr/bin/open"
+install -m644 "$windows/lib/desktop.sh" "$root/usr/share/lowland/"
+cp -r "$web/www" "$root/www"
+cp -r "$guest/www/." "$root/www"
+cp -r "$web/workspace" "$root/www/workspace"
+install -D "$windows/workspace/applications.cgi" "$root/www/cgi-bin/applications"
+cp -r "$guest/README.md" "$guest/guide" "$root/root/"
+install "$guest/init.sh" "$root/init"
+install -m644 "$guest/profile" "$root/etc/profile"
+printf '[color]\n  pager = false\n' >"$root/etc/gitconfig"
+printf 'root:x:0:0:root:/root:/bin/sh\n' >"$root/etc/passwd"
+printf 'root:x:0:\n' >"$root/etc/group"
+printf '#!/bin/sh\nexec /usr/bin/workspace\n' >"$root/etc/session"
+chmod 755 "$root/etc/session"
+
+if [ $# = 2 ]; then
+  code=packages/lowland/src/pkgs/code
+  mkdir -p "$root/usr/lib"
+  cp -r "$1" "$root/usr/lib/code"
+  cp -r "$2/." "$root"
+  ln -sf /usr/bin/node "$root/usr/lib/code/node"
+  install $code/code "$root/usr/bin/code"
+  install $code/open "$root/usr/lib/code/open"
+  install -m644 $code/land.low.Code.desktop "$root/usr/share/applications/"
+fi
+
+mkdir -p $out
+rm -f $out/workspace.erofs
+nix shell nixpkgs#erofs-utils -c mkfs.erofs -zdeflate --all-root -T1 --quiet $out/workspace.erofs "$root" 2>/dev/null
+ls -la $out/workspace.erofs

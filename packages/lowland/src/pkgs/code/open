@@ -1,0 +1,105 @@
+#!/bin/sh
+# Opens VS Code in panes. Upstream's remote CLI runs this as its client command,
+# with "resources/app/out/cli.js", then the options and file:// URIs it parsed.
+port=9888
+data=$HOME/.vscode-server-oss
+
+# Neither the server nor its terminals may inherit these. With the first, `code`
+# in VS Code's own terminal would open a pane instead of using its window.
+unset VSCODE_CLIENT_COMMAND ELECTRON_RUN_AS_NODE
+
+answers() { wget -q -T 2 -O /dev/null "http://127.0.0.1:$port/version" 2>/dev/null; }
+
+start_server() {
+  mkdir -p "$data"
+  # Of several commands that start at once, one starts the server.
+  exec 9>"$data/lock"
+  flock 9
+  if ! answers; then
+    (
+      cd /
+      exec setsid /usr/lib/code/node /usr/lib/code/out/server-main.js \
+        --host 0.0.0.0 --port $port --without-connection-token \
+        --accept-server-license-terms --enable-remote-auto-shutdown \
+        --server-data-dir "$data" </dev/null >"$data/server.log" 2>&1 9>&-
+    ) &
+    until answers; do
+      if ! kill -0 $! 2>/dev/null; then
+        echo "code: the server did not start:" >&2
+        tail "$data/server.log" >&2
+        exit 1
+      fi
+      sleep 0.2
+    done
+  fi
+  exec 9>&-
+}
+
+# A file:// URI's path is percent-encoded already, but not for a query.
+path() { printf %s "${1#file://}" | sed 's/&/%26/g; s/+/%2B/g'; }
+# The same as a vscode-remote: URI in the payload's JSON, which is encoded again.
+remote() { printf %s "vscode-remote://remote${1#file://}" | sed 's/%/%25/g; s/&/%26/g; s/+/%2B/g'; }
+
+# Closing the terminal closes only the panes that a command there waits for.
+pane() {
+  if [ -n "$wait" ]; then
+    view "http://localhost:$port/?$1" &
+    views="$views $!"
+  else
+    setsid view "http://localhost:$port/?$1" </dev/null >/dev/null 2>&1 &
+  fi
+}
+
+shift
+wait='' goto='' diff='' folder='' first='' views=''
+for arg; do
+  case $arg in
+  --wait) wait=1 ;;
+  --goto) goto=',["gotoLineMode","true"]' ;;
+  --diff) diff=1 ;;
+  --verbose) set -x ;;
+  esac
+done
+
+start_server
+for arg; do
+  case $arg in
+  --folder-uri=*)
+    [ -z "$folder" ] || pane "$folder"
+    folder=folder=$(path "${arg#*=}")
+    ;;
+  --file-uri=*.code-workspace)
+    [ -z "$folder" ] || pane "$folder"
+    folder=workspace=$(path "${arg#*=}")
+    ;;
+  esac
+done
+: "${folder:=ew=true}"
+
+# A page opens one file, or two to compare. Each further file gets its own pane.
+opened=''
+for arg; do
+  case $arg in
+  --file-uri=*.code-workspace) continue ;;
+  --file-uri=*) file=$(remote "${arg#*=}") ;;
+  *) continue ;;
+  esac
+  if [ -n "$diff" ] && [ -z "$first" ]; then
+    first=$file
+    continue
+  elif [ -n "$diff" ]; then
+    entries="[\"diffFileSecondary\",\"$first\"],[\"diffFilePrimary\",\"$file\"]"
+  else
+    entries="[\"openFile\",\"$file\"]$goto"
+  fi
+  pane "$folder&payload=$(printf %s "[$entries]" | sed 's/"/%22/g')"
+  opened=1
+done
+[ -n "$opened" ] || pane "$folder"
+
+if [ -n "$wait" ]; then
+  # shellcheck disable=SC2064,SC2086 # A list of process IDs.
+  trap "kill $views; exit 130" INT TERM HUP
+  # shellcheck disable=SC2086
+  wait $views
+fi

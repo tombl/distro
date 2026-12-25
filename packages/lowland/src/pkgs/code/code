@@ -1,0 +1,4 @@
+#!/bin/sh
+# Upstream's remote CLI, unmodified. Outside VS Code, it opens a pane.
+[ -n "$VSCODE_IPC_HOOK_CLI" ] || export VSCODE_CLIENT_COMMAND=/usr/lib/code/open
+exec /usr/lib/code/bin/remote-cli/code "$@"
