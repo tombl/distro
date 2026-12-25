@@ -223,6 +223,139 @@ jobs:
           name: npm-packages
           path: npm-packages/*.tgz
           if-no-files-found: error
+      # The jobs that build packages need nothing else from Nix.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Collect what the packages are built with
+        run: |
+          nix run .#artifacts
+          node scripts/seed.ts
+          tar --zstd -cf "$RUNNER_TEMP/store.tar.zst" .cache/packages/store \
+            packages/lowland/{vmlinux.wasm,agent.img} packages/lowland/src/machine/*.wat.ts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-seed
+          path: ${{ runner.temp }}/store.tar.zst
+          compression-level: 0
+          retention-days: 7
+
+  # What many packages are built with, so that no two jobs below build it.
+  libraries:
+    name: Build libraries
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      cache: ${{ steps.packages.outputs.cache }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: packages
+        uses: ./.github/actions/packages
+      - run: node scripts/build-packages.ts make patch pkgconf perl zlib bzip2 xz zstd ncurses readline openssl
+      - uses: ./.github/actions/upload-packages
+        if: "!cancelled()"
+        with:
+          name: libraries
+
+  packages:
+    name: Build packages / ${{ matrix.shard }}
+    needs: libraries
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          cache: ${{ needs.libraries.outputs.cache }}
+      - run: node scripts/build-packages.ts --shard ${{ matrix.shard }}/6
+      - uses: ./.github/actions/upload-packages
+        if: "!cancelled()"
+        with:
+          name: ${{ matrix.shard }}
+
+  package-tests:
+    name: Test packages
+    needs:
+      - libraries
+      - packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/packages
+        with:
+          cache: ${{ needs.libraries.outputs.cache }}
+      - run: node --test packages/lowland/test/pkgs.test.ts
+
+  site:
+    name: Build site
+    needs:
+      - libraries
+      - packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: nixbuild/nix-quick-install-action@v35
+      - uses: cachix/cachix-action@v17
+        with:
+          name: linuxwasm
+          authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+      - uses: ./.github/actions/packages
+        with:
+          cache: ${{ needs.libraries.outputs.cache }}
+      - run: node apps/site/build.ts deploy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: deploy
+          if-no-files-found: error
+          retention-days: 7
+      # The next run starts from everything this one used, and nothing older.
+      - id: prune
+        name: Keep the packages for the next run
+        run: |
+          node scripts/build-packages.ts --prune
+          digest=$(find .cache/packages/store/results -type f -printf '%f\n' | sort | sha256sum | cut -c1-16)
+          echo "key=packages-$digest" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: steps.prune.outputs.key != needs.libraries.outputs.cache
+        with:
+          path: .cache/packages/store
+          key: ${{ steps.prune.outputs.key }}
+
+  site-test:
+    name: Test site
+    needs: site
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: deploy
+      - run: npm install --global pnpm@11.13.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter=@lowland/browser-tests exec playwright install --with-deps chromium
+      - run: pnpm --filter=@lowland/browser-tests test --project=site-live
 
   heavy-check:
     name: Heavy check / ${{ matrix.check }}
@@ -260,9 +393,11 @@ jobs:
     needs:
       - build
       - heavy-check
+      - package-tests
+      - site-test
     # heavy-check is skipped when every heavy check is cached.
     if: >-
-      !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
+      !cancelled() && needs.package-tests.result == 'success' && needs.site-test.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro') ||
       github.event.pull_request.head.repo.full_name == 'tombl/distro')
     # Serialize index and site updates so the production head check stays valid.
@@ -278,6 +413,10 @@ jobs:
         with:
           name: linuxwasm
           authToken: "${{secrets.CACHIX_AUTH_TOKEN}}"
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: deploy
       - name: Check production is current
         id: production
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tombl/distro'
@@ -300,7 +439,7 @@ jobs:
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{secrets.R2_SECRET_ACCESS_KEY}}
           RCLONE_CONFIG_R2_ENDPOINT: "https://7d87194d9d4af2959fb81de343dd63d9.r2.cloudflarestorage.com"
         run: |
-          apps/site/scripts/publish-apk-repo.sh
+          apps/site/scripts/publish-apk-repo.sh deploy/apk
       - name: Publish bridge site
         if: steps.production.outputs.current == 'true'
         env:
@@ -317,13 +456,13 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
         run: |
-          nix run .#wrangler-deploy
+          nix develop .#ci --command wrangler deploy --config apps/site/wrangler.toml
       - name: Deploy preview
         if: github.event_name == 'pull_request'
         env:
           CLOUDFLARE_API_TOKEN: ${{secrets.CLOUDFLARE_API_TOKEN}}
         run: |
-          output=$(nix run .#wrangler-preview -- \
+          output=$(nix develop .#ci --command wrangler versions upload --config apps/site/wrangler.toml \
             --preview-alias "pr-${{ github.event.pull_request.number }}" \
             --message "PR #${{ github.event.pull_request.number }} at ${GITHUB_SHA}" 2>&1 | tee /dev/stderr)
           {
@@ -336,8 +475,10 @@ jobs:
     needs:
       - build
       - heavy-check
+      - package-tests
+      - site-test
     if: >-
-      !cancelled() && needs.build.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
+      !cancelled() && needs.package-tests.result == 'success' && needs.site-test.result == 'success' && (needs.heavy-check.result == 'success' || needs.heavy-check.result == 'skipped') &&
       github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'tombl/distro'
     runs-on: ubuntu-24.04
     permissions:

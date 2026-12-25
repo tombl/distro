@@ -1,0 +1,28 @@
+name: Upload packages
+description: Hands what this job built to the jobs after it
+inputs:
+  name:
+    description: A name for this job's part
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        find .cache/packages/store -type f -newer "$RUNNER_TEMP/restored" -print0 |
+          tar --zstd -cf "$RUNNER_TEMP/store.tar.zst" --null --files-from -
+    - uses: actions/upload-artifact@v4
+      with:
+        name: store-${{ inputs.name }}
+        path: ${{ runner.temp }}/store.tar.zst
+        compression-level: 0
+        overwrite: true
+        retention-days: 7
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: logs-${{ inputs.name }}
+        path: .cache/packages/logs
+        include-hidden-files: true
+        overwrite: true
+        retention-days: 7

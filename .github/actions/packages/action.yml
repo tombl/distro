@@ -1,0 +1,39 @@
+name: Set up package builds
+description: >-
+  Restores the compiler, kernel and agent of this run, and every package that
+  this run or an earlier one built. Nothing here needs Nix.
+inputs:
+  cache:
+    description: The cache entry to restore. Defaults to the newest.
+    default: newest
+outputs:
+  cache:
+    description: The cache entry that it restored
+    value: ${{ steps.cache.outputs.cache-matched-key || 'none' }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 26
+        package-manager-cache: false
+    - id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: .cache/packages/store
+        key: ${{ inputs.cache }}
+        restore-keys: ${{ inputs.cache == 'newest' && 'packages-' || '' }}
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: store-*
+        path: ${{ runner.temp }}/stores
+    - shell: bash
+      run: |
+        for archive in "$RUNNER_TEMP"/stores/*/store.tar.zst; do
+          tar --zstd -xf "$archive"
+        done
+        rm -r "$RUNNER_TEMP/stores"
+        # upload-packages uploads what is newer than this.
+        touch "$RUNNER_TEMP/restored"
+        # Each worker of a machine would compile the library again.
+        echo "NODE_COMPILE_CACHE=$RUNNER_TEMP/node-compile-cache" >>"$GITHUB_ENV"

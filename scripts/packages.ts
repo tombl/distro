@@ -3,7 +3,7 @@
 // Builds the recipes of packages/lowland/src/pkgs in machines on this computer,
 // and keeps what they make in .cache.
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, totalmem } from "node:os";
 import { join } from "node:path";
 import {
@@ -11,6 +11,7 @@ import {
   build,
   type BuildEvent,
   machineExecutor,
+  type Store,
 } from "../packages/lowland/src/build/index.ts";
 import { diskStore } from "../packages/lowland/src/node/store.ts";
 
@@ -25,6 +26,38 @@ const MEMORY = 4 * 1024 ** 3;
 export const JOBS =
   Number(process.env.LOWLAND_JOBS) ||
   Math.max(1, Math.min(Math.floor(availableParallelism() / 2), Math.floor(totalmem() / MEMORY)));
+
+const store = diskStore(join(CACHE, "store"));
+/** What the builds of this program asked the store for. */
+const used = new Set<string>();
+const watched: Store = {
+  get(hash) {
+    used.add(hash);
+    return store.get(hash);
+  },
+  async put(contents) {
+    const hash = await store.put(contents);
+    used.add(hash);
+    return hash;
+  },
+  getResult(key) {
+    used.add(key);
+    return store.getResult(key);
+  },
+  putResult(key, result) {
+    used.add(key);
+    return store.putResult(key, result);
+  },
+};
+
+/** Deletes everything from the store that the builds of this program didn't use. */
+export async function prune_store() {
+  for (const kind of ["contents", "results"]) {
+    const directory = join(CACHE, "store", kind);
+    for (const name of await readdir(directory))
+      if (!used.has(name)) await rm(join(directory, name));
+  }
+}
 
 /** Builds an artifact, and writes the output of each step to a file in `.cache`. */
 export async function build_packages(artifact: Artifact, on_event?: (event: BuildEvent) => void) {
@@ -41,7 +74,7 @@ export async function build_packages(artifact: Artifact, on_event?: (event: Buil
   };
   try {
     return await build(artifact, {
-      store: diskStore(join(CACHE, "store")),
+      store: watched,
       executor: machineExecutor({ cpus: CPUS }),
       jobs: JOBS,
       onProgress(event) {
