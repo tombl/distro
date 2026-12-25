@@ -1,0 +1,50 @@
+Start without the mmap module, which Python lacks where there is no mmap().
+
+The HTTP cache maps each downloaded body from its temporary file to pass it on.
+Read it into memory instead. rich names the type in one annotation only.
+
+--- a/src/pip/_vendor/cachecontrol/filewrapper.py
++++ b/src/pip/_vendor/cachecontrol/filewrapper.py
+@@ -3,7 +3,6 @@
+ # SPDX-License-Identifier: Apache-2.0
+ from __future__ import annotations
+ 
+-import mmap
+ from tempfile import NamedTemporaryFile
+ from typing import TYPE_CHECKING, Any, Callable
+ 
+@@ -75,14 +74,8 @@
+                 # Empty file:
+                 result = b""
+             else:
+-                # Return the data without actually loading it into memory,
+-                # relying on Python's buffer API and mmap(). mmap() just gives
+-                # a view directly into the filesystem's memory cache, so it
+-                # doesn't result in duplicate memory use.
+                 self.__buf.seek(0, 0)
+-                result = memoryview(
+-                    mmap.mmap(self.__buf.fileno(), 0, access=mmap.ACCESS_READ)
+-                )
++                result = self.__buf.read()
+             self.__callback(result)
+ 
+         # We assign this to None here, because otherwise we can get into
+--- a/src/pip/_vendor/rich/progress.py
++++ b/src/pip/_vendor/rich/progress.py
+@@ -9,7 +9,6 @@
+ from datetime import timedelta
+ from io import RawIOBase, UnsupportedOperation
+ from math import ceil
+-from mmap import mmap
+ from operator import length_hint
+ from os import PathLike, stat
+ from threading import Event, RLock, Thread
+@@ -37,6 +36,8 @@
+ )
+ 
+ if TYPE_CHECKING:
++    from mmap import mmap
++
+     # Can be replaced with `from typing import Self` in Python 3.11+
+     from typing_extensions import Self  # pragma: no cover
+ 
