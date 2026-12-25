@@ -1,0 +1,6 @@
+{
+  "github.com/creack/pty@v1.1.24": "sha256-dU4lJT52pVg7gNV9Ot06/mj8TZ8qSQloqdHtqMj9iBU=",
+  "go.etcd.io/bbolt@v1.5.0": "sha256-LDUMo2r7pwe5F1KagEmwAccZFcmcFS1eJgDtS6xvvDc=",
+  "golang.org/x/net@v0.56.0": "sha256-u8l1s+yc2GiSz8UVutwSVlfhNcABYtDaXeM/bQeTBGQ=",
+  "golang.org/x/sys@v0.47.0": "sha256-zawBPdztAmKSbsKf/NpkXaOWcOYcflt2HlcraxgJuxs="
+}

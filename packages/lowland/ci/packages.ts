@@ -6,8 +6,8 @@
 //   packages.ts plan              which shards have something to build
 //   packages.ts build SHARD       build one shard's packages
 //   packages.ts collect           gather the shards' results and check them
-//   packages.ts pin FILE          make a new seed image the one packages build on
-//   packages.ts seed FILE         check a seed image against its pin, and store it
+//   packages.ts pin FILE [go]     make a new seed image the one packages build on
+//   packages.ts seed FILE [go]    check a seed image against its pin, and store it
 //   packages.ts scratch LISTING   list LOWLAND_SCRATCH in a file, for LOWLAND_RESTORED
 //
 // placesFromEnv() in store.ts lists where results come from. Also:
@@ -233,7 +233,7 @@ else if (command === "scratch" && argument && !extra.length)
   await writeFile(argument, JSON.stringify(await scratchFiles(required("LOWLAND_SCRATCH"))));
 else {
   console.error(
-    "usage: packages.ts plan | build SHARD | collect | pin FILE | seed FILE | scratch LISTING",
+    "usage: packages.ts plan | build SHARD | collect | pin FILE [go] | seed FILE [go] | scratch LISTING",
   );
   process.exitCode = 1;
 }

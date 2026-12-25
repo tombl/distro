@@ -1,6 +1,6 @@
 # What Nix builds: the compiler with its libc, the kernel, the guest agent and
-# one BusyBox, then the seed made of them. Recipes in
-# packages/lowland/src/pkgs build everything else from the seed.
+# one BusyBox, then the seeds made of them and Go. Recipes in
+# packages/lowland/src/pkgs build everything else from the seeds.
 #
 # Dependency provenance is explicit: build-platform packages come from `pkgs.*`,
 # wasm packages come from the scope by bare name. Inside the scope, `stdenv`
@@ -54,5 +54,6 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
 
     guest-agent = callPackage ./guest-agent.nix { };
     build-seed = callPackage ./seed.nix { };
+    go-seed = callPackage ./go-seed.nix { };
   }
 )

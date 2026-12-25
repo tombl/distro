@@ -11,6 +11,7 @@ import {
   tree,
 } from "../../build/value.ts";
 import { VERSION } from "../../version.ts";
+import go_pin from "./go-seed.json" with { type: "json" };
 import pin from "./seed.json" with { type: "json" };
 
 /**
@@ -34,6 +35,13 @@ function release_seed(name: string, integrity: string): Artifact {
  * The file must match the pinned digest.
  */
 export const seed: Artifact = release_seed("build-seed", pin.integrity);
+
+/**
+ * The Go compiler, its tools and the sources of the standard library, as one
+ * EROFS image built with Nix (`nix build .#go-seed`). They run without the C
+ * tools: see {@link go}.
+ */
+export const goSeed: Artifact = /* @__PURE__ */ release_seed("go-seed", go_pin.integrity);
 
 /**
  * BusyBox alone, with the commands this library's own scripts run. A step on

@@ -1,0 +1,4 @@
+diff --git a/internal/common/bolt_386.go b/internal/common/bolt_wasm32.go
+similarity index 100%
+copy from internal/common/bolt_386.go
+copy to internal/common/bolt_wasm32.go
