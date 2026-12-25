@@ -107,8 +107,9 @@ maxMemory: 1024 ** 3,
 ```
 
 Some crates take any WebAssembly target for a web page, or map files into memory. The
-ones known here are patched as they are unpacked, by exact version. If a build
-needs a different version, patch the source's `Cargo.lock`.
+ones known here are patched as they are unpacked, by exact version. A crate that
+`Cargo.lock` has at another version moves to the newest compatible one with a
+patch, and the build prints what moved. If none is compatible, add a patch.
 
 `lib.rustenv()` is a system with rustc, cargo and Clang. In a machine with
 `pkgs.caCertificates()` and a [network](networking.md), `cargo build` downloads
