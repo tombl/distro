@@ -1,8 +1,10 @@
 // Boots a guest and draws its GL streams on the canvas.
 //   ?run=es2gears&env=WIDTH=640,FRAMES=100
+//   ?clients=es2gears-wayland starts a compositor
 //   vsync=0 lets frames run free; gpu=0 leaves out virtio-gpu, so vsock carries GL
-import { blockDevice, bootMachine, gpuDevice } from "/lowland/dist/machine/index.js";
+import { blockDevice, bootMachine, gpuDevice, inputDevices } from "/lowland/dist/machine/index.js";
 import { guestAgent } from "/lowland/dist/guest/index.js";
+import { forwardInput } from "/lowland/dist/browser/display.js";
 import create from "/build/lowland-gl.mjs";
 
 const GL_PORT = 7070;
@@ -25,7 +27,9 @@ if (gpu) {
   const { renderer, sink, ...rest } = await glRenderer(canvas, { vsync });
   ({ lg, gl } = rest);
   const size = { width: Number(params.get("width") ?? 1280), height: Number(params.get("height") ?? 720) };
-  devices.push(gpuDevice({ ...size, sink, renderer }));
+  const input = (globalThis.input = inputDevices());
+  forwardInput(canvas, input);
+  devices.push(gpuDevice({ ...size, sink, renderer }), input.keyboard, input.pointer);
 } else {
   ({ lg } = await create());
   gl = lg.init(canvas);
@@ -105,5 +109,20 @@ globalThis.unpack = async (archive, directory) => {
     `mkdir -p ${directory} && tar -C ${directory} -xf /tmp/archive.tar && rm /tmp/archive.tar`]);
   if (!status.success) throw new Error(new TextDecoder().decode(stderr));
 };
+// Starts a Wayland compositor on the display, with `clients` as a shell command.
+globalThis.compositor = async (clients, env = "") => {
+  await unpack("wayland.tar", "/tmp/wayland");
+  const child = await agent.exec(["env", "XDG_RUNTIME_DIR=/tmp", "LIBSEAT_BACKEND=noop",
+    "WLR_RENDERER=gles2", "XKB_CONFIG_ROOT=/tmp/wayland/xkb", "PATH=/tmp/wayland/bin:/bin",
+    ...env.split(",").filter(Boolean), "sh", "-c", 'mkdir -p /dev/shm && mount -t tmpfs shm /dev/shm; exec tinywl -s "$0" 2>/tmp/tinywl.log', `(${clients}) 2>&1`]);
+  for (const stream of [child.stdout, child.stderr])
+    stream.pipeTo(new WritableStream({ write: (chunk) => log(new TextDecoder().decode(chunk.slice())) }));
+  child.status.then((status) => log(`tinywl: ${JSON.stringify(status)}\n`));
+};
+globalThis.sh = async (command) => {
+  const { stdout } = await agent.run(["sh", "-c", command]);
+  return new TextDecoder().decode(stdout);
+};
 globalThis.ready = true;
+if (params.has("clients")) await compositor(params.get("clients"), params.get("env") ?? "");
 if (params.has("run")) await globalThis.run(params.get("run"), params.get("env") ?? "", params.getAll("arg"));

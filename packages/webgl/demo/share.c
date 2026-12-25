@@ -219,6 +219,8 @@ int main(int argc, char **argv)
 	int failed = 0, status;
 	for (int i = 0; i < clients; i++) {
 		waitpid(pids[i], &status, 0);
+		if (status)
+			printf("client %d: status 0x%x\n", i + 1, status);
 		failed += status != 0;
 	}
 	printf("%d clients: %d of %d pixels wrong, %d clients failed, %.0f frames/s, %.0f client buffers/s\n",

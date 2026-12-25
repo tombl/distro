@@ -161,15 +161,17 @@ void gbm_bo_unmap(struct gbm_bo *bo, void *data) { (void)bo, (void)data; }
 
 /* Surfaces: buffers that eglSwapBuffers() fills in turn. */
 
-static uint32_t next_buffer(struct gbm_surface *surface, int fd)
+static uint32_t next_buffer(struct gl_window *base, int fd, int interval)
 {
+	struct gbm_surface *surface = (struct gbm_surface *)base;
+	(void)interval;
 	int i = 0;
 	while (i < GBM_BUFFERS && (surface->locked[i] || i == surface->front))
 		i++;
 	if (i == GBM_BUFFERS)
 		return 0;
 	if (!surface->buffers[i]) {
-		struct gbm_bo *bo = gbm_bo_create(surface->gbm, surface->width, surface->height,
+		struct gbm_bo *bo = gbm_bo_create(surface->gbm, base->width, base->height,
 						  surface->format, surface->flags);
 		if (!bo)
 			return 0;
@@ -191,9 +193,8 @@ struct gbm_surface *gbm_surface_create(struct gbm_device *gbm, uint32_t width, u
 		return NULL;
 	}
 	struct gbm_surface *surface = calloc(1, sizeof(*surface));
-	*surface = (struct gbm_surface){ .gbm = gbm, .width = width, .height = height,
-					 .format = format, .flags = flags, .front = -1,
-					 .next = next_buffer };
+	*surface = (struct gbm_surface){ .base = { width, height, next_buffer, NULL }, .gbm = gbm,
+					 .format = format, .flags = flags, .front = -1 };
 	return surface;
 }
 

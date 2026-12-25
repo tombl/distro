@@ -3,6 +3,7 @@
  * alpha. Drawing always has alpha; only what the config reports differs. */
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include <drm-uapi/drm_fourcc.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <poll.h>
@@ -10,24 +11,27 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "gbm-lowland.h"
+#include <gbm.h>
+#include "gl.h"
+#include "window.h"
 
 struct surface {
 	GLuint id;
 	EGLint width, height;
 	EGLContext owner; /* the context that created it on the host */
-	struct gbm_surface *gbm;
+	struct gl_window *window;
 };
 
-/* On the GBM platform a window is a gbm_surface. Otherwise it is NULL for the
+/* On GBM and Wayland a window is a gl_window. Otherwise it is NULL for the
  * default size, or Mali's fbdev_window. */
 struct fbdev_window { unsigned short width, height; };
 
 static _Thread_local EGLint error = EGL_SUCCESS;
 static _Thread_local struct surface *current_surface;
 static GLuint next_surface = 1;
+static int swap_interval = 1;
 static int display_storage, configs[2];
-static bool gbm_platform;
+static enum { FBDEV, GBM, WAYLAND } platform_type;
 #define DISPLAY ((EGLDisplay)&display_storage)
 
 static EGLBoolean fail(EGLint code) { error = code; return EGL_FALSE; }
@@ -36,15 +40,16 @@ EGLint eglGetError(void) { EGLint e = error; error = EGL_SUCCESS; return e; }
 
 EGLDisplay eglGetDisplay(EGLNativeDisplayType native)
 {
-	/* Only GBM has something to pass here. */
-	gbm_platform = native != EGL_DEFAULT_DISPLAY;
+	/* A wl_display and a gbm_device look alike here, and only the visual id
+	 * depends on which it is. */
+	platform_type = native == EGL_DEFAULT_DISPLAY ? FBDEV : GBM;
 	return DISPLAY;
 }
 
 EGLDisplay eglGetPlatformDisplay(EGLenum platform, void *native, const EGLAttrib *attribs)
 {
 	(void)native, (void)attribs;
-	gbm_platform = platform == EGL_PLATFORM_GBM_KHR;
+	platform_type = platform == EGL_PLATFORM_GBM_KHR ? GBM : platform == EGL_PLATFORM_WAYLAND_KHR ? WAYLAND : FBDEV;
 	return DISPLAY;
 }
 
@@ -66,7 +71,13 @@ EGLBoolean eglTerminate(EGLDisplay dpy) { (void)dpy; return EGL_TRUE; }
 EGLBoolean eglReleaseThread(void) { return EGL_TRUE; }
 EGLBoolean eglBindAPI(EGLenum api) { return api == EGL_OPENGL_ES_API ? EGL_TRUE : fail(EGL_BAD_PARAMETER); }
 EGLenum eglQueryAPI(void) { return EGL_OPENGL_ES_API; }
-EGLBoolean eglSwapInterval(EGLDisplay dpy, EGLint interval) { (void)dpy, (void)interval; return EGL_TRUE; }
+
+EGLBoolean eglSwapInterval(EGLDisplay dpy, EGLint interval)
+{
+	(void)dpy;
+	swap_interval = interval;
+	return EGL_TRUE;
+}
 
 const char *eglQueryString(EGLDisplay dpy, EGLint name)
 {
@@ -76,10 +87,11 @@ const char *eglQueryString(EGLDisplay dpy, EGLint name)
 	case EGL_CLIENT_APIS: return "OpenGL_ES";
 	case EGL_EXTENSIONS:
 		return dpy ? "EGL_KHR_surfaceless_context EGL_KHR_image_base EGL_KHR_no_config_context "
-			     "EGL_EXT_image_dma_buf_import EGL_KHR_fence_sync EGL_KHR_wait_sync "
+			     "EGL_EXT_image_dma_buf_import EGL_EXT_image_dma_buf_import_modifiers EGL_KHR_fence_sync EGL_KHR_wait_sync "
 			     "EGL_ANDROID_native_fence_sync"
 			   : "EGL_EXT_client_extensions EGL_EXT_platform_base EGL_KHR_platform_gbm "
-			     "EGL_MESA_platform_gbm EGL_MESA_platform_surfaceless";
+			     "EGL_MESA_platform_gbm EGL_KHR_platform_wayland EGL_EXT_platform_wayland "
+			     "EGL_MESA_platform_surfaceless";
 	}
 	fail(EGL_BAD_PARAMETER);
 	return NULL;
@@ -97,7 +109,7 @@ EGLBoolean eglGetConfigAttrib(EGLDisplay dpy, EGLConfig config, EGLint attribute
 	case EGL_DEPTH_SIZE: *value = 24; break;
 	case EGL_CONFIG_ID: *value = alpha ? 1 : 2; break;
 	case EGL_NATIVE_VISUAL_ID:
-		*value = !gbm_platform ? 0 : alpha ? GBM_FORMAT_ARGB8888 : GBM_FORMAT_XRGB8888;
+		*value = platform_type != GBM ? 0 : alpha ? GBM_FORMAT_ARGB8888 : GBM_FORMAT_XRGB8888;
 		break;
 	case EGL_CONFIG_CAVEAT: case EGL_TRANSPARENT_TYPE: *value = EGL_NONE; break;
 	case EGL_COLOR_BUFFER_TYPE: *value = EGL_RGB_BUFFER; break;
@@ -197,10 +209,10 @@ EGLSurface eglCreateWindowSurface(EGLDisplay dpy, EGLConfig config, EGLNativeWin
 {
 	const struct fbdev_window *fbdev = (const void *)window;
 	(void)dpy, (void)config, (void)attribs;
-	if (gbm_platform) {
-		struct gbm_surface *gbm = (void *)window;
-		struct surface *surface = create_surface(gbm->width, gbm->height);
-		surface->gbm = gbm;
+	if (platform_type != FBDEV) {
+		struct gl_window *native = (void *)window;
+		struct surface *surface = create_surface(native->width, native->height);
+		surface->window = native;
 		return surface;
 	}
 	return fbdev ? create_surface(fbdev->width, fbdev->height) : create_surface(1280, 720);
@@ -288,11 +300,26 @@ EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface handle)
 	(void)dpy;
 	if (!gl_current() || handle != current_surface)
 		return fail(EGL_BAD_SURFACE);
-	uint32_t resource = 0;
-	struct gbm_surface *gbm = current_surface->gbm;
-	if (gbm && !(resource = gbm->next(gbm, gl_current()->transport->drm_fd)))
+	struct surface *surface = current_surface;
+	struct gl_window *window = surface->window;
+	if (!window) {
+		gl_swap(gl_current(), surface->id, 0);
+		return EGL_TRUE;
+	}
+	int width = window->width, height = window->height;
+	uint32_t resource = window->next(window, gl_current()->transport->drm_fd, swap_interval);
+	if (!resource)
 		return fail(EGL_BAD_ALLOC);
-	gl_swap(gl_current(), current_surface->id, resource);
+	gl_swap(gl_current(), surface->id, resource);
+	if (window->swapped)
+		window->swapped(window);
+	if (surface->width != width || surface->height != height) {
+		surface->width = width;
+		surface->height = height;
+		gl_destroy_surface(surface->id);
+		gl_surface(surface->id, width, height);
+		gl_bind_surface(surface->id);
+	}
 	return EGL_TRUE;
 }
 
@@ -315,22 +342,45 @@ EGLBoolean eglWaitNative(EGLint engine) { (void)engine; return EGL_TRUE; }
 
 static EGLImage create_image(EGLenum target, const EGLint *attribs)
 {
-	struct gl_context *gl = gl_current();
 	int dmabuf = -1;
 	for (; attribs && *attribs != EGL_NONE; attribs += 2)
 		if (attribs[0] == EGL_DMA_BUF_PLANE0_FD_EXT)
-			dmabuf = attribs[1];
-	int fd = gl ? gl->transport->drm_fd : -1;
-	uint32_t resource, handle = 0;
-	if (target == EGL_LINUX_DMA_BUF_EXT && dmabuf >= 0 && fd >= 0)
-		handle = gl_drm_import(fd, dmabuf, &resource);
-	if (!handle) {
+			dmabuf = fcntl(attribs[1], F_DUPFD_CLOEXEC, 0);
+	if (target != EGL_LINUX_DMA_BUF_EXT || dmabuf < 0) {
 		fail(EGL_BAD_PARAMETER);
 		return EGL_NO_IMAGE;
 	}
 	struct gl_image *image = malloc(sizeof(*image));
-	*image = (struct gl_image){ fd, handle, resource };
+	*image = (struct gl_image){ .dmabuf = dmabuf };
 	return image;
+}
+
+/* The host reads these formats' bytes only from its own buffers, so their order
+ * in memory never shows. */
+static const EGLint formats[] = { DRM_FORMAT_ARGB8888, DRM_FORMAT_XRGB8888, DRM_FORMAT_ABGR8888,
+				  DRM_FORMAT_XBGR8888 };
+
+static EGLBoolean query_formats(EGLDisplay dpy, EGLint size, EGLint *out, EGLint *count)
+{
+	(void)dpy;
+	*count = sizeof(formats) / sizeof(*formats);
+	if (size && size < *count)
+		*count = size;
+	if (size)
+		memcpy(out, formats, *count * sizeof(*formats));
+	return EGL_TRUE;
+}
+
+static EGLBoolean query_modifiers(EGLDisplay dpy, EGLint format, EGLint size, EGLuint64KHR *modifiers,
+				  EGLBoolean *external_only, EGLint *count)
+{
+	(void)dpy, (void)format;
+	*count = 1;
+	if (size && modifiers)
+		modifiers[0] = DRM_FORMAT_MOD_LINEAR;
+	if (size && external_only)
+		external_only[0] = EGL_FALSE;
+	return EGL_TRUE;
 }
 
 static EGLImage create_image_khr(EGLDisplay dpy, EGLContext context, EGLenum target,
@@ -354,7 +404,9 @@ EGLBoolean eglDestroyImage(EGLDisplay dpy, EGLImage handle)
 	/* Commands that name the resource must reach the host first. */
 	if (gl_current())
 		gl_flush_batch(gl_current(), 0);
-	gl_drm_close(image->fd, image->handle);
+	if (image->handle)
+		gl_drm_close(image->fd, image->handle);
+	close(image->dmabuf);
 	free(image);
 	return EGL_TRUE;
 }
@@ -448,6 +500,9 @@ __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char *name)
 		{ "eglDestroySyncKHR", (void *)eglDestroySync },
 		{ "eglClientWaitSyncKHR", (void *)eglClientWaitSync },
 		{ "eglWaitSyncKHR", (void *)eglWaitSync },
+		{ "eglQueryDmaBufFormatsEXT", (void *)query_formats },
+		{ "eglQueryDmaBufModifiersEXT", (void *)query_modifiers },
+		{ "eglCreatePlatformWindowSurfaceEXT", (void *)eglCreatePlatformWindowSurface },
 		{ "eglDupNativeFenceFDANDROID", (void *)dup_native_fence_fd },
 		{ "eglGetPlatformDisplayEXT", (void *)get_platform_display_ext },
 	};

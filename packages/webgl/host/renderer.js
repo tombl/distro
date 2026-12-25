@@ -11,6 +11,17 @@ export async function glRenderer(canvas, { vsync = true } = {}) {
   const gl = lg.init(canvas);
   const clients = new Map();
   const next_frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+  // Browsers queue GPU work without limit, and then block the page. So a batch
+  // is not done until at most BEHIND earlier ones are unfinished on the GPU,
+  // which holds up a guest once the virtqueue is full of batches.
+  const BEHIND = 8;
+  const fences = [];
+  const catch_up = async () => {
+    while (fences.length > BEHIND) {
+      if (gl.getSyncParameter(fences[0], gl.SYNC_STATUS) === gl.SIGNALED) gl.deleteSync(fences.shift());
+      else await new Promise((resolve) => setTimeout(resolve));
+    }
+  };
   const renderer = {
     capset: 63,
     create_context(id) {
@@ -39,6 +50,9 @@ export async function glRenderer(canvas, { vsync = true } = {}) {
       const reply = lg.run(clients.get(context), lg.staging + 8, length - 8, reply_length);
       if (reply_length) buffer(reply_resource).write(0, reply);
       if (vsync && lg.frames !== frames) return next_frame();
+      fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+      gl.flush();
+      if (fences.length > BEHIND) return catch_up();
     },
     present(id) {
       const { framebuffer, width, height } = lg.resources.get(id);

@@ -246,6 +246,10 @@ addToLibrary({
       for (const id of [...client.surfaces.keys()]) _lgDestroySurface(id);
       gl.deleteVertexArray(client.vao);
       lg.reset(client);
+      // Leave no error for another client. Between live clients an error can
+      // still reach the wrong one: asking at every switch would stall the page.
+      while (gl.getError());
+      GL.lastError = 0;
       lg.client = null;
     },
 
@@ -330,6 +334,20 @@ addToLibrary({
   // WebGL limits loops and indexing in GLSL ES 1.00 to what its specification
   // requires, while OpenGL ES drivers take more, so compile old shaders as
   // GLSL ES 3.00. The original is the fallback when the translation fails.
+  // External textures are ordinary ones here.
+  $lg_target: (p) => { if (HEAP32[p + 1] === 0x8d65) HEAP32[p + 1] = 0x0de1; },
+  // WebGL has no BGRA, so swaps the channels of an upload's inline pixels.
+  $lg_bgra: (p, length) => {
+    if (HEAP32[p + 7] !== 0x80e1) return;
+    HEAP32[p + 7] = 0x1908;
+    if (HEAP32[p + 3] === 0x80e1) HEAP32[p + 3] = 0x1908;
+    const offset = HEAP32[p + 10];
+    if (HEAP32[p + 9] === 0 || !offset) return;
+    for (let i = p + (offset >> 2); i < p + length; i++) {
+      const pixel = HEAPU32[i];
+      HEAPU32[i] = (pixel & 0xff00ff00) | ((pixel >>> 16) & 0xff) | ((pixel & 0xff) << 16);
+    }
+  },
   $lg_translate: (shader) => {
     const source = shader.original;
     const version = /^\s*#version\s+(\d+)/m.exec(source);
@@ -342,7 +360,7 @@ addToLibrary({
       "#define texture2DProj textureProj", "#define texture2DLod textureLod",
       "#define texture2DLodEXT textureLod", "#define texture2DProjLod textureProjLod",
       "#define textureCubeLod textureLod", "#define textureCubeLodEXT textureLod",
-      "#define texture2DGradEXT textureGrad", "#define lg_derivatives 1"];
+      "#define texture2DGradEXT textureGrad", "#define samplerExternalOES sampler2D", "#define lg_derivatives 1"];
     if (fragment) {
       defines.push("#define varying in", "#define gl_FragDepthEXT gl_FragDepth");
       if (/\bgl_FragData\b/.test(code)) {
@@ -425,7 +443,8 @@ addToLibrary({
   $webglGetExtensions: () => {
     const names = getEmscriptenSupportedExtensions(GLctx);
     return [...names, ...names.map((name) => `GL_${name}`), "GL_OES_mapbuffer",
-      "GL_OES_depth_texture", "GL_OES_standard_derivatives", "GL_OES_EGL_image"];
+      "GL_OES_depth_texture", "GL_OES_standard_derivatives", "GL_OES_EGL_image", "GL_OES_EGL_image_external",
+      "GL_EXT_texture_format_BGRA8888", "GL_EXT_unpack_subimage"];
   },
   lgGetBufferSubData: (target, offset, size, out) =>
     GLctx.getBufferSubData(target, offset, HEAPU8, out, size),

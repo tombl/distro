@@ -36,7 +36,7 @@ int main(void)
 	glGenTextures(1, &texture);
 	glBindTexture(GL_TEXTURE_2D, texture);
 	glFlush();
-	struct gl_image forged = { .resource = resource };
+	struct gl_image forged = { .fd = gl_current()->transport->drm_fd, .handle = 1, .resource = resource };
 	glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, &forged);
 	glFlush();
 	glGenFramebuffers(1, &framebuffer);

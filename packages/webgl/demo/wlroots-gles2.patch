@@ -1,0 +1,128 @@
+diff --git a/backend/drm/gen_pnpids.sh b/backend/drm/gen_pnpids.sh
+old mode 100644
+new mode 100755
+diff --git a/release.sh b/release.sh
+old mode 100644
+new mode 100755
+diff --git a/render/gles2/shaders/check.sh b/render/gles2/shaders/check.sh
+old mode 100644
+new mode 100755
+diff --git a/render/gles2/shaders/embed.sh b/render/gles2/shaders/embed.sh
+old mode 100644
+new mode 100755
+diff --git a/render/gles2/texture.c b/render/gles2/texture.c
+index 9a967eb..f0c59da 100644
+--- a/render/gles2/texture.c
++++ b/render/gles2/texture.c
+@@ -12,6 +12,7 @@
+ #include <wlr/util/log.h>
+ #include "render/egl.h"
+ #include "render/gles2.h"
++#include "render/pixman.h"
+ #include "render/pixel_format.h"
+ 
+ static const struct wlr_texture_impl texture_impl;
+@@ -27,6 +28,36 @@ struct wlr_gles2_texture *gles2_get_texture(
+ 	return texture;
+ }
+ 
++/**
++ * Like wlr_buffer_begin_data_ptr_access() for reading, but copies the rows from
++ * y1 up to y2 of shared memory, which can't be mapped, to private memory.
++ */
++static bool begin_read(struct wlr_buffer *buffer, int y1, int y2, void **copy,
++		void **data, uint32_t *format, size_t *stride) {
++	*copy = NULL;
++	struct wlr_shm_attributes shm;
++	if (!wlr_buffer_get_shm(buffer, &shm)) {
++		return wlr_buffer_begin_data_ptr_access(buffer,
++			WLR_BUFFER_DATA_PTR_ACCESS_READ, data, format, stride);
++	}
++	*copy = *data = malloc((size_t)shm.height * shm.stride);
++	*format = shm.format;
++	*stride = shm.stride;
++	if (*copy == NULL || !copy_shm_rows(&shm, *copy, y1, y2, false)) {
++		free(*copy);
++		return false;
++	}
++	return true;
++}
++
++static void end_read(struct wlr_buffer *buffer, void *copy) {
++	if (copy != NULL) {
++		free(copy);
++	} else {
++		wlr_buffer_end_data_ptr_access(buffer);
++	}
++}
++
+ static bool gles2_texture_update_from_buffer(struct wlr_texture *wlr_texture,
+ 		struct wlr_buffer *buffer, const pixman_region32_t *damage) {
+ 	struct wlr_gles2_texture *texture = gles2_get_texture(wlr_texture);
+@@ -35,16 +66,16 @@ static bool gles2_texture_update_from_buffer(struct wlr_texture *wlr_texture,
+ 		return false;
+ 	}
+ 
+-	void *data;
++	void *copy, *data;
+ 	uint32_t format;
+ 	size_t stride;
+-	if (!wlr_buffer_begin_data_ptr_access(buffer,
+-			WLR_BUFFER_DATA_PTR_ACCESS_READ, &data, &format, &stride)) {
++	const pixman_box32_t *extents = pixman_region32_extents(damage);
++	if (!begin_read(buffer, extents->y1, extents->y2, &copy, &data, &format, &stride)) {
+ 		return false;
+ 	}
+ 
+ 	if (format != texture->drm_format) {
+-		wlr_buffer_end_data_ptr_access(buffer);
++		end_read(buffer, copy);
+ 		return false;
+ 	}
+ 
+@@ -56,13 +87,13 @@ static bool gles2_texture_update_from_buffer(struct wlr_texture *wlr_texture,
+ 		drm_get_pixel_format_info(texture->drm_format);
+ 	assert(drm_fmt);
+ 	if (pixel_format_info_pixels_per_block(drm_fmt) != 1) {
+-		wlr_buffer_end_data_ptr_access(buffer);
++		end_read(buffer, copy);
+ 		wlr_log(WLR_ERROR, "Cannot update texture: block formats are not supported");
+ 		return false;
+ 	}
+ 
+ 	if (!pixel_format_info_check_stride(drm_fmt, stride, buffer->width)) {
+-		wlr_buffer_end_data_ptr_access(buffer);
++		end_read(buffer, copy);
+ 		return false;
+ 	}
+ 
+@@ -99,7 +130,7 @@ static bool gles2_texture_update_from_buffer(struct wlr_texture *wlr_texture,
+ 
+ 	wlr_egl_restore_context(&prev_ctx);
+ 
+-	wlr_buffer_end_data_ptr_access(buffer);
++	end_read(buffer, copy);
+ 
+ 	return true;
+ }
+@@ -412,17 +443,16 @@ struct wlr_texture *gles2_texture_from_buffer(struct wlr_renderer *wlr_renderer,
+ 		struct wlr_buffer *buffer) {
+ 	struct wlr_gles2_renderer *renderer = gles2_get_renderer(wlr_renderer);
+ 
+-	void *data;
++	void *copy, *data;
+ 	uint32_t format;
+ 	size_t stride;
+ 	struct wlr_dmabuf_attributes dmabuf;
+ 	if (wlr_buffer_get_dmabuf(buffer, &dmabuf)) {
+ 		return gles2_texture_from_dmabuf(renderer, buffer, &dmabuf);
+-	} else if (wlr_buffer_begin_data_ptr_access(buffer,
+-			WLR_BUFFER_DATA_PTR_ACCESS_READ, &data, &format, &stride)) {
++	} else if (begin_read(buffer, 0, buffer->height, &copy, &data, &format, &stride)) {
+ 		struct wlr_texture *tex = gles2_texture_from_pixels(wlr_renderer,
+ 			format, stride, buffer->width, buffer->height, data);
+-		wlr_buffer_end_data_ptr_access(buffer);
++		end_read(buffer, copy);
+ 		return tex;
+ 	} else {
+ 		return NULL;

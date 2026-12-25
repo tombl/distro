@@ -12,6 +12,7 @@
 #include <linux/memfd.h>
 #include <linux/udmabuf.h>
 #include <poll.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -47,14 +48,57 @@ static void close_handle(int fd, uint32_t handle)
 		drm_ioctl(fd, DRM_IOCTL_GEM_CLOSE, &(struct drm_gem_close){ .handle = handle });
 }
 
+struct handle {
+	int fd, users;
+	uint32_t handle;
+	struct handle *next;
+};
+static struct handle *handles;
+static pthread_mutex_t handles_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static struct handle **find_handle(int fd, uint32_t handle)
+{
+	struct handle **slot = &handles;
+	while (*slot && ((*slot)->fd != fd || (*slot)->handle != handle))
+		slot = &(*slot)->next;
+	return slot;
+}
+
+static void use_handle(int fd, uint32_t handle)
+{
+	struct handle **slot = find_handle(fd, handle);
+	if (!*slot) {
+		*slot = malloc(sizeof(**slot));
+		**slot = (struct handle){ .fd = fd, .handle = handle };
+	}
+	(*slot)->users++;
+}
+
+void gl_drm_close(int fd, uint32_t handle)
+{
+	pthread_mutex_lock(&handles_lock);
+	struct handle **slot = find_handle(fd, handle), *found = *slot;
+	if (found && !--found->users) {
+		*slot = found->next;
+		free(found);
+		close_handle(fd, handle);
+	}
+	pthread_mutex_unlock(&handles_lock);
+}
+
 uint32_t gl_drm_import(int fd, int dmabuf, uint32_t *resource)
 {
 	struct drm_prime_handle prime = { .fd = dmabuf };
-	if (drm_ioctl(fd, DRM_IOCTL_PRIME_FD_TO_HANDLE, &prime))
+	pthread_mutex_lock(&handles_lock);
+	int failed = drm_ioctl(fd, DRM_IOCTL_PRIME_FD_TO_HANDLE, &prime);
+	if (!failed)
+		use_handle(fd, prime.handle);
+	pthread_mutex_unlock(&handles_lock);
+	if (failed)
 		return 0;
 	struct drm_virtgpu_resource_info info = { .bo_handle = prime.handle };
 	if (drm_ioctl(fd, DRM_IOCTL_VIRTGPU_RESOURCE_INFO, &info)) {
-		close_handle(fd, prime.handle);
+		gl_drm_close(fd, prime.handle);
 		return 0;
 	}
 	*resource = info.res_handle;
@@ -63,14 +107,19 @@ uint32_t gl_drm_import(int fd, int dmabuf, uint32_t *resource)
 
 uint32_t gl_drm_create(int fd, uint32_t width, uint32_t height, uint32_t format, uint32_t *resource)
 {
-	/* The host has the pixels, so the kernel's own pages for it are unused:
-	 * leaving the size out makes it allocate the least. */
+	/* The host has the pixels, so the kernel's own pages for them are wasted.
+	 * But compositors compare the dma-buf's size with its stride and height.
+	 * A HOST3D blob would have a size without pages. */
 	struct drm_virtgpu_resource_create create = {
 		.target = 2, .format = format, .width = width, .height = height,
 		.depth = 1, .array_size = 1, .stride = width * 4,
+		.size = width * height * 4,
 	};
 	if (drm_ioctl(fd, DRM_IOCTL_VIRTGPU_RESOURCE_CREATE, &create))
 		return 0;
+	pthread_mutex_lock(&handles_lock);
+	use_handle(fd, create.bo_handle);
+	pthread_mutex_unlock(&handles_lock);
 	*resource = create.res_handle;
 	return create.bo_handle;
 }
@@ -80,8 +129,6 @@ int gl_drm_export(int fd, uint32_t handle)
 	struct drm_prime_handle prime = { .handle = handle, .flags = DRM_CLOEXEC | DRM_RDWR };
 	return drm_ioctl(fd, DRM_IOCTL_PRIME_HANDLE_TO_FD, &prime) ? -1 : prime.fd;
 }
-
-void gl_drm_close(int fd, uint32_t handle) { close_handle(fd, handle); }
 
 static int grow_reply(struct drm_transport *t, uint32_t need)
 {
@@ -103,7 +150,8 @@ static int grow_reply(struct drm_transport *t, uint32_t need)
 			close(memory);
 		return -1;
 	}
-	close_handle(t->fd, t->reply_handle);
+	if (t->reply_handle)
+		gl_drm_close(t->fd, t->reply_handle);
 	if (t->reply_fd >= 0)
 		close(t->reply_fd);
 	t->reply_fd = memory;

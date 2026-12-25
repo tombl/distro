@@ -710,15 +710,35 @@ int gl_fence(struct gl_context *gl)
 	return fd;
 }
 
+static GLuint image_resource(struct gl_image *image)
+{
+	int fd = current->transport->drm_fd;
+	if (image->handle && image->fd != fd) {
+		gl_drm_close(image->fd, image->handle);
+		image->handle = 0;
+	}
+	if (!image->handle) {
+		image->fd = fd;
+		image->handle = gl_drm_import(fd, image->dmabuf, &image->resource);
+	}
+	if (!image->handle)
+		current->error = GL_INVALID_OPERATION;
+	return image->handle ? image->resource : 0;
+}
+
 GL_APICALL void GL_APIENTRY glEGLImageTargetTexture2DOES(GLenum target, GLeglImageOES image)
 {
-	enc_lgImageTexture(target, ((struct gl_image *)image)->resource);
+	GLuint resource = image_resource(image);
+	if (resource)
+		enc_lgImageTexture(target, resource);
 }
 
 GL_APICALL void GL_APIENTRY glEGLImageTargetRenderbufferStorageOES(GLenum target, GLeglImageOES image)
 {
 	(void)target;
-	enc_lgImageRenderbuffer(((struct gl_image *)image)->resource);
+	GLuint resource = image_resource(image);
+	if (resource)
+		enc_lgImageRenderbuffer(resource);
 }
 
 static const struct { const char *name; void *proc; } procs[] = {

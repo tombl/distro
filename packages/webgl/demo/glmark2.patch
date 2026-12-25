@@ -56,14 +56,14 @@ index 0000000..45c3005
 +
 +#endif /* GLMARK2_NATIVE_STATE_FBDEV_H_ */
 diff --git a/src/shared-library.cpp b/src/shared-library.cpp
-index 8fd6292..3de0b27 100644
+index 8fd6292..7f3e7f4 100644
 --- a/src/shared-library.cpp
 +++ b/src/shared-library.cpp
 @@ -25,6 +25,12 @@
  
  #if defined(WIN32)
  #include <windows.h>
-+#elif GLMARK2_USE_FBDEV
++#elif defined(__wasm__)
 +/* EGL and GLES are linked in. */
 +extern "C" void *eglGetProcAddress(const char *);
 +#define dlopen(name, flags) (static_cast<void*>(this))

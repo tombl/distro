@@ -27,15 +27,17 @@ struct gl_transport {
 struct gl_transport *gl_transport_open(void);
 struct gl_transport *gl_drm_open(void);
 
-/* Buffers that processes share. Each returns a GEM handle, or 0. */
+/* Buffers that processes share. Each returns a GEM handle, or 0. Importing a
+ * buffer that `fd` already has gives the same handle, so they are counted. */
 uint32_t gl_drm_create(int fd, uint32_t width, uint32_t height, uint32_t format, uint32_t *resource);
 uint32_t gl_drm_import(int fd, int dmabuf, uint32_t *resource);
 int gl_drm_export(int fd, uint32_t handle);
 void gl_drm_close(int fd, uint32_t handle);
 
-/* What EGLImage points to: a host resource, held by a GEM handle. */
+/* What EGLImage points to. A context imports the dma-buf when it first uses the
+ * image, because programs create images with no context current. */
 struct gl_image {
-	int fd;
+	int dmabuf, fd;
 	uint32_t handle, resource;
 };
 

@@ -223,9 +223,11 @@ function host_case({ name, ret, args, opcode }) {
   });
   // OpenGL ES 2 extensions pass unsized formats, which WebGL2 wants sized.
   if (name === "glTexImage2D") values[2] = `lg_sized(${values[2]}, ${values[6]}, ${values[7]})`;
+  const before = /^(glBindTexture|glTexParameter\w+|lgImageTexture)$/.test(name) ? "lg_target(p); "
+    : /^glTex(Sub)?Image2D$/.test(name) ? "lg_bgra(p, header >>> 10); " : "";
   const call = `_${name}(${values.join(", ")})`;
   const body = ret === "void" ? `${call};` : `HEAP32[reply >> 2] = ${call};`;
-  return `      case ${opcode}: ${body}${STATE.has(name) ? ` if (record) lg.record(lg.client, "${name}", p, header >>> 10);` : ""} break;`;
+  return `      case ${opcode}: ${before}${body}${STATE.has(name) ? ` if (record) lg.record(lg.client, "${name}", p, header >>> 10);` : ""} break;`;
 }
 
 writeFileSync(guest_path, [
@@ -252,7 +254,7 @@ addToLibrary({
   // Runs the commands in words [p, end). Results go to \`reply\`, a byte
   // address. Returns the number of commands run. \`record\` remembers those
   // that set state.
-  $lg_decode__deps: ["$lg", "$lg_state_key", "$lg_pointer", "$lg_out", "$lg_u64", "$lg_sized", ${guest_names.map((n) => `"${n}"`).join(", ")}],
+  $lg_decode__deps: ["$lg", "$lg_state_key", "$lg_pointer", "$lg_out", "$lg_u64", "$lg_sized", "$lg_target", "$lg_bgra", ${guest_names.map((n) => `"${n}"`).join(", ")}],
   $lg_decode: (p, end, reply, record) => {
     let count = 0;
     while (p < end) try {
