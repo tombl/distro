@@ -47,10 +47,11 @@ export async function glRenderer(canvas, { vsync = true } = {}) {
       clients.get(context).resources.delete(id);
     },
     submit(context, commands, buffer) {
-      const length = lg.stage(commands);
+      const client = clients.get(context);
+      const length = lg.stage(client, commands);
       const [reply_resource, reply_length] = lg.header();
       const frames = lg.frames;
-      const reply = lg.run(clients.get(context), lg.staging + 8, length - 8, reply_length);
+      const reply = lg.run(client, lg.staging + 8, length - 8, reply_length);
       if (reply_length) buffer(reply_resource).write(0, reply);
       if (vsync && lg.frames !== frames) return next_frame();
       fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));

@@ -6,6 +6,9 @@
 // on one WebGL2 context. Each has its own object tables, which keep clients
 // from naming each other's objects, and its own state, which is replayed when
 // the stream switches clients.
+//
+// Commands hold offsets that nothing checks, so each client also has its own
+// heap. A bad offset reaches only what that client sent and received.
 addToLibrary({
   $lg__deps: ["$GL", "$lg_decode", "$lg_names", "$lg_state_key", "malloc", "glUseProgram"],
   $lg__postset: "Module['lg'] = lg;",
@@ -45,16 +48,35 @@ addToLibrary({
       if (!handle) throw new Error("WebGL2 is not available");
       GL.makeContextCurrent(handle);
       lg.canvas = canvas;
+      lg.heap = HEAPU8.buffer;
       lg.staging = _malloc(lg.STAGING);
       lg.reply = _malloc(lg.REPLY);
       return GLctx;
     },
 
-    create() {
+    // Makes a client's heap the one that the library reads and writes.
+    use({ heap }) {
+      if (HEAPU8.buffer === heap) return;
+      HEAP8 = new Int8Array(heap);
+      HEAPU8 = new Uint8Array(heap);
+      HEAP16 = new Int16Array(heap);
+      HEAPU16 = new Uint16Array(heap);
+      HEAP32 = new Int32Array(heap);
+      HEAPU32 = new Uint32Array(heap);
+      HEAPF32 = new Float32Array(heap);
+    },
+
+    create(heap = new ArrayBuffer(lg.heap.byteLength)) {
       const tables = Object.fromEntries(lg.TABLES.map((name) => [name, []]));
       // `state` maps a piece of context state to the last command that set it,
       // oldest first. `vao` stands in for the default vertex array.
       const client = {
+        // As large as the module's own, whose addresses it shares. Throws a
+        // RangeError, which the guest's eglCreateContext() reports, when the
+        // browser has no memory left.
+        heap,
+        // Strings that the library keeps in the heap.
+        strings: { stringCache: {}, stringiCache: {} },
         tables,
         state: new Map(),
         units: new Map(),
@@ -74,7 +96,8 @@ addToLibrary({
       lg.switches++;
       const old = lg.client;
       lg.client = client;
-      Object.assign(GL, client.tables);
+      lg.use(client);
+      Object.assign(GL, client.tables, client.strings);
       const gl = GLctx;
       if (old) lg.reset(old);
       gl.bindFramebuffer(0x8d40, client.surface?.framebuffer ?? null);
@@ -164,11 +187,13 @@ addToLibrary({
     // Runs one batch and returns its reply, a view that the next batch reuses.
     execute(client, batch, reply_length) {
       if (batch.byteLength > lg.STAGING) throw new Error("GL batch is too large");
+      lg.use(client);
       HEAPU8.set(batch, lg.staging);
       return lg.run(client, lg.staging, batch.byteLength, reply_length);
     },
-    // Copies chunks to the staging area and returns their length.
-    stage(chunks) {
+    // Copies chunks to the client's staging area and returns their length.
+    stage(client, chunks) {
+      lg.use(client);
       let length = 0;
       for (const chunk of chunks) {
         if (length + chunk.byteLength > lg.STAGING) throw new RangeError("GL batch is too large");
@@ -266,7 +291,7 @@ addToLibrary({
     },
     // Shows pixels drawn by the guest's CPU.
     show_picture({ width, height, data }, { x, y, width: w, height: h }) {
-      lg.host ??= lg.create();
+      lg.host ??= lg.create(lg.heap);
       lg.enter(lg.host);
       if (lg.picture?.width !== width || lg.picture.height !== height) {
         if (lg.picture) lg.destroy_resource(-1);
@@ -330,6 +355,7 @@ addToLibrary({
       while (gl.getError());
       GL.lastError = 0;
       lg.client = null;
+      lg.use(lg); // so that the client's heap can be collected
     },
 
     generate(n, names, table, create) {

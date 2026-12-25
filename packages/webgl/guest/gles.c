@@ -662,6 +662,14 @@ struct gl_context *gl_context_create(void)
 	gl->next_name = 1;
 	gl->pack.alignment = gl->unpack.alignment = 4;
 	gl->vao = &gl->default_vao;
+	/* The kernel does not say when the host could not make the context, but
+	 * then nothing answers. */
+	uint32_t command = OP_lgSync | 1 << 10, reply[2] = { 0 };
+	if (gl->transport->submit(gl->transport, &command, sizeof(command), sizeof(reply)) ||
+	    gl->transport->receive(gl->transport, reply, sizeof(reply)) || reply[0] != 1) {
+		gl_context_destroy(gl);
+		return NULL;
+	}
 	return gl;
 }
 

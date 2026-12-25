@@ -11,6 +11,8 @@ $cc -o ../build/es2gears "$MESA_DEMOS/src/egl/opengles2/es2gears.c" "$MESA_DEMOS
 $cc -o ../build/bench bench.c $libs
 $cc -o ../build/share share.c $libs
 $cc -I../guest -o ../build/isolation isolation.c $libs
+$cc -I../guest -o ../build/leak leak.c $libs
+$cc -o ../build/contexts contexts.c $libs
 if [ -n "${WAYLAND:-}" ]; then
   xml=$WAYLAND_PROTOCOLS/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
   wayland-scanner client-header "$xml" ../build/xdg-shell-client-protocol.h
