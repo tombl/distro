@@ -9,8 +9,11 @@
 #include "src/compiler/turboshaft/wasm-writer.h"
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <memory>
+#include <queue>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -166,6 +169,7 @@ class WasmWriter {
     CollectVariables();
     if (!failed_) FindFolds();
     if (!failed_) ComputeLiveness();
+    if (!failed_) AssignLocals();
     if (!failed_) LayOutFrame();
     if (!failed_) {
       EmitPrologue();
@@ -186,9 +190,10 @@ class WasmWriter {
  private:
   struct Variable {
     RegisterRepresentation rep;
-    uint32_t local;
+    uint32_t local;  // Several variables can have the same one.
     int tagged;  // The index among the tagged ones, or -1.
   };
+  static constexpr uint32_t kNoLocal = ~0u;
   using Set = std::vector<uint64_t>;
 
   void Fail(const std::string& why) {
@@ -306,7 +311,7 @@ class WasmWriter {
               reps[i] != RegisterRepresentation::Float64()) {
             return Fail(std::string("representation of ") + op.ToString());
           }
-          variables_.push_back({reps[i], NewLocal(TypeOf(reps[i])), tagged});
+          variables_.push_back({reps[i], kNoLocal, tagged});
         }
       }
     }
@@ -419,21 +424,25 @@ class WasmWriter {
 
   // --- Liveness ----------------------------------------------------------------
 
-  // Only of tagged variables, which have to be in the frame during calls.
-  void Use(OpIndex input, Set* live) const {
+  // The variables that are read where an input is used.
+  template <typename F>
+  void ForEachVariable(OpIndex input, const F& f) const {
     OpIndex index = Resolve(input).first;
     const Operation& op = graph_.Get(index);
-    if (folded_[index.id()]) {
-      for (OpIndex i : op.inputs()) Use(i, live);
-      return;
+    if (const FrameStateOp* state = op.TryCast<FrameStateOp>()) {
+      if (state->inlined) ForEachVariable(state->parent_frame_state(), f);
+      for (OpIndex i : state->state_values()) ForEachVariable(i, f);
+    } else if (folded_[index.id()]) {
+      for (OpIndex i : op.inputs()) ForEachVariable(i, f);
+    } else if (int v = VariableOf(input); v >= 0) {
+      f(v);
     }
-    int v = VariableOf(input);
-    if (v >= 0 && variables_[v].tagged >= 0) Add(live, variables_[v].tagged);
   }
-  void UseFrameState(OpIndex state, Set* live) const {
-    const FrameStateOp& op = graph_.Get(state).Cast<FrameStateOp>();
-    if (op.inlined) UseFrameState(op.parent_frame_state(), live);
-    for (OpIndex i : op.state_values()) Use(i, live);
+  // Only of tagged variables, which have to be in the frame during calls.
+  void Use(OpIndex input, Set* live) const {
+    ForEachVariable(input, [&](int v) {
+      if (variables_[v].tagged >= 0) Add(live, variables_[v].tagged);
+    });
   }
   static void Add(Set* set, int i) { (*set)[i / 64] |= uint64_t{1} << (i % 64); }
   static bool Has(const Set& set, int i) {
@@ -448,13 +457,7 @@ class WasmWriter {
       return;
     }
     Kill(op, live);
-    for (OpIndex i : op.inputs()) {
-      if (graph_.Get(i).Is<FrameStateOp>()) {
-        UseFrameState(i, live);
-      } else {
-        Use(i, live);
-      }
-    }
+    for (OpIndex i : op.inputs()) Use(i, live);
   }
   void Kill(const Operation& op, Set* live) const {
     int first = first_variable_[graph_.Index(op).id()];
@@ -511,7 +514,7 @@ class WasmWriter {
             }
             Set state(live.size());
             if (call.HasFrameState()) {
-              UseFrameState(call.frame_state().value(), &state);
+              Use(call.frame_state().value(), &state);
             }
             std::vector<int>& extra = spill_only_[ops[i]];
             for (int t = 0; t < tagged_count_; ++t) {
@@ -527,6 +530,123 @@ class WasmWriter {
           changed = true;
         }
       }
+    }
+  }
+
+  // --- Locals ------------------------------------------------------------------
+
+  // Engines take time and memory for every local at every merge, so variables
+  // that aren't live at the same time share them, as in a linear scan register
+  // allocator. A range goes from the definition to the last use in the order of
+  // the blocks, or to the end of the last loop around that use that doesn't
+  // contain the definition: every block of a loop is between its header and its
+  // back edge.
+  void AssignLocals() {
+    struct Range {
+      int start, end = -1;
+      int hint = -1;  // A variable whose local would save a copy.
+    };
+    std::vector<Range> ranges(variables_.size());
+    std::vector<int> block_end(graph_.block_count());
+    std::vector<std::pair<int, int>> loops;
+    int position = 0;
+    for (const Block& block : graph_.blocks()) {
+      position += 2 * block.OpCountUpperBound() + 2;
+      block_end[block.index().id()] = position;
+    }
+    auto use = [&](OpIndex input, int at) {
+      ForEachVariable(input, [&](int v) {
+        ranges[v].end = std::max(ranges[v].end, at);
+      });
+    };
+    position = 0;
+    for (const Block& block : graph_.blocks()) {
+      const int start = position;
+      const int end = block_end[block.index().id()];
+      if (block.IsLoop()) {
+        int back = block_end[block.LastPredecessor()->index().id()];
+        if (back >= end) loops.push_back({start, back});
+      }
+      for (const Operation& op : graph_.operations(block)) {
+        position += 2;
+        uint32_t id = graph_.Index(op).id();
+        if (folded_[id] || op.Is<FrameStateOp>() || IsAlias(op) ||
+            op.Is<CheckExceptionOp>() || IsUnused(op)) {
+          continue;
+        }
+        int defined = position;
+        if (const PhiOp* phi = op.TryCast<PhiOp>()) {
+          // Phis are set together at the end of each predecessor.
+          defined = start;
+          int v = first_variable_[id];
+          int i = 0;
+          for (const Block* predecessor : block.Predecessors()) {
+            OpIndex input = phi->input(i++);
+            use(input, block_end[predecessor->index().id()]);
+            int from = VariableOf(input);
+            if (from < 0) continue;
+            if (IsBackedge(*predecessor, block)) {
+              ranges[from].hint = v;
+            } else {
+              ranges[v].hint = from;
+            }
+          }
+        } else {
+          // Only these read all their inputs before they set their output.
+          if (IsPure(op)) ++defined;
+          if (op.Is<OsrValueOp>()) defined = 0;
+          for (OpIndex input : op.inputs()) use(input, position);
+        }
+        if (first_variable_[id] < 0) continue;
+        size_t outputs = Outputs(op).size();
+        for (size_t i = 0; i < outputs; ++i) {
+          Range& range = ranges[first_variable_[id] + i];
+          range.start = defined;
+          range.end = std::max(range.end, defined);
+        }
+      }
+      position = end;
+    }
+
+    std::vector<int> order;
+    for (size_t v = 0; v < ranges.size(); ++v) {
+      Range& range = ranges[v];
+      if (range.end < 0) continue;  // Folded or unused.
+      order.push_back(static_cast<int>(v));
+      auto loop = std::upper_bound(loops.begin(), loops.end(),
+                                   std::pair<int, int>{range.start, kMaxInt});
+      for (; loop != loops.end() && loop->first <= range.end; ++loop) {
+        range.end = std::max(range.end, loop->second);
+      }
+    }
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+      return ranges[a].start < ranges[b].start;
+    });
+    using Active = std::pair<int, int>;  // The end and the variable.
+    std::priority_queue<Active, std::vector<Active>, std::greater<Active>>
+        active;
+    std::map<uint8_t, std::vector<uint32_t>> free;
+    for (int v : order) {
+      while (!active.empty() && active.top().first < ranges[v].start) {
+        const Variable& done = variables_[active.top().second];
+        free[TypeOf(done.rep)].push_back(done.local);
+        active.pop();
+      }
+      uint8_t type = TypeOf(variables_[v].rep);
+      std::vector<uint32_t>& locals = free[type];
+      if (locals.empty()) {
+        variables_[v].local = NewLocal(type);
+      } else {
+        auto local = locals.end() - 1;
+        if (ranges[v].hint >= 0) {
+          auto hinted = std::find(locals.begin(), locals.end(),
+                                  variables_[ranges[v].hint].local);
+          if (hinted != locals.end()) local = hinted;
+        }
+        variables_[v].local = *local;
+        locals.erase(local);
+      }
+      active.push({ranges[v].end, v});
     }
   }
 
@@ -1709,9 +1829,14 @@ class WasmWriter {
         false);
   }
 
-  void EmitRawValues(OpIndex state, bool eager) {
+  void EmitRawValues(OpIndex state, bool eager,
+                     const std::set<int>* only = nullptr) {
     int i = 0;
     for (int v : RawValues(state, eager)) {
+      if (only && !only->count(v)) {
+        ++i;
+        continue;
+      }
       Get(low_);
       Get(variables_[v].local);
       int offset = RawSlot(i++);
@@ -1722,6 +1847,63 @@ class WasmWriter {
         case kF64: Memory(0x39, 3, offset); break;
       }
     }
+  }
+
+  // Reading f.arguments of an inlined function looks its parameters up in the
+  // frame, during the call and without deoptimizing.
+  void EmitInlinedParameters(OpIndex index) {
+    std::set<int> parameters;
+    OpIndex state = index;
+    while (true) {
+      const FrameStateOp& op = graph_.Get(state).Cast<FrameStateOp>();
+      if (!op.inlined) break;
+      FrameStateData::Iterator it = op.data->iterator(op.state_values());
+      int count = 1 + op.data->frame_state_info.parameter_count();
+      for (int i = 0; i < count; ++i) CollectInputs(&it, &parameters);
+      state = op.parent_frame_state();
+    }
+    if (!parameters.empty()) EmitRawValues(index, false, &parameters);
+  }
+  void CollectInputs(FrameStateData::Iterator* it, std::set<int>* variables) {
+    using Instr = FrameStateData::Instr;
+    uint32_t id, count = 0;
+    CreateArgumentsType arguments;
+    switch (it->current_instr()) {
+      case Instr::kInput: {
+        MachineType type;
+        OpIndex input;
+        it->ConsumeInput(&type, &input);
+        int v = VariableOf(input);
+        if (v >= 0) variables->insert(v);
+        break;
+      }
+      case Instr::kUnusedRegister:
+        it->ConsumeUnusedRegister();
+        break;
+      case Instr::kDematerializedObject:
+        it->ConsumeDematerializedObject(&id, &count);
+        break;
+      case Instr::kDematerializedObjectReference:
+        it->ConsumeDematerializedObjectReference(&id);
+        break;
+      case Instr::kDematerializedStringConcat:
+        it->ConsumeDematerializedStringConcat(&id);
+        count = 2;
+        break;
+      case Instr::kDematerializedStringConcatReference:
+        it->ConsumeDematerializedStringConcatReference(&id);
+        break;
+      case Instr::kArgumentsElements:
+        it->ConsumeArgumentsElements(&arguments);
+        break;
+      case Instr::kArgumentsLength:
+        it->ConsumeArgumentsLength();
+        break;
+      case Instr::kRestLength:
+        it->ConsumeRestLength();
+        break;
+    }
+    for (uint32_t i = 0; i < count; ++i) CollectInputs(it, variables);
   }
 
   static constexpr uint32_t kThrown = 3;
@@ -1817,6 +1999,9 @@ class WasmWriter {
                            spills.begin()));
                      }),
            BailoutOf(state), DeoptimizeReason::kUnknown, call});
+    }
+    if (!c_call && op.HasFrameState()) {
+      EmitInlinedParameters(op.frame_state().value());
     }
     bool handler = check || deopt_on_throw;
     if (handler) {

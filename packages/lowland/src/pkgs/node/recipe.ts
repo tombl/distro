@@ -37,8 +37,12 @@ const FILES = [
 
 // Nothing here is built, and the whole source is more than a step can put out.
 const UNUSED = [
-  ...["openssl/openssl", "openssl/config", "icu-small", "LIEF", "crates", "zlib", "v8/test"].map(
+  ...["openssl/openssl", "openssl/config", "icu-small", "LIEF", "crates", "zlib"].map(
     (name) => `*/deps/${name}`,
+  ),
+  // The build of V8 reads test/torque.
+  ...["mjsunit", "unittests", "webkit", "inspector", "message"].map(
+    (name) => `*/deps/v8/test/${name}`,
   ),
   ...["fixtures", "parallel", "sequential", "es-module", "wpt"].map((name) => `*/test/${name}`),
   ...["*/doc/api", "*/doc/changelogs"],
