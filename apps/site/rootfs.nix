@@ -37,7 +37,7 @@ mkImage {
       BUG_REPORT_URL="https://github.com/tombl/distro/issues"
     '';
     "/etc/apk/repositories" = pkgs.writeText "site-apk-repositories" ''
-      http://assets.low.land/apk/wasm32/Packages.adb
+      http://assets.low.land/apk/2/wasm32/Packages.adb
     '';
     "/etc/resolv.conf" = pkgs.writeText "site-resolv.conf" ''
       nameserver 192.0.2.1

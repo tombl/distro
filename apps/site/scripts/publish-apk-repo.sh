@@ -5,7 +5,10 @@
 set -euo pipefail
 
 repo=${1:-$(nix build --no-link --print-out-paths .#site.repository)}
-remote="r2:${R2_BUCKET:?set R2_BUCKET to the R2 bucket name}/apk/wasm32"
+# The number goes up when older kernels can't run the new packages: a system
+# upgrades apk before its kernel, which would leave it without a working apk.
+# What older numbers hold stays as it is, for the systems that use it.
+remote="r2:${R2_BUCKET:?set R2_BUCKET to the R2 bucket name}/apk/2/wasm32"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

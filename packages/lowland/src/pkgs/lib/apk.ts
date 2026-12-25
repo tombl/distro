@@ -7,13 +7,20 @@ import { BUILD_ENV, shell } from "./seed.ts";
 
 const arch = "wasm32";
 
+/**
+ * The revision of a package that sets none. It goes up when every package has
+ * to be installed again though its own version stays the same, as after a change
+ * to the format of programs. A revision that a package sets must be higher.
+ */
+const REVISION = 1;
+
 export interface ApkBuildOptions {
   /** Tools for packaging. Defaults to the seed's BusyBox and apk-tools. */
   readonly root?: Artifact;
 }
 
 function version(pkg: Package) {
-  const revision = pkg.apk?.revision ?? 0;
+  const revision = pkg.apk?.revision ?? REVISION;
   if (!Number.isSafeInteger(revision) || revision < 0) throw new TypeError("invalid APK revision");
   return `${pkg.version}-r${revision}`;
 }

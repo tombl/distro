@@ -6,7 +6,7 @@ set -euo pipefail
 publisher=$1
 repo=$2
 export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_R2_TYPE=local R2_BUCKET="$PWD/bucket"
-arch="$R2_BUCKET/apk/wasm32"
+arch="$R2_BUCKET/apk/2/wasm32"
 mkdir keys client
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out site.key 2>/dev/null
 openssl pkey -in site.key -pubout -out keys/site.rsa.pub

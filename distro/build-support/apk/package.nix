@@ -7,6 +7,11 @@
 }:
 
 let
+  # Raised when every package has to be installed again though its own version
+  # stays the same, as after a change to the format of programs. The recipes'
+  # packages have the same in packages/lowland/src/pkgs/lib/apk.ts.
+  revision = 1;
+
   licenseName =
     license:
     if builtins.isString license then
@@ -27,7 +32,7 @@ let
     {
       payload,
       name,
-      version ? "0-r0",
+      version ? "0-r${toString revision}",
       description ? name,
       license ? "unknown",
       origin ? name,
@@ -134,7 +139,7 @@ let
     mkPackage {
       payload = drv;
       name = meta.name or drv.pname or parsed.name;
-      version = meta.version or (if version == "" then "0-r0" else "${version}-r0");
+      version = meta.version or "${if version == "" then "0" else version}-r${toString revision}";
       description = meta.description or drv.meta.description or drv.pname or parsed.name;
       license = meta.license or (normalizeLicense (drv.meta.license or null));
       origin = meta.origin or meta.name or drv.pname or parsed.name;

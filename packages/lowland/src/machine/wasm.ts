@@ -2,50 +2,23 @@
 
 import { platform } from "../platform.ts";
 import trap from "./trap.wat.ts";
-import { read_wasm_function_imports } from "./wasm_binary.ts";
 
 export interface Instance extends WebAssembly.Instance {
   exports: {
     __indirect_function_table: WebAssembly.Table;
     boot(): void;
     trigger_irq(irq: number): void;
-    // Linked directly into each user instance as linux.syscall, so a syscall
-    // never passes through JS. The number, every argument slot and the result
-    // are user words.
-    syscall(
-      nr: UserWord,
-      arg0: UserWord,
-      arg1: UserWord,
-      arg2: UserWord,
-      arg3: UserWord,
-      arg4: UserWord,
-      arg5: UserWord,
-    ): UserWord;
-    get_thread_area(): UserWord;
-    copy_siginfo(to: UserWord): number;
-    clear_siginfo(): void;
   };
 }
 
+/** What the threads of a process share. */
 export interface UserContext {
+  /** What the kernel fills each thread's function table with. */
   module: WebAssembly.Module;
   memory: WebAssembly.Memory;
   // The JS API cannot recover a memory's maximum after construction.
   maximum_pages: number;
 }
-
-const supported_user_module_imports = new Set([
-  "env\0memory\0memory",
-  "linux\0syscall\0function",
-  "linux\0get_thread_area\0function",
-  "linux\0copy_siginfo\0function",
-]);
-
-/**
- * The address type of a user memory. Pointers, longs and syscall argument
- * slots cross the user ABI at this width.
- */
-export type UserWidth = "i32" | "i64";
 
 /**
  * A pointer or long crossing the user ABI: a number where the user width is
@@ -56,38 +29,6 @@ export type UserWord = number | bigint;
 /** Converts a user word, such as a function table index, to a number. */
 export function user_word_number(word: UserWord): number {
   return typeof word === "bigint" ? Number(word) : word >>> 0;
-}
-
-// The signature of each kernel function a user module may import. A 64-bit
-// syscall argument spans two slots where the width is i32; the kernel's
-// asm/syscall_wrapper.h reassembles it.
-function user_module_function_types(width: UserWidth) {
-  return new Map([
-    ["linux\0syscall", `${Array(7).fill(width).join(",")}->${width}`],
-    ["linux\0get_thread_area", `->${width}`],
-    ["linux\0copy_siginfo", `${width}->i32`],
-  ]);
-}
-
-/**
- * Whether every import can be supplied when a userspace module of the given
- * width is instantiated. Linking checks the functions the kernel exports, but
- * would accept any signature for one written in JavaScript.
- */
-export function user_module_imports_supported(
-  module: WebAssembly.Module,
-  bytes: Uint8Array,
-  width: UserWidth,
-): boolean {
-  const function_types = user_module_function_types(width);
-  return (
-    WebAssembly.Module.imports(module).every(({ module, name, kind }) =>
-      supported_user_module_imports.has(`${module}\0${name}\0${kind}`),
-    ) &&
-    read_wasm_function_imports(bytes).every(
-      ({ module, name, type }) => function_types.get(`${module}\0${name}`) === type,
-    )
-  );
 }
 
 /**
@@ -154,6 +95,16 @@ export const UserMemory = {
 /** Values for the kernel.spawn_worker guest/host ABI. */
 export type UserMemory = (typeof UserMemory)[keyof typeof UserMemory];
 
+/** What the kernel offers a program, from enum wasm_offer_kind in asm/wasm_imports.h. */
+export const OfferKind = {
+  /** The kernel function in a slot of the kernel's table. */
+  Function: 0,
+  /** The program's memory. */
+  Memory: 1,
+  /** The thread's function table. */
+  Table: 2,
+} as const;
+
 /** Values for the kernel.terminate_machine guest/host ABI. */
 export const MachineTerminationReason = {
   Clean: 0,
@@ -197,32 +148,26 @@ export interface Imports {
     run_on_main(fn: number, arg: number): void;
   };
   user: {
-    compile_begin(size: number): number;
-    compile_write(buf: number, offset: number, size: number): number;
-    compile_end(maximum_memory_pages: number): number;
-    compile_abort(): void;
+    /** Takes a module's bytes in order, and compiles it once it has them all. */
+    compile(bytes: number, offset: number, length: number, size: number): number;
+    /** Makes the space of an exec in place, which space_enter() enters. */
+    space_new(minimum_pages: number, maximum_pages: number): number;
+    space_enter(): void;
+    /** Drops what an exec that failed made, and ends its successor. */
+    space_drop(): void;
+    /** Fills the function table, offering the module a list of struct wasm_offer. */
+    instantiate(table_size: number, offers: number, count: number): number;
     /**
-     * Starts the successor spawned for the compiled image, then ends this
-     * worker without returning.
+     * Starts the successor spawned for an exec, then ends this worker without
+     * returning.
      */
     exec_handoff(): void;
-    /**
-     * For an exec in place: allocates and instantiates the compiled image in
-     * this worker, then replaces this worker's image with it.
-     */
-    exec_prepare(): number;
-    exec_instantiate(): void;
-    /** Abandons the user stack after an exec in place replaced the instance. */
+    /** Abandons the user stack after an exec in place replaced the space. */
     unwind(): never;
     /** Returns 1 when unwind() ended the call, so the kernel enters the new image. */
-    call(): number;
-    switch_entry(fn: UserWord, arg: UserWord): void;
+    call(slot: UserWord, arg: UserWord): number;
     /** Returns WASM_HANDLER_ESCAPED if the handler left through an exception. */
     call_signal_handler(fn: UserWord, sig: number): number;
-    /**
-     * Returns WASM_HANDLER_ESCAPED if the handler left through an exception,
-     * and otherwise the result of its siginfo copy.
-     */
     call_siginfo_handler(trampoline: UserWord, fn: UserWord, sig: number): number;
     /** Throws the exception a signal handler escaped with. */
     rethrow(): never;
