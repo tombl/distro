@@ -66,7 +66,7 @@ test("virtio reset invalidates stale chains and pending notifications", async ()
   imports.notify(0, 0);
   assert.equal(notifications, 1);
 
-  imports.reset(0, 0);
+  imports.reset(0, 0, 0);
   assert.equal(resets, 1);
   // Linux deletes each queue after resetting the device. This must remain
   // harmless even though reset already invalidated and detached the queue.
