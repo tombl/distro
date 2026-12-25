@@ -1,0 +1,48 @@
+# coreutils 9.7, for expected.tsv: the tests whose result differs in a guest.
+# guest: 480 PASS, 16 FAIL, 162 SKIP. native: 493 PASS, 6 FAIL, 159 SKIP.
+# Each failure was run again alone.
+#
+# Causes:
+#   speed   It starts hundreds or thousands of processes, and was killed at the
+#           120 s limit. It passed alone with --limit 900.
+#   fork    Bugs of ours, which the coreutils/no-fork-leftovers branch fixes:
+#           these three pass with it, so they need no row once it is in.
+#   groups  The tester is in one group in the guest. Natively bwrap adds one
+#           that cannot be assigned, so the chgrp tests run there, and fail.
+#   ramfs   Without an MMU, the kernel's tmpfs is ramfs, which reports no size.
+#           df skips it, and overlays on it.
+#   native  The native sandbox skips it, and it passes in a guest: bwrap's root
+#           is writable, or no limit for "ulimit -v" worked there.
+#
+# tail/inotify-dir-recreate fails on both, as /out is an overlay, where tail
+# polls. Our kernel also has no inotify.
+#
+# test	native	lowland	cause
+coreutils/tests/chgrp/basic.sh	FAIL	SKIP	groups
+coreutils/tests/chgrp/default-no-deref.sh	FAIL	SKIP	groups
+coreutils/tests/chgrp/no-x.sh	FAIL	SKIP	groups
+coreutils/tests/chgrp/posix-H.sh	FAIL	SKIP	groups
+coreutils/tests/chgrp/recurse.sh	FAIL	SKIP	groups
+coreutils/tests/cp/existing-perm-race.sh	PASS	SKIP	groups
+coreutils/tests/cp/same-file.sh	PASS	FAIL	speed
+coreutils/tests/csplit/csplit-heap.sh	SKIP	PASS	native
+coreutils/tests/cut/cut-huge-range.sh	SKIP	PASS	native
+coreutils/tests/cut/cut.pl	PASS	FAIL	speed
+coreutils/tests/date/date.pl	PASS	FAIL	speed
+coreutils/tests/dd/no-allocate.sh	SKIP	PASS	native
+coreutils/tests/df/total-verify.sh	PASS	SKIP	ramfs
+coreutils/tests/help/help-version.sh	PASS	FAIL	speed
+coreutils/tests/install/basic-1.sh	PASS	FAIL	fork
+coreutils/tests/ls/readdir-mountpoint-inode.sh	PASS	SKIP	ramfs
+coreutils/tests/misc/usage_vs_getopt.sh	PASS	FAIL	speed
+coreutils/tests/mkdir/p-3.sh	PASS	FAIL	fork
+coreutils/tests/od/od-multiple-t.sh	PASS	FAIL	speed
+coreutils/tests/pr/pr-tests.pl	PASS	FAIL	speed
+coreutils/tests/printf/printf-surprise.sh	SKIP	PASS	native
+coreutils/tests/seq/seq-precision.sh	PASS	FAIL	speed
+coreutils/tests/sort/sort-compress.sh	PASS	FAIL	fork
+coreutils/tests/sort/sort.pl	PASS	FAIL	speed
+coreutils/tests/split/line-bytes.sh	PASS	FAIL	speed
+coreutils/tests/test/test.pl	PASS	FAIL	speed
+coreutils/tests/touch/not-owner.sh	SKIP	PASS	native
+coreutils/tests/uniq/uniq.pl	PASS	FAIL	speed
