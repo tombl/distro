@@ -35,9 +35,11 @@ jobs:
       fail-fast: false
       matrix:
         ios: ['27.0']
-        runner: [1, 2, 3]
+        lib: [main, '608']
+        mode: [visit, reopen]
+        runner: [1, 2]
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 32
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -52,4 +54,9 @@ jobs:
           runtime=$(xcrun simctl list runtimes | grep -E '^iOS ${{ matrix.ios }}' | grep -oE 'com\.apple\.\S+' | head -1)
           device=$(xcrun simctl create lowland "iPhone 17" "$runtime")
           xcrun simctl bootstatus "$device" -b | tail -1
-          node ios/drive.mjs "$device" 35
+          perl -e 'alarm 1200; exec @ARGV' node ios/drive.mjs "$device" 13 ${{ matrix.lib }} ${{ matrix.mode }} | tee results.txt || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ matrix.lib }}-${{ matrix.mode }}-${{ matrix.runner }}
+          path: results.txt

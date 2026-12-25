@@ -47,8 +47,8 @@ async function run(name, lib, mode, of) {
     for (let i = 0; !started && i < 45; i++) await sleep(1000);
   }
   if (!started) return console.log(`IOS ${mode} ${lib}: never opened, not counted`);
-  last_at = Date.now();
-  while (!done && !crashed && Date.now() - last_at < 90_000) await sleep(250);
+  const began = (last_at = Date.now());
+  while (!done && !crashed && Date.now() - last_at < 60_000 && Date.now() - began < 240_000) await sleep(250);
   quit();
   const end = done ? "finished" : crashed ? "PAGE CRASHED" : "PAGE FROZE";
   const ok = results.filter((r) => r === "ok").length;
@@ -59,11 +59,15 @@ async function run(name, lib, mode, of) {
   console.log(`IOS ${key}: ${ok} of ${of} at once, ${end}${done ? "" : `, last: ${last}`}; ${results.filter((r) => r !== "ok").join("; ")}`);
   await sleep(3000);
 }
+const [LIB, MODE] = process.argv.slice(4);
+const shell = (command) => { try { return execFileSync("sh", ["-c", command], { timeout: 120_000 }).toString().trim(); } catch (error) { return `failed: ${error.message.slice(0, 80)}`; } };
 const until = Date.now() + minutes * 60_000;
-const LIBS = ["main", "608"];
-for (let round = 0; Date.now() < until; round++)
-  for (const mode of ["visit", "reopen"])
-    for (const lib of round % 2 ? LIBS.toReversed() : LIBS) await run(`${round}-${mode}-${lib}`, lib, mode, mode === "visit" ? 10 : 5);
+for (let round = 0; Date.now() < until; round++) {
+  await run(`${round}`, LIB, MODE, MODE === "visit" ? 10 : 5);
+  console.log(`IOS TOTAL ${JSON.stringify(totals)}`);
+  console.log(`memory: ${shell("memory_pressure | tail -1; ps -axo rss,comm | sort -rn | head -2")}`);
+  // Each run starts in a fresh simulator, so that one can't use up the machine for the next.
+  shell(`xcrun simctl shutdown ${device}; xcrun simctl boot ${device}; xcrun simctl bootstatus ${device}`);
+}
 console.log(`IOS agent ${agent}`);
-for (const [key, t] of Object.entries(totals)) console.log(`IOS TOTAL ${key} ${JSON.stringify(t)}`);
 process.exit(0);
