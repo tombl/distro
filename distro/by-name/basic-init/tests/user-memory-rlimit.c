@@ -27,6 +27,7 @@ static _Noreturn void run_bounded_child(size_t maximum_pages)
 	size_t growth;
 	size_t previous;
 	volatile unsigned char *last;
+	void *volatile block;
 
 	if (initial_pages >= maximum_pages)
 		test_fail("bounded exec did not start at the module minimum");
@@ -43,6 +44,17 @@ static _Noreturn void run_bounded_child(size_t maximum_pages)
 		test_fail("grown user memory was not writable");
 	if (__builtin_wasm_memory_grow(0, 1) != SIZE_MAX)
 		test_fail("raw memory growth exceeded RLIMIT_AS");
+
+	/* This program never frees, so it has musl's simple malloc. */
+	errno = 0;
+	block = malloc(maximum_pages * (size_t)page_size);
+	if (block)
+		test_fail("malloc exceeded RLIMIT_AS");
+	if (errno != ENOMEM)
+		test_perror("malloc beyond RLIMIT_AS");
+	block = malloc(1);
+	if (!block)
+		test_perror("malloc after a failed malloc");
 	test_pass();
 }
 
