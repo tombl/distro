@@ -14,6 +14,9 @@ int answer(void);
 int main(void) { printf("%d\\n", answer()); }
 `),
   "/hello.c": file('#include <stdio.h>\nint main(void) { puts("hello"); }\n'),
+  "/wait.c": file(
+    '#include <stdio.h>\nint main(void) { puts("up"); fflush(stdout); getchar(); puts("done"); }\n',
+  ),
   "/caught.cc": file(`#include <iostream>
 #include <stdexcept>
 #include <vector>
@@ -76,6 +79,21 @@ test("clang compiles, archives and links programs that run", async (t) => {
       ./assembled
     `);
     assert.equal(output, "caught\n");
+  });
+
+  await t.test("over a program that is running", async () => {
+    const output = await guest.sh(`
+      clang /src/wait.c -o program
+      mkfifo in out
+      exec 3<>in 4<>out
+      ./program <&3 >&4 &
+      read line <&4 && echo "old $line"
+      clang /src/hello.c -o program && ./program
+      echo >&3
+      read line <&4 && echo "old $line"
+      wait $!
+    `);
+    assert.equal(output, "old up\nhello\nold done\n");
   });
 
   // The platform's memory limit is only a default: the caller's own flag wins
