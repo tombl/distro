@@ -105,6 +105,22 @@ test("rejects more than one guest agent", async () => {
   );
 });
 
+test("reports a failed command on a machine without a console", async () => {
+  const { agent: guest, machine } = await boot(root_device());
+  try {
+    // The agent also prints a message about each failure to its stderr.
+    for (let i = 0; i < 8; i++) {
+      await assert.rejects(
+        () => guest.exec(["no-such-program"]),
+        (error) => error instanceof SystemError && error.code === "ENOENT",
+      );
+    }
+  } finally {
+    machine.close();
+    await machine.closed;
+  }
+});
+
 test("boots a writable ext4 system disk", async () => {
   const { agent: guest, machine } = await boot(ext4_root_device());
   try {
