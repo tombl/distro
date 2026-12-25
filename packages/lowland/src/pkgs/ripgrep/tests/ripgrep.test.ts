@@ -9,7 +9,7 @@ import { busybox, lib, ripgrep } from "../../index.ts";
 test("rg searches files and directories", async (t) => {
   const { options } = await fixture(t);
   const guest = await boot(t, lib.install(busybox(), ripgrep()), options, { cpus: 2 });
-  assert.match(await guest.text(["rg", "--version"]), /^ripgrep 15\.2\.0\n/);
+  assert.match(await guest.text(["rg", "--version"]), /^ripgrep 16\.0\.0\n/);
   await guest.sh(`
     mkdir -p work/sub
     printf 'alpha\\nneedle\\nomega\\n' > work/input.txt

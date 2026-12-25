@@ -9,7 +9,7 @@ import { busybox, fd, lib } from "../../index.ts";
 test("fd finds files by name, and runs commands on them", async (t) => {
   const { options } = await fixture(t);
   const guest = await boot(t, lib.install(busybox(), fd()), options, { cpus: 2 });
-  assert.equal(await guest.text(["fd", "--version"]), "fd 10.4.2\n");
+  assert.equal(await guest.text(["fd", "--version"]), "fd 10.5.2\n");
   await guest.sh("mkdir -p work/sub; echo text > work/input.txt; touch work/sub/.input.txt");
   assert.equal(await guest.text(["fd", "^input[.]txt$", "work"]), "work/input.txt\n");
   assert.equal(

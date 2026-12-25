@@ -1,5 +1,5 @@
 {
-  "version": "15.2.0",
-  "url": "https://github.com/BurntSushi/ripgrep/archive/435f59fc4b43af3ab32f34d53fa34978f393fe52.tar.gz",
-  "integrity": "sha256-lX1+idZtpEpMLaaD1Ff4BHAmhiVVU/gs81COU0/uTh4="
+  "version": "16.0.0",
+  "url": "https://github.com/BurntSushi/ripgrep/archive/669cb4c755db20b26c3af3d923c042ae224c7496.tar.gz",
+  "integrity": "sha256-IQAsulR2Uazy/7Lx6QAQ7pUz3zzogZsXE3jVWk9ZU/0="
 }

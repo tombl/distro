@@ -23,6 +23,8 @@ const LOCK = "/usr/src/Cargo.lock";
 const SETTINGS = `[env]
 # The cc crate asks for it before it compiles C for this platform.
 WASM_MUSL_SYSROOT = "/usr"
+# SQLite's write-ahead log needs shared mappings of a file.
+LIBSQLITE3_FLAGS = "-DSQLITE_OMIT_WAL=1 -DSQLITE_MAX_MMAP_SIZE=0"
 
 # A panic ends the program here, so each test runs in a process of its own.
 [unstable]
