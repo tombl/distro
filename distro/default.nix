@@ -116,6 +116,7 @@ lib.makeScope (scope: lib.callPackageWith ({ inherit lib pkgs; } // scope)) (
               store-references
               userland
               ;
+            image-modes = (callPackage ./build-support/image/tests { }).modes;
             image-resolver = (callPackage ./build-support/image/tests { }).resolver;
           };
         };
