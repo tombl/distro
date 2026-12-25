@@ -52,6 +52,18 @@ test("coreutils work on files", async (t) => {
   assert.equal(await run("ls"), "copy\ndd\n");
 });
 
+test("mkdir and install make directories from one they cannot read", async (t) => {
+  const { options } = await fixture(t);
+  const guest = await boot(t, lib.install(busybox(), coreutils()), options);
+  const make = (command: string) => `
+    mkdir -p top/work && chown -R 1000 top && chmod 777 .
+    cd top/work && chmod 311 . ..
+    /usr/bin/chroot --userspec=1000:1000 / sh -c 'cd /tmp/top/work && ${command} here/a /tmp/there/b here/c'
+    ls here /tmp/there; rm -r /tmp/there; rm -r /tmp/top`;
+  for (const command of ["mkdir -p", "install -d"])
+    assert.equal(await guest.sh(make(command)), "/tmp/there:\nb\n\nhere:\na\nc\n", command);
+});
+
 test("coreutils work on text", async (t) => {
   const { options } = await fixture(t);
   const guest = await boot(t, lib.install(busybox(), coreutils()), options);
@@ -110,6 +122,23 @@ test("coreutils start other programs", async (t) => {
   await t.test("split sends its parts to a command", async () => {
     await guest.sh("seq 4 | split -l 2 --filter='tac >$FILE' - part-");
     assert.equal(await guest.sh("cat part-aa part-ab"), "2\n1\n4\n3\n");
+  });
+
+  await t.test("sort compresses its temporary files", async () => {
+    // It writes each file through the program, and reads it back with -d.
+    const script = '#!/bin/sh\necho "$*" >>/tmp/ran\nexec gzip "$@"\n';
+    await guest.fs.writeTextFile("/tmp/compress", script, { mode: 0o755 });
+    await guest.sh("seq -w 20000 >sorted; tac sorted >reversed");
+    await guest.sh("sort -S 64k --compress-program=./compress reversed | cmp - sorted");
+    assert.equal(await guest.sh("sort -u ran"), "\n-d\n");
+    const missing = await guest.run(
+      ["sort", "-S", "64k", "--compress-program=missing", "reversed"],
+      {
+        cwd: "/tmp",
+      },
+    );
+    assert.equal(missing.status.code, 2);
+    assert.match(new TextDecoder().decode(missing.stderr), /couldn't execute compress program/);
   });
 
   await t.test("install strips with the given program", async () => {
