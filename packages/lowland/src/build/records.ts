@@ -23,8 +23,8 @@ import {
   type Hash,
   type TreeEntry,
   check_hash,
-  decodeTree,
-  encodeTree,
+  decode_tree,
+  encode_tree,
   from_hex,
   to_hex,
 } from "./tree.ts";
@@ -50,14 +50,14 @@ function check_magic(bytes: Uint8Array, magic: readonly number[], what: string) 
 }
 
 /** Sorts and deduplicates pack references. */
-export function normalizePacks(packs: Iterable<PackRef>): PackRef[] {
+export function normalize_packs(packs: Iterable<PackRef>): PackRef[] {
   const by_pack = new Map<Hash, PackRef>();
   for (const ref of packs) by_pack.set(ref.pack, ref);
   return [...by_pack.values()].sort((a, b) => (a.pack < b.pack ? -1 : a.pack > b.pack ? 1 : 0));
 }
 
-export function encodeLocations(packs: readonly PackRef[]): Uint8Array<ArrayBuffer> {
-  const sorted = normalizePacks(packs);
+export function encode_locations(packs: readonly PackRef[]): Uint8Array<ArrayBuffer> {
+  const sorted = normalize_packs(packs);
   const bytes = new Uint8Array(8 + sorted.length * 64);
   bytes.set(LOCATIONS);
   new DataView(bytes.buffer).setUint32(4, sorted.length);
@@ -70,7 +70,7 @@ export function encodeLocations(packs: readonly PackRef[]): Uint8Array<ArrayBuff
   return bytes;
 }
 
-export function decodeLocations(bytes: Uint8Array): PackRef[] {
+export function decode_locations(bytes: Uint8Array): PackRef[] {
   check_magic(bytes, LOCATIONS, "locations record");
   const count = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4);
   if (bytes.length !== 8 + count * 64) throw new TypeError("truncated locations record");
@@ -85,7 +85,7 @@ export function decodeLocations(bytes: Uint8Array): PackRef[] {
   return packs;
 }
 
-export function encodeIndex(blobs: ReadonlyMap<Hash, readonly Extent[]>): Uint8Array<ArrayBuffer> {
+export function encode_index(blobs: ReadonlyMap<Hash, readonly Extent[]>): Uint8Array<ArrayBuffer> {
   const keys = [...blobs.keys()].sort();
   let length = 4;
   for (const key of keys) length += 34 + blobs.get(key)!.length * 16;
@@ -109,7 +109,7 @@ export function encodeIndex(blobs: ReadonlyMap<Hash, readonly Extent[]>): Uint8A
   return bytes;
 }
 
-export function decodeIndex(bytes: Uint8Array): Map<Hash, Extent[]> {
+export function decode_index(bytes: Uint8Array): Map<Hash, Extent[]> {
   check_magic(bytes, INDEX, "pack index");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const blobs = new Map<Hash, Extent[]>();
@@ -137,9 +137,9 @@ export interface StepResult {
   readonly packs: readonly PackRef[];
 }
 
-export function encodeResult({ output, packs }: StepResult): Uint8Array<ArrayBuffer> {
-  const tree = encodeTree([output]);
-  const locations = encodeLocations(packs);
+export function encode_result({ output, packs }: StepResult): Uint8Array<ArrayBuffer> {
+  const tree = encode_tree([output]);
+  const locations = encode_locations(packs);
   const bytes = new Uint8Array(8 + tree.length + locations.length - 4);
   bytes.set(RESULT);
   new DataView(bytes.buffer).setUint32(4, tree.length);
@@ -148,16 +148,16 @@ export function encodeResult({ output, packs }: StepResult): Uint8Array<ArrayBuf
   return bytes;
 }
 
-export function decodeResult(bytes: Uint8Array): StepResult {
+export function decode_result(bytes: Uint8Array): StepResult {
   check_magic(bytes, RESULT, "step result");
   if (bytes.length < 8) throw new TypeError("truncated step result");
   const length = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4);
   if (bytes.length < 12 + length) throw new TypeError("truncated step result");
-  const entries = decodeTree(bytes.subarray(8, 8 + length));
+  const entries = decode_tree(bytes.subarray(8, 8 + length));
   if (entries.length !== 1 || entries[0]!.name !== "out")
     throw new TypeError("a step result has one entry, out");
   const locations = new Uint8Array(bytes.length - 8 - length + 4);
   locations.set(LOCATIONS);
   locations.set(bytes.subarray(8 + length), 4);
-  return { output: entries[0]!, packs: decodeLocations(locations) };
+  return { output: entries[0]!, packs: decode_locations(locations) };
 }

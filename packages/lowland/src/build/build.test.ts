@@ -13,7 +13,8 @@ import { type Built, type Executor, build as build_with } from "./build.ts";
 import { diskStore } from "../node/disk-store.ts";
 import * as b from "./index.ts";
 import { derive } from "./value.ts";
-import { encodeIndex } from "./records.ts";
+import { encode_index } from "./records.ts";
+import { compare_names, decode_tree, encode_tree, type TreeEntry } from "./tree.ts";
 import { packTree } from "../erofs/index.ts";
 
 type Listing = Record<string, string>;
@@ -24,7 +25,7 @@ async function list(result: b.BuildResult): Promise<Listing> {
   const walk = async (hash: b.Hash, prefix: string) => {
     const blob = await result.store.get(hash);
     assert.ok(blob, `missing tree ${hash}`);
-    for (const entry of b.decodeTree(new Uint8Array(await blob.arrayBuffer()))) {
+    for (const entry of decode_tree(new Uint8Array(await blob.arrayBuffer()))) {
       const path = `${prefix}/${entry.name}`;
       if (entry.kind === "dir") {
         listing[path] = `dir ${entry.mode.toString(8)}`;
@@ -80,18 +81,18 @@ function setup() {
 
 test("tree objects have exactly one encoding", () => {
   const hash = "a".repeat(64);
-  const entries: b.TreeEntry[] = [
+  const entries: TreeEntry[] = [
     { name: "bin", kind: "dir", mode: 0o755, hash },
     { name: "lib", kind: "symlink", mode: 0o777, target: "usr/lib" },
     { name: "é", kind: "file", mode: 0o644, size: 3, hash },
   ];
-  const bytes = b.encodeTree(entries);
-  assert.deepEqual(b.decodeTree(bytes), entries);
-  assert.throws(() => b.encodeTree([entries[1]!, entries[0]!]), /not strictly sorted/);
+  const bytes = encode_tree(entries);
+  assert.deepEqual(decode_tree(bytes), entries);
+  assert.throws(() => encode_tree([entries[1]!, entries[0]!]), /not strictly sorted/);
   const tampered = new Uint8Array(bytes);
   tampered[5] = 0o200; // a mode with type bits
-  assert.throws(() => b.decodeTree(tampered));
-  assert.equal(b.compareNames("a", "é") < 0, true);
+  assert.throws(() => decode_tree(tampered));
+  assert.equal(compare_names("a", "é") < 0, true);
 });
 
 test("names and symlink targets round-trip without losing Unicode characters", async () => {
@@ -99,8 +100,8 @@ test("names and symlink targets round-trip without losing Unicode characters", a
   const name = "\uFEFFtool";
   const target = "\uFEFFbin/tool";
   const link = { name, kind: "symlink", mode: 0o777, target } as const;
-  assert.deepEqual(b.decodeTree(b.encodeTree([link])), [link]);
-  assert.throws(() => b.encodeTree([{ ...link, name: "\ud800" }]), /invalid tree entry/);
+  assert.deepEqual(decode_tree(encode_tree([link])), [link]);
+  assert.throws(() => encode_tree([{ ...link, name: "\ud800" }]), /invalid tree entry/);
   assert.throws(() => b.symlink("\ud800"), /invalid symlink/);
   assert.throws(() => b.symlink("é".repeat(2048)), /invalid symlink/);
   const image = packTree({ type: "directory", entries: { [name]: { type: "symlink", target } } });
@@ -629,7 +630,7 @@ test("an index pointing to the wrong bytes of the right length fails on read", a
   const store = b.memoryStore();
   const hash = sha256("a");
   const pack = await store.put(new Blob(["ab"]));
-  const index = await store.put(new Blob([encodeIndex(new Map([[hash, [[1, 1]]]]))]));
+  const index = await store.put(new Blob([encode_index(new Map([[hash, [[1, 1]]]]))]));
   const executor: Executor = {
     identity: "bad-index/1",
     async run() {

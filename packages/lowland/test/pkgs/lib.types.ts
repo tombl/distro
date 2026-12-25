@@ -72,7 +72,7 @@ pkg(() => ({ name: "x", ...base, outputs: { runtimeDeps: true } }));
 pkg(() => ({ name: "x", ...base, buildDeps: [src] }));
 // Misspelt options get no excess-property error, as the result is inferred
 // before it is checked; the recipe throws when it runs.
-pkg(() => ({ name: "x", ...base, runtimeDep: [] }));
+pkg(() => ({ name: "x", ...base, runtime_dep: [] }));
 // @ts-expect-error A package needs a build script.
 pkg(() => ({ name: "x", version: "1", src }));
 

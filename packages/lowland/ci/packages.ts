@@ -10,7 +10,7 @@
 //   packages.ts seed SEEDS        check seed images against their pins, and store them
 //   packages.ts scratch LISTING   list LOWLAND_SCRATCH in a file, for LOWLAND_RESTORED
 //
-// SEEDS is what `nix build .#build-seed` made. placesFromEnv() in store.ts lists where results come from. Also:
+// SEEDS is what `nix build .#build-seed` made. places_from_env() in store.ts lists where results come from. Also:
 //
 //   LOWLAND_BUILT      the store for new results
 //   LOWLAND_OUT        build and collect write what this run must keep here
@@ -25,26 +25,26 @@ import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { BuildEvent, Executor } from "../src/build/build.ts";
-import { machineExecutor } from "../src/build/executor.ts";
+import { machine_executor } from "../src/build/executor.ts";
 import { platform } from "../src/build/platform.ts";
 import { integrity } from "../src/build/value.ts";
 import { diskScratch, diskStore } from "../src/node/index.ts";
 import {
   SEEDS,
-  buildAll,
+  build_all,
   downloads,
-  lookUp,
+  look_up,
   packages,
-  seedHashes,
-  seedPin,
-  shardOf,
+  seed_hashes,
+  seed_pin,
+  shard_of,
 } from "./build.ts";
-import { type ScratchFile, scratchFiles, trimScratch } from "./scratch.ts";
+import { type ScratchFile, scratch_files, trim_scratch } from "./scratch.ts";
 import {
   type CiStore,
-  ciStore,
-  exportResults,
-  placesFromEnv,
+  ci_store,
+  export_results,
+  places_from_env,
   subdirectories,
 } from "./store.ts";
 
@@ -80,11 +80,11 @@ const unpublished = (store: CiStore) =>
 
 async function plan() {
   const targets = packages();
-  const outcomes = await lookUp(targets, ciStore(placesFromEnv(required("LOWLAND_BUILT"))));
+  const outcomes = await look_up(targets, ci_store(places_from_env(required("LOWLAND_BUILT"))));
   const missing = outcomes.filter(({ error }) => error);
   for (const { name, error } of missing) console.log(`${name}: ${error!.message}`);
   await summary(`${missing.length} of ${targets.length} packages need building.`);
-  const shards = new Set(missing.map(({ name }) => shardOf(name, SHARDS)));
+  const shards = new Set(missing.map(({ name }) => shard_of(name, SHARDS)));
   await output("shards", JSON.stringify([...shards].sort((a, b) => a - b)));
 }
 
@@ -105,41 +105,41 @@ async function build_shard(shard: number) {
     throw new Error(`a shard is a number below ${SHARDS}`);
   const out = required("LOWLAND_OUT");
   const scratch = env.LOWLAND_SCRATCH;
-  const store = ciStore(placesFromEnv(required("LOWLAND_BUILT")));
+  const store = ci_store(places_from_env(required("LOWLAND_BUILT")));
 
   const ran: { label: string; ms: number }[] = [];
   const executor: Executor = {
-    identity: machineExecutor.identity,
+    identity: machine_executor.identity,
     async run(step, context) {
       const label = step.label ?? step.argv[0]!;
       const started = performance.now();
       console.log(`${label} started`);
-      const built = await machineExecutor.run(step, context);
+      const built = await machine_executor.run(step, context);
       const ms = performance.now() - started;
       console.log(`${label} built in ${(ms / 1000).toFixed(1)} s`);
       ran.push({ label, ms });
       return built;
     },
   };
-  const targets = packages().filter(({ name }) => shardOf(name, SHARDS) === shard);
-  const outcomes = await buildAll(targets, {
+  const targets = packages().filter(({ name }) => shard_of(name, SHARDS) === shard);
+  const outcomes = await build_all(targets, {
     store,
     executor,
     jobs: Number(env.LOWLAND_JOBS || 2),
     scratch: scratch ? diskScratch(scratch) : undefined,
-    onProgress: logger(),
+    on_progress: logger(),
   });
 
   // Keep what succeeded, so that fixing one package doesn't build the rest again.
-  await exportResults(store, unpublished(store), out, {
+  await export_results(store, unpublished(store), out, {
     extra: await downloads(targets, store),
-    leave: seedHashes(),
+    leave: seed_hashes(),
   });
   if (scratch) {
     const restored: ScratchFile[] = env.LOWLAND_RESTORED
       ? JSON.parse(await readFile(env.LOWLAND_RESTORED, "utf8"))
       : [];
-    const { files, bytes } = await trimScratch(scratch, { limit: SCRATCH_LIMIT, restored });
+    const { files, bytes } = await trim_scratch(scratch, { limit: SCRATCH_LIMIT, restored });
     console.log(`keeping ${files} compiler cache files, ${(bytes / 1e6).toFixed(1)} MB`);
   }
   await summary(
@@ -162,14 +162,14 @@ async function build_shard(shard: number) {
 
 async function collect() {
   const out = required("LOWLAND_OUT");
-  const places = placesFromEnv(required("LOWLAND_BUILT"));
+  const places = places_from_env(required("LOWLAND_BUILT"));
   const finished = [
     ...(env.LOWLAND_SHARDS ? await subdirectories(env.LOWLAND_SHARDS) : []),
     ...(places.finished ?? []),
   ];
-  const store = ciStore({ ...places, finished });
+  const store = ci_store({ ...places, finished });
   const targets = packages();
-  const outcomes = await lookUp(targets, store);
+  const outcomes = await look_up(targets, store);
   const missing = outcomes.filter(({ error }) => error);
   for (const { name, error } of missing) console.log(`${name}: ${error!.message}`);
   if (missing.length)
@@ -179,7 +179,7 @@ async function collect() {
 
   const archives = await downloads(targets, store);
   const results = unpublished(store);
-  await exportResults(store, results, out, { extra: archives, leave: seedHashes() });
+  await export_results(store, results, out, { extra: archives, leave: seed_hashes() });
 
   const digest = createHash("sha256")
     .update(JSON.stringify([...results].sort()))
@@ -198,8 +198,8 @@ async function seed(directory: string) {
   for (const name of SEEDS) {
     const path = join(directory, `${name}.erofs`);
     const blob = await openAsBlob(path);
-    const actual = await platform.sha256Blob(blob);
-    const { hash } = seedPin(name);
+    const actual = await platform.sha256_blob(blob);
+    const { hash } = seed_pin(name);
     if (actual !== hash)
       throw new Error(`${path} has hash ${actual}, but packages build on the ${name} seed ${hash}`);
     await store.put(blob, hash);
@@ -210,7 +210,7 @@ async function pin(directory: string) {
   const pins: Record<string, string> = {};
   for (const name of SEEDS)
     pins[name] = integrity(
-      await platform.sha256Blob(await openAsBlob(join(directory, `${name}.erofs`))),
+      await platform.sha256_blob(await openAsBlob(join(directory, `${name}.erofs`))),
     );
   const file = new URL("../src/pkgs/lib/seed.json", import.meta.url);
   await writeFile(file, `${JSON.stringify(pins, null, 2)}\n`);
@@ -224,7 +224,7 @@ else if (command === "collect" && !argument) await collect();
 else if (command === "pin" && argument && !extra.length) await pin(argument);
 else if (command === "seed" && argument && !extra.length) await seed(argument);
 else if (command === "scratch" && argument && !extra.length)
-  await writeFile(argument, JSON.stringify(await scratchFiles(required("LOWLAND_SCRATCH"))));
+  await writeFile(argument, JSON.stringify(await scratch_files(required("LOWLAND_SCRATCH"))));
 else {
   console.error(
     "usage: packages.ts plan | build SHARD | collect | pin SEEDS | seed SEEDS | scratch LISTING",

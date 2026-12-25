@@ -85,9 +85,9 @@ function combine(packages: readonly Installable[]): Artifact {
   const visit = (pkg: Installable) => {
     if (closure.has(pkg.output)) return;
     closure.set(pkg.output, pkg);
-    pkg.runtimeDeps.forEach(visit);
+    for (const dep of pkg.runtimeDeps) visit(dep);
   };
-  packages.forEach(visit);
+  for (const pkg of packages) visit(pkg);
 
   // A package goes in the layer above every package it replaces.
   const layers: Artifact[][] = [];

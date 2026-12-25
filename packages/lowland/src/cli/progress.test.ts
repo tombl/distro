@@ -26,12 +26,12 @@ function capture(tty: boolean, verbose = false) {
   const step = (artifact: Artifact, key: string) => {
     const source = artifact.source;
     assert.equal(source.kind, "exec");
-    p.onStep(source, key);
+    p.on_step(source, key);
     const event = { key, label: source.label };
     return {
-      start: () => p.onProgress({ ...event, type: "start" }),
-      log: (chunk: Uint8Array) => p.onProgress({ ...event, type: "log", chunk }),
-      done: (cached = false) => p.onProgress({ ...event, type: "done", cached, ms: 1200 }),
+      start: () => p.on_progress({ ...event, type: "start" }),
+      log: (chunk: Uint8Array) => p.on_progress({ ...event, type: "log", chunk }),
+      done: (cached = false) => p.on_progress({ ...event, type: "done", cached, ms: 1200 }),
     };
   };
   return {

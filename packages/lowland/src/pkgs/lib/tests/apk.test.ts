@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
-import { blobStorage } from "../../../../test/storage.ts";
+import { blob_storage } from "../../../../test/storage.ts";
 import { build, file, merge, tree } from "../../../build/index.ts";
 import { blockDevice } from "../../../machine/index.ts";
 import { apkTools, busybox, lib } from "../../index.ts";
@@ -39,7 +39,7 @@ test("an installed system can upgrade its packages and remove them", async (t) =
   );
   const files = await Promise.all(images.map((image) => image.read()));
   const guest = await boot(t, root, options, {
-    devices: files.map((image) => blockDevice(blobStorage(image))),
+    devices: files.map((image) => blockDevice(blob_storage(image))),
   });
 
   await t.test("everything is in /usr, and the links that lead there are first", async () => {

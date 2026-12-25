@@ -6,7 +6,7 @@ import {
   BUILD_DATE,
   fetch,
   image,
-  integrityDigest,
+  integrity_digest,
   select,
   symlink,
   tree,
@@ -22,7 +22,7 @@ import pins from "./seed.json" with { type: "json" };
  * nothing there instead of the wrong bytes.
  */
 function release_seed(name: string, integrity: string): Artifact {
-  const file = `${name}-${integrityDigest(integrity).slice(0, 12)}.erofs`;
+  const file = `${name}-${integrity_digest(integrity).slice(0, 12)}.erofs`;
   return image(
     fetch(`https://github.com/tombl/distro/releases/download/v${VERSION}/${file}`, integrity),
   );

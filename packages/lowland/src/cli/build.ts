@@ -4,15 +4,20 @@ import { lstat } from "node:fs/promises";
 import { constants } from "node:os";
 import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
-import { build as buildArtifact, CommandFailure, httpStore, overlayStore } from "../build/index.ts";
+import {
+  build as build_artifact,
+  CommandFailure,
+  httpStore,
+  overlayStore,
+} from "../build/index.ts";
 import { diskScratch } from "../node/index.ts";
-import { buildCache } from "./cache.ts";
+import { build_cache } from "./cache.ts";
 import { extract } from "./extract.ts";
-import { loadArtifact } from "./load.ts";
+import { load_artifact } from "./load.ts";
 import { progress } from "./progress.ts";
 import { UsageError } from "./usage.ts";
 
-export const buildUsage = `Usage: lowland build [options] <module> [export]
+export const build_usage = `Usage: lowland build [options] <module> [export]
 
 Build the artifact a JavaScript or TypeScript module exports, or the one its
 exported recipe returns when called without arguments. The module is imported
@@ -60,7 +65,7 @@ function parse_cache(value: string): URL {
 }
 
 /** Parses `lowland build` arguments, or returns `undefined` for `--help`. */
-export function parseBuildArgs(args: readonly string[]): BuildArguments | undefined {
+export function parse_build_args(args: readonly string[]): BuildArguments | undefined {
   let parsed;
   try {
     parsed = parseArgs({
@@ -125,8 +130,10 @@ function interruptible() {
     controller.abort(new Interrupted(name));
   };
   const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-  const release = () => signals.forEach((name) => process.off(name, interrupt));
-  signals.forEach((name) => process.on(name, interrupt));
+  const release = () => {
+    for (const name of signals) process.off(name, interrupt);
+  };
+  for (const name of signals) process.on(name, interrupt);
   return { signal: controller.signal, release };
 }
 
@@ -146,25 +153,25 @@ async function execute(options: BuildArguments): Promise<void> {
   if (path !== undefined && (await lstat(path).catch(() => undefined))) {
     throw new Error(`${path} already exists`);
   }
-  const target = await loadArtifact(options.module, options.export);
+  const target = await load_artifact(options.module, options.export);
 
   const { signal, release } = interruptible();
   try {
-    const cache = await buildCache(options.store);
+    const cache = await build_cache(options.store);
     try {
       const monitor = progress(options, target);
       const remotes = options.offline ? [] : options.caches.map((url) => httpStore(url));
       let result;
       try {
-        result = await buildArtifact(target, {
+        result = await build_artifact(target, {
           store: remotes.length ? overlayStore(cache.store, ...remotes) : cache.store,
           scratch: options.scratch ? diskScratch() : undefined,
           jobs: options.jobs,
           offline: options.offline,
           whole: output !== undefined,
           signal,
-          onProgress: monitor.onProgress,
-          onStep: monitor.onStep,
+          onProgress: monitor.on_progress,
+          onStep: monitor.on_step,
         });
       } catch (error) {
         monitor.close(false);
@@ -201,9 +208,9 @@ async function execute(options: BuildArguments): Promise<void> {
 
 /** Runs `lowland build`, resolving to the status to exit with. */
 export async function build(args: string[]): Promise<number> {
-  const options = parseBuildArgs(args);
+  const options = parse_build_args(args);
   if (!options) {
-    process.stdout.write(buildUsage);
+    process.stdout.write(build_usage);
     return 0;
   }
   try {

@@ -3,7 +3,7 @@
 import type { BlockStorage } from "../src/machine/index.ts";
 
 /** A disk in memory. A guest's writes to a writable one change `bytes`. */
-export function memoryStorage(
+export function memory_storage(
   bytes: Uint8Array,
   { writable = false }: { readonly writable?: boolean } = {},
 ): BlockStorage {
@@ -27,7 +27,7 @@ export function memoryStorage(
 }
 
 /** A read-only disk that reads from a blob. */
-export function blobStorage(blob: Blob): BlockStorage {
+export function blob_storage(blob: Blob): BlockStorage {
   return {
     capacity: blob.size,
     async read(offset, target) {

@@ -10,7 +10,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 // A hot result can point at an old pack. Expire a whole generation together
 // so evicting a file can never strand a result that still refers to it.
-export async function buildCache(directory?: string, now = Date.now()) {
+export async function build_cache(directory?: string, now = Date.now()) {
   // A caller-supplied store may contain irreplaceable inputs or be shared
   // with an embedder. Only manage the CLI's own disposable cache.
   if (directory !== undefined) return { store: diskStore(directory), async close() {} };

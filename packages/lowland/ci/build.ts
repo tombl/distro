@@ -5,7 +5,7 @@
 
 import { createHash } from "node:crypto";
 import { type BuildEvent, type Built, type Executor, build } from "../src/build/build.ts";
-import { machineExecutor } from "../src/build/executor.ts";
+import { machine_executor } from "../src/build/executor.ts";
 import { type Artifact, type Scratch, tree } from "../src/build/index.ts";
 import type { Store } from "../src/build/store.ts";
 import type { Hash } from "../src/build/tree.ts";
@@ -19,7 +19,7 @@ export interface Target {
 }
 
 /** A package with all its outputs, side by side so their files can't conflict. */
-export function packageTarget(name: string, pkg: pkgs.lib.Package): Target {
+export function package_target(name: string, pkg: pkgs.lib.Package): Target {
   const entries: Record<string, Artifact> = { "/out": pkg };
   for (const [key, value] of Object.entries(pkg))
     if (value instanceof pkgs.lib.Package) entries[`/${key}`] = value;
@@ -33,12 +33,12 @@ const HELPERS = new Set(["lib", "Package"]);
 export function packages(): Target[] {
   return Object.entries(pkgs)
     .filter(([name]) => !HELPERS.has(name))
-    .map(([name, recipe]) => packageTarget(name, (recipe as () => pkgs.lib.Package)()));
+    .map(([name, recipe]) => package_target(name, (recipe as () => pkgs.lib.Package)()));
 }
 
 /** Finds finished steps, and fails at one that isn't. */
 const lookup: Executor = {
-  identity: machineExecutor.identity,
+  identity: machine_executor.identity,
   async run(step) {
     throw new Error(`${step.label ?? step.argv[0]} is not cached`);
   },
@@ -79,7 +79,7 @@ export const SEEDS = ["busybox", "clang"] as const;
 export type SeedName = (typeof SEEDS)[number];
 
 /** Where a seed comes from, and its hash. */
-export function seedPin(name: SeedName): { url: URL; hash: Hash } {
+export function seed_pin(name: SeedName): { url: URL; hash: Hash } {
   const { source } = pkgs.lib.seeds[name];
   if (source.kind !== "image" || source.image.source.kind !== "fetch")
     throw new Error(`the ${name} seed should be one pinned image`);
@@ -87,10 +87,10 @@ export function seedPin(name: SeedName): { url: URL; hash: Hash } {
 }
 
 /** The hashes of the seeds, which each run gets from elsewhere than the cache. */
-export const seedHashes = (): Hash[] => SEEDS.map((name) => seedPin(name).hash);
+export const seed_hashes = (): Hash[] => SEEDS.map((name) => seed_pin(name).hash);
 
 /** Which of `count` shards builds a package. Adding a package moves no other. */
-export const shardOf = (name: string, count: number) =>
+export const shard_of = (name: string, count: number) =>
   createHash("sha256").update(name).digest().readUInt32BE(0) % count;
 
 class Cancelled extends Error {}
@@ -100,7 +100,7 @@ class Cancelled extends Error {}
  * A step that fails has failed for every build that needs it. One stopped
  * because its own build failed elsewhere starts again for the others.
  */
-export function sharedExecutor(executor: Executor, jobs: number): Executor {
+export function shared_executor(executor: Executor, jobs: number): Executor {
   const running = new Map<Hash, Promise<Built>>();
   const slot = limiter(jobs);
   return {
@@ -145,14 +145,14 @@ export interface BuildAllOptions {
   readonly jobs?: number;
   readonly offline?: boolean;
   readonly executor?: Executor;
-  readonly onProgress?: (event: BuildEvent) => void;
+  readonly on_progress?: (event: BuildEvent) => void;
 }
 
-export async function buildAll(
+export async function build_all(
   targets: readonly Target[],
-  { executor = machineExecutor, jobs = 1, ...options }: BuildAllOptions,
+  { executor = machine_executor, jobs = 1, ...options }: BuildAllOptions,
 ): Promise<Outcome[]> {
-  const shared = sharedExecutor(executor, jobs);
+  const shared = shared_executor(executor, jobs);
   return Promise.all(
     targets.map(async ({ name, artifact }) => {
       try {
@@ -167,5 +167,5 @@ export async function buildAll(
 }
 
 /** Looks every target up without building anything. An error is why one needs building. */
-export const lookUp = (targets: readonly Target[], store: CiStore): Promise<Outcome[]> =>
-  buildAll(targets, { store, offline: true, executor: lookup });
+export const look_up = (targets: readonly Target[], store: CiStore): Promise<Outcome[]> =>
+  build_all(targets, { store, offline: true, executor: lookup });

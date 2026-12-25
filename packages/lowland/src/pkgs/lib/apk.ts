@@ -125,9 +125,9 @@ function closure(packages: readonly Package[]): Package[] {
   const visit = (pkg: Package) => {
     if (found.has(pkg)) return;
     found.add(pkg);
-    pkg.runtimeDeps.forEach(visit);
+    for (const dep of pkg.runtimeDeps) visit(dep);
   };
-  packages.forEach(visit);
+  for (const pkg of packages) visit(pkg);
   return [...found];
 }
 

@@ -5,9 +5,9 @@
 
 import { copyFile, link, mkdir, readdir, rm } from "node:fs/promises";
 import { delimiter, join } from "node:path";
-import { decodeIndex, decodeResult } from "../src/build/records.ts";
+import { decode_index, decode_result } from "../src/build/records.ts";
 import type { Store } from "../src/build/store.ts";
-import { type Hash, MissingObject, type TreeEntry, decodeTree } from "../src/build/tree.ts";
+import { type Hash, MissingObject, type TreeEntry, decode_tree } from "../src/build/tree.ts";
 import { diskStore } from "../src/node/disk-store.ts";
 
 export interface Places {
@@ -25,7 +25,7 @@ export interface Places {
  * Reads $LOWLAND_FETCHED, $LOWLAND_FINISHED (directories separated like
  * PATH) and $LOWLAND_CACHE.
  */
-export function placesFromEnv(built: string, env = process.env): Places {
+export function places_from_env(built: string, env = process.env): Places {
   return {
     built,
     fetched: env.LOWLAND_FETCHED || built,
@@ -51,7 +51,7 @@ const is_result = async (blob: Blob) => (await blob.slice(0, 4).text()) === "LWR
  * Reads look at main's results before `finished`, so what main has built
  * leaves a pull request's own cache.
  */
-export function ciStore(places: Places): CiStore {
+export function ci_store(places: Places): CiStore {
   const built = diskStore(places.built);
   const fetched = places.fetched === places.built ? built : diskStore(places.fetched);
   const finished = (places.finished ?? []).map((directory) => diskStore(directory));
@@ -134,7 +134,7 @@ export async function closure(
   const index = (hash: Hash) => {
     let files = indexes.get(hash);
     if (!files) {
-      files = bytes(hash).then((data) => new Set(decodeIndex(data).keys()));
+      files = bytes(hash).then((data) => new Set(decode_index(data).keys()));
       indexes.set(hash, files);
     }
     return files;
@@ -143,7 +143,7 @@ export async function closure(
   const tree = (hash: Hash) => {
     let entries = trees.get(hash);
     if (!entries) {
-      entries = bytes(hash).then(decodeTree);
+      entries = bytes(hash).then(decode_tree);
       trees.set(hash, entries);
     }
     return entries;
@@ -151,7 +151,7 @@ export async function closure(
   await Promise.all(
     [...new Set(records)].map(async (record) => {
       found.add(record);
-      const { output, packs } = decodeResult(await bytes(record));
+      const { output, packs } = decode_result(await bytes(record));
       for (const pack of packs) found.add(pack.pack).add(pack.index);
       const indexes = await Promise.all(packs.map((pack) => index(pack.index)));
       // Results can share a directory whose files are packed in only one of
@@ -195,7 +195,7 @@ export function limiter(count: number) {
  * Makes `directory` a store of `results` and everything they need, plus
  * whichever `extra` objects were made here. Objects in `leave` stay out.
  */
-export async function exportResults(
+export async function export_results(
   store: CiStore,
   results: ReadonlyMap<Hash, Hash>,
   directory: string,

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { memoryStorage } from "../../test/storage.ts";
+import { memory_storage } from "../../test/storage.ts";
 import { concatStorage } from "./storage.ts";
 import type { BlockStorage } from "../devices/block.ts";
 
@@ -13,7 +13,7 @@ async function read(storage: BlockStorage, offset: number, length: number) {
 }
 
 test("lays parts end to end as one read-only disk, each padded to whole blocks", async () => {
-  const storage = memoryStorage(new Uint8Array(512).fill(3));
+  const storage = memory_storage(new Uint8Array(512).fill(3));
   const blob = new Blob([new Uint8Array(5000).fill(2)]);
   const disk = concatStorage([new Uint8Array([1, 2, 3]), blob, storage]);
   assert.equal(disk.capacity, 4096 + 8192 + 4096);

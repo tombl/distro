@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
-import { serveHttps } from "../../../../test/pkgs/https.ts";
+import { serve_https } from "../../../../test/pkgs/https.ts";
 import { exec, file, merge, tree } from "../../../build/index.ts";
 import { curl, lib, openssl } from "../../index.ts";
 
@@ -29,7 +29,7 @@ test("curl transfers files, and trusts the system's certificates", async (t) => 
   await guest.text(["wcurl", "--curl-options=-sS", "http://127.0.0.1:8080/data"]);
   assert.equal(await guest.fs.readTextFile("/tmp/data"), DATA);
 
-  const server = await serveHttps(guest, "/tmp/www", 8443);
+  const server = await serve_https(guest, "/tmp/www", 8443);
   const url = "https://127.0.0.1:8443/data";
   const refused = await guest.run(["curl", "-sS", url]);
   // CURLE_PEER_FAILED_VERIFICATION

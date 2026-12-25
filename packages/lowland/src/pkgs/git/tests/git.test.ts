@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
-import { serveHttps } from "../../../../test/pkgs/https.ts";
+import { serve_https } from "../../../../test/pkgs/https.ts";
 import { git, lib, openssl } from "../../index.ts";
 
 async function start(t: TestContext) {
@@ -112,7 +112,7 @@ test("git clones over HTTP and HTTPS, and remembers credentials", async (t) => {
 
   // This server takes the query for a part of the name.
   await guest.sh("cd www/repo.git/info && cp refs 'refs?service=git-upload-pack'");
-  const server = await serveHttps(guest, "/tmp/www", 8443);
+  const server = await serve_https(guest, "/tmp/www", 8443);
   const clone = ["git", "clone", "-q", "https://127.0.0.1:8443/repo.git", "/tmp/secure"];
   const refused = await guest.run(clone);
   assert.equal(refused.status.code, 128);

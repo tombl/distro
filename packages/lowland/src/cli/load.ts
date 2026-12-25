@@ -43,7 +43,7 @@ function trace(error: unknown): string {
 }
 
 /** Loads the artifact a module exports, calling it first if it is a recipe. */
-export async function loadArtifact(
+export async function load_artifact(
   specifier: string,
   name = "default",
   directory = process.cwd(),

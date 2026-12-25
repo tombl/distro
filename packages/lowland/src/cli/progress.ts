@@ -178,13 +178,13 @@ export function progress(
   }
 
   return {
-    onStep(step: Exec, key: string) {
+    on_step(step: Exec, key: string) {
       // A step from derive() wasn't in the plan.
       if (live && !parents.has(step)) parents.set(step, new Set());
       keys.set(step, key);
       if (!steps.has(key)) steps.set(key, step);
     },
-    onProgress(event: BuildEvent) {
+    on_progress(event: BuildEvent) {
       if (options.quiet) return;
       const { key } = event;
       if (event.type === "log") return log(key, event.chunk);

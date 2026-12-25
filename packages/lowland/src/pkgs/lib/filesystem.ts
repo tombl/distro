@@ -78,9 +78,9 @@ export interface Ext4Options extends FilesystemOptions {
 
 /**
  * An ext4 image holding a tree, for a disk a machine can write to: read it
- * into `memoryStorage(bytes, { writable: true })`, or copy it to a file. The
- * same tree gives the same bytes, with every file owned by root and dated
- * 1980, and a zero filesystem UUID.
+ * into writable block storage, or copy it to a file. The same tree gives the
+ * same bytes, with every file owned by root and dated 1980, and a zero
+ * filesystem UUID.
  */
 export function ext4(contents: Artifact, { size, root }: Ext4Options): Artifact {
   if (!Number.isSafeInteger(size) || size <= 0 || size % 1024)

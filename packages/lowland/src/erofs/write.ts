@@ -534,7 +534,7 @@ function write_image(root: Node, options: WriteOptions): Image {
     const out = new Uint8Array(length);
     const v = view(out);
     let nameoff = names.length * DIRENT_SIZE;
-    names.forEach(([name, ref], i) => {
+    for (const [i, [name, ref]] of names.entries()) {
       const target = ref === "." ? record : ref === ".." ? record.parent! : ref;
       const d = i * DIRENT_SIZE;
       v.setBigUint64(d, BigInt(target.nid), true);
@@ -542,7 +542,7 @@ function write_image(root: Node, options: WriteOptions): Image {
       out[d + 10] = file_type(MODE_BITS[target.node.kind]);
       out.set(name, nameoff);
       nameoff += name.length;
-    });
+    }
     return out;
   }
   function dirent_tail(record: InodeLayout) {
@@ -802,10 +802,7 @@ export function packTree(root: PackDirectory): Blob {
  *   },
  *   { segments: [a.size, b.size] },
  * );
- * const parts = [a, b].flatMap((blob, i) => [
- *   blob, new Uint8Array(disk.segments[i].length - blob.size),
- * ]);
- * const storage = blobStorage(new Blob([disk.metadata, ...parts]));
+ * const storage = concatStorage([disk.metadata, a, b]);
  * ```
  */
 export function mountImage(root: MountDirectory, options: MountImageOptions): MountedImage {

@@ -82,7 +82,7 @@ const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const ABOVE_BMP_START = /[\ud800-\uffff]/;
 
 /** Compares names as UTF-8 bytes, the order tree objects sort entries in. */
-export function compareNames(a: string, b: string): number {
+export function compare_names(a: string, b: string): number {
   if (a === b) return 0;
   // UTF-16 order matches UTF-8 byte order below the surrogates.
   if (!ABOVE_BMP_START.test(a) && !ABOVE_BMP_START.test(b)) return a < b ? -1 : 1;
@@ -108,7 +108,7 @@ function check_name(name: string, bytes: Uint8Array) {
 }
 
 /** Encodes entries, which must be sorted by name, as a canonical tree object. */
-export function encodeTree(entries: readonly TreeEntry[]): Uint8Array<ArrayBuffer> {
+export function encode_tree(entries: readonly TreeEntry[]): Uint8Array<ArrayBuffer> {
   const names = entries.map((entry) => encoder.encode(entry.name));
   const targets = entries.map((entry) =>
     entry.kind === "symlink" ? encoder.encode(entry.target) : undefined,
@@ -117,7 +117,7 @@ export function encodeTree(entries: readonly TreeEntry[]): Uint8Array<ArrayBuffe
   for (const [i, entry] of entries.entries()) {
     const name = names[i]!;
     check_name(entry.name, name);
-    if (i > 0 && compareNames(entries[i - 1]!.name, entry.name) >= 0) {
+    if (i > 0 && compare_names(entries[i - 1]!.name, entry.name) >= 0) {
       throw new TypeError(`tree entries are not strictly sorted at ${JSON.stringify(entry.name)}`);
     }
     if (!Number.isInteger(entry.mode) || entry.mode < 0 || entry.mode > 0o7777) {
@@ -176,7 +176,7 @@ export function encodeTree(entries: readonly TreeEntry[]): Uint8Array<ArrayBuffe
 }
 
 /** Decodes a tree object, rejecting any that is not canonical. */
-export function decodeTree(bytes: Uint8Array): TreeEntry[] {
+export function decode_tree(bytes: Uint8Array): TreeEntry[] {
   if (bytes.length < MAGIC.length || MAGIC.some((byte, i) => bytes[i] !== byte)) {
     throw new TypeError("not a tree object");
   }
@@ -196,7 +196,7 @@ export function decodeTree(bytes: Uint8Array): TreeEntry[] {
     const mode = view.getUint16(at + 1);
     const name_length = bytes[at + 3]!;
     need(4 + name_length);
-    // The checks encodeTree makes, on the bytes: a valid, strictly sorted name
+    // The checks encode_tree makes, on the bytes: a valid, strictly sorted name
     // and permission bits only. The fatal UTF-8 decoder rejects overlong forms.
     const name_bytes = bytes.subarray(at + 4, at + 4 + name_length);
     if (name_length === 0 || name_bytes.includes(0x2f) || name_bytes.includes(0))
@@ -246,6 +246,6 @@ function compare_bytes(a: Uint8Array, b: Uint8Array): number {
 }
 
 /** Sorts entries into tree-object order. */
-export function sortEntries<T extends { readonly name: string }>(entries: Iterable<T>): T[] {
-  return [...entries].sort((a, b) => compareNames(a.name, b.name));
+export function sort_entries<T extends { readonly name: string }>(entries: Iterable<T>): T[] {
+  return [...entries].sort((a, b) => compare_names(a.name, b.name));
 }

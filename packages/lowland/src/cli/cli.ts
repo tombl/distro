@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import { readFileSync } from "node:fs";
-import { build, buildUsage } from "./build.ts";
+import { build, build_usage } from "./build.ts";
 import { EXIT_FAILURE, UsageError } from "./usage.ts";
 
 const usage = `Usage: lowland <command> [options]
@@ -21,7 +21,7 @@ lowland exits 125 when it fails, such as for an argument error.
 
 const commands: Record<string, { usage: string; run: (args: string[]) => Promise<number | void> }> =
   {
-    build: { usage: buildUsage, run: build },
+    build: { usage: build_usage, run: build },
   };
 
 const [name, ...args] = process.argv.slice(2);

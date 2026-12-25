@@ -20,7 +20,7 @@ export interface Platform {
   /** The SHA-256 of bytes. Synchronous where the platform allows it. */
   sha256(bytes: Uint8Array): Hash | Promise<Hash>;
   /** The SHA-256 of a blob's bytes, streamed where the platform allows it. */
-  sha256Blob(blob: Blob): Promise<Hash>;
+  sha256_blob(blob: Blob): Promise<Hash>;
   /** The bytes a URL names: a `file:` URL's file in Node, otherwise a fetch. */
   read(url: URL, signal?: AbortSignal): Promise<Blob>;
   /**
@@ -70,7 +70,7 @@ const web: Platform = {
       new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>)),
     );
   },
-  async sha256Blob(blob) {
+  async sha256_blob(blob) {
     return to_hex(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())));
   },
   read: (url, signal) => download(url, signal),
@@ -119,7 +119,7 @@ function node(process: Required<Pick<NodeProcess, "getBuiltinModule">> & NodePro
 
   return {
     sha256: (bytes) => createHash("sha256").update(bytes).digest("hex"),
-    async sha256Blob(blob) {
+    async sha256_blob(blob) {
       // A 1 MiB stream from the file, if the blob is one, is twice as fast as
       // Blob.stream() from openAsBlob.
       const path = (blob as { path?: URL }).path;

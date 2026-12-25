@@ -15,7 +15,7 @@ export interface ScratchFile {
 }
 
 /** Every file in a scratch directory, with paths relative to it. */
-export async function scratchFiles(directory: string): Promise<ScratchFile[]> {
+export async function scratch_files(directory: string): Promise<ScratchFile[]> {
   const entries = await readdir(directory, { recursive: true, withFileTypes: true }).catch(
     () => [],
   );
@@ -35,7 +35,7 @@ export async function scratchFiles(directory: string): Promise<ScratchFile[]> {
  * Files unchanged since `restored` was listed are removed first: a pull
  * request gets those from main, so saving them again only takes space.
  */
-export async function trimScratch(
+export async function trim_scratch(
   directory: string,
   { limit, restored = [] }: { limit: number; restored?: readonly ScratchFile[] },
 ): Promise<{ files: number; bytes: number }> {
@@ -43,7 +43,7 @@ export async function trimScratch(
   const used = new Map<string, number>();
   let files = 0;
   let bytes = 0;
-  const newest = (await scratchFiles(directory)).sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const newest = (await scratch_files(directory)).sort((a, b) => b.mtimeMs - a.mtimeMs);
   for (const file of newest) {
     const id = file.path.split("/", 1)[0]!;
     const total = (used.get(id) ?? 0) + file.size;

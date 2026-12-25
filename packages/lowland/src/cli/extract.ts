@@ -4,7 +4,8 @@ import * as fs from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Built, store_trees } from "../build/build.ts";
-import type { BuildResult, TreeEntry } from "../build/index.ts";
+import type { BuildResult } from "../build/index.ts";
+import type { TreeEntry } from "../build/tree.ts";
 import { files } from "../build/materialize.ts";
 import { ROOT_MODE } from "../build/tree.ts";
 

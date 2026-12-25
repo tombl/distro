@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { Executor } from "../src/build/build.ts";
-import { machineExecutor } from "../src/build/executor.ts";
+import { machine_executor } from "../src/build/executor.ts";
 import {
   type Artifact,
   exec,
@@ -21,9 +21,9 @@ import { disk } from "../src/build/materialize.ts";
 import { derive } from "../src/build/value.ts";
 import { packTree } from "../src/erofs/index.ts";
 import { diskStore } from "../src/node/index.ts";
-import { type Target, buildAll, downloads, packages, seedHashes, shardOf } from "./build.ts";
-import { scratchFiles, trimScratch } from "./scratch.ts";
-import { ciStore, closure, exportResults } from "./store.ts";
+import { type Target, build_all, downloads, packages, seed_hashes, shard_of } from "./build.ts";
+import { scratch_files, trim_scratch } from "./scratch.ts";
+import { ci_store, closure, export_results } from "./store.ts";
 
 async function temporary(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), "lowland-ci-"));
@@ -73,20 +73,20 @@ test("a pull request builds and keeps only what it changes from main", async (t)
   const run = async (targets: Target[], finished: string[] = []) => {
     const work = join(directory, `run-${runs++}`);
     const ran: string[] = [];
-    const store = ciStore({
+    const store = ci_store({
       built: join(work, "built"),
       fetched: join(work, "fetched"),
       finished,
       cache: remote,
     });
-    const outcomes = await buildAll(targets, { store, executor: fake(ran) });
+    const outcomes = await build_all(targets, { store, executor: fake(ran) });
     assert.deepEqual(
       outcomes.filter(({ error }) => error),
       [],
     );
     const own = [...store.used].filter(([, use]) => !use.published);
     const out = join(work, "out");
-    await exportResults(store, new Map(own.map(([key, use]) => [key, use.record])), out);
+    await export_results(store, new Map(own.map(([key, use]) => [key, use.record])), out);
     return { ran: ran.sort(), out, refs: await readdir(join(out, "refs")) };
   };
   const publish = (out: string) => cp(out, remote, { recursive: true, force: false });
@@ -123,7 +123,7 @@ test("a run passes on the archives of the run it continues, but not main's", asy
   const cancelled = diskStore(join(directory, "cancelled"));
   const published = await remote.put(new Blob(["published"]));
   const archive = await cancelled.put(new Blob(["archive"]));
-  const store = ciStore({
+  const store = ci_store({
     built: join(directory, "built"),
     fetched: join(directory, "fetched"),
     finished: [join(directory, "cancelled")],
@@ -131,7 +131,7 @@ test("a run passes on the archives of the run it continues, but not main's", asy
   });
   assert.ok((await store.get(published)) && (await store.get(archive)));
   const out = join(directory, "out");
-  await exportResults(store, new Map(), out, { extra: [published, archive] });
+  await export_results(store, new Map(), out, { extra: [published, archive] });
   assert.deepEqual(await readdir(join(out, "objects")), [archive]);
 });
 
@@ -143,15 +143,15 @@ test("a damaged download is fetched again, wherever it was kept", async (t) => {
   const hash = await memoryStore().put(new Blob(["whole"]));
   await mkdir(join(finished, "objects"), { recursive: true });
   await writeFile(join(finished, "objects", hash), "cut");
-  const store = ciStore({ built: directory, fetched: directory, finished: [finished] });
+  const store = ci_store({ built: directory, fetched: directory, finished: [finished] });
   const targets = [{ name: "source", artifact: fetch(url, integrity(hash)) }];
-  assert.deepEqual(await buildAll(targets, { store }), [{ name: "source" }]);
+  assert.deepEqual(await build_all(targets, { store }), [{ name: "source" }]);
   assert.equal(await (await store.get(hash))!.text(), "whole");
 });
 
 test("a shared step runs once, and a failure stops only the packages that need it", async (t) => {
   const directory = await temporary(t);
-  const store = ciStore({ built: directory, fetched: directory });
+  const store = ci_store({ built: directory, fetched: directory });
   const shared = step("shared", "1");
   const needs = (name: string, dep: Artifact) => ({
     name,
@@ -162,7 +162,7 @@ test("a shared step runs once, and a failure stops only the packages that need i
   const both = { name: "both", artifact: tree({ "/a": broken, "/b": shared }) };
   const targets = [both, needs("one", shared), needs("two", shared), needs("three", broken)];
   const ran: string[] = [];
-  const outcomes = await buildAll(targets, {
+  const outcomes = await build_all(targets, {
     store,
     executor: fake(ran, new Set(["broken"])),
     jobs: 2,
@@ -190,28 +190,31 @@ test("compiler caches keep what a build used, up to a limit for each package", a
   await write("zlib/0/old.o", 60, 100);
   await write("zlib/1/new.o", 60, 200);
   await write("lua/0/small.o", 10, 50);
-  assert.deepEqual(await trimScratch(directory, { limit: 100 }), { files: 2, bytes: 70 });
-  const paths = async () => (await scratchFiles(directory)).map(({ path }) => path).sort();
+  assert.deepEqual(await trim_scratch(directory, { limit: 100 }), { files: 2, bytes: 70 });
+  const paths = async () => (await scratch_files(directory)).map(({ path }) => path).sort();
   assert.deepEqual(await paths(), ["lua/0/small.o", "zlib/1/new.o"]);
 
-  const restored = await scratchFiles(directory);
+  const restored = await scratch_files(directory);
   await write("zlib/1/new.o", 60, 300);
   await write("app/0/app.o", 5, 300);
-  assert.deepEqual(await trimScratch(directory, { limit: 100, restored }), { files: 2, bytes: 65 });
+  assert.deepEqual(await trim_scratch(directory, { limit: 100, restored }), {
+    files: 2,
+    bytes: 65,
+  });
   assert.deepEqual(await paths(), ["app/0/app.o", "zlib/1/new.o"]);
 });
 
 test("the downloads a lock file pins are known once it is in the store", async (t) => {
-  const store = ciStore({ built: await temporary(t), fetched: await temporary(t) });
+  const store = ci_store({ built: await temporary(t), fetched: await temporary(t) });
   const hash = "a".repeat(64);
   const source = step("source", "1");
   const crates = derive(select(source, "/share/source"), () =>
     fetch("https://example.com/crate", integrity(hash)),
   );
   const targets = [{ name: "app", artifact: tree({ "/crate": crates }) }];
-  const executor = { ...fake([]), identity: machineExecutor.identity };
+  const executor = { ...fake([]), identity: machine_executor.identity };
   assert.deepEqual([...(await downloads(targets, store))], []);
-  await buildAll([{ name: "source", artifact: source }], { store, executor });
+  await build_all([{ name: "source", artifact: source }], { store, executor });
   assert.deepEqual([...(await downloads(targets, store))], [hash]);
 });
 
@@ -220,7 +223,7 @@ test("the package collection can be planned", async () => {
   const names = targets.map(({ name }) => name);
   assert.ok(names.includes("zlib") && names.includes("sqlite3") && !names.includes("lib"));
   const archives = await downloads(targets, memoryStore());
-  for (const hash of seedHashes()) assert.ok(archives.has(hash));
+  for (const hash of seed_hashes()) assert.ok(archives.has(hash));
   assert.ok(archives.size > 5);
-  for (const name of names) assert.ok(shardOf(name, 8) >= 0 && shardOf(name, 8) < 8);
+  for (const name of names) assert.ok(shard_of(name, 8) >= 0 && shard_of(name, 8) < 8);
 });

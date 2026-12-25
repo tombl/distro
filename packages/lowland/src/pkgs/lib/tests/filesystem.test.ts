@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
-import { blobStorage, memoryStorage } from "../../../../test/storage.ts";
+import { blob_storage, memory_storage } from "../../../../test/storage.ts";
 import {
   type Artifact,
   build,
@@ -61,9 +61,9 @@ test("the kernel unpacks a cpio archive and mounts EROFS and ext4 images of the 
         null,
         new WritableStream({ write: (chunk) => void (output += decoder.decode(chunk)) }),
       ),
-      blockDevice(blobStorage(await image.read())),
+      blockDevice(blob_storage(await image.read())),
       blockDevice(
-        memoryStorage(new Uint8Array(await (await disk.read()).arrayBuffer()), { writable: true }),
+        memory_storage(new Uint8Array(await (await disk.read()).arrayBuffer()), { writable: true }),
       ),
     ],
   });

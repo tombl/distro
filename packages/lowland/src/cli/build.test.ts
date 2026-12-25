@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { after, before, describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { integrity, memoryStore } from "../build/index.ts";
-import { parseBuildArgs } from "./build.ts";
+import { parse_build_args } from "./build.ts";
 import { UsageError } from "./usage.ts";
 
 const cli = fileURLToPath(new URL("./cli.ts", import.meta.url));
@@ -21,7 +21,7 @@ const erofs = JSON.stringify(new URL("../erofs/index.ts", import.meta.url).href)
 describe("lowland build arguments", () => {
   it("parses every option", () => {
     assert.deepEqual(
-      parseBuildArgs([
+      parse_build_args([
         "./system.ts",
         "image",
         "-o",
@@ -57,7 +57,7 @@ describe("lowland build arguments", () => {
   });
 
   it("needs only a module", () => {
-    assert.deepEqual(parseBuildArgs(["lowland/pkgs"]), {
+    assert.deepEqual(parse_build_args(["lowland/pkgs"]), {
       module: "lowland/pkgs",
       export: undefined,
       output: undefined,
@@ -74,7 +74,7 @@ describe("lowland build arguments", () => {
   });
 
   it("returns undefined for --help", () => {
-    assert.equal(parseBuildArgs(["--help"]), undefined);
+    assert.equal(parse_build_args(["--help"]), undefined);
   });
 
   for (const [args, message] of [
@@ -90,7 +90,7 @@ describe("lowland build arguments", () => {
   ] as const) {
     it(`rejects ${JSON.stringify(args)}`, () => {
       assert.throws(
-        () => parseBuildArgs(args),
+        () => parse_build_args(args),
         (error) => error instanceof UsageError && message.test(error.message),
       );
     });

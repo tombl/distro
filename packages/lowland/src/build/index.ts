@@ -36,7 +36,6 @@ export {
   host,
   image,
   integrity,
-  integrityDigest,
   merge,
   prebuilt,
   select,
@@ -47,6 +46,5 @@ export {
 export { build, type BuildEvent, type BuildOptions, type BuildResult } from "./build.ts";
 export type { Scratch } from "./scratch.ts";
 export { httpStore, memoryStore, overlayStore, type Store } from "./store.ts";
-export { type Extent, type PackRef } from "./records.ts";
-export { compareNames, decodeTree, encodeTree, type Hash, type TreeEntry } from "./tree.ts";
+export type { Hash } from "./tree.ts";
 export { CommandFailure } from "./executor.ts";

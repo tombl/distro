@@ -2,18 +2,18 @@
 
 import { readImage } from "../erofs/index.ts";
 import type { BlockStorage } from "../devices/block.ts";
-import { machineExecutor } from "./executor.ts";
+import { machine_executor } from "./executor.ts";
 import { disk, files } from "./materialize.ts";
 import { platform } from "./platform.ts";
 import {
   type Extent,
   type PackRef,
-  decodeLocations,
-  decodeResult,
-  encodeIndex,
-  encodeLocations,
-  encodeResult,
-  normalizePacks,
+  decode_locations,
+  decode_result,
+  encode_index,
+  encode_locations,
+  encode_result,
+  normalize_packs,
 } from "./records.ts";
 import type { Scratch } from "./scratch.ts";
 import { damaged, read_record, type Store } from "./store.ts";
@@ -22,12 +22,12 @@ import {
   MissingObject,
   ROOT_MODE,
   type TreeEntry,
-  compareNames,
-  decodeTree,
-  encodeTree,
-  sortEntries,
+  compare_names,
+  decode_tree,
+  encode_tree,
+  sort_entries,
 } from "./tree.ts";
-import { Artifact, type Exec, file as fileArtifact } from "./value.ts";
+import { Artifact, type Exec, file as file_artifact } from "./value.ts";
 
 /**
  * What an artifact built to, and the packs holding the bytes of
@@ -206,7 +206,7 @@ async function put_input(
 ): Promise<Hash> {
   signal?.throwIfAborted();
   if (store.writable) return store.put(blob, hash);
-  const actual = hash ?? (await platform.sha256Blob(blob));
+  const actual = hash ?? (await platform.sha256_blob(blob));
   if (!(await store.get(actual, signal)))
     throw new Error(`read-only store has no input object ${actual}`);
   return actual;
@@ -224,7 +224,7 @@ export function store_trees(store: Store, signal?: AbortSignal): Trees {
           if (!blob) throw new MissingObject(`the store has no tree object ${hash}`);
           const bytes = new Uint8Array(await blob.arrayBuffer());
           try {
-            return decodeTree(bytes);
+            return decode_tree(bytes);
           } catch (error) {
             throw await damaged(store, [hash], `cannot read the tree object ${hash}`, error);
           }
@@ -235,8 +235,8 @@ export function store_trees(store: Store, signal?: AbortSignal): Trees {
       return entries;
     },
     async write(entries) {
-      const sorted = sortEntries(entries);
-      const bytes = encodeTree(sorted);
+      const sorted = sort_entries(entries);
+      const bytes = encode_tree(sorted);
       const hash = await platform.sha256(bytes);
       let pending = cache.get(hash);
       if (!pending) {
@@ -412,7 +412,7 @@ function find_entry(listing: readonly TreeEntry[], name: string): TreeEntry | un
   let high = listing.length;
   while (low < high) {
     const mid = (low + high) >>> 1;
-    const order = compareNames(listing[mid]!.name, name);
+    const order = compare_names(listing[mid]!.name, name);
     if (order === 0) return listing[mid];
     if (order < 0) low = mid + 1;
     else high = mid;
@@ -501,7 +501,7 @@ async function build_once(
   options: BuildOptions,
   verify: boolean,
 ): Promise<BuildResult> {
-  const { store, scratch, executor = machineExecutor, onProgress } = options;
+  const { store, scratch, executor = machine_executor, onProgress } = options;
   const failure = new AbortController();
   const signal = options.signal
     ? AbortSignal.any([options.signal, failure.signal])
@@ -676,7 +676,7 @@ async function build_once(
     if (source.kind === "fetch") {
       let blob = await store.get(source.hash, signal);
       // Nothing records a download's size, so a cut-off one would go unnoticed.
-      if (blob && (await platform.sha256Blob(blob)) !== source.hash) {
+      if (blob && (await platform.sha256_blob(blob)) !== source.hash) {
         await store.discard?.(source.hash);
         blob = await store.get(source.hash, signal);
       }
@@ -710,7 +710,7 @@ async function build_once(
     const key = await image_key(
       value.source.kind === "fetch" ? value.source.hash : (await file()).hash,
     );
-    const record = await read_record(store, key, decodeResult, signal);
+    const record = await read_record(store, key, decode_result, signal);
     signal.throwIfAborted();
     if (record) {
       const { output, packs } = record;
@@ -753,7 +753,7 @@ async function build_once(
         const parts = entry.data.map(({ offset, length }) =>
           offset === null ? new Uint8Array(length) : blob.slice(offset, offset + length),
         );
-        const hash = await platform.sha256Blob(new Blob(parts as BlobPart[]));
+        const hash = await platform.sha256_blob(new Blob(parts as BlobPart[]));
         index.set(
           hash,
           entry.data.map(({ offset, length }) => [offset ?? -1, length] as const),
@@ -780,11 +780,11 @@ async function build_once(
         );
       hashes.set(path, await trees.write(entries));
     }
-    const index_hash = await store.put(new Blob([encodeIndex(index)]));
+    const index_hash = await store.put(new Blob([encode_index(index)]));
     const packs = [{ pack: built.hash, index: index_hash }];
     const root: Built = { kind: "tree", hash: hashes.get("/")!, packs };
     await record_tree(root);
-    await publish(key, encodeResult({ output: to_entry("out", root), packs }));
+    await publish(key, encode_result({ output: to_entry("out", root), packs }));
     return root;
   };
 
@@ -797,7 +797,7 @@ async function build_once(
 
   const record_tree = async (built: Built) => {
     if (built.kind !== "tree") return;
-    await publish(await locations_key(built.hash), encodeLocations(built.packs));
+    await publish(await locations_key(built.hash), encode_locations(built.packs));
   };
 
   const exec = async (value: Exec): Promise<Built> => {
@@ -819,7 +819,7 @@ async function build_once(
     if (!step) {
       step = (async () => {
         const started = performance.now();
-        const cached = await read_record(store, key, decodeResult, signal);
+        const cached = await read_record(store, key, decode_result, signal);
         signal.throwIfAborted();
         const hit = cached && from_entry(cached.output, cached.packs);
         if (hit && (!verify || (await is_whole(store, active, hit, signal)))) {
@@ -852,7 +852,7 @@ async function build_once(
             scratch,
             trees: active,
             signal,
-            ingest: (pack) => image(fileArtifact(pack)),
+            ingest: (pack) => image(file_artifact(pack)),
             log(chunk) {
               if (!signal.aborted) onProgress?.({ type: "log", key, label: value.label, chunk });
             },
@@ -862,7 +862,7 @@ async function build_once(
           await record_tree(output);
           await publish(
             key,
-            encodeResult({ output: to_entry("out", output), packs: output.packs }),
+            encode_result({ output: to_entry("out", output), packs: output.packs }),
           );
           signal.throwIfAborted();
           onProgress?.({
@@ -891,7 +891,7 @@ async function build_once(
         return host(source.url);
       case "prebuilt": {
         const key = await locations_key(source.hash);
-        const packs = await read_record(store, key, decodeLocations, signal);
+        const packs = await read_record(store, key, decode_locations, signal);
         if (!packs)
           throw new Error(`the store doesn't know where the files of tree ${source.hash} are`);
         return { kind: "tree", hash: source.hash, packs };
@@ -920,7 +920,7 @@ async function build_once(
           }));
           throw await explain("union()", error, inputs);
         }
-        return { kind: "tree", hash, packs: normalizePacks(parts.flatMap((part) => part.packs)) };
+        return { kind: "tree", hash, packs: normalize_packs(parts.flatMap((part) => part.packs)) };
       }
       case "select": {
         const inner = await realize(source.tree);
@@ -1036,7 +1036,7 @@ async function build_once(
           }
           throw await explain("tree()", error, inputs, extra);
         }
-        return { kind: "tree", hash, packs: normalizePacks(built.flatMap((part) => part.packs)) };
+        return { kind: "tree", hash, packs: normalize_packs(built.flatMap((part) => part.packs)) };
       }
       case "image":
         return image(source.image);

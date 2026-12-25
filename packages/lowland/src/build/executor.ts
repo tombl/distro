@@ -298,7 +298,7 @@ async function store_output(output: Captured, context: StepContext): Promise<Bui
 // semantics. Bump on an observable change. The kernel is left out on purpose:
 // a new one builds nothing again. Cache lookups need neither machine assets
 // nor the runtime itself.
-export const machineExecutor: Executor = {
+export const machine_executor: Executor = {
   identity: `lowland.machine/3;cpus=${BUILD_CPUS}`,
   async run(step, context) {
     try {

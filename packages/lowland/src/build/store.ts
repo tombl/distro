@@ -53,7 +53,7 @@ function read_only(name: string): never {
 }
 
 async function checked(blob: Blob, hash: Hash | undefined): Promise<Hash> {
-  const actual = await platform.sha256Blob(blob);
+  const actual = await platform.sha256_blob(blob);
   if (hash !== undefined && actual !== hash)
     throw new Error(`expected an object with hash ${hash}, got ${actual}`);
   return actual;

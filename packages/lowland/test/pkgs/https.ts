@@ -7,7 +7,7 @@ import type { System } from "./guest.ts";
  * with a certificate from a test authority that nothing in the guest trusts
  * yet. The guest needs the `openssl` package.
  */
-export async function serveHttps(guest: System, directory: string, port: number) {
+export async function serve_https(guest: System, directory: string, port: number) {
   const key = "-newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes";
   await guest.sh(`
     mkdir -p /tmp/tls && cd /tmp/tls

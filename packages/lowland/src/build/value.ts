@@ -159,7 +159,7 @@ export function fetch(url: string | URL, integrity: string, options: FileOptions
   return make({
     kind: "fetch",
     url: new URL(url),
-    hash: integrityDigest(integrity),
+    hash: integrity_digest(integrity),
     mode: check_mode(options.mode ?? 0o644),
   });
 }
@@ -318,7 +318,7 @@ export function exec(options: ExecOptions): Artifact {
 const SRI = /^sha256-([A-Za-z0-9+/]{43}=)$/;
 
 /** The hex SHA-256 a Subresource Integrity string names. */
-export function integrityDigest(integrity: string): Hash {
+export function integrity_digest(integrity: string): Hash {
   const match = SRI.exec(integrity);
   if (!match)
     throw new TypeError(`expected a sha256 integrity string such as "sha256-…", got ${integrity}`);

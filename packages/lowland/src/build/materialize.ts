@@ -4,7 +4,7 @@ import { concatStorage, type MountDirectory, mountImage, type MountNode } from "
 import type { Built, Trees } from "./build.ts";
 import { BUILD_DATE } from "./config.ts";
 import { platform } from "./platform.ts";
-import { decodeIndex, type PackRef } from "./records.ts";
+import { decode_index, type PackRef } from "./records.ts";
 import { damaged, type Store } from "./store.ts";
 import { type Hash, MissingObject, ROOT_MODE } from "./tree.ts";
 
@@ -12,7 +12,7 @@ import { type Hash, MissingObject, ROOT_MODE } from "./tree.ts";
 // is a claim about the bytes of a file, so check it against the tree before
 // exposing those bytes to a guest or writing them to the host.
 export function files(store: Store, packs: readonly PackRef[], signal?: AbortSignal) {
-  const indexes = new Map<Hash, ReturnType<typeof decodeIndex>>();
+  const indexes = new Map<Hash, ReturnType<typeof decode_index>>();
   const opened = new Map<Hash, Blob>();
   return async (hash: Hash, size: number): Promise<Blob> => {
     for (const ref of packs) {
@@ -23,7 +23,7 @@ export function files(store: Store, packs: readonly PackRef[], signal?: AbortSig
         if (!blob) continue;
         const bytes = new Uint8Array(await blob.arrayBuffer());
         try {
-          index = decodeIndex(bytes);
+          index = decode_index(bytes);
         } catch (error) {
           throw await damaged(store, [ref.index], `cannot read the pack index ${ref.index}`, error);
         }
@@ -54,7 +54,7 @@ export function files(store: Store, packs: readonly PackRef[], signal?: AbortSig
       if (total !== size)
         throw await bad(`pack ${ref.pack} has ${total} bytes of ${hash}, not ${size}`);
       const blob = parts.length === 1 ? parts[0]! : new Blob(parts);
-      if ((await platform.sha256Blob(blob)) !== hash)
+      if ((await platform.sha256_blob(blob)) !== hash)
         throw await bad(`pack ${ref.pack} has incorrect bytes for ${hash}`);
       return blob;
     }

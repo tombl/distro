@@ -323,7 +323,7 @@ test("source fetches, unpacks and patches a pin", () => {
   assert.deepEqual(fetched(unpacked), {
     kind: "fetch",
     url: new URL(pin.url),
-    hash: b.integrityDigest(pin.integrity),
+    hash: b.integrity_digest(pin.integrity),
     mode: 0o644,
   });
   assert.equal(trees((unpacked.source as Exec).root.source)[0], shell);
