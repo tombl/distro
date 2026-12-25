@@ -25,4 +25,10 @@ export {
   SeekMode,
   type WriteFileOptions,
 } from "./file.ts";
-export { ChildProcess, type CommandStatus, exitCode, type Signal } from "./process.ts";
+export {
+  ChildProcess,
+  type CommandStatus,
+  exitCode,
+  type Signal,
+  type StdioSpec,
+} from "./process.ts";

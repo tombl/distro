@@ -5,6 +5,7 @@
 import { asyncDispose } from "../disposal.ts";
 import { E, SIG, SystemError, WEXITSTATUS, WIFSIGNALED, WTERMSIG } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
+import type { FsFile } from "./file.ts";
 import { CHUNK, type GuestFd, kill, read, reap, write } from "./syscalls.ts";
 
 /** A signal that can be sent to a guest process with `ChildProcess.kill`. */
@@ -62,18 +63,42 @@ export function exitCode({ code, signal }: CommandStatus): number {
   return 128 + (typeof signal === "number" ? signal : signal_numbers[signal]);
 }
 
+/**
+ * What one of a process's standard descriptors is connected to, in the
+ * `stdio` spawn option:
+ *
+ * - `"pipe"`: a pipe to the host, read or written through the matching
+ *   `ChildProcess` stream.
+ * - `"null"`: `/dev/null`.
+ * - `"stdout"`: for standard error only, whatever standard output is
+ *   connected to, like `2>&1` in a shell.
+ * - An `FsFile` from `guest.fs.open`: that guest file, sharing its offset.
+ */
+export type StdioSpec = "pipe" | "null" | "stdout" | FsFile;
+
 export interface ChildProcessInit {
   session: GuestSession;
   pid: number;
-  stdin: GuestFd;
-  stdout: GuestFd;
-  stderr: GuestFd;
+  stdin: GuestFd | null;
+  stdout: GuestFd | null;
+  stderr: GuestFd | null;
   signal?: AbortSignal;
   /** Returns the process slot client.ts acquired; called exactly once, when
    *  the reap settles, because until then this process may hold blocked
    *  lanes. */
   release: () => void;
 }
+
+// A descriptor that isn't a pipe has nothing behind its stream. Closing
+// stdin then does nothing, and writing to it is a mistake.
+const no_output = () =>
+  new ReadableStream<Uint8Array>({ start: (controller) => controller.close() });
+const no_input = () =>
+  new WritableStream<Uint8Array>({
+    write() {
+      throw new TypeError("the process's stdin is not a pipe");
+    },
+  });
 
 /**
  * A guest process spawned by `guest.spawn`.
@@ -82,6 +107,10 @@ export interface ChildProcessInit {
  * `ReadableStream`s, and `status` resolves when the process exits. The
  * process is an async disposable, so `await using` kills it and waits for
  * it to be reaped when the block ends.
+ *
+ * With the `stdio` spawn option, a stream whose descriptor is not `"pipe"`
+ * has nothing behind it: `stdout` or `stderr` is empty, and `stdin` rejects
+ * writes, while closing it does nothing.
  */
 export class ChildProcess implements AsyncDisposable {
   /** Process ID in the guest. */
@@ -140,9 +169,7 @@ export class ChildProcess implements AsyncDisposable {
   readonly status: Promise<CommandStatus>;
 
   readonly #session: GuestSession;
-  readonly #stdin: GuestFd;
-  readonly #stdout: GuestFd;
-  readonly #stderr: GuestFd;
+  readonly #fds: readonly (GuestFd | null)[];
 
   #close?: Promise<void>;
   #aborted = false;
@@ -160,10 +187,26 @@ export class ChildProcess implements AsyncDisposable {
     const { session, pid, stdin, stdout, stderr, signal, release } = init;
     this.pid = pid;
     this.#session = session;
-    this.#stdin = stdin;
-    this.#stdout = stdout;
-    this.#stderr = stderr;
+    this.#fds = [stdin, stdout, stderr];
+    this.stdin = stdin ? this.#input_stream(stdin) : no_input();
+    this.stdout = stdout ? this.#output_stream(stdout) : no_output();
+    this.stderr = stderr ? this.#output_stream(stderr) : no_output();
+    this.status = this.#reap(release);
+    void this.status.catch(() => {});
 
+    if (signal) {
+      const abort = () => {
+        this.#aborted = true;
+        this.#abort_reason = signal.reason;
+        void this.close().catch(() => {});
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      this.#remove_abort = () => signal.removeEventListener("abort", abort);
+      if (signal.aborted) abort();
+    }
+  }
+
+  #input_stream(stdin: GuestFd): WritableStream<Uint8Array> {
     const pump = async (data: Uint8Array) => {
       let offset = 0;
       while (!this.#stdin_stopped && offset < data.byteLength) {
@@ -172,7 +215,7 @@ export class ChildProcess implements AsyncDisposable {
         offset += written;
       }
     };
-    this.stdin = new WritableStream({
+    return new WritableStream({
       start: (controller) => {
         // A write that waits for the guest holds off abort() below until it
         // settles, so stop it first.
@@ -212,21 +255,6 @@ export class ChildProcess implements AsyncDisposable {
       // and can be reused.
       abort: () => this.close(),
     });
-    this.stdout = this.#output_stream(stdout);
-    this.stderr = this.#output_stream(stderr);
-    this.status = this.#reap(release);
-    void this.status.catch(() => {});
-
-    if (signal) {
-      const abort = () => {
-        this.#aborted = true;
-        this.#abort_reason = signal.reason;
-        void this.close().catch(() => {});
-      };
-      signal.addEventListener("abort", abort, { once: true });
-      this.#remove_abort = () => signal.removeEventListener("abort", abort);
-      if (signal.aborted) abort();
-    }
   }
 
   #output_stream(fd: GuestFd): ReadableStream<Uint8Array> {
@@ -303,11 +331,7 @@ export class ChildProcess implements AsyncDisposable {
     // agent's process-table slot.
     if (!this.#reaped) await kill(this.#session, this.pid, SIG.KILL).catch(() => {});
     await this.#stdin_tail;
-    const closes = await Promise.allSettled([
-      this.#stdin.close(),
-      this.#stdout.close(),
-      this.#stderr.close(),
-    ]);
+    const closes = await Promise.allSettled(this.#fds.map((fd) => fd?.close()));
     const failed = closes.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   }

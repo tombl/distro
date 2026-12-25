@@ -124,6 +124,9 @@ export function open_flags(options: OpenOptions = {}): number {
   return flags;
 }
 
+/** The file's descriptor. Closing the file waits for `until`. */
+export let hold_descriptor: (file: FsFile, until: Promise<void>) => GuestFd;
+
 /**
  * An open guest file, returned by `guest.fs.open`.
  *
@@ -132,8 +135,17 @@ export function open_flags(options: OpenOptions = {}): number {
  * when the block ends.
  */
 export class FsFile implements AsyncDisposable {
+  static {
+    hold_descriptor = (file, until) => {
+      if (file.#closed) throw new TypeError("file is closed");
+      file.#held = Promise.all([file.#held, until]);
+      return file.#fd;
+    };
+  }
+
   #tail = Promise.resolve<void>(undefined);
   #closed = false;
+  #held: Promise<unknown> = Promise.resolve();
   #close?: Promise<void>;
   readonly #fd: GuestFd;
 
@@ -232,7 +244,7 @@ export class FsFile implements AsyncDisposable {
   /** Closes the file. Also called when an `await using` scope ends. */
   close(): Promise<void> {
     this.#closed = true;
-    return (this.#close ??= this.#tail.then(() => this.#fd.close()));
+    return (this.#close ??= this.#tail.then(() => this.#held).then(() => this.#fd.close()));
   }
 
   async [asyncDispose](): Promise<void> {

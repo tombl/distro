@@ -1,4 +1,4 @@
-// The guest syscall table (protocol v3): what the bytes on a lane mean.
+// The guest syscall table (protocol v4): what the bytes on a lane mean.
 //
 // Each exported function is one syscall the veneer composes, defined once:
 // wire encoding, reply decoding, 64-bit argument splitting, and errno
@@ -11,14 +11,15 @@
 //   syscall request: { kind u8 = 1, nr u32, arg_kinds u8[6], arg_values u64[6] }
 //                    then in-blob bytes in argument order
 //   spawn request:   { kind u8 = 2, len u32 } then { argc u32 } argc x string,
-//                    string cwd, { envc u32 } envc x string  (string = u32 len + bytes)
+//                    string cwd, { envc u32 } envc x string, { stdio u32[3] }
+//                    (string = u32 len + bytes)
 //   reap request:    { kind u8 = 3, pid u32 }
 //   reply:           { ret i64, errno u32 } then, when ret != -1: each
 //                    out-blob (full: capacity bytes; ret-sized: min(capacity,
 //                    ret) bytes), or the spawn/reap reply body.
 
 import { Bytes, FixedArray, I64LE, Struct, U32LE, U64LE, U8 } from "../bytes/index.ts";
-import { AT, NR, Stat, stat_size, SystemError } from "./abi.ts";
+import { AT, NR, O, Stat, stat_size, SystemError } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 
 /** Host convention for bulk I/O: syscall data payloads are at most 32 KiB. */
@@ -52,9 +53,7 @@ class ReplyHead extends Struct({
 
 class SpawnReply extends Struct({
   pid: U32LE,
-  stdin: U32LE,
-  stdout: U32LE,
-  stderr: U32LE,
+  fds: FixedArray(U32LE, 3),
 }) {}
 
 /** An fd owned by the host in the guest's fd table. Closes exactly once no
@@ -142,13 +141,21 @@ export async function syscall(
 // Paths are always absolute in this library, so the dirfd of every *at
 // syscall is hardcoded to AT_FDCWD.
 
+/** Opens a file for the host alone: a process gets it only through `stdio`. */
 export async function openat(
   session: GuestSession,
   path: string,
   flags: number,
   mode: number,
 ): Promise<GuestFd> {
-  const { ret } = await syscall(session, NR.openat, AT.FDCWD, c_string(path), flags, mode);
+  const { ret } = await syscall(
+    session,
+    NR.openat,
+    AT.FDCWD,
+    c_string(path),
+    flags | O.CLOEXEC,
+    mode,
+  );
   return new GuestFd(session, Number(ret));
 }
 
@@ -325,16 +332,22 @@ export async function getpid(session: GuestSession): Promise<number> {
 
 export interface Spawned {
   pid: number;
-  stdin: GuestFd;
-  stdout: GuestFd;
-  stderr: GuestFd;
+  /** The host's ends of the pipes. */
+  stdin: GuestFd | null;
+  stdout: GuestFd | null;
+  stderr: GuestFd | null;
 }
+
+/** A descriptor in `spawn`'s stdio: ask for a pipe, or repeat the child's own stdout. */
+export const STDIO_PIPE = 0xffff_ffff;
+export const STDIO_STDOUT = 1;
 
 export async function spawn(
   session: GuestSession,
   argv: readonly string[],
   cwd: string,
   env: readonly string[],
+  stdio: readonly (GuestFd | number)[],
 ): Promise<Spawned> {
   const payload = new Bytes();
   const write_string = (value: string) => {
@@ -347,6 +360,7 @@ export async function spawn(
   write_string(cwd);
   payload.alloc(U32LE).value = env.length;
   for (const entry of env) write_string(entry);
+  for (const fd of stdio) payload.alloc(U32LE).value = fd instanceof GuestFd ? fd.fd : fd;
 
   const request = new Bytes();
   request.alloc(U8).value = REQ_SPAWN;
@@ -360,15 +374,13 @@ export async function spawn(
     const reply = new ReplyHead(await lane.read(ReplyHead.size));
     if (reply.ret === -1n) return { errno: reply.errno };
     const body = new SpawnReply(await lane.read(SpawnReply.size));
-    return { body: { pid: body.pid, stdin: body.stdin, stdout: body.stdout, stderr: body.stderr } };
+    return { body: { pid: body.pid, fds: [...body.fds] } };
   });
   if (!result.body) throw new SystemError(result.errno);
-  return {
-    pid: result.body.pid,
-    stdin: new GuestFd(session, result.body.stdin),
-    stdout: new GuestFd(session, result.body.stdout),
-    stderr: new GuestFd(session, result.body.stderr),
-  };
+  const [stdin, stdout, stderr] = result.body.fds.map((fd) =>
+    fd === STDIO_PIPE ? null : new GuestFd(session, fd),
+  );
+  return { pid: result.body.pid, stdin: stdin!, stdout: stdout!, stderr: stderr! };
 }
 
 /** Blocking waitpid in the guest; returns the raw wait status. Every spawn
