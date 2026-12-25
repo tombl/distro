@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: MIT
+
+import { type PackDirectory, type PackNode, packTree, type TreeSymlink } from "../erofs/index.ts";
+import type { FileSystem, GuestAgent } from "../guest/index.ts";
+import type { Built, Executor, Step, StepContext } from "./build.ts";
+import { BUILD_CPUS } from "./config.ts";
+import { disk } from "./materialize.ts";
+
+const MAX_BYTES = 512 * 1024 * 1024;
+const MAX_ENTRIES = 100_000;
+
+// One for each guest CPU. The guest connection keeps up to eight lanes.
+const CAPTURE_JOBS = BUILD_CPUS;
+
+type CapturedDirectory = PackDirectory & { entries: Map<string, PackNode> };
+type Captured = CapturedDirectory | TreeSymlink | { type: "file"; mode: number; data: Blob };
+
+interface Budget {
+  bytes: number;
+  entries: number;
+}
+
+function take_entry(budget: Budget, path: string) {
+  if (--budget.entries < 0) throw new Error(`too many entries at ${path}`);
+}
+
+async function capture_file(fs: FileSystem, path: string, signal: AbortSignal, budget: Budget) {
+  const file = await fs.open(path);
+  try {
+    const parts: Blob[] = [];
+    for await (const chunk of file.readable) {
+      signal.throwIfAborted();
+      budget.bytes -= chunk.byteLength;
+      if (budget.bytes < 0) throw new Error(`output size limit exceeded at ${path}`);
+      parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>]));
+    }
+    return new Blob(parts);
+  } finally {
+    await file.close();
+  }
+}
+
+/** Captures one path. A directory comes back empty, with its entries' names. */
+async function capture_entry(
+  fs: FileSystem,
+  path: string,
+  signal: AbortSignal,
+  budget: Budget,
+): Promise<{ node: Captured; names?: string[] }> {
+  signal.throwIfAborted();
+  const stat = await fs.lstat(path).catch((cause) => {
+    throw new Error(`cannot capture ${path}: ${cause}`, { cause });
+  });
+  const mode = stat.mode & 0o7777;
+  if (stat.isSymlink) return { node: { type: "symlink", target: await fs.readLink(path) } };
+  if (stat.isDirectory) {
+    const names: string[] = [];
+    for await (const { name } of fs.readDir(path)) {
+      signal.throwIfAborted();
+      take_entry(budget, `${path}/${name}`);
+      names.push(name);
+    }
+    return { node: { type: "directory", entries: new Map(), mode }, names };
+  }
+  if (!stat.isFile) throw new Error(`${path} is not a file, directory or symlink`);
+  if (stat.size > budget.bytes) throw new Error(`output size limit exceeded at ${path}`);
+  return { node: { type: "file", mode, data: await capture_file(fs, path, signal, budget) } };
+}
+
+/** Stop scheduling on failure, settle active reads and report the first error in input order. */
+async function visit_all<T, R>(items: readonly T[], visit: (item: T) => Promise<R>) {
+  const results: R[] = [];
+  let next = 0;
+  let failed = Infinity;
+  let failure: unknown;
+  const worker = async () => {
+    while (failed === Infinity && next < items.length) {
+      const index = next++;
+      try {
+        results[index] = await visit(items[index]!);
+      } catch (error) {
+        if (index < failed) [failed, failure] = [index, error];
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CAPTURE_JOBS, items.length) }, worker));
+  if (failed !== Infinity) throw failure;
+  return results;
+}
+
+/**
+ * Reads the tree at `root` out of the guest, a level at a time.
+ * Every file takes several round trips, so entries of a level overlap.
+ */
+export async function capture(
+  fs: FileSystem,
+  root: string,
+  signal: AbortSignal,
+  budget: Budget,
+): Promise<Captured> {
+  take_entry(budget, root);
+  const top = await capture_entry(fs, root, signal, budget);
+  let level = [{ path: root, ...top }];
+  while (level.length) {
+    const children = level.flatMap(({ path, node, names = [] }) =>
+      node.type === "directory"
+        ? names.map((name) => ({ path: `${path}/${name}`, name, siblings: node.entries }))
+        : [],
+    );
+    const captured = await visit_all(children, ({ path }) =>
+      capture_entry(fs, path, signal, budget),
+    );
+    level = captured.map((entry, index) => {
+      const { path, name, siblings } = children[index]!;
+      siblings.set(name, entry.node);
+      return { path, ...entry };
+    });
+  }
+  return top.node;
+}
+
+/** Where the agent mounts something in the root, or needs a directory to start. */
+const MOUNT_POINTS = ["dev", "mnt", "proc", "run", "sys", "tmp"];
+
+/** Mounts the step's caches in the root, which the agent has mounted already. */
+async function mount_caches(
+  { fs, mount }: GuestAgent,
+  caches: readonly { path: string; tag?: string }[],
+) {
+  for (const { path, tag } of caches) {
+    // Don't follow links: a cache belongs at the path the step gave.
+    let target = "";
+    for (const part of path.slice(1).split("/")) {
+      target += `/${part}`;
+      await fs.mkdir(target, { recursive: true, mode: 0o755 });
+      if (!(await fs.lstat(target)).isDirectory) throw new Error(`invalid mount point: ${path}`);
+    }
+    if (tag) await mount(tag, target, { type: "virtiofs" });
+    else await mount("tmpfs", target, { type: "tmpfs" });
+  }
+}
+
+/** Keeps the end of some output, to show with an error. */
+function keep_tail() {
+  const decoder = new TextDecoder();
+  let text = "";
+  return {
+    add(chunk: Uint8Array) {
+      text = (text + decoder.decode(chunk, { stream: true })).slice(-4096);
+    },
+    text: () => text,
+    after: (message: string) => (text.trim() ? `${message}\n${text.trim()}` : message),
+  };
+}
+
+/** A caller already streaming the log can report the summary alone. */
+export class CommandFailure extends Error {
+  readonly summary: string;
+
+  constructor(step: Step, reason: string, tail: string) {
+    const summary = `${step.label ?? step.argv[0]}: ${reason}`;
+    super(tail ? `${summary}\n${tail}` : summary);
+    this.summary = summary;
+  }
+}
+
+const step_error = (step: Step, error: unknown) =>
+  error instanceof CommandFailure
+    ? error
+    : new Error(
+        `${step.label ?? step.argv[0]}: ${error instanceof Error ? error.message : error}`,
+        { cause: error },
+      );
+
+async function execute(step: Step, context: StepContext): Promise<Built> {
+  const { store, scratch, trees, signal, shell } = context;
+  // The agent would run it beside the command.
+  if ((await trees.read(step.root.hash, signal)).some(({ name }) => name === "init"))
+    throw new Error("the root of a step can't have an /init");
+  const source = await disk(step.root, store, trees, signal, {
+    label: "LOWLAND_ROOT",
+    directories: MOUNT_POINTS,
+  });
+  const { guestAgent } = await import("../guest/index.ts");
+  const { blockDevice, bootMachine, consoleDevice, entropyDevice, fileSystemDevice } =
+    await import("../machine/index.ts");
+  const agent = guestAgent();
+  const messages = keep_tail();
+  const console_output = new WritableStream<Uint8Array>({ write: messages.add });
+  const plugins = [
+    agent,
+    entropyDevice(),
+    blockDevice(source),
+    consoleDevice(null, console_output),
+  ];
+  // Two paths with one id are two mounts of one device. Machines share these
+  // directories while they run, so they can't cache names or attributes.
+  const tags = new Map<string, string>();
+  if (scratch) {
+    for (const id of new Set(step.caches.map(([, id]) => id))) {
+      const tag = `scratch${tags.size}`;
+      plugins.push(fileSystemDevice(await scratch.open(id), { tag, cache: false }));
+      tags.set(id, tag);
+    }
+  }
+  const caches = step.caches.map(([path, id]) => ({ path, tag: tags.get(id) }));
+  signal.throwIfAborted();
+  // Scratch directories are the only host shares. There are no writable host
+  // disks or network attachments.
+  const machine = await bootMachine({ cpus: BUILD_CPUS, plugins });
+  const stop = () => machine.close();
+  signal.addEventListener("abort", stop);
+  const stopped = machine.closed.then(
+    () => Promise.reject(new Error("the machine stopped")),
+    (cause) => Promise.reject(new Error(messages.after(`the machine failed: ${cause.message}`))),
+  );
+  stopped.catch(() => {});
+  const run = async (): Promise<Captured> => {
+    await mount_caches(agent, caches);
+    if (shell?.when === "instead") await shell.open(agent);
+    let output: Captured;
+    try {
+      const child = await agent.exec(step.argv, {
+        cwd: step.cwd,
+        env: Object.fromEntries(step.env),
+      });
+      const end = keep_tail();
+      const drain = async (stream: ReadableStream<Uint8Array>) => {
+        for await (const chunk of stream) {
+          end.add(chunk);
+          context.log(chunk);
+        }
+      };
+      const [status] = await Promise.all([
+        child.status,
+        drain(child.stdout),
+        drain(child.stderr),
+        child.stdin.close(),
+      ]);
+      if (!status.success) {
+        const reason =
+          status.signal === null ? `exit code ${status.code}` : `signal ${status.signal}`;
+        throw new CommandFailure(step, reason, end.text());
+      }
+      output = await capture(agent.fs, "/out", signal, { bytes: MAX_BYTES, entries: MAX_ENTRIES });
+    } catch (error) {
+      signal.throwIfAborted();
+      await shell?.open(agent, step_error(step, error));
+      throw error;
+    }
+    // The output is captured already, so nothing done in the shell reaches it.
+    if (shell?.when === "after") await shell.open(agent);
+    return output;
+  };
+  let output: Captured;
+  try {
+    signal.throwIfAborted();
+    output = await Promise.race([run(), stopped]);
+  } catch (error) {
+    // The connection can end a moment before the machine says why it stopped.
+    if (error instanceof Error && error.name === "ProtocolError")
+      await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, 1000))]);
+    throw error;
+  } finally {
+    // The root is private and scratch writes go straight to the host, so
+    // nothing needs flushing.
+    signal.removeEventListener("abort", stop);
+    machine.close();
+    await machine.closed.catch(() => {});
+  }
+  signal.throwIfAborted();
+  return store_output(output, context);
+}
+
+async function store_output(output: Captured, context: StepContext): Promise<Built> {
+  switch (output.type) {
+    case "file": {
+      const blob = output.data;
+      return {
+        kind: "file",
+        mode: output.mode,
+        size: blob.size,
+        hash: await context.store.put(blob),
+        packs: [],
+      };
+    }
+    case "symlink":
+      return { kind: "symlink", target: output.target, packs: [] };
+    case "directory":
+      return context.ingest(packTree(output));
+  }
+}
+
+// The machine ABI includes the agent, mount policy, environment and capture
+// semantics. Bump on an observable change. The kernel is left out on purpose:
+// a new one builds nothing again. Cache lookups need neither machine assets
+// nor the runtime itself.
+export const machineExecutor: Executor = {
+  identity: `lowland.machine/3;cpus=${BUILD_CPUS}`,
+  async run(step, context) {
+    try {
+      return await execute(step, context);
+    } catch (error) {
+      context.signal.throwIfAborted();
+      throw step_error(step, error);
+    }
+  },
+};
