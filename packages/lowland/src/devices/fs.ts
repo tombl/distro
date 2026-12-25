@@ -789,7 +789,7 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
 
   async function lookup(parent: NodeRecord<TNode>, name: string) {
     const node = await filesystem.lookup(parent.node, validate_name(name));
-    if (!node) throw new FSError("ENOENT");
+    if (!node) return undefined;
     const record = record_for_node(node, parent);
     record.lookups += 1n;
     return record;
@@ -836,6 +836,12 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
       }
       case FuseOpcode.LOOKUP: {
         const record = await lookup(node!, body.cstring());
+        if (!record) {
+          if (!cache) throw new FSError("ENOENT");
+          // Node ID zero lets the guest cache that the name is missing.
+          payload.alloc(FuseEntryOut).value.entry_valid = validity;
+          break;
+        }
         write_entry(payload, record, await filesystem.getattr(record.node), validity);
         break;
       }
