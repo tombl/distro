@@ -129,6 +129,28 @@ The attachment contributes the virtio NIC and the kernel argument that configure
 it. Each agent supports one network attachment; attach multiple agents to
 the same network to put them on one private IPv4 subnet.
 
+## Display
+
+`gpuDevice()` adds a display, which the guest sees as `/dev/dri/card0` and
+`/dev/fb0`. The guest draws, and `sink` shows the picture. In a browser,
+`canvasSink()` shows it on a canvas:
+
+```js
+import { gpuDevice } from "lowland/machine";
+import { canvasSink } from "lowland/browser/display";
+
+const display = gpuDevice({ width: 1280, height: 720, sink: canvasSink(canvas) });
+await using machine = await bootMachine({
+  cpus: 1,
+  plugins: [root, agent, display],
+});
+```
+
+The screen stays off until a program sets a mode or turns it on, for example
+with `echo 0 >/sys/class/graphics/fb0/blank`. `display.resize()` changes the
+size that the display prefers; the guest decides when to follow. There is no 3D
+acceleration.
+
 ## Host directory adapters
 
 `lowland/node` provides `NodeFS`, and

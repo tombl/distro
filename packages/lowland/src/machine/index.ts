@@ -20,6 +20,13 @@ export {
   workerDevice,
 } from "../virtio/index.ts";
 export { type ConsoleDevice, consoleDevice } from "../devices/console.ts";
+export {
+  type DisplaySink,
+  type GpuDevice,
+  gpuDevice,
+  type GpuDeviceOptions,
+  type Picture,
+} from "../devices/gpu.ts";
 export { entropyDevice } from "../devices/entropy.ts";
 export {
   type FS,

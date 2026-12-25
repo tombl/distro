@@ -34,6 +34,8 @@
 - `ps`, `top`, `getrusage()` and `/proc/PID/status` show how much memory each
   process has.
 - Guests can ping the gateway of a `createNetwork()` network.
+- `gpuDevice()` gives a guest a display, and `canvasSink()` in
+  `lowland/browser/display` shows it on a canvas.
 
 ### Changed
 

@@ -5,11 +5,13 @@ import {
   bootMachine,
   consoleDevice,
   fileSystemDevice,
+  gpuDevice,
   vsockDevice,
   workerDevice,
 } from "lowland/machine";
 import { guestAgent, MountFlags } from "lowland/guest";
 import { BrowserFS } from "lowland/browser";
+import { canvasSink } from "lowland/browser/display";
 import { STATUS_PORT, decide, readStatus } from "/vm-test-protocol.js";
 
 async function collectProcess(child) {
@@ -84,6 +86,38 @@ globalThis.bootSmoke = () =>
     const result = await collectProcess(await guest.exec(["uname", "-a"]));
     return { ...result, machineClosed: true };
   });
+
+globalThis.framebuffer = async () => {
+  const canvas = document.body.appendChild(document.createElement("canvas"));
+  const pixel = (x, y) => [...canvas.getContext("2d").getImageData(x, y, 1, 1).data];
+  const gpu = gpuDevice({ width: 640, height: 480, sink: canvasSink(canvas) });
+  return withGuest(
+    async (guest) => {
+      // One blue, green, red, unused pixel, at x = 3 and y = 2 of 640.
+      const draw = "printf '\\020\\200\\377\\000' | dd of=/dev/fb0 bs=4 seek=1283 conv=notrunc";
+      // The screen is off until a program sets a mode or unblanks it.
+      const unblank = "echo 0 > /sys/class/graphics/fb0/blank";
+      const result = await collectProcess(await guest.exec(["sh", "-ec", `${draw}; ${unblank}`]));
+      const deadline = performance.now() + 10_000;
+      while (pixel(3, 2)[0] === 0 && performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const shown = {
+        status: result.status,
+        size: [canvas.width, canvas.height],
+        drawn: pixel(3, 2),
+        beside: pixel(4, 2),
+        transposed: pixel(2, 3),
+      };
+      // What a page sees after its browser's GPU process crashed.
+      canvas.getContext("2d").reset();
+      const emptied = pixel(3, 2);
+      canvas.dispatchEvent(new Event("contextrestored"));
+      return { ...shown, emptied, restored: pixel(3, 2) };
+    },
+    { devices: [gpu] },
+  );
+};
 
 globalThis.filesAndProcesses = () =>
   withGuest(async (guest) => {
