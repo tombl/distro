@@ -49,7 +49,7 @@
       connectTcp() {
         throw new Error("outbound TCP is unavailable in this test");
       },
-      resolveDns: async () => [],
+      resolveDns: () => undefined,
     });
     const rootfs = await bytes("/rootfs.erofs");
     const root = blockDevice({

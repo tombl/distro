@@ -61,6 +61,14 @@
   Commands start in `/` instead of `/tmp`.
 - **Breaking:** the plugin provider key `getMachinePlugin` is renamed
   `machinePlugin`.
+- **Breaking:** `resolveDns` in `createNetwork()` is now a `DnsResolver`. It
+  takes a name and a record type and returns records, such as
+  `[{ type: "A", data: "192.0.2.7" }]`, instead of a list of addresses. It
+  returns `undefined` for a name that does not exist, and throws only when the
+  lookup failed. Node's `resolve4` needs a wrapper, which the documentation of
+  `createNetwork()` shows.
+- A guest's connections to port 53 of its gateway reach the network's DNS
+  server instead of `connectTcp`.
 - Virtio-net no longer drops frames for a guest that has fallen behind. Past a
   small backlog, a unicast `EthernetPort.send()` waits until the guest accepts
   the frame, so awaiting senders are throttled to the guest's pace. Floods
@@ -100,6 +108,9 @@
   its data again, and its TCP keepalives are answered.
 - A lost TCP segment is sent again, so connections no longer hang when a guest
   is too busy to accept them or drops a frame.
+- Looking up a name that does not exist fails at once in a guest, instead of
+  after 5 seconds. Guests can also look up other records than IPv4 addresses,
+  and get answers over TCP that are too long for UDP.
 - HTTP between the host and guests handles headers with bytes outside ASCII,
   paths that start with `//`, and a `Host` with a port. An empty POST or PUT to
   a guest has a `Content-Length`.

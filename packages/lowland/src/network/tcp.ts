@@ -78,7 +78,8 @@ export interface TcpSession {
   /**
    * The destination the guest connected to. `hostname` is always an IPv4
    * address, never a name: guests resolve names through `resolveDns` before
-   * connecting. Connections to the gateway arrive as `127.0.0.1`.
+   * connecting. Connections to the gateway arrive as `127.0.0.1`,
+   * except those for DNS, which `resolveDns` answers.
    */
   readonly target: { readonly hostname: string; readonly port: number };
   /**
@@ -209,6 +210,9 @@ function congestion_control(mss: number) {
   return { mss, congestion_window: 10 * mss, slow_start_threshold: Infinity };
 }
 
+/** Handles one TCP connection that a guest opens. */
+export type TcpHandler = (session: TcpSession) => void | PromiseLike<void>;
+
 /** What TCP needs from the host that it runs on. */
 interface TcpOptions {
   readonly ip: number;
@@ -221,7 +225,7 @@ interface TcpOptions {
     protocol: number,
     payload: Uint8Array,
   ): Promise<void>;
-  connectTcp(session: TcpSession): void | PromiseLike<void>;
+  connectTcp: TcpHandler;
 }
 
 /** The host's side of every TCP connection on one network. */
@@ -233,6 +237,7 @@ export function tcp_endpoint({
   connectTcp,
 }: TcpOptions) {
   const tcp_flows = new Map<string, TcpFlow>();
+  const tcp_handlers = new Map<number, TcpHandler>();
   // Outbound flows whose `connectTcp` callback is still running. A graceful
   // close removes the flow from `tcp_flows` while the callback may still be
   // flushing host resources, which detaching or closing must still reach.
@@ -558,8 +563,10 @@ export function tcp_endpoint({
       writable: streams.writable,
       signal: abort.signal,
     };
+    const listener = ip.destination === host_ip && tcp_handlers.get(segment.destination_port);
+    const handler = listener || connectTcp;
     Promise.resolve()
-      .then(() => connectTcp(session))
+      .then(() => handler(session))
       .finally(() => tcp_sessions.delete(flow))
       .then(
         () => {
@@ -658,6 +665,11 @@ export function tcp_endpoint({
     }
   }
 
+  /** Has `handler` take every connection to the host's own `port`. */
+  function listen_tcp(port: number, handler: TcpHandler) {
+    tcp_handlers.set(port, handler);
+  }
+
   /** Aborts the connection, pending or not, when `signal` aborts. */
   async function connect_tcp(
     options: TcpConnectOptions,
@@ -706,5 +718,5 @@ export function tcp_endpoint({
     return connection;
   }
 
-  return { receive_tcp, connect_tcp, abort_tcp_flows };
+  return { receive_tcp, listen_tcp, connect_tcp, abort_tcp_flows };
 }

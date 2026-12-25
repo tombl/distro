@@ -231,7 +231,7 @@ test("backpressures an upstream fetch response when the guest stops reading", as
 test("rejecting before first I/O refuses the pending guest connection", async () => {
   let aborted = false;
   const options: NetworkOptions = {
-    resolveDns: () => Promise.resolve(["198.18.0.1"]),
+    resolveDns: () => undefined,
     connectTcp(session) {
       session.signal.addEventListener("abort", () => (aborted = true), { once: true });
       throw new Error("refused before activation");
