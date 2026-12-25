@@ -586,7 +586,9 @@ jobs:
           main: ${{ needs.plan-packages.outputs.main }}
           finished: true
       - run: npm run --prefix apps/site build
-      - run: node scripts/apk-repository.ts apk
+      # Goes up when an installed system can't upgrade to the new packages. What
+      # is at the older addresses stays as it is, for the systems that use it.
+      - run: node scripts/apk-repository.ts apk/2
       - run: node --test scripts/apk-repository.test.ts
       - run: tar --zstd -cf site.tar.zst apk -C apps/site dist
       - uses: actions/upload-artifact@v4
@@ -694,7 +696,7 @@ jobs:
         if: steps.production.outputs.current == 'true'
         env:
           APK_SIGNING_KEY: ${{secrets.APK_SIGNING_KEY}}
-        run: node scripts/apk-sign.ts apk/wasm32/Packages.adb
+        run: node scripts/apk-sign.ts apk/2/wasm32/Packages.adb
       - name: Publish apk repository
         if: steps.production.outputs.current == 'true'
         env:
@@ -706,7 +708,7 @@ jobs:
           RCLONE_CONFIG_R2_ENDPOINT: "https://7d87194d9d4af2959fb81de343dd63d9.r2.cloudflarestorage.com"
         run: |
           nix shell --inputs-from . nixpkgs#rclone --command \
-            .github/scripts/publish-packages.sh apk "r2:$R2_BUCKET/apk"
+            .github/scripts/publish-packages.sh apk/2 "r2:$R2_BUCKET/apk/2"
       - name: Publish bridge site
         if: steps.production.outputs.current == 'true'
         env:

@@ -2,7 +2,7 @@
 set -e
 
 target=/mnt
-repository=http://assets.low.land/apk/wasm32/Packages.adb
+repository=http://assets.low.land/apk/2/wasm32/Packages.adb
 
 mkdir -p "$target"
 mke2fs -q -t ext4 -F -m 0 /dev/vdb

@@ -13,7 +13,7 @@ const files = tree({
   "/usr/bin/site-init": source("init.sh"),
   "/usr/bin/install-lowland": source("install-system.sh"),
   "/etc/apk/keys/site.rsa.pub": source("keys/site.rsa.pub"),
-  "/etc/apk/repositories": file("http://assets.low.land/apk/wasm32/Packages.adb\n"),
+  "/etc/apk/repositories": file("http://assets.low.land/apk/2/wasm32/Packages.adb\n"),
   "/etc/resolv.conf": file("nameserver 192.0.2.1\n"),
   "/etc/os-release": file(`NAME="Lowland"
 ID=lowland

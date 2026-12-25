@@ -53,7 +53,7 @@
 
 ## Publishing packages
 
-The APK repository at `http://assets.low.land/apk` has every recipe that
+The APK repository at `http://assets.low.land/apk/2` has every recipe that
 `packages/lowland/src/pkgs/index.ts` exports, each of its extra outputs, such as
 `bzip2-dev`, and the site's `lowland-boot`. After building the site,
 `node scripts/apk-repository.ts DIRECTORY` writes the same repository locally,
@@ -63,6 +63,10 @@ A package file's name includes a hash of its contents and metadata, so a change
 to either gives it a new URL. Publishing only adds files, and replaces the
 signed index last. Installed machines with an older index can still download
 the packages it lists. To roll back, publish the earlier packages again.
+
+When installed machines can't upgrade to the new packages, raise the number in
+the address and publish nothing more at the old one, so that they keep working.
+`apk/wasm32` has the last packages with programs in `/bin`.
 
 ## Nix package outputs
 

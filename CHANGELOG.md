@@ -77,6 +77,11 @@
   calls as possible, using the new optional `BlockStorage.readv()` and
   `writev()` when present. A flush waits for every earlier write. Storage
   must not touch the arrays it was given after its call settles.
+- **Breaking:** packages install everything in `/usr`, and `/bin`, `/lib` and
+  `/sbin` are links to there. An installed system doesn't move to them by
+  itself: `apk upgrade` can't make that change, so low.land has them at a new
+  address, `http://assets.low.land/apk/2`. A system installed earlier keeps
+  working and can still add the packages it was made with, but gets no new ones.
 - **Breaking (kernel ABI):** the `virtio.reset` import takes the address of a
   word the host sets once a device has finished with guest memory, and the
   kernel waits for it before reusing that memory. The kernel and
