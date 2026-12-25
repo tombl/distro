@@ -96,6 +96,8 @@
 - HTTP between the host and guests handles headers with bytes outside ASCII,
   paths that start with `//`, and a `Host` with a port. An empty POST or PUT to
   a guest has a `Content-Length`.
+- Upgrading `lowland-boot` with `apk` on an installed system no longer crashes the
+  machine, which lost whatever was not on the disk yet.
 - Safari before 27.3 no longer crashes the page when a program grows its memory
   while its threads end.
 - Fixed images losing the modes their `files` asked for: 0600 came out 0644,
