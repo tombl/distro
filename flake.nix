@@ -165,7 +165,11 @@
             program = lib.getExe (
               pkgs.writeShellApplication {
                 name = "materialize-artifacts";
-                runtimeInputs = [ pkgs.coreutils ];
+                runtimeInputs = [
+                  pkgs.coreutils
+                  pkgs.nodejs_26
+                  pkgs.wasm-tools
+                ];
                 text = ''
                   if [[ ! -f package.json || ! -d packages/lowland ]]; then
                     echo "artifacts must be materialized from the repository root" >&2
@@ -173,6 +177,7 @@
                   fi
                   install -Dm0644 ${wasmpkgs.linux}/vmlinux.wasm packages/lowland/vmlinux.wasm
                   install -Dm0644 ${wasmpkgs.jsPackages.lowland.agentDisk} packages/lowland/agent.img
+                  (cd packages/lowland && node wat.js)
                 '';
               }
             );
