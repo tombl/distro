@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-import { type Artifact, exec, fetch, file, merge, tree } from "../../build/value.ts";
+import { type Artifact, exec, fetch, file, merge, select, tree } from "../../build/value.ts";
 import { type GoModule, go_port } from "../go/ports.ts";
 import gnu_patch from "../patch/recipe.ts";
 import { BUILD_ENV, goSeed, seed } from "./seed.ts";
@@ -8,6 +8,7 @@ import { BUILD_ENV, goSeed, seed } from "./seed.ts";
 const PROXY = "/usr/share/go/proxy";
 const PORTS = "/usr/share/go/ports";
 const CACHE = "/usr/share/go/cache";
+const MODULES = "/usr/share/go/modules";
 
 const GO_ENV = {
   GOCACHE: CACHE,
@@ -43,7 +44,7 @@ function archive({ path, version, integrity }: GoModule): Artifact {
 }
 
 // A proxy serves each go.mod beside its archive. Modules from before there
-// were any get one with their name.
+// were any get one with their name. It also names each version in a .info.
 //
 // $GOMODPORTS is a feature of our Go. After it has checked a module against
 // go.sum, it builds the port that was made from that same module instead. Both
@@ -58,6 +59,7 @@ while read -r path escaped version escaped_version; do
   unzip -p "/in/proxy/$escaped/@v/$escaped_version.zip" "$path@$version/go.mod" > "$mod" 2>/dev/null || true
   # BusyBox's unzip doesn't fail when there is no such file.
   [ -s "$mod" ] || echo "module $path" > "$mod"
+  echo '{"Version":"'"$version"'"}' > "\${mod%.mod}.info"
 done < /in/modules
 
 : > /out/ports/ports.txt
@@ -77,7 +79,7 @@ done < /in/ports.list
 `;
 
 /** The modules as a proxy that go can use without a network, and the ports of those that need one. */
-function module_files(modules: readonly GoModule[]): Artifact {
+function module_files(modules: readonly GoModule[]) {
   const zips: Record<string, Artifact> = {};
   const ports: Record<string, Artifact> = {};
   let list = "";
@@ -105,7 +107,73 @@ function module_files(modules: readonly GoModule[]): Artifact {
     env: BUILD_ENV,
     argv: ["sh", "-o", "pipefail", "-ec", PREPARE],
   });
-  return tree({ "/usr/share/go": prepared, [PROXY]: tree(zips) });
+  return {
+    list: file(list),
+    ports: tree({ [PORTS]: select(prepared, "/ports") }),
+    proxy: tree({ [PROXY]: merge(select(prepared, "/proxy"), tree(zips)) }),
+  };
+}
+
+// Go unpacks every file of a module, and in memory each one takes at least a
+// page of 64 KiB. That is 1.7 GiB for restic, which compiles a fraction of
+// them. So a step of its own unpacks them, and the build gets the files that Go
+// compiles or embeds. To save memory here too, this drops what Go can't use
+// from each module before it unpacks the next.
+//
+// Every module keeps its go.mod, which Go compares with that of a port. The
+// hashes that it checks against go.sum are in cache/download.
+const SELECT = String.raw`
+out=/out/modules
+mkdir -p "$out" "$GOMODCACHE"
+while read -r path escaped version escaped_version; do
+  go mod download "$path@$version"
+  rm "$GOMODCACHE/cache/download/$escaped/@v/$escaped_version.zip"
+  module="$GOMODCACHE/$escaped@$escaped_version"
+  if grep -rq '^//go:embed ' "$module"; then
+    find "$module" -type f -name '*_test.go' -delete
+  else
+    find "$module" -type f ! \( -name '*.go' ! -name '*_test.go' -o -name '*.[sh]' -o -name '*.syso' -o -name go.mod \) -delete
+  fi
+done < /in/modules
+export GOPROXY=off
+go list -deps -f '{{$dir := .Dir}}
+  {{- range .GoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}
+  {{- range .SFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}
+  {{- range .HFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}
+  {{- range .SysoFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}
+  {{- range .EmbedFiles}}{{$dir}}/{{.}}{{"\n"}}{{end}}' "$@" > /tmp/files
+cd "$GOMODCACHE"
+# One with none of these files needs its directory to count as unpacked.
+find . -path ./cache -prune -o -type d -name '*@*' -prune -print | (cd "$out" && xargs -r mkdir -p)
+{
+  sed -n "s|^$GOMODCACHE/||p" /tmp/files
+  find . -path ./cache -prune -o -path '*@*/go.mod' -print
+  if [ -d cache/download ]; then find cache/download -type f ! -name '*.lock'; fi
+} | cpio -pdm "$out"
+`;
+
+/** The files of a program's modules that its packages are built from, unpacked. */
+function used_modules(
+  src: Artifact,
+  { list, ports, proxy }: ReturnType<typeof module_files>,
+  args: readonly string[],
+): Artifact {
+  const selected = exec({
+    label: "go-select",
+    root: merge(seed, goSeed, ports, proxy, tree({ "/build": src, "/in/modules": list })),
+    cwd: "/build",
+    env: {
+      ...BUILD_ENV,
+      ...GO_ENV,
+      GOCACHE: "/tmp/cache",
+      GOMODCACHE: "/tmp/modules",
+      GOPROXY: `file://${PROXY}`,
+      GOSUMDB: "off",
+      GOMODPORTS: PORTS,
+    },
+    argv: ["sh", "-o", "pipefail", "-ec", SELECT, "sh", ...args],
+  });
+  return tree({ "/usr/share/go": selected });
 }
 
 // The cache records when it made each result, which would change the hash of
@@ -160,15 +228,17 @@ export function go(src: Artifact, modules: GoModules, options: GoOptions = {}) {
   const flags = ["-s", "-w"];
   for (const [name, value] of Object.entries(variables))
     flags.push("-X", quote(`${name}=${value}`));
-  const args = [`-ldflags=${flags.join(" ")}`];
-  if (tags.length > 0) args.push(`-tags=${tags.join(",")}`);
+  const targets = [...(tags.length > 0 ? [`-tags=${tags.join(",")}`] : []), ...packages];
+  const files = module_files(parse(modules));
+  const used = used_modules(src, files, targets);
   compiled ??= std();
   return {
     src,
-    root: merge(seed, goSeed, module_files(parse(modules)), tree({ [CACHE]: compiled })),
+    root: merge(seed, goSeed, files.ports, used, tree({ [CACHE]: compiled })),
     env: {
       ...GO_ENV,
-      GOPROXY: `file://${PROXY}`,
+      GOMODCACHE: MODULES,
+      GOPROXY: "off",
       GOSUMDB: "off",
       GOMODPORTS: PORTS,
       // Each compiler takes 128 MiB before it first collects garbage, unless
@@ -177,7 +247,7 @@ export function go(src: Artifact, modules: GoModules, options: GoOptions = {}) {
     },
     // Files in a tree are from 1970, and go would end by deleting old ones.
     build: `date +%s > "$GOCACHE/trim.txt"
-GOBIN="$out/usr/bin" go install ${[...args, ...packages].map(quote).join(" ")}
+GOBIN="$out/usr/bin" go install ${[`-ldflags=${flags.join(" ")}`, ...targets].map(quote).join(" ")}
 `,
   };
 }
