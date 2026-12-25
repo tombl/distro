@@ -88,13 +88,14 @@ test("verbose adds command lines and keys once, leaves normal output intact", ()
   );
 });
 
-test("terminal keeps logs above a bounded dependency display and suspends for the shell", (t) => {
+test("terminal keeps logs above a bounded dependency display", (t) => {
   const term = process.env.TERM;
   process.env.TERM = "xterm";
   t.after(() => {
     if (term === undefined) delete process.env.TERM;
     else process.env.TERM = term;
   });
+  t.mock.timers.enable({ apis: ["setInterval"] });
   let now = 0;
   t.mock.method(performance, "now", () => now);
   const p = capture(true);
@@ -103,7 +104,7 @@ test("terminal keeps logs above a bounded dependency display and suspends for th
   p.b.start();
   assert.equal(p.read(), "");
   now = 1200;
-  p.suspend()();
+  t.mock.timers.tick(200);
   const display = stripVTControlCharacters(p.read());
   assert.match(display, /alpha +1s  → app/);
   assert.match(display, /beta +1s  → app/);
@@ -117,9 +118,7 @@ test("terminal keeps logs above a bounded dependency display and suspends for th
     /beta +│ line 1\nbeta +│ line 2\nbeta +│ line 3\nbeta +│ line 4/,
   );
   assert.match(stripVTControlCharacters(lines), /alpha +1s  → app\n/);
-  const resume = p.suspend();
-  assert.match(p.read(), /\x1b\[\d+A\r\x1b\[J$/);
-  resume();
+  t.mock.timers.tick(200);
   assert.match(stripVTControlCharacters(p.read()), /1\/3 done · 1 running · 1 waiting/);
   p.a.done();
   p.app.done(true);

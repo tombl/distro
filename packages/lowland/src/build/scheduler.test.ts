@@ -255,3 +255,26 @@ test("cancelling an HTTP ref lookup interrupts fetch and never starts the action
   assert.ok(interrupted);
   assert.deepEqual(events, []);
 });
+
+test("offline builds use stores and local assets but never fetch over HTTP", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response("remote"));
+  const store = b.memoryStore();
+  const hash = await store.put(new Blob(["stored"]));
+  const stored = b.fetch("https://example.invalid/stored", b.integrity(hash));
+  assert.equal(
+    await (await (await b.build(stored, { store, offline: true })).read()).text(),
+    "stored",
+  );
+  const local = await b.build(b.host(import.meta.url), { store, offline: true });
+  assert.match(await (await local.read()).text(), /offline builds use stores/);
+  for (const missing of [
+    b.fetch("https://example.invalid/source", b.integrity("0".repeat(64))),
+    b.host("http://example.invalid/asset"),
+  ]) {
+    await assert.rejects(
+      b.build(missing, { store, offline: true }),
+      /cannot fetch https?:\/\/example\.invalid\/\w+ offline/,
+    );
+  }
+  assert.equal(request.mock.callCount(), 0);
+});

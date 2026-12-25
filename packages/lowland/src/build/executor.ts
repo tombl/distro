@@ -192,7 +192,7 @@ const step_error = (step: Step, error: unknown) =>
       );
 
 async function execute(step: Step, context: StepContext): Promise<Built> {
-  const { store, scratch, trees, signal, shell } = context;
+  const { store, scratch, trees, signal } = context;
   const source = await disk(step.root, store, trees, signal);
   const { guestAgent } = await import("../guest/index.ts");
   const { blockDevice, bootMachine, consoleDevice, entropyDevice, fileSystemDevice } =
@@ -231,40 +231,29 @@ async function execute(step: Step, context: StepContext): Promise<Built> {
   const run = async (): Promise<Captured> => {
     const guest = await agent.init(machine, { signal });
     await mount_root(guest, caches);
-    if (shell?.when === "instead") await shell.open(guest);
-    let output: Captured;
-    try {
-      const child = await guest.exec(step.argv, {
-        cwd: step.cwd,
-        env: Object.fromEntries(step.env),
-      });
-      const end = keep_tail();
-      const drain = async (stream: ReadableStream<Uint8Array>) => {
-        for await (const chunk of stream) {
-          end.add(chunk);
-          context.log(chunk);
-        }
-      };
-      const [status] = await Promise.all([
-        child.status,
-        drain(child.stdout),
-        drain(child.stderr),
-        child.stdin.close(),
-      ]);
-      if (!status.success) {
-        const reason =
-          status.signal === null ? `exit code ${status.code}` : `signal ${status.signal}`;
-        throw new CommandFailure(step, reason, end.text());
+    const child = await guest.exec(step.argv, {
+      cwd: step.cwd,
+      env: Object.fromEntries(step.env),
+    });
+    const end = keep_tail();
+    const drain = async (stream: ReadableStream<Uint8Array>) => {
+      for await (const chunk of stream) {
+        end.add(chunk);
+        context.log(chunk);
       }
-      output = await capture(guest.fs, "/out", signal, { bytes: MAX_BYTES, entries: MAX_ENTRIES });
-    } catch (error) {
-      signal.throwIfAborted();
-      await shell?.open(guest, step_error(step, error));
-      throw error;
+    };
+    const [status] = await Promise.all([
+      child.status,
+      drain(child.stdout),
+      drain(child.stderr),
+      child.stdin.close(),
+    ]);
+    if (!status.success) {
+      const reason =
+        status.signal === null ? `exit code ${status.code}` : `signal ${status.signal}`;
+      throw new CommandFailure(step, reason, end.text());
     }
-    // The output is captured already, so nothing done in the shell reaches it.
-    if (shell?.when === "after") await shell.open(guest);
-    return output;
+    return capture(guest.fs, "/out", signal, { bytes: MAX_BYTES, entries: MAX_ENTRIES });
   };
   let output: Captured;
   try {

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 
 import { readImage } from "../erofs/index.ts";
-import type { Guest } from "../guest/index.ts";
 import type { BlockStorage } from "../devices/block.ts";
 import { machineExecutor } from "./executor.ts";
 import { disk, files } from "./materialize.ts";
@@ -17,7 +16,6 @@ import {
   normalizePacks,
 } from "./records.ts";
 import type { Scratch } from "./scratch.ts";
-import { type Shell, ShellExit, type StepShell } from "./shell.ts";
 import { damaged, read_record, type Store } from "./store.ts";
 import {
   type Hash,
@@ -73,8 +71,6 @@ export interface StepContext {
   readonly trees: Trees;
   /** Cancelled by the caller or the first failing branch of this build. */
   readonly signal: AbortSignal;
-  /** Set if this step may open a shell. */
-  readonly shell?: StepShell;
   /** Index a captured directory using the same path as image(). */
   ingest(pack: Blob): Promise<Built>;
   /** Output from the step, for logs and progress. */
@@ -126,8 +122,6 @@ export interface BuildOptions {
   readonly offline?: boolean;
   /** For the command line: check that the result is whole too, because all of it is about to be read. */
   readonly whole?: boolean;
-  /** For the command line: opens a shell in a step's machine. */
-  readonly shell?: Shell;
   /** For tests: what runs exec steps, instead of a machine. */
   readonly executor?: Executor;
 }
@@ -472,7 +466,7 @@ export async function build(artifact: Artifact, options: BuildOptions): Promise<
   try {
     return await build_once(artifact, options, false);
   } catch (error) {
-    if (options.shell || !lost_object(error)) throw error;
+    if (!lost_object(error)) throw error;
     options.signal?.throwIfAborted();
     return build_once(artifact, options, true);
   }
@@ -507,7 +501,7 @@ async function build_once(
   options: BuildOptions,
   verify: boolean,
 ): Promise<BuildResult> {
-  const { store, scratch, executor = machineExecutor, onProgress, shell } = options;
+  const { store, scratch, executor = machineExecutor, onProgress } = options;
   const failure = new AbortController();
   const signal = options.signal
     ? AbortSignal.any([options.signal, failure.signal])
@@ -825,8 +819,7 @@ async function build_once(
     if (!step) {
       step = (async () => {
         const started = performance.now();
-        const cached =
-          value === shell?.target ? undefined : await read_record(store, key, decodeResult, signal);
+        const cached = await read_record(store, key, decodeResult, signal);
         signal.throwIfAborted();
         const hit = cached && from_entry(cached.output, cached.packs);
         if (hit && (!verify || (await is_whole(store, active, hit, signal)))) {
@@ -842,7 +835,7 @@ async function build_once(
         if (!store.writable) throw new Error(`read-only store has no result for ${what} (${key})`);
         return limit(async () => {
           signal.throwIfAborted();
-          let began = performance.now();
+          const began = performance.now();
           onProgress?.({ type: "start", key, label: value.label });
           signal.throwIfAborted();
           const step: Step = {
@@ -864,36 +857,7 @@ async function build_once(
               if (!signal.aborted) onProgress?.({ type: "log", key, label: value.label, chunk });
             },
           };
-          const run = () => {
-            if (!shell || (shell.when !== "on-error" && value !== shell.target))
-              return executor.run(step, context);
-            // Give the step its own signal, so its machine can outlive a
-            // failed build while the shell is open. The caller can always
-            // cancel it.
-            const lifetime = new AbortController();
-            const stop = () => lifetime.abort(signal.reason);
-            signal.addEventListener("abort", stop);
-            const open = async (guest: Guest, error?: Error) => {
-              signal.throwIfAborted();
-              signal.removeEventListener("abort", stop);
-              if (error) failure.abort(error);
-              const opened = performance.now();
-              const code = await shell.open(guest, step, error);
-              began += performance.now() - opened;
-              if (shell.when === "instead") failure.abort(new ShellExit(code));
-              if (signal.aborted) stop();
-              else signal.addEventListener("abort", stop);
-              signal.throwIfAborted();
-            };
-            return executor.run(step, {
-              ...context,
-              signal: options.signal
-                ? AbortSignal.any([options.signal, lifetime.signal])
-                : lifetime.signal,
-              shell: { when: shell.when, open },
-            });
-          };
-          const output = await run();
+          const output = await executor.run(step, context);
           signal.throwIfAborted();
           await record_tree(output);
           await publish(
@@ -1096,13 +1060,7 @@ async function build_once(
     return built;
   };
 
-  const realize_all = async () => {
-    // Run the shell's step before the rest, so an identical one shares it
-    // and nothing beyond its inputs is built for a shell in its place.
-    if (shell?.target) await realize(new Artifact(shell.target));
-    return realize(artifact);
-  };
-  const built = await realize_all().catch((error) => {
+  const built = await realize(artifact).catch((error) => {
     // A cancelled sibling can finish unwinding before the original failure.
     signal.throwIfAborted();
     throw error;

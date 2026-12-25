@@ -94,7 +94,6 @@ export function progress(
   let width = 0;
   for (const step of parents.keys()) width = Math.min(24, Math.max(width, name(step).length));
   let rows = 0;
-  let paused = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   let scrollback = "";
 
@@ -126,7 +125,7 @@ export function progress(
   }
 
   function draw() {
-    if (paused || !live) return;
+    if (!live) return;
     clear();
     const now = performance.now();
     if (!jobs.size || now - started < 1000) return;
@@ -230,15 +229,6 @@ export function progress(
         if (!live || options.verbose) out.write(tag + status + "\n");
       }
       draw();
-    },
-    suspend() {
-      for (const key of jobs.keys()) log(key);
-      paused = true;
-      clear();
-      return () => {
-        paused = false;
-        draw();
-      };
     },
     close(success = true) {
       clearInterval(timer);
