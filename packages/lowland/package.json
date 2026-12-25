@@ -2,7 +2,7 @@
   "name": "lowland",
   "version": "0.0.0",
   "description": "Linux machines for JavaScript: the kernel, its virtio devices, and a guest agent with processes, files and networking.",
-  "homepage": "https://linux.tombl.dev/",
+  "homepage": "https://low.land/",
   "license": "MIT AND GPL-2.0-only AND (GPL-2.0-only WITH Linux-syscall-note)",
   "repository": {
     "type": "git",
