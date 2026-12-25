@@ -1,0 +1,63 @@
+name: Set up package builds
+description: >-
+  Installs Node, and puts the bootstrap and the finished packages where
+  packages/lowland/ci/store.ts and the package tests find them.
+inputs:
+  main:
+    description: The cache entry with what main has built, from the plan job
+    required: true
+  finished:
+    description: Download the results the collect job gathered
+    default: "false"
+  bootstrap:
+    description: Download the kernel, the guest agent and the seeds
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 26
+        package-manager-cache: false
+    - shell: bash
+      env:
+        # On main, every result is saved again, so that one entry has them all.
+        # Elsewhere, only what main hasn't built is.
+        MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'LOWLAND_FINISHED' || 'LOWLAND_CACHE' }}
+      run: |
+        {
+          echo "LOWLAND_BUILT=$RUNNER_TEMP/built"
+          # The default store, so a test that uses that finds the seeds too.
+          echo "LOWLAND_FETCHED=$HOME/.cache/lowland/build"
+          echo "$MAIN=$RUNNER_TEMP/main"
+          # Each worker of a machine would compile the library again.
+          echo "NODE_COMPILE_CACHE=$RUNNER_TEMP/node-compile-cache"
+        } >> "$GITHUB_ENV"
+    - if: inputs.main != ''
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/main
+        key: ${{ inputs.main }}
+        fail-on-cache-miss: true
+    - if: inputs.bootstrap == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: bootstrap
+        path: ${{ runner.temp }}/bootstrap
+    - if: inputs.bootstrap == 'true'
+      shell: bash
+      run: |
+        tar -xf "$RUNNER_TEMP/bootstrap/bootstrap.tar.zst"
+        node packages/lowland/ci/packages.ts seed bootstrap
+        rm -r bootstrap
+    - if: inputs.finished == 'true'
+      uses: actions/download-artifact@v4
+      with:
+        name: packages
+        path: ${{ runner.temp }}
+    - if: inputs.finished == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/finished"
+        tar -xf "$RUNNER_TEMP/packages.tar.zst" -C "$RUNNER_TEMP/finished"
+        echo "LOWLAND_FINISHED=$RUNNER_TEMP/finished${LOWLAND_FINISHED:+:$LOWLAND_FINISHED}" >> "$GITHUB_ENV"
