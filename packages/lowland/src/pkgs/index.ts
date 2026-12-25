@@ -2,6 +2,7 @@
 
 /** Lowland packages and the helpers for defining your own recipes. */
 export * as lib from "./lib/index.ts";
+export { default as age } from "./age/recipe.ts";
 export { default as apkTools } from "./apk-tools/recipe.ts";
 export { default as bash } from "./bash/recipe.ts";
 export { default as btop } from "./btop/recipe.ts";
@@ -18,6 +19,7 @@ export { default as e2fsprogs } from "./e2fsprogs/recipe.ts";
 export { default as erofsUtils } from "./erofs-utils/recipe.ts";
 export { default as file } from "./file/recipe.ts";
 export { default as findutils } from "./findutils/recipe.ts";
+export { default as fzf } from "./fzf/recipe.ts";
 export { default as gawk } from "./gawk/recipe.ts";
 export { default as git } from "./git/recipe.ts";
 export { default as grep } from "./grep/recipe.ts";
@@ -35,6 +37,7 @@ export { default as pythonView } from "./python-view/recipe.ts";
 export { default as quickjs } from "./quickjs/recipe.ts";
 export { default as readline } from "./readline/recipe.ts";
 export { default as sed } from "./sed/recipe.ts";
+export { default as shfmt } from "./shfmt/recipe.ts";
 export { default as socat } from "./socat/recipe.ts";
 export { default as sqlite3 } from "./sqlite3/recipe.ts";
 export { default as tar } from "./tar/recipe.ts";
@@ -42,6 +45,7 @@ export { default as utilLinux } from "./util-linux/recipe.ts";
 export { default as view } from "./view/recipe.ts";
 export { default as vim } from "./vim/recipe.ts";
 export { default as xz } from "./xz/recipe.ts";
+export { default as yq } from "./yq/recipe.ts";
 export { default as zlib } from "./zlib/recipe.ts";
 export { default as zstd } from "./zstd/recipe.ts";
 export { Package } from "./lib/pkg.ts";
