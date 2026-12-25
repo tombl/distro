@@ -7,7 +7,6 @@
   lowland,
   mkImage,
   pkgs,
-  socat,
   usbutils,
 }:
 
@@ -18,7 +17,6 @@ let
       bluez-tools
       busybox
       dfu-util
-      socat
       usbutils
     ];
     files."/etc/passwd" = pkgs.writeText "passwd" "root:x:0:0:root:/root:/bin/sh\n";
