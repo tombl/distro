@@ -1,0 +1,57 @@
+{
+  "name": "lowland",
+  "version": "0.0.0",
+  "description": "Linux machines for JavaScript: the kernel, its virtio devices, and a guest agent with processes, files and networking.",
+  "homepage": "https://linux.tombl.dev/",
+  "license": "MIT AND GPL-2.0-only AND (GPL-2.0-only WITH Linux-syscall-note)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tombl/distro.git",
+    "directory": "packages/lowland"
+  },
+  "files": [
+    "agent.img",
+    "dist",
+    "vmlinux.wasm"
+  ],
+  "type": "module",
+  "exports": {
+    "./machine": {
+      "types": "./dist/machine/index.d.ts",
+      "default": "./dist/machine/index.js"
+    },
+    "./machine/plugin": {
+      "types": "./dist/machine/plugin.d.ts",
+      "default": "./dist/machine/plugin.js"
+    },
+    "./guest": {
+      "types": "./dist/guest/index.d.ts",
+      "default": "./dist/guest/index.js"
+    },
+    "./network": {
+      "types": "./dist/network/index.d.ts",
+      "default": "./dist/network/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser/fs.d.ts",
+      "default": "./dist/browser/fs.js"
+    },
+    "./browser/display": {
+      "types": "./dist/browser/display.d.ts",
+      "default": "./dist/browser/display.js"
+    },
+    "./node": {
+      "types": "./dist/node/fs.d.ts",
+      "default": "./dist/node/fs.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "check": "tsc --noEmit && tsc -p tsconfig.web.json && tsc -p test",
+    "test": "node --test --test-concurrency=1 --test-timeout=120000 \"src/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^26",
+    "typescript": "^7.0.2"
+  }
+}
