@@ -1,0 +1,10 @@
+{
+  "version": "6.0",
+  "url": "https://downloads.sourceforge.net/project/infozip/UnZip%206.x%20%28latest%29/UnZip%206.0/unzip60.tar.gz",
+  "integrity": "sha256-A22WmRZG0ESe0KqVLk++IbR2zplKvCduSdMOaGcIvTc=",
+  "debian": {
+    "version": "6.0-32",
+    "url": "https://snapshot.debian.org/archive/debian/20261117T203056Z/pool/main/u/unzip/unzip_6.0-32.debian.tar.xz",
+    "integrity": "sha256-uEvTk9D/aHQKATufgtRTjO+qbyk64nQcFD0P7/KhNvQ="
+  }
+}
