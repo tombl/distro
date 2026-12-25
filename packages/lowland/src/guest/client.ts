@@ -2,11 +2,14 @@
 // Every operation here reads like the C it replaces; errno-based control
 // flow catches SystemError, because exceptions are the errno channel.
 
-import type { VsockDevice } from "../devices/vsock.ts";
+import type { VsockConnection, VsockDevice } from "../devices/vsock.ts";
+import type { UsbDevice } from "../usb/device.ts";
+import { device_speed, open_device, serve_usbip, UsbSpeed } from "../usb/usbip.ts";
 import { AT, DT, E, O, parse_dirents, SystemError } from "./abi.ts";
 import { GuestSession } from "./conn.ts";
 import {
   CHUNK,
+  connect_to_host,
   fchmodat,
   fchownat,
   fstatat64,
@@ -232,7 +235,23 @@ export type Mount = (
 
 export type Unmount = (target: string, options?: { flags?: number }) => Promise<void>;
 
+/** A USB device plugged into the guest. */
+export interface UsbAttachment {
+  /** Settles once the guest or the host has unplugged the device. */
+  readonly closed: Promise<void>;
+  /** Unplugs the device and closes it. */
+  detach(): Promise<void>;
+}
+
+/**
+ * Plugs a USB device into the guest. The device can come from
+ * `navigator.usb.requestDevice()` or from `serialUsbDevice()`. The guest's own
+ * drivers and programs such as `lsusb` see an ordinary USB device.
+ */
+export type AttachUsb = (device: UsbDevice) => Promise<UsbAttachment>;
+
 export interface GuestClientCapabilities {
+  readonly attachUsb: AttachUsb;
   ping(timeoutMs?: number): Promise<void>;
   readonly fs: FileSystem;
   readonly exec: Exec;
@@ -245,6 +264,11 @@ export interface GuestClientCapabilities {
 // 64-lane pool and everything else - notably the kill that unblocks a stuck
 // pipe read - can always get a lane.
 const MAX_PROCESSES = 8;
+
+// Where the kernel's virtual USB host controller takes connected sockets.
+const VHCI = "/sys/devices/platform/vhci_hcd.0";
+// USB/IP's port number. Each attachment listens on the next one.
+const FIRST_USB_PORT = 3240;
 
 function byte_stream(data: FileData): ReadableStream<Uint8Array> {
   if (data instanceof ReadableStream) return data;
@@ -285,6 +309,7 @@ function* prefixes(path: string): Generator<string> {
 class GuestClient {
   #session: Promise<GuestSession> | null = null;
   #processes = 0;
+  #next_usb_port = FIRST_USB_PORT;
   #process_waiters: (() => void)[] = [];
   readonly #vsock: VsockDevice;
 
@@ -539,6 +564,54 @@ class GuestClient {
     return new FsFile(await openat(session, path, open_flags(options), options.mode ?? 0o666));
   }
 
+  async attachUsb(device: UsbDevice): Promise<UsbAttachment> {
+    const session = await this.#connect();
+    await open_device(device);
+
+    const accepted = Promise.withResolvers<VsockConnection>();
+    const port = this.#next_usb_port++;
+    const listener = this.#vsock.listen(port, async (connection) => {
+      accepted.resolve(connection);
+      await serve_usbip(connection, device);
+    });
+    // The device is served for as long as the listener has a handler running.
+    const closed = listener.finished.finally(() => device.close().catch(() => {}));
+    void closed.catch(() => {});
+    try {
+      await using socket = await connect_to_host(session, port);
+      const connection = await accepted.promise;
+      listener.close();
+      const speed = device_speed(device);
+      const hub = speed === UsbSpeed.SUPER ? "ss" : "hs";
+      // Two attachments may pick the same free port. The kernel then refuses
+      // the second, which tries again.
+      for (;;) {
+        const status = await this.readTextFile(`${VHCI}/status`);
+        const free = status.match(new RegExp(`^${hub} +(\\d+) 004 `, "m"));
+        if (!free) throw new Error("every USB port of the guest is in use");
+        await using attach = await openat(session, `${VHCI}/attach`, O.WRONLY | O.CLOEXEC, 0);
+        const request = `${Number(free[1])} ${socket.fd} ${port} ${speed}`;
+        try {
+          await write_all(attach, new TextEncoder().encode(request));
+          break;
+        } catch (error) {
+          if (!(error instanceof SystemError && error.code === "EBUSY")) throw error;
+        }
+      }
+      return {
+        closed,
+        async detach() {
+          connection.close();
+          await closed.catch(() => {});
+        },
+      };
+    } catch (error) {
+      accepted.promise.then((connection) => connection.close()).catch(() => {});
+      listener.close();
+      throw error;
+    }
+  }
+
   #acquire_process_slot(): Promise<() => void> {
     let released = false;
     const release = () => {
@@ -587,6 +660,7 @@ export function create_guest_client(vsock: VsockDevice): GuestClientCapabilities
   const client = new GuestClient(vsock);
   return {
     ping: client.ping.bind(client),
+    attachUsb: client.attachUsb.bind(client),
     fs: {
       readFile: client.readFile.bind(client),
       readTextFile: client.readTextFile.bind(client),

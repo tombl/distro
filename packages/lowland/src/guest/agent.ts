@@ -8,6 +8,7 @@ import {
   type MachineSetup,
 } from "../machine/plugin.ts";
 import {
+  type AttachUsb,
   create_guest_client,
   type Exec,
   type ExecOptions,
@@ -89,6 +90,7 @@ export interface GuestAgent extends MachinePluginProvider {
   run(argv: readonly string[], options?: ExecOptions): Promise<RunResult>;
   readonly mount: Mount;
   readonly unmount: Unmount;
+  readonly attachUsb: AttachUsb;
 }
 
 const readiness = new WeakMap<GuestAgent, (machine: Machine) => Promise<void>>();
@@ -155,6 +157,7 @@ export function guestAgent(): GuestAgent {
     exec: client.exec,
     mount: client.mount,
     unmount: client.unmount,
+    attachUsb: client.attachUsb,
     async run(argv, options) {
       const child: ChildProcess = await client.exec(argv, options);
       const [status, stdout, stderr] = await Promise.all([

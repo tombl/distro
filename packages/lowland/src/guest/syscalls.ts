@@ -17,7 +17,7 @@
 //                    out-blob (full: capacity bytes; ret-sized: min(capacity,
 //                    ret) bytes), or the spawn/reap reply body.
 
-import { Bytes, FixedArray, I64LE, Struct, U32LE, U64LE, U8 } from "../bytes/index.ts";
+import { Bytes, FixedArray, I64LE, Struct, U16LE, U32LE, U64LE, U8 } from "../bytes/index.ts";
 import { AT, NR, Stat, stat_size, SystemError } from "./abi.ts";
 import type { GuestSession } from "./conn.ts";
 
@@ -311,6 +311,33 @@ export async function kill(session: GuestSession, pid: number, signal: number): 
 export async function getpid(session: GuestSession): Promise<number> {
   const { ret } = await syscall(session, NR.getpid);
   return Number(ret);
+}
+
+class SockaddrVm extends Struct({
+  family: U16LE,
+  reserved: U16LE,
+  port: U32LE,
+  cid: U32LE,
+  rest: U32LE,
+}) {}
+
+const AF_VSOCK = 40;
+const SOCK_STREAM = 1;
+const HOST_CID = 2;
+
+/** Opens a guest socket connected to a vsock listener on the host. */
+export async function connect_to_host(session: GuestSession, port: number): Promise<GuestFd> {
+  const { ret } = await syscall(session, NR.socket, AF_VSOCK, SOCK_STREAM, 0);
+  const socket = new GuestFd(session, Number(ret));
+  const bytes = new Bytes(SockaddrVm.size);
+  bytes.alloc(SockaddrVm).value = { family: AF_VSOCK, reserved: 0, port, cid: HOST_CID, rest: 0 };
+  try {
+    await syscall(session, NR.connect, socket, { in: bytes.array }, SockaddrVm.size);
+  } catch (error) {
+    await socket.close();
+    throw error;
+  }
+  return socket;
 }
 
 // --- process lifecycle (the agent's only domain knowledge) -----------------
