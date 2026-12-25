@@ -11,74 +11,103 @@ export interface Crate {
 }
 
 interface Port extends Crate {
-  /** The names of patches beside this file, in order. */
-  readonly patches: readonly string[];
+  /** The names of patches beside this file, in order. {@link WEB} crates have none. */
+  readonly patches?: readonly string[];
 }
 
-// Crates that need changes on this platform, by the versions their patches
-// were checked against. Most took `target_arch = "wasm32"` to mean a web
-// page. The gix crates read files here instead of mapping them, and libc has
-// this platform's types.
+// Crates that take any WebAssembly target for a web page, in every version. Their
+// tests for `target_family = "wasm"` or `target_arch = "wasm32"` become
+// `target_os = "unknown"`, as a page is, which leaves their code for Linux.
+const WEB: ReadonlySet<string> = /* @__PURE__ */ new Set([
+  "astral-reqwest-middleware",
+  "astral-reqwest-retry",
+  "async-channel",
+  "backon",
+  "chrono",
+  "console",
+  "criterion",
+  "dirs",
+  "event-listener",
+  "event-listener-strategy",
+  "filetime",
+  "indicatif",
+  "instant",
+  "is_executable",
+  "mio",
+  "page_size",
+  "quinn",
+  "quinn-proto",
+  "quinn-udp",
+  "reqsign-command-execute-tokio",
+  "reqsign-core",
+  "reqsign-file-read-tokio",
+  "reqsign-http-send-reqwest",
+  "rpassword",
+  "rtoolbox",
+  "rustls-platform-verifier",
+  "slug",
+  "sysinfo",
+  "tokio",
+  "whoami",
+]);
+
+/** Whether a crate's tests for WebAssembly mean a web page, see `UNPACK` in cargo.ts. */
+export const for_web = ({ name }: Crate): boolean => WEB.has(name);
+
+// Crates that need changes on this platform, by the versions they were checked
+// with. The gix crates read files here instead of mapping them, and libc has
+// this platform's types. Those in WEB are here for the guest's cargo, which
+// prefers these versions.
 const PORTS: readonly Port[] = [
   {
     name: "chrono",
     version: "0.4.31",
     checksum: "7f2c685bad3eb3d45a01354cedb7d5faa66194d1d58ba6e267a8de788f79db38",
-    patches: ["chrono"],
   },
   {
     name: "console",
     version: "0.15.7",
     checksum: "c926e00cc70edefdc64d3a5ff31cc65bb97a3460097762bd23afb4d8145fccf8",
-    patches: ["console-0.15.7"],
   },
   {
     name: "console",
     version: "0.15.11",
     checksum: "054ccb5b10f9f2cbf51eb355ca1d05c2d279ce1804688d0db74b4733a5aeafd8",
-    patches: ["console-0.15.11"],
   },
   {
     name: "console",
     version: "0.16.2",
     checksum: "03e45a4a8926227e4197636ba97a9fc9b00477e9f4bd711395687c5f0734bec4",
-    patches: ["console-0.16"],
   },
   {
     name: "console",
     version: "0.16.3",
     checksum: "d64e8af5551369d19cf50138de61f1c42074ab970f74e99be916646777f8fc87",
-    patches: ["console-0.16"],
   },
   {
     name: "console",
     version: "0.16.4",
     checksum: "4fe5f465a4f6fee88fad41b85d990f84c835335e85b5d9e6e63e0d06d28cba7c",
-    patches: ["console-0.16"],
   },
   {
     name: "console",
     version: "0.16.8",
     checksum: "dd750a4de70c5061be919fd94fc5a79d6edb134ca5c1b18e0826c8de9e4f72f3",
-    patches: ["console-0.16"],
   },
   {
     name: "criterion",
     version: "0.8.2",
     checksum: "950046b2aa2492f9a536f5f4f9a3de7b9e2476e575e05bd6c333371add4d98f3",
-    patches: ["criterion"],
   },
   {
     name: "dirs",
     version: "6.0.0",
     checksum: "c3e8aa94d75141228480295a7d0e7feb620b1a5ad9f12bc40be62411e38cce4e",
-    patches: ["dirs"],
   },
   {
     name: "filetime",
     version: "0.2.29",
     checksum: "5c287a33c7f0a620c38e641e7f60827713987b3c0f26e8ddc9462cc69cf75759",
-    patches: ["filetime"],
   },
   {
     name: "gix-commitgraph",
@@ -114,13 +143,11 @@ const PORTS: readonly Port[] = [
     name: "instant",
     version: "0.1.13",
     checksum: "e0242819d153cba4b4b05a5a8f2a7e9bbf97b6055b2a002b395c96b5ff3c0222",
-    patches: ["instant"],
   },
   {
     name: "is_executable",
     version: "1.0.6",
     checksum: "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd",
-    patches: ["is_executable"],
   },
   {
     name: "libc",
@@ -212,25 +239,21 @@ const PORTS: readonly Port[] = [
     name: "mio",
     version: "1.1.1",
     checksum: "a69bcab0ad47271a0234d9422b131806bf3968021e5dc9328caf2d4cd58557fc",
-    patches: ["mio"],
   },
   {
     name: "mio",
     version: "1.2.0",
     checksum: "50b7e5b27aa02a74bac8c3f23f448f8d87ff11f92d3aac1a6ed369ee08cc56c1",
-    patches: ["mio"],
   },
   {
     name: "mio",
     version: "1.2.1",
     checksum: "02bd0af71c67b473010cbbc60715ee815645a4dc942899111f494b4b737d6fda",
-    patches: ["mio"],
   },
   {
     name: "mio",
     version: "1.2.6",
     checksum: "2cdc282e00476816b4c0672d24e3cbf09caf9fef4916d8910fd9ffcefaebdc0b",
-    patches: ["mio-1.2.6"],
   },
   {
     name: "object",
@@ -254,7 +277,6 @@ const PORTS: readonly Port[] = [
     name: "page_size",
     version: "0.6.0",
     checksum: "30d5b2194ed13191c1999ae0704b7839fb18384fa22e49b57eeaa97d79ce40da",
-    patches: ["page_size"],
   },
   {
     name: "rand_os",
@@ -290,25 +312,21 @@ const PORTS: readonly Port[] = [
     name: "sysinfo",
     version: "0.29.11",
     checksum: "cd727fc423c2060f6c92d9534cef765c65a6ed3f428a03d7def74a8c4348e666",
-    patches: ["sysinfo-0.29"],
   },
   {
     name: "sysinfo",
     version: "0.33.1",
     checksum: "4fc858248ea01b66f19d8e8a6d55f41deaf91e9d495246fd01368d99935c6c01",
-    patches: ["sysinfo-0.33"],
   },
   {
     name: "sysinfo",
     version: "0.37.2",
     checksum: "16607d5caffd1c07ce073528f9ed972d88db15dd44023fa57142963be3feb11f",
-    patches: ["sysinfo-0.39"],
   },
   {
     name: "sysinfo",
     version: "0.39.6",
     checksum: "d2071df9448915b71c4fe6d25deaf1c22f12bd234f01540b77312bb8e41361e6",
-    patches: ["sysinfo-0.39"],
   },
   {
     name: "tar",
@@ -316,25 +334,20 @@ const PORTS: readonly Port[] = [
     checksum: "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840",
     patches: ["tar"],
   },
-  // Its net, fs, process, signal and rt-multi-thread features work here. Upstream
-  // allows them on Emscripten, but on no other WebAssembly target.
   {
     name: "tokio",
     version: "1.46.1",
     checksum: "0cc3a2344dafbe23a245241fe8b09735b521110d30fcefbbd5feb1797ca35d17",
-    patches: ["tokio-1.46"],
   },
   {
     name: "tokio",
     version: "1.54.1",
     checksum: "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3",
-    patches: ["tokio"],
   },
   {
     name: "tokio",
     version: "1.55.0",
     checksum: "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e",
-    patches: ["tokio"],
   },
 ];
 
@@ -350,9 +363,11 @@ function newer_and_compatible(than: string, version: string): boolean {
 
 /**
  * The version of a crate to use here in place of one from a Cargo.lock: the same
- * one if it has a port or no compatible version does, or else the newest that does.
+ * one if it needs no port, has one or no compatible version does, or else the
+ * newest that does.
  */
 export function ported(crate: Crate): Crate {
+  if (for_web(crate)) return crate;
   let best = crate;
   for (const port of PORTS) {
     if (port.name !== crate.name) continue;
