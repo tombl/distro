@@ -1,0 +1,16 @@
+diff --git a/src/mosquitto.c b/src/mosquitto.c
+index 65c7065..a1e2ee1 100644
+--- a/src/mosquitto.c
++++ b/src/mosquitto.c
+@@ -245,7 +245,10 @@ static int drop_privileges(struct mosquitto__config *config)
+ 
+ static void mosquitto__daemonise(void)
+ {
+-#ifndef WIN32
++#ifdef __wasm__
++	log__printf(NULL, MOSQ_LOG_ERR, "Error: Can't start in daemon mode, which needs fork().");
++	exit(1);
++#elif !defined(WIN32)
+ 	char *err;
+ 	pid_t pid;
+ 
