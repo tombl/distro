@@ -67,6 +67,16 @@
     });
     await guest.fs.mkdir("/tmp/www");
     await guest.fs.writeTextFile("/tmp/www/index.html", "<h1>hello from the guest</h1>\n");
+    await guest.fs.mkdir("/tmp/www/cgi-bin");
+    await guest.fs.writeTextFile(
+      "/tmp/www/cgi-bin/echo",
+      `#!/bin/sh
+length=\${CONTENT_LENGTH:-0}
+printf 'Content-Type: text/plain\\r\\n\\r\\n%s:' "$length"
+head -c "$length"
+`,
+    );
+    await guest.fs.chmod("/tmp/www/cgi-bin/echo", 0o755);
     await guest.exec(["httpd", "-f", "-p", "8080", "-h", "/tmp/www"]);
     const httpd = guestFetchHandler(attachment, { port: 8080 });
     for (;;) {

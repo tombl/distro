@@ -15,6 +15,12 @@ import type { Network, NetworkAttachment } from "./network.ts";
 import type { TcpConnection } from "./tcp.ts";
 
 /**
+ * What a handler reads of a `Request`. A plain object can also carry the
+ * `Content-Length` that `Request` leaves out of its headers.
+ */
+export type GuestRequest = Pick<Request, "url" | "method" | "headers" | "body" | "signal">;
+
+/**
  * Turns a listener inside a guest into a fetch-like handler: each call opens
  * one connection, streams the request in, and resolves to a streaming
  * `Response`. One connect per call with a single attempt — a listener that is
@@ -23,15 +29,15 @@ import type { TcpConnection } from "./tcp.ts";
 export function guestFetchHandler(
   network: NetworkAttachment,
   options: { port: number },
-): (request: Request) => Promise<Response>;
+): (request: GuestRequest) => Promise<Response>;
 export function guestFetchHandler(
   network: Network,
   options: { hostname: string; port: number },
-): (request: Request) => Promise<Response>;
+): (request: GuestRequest) => Promise<Response>;
 export function guestFetchHandler(
   network: NetworkAttachment | Network,
   options: { hostname?: string; port: number },
-): (request: Request) => Promise<Response> {
+): (request: GuestRequest) => Promise<Response> {
   return async (request) => {
     request.signal.throwIfAborted();
     const url = new URL(request.url);

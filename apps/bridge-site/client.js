@@ -22,7 +22,7 @@
  *
  * @param {object} options
  * @param {string} options.hub hub origin, e.g. "https://hub.localhost.low.land"
- * @param {(port: number) => (request: Request) => Promise<Response>} options.fetch
+ * @param {(port: number) => (request: import("lowland/network").GuestRequest) => Promise<Response>} options.fetch
  *   per-origin handler factory, given a demanded origin's port.
  * @returns {{ close(): void }}
  */
@@ -112,7 +112,7 @@ export function serveGuest({ hub, fetch }) {
  *
  * @param {object} options
  * @param {string} options.origin guest origin, e.g. "https://8080.localhost.low.land"
- * @param {(request: Request) => Promise<Response>} options.fetch serves the guest
+ * @param {(request: import("lowland/network").GuestRequest) => Promise<Response>} options.fetch serves the guest
  * @returns {{ close(): void }}
  */
 function connectBridge({ origin, fetch }) {
@@ -130,9 +130,19 @@ function connectBridge({ origin, fetch }) {
     incoming.onmessage = async ({ data }) => {
       const { url, method, headers, body, reply } = data;
       try {
-        const response = await fetch(
-          new Request(url, { method, headers, body: body ?? undefined }),
-        );
+        // The worker has already read the whole body, so its length is known. A Request
+        // would drop Content-Length, and a CGI script needs it to read its input.
+        const fields = new Headers(headers);
+        if (body || ["POST", "PUT", "PATCH"].includes(method)) {
+          fields.set("content-length", String(body?.byteLength ?? 0));
+        }
+        const response = await fetch({
+          url,
+          method,
+          headers: fields,
+          body: body && new Response(body).body,
+          signal: new AbortController().signal,
+        });
         reply.postMessage(
           {
             type: "response",

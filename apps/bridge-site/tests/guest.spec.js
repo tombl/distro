@@ -34,6 +34,14 @@ test("serves a page from busybox httpd inside a real guest", async ({ context, p
   await expect(page.locator("#status")).toContainText("serving");
   await expect(guest.locator("h1")).toHaveText("hello from the guest");
 
+  for (const body of ["a=🌱&b=你好", ""]) {
+    const echoed = await guest.evaluate(async (body) => {
+      const response = await fetch("/cgi-bin/echo", { method: "POST", body });
+      return response.text();
+    }, body);
+    expect(echoed).toBe(`${new TextEncoder().encode(body).length}:${body}`);
+  }
+
   const missing = await guest.evaluate(async () => (await fetch("/missing")).status);
   expect(missing).toBe(404);
 });
