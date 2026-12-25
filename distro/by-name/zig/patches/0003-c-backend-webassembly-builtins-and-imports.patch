@@ -1,13 +1,13 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Thomas Stokes <git@tombl.dev>
 Date: Fri, 25 Dec 2026 14:02:08 +0800
-Subject: [PATCH] C backend: fix WebAssembly builtins and imports, and `?type`
+Subject: [PATCH] C backend: fix WebAssembly builtins, imports and stack use, and `?type`
 
 ---
- lib/zig.h                          |  4 ++--
- src/codegen/c.zig                  | 17 +++++++++++++++++
- src/codegen/c/type/render_defs.zig |  1 +
- 3 files changed, 20 insertions(+), 2 deletions(-)
+ lib/zig.h                          |   4 +-
+ src/codegen/c.zig                  | 115 +++++++++++++++++++++++--------------
+ src/codegen/c/type/render_defs.zig |   1 +
+ 3 files changed, 76 insertions(+), 44 deletions(-)
 
 diff --git a/lib/zig.h b/lib/zig.h
 index 7f64d4c7..ace9af94 100644
@@ -32,7 +32,7 @@ index 7f64d4c7..ace9af94 100644
  #define zig_wasm_memory_grow(index, delta) __builtin_wasm_memory_grow(index, delta)
  #else
 diff --git a/src/codegen/c.zig b/src/codegen/c.zig
-index 61db5c23..790ab584 100644
+index 61db5c23..5382b92e 100644
 --- a/src/codegen/c.zig
 +++ b/src/codegen/c.zig
 @@ -2534,6 +2534,23 @@ pub fn genDeclFwd(dg: *DeclGen, w: *Writer) Error!void {
@@ -59,6 +59,141 @@ index 61db5c23..790ab584 100644
                  try w.writeAll(";\n");
                  return;
              },
+@@ -2766,7 +2783,6 @@ fn genBodyInner(f: *Function, body: []const Air.Inst.Index) Error!void {
+     const zcu = f.dg.pt.zcu;
+     const ip = &zcu.intern_pool;
+     const air_tags = f.air.instructions.items(.tag);
+-    const air_datas = f.air.instructions.items(.data);
+ 
+     for (body) |inst| {
+         if (f.dg.expected_block) |_|
+@@ -2774,8 +2790,61 @@ fn genBodyInner(f: *Function, body: []const Air.Inst.Index) Error!void {
+         if (f.liveness.isUnused(inst) and !f.air.mustLower(inst, ip))
+             continue;
+ 
++        // Bodies nest as deeply as the source does, and browsers have small stacks, so this frame
++        // must be small too. Other instructions need more of it.
+         const result_value = switch (air_tags[@backingInt(inst)]) {
+             // zig fmt: off
++            .@"try"       => try airTry(f, inst),
++            .try_cold     => try airTry(f, inst),
++            .try_ptr      => try airTryPtr(f, inst),
++            .try_ptr_cold => try airTryPtr(f, inst),
++
++            // Instructions that are known to always be `noreturn` based on their tag.
++            .br              => return airBr(f, inst),
++            .repeat          => return airRepeat(f, inst),
++            .switch_dispatch => return airSwitchDispatch(f, inst),
++            .cond_br         => return airCondBr(f, inst),
++            .switch_br       => return airSwitchBr(f, inst, false),
++            .loop_switch_br  => return airSwitchBr(f, inst, true),
++            .loop            => return airLoop(f, inst),
++            .ret             => return airRet(f, inst, false),
++            .ret_safe        => return airRet(f, inst, false), // TODO
++            .ret_load        => return airRet(f, inst, true),
++            .trap            => return airTrap(f),
++            .unreach         => return airUnreach(f),
++
++            // Instructions which may be `noreturn`.
++            .block => res: {
++                const res = try airBlock(f, inst);
++                if (f.typeOfIndex(inst).isNoReturn(zcu)) return;
++                break :res res;
++            },
++            .dbg_inline_block => res: {
++                const res = try airDbgInlineBlock(f, inst);
++                if (f.typeOfIndex(inst).isNoReturn(zcu)) return;
++                break :res res;
++            },
++            // zig fmt: on
++            else => try genInst(f, inst),
++        };
++        if (result_value == .new_local) {
++            log.debug("map %{d} to t{d}", .{ inst, result_value.new_local });
++        }
++        try f.value_map.putNoClobber(inst.toRef(), switch (result_value) {
++            .none => continue,
++            .new_local => |local_index| .{ .local = local_index },
++            else => result_value,
++        });
++    }
++    unreachable;
++}
++
++noinline fn genInst(f: *Function, inst: Air.Inst.Index) Error!CValue {
++    const zcu = f.dg.pt.zcu;
++    const air_tags = f.air.instructions.items(.tag);
++    const air_datas = f.air.instructions.items(.data);
++    return switch (air_tags[@backingInt(inst)]) {
++        // zig fmt: off
+             .inferred_alloc, .inferred_alloc_comptime => unreachable,
+ 
+             // Possible because `Air.Legalize.scalarize_bit_cast_vector_non_elementwise` is enabled.
+@@ -2937,11 +3006,6 @@ fn genBodyInner(f: *Function, body: []const Air.Inst.Index) Error!void {
+             .prefetch         => try airPrefetch(f, inst),
+             .addrspace_cast   => return f.fail("TODO: C backend: implement addrspace_cast", .{}),
+ 
+-            .@"try"       => try airTry(f, inst),
+-            .try_cold     => try airTry(f, inst),
+-            .try_ptr      => try airTryPtr(f, inst),
+-            .try_ptr_cold => try airTryPtr(f, inst),
+-
+             .dbg_stmt => try airDbgStmt(f, inst),
+             .dbg_empty_stmt => try airDbgEmptyStmt(f, inst),
+             .dbg_var_ptr, .dbg_var_val, .dbg_arg_inline => try airDbgVar(f, inst),
+@@ -3038,31 +3102,6 @@ fn genBodyInner(f: *Function, body: []const Air.Inst.Index) Error!void {
+             .spirv_runtime_array_len,
+             => unreachable,
+ 
+-            // Instructions that are known to always be `noreturn` based on their tag.
+-            .br              => return airBr(f, inst),
+-            .repeat          => return airRepeat(f, inst),
+-            .switch_dispatch => return airSwitchDispatch(f, inst),
+-            .cond_br         => return airCondBr(f, inst),
+-            .switch_br       => return airSwitchBr(f, inst, false),
+-            .loop_switch_br  => return airSwitchBr(f, inst, true),
+-            .loop            => return airLoop(f, inst),
+-            .ret             => return airRet(f, inst, false),
+-            .ret_safe        => return airRet(f, inst, false), // TODO
+-            .ret_load        => return airRet(f, inst, true),
+-            .trap            => return airTrap(f),
+-            .unreach         => return airUnreach(f),
+-
+-            // Instructions which may be `noreturn`.
+-            .block => res: {
+-                const res = try airBlock(f, inst);
+-                if (f.typeOfIndex(inst).isNoReturn(zcu)) return;
+-                break :res res;
+-            },
+-            .dbg_inline_block => res: {
+-                const res = try airDbgInlineBlock(f, inst);
+-                if (f.typeOfIndex(inst).isNoReturn(zcu)) return;
+-                break :res res;
+-            },
+             // TODO: calls should be in this category! The AIR we emit for them is a bit weird.
+             // The instruction has type `noreturn`, but there are instructions (and maybe a safety
+             // check) following nonetheless. The `unreachable` or safety check should be emitted by
+@@ -3073,17 +3112,9 @@ fn genBodyInner(f: *Function, body: []const Air.Inst.Index) Error!void {
+             .call_never_inline => try airCall(f, inst, .never_inline),
+ 
+             // zig fmt: on
+-        };
+-        if (result_value == .new_local) {
+-            log.debug("map %{d} to t{d}", .{ inst, result_value.new_local });
+-        }
+-        try f.value_map.putNoClobber(inst.toRef(), switch (result_value) {
+-            .none => continue,
+-            .new_local => |local_index| .{ .local = local_index },
+-            else => result_value,
+-        });
+-    }
+-    unreachable;
++
++        else => unreachable, // in `genBodyInner`
++    };
+ }
+ 
+ fn airSliceField(f: *Function, inst: Air.Inst.Index, is_ptr: bool, field_name: []const u8) !CValue {
 diff --git a/src/codegen/c/type/render_defs.zig b/src/codegen/c/type/render_defs.zig
 index e1a18240..b8b31e8b 100644
 --- a/src/codegen/c/type/render_defs.zig
