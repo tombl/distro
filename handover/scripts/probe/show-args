@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "cwd=$PWD"; for a; do echo "[$a]"; done

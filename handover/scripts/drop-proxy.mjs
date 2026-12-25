@@ -1,0 +1,5 @@
+// drop-proxy.mjs TARGETPORT PORT: for measuring only. The demo, with a page that drops npm's headers for its registry.
+import http from "node:http"; const [to, port] = process.argv.slice(2).map(Number);
+const add = `<script>{const real=fetch;window.fetch=(q,o)=>{if(!(q instanceof Request)||new URL(q.url).host!=="registry.npmjs.org")return real(q,o);const accept=q.headers.get("accept");return real(q.url,{method:q.method,headers:accept?{accept}:{},credentials:"omit",referrerPolicy:"no-referrer",signal:q.signal})}}</script>`;
+http.createServer((q, s) => { const h = { ...q.headers }; if (q.url === "/") { delete h["accept-encoding"]; delete h["if-none-match"]; }
+  q.pipe(http.request({ port: to, path: q.url, method: q.method, headers: h }, (r) => { if (q.url !== "/") { s.writeHead(r.statusCode, r.headers); return r.pipe(s); } let b = ""; r.on("data", (d) => (b += d)); r.on("end", () => { const hh = { ...r.headers }; delete hh["content-length"]; s.writeHead(r.statusCode, hh); s.end(b.replace('<script type="importmap">', add + '<script type="importmap">')); }); })); }).listen(port);

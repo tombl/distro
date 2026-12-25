@@ -1,0 +1,9 @@
+import { createRequire } from "node:module"; import { spawn } from "node:child_process"; import { mkdtempSync } from "node:fs"; import { homedir } from "node:os";
+const { default: playwright } = await import(createRequire("/home/user/workspace/wt-node/packages/browser-tests/package.json").resolve("@playwright/test")); const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const e = process.argv[2]; const serve = (d) => spawn("node", [d + "/serve.mjs", "6200"], { stdio: "ignore" });
+let s = serve(homedir() + "/old1449/b/lowland-vscode"); await sleep(700); const dir = mkdtempSync("/tmp/upd-");
+const open = () => playwright[e].launchPersistentContext(dir, e === "chromium" ? { executablePath: process.env.CHROME, chromiumSandbox: true } : {});
+let c = await open(); let p = c.pages()[0]; await p.goto("http://localhost:6200/").catch(() => {}); await sleep(6000); await c.close(); s.kill(); await sleep(300); s = serve(homedir() + "/tomclone/lowland-vscode-demo/lowland-vscode"); await sleep(700);
+c = await open(); p = c.pages()[0]; const t0 = Date.now(); p.on("framenavigated", (f) => console.log(Date.now() - t0, "nav", f.url())); p.on("console", (m) => console.log(Date.now() - t0, m.type(), m.text().slice(0, 200))); p.on("requestfailed", (r) => console.log("failed", r.url(), r.failure()?.errorText)); p.on("response", (r) => { if (r.status() >= 400) console.log(r.status(), r.url(), r.fromServiceWorker()); });
+await p.goto("http://localhost:6200/", { waitUntil: "commit" }).catch((x) => console.log(String(x).slice(0, 100))); await sleep(9000);
+console.log(await Promise.race([p.evaluate(async () => ({ ctl: navigator.serviceWorker.controller?.scriptURL, regs: (await navigator.serviceWorker.getRegistrations()).length, log: document.querySelector("pre")?.innerText.trim().split("\n").slice(-3) })), sleep(3000).then(() => "hung")])); await Promise.race([c.close(), sleep(2000)]); s.kill(); process.exit();
