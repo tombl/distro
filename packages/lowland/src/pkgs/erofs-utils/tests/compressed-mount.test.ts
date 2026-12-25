@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
 import { boot } from "../../../../test/pkgs/guest.ts";
-import { blob_storage } from "../../../../test/storage.ts";
+import { blobStorage, blockDevice } from "../../../devices/index.ts";
 import { build, exec, merge } from "../../../build/index.ts";
-import { blockDevice } from "../../../devices/index.ts";
 import { busybox, erofsUtils, lib } from "../../index.ts";
 import pin from "./lz4.json" with { type: "json" };
 
@@ -62,7 +61,7 @@ ${Object.entries({ plain: "", ...IMAGES })
 test("the kernel reads compressed images", async (t) => {
   const { options } = await fixture(t);
   const built = await build(images, options);
-  const disk = async (name: string) => blockDevice(blob_storage(await built.read(`/${name}.img`)));
+  const disk = async (name: string) => blockDevice(blobStorage(await built.read(`/${name}.img`)));
   // One decompression buffer for each CPU.
   const guest = await boot(t, busybox(), options, {
     cpus: 2,

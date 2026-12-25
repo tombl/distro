@@ -37,6 +37,9 @@
 - `blockDevice()` takes a `serial`. The guest agent links the disk at
   `/dev/disk/by-id/virtio-<serial>`, a name that doesn't depend on the order of
   the devices as `/dev/vda` does.
+- `memoryStorage()`, `blobStorage()`, `fileStorage()` and `opfsStorage()` make a
+  disk from bytes, a `Blob`, a file or a file in the browser's private storage.
+  The guest can only write to it with `writable: true`.
 
 ### Changed
 

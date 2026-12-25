@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "../../../../test/pkgs/fixture.ts";
-import { blob_storage, memory_storage } from "../../../../test/storage.ts";
+import { blobStorage, blockDevice, consoleDevice, memoryStorage } from "../../../devices/index.ts";
 import {
   type Artifact,
   build,
@@ -14,7 +14,6 @@ import {
   symlink,
   tree,
 } from "../../../build/index.ts";
-import { blockDevice, consoleDevice } from "../../../devices/index.ts";
 import { bootMachine } from "../../../machine/index.ts";
 import { e2fsprogs, erofsUtils, lib } from "../../index.ts";
 
@@ -62,9 +61,9 @@ test("the kernel unpacks a cpio archive and mounts EROFS and ext4 images of the 
         null,
         new WritableStream({ write: (chunk) => void (output += decoder.decode(chunk)) }),
       ),
-      blockDevice(blob_storage(await image.read())),
+      blockDevice(blobStorage(await image.read())),
       blockDevice(
-        memory_storage(new Uint8Array(await (await disk.read()).arrayBuffer()), { writable: true }),
+        memoryStorage(new Uint8Array(await (await disk.read()).arrayBuffer()), { writable: true }),
       ),
     ],
   });

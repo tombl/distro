@@ -25,6 +25,7 @@ export {
   type EthernetPort,
   type MacAddress,
 } from "./net.ts";
+export { blobStorage, memoryStorage, type StorageOptions } from "./storage.ts";
 export {
   type VsockConnection,
   type VsockDevice,
