@@ -1,0 +1,40 @@
+Make programs and runtimes that include C parts run.
+
+`ocamlc -custom` appends the bytecode to an executable with the runtime. For
+wasm, that has to be a section of the module, or the module is invalid.
+
+A runtime from `ocamlc -make-runtime` looked for bytecode appended to itself,
+and so ran nothing. That affects OCaml 5.5 on every system.
+
+--- a/bytecomp/bytelink.ml
++++ b/bytecomp/bytelink.ml
+@@ -897,6 +897,16 @@
+ let append_bytecode bytecode_name exec_name =
+   let oc = open_out_gen [Open_wronly; Open_append; Open_binary] 0 exec_name in
+   let ic = open_in_bin bytecode_name in
++  (* A WebAssembly module ends with its last section, so the bytecode goes in
++     a custom section: 0, its size in LEB128, and its name. *)
++  if String.starts_with ~prefix:"wasm" Config.target then begin
++    let rec output_leb128 n =
++      if n < 128 then output_byte oc n
++      else (output_byte oc (n land 127 + 128); output_leb128 (n lsr 7)) in
++    output_byte oc 0;
++    output_leb128 (in_channel_length ic + 6);
++    output_string oc "\005ocaml"
++  end;
+   copy_file ic oc;
+   close_in ic;
+   close_out oc
+@@ -961,9 +971,9 @@
+ #include <caml/mlvalues.h>
+ #include <caml/startup.h>
+ 
+-const enum caml_byte_program_mode caml_byte_program_mode = APPENDED;
+-
+-|};
++const enum caml_byte_program_mode caml_byte_program_mode = |};
++         output_string poc
++           (if !Clflags.make_runtime then "STANDARD;\n\n" else "APPENDED;\n\n");
+          Symtable.output_primitive_table poc;
+          emit_runtime_standard_library_default poc;
+          output_string poc {|

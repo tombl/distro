@@ -1,0 +1,241 @@
+Run the bytecode runtime without mmap(), fork() or sigaltstack().
+
+The heap comes from malloc(). Signal handlers run on the thread's own stack, as
+bytecode never needs another. What does need the missing calls fails as it
+would if the system refused them: Unix.fork, the debugger's checkpoints and
+Runtime_events.
+
+Loops that wait for another domain yield, because a thread that makes no system
+call keeps its CPU, and with more domains than CPUs the wait never ended.
+
+The interpreter yields now and then for the same reason. A thread that loops
+kept the CPU's timers from firing, so the tick thread, which makes threads take
+turns, never woke if it slept on that CPU.
+
+One primitive also declares no parameters, though OCaml passes it unit. wasm
+traps on such a call.
+
+--- a/otherlibs/runtime_events/runtime_events_consumer.c
++++ b/otherlibs/runtime_events/runtime_events_consumer.c
+@@ -181,6 +181,8 @@
+   CloseHandle(ring_file_handle);
+  fail_create_file:
+   return ret;
++#elif !defined(HAS_MMAP)
++  return E_MAP_FAILURE;
+ #else
+ #if defined(__ARM_ARCH) && __ARM_ARCH <= 5
+   /* Atomic 64-bit load requires RW memory on Debian armel.  See:
+@@ -235,7 +237,7 @@
+   UnmapViewOfFile(cursor->map);
+   CloseHandle(cursor->ring_file_handle);
+   CloseHandle(cursor->ring_handle);
+-#else
++#elif defined(HAS_MMAP)
+   munmap(cursor->map, cursor->ring_file_size_bytes);
+ #endif
+ }
+--- a/otherlibs/unix/fork.c
++++ b/otherlibs/unix/fork.c
+@@ -21,6 +21,7 @@
+ #include "caml/unixsupport.h"
+ #include <caml/domain.h>
+ #include <caml/fail.h>
++#include <errno.h>
+ 
+ /* Post-fork tasks to be carried out in the parent */
+ void caml_atfork_parent(pid_t child_pid) {
+@@ -41,7 +42,12 @@
+       ("Unix.fork may not be called after any domain has been spawned");
+   }
+ 
++#ifdef __wasm__
++  errno = ENOSYS;
++  ret = -1;
++#else
+   ret = fork();
++#endif
+ 
+   if (ret == -1) caml_uerror("fork", Nothing);
+ 
+--- a/runtime/caml/platform.h
++++ b/runtime/caml/platform.h
+@@ -61,6 +61,10 @@
+   __asm__ volatile ("or 1, 1, 1 # low priority");
+   __asm__ volatile ("or 2, 2, 2 # medium priority");
+   __asm__ volatile ("" ::: "memory");
++#elif defined(__wasm__)
++  /* The kernel can't take a CPU from a thread that makes no system call, and
++     the thread this one waits for may need that CPU. */
++  sched_yield();
+ #else
+   /* Just a compiler barrier */
+   __asm__ volatile ("" ::: "memory");
+--- a/runtime/debugger.c
++++ b/runtime/debugger.c
+@@ -548,7 +548,11 @@
+     case REQ_CHECKPOINT:
+ #ifndef _WIN32
+       caml_release_domain_lock (); /* Don't fork while holding locks. */
++#ifdef __wasm__
++      i = -1;                   /* No fork(): the checkpoint failed. */
++#else
+       i = fork();
++#endif
+       caml_acquire_domain_lock ();
+       if (i == 0) {
+         close_connection();     /* Close parent connection. */
+--- a/runtime/domain.c
++++ b/runtime/domain.c
+@@ -429,7 +429,8 @@
+ 
+ void caml_handle_incoming_interrupts(void)
+ {
+-  handle_incoming(&domain_self->interruptor);
++  /* Callers try again until another domain has finished its work. */
++  handle_incoming_otherwise_relax(&domain_self->interruptor);
+ }
+ 
+ int caml_send_interrupt(struct interruptor* target)
+--- a/runtime/interp.c
++++ b/runtime/interp.c
+@@ -245,6 +245,11 @@
+ static CAMLthread_local intnat caml_bcodcount;
+ #endif
+ 
++#ifdef __wasm__
++#include <sched.h>
++static CAMLthread_local int checks_since_yield;
++#endif
++
+ static value raise_unhandled_effect;
+ 
+ /* The interpreter itself */
+@@ -1025,6 +1030,14 @@
+ /* Signal handling */
+ 
+     Instruct(CHECK_SIGNALS):    /* accu not preserved */
++#ifdef __wasm__
++      /* The kernel cannot interrupt a loop, so timers on this CPU, such as the
++         tick thread's, only fire when the loop makes a system call. */
++      if (++checks_since_yield == 10000) {
++        checks_since_yield = 0;
++        sched_yield();
++      }
++#endif
+       if (Caml_check_gc_interrupt(domain_state))
+         goto process_signal;
+       Next;
+--- a/runtime/major_gc.c
++++ b/runtime/major_gc.c
+@@ -2360,6 +2360,8 @@
+   while (params.saved_major_cycles == caml_major_cycles_completed) {
+     major_collection_slice(10000000, participating_count, participating,
+                            Slice_uninterruptible, params.force_compaction);
++    /* There may be nothing to do until another domain has marked its part. */
++    cpu_relax();
+   }
+   CAML_EV_END(EV_MAJOR_FINISH_CYCLE);
+ }
+--- a/runtime/runtime_events.c
++++ b/runtime/runtime_events.c
+@@ -169,7 +169,9 @@
+ #else
+     /* This cast is necessary for compatibility with Illumos' non-POSIX
+       mmap/munmap */
++#ifdef HAS_MMAP
+     munmap((void*)current_metadata, current_ring_total_size);
++#endif
+ 
+     if( remove_file ) {
+       unlink(current_ring_loc);
+@@ -326,9 +328,13 @@
+ 
+     /* This cast is necessary for compatibility with Illumos' non-POSIX
+       mmap/munmap */
++#ifdef HAS_MMAP
+     current_metadata = (struct runtime_events_metadata_header*)
+                         mmap(NULL, current_ring_total_size,
+                             PROT_READ | PROT_WRITE, MAP_SHARED, ring_fd, 0);
++#else
++    current_metadata = MAP_FAILED;
++#endif
+ 
+     if (current_metadata == MAP_FAILED) {
+       caml_fatal_error("Unable to mmap ring buffer");
+@@ -499,7 +505,7 @@
+   CAMLreturn(res);
+ }
+ 
+-CAMLprim value caml_ml_runtime_events_are_active(void) {
++CAMLprim value caml_ml_runtime_events_are_active(value unit) {
+   return Val_bool(caml_runtime_events_are_active());
+ }
+ 
+--- a/runtime/signals.c
++++ b/runtime/signals.c
+@@ -600,7 +600,8 @@
+   stk.ss_sp = malloc(stk.ss_size);
+   if (stk.ss_sp == NULL)
+     return NULL;
+-  if (sigaltstack(&stk, NULL) < 0) {
++  /* Without sigaltstack(), handlers run on the thread's own stack. */
++  if (sigaltstack(&stk, NULL) < 0 && errno != ENOSYS) {
+     free(stk.ss_sp);
+     return NULL;
+   }
+@@ -619,6 +620,10 @@
+   disable.ss_sp = NULL;  /* not required but avoids a valgrind false alarm */
+   disable.ss_size = caml_sigstksz(); /* macOS wants a valid size here */
+   if (sigaltstack(&disable, &stk) < 0) {
++    if (errno == ENOSYS) {
++      free(signal_stack);
++      return;
++    }
+     caml_fatal_error("Failed to reset signal stack (err %d)", errno);
+   }
+   /* Check whether someone else installed their own signal stack */
+--- a/runtime/unix.c
++++ b/runtime/unix.c
+@@ -468,6 +468,32 @@
+   return;
+ }
+ 
++#ifdef __wasm__
++
++/* No mmap(). A module's memory only grows and is never protected, so
++   reserving allocates, and there is nothing to commit. */
++
++void *caml_plat_mem_map(uintnat size, int reserve_only)
++{
++  return malloc(size);
++}
++
++void* caml_plat_mem_commit(void* mem, uintnat size)
++{
++  return mem;
++}
++
++void caml_plat_mem_decommit(void* mem, uintnat size)
++{
++}
++
++void caml_plat_mem_unmap(void* mem, uintnat size)
++{
++  free(mem);
++}
++
++#else
++
+ #ifndef __CYGWIN__
+ 
+ void *caml_plat_mem_map(uintnat size, int reserve_only)
+@@ -546,6 +572,8 @@
+     CAMLassert(0);
+ }
+ 
++#endif /* __wasm__ */
++
+ static char * caml_dirname (const char * path)
+ {
+ #ifdef HAS_LIBGEN_H
