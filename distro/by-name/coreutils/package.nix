@@ -24,8 +24,6 @@ stdenv.mkDerivation (finalAttrs: {
   #     dlopen and no dynamic linking, so it could never function.
   #   * timeout is installed; its posix_spawn launch path and
   #     setitimer/SIGALRM enforcement are covered end to end by the spawn check.
-  #   * sort's --compress-program forked a helper; with fork forced off (below)
-  #     autoconf selects sort's fork-free path, which silently drops that option.
   # Everything else, including upstream's optional arch and hostname programs,
   # is installed and exercised by the passthru VM checks.
   patches = [
@@ -33,6 +31,7 @@ stdenv.mkDerivation (finalAttrs: {
     ./savewd-no-fork.patch
     # Direct fork+exec callers converted to posix_spawn (clone+exec).
     ./install-posix-spawn.patch
+    ./sort-posix-spawn.patch
     ./split-posix-spawn.patch
     ./timeout-posix-spawn.patch
   ];
@@ -49,8 +48,8 @@ stdenv.mkDerivation (finalAttrs: {
   ];
 
   # The stdenv CONFIG_SITE states that fork/vfork are absent. gnulib therefore
-  # selects its fork-free paths (e.g. sort drops --compress-program); the
-  # remaining direct fork+exec callers are converted by the patches above.
+  # selects its fork-free paths; the direct fork+exec callers are converted by
+  # the patches above.
 
   # The real tree is the "." entry of SUBDIRS; gnulib-tests is test-only
   # scaffolding that pulls in mmap-based helpers (vma-iter) that cannot compile
