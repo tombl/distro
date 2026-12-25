@@ -467,11 +467,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
-      - uses: actions/upload-artifact@v4
-        with:
-          name: manifest
-          path: ${{ runner.temp }}/manifest.json
-          if-no-files-found: error
       # Re-running an old commit on main can end after a newer run did. Its entry
       # would become the newest one, and lack what the newer run built.
       - name: Find main's newest entry

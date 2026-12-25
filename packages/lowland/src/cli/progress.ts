@@ -179,12 +179,6 @@ export function progress(
   }
 
   return {
-    warn(message: string) {
-      if (options.quiet) return;
-      clear();
-      out.write(`lowland build: ${message}\n`);
-      draw();
-    },
     onStep(step: Exec, key: string) {
       // A step from derive() wasn't in the plan.
       if (live && !parents.has(step)) parents.set(step, new Set());

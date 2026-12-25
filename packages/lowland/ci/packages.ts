@@ -22,7 +22,7 @@
 import { createHash } from "node:crypto";
 import { openAsBlob } from "node:fs";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { BuildEvent, Executor } from "../src/build/build.ts";
 import { machineExecutor } from "../src/build/executor.ts";
@@ -42,7 +42,6 @@ import {
 import { type ScratchFile, scratchFiles, trimScratch } from "./scratch.ts";
 import {
   type CiStore,
-  type Manifest,
   ciStore,
   exportResults,
   placesFromEnv,
@@ -73,7 +72,7 @@ async function summary(text: string) {
   if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, `${text}\n`);
 }
 
-/** Results found or made here that the published cache doesn't have. */
+/** Results found or made here that main doesn't have. */
 const unpublished = (store: CiStore) =>
   new Map(
     [...store.used].filter(([, use]) => !use.published).map(([key, use]) => [key, use.record]),
@@ -182,12 +181,6 @@ async function collect() {
   const results = unpublished(store);
   await exportResults(store, results, out, { extra: archives, leave: seedHashes() });
 
-  const manifest: Manifest = {
-    commit: env.GITHUB_SHA ?? "",
-    results: Object.fromEntries([...store.used].map(([key, { record }]) => [key, record]).sort()),
-    downloads: [...archives].sort(),
-  };
-  await writeFile(join(dirname(out), "manifest.json"), JSON.stringify(manifest));
   const digest = createHash("sha256")
     .update(JSON.stringify([...results].sort()))
     .digest("hex");
@@ -196,7 +189,7 @@ async function collect() {
   await output("complete", String(missing.length === 0));
   await summary(
     `${targets.length - missing.length} of ${targets.length} packages are ready. ` +
-      `${results.size} of ${store.used.size} results are not in the published cache.`,
+      `${results.size} of ${store.used.size} results are not from main.`,
   );
 }
 

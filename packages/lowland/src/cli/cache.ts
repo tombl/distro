@@ -4,35 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Store } from "../build/index.ts";
 import { diskStore } from "../node/index.ts";
-
-/** Where CI on main publishes its builds. */
-export const PUBLISHED_CACHE = new URL("https://cache.low.land/");
-
-/**
- * A store that a build can lose. Once a request fails, it answers as if it
- * were empty, all of it at once: a result whose files can't be read is no use.
- */
-export function optionalStore(store: Store, warn: (error: unknown) => void): Store {
-  let lost = false;
-  const ask = async <T>(request: () => Promise<T>, signal?: AbortSignal) => {
-    if (lost) return undefined;
-    try {
-      return await request();
-    } catch (error) {
-      signal?.throwIfAborted();
-      if (!lost) warn(error);
-      lost = true;
-      return undefined;
-    }
-  };
-  return {
-    ...store,
-    get: (hash, signal) => ask(() => store.get(hash, signal), signal),
-    getRef: (key, signal) => ask(() => store.getRef(key, signal), signal),
-  };
-}
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 

@@ -8,8 +8,6 @@ import { delimiter, join } from "node:path";
 import { decodeIndex, decodeResult } from "../src/build/records.ts";
 import type { Store } from "../src/build/store.ts";
 import { type Hash, MissingObject, type TreeEntry, decodeTree } from "../src/build/tree.ts";
-import { httpStore } from "../src/build/index.ts";
-import { optionalStore } from "../src/cli/cache.ts";
 import { diskStore } from "../src/node/disk-store.ts";
 
 export interface Places {
@@ -19,13 +17,13 @@ export interface Places {
   fetched: string;
   /** Results of this run's other jobs, or of earlier runs for a pull request. */
   finished?: readonly string[];
-  /** What main has built already: the published cache's URL, or a directory with a copy. */
+  /** What main has built already. */
   cache?: string;
 }
 
 /**
  * Reads $LOWLAND_FETCHED, $LOWLAND_FINISHED (directories separated like
- * PATH) and $LOWLAND_CACHE (a URL, or a directory).
+ * PATH) and $LOWLAND_CACHE.
  */
 export function placesFromEnv(built: string, env = process.env): Places {
   return {
@@ -37,9 +35,9 @@ export function placesFromEnv(built: string, env = process.env): Places {
 }
 
 export interface CiStore extends Store {
-  /** Whether this run, or one it started from, has the object without the published cache. */
+  /** Whether this run, or one it started from, has the object without main's results. */
   unpublished(hash: Hash): Promise<boolean>;
-  /** The step results read or written so far: each key's record, and whether the cache has it. */
+  /** The step results read or written so far: each key's record, and whether main has it. */
   readonly used: ReadonlyMap<Hash, { record: Hash; published: boolean }>;
   /** Copies a file into the fetched objects. */
   add(blob: Blob): Promise<Hash>;
@@ -50,26 +48,16 @@ export interface CiStore extends Store {
 const is_result = async (blob: Blob) => (await blob.slice(0, 4).text()) === "LWR1";
 
 /**
- * Reads look in the published cache before `finished` for a result, so what
- * main has published leaves a pull request's own cache, and in local places
- * first for an object, whose hash makes them all equal.
+ * Reads look at main's results before `finished`, so what main has built
+ * leaves a pull request's own cache.
  */
 export function ciStore(places: Places): CiStore {
   const built = diskStore(places.built);
   const fetched = places.fetched === places.built ? built : diskStore(places.fetched);
   const finished = (places.finished ?? []).map((directory) => diskStore(directory));
-  // Losing the cache costs time, never the build.
-  const remote =
-    places.cache && URL.canParse(places.cache)
-      ? optionalStore(httpStore(places.cache), (error) =>
-          console.warn(`::warning::Continuing without the published build cache: ${error}`),
-        )
-      : undefined;
-  const copy = places.cache && !remote ? diskStore(places.cache) : undefined;
-  const cache = remote ?? copy;
-  const locals = [...new Set([built, fetched, ...finished, ...(copy ? [copy] : [])])];
+  const cache = places.cache ? diskStore(places.cache) : undefined;
+  const locals = [...new Set([built, fetched, ...finished, ...(cache ? [cache] : [])])];
   const used = new Map<Hash, { record: Hash; published: boolean }>();
-  const fetching = new Map<Hash, Promise<Blob | undefined>>();
 
   const file = async (hash: Hash) => {
     for (const store of locals) {
@@ -78,29 +66,12 @@ export function ciStore(places: Places): CiStore {
     }
     return undefined;
   };
-  const get = async (hash: Hash, signal?: AbortSignal): Promise<Blob | undefined> => {
+  const get = async (hash: Hash) => {
     for (const store of locals) {
       const blob = await store.get(hash);
       if (blob) return blob;
     }
-    if (!remote) return undefined;
-    // Concurrent builds want the same toolchain. Download it once, for all
-    // of them, so none of their signals applies.
-    let pending = fetching.get(hash);
-    if (!pending) {
-      pending = (async () => {
-        const blob = await remote.get(hash);
-        if (!blob) return undefined;
-        await fetched.put(blob, hash);
-        return fetched.get(hash);
-      })();
-      fetching.set(hash, pending);
-      const forget = () => fetching.delete(hash);
-      pending.then(forget, forget);
-    }
-    const blob = await pending;
-    signal?.throwIfAborted();
-    return blob;
+    return undefined;
   };
 
   return {
@@ -145,13 +116,11 @@ export function ciStore(places: Places): CiStore {
 /**
  * Every object the results in `records` need: the records, their
  * directories, packs and indexes, and the files in no pack. Only the
- * objects that name others are read. `lost` is told of each one missing,
- * which is an error without it.
+ * objects that name others are read.
  */
 export async function closure(
   records: Iterable<Hash>,
   read: (hash: Hash) => Promise<Blob | undefined>,
-  lost?: (hash: Hash) => void,
 ): Promise<Set<Hash>> {
   const found = new Set<Hash>();
   const indexes = new Map<Hash, Promise<ReadonlySet<Hash>>>();
@@ -159,24 +128,22 @@ export async function closure(
   const bytes = (hash: Hash) =>
     slots(async () => {
       const blob = await read(hash);
-      if (blob) return new Uint8Array(await blob.arrayBuffer());
-      if (!lost) throw new MissingObject(`the store has no object ${hash}`);
-      lost(hash);
-      return undefined;
+      if (!blob) throw new MissingObject(`the store has no object ${hash}`);
+      return new Uint8Array(await blob.arrayBuffer());
     });
   const index = (hash: Hash) => {
     let files = indexes.get(hash);
     if (!files) {
-      files = bytes(hash).then((data) => new Set(data && decodeIndex(data).keys()));
+      files = bytes(hash).then((data) => new Set(decodeIndex(data).keys()));
       indexes.set(hash, files);
     }
     return files;
   };
-  const trees = new Map<Hash, Promise<readonly TreeEntry[] | undefined>>();
+  const trees = new Map<Hash, Promise<readonly TreeEntry[]>>();
   const tree = (hash: Hash) => {
     let entries = trees.get(hash);
     if (!entries) {
-      entries = bytes(hash).then((data) => data && decodeTree(data));
+      entries = bytes(hash).then(decodeTree);
       trees.set(hash, entries);
     }
     return entries;
@@ -184,9 +151,7 @@ export async function closure(
   await Promise.all(
     [...new Set(records)].map(async (record) => {
       found.add(record);
-      const data = await bytes(record);
-      if (!data) return;
-      const { output, packs } = decodeResult(data);
+      const { output, packs } = decodeResult(await bytes(record));
       for (const pack of packs) found.add(pack.pack).add(pack.index);
       const indexes = await Promise.all(packs.map((pack) => index(pack.index)));
       // Results can share a directory whose files are packed in only one of
@@ -201,7 +166,7 @@ export async function closure(
         if (seen.has(entry.hash)) return;
         seen.add(entry.hash);
         found.add(entry.hash);
-        await Promise.all((await tree(entry.hash))?.map(visit) ?? []);
+        await Promise.all((await tree(entry.hash)).map(visit));
       };
       await visit(output);
     }),
@@ -250,13 +215,6 @@ export async function exportResults(
   }
   const target = diskStore(directory);
   for (const [key, record] of results) await target.putRef(key, record);
-}
-
-/** What a run on main used, which keeps it in the published cache. */
-export interface Manifest {
-  readonly commit: string;
-  readonly results: Readonly<Record<string, string>>;
-  readonly downloads: readonly string[];
 }
 
 /** The directories in `parent`, for artifacts downloaded side by side. */

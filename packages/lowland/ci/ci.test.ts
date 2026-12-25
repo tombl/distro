@@ -2,7 +2,6 @@
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -23,37 +22,13 @@ import { derive } from "../src/build/value.ts";
 import { packTree } from "../src/erofs/index.ts";
 import { diskStore } from "../src/node/index.ts";
 import { type Target, buildAll, downloads, packages, seedHashes, shardOf } from "./build.ts";
-import { garbage } from "./gc.ts";
 import { scratchFiles, trimScratch } from "./scratch.ts";
-import { type Manifest, ciStore, closure, exportResults } from "./store.ts";
+import { ciStore, closure, exportResults } from "./store.ts";
 
 async function temporary(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), "lowland-ci-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
-}
-
-/** Serves a directory as the published cache, until `broken` has a status to answer with. */
-async function serve(t: TestContext, directory: string) {
-  const { createReadStream } = await import("node:fs");
-  const broken = { status: 0, path: "" };
-  const server = createServer((request, response) => {
-    if (broken.status && request.url!.includes(broken.path)) {
-      response.writeHead(broken.status).end();
-      return;
-    }
-    createReadStream(join(directory, request.url!))
-      .on("error", () => response.writeHead(404).end())
-      .pipe(response);
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => {
-    server.close();
-    server.closeAllConnections();
-  });
-  const address = server.address();
-  assert.ok(address && typeof address === "object");
-  return { url: `http://127.0.0.1:${address.port}/`, broken };
 }
 
 /** Reads all of a step's root, as a machine would, and makes a tree named after the step. */
@@ -89,62 +64,60 @@ function collection({ zlib = "1", lua = "1", app = "1" } = {}): Target[] {
   ];
 }
 
-for (const place of ["a server", "a directory"])
-  test(`main publishes to ${place}, and a pull request builds and keeps only what it changes`, async (t) => {
-    const directory = await temporary(t);
-    const remote = join(directory, "remote");
-    await mkdir(remote);
-    const cache = place === "a server" ? (await serve(t, remote)).url : remote;
-    let runs = 0;
-    /** One run on a fresh runner. `finished` is a pull request's own cache. */
-    const run = async (targets: Target[], finished: string[] = []) => {
-      const work = join(directory, `run-${runs++}`);
-      const ran: string[] = [];
-      const store = ciStore({
-        built: join(work, "built"),
-        fetched: join(work, "fetched"),
-        finished,
-        cache,
-      });
-      const outcomes = await buildAll(targets, { store, executor: fake(ran) });
-      assert.deepEqual(
-        outcomes.filter(({ error }) => error),
-        [],
-      );
-      const own = [...store.used].filter(([, use]) => !use.published);
-      const out = join(work, "out");
-      await exportResults(store, new Map(own.map(([key, use]) => [key, use.record])), out);
-      return { ran: ran.sort(), out, refs: await readdir(join(out, "refs")) };
-    };
-    const publish = (out: string) => cp(out, remote, { recursive: true, force: false });
+test("a pull request builds and keeps only what it changes from main", async (t) => {
+  const directory = await temporary(t);
+  const remote = join(directory, "remote");
+  await mkdir(remote);
+  let runs = 0;
+  /** One run on a fresh runner. `finished` is a pull request's own cache. */
+  const run = async (targets: Target[], finished: string[] = []) => {
+    const work = join(directory, `run-${runs++}`);
+    const ran: string[] = [];
+    const store = ciStore({
+      built: join(work, "built"),
+      fetched: join(work, "fetched"),
+      finished,
+      cache: remote,
+    });
+    const outcomes = await buildAll(targets, { store, executor: fake(ran) });
+    assert.deepEqual(
+      outcomes.filter(({ error }) => error),
+      [],
+    );
+    const own = [...store.used].filter(([, use]) => !use.published);
+    const out = join(work, "out");
+    await exportResults(store, new Map(own.map(([key, use]) => [key, use.record])), out);
+    return { ran: ran.sort(), out, refs: await readdir(join(out, "refs")) };
+  };
+  const publish = (out: string) => cp(out, remote, { recursive: true, force: false });
 
-    const main = await run(collection());
-    assert.deepEqual(main.ran, ["app", "lua", "zlib"]);
-    assert.equal(main.refs.length, 6, "each step, and the pack it left");
-    await publish(main.out);
-    const unchanged = await run(collection());
-    assert.deepEqual([unchanged.ran, unchanged.refs], [[], []]);
+  const main = await run(collection());
+  assert.deepEqual(main.ran, ["app", "lua", "zlib"]);
+  assert.equal(main.refs.length, 6, "each step, and the pack it left");
+  await publish(main.out);
+  const unchanged = await run(collection());
+  assert.deepEqual([unchanged.ran, unchanged.refs], [[], []]);
 
-    const first = await run(collection({ zlib: "2" }));
-    assert.deepEqual(first.ran, ["app", "zlib"]);
-    // It works without the published cache, which may drop what main stops using.
-    const alone = diskStore(first.out);
-    const records = await Promise.all(first.refs.map((key) => alone.getRef(key)));
-    for (const hash of await closure(records as string[], (hash) => alone.get(hash)))
-      assert.ok(await alone.get(hash), hash);
+  const first = await run(collection({ zlib: "2" }));
+  assert.deepEqual(first.ran, ["app", "zlib"]);
+  // It works without main's results, which may drop what main stops using.
+  const alone = diskStore(first.out);
+  const records = await Promise.all(first.refs.map((key) => alone.getRef(key)));
+  for (const hash of await closure(records as string[], (hash) => alone.get(hash)))
+    assert.ok(await alone.get(hash), hash);
 
-    const second = await run(collection({ zlib: "2", app: "2" }), [first.out]);
-    assert.deepEqual(second.ran, ["app"]);
-    assert.equal(second.refs.length, 3, "zlib, and the new app and its pack");
-    assert.deepEqual((await run(collection({ zlib: "2", app: "2" }), [second.out])).ran, []);
+  const second = await run(collection({ zlib: "2", app: "2" }), [first.out]);
+  assert.deepEqual(second.ran, ["app"]);
+  assert.equal(second.refs.length, 3, "zlib, and the new app and its pack");
+  assert.deepEqual((await run(collection({ zlib: "2", app: "2" }), [second.out])).ran, []);
 
-    // Once main has the same change, the pull request has nothing left to keep.
-    await publish(second.out);
-    const merged = await run(collection({ zlib: "2", app: "2" }), [second.out]);
-    assert.deepEqual([merged.ran, merged.refs], [[], []]);
-  });
+  // Once main has the same change, the pull request has nothing left to keep.
+  await publish(second.out);
+  const merged = await run(collection({ zlib: "2", app: "2" }), [second.out]);
+  assert.deepEqual([merged.ran, merged.refs], [[], []]);
+});
 
-test("a run passes on the archives of the run it continues, but not published ones", async (t) => {
+test("a run passes on the archives of the run it continues, but not main's", async (t) => {
   const directory = await temporary(t);
   const remote = diskStore(join(directory, "remote"));
   const cancelled = diskStore(join(directory, "cancelled"));
@@ -154,7 +127,7 @@ test("a run passes on the archives of the run it continues, but not published on
     built: join(directory, "built"),
     fetched: join(directory, "fetched"),
     finished: [join(directory, "cancelled")],
-    cache: (await serve(t, join(directory, "remote"))).url,
+    cache: join(directory, "remote"),
   });
   assert.ok((await store.get(published)) && (await store.get(archive)));
   const out = join(directory, "out");
@@ -205,112 +178,6 @@ test("a shared step runs once, and a failure stops only the packages that need i
   );
   assert.equal(ran.filter((label) => label === "broken").length, 1);
   assert.deepEqual([...new Set(ran)].sort(), ["broken", "one", "shared", "two"]);
-});
-
-test("losing the published cache partway costs a rebuild, not the build", async (t) => {
-  const directory = await temporary(t);
-  const remote = join(directory, "remote");
-  await buildAll(collection(), {
-    store: ciStore({ built: remote, fetched: remote }),
-    executor: fake([]),
-  });
-  const { url: cache, broken } = await serve(t, remote);
-  // Refs still answer, so the build starts out trusting results it can't read.
-  Object.assign(broken, { status: 500, path: "objects" });
-  const warn = t.mock.method(console, "warn", () => {});
-  const ran: string[] = [];
-  const built = join(directory, "built");
-  const store = ciStore({ built, fetched: built, cache });
-  const outcomes = await buildAll(collection(), { store, executor: fake(ran) });
-  assert.deepEqual(
-    outcomes.filter(({ error }) => error),
-    [],
-  );
-  assert.deepEqual(ran.sort(), ["app", "lua", "zlib"]);
-  assert.equal(warn.mock.callCount(), 1);
-});
-
-test("collecting garbage keeps recent runs and releases, and drops objects a collection after their refs", async (t) => {
-  const remote = await temporary(t);
-  const { url, broken } = await serve(t, remote);
-  await mkdir(join(remote, "manifests"));
-  const day = 24 * 60 * 60 * 1000;
-  const now = Date.now();
-  const times = new Map<string, number>();
-  const main = async (commit: string, age: number, targets: Target[]) => {
-    const built = await temporary(t);
-    const store = ciStore({ built, fetched: built, cache: url });
-    await buildAll(targets, { store, executor: fake([]) });
-    const own = [...store.used].filter(([, use]) => !use.published);
-    const out = join(built, "out");
-    await exportResults(store, new Map(own.map(([key, use]) => [key, use.record])), out);
-    for (const kind of ["objects", "refs"])
-      await cp(join(out, kind), join(remote, kind), { recursive: true });
-    const results = Object.fromEntries([...store.used].map(([key, { record }]) => [key, record]));
-    const manifest: Manifest = { commit, results, downloads: [] };
-    await writeFile(join(remote, "manifests", `${commit}.json`), JSON.stringify(manifest));
-    times.set(`${commit}.json`, now - age * day);
-  };
-  const list = async (kind: string) =>
-    (await readdir(join(remote, kind))).map((name) => ({ name, time: times.get(name) ?? 0 }));
-  const collect = async () => {
-    const listing = {
-      refs: await list("refs"),
-      objects: await list("objects"),
-      manifests: await list("manifests"),
-    };
-    const result = await garbage(url, listing, new Set(["release"]), now);
-    for (const kind of ["manifests", "refs", "objects"] as const)
-      for (const name of result[kind]) await rm(join(remote, kind, name));
-    return result;
-  };
-
-  await main("release", 200, collection({ lua: "release" }));
-  await main("old", 100, collection({ lua: "old" }));
-  // Ten newer runs, so age alone decides about the first two.
-  await main("new-0", 0, collection());
-  for (let i = 1; i < 10; i++) {
-    await cp(join(remote, "manifests/new-0.json"), join(remote, `manifests/new-${i}.json`));
-    times.set(`new-${i}.json`, now - i * day);
-  }
-  const before = (await list("objects")).length;
-
-  const first = await collect();
-  assert.deepEqual(first.manifests, ["old.json"]);
-  assert.equal(first.refs.length, 2, "the old lua step and its pack");
-  assert.deepEqual([first.objects, first.lost], [[], []]);
-  const second = await collect();
-  assert.deepEqual([second.manifests, second.refs, second.lost], [[], [], []]);
-  assert.ok(second.objects.length > 0 && second.objects.length < before / 2);
-  assert.deepEqual((await collect()).objects, []);
-
-  // What is left still serves every kept run, and only the old one rebuilds.
-  const rebuilt = async (targets: Target[]) => {
-    const built = await temporary(t);
-    const ran: string[] = [];
-    const store = ciStore({ built, fetched: built, cache: url });
-    await buildAll(targets, { store, executor: fake(ran) });
-    await closure(
-      [...store.used.values()].map(({ record }) => record),
-      store.get,
-    );
-    return ran;
-  };
-  assert.deepEqual(await rebuilt(collection({ lua: "release" })), []);
-  assert.deepEqual(await rebuilt(collection()), []);
-  assert.deepEqual(await rebuilt(collection({ lua: "old" })), ["lua"]);
-
-  // A server that says a listed file is missing is not to be believed.
-  const [ref] = await list("refs");
-  const record = await diskStore(remote).getRef(ref!.name);
-  for (const name of [ref!.name, record!]) {
-    Object.assign(broken, { status: 404, path: name });
-    await assert.rejects(collect(), /doesn't serve it/);
-  }
-  broken.status = 0;
-
-  for (const { name } of await list("manifests")) await rm(join(remote, "manifests", name));
-  await assert.rejects(collect(), /no manifests/);
 });
 
 test("compiler caches keep what a build used, up to a limit for each package", async (t) => {
