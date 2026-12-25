@@ -237,6 +237,10 @@ fn main() {
     println!("sleep(100ms) took {slept:?}");
     assert!(slept >= Duration::from_millis(90), "sleep returned early: {slept:?}");
 
+    // The last send above can wake this thread after recv() has already returned,
+    // and that would end the next park at once. Use such a wake-up here.
+    thread::current().unpark();
+    thread::park();
     let t0 = Instant::now();
     thread::park_timeout(Duration::from_millis(100));
     let parked = t0.elapsed();
