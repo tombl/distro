@@ -1,0 +1,2098 @@
+[New LWP 525806 (id 2)]
+[New LWP 525796 (id 3)]
+[New LWP 525792 (id 4)]
+[New LWP 525791 (id 5)]
+[New LWP 525790 (id 6)]
+[New LWP 525789 (id 7)]
+[New LWP 525787 (id 8)]
+[New LWP 525776 (id 9)]
+[New LWP 525774 (id 10)]
+[New LWP 525773 (id 11)]
+[New LWP 525771 (id 12)]
+[New LWP 525770 (id 13)]
+[New LWP 525768 (id 14)]
+[New LWP 525761 (id 15)]
+[New LWP 525756 (id 16)]
+[New LWP 525755 (id 17)]
+[New LWP 525754 (id 18)]
+[New LWP 525753 (id 19)]
+[New LWP 525749 (id 20)]
+[New LWP 525747 (id 21)]
+[New LWP 525745 (id 22)]
+[New LWP 525744 (id 23)]
+[New LWP 525742 (id 24)]
+[New LWP 525740 (id 25)]
+[New LWP 525739 (id 26)]
+[New LWP 525738 (id 27)]
+[New LWP 525736 (id 28)]
+[New LWP 525735 (id 29)]
+[New LWP 525734 (id 30)]
+[New LWP 525732 (id 31)]
+[New LWP 525728 (id 32)]
+[New LWP 525727 (id 33)]
+[New LWP 525725 (id 34)]
+[New LWP 525723 (id 35)]
+[New LWP 525722 (id 36)]
+[New LWP 525720 (id 37)]
+[New LWP 525718 (id 38)]
+[New LWP 525716 (id 39)]
+[New LWP 525714 (id 40)]
+[New LWP 525712 (id 41)]
+[New LWP 525710 (id 42)]
+[New LWP 525708 (id 43)]
+[New LWP 525705 (id 44)]
+[New LWP 525704 (id 45)]
+[New LWP 525701 (id 46)]
+[New LWP 525699 (id 47)]
+[New LWP 525698 (id 48)]
+[New LWP 525697 (id 49)]
+[New LWP 525695 (id 50)]
+[New LWP 525692 (id 51)]
+[New LWP 525690 (id 52)]
+[New LWP 525689 (id 53)]
+[New LWP 525687 (id 54)]
+[New LWP 525685 (id 55)]
+[New LWP 525683 (id 56)]
+[New LWP 525681 (id 57)]
+[New LWP 525676 (id 58)]
+[New LWP 525501 (id 59)]
+[New LWP 524563 (id 60)]
+[New LWP 524467 (id 61)]
+[New LWP 524463 (id 62)]
+[New LWP 524462 (id 63)]
+[New LWP 524461 (id 64)]
+[New LWP 524460 (id 65)]
+[New LWP 524459 (id 66)]
+[New LWP 524458 (id 67)]
+[New LWP 524457 (id 68)]
+[New LWP 524448 (id 69)]
+[New LWP 524447 (id 70)]
+[New LWP 524446 (id 71)]
+[New LWP 524445 (id 72)]
+[New LWP 524444 (id 73)]
+[New LWP 524443 (id 74)]
+[New LWP 524442 (id 75)]
+[New LWP 524441 (id 76)]
+[New LWP 524440 (id 77)]
+[New LWP 524439 (id 78)]
+[New LWP 524438 (id 79)]
+[New LWP 524437 (id 80)]
+[New LWP 524436 (id 81)]
+[New LWP 524435 (id 82)]
+[New LWP 524434 (id 83)]
+[New LWP 524433 (id 84)]
+[New LWP 524412 (id 85)]
+[New LWP 524411 (id 86)]
+[New LWP 524408 (id 87)]
+[New LWP 524407 (id 88)]
+[New LWP 524406 (id 89)]
+[New LWP 524405 (id 90)]
+[New LWP 524404 (id 91)]
+[New LWP 524403 (id 92)]
+[New LWP 524402 (id 93)]
+[New LWP 524401 (id 94)]
+[New LWP 524400 (id 95)]
+[New LWP 524399 (id 96)]
+[New LWP 524398 (id 97)]
+[New LWP 524397 (id 98)]
+[New LWP 524396 (id 99)]
+[New LWP 524395 (id 100)]
+[New LWP 524394 (id 101)]
+[New LWP 524393 (id 102)]
+[New LWP 524392 (id 103)]
+[New LWP 524391 (id 104)]
+[New LWP 524372 (id 105)]
+[New LWP 524370 (id 106)]
+[New LWP 524366 (id 107)]
+[New LWP 524364 (id 108)]
+[New LWP 524361 (id 109)]
+[New LWP 524358 (id 110)]
+[New LWP 524356 (id 111)]
+[New LWP 524354 (id 112)]
+[New LWP 524352 (id 113)]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/nix/store/q4ncxd1d509cmav0w39vfsavxq85ljrl-glibc-2.44-94/lib/libthread_db.so.1".
+[Switching to thread 1 (Thread 0x7ff0919c3180 (LWP 524349))]
+0x00007ff09899a189 in __memmove_evex_unaligned_erms () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+To enable execution of this file add
+	add-auto-load-safe-path /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libgobject-2.0.so.0.8800.3-gdb.py
+line to your configuration file "/tmp/nix-shell.fkD96J/tmp.6RgrpI4d7v/.config/gdb/gdbinit".
+To completely disable this security protection add
+	set auto-load safe-path /
+line to your configuration file "/tmp/nix-shell.fkD96J/tmp.6RgrpI4d7v/.config/gdb/gdbinit".
+For more information about this security protection see the
+"Auto-loading safe path" section in the GDB manual.  E.g., run from the shell:
+	info "(gdb)Auto-loading safe path"
+From                To                  Syms Read   Shared Object Library
+0x00007ff099e00000  0x00007ff0a2243000  Yes (*)     /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+0x00007ff099da3000  0x00007ff099e00000  Yes (*)     /nix/store/irdalsbs99v3gyc8wr0imfx4c449rhf2-libevent-2.1.13/lib/libevent-2.1.so.7
+0x00007ff099d2c000  0x00007ff099da3000  Yes (*)     /nix/store/zllvn25rjq0xcbaxigy1w3qycd5nf4y6-libopus-1.6.1/lib/libopus.so.0
+0x00007ff099c3f000  0x00007ff099d2c000  Yes (*)     /nix/store/zj7yb55h1zpmxmw6dp817n6y0370wji0-freetype-2.14.3/lib/libfreetype.so.6
+0x00007ff099bc2000  0x00007ff099c3f000  Yes (*)     /nix/store/p3y4rk4gjnhs80339qq7jixjbhplqc16-fontconfig-2.18.3-lib/lib/libfontconfig.so.1
+0x00007ff099a9f000  0x00007ff099bc2000  Yes (*)     /nix/store/k274l0cbb88vbfgfq2kr289pb6i2v413-libepoxy-1.5.10/lib/libepoxy.so.0
+0x00007ff0a2253000  0x00007ff0a2261000  Yes (*)     /nix/store/xg48dl68ar4ivqlid9rbdi3wz1q33fv6-libwebp-1.6.0/lib/libwebpmux.so.3
+0x00007ff0999e9000  0x00007ff099a9f000  Yes (*)     /nix/store/xg48dl68ar4ivqlid9rbdi3wz1q33fv6-libwebp-1.6.0/lib/libwebp.so.7
+0x00007ff0999b5000  0x00007ff0999e9000  Yes (*)     /nix/store/7rx5im6jbgyfhrl0lc0kyxd9yf14rdxc-expat-2.9.0/lib/libexpat.so.1
+0x00007ff099831000  0x00007ff0999b5000  Yes (*)     /nix/store/wny32h9l38jf8qw8rhhjfak9zbcgwkym-harfbuzz-14.5.1/lib/libharfbuzz.so.0
+0x00007ff09975a000  0x00007ff099831000  Yes (*)     /nix/store/n2jphy41d83x7rwi8f3459bzxpzmsxpr-libjpeg-turbo-3.2.0/lib/libjpeg.so.8
+0x00007ff09971a000  0x00007ff09975a000  Yes (*)     /nix/store/f0x9fvndvxhjcr6ggbl0di49ba5alfzm-libpng-apng-1.6.59/lib/libpng16.so.16
+0x00007ff0996fb000  0x00007ff09971a000  Yes (*)     /nix/store/ji36842higmp6b06hbbpmzbd59g1c07c-zlib-1.3.2/lib/libz.so.1
+0x00007ff099400000  0x00007ff099627000  Yes (*)     /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libgio-2.0.so.0
+0x00007ff099693000  0x00007ff0996fb000  Yes (*)     /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libgobject-2.0.so.0
+0x00007ff0a2248000  0x00007ff0a224f000  Yes (*)     /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libgmodule-2.0.so.0
+0x00007ff099293000  0x00007ff099400000  Yes (*)     /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+0x00007ff0991e4000  0x00007ff099293000  Yes (*)     /nix/store/lv20k7gyy31wlrmylw2rdqid0i5084wz-libsoup-3.8.0/lib/libsoup-3.0.so.0
+0x00007ff09905b000  0x00007ff0991e4000  Yes (*)     /nix/store/vcz8srac2kcxrnb8pa5bzaazxm581i98-gstreamer-1.28.7/lib/libgstreamer-1.0.so.0
+0x00007ff098c00000  0x00007ff098ebb000  Yes (*)     /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib/lib/libstdc++.so.6
+0x00007ff098f3a000  0x00007ff09905b000  Yes (*)     /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libm.so.6
+0x00007ff099665000  0x00007ff099693000  Yes (*)     /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib/lib/libgcc_s.so.1
+0x00007ff098800000  0x00007ff098a19000  Yes (*)     /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+0x00007ff099657000  0x00007ff099663000  Yes (*)     /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib/lib/libatomic.so.1
+0x00007ff09962b000  0x00007ff099657000  Yes (*)     /nix/store/f071zdsvhigzjm4c4xk4chvpfmkl0cvd-at-spi2-core-2.60.6/lib/libatk-1.0.so.0
+0x00007ff098ef9000  0x00007ff098f3a000  Yes (*)     /nix/store/f071zdsvhigzjm4c4xk4chvpfmkl0cvd-at-spi2-core-2.60.6/lib/libatk-bridge-2.0.so.0
+0x00007ff098edf000  0x00007ff098ef9000  Yes (*)     /nix/store/8vz293r6dqfci9p6m955yziz2agxx990-wayland-1.26.0/lib/libwayland-server.so.0
+0x00007ff098eda000  0x00007ff098edf000  Yes (*)     /nix/store/8vz293r6dqfci9p6m955yziz2agxx990-wayland-1.26.0/lib/libwayland-egl.so.1
+0x00007ff098ec5000  0x00007ff098eda000  Yes (*)     /nix/store/8vz293r6dqfci9p6m955yziz2agxx990-wayland-1.26.0/lib/libwayland-client.so.0
+0x00007ff098b9f000  0x00007ff098c00000  Yes (*)     /nix/store/mp9krn4yrm1hwh657y1aa2jv0x97fbin-libxkbcommon-1.13.2/lib/libxkbcommon.so.0
+0x00007ff098b4c000  0x00007ff098b9f000  Yes (*)     /nix/store/4k667d6jiarfk1vh9x04lp2f1arlibr4-libmanette-0.2.13/lib/libmanette-0.2.so.0
+0x00007ff096a00000  0x00007ff09875e000  Yes (*)     /nix/store/j659a1vha2zq585gvcxfh5y0cx63iwwg-icu4c-74.2/lib/libicudata.so.74
+0x00007ff096600000  0x00007ff096984000  Yes (*)     /nix/store/j659a1vha2zq585gvcxfh5y0cx63iwwg-icu4c-74.2/lib/libicui18n.so.74
+0x00007ff096463000  0x00007ff096600000  Yes (*)     /nix/store/cgzr5afjdbx30j7g44z2h92i8h3828k2-systemd-minimal-libs-262/lib/libsystemd.so.0
+0x00007ff098b32000  0x00007ff098b4c000  Yes (*)     /nix/store/kwmmpl02b3gqi6lllm1kiz6drc7arz3k-libbacktrace-0-unstable-2026-05-03/lib/libbacktrace.so.0
+0x00007ff098ebe000  0x00007ff098ec5000  Yes (*)     /nix/store/b1l7xgbsd30sxxyg4ky013j2y4m4xrww-mesa-libgbm-26.1.3/lib/libgbm.so.1
+0x00007ff098b1a000  0x00007ff098b32000  Yes (*)     /nix/store/f5bymphw4ci3j34w3iw63v32pqpkxkjf-libdrm-2.4.134/lib/libdrm.so.2
+0x00007ff096200000  0x00007ff096439000  Yes (*)     /nix/store/j659a1vha2zq585gvcxfh5y0cx63iwwg-icu4c-74.2/lib/libicuuc.so.74
+0x00007ff09608f000  0x00007ff096200000  Yes (*)     /nix/store/0qw79bk6jr2zfmv4j53dpgrrh2wznnzx-libxml2-2.13.9/lib/libxml2.so.2
+0x00007ff095ede000  0x00007ff09608f000  Yes (*)     /nix/store/xrzzvmqkmx68f6yj1hy16gjvc1r2bmr8-sqlite-3.53.3/lib/libsqlite3.so.0
+0x00007ff098ad7000  0x00007ff098b1a000  Yes (*)     /nix/store/m0f5xgws8lpkja6kz7lvzwl7bb4zm6w5-libxslt-1.1.45/lib/libxslt.so.1
+0x00007ff098a65000  0x00007ff098ad5000  Yes (*)     /nix/store/nkx33y7l8w9rfn3dw3p2d82q6mvk49i6-lcms2-2.19.1/lib/liblcms2.so.2
+0x00007ff095d20000  0x00007ff095ede000  Yes (*)     /nix/store/y1nq398in32ymm12qhffhjwq5fd8arxi-libgcrypt-1.12.4-lib/lib/libgcrypt.so.20
+0x00007ff098a35000  0x00007ff098a65000  Yes (*)     /nix/store/w188i9aj0jn0x1r7c3f5dzahpq1nn5cl-libgpg-error-1.61/lib/libgpg-error.so.0
+0x00007ff098a2a000  0x00007ff098a35000  Yes (*)     /nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7/lib/libgstallocators-1.0.so.0
+0x00007ff0987e6000  0x00007ff098800000  Yes (*)     /nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7/lib/libgstapp-1.0.so.0
+0x00007ff095c94000  0x00007ff095d20000  Yes (*)     /nix/store/vcz8srac2kcxrnb8pa5bzaazxm581i98-gstreamer-1.28.7/lib/libgstbase-1.0.so.0
+0x00007ff09879b000  0x00007ff0987e6000  Yes (*)     /nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7/lib/libgstpbutils-1.0.so.0
+0x00007ff095c03000  0x00007ff095c94000  Yes (*)     /nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7/lib/libgstaudio-1.0.so.0
+0x00007ff0969af000  0x00007ff096a00000  Yes (*)     /nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7/lib/libgsttag-1.0.so.0
+0x00007ff095b0f000  0x00007ff095c03000  Yes (*)     /nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7/lib/libgstvideo-1.0.so.0
+0x00007ff095a73000  0x00007ff095b0f000  Yes (*)     /nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7/lib/libgstgl-1.0.so.0
+0x00007ff095997000  0x00007ff095a73000  Yes (*)     /nix/store/gigq5z804yy6dvjim02cqci7q2gi5420-gst-plugins-bad-1.28.7/lib/libgstcodecparsers-1.0.so.0
+0x00007ff098a19000  0x00007ff098a26000  Yes (*)     /nix/store/nqnxs3s3sqihlzxzf8nqsp30sl6xcxkh-gst-plugins-base-1.28.7/lib/libgstfft-1.0.so.0
+0x00007ff095957000  0x00007ff095997000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite.so.1
+0x00007ff09876f000  0x00007ff09879b000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_usenglish.so.1
+0x00007ff098764000  0x00007ff09876d000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_grapheme_lang.so.1
+0x00007ff095600000  0x00007ff095823000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_grapheme_lex.so.1
+0x00007ff096987000  0x00007ff0969af000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_indic_lang.so.1
+0x00007ff096455000  0x00007ff096463000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_indic_lex.so.1
+0x00007ff0958c0000  0x00007ff095957000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmulex.so.1
+0x00007ff095000000  0x00007ff0954f1000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_time_awb.so.1
+0x00007ff094c00000  0x00007ff094ff8000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_us_awb.so.1
+0x00007ff094800000  0x00007ff094bd9000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_us_kal16.so.1
+0x00007ff09469b000  0x00007ff094800000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_us_kal.so.1
+0x00007ff094000000  0x00007ff09449b000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_us_rms.so.1
+0x00007ff093c00000  0x00007ff093ff9000  Yes (*)     /nix/store/28wgzm0b6w4sy4vq9n9a79kr5jmpqn6y-flite-2.2-lib/lib/libflite_cmu_us_slt.so.1
+0x00007ff09644e000  0x00007ff096455000  Yes (*)     /nix/store/xg48dl68ar4ivqlid9rbdi3wz1q33fv6-libwebp-1.6.0/lib/libwebpdemux.so.2
+0x00007ff093600000  0x00007ff093bd0000  Yes (*)     /nix/store/30iaq75r3c11prksds1ild6ww9smrpmj-libjxl-0.8.2/lib/libjxl.so.0.8
+0x00007ff095874000  0x00007ff0958c0000  Yes (*)     /nix/store/rg22xrdwdawgzn0fdzilna9nnj2wpfrz-libavif-1.4.2/lib/libavif.so.16
+0x00007ff096449000  0x00007ff09644e000  Yes (*)     /nix/store/871lqcw3xc2wb6xxwdx80izi6b1brxay-harfbuzz-icu-14.5.1/lib/libharfbuzz-icu.so.0
+0x00007ff09643d000  0x00007ff096449000  Yes (*)     /nix/store/lmlkif1acwivblc1hbmplpappw3akxjg-enchant-2.6.9/lib/libenchant-2.so.2
+0x00007ff09585d000  0x00007ff095874000  Yes (*)     /nix/store/1imbrrc9cknszx9xfg1ivfaz0h3saprf-libtasn1-4.21.0/lib/libtasn1.so.6
+0x00007ff095854000  0x00007ff09585d000  Yes (*)     /nix/store/nf1g851v1qgg2sjcn19ygikqn3kmxcr5-hyphen-2.8.9/lib/libhyphen.so.0
+0x00007ff0a2265000  0x00007ff0a22a4000  Yes (*)     /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/ld-linux-x86-64.so.2
+0x00007ff09583f000  0x00007ff095854000  Yes (*)     /nix/store/zx4ag3v11v9rl0iqvg6vzbpflzlg0dk2-bzip2-1.0.8/lib/libbz2.so.1
+0x00007ff09582f000  0x00007ff09583f000  Yes (*)     /nix/store/b8g0didzv422qhw67dh67wldkc9wkpdf-brotli-1.2.0-lib/lib/libbrotlidec.so.1
+0x00007ff09582a000  0x00007ff09582f000  Yes (*)     /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libpthread.so.0
+0x00007ff0955f6000  0x00007ff095600000  Yes (*)     /nix/store/xg48dl68ar4ivqlid9rbdi3wz1q33fv6-libwebp-1.6.0/lib/libsharpyuv.so.0
+0x00007ff0955c9000  0x00007ff0955f6000  Yes (*)     /nix/store/f3zwjyjpb0qjjv1m1b8mszlskycl6r76-graphite2-1.3.15/lib/libgraphite2.so.3
+0x00007ff095542000  0x00007ff0955c9000  Yes (*)     /nix/store/zsvigijjqf64yym31xg8y8ab37q1bdkg-util-linux-minimal-2.42.4-lib/lib/libmount.so.1
+0x00007ff095508000  0x00007ff095542000  Yes (*)     /nix/store/slq0bpajkf5n95nhc0lm7a8f8vha8dw5-libselinux-3.11/lib/libselinux.so.1
+0x00007ff0954f1000  0x00007ff095508000  Yes (*)     /nix/store/pfds9zw10xksh0zr7qplqg1lj9avs2gz-libffi-3.8.0/lib/libffi.so.8
+0x00007ff0945e9000  0x00007ff09469b000  Yes (*)     /nix/store/p5dwcn4wpyjmhnnzj6iwwwjynyc6yif0-pcre2-10.49/lib/libpcre2-8.so.0
+0x00007ff094bea000  0x00007ff094c00000  Yes (*)     /nix/store/njx84z0ra0xj8498l67y4yczhkg7wca7-libpsl-0.21.5/lib/libpsl.so.5
+0x00007ff094512000  0x00007ff0945e9000  Yes (*)     /nix/store/f5r77q40xh7rj30dfkajv8y6jwbf4xh2-zstd-1.5.7/lib/libzstd.so.1
+0x00007ff0944e0000  0x00007ff094512000  Yes (*)     /nix/store/2aw3zp99m9jc250ajl42rhaankp2kjav-nghttp2-1.70.0-lib/lib/libnghttp2.so.14
+0x00007ff0944c2000  0x00007ff0944e0000  Yes (*)     /nix/store/ikv3piky8wgm9ia0yfb9hi7hmky36z4y-libunwind-1.8.3/lib/libunwind.so.8
+0x00007ff093546000  0x00007ff093600000  Yes (*)     /nix/store/bvfkqam1y3zmsb3k41iml0zwx13sknjl-elfutils-0.195/lib/libdw.so.1
+0x00007ff093503000  0x00007ff093546000  Yes (*)     /nix/store/f071zdsvhigzjm4c4xk4chvpfmkl0cvd-at-spi2-core-2.60.6/lib/libatspi.so.0
+0x00007ff0934a7000  0x00007ff093503000  Yes (*)     /nix/store/xj28m1zm1qn3a0zjlvwcz0v4jlg0csi8-dbus-1.16.2-lib/lib/libdbus-1.so.3
+0x00007ff094ff8000  0x00007ff095000000  Yes (*)     /nix/store/v9fk3xl9npyx1y1l4907c2pfqfw703l0-hidapi-0.15.0/lib/libhidapi-hidraw.so.0
+0x00007ff0944a3000  0x00007ff0944c2000  Yes (*)     /nix/store/6vfgdp14f9w4biy319izarhj03a6k3rr-libevdev-1.13.6/lib/libevdev.so.2
+0x00007ff094bdc000  0x00007ff094bea000  Yes (*)     /nix/store/fxb824a2b2pfwpw9ig9a541kxr865pn2-libgudev-238/lib/libgudev-1.0.so.0
+0x00007ff093350000  0x00007ff0934a7000  Yes (*)     /nix/store/m5s1ak7s1swmhmy64yqvya342g0603s7-libxml2-2.15.4/lib/libxml2.so.16
+0x00007ff093229000  0x00007ff093350000  Yes (*)     /nix/store/l4dqzj63fllqr4xk9dkdkyri74602kz6-orc-0.4.44/lib/liborc-0.4.so.0
+0x00007ff093be9000  0x00007ff093c00000  Yes (*)     /nix/store/wwfxbskbriy9w5cyabx4z2sdak6n6jvs-libglvnd-1.7.0/lib/libEGL.so.1
+0x00007ff0931f3000  0x00007ff093229000  Yes (*)     /nix/store/wwfxbskbriy9w5cyabx4z2sdak6n6jvs-libglvnd-1.7.0/lib/libGLX.so.0
+0x00007ff093bdf000  0x00007ff093be9000  Yes (*)     /nix/store/8vz293r6dqfci9p6m955yziz2agxx990-wayland-1.26.0/lib/libwayland-cursor.so.0
+0x00007ff09309a000  0x00007ff0931f3000  Yes (*)     /nix/store/d6ygipmny4pw7h61b255yafbnvqjbmnx-libx11-1.8.14/lib/libX11.so.6
+0x00007ff09449e000  0x00007ff0944a3000  Yes (*)     /nix/store/d6ygipmny4pw7h61b255yafbnvqjbmnx-libx11-1.8.14/lib/libX11-xcb.so.1
+0x00007ff09306e000  0x00007ff09309a000  Yes (*)     /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0/lib/libxcb.so.1
+0x00007ff093ff9000  0x00007ff094000000  Yes (*)     /nix/store/ls0is10lli2hdyzqfp6kqfj1mvcpmkd7-libpulseaudio-17.0/lib/libpulse-simple.so.0
+0x00007ff093018000  0x00007ff09306e000  Yes (*)     /nix/store/ls0is10lli2hdyzqfp6kqfj1mvcpmkd7-libpulseaudio-17.0/lib/libpulse.so.0
+0x00007ff093006000  0x00007ff093018000  Yes (*)     /nix/store/s9wx4l2z9yvy6lfvrxqkgjvw46vv91gj-libhwy-1.4.0/lib/libhwy.so.1
+0x00007ff092fe3000  0x00007ff093006000  Yes (*)     /nix/store/b8g0didzv422qhw67dh67wldkc9wkpdf-brotli-1.2.0-lib/lib/libbrotlicommon.so.1
+0x00007ff092f24000  0x00007ff092fe3000  Yes (*)     /nix/store/b8g0didzv422qhw67dh67wldkc9wkpdf-brotli-1.2.0-lib/lib/libbrotlienc.so.1
+0x00007ff092e2b000  0x00007ff092f24000  Yes (*)     /nix/store/rimm8a3m34yr31hp1pv9824l7nzck22y-libyuv-1908/lib/libyuv.so
+0x00007ff092c3f000  0x00007ff092e2b000  Yes (*)     /nix/store/lbvvv07w1kbxifkdswpl0ifn7sdcfcan-dav1d-1.5.3/lib/libdav1d.so.7
+0x00007ff093bd8000  0x00007ff093bdd000  Yes (*)     /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libdl.so.2
+0x00007ff092400000  0x00007ff092c12000  Yes (*)     /nix/store/ajzrc8n8fksmaclsa0cggfv3804dk269-libaom-3.15.1/lib/libaom.so.3
+0x00007ff092000000  0x00007ff09224f000  Yes (*)     /nix/store/9wwqcw8hr8z47avkdcigdyhclkq62f0a-icu4c-78.3/lib/libicuuc.so.78
+0x00007ff092345000  0x00007ff092400000  Yes (*)     /nix/store/9n9vsf6b87vk39lhziijh0ay9xljkznj-aspell-0.60.8.2/lib/libaspell.so.15
+0x00007ff0922dc000  0x00007ff092345000  Yes (*)     /nix/store/zsvigijjqf64yym31xg8y8ab37q1bdkg-util-linux-minimal-2.42.4-lib/lib/libblkid.so.1
+0x00007ff091e12000  0x00007ff092000000  Yes (*)     /nix/store/bx7jdvkba26sy20ryr4l617qqmzj9hff-libunistring-1.4.2/lib/libunistring.so.5
+0x00007ff0922aa000  0x00007ff0922dc000  Yes (*)     /nix/store/00fs4zz9c0jjcvs62wg39b91dydz7zqb-libidn2-2.3.8/lib/libidn2.so.0
+0x00007ff092276000  0x00007ff0922aa000  Yes (*)     /nix/store/3xaspbv6nwvihmc3ybmlv0wjjksvpamq-xz-5.8.4/lib/liblzma.so.5
+0x00007ff092c1f000  0x00007ff092c3f000  Yes (*)     /nix/store/bvfkqam1y3zmsb3k41iml0zwx13sknjl-elfutils-0.195/lib/libelf.so.1
+0x00007ff092261000  0x00007ff092276000  Yes (*)     /nix/store/3wp2a2rafjwa3amvbp66l9l529a7sbg9-libxi-1.8.4/lib/libXi.so.6
+0x00007ff091da5000  0x00007ff091e12000  Yes (*)     /nix/store/cgzr5afjdbx30j7g44z2h92i8h3828k2-systemd-minimal-libs-262/lib/libudev.so.1
+0x00007ff091ceb000  0x00007ff091da5000  Yes (*)     /nix/store/wwfxbskbriy9w5cyabx4z2sdak6n6jvs-libglvnd-1.7.0/lib/libGLdispatch.so.0
+0x00007ff091cd6000  0x00007ff091ceb000  Yes (*)     /nix/store/0c701ppqas1m3ldi0l7yzgbjqzc4i0xa-libxext-1.3.7/lib/libXext.so.6
+0x00007ff092c19000  0x00007ff092c1f000  Yes (*)     /nix/store/anh1ib7l6ksrwr45kiwgz906vfi0vr5x-libxau-1.0.12/lib/libXau.so.6
+0x00007ff092259000  0x00007ff092261000  Yes (*)     /nix/store/zfls1iw1bpglz5w2lqg3b8mjay1hg7dr-libxdmcp-1.1.5/lib/libXdmcp.so.6
+0x00007ff091c4f000  0x00007ff091cd6000  Yes (*)     /nix/store/ls0is10lli2hdyzqfp6kqfj1mvcpmkd7-libpulseaudio-17.0/lib/pulseaudio/libpulsecommon-17.0.so
+0x00007ff091b78000  0x00007ff091c4f000  Yes (*)     /nix/store/aliq9nclm4w66msq9mkjhhv2lg98al2c-libjpeg-turbo-3.2.0/lib/libjpeg.so.62
+0x00007ff091a67000  0x00007ff091b78000  Yes (*)     /nix/store/cz1kyaqpw21ykdd8hmvsr9lxr953lygc-libvmaf-3.0.0/lib/libvmaf.so.3
+0x00007ff08fa00000  0x00007ff091995000  Yes (*)     /nix/store/9wwqcw8hr8z47avkdcigdyhclkq62f0a-icu4c-78.3/lib/libicudata.so.78
+0x00007ff0919cf000  0x00007ff091a67000  Yes (*)     /nix/store/a0igfras3f519i9rddwaqfh3bx0xl0wb-libsndfile-1.2.2/lib/libsndfile.so.1
+0x00007ff08f975000  0x00007ff08fa00000  Yes (*)     /nix/store/4s3dwj674yni7nlcri47k03g4y2wf8z3-flac-1.5.0/lib/libFLAC.so.14
+0x00007ff08f937000  0x00007ff08f975000  Yes (*)     /nix/store/sna9yw41jddpb2wbnp6v8a5cdj2xm8v5-libvorbis-1.3.7/lib/libvorbis.so.0
+0x00007ff08f88b000  0x00007ff08f937000  Yes (*)     /nix/store/sna9yw41jddpb2wbnp6v8a5cdj2xm8v5-libvorbis-1.3.7/lib/libvorbisenc.so.2
+0x00007ff0919c4000  0x00007ff0919cf000  Yes (*)     /nix/store/xqpbvavnjkz7739z5pzfdspa9zwlw7gq-libogg-1.3.6/lib/libogg.so.0
+0x00007ff08f829000  0x00007ff08f88b000  Yes (*)     /nix/store/r4a1sv23s1w10qdnhdx2479fnkcz6pyy-libmpg123-1.33.7/lib/libmpg123.so.0
+0x00007ff08f7c0000  0x00007ff08f829000  Yes (*)     /nix/store/zb9rd5lni5cij4kljm97l1xjlhjv8nln-lame-4.0-lib/lib/libmp3lame.so.0
+0x00007ff08f6c5000  0x00007ff08f7c0000  Yes (*)     /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libmvec.so.1
+0x00007ff0919af000  0x00007ff0919b6000  Yes (*)     /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEInjectedBundle.so
+0x00007ff03c64f000  0x00007ff03c6bd000  Yes (*)     /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libEGL_mesa.so.0
+0x00007ff01c600000  0x00007ff01feb3000  Yes (*)     /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+0x00007ff09199d000  0x00007ff0919af000  Yes (*)     /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0/lib/libxcb-randr.so.0
+0x00007ff03c644000  0x00007ff03c64f000  Yes (*)     /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0/lib/libxcb-xfixes.so.0
+0x00007ff091998000  0x00007ff09199d000  Yes (*)     /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0/lib/libxcb-shm.so.0
+0x00007ff03c63d000  0x00007ff03c644000  Yes (*)     /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0/lib/libxcb-dri3.so.0
+0x00007ff03c637000  0x00007ff03c63d000  Yes (*)     /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0/lib/libxcb-present.so.0
+0x00007ff00da00000  0x00007ff017ea8000  Yes (*)     /nix/store/mr6cbi3rdy6w5y4cd6875gf4y0pqn0jf-llvm-21.1.8-lib/lib/libLLVM.so.21.1
+0x00007ff03c5bf000  0x00007ff03c5d1000  Yes (*)     /nix/store/0lalp8bqwbvxkrqmvsawagzx2w18w4h5-lm-sensors-3.6.2/lib/libsensors.so.5
+0x00007ff03c62e000  0x00007ff03c637000  Yes (*)     /nix/store/d5dsf0h0r0fpi48rgvi7hmnac3mzj2s8-libxcb-1.17.0/lib/libxcb-sync.so.1
+0x00007ff03c5ba000  0x00007ff03c5bf000  Yes (*)     /nix/store/v4j317f11g4px2cc4ad7cldqkn0wdbqz-libxshmfence-1.3.3/lib/libxshmfence.so.1
+0x00007ff03c5ab000  0x00007ff03c5ba000  Yes (*)     /nix/store/f5bymphw4ci3j34w3iw63v32pqpkxkjf-libdrm-2.4.134/lib/libdrm_amdgpu.so.1
+0x00007ff03c583000  0x00007ff03c5ab000  Yes (*)     /nix/store/f5bymphw4ci3j34w3iw63v32pqpkxkjf-libdrm-2.4.134/lib/libdrm_intel.so.1
+0x00007ff03c57e000  0x00007ff03c583000  Yes (*)     /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/librt.so.1
+0x00007ff03c55a000  0x00007ff03c57e000  Yes (*)     /nix/store/ykj1kjkdb4ahqrb29w5n3ljxia1id5qm-libpciaccess-0.19/lib/libpciaccess.so.0
+0x00007ff03c189000  0x00007ff03c19b000  Yes (*)     /nix/store/wwfxbskbriy9w5cyabx4z2sdak6n6jvs-libglvnd-1.7.0/lib/libGLESv2.so.2
+(*): Shared library is missing debugging information.
+
+Thread 113 (Thread 0x7ff0876c46c0 (LWP 524352) "WPEWebProcess"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09cf9cb88 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#5  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 112 (Thread 0x7ff03eec16c0 (LWP 524354) "EventDispatcher"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891b885 in poll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09c3bd28f in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#3  0x00007ff09c3bd5d7 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 111 (Thread 0x7ff03e6c06c0 (LWP 524356) "rruptDispatcher"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891b885 in poll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09c3bd28f in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#3  0x00007ff09c3bd5d7 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 110 (Thread 0x7ff03debf6c0 (LWP 524358) "ReceiveQueue"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891b885 in poll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09c3bd28f in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#3  0x00007ff09c3bd5d7 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 109 (Thread 0x7ff03d6be6c0 (LWP 524361) "ReceiveQueue"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891b885 in poll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09c3bd28f in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#3  0x00007ff09c3bd5d7 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 108 (Thread 0x7ff03cebd6c0 (LWP 524364) "gmain"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891c067 in ppoll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff0992fc3b8 in g_main_context_iterate_unlocked.isra () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#3  0x00007ff0992fcbdf in g_main_context_iteration () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#4  0x00007ff0992fcc31 in glib_worker_main () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#5  0x00007ff09933220e in g_thread_proxy () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 107 (Thread 0x7ff027fff6c0 (LWP 524366) "pool-spawner"):
+#0  0x00007ff0989295ed in syscall () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff099331a57 in g_cond_wait () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#2  0x00007ff0992bd45c in g_async_queue_pop_intern_unlocked () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#3  0x00007ff099332514 in g_thread_pool_spawn_thread () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#4  0x00007ff09933220e in g_thread_proxy () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#5  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#6  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 106 (Thread 0x7ff026ffd6c0 (LWP 524370) "WPEWebProcess"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09cf73fc3 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#5  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 105 (Thread 0x7ff0267fc6c0 (LWP 524372) "gdbus"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891c067 in ppoll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff0992fc3b8 in g_main_context_iterate_unlocked.isra () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#3  0x00007ff0992fce4f in g_main_loop_run () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#4  0x00007ff09954c4be in gdbus_shared_thread_func () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libgio-2.0.so.0
+#5  0x00007ff09933220e in g_thread_proxy () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 104 (Thread 0x7ff025ffb6c0 (LWP 524391) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891b885 in poll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09c3bd28f in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#3  0x00007ff09c3bd5d7 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 103 (Thread 0x7ff0257fa6c0 (LWP 524392) "llvmpipe-0"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0ee463 in thread_function () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 102 (Thread 0x7ff024ff96c0 (LWP 524393) "llvmpipe-1"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0ee463 in thread_function () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 101 (Thread 0x7ff00d9ff6c0 (LWP 524394) "llvmpipe-2"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0ee463 in thread_function () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 100 (Thread 0x7ff00d1fe6c0 (LWP 524395) "llvmpipe-3"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0ee463 in thread_function () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 99 (Thread 0x7ff00c9fd6c0 (LWP 524396) "llvmpipe-4"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0ee463 in thread_function () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 98 (Thread 0x7ff00c1fc6c0 (LWP 524397) "llvmpipe-5"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0ee463 in thread_function () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 97 (Thread 0x7ff00b9fb6c0 (LWP 524398) "llvmpipe-6"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0ee463 in thread_function () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 96 (Thread 0x7ff00b1fa6c0 (LWP 524399) "llvmpipe-7"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0ee463 in thread_function () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 95 (Thread 0x7ff00a9f96c0 (LWP 524400) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0e5ccc in lp_cs_tpool_worker () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 94 (Thread 0x7ff00a1f86c0 (LWP 524401) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0e5ccc in lp_cs_tpool_worker () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 93 (Thread 0x7ff0099f76c0 (LWP 524402) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0e5ccc in lp_cs_tpool_worker () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 92 (Thread 0x7ff0091f66c0 (LWP 524403) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0e5ccc in lp_cs_tpool_worker () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 91 (Thread 0x7ff0089f56c0 (LWP 524404) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0e5ccc in lp_cs_tpool_worker () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 90 (Thread 0x7ff0081f46c0 (LWP 524405) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0e5ccc in lp_cs_tpool_worker () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 89 (Thread 0x7ff0079f36c0 (LWP 524406) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0e5ccc in lp_cs_tpool_worker () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 88 (Thread 0x7ff0071f26c0 (LWP 524407) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01d0e5ccc in lp_cs_tpool_worker () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 87 (Thread 0x7ff0069f16c0 (LWP 524408) "WPEWebP:disk$0"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff01cd96ec9 in cnd_wait () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#4  0x00007ff01cd4a3ac in util_queue_thread_func () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#5  0x00007ff01cd96e08 in impl_thrd_routine () from /nix/store/jg8f97fhfmkpccrm3lsxlavkivpjbs72-mesa-26.2.5/lib/libgallium-26.2.5.so
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 86 (Thread 0x7ff0061f06c0 (LWP 524411) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff0988a8368 in __new_sem_wait_slow64.constprop.0 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09ffff898 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09ff8af82 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff098cf94c6 in execute_native_thread_routine () from /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib/lib/libstdc++.so.6
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 85 (Thread 0x7ff0059ef6c0 (LWP 524412) "eadedCompositor"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff0988a8368 in __new_sem_wait_slow64.constprop.0 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09ffff898 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09ff8af82 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff098cf94c6 in execute_native_thread_routine () from /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib/lib/libstdc++.so.6
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 84 (Thread 0x7ff0051ee6c0 (LWP 524433) "JITWorker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 83 (Thread 0x7ff0049ed6c0 (LWP 524434) "Core: Scrolling"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891b885 in poll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09c3bd28f in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#3  0x00007ff09c3bd5d7 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 82 (Thread 0x7ff0041ec6c0 (LWP 524435) "WPEWebProcess"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff0988a8368 in __new_sem_wait_slow64.constprop.0 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09ffff898 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09ff8af82 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff098cf94c6 in execute_native_thread_routine () from /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib/lib/libstdc++.so.6
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 81 (Thread 0x7ff0039eb6c0 (LWP 524436) "WPEWebProcess"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff0988a8368 in __new_sem_wait_slow64.constprop.0 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09ffff898 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09ff8af82 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff098cf94c6 in execute_native_thread_routine () from /nix/store/7a2cjhcgzyym5zaz6m4fksw47qvm150w-gcc-16.2.0-lib/lib/libstdc++.so.6
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 80 (Thread 0x7ff0031ea6c0 (LWP 524437) "SkiaCPUWorker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c437a in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 79 (Thread 0x7ff0029e96c0 (LWP 524438) "SkiaCPUWorker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c437a in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 78 (Thread 0x7ff0021e86c0 (LWP 524439) "SkiaCPUWorker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c437a in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 77 (Thread 0x7fdffffff6c0 (LWP 524440) "t Helper Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 76 (Thread 0x7fdfff7fe6c0 (LWP 524441) "t Helper Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 75 (Thread 0x7fdffeffd6c0 (LWP 524442) "t Helper Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 74 (Thread 0x7fdffe7fc6c0 (LWP 524443) "t Helper Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 73 (Thread 0x7fdffdffb6c0 (LWP 524444) "t Helper Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 72 (Thread 0x7fdffd7fa6c0 (LWP 524445) "t Helper Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 71 (Thread 0x7fdffcff96c0 (LWP 524446) "t Helper Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 70 (Thread 0x7fdffc7f86c0 (LWP 524447) "JITWorker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 69 (Thread 0x7fdffbff76c0 (LWP 524448) "JITWorker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 68 (Thread 0x7fdff8df66c0 (LWP 524457) "HeapHelper"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 67 (Thread 0x7fdfe7fff6c0 (LWP 524458) "HeapHelper"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 66 (Thread 0x7fdfe77fe6c0 (LWP 524459) "HeapHelper"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 65 (Thread 0x7fdfe6ffd6c0 (LWP 524460) "HeapHelper"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 64 (Thread 0x7fdfe67fc6c0 (LWP 524461) "HeapHelper"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 63 (Thread 0x7fdfe5ffb6c0 (LWP 524462) "HeapHelper"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 62 (Thread 0x7fdfe57fa6c0 (LWP 524463) "HeapHelper"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 61 (Thread 0x7fdfe07f86c0 (LWP 524467) "CryptoQueue"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891b885 in poll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09c3bd28f in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#3  0x00007ff09c3bd5d7 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 60 (Thread 0x7fdfb47c86c0 (LWP 524563) "s Signal Sender"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09891b885 in poll () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09c3bd28f in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#3  0x00007ff09c3bd5d7 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#7  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 59 (Thread 0x7fdfd3feb6c0 (LWP 525501) "ollector Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 58 (Thread 0x7fdfac7c06c0 (LWP 525676) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bfa0151 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d4871 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e91d in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff043913856 in ?? ()
+#9  0x00007ff085a5a088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x0000000000000001 in ?? ()
+#12 0x00000000003a0008 in ?? ()
+#13 0x0000000000000001 in ?? ()
+#14 0x0000000000073d70 in ?? ()
+#15 0x00007fdfac7be0b0 in ?? ()
+#16 0x00007ff04310c34c in ?? ()
+#17 0x00007ff085a5a088 in ?? ()
+#18 0x00007fdfcf5cb633 in ?? ()
+#19 0x000000000017228c in ?? ()
+#20 0x00007ff09c0d3a40 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#21 0x00007ff043124af4 in ?? ()
+#22 0x00007ff085a5a088 in ?? ()
+#23 0x00007fdfaacef3a3 in ?? ()
+#24 0x0000000000000001 in ?? ()
+#25 0x0000000000000001 in ?? ()
+#26 0x0000000000000004 in ?? ()
+#27 0x0000000000000004 in ?? ()
+#28 0x0000000000000001 in ?? ()
+#29 0x000000cd5e4feafb in ?? ()
+#30 0x00000000003a21b8 in ?? ()
+#31 0x003a213000000000 in ?? ()
+#32 0x0000000100000000 in ?? ()
+#33 0x7fffffffffffffff in ?? ()
+#34 0x7fffffffffffffff in ?? ()
+#35 0x7fffffffffffffff in ?? ()
+#36 0x0000ffbfffffffff in ?? ()
+#37 0x0000000024f47300 in ?? ()
+#38 0xffff8b0a00000000 in ?? ()
+#39 0x00007fdfcf5444a0 in ?? ()
+
+Thread 57 (Thread 0x7fdfa3fb76c0 (LWP 525681) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007ff085aea088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfa3fb5290 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007ff085aea088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007ff085aea088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 56 (Thread 0x7fdfb0fc56c0 (LWP 525683) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007ff085b3a088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x0000000000000000 in ?? ()
+
+Thread 55 (Thread 0x7ff0277fe6c0 (LWP 525685) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007ff085b8a088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007ff0277fc0b0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007ff085b8a088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007ff085b8a088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 54 (Thread 0x7fdfe4ff96c0 (LWP 525687) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd4000088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfe4ff70b0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd4000088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd4000088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 53 (Thread 0x7fdfdfff76c0 (LWP 525689) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd4048088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfdfff50b0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd4048088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd4048088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 52 (Thread 0x7fdfdd7f66c0 (LWP 525690) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd4090088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfdd7f40b0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd4090088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd4090088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 51 (Thread 0x7fdfdcff56c0 (LWP 525692) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd40d8088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfdcff3130 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd40d8088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd40d8088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 50 (Thread 0x7fdfdc7f46c0 (LWP 525695) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd4120088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfdc7f2130 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd4120088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd4120088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 49 (Thread 0x7fdfdbff36c0 (LWP 525697) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd4178088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfdbff1130 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd4178088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd4178088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 48 (Thread 0x7fdfdb7f26c0 (LWP 525698) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd41c0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfdb7f0130 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd41c0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd41c0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 47 (Thread 0x7fdfdaff16c0 (LWP 525699) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd4210088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfdafef0b0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd4210088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd4210088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 46 (Thread 0x7fdfd87f06c0 (LWP 525701) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd4260088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfd87ee170 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd4260088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd4260088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 45 (Thread 0x7fdfd37ea6c0 (LWP 525704) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd42b0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfd37e81d0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd42b0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd42b0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 44 (Thread 0x7fdfd2fe96c0 (LWP 525705) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd4300088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfd2fe7190 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd4300088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd4300088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 43 (Thread 0x7fdfd27e86c0 (LWP 525708) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd4350088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfd4350088 in ?? ()
+#12 0x00007fdfe1bb07c3 in ?? ()
+#13 0x00007fdfd27e5fd0 in ?? ()
+#14 0x00007ff09d8dc832 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#15 0x00007fdfd4350088 in ?? ()
+#16 0x00007ff0835f2039 in ?? ()
+#17 0x00007ff083622495 in ?? ()
+#18 0xffffffffffffffc0 in ?? ()
+#19 0x00000000008c12c0 in ?? ()
+#20 0x00000000008c12c0 in ?? ()
+#21 0x00000000000ea600 in ?? ()
+#22 0x00007fdfd27e6010 in ?? ()
+#23 0x0000000000000000 in ?? ()
+
+Thread 42 (Thread 0x7fdfd1fe76c0 (LWP 525710) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfd43a0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfd1fe5170 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfd43a0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfd43a0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 41 (Thread 0x7fdfd17e66c0 (LWP 525712) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc8400088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfd17e4170 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfc8400088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x003b01b000000001 in ?? ()
+#16 0x00000000e1ef8880 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 40 (Thread 0x7fdfccfe56c0 (LWP 525714) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc8448088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfc8448088 in ?? ()
+#12 0x00007fdfe1bb07c3 in ?? ()
+#13 0x00007fdfccfe2fd0 in ?? ()
+#14 0x00007fdfccfe2fa8 in ?? ()
+#15 0x00007fdfcf331c00 in ?? ()
+#16 0x00007ff083155080 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 39 (Thread 0x7fdfcc7e46c0 (LWP 525716) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc8490088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfcc7e2170 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfc8490088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfc8490088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 38 (Thread 0x7fdfcbfe36c0 (LWP 525718) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc84e0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfcbfe1130 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfc84e0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfc84e0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 37 (Thread 0x7fdfcb7e26c0 (LWP 525720) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc8530088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfcb7e0130 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfc8530088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfc8530088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 36 (Thread 0x7fdfcafe16c0 (LWP 525722) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bfa0151 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d4871 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e91d in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff043913856 in ?? ()
+#9  0x00007fdfc85d0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x0000000000000001 in ?? ()
+#12 0x00000000003b0008 in ?? ()
+#13 0x0000000000000001 in ?? ()
+#14 0x0000000000073d70 in ?? ()
+#15 0x00007fdfcafdf100 in ?? ()
+#16 0x00007ff04310c34c in ?? ()
+#17 0x00007fdfc85d0088 in ?? ()
+#18 0x00007fdfcf5cb633 in ?? ()
+#19 0x000000000017228c in ?? ()
+#20 0x0000000000000000 in ?? ()
+
+Thread 35 (Thread 0x7fdfca7e06c0 (LWP 525723) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc8588088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfca7de170 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfc8588088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfc8588088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 34 (Thread 0x7fdfc9fdf6c0 (LWP 525725) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc8620088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfc8620088 in ?? ()
+#12 0x00007fdfe1bb07c3 in ?? ()
+#13 0x00007fdfc9fdcfd0 in ?? ()
+#14 0x00007ff09d8dc832 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#15 0x00007fdfc8620088 in ?? ()
+#16 0x00007ff0835f2039 in ?? ()
+#17 0x00007ff083622495 in ?? ()
+#18 0xffffffffffffffc0 in ?? ()
+#19 0x00000000008cb4c0 in ?? ()
+#20 0x00000000008cb4c0 in ?? ()
+#21 0x00000000000ea600 in ?? ()
+#22 0x00007fdfc9fdd010 in ?? ()
+#23 0x0000000000000000 in ?? ()
+
+Thread 33 (Thread 0x7fdfc77de6c0 (LWP 525727) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc8670088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfc77dc170 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfc8670088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfc8670088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000200000000 in ?? ()
+#18 0x00007fdfcfde9ec0 in ?? ()
+#19 0x00007fdfc77dc170 in ?? ()
+#20 0x00007ff0437aae4c in ?? ()
+#21 0x00007fdfc8670088 in ?? ()
+#22 0x00007fdfe1c09be3 in ?? ()
+#23 0x0000000000128f8b in ?? ()
+#24 0x00000000008cae00 in ?? ()
+#25 0x00000000000003ff in ?? ()
+#26 0x0000000000000000 in ?? ()
+
+Thread 32 (Thread 0x7fdfc6fdd6c0 (LWP 525728) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc86c0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfc6fdb130 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfc86c0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfc86c0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 31 (Thread 0x7fdfc67dc6c0 (LWP 525732) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc8710088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfc67d9fb0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfc8710088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfc8710088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 30 (Thread 0x7fdfc5fdb6c0 (LWP 525734) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfc87b0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfc5fd9170 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfc87b0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfc87b0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 29 (Thread 0x7fdfc37da6c0 (LWP 525735) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bfa0151 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d4871 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e91d in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff043913856 in ?? ()
+#9  0x00007fdfc8768088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x0000000000000001 in ?? ()
+#12 0x00000000003c0008 in ?? ()
+#13 0x0000000000000001 in ?? ()
+#14 0x0000000000073d70 in ?? ()
+#15 0x00007fdfc37d8100 in ?? ()
+#16 0x00007ff04310c34c in ?? ()
+#17 0x00007fdfc8768088 in ?? ()
+#18 0x00007fdfcf5cb633 in ?? ()
+#19 0x00007fdf0017228c in ?? ()
+#20 0x0000000000000000 in ?? ()
+
+Thread 28 (Thread 0x7fdfc2fd96c0 (LWP 525736) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbf800088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfbf800088 in ?? ()
+#12 0x00007fdfe1bb07c3 in ?? ()
+#13 0x00007fdfc2fd6fd0 in ?? ()
+#14 0x00007ff09d8dc832 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#15 0x00007fdfbf800088 in ?? ()
+#16 0x00007ff0835f2039 in ?? ()
+#17 0x00007ff083622495 in ?? ()
+#18 0xffffffffffffffc0 in ?? ()
+#19 0x00000000008c96c0 in ?? ()
+#20 0x00000000008c96c0 in ?? ()
+#21 0x00000000000e09c0 in ?? ()
+#22 0x00007fdfc2fd7010 in ?? ()
+#23 0x0000000000000000 in ?? ()
+
+Thread 27 (Thread 0x7fdfc27d86c0 (LWP 525738) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbf850088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfc27d6170 in ?? ()
+#12 0x00007ff043a579c2 in ?? ()
+#13 0x8000000000000000 in ?? ()
+#14 0x0000000000000000 in ?? ()
+
+Thread 26 (Thread 0x7fdfc1fd76c0 (LWP 525739) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbf8a0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfc1fd4cf0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfbf8a0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfbf8a0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 25 (Thread 0x7fdfc17d66c0 (LWP 525740) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbf8f0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfc17d3cf0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfbf8f0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfbf8f0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 24 (Thread 0x7fdfbafd16c0 (LWP 525742) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bfa0151 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d4871 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e91d in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff043913856 in ?? ()
+#9  0x00007fdfbf940088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x0000000000000001 in ?? ()
+#12 0x00000000003d0008 in ?? ()
+#13 0x0000000000000001 in ?? ()
+#14 0x0000000000073d70 in ?? ()
+#15 0x00007fdfbafcf100 in ?? ()
+#16 0x00007ff04310c34c in ?? ()
+#17 0x00007fdfbf940088 in ?? ()
+#18 0x00007fdfcf5cb633 in ?? ()
+#19 0x000000000017228c in ?? ()
+#20 0x00007ff09c0d3a40 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#21 0x00007ff043124af4 in ?? ()
+#22 0x00007fdfbf940088 in ?? ()
+#23 0x00007fdfaacef3a3 in ?? ()
+#24 0x00000000001738a4 in ?? ()
+#25 0x0000000000000004 in ?? ()
+#26 0x0000000000000004 in ?? ()
+#27 0x0000000000000004 in ?? ()
+#28 0x0000000000000001 in ?? ()
+#29 0x000000cd57c1737b in ?? ()
+#30 0x00007fdf003d21b8 in ?? ()
+#31 0x00007fdfbafcf1d0 in ?? ()
+#32 0x0000000000000003 in ?? ()
+#33 0x7fffffffffffffff in ?? ()
+#34 0x7fffffffffffffff in ?? ()
+#35 0x7fffffffffffffff in ?? ()
+#36 0x00b5ff8fffffffff in ?? ()
+#37 0x00000000232aaf80 in ?? ()
+#38 0xffff8b0700000003 in ?? ()
+#39 0x00007ff08335fed0 in ?? ()
+
+Thread 23 (Thread 0x7fdfba7d06c0 (LWP 525744) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbf990088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfba7cdb10 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfbf990088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfbf990088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 22 (Thread 0x7fdfb9fcf6c0 (LWP 525745) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbf9e0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfb9fccc80 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfbf9e0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfbf9e0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000200000000 in ?? ()
+#18 0x00007fdfbbdc6f40 in ?? ()
+#19 0x00007fdfb9fccc80 in ?? ()
+#20 0x00007ff0437aae4c in ?? ()
+#21 0x00007fdfbf9e0088 in ?? ()
+#22 0x00007fdfe1c09be3 in ?? ()
+#23 0x42f47174d9bcd3c0 in ?? ()
+#24 0x0000000000000000 in ?? ()
+
+Thread 21 (Thread 0x7fdfb77ce6c0 (LWP 525747) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbfa30088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfb77cbc80 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfbfa30088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfbfa30088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000300000000 in ?? ()
+#18 0x00007fdfaa15ef40 in ?? ()
+#19 0x00007fdfb77cbc80 in ?? ()
+#20 0x00007ff0437aae4c in ?? ()
+#21 0x00007fdfbfa30088 in ?? ()
+#22 0x00007fdfe1c09be3 in ?? ()
+#23 0x42f47174d9be1b00 in ?? ()
+#24 0x0000000000000000 in ?? ()
+
+Thread 20 (Thread 0x7fdfb6fcd6c0 (LWP 525749) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbfa80088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfb6fcac80 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfbfa80088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfbfa80088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 19 (Thread 0x7fdfb67cc6c0 (LWP 525753) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbfb28088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfb67c9b80 in ?? ()
+#12 0x00007ff043a579c2 in ?? ()
+#13 0x8000000000000000 in ?? ()
+#14 0x0000000000000000 in ?? ()
+
+Thread 18 (Thread 0x7fdfb5fcb6c0 (LWP 525754) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbfb70088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfb5fc8b80 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfbfb70088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfbfb70088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 17 (Thread 0x7fdfb57ca6c0 (LWP 525755) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfbfae0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfb57c7bc0 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfbfae0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfbfae0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 16 (Thread 0x7fdfb4fc96c0 (LWP 525756) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2c00088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfb4fc6b80 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2c00088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2c00088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 15 (Thread 0x7fdfb1fc76c0 (LWP 525761) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2c48088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfb1fc4b80 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2c48088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2c48088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 14 (Thread 0x7fdfa77be6c0 (LWP 525768) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007ff085aa2088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfa77bb180 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007ff085aa2088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007ff085aa2088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 13 (Thread 0x7fdfb07c46c0 (LWP 525770) "ollector Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 12 (Thread 0x7fdfb17c66c0 (LWP 525771) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2c90088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfb17c2890 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2c90088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2c90088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 11 (Thread 0x7fdfaffc36c0 (LWP 525773) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2cd8088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfaffbfd50 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2cd8088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2cd8088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 10 (Thread 0x7fdfaf7c26c0 (LWP 525774) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2d20088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfaf7be640 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2d20088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2d20088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 9 (Thread 0x7fdfaefc16c0 (LWP 525776) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2d68088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfaefbc020 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2d68088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2d68088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 8 (Thread 0x7fdfa9fbf6c0 (LWP 525787) "ollector Thread"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09c2ce4ef in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#9  0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 7 (Thread 0x7fdfa6fbd6c0 (LWP 525789) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2e10088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfa6fb9830 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2e10088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2e10088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 6 (Thread 0x7fdfa67bc6c0 (LWP 525790) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2e58088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfa67b7930 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2e58088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2e58088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 5 (Thread 0x7fdfa5fbb6c0 (LWP 525791) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2dc8088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfa5fb7830 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2dc8088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2dc8088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 4 (Thread 0x7fdfa57ba6c0 (LWP 525792) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2ef0088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfa57b6330 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2ef0088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2ef0088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 3 (Thread 0x7fdfa4fb96c0 (LWP 525796) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889edf2 in pthread_cond_timedwait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c43c6 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09bf9fd31 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09c0d46bf in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09c19e8ec in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff04397c16d in ?? ()
+#9  0x00007fdfb2ea8088 in ?? ()
+#10 0x00007ff0834170f3 in ?? ()
+#11 0x00007fdfa4fb6b80 in ?? ()
+#12 0x00007ff042f9e53c in ?? ()
+#13 0x00007fdfb2ea8088 in ?? ()
+#14 0x00007fdfe1aaa5f3 in ?? ()
+#15 0x00007fdfb2ea8088 in ?? ()
+#16 0x00007fdfcf583233 in ?? ()
+#17 0x0000000000000000 in ?? ()
+
+Thread 2 (Thread 0x7fdfa47b86c0 (LWP 525806) "WebCore: Worker"):
+#0  0x00007ff0988a8472 in __syscall_cancel_arch () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09889bf69 in __futex_abstimed_wait_cancelable64 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#2  0x00007ff09889ebd4 in pthread_cond_wait@@GLIBC_2.3.2 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#3  0x00007ff09c3c437a in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09c2f48a4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09f64ef0a in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09f64e89f in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09f64ec87 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09f6411f3 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#9  0x00007ff09f6531e4 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#10 0x00007ff09f64d6f9 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#11 0x00007ff09c35a163 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#12 0x00007ff09c3c3886 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#13 0x00007ff09889f751 in start_thread () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#14 0x00007ff09892ba4c in __clone3 () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+
+Thread 1 (Thread 0x7ff0919c3180 (LWP 524349) "WPEWebProcess"):
+#0  0x00007ff09899a189 in __memmove_evex_unaligned_erms () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#1  0x00007ff09c3acf16 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#2  0x00007ff09c3ace4b in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#3  0x00007ff0a034e89e in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#4  0x00007ff09f1ff952 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#5  0x00007ff09f651b5d in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#6  0x00007ff09f171ef2 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#7  0x00007ff09f21c869 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#8  0x00007ff09f21c525 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#9  0x00007ff09f1fdd8d in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#10 0x00007ff09abe218e in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#11 0x00007ff09abf1341 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#12 0x00007ff09abd3bba in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#13 0x00007ff09abf02b9 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#14 0x00007ff09b396873 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#15 0x00007ff09b396b8b in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#16 0x00007ff09b396d09 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#17 0x00007ff09c2f9fb5 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#18 0x00007ff09c3be336 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#19 0x00007ff09c3bcc56 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#20 0x00007ff0992f8af4 in g_main_context_dispatch_unlocked () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#21 0x00007ff0992fcb31 in g_main_context_dispatch () from /nix/store/ddqbzpn77xmi900rj1a7wy8b5lbwm4ay-glib-2.88.3/lib/libglib-2.0.so.0
+#22 0x00007ff09c3bd2c1 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#23 0x00007ff09c3bd5d7 in ?? () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#24 0x00007ff09adbaeb0 in WebKit::WebProcessMain(int, char**) () from /nix/store/pyzghji2zy8wwvcalg0mip6r5acqwwk6-playwright-webkit/minibrowser-wpe/lib/libWPEWebKit-2.0.so.1
+#25 0x00007ff09882b391 in __libc_start_call_main () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#26 0x00007ff09882b4a8 in __libc_start_main_impl () from /nix/store/pqyiidz5mi73wv5f91d48s9plcqyj5bz-glibc-2.44-57/lib/libc.so.6
+#27 0x000055f2800bf075 in ?? ()
+[Inferior 1 (process 524349) detached]

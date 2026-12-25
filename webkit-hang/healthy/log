@@ -1,0 +1,5 @@
+12:32:23 main-1 healthy pid 524346
+12:32:23 fix-2 healthy pid 524349
+12:32:37 main-1 ok  38 s {"main":{"ok":1},"fix":{}}
+12:32:38 fix-2 ok  38 s {"main":{"ok":1},"fix":{"ok":1}}
+12:32:38 END {"main":{"ok":1},"fix":{"ok":1}}
