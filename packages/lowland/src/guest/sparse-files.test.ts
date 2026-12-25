@@ -9,7 +9,7 @@ import { openat, syscall } from "./syscalls.ts";
 
 test("reading a sparse file on tmpfs uses no memory for its holes", async (t) => {
   const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const machine = await bootMachine({ cpus: 1, devices: [agent] });
   try {
     const session = await connect_session(agent.vsock, t.signal);
     const { fs, mount } = create_guest_client(session);
@@ -53,7 +53,6 @@ test("reading a sparse file on tmpfs uses no memory for its holes", async (t) =>
       }),
     );
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });

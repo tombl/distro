@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { setTimeout } from "node:timers/promises";
 import test from "node:test";
 import { boot_system } from "../../test/guest.ts";
-import { ethernetDevice, ethernetNetwork } from "../machine/index.ts";
+import { ethernetDevice, ethernetNetwork } from "./index.ts";
 
 const guest_mac = [2, 0, 0, 0, 0, 1] as const;
 const broadcast = [255, 255, 255, 255, 255, 255];
@@ -58,6 +58,5 @@ test("a full network interface holds its senders, and closes regardless", async 
   await run(`cd /sys/bus/virtio/drivers/virtio_net; nic=$(echo virtio*)
     echo $nic >unbind; echo $nic >bind`);
   assert.equal(await run("cat /sys/class/net/eth0/address"), "02:00:00:00:00:01\n");
-  machine.close();
-  await machine.closed;
+  await machine.close();
 });

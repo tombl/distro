@@ -46,15 +46,11 @@ if (
   );
 }
 
-const {
-  MachinePanicError,
-  blockDevice,
-  bootConsole,
-  bootMachine,
-  consoleDevice,
-  entropyDevice,
-  vsockDevice,
-} = await import(pathToFileURL(linuxPath).href);
+const linuxModule = pathToFileURL(linuxPath);
+const { MachinePanicError, bootMachine } = await import(linuxModule.href);
+const { blockDevice, consoleDevice, entropyDevice, vsockDevice } = await import(
+  new URL("../devices/index.js", linuxModule).href
+);
 
 // The outcome is settled once: by how the machine stopped (with the status
 // test-init reported, if any), by the timeout, or early by a host-side check
@@ -205,7 +201,7 @@ function consoleOutput() {
       for (const line of decoder.close()) consumeLine(line);
     },
     // The machine aborts its console streams when it stops. A device that
-    // failed on its own rejects machine.closed instead.
+    // failed on its own crashes the machine instead.
     abort() {},
   });
 }
@@ -281,12 +277,7 @@ async function serveGuestListener(port) {
 
 const input = new TransformStream();
 const inputWriter = input.writable.getWriter();
-const devices = [
-  bootConsole(consoleOutput()),
-  consoleDevice(input.readable, consoleOutput()),
-  entropyDevice(),
-  vsock,
-];
+const devices = [consoleDevice(input.readable, consoleOutput()), entropyDevice(), vsock];
 
 const disks = [];
 for (const diskPath of diskPaths) {
@@ -319,8 +310,9 @@ for (const diskPath of diskPaths) {
 
 machine = await bootMachine({
   cpus,
-  plugins: devices,
-  initcpio: readFileSync(initramfsPath),
+  devices,
+  initramfs: [readFileSync(initramfsPath)],
+  bootConsole: consoleOutput(),
 }).catch((error) => {
   harnessError(`machine failed to boot: ${error}`);
   return null;
@@ -328,16 +320,16 @@ machine = await bootMachine({
 
 if (machine) initialMemoryBytes = machine.memory.buffer.byteLength;
 
-machine?.closed.then(
-  () => stopped("poweroff"),
-  (error) =>
-    stopped(error instanceof MachinePanicError ? "panic" : { error: `machine failed: ${error}` }),
-);
+void machine?.exited.then((exit) => {
+  if (exit.reason !== "crash") stopped("poweroff");
+  else if (exit.error instanceof MachinePanicError) stopped("panic");
+  else stopped({ error: `machine failed: ${exit.error}` });
+});
 const timeout = setTimeout(() => stopped("timeout"), timeoutSeconds * 1000);
 
 const outcome = await result;
 clearTimeout(timeout);
-machine?.close();
+await machine?.close();
 for (const disk of disks) closeSync(disk);
 
 if (outcome.outcome === "timeout") outcome.reason += ` (${timeoutSeconds} seconds)`;

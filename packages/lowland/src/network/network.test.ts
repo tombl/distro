@@ -267,8 +267,8 @@ guest_test("networking", async (t, fixture) => {
     await connected;
     const { signal } = fixture.outbound.at(-1)!;
 
-    leaving.machine.close();
-    await leaving.machine.closed;
+    await leaving.machine.close();
+    await leaving.network.virtio.closed;
     assert.match(String(signal.reason), /guest detached/);
     await assert.rejects(ended!.reader.read(), /guest detached/);
     assert.deepEqual(await udp.readable.getReader().read(), { done: true, value: undefined });
@@ -315,6 +315,5 @@ test("a UDP channel outlives datagrams from before the guest is up", async (t) =
   );
   assert.deepEqual(answer.value, Uint8Array.of(2));
   network.close();
-  machine.close();
-  await machine.closed;
+  await machine.close();
 });

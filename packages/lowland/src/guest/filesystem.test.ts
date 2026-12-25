@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { bootMachine, FSError, fileSystemDevice } from "../machine/index.ts";
+import { FSError, fileSystemDevice } from "../devices/index.ts";
+import { bootMachine } from "../machine/index.ts";
 import { NodeFS } from "../node/fs.ts";
 import { connect_session } from "./agent.ts";
 import { create_guest_client } from "./client.ts";
@@ -175,7 +176,7 @@ guest_test("reports why a write failed, not that closing failed too", async (_t,
 // No program in the test system uses inotify, so the agent makes the calls.
 test("tells a waiting watcher what happens to files", async (t) => {
   const agent = guestAgent();
-  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  const machine = await bootMachine({ cpus: 1, devices: [agent] });
   try {
     const session = await connect_session(agent.vsock, t.signal);
     const { fs } = create_guest_client(session);
@@ -221,7 +222,6 @@ test("tells a waiting watcher what happens to files", async (t) => {
     await watching;
     assert.deepEqual(events, ["create file", "modify file", "close file", "delete file"]);
   } finally {
-    machine.close();
-    await machine.closed;
+    await machine.close();
   }
 });
