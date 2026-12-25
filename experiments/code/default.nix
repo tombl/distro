@@ -153,8 +153,11 @@ rec {
         addon ${api7} spdlog $except -DFMT_CONSTEVAL= -I${spdlog}/deps/spdlog/include \
           ${spdlog}/src/main.cc ${spdlog}/src/logger.cc
         addon ${api7} watchdog ${watchdog}/src/watchdog.cc
+        # It takes any wasm32 for Emscripten, without threads or inotify.
+        cp -r ${watcher} watcher && chmod -R u+w watcher
+        sed -i 's/__wasm32__/__EMSCRIPTEN__/' watcher/src/*.{cc,hh}
         (
-          cd ${watcher}/src
+          cd watcher/src
           echo binding.cc Watcher.cc Backend.cc DirTree.cc Glob.cc Debounce.cc \
             watchman/BSER.cc watchman/WatchmanBackend.cc shared/BruteForceBackend.cc \
             linux/InotifyBackend.cc unix/legacy.cc | tr ' ' '\n' | sed "s|^|$PWD/|"

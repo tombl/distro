@@ -20,6 +20,10 @@ cp -a "$(build root)/." "$root"
 chmod -R u+w "$root"
 [ -z "${TESTS-}" ] || cp -a "$(build tests)/." "$root"
 chmod -R u+w "$root"
+[ -z "${TESTS-}" ] || install -D experiments/code/addons.cjs "$root/root/addons.cjs"
+# A project to work on.
+[ -z "${PROJECT-}" ] || cp -r "$PROJECT" "$root/root/project"
+chmod -R u+w "$root"
 rm -rf "$root"/{include,nix-support} "$root"/lib/*.a "$root"/usr/{include,lib/*.a}
 mkdir -p "$root"/{dev,proc,sys,tmp,root,etc,srv} "$root"/usr/{bin,share/applications,share/lowland}
 
