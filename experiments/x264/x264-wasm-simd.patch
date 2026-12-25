@@ -1,0 +1,232 @@
+diff -ruN xa/common/mc.c xb/common/mc.c
+--- xa/common/mc.c	2026-12-25 14:34:35.490508019 +0800
++++ xb/common/mc.c	2026-12-25 14:34:35.639515210 +0800
+@@ -25,6 +25,9 @@
+  *****************************************************************************/
+ 
+ #include "common.h"
++#ifdef __wasm_simd128__
++#include <wasm_simd128.h>
++#endif
+ 
+ #if HAVE_MMX
+ #include "x86/mc.h"
+@@ -50,6 +53,22 @@
+                               pixel *src1, intptr_t i_src1_stride,
+                               pixel *src2, intptr_t i_src2_stride, int i_width, int i_height )
+ {
++#if defined(__wasm_simd128__) && !HIGH_BIT_DEPTH
++    if( i_width >= 8 )
++    {
++        for( int y = 0; y < i_height; y++, dst += i_dst_stride, src1 += i_src1_stride, src2 += i_src2_stride )
++        {
++            int x = 0;
++            for( ; x+16 <= i_width; x += 16 )
++                wasm_v128_store( dst+x, wasm_u8x16_avgr( wasm_v128_load( src1+x ), wasm_v128_load( src2+x ) ) );
++            for( ; x+8 <= i_width; x += 8 )
++                wasm_v128_store64_lane( dst+x, wasm_u8x16_avgr( wasm_v128_load64_zero( src1+x ), wasm_v128_load64_zero( src2+x ) ), 0 );
++            for( ; x < i_width; x++ )
++                dst[x] = ( src1[x] + src2[x] + 1 ) >> 1;
++        }
++        return;
++    }
++#endif
+     for( int y = 0; y < i_height; y++ )
+     {
+         for( int x = 0; x < i_width; x++ )
+@@ -266,6 +285,19 @@
+     src += (mvy >> 3) * i_src_stride + (mvx >> 3)*2;
+     srcp = &src[i_src_stride];
+ 
++#if defined(__wasm_simd128__) && !HIGH_BIT_DEPTH
++    v128_t vA = wasm_i16x8_splat( cA ), vB = wasm_i16x8_splat( cB ), vC = wasm_i16x8_splat( cC ), vD = wasm_i16x8_splat( cD );
++    for( ; i_width >= 4 && i_height > 0; i_height--, dstu += i_dst_stride, dstv += i_dst_stride, src = srcp, srcp += i_src_stride )
++        for( int x = 0; x < i_width; x += 4 )
++        {   /* u and v alternate: eight 16-bit results are four of each */
++            v128_t s = wasm_i16x8_add( wasm_i16x8_add( wasm_i16x8_mul( vA, wasm_u16x8_load8x8( src+2*x ) ), wasm_i16x8_mul( vB, wasm_u16x8_load8x8( src+2*x+2 ) ) ),
++                                       wasm_i16x8_add( wasm_i16x8_mul( vC, wasm_u16x8_load8x8( srcp+2*x ) ), wasm_i16x8_mul( vD, wasm_u16x8_load8x8( srcp+2*x+2 ) ) ) );
++            s = wasm_u16x8_shr( wasm_i16x8_add( s, wasm_i16x8_splat( 32 ) ), 6 );
++            s = wasm_i8x16_shuffle( s, s, 0,4,8,12, 2,6,10,14, 0,0,0,0,0,0,0,0 );
++            wasm_v128_store32_lane( dstu+x, s, 0 );
++            wasm_v128_store32_lane( dstv+x, s, 1 );
++        }
++#endif
+     for( int y = 0; y < i_height; y++ )
+     {
+         for( int x = 0; x < i_width; x++ )
+diff -ruN xa/common/pixel.c xb/common/pixel.c
+--- xa/common/pixel.c	2026-12-25 14:34:35.502508598 +0800
++++ xb/common/pixel.c	2026-12-25 14:34:35.639515210 +0800
+@@ -52,6 +52,10 @@
+ /****************************************************************************
+  * pixel_sad_WxH
+  ****************************************************************************/
++#if defined(__wasm_simd128__) && !HIGH_BIT_DEPTH
++#include "wasm-kernels.h"
++#define WK 1
++#endif
+ #define PIXEL_SAD_C( name, lx, ly ) \
+ static int name( pixel *pix1, intptr_t i_stride_pix1,  \
+                  pixel *pix2, intptr_t i_stride_pix2 ) \
+@@ -78,6 +82,13 @@
+ PIXEL_SAD_C( x264_pixel_sad_4x16,   4, 16 )
+ PIXEL_SAD_C( x264_pixel_sad_4x8,    4,  8 )
+ PIXEL_SAD_C( x264_pixel_sad_4x4,    4,  4 )
++#ifdef WK
++#define x264_pixel_sad_16x16 wk_sad_16x16
++#define x264_pixel_sad_16x8 wk_sad_16x8
++#define x264_pixel_sad_8x16 wk_sad_8x16
++#define x264_pixel_sad_8x8 wk_sad_8x8
++#define x264_pixel_sad_8x4 wk_sad_8x4
++#endif
+ 
+ /****************************************************************************
+  * pixel_ssd_WxH
+@@ -264,6 +275,9 @@
+ 
+ static NOINLINE int x264_pixel_satd_4x4( pixel *pix1, intptr_t i_pix1, pixel *pix2, intptr_t i_pix2 )
+ {
++#ifdef WK
++    return wk_satd_4x4( pix1, i_pix1, pix2, i_pix2 );
++#endif
+     sum2_t tmp[4][2];
+     sum2_t a0, a1, a2, a3, b0, b1;
+     sum2_t sum = 0;
+@@ -289,6 +303,9 @@
+ 
+ static NOINLINE int x264_pixel_satd_8x4( pixel *pix1, intptr_t i_pix1, pixel *pix2, intptr_t i_pix2 )
+ {
++#ifdef WK
++    return wk_satd_8x4( pix1, i_pix1, pix2, i_pix2 );
++#endif
+     sum2_t tmp[4][4];
+     sum2_t a0, a1, a2, a3;
+     sum2_t sum = 0;
+@@ -333,6 +350,9 @@
+ 
+ static NOINLINE int sa8d_8x8( pixel *pix1, intptr_t i_pix1, pixel *pix2, intptr_t i_pix2 )
+ {
++#ifdef WK
++    return wk_sa8d_8x8( pix1, i_pix1, pix2, i_pix2 );
++#endif
+     sum2_t tmp[8][4];
+     sum2_t a0, a1, a2, a3, a4, a5, a6, a7, b0, b1, b2, b3;
+     sum2_t sum = 0;
+diff -ruN xa/common/quant.c xb/common/quant.c
+--- xa/common/quant.c	2026-12-25 14:34:35.511509033 +0800
++++ xb/common/quant.c	2026-12-25 14:34:35.640515259 +0800
+@@ -27,6 +27,25 @@
+  *****************************************************************************/
+ 
+ #include "common.h"
++#if defined(__wasm_simd128__) && !HIGH_BIT_DEPTH
++#include <wasm_simd128.h>
++static ALWAYS_INLINE int wk_quant( int16_t *dct, uint16_t *mf, uint16_t *bias, int n )
++{
++    v128_t nz = wasm_i16x8_splat( 0 );
++    for( int i = 0; i < n; i += 8 )
++    {
++        v128_t c = wasm_v128_load( dct+i ), sign = wasm_i16x8_shr( c, 15 ), m = wasm_v128_load( mf+i );
++        v128_t a = wasm_u16x8_add_sat( wasm_i16x8_abs( c ), wasm_v128_load( bias+i ) );
++        v128_t lo = wasm_u32x4_extmul_low_u16x8( a, m ), hi = wasm_u32x4_extmul_high_u16x8( a, m );
++        a = wasm_i16x8_shuffle( lo, hi, 1,3,5,7,9,11,13,15 );
++        a = wasm_i16x8_sub( wasm_v128_xor( a, sign ), sign );
++        wasm_v128_store( dct+i, a );
++        nz = wasm_v128_or( nz, a );
++    }
++    return wasm_v128_any_true( nz );
++}
++#define WK 1
++#endif
+ 
+ #if HAVE_MMX
+ #include "x86/quant.h"
+@@ -58,6 +77,9 @@
+ 
+ static int quant_8x8( dctcoef dct[64], udctcoef mf[64], udctcoef bias[64] )
+ {
++#ifdef WK
++    return wk_quant( dct, mf, bias, 64 );
++#endif
+     int nz = 0;
+     for( int i = 0; i < 64; i++ )
+         QUANT_ONE( dct[i], mf[i], bias[i] );
+@@ -66,6 +88,9 @@
+ 
+ static int quant_4x4( dctcoef dct[16], udctcoef mf[16], udctcoef bias[16] )
+ {
++#ifdef WK
++    return wk_quant( dct, mf, bias, 16 );
++#endif
+     int nz = 0;
+     for( int i = 0; i < 16; i++ )
+         QUANT_ONE( dct[i], mf[i], bias[i] );
+@@ -74,6 +99,9 @@
+ 
+ static int quant_4x4x4( dctcoef dct[4][16], udctcoef mf[16], udctcoef bias[16] )
+ {
++#ifdef WK
++    int r = 0; for( int j = 0; j < 4; j++ ) r |= wk_quant( dct[j], mf, bias, 16 ) << j; return r;
++#endif
+     int nza = 0;
+     for( int j = 0; j < 4; j++ )
+     {
+diff -ruN xa/common/wasm-kernels.h xb/common/wasm-kernels.h
+--- xa/common/wasm-kernels.h	1970-01-01 08:00:00.000000000 +0800
++++ xb/common/wasm-kernels.h	2026-12-25 14:34:35.586512652 +0800
+@@ -0,0 +1,55 @@
++/* Bit-exact WebAssembly SIMD versions of x264's hottest 8-bit C kernels. */
++#include <wasm_simd128.h>
++#define W static ALWAYS_INLINE
++W v128_t wk_diff8( const uint8_t *a, const uint8_t *b )
++{ return wasm_i16x8_sub( wasm_u16x8_load8x8( a ), wasm_u16x8_load8x8( b ) ); }
++W v128_t wk_diff4( const uint8_t *a, const uint8_t *b )
++{ return wasm_i16x8_sub( wasm_u16x8_extend_low_u8x16( wasm_v128_load32_zero( a ) ),
++                         wasm_u16x8_extend_low_u8x16( wasm_v128_load32_zero( b ) ) ); }
++W uint32_t wk_hsum16( v128_t v )
++{ v = wasm_u32x4_extadd_pairwise_u16x8( v ); v = wasm_i32x4_add( v, wasm_i32x4_shuffle( v, v, 2,3,0,1 ) );
++  return wasm_i32x4_extract_lane( v, 0 ) + wasm_i32x4_extract_lane( v, 1 ); }
++#define WK_HAD4( r0,r1,r2,r3 ) { v128_t s0=wasm_i16x8_add(r0,r1),d0=wasm_i16x8_sub(r0,r1),s1=wasm_i16x8_add(r2,r3),d1=wasm_i16x8_sub(r2,r3);\
++  r0=wasm_i16x8_add(s0,s1); r1=wasm_i16x8_add(d0,d1); r2=wasm_i16x8_sub(s0,s1); r3=wasm_i16x8_sub(d0,d1); }
++#define WK_TR4( r0,r1,r2,r3 ) { v128_t a=wasm_i16x8_shuffle(r0,r1,0,8,2,10,4,12,6,14),b=wasm_i16x8_shuffle(r0,r1,1,9,3,11,5,13,7,15);\
++  v128_t c=wasm_i16x8_shuffle(r2,r3,0,8,2,10,4,12,6,14),d=wasm_i16x8_shuffle(r2,r3,1,9,3,11,5,13,7,15);\
++  r0=wasm_i32x4_shuffle(a,c,0,4,2,6); r2=wasm_i32x4_shuffle(a,c,1,5,3,7); r1=wasm_i32x4_shuffle(b,d,0,4,2,6); r3=wasm_i32x4_shuffle(b,d,1,5,3,7); }
++#define WK_MAX( a,b ) wasm_i16x8_max( wasm_i16x8_abs( a ), wasm_i16x8_abs( b ) )
++/* The last butterfly's |a+b|+|a-b| is 2*max(|a|,|b|). */
++W uint32_t wk_satd( v128_t r0, v128_t r1, v128_t r2, v128_t r3 )
++{
++    WK_HAD4( r0,r1,r2,r3 ) WK_TR4( r0,r1,r2,r3 )
++    v128_t s0=wasm_i16x8_add(r0,r1),d0=wasm_i16x8_sub(r0,r1),s1=wasm_i16x8_add(r2,r3),d1=wasm_i16x8_sub(r2,r3);
++    return wk_hsum16( wasm_i16x8_add( WK_MAX( s0,s1 ), WK_MAX( d0,d1 ) ) );
++}
++static NOINLINE int wk_satd_8x4( pixel *a, intptr_t i, pixel *b, intptr_t j )
++{ return wk_satd( wk_diff8(a,b), wk_diff8(a+i,b+j), wk_diff8(a+2*i,b+2*j), wk_diff8(a+3*i,b+3*j) ); }
++static NOINLINE int wk_satd_4x4( pixel *a, intptr_t i, pixel *b, intptr_t j )
++{ return wk_satd( wk_diff4(a,b), wk_diff4(a+i,b+j), wk_diff4(a+2*i,b+2*j), wk_diff4(a+3*i,b+3*j) ); }
++#define WK_BF( a,b ) { v128_t s=wasm_i16x8_add(a,b); b=wasm_i16x8_sub(a,b); a=s; }
++static NOINLINE int wk_sa8d_8x8( pixel *a, intptr_t i, pixel *b, intptr_t j )
++{
++    v128_t r[8];
++    for( int y = 0; y < 8; y++ ) r[y] = wk_diff8( a+y*i, b+y*j );
++    WK_BF(r[0],r[4]) WK_BF(r[1],r[5]) WK_BF(r[2],r[6]) WK_BF(r[3],r[7])
++    WK_HAD4(r[0],r[1],r[2],r[3]) WK_HAD4(r[4],r[5],r[6],r[7])
++    WK_TR4(r[0],r[1],r[2],r[3]) WK_TR4(r[4],r[5],r[6],r[7])
++    WK_HAD4(r[0],r[1],r[2],r[3]) WK_HAD4(r[4],r[5],r[6],r[7])
++    uint32_t sum = 0;
++    for( int y = 0; y < 8; y++ )
++    {   /* lanes 0-3 against 4-7 are the last butterfly */
++        v128_t v = wasm_i16x8_abs( r[y] );
++        v = wasm_i16x8_max( v, wasm_i64x2_shuffle( v, v, 1,0 ) );
++        sum += wk_hsum16( v ); /* counts each maximum twice, which is the factor 2 */
++    }
++    return sum;
++}
++W v128_t wk_ad16( const uint8_t *a, const uint8_t *b )
++{ v128_t x = wasm_v128_load( a ), y = wasm_v128_load( b );
++  return wasm_u16x8_extadd_pairwise_u8x16( wasm_v128_or( wasm_u8x16_sub_sat( x,y ), wasm_u8x16_sub_sat( y,x ) ) ); }
++W v128_t wk_ad8( const uint8_t *a, const uint8_t *b )
++{ v128_t x = wasm_v128_load64_zero( a ), y = wasm_v128_load64_zero( b );
++  return wasm_u16x8_extadd_pairwise_u8x16( wasm_v128_or( wasm_u8x16_sub_sat( x,y ), wasm_u8x16_sub_sat( y,x ) ) ); }
++#define WK_SAD( w, h ) static int wk_sad_##w##x##h( pixel *a, intptr_t i, pixel *b, intptr_t j ) {\
++  v128_t s = wasm_i16x8_splat( 0 ); for( int y = 0; y < h; y++, a += i, b += j ) s = wasm_i16x8_add( s, wk_ad##w( a,b ) ); return wk_hsum16( s ); }
++WK_SAD(16,16) WK_SAD(16,8) WK_SAD(8,16) WK_SAD(8,8) WK_SAD(8,4)
