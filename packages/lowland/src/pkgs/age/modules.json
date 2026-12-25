@@ -1,0 +1,8 @@
+{
+  "filippo.io/edwards25519@v1.2.0": "sha256-mPLTypuI2qAxsPsvtSG36jhq8f7WG29EWiC+9/o4HBc=",
+  "filippo.io/hpke@v0.4.0": "sha256-IEi+QIdfHXAmIlHXhLKDFdmlr2o6cdZgbCckI8iMdDk=",
+  "filippo.io/nistec@v0.0.4": "sha256-8wINvFARPWeBgVwcr7v2+XsmbVXIpFl85MYafBEAx48=",
+  "golang.org/x/crypto@v0.55.0": "sha256-BmC7pHs2Q/4b6xuXr5O2pNK/LtBp2eUqKxvfbxfPPnk=",
+  "golang.org/x/sys@v0.47.0": "sha256-zawBPdztAmKSbsKf/NpkXaOWcOYcflt2HlcraxgJuxs=",
+  "golang.org/x/term@v0.45.0": "sha256-s6OvaJcotDASrhshSCVxo1wDPFRemOAhYGvU/PH3kQg="
+}
