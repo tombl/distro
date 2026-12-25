@@ -21,6 +21,7 @@ start_server() {
       exec setsid /usr/lib/code/node /usr/lib/code/out/server-main.js \
         --host 0.0.0.0 --port $port --without-connection-token \
         --accept-server-license-terms --enable-remote-auto-shutdown \
+        --disable-workspace-trust \
         --server-data-dir "$data" </dev/null >"$data/server.log" 2>&1 9>&-
     ) &
     until answers; do
