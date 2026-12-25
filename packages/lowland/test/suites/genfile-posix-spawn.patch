@@ -1,0 +1,46 @@
+--- a/tests/genfile.c
++++ b/tests/genfile.c
+@@ -20,6 +20,7 @@
+ */
+ 
+ #include <system.h>
++#include <spawn.h>
+ #include <signal.h>
+ #include <stdarg.h>
+ #include <argmatch.h>
+@@ -905,25 +906,17 @@
+   if (pipe (fd) != 0)
+     error (EXIT_FAILURE, errno, "pipe");
+ 
+-  pid = fork ();
+-  if (pid == -1)
+-    error (EXIT_FAILURE, errno, "fork");
++  /* Make sure POSIX locale is used */
++  setenv ("LC_ALL", "POSIX", 1);
+ 
+-  if (pid == 0)
+-    {
+-      /* Child */
+-
+-      /* Pipe stderr */
+-      if (fd[1] != 2)
+-	dup2 (fd[1], 2);
+-      close (fd[0]);
+-
+-      /* Make sure POSIX locale is used */
+-      setenv ("LC_ALL", "POSIX", 1);
+-
+-      execvp (xargv[0], xargv);
+-      error (EXIT_FAILURE, errno, "execvp %s", xargv[0]);
+-    }
++  posix_spawn_file_actions_t actions;
++  posix_spawn_file_actions_init (&actions);
++  /* Pipe stderr */
++  posix_spawn_file_actions_adddup2 (&actions, fd[1], 2);
++  posix_spawn_file_actions_addclose (&actions, fd[0]);
++  errno = posix_spawnp (&pid, xargv[0], &actions, NULL, xargv, environ);
++  if (errno)
++    error (EXIT_FAILURE, errno, "posix_spawnp %s", xargv[0]);
+ 
+   /* Master */
+   close (fd[1]);

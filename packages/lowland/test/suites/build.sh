@@ -122,7 +122,7 @@ sed)
 tar)
   FORCE_UNSAFE_CONFIGURE=1 configure
   make -j"$CORES"
-  make -j"$CORES" -C tests genfile checkseekhole atconfig atlocal
+  make -j"$CORES" -C tests genfile checkseekhole ckmtime atconfig atlocal
   (cd tests && sh testsuite --list) | sed -n 's/^ *\([0-9][0-9]*\): .*/\1/p' >LIST
   ;;
 esac
