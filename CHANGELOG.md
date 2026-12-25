@@ -78,3 +78,5 @@
 - `clone3()` fails with `ENOSYS` instead of stopping the machine.
 - When memory runs out, a program that hasn't collected a killed child no longer
   waits for ever.
+- A signal ends a program that computes without making system calls. Such a
+  program no longer keeps others from its CPU.
