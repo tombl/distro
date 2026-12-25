@@ -62,6 +62,13 @@ export interface InitMessage {
   /** Set when this worker succeeds an execing worker. */
   exec: ExecSuccessor | null;
 }
+/** What the page sends a worker first, and only it: the worker's name and work. */
+export interface StartMessage {
+  worker: number;
+  /** For `platform.hold`. */
+  lock: string;
+  init: InitMessage | ForwardedInitMessage;
+}
 export interface ForwardedInitMessage {
   type: "forwarded_init";
   port: MessagePort;
@@ -76,6 +83,8 @@ export type WorkerMessage =
   | { type: "boot_console_close" }
   | { type: "terminate_machine"; reason: MachineTerminationReason }
   | { type: "run_on_main"; fn: number; arg: number }
+  /** Ends another worker, for a kill, and completes a struct wasm_spawn_wait. */
+  | { type: "end_worker"; worker: number; wait: number }
   | { type: "trigger_irq"; irq: number }
   | { type: "worker_exit" };
 
@@ -442,7 +451,6 @@ function user_imports({
       },
       call_siginfo_handler(trampoline, fn, sig) {
         siginfo_copy_results.push(null);
-        let halted = false;
         try {
           try {
             const f = user_function(trampoline);
@@ -451,18 +459,8 @@ function user_imports({
             throw guest_safe(error);
           }
           return siginfo_copy_results.at(-1) ?? -22;
-        } catch (error) {
-          // After exec_handoff(), the successor owns the task: this worker
-          // must not run kernel code again.
-          halted = error === HALT_KERNEL;
-          throw error;
         } finally {
-          // Non-local exits can unwind the kernel callback before its C cleanup.
-          try {
-            if (!halted) get_kernel_instance().exports.clear_siginfo();
-          } finally {
-            siginfo_copy_results.pop();
-          }
+          siginfo_copy_results.pop();
         }
       },
 
@@ -611,7 +609,7 @@ function report_spawn(
   else post({ type: "trigger_irq", irq });
 }
 
-function start(init: InitMessage) {
+function start(worker: number, init: InitMessage) {
   const { fn, arg, vmlinux, memory, exec, spawn_wait } = init;
   // Refresh every WebAssembly.Memory received across a worker boundary
   // immediately, including any future additions to InitMessage. Chromium can
@@ -629,7 +627,7 @@ function start(init: InitMessage) {
   });
   let instance: Instance;
   try {
-    instance = new WebAssembly.Instance(vmlinux, worker_imports(init, user)) as Instance;
+    instance = new WebAssembly.Instance(vmlinux, worker_imports(worker, init, user)) as Instance;
     keep_memory(memory, instance);
   } catch (error) {
     if (spawn_wait === null) throw error;
@@ -669,7 +667,11 @@ function start(init: InitMessage) {
   }
 }
 
-function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeof user_imports>) {
+function worker_imports(
+  worker: number,
+  { vmlinux, memory }: InitMessage,
+  user: ReturnType<typeof user_imports>,
+) {
   return {
     env: { memory },
     boot: {
@@ -727,6 +729,10 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
       run_on_main(fn, arg) {
         post({ type: "run_on_main", fn, arg });
       },
+      worker_id: () => worker,
+      end_worker(worker, wait) {
+        post({ type: "end_worker", worker, wait });
+      },
       get_user_context() {
         return user.context;
       },
@@ -745,24 +751,25 @@ function worker_imports({ vmlinux, memory }: InitMessage, user: ReturnType<typeo
 
 platform.listen(parent, {
   message(raw) {
-    const message = raw as InitMessage | ForwardedInitMessage;
+    const { worker, lock, init } = raw as StartMessage;
+    platform.hold(lock, () => {
+      // Initial workers receive InitMessage directly from the page. Workers
+      // spawned by another worker receive their InitMessage over this port, which
+      // works around a WebKit bug reclaiming shared Wasm memory across JS VMs.
+      if (init.type === "forwarded_init") {
+        const { port } = init;
+        const stop_listening = platform.listen(port, {
+          message(data) {
+            stop_listening();
+            port.close();
+            start(worker, data as InitMessage);
+          },
+        });
+        port.start();
+        return;
+      }
 
-    // Initial workers receive InitMessage directly from the page. Workers
-    // spawned by another worker receive their InitMessage over this port, which
-    // works around a WebKit bug reclaiming shared Wasm memory across JS VMs.
-    if (message.type === "forwarded_init") {
-      const { port } = message;
-      const stop_listening = platform.listen(port, {
-        message(data) {
-          stop_listening();
-          port.close();
-          start(data as InitMessage);
-        },
-      });
-      port.start();
-      return;
-    }
-
-    start(message);
+      start(worker, init);
+    });
   },
 });

@@ -88,6 +88,27 @@ let
     cpus = 2;
   };
 
+  killBusyPackage = buildInit "basic-init-kill-busy" "tests/kill-busy.c";
+  killBusyDisk = vm-test.testDisk {
+    name = "basic-init-kill-busy";
+    init = "${killBusyPackage}/bin/init";
+    contents = [ killBusyPackage ];
+  };
+
+  busyCpuPackage = buildInit "basic-init-busy-cpu" "tests/busy-cpu.c";
+  busyCpuDisk = vm-test.testDisk {
+    name = "basic-init-busy-cpu";
+    init = "${busyCpuPackage}/bin/init";
+    contents = [ busyCpuPackage ];
+  };
+
+  busyCpuCheck =
+    name: cpus:
+    installedCheck {
+      inherit name cpus;
+      source = "tests/busy-cpu.c";
+    };
+
   posixSpawnStressPackage = buildInit "basic-init-posix-spawn-stress" "tests/posix-spawn-stress.c";
   posixSpawnStressDisk = vm-test.testDisk {
     name = "basic-init-posix-spawn-stress";
@@ -187,7 +208,9 @@ in
 (buildInitWith "basic-init" "init.c" "").overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
     inherit
+      busyCpuDisk
       growWhileThreadsEndDisk
+      killBusyDisk
       posixSpawnStressDisk
       remoteMemoryDisk
       schedulerHandoffDisk
@@ -196,6 +219,8 @@ in
       auxv = installedCheck { name = "auxv"; };
       boot = installedCheck { name = "boot"; };
       brk = installedCheck { name = "brk"; };
+      busy-cpu = busyCpuCheck "busy-cpu" 1;
+      busy-cpu-smp = busyCpuCheck "busy-cpu-smp" 2;
       cancellation = installedCheck { name = "cancellation"; };
       c-cleanup = installedCheck {
         name = "c-cleanup";
@@ -233,6 +258,10 @@ in
       futex-mm = installedCheck { name = "futex-mm"; };
       initcpio = initcpioCheck;
       kernel-memory-growth = kernelMemoryGrowthCheck;
+      kill-busy = installedCheck {
+        name = "kill-busy";
+        cpus = 4;
+      };
       large-executable = installedCheck { name = "large-executable"; };
       malloc = installedCheck { name = "malloc"; };
       malloc-failure = installedCheck { name = "malloc-failure"; };
