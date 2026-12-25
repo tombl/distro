@@ -106,11 +106,14 @@ let
       -femit-bin=$out/lib/libcompiler_rt.a
   '';
 
+  # Only the stdenv's builds get these from the environment.
+  linkerFlags = lib.concatMapStringsSep " " (flag: "-Wl,${flag}") platform.linkerFlags;
+
   # zig-wasm-link OBJECT OUTPUT: a program from Zig's object file.
   zig-wasm-link = pkgs.writeShellScriptBin "zig-wasm-link" ''
     set -euo pipefail
     object=$1 output=$2
-    ${stdenv.cc}/bin/${stdenv.cc.targetPrefix}cc "$object" ${compilerRt}/lib/libcompiler_rt.a -o "$output"
+    ${stdenv.cc}/bin/${stdenv.cc.targetPrefix}cc ${linkerFlags} "$object" ${compilerRt}/lib/libcompiler_rt.a -o "$output"
 
     # Zig gives every extern function an import name, so the linker takes one
     # that no library defines for an import, which the kernel would then refuse.
