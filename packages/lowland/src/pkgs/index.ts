@@ -47,6 +47,7 @@ export { default as sd } from "./sd/recipe.ts";
 export { default as sed } from "./sed/recipe.ts";
 export { default as socat } from "./socat/recipe.ts";
 export { default as sqlite3 } from "./sqlite3/recipe.ts";
+export { default as starship } from "./starship/recipe.ts";
 export { default as tar } from "./tar/recipe.ts";
 export { default as tokei } from "./tokei/recipe.ts";
 export { default as utilLinux } from "./util-linux/recipe.ts";

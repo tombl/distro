@@ -32,6 +32,7 @@ const WEB: ReadonlySet<string> = /* @__PURE__ */ new Set([
   "slug",
   "sysinfo",
   "tokio",
+  "whoami",
 ]);
 
 /** Whether a crate's tests for WebAssembly mean a web page, see `UNPACK` in cargo.ts. */
