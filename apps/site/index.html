@@ -282,7 +282,7 @@
         });
         try {
           const device = await devicePromise;
-          void device.closed.finally(() => worker.terminate()).catch(() => {});
+          void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
           return device;
         } catch (error) {
           worker.terminate();

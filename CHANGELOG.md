@@ -35,12 +35,14 @@
   system images from SquashFS to EROFS.
 - One published package, `lowland`, holds the kernel, the machine and the guest
   client.
-- **Breaking:** the machine API no longer exposes its virtio layer. Custom
-  devices built on `VirtioController`, `VirtioDriver`, `VirtioDeviceOptions`,
-  `VirtqueueHandler`, and the `Virtqueue*` types are no longer supported, and
-  `DeviceTreeNode` and `MachineSetup.deviceTree` are removed. Devices are typed
-  as the opaque `Device`, and `VsockDevice.close()` is removed because the
-  machine owns device lifetime. `BlockDeviceStorage` is renamed `BlockStorage`.
+- **Breaking:** `virtioDevice()` replaces `VirtioController` and
+  `VirtioDeviceOptions` for custom devices, with a new `VirtioDriver`. Drivers
+  work on the guest's own memory, and a guest reset waits for them.
+  `DeviceTreeNode` and `MachineSetup.deviceTree` are removed, and so is
+  `VsockDevice.close()`, because the machine owns device lifetime.
+  `BlockDeviceStorage` is renamed `BlockStorage`.
+- **Breaking:** a device is a plain record, and `device.closed` is now
+  `device.virtio.closed`.
 - **Breaking:** the guest agent boots from an initramfs instead of a disk.
   `bootMachine()` no longer waits for it: `agent.init(machine)` does, and
   resolves to the `Guest` that has `exec`, `run`, `fs` and `mount`. The

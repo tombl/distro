@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { guest_test, type TestGuest } from "../../test/guest.ts";
-import { attach_devices, close_device } from "../../test/virtio.ts";
-import { serveDevice, workerDevice } from "./remote.ts";
+import { attach_devices } from "../../test/virtio.ts";
+import { serveDevice, workerDevice } from "../virtio/index.ts";
 import { blockDevice, type BlockStorage } from "./block.ts";
 
 const MIB = 1024 * 1024;
@@ -106,6 +106,36 @@ guest_test("a storage failure fails only its own request", async (_t, fixture) =
   assert.equal((await read(8)).success, true);
 });
 
+guest_test("a disk can be used again once it has closed after a kill", async (_t, fixture) => {
+  const bytes = new Uint8Array(MIB);
+  const started = Promise.withResolvers<void>();
+  const slow = Promise.withResolvers<void>();
+  const device = blockDevice({
+    ...memory_storage(bytes),
+    async write(offset, data) {
+      started.resolve();
+      await slow.promise;
+      bytes.set(data, offset);
+      return data.byteLength;
+    },
+  });
+  const guest = await fixture.spawn([device]);
+  await guest.exec(["sh", "-c", "yes | dd of=/dev/vdb bs=4096 count=1 iflag=fullblock conv=fsync"]);
+  await started.promise;
+
+  let closed = false;
+  void device.virtio.closed.then(() => (closed = true));
+  guest.machine.close();
+  await turns();
+  assert.equal(closed, false);
+  slow.resolve();
+  await device.virtio.closed;
+
+  const again = await fixture.spawn([blockDevice(memory_storage(bytes))]);
+  const { stdout } = await again.run(["head", "-c", "4096", "/dev/vdb"]);
+  assert.equal(new TextDecoder().decode(stdout), "y\n".repeat(2048));
+});
+
 // The tests below need requests that Linux never sends, or a moment that a
 // guest cannot choose, so they write the ring by hand.
 
@@ -198,7 +228,7 @@ test("virtio block fails requests outside its sectors or segment limit", async (
     calls.every((offset) => offset < 4096),
     "storage only sees advertised sectors",
   );
-  await close_device(device);
+  await device.virtio.close();
 });
 
 test("virtio block flushes only after earlier writes complete", async () => {
@@ -229,7 +259,7 @@ test("virtio block flushes only after earlier writes complete", async () => {
   await turns();
   assert.deepEqual(events, ["write started", "write done", "flush"]);
   assert.equal(flush.status(), 0);
-  await close_device(device);
+  await device.virtio.close();
 });
 
 test(
@@ -245,7 +275,7 @@ test(
       devices: [device],
       trigger_irq() {},
       on_error() {
-        return (closing ??= close_device(device));
+        return (closing ??= device.virtio.close());
       },
     });
     block_ring(memory).request(0, 0, [{ length: 512 }]);
@@ -322,7 +352,7 @@ async function reset_during_slow_read(
 
 async function local_block(storage: Parameters<typeof blockDevice>[0]) {
   const { memory, device, imports } = block_machine(storage);
-  return { memory, imports, close: () => close_device(device) };
+  return { memory, imports, close: () => device.virtio.close() };
 }
 
 async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
@@ -342,7 +372,7 @@ async function remote_block(storage: Parameters<typeof blockDevice>[0]) {
     memory,
     imports,
     async close() {
-      await close_device(device);
+      await device.virtio.close();
       channel.port1.close();
       channel.port2.close();
     },

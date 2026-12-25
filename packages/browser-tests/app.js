@@ -47,7 +47,7 @@ async function opfsDiskDevice(handle, capacity) {
   });
   try {
     const device = await devicePromise;
-    void device.closed.finally(() => worker.terminate()).catch(() => {});
+    void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
     return device;
   } catch (error) {
     worker.terminate();
@@ -132,6 +132,8 @@ globalThis.opfsWorkerDiskRoundTrip = async () => {
         ),
       { devices: [first] },
     );
+    // The worker must let go of the file before another one opens it.
+    await first.virtio.closed;
 
     const second = await opfsDiskDevice(handle);
     const read = await withGuest(

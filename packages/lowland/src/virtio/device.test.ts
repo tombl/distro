@@ -5,110 +5,147 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blockDevice } from "../devices/block.ts";
-import { attach_devices, close_device, TestDevice } from "../../test/virtio.ts";
-import { serveDevice, workerDevice } from "../devices/remote.ts";
+import { blockDevice, consoleDevice, ethernetDevice, ethernetNetwork } from "../machine/index.ts";
+import { attach_devices, test_device } from "../../test/virtio.ts";
+import { serveDevice, workerDevice } from "./index.ts";
 
-test("virtio reset invalidates stale chains and pending notifications", async () => {
-  const reset_memory = new WebAssembly.Memory({
-    initial: 1,
-    maximum: 1,
-    shared: true,
-  });
+const turns = async (n = 10) => {
+  for (let i = 0; i < n; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+
+/** Memory for one-descriptor queues, with a word for a reset to set. */
+function test_memory() {
+  const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+  const done = 1024;
+  return {
+    memory,
+    done,
+    reset_done: () => new Int32Array(memory.buffer, done, 1)[0] === 1,
+    /** Offers a buffer at `address`, in a ring of one descriptor at `ring`. */
+    offer(ring: number, address: number, bytes = new Uint8Array(1), writable = true) {
+      new Uint8Array(memory.buffer).set(bytes, address);
+      const descriptor = new DataView(memory.buffer, ring, 16);
+      descriptor.setBigUint64(0, BigInt(address), true);
+      descriptor.setUint32(8, bytes.byteLength, true);
+      descriptor.setUint16(12, 0, true);
+      descriptor.setUint16(14, (1 << 7) | (writable ? 1 << 1 : 0), true);
+      return { used: () => (descriptor.getUint16(14, true) & (1 << 15)) !== 0 };
+    },
+  };
+}
+
+test("a reset waits for the kick that holds guest memory, and drops what it had", async () => {
+  const { memory, done, reset_done, offer } = test_memory();
   const work = Promise.withResolvers<void>();
-  let notifications = 0;
+  const signals: AbortSignal[] = [];
   let resets = 0;
   let interrupts = 0;
-  let complete_stale_chain!: () => void;
-  const device = new TestDevice(
+  const device = test_device(
     [
-      async (queue) => {
-        notifications += 1;
+      async (_index, queue, signal) => {
+        signals.push(signal);
         const [chain] = queue;
         assert(chain);
-        if (notifications === 1) {
-          const [buffer] = chain;
-          assert(buffer?.writable);
-          complete_stale_chain = () => {
-            buffer.array[0] = 0xaa;
-            chain.release(1);
-          };
-          await work.promise;
-        } else {
-          chain.release(1);
-        }
+        if (signals.length === 1) await work.promise;
+        chain.release(1);
       },
     ],
     () => (resets += 1),
   );
   const imports = attach_devices({
-    memory: reset_memory,
-    devices: [device.handle],
-    trigger_irq() {
-      interrupts += 1;
-    },
+    memory,
+    devices: [device],
+    trigger_irq: () => (interrupts += 1),
     on_error(error) {
       throw error;
     },
   });
-  const queue_descriptor = (ring: number, address: number) => {
-    const descriptor = new DataView(reset_memory.buffer, ring, 16);
-    descriptor.setBigUint64(0, BigInt(address), true);
-    descriptor.setUint32(8, 1, true);
-    descriptor.setUint16(12, 0, true);
-    descriptor.setUint16(14, (1 << 7) | (1 << 1), true);
-    return descriptor;
-  };
 
-  const stale_descriptor = queue_descriptor(0, 64);
+  const stale = offer(0, 64);
   imports.enable_vring(0, 0, 1, 0, 1);
   imports.notify(0, 0);
   imports.notify(0, 0);
-  assert.equal(notifications, 1);
+  assert.equal(signals.length, 1);
 
-  imports.reset(0, 0);
-  assert.equal(resets, 1);
+  imports.reset(0, done);
   // Linux deletes each queue after resetting the device. This must remain
   // harmless even though reset already invalidated and detached the queue.
   imports.disable_vring(0, 0);
-  complete_stale_chain();
-  await Promise.resolve();
-  assert.equal(new Uint8Array(reset_memory.buffer, 64, 1)[0], 0);
-  assert.equal(stale_descriptor.getUint32(8, true), 1);
-  assert.equal(stale_descriptor.getUint16(14, true), (1 << 7) | (1 << 1));
-  assert.equal(interrupts, 0);
+  await turns();
+  assert.equal(signals[0]!.aborted, true);
+  assert.equal(reset_done(), false, "the kick may still use guest memory");
+  assert.equal(resets, 0);
 
   work.resolve();
-  for (let i = 0; i < 10; i++) await Promise.resolve();
-  assert.equal(notifications, 1, "reset discarded the coalesced old kick");
+  await turns();
+  assert.equal(reset_done(), true);
+  assert.equal(resets, 1);
+  assert.equal(stale.used(), false, "a stale chain is not completed");
+  assert.equal(interrupts, 0);
+  assert.equal(signals.length, 1, "reset discarded the coalesced old kick");
 
-  const restored_descriptor = queue_descriptor(128, 192);
+  const restored = offer(128, 192);
   imports.enable_vring(0, 0, 1, 128, 2);
   imports.notify(0, 0);
-  for (let i = 0; i < 10; i++) {
-    if (restored_descriptor.getUint16(14, true) & (1 << 15)) break;
-    await Promise.resolve();
-  }
-  assert.equal(notifications, 2);
-  assert.equal(restored_descriptor.getUint32(8, true), 1);
-  assert.notEqual(restored_descriptor.getUint16(14, true) & (1 << 15), 0);
-  await Promise.resolve();
+  await turns();
+  assert.equal(signals.length, 2);
+  assert.equal(restored.used(), true);
   assert.equal(interrupts, 1);
+  await device.virtio.close();
+});
+
+test("a reader that never takes the output does not hold up a reset", async () => {
+  const taken: string[] = [];
+  const stall = (reader: string) => {
+    taken.push(reader);
+    return new Promise<void>(() => {});
+  };
+  const network = ethernetNetwork();
+  const nic = ethernetDevice(network);
+  // The switch waits only for a port that it knows, so this one says its
+  // address: all zeroes.
+  await network.addPort(() => stall("port")).send(new Uint8Array(14));
+  // After the 12-byte virtio header, a frame from another address to that one.
+  const frame = new Uint8Array(12 + 14);
+  frame[12 + 11] = 1;
+
+  const output = new WritableStream({ write: () => stall("console") });
+  for (const device of [consoleDevice(null, output), nic]) {
+    const { memory, done, reset_done, offer } = test_memory();
+    const imports = attach_devices({
+      memory,
+      devices: [device],
+      trigger_irq() {},
+      on_error(error) {
+        throw error;
+      },
+    });
+    const transmit = offer(0, 64, frame, false);
+    imports.enable_vring(0, 1, 1, 0, 1);
+    imports.notify(0, 1);
+    await turns();
+    assert.equal(transmit.used(), false, "the reader throttles the guest");
+    imports.reset(0, done);
+    await turns();
+    assert.equal(reset_done(), true);
+    assert.equal(transmit.used(), false);
+  }
+  assert.deepEqual(taken, ["console", "port"]);
 });
 
 test("a virtqueue rejects an indirect table longer than the queue", async () => {
   const memory = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
   let kicked = false;
   const failure = Promise.withResolvers<unknown>();
-  const device = new TestDevice([
-    (queue) => {
+  const device = test_device([
+    (_index, queue) => {
       kicked = true;
       for (const _chain of queue);
     },
   ]);
   const imports = attach_devices({
     memory,
-    devices: [device.handle],
+    devices: [device],
     trigger_irq() {},
     on_error: failure.resolve,
   });
@@ -121,7 +158,7 @@ test("a virtqueue rejects an indirect table longer than the queue", async () => 
   imports.notify(0, 0);
   assert.match(String(await failure.promise), /malformed indirect buffer/);
   assert(kicked);
-  await close_device(device.handle).catch(() => {});
+  await device.virtio.close().catch(() => {});
 });
 
 test("a worker-device failure after ready is observed before attachment", async () => {
@@ -137,10 +174,10 @@ test("a worker-device failure after ready is observed before attachment", async 
     type: "error",
     error: { name: "Error", message: "worker failed after ready" },
   });
-  await assert.rejects(device.closed, /worker failed after ready/);
-  await assert.rejects(close_device(device), /worker failed after ready/);
+  await assert.rejects(device.virtio.closed, /worker failed after ready/);
+  await assert.rejects(device.virtio.close(), /worker failed after ready/);
 
-  await close_device(served);
+  await served.virtio.close();
   channel.port1.close();
   channel.port2.close();
 });

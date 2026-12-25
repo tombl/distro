@@ -147,7 +147,7 @@ for (const disk of args.disk) {
   });
   try {
     const device = await workerDevice(worker);
-    void device.closed.finally(() => worker.terminate()).catch(() => {});
+    void device.virtio.closed.finally(() => worker.terminate()).catch(() => {});
     devices.push(device);
   } catch (error) {
     await worker.terminate();

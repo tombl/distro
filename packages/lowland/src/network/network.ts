@@ -845,7 +845,7 @@ function attach_guest(network: Network, agent: GuestAgent): NetworkAttachment {
       setup.args.add(`ip=${attachment.address}::${network.gateway}:255.255.255.0::eth0:off`);
     },
   };
-  void attachment.device.closed.finally(() => attachment.close()).catch(() => {});
+  void attachment.device.virtio.closed.finally(() => attachment.close()).catch(() => {});
 
   function connect(options: Omit<TcpConnectOptions, "hostname">): Promise<TcpConnection>;
   function connect(options: Omit<UdpConnectOptions, "hostname">): Promise<UdpConnection>;

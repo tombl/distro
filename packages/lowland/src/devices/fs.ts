@@ -6,9 +6,12 @@
 // little-endian and every fixed-layout struct is padded to a 64-bit boundary.
 
 import { Bytes, FixedArray, Reader, Struct, U16LE, U32LE, U64LE, I32LE } from "../bytes/index.ts";
-import { type Device, public_handle } from "../machine/device.ts";
-import { VirtioDevice } from "../virtio/device.ts";
-import type { Virtqueue, VirtqueueBuffer } from "../virtio/queue.ts";
+import {
+  type VirtioDevice,
+  virtioDevice,
+  type Virtqueue,
+  type VirtqueueBuffer,
+} from "../virtio/index.ts";
 
 type MaybePromise<T> = T | PromiseLike<T>;
 
@@ -648,7 +651,7 @@ function create_context(header: FuseInHeaderValue, mode: number, umask: number):
 export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNode, THandle>>(
   filesystem: T & RequiresDurability<T>,
   options: FSDeviceOptions,
-): Device {
+): VirtioDevice {
   const { tag, cache = true } = options;
   const validity = cache ? 1n : 0n;
   const encoded_tag = utf8_encoder.encode(tag);
@@ -1198,18 +1201,14 @@ export function fileSystemDevice<TNode extends object, THandle, T extends FS<TNo
     }
   }
 
-  class FileSystemDevice extends VirtioDevice {
-    protected kick(_vq: number, queue: Virtqueue) {
-      return notify(queue);
-    }
-
-    protected close() {
-      return finalize();
-    }
-  }
-  // 26 is the virtio-fs device ID: a high-priority queue and one request queue.
-  // Replies are scattered straight into guest memory; a guest reset waits
-  // for the request in flight. Requests are still copied out before the
-  // filesystem sees them, so it never holds guest memory.
-  return public_handle(new FileSystemDevice({ id: 26, queues: 2, config, views: true }), {});
+  return virtioDevice(() => ({
+    // The virtio-fs device ID, with a high-priority queue and one request queue.
+    id: 26,
+    queues: 2,
+    config,
+    // Requests are copied out before the filesystem sees them, so it never
+    // holds guest memory. Replies are scattered straight into it.
+    kick: (_index, queue) => notify(queue),
+    close: finalize,
+  }));
 }

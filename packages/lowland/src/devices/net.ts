@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: MIT
 
 import { Bytes, FixedArray, Struct, U16BE, U16LE, U8 } from "../bytes/index.ts";
+import { finishes_before } from "../abort.ts";
 import { assert } from "../assert.ts";
-import { type Device, public_handle } from "../machine/device.ts";
-import { VirtioDevice } from "../virtio/device.ts";
-import type { Virtqueue, VirtqueueChain } from "../virtio/queue.ts";
-import { RxQueue } from "../virtio/rx.ts";
+import {
+  RxQueue,
+  type VirtioContext,
+  type VirtioDevice,
+  virtioDevice,
+  type VirtioDriver,
+  type Virtqueue,
+  type VirtqueueChain,
+} from "../virtio/index.ts";
 
 // Frames for the guest beyond this backlog make `receive` wait until they are
 // delivered, which throttles a sender that awaits it.
@@ -135,7 +141,7 @@ export function ethernetNetwork(): EthernetNetwork {
 }
 
 /** A virtio-net NIC attached to an Ethernet network. */
-export interface EthernetDevice extends Device {
+export interface EthernetDevice extends VirtioDevice {
   /** The NIC's MAC address. */
   readonly macAddress: MacAddress;
 }
@@ -181,24 +187,29 @@ interface PendingFrame {
   delivered?: PromiseWithResolvers<void>;
 }
 
-class VirtioNic extends VirtioDevice {
+class EthernetDriver implements VirtioDriver {
+  readonly id = 1;
+  readonly queues = 2;
+  readonly features = 1n << 5n;
+  readonly config: Uint8Array;
+  readonly #lifetime: AbortSignal;
   readonly #port: EthernetPort;
   readonly #rx = new RxQueue();
   readonly #pending: PendingFrame[] = [];
-  /**
-   * Transmits waiting on a recipient, released when the guest's transmit
-   * queue goes away so a stalled recipient cannot hold it. The recipient
-   * keeps the frame.
-   */
-  readonly #waiting = new Set<() => void>();
 
-  constructor(network: EthernetNetwork, mac_address: MacAddress) {
-    super({ id: 1, queues: 2, features: 1n << 5n, config: Uint8Array.from(mac_address) });
+  constructor({ signal }: VirtioContext, network: EthernetNetwork, mac_address: MacAddress) {
+    this.config = Uint8Array.from(mac_address);
+    this.#lifetime = signal;
     this.#port = network.addPort((frame) => this.#receive(frame));
+    signal.addEventListener("abort", () => {
+      this.#port.close();
+      this.#rx.close();
+      for (const { delivered } of this.#pending.splice(0)) delivered?.resolve();
+    });
   }
 
   #receive(frame: Uint8Array): void | Promise<void> {
-    if (this.stopped || this.#pending.length >= MAX_PENDING_FRAMES) return;
+    if (this.#lifetime.aborted || this.#pending.length >= MAX_PENDING_FRAMES) return;
     const pending: PendingFrame = { frame: frame.slice() };
     this.#pending.push(pending);
     this.#flush();
@@ -216,16 +227,16 @@ class VirtioNic extends VirtioDevice {
     }
   }
 
-  protected kick(vq: number, queue: Virtqueue) {
-    if (vq === 0) {
-      this.#rx.post(queue);
+  kick(index: number, queue: Virtqueue, signal: AbortSignal) {
+    if (index === 0) {
+      this.#rx.post(queue, signal);
       this.#flush();
       return;
     }
-    return this.#transmit(queue);
+    return this.#transmit(queue, signal);
   }
 
-  async #transmit(queue: Virtqueue) {
+  async #transmit(queue: Virtqueue, signal: AbortSignal) {
     for (const chain of queue) {
       const chunks: Uint8Array[] = [];
       let length = 0;
@@ -244,35 +255,11 @@ class VirtioNic extends VirtioDevice {
         frame.append(chunk.subarray(source_offset));
         source_offset = 0;
       }
-      // Holding the chain until the network accepts the frame throttles the guest.
-      let abandon!: () => void;
-      const abandoned = new Promise<boolean>((resolve) => (abandon = () => resolve(true)));
-      this.#waiting.add(abandon);
-      try {
-        if (await Promise.race([this.#port.send(frame.array).then(() => false), abandoned])) return;
-      } finally {
-        this.#waiting.delete(abandon);
-      }
+      // Holding the chain until the network accepts the frame throttles the
+      // guest, but a recipient that never does must not hold up a reset.
+      if (!(await finishes_before(signal, this.#port.send(frame.array)))) return;
       chain.release(0);
     }
-  }
-
-  protected reset() {
-    // Frames already accepted for the guest survive; its buffers do not.
-    this.#rx.reset();
-    this.#abandon_transmits();
-  }
-
-  #abandon_transmits() {
-    for (const abandon of this.#waiting) abandon();
-    this.#waiting.clear();
-  }
-
-  protected stop() {
-    this.#abandon_transmits();
-    this.#port.close();
-    this.#rx.close();
-    for (const { delivered } of this.#pending.splice(0)) delivered?.resolve();
   }
 }
 
@@ -292,5 +279,6 @@ export function ethernetDevice(
       macAddress.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255),
     "invalid MAC address",
   );
-  return public_handle(new VirtioNic(network, macAddress), { macAddress });
+  const device = virtioDevice((context) => new EthernetDriver(context, network, macAddress));
+  return { ...device, macAddress };
 }

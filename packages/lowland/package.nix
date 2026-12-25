@@ -31,6 +31,7 @@ let
     pname = "lowland-machine";
     inherit version;
     src = node-workspace.sourceWithoutTests [
+      "packages/lowland/src/abort.ts"
       "packages/lowland/src/assert.ts"
       "packages/lowland/src/bytes"
       "packages/lowland/src/devices"

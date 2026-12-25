@@ -79,6 +79,33 @@ await guest.enterRoot("/system");
 `shutdown()` and `reboot()` stop every process, unmount the filesystems and end
 the machine, so a disk keeps everything that was written to it.
 
+## Your own devices
+
+`virtioDevice()` makes a device for any virtio driver that the kernel has. Pass
+it to `bootMachine()` with the plugins. A device belongs to one machine only,
+and `device.virtio.closed` settles once it has released what it uses. This one
+is a source of randomness:
+
+```js
+import { virtioDevice } from "lowland/machine";
+
+const entropy = virtioDevice(() => ({
+  id: 4,
+  queues: 1,
+  kick(_index, queue) {
+    for (const chain of queue) {
+      let written = 0;
+      for (const { array } of chain) {
+        // `array` is the guest's own memory, which Web Crypto refuses.
+        array.set(crypto.getRandomValues(new Uint8Array(array.length)));
+        written += array.length;
+      }
+      chain.release(written);
+    }
+  },
+}));
+```
+
 ## Networking
 
 Networking is another plugin:

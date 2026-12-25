@@ -2,15 +2,26 @@
 
 import type { DeviceTreeNode } from "./devicetree.ts";
 import type { Imports } from "./wasm.ts";
-import type { BusDevice } from "../virtio/device.ts";
-import { type Device, device_of } from "./device.ts";
+import { claim_transport, type VirtioDevice, type VirtioTransport } from "../virtio/index.ts";
 
 /** A machine's virtio devices, in device-tree order. */
 export class VirtioBus {
-  readonly #devices: readonly BusDevice[];
+  readonly #devices: VirtioTransport[] = [];
+  #taken = false;
 
-  constructor(devices: readonly Device[]) {
-    this.#devices = devices.map(device_of);
+  /**
+   * Takes ownership of every device it can, so that `close()` releases them
+   * all. Call `validate()` before using them.
+   */
+  constructor(devices: readonly VirtioDevice[]) {
+    for (const { virtio } of devices) {
+      if (claim_transport(virtio)) this.#devices.push(virtio);
+      else this.#taken = true;
+    }
+  }
+
+  validate() {
+    if (this.#taken) throw new TypeError("virtio device already belongs to a machine or worker");
   }
 
   /** The `virtio{i}` device-tree nodes, keyed by node name. */
@@ -68,9 +79,9 @@ export class VirtioBus {
     };
   }
 
-  /** Shuts every device down, rejecting with the first failure. */
+  /** Closes every device, rejecting with the first failure. */
   async close(): Promise<void> {
-    const results = await Promise.allSettled(this.#devices.map((device) => device.shutdown()));
+    const results = await Promise.allSettled(this.#devices.map((device) => device.close()));
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
   }
