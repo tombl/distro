@@ -6,12 +6,10 @@
   lib,
   debug,
   llvm-toolchain-unwrapped,
-  src ? pkgs.fetchFromGitHub {
-    passthru.commitDate = "2026-12-25";
-    owner = "tombl";
-    repo = "linux";
-    rev = "510c97b91432eb3f76ab0ac1dd4ff09feaf18873";
-    hash = "sha256-7dIWwWx3ntIMrzDIf8H/q6sPC+VAx4oVfoMGnV3Mjo8=";
+  src ? builtins.fetchGit {
+    url = "file:///home/user/workspace/repos/linux";
+    ref = "refs/heads/test/interrupt-on-1924d3a";
+    rev = "e652336c7de8e2122ba318a758848467dd68dc0c";
   },
 }:
 
