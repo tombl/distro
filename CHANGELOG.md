@@ -61,9 +61,12 @@
   `writev()` when present. A flush waits for every earlier write. Storage
   must not touch the arrays it was given after its call settles.
 - **Breaking (kernel ABI):** the `virtio.reset` import takes the address of a
-  word the host sets once a device has finished with guest memory, and the
-  kernel waits for it before reusing that memory. The kernel and
-  `lowland` must be updated together.
+  word the host sets once a device has finished with guest memory, and an irq
+  the host then raises. The kernel waits for it before reusing that memory. The
+  kernel and `lowland` must be updated together.
+- Machines with many disks boot and power off faster. With 100 extra disks,
+  booting takes about 1.7 s instead of 3.6 s, and powering off 0.2 s instead of
+  2.2 s.
 
 ### Fixed
 
