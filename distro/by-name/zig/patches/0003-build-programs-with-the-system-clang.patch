@@ -1,0 +1,357 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 18:24:06 +0800
+Subject: [PATCH] compiler: build wasm32-linux programs with the system's Clang
+
+---
+ lib/compiler/Maker/Watch.zig     |  2 +-
+ lib/std/Target.zig               |  2 +-
+ lib/std/os.zig                   |  2 ++
+ lib/std/zig/LibCInstallation.zig |  6 +++-
+ lib/std/zig/system.zig           |  4 +++
+ src/Compilation.zig              | 19 +++++++++++++
+ src/Compilation/Config.zig       |  6 +++-
+ src/codegen/llvm.zig             | 40 ++++++++++++++++++++++++--
+ src/link/Lld.zig                 | 48 ++++++++++++++++++++++++++++----
+ src/main.zig                     |  6 +++-
+ src/target.zig                   |  9 ++++++
+ 11 files changed, 131 insertions(+), 13 deletions(-)
+
+diff --git a/lib/compiler/Maker/Watch.zig b/lib/compiler/Maker/Watch.zig
+index 563c74a6..50175ff4 100644
+--- a/lib/compiler/Maker/Watch.zig
++++ b/lib/compiler/Maker/Watch.zig
+@@ -39,7 +39,7 @@ const Hash = std.hash.Wyhash;
+ const Cache = std.Build.Cache;
+ 
+ const Os = switch (builtin.os.tag) {
+-    .linux => struct {
++    .linux => if (builtin.link_libc) void else struct {
+         const posix = std.posix;
+ 
+         /// Keyed differently but indexes correspond 1:1 with `dir_table`.
+diff --git a/lib/std/Target.zig b/lib/std/Target.zig
+index 1ad10435..f6ec717d 100644
+--- a/lib/std/Target.zig
++++ b/lib/std/Target.zig
+@@ -104,7 +104,7 @@ pub const Os = struct {
+                 .uefi => ".efi",
+                 .plan9 => arch.plan9Ext(),
+                 else => switch (arch) {
+-                    .wasm32, .wasm64 => ".wasm",
++                    .wasm32, .wasm64 => if (tag == .linux) "" else ".wasm",
+                     .spork8 => ".bin",
+                     else => "",
+                 },
+diff --git a/lib/std/os.zig b/lib/std/os.zig
+index 734941c8..e6b94a05 100644
+--- a/lib/std/os.zig
++++ b/lib/std/os.zig
+@@ -12,6 +12,8 @@ pub const windows = @import("os/windows.zig");
+ /// Returns whether the Zig standard library requires libc in order to interface
+ /// with the operating system on the given target.
+ pub fn targetRequiresLibC(target: *const std.Target) bool {
++    // cc links crt1.o and musl.
++    if (target.cpu.arch == .wasm32 and target.os.tag == .linux and target.abi.isMusl()) return true;
+     if (target.requiresLibC()) return true;
+     return switch (target.os.tag) {
+         .linux => switch (target.cpu.arch) {
+diff --git a/lib/std/zig/LibCInstallation.zig b/lib/std/zig/LibCInstallation.zig
+index 5191bb32..7bfb8467 100644
+--- a/lib/std/zig/LibCInstallation.zig
++++ b/lib/std/zig/LibCInstallation.zig
+@@ -229,7 +229,11 @@ pub fn findNative(gpa: Allocator, io: Io, args: FindNativeOptions) FindError!Lib
+             .freebsd, .netbsd, .openbsd, .dragonfly => self.crt_dir = try gpa.dupe(u8, "/usr/lib"),
+             .linux => {
+                 try self.findNativeCrtDirPosix(gpa, io, args);
+-                try self.findNativeGccDirPosix(gpa, io, args);
++                // GCC, which has crtbegin.o, does not support wasm.
++                if (builtin.cpu.arch.isWasm())
++                    self.cc_dir = try gpa.dupe(u8, self.crt_dir.?)
++                else
++                    try self.findNativeGccDirPosix(gpa, io, args);
+             },
+             else => {},
+         }
+diff --git a/lib/std/zig/system.zig b/lib/std/zig/system.zig
+index 9b8eba1f..d880ab02 100644
+--- a/lib/std/zig/system.zig
++++ b/lib/std/zig/system.zig
+@@ -395,6 +395,10 @@ pub fn resolveTargetQuery(io: Io, query: Target.Query) DetectError!Target {
+         .thumb, .thumbeb => {
+             cpu.features.addFeature(@backingInt(Target.arm.Feature.thumb_mode));
+         },
++        // What the kernel and every C program built for it need.
++        .wasm32 => if (os.tag == .linux) cpu.features.addFeatureSet(Target.wasm.featureSet(&.{
++            .atomics, .bulk_memory, .exception_handling, .mutable_globals, .sign_ext,
++        })),
+         else => {},
+     }
+     updateCpuFeatures(
+diff --git a/src/Compilation.zig b/src/Compilation.zig
+index 46083d98..3c370bde 100644
+--- a/src/Compilation.zig
++++ b/src/Compilation.zig
+@@ -2389,6 +2389,9 @@ pub fn create(gpa: Allocator, arena: Allocator, io: Io, diag: *CreateDiagnostic,
+         comp.c_objects.appendAssumeCapacity(c_object);
+     }
+ 
++    // The system's cc links its own C library and startup code.
++    if (target_util.isWasmLinux(target)) return comp;
++
+     // Add a `Win32Resource` for each `rc_source_files` and one for `manifest_file`.
+     const win32_resource_count =
+         options.rc_source_files.len + @intFromBool(options.manifest_file != null);
+@@ -3214,6 +3217,22 @@ pub fn resolveEmitPathFlush(
+     }
+ }
+ 
++/// Runs one of the system's build tools, such as cc.
++pub fn runSystemTool(comp: *Compilation, arena: Allocator, argv: []const []const u8) link.Error!void {
++    const diags = &comp.link_diags;
++    if (comp.verbose_link) dumpArgv(comp.io, argv) catch |err|
++        return diags.fail("failed to print a command: {t}", .{err});
++    const result = std.process.run(arena, comp.io, .{ .argv = argv }) catch |err| switch (err) {
++        error.OutOfMemory, error.Canceled => |e| return e,
++        else => |e| return diags.fail("failed to run {s}: {t}", .{ argv[0], e }),
++    };
++    switch (result.term) {
++        .exited => |code| if (code == 0) return,
++        else => {},
++    }
++    return diags.fail("{s} failed:\n{s}", .{ argv[0], result.stderr });
++}
++
+ fn flush(comp: *Compilation, arena: Allocator) (Io.Cancelable || Allocator.Error)!void {
+     const io = comp.io;
+     const tid: Zcu.PerThread.Id = .acquire(io);
+diff --git a/src/Compilation/Config.zig b/src/Compilation/Config.zig
+index 3691b1eb..34185360 100644
+--- a/src/Compilation/Config.zig
++++ b/src/Compilation/Config.zig
+@@ -351,6 +351,9 @@ pub fn resolve(options: Options) ResolveError!Config {
+ 
+         if (options.use_llvm) |x| break :b x;
+ 
++        // Our own backend lacks thread-local variables.
++        if (target_util.isWasmLinux(target)) break :b true;
++
+         // If we cannot use LLVM libraries, then our own backends will be a
+         // better default since the LLVM backend can only produce bitcode
+         // and not an object file or executable.
+@@ -371,7 +374,7 @@ pub fn resolve(options: Options) ResolveError!Config {
+     const backend = target_util.zigBackend(target, use_llvm);
+ 
+     if (options.emit_bin and options.have_zcu) {
+-        if (!use_lib_llvm and use_llvm) {
++        if (!use_lib_llvm and use_llvm and !target_util.isWasmLinux(target)) {
+             // Explicit request to use LLVM to produce an object file, but without
+             // using LLVM libraries. Impossible.
+             return error.EmittingBinaryRequiresLlvmLibrary;
+@@ -391,6 +394,7 @@ pub fn resolve(options: Options) ResolveError!Config {
+         }
+ 
+         if (!build_options.have_llvm) {
++            if (target_util.isWasmLinux(target)) break :b use_llvm;
+             if (options.use_lld == true) return error.LldUnavailable;
+             break :b false;
+         }
+diff --git a/src/codegen/llvm.zig b/src/codegen/llvm.zig
+index 69fc2e30..2e42e8b4 100644
+--- a/src/codegen/llvm.zig
++++ b/src/codegen/llvm.zig
+@@ -346,6 +346,30 @@ pub const Object = struct {
+         lto: std.zig.LtoMode,
+     };
+ 
++    fn emitWithSystemClang(o: *Object, bitcode: []const u32, options: EmitOptions) link.Error!void {
++        const comp = o.zcu.comp;
++        const io = comp.io;
++        const diags = &comp.link_diags;
++        var arena_allocator: std.heap.ArenaAllocator = .init(o.gpa);
++        defer arena_allocator.deinit();
++        const arena = arena_allocator.allocator();
++
++        const path = try std.fmt.allocPrint(arena, "{s}.bc", .{options.bin_path.?});
++        Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = @ptrCast(bitcode) }) catch |err|
++            return diags.fail("failed to write '{s}': {t}", .{ path, err });
++        defer Io.Dir.cwd().deleteFile(io, path) catch {};
++        try comp.runSystemTool(arena, &.{
++            "cc",                                                                    "-c",
++            // As in zig_llvm.cpp.
++            if (options.is_debug) "-O0" else if (options.is_small) "-Oz" else "-O3",
++            // Zig and Clang spell the same target differently.
++            "-Wno-override-module",
++            "-x",                                                                    "ir",
++            path,                                                                    "-o",
++            options.bin_path.?,
++        });
++    }
++
+     pub fn emit(o: *Object, pt: Zcu.PerThread, options: EmitOptions) link.Error!void {
+         const zcu = o.zcu;
+         const comp = zcu.comp;
+@@ -551,6 +575,10 @@ pub const Object = struct {
+                 options.post_ir_path == null and options.post_bc_path == null) return;
+ 
+             if (!build_options.have_llvm or !comp.config.use_lib_llvm) {
++                if (options.bin_path != null and options.asm_path == null and options.post_ir_path == null and
++                    options.post_bc_path == null and !options.sanitize_thread and !options.fuzz and
++                    target_util.isWasmLinux(zcu.getTarget()))
++                    return o.emitWithSystemClang(bitcode, options);
+                 return diags.fail("emitting without libllvm not implemented", .{});
+             }
+ 
+@@ -1046,7 +1074,9 @@ pub const Object = struct {
+                 const name_slice = nav.name.toSlice(ip);
+                 if (zcu.getTarget().cpu.arch.isWasm() and nav_ty.zigTypeTag(zcu) == .@"fn") {
+                     if (@"extern".lib_name.toSlice(ip)) |lib_name_slice| {
+-                        if (!std.mem.eql(u8, lib_name_slice, "c")) {
++                        if (!std.mem.eql(u8, lib_name_slice, "c") and
++                            (zcu.getTarget().os.tag != .linux or std.mem.eql(u8, lib_name_slice, "linux")))
++                        {
+                             break :name try o.builder.strtabStringFmt("{s}|{s}", .{ name_slice, lib_name_slice });
+                         }
+                     }
+@@ -2264,7 +2294,13 @@ pub const Object = struct {
+             @panic("TODO: LLVM backend lower async function");
+         }
+ 
+-        if (target.cpu.arch.isWasm()) if (opt_extern) |@"extern"| {
++        // A Linux program imports only from the kernel. The linker finds other
++        // functions in libraries, or reports them.
++        const from_library = target.os.tag == .linux and if (opt_extern) |@"extern"|
++            !std.mem.eql(u8, @"extern".lib_name orelse "", "linux")
++        else
++            false;
++        if (target.cpu.arch.isWasm() and !from_library) if (opt_extern) |@"extern"| {
+             try attributes.addFnAttr(.{ .string = .{
+                 .kind = try o.builder.string("wasm-import-name"),
+                 .value = try o.builder.string(@"extern".name),
+diff --git a/src/link/Lld.zig b/src/link/Lld.zig
+index 2c6b138a..98598873 100644
+--- a/src/link/Lld.zig
++++ b/src/link/Lld.zig
+@@ -265,12 +265,9 @@ pub fn flush(
+     defer sub_prog_node.end();
+ 
+     const comp = lld.base.comp;
+-    const result = if (comp.config.output_mode == .Lib and comp.config.link_mode == .static) r: {
+-        if (!@import("build_options").have_llvm or !comp.config.use_lib_llvm) {
+-            return lld.base.comp.link_diags.fail("using lld without libllvm not implemented", .{});
+-        }
+-        break :r linkAsArchive(lld, arena);
+-    } else switch (lld.ofmt) {
++    const result = if (comp.config.output_mode == .Lib and comp.config.link_mode == .static)
++        linkAsArchive(lld, arena)
++    else switch (lld.ofmt) {
+         .coff => coffLink(lld, arena),
+         .elf => elfLink(lld, arena),
+         .wasm => wasmLink(lld, arena),
+@@ -329,6 +326,21 @@ fn linkAsArchive(lld: *Lld, arena: Allocator) link.Error!void {
+     if (compiler_rt_path) |p| object_files.appendAssumeCapacity(try p.toStringZ(arena));
+     if (ubsan_rt_path) |p| object_files.appendAssumeCapacity(try p.toStringZ(arena));
+ 
++    if (target_util.isWasmLinux(&comp.root_mod.resolved_target.result)) {
++        var argv: std.ArrayList([]const u8) = .empty;
++        try argv.appendSlice(arena, &.{ "ar", "rcs", full_out_path });
++        for (object_files.items) |path| try argv.append(arena, mem.span(path));
++        // ar would keep what is in it.
++        directory.handle.deleteFile(comp.io, base.emit.sub_path) catch |err| switch (err) {
++            error.FileNotFound => {},
++            else => |e| return comp.link_diags.fail("failed to replace '{s}': {t}", .{ full_out_path, e }),
++        };
++        return comp.runSystemTool(arena, argv.items);
++    }
++    if (!@import("build_options").have_llvm or !comp.config.use_lib_llvm) {
++        return comp.link_diags.fail("using lld without libllvm not implemented", .{});
++    }
++
+     if (comp.verbose_link) {
+         std.debug.print("ar rcs {s}", .{full_out_path_z});
+         for (object_files.items) |arg| {
+@@ -1441,6 +1453,30 @@ fn wasmLink(lld: *Lld, arena: Allocator) !void {
+             io,
+             .{},
+         );
++    } else if (target_util.isWasmLinux(target)) {
++        if (comp.config.output_mode == .Lib) return diags.fail("this system has no shared libraries", .{});
++        // It knows the C library, and the memory and exports that the kernel expects.
++        var argv: std.ArrayList([]const u8) = .empty;
++        try argv.appendSlice(arena, &.{
++            "cc", try arena.print("-Wl,-z,stack-size={d}", .{base.stack_size}), "-o", full_out_path,
++        });
++        if (!comp.config.link_libc) try argv.append(arena, "-nostdlib");
++        if (!base.gc_sections) try argv.append(arena, "-Wl,--no-gc-sections");
++        if (comp.config.debug_format == .strip) try argv.append(arena, "-Wl,-s");
++        for (comp.link_inputs) |input| switch (input) {
++            .object, .archive => |file| {
++                if (file.must_link) try argv.append(arena, "-Wl,--whole-archive");
++                try argv.append(arena, try file.path.toString(arena));
++                if (file.must_link) try argv.append(arena, "-Wl,--no-whole-archive");
++            },
++            .dso, .tbd, .res => return diags.fail("cannot link '{f}'", .{input.path()}),
++        };
++        for (comp.c_objects.items) |c_object|
++            try argv.append(arena, try c_object.status.success.object_path.toString(arena));
++        if (zcu_obj_path) |path| try argv.append(arena, try path.toString(arena));
++        // Helpers that Clang's own library lacks, such as those for f80.
++        try argv.append(arena, try comp.dirs.zig_lib.join(arena, &.{ "prebuilt", "libcompiler_rt.a" }));
++        try comp.runSystemTool(arena, argv.items);
+     } else {
+         // Create an LLD command line and invoke it.
+         var argv = std.array_list.Managed([]const u8).init(gpa);
+diff --git a/src/main.zig b/src/main.zig
+index 7d9d7e8e..4770230e 100644
+--- a/src/main.zig
++++ b/src/main.zig
+@@ -5091,9 +5091,13 @@ fn jitCmdInner(
+     var child_argv: std.ArrayList([]const u8) = .empty;
+     try child_argv.ensureUnusedCapacity(arena, (args.len - args_i) + 6);
+ 
++    // Compiling these takes minutes in a guest, so the package has them ready.
++    const prebuilt = try dirs.zig_lib.join(arena, &.{ "prebuilt", options.cmd_name });
+     // We want to release all the locks before executing the child process, so we make a nice
+     // big block here to ensure the cleanup gets run when we extract out our argv.
+-    {
++    if (Io.Dir.cwd().access(io, prebuilt, .{})) |_| {
++        child_argv.appendAssumeCapacity(prebuilt);
++    } else |_| {
+         const main_mod_paths: Module.CreateOptions.Paths = .{
+             .root = try .fromRoot(arena, dirs, .zig_lib, "compiler"),
+             .root_src_path = options.root_src_path,
+diff --git a/src/target.zig b/src/target.zig
+index 6234c11a..4cbb9fc3 100644
+--- a/src/target.zig
++++ b/src/target.zig
+@@ -114,7 +114,14 @@ pub fn alwaysSingleThreaded(target: *const std.Target) bool {
+     return false;
+ }
+ 
++/// This target's compiler has no LLVM in it. Zig writes the bitcode, and the
++/// system's Clang makes an object of it and links the program.
++pub fn isWasmLinux(target: *const std.Target) bool {
++    return target.cpu.arch == .wasm32 and target.os.tag == .linux;
++}
++
+ pub fn defaultSingleThreaded(target: *const std.Target) bool {
++    if (isWasmLinux(target)) return false;
+     switch (target.cpu.arch) {
+         .wasm32, .wasm64 => return true,
+         else => {},
+@@ -443,6 +450,7 @@ pub fn defaultCompilerRtOptimizeMode(target: *const std.Target) std.lang.Optimiz
+ }
+ 
+ pub fn canBuildLibCompilerRt(target: *const std.Target) enum { no, yes, llvm_only } {
++    if (isWasmLinux(target)) return .no; // The package has it ready.
+     switch (target.os.tag) {
+         .plan9 => return .no,
+         else => {},
+@@ -478,6 +486,7 @@ pub fn canBuildLibUbsanRt(target: *const std.Target) enum { no, yes, llvm_only,
+ /// Whether libzigc can fill-in the gaps of an existing libc
+ /// or *is* the libc of the target.
+ pub fn wantsZigC(target: *const std.Target, link_mode: std.lang.LinkMode) bool {
++    if (isWasmLinux(target)) return false; // The system's cc links musl.
+     return (target.isMuslLibC() and link_mode == .static) or target.isWasiLibC() or target.isMinGW();
+ }
+ 
