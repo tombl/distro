@@ -1,4 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FSError, fileSystemDevice } from "../machine/index.ts";
+import { NodeFS } from "../node/fs.ts";
 import { SeekMode, SystemError } from "./index.ts";
 import { guest_test } from "../../test/guest.ts";
 import { pattern_bytes } from "../../test/helpers.ts";
@@ -133,4 +138,31 @@ guest_test("filesystem", async (t, fixture) => {
 
   await fs.remove(directory, { recursive: true });
   await assert.rejects(fs.stat(directory));
+});
+
+guest_test("reports why a write failed, not that closing failed too", async (_t, fixture) => {
+  let full = true;
+  class FailingFS extends NodeFS {
+    override async write(...args: Parameters<NodeFS["write"]>) {
+      if (full) throw new FSError("ENOSPC");
+      return super.write(...args);
+    }
+    override async flush() {
+      throw new FSError("EIO");
+    }
+  }
+  const shared = await mkdtemp(join(tmpdir(), "lowland-failing-"));
+  try {
+    const guest = await fixture.spawn([
+      fileSystemDevice(new FailingFS(shared), { tag: "failing", cache: false }),
+    ]);
+    await guest.fs.mkdir("/tmp/failing");
+    await guest.mount("failing", "/tmp/failing", { type: "virtiofs" });
+    const write = () => guest.fs.writeTextFile("/tmp/failing/file", "text");
+    await assert.rejects(write, { code: "ENOSPC" });
+    full = false;
+    await assert.rejects(write, { code: "EIO" });
+  } finally {
+    await rm(shared, { recursive: true });
+  }
 });

@@ -267,7 +267,11 @@ export interface VsockDevice extends Device {
   connect(
     port: number,
     options?: {
-      /** Connection timeout in milliseconds. Defaults to 5000. */
+      /**
+       * Connection timeout in milliseconds. Defaults to 5000 until the guest
+       * first answers, and to none after that: a guest whose programs keep
+       * every CPU busy answers late.
+       */
       timeoutMs?: number;
     },
   ): Promise<VsockConnection>;
@@ -304,6 +308,7 @@ class VirtioVsock extends VirtioDevice {
   readonly #listeners = new Map<number, VsockListenerState>();
   readonly #local_ports = new Set<number>();
   #local_port_last = 0;
+  #guest_answered = false;
 
   constructor(guest_cid: bigint) {
     const config = new Uint8Array(VsockConfig.size);
@@ -501,6 +506,7 @@ class VirtioVsock extends VirtioDevice {
         this.#flush();
         break;
       case 1:
+        this.#guest_answered = true;
         for (const chain of queue) {
           const { header, payload } = read_tx_packet(chain);
           this.#handle_tx_packet(header, payload);
@@ -514,6 +520,7 @@ class VirtioVsock extends VirtioDevice {
 
   protected reset() {
     this.#rx.reset();
+    this.#guest_answered = false;
     this.#pending.length = 0;
     for (const state of this.#connections.values()) {
       if (!state.connected) {
@@ -556,20 +563,26 @@ class VirtioVsock extends VirtioDevice {
     this.#rx.close();
   }
 
-  connect(port: number, { timeoutMs = 5000 }: { timeoutMs?: number } = {}) {
+  // The kernel cannot interrupt a program that computes, so a late answer from a
+  // guest that is up doesn't mean that it is gone.
+  connect(
+    port: number,
+    { timeoutMs = this.#guest_answered ? undefined : 5000 }: { timeoutMs?: number } = {},
+  ) {
     if (this.stopped) {
       return Promise.reject(new Error("vsock device is closed"));
     }
     const { key, controller } = this.#connection(this.#allocate_port(), port);
 
     const promise = new Promise<VsockConnection>((resolve, reject) => {
-      const timeout = setTimeout(() => {
+      const time_out = () => {
         this.#send(controller, VsockOp.RST, 0, new Uint8Array(), 0);
         const state = this.#connections.get(key);
         if (state) this.#remove(key, state);
         controller.close_from_peer();
         reject(new Error(`timed out connecting to guest vsock port ${port}`));
-      }, timeoutMs);
+      };
+      const timeout = timeoutMs !== undefined ? setTimeout(time_out, timeoutMs) : undefined;
 
       this.#connections.set(key, {
         controller,

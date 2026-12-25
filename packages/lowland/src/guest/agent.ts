@@ -23,7 +23,12 @@ import type { ChildProcess, CommandStatus } from "./process.ts";
 let agent_image: Promise<Uint8Array<ArrayBuffer>> | undefined;
 
 function load_agent_image() {
-  return (agent_image ??= platform.read(new URL("../../agent.img", import.meta.url)));
+  const url = new URL("../../agent.img", import.meta.url);
+  return (agent_image ??= platform.read(url).catch((error: unknown) => {
+    // Let the next boot try again.
+    agent_image = undefined;
+    throw error;
+  }));
 }
 
 async function agent_device() {

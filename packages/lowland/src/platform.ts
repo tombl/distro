@@ -49,6 +49,8 @@ interface Platform {
   exit(): void;
   /** Returns a function that stops listening. */
   listen(endpoint: Endpoint, handlers: EndpointHandlers): () => void;
+  /** Whether machine/webkit-memories.ts has a crash to work around. */
+  readonly growth_can_crash: boolean;
 }
 
 const as_error = (value: unknown, fallback: string) =>
@@ -58,6 +60,16 @@ async function fetch_ok(url: URL): Promise<Response> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`failed to load ${url}: ${response.status}`);
   return response;
+}
+
+/** Whether a browser is WebKit older than Safari 27.3, or WebKit of an unknown version. */
+export function is_webkit_before_27_3(user_agent: string): boolean {
+  // Chromium names AppleWebKit too. Every other browser that does is WebKit.
+  if (!user_agent.includes("AppleWebKit/") || /Chrom(e|ium)\//.test(user_agent)) return false;
+  // Some iOS browsers, web views and pages installed on the home screen leave
+  // out the version, so they count as older even on 27.3 and later.
+  const [, major, minor] = /\bVersion\/(\d+)\.(\d+)/.exec(user_agent) ?? [];
+  return !(Number(major) > 27 || (Number(major) === 27 && Number(minor) >= 3));
 }
 
 const web: Platform = {
@@ -97,6 +109,7 @@ const web: Platform = {
       target.removeEventListener("error", on_error);
     };
   },
+  growth_can_crash: is_webkit_before_27_3(globalThis.navigator?.userAgent ?? ""),
 };
 
 // The parts of Node used here, typed by hand so that the types of a library
@@ -151,6 +164,7 @@ function node(process: NodeProcess): Platform {
         emitter.off("error", on_error);
       };
     },
+    growth_can_crash: false,
   };
 }
 

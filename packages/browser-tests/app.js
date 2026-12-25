@@ -77,6 +77,31 @@ globalThis.bootSmoke = () =>
     return { ...result, machineClosed: true };
   });
 
+globalThis.filesAndProcesses = () =>
+  withGuest(async (guest) => {
+    // What `await using` calls once esbuild or Babel compiled it.
+    const dispose = (object) => object[Symbol.for("Symbol.asyncDispose")]();
+
+    await guest.fs.writeTextFile("/tmp/a", "contents");
+    await guest.fs.copyFile("/tmp/a", "/tmp/b");
+    await guest.fs.truncate("/tmp/b", 4);
+    const names = [];
+    for await (const { name } of guest.fs.readDir("/tmp")) names.push(name);
+
+    const file = await guest.fs.open("/tmp/b");
+    const text = await new Response(file.readable).text();
+    await dispose(file);
+
+    const child = await guest.exec(["sleep", "1000"]);
+    await dispose(child);
+    return {
+      names,
+      text,
+      path: await guest.fs.realPath("/tmp/b"),
+      signal: (await child.status).signal,
+    };
+  });
+
 globalThis.opfsWorkerDiskRoundTrip = async () => {
   const directory = await navigator.storage.getDirectory();
   const name = "virtio-worker-round-trip.img";
@@ -208,8 +233,11 @@ globalThis.execReservations = (depth) =>
     while (!stdout.includes("ready") && (await read()));
     // Only the last image is live now. Exec used to leave every earlier
     // image's memory reachable from the process's worker, which Chromium
-    // never collects, so the chain held one reservation per exec.
-    const during = await memoryHeadroom();
+    // never collects, so the chain held one reservation per exec. A worker
+    // that ended a moment ago may still be giving its reservation back.
+    const deadline = performance.now() + 10_000;
+    let during = await memoryHeadroom();
+    while (before - during > 2 && performance.now() < deadline) during = await memoryHeadroom();
     await child.stdin.close();
     while (await read());
     return { before, during, status: await child.status, stdout, stderr: await stderr };
@@ -363,6 +391,8 @@ globalThis.schedulerHandoffStress = () => runInstalledSystem("/scheduler-handoff
 globalThis.remoteMemoryProtocol = () => runInstalledSystem("/remote-vm.erofs", 2);
 
 globalThis.posixSpawnHandoffStress = () => runInstalledSystem("/posix-spawn-stress.erofs", 1);
+
+globalThis.growWhileThreadsEnd = () => runInstalledSystem("/grow-while-threads-end.erofs", 4);
 
 globalThis.opfsVirtioFileSystem = async () => {
   const storage = await navigator.storage.getDirectory();

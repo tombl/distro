@@ -235,6 +235,21 @@ EOF
 [[ $cat_output == "external here-document" ]] ||
   fail "here-document redirected to external command"
 
+# When a child cannot expand its redirection, it must fail with a message and
+# not die of a signal.
+# shellcheck disable=SC2154 # The variable is unset on purpose.
+cat 2>/tmp/bash-heredoc-error <<EOF
+${unset_variable?no value}
+EOF
+heredoc_error_status=$?
+[[ $heredoc_error_status -eq 1 && $(</tmp/bash-heredoc-error) == *"no value" ]] ||
+  fail "here-document that cannot expand: status=$heredoc_error_status"
+
+(:) 2>/tmp/bash-subshell-error <"${unset_variable?no value}"
+subshell_error_status=$?
+[[ $subshell_error_status -eq 1 && $(</tmp/bash-subshell-error) == *"no value" ]] ||
+  fail "subshell redirection that cannot expand: status=$subshell_error_status"
+
 (
   trap 'printf "%s\n" exit-trap >/tmp/bash-exit-trap' EXIT
   :

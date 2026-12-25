@@ -144,7 +144,18 @@ assert lib.assertMsg (fails [
   consumer
 ]) "mkImage resolved a virtual dependency without its provider";
 {
-  inherit resolver;
+  resolver =
+    pkgs.runCommand "image-resolver-check"
+      {
+        nativeBuildInputs = [ pkgs.erofs-utils ];
+      }
+      ''
+        fsck.erofs --extract=root ${resolver}
+        # Dependencies are absent, so they go when nothing needs them.
+        printf '%s\n' mkimage-check-consumer mkimage-check-provider |
+          diff - root/etc/apk/world
+        touch $out
+      '';
   modes =
     pkgs.runCommand "image-modes-check"
       {

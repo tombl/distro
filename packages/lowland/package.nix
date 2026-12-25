@@ -25,6 +25,7 @@ let
     pkgs.nodejs_26
     pkgs.pnpmConfigHook
     node-workspace.pnpm
+    pkgs.wasm-tools
   ];
 
   # The machine and its devices alone. vm-test boots kernels through it, so
@@ -38,10 +39,12 @@ let
       "packages/lowland/src/bluetooth"
       "packages/lowland/src/bytes"
       "packages/lowland/src/devices"
+      "packages/lowland/src/disposal.ts"
       "packages/lowland/src/machine"
       "packages/lowland/src/platform.ts"
       "packages/lowland/src/virtio"
       "packages/lowland/tsconfig.json"
+      "packages/lowland/wat.js"
       "tsconfig.base.json"
     ];
     env.CI = "true";
@@ -75,6 +78,7 @@ let
       "packages/lowland/README.md"
       "packages/lowland/src"
       "packages/lowland/tsconfig.json"
+      "packages/lowland/wat.js"
       "scripts/pack-package.mjs"
       "tsconfig.base.json"
     ];
@@ -109,7 +113,11 @@ let
       "scripts/lint-rules.ts"
     ];
     built = { };
-    nativeBuildInputs = [ pkgs.wasm-tools ];
+    nativeBuildInputs = [
+      # A test holds a file lease, which Node cannot take.
+      pkgs.python3
+      pkgs.wasm-tools
+    ];
     assets = test-assets.select [
       "agent.img"
       "boot.cpio"

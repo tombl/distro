@@ -14,6 +14,18 @@ test("boots the packaged guest, runs uname, and closes cleanly", async ({ page }
   expect(result.machineClosed).toBe(true);
 });
 
+for (const file of ["vmlinux.wasm", "agent.img"]) {
+  test(`boots after ${file} failed to download`, async ({ page }) => {
+    await page.route(`**/${file}`, (route) => route.abort(), { times: 1 });
+    await page.goto("/");
+    await expect.poll(() => page.evaluate(() => typeof globalThis.bootSmoke)).toBe("function");
+
+    await expect(page.evaluate(() => globalThis.bootSmoke())).rejects.toThrow();
+    const result = await page.evaluate(() => globalThis.bootSmoke());
+    expect(result.status.success).toBe(true);
+  });
+}
+
 test("hands CPUs between wasm workers under load", async ({ page }) => {
   page.on("console", (message) => console.log(`[browser] ${message.text()}`));
   page.on("pageerror", (error) => console.error(`[browser] ${error.stack ?? error}`));

@@ -95,6 +95,13 @@ let
     contents = [ posixSpawnStressPackage ];
   };
 
+  growWhileThreadsEndPackage = buildInit "basic-init-grow-while-threads-end" "tests/grow-while-threads-end.c";
+  growWhileThreadsEndDisk = vm-test.testDisk {
+    name = "basic-init-grow-while-threads-end";
+    init = "${growWhileThreadsEndPackage}/bin/init";
+    contents = [ growWhileThreadsEndPackage ];
+  };
+
   posixSpawnStressCheck = installedCheck {
     name = "posix-spawn-stress";
     heavy = true;
@@ -109,11 +116,11 @@ let
   moduleDefinedMemory =
     pkgs.runCommand "module-defined-memory.wasm"
       {
-        nativeBuildInputs = [ pkgs.wabt ];
+        nativeBuildInputs = [ pkgs.wasm-tools ];
       }
       ''
         mkdir -p $out/bin
-        wat2wasm ${./tests/module-defined-memory.wat} -o $out/bin/module-defined-memory
+        wasm-tools parse ${./tests/module-defined-memory.wat} -o $out/bin/module-defined-memory
         chmod 0755 $out/bin/module-defined-memory
       '';
 
@@ -125,13 +132,13 @@ let
   vforkExecModules =
     pkgs.runCommand "vfork-exec-modules"
       {
-        nativeBuildInputs = [ pkgs.wabt ];
+        nativeBuildInputs = [ pkgs.wasm-tools ];
       }
       ''
         mkdir -p $out/bin
-        wat2wasm --enable-threads ${./tests/data-past-memory.wat} -o $out/bin/data-past-memory
-        wat2wasm --enable-threads ${./tests/start-syscall.wat} -o $out/bin/start-syscall
-        wat2wasm --enable-threads ${./tests/start-trap.wat} -o $out/bin/start-trap
+        wasm-tools parse ${./tests/data-past-memory.wat} -o $out/bin/data-past-memory
+        wasm-tools parse ${./tests/start-syscall.wat} -o $out/bin/start-syscall
+        wasm-tools parse ${./tests/start-trap.wat} -o $out/bin/start-trap
         chmod 0755 $out/bin/*
       '';
 
@@ -179,7 +186,12 @@ let
 in
 (buildInitWith "basic-init" "init.c" "").overrideAttrs (old: {
   passthru = (old.passthru or { }) // {
-    inherit posixSpawnStressDisk remoteMemoryDisk schedulerHandoffDisk;
+    inherit
+      growWhileThreadsEndDisk
+      posixSpawnStressDisk
+      remoteMemoryDisk
+      schedulerHandoffDisk
+      ;
     tests = {
       auxv = installedCheck { name = "auxv"; };
       boot = installedCheck { name = "boot"; };
@@ -271,6 +283,10 @@ in
       };
       user-memory-growth = installedCheck { name = "user-memory-growth"; };
       user-memory-rlimit = installedCheck { name = "user-memory-rlimit"; };
+      user-value-atomic = installedCheck {
+        name = "user-value-atomic";
+        cpus = 2;
+      };
       vfork-exec = vforkExecCheck "vfork-exec" 1;
       vfork-exec-smp = vforkExecCheck "vfork-exec-smp" 2;
       vsock = installedCheck { name = "vsock"; };

@@ -102,6 +102,10 @@ let
         # would otherwise make filesystem images impure and non-relocatable.
         rm "$root/var/log/apk.log"
 
+        # apk records the versions asked for above. Left there, they would pin
+        # the packages, so that a booted guest could never upgrade them.
+        sed -i 's/=.*//' "$root/etc/apk/world"
+
         # Product configuration is layered on the installed packages after the
         # install; image encoding applies root ownership to the whole tree.
         # Sources come from the store without write permission, so copied

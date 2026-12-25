@@ -10,6 +10,7 @@ import {
 } from "./plugin.ts";
 import type { Device } from "./device.ts";
 import { assert, unreachable } from "../assert.ts";
+import { asyncDispose, dispose } from "../disposal.ts";
 import { read_wasm_memories } from "./wasm_binary.ts";
 import { VirtioBus } from "./bus.ts";
 import {
@@ -76,7 +77,13 @@ async function read_resources() {
 }
 
 let resources: ReturnType<typeof read_resources> | undefined;
-const load_resources = () => (resources ??= read_resources());
+function load_resources() {
+  return (resources ??= read_resources().catch((error: unknown) => {
+    // Let the next boot try again.
+    resources = undefined;
+    throw error;
+  }));
+}
 
 const PAGE_SIZE = 0x10000;
 // Leave the final wasm32 page out so the physical-memory size fits in u32.
@@ -376,6 +383,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         read: unavailable,
         write: unavailable,
         write_zeroes: unavailable,
+        put: unavailable,
+        get: unavailable,
         futex_atomic_op: unavailable,
         futex_atomic_cmpxchg: unavailable,
       },
@@ -393,8 +402,8 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
       memory: wasm_memory,
       closed: closed_promise.promise,
       close,
-      [Symbol.dispose]: close,
-      async [Symbol.asyncDispose]() {
+      [dispose]: close,
+      async [asyncDispose]() {
         close();
         await closed_promise.promise;
       },

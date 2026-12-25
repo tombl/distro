@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import trap from "./trap.wat.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
 
 export interface Instance extends WebAssembly.Instance {
@@ -223,6 +224,10 @@ export interface Imports {
     read(to: number, from: number, n: number): number;
     write(to: number, from: number, n: number): number;
     write_zeroes(to: number, n: number): number;
+    /** Writes an aligned value of 1, 2 or 4 bytes in one access. */
+    put(to: number, value: number, size: number): number;
+    /** Reads an aligned value of 1, 2 or 4 bytes in one access. */
+    get(value: number, from: number, size: number): number;
     futex_atomic_op(oldval: number, uaddr: number, op: number, oparg: number): number;
     futex_atomic_cmpxchg(
       oldval: number,
@@ -248,16 +253,7 @@ export interface Imports {
 // A JS value thrown through a guest built with wasm exception handling can be
 // caught by C++ catch (...) or a cleanup pad. A real wasm trap retains its
 // uncatchable status when rethrown from a host import.
-const halt_trap = new WebAssembly.Instance(
-  new WebAssembly.Module(
-    Uint8Array.from([
-      // (module (func (export "trap") unreachable))
-      0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x04, 0x01, 0x60, 0x00, 0x00, 0x03,
-      0x02, 0x01, 0x00, 0x07, 0x08, 0x01, 0x04, 0x74, 0x72, 0x61, 0x70, 0x00, 0x00, 0x0a, 0x05,
-      0x01, 0x03, 0x00, 0x00, 0x0b,
-    ]),
-  ),
-).exports.trap as () => void;
+const halt_trap = new WebAssembly.Instance(new WebAssembly.Module(trap)).exports.trap as () => void;
 
 export function create_halt_error(label: string): WebAssembly.RuntimeError {
   try {
