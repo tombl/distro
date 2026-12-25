@@ -1,0 +1,48 @@
+name: Compare builds with and without the compiler cache
+on:
+  push:
+    branches: [check/ccache]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    name: ${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ["bash","btop","coreutils","curl","diffutils","dropbear","e2fsprogs","file","findutils","gawk","git","grep","jq","less","ncurses","openssl","perl","python3","quickjs","readline","sed","socat","sqlite3","tar","util-linux","vim","zstd"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      # The run whose packages and seeds these builds start from.
+      RUN: "51805987715"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: bootstrap
+          path: ${{ runner.temp }}/bootstrap
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: ${{ runner.temp }}
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - run: |
+          tar -xf "$RUNNER_TEMP/bootstrap/bootstrap.tar.zst"
+          node packages/lowland/ci/packages.ts seed bootstrap
+          mkdir "$RUNNER_TEMP/finished" "$RUNNER_TEMP/work"
+          tar -xf "$RUNNER_TEMP/packages.tar.zst" -C "$RUNNER_TEMP/finished"
+          node packages/lowland/ci/compare-ccache.ts ${{ matrix.package }} "$RUNNER_TEMP/finished" "$RUNNER_TEMP/work"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ccache-${{ matrix.package }}
+          path: ${{ runner.temp }}/work/result.md
