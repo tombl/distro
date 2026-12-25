@@ -54,6 +54,18 @@ grep -q 'does not support compiling C objects' errors || fail "wrong zig cc erro
 if zig build-exe mixed.zig -lc 2>errors; then fail "a missing function was accepted"; fi
 grep -q 'undefined symbol: add' errors || fail "wrong missing function error: $(cat errors)"
 
+# A library found with -l, whose functions name it as theirs.
+echo 'int seven(void) { return 7; }' >seven.c
+cc -c seven.c -o seven.o && ar rcs libseven.a seven.o || fail "building a C library failed"
+cat >system.zig <<'EOF'
+extern "seven" fn seven() c_int;
+
+pub fn main() !void {
+    if (seven() != 7) return error.WrongNumber;
+}
+EOF
+zig run system.zig -L. -lseven -lc || fail "zig run with -lseven exited with $?"
+
 # A static library, for a C program.
 echo 'export fn twice(n: c_int) c_int { return n * 2; }' >twice.zig
 echo 'int twice(int); int main(void) { return twice(21) != 42; }' >use.c
