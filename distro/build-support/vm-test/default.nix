@@ -184,6 +184,7 @@ let
       contents ? [ ],
       files ? { },
       format ? "erofs",
+      size ? "256M",
     }:
     let
       fixtureName = lib.replaceStrings [ "_" ] [ "-" ] name;
@@ -196,7 +197,7 @@ let
     mkImage {
       name = "${fixtureName}-system";
       packages = contents;
-      inherit format;
+      inherit format size;
       files = files // {
         "/init" = {
           source = init;
@@ -239,12 +240,18 @@ let
       files ? { },
       cpus ? 1,
       disks ? [ ],
+      size ? "256M",
     }:
     let
       fixtureName = lib.replaceStrings [ "_" ] [ "-" ] name;
       rootDisk = testDisk {
         name = "${fixtureName}-test";
-        inherit contents files init;
+        inherit
+          contents
+          files
+          init
+          size
+          ;
         # Package checks are disposable machines and commonly exercise writes
         # to /etc, /root, and /var. Keep production image policy separate from
         # this mutable test fixture.
