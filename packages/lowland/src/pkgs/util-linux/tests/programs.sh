@@ -148,6 +148,8 @@ exec 9>&-
 [ "$((irqtop_term_end - irqtop_term_start))" -lt 1000 ] ||
   fail "irqtop did not exit promptly on SIGTERM"
 
+/usr/libexec/util-linux-tests/test_fd_events || fail "signalfd/timerfd syscall probe"
+
 # waitpid waits on pidfds through epoll and times out on a timerfd.  Exercise
 # success, timeout precision, an interrupted wait, multi-process count, and
 # the documented zero-timeout spelling (which disables the timeout).

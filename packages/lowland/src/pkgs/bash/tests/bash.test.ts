@@ -27,7 +27,7 @@ test("bash runs scripts", async (t) => {
     ["a missing command", "missing 2>/dev/null; echo $?", "127\n"],
     ["a substitution", "x=1; y=$(x=2; echo inner); echo $x $y", "1 inner\n"],
     ["a subshell", "x=1; (x=2; echo $x); echo $x", "2\n1\n"],
-    ["a subshell in the background", "x=1; (exit 3) & wait $!; echo $?", "3\n"],
+    ["a subshell in the background", "x=1; (x=2; exit 3) & wait $!; echo $? $x", "3 1\n"],
     ["a builtin in the background", "x=1; x=2 & wait $!; echo $x", "1\n"],
     ["a pipeline", "printf 'b\\na\\n' | sort | while read -r x; do echo $x; done", "a\nb\n"],
     ["a pipeline's status", "set -o pipefail; false | true; echo $?", "1\n"],
