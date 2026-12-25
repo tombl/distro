@@ -13,7 +13,15 @@ import { type ImageDirectory, writeImage } from "../src/erofs.ts";
 import { guestAgent } from "../src/guest/index.ts";
 import { blockDevice, bootMachine, consoleDevice, entropyDevice } from "../src/machine/index.ts";
 import * as pkgs from "../src/pkgs/index.ts";
-import { compile, install, type Recipe } from "../src/pkgs/lib/index.ts";
+import {
+  apk,
+  closure,
+  compile,
+  install,
+  pkg,
+  type Recipe,
+  repository,
+} from "../src/pkgs/lib/index.ts";
 import { utilLinuxTests } from "../src/pkgs/util-linux/recipe.ts";
 import { closed_input, console_output } from "./helpers.ts";
 
@@ -43,8 +51,18 @@ function program(source: string, libraries: readonly Recipe[], flags: string) {
   );
 }
 
-const { bash, btop, bzip2, caCertificates, coreutils, curl, diffutils, dropbear, erofsUtils } =
-  pkgs;
+const {
+  apkTools,
+  bash,
+  btop,
+  bzip2,
+  caCertificates,
+  coreutils,
+  curl,
+  diffutils,
+  dropbear,
+  erofsUtils,
+} = pkgs;
 const { findutils, gawk, git, grep, jq, less, lua, make, ncurses, openssl, patch, python3 } = pkgs;
 const { quickjs, readline, sed, socat, sqlite3, tar, utilLinux, vim, xz, zlib, zstd } = pkgs;
 
@@ -53,7 +71,27 @@ const util_linux: Setup = {
   files: { "/": utilLinuxTests() },
 };
 
+/** An APK that has a script for apk to run. */
+const scripted = apk(
+  pkg(() => ({
+    name: "apk-script-test",
+    version: "1",
+    description: "Test of scripts in packages",
+    license: "MIT",
+    files: tree({ "/share/apk-script-test/payload": file("") }),
+  }))(),
+  { scripts: { "post-install": run("apk-tools/tests/post-install.sh") } },
+);
+
 const SETUPS: Readonly<Record<string, Setup>> = {
+  "apk-tools/install": {
+    packages: [apkTools, caCertificates],
+    files: { "/repo": repository([jq(), lua()], { "apk-script-test-1-r0.apk": scripted }) },
+  },
+  "apk-tools/userland": {
+    packages: [apkTools, caCertificates],
+    files: { "/repo": repository(closure([bash, coreutils, pkgs.file, openssl, utilLinux])) },
+  },
   "bash/smoke": {
     packages: [ncurses, bash],
     files: { "/tests/bash-functional-test.sh": run("bash/tests/functional-test.sh") },
@@ -171,14 +209,16 @@ ln -snf /proc/self/fd/2 /dev/stderr
 
 const chosen = process.env.PACKAGES?.split(" ");
 for (const [name, { packages, files = {}, disks = [] }] of Object.entries(SETUPS)) {
-  const [pkg, script] = name.split("/") as [string, string];
-  if (chosen && !chosen.includes(pkg)) continue;
+  const [name_of_package, script] = name.split("/") as [string, string];
+  if (chosen && !chosen.includes(name_of_package)) continue;
   test(name, async () => {
     const root = merge(
       install([pkgs.busybox, ...packages]),
       tree(files),
       tree({
-        "/test.sh": run(`${pkg}/tests/${script.endsWith(".sh") ? script : `${script}-test.sh`}`),
+        "/test.sh": run(
+          `${name_of_package}/tests/${script.endsWith(".sh") ? script : `${script}-test.sh`}`,
+        ),
         "/vm-test-setup-dev-fd": file(DEVICE_LINKS, { mode: 0o755 }),
         ...Object.fromEntries(
           ["dev", "mnt", "proc", "root", "run", "sys", "tmp"].map((path) => [`/${path}`, tree({})]),
