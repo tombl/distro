@@ -29,8 +29,8 @@ unless `--limit` gives more. In a guest a subshell takes 4 ms to start instead o
 0.1 ms, so tests that start thousands need `--limit 600`.
 
 A result of `flaky` in `expected.tsv` isn't checked. `missing` is a
-test that gave no result, such as one after its script was killed. sed, bash, grep and
-findutils have run in a guest. The others have only run natively, so
+test that gave no result, such as one after its script was killed. sed, bash, grep,
+findutils and BusyBox have run in a guest. The others have only run natively, so
 their differences are not listed yet.
 
 ## Causes
@@ -42,3 +42,7 @@ Most likely to matter to a script first.
 | redirection | A redirection that can't expand, such as `cat <<<${X?message}`, crashes the shell. #617 fixed it on main. This goes when the recipe has that patch. |
 | speed | It starts hundreds or thousands of processes, and is killed at the time limit. |
 | stack | A program that runs out of stack is killed by a signal, and doesn't say "stack overflow": `sigaltstack()` is missing. |
+| pages | It expects pages of 4 KiB. Ours are 64 KiB, and a file in a tmpfs takes whole pages. |
+| tools | coreutils' `hostname` comes before BusyBox's in the `PATH`, and has no `-s`. |
+| long | It is only for a `long` of 64 bits. |
+| agent | It expects one process called `init`. The guest agent has three. |
