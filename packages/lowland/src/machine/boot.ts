@@ -220,6 +220,7 @@ export async function bootMachine(options: BootMachineOptions): Promise<Machine>
         "rng-seed": crypto.getRandomValues(new Uint8Array(64)),
         bootargs: `console=hvc0 ${args.join(" ")}`,
         ncpus: options.cpus,
+        ...(platform.sleep_can_hang && { "limit-sleep": undefined }),
       },
       aliases: {},
       memory: {

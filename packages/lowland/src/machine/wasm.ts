@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import { platform } from "../platform.ts";
+import { let_collection_finish } from "./collection.ts";
 import trap from "./trap.wat.ts";
 import { read_wasm_function_imports } from "./wasm_binary.ts";
 
@@ -351,8 +352,10 @@ export function kernel_imports({
         WebKit works out the origin from the wall clock on each read. That
         keeps the time right after the computer slept, which stops now().
       */
+      const now = clock.now();
+      if (platform.sleep_can_hang) let_collection_finish(now);
       const origin = platform.time_origin_moves ? clock.timeOrigin : time_origin;
-      return BigInt(Math.round((clock.now() + origin) * 200)) * 5000n;
+      return BigInt(Math.round((now + origin) * 200)) * 5000n;
     },
 
     get_stacktrace: (buf, size) => {

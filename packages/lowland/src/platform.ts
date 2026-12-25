@@ -52,6 +52,8 @@ interface Platform {
   listen(endpoint: Endpoint, handlers: EndpointHandlers): () => void;
   /** Whether machine/webkit-memories.ts has a crash to work around. */
   readonly growth_can_crash: boolean;
+  /** Whether machine/collection.ts has a hang to work around. */
+  readonly sleep_can_hang: boolean;
   /** Whether performance.timeOrigin follows the wall clock instead of staying fixed. */
   readonly time_origin_moves: boolean;
 }
@@ -119,6 +121,8 @@ const web: Platform = {
     };
   },
   growth_can_crash: is_webkit_before_27_3(user_agent),
+  // No version of WebKit is known to fix this. Safari 27.3 still hangs.
+  sleep_can_hang: is_webkit(user_agent),
   time_origin_moves: is_webkit(user_agent),
 };
 
@@ -175,6 +179,7 @@ function node(process: NodeProcess): Platform {
       };
     },
     growth_can_crash: false,
+    sleep_can_hang: false,
     time_origin_moves: false,
   };
 }

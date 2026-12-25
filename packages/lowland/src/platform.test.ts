@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { is_webkit_before_27_3 } from "./platform.ts";
+import { is_webkit_before_27_3, platform } from "./platform.ts";
 
 const webkit = "AppleWebKit/605.1.15 (KHTML, like Gecko)";
 const chromium = "AppleWebKit/537.36 (KHTML, like Gecko)";
@@ -24,4 +24,8 @@ test("finds WebKit older than Safari 27.3 by its user agent", () => {
   ] as const) {
     assert.equal(is_webkit_before_27_3(user_agent), expected, user_agent);
   }
+});
+
+test("does not limit how long threads sleep in Node", () => {
+  assert.equal(platform.sleep_can_hang, false);
 });
