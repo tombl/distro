@@ -41,7 +41,13 @@ const [shard, shards] = options.shard.split("/").map(Number) as [number, number]
 if (!(shard >= 1 && shard <= shards)) throw new Error("--shard takes I/N, such as 1/4");
 
 /** Seconds before run.sh kills a test. A guest is slower. */
-const LIMIT = Number(options.limit ?? (options.native ? 90 : 120));
+const LIMIT = Number(options.limit ?? (options.native ? 90 : 900));
+
+/**
+ * Parts that a guest leaves out. These read holes of a file of 8 GB, which take
+ * memory in its tmpfs, so they stall it and lose the tests beside them.
+ */
+const TOO_BIG: Partial<Record<Program, string[]>> = { tar: ["171", "173"] };
 
 /** How many tests one run.sh gets. Starting it costs little beside most tests. */
 const BATCH: Partial<Record<Program, number>> = {
@@ -359,6 +365,7 @@ for (const program of programs) {
   const parts = list
     .split(/\s+/)
     .filter((part) => part && match.test(part))
+    .filter((part) => options.native || !TOO_BIG[program]?.includes(part))
     .filter((_, index) => index % shards === shard - 1);
   const results: Results = new Map();
   const ready = performance.now();

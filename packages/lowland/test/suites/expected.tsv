@@ -1,7 +1,6 @@
 # test	native	lowland	cause, from README.md
 bash/run-ifs-posix	PASS	flaky	speed
 bash/run-posixexp	PASS	FAIL	redirection
-bash/run-read	PASS	flaky	speed
 busybox/du: du-k-works	PASS	FAIL	pages
 busybox/du: du-l-works	PASS	FAIL	pages
 busybox/hostname: hostname-s-works	PASS	FAIL	tools
@@ -10,5 +9,33 @@ busybox/od: od -L (little-endian)	PASS	SKIP	long
 busybox/od: od -l (little-endian)	PASS	SKIP	long
 busybox/pidof: pidof -o %PPID NOP	missing	FAIL	agent
 busybox/pidof: pidof -s	missing	FAIL	agent
-grep/spencer1-locale	PASS	flaky	speed
+coreutils/tests/chgrp/basic.sh	FAIL	SKIP	groups
+coreutils/tests/chgrp/default-no-deref.sh	FAIL	SKIP	groups
+coreutils/tests/chgrp/no-x.sh	FAIL	SKIP	groups
+coreutils/tests/chgrp/posix-H.sh	FAIL	SKIP	groups
+coreutils/tests/chgrp/recurse.sh	FAIL	SKIP	groups
+coreutils/tests/cp/existing-perm-race.sh	PASS	SKIP	groups
+coreutils/tests/csplit/csplit-heap.sh	SKIP	PASS	native
+coreutils/tests/cut/cut-huge-range.sh	SKIP	PASS	native
+coreutils/tests/dd/no-allocate.sh	SKIP	PASS	native
+coreutils/tests/df/total-verify.sh	PASS	SKIP	ramfs
+coreutils/tests/install/basic-1.sh	PASS	FAIL	fork
+coreutils/tests/ls/readdir-mountpoint-inode.sh	PASS	SKIP	ramfs
+coreutils/tests/mkdir/p-3.sh	PASS	FAIL	fork
+coreutils/tests/printf/printf-surprise.sh	SKIP	PASS	native
+coreutils/tests/sort/sort-compress.sh	PASS	FAIL	fork
+coreutils/tests/touch/not-owner.sh	SKIP	PASS	native
+diffutils/brief-vs-stat-zero-kernel-lies	PASS	SKIP	kernel
+gawk/intformat	PASS	FAIL	cast
+git/t5000-tar-tree: 82 - set up repository with huge blob	PASS	SKIP	long
+git/t5000-tar-tree: 83 - generate tar with huge size	PASS	SKIP	long
 grep/stack-overflow	PASS	FAIL	stack
+make/misc/fopen-fail	FAIL	PASS	native
+tar/174 storing sparse file using seek method	PASS	SKIP	ramfs
+tar/220 xattrs: basic functionality	SKIP	PASS	native
+tar/221 xattrs: change directory with -C option	SKIP	PASS	native
+tar/223 xattrs: s/open/openat/ regression	SKIP	PASS	native
+tar/224 xattrs: keywords with '=' and '%'	SKIP	PASS	native
+tar/225 xattrs: exclude xattrs on create	SKIP	PASS	native
+tar/226 xattrs: xattrs and --skip-old-files	SKIP	PASS	native
+tar/227 xattrs: xattrs and read-only files	SKIP	PASS	native
