@@ -297,6 +297,9 @@ function guest_session(session: GuestSession, machine: Machine): Guest {
     enterRoot: (path) => enter_root(session, client, path),
     ...client,
     async run(argv, { input = "", ...options } = {}) {
+      if (input && options.stdio && options.stdio[0] !== "pipe") {
+        throw new TypeError("run `input` needs standard input to be a pipe");
+      }
       const data = typeof input === "string" ? new TextEncoder().encode(input) : input;
       // A stream that can't be read fails here, before there is a process.
       const reader = byte_stream(data).getReader();

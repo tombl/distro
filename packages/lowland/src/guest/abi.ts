@@ -1,4 +1,4 @@
-// Guest ABI schema (protocol v3).
+// Guest ABI schema (protocol v4).
 //
 // Every fact here is a KERNEL ABI fact for the wasm32 guest. Injected
 // syscalls bypass libc entirely, so these are asm-generic values on a

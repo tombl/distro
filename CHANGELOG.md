@@ -81,6 +81,9 @@
   instead of `0`. `exitCode()` gives the number a shell would.
 - `guest.run()` takes an `input`: text, bytes, a `Blob` or a stream. Writes to a
   process's `stdin` wait once 1 MiB is buffered.
+- `stdio` connects a process to pipes, `/dev/null` or files in the guest, and can
+  send its standard error to its standard output.
+- A program no longer inherits the files that the host has open in the guest.
 - Virtio-net no longer drops frames for a guest that has fallen behind. Past a
   small backlog, a unicast `EthernetPort.send()` waits until the guest accepts
   the frame, so awaiting senders are throttled to the guest's pace. Floods

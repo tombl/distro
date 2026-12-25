@@ -1,4 +1,4 @@
-# Guest agent protocol, version 3
+# Guest agent protocol, version 4
 
 The guest agent is a dumb syscall executor. It knows nothing about paths,
 stat layouts, directories, or flags — every operation-specific decision
@@ -13,7 +13,7 @@ integers are little-endian; there is no alignment padding.
 ## Transport
 
 Two vsock ports, both handshaking with 8 bytes
-`{ magic u32 = 0x584e4c54, version u16 = 3, reserved u16 = 0 }` sent by the
+`{ magic u32 = 0x584e4c54, version u16 = 4, reserved u16 = 0 }` sent by the
 host and echoed verbatim by the agent (the echo doubles as the readiness
 signal).
 
@@ -55,18 +55,21 @@ arguments on this ILP32 target are split host-side (the syscall table in
 `packages/lowland/src/guest/syscalls.ts` owns the hi/lo order per syscall).
 
 **Spawn (kind 2):** `{ len u32 }` then a `len`-byte payload
-`{ argc u32 } argc × string, string cwd, { envc u32 } envc × string` where
-string = `{ len u32, bytes }`, no NUL, len ≤ 4096; argc 1..256, envc ≤ 256,
-each env entry contains '='. The length prefix exists so an unparseable
-payload is already consumed and can get an `EINVAL` reply without desyncing
-the lane. The agent creates three `O_CLOEXEC` pipes, searches the supplied
-`PATH`, and `posix_spawn`s the child with the pipe ends on fds 0/1/2 and
-`addchdir_np(cwd)`, and tracks it
-in a fixed table (16 entries; `EAGAIN` when full — the host's process cap
-makes this unreachable). Success reply body:
-`{ pid u32, stdin_fd u32, stdout_fd u32, stderr_fd u32 }`. From here stdio
-is plain injected `read`/`write`/`close` on those fds and signals are plain
-injected `kill`.
+`{ argc u32 } argc × string, string cwd, { envc u32 } envc × string,
+{ stdio u32[3] }` where string = `{ len u32, bytes }`, no NUL, len ≤ 4096;
+argc 1..256, envc ≤ 256, each env entry contains '='. The length prefix exists
+so an unparseable payload is already consumed and can get an `EINVAL` reply
+without desyncing the lane.
+
+`stdio` is what the child has on fds 0, 1 and 2: a descriptor of the session,
+or 0xffffffff for a new pipe. They are put in place in that order, so 1 for
+stderr is the child's own stdout. The agent creates `O_CLOEXEC` pipes, searches
+the supplied `PATH`, `posix_spawn`s the child with `addchdir_np(cwd)`, and
+tracks it in a fixed table (16 entries; `EAGAIN` when full — the host's process
+cap makes this unreachable). Success reply body: `{ pid u32, fds u32[3] }`,
+where `fds` are the host's ends of the pipes and 0xffffffff for the rest. From
+here stdio is plain injected `read`/`write`/`close` on those fds and signals
+are plain injected `kill`.
 
 **Reap (kind 3):** `{ pid u32 }`. Blocking `waitpid`; frees the table
 entry; success reply body `{ status u32 }` (raw wait status — the host owns

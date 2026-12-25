@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exitCode, guestAgent, SystemError } from "./index.ts";
+import { exitCode, guestAgent, SeekMode, SystemError } from "./index.ts";
 import { memory_accounting } from "../../test/assets.ts";
 import abi_64_bit from "../../test/fixtures/abi-64-bit.wat.ts";
 import abi_copy_siginfo from "../../test/fixtures/abi-copy-siginfo.wat.ts";
@@ -158,6 +158,67 @@ guest_test("processes", async (t, fixture) => {
         input: new Uint8Array(1 << 20),
       });
       assert.equal(left.status.success, true);
+    });
+
+    await t.test("connects stdio to /dev/null", async () => {
+      const child = await guest.spawn(["sleep", "30"], { stdio: ["null", "null", "pipe"] });
+      for (const fd of [0, 1]) {
+        assert.equal(await guest.fs.readLink(`/proc/${child.pid}/fd/${fd}`), "/dev/null");
+      }
+      assert.equal((await collect(child.stdout)).byteLength, 0);
+      await assert.rejects(child.stdin.getWriter().write(new Uint8Array(1)), TypeError);
+      await child.close();
+
+      const command = ["sh", "-c", "cat; echo lost; echo kept >&2"];
+      const result = await guest.run(command, { stdio: ["null", "null", "pipe"] });
+      assert.equal(result.status.success, true);
+      assert.equal(result.stdout.byteLength, 0);
+      assert.equal(new TextDecoder().decode(result.stderr), "kept\n");
+    });
+
+    await t.test("sends stderr to stdout", async () => {
+      const command = ["sh", "-c", "echo out; echo err >&2; echo out"];
+      const result = await guest.run(command, { stdio: ["pipe", "pipe", "stdout"] });
+      assert.equal(new TextDecoder().decode(result.stdout), "out\nerr\nout\n");
+      assert.equal(result.stderr.byteLength, 0);
+    });
+
+    await t.test("connects stdio to guest files", async () => {
+      await guest.fs.writeTextFile(`${directory}/input`, "one\ntwo\n");
+      const input = await guest.fs.open(`${directory}/input`);
+      const [a, b] = await Promise.all(
+        ["a", "b"].map((name) =>
+          guest.fs.open(`${directory}/${name}`, { write: true, create: true }),
+        ),
+      );
+      const { stdout } = await guest.run(["cat"], { stdio: [input, "pipe", "pipe"] });
+      assert.equal(new TextDecoder().decode(stdout), "one\ntwo\n");
+      // The process shared the file's offset.
+      assert.equal(await input.seek(0, SeekMode.Current), 8);
+
+      const script = (name: string) => ["sh", "-c", `echo ${name} out; echo ${name} err >&2`];
+      const running = [
+        guest.run(script("1"), { stdio: ["null", a!, b!] }),
+        guest.run(script("2"), { stdio: ["null", b!, a!] }),
+        guest.run(["ls", "/proc/self/fd"], { stdio: [input, "pipe", "pipe"] }),
+      ];
+      // Closing a file waits for the processes that are being given it.
+      const closing = Promise.all([input, a!, b!].map((file) => file.close()));
+      const [, , listed] = await Promise.all(running);
+      await closing;
+      const lines = async (name: string) =>
+        (await guest.fs.readTextFile(`${directory}/${name}`)).trim().split("\n").sort();
+      assert.deepEqual(await lines("a"), ["1 out", "2 err"]);
+      assert.deepEqual(await lines("b"), ["1 err", "2 out"]);
+      // A process gets no other open file. The last is the directory it lists.
+      assert.equal(new TextDecoder().decode(listed!.stdout), "0\n1\n2\n3\n");
+
+      const closed = guest.run(["true"], { stdio: [input, "pipe", "pipe"] });
+      await assert.rejects(closed, { message: "file is closed" });
+      const both = guest.run(["cat"], { input: "x", stdio: ["null", "pipe", "pipe"] });
+      await assert.rejects(both, TypeError);
+      // @ts-expect-error only stderr can go to stdout
+      await assert.rejects(guest.spawn(["cat"], { stdio: ["stdout", "pipe", "pipe"] }), TypeError);
     });
 
     await t.test("reports an input that fails, once the command has ended", async () => {

@@ -19,6 +19,8 @@ import {
   readlinkat,
   renameat,
   spawn,
+  STDIO_PIPE,
+  STDIO_STDOUT,
   symlinkat,
   unlinkat,
   umount2,
@@ -31,10 +33,11 @@ import {
   type MkdirOptions,
   open_flags,
   type OpenOptions,
+  hold_descriptor,
   stat_to_info,
   type WriteFileOptions,
 } from "./file.ts";
-import { ChildProcess } from "./process.ts";
+import { ChildProcess, type StdioSpec } from "./process.ts";
 
 /** Data that can be written to a guest file: bytes, a `Blob`, or a stream of bytes. */
 export type FileData = Uint8Array | Blob | ReadableStream<Uint8Array>;
@@ -65,13 +68,47 @@ export interface SpawnOptions {
    * ```
    */
   signal?: AbortSignal;
+  /**
+   * What the process's standard input, output, and error are connected to.
+   * Each defaults to `"pipe"`, a pipe to the matching `ChildProcess` stream.
+   * `"null"` is `/dev/null`, `"stdout"` sends standard error wherever
+   * standard output goes, like `2>&1`, and an `FsFile` from `guest.fs.open`
+   * connects that guest file, which the process shares with you, offset and
+   * all. A stream whose descriptor is not a pipe has nothing behind it:
+   * `stdout` and `stderr` are empty, writes to `stdin` reject, and closing
+   * `stdin` does nothing, neither closing the file nor ending the process's
+   * input.
+   *
+   * The process gets its own reference to a file, so you can close the
+   * `FsFile` once `spawn` resolves.
+   *
+   * @example Collect errors with the output, with no input
+   * ```ts
+   * const build = await guest.run(["make"], { stdio: ["null", "pipe", "stdout"] });
+   * console.log(new TextDecoder().decode(build.stdout));
+   * ```
+   *
+   * @example Redirect a command to and from guest files
+   * ```ts
+   * await using input = await guest.fs.open("/tmp/in.txt");
+   * await using output = await guest.fs.open("/tmp/out.txt", {
+   *   write: true,
+   *   create: true,
+   *   truncate: true,
+   * });
+   * const sorted = await guest.spawn(["sort"], { stdio: [input, output, "pipe"] });
+   * await sorted.status;
+   * ```
+   */
+  stdio?: readonly [Exclude<StdioSpec, "stdout">, Exclude<StdioSpec, "stdout">, StdioSpec];
 }
 
 /** Options for `run()`: those of `spawn()`, plus the command's input. */
 export interface RunOptions extends SpawnOptions {
   /**
    * What the command reads on standard input, as text or as data, after
-   * which its input ends. Without it, the input ends at once.
+   * which its input ends. Without it, the input ends at once. It needs
+   * standard input to be a pipe.
    */
   input?: FileData | string;
 }
@@ -215,6 +252,18 @@ export interface GuestClientCapabilities {
 // pipe read - can always get a lane.
 const MAX_PROCESSES = 8;
 
+function stdio_of({ stdio = ["pipe", "pipe", "pipe"] }: SpawnOptions): readonly StdioSpec[] {
+  if (!Array.isArray(stdio) || stdio.length !== 3) {
+    throw new TypeError("spawn `stdio` must have three entries");
+  }
+  for (const [fd, spec] of stdio.entries()) {
+    if (spec === "pipe" || spec === "null" || spec instanceof FsFile) continue;
+    if (spec === "stdout" && fd === 2) continue;
+    throw new TypeError(`spawn \`stdio[${fd}]\` cannot be ${String(spec)}`);
+  }
+  return stdio;
+}
+
 export function byte_stream(data: FileData): ReadableStream<Uint8Array> {
   if (data instanceof ReadableStream) return data;
   if (data instanceof Blob) return data.stream();
@@ -291,7 +340,7 @@ class GuestClient {
   async readFile(path: string, options: { signal?: AbortSignal } = {}) {
     const session = this.#session;
     options.signal?.throwIfAborted();
-    const fd = await openat(session, path, O.RDONLY | O.CLOEXEC, 0);
+    const fd = await openat(session, path, O.RDONLY, 0);
     return closing(fd, async () => {
       const chunks: Uint8Array[] = [];
       let length = 0;
@@ -370,7 +419,7 @@ class GuestClient {
 
   async *readDir(path: string): AsyncIterable<DirEntry> {
     const session = this.#session;
-    const fd = await openat(session, path, O.RDONLY | O.DIRECTORY | O.CLOEXEC, 0);
+    const fd = await openat(session, path, O.RDONLY | O.DIRECTORY, 0);
     try {
       for (;;) {
         const buffer = await getdents64(fd, CHUNK);
@@ -477,7 +526,7 @@ class GuestClient {
 
   async realPath(path: string) {
     const session = this.#session;
-    const fd = await openat(session, path, O.PATH | O.CLOEXEC, 0);
+    const fd = await openat(session, path, O.PATH, 0);
     return closing(fd, async () => {
       const target = await readlinkat(session, `/proc/self/fd/${fd.fd}`, 4096);
       return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target);
@@ -533,6 +582,7 @@ class GuestClient {
 
   async spawn(argv: readonly string[], options: SpawnOptions = {}) {
     if (!argv.length) throw new TypeError("spawn argv must not be empty");
+    const stdio = stdio_of(options);
     const session = this.#session;
     options.signal?.throwIfAborted();
     const environment = {
@@ -542,18 +592,34 @@ class GuestClient {
       ...options.env,
     };
     const env = Object.entries(environment).map(([key, value]) => `${key}=${value}`);
-    const release = await this.#acquire_process_slot();
+    // Once the process exists, it has descriptors of its own.
+    const started = Promise.withResolvers<void>();
+    let null_device: GuestFd | undefined;
+    let release: (() => void) | undefined;
     try {
-      const spawned = await spawn(session, argv, options.cwd ?? "/", env);
-      return new ChildProcess({
-        session,
-        ...spawned,
-        signal: options.signal,
-        release,
+      const files = stdio.map((spec) =>
+        spec instanceof FsFile ? hold_descriptor(spec, started.promise) : null,
+      );
+      if (files.some((fd) => fd && fd.session !== session)) {
+        throw new TypeError("the file is from an earlier session");
+      }
+      release = await this.#acquire_process_slot();
+      if (stdio.includes("null")) {
+        null_device = await openat(session, "/dev/null", O.RDWR, 0);
+      }
+      const fds = stdio.map((spec, i) => {
+        if (spec === "pipe") return STDIO_PIPE;
+        if (spec === "stdout") return STDIO_STDOUT;
+        return files[i] ?? null_device!;
       });
+      const spawned = await spawn(session, argv, options.cwd ?? "/", env, fds);
+      return new ChildProcess({ session, ...spawned, signal: options.signal, release });
     } catch (error) {
-      release();
+      release?.();
       throw error;
+    } finally {
+      started.resolve();
+      null_device?.close().catch(() => {});
     }
   }
 }
