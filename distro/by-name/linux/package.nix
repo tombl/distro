@@ -92,7 +92,8 @@ pkgs.stdenvNoCC.mkDerivation {
 
     # Optional features are chosen here, not in the kernel's defconfig.
     # IP_PNP_DHCP lets a guest get its address with ip=dhcp.
-    bash scripts/config --enable IP_PNP_DHCP
+    # INOTIFY_USER lets programs wait for changes to files.
+    bash scripts/config --enable IP_PNP_DHCP --enable INOTIFY_USER
     make olddefconfig
 
     make vmlinux.wasm${

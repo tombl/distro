@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FSError, fileSystemDevice } from "../machine/index.ts";
+import test from "node:test";
+import { setTimeout } from "node:timers/promises";
+import { bootMachine, FSError, fileSystemDevice } from "../machine/index.ts";
 import { NodeFS } from "../node/fs.ts";
-import { SeekMode, SystemError } from "./index.ts";
+import { connect_session } from "./agent.ts";
+import { create_guest_client } from "./client.ts";
+import { guestAgent, SeekMode, SystemError } from "./index.ts";
+import { GuestFd, read, syscall } from "./syscalls.ts";
 import { guest_test } from "../../test/guest.ts";
 import { pattern_bytes } from "../../test/helpers.ts";
 
@@ -164,5 +169,59 @@ guest_test("reports why a write failed, not that closing failed too", async (_t,
     await assert.rejects(write, { code: "EIO" });
   } finally {
     await rm(shared, { recursive: true });
+  }
+});
+
+// No program in the test system uses inotify, so the agent makes the calls.
+test("tells a waiting watcher what happens to files", async (t) => {
+  const agent = guestAgent();
+  const machine = await bootMachine({ cpus: 1, plugins: [agent] });
+  try {
+    const session = await connect_session(agent.vsock, t.signal);
+    const { fs } = create_guest_client(session);
+    await fs.mkdir("/watched");
+
+    // From include/uapi/asm-generic/unistd.h and include/uapi/linux/inotify.h.
+    const inotify_init1 = 26;
+    const inotify_add_watch = 27;
+    const names = new Map([
+      [0x002, "modify"],
+      [0x008, "close"],
+      [0x100, "create"],
+      [0x200, "delete"],
+    ]);
+    const mask = [...names.keys()].reduce((all, bit) => all | bit);
+    const { ret } = await syscall(session, inotify_init1, 0);
+    const inotify = new GuestFd(session, Number(ret));
+    const path = new TextEncoder().encode("/watched\0");
+    await syscall(session, inotify_add_watch, inotify, { in: path }, mask);
+
+    const events: string[] = [];
+    async function watch() {
+      while (!events.includes("delete file")) {
+        const bytes = await read(inotify, 4096);
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        // struct inotify_event { s32 wd; u32 mask, cookie, len; char name[len]; }
+        for (let offset = 0; offset < bytes.byteLength;) {
+          const event = names.get(view.getUint32(offset + 4, true));
+          const length = view.getUint32(offset + 12, true);
+          const name = bytes.subarray(offset + 16, offset + 16 + length);
+          events.push(`${event} ${new TextDecoder().decode(name).replace(/\0+$/, "")}`);
+          offset += 16 + length;
+        }
+      }
+    }
+    const watching = watch();
+    // Let the first read fall asleep in the guest.
+    await setTimeout(100);
+    assert.deepEqual(events, []);
+
+    await fs.writeTextFile("/watched/file", "text");
+    await fs.remove("/watched/file");
+    await watching;
+    assert.deepEqual(events, ["create file", "modify file", "close file", "delete file"]);
+  } finally {
+    machine.close();
+    await machine.closed;
   }
 });
