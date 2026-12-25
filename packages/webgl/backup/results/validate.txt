@@ -1,0 +1,47 @@
+"host: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+=======================================================
+    glmark2 2023.01
+=======================================================
+    OpenGL Information
+    GL_VENDOR:      WebKit
+    GL_RENDERER:    WebKit WebGL
+    GL_VERSION:     OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))
+    Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+    Surface Size:   800x600 windowed
+=======================================================
+[build] use-vbo=false: Validation: Success
+[build] use-vbo=true: Validation: Success
+[texture] texture-filter=nearest: Validation: Success
+[texture] texture-filter=linear: Validation: Success
+[texture] texture-filter=mipmap: Validation: Success
+[shading] shading=gouraud: Validation: Success
+[shading] shading=blinn-phong-inf: Validation: Success
+[shading] shading=phong: Validation: Success
+[shading] shading=cel: Validation: Unknown
+[bump] bump-render=high-poly: Validation: Success
+[bump] bump-render=normals: Validation: Success
+[bump] bump-render=height: Validation: Success
+[effect2d] kernel=0,1,0;1,-4,1;0,1,0;: Validation: Success
+[effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: Validation: Success
+[pulsar] light=false:quads=5:texture=false: Validation: Success
+[desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: Validation: Success
+[desktop] effect=shadow:windows=4: Validation: Success
+[buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: Validation: Success
+[buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: Validation: Success
+[buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: Validation: Success
+[ideas] speed=duration: Validation: Unknown
+[jellyfish] <default>: Validation: Unknown
+[terrain] <default>: Validation: Unknown
+[shadow] <default>: Validation: Unknown
+[refract] <default>: Validation: Unknown
+[conditionals] fragment-steps=0:vertex-steps=0: Validation: Success
+[conditionals] fragment-steps=5:vertex-steps=0: Validation: Success
+[conditionals] fragment-steps=0:vertex-steps=5: Validation: Success
+[function] fragment-complexity=low:fragment-steps=5: Validation: Success
+[function] fragment-complexity=medium:fragment-steps=5: Validation: Success
+[loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: Validation: Success
+[loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: Validation: Success
+[loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: Validation: Success
+glmark2-es2: {\"success\":true,\"code\":0,\"signal\":null}
+"
+result: "ok"

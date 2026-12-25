@@ -1,0 +1,85 @@
+=================== device=www-old guest=plain
+$ gears-plain 
+-> {"success":true,"code":0,"signal":null}
+gears alone: 106.1 frames/s with startup
+$ bench-plain 
+glGetError: median 230 us, p90 380 us, p99 2175 us
+glVertexAttrib4f: 2.36 M calls/s
+glTexSubImage2D 1280x720: 5.59 ms
+glReadPixels 1280x720: 9.37 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+$ share-plain 2 200
+2 clients: 0 of 204 pixels wrong, 0 clients failed, 421 frames/s, 842 client buffers/s
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+bench while gears runs:
+$ bench-plain 
+glGetError: median 460 us, p90 16870 us, p99 30465 us
+glVertexAttrib4f: 3.02 M calls/s
+glTexSubImage2D 1280x720: 3.77 ms
+glReadPixels 1280x720: 5.03 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+GEARS ENDED FIRST
+      1 Warning: unable to open an initial console: -19
+
+=================== device=www guest=plain
+$ gears-plain 
+-> {"success":true,"code":0,"signal":null}
+gears alone: 77.0 frames/s with startup
+$ bench-plain 
+glGetError: median 270 us, p90 550 us, p99 5635 us
+glVertexAttrib4f: 1.84 M calls/s
+glTexSubImage2D 1280x720: 5.63 ms
+glReadPixels 1280x720: 10.30 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+$ share-plain 2 200
+2 clients: 0 of 204 pixels wrong, 0 clients failed, 425 frames/s, 851 client buffers/s
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+bench while gears runs:
+$ bench-plain 
+glGetError: median 975 us, p90 19625 us, p99 34550 us
+glVertexAttrib4f: 2.43 M calls/s
+glTexSubImage2D 1280x720: 5.31 ms
+glReadPixels 1280x720: 8.34 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+GEARS ENDED FIRST
+      1 Warning: unable to open an initial console: -19
+
+=================== device=www guest=rings
+$ gears-rings 
+-> {"success":true,"code":0,"signal":null}
+gears alone: 99.9 frames/s with startup
+$ bench-rings 
+glGetError: median 275 us, p90 505 us, p99 2420 us
+glVertexAttrib4f: 2.19 M calls/s
+glTexSubImage2D 1280x720: 4.94 ms
+glReadPixels 1280x720: 8.90 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+$ share-rings 2 200
+2 clients: 0 of 204 pixels wrong, 0 clients failed, 474 frames/s, 949 client buffers/s
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+bench while gears runs:
+$ bench-rings 
+glGetError: median 285 us, p90 4610 us, p99 23510 us
+glVertexAttrib4f: 2.88 M calls/s
+glTexSubImage2D 1280x720: 3.96 ms
+glReadPixels 1280x720: 17.46 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+gears still running
+      1 Warning: unable to open an initial console: -19
+
+ALLDONE

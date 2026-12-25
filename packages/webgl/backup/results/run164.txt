@@ -1,0 +1,126 @@
+===== exact-new
+serving exact-new.wasm
+Linux (none) 7.1.5+ #ddd0f29a SMP 2026-12-25 wasm GNU/Linux
+ls: /dev/udmabuf: No such file or directory
+/dev/fb0
+
+/dev/dri:
+card0
+renderD128
+[drm] features: +virgl -edid +resource_blob -host_visible
+[drm] features: +context_init
+[drm] number of scanouts: 1
+[drm] number of cap sets: 1
+[drm] cap set 0: id 63, max-version 1, max-size 4
+
+fb0: 1280,720 32 wrote 0
+
+canvas 640x360, pixel (10,10) = 0,0,0,255, (10,350) = 0,0,0,255
+$ contexts 1 0
+context 1: eglCreateContext failed, error 0x3003
+0 contexts, 0 of 0 draws right
+-> {"success":true,"code":0,"signal":null}
+      1 Warning: unable to open an initial console: -19
+
+exit 0
+===== before-new
+serving before-new.wasm
+Linux (none) 7.1.5+ #ddd0f29a SMP 2026-12-25 wasm GNU/Linux
+/dev/fb0
+/dev/udmabuf
+
+/dev/dri:
+card0
+renderD128
+[drm] features: +virgl -edid +resource_blob -host_visible
+[drm] features: +context_init
+[drm] number of scanouts: 1
+[drm] number of cap sets: 1
+[drm] cap set 0: id 63, max-version 1, max-size 4
+
+fb0: 1280,720 32 wrote 0
+
+canvas 640x360, pixel (10,10) = 0,0,0,255, (10,350) = 0,0,0,255
+$ bench-old 
+|  | 
+glGetError: median 410 us, p90 540 us, p99 1085 us
+glVertexAttrib4f: 3.00 M calls/s
+glTexSubImage2D 1280x720: 5.98 ms
+glReadPixels 1280x720: 5.58 ms, WRONG PIXELS
+glMapBufferRange: 63 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+$ share-old 2 200
+share.c:107: glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE
+share.c:171: recvmsg(sockets[i], &message, MSG_CMSG_CLOEXEC) == 1
+-> {"success":false,"code":1,"signal":null}
+$ contexts 8 1024
+context 1: eglCreateContext failed, error 0x3003
+0 contexts, 0 of 0 draws right
+-> {"success":true,"code":0,"signal":null}
+$ leak 
+
+-> {"success":false,"code":0,"signal":11}
+$ isolation 
+
+-> {"success":false,"code":0,"signal":11}
+$ es2gears 
+EGL_VERSION = 1.5 WebGL2 stream
+EGLUT: failed to create context
+-> {"success":false,"code":1,"signal":null}
+      1 Warning: unable to open an initial console: -19
+     10 [drm] *ERROR* response 0x1205 (command 0x207)
+
+exit 0
+===== after-new
+serving after-new.wasm
+Linux (none) 7.1.5+ #ddd0f29a SMP 2026-12-25 wasm GNU/Linux
+/dev/fb0
+/dev/udmabuf
+
+/dev/dri:
+card0
+renderD128
+[drm] features: +virgl -edid +resource_blob -host_visible
+[drm] features: +context_init
+[drm] number of scanouts: 1
+[drm] number of cap sets: 1
+[drm] cap set 0: id 63, max-version 1, max-size 4
+
+fb0: 1280,720 32 wrote 0
+
+canvas 640x360, pixel (10,10) = 0,0,0,255, (10,350) = 0,0,0,255
+$ bench-old 
+OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) | WebKit WebGL | OpenGL ES GLSL ES 3.00 (WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium))
+glGetError: median 325 us, p90 390 us, p99 670 us
+glVertexAttrib4f: 3.41 M calls/s
+glTexSubImage2D 1280x720: 4.82 ms
+glReadPixels 1280x720: 7.45 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+$ share-old 2 200
+2 clients: 0 of 204 pixels wrong, 0 clients failed, 725 frames/s, 1451 client buffers/s
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+$ contexts 8 1024
+8 contexts, 16 of 16 draws right
+-> {"success":true,"code":0,"signal":null}
+$ leak 
+another program's data: 0 words leaked
+-> {"success":true,"code":0,"signal":null}
+$ isolation 
+before: draws 1
+forged buffer: refused
+after bad batches: draws 1
+second context: draws 1
+-> {"success":true,"code":0,"signal":null}
+$ es2gears 
+EGL_VERSION = 1.5 WebGL2 stream
+info:
+-> {"success":true,"code":0,"signal":null}
+      1 Warning: unable to open an initial console: -19
+      4 [drm] *ERROR* response 0x1205 (command 0x207)
+
+exit 0
+RUNDONE

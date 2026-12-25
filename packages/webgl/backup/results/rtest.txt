@@ -1,0 +1,82 @@
+be23ff8bcc51e8f0dc8cba8d56e72f259b4d324eb35a30e922bc0a16126c841c  -
+6
+Linux (none) 7.1.5+ #ddd0f29a SMP 2026-12-25 wasm GNU/Linux
+/dev/fb0
+/dev/udmabuf
+
+/dev/dri:
+card0
+renderD128
+[drm] features: +virgl -edid +resource_blob -host_visible
+[drm] features: +context_init
+[drm] number of scanouts: 1
+[drm] number of cap sets: 1
+[drm] cap set 0: id 63, max-version 1, max-size 4
+
+fb0: 1280,720 32 wrote 0
+
+canvas 640x360, pixel (10,10) = 0,0,0,255, (10,350) = 0,0,0,255
+$ bench-old 
+OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) | WebKit WebGL | OpenGL ES GLSL ES 3.00 (WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium))
+glGetError: median 210 us, p90 325 us, p99 2365 us
+glVertexAttrib4f: 2.63 M calls/s
+glTexSubImage2D 1280x720: 4.58 ms
+glReadPixels 1280x720: 6.94 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+$ share-old 2 200
+2 clients: 0 of 204 pixels wrong, 0 clients failed, 498 frames/s, 995 client buffers/s
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+$ contexts 8 1024
+8 contexts, 16 of 16 draws right
+-> {"success":true,"code":0,"signal":null}
+$ leak 
+another program's data: 0 words leaked
+-> {"success":true,"code":0,"signal":null}
+$ isolation 
+before: draws 1
+forged buffer: refused
+after bad batches: draws 1
+second context: draws 1
+-> {"success":true,"code":0,"signal":null}
+$ es2gears 
+EGL_VERSION = 1.5 WebGL2 stream
+info:
+-> {"success":true,"code":0,"signal":null}
+      1 Warning: unable to open an initial console: -19
+      4 [drm] *ERROR* response 0x1205 (command 0x207)
+
+exit 0
+=== vsync
+$ es2gears 
+EGL_VERSION = 1.5 WebGL2 stream
+info:
+-> {"success":true,"code":0,"signal":null}
+$ bench-old 
+OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) | WebKit WebGL | OpenGL ES GLSL ES 3.00 (WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium))
+glGetError: median 250 us, p90 450 us, p99 2410 us
+glVertexAttrib4f: 2.17 M calls/s
+glTexSubImage2D 1280x720: 4.99 ms
+glReadPixels 1280x720: 6.24 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+$ share-old 2 200
+2 clients: 0 of 204 pixels wrong, 0 clients failed, 437 frames/s, 873 client buffers/s
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+bench while es2gears runs:
+$ bench-old 
+OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium)) | WebKit WebGL | OpenGL ES GLSL ES 3.00 (WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium))
+glGetError: median 330 us, p90 14605 us, p99 21110 us
+glVertexAttrib4f: 3.08 M calls/s
+glTexSubImage2D 1280x720: 4.06 ms
+glReadPixels 1280x720: 5.68 ms, pixels match
+glMapBufferRange: 0 wrong bytes
+glGetError: 0x0
+-> {"success":true,"code":0,"signal":null}
+      1 Warning: unable to open an initial console: -19
+
+exit 0

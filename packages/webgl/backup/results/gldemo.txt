@@ -1,0 +1,122 @@
+warning: Git tree '/home/user/workspace/repo' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+these 2 derivations will be built:
+  /nix/store/rkj2bq5b08vw2b8qm6hpkrhkm559wz9z-lowland-0.0.0.drv
+  /nix/store/79gby7an1gj8y6jdydr1vb8l7fv9vsaq-gl-demo.drv
+building '/nix/store/rkj2bq5b08vw2b8qm6hpkrhkm559wz9z-lowland-0.0.0.drv'...
+lowland> Running phase: unpackPhase
+lowland> unpacking source archive /nix/store/3370gv85v1cfaby82gjp2p74g0rashsx-source
+lowland> source root is source
+lowland> Running phase: patchPhase
+lowland> Running phase: updateAutotoolsGnuConfigScriptsPhase
+lowland> Running phase: configurePhase
+lowland> no configure script, doing nothing
+lowland> Executing pnpmConfigHook
+lowland> ~ /build/source
+lowland> /build/source
+lowland> Found 'pnpm' with version '11.27.0'
+lowland> Using fetcherVersion: 4
+lowland> Configuring pnpm store
+lowland> Installing dependencies
+lowland> Final pnpm config:
+lowland> {
+lowland>   "@jsr:registry": "https://npm.jsr.io/",
+lowland>   "allowBuilds": {
+lowland>     "esbuild": true
+lowland>   },
+lowland>   "catalog": {
+lowland>     "@playwright/test": "1.64.1",
+lowland>     "@types/node": "^26",
+lowland>     "typescript": "^7.0.2"
+lowland>   },
+lowland>   "catalogs": {
+lowland>     "default": {
+lowland>       "@playwright/test": "1.64.1",
+lowland>       "@types/node": "^26",
+lowland>       "typescript": "^7.0.2"
+lowland>     }
+lowland>   },
+lowland>   "linkWorkspacePackages": true,
+lowland>   "packageImportMethod": "clone-or-copy",
+lowland>   "packages": [
+lowland>     "apps/bridge-site",
+lowland>     "packages/browser-tests",
+lowland>     "packages/lowland",
+lowland>     "packages/runner"
+lowland>   ],
+lowland>   "pmOnFail": "ignore",
+lowland>   "registries": {
+lowland>     "https://npm.jsr.io/": {
+lowland>       "scopes": [
+lowland>         "@jsr"
+lowland>       ]
+lowland>     },
+lowland>     "https://npm.pkg.github.com/": {
+lowland>       "prefix": "gh"
+lowland>     },
+lowland>     "https://registry.npmjs.org/": {
+lowland>       "scopes": [
+lowland>         "@"
+lowland>       ],
+lowland>       "prefix": "npmjs"
+lowland>     }
+lowland>   },
+lowland>   "registry": "https://registry.npmjs.org/",
+lowland>   "reporter": "append-only",
+lowland>   "storeDir": "/build/tmp.rNttAA5JC0",
+lowland>   "trustLockfile": true,
+lowland>   "userAgent": "pnpm/11.27.0 npm/? node/v24.21.0 linux x64"
+lowland> }
+lowland> 
+lowland> Scope: all 5 workspace projects
+lowland> Lockfile is up to date, resolution step is skipped
+lowland> Progress: resolved 1, reused 0, downloaded 0, added 0
+lowland> Packages: +7
+lowland> +
+lowland> Packages are copied from the content-addressable store to the virtual store.
+lowland>   Content-addressable store is at: /build/tmp.rNttAA5JC0/v11
+lowland>   Virtual store is at:             node_modules/.pnpm
+lowland> Progress: resolved 7, reused 7, downloaded 0, added 7, done
+lowland> 
+lowland> Done in 852ms using pnpm v11.27.0
+lowland> Patching scripts
+lowland> patching script interpreter paths in node_modules/.modules.yaml node_modules/.pnpm node_modules/.pnpm-workspace-state-v1.json
+lowland> node_modules/.pnpm/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/node_modules/.bin/tsc: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/node_modules/.bin/playwright-core: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> node_modules/.pnpm/typescript@7.0.2/node_modules/typescript/bin/tsc: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/lib/xdg-open: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_beta_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_msedge_dev_linux.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/bin/reinstall_chrome_stable_mac.sh: interpreter directive changed from "#!/usr/bin/env bash" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/bash"
+lowland> node_modules/.pnpm/playwright-core@1.64.1/node_modules/playwright-core/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/node_modules/.bin/playwright: interpreter directive changed from "#!/bin/sh" to "/nix/store/nnm9gdr70ihc6zc9298mzz8jpcgaciql-bash-5.3p20/bin/sh"
+lowland> node_modules/.pnpm/@playwright+test@1.64.1/node_modules/@playwright/test/cli.js: interpreter directive changed from "#!/usr/bin/env node" to "/nix/store/ikg1rrgvc36zyy2rbn0plba3l7na28z0-nodejs-26.12.1/bin/node"
+lowland> Finished pnpmConfigHook
+lowland> Running phase: buildPhase
+lowland> $ tsc
+lowland> Running phase: installPhase
+lowland> npm warn Unknown env config "platform". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> npm warn Unknown env config "arch". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> npm warn Unknown env config "platform". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> npm warn Unknown env config "arch". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+lowland> lowland: /nix/store/0shx6qsab365b6kg1knw21bd87vq4hyg-lowland-0.0.0/package.tgz
+lowland> Running phase: fixupPhase
+lowland> shrinking RPATHs of ELF executables and libraries in /nix/store/0shx6qsab365b6kg1knw21bd87vq4hyg-lowland-0.0.0
+lowland> checking for references to /build/ in /nix/store/0shx6qsab365b6kg1knw21bd87vq4hyg-lowland-0.0.0...
+lowland> patching script interpreter paths in /nix/store/0shx6qsab365b6kg1knw21bd87vq4hyg-lowland-0.0.0
+building '/nix/store/79gby7an1gj8y6jdydr1vb8l7fv9vsaq-gl-demo.drv'...
+gl-demo> structuredAttrs is enabled
+exit 0
