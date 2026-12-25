@@ -13,7 +13,7 @@ inputs:
     description: Download the results the collect job gathered
     default: "false"
   bootstrap:
-    description: Download the kernel, the guest agent and the seeds
+    description: Download the kernel, the guest agent, the seeds and the built library
     default: "true"
 runs:
   using: composite
