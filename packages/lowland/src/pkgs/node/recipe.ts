@@ -8,7 +8,14 @@ import pin from "./source.json" with { type: "json" };
 const beside = (path: string) => host(new URL(`./${path}`, import.meta.url));
 
 // One for each topic, applied in order. update.sh writes them, and src/.
-const PATCHES = ["01-build", "02-uv", "03-v8-platform", "04-v8-builtins", "05-v8-turbofan"];
+const PATCHES = [
+  "01-build",
+  "02-uv",
+  "03-v8-platform",
+  "04-v8-builtins",
+  "05-v8-turbofan",
+  "06-v8-flags",
+];
 
 // Files that Node doesn't have, at their path in its tree.
 const FILES = [
