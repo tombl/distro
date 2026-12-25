@@ -1,0 +1,345 @@
+diff --git a/include/haproxy/compat.h b/include/haproxy/compat.h
+index 39f7af7..29c5763 100644
+--- a/include/haproxy/compat.h
++++ b/include/haproxy/compat.h
+@@ -347,6 +347,36 @@ typedef struct { } empty_t;
+ #define IPPROTO_MPTCP 262
+ #endif
+ 
++/* Memory that a master and its worker, or several workers, would share. On wasm
++ * there is one process, and no mmap().
++ */
++#include <errno.h>
++#include <sys/mman.h>
++#ifdef __wasm__
++#include <stdlib.h>
++#define ha_shared_alloc(size) calloc(1, size)
++#define ha_shared_free(area, size) free(area)
++#define ha_map_file(size, fd) (errno = ENOSYS, MAP_FAILED)
++#else
++static inline void *ha_shared_alloc(size_t size)
++{
++	void *area = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
++
++	return area == MAP_FAILED ? NULL : area;
++}
++#define ha_shared_free(area, size) munmap(area, size)
++#define ha_map_file(size, fd) mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)
++#endif
++
++/* There is no fork() on wasm. What needs it reports the error: the daemon and
++ * master-worker modes, external checks and passphrase commands.
++ */
++#ifdef __wasm__
++static inline pid_t ha_fork(void) { errno = ENOSYS; return -1; }
++#else
++#define ha_fork() fork()
++#endif
++
+ #endif /* _HAPROXY_COMPAT_H */
+ 
+ /*
+diff --git a/include/haproxy/compiler.h b/include/haproxy/compiler.h
+index b74e636..90482ad 100644
+--- a/include/haproxy/compiler.h
++++ b/include/haproxy/compiler.h
+@@ -602,4 +602,9 @@ static inline __attribute__((always_inline)) void ___eat_all_args(int ignore, ..
+ }
+ 
+ 
++/* Code can't see the call stack on wasm. Only debugging aids look at it. */
++#ifdef __wasm__
++#define __builtin_return_address(level) ((void *)0)
++#endif
++
+ #endif /* _HAPROXY_COMPILER_H */
+diff --git a/include/haproxy/initcall.h b/include/haproxy/initcall.h
+index 39c43d7..b1dfe4f 100644
+--- a/include/haproxy/initcall.h
++++ b/include/haproxy/initcall.h
+@@ -99,13 +99,15 @@ struct initcall {
+  * as a pointer (args are cast to (void*)). Do not use this macro directly,
+  * use INITCALL{0..3}() instead.
+  */
+-#define __DECLARE_INITCALL(stg, linenum, function, a1, a2, a3)     \
++#define __DECLARE_INITCALL(stg, linenum, call, a1, a2, a3)         \
++	static void __initfn_##linenum(void *_1, void *_2, void *_3) \
++	{ call; }                                                  \
+         HA_GLOBL(__start_i_##stg );                                \
+         HA_GLOBL(__stop_i_##stg );                                 \
+ 	static const struct initcall *__initcb_##linenum           \
+ 	    __attribute__((__used__)) HA_INIT_SECTION(stg) =	   \
+ 	        (stg < STG_SIZE) ? &(const struct initcall) {      \
+-		.fct = (void (*)(void *,void *,void *))function,   \
++		.fct = __initfn_##linenum,   \
+ 		.arg1 = (void *)(a1),                              \
+ 		.arg2 = (void *)(a2),                              \
+ 		.arg3 = (void *)(a3),                              \
+@@ -127,11 +129,13 @@ struct initcall {
+  * as a pointer (args are cast to (void*)). Do not use this macro directly,
+  * use INITCALL{0..3}() instead.
+  */
+-#define __DECLARE_INITCALL(stg, linenum, function, a1, a2, a3)     \
++#define __DECLARE_INITCALL(stg, linenum, call, a1, a2, a3)         \
++static void __initfn_##linenum(void *_1, void *_2, void *_3)       \
++{ call; }                                                          \
+ __attribute__((constructor)) static void __initcb_##linenum()      \
+ {                                                                  \
+ 	static struct initcall entry = {                           \
+-		.fct  = (void (*)(void *,void *,void *))function,  \
++		.fct  = __initfn_##linenum,  \
+ 		.arg1 = (void *)(a1),                              \
+ 		.arg2 = (void *)(a2),                              \
+ 		.arg3 = (void *)(a3),                              \
+@@ -157,25 +161,25 @@ __attribute__((constructor)) static void __initcb_##linenum()      \
+  * during init stage <stage> which must be one of init_stage.
+  */
+ #define INITCALL0(stage, function)                                     \
+-	_DECLARE_INITCALL(stage, __LINE__, function, 0, 0, 0)
++	_DECLARE_INITCALL(stage, __LINE__, function(), 0, 0, 0)
+ 
+ /* This requires that function <function> is called with pointer argument
+  * <arg1> during init stage <stage> which must be one of init_stage.
+  */
+ #define INITCALL1(stage, function, arg1)                               \
+-	_DECLARE_INITCALL(stage, __LINE__, function, arg1, 0, 0)
++	_DECLARE_INITCALL(stage, __LINE__, function(arg1), arg1, 0, 0)
+ 
+ /* This requires that function <function> is called with pointer arguments
+  * <arg1..2> during init stage <stage> which must be one of init_stage.
+  */
+ #define INITCALL2(stage, function, arg1, arg2)                         \
+-	_DECLARE_INITCALL(stage, __LINE__, function, arg1, arg2, 0)
++	_DECLARE_INITCALL(stage, __LINE__, function(arg1, arg2), arg1, arg2, 0)
+ 
+ /* This requires that function <function> is called with pointer arguments
+  * <arg1..3> during init stage <stage> which must be one of init_stage.
+  */
+ #define INITCALL3(stage, function, arg1, arg2, arg3)                   \
+-	_DECLARE_INITCALL(stage, __LINE__, function, arg1, arg2, arg3)
++	_DECLARE_INITCALL(stage, __LINE__, function(arg1, arg2, arg3), arg1, arg2, arg3)
+ 
+ #if !defined(USE_OBSOLETE_LINKER)
+ /* Iterate pointer p (of type initcall**) over all registered calls at
+diff --git a/include/haproxy/pool-os.h b/include/haproxy/pool-os.h
+index 59bb41b..91e3526 100644
+--- a/include/haproxy/pool-os.h
++++ b/include/haproxy/pool-os.h
+@@ -58,6 +58,11 @@ static forceinline void pool_free_area(void *area, size_t __maybe_unused size)
+  * more than 4096. In case some padding is added, the area's start address is
+  * copied at the end of the padding to help detect underflows.
+  */
++#ifdef __wasm__
++/* This needs mmap() to protect freed areas. */
++#define pool_alloc_area_uaf pool_alloc_area
++#define pool_free_area_uaf pool_free_area
++#else
+ static inline void *pool_alloc_area_uaf(size_t size, size_t align)
+ {
+ 	size_t pad = (4096 - size) & 0xFF0 & -align;
+@@ -100,6 +105,7 @@ static inline void pool_free_area_uaf(void *area, size_t size)
+ 	/* better know immediately if an address calculation was wrong! */
+ 	BUG_ON(munmap(area - pad, (size + 4095) & -4096) == -1);
+ }
++#endif /* __wasm__ */
+ 
+ #endif /* _HAPROXY_POOL_OS_H */
+ 
+diff --git a/src/connection.c b/src/connection.c
+index ac2c8a5..a43af27 100644
+--- a/src/connection.c
++++ b/src/connection.c
+@@ -3263,10 +3263,9 @@ static int allocate_mux_cleanup(void)
+ }
+ REGISTER_PER_THREAD_ALLOC(allocate_mux_cleanup);
+ 
+-static int deallocate_mux_cleanup(void)
++static void deallocate_mux_cleanup(void)
+ {
+ 	task_destroy(mux_stopping_data[tid].task);
+-	return 1;
+ }
+ REGISTER_PER_THREAD_FREE(deallocate_mux_cleanup);
+ 
+diff --git a/src/debug.c b/src/debug.c
+index dc0c291..4300e4d 100644
+--- a/src/debug.c
++++ b/src/debug.c
+@@ -1188,7 +1188,7 @@ static int debug_parse_cli_exec(char **args, char *payload, struct appctx *appct
+ 	if (fd_set_cloexec(pipefd[1]) == -1)
+ 		goto fail_fcntl;
+ 
+-	pid = fork();
++	pid = ha_fork();
+ 
+ 	if (pid < 0)
+ 		goto fail_fork;
+diff --git a/src/errors.c b/src/errors.c
+index 651bdc8..b891e5e 100644
+--- a/src/errors.c
++++ b/src/errors.c
+@@ -47,8 +47,8 @@ static struct ring *startup_logs_init_shm()
+ 	struct ring *r = NULL;
+ 	char *area = NULL;
+ 
+-	area = mmap(NULL, STARTUP_LOG_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+-	if (area == MAP_FAILED || area == NULL)
++	area = ha_shared_alloc(STARTUP_LOG_SIZE);
++	if (area == NULL)
+ 		goto error;
+ 
+         r = ring_make_from_area(area, STARTUP_LOG_SIZE, 1);
+@@ -59,8 +59,8 @@ static struct ring *startup_logs_init_shm()
+ 
+ 	return r;
+ error:
+-	if (area != MAP_FAILED && area != NULL)
+-		munmap(area, STARTUP_LOG_SIZE);
++	if (area != NULL)
++		ha_shared_free(area, STARTUP_LOG_SIZE);
+ 
+ 	return r;
+ }
+@@ -78,7 +78,7 @@ void startup_logs_init()
+ void startup_logs_free(struct ring *r)
+ {
+ 	if (r == shm_startup_logs)
+-		munmap(ring_allocated_area(r), STARTUP_LOG_SIZE);
++		ha_shared_free(ring_allocated_area(r), STARTUP_LOG_SIZE);
+ 	ring_free(r);
+ 	startup_logs = NULL;
+ }
+diff --git a/src/extcheck.c b/src/extcheck.c
+index 3d325ea..4fbdec2 100644
+--- a/src/extcheck.c
++++ b/src/extcheck.c
+@@ -401,7 +401,7 @@ static int connect_proc_chk(struct task *t)
+ 
+ 	block_sigchld();
+ 
+-	pid = fork();
++	pid = ha_fork();
+ 	if (pid < 0) {
+ 		ha_alert("Failed to fork process for external health check%s: %s. Aborting.\n",
+ 			 (global.tune.options & GTUNE_INSECURE_FORK) ?
+diff --git a/src/haproxy.c b/src/haproxy.c
+index ff77abd..12d8d47 100644
+--- a/src/haproxy.c
++++ b/src/haproxy.c
+@@ -1995,7 +1995,7 @@ static void apply_daemon_mode()
+ 		exit(EXIT_FAILURE);
+ 	}
+ 
+-	ret = fork();
++	ret = ha_fork();
+ 	switch(ret) {
+ 	case -1:
+ 		ha_alert("[%s.main()] Cannot fork.\n", progname);
+diff --git a/src/mworker.c b/src/mworker.c
+index eee44c0..237ef3a 100644
+--- a/src/mworker.c
++++ b/src/mworker.c
+@@ -1284,7 +1284,7 @@ void mworker_apply_master_worker_mode(void)
+ 	char *sock_name = NULL;
+ 	char *errmsg = NULL;
+ 
+-	worker_pid = fork();
++	worker_pid = ha_fork();
+ 	switch (worker_pid) {
+ 	case -1:
+ 		ha_alert("[%s.main()] Cannot fork.\n", progname);
+diff --git a/src/shctx.c b/src/shctx.c
+index 2d44313..db87207 100644
+--- a/src/shctx.c
++++ b/src/shctx.c
+@@ -271,7 +271,6 @@ int shctx_init(struct shared_context **orig_shctx, int maxblocks, int blocksize,
+ 	struct shared_context *shctx;
+ 	int ret;
+ 	void *cur;
+-	int maptype = MAP_SHARED;
+ 	size_t totalsize = sizeof(struct shared_context) + extra + (maxblocks * (sizeof(struct shared_block) + blocksize));
+ 
+ 	if (maxblocks <= 0)
+@@ -281,8 +280,8 @@ int shctx_init(struct shared_context **orig_shctx, int maxblocks, int blocksize,
+ 	blocksize = (blocksize + sizeof(void *) - 1) & -sizeof(void *);
+ 	extra     = (extra     + sizeof(void *) - 1) & -sizeof(void *);
+ 
+-	shctx = (struct shared_context *)mmap(NULL, totalsize, PROT_READ | PROT_WRITE, maptype | MAP_ANON, -1, 0);
+-	if (!shctx || shctx == MAP_FAILED) {
++	shctx = ha_shared_alloc(totalsize);
++	if (!shctx) {
+ 		shctx = NULL;
+ 		ret = SHCTX_E_ALLOC_CACHE;
+ 		goto err;
+diff --git a/src/sink.c b/src/sink.c
+index c803135..dd71710 100644
+--- a/src/sink.c
++++ b/src/sink.c
+@@ -833,8 +833,10 @@ static void sink_free(struct sink *sink)
+ 			size_t size = (ring_allocated_size(sink->ctx.ring) + 4095UL) & -4096UL;
+ 			void *area = ring_allocated_area(sink->ctx.ring);
+ 
++#ifndef __wasm__
+ 			msync(area, size, MS_SYNC);
+-			munmap(area, size);
++#endif
++			ha_shared_free(area, size);
+ 			ha_free(&sink->store);
+ 		}
+ 		ring_free(sink->ctx.ring);
+@@ -1102,7 +1104,7 @@ int cfg_parse_ring(const char *file, int linenum, char **args, int kwm)
+ 			goto err;
+ 		}
+ 
+-		area = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++		area = ha_map_file(size, fd);
+ 		if (area == MAP_FAILED) {
+ 			close(fd);
+ 			ha_alert("parsing [%s:%d] : failed to use '%s' as a backing file for ring '%s': %s.\n", file, linenum, backing, cfg_sink->name, strerror(errno));
+diff --git a/src/ssl_sock.c b/src/ssl_sock.c
+index 986e962..84cfafd 100644
+--- a/src/ssl_sock.c
++++ b/src/ssl_sock.c
+@@ -4141,7 +4141,7 @@ int ssl_sock_passwd_cb(char *buf, int size, int rwflag, void *userdata)
+ 		return -1;
+ 	}
+ 
+-	pid = fork();
++	pid = ha_fork();
+ 
+ 	switch(pid) {
+ 	case -1:
+diff --git a/src/stats-file.c b/src/stats-file.c
+index 9a7b136..96b33f5 100644
+--- a/src/stats-file.c
++++ b/src/stats-file.c
+@@ -881,9 +881,8 @@ int shm_stats_file_prepare(void)
+ 	/* mmap maximum contiguous address space for expected objects even if the backing shm is
+ 	 * smaller: it will allow for on the fly shm resizing without having to remap
+ 	 */
+-	shm_stats_file_hdr = mmap(NULL,
+-	                          SHM_STATS_FILE_MAPPING_SIZE(shm_stats_file_max_objects),
+-	                          PROT_READ | PROT_WRITE, MAP_SHARED, shm_stats_file_fd, 0);
++	shm_stats_file_hdr = ha_map_file(SHM_STATS_FILE_MAPPING_SIZE(shm_stats_file_max_objects),
++	                                 shm_stats_file_fd);
+ 	if (shm_stats_file_hdr == MAP_FAILED || shm_stats_file_hdr == NULL) {
+ 		ha_alert("config: failed to map shm stats file '%s'\n", global.shm_stats_file);
+ 		return ERR_ALERT | ERR_FATAL;
+@@ -985,7 +984,7 @@ int shm_stats_file_prepare(void)
+ 		*local_global_now_ns = HA_ATOMIC_LOAD(global_now_ns);
+ 
+ 		/* shared memory mapping no longer needed */
+-		munmap(shm_stats_file_hdr, sizeof(*shm_stats_file_hdr));
++		ha_shared_free(shm_stats_file_hdr, sizeof(*shm_stats_file_hdr));
+ 		shm_stats_file_hdr = NULL;
+ 
+ 		global_now_ms = local_global_now_ms;
+@@ -1022,7 +1021,7 @@ static void cleanup_shm_stats_file(void)
+ 		HA_ATOMIC_STORE(&shm_stats_file_hdr->slots[shm_stats_file_slot].heartbeat, TICK_ETERNITY);
+ 		shm_stats_file_hdr->slots[shm_stats_file_slot].pid = -1;
+ 
+-		munmap(shm_stats_file_hdr, SHM_STATS_FILE_MAPPING_SIZE(shm_stats_file_max_objects));
++		ha_shared_free(shm_stats_file_hdr, SHM_STATS_FILE_MAPPING_SIZE(shm_stats_file_max_objects));
+ 		close(shm_stats_file_fd);
+ 	}
+ }
