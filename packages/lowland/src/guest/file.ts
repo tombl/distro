@@ -165,7 +165,7 @@ export class FsFile implements AsyncDisposable {
         while (offset < chunk.byteLength) {
           const written = await this.write(chunk.subarray(offset));
           if (written === 0) {
-            throw new SystemError(E.IO);
+            throw new SystemError(E.IO, { syscall: "write" });
           }
           offset += written;
         }

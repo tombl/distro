@@ -119,7 +119,7 @@ guest_test("processes", async (t, fixture) => {
       };
       assert.equal((await run(abi)).status.code, 7);
       for (const program of [abi_64_bit, abi_unknown_import, abi_copy_siginfo]) {
-        await assert.rejects(run(program), { name: "SystemError", message: "E8" }); // ENOEXEC
+        await assert.rejects(run(program), { name: "SystemError", code: "ENOEXEC" });
       }
     });
 

@@ -37,6 +37,10 @@
 
 ### Changed
 
+- A `SystemError` says what failed, as Node's errors do: `ENOENT: no such file or
+  directory, open '/tmp/missing'`, with `errno`, `syscall`, `path` and `dest`.
+  `guest.exec()` tells a missing `cwd` from a missing program. `FSError` has a
+  `code`.
 - **Breaking:** guest binaries use the standardized exnref encoding of
   WebAssembly exception handling instead of the legacy one, so browsers need
   Chrome and Edge 137, Firefox 131 or Safari 27.0 or later, and Node needs

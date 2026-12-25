@@ -116,11 +116,14 @@ export type FSErrorCode = keyof typeof Errno;
 
 /** An expected filesystem failure which should be returned to the guest. */
 export class FSError extends Error {
+  /** The errno's name, such as `"ENOENT"`. */
+  readonly code: FSErrorCode;
   readonly errno: number;
 
   constructor(code: FSErrorCode, message: string = code) {
     super(message);
     this.name = "FSError";
+    this.code = code;
     this.errno = Errno[code];
   }
 }

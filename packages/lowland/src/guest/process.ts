@@ -146,7 +146,7 @@ export class ChildProcess implements AsyncDisposable {
       let offset = 0;
       while (!this.#stdin_stopped && offset < data.byteLength) {
         const written = await write(stdin, data.subarray(offset, offset + CHUNK));
-        if (written === 0) throw new SystemError(E.IO);
+        if (written === 0) throw new SystemError(E.IO, { syscall: "write" });
         offset += written;
       }
     };
