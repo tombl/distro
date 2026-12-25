@@ -1,0 +1,9 @@
+{
+  "github.com/creack/pty@v1.1.24": "sha256-dU4lJT52pVg7gNV9Ot06/mj8TZ8qSQloqdHtqMj9iBU=",
+  "github.com/shirou/gopsutil/v4@v4.26.11": "sha256-2lPOXOMLAY6JN/bwVL4N6FkBg+AbV/4aRJtf99G7aU8=",
+  "github.com/tklauser/go-sysconf@v0.4.0": "sha256-YeiSU7xNcJEXBgG+EmM9wC6Uo7wwRwsIGiRJlE+hh4Q=",
+  "github.com/tklauser/numcpus@v0.12.0": "sha256-VsIqESl23zpNjbd2tBKIZYBwZQrmOC7IbQoy/AevAnY=",
+  "go.etcd.io/bbolt@v1.5.0": "sha256-LDUMo2r7pwe5F1KagEmwAccZFcmcFS1eJgDtS6xvvDc=",
+  "golang.org/x/net@v0.56.0": "sha256-u8l1s+yc2GiSz8UVutwSVlfhNcABYtDaXeM/bQeTBGQ=",
+  "golang.org/x/sys@v0.50.0": "sha256-sRXooUSnydHfP/uK8gsoPhYoRLW2JKl+40KVXMppueY="
+}

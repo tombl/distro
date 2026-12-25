@@ -81,6 +81,41 @@ bytes.
 | `pkg.output` | The package alone |
 | `pkg.dev` | Its development files and what they need |
 
+## Package a Go program
+
+`lib.go()` gives a recipe its `src`, `root`, `env` and `build`:
+
+```ts
+import modules from "./modules.json" with { type: "json" };
+
+export default pkgs.lib.pkg(() => ({
+  name: "example",
+  version: pin.version,
+  description: "Print an example",
+  license: "MIT",
+  ...pkgs.lib.go(pkgs.lib.source(pin), modules, {
+    packages: ["./cmd/example"],
+    variables: { "main.version": pin.version },
+  }),
+}));
+```
+
+`modules.json` has the hash of each module's archive. In a checkout,
+`node scripts/go-modules.ts example ./cmd/example` in `packages/lowland` writes it
+from the recipe's `source.json`. The build checks the same archives against the
+source's own `go.sum`.
+
+Programs are pure Go, with `CGO_ENABLED=0`. A module works as it is unless it
+makes system calls of its own. `golang.org/x/sys`, `golang.org/x/net` and a few
+others get small patches as the build unpacks them, at any version up to the
+newest that is ported. The list is in
+[ports.ts](https://github.com/tombl/distro/blob/main/packages/lowland/src/pkgs/go/ports.ts).
+
+- There is no `mmap()`, so programs that map a database can't open one.
+- A loop that calls no function keeps its processor until it ends.
+- Of the attributes in `syscall.SysProcAttr`, only those for sessions, process
+  groups and terminals work. A program can't start another as a different user.
+
 ## Find out why a build fails
 
 ```sh

@@ -1,0 +1,2391 @@
+diff --git a/cpu/cpu_linux.go b/cpu/cpu_linux.go
+index 743eb54..e2d17d3 100644
+--- a/cpu/cpu_linux.go
++++ b/cpu/cpu_linux.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build !386 && !amd64 && !amd64p32 && !arm64
++//go:build !386 && !amd64 && !amd64p32 && !arm64 && !wasm32
+ 
+ package cpu
+ 
+diff --git a/unix/endian_little.go b/unix/endian_little.go
+index b9f0e27..7e919b0 100644
+--- a/unix/endian_little.go
++++ b/unix/endian_little.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ //
+-//go:build 386 || amd64 || amd64p32 || alpha || arm || arm64 || loong64 || mipsle || mips64le || mips64p32le || nios2 || ppc64le || riscv || riscv64 || sh
++//go:build 386 || wasm32 || amd64 || amd64p32 || alpha || arm || arm64 || loong64 || mipsle || mips64le || mips64p32le || nios2 || ppc64le || riscv || riscv64 || sh
+ 
+ package unix
+ 
+diff --git a/unix/syscall_gc_wasm32.go b/unix/syscall_gc_wasm32.go
+new file mode 100644
+index 0000000..413b92d
+--- /dev/null
++++ b/unix/syscall_gc_wasm32.go
+@@ -0,0 +1,42 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build linux && wasm32 && gc
++
++package unix
++
++import (
++	"syscall"
++	_ "unsafe" // for go:linkname
++)
++
++// wasm has no assembly jump into the syscall package. Bind the raw calls to
++// the standard library's implementations directly instead of forwarding
++// through Go functions: as bodyless declarations, calls to them keep their
++// unsafe.Pointer-derived arguments alive, and no intervening frame can grow
++// the stack after an address has been converted to a uintptr.
++
++//go:linkname Syscall syscall.Syscall
++func Syscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err syscall.Errno)
++
++//go:linkname Syscall6 syscall.Syscall6
++func Syscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err syscall.Errno)
++
++//go:linkname RawSyscall syscall.RawSyscall
++func RawSyscall(trap, a1, a2, a3 uintptr) (r1, r2 uintptr, err syscall.Errno)
++
++//go:linkname RawSyscall6 syscall.RawSyscall6
++func RawSyscall6(trap, a1, a2, a3, a4, a5, a6 uintptr) (r1, r2 uintptr, err syscall.Errno)
++
++//go:nosplit
++func SyscallNoError(trap, a1, a2, a3 uintptr) (r1, r2 uintptr) {
++	r1, r2, _ = Syscall(trap, a1, a2, a3)
++	return
++}
++
++//go:nosplit
++func RawSyscallNoError(trap, a1, a2, a3 uintptr) (r1, r2 uintptr) {
++	r1, r2, _ = RawSyscall(trap, a1, a2, a3)
++	return
++}
+diff --git a/unix/syscall_linux_gc.go b/unix/syscall_linux_gc.go
+index ffc4c2b..6f1c27b 100644
+--- a/unix/syscall_linux_gc.go
++++ b/unix/syscall_linux_gc.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build linux && gc
++//go:build linux && gc && !wasm32
+ 
+ package unix
+ 
+diff --git a/unix/syscall_linux_wasm32.go b/unix/syscall_linux_wasm32.go
+new file mode 100644
+index 0000000..c82ef59
+--- /dev/null
++++ b/unix/syscall_linux_wasm32.go
+@@ -0,0 +1,504 @@
++// Copyright 2026 The Go Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style
++// license that can be found in the LICENSE file.
++
++//go:build wasm32 && linux
++
++// The wasm32 kernel is an asm-generic 32-bit Linux. It takes i386-style
++// 32-bit argument slots, so zsyscall_linux_wasm32.go is generated with
++// mksyscall -l32, and its __NR3264_* entries are the 32-bit variants (llseek,
++// statfs64, ftruncate64, mmap2, sync_file_range2). Timespec and Timeval
++// follow musl's time64 layout, so time-carrying calls use the *_time64
++// entries, and structures the kernel only offers with 32-bit timevals are
++// converted here.
++//
++// The shared wrappers this file replaces are renamed to *Unmarshaled in
++// zsyscall_linux.go and syscall_linux.go when the package is generated.
++
++package unix
++
++import "unsafe"
++
++//sys	Fadvise(fd int, offset int64, length int64, advice int) (err error) = SYS_FADVISE64
++//sys	Fchown(fd int, uid int, gid int) (err error)
++//sys	Ftruncate(fd int, length int64) (err error)
++//sysnb	Getegid() (egid int)
++//sysnb	Geteuid() (euid int)
++//sysnb	Getgid() (gid int)
++//sysnb	Getuid() (uid int)
++//sys	Listen(s int, n int) (err error)
++//sys	MemfdSecret(flags int) (fd int, err error)
++//sys	pread(fd int, p []byte, offset int64) (n int, err error) = SYS_PREAD64
++//sys	pwrite(fd int, p []byte, offset int64) (n int, err error) = SYS_PWRITE64
++//sys	Renameat(olddirfd int, oldpath string, newdirfd int, newpath string) (err error)
++
++// The kernel's lseek entry is llseek, which takes the offset as two words and
++// stores the result through a pointer.
++func Seek(fd int, offset int64, whence int) (newoffset int64, err error) {
++	_, _, e := Syscall6(SYS_LSEEK, uintptr(fd), uintptr(offset>>32), uintptr(uint32(offset)), uintptr(unsafe.Pointer(&newoffset)), uintptr(whence), 0)
++	if e != 0 {
++		return 0, errnoErr(e)
++	}
++	return newoffset, nil
++}
++
++func Select(nfd int, r *FdSet, w *FdSet, e *FdSet, timeout *Timeval) (n int, err error) {
++	var ts *Timespec
++	if timeout != nil {
++		ts = &Timespec{Sec: timeout.Sec, Nsec: int32(timeout.Usec * 1000)}
++	}
++	return pselect6(nfd, r, w, e, ts, nil)
++}
++
++//sys	sendfile(outfd int, infd int, offset *int64, count int) (written int, err error)
++//sys	setfsgid(gid int) (prev int, err error)
++//sys	setfsuid(uid int) (prev int, err error)
++//sys	Shutdown(fd int, how int) (err error)
++//sys	Splice(rfd int, roff *int64, wfd int, woff *int64, len int, flags int) (n int64, err error)
++
++// Stat_t has musl's time64 layout. The kernel's fstatat64 fills the
++// asm-generic stat64 structure with 32-bit timestamps, so use statx, as musl
++// does, and convert.
++func Fstatat(dirfd int, path string, stat *Stat_t, flags int) error {
++	var r Statx_t
++	// Do it the glibc way, add AT_NO_AUTOMOUNT.
++	if err := Statx(dirfd, path, AT_NO_AUTOMOUNT|flags, STATX_BASIC_STATS, &r); err != nil {
++		return err
++	}
++
++	*stat = Stat_t{
++		Dev:     Mkdev(r.Dev_major, r.Dev_minor),
++		Ino:     r.Ino,
++		Mode:    uint32(r.Mode),
++		Nlink:   r.Nlink,
++		Uid:     r.Uid,
++		Gid:     r.Gid,
++		Rdev:    Mkdev(r.Rdev_major, r.Rdev_minor),
++		Size:    int64(r.Size),
++		Blksize: int32(r.Blksize),
++		Blocks:  int64(r.Blocks),
++		Atim:    timespecFromStatxTimestamp(r.Atime),
++		Mtim:    timespecFromStatxTimestamp(r.Mtime),
++		Ctim:    timespecFromStatxTimestamp(r.Ctime),
++	}
++	return nil
++}
++
++func timespecFromStatxTimestamp(x StatxTimestamp) Timespec {
++	return Timespec{Sec: x.Sec, Nsec: int32(x.Nsec)}
++}
++
++func Fstat(fd int, stat *Stat_t) (err error) {
++	return Fstatat(fd, "", stat, AT_EMPTY_PATH)
++}
++
++func Stat(path string, stat *Stat_t) (err error) {
++	return Fstatat(AT_FDCWD, path, stat, 0)
++}
++
++func Lchown(path string, uid int, gid int) (err error) {
++	return Fchownat(AT_FDCWD, path, uid, gid, AT_SYMLINK_NOFOLLOW)
++}
++
++func Lstat(path string, stat *Stat_t) (err error) {
++	return Fstatat(AT_FDCWD, path, stat, AT_SYMLINK_NOFOLLOW)
++}
++
++// The kernel's statfs entries are statfs64 and fstatfs64, which take the
++// structure size. Statfs_t matches the kernel's statfs64.
++//sys	fstatfs64(fd int, size uintptr, buf *Statfs_t) (err error) = SYS_FSTATFS
++//sys	statfs64(path string, size uintptr, buf *Statfs_t) (err error) = SYS_STATFS
++
++func Fstatfs(fd int, buf *Statfs_t) (err error) {
++	return fstatfs64(fd, unsafe.Sizeof(*buf), buf)
++}
++
++func Statfs(path string, buf *Statfs_t) (err error) {
++	return statfs64(path, unsafe.Sizeof(*buf), buf)
++}
++
++// wasm32 has sync_file_range2, which takes the flags before the range.
++//sys	syncFileRange2(fd int, flags int, off int64, n int64) (err error) = SYS_SYNC_FILE_RANGE2
++
++func SyncFileRange(fd int, off int64, n int64, flags int) error {
++	return syncFileRange2(fd, flags, off, n)
++}
++
++//sys	Truncate(path string, length int64) (err error)
++
++func Ustat(dev int, ubuf *Ustat_t) (err error) {
++	return ENOSYS
++}
++
++//sys	accept4(s int, rsa *RawSockaddrAny, addrlen *_Socklen, flags int) (fd int, err error)
++//sys	bind(s int, addr unsafe.Pointer, addrlen _Socklen) (err error)
++//sys	connect(s int, addr unsafe.Pointer, addrlen _Socklen) (err error)
++//sysnb	getgroups(n int, list *_Gid_t) (nn int, err error)
++//sysnb	setgroups(n int, list *_Gid_t) (err error)
++//sys	getsockopt(s int, level int, name int, val unsafe.Pointer, vallen *_Socklen) (err error)
++//sys	setsockopt(s int, level int, name int, val unsafe.Pointer, vallen uintptr) (err error)
++//sysnb	socket(domain int, typ int, proto int) (fd int, err error)
++//sysnb	socketpair(domain int, typ int, proto int, fd *[2]int32) (err error)
++//sysnb	getpeername(fd int, rsa *RawSockaddrAny, addrlen *_Socklen) (err error)
++//sysnb	getsockname(fd int, rsa *RawSockaddrAny, addrlen *_Socklen) (err error)
++//sys	recvfrom(fd int, p []byte, flags int, from *RawSockaddrAny, fromlen *_Socklen) (n int, err error)
++//sys	sendto(s int, buf []byte, flags int, to unsafe.Pointer, addrlen _Socklen) (err error)
++
++// The kernel's mmap entry is mmap2, which takes the offset in pages.
++//sys	mmap2(addr uintptr, length uintptr, prot int, flags int, fd int, pageOffset uintptr) (xaddr uintptr, err error) = SYS_MMAP
++
++func mmap(addr uintptr, length uintptr, prot int, flags int, fd int, offset int64) (xaddr uintptr, err error) {
++	page := uintptr(offset / 4096)
++	if offset != int64(page)*4096 {
++		return 0, EINVAL
++	}
++	return mmap2(addr, length, prot, flags, fd, page)
++}
++
++func Gettimeofday(tv *Timeval) (err error) {
++	var ts Timespec
++	if err := ClockGettime(CLOCK_REALTIME, &ts); err != nil {
++		return err
++	}
++	*tv = Timeval{Sec: ts.Sec, Usec: int64(ts.Nsec) / 1000}
++	return nil
++}
++
++func Settimeofday(tv *Timeval) (err error) {
++	if tv.Usec < 0 || tv.Usec >= 1e6 {
++		return EINVAL
++	}
++	ts := Timespec{Sec: tv.Sec, Nsec: int32(tv.Usec * 1000)}
++	return ClockSettime(CLOCK_REALTIME, &ts)
++}
++
++func Nanosleep(time *Timespec, leftover *Timespec) (err error) {
++	return ClockNanosleep(CLOCK_REALTIME, 0, time, leftover)
++}
++
++func setTimespec(sec, nsec int64) Timespec {
++	return Timespec{Sec: sec, Nsec: int32(nsec)}
++}
++
++func setTimeval(sec, usec int64) Timeval {
++	return Timeval{Sec: sec, Usec: usec}
++}
++
++func futimesat(dirfd int, path string, tv *[2]Timeval) (err error) {
++	if tv == nil {
++		return utimensat(dirfd, path, nil, 0)
++	}
++
++	ts := []Timespec{
++		NsecToTimespec(TimevalToNsec(tv[0])),
++		NsecToTimespec(TimevalToNsec(tv[1])),
++	}
++	return utimensat(dirfd, path, (*[2]Timespec)(unsafe.Pointer(&ts[0])), 0)
++}
++
++func Time(t *Time_t) (Time_t, error) {
++	var tv Timeval
++	err := Gettimeofday(&tv)
++	if err != nil {
++		return 0, err
++	}
++	if t != nil {
++		*t = Time_t(tv.Sec)
++	}
++	return Time_t(tv.Sec), nil
++}
++
++func Utime(path string, buf *Utimbuf) error {
++	if buf == nil {
++		return Utimes(path, nil)
++	}
++	tv := []Timeval{
++		{Sec: buf.Actime},
++		{Sec: buf.Modtime},
++	}
++	return Utimes(path, tv)
++}
++
++func utimes(path string, tv *[2]Timeval) (err error) {
++	if tv == nil {
++		return utimensat(AT_FDCWD, path, nil, 0)
++	}
++
++	ts := []Timespec{
++		NsecToTimespec(TimevalToNsec(tv[0])),
++		NsecToTimespec(TimevalToNsec(tv[1])),
++	}
++	return utimensat(AT_FDCWD, path, (*[2]Timespec)(unsafe.Pointer(&ts[0])), 0)
++}
++
++// Getrlimit uses prlimit64. The kernel's getrlimit fills a struct rlimit of
++// 32-bit longs, which does not match Rlimit.
++func Getrlimit(resource int, rlim *Rlimit) error {
++	return Prlimit(0, resource, nil, rlim)
++}
++
++func (iov *Iovec) SetLen(length int) {
++	iov.Len = uint32(length)
++}
++
++func (msghdr *Msghdr) SetControllen(length int) {
++	msghdr.Controllen = uint32(length)
++}
++
++func (msghdr *Msghdr) SetIovlen(length int) {
++	msghdr.Iovlen = int32(length)
++}
++
++func (cmsg *Cmsghdr) SetLen(length int) {
++	cmsg.Len = uint32(length)
++}
++
++func (rsa *RawSockaddrNFCLLCP) SetServiceNameLen(length int) {
++	rsa.Service_name_len = uint32(length)
++}
++
++func Pause() error {
++	_, err := ppoll(nil, 0, nil, nil)
++	return err
++}
++
++//sys	kexecFileLoad(kernelFd int, initrdFd int, cmdlineLen int, cmdline string, flags int) (err error)
++
++func KexecFileLoad(kernelFd int, initrdFd int, cmdline string, flags int) error {
++	cmdlineLen := len(cmdline)
++	if cmdlineLen > 0 {
++		// Account for the additional NULL byte added by
++		// BytePtrFromString in kexecFileLoad. The kexec_file_load
++		// syscall expects a NULL-terminated string.
++		cmdlineLen++
++	}
++	return kexecFileLoad(kernelFd, initrdFd, cmdlineLen, cmdline, flags)
++}
++
++const SYS_FSTATAT = SYS_NEWFSTATAT
++
++// fanotifyMark's uint64 mask makes its calling sequence architecture-specific,
++// so it is absent from the merged Linux file.
++//sys	fanotifyMark(fd int, flags uint, mask uint64, dirFd int, pathname *byte) (err error)
++//sys	Fallocate(fd int, mode uint32, off int64, len int64) (err error)
++//sys	Tee(rfd int, wfd int, len int, flags int) (n int64, err error)
++
++// kernelTimex is the kernel's struct __kernel_timex, used by clock_adjtime64.
++// Timex has musl's layout, with 32-bit longs and a time64 Timeval.
++type kernelTimex struct {
++	Modes     uint32
++	_         int32
++	Offset    int64
++	Freq      int64
++	Maxerror  int64
++	Esterror  int64
++	Status    int32
++	_         int32
++	Constant  int64
++	Precision int64
++	Tolerance int64
++	Time      Timeval
++	Tick      int64
++	Ppsfreq   int64
++	Jitter    int64
++	Shift     int32
++	_         int32
++	Stabil    int64
++	Jitcnt    int64
++	Calcnt    int64
++	Errcnt    int64
++	Stbcnt    int64
++	Tai       int32
++	_         [11]int32
++}
++
++//sys	clockAdjtime64(clockid int32, buf *kernelTimex) (state int, err error) = SYS_CLOCK_ADJTIME64
++
++func ClockAdjtime(clockid int32, buf *Timex) (state int, err error) {
++	k := kernelTimex{
++		Modes:     buf.Modes,
++		Offset:    int64(buf.Offset),
++		Freq:      int64(buf.Freq),
++		Maxerror:  int64(buf.Maxerror),
++		Esterror:  int64(buf.Esterror),
++		Status:    buf.Status,
++		Constant:  int64(buf.Constant),
++		Precision: int64(buf.Precision),
++		Tolerance: int64(buf.Tolerance),
++		Time:      buf.Time,
++		Tick:      int64(buf.Tick),
++		Ppsfreq:   int64(buf.Ppsfreq),
++		Jitter:    int64(buf.Jitter),
++		Shift:     buf.Shift,
++		Stabil:    int64(buf.Stabil),
++		Jitcnt:    int64(buf.Jitcnt),
++		Calcnt:    int64(buf.Calcnt),
++		Errcnt:    int64(buf.Errcnt),
++		Stbcnt:    int64(buf.Stbcnt),
++		Tai:       buf.Tai,
++	}
++	state, err = clockAdjtime64(clockid, &k)
++	if err != nil {
++		return state, err
++	}
++	*buf = Timex{
++		Modes:     k.Modes,
++		Offset:    int32(k.Offset),
++		Freq:      int32(k.Freq),
++		Maxerror:  int32(k.Maxerror),
++		Esterror:  int32(k.Esterror),
++		Status:    k.Status,
++		Constant:  int32(k.Constant),
++		Precision: int32(k.Precision),
++		Tolerance: int32(k.Tolerance),
++		Time:      k.Time,
++		Tick:      int32(k.Tick),
++		Ppsfreq:   int32(k.Ppsfreq),
++		Jitter:    int32(k.Jitter),
++		Shift:     k.Shift,
++		Stabil:    int32(k.Stabil),
++		Jitcnt:    int32(k.Jitcnt),
++		Calcnt:    int32(k.Calcnt),
++		Errcnt:    int32(k.Errcnt),
++		Stbcnt:    int32(k.Stbcnt),
++		Tai:       k.Tai,
++	}
++	return state, nil
++}
++
++func Adjtimex(buf *Timex) (state int, err error) {
++	return ClockAdjtime(CLOCK_REALTIME, buf)
++}
++
++// getrusage, wait4 and waitid have no time64 variants: the kernel fills a
++// struct rusage with 32-bit timevals and longs.
++type kernelRusage struct {
++	Utime  [2]int32
++	Stime  [2]int32
++	Fields [14]int32
++}
++
++func (r *Rusage) fromKernel(k *kernelRusage) {
++	*r = Rusage{
++		Utime:    Timeval{Sec: int64(k.Utime[0]), Usec: int64(k.Utime[1])},
++		Stime:    Timeval{Sec: int64(k.Stime[0]), Usec: int64(k.Stime[1])},
++		Maxrss:   k.Fields[0],
++		Ixrss:    k.Fields[1],
++		Idrss:    k.Fields[2],
++		Isrss:    k.Fields[3],
++		Minflt:   k.Fields[4],
++		Majflt:   k.Fields[5],
++		Nswap:    k.Fields[6],
++		Inblock:  k.Fields[7],
++		Oublock:  k.Fields[8],
++		Msgsnd:   k.Fields[9],
++		Msgrcv:   k.Fields[10],
++		Nsignals: k.Fields[11],
++		Nvcsw:    k.Fields[12],
++		Nivcsw:   k.Fields[13],
++	}
++}
++
++//sysnb	getrusageKernel(who int, rusage *kernelRusage) (err error) = SYS_GETRUSAGE
++//sys	wait4Kernel(pid int, wstatus *_C_int, options int, rusage *kernelRusage) (wpid int, err error) = SYS_WAIT4
++//sys	waitidKernel(idType int, id int, info *Siginfo, options int, rusage *kernelRusage) (err error) = SYS_WAITID
++
++func Getrusage(who int, rusage *Rusage) (err error) {
++	var k kernelRusage
++	if err := getrusageKernel(who, &k); err != nil {
++		return err
++	}
++	rusage.fromKernel(&k)
++	return nil
++}
++
++func wait4(pid int, wstatus *_C_int, options int, rusage *Rusage) (wpid int, err error) {
++	if rusage == nil {
++		return wait4Kernel(pid, wstatus, options, nil)
++	}
++	var k kernelRusage
++	wpid, err = wait4Kernel(pid, wstatus, options, &k)
++	if err == nil {
++		rusage.fromKernel(&k)
++	}
++	return wpid, err
++}
++
++func Waitid(idType int, id int, info *Siginfo, options int, rusage *Rusage) (err error) {
++	if rusage == nil {
++		return waitidKernel(idType, id, info, options, nil)
++	}
++	var k kernelRusage
++	err = waitidKernel(idType, id, info, options, &k)
++	if err == nil {
++		rusage.fromKernel(&k)
++	}
++	return err
++}
++
++// getitimer and setitimer have no time64 variants: the kernel's itimerval
++// holds 32-bit timevals.
++type kernelItimerval struct {
++	Interval [2]int32
++	Value    [2]int32
++}
++
++func (k *kernelItimerval) set(v *Itimerval) {
++	*k = kernelItimerval{
++		Interval: [2]int32{int32(v.Interval.Sec), int32(v.Interval.Usec)},
++		Value:    [2]int32{int32(v.Value.Sec), int32(v.Value.Usec)},
++	}
++}
++
++func (k *kernelItimerval) get() Itimerval {
++	return Itimerval{
++		Interval: Timeval{Sec: int64(k.Interval[0]), Usec: int64(k.Interval[1])},
++		Value:    Timeval{Sec: int64(k.Value[0]), Usec: int64(k.Value[1])},
++	}
++}
++
++//sys	getitimerKernel(which int, currValue *kernelItimerval) (err error) = SYS_GETITIMER
++//sys	setitimerKernel(which int, newValue *kernelItimerval, oldValue *kernelItimerval) (err error) = SYS_SETITIMER
++
++func getitimer(which int, currValue *Itimerval) (err error) {
++	var k kernelItimerval
++	if err := getitimerKernel(which, &k); err != nil {
++		return err
++	}
++	*currValue = k.get()
++	return nil
++}
++
++func setitimer(which int, newValue *Itimerval, oldValue *Itimerval) (err error) {
++	for _, tv := range [...]Timeval{newValue.Interval, newValue.Value} {
++		if tv.Sec != int64(int32(tv.Sec)) || tv.Usec < 0 || tv.Usec >= 1e6 {
++			return EINVAL
++		}
++	}
++	var knew, kold kernelItimerval
++	knew.set(newValue)
++	if err := setitimerKernel(which, &knew, &kold); err != nil {
++		return err
++	}
++	if oldValue != nil {
++		*oldValue = kold.get()
++	}
++	return nil
++}
++
++// ppoll's fifth argument is the size of the signal mask, which the shared
++// wrapper omits. The kernel's sigset_t is 64 bits.
++func ppoll(fds *PollFd, nfds int, timeout *Timespec, sigmask *Sigset_t) (n int, err error) {
++	var size uintptr
++	if sigmask != nil {
++		size = _C__NSIG / 8
++	}
++	r0, _, e1 := Syscall6(SYS_PPOLL_TIME64, uintptr(unsafe.Pointer(fds)), uintptr(nfds), uintptr(unsafe.Pointer(timeout)), uintptr(unsafe.Pointer(sigmask)), size, 0)
++	if e1 != 0 {
++		return 0, errnoErr(e1)
++	}
++	return int(r0), nil
++}
++
++//sys	recvmsg(s int, msg *Msghdr, flags int) (n int, err error)
++//sys	sendmsg(s int, msg *Msghdr, flags int) (n int, err error)
+diff --git a/unix/syscall_unix_gc.go b/unix/syscall_unix_gc.go
+index 60c0d16..a7a5fb2 100644
+--- a/unix/syscall_unix_gc.go
++++ b/unix/syscall_unix_gc.go
+@@ -2,7 +2,7 @@
+ // Use of this source code is governed by a BSD-style
+ // license that can be found in the LICENSE file.
+ 
+-//go:build (darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris) && gc
++//go:build (darwin || dragonfly || freebsd || linux || netbsd || openbsd || solaris) && gc && !(linux && wasm32)
+ 
+ package unix
+ 
+diff --git a/unix/zerrors_linux.go b/unix/zerrors_linux.go
+index a48b62b..a3adf55 100644
+--- a/unix/zerrors_linux.go
++++ b/unix/zerrors_linux.go
+@@ -3482,7 +3482,7 @@ const (
+ 	SCM_PIDFD                                   = 0x4
+ 	SCM_RIGHTS                                  = 0x1
+ 	SCM_SECURITY                                = 0x3
+-	SCM_TIMESTAMP                               = 0x1d
++	SCM_TIMESTAMP                               = 0x3f
+ 	SC_LOG_FLUSH                                = 0x100000
+ 	SECCOMP_ADDFD_FLAG_SEND                     = 0x2
+ 	SECCOMP_ADDFD_FLAG_SETFD                    = 0x1
+@@ -3744,7 +3744,7 @@ const (
+ 	SO_NO_CHECK                                 = 0xb
+ 	SO_PEERNAME                                 = 0x1c
+ 	SO_PRIORITY                                 = 0xc
+-	SO_TIMESTAMP                                = 0x1d
++	SO_TIMESTAMP                                = 0x3f
+ 	SO_TIMESTAMP_OLD                            = 0x1d
+ 	SO_VM_SOCKETS_BUFFER_MAX_SIZE               = 0x2
+ 	SO_VM_SOCKETS_BUFFER_MIN_SIZE               = 0x1
+diff --git a/unix/zerrors_linux_386.go b/unix/zerrors_linux_wasm32.go
+similarity index 99%
+copy from unix/zerrors_linux_386.go
+copy to unix/zerrors_linux_wasm32.go
+index bace2eb..48a86c7 100644
+--- a/unix/zerrors_linux_386.go
++++ b/unix/zerrors_linux_wasm32.go
+@@ -1,7 +1,7 @@
+ // mkerrors.sh -Wall -Werror -static -I/tmp/386/include -m32
+ // Code generated by the command above; see README.md. DO NOT EDIT.
+ 
+-//go:build 386 && linux
++//go:build wasm32 && linux
+ 
+ // Code generated by cmd/cgo -godefs; DO NOT EDIT.
+ // cgo -godefs -- -Wall -Werror -static -I/tmp/386/include -m32 _const.go
+@@ -309,10 +309,10 @@ const (
+ 	SCM_DEVMEM_DMABUF                = 0x4f
+ 	SCM_DEVMEM_LINEAR                = 0x4e
+ 	SCM_INQ                          = 0x54
+-	SCM_TIMESTAMPING                 = 0x25
++	SCM_TIMESTAMPING                 = 0x41
+ 	SCM_TIMESTAMPING_OPT_STATS       = 0x36
+ 	SCM_TIMESTAMPING_PKTINFO         = 0x3a
+-	SCM_TIMESTAMPNS                  = 0x23
++	SCM_TIMESTAMPNS                  = 0x40
+ 	SCM_TS_OPT_ID                    = 0x51
+ 	SCM_TXTIME                       = 0x3d
+ 	SCM_WIFI_STATUS                  = 0x29
+@@ -382,7 +382,7 @@ const (
+ 	SO_RCVLOWAT                      = 0x12
+ 	SO_RCVMARK                       = 0x4b
+ 	SO_RCVPRIORITY                   = 0x52
+-	SO_RCVTIMEO                      = 0x14
++	SO_RCVTIMEO                      = 0x42
+ 	SO_RCVTIMEO_NEW                  = 0x42
+ 	SO_RCVTIMEO_OLD                  = 0x14
+ 	SO_RESERVE_MEM                   = 0x49
+@@ -396,13 +396,13 @@ const (
+ 	SO_SNDBUF                        = 0x7
+ 	SO_SNDBUFFORCE                   = 0x20
+ 	SO_SNDLOWAT                      = 0x13
+-	SO_SNDTIMEO                      = 0x15
++	SO_SNDTIMEO                      = 0x43
+ 	SO_SNDTIMEO_NEW                  = 0x43
+ 	SO_SNDTIMEO_OLD                  = 0x15
+-	SO_TIMESTAMPING                  = 0x25
++	SO_TIMESTAMPING                  = 0x41
+ 	SO_TIMESTAMPING_NEW              = 0x41
+ 	SO_TIMESTAMPING_OLD              = 0x25
+-	SO_TIMESTAMPNS                   = 0x23
++	SO_TIMESTAMPNS                   = 0x40
+ 	SO_TIMESTAMPNS_NEW               = 0x40
+ 	SO_TIMESTAMPNS_OLD               = 0x23
+ 	SO_TIMESTAMP_NEW                 = 0x3f
+diff --git a/unix/zsyscall_linux.go b/unix/zsyscall_linux.go
+index 4c63b97..c8e4e96 100644
+--- a/unix/zsyscall_linux.go
++++ b/unix/zsyscall_linux.go
+@@ -134,7 +134,7 @@ func pipe2(p *[2]_C_int, flags int) (err error) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func ppoll(fds *PollFd, nfds int, timeout *Timespec, sigmask *Sigset_t) (n int, err error) {
++func ppollShared(fds *PollFd, nfds int, timeout *Timespec, sigmask *Sigset_t) (n int, err error) {
+ 	r0, _, e1 := Syscall6(SYS_PPOLL, uintptr(unsafe.Pointer(fds)), uintptr(nfds), uintptr(unsafe.Pointer(timeout)), uintptr(unsafe.Pointer(sigmask)), 0, 0)
+ 	n = int(r0)
+ 	if e1 != 0 {
+@@ -208,7 +208,7 @@ func utimensat(dirfd int, path string, times *[2]Timespec, flags int) (err error
+ 	if err != nil {
+ 		return
+ 	}
+-	_, _, e1 := Syscall6(SYS_UTIMENSAT, uintptr(dirfd), uintptr(unsafe.Pointer(_p0)), uintptr(unsafe.Pointer(times)), uintptr(flags), 0, 0)
++	_, _, e1 := Syscall6(SYS_UTIMENSAT_TIME64, uintptr(dirfd), uintptr(unsafe.Pointer(_p0)), uintptr(unsafe.Pointer(times)), uintptr(flags), 0, 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -234,7 +234,7 @@ func Getcwd(buf []byte) (n int, err error) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func wait4(pid int, wstatus *_C_int, options int, rusage *Rusage) (wpid int, err error) {
++func wait4Shared(pid int, wstatus *_C_int, options int, rusage *Rusage) (wpid int, err error) {
+ 	r0, _, e1 := Syscall6(SYS_WAIT4, uintptr(pid), uintptr(unsafe.Pointer(wstatus)), uintptr(options), uintptr(unsafe.Pointer(rusage)), 0, 0)
+ 	wpid = int(r0)
+ 	if e1 != 0 {
+@@ -245,7 +245,7 @@ func wait4(pid int, wstatus *_C_int, options int, rusage *Rusage) (wpid int, err
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func Waitid(idType int, id int, info *Siginfo, options int, rusage *Rusage) (err error) {
++func WaitidShared(idType int, id int, info *Siginfo, options int, rusage *Rusage) (err error) {
+ 	_, _, e1 := Syscall6(SYS_WAITID, uintptr(idType), uintptr(id), uintptr(unsafe.Pointer(info)), uintptr(options), uintptr(unsafe.Pointer(rusage)), 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+@@ -500,7 +500,7 @@ func AddKey(keyType string, description string, payload []byte, ringid int) (id
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func Adjtimex(buf *Timex) (state int, err error) {
++func AdjtimexShared(buf *Timex) (state int, err error) {
+ 	r0, _, e1 := Syscall(SYS_ADJTIMEX, uintptr(unsafe.Pointer(buf)), 0, 0)
+ 	state = int(r0)
+ 	if e1 != 0 {
+@@ -561,7 +561,7 @@ func Chroot(path string) (err error) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func ClockAdjtime(clockid int32, buf *Timex) (state int, err error) {
++func ClockAdjtimeShared(clockid int32, buf *Timex) (state int, err error) {
+ 	r0, _, e1 := Syscall(SYS_CLOCK_ADJTIME, uintptr(clockid), uintptr(unsafe.Pointer(buf)), 0)
+ 	state = int(r0)
+ 	if e1 != 0 {
+@@ -573,7 +573,7 @@ func ClockAdjtime(clockid int32, buf *Timex) (state int, err error) {
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+ func ClockGetres(clockid int32, res *Timespec) (err error) {
+-	_, _, e1 := Syscall(SYS_CLOCK_GETRES, uintptr(clockid), uintptr(unsafe.Pointer(res)), 0)
++	_, _, e1 := Syscall(SYS_CLOCK_GETRES_TIME64, uintptr(clockid), uintptr(unsafe.Pointer(res)), 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -583,7 +583,7 @@ func ClockGetres(clockid int32, res *Timespec) (err error) {
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+ func ClockGettime(clockid int32, time *Timespec) (err error) {
+-	_, _, e1 := Syscall(SYS_CLOCK_GETTIME, uintptr(clockid), uintptr(unsafe.Pointer(time)), 0)
++	_, _, e1 := Syscall(SYS_CLOCK_GETTIME64, uintptr(clockid), uintptr(unsafe.Pointer(time)), 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -593,7 +593,7 @@ func ClockGettime(clockid int32, time *Timespec) (err error) {
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+ func ClockSettime(clockid int32, time *Timespec) (err error) {
+-	_, _, e1 := Syscall(SYS_CLOCK_SETTIME, uintptr(clockid), uintptr(unsafe.Pointer(time)), 0)
++	_, _, e1 := Syscall(SYS_CLOCK_SETTIME64, uintptr(clockid), uintptr(unsafe.Pointer(time)), 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -603,7 +603,7 @@ func ClockSettime(clockid int32, time *Timespec) (err error) {
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+ func ClockNanosleep(clockid int32, flags int, request *Timespec, remain *Timespec) (err error) {
+-	_, _, e1 := Syscall6(SYS_CLOCK_NANOSLEEP, uintptr(clockid), uintptr(flags), uintptr(unsafe.Pointer(request)), uintptr(unsafe.Pointer(remain)), 0, 0)
++	_, _, e1 := Syscall6(SYS_CLOCK_NANOSLEEP_TIME64, uintptr(clockid), uintptr(flags), uintptr(unsafe.Pointer(request)), uintptr(unsafe.Pointer(remain)), 0, 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -998,7 +998,7 @@ func Getpriority(which int, who int) (prio int, err error) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func Getrusage(who int, rusage *Rusage) (err error) {
++func GetrusageShared(who int, rusage *Rusage) (err error) {
+ 	_, _, e1 := RawSyscall(SYS_GETRUSAGE, uintptr(who), uintptr(unsafe.Pointer(rusage)), 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+@@ -1340,7 +1340,7 @@ func MoveMount(fromDirfd int, fromPathName string, toDirfd int, toPathName strin
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func Nanosleep(time *Timespec, leftover *Timespec) (err error) {
++func NanosleepShared(time *Timespec, leftover *Timespec) (err error) {
+ 	_, _, e1 := Syscall(SYS_NANOSLEEP, uintptr(unsafe.Pointer(time)), uintptr(unsafe.Pointer(leftover)), 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+@@ -1418,7 +1418,7 @@ func PrctlArg5Ptr(option int, arg2 uintptr, arg3 uintptr, arg4 uintptr, arg5 uns
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+ func pselect6(nfd int, r *FdSet, w *FdSet, e *FdSet, timeout *Timespec, sigmask *sigset_argpack) (n int, err error) {
+-	r0, _, e1 := Syscall6(SYS_PSELECT6, uintptr(nfd), uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(e)), uintptr(unsafe.Pointer(timeout)), uintptr(unsafe.Pointer(sigmask)))
++	r0, _, e1 := Syscall6(SYS_PSELECT6_TIME64, uintptr(nfd), uintptr(unsafe.Pointer(r)), uintptr(unsafe.Pointer(w)), uintptr(unsafe.Pointer(e)), uintptr(unsafe.Pointer(timeout)), uintptr(unsafe.Pointer(sigmask)))
+ 	n = int(r0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+@@ -1564,7 +1564,7 @@ func Setsid() (pid int, err error) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func Settimeofday(tv *Timeval) (err error) {
++func SettimeofdayShared(tv *Timeval) (err error) {
+ 	_, _, e1 := RawSyscall(SYS_SETTIMEOFDAY, uintptr(unsafe.Pointer(tv)), 0, 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+@@ -1685,7 +1685,7 @@ func TimerfdCreate(clockid int, flags int) (fd int, err error) {
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+ func TimerfdGettime(fd int, currValue *ItimerSpec) (err error) {
+-	_, _, e1 := RawSyscall(SYS_TIMERFD_GETTIME, uintptr(fd), uintptr(unsafe.Pointer(currValue)), 0)
++	_, _, e1 := RawSyscall(SYS_TIMERFD_GETTIME64, uintptr(fd), uintptr(unsafe.Pointer(currValue)), 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -1695,7 +1695,7 @@ func TimerfdGettime(fd int, currValue *ItimerSpec) (err error) {
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+ func TimerfdSettime(fd int, flags int, newValue *ItimerSpec, oldValue *ItimerSpec) (err error) {
+-	_, _, e1 := RawSyscall6(SYS_TIMERFD_SETTIME, uintptr(fd), uintptr(flags), uintptr(unsafe.Pointer(newValue)), uintptr(unsafe.Pointer(oldValue)), 0, 0)
++	_, _, e1 := RawSyscall6(SYS_TIMERFD_SETTIME64, uintptr(fd), uintptr(flags), uintptr(unsafe.Pointer(newValue)), uintptr(unsafe.Pointer(oldValue)), 0, 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -2195,7 +2195,7 @@ func shmget(key int, size int, flag int) (id int, err error) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func getitimer(which int, currValue *Itimerval) (err error) {
++func getitimerShared(which int, currValue *Itimerval) (err error) {
+ 	_, _, e1 := Syscall(SYS_GETITIMER, uintptr(which), uintptr(unsafe.Pointer(currValue)), 0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+@@ -2205,7 +2205,7 @@ func getitimer(which int, currValue *Itimerval) (err error) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func setitimer(which int, newValue *Itimerval, oldValue *Itimerval) (err error) {
++func setitimerShared(which int, newValue *Itimerval, oldValue *Itimerval) (err error) {
+ 	_, _, e1 := Syscall(SYS_SETITIMER, uintptr(which), uintptr(unsafe.Pointer(newValue)), uintptr(unsafe.Pointer(oldValue)))
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+diff --git a/unix/zsyscall_linux_arm64.go b/unix/zsyscall_linux_wasm32.go
+similarity index 80%
+copy from unix/zsyscall_linux_arm64.go
+copy to unix/zsyscall_linux_wasm32.go
+index fe41449..647ab3e 100644
+--- a/unix/zsyscall_linux_arm64.go
++++ b/unix/zsyscall_linux_wasm32.go
+@@ -1,7 +1,7 @@
+-// go run mksyscall.go -tags linux,arm64 syscall_linux.go syscall_linux_arm64.go
++// go run mksyscall.go -l32 -tags linux,wasm32 syscall_linux_wasm32.go
+ // Code generated by the command above; see README.md. DO NOT EDIT.
+ 
+-//go:build linux && arm64
++//go:build linux && wasm32
+ 
+ package unix
+ 
+@@ -14,39 +14,8 @@ var _ syscall.Errno
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func fanotifyMark(fd int, flags uint, mask uint64, dirFd int, pathname *byte) (err error) {
+-	_, _, e1 := Syscall6(SYS_FANOTIFY_MARK, uintptr(fd), uintptr(flags), uintptr(mask), uintptr(dirFd), uintptr(unsafe.Pointer(pathname)), 0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+-func Fallocate(fd int, mode uint32, off int64, len int64) (err error) {
+-	_, _, e1 := Syscall6(SYS_FALLOCATE, uintptr(fd), uintptr(mode), uintptr(off), uintptr(len), 0, 0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+-func Tee(rfd int, wfd int, len int, flags int) (n int64, err error) {
+-	r0, _, e1 := Syscall6(SYS_TEE, uintptr(rfd), uintptr(wfd), uintptr(len), uintptr(flags), 0, 0)
+-	n = int64(r0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+ func Fadvise(fd int, offset int64, length int64, advice int) (err error) {
+-	_, _, e1 := Syscall6(SYS_FADVISE64, uintptr(fd), uintptr(offset), uintptr(length), uintptr(advice), 0, 0)
++	_, _, e1 := Syscall6(SYS_FADVISE64, uintptr(fd), uintptr(offset), uintptr(offset>>32), uintptr(length), uintptr(length>>32), uintptr(advice))
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -65,43 +34,8 @@ func Fchown(fd int, uid int, gid int) (err error) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func Fstat(fd int, stat *Stat_t) (err error) {
+-	_, _, e1 := Syscall(SYS_FSTAT, uintptr(fd), uintptr(unsafe.Pointer(stat)), 0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+-func Fstatat(fd int, path string, stat *Stat_t, flags int) (err error) {
+-	var _p0 *byte
+-	_p0, err = BytePtrFromString(path)
+-	if err != nil {
+-		return
+-	}
+-	_, _, e1 := Syscall6(SYS_FSTATAT, uintptr(fd), uintptr(unsafe.Pointer(_p0)), uintptr(unsafe.Pointer(stat)), uintptr(flags), 0, 0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+-func Fstatfs(fd int, buf *Statfs_t) (err error) {
+-	_, _, e1 := Syscall(SYS_FSTATFS, uintptr(fd), uintptr(unsafe.Pointer(buf)), 0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+ func Ftruncate(fd int, length int64) (err error) {
+-	_, _, e1 := Syscall(SYS_FTRUNCATE, uintptr(fd), uintptr(length), 0)
++	_, _, e1 := Syscall(SYS_FTRUNCATE, uintptr(fd), uintptr(length), uintptr(length>>32))
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -134,16 +68,6 @@ func Getgid() (gid int) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func getrlimit(resource int, rlim *Rlimit) (err error) {
+-	_, _, e1 := RawSyscall(SYS_GETRLIMIT, uintptr(resource), uintptr(unsafe.Pointer(rlim)), 0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+ func Getuid() (uid int) {
+ 	r0, _ := RawSyscallNoError(SYS_GETUID, 0, 0, 0)
+ 	uid = int(r0)
+@@ -180,7 +104,7 @@ func pread(fd int, p []byte, offset int64) (n int, err error) {
+ 	} else {
+ 		_p0 = unsafe.Pointer(&_zero)
+ 	}
+-	r0, _, e1 := Syscall6(SYS_PREAD64, uintptr(fd), uintptr(_p0), uintptr(len(p)), uintptr(offset), 0, 0)
++	r0, _, e1 := Syscall6(SYS_PREAD64, uintptr(fd), uintptr(_p0), uintptr(len(p)), uintptr(offset), uintptr(offset>>32), 0)
+ 	n = int(r0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+@@ -197,7 +121,7 @@ func pwrite(fd int, p []byte, offset int64) (n int, err error) {
+ 	} else {
+ 		_p0 = unsafe.Pointer(&_zero)
+ 	}
+-	r0, _, e1 := Syscall6(SYS_PWRITE64, uintptr(fd), uintptr(_p0), uintptr(len(p)), uintptr(offset), 0, 0)
++	r0, _, e1 := Syscall6(SYS_PWRITE64, uintptr(fd), uintptr(_p0), uintptr(len(p)), uintptr(offset), uintptr(offset>>32), 0)
+ 	n = int(r0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+@@ -227,17 +151,6 @@ func Renameat(olddirfd int, oldpath string, newdirfd int, newpath string) (err e
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func Seek(fd int, offset int64, whence int) (off int64, err error) {
+-	r0, _, e1 := Syscall(SYS_LSEEK, uintptr(fd), uintptr(offset), uintptr(whence))
+-	off = int64(r0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+ func sendfile(outfd int, infd int, offset *int64, count int) (written int, err error) {
+ 	r0, _, e1 := Syscall6(SYS_SENDFILE, uintptr(outfd), uintptr(infd), uintptr(unsafe.Pointer(offset)), uintptr(count), 0, 0)
+ 	written = int(r0)
+@@ -282,8 +195,8 @@ func Shutdown(fd int, how int) (err error) {
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+ func Splice(rfd int, roff *int64, wfd int, woff *int64, len int, flags int) (n int64, err error) {
+-	r0, _, e1 := Syscall6(SYS_SPLICE, uintptr(rfd), uintptr(unsafe.Pointer(roff)), uintptr(wfd), uintptr(unsafe.Pointer(woff)), uintptr(len), uintptr(flags))
+-	n = int64(r0)
++	r0, r1, e1 := Syscall6(SYS_SPLICE, uintptr(rfd), uintptr(unsafe.Pointer(roff)), uintptr(wfd), uintptr(unsafe.Pointer(woff)), uintptr(len), uintptr(flags))
++	n = int64(int64(r1)<<32 | int64(r0))
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -292,13 +205,23 @@ func Splice(rfd int, roff *int64, wfd int, woff *int64, len int, flags int) (n i
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func Statfs(path string, buf *Statfs_t) (err error) {
++func fstatfs64(fd int, size uintptr, buf *Statfs_t) (err error) {
++	_, _, e1 := Syscall(SYS_FSTATFS, uintptr(fd), uintptr(size), uintptr(unsafe.Pointer(buf)))
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func statfs64(path string, size uintptr, buf *Statfs_t) (err error) {
+ 	var _p0 *byte
+ 	_p0, err = BytePtrFromString(path)
+ 	if err != nil {
+ 		return
+ 	}
+-	_, _, e1 := Syscall(SYS_STATFS, uintptr(unsafe.Pointer(_p0)), uintptr(unsafe.Pointer(buf)), 0)
++	_, _, e1 := Syscall(SYS_STATFS, uintptr(unsafe.Pointer(_p0)), uintptr(size), uintptr(unsafe.Pointer(buf)))
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -307,8 +230,8 @@ func Statfs(path string, buf *Statfs_t) (err error) {
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func SyncFileRange(fd int, off int64, n int64, flags int) (err error) {
+-	_, _, e1 := Syscall6(SYS_SYNC_FILE_RANGE, uintptr(fd), uintptr(off), uintptr(n), uintptr(flags), 0, 0)
++func syncFileRange2(fd int, flags int, off int64, n int64) (err error) {
++	_, _, e1 := Syscall6(SYS_SYNC_FILE_RANGE2, uintptr(fd), uintptr(flags), uintptr(off), uintptr(off>>32), uintptr(n), uintptr(n>>32))
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -323,7 +246,7 @@ func Truncate(path string, length int64) (err error) {
+ 	if err != nil {
+ 		return
+ 	}
+-	_, _, e1 := Syscall(SYS_TRUNCATE, uintptr(unsafe.Pointer(_p0)), uintptr(length), 0)
++	_, _, e1 := Syscall(SYS_TRUNCATE, uintptr(unsafe.Pointer(_p0)), uintptr(length), uintptr(length>>32))
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+ 	}
+@@ -478,30 +401,8 @@ func sendto(s int, buf []byte, flags int, to unsafe.Pointer, addrlen _Socklen) (
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func recvmsg(s int, msg *Msghdr, flags int) (n int, err error) {
+-	r0, _, e1 := Syscall(SYS_RECVMSG, uintptr(s), uintptr(unsafe.Pointer(msg)), uintptr(flags))
+-	n = int(r0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+-func sendmsg(s int, msg *Msghdr, flags int) (n int, err error) {
+-	r0, _, e1 := Syscall(SYS_SENDMSG, uintptr(s), uintptr(unsafe.Pointer(msg)), uintptr(flags))
+-	n = int(r0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+-func mmap(addr uintptr, length uintptr, prot int, flags int, fd int, offset int64) (xaddr uintptr, err error) {
+-	r0, _, e1 := Syscall6(SYS_MMAP, uintptr(addr), uintptr(length), uintptr(prot), uintptr(flags), uintptr(fd), uintptr(offset))
++func mmap2(addr uintptr, length uintptr, prot int, flags int, fd int, pageOffset uintptr) (xaddr uintptr, err error) {
++	r0, _, e1 := Syscall6(SYS_MMAP, uintptr(addr), uintptr(length), uintptr(prot), uintptr(flags), uintptr(fd), uintptr(pageOffset))
+ 	xaddr = uintptr(r0)
+ 	if e1 != 0 {
+ 		err = errnoErr(e1)
+@@ -511,16 +412,6 @@ func mmap(addr uintptr, length uintptr, prot int, flags int, fd int, offset int6
+ 
+ // THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+ 
+-func Gettimeofday(tv *Timeval) (err error) {
+-	_, _, e1 := RawSyscall(SYS_GETTIMEOFDAY, uintptr(unsafe.Pointer(tv)), 0, 0)
+-	if e1 != 0 {
+-		err = errnoErr(e1)
+-	}
+-	return
+-}
+-
+-// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
+-
+ func kexecFileLoad(kernelFd int, initrdFd int, cmdlineLen int, cmdline string, flags int) (err error) {
+ 	var _p0 *byte
+ 	_p0, err = BytePtrFromString(cmdline)
+@@ -533,3 +424,118 @@ func kexecFileLoad(kernelFd int, initrdFd int, cmdlineLen int, cmdline string, f
+ 	}
+ 	return
+ }
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func fanotifyMark(fd int, flags uint, mask uint64, dirFd int, pathname *byte) (err error) {
++	_, _, e1 := Syscall6(SYS_FANOTIFY_MARK, uintptr(fd), uintptr(flags), uintptr(mask), uintptr(mask>>32), uintptr(dirFd), uintptr(unsafe.Pointer(pathname)))
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func Fallocate(fd int, mode uint32, off int64, len int64) (err error) {
++	_, _, e1 := Syscall6(SYS_FALLOCATE, uintptr(fd), uintptr(mode), uintptr(off), uintptr(off>>32), uintptr(len), uintptr(len>>32))
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func Tee(rfd int, wfd int, len int, flags int) (n int64, err error) {
++	r0, r1, e1 := Syscall6(SYS_TEE, uintptr(rfd), uintptr(wfd), uintptr(len), uintptr(flags), 0, 0)
++	n = int64(int64(r1)<<32 | int64(r0))
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func clockAdjtime64(clockid int32, buf *kernelTimex) (state int, err error) {
++	r0, _, e1 := Syscall(SYS_CLOCK_ADJTIME64, uintptr(clockid), uintptr(unsafe.Pointer(buf)), 0)
++	state = int(r0)
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func getrusageKernel(who int, rusage *kernelRusage) (err error) {
++	_, _, e1 := RawSyscall(SYS_GETRUSAGE, uintptr(who), uintptr(unsafe.Pointer(rusage)), 0)
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func wait4Kernel(pid int, wstatus *_C_int, options int, rusage *kernelRusage) (wpid int, err error) {
++	r0, _, e1 := Syscall6(SYS_WAIT4, uintptr(pid), uintptr(unsafe.Pointer(wstatus)), uintptr(options), uintptr(unsafe.Pointer(rusage)), 0, 0)
++	wpid = int(r0)
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func waitidKernel(idType int, id int, info *Siginfo, options int, rusage *kernelRusage) (err error) {
++	_, _, e1 := Syscall6(SYS_WAITID, uintptr(idType), uintptr(id), uintptr(unsafe.Pointer(info)), uintptr(options), uintptr(unsafe.Pointer(rusage)), 0)
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func getitimerKernel(which int, currValue *kernelItimerval) (err error) {
++	_, _, e1 := Syscall(SYS_GETITIMER, uintptr(which), uintptr(unsafe.Pointer(currValue)), 0)
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func setitimerKernel(which int, newValue *kernelItimerval, oldValue *kernelItimerval) (err error) {
++	_, _, e1 := Syscall(SYS_SETITIMER, uintptr(which), uintptr(unsafe.Pointer(newValue)), uintptr(unsafe.Pointer(oldValue)))
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func recvmsg(s int, msg *Msghdr, flags int) (n int, err error) {
++	r0, _, e1 := Syscall(SYS_RECVMSG, uintptr(s), uintptr(unsafe.Pointer(msg)), uintptr(flags))
++	n = int(r0)
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
++
++// THIS FILE IS GENERATED BY THE COMMAND AT THE TOP; DO NOT EDIT
++
++func sendmsg(s int, msg *Msghdr, flags int) (n int, err error) {
++	r0, _, e1 := Syscall(SYS_SENDMSG, uintptr(s), uintptr(unsafe.Pointer(msg)), uintptr(flags))
++	n = int(r0)
++	if e1 != 0 {
++		err = errnoErr(e1)
++	}
++	return
++}
+diff --git a/unix/zsysnum_linux_arm64.go b/unix/zsysnum_linux_wasm32.go
+similarity index 92%
+copy from unix/zsysnum_linux_arm64.go
+copy to unix/zsysnum_linux_wasm32.go
+index fe646d1..84bbac8 100644
+--- a/unix/zsysnum_linux_arm64.go
++++ b/unix/zsysnum_linux_wasm32.go
+@@ -1,7 +1,7 @@
+ // go run linux/mksysnum.go -Wall -Werror -static -I/tmp/arm64/include -fsigned-char /tmp/arm64/include/asm/unistd.h
+ // Code generated by the command above; see README.md. DO NOT EDIT.
+ 
+-//go:build arm64 && linux
++//go:build wasm32 && linux
+ 
+ package unix
+ 
+@@ -335,3 +335,27 @@ const (
+ 	SYS_LISTNS                  = 470
+ 	SYS_RSEQ_SLICE_YIELD        = 471
+ )
++
++const (
++	SYS_SYNC_FILE_RANGE2             = 84
++	SYS_CLOCK_GETTIME64              = 403
++	SYS_CLOCK_SETTIME64              = 404
++	SYS_CLOCK_ADJTIME64              = 405
++	SYS_CLOCK_GETRES_TIME64          = 406
++	SYS_CLOCK_NANOSLEEP_TIME64       = 407
++	SYS_TIMER_GETTIME64              = 408
++	SYS_TIMER_SETTIME64              = 409
++	SYS_TIMERFD_GETTIME64            = 410
++	SYS_TIMERFD_SETTIME64            = 411
++	SYS_UTIMENSAT_TIME64             = 412
++	SYS_PSELECT6_TIME64              = 413
++	SYS_PPOLL_TIME64                 = 414
++	SYS_IO_PGETEVENTS_TIME64         = 416
++	SYS_RECVMMSG_TIME64              = 417
++	SYS_MQ_TIMEDSEND_TIME64          = 418
++	SYS_MQ_TIMEDRECEIVE_TIME64       = 419
++	SYS_SEMTIMEDOP_TIME64            = 420
++	SYS_RT_SIGTIMEDWAIT_TIME64       = 421
++	SYS_FUTEX_TIME64                 = 422
++	SYS_SCHED_RR_GET_INTERVAL_TIME64 = 423
++)
+diff --git a/unix/ztypes_linux.go b/unix/ztypes_linux.go
+index 0969808..cec2abf 100644
+--- a/unix/ztypes_linux.go
++++ b/unix/ztypes_linux.go
+@@ -1,6 +1,6 @@
+ // Code generated by mkmerge; DO NOT EDIT.
+ 
+-//go:build linux
++//go:build linux && !wasm32
+ 
+ package unix
+ 
+diff --git a/unix/ztypes_linux.go b/unix/ztypes_linux_wasm32.go
+similarity index 94%
+copy from unix/ztypes_linux.go
+copy to unix/ztypes_linux_wasm32.go
+index 0969808..d0faa1c 100644
+--- a/unix/ztypes_linux.go
++++ b/unix/ztypes_linux_wasm32.go
+@@ -1,28 +1,64 @@
+-// Code generated by mkmerge; DO NOT EDIT.
+-
+-//go:build linux
++// cgo -objdir obj -godefs -- -Wall -Wno-error=#warnings -fsigned-char -Ilinux linux/types.go
+ 
+ package unix
+ 
+ const (
++	SizeofPtr      = 0x4
+ 	SizeofShort    = 0x2
+ 	SizeofInt      = 0x4
++	SizeofLong     = 0x4
+ 	SizeofLongLong = 0x8
+ 	PathMax        = 0x1000
+ )
+ 
+ type (
+-	_C_short int16
+-	_C_int   int32
+-
++	_C_short     int16
++	_C_int       int32
++	_C_long      int32
+ 	_C_long_long int64
+ )
+ 
++type Timespec struct {
++	Sec       int64
++	Nsec      int32
++	Pad_cgo_0 [4]byte
++}
++
+ type KernelTimespec struct {
+ 	Sec  int64
+ 	Nsec int64
+ }
+ 
++type Timeval struct {
++	Sec  int64
++	Usec int64
++}
++
++type Timex struct {
++	Modes     uint32
++	Offset    int32
++	Freq      int32
++	Maxerror  int32
++	Esterror  int32
++	Status    int32
++	Constant  int32
++	Precision int32
++	Tolerance int32
++	Time      Timeval
++	Tick      int32
++	Ppsfreq   int32
++	Jitter    int32
++	Shift     int32
++	Stabil    int32
++	Jitcnt    int32
++	Calcnt    int32
++	Errcnt    int32
++	Stbcnt    int32
++	Tai       int32
++	_         [11]int32
++	_         [4]byte
++}
++
+ type ItimerSpec struct {
+ 	Interval Timespec
+ 	Value    Timespec
+@@ -78,6 +114,40 @@ const (
+ 	TIME_BAD   = 0x5
+ )
+ 
++type Time_t int64
++
++type Tms struct {
++	Utime  int32
++	Stime  int32
++	Cutime int32
++	Cstime int32
++}
++
++type Utimbuf struct {
++	Actime  int64
++	Modtime int64
++}
++
++type Rusage struct {
++	Utime    Timeval
++	Stime    Timeval
++	Maxrss   int32
++	Ixrss    int32
++	Idrss    int32
++	Isrss    int32
++	Minflt   int32
++	Majflt   int32
++	Nswap    int32
++	Inblock  int32
++	Oublock  int32
++	Msgsnd   int32
++	Msgrcv   int32
++	Nsignals int32
++	Nvcsw    int32
++	Nivcsw   int32
++	_        [16]int32
++}
++
+ type Rlimit struct {
+ 	Cur uint64
+ 	Max uint64
+@@ -85,6 +155,25 @@ type Rlimit struct {
+ 
+ type _Gid_t uint32
+ 
++type Stat_t struct {
++	Dev       uint64
++	Ino       uint64
++	Mode      uint32
++	Nlink     uint32
++	Uid       uint32
++	Gid       uint32
++	Rdev      uint64
++	X__pad    uint64
++	Size      int64
++	Blksize   int32
++	X__pad2   int32
++	Blocks    int64
++	Atim      Timespec
++	Mtim      Timespec
++	Ctim      Timespec
++	X__unused [2]uint32
++}
++
+ type StatxTimestamp struct {
+ 	Sec  int64
+ 	Nsec uint32
+@@ -125,10 +214,28 @@ type Statx_t struct {
+ 	_                         [8]uint64
+ }
+ 
++type Dirent struct {
++	Ino    uint64
++	Off    int64
++	Reclen uint16
++	Type   uint8
++	Name   [256]int8
++	_      [5]byte
++}
++
+ type Fsid struct {
+ 	Val [2]int32
+ }
+ 
++type Flock_t struct {
++	Type   int16
++	Whence int16
++	Start  int64
++	Len    int64
++	Pid    int32
++	_      [4]byte
++}
++
+ type FileCloneRange struct {
+ 	Src_fd      int64
+ 	Src_offset  uint64
+@@ -253,6 +360,13 @@ type DmTargetDeps struct {
+ 	_     uint32
+ }
+ 
++type DmNameList struct {
++	Dev  uint64
++	Next uint32
++	Name [0]byte
++	_    [4]byte
++}
++
+ type DmTargetVersions struct {
+ 	Next    uint32
+ 	Version [3]uint32
+@@ -278,6 +392,8 @@ const (
+ 	FADV_RANDOM     = 0x1
+ 	FADV_SEQUENTIAL = 0x2
+ 	FADV_WILLNEED   = 0x3
++	FADV_DONTNEED   = 0x4
++	FADV_NOREUSE    = 0x5
+ )
+ 
+ type RawSockaddrInet4 struct {
+@@ -412,6 +528,27 @@ type RawSockaddrNFC struct {
+ 	Nfc_protocol uint32
+ }
+ 
++type RawSockaddrNFCLLCP struct {
++	Sa_family        uint16
++	Dev_idx          uint32
++	Target_idx       uint32
++	Nfc_protocol     uint32
++	Dsap             uint8
++	Ssap             uint8
++	Service_name     [63]uint8
++	Service_name_len uint32
++}
++
++type RawSockaddr struct {
++	Family uint16
++	Data   [14]int8
++}
++
++type RawSockaddrAny struct {
++	Addr RawSockaddr
++	Pad  [96]int8
++}
++
+ type _Socklen uint32
+ 
+ type Linger struct {
+@@ -419,6 +556,11 @@ type Linger struct {
+ 	Linger int32
+ }
+ 
++type Iovec struct {
++	Base *byte
++	Len  uint32
++}
++
+ type IPMreq struct {
+ 	Multiaddr [4]byte /* in_addr */
+ 	Interface [4]byte /* in_addr */
+@@ -442,6 +584,27 @@ type PacketMreq struct {
+ 	Address [8]uint8
+ }
+ 
++type Msghdr struct {
++	Name       *byte
++	Namelen    uint32
++	Iov        *Iovec
++	Iovlen     int32
++	Control    *byte
++	Controllen uint32
++	Flags      int32
++}
++
++type Mmsghdr struct {
++	Hdr Msghdr
++	Len uint32
++}
++
++type Cmsghdr struct {
++	Len   uint32
++	Level int32
++	Type  int32
++}
++
+ type Inet4Pktinfo struct {
+ 	Ifindex  int32
+ 	Spec_dst [4]byte /* in_addr */
+@@ -564,6 +727,11 @@ type CanFilter struct {
+ 	Mask uint32
+ }
+ 
++type ifreq struct {
++	Ifrn [16]byte
++	Ifru [16]byte
++}
++
+ type TCPRepairOpt struct {
+ 	Code uint32
+ 	Val  uint32
+@@ -589,11 +757,16 @@ const (
+ 	SizeofSockaddrL2TPIP6   = 0x20
+ 	SizeofSockaddrIUCV      = 0x20
+ 	SizeofSockaddrNFC       = 0x10
++	SizeofSockaddrNFCLLCP   = 0x58
+ 	SizeofLinger            = 0x8
++	SizeofIovec             = 0x8
+ 	SizeofIPMreq            = 0x8
+ 	SizeofIPMreqn           = 0xc
+ 	SizeofIPv6Mreq          = 0x14
+ 	SizeofPacketMreq        = 0x10
++	SizeofMsghdr            = 0x1c
++	SizeofMmsghdr           = 0x20
++	SizeofCmsghdr           = 0xc
+ 	SizeofInet4Pktinfo      = 0xc
+ 	SizeofInet6Pktinfo      = 0x14
+ 	SizeofIPv6MTUInfo       = 0x20
+@@ -845,6 +1018,7 @@ const (
+ 
+ const (
+ 	SizeofSockFilter = 0x8
++	SizeofSockFprog  = 0x8
+ )
+ 
+ type SockFilter struct {
+@@ -868,6 +1042,31 @@ type InotifyEvent struct {
+ 
+ const SizeofInotifyEvent = 0x10
+ 
++type PtraceRegs struct {
++	Unavailable uint32
++}
++
++type FdSet struct {
++	Bits [32]uint32
++}
++
++type Sysinfo_t struct {
++	Uptime    uint32
++	Loads     [3]uint32
++	Totalram  uint32
++	Freeram   uint32
++	Sharedram uint32
++	Bufferram uint32
++	Totalswap uint32
++	Freeswap  uint32
++	Procs     uint16
++	Pad       uint16
++	Totalhigh uint32
++	Freehigh  uint32
++	Unit      uint32
++	_         [256]int8
++}
++
+ const SI_LOAD_SHIFT = 0x10
+ 
+ type Utsname struct {
+@@ -879,8 +1078,24 @@ type Utsname struct {
+ 	Domainname [65]byte
+ }
+ 
++type Ustat_t struct {
++	Tfree  int32
++	Tinode uint64
++	Fname  [6]int8
++	Fpack  [6]int8
++	_      [4]byte
++}
++
++type EpollEvent struct {
++	Events uint32
++	PadFd  int32
++	Fd     int32
++	Pad    int32
++}
++
+ const (
+-	OPEN_TREE_CLONE = 0x1
++	OPEN_TREE_CLONE   = 0x1
++	OPEN_TREE_CLOEXEC = 0x80000
+ 
+ 	MOVE_MOUNT_F_SYMLINKS   = 0x1
+ 	MOVE_MOUNT_F_AUTOMOUNTS = 0x2
+@@ -955,19 +1170,31 @@ type PollFd struct {
+ }
+ 
+ const (
+-	POLLIN   = 0x1
+-	POLLPRI  = 0x2
+-	POLLOUT  = 0x4
+-	POLLERR  = 0x8
+-	POLLHUP  = 0x10
+-	POLLNVAL = 0x20
++	POLLIN    = 0x1
++	POLLPRI   = 0x2
++	POLLOUT   = 0x4
++	POLLRDHUP = 0x2000
++	POLLERR   = 0x8
++	POLLHUP   = 0x10
++	POLLNVAL  = 0x20
+ )
+ 
++type Sigset_t struct {
++	Val [32]uint32
++}
+ type sigset_argpack struct {
+ 	ss    *Sigset_t
+ 	ssLen uintptr
+ }
+ 
++const _C__NSIG = 0x41
++
++const (
++	SIG_BLOCK   = 0x0
++	SIG_UNBLOCK = 0x1
++	SIG_SETMASK = 0x2
++)
++
+ type SignalfdSiginfo struct {
+ 	Signo     uint32
+ 	Errno     int32
+@@ -993,6 +1220,24 @@ type SignalfdSiginfo struct {
+ 	_         [28]uint8
+ }
+ 
++type Siginfo struct {
++	Signo int32
++	Errno int32
++	Code  int32
++	_     [116]byte
++}
++
++type Termios struct {
++	Iflag  uint32
++	Oflag  uint32
++	Cflag  uint32
++	Lflag  uint32
++	Line   uint8
++	Cc     [19]uint8
++	Ispeed uint32
++	Ospeed uint32
++}
++
+ type Winsize struct {
+ 	Row    uint16
+ 	Col    uint16
+@@ -1000,6 +1245,90 @@ type Winsize struct {
+ 	Ypixel uint16
+ }
+ 
++type Taskstats struct {
++	Version                   uint16
++	Ac_exitcode               uint32
++	Ac_flag                   uint8
++	Ac_nice                   uint8
++	Cpu_count                 uint64
++	Cpu_delay_total           uint64
++	Blkio_count               uint64
++	Blkio_delay_total         uint64
++	Swapin_count              uint64
++	Swapin_delay_total        uint64
++	Cpu_run_real_total        uint64
++	Cpu_run_virtual_total     uint64
++	Ac_comm                   [32]int8
++	Ac_sched                  uint8
++	Ac_pad                    [3]uint8
++	_                         [4]byte
++	Ac_uid                    uint32
++	Ac_gid                    uint32
++	Ac_pid                    uint32
++	Ac_ppid                   uint32
++	Ac_btime                  uint32
++	Ac_etime                  uint64
++	Ac_utime                  uint64
++	Ac_stime                  uint64
++	Ac_minflt                 uint64
++	Ac_majflt                 uint64
++	Coremem                   uint64
++	Virtmem                   uint64
++	Hiwater_rss               uint64
++	Hiwater_vm                uint64
++	Read_char                 uint64
++	Write_char                uint64
++	Read_syscalls             uint64
++	Write_syscalls            uint64
++	Read_bytes                uint64
++	Write_bytes               uint64
++	Cancelled_write_bytes     uint64
++	Nvcsw                     uint64
++	Nivcsw                    uint64
++	Ac_utimescaled            uint64
++	Ac_stimescaled            uint64
++	Cpu_scaled_run_real_total uint64
++	Freepages_count           uint64
++	Freepages_delay_total     uint64
++	Thrashing_count           uint64
++	Thrashing_delay_total     uint64
++	Ac_btime64                uint64
++	Compact_count             uint64
++	Compact_delay_total       uint64
++	Ac_tgid                   uint32
++	Ac_tgetime                uint64
++	Ac_exe_dev                uint64
++	Ac_exe_inode              uint64
++	Wpcopy_count              uint64
++	Wpcopy_delay_total        uint64
++	Irq_count                 uint64
++	Irq_delay_total           uint64
++	Cpu_delay_max             uint64
++	Cpu_delay_min             uint64
++	Blkio_delay_max           uint64
++	Blkio_delay_min           uint64
++	Swapin_delay_max          uint64
++	Swapin_delay_min          uint64
++	Freepages_delay_max       uint64
++	Freepages_delay_min       uint64
++	Thrashing_delay_max       uint64
++	Thrashing_delay_min       uint64
++	Compact_delay_max         uint64
++	Compact_delay_min         uint64
++	Wpcopy_delay_max          uint64
++	Wpcopy_delay_min          uint64
++	Irq_delay_max             uint64
++	Irq_delay_min             uint64
++	Cpu_delay_max_ts          KernelTimespec
++	Blkio_delay_max_ts        KernelTimespec
++	Swapin_delay_max_ts       KernelTimespec
++	Freepages_delay_max_ts    KernelTimespec
++	Thrashing_delay_max_ts    KernelTimespec
++	Compact_delay_max_ts      KernelTimespec
++	Wpcopy_delay_max_ts       KernelTimespec
++	Irq_delay_max_ts          KernelTimespec
++}
++
+ const (
+ 	TASKSTATS_CMD_UNSPEC                  = 0x0
+ 	TASKSTATS_CMD_GET                     = 0x1
+@@ -1077,8 +1406,11 @@ const (
+ 	CTRL_ATTR_POLICY_DUMP_MAX  = 0x2
+ )
+ 
++type cpuMask uint32
++
+ const (
+ 	_CPU_SETSIZE = 0x400
++	_NCPUBITS    = 0x20
+ )
+ 
+ const (
+@@ -1314,7 +1646,7 @@ const (
+ 	PERF_TXN_CAPACITY_WRITE               = 0x40
+ 	PERF_TXN_CAPACITY_READ                = 0x80
+ 	PERF_TXN_MAX                          = 0x100
+-	PERF_TXN_ABORT_MASK                   = -0x100000000
++	PERF_TXN_ABORT_MASK                   = 0xffffffff00000000
+ 	PERF_TXN_ABORT_SHIFT                  = 0x20
+ 	PERF_FORMAT_TOTAL_TIME_ENABLED        = 0x1
+ 	PERF_FORMAT_TOTAL_TIME_RUNNING        = 0x2
+@@ -1353,15 +1685,88 @@ const (
+ 	PERF_BPF_EVENT_PROG_LOAD              = 0x1
+ 	PERF_BPF_EVENT_PROG_UNLOAD            = 0x2
+ 	PERF_BPF_EVENT_MAX                    = 0x3
+-	PERF_CONTEXT_HV                       = -0x20
+-	PERF_CONTEXT_KERNEL                   = -0x80
+-	PERF_CONTEXT_USER                     = -0x200
+-	PERF_CONTEXT_GUEST                    = -0x800
+-	PERF_CONTEXT_GUEST_KERNEL             = -0x880
+-	PERF_CONTEXT_GUEST_USER               = -0xa00
+-	PERF_CONTEXT_MAX                      = -0xfff
++	PERF_CONTEXT_HV                       = 0xffffffffffffffe0
++	PERF_CONTEXT_KERNEL                   = 0xffffffffffffff80
++	PERF_CONTEXT_USER                     = 0xfffffffffffffe00
++	PERF_CONTEXT_GUEST                    = 0xfffffffffffff800
++	PERF_CONTEXT_GUEST_KERNEL             = 0xfffffffffffff780
++	PERF_CONTEXT_GUEST_USER               = 0xfffffffffffff600
++	PERF_CONTEXT_MAX                      = 0xfffffffffffff001
+ )
+ 
++const (
++	CBitFieldMaskBit0  = 0x1
++	CBitFieldMaskBit1  = 0x2
++	CBitFieldMaskBit2  = 0x4
++	CBitFieldMaskBit3  = 0x8
++	CBitFieldMaskBit4  = 0x10
++	CBitFieldMaskBit5  = 0x20
++	CBitFieldMaskBit6  = 0x40
++	CBitFieldMaskBit7  = 0x80
++	CBitFieldMaskBit8  = 0x100
++	CBitFieldMaskBit9  = 0x200
++	CBitFieldMaskBit10 = 0x400
++	CBitFieldMaskBit11 = 0x800
++	CBitFieldMaskBit12 = 0x1000
++	CBitFieldMaskBit13 = 0x2000
++	CBitFieldMaskBit14 = 0x4000
++	CBitFieldMaskBit15 = 0x8000
++	CBitFieldMaskBit16 = 0x10000
++	CBitFieldMaskBit17 = 0x20000
++	CBitFieldMaskBit18 = 0x40000
++	CBitFieldMaskBit19 = 0x80000
++	CBitFieldMaskBit20 = 0x100000
++	CBitFieldMaskBit21 = 0x200000
++	CBitFieldMaskBit22 = 0x400000
++	CBitFieldMaskBit23 = 0x800000
++	CBitFieldMaskBit24 = 0x1000000
++	CBitFieldMaskBit25 = 0x2000000
++	CBitFieldMaskBit26 = 0x4000000
++	CBitFieldMaskBit27 = 0x8000000
++	CBitFieldMaskBit28 = 0x10000000
++	CBitFieldMaskBit29 = 0x20000000
++	CBitFieldMaskBit30 = 0x40000000
++	CBitFieldMaskBit31 = 0x80000000
++	CBitFieldMaskBit32 = 0x100000000
++	CBitFieldMaskBit33 = 0x200000000
++	CBitFieldMaskBit34 = 0x400000000
++	CBitFieldMaskBit35 = 0x800000000
++	CBitFieldMaskBit36 = 0x1000000000
++	CBitFieldMaskBit37 = 0x2000000000
++	CBitFieldMaskBit38 = 0x4000000000
++	CBitFieldMaskBit39 = 0x8000000000
++	CBitFieldMaskBit40 = 0x10000000000
++	CBitFieldMaskBit41 = 0x20000000000
++	CBitFieldMaskBit42 = 0x40000000000
++	CBitFieldMaskBit43 = 0x80000000000
++	CBitFieldMaskBit44 = 0x100000000000
++	CBitFieldMaskBit45 = 0x200000000000
++	CBitFieldMaskBit46 = 0x400000000000
++	CBitFieldMaskBit47 = 0x800000000000
++	CBitFieldMaskBit48 = 0x1000000000000
++	CBitFieldMaskBit49 = 0x2000000000000
++	CBitFieldMaskBit50 = 0x4000000000000
++	CBitFieldMaskBit51 = 0x8000000000000
++	CBitFieldMaskBit52 = 0x10000000000000
++	CBitFieldMaskBit53 = 0x20000000000000
++	CBitFieldMaskBit54 = 0x40000000000000
++	CBitFieldMaskBit55 = 0x80000000000000
++	CBitFieldMaskBit56 = 0x100000000000000
++	CBitFieldMaskBit57 = 0x200000000000000
++	CBitFieldMaskBit58 = 0x400000000000000
++	CBitFieldMaskBit59 = 0x800000000000000
++	CBitFieldMaskBit60 = 0x1000000000000000
++	CBitFieldMaskBit61 = 0x2000000000000000
++	CBitFieldMaskBit62 = 0x4000000000000000
++	CBitFieldMaskBit63 = 0x8000000000000000
++)
++
++type SockaddrStorage struct {
++	Family uint16
++	Data   [122]byte
++	_      uint32
++}
++
+ type TCPMD5Sig struct {
+ 	Addr      SockaddrStorage
+ 	Flags     uint8
+@@ -1378,6 +1783,13 @@ type HDDriveCmdHdr struct {
+ 	Count   uint8
+ }
+ 
++type HDGeometry struct {
++	Heads     uint8
++	Sectors   uint8
++	Cylinders uint16
++	Start     uint32
++}
++
+ type HDDriveID struct {
+ 	Config         uint16
+ 	Cyls           uint16
+@@ -1460,6 +1872,22 @@ type HDDriveID struct {
+ 	Integrity_word uint16
+ }
+ 
++type Statfs_t struct {
++	Type    uint32
++	Bsize   uint32
++	Blocks  uint64
++	Bfree   uint64
++	Bavail  uint64
++	Files   uint64
++	Ffree   uint64
++	Fsid    Fsid
++	Namelen uint32
++	Frsize  uint32
++	Flags   uint32
++	Spare   [4]uint32
++	_       [4]byte
++}
++
+ const (
+ 	ST_MANDLOCK    = 0x40
+ 	ST_NOATIME     = 0x400
+@@ -1472,6 +1900,16 @@ const (
+ 	ST_SYNCHRONOUS = 0x10
+ )
+ 
++type TpacketHdr struct {
++	Status  uint32
++	Len     uint32
++	Snaplen uint32
++	Mac     uint16
++	Net     uint16
++	Sec     uint32
++	Usec    uint32
++}
++
+ type Tpacket2Hdr struct {
+ 	Status    uint32
+ 	Len       uint32
+@@ -1571,6 +2009,7 @@ const (
+ )
+ 
+ const (
++	SizeofTpacketHdr  = 0x18
+ 	SizeofTpacket2Hdr = 0x20
+ 	SizeofTpacket3Hdr = 0x30
+ 
+@@ -2547,6 +2986,16 @@ type RTCWkAlrm struct {
+ 	Time    RTCTime
+ }
+ 
++type RTCPLLInfo struct {
++	Ctrl    int32
++	Value   int32
++	Max     int32
++	Min     int32
++	Posmult int32
++	Negmult int32
++	Clock   int32
++}
++
+ type BlkpgIoctlArg struct {
+ 	Op      int32
+ 	Flags   int32
+@@ -2554,7 +3003,17 @@ type BlkpgIoctlArg struct {
+ 	Data    *byte
+ }
+ 
++type BlkpgPartition struct {
++	Start   int64
++	Length  int64
++	Pno     int32
++	Devname [64]uint8
++	Volname [64]uint8
++	_       [4]byte
++}
++
+ const (
++	BLKPG                  = 0x1269
+ 	BLKPG_ADD_PARTITION    = 0x1
+ 	BLKPG_DEL_PARTITION    = 0x2
+ 	BLKPG_RESIZE_PARTITION = 0x3
+@@ -2726,6 +3185,136 @@ const (
+ 	CRYPTOCFGA_STAT_ACOMP       = 0x15
+ )
+ 
++type CryptoUserAlg struct {
++	Name        [64]int8
++	Driver_name [64]int8
++	Module_name [64]int8
++	Type        uint32
++	Mask        uint32
++	Refcnt      uint32
++	Flags       uint32
++}
++
++type CryptoStatAEAD struct {
++	Type         [64]int8
++	Encrypt_cnt  uint64
++	Encrypt_tlen uint64
++	Decrypt_cnt  uint64
++	Decrypt_tlen uint64
++	Err_cnt      uint64
++}
++
++type CryptoStatAKCipher struct {
++	Type         [64]int8
++	Encrypt_cnt  uint64
++	Encrypt_tlen uint64
++	Decrypt_cnt  uint64
++	Decrypt_tlen uint64
++	Verify_cnt   uint64
++	Sign_cnt     uint64
++	Err_cnt      uint64
++}
++
++type CryptoStatCipher struct {
++	Type         [64]int8
++	Encrypt_cnt  uint64
++	Encrypt_tlen uint64
++	Decrypt_cnt  uint64
++	Decrypt_tlen uint64
++	Err_cnt      uint64
++}
++
++type CryptoStatCompress struct {
++	Type            [64]int8
++	Compress_cnt    uint64
++	Compress_tlen   uint64
++	Decompress_cnt  uint64
++	Decompress_tlen uint64
++	Err_cnt         uint64
++}
++
++type CryptoStatHash struct {
++	Type      [64]int8
++	Hash_cnt  uint64
++	Hash_tlen uint64
++	Err_cnt   uint64
++}
++
++type CryptoStatKPP struct {
++	Type                      [64]int8
++	Setsecret_cnt             uint64
++	Generate_public_key_cnt   uint64
++	Compute_shared_secret_cnt uint64
++	Err_cnt                   uint64
++}
++
++type CryptoStatRNG struct {
++	Type          [64]int8
++	Generate_cnt  uint64
++	Generate_tlen uint64
++	Seed_cnt      uint64
++	Err_cnt       uint64
++}
++
++type CryptoStatLarval struct {
++	Type [64]int8
++}
++
++type CryptoReportLarval struct {
++	Type [64]int8
++}
++
++type CryptoReportHash struct {
++	Type       [64]int8
++	Blocksize  uint32
++	Digestsize uint32
++}
++
++type CryptoReportCipher struct {
++	Type        [64]int8
++	Blocksize   uint32
++	Min_keysize uint32
++	Max_keysize uint32
++}
++
++type CryptoReportBlkCipher struct {
++	Type        [64]int8
++	Geniv       [64]int8
++	Blocksize   uint32
++	Min_keysize uint32
++	Max_keysize uint32
++	Ivsize      uint32
++}
++
++type CryptoReportAEAD struct {
++	Type        [64]int8
++	Geniv       [64]int8
++	Blocksize   uint32
++	Maxauthsize uint32
++	Ivsize      uint32
++}
++
++type CryptoReportComp struct {
++	Type [64]int8
++}
++
++type CryptoReportRNG struct {
++	Type     [64]int8
++	Seedsize uint32
++}
++
++type CryptoReportAKCipher struct {
++	Type [64]int8
++}
++
++type CryptoReportKPP struct {
++	Type [64]int8
++}
++
++type CryptoReportAcomp struct {
++	Type [64]int8
++}
++
+ const (
+ 	BPF_REG_0                                  = 0x0
+ 	BPF_REG_1                                  = 0x1
+@@ -3194,6 +3783,20 @@ const (
+ 	LO_FLAGS_DIRECT_IO = 0x10
+ )
+ 
++type LoopInfo struct {
++	Number           int32
++	Device           uint32
++	Inode            uint32
++	Rdevice          uint32
++	Offset           int32
++	Encrypt_type     int32
++	Encrypt_key_size int32
++	Flags            int32
++	Name             [64]int8
++	Encrypt_key      [32]uint8
++	Init             [2]uint32
++	Reserved         [4]int8
++}
+ type LoopInfo64 struct {
+ 	Device           uint64
+ 	Inode            uint64
+@@ -3233,6 +3836,13 @@ type TIPCServiceName struct {
+ 	Domain   uint32
+ }
+ 
++type TIPCSubscr struct {
++	Seq     TIPCServiceRange
++	Timeout uint32
++	Filter  uint32
++	Handle  [8]int8
++}
++
+ type TIPCEvent struct {
+ 	Event uint32
+ 	Lower uint32
+@@ -3248,6 +3858,17 @@ type TIPCGroupReq struct {
+ 	Flags    uint32
+ }
+ 
++type TIPCSIOCLNReq struct {
++	Peer     uint32
++	Id       uint32
++	Linkname [68]int8
++}
++
++type TIPCSIOCNodeIDReq struct {
++	Peer uint32
++	Id   [16]int8
++}
++
+ const (
+ 	TIPC_CLUSTER_SCOPE = 0x2
+ 	TIPC_NODE_SCOPE    = 0x3
+@@ -3586,7 +4207,7 @@ const (
+ 	DEVLINK_ATTR_LINECARD_SUPPORTED_TYPES              = 0xae
+ 	DEVLINK_ATTR_NESTED_DEVLINK                        = 0xaf
+ 	DEVLINK_ATTR_SELFTESTS                             = 0xb0
+-	DEVLINK_ATTR_MAX                                   = 0xb9
++	DEVLINK_ATTR_MAX                                   = 0xba
+ 	DEVLINK_DPIPE_FIELD_MAPPING_TYPE_NONE              = 0x0
+ 	DEVLINK_DPIPE_FIELD_MAPPING_TYPE_IFINDEX           = 0x1
+ 	DEVLINK_DPIPE_MATCH_TYPE_FIELD_EXACT               = 0x0
+@@ -3683,12 +4304,28 @@ type PPSKParams struct {
+ 	Clear_off_tu  PPSKTime
+ }
+ 
++type PPSKInfo struct {
++	Assert_sequence uint32
++	Clear_sequence  uint32
++	Assert_tu       PPSKTime
++	Clear_tu        PPSKTime
++	Current_mode    int32
++	_               [4]byte
++}
++
+ type PPSKTime struct {
+ 	Sec   int64
+ 	Nsec  int32
+ 	Flags uint32
+ }
+ 
++const (
++	PPS_GETPARAMS = 0x800470a1
++	PPS_SETPARAMS = 0x400470a2
++	PPS_GETCAP    = 0x800470a3
++	PPS_FETCH     = 0xc00470a4
++)
++
+ const (
+ 	LWTUNNEL_ENCAP_NONE       = 0x0
+ 	LWTUNNEL_ENCAP_MPLS       = 0x1
+@@ -4562,24 +5199,36 @@ const (
+ )
+ 
+ const (
+-	PIDFD_SIGNAL_THREAD        = 0x1
+-	PIDFD_SIGNAL_THREAD_GROUP  = 0x2
+-	PIDFD_SIGNAL_PROCESS_GROUP = 0x4
+-	PIDFD_SELF_THREAD          = -0x2710
+-	PIDFD_SELF_THREAD_GROUP    = -0x2711
+-	PIDFD_SELF                 = -0x2710
+-	PIDFD_SELF_PROCESS         = -0x2711
+-	PIDFD_INFO_PID             = 0x1
+-	PIDFD_INFO_CREDS           = 0x2
+-	PIDFD_INFO_CGROUPID        = 0x4
+-	PIDFD_INFO_EXIT            = 0x8
+-	PIDFD_INFO_COREDUMP        = 0x10
+-	PIDFD_COREDUMPED           = 0x1
+-	PIDFD_COREDUMP_SKIP        = 0x2
+-	PIDFD_COREDUMP_USER        = 0x4
+-	PIDFD_COREDUMP_ROOT        = 0x8
+-	PIDFD_INFO_SIZE_VER0       = 0x40
+-	PIDFD_GET_INFO             = 0xc058ff0b
++	PIDFD_NONBLOCK                        = 0x800
++	PIDFD_THREAD                          = 0x80
++	PIDFD_SIGNAL_THREAD                   = 0x1
++	PIDFD_SIGNAL_THREAD_GROUP             = 0x2
++	PIDFD_SIGNAL_PROCESS_GROUP            = 0x4
++	PIDFD_GET_CGROUP_NAMESPACE            = 0xff01
++	PIDFD_GET_IPC_NAMESPACE               = 0xff02
++	PIDFD_GET_MNT_NAMESPACE               = 0xff03
++	PIDFD_GET_NET_NAMESPACE               = 0xff04
++	PIDFD_GET_PID_NAMESPACE               = 0xff05
++	PIDFD_GET_PID_FOR_CHILDREN_NAMESPACE  = 0xff06
++	PIDFD_GET_TIME_NAMESPACE              = 0xff07
++	PIDFD_GET_TIME_FOR_CHILDREN_NAMESPACE = 0xff08
++	PIDFD_GET_USER_NAMESPACE              = 0xff09
++	PIDFD_GET_UTS_NAMESPACE               = 0xff0a
++	PIDFD_SELF_THREAD                     = -0x2710
++	PIDFD_SELF_THREAD_GROUP               = -0x2711
++	PIDFD_SELF                            = -0x2710
++	PIDFD_SELF_PROCESS                    = -0x2711
++	PIDFD_INFO_PID                        = 0x1
++	PIDFD_INFO_CREDS                      = 0x2
++	PIDFD_INFO_CGROUPID                   = 0x4
++	PIDFD_INFO_EXIT                       = 0x8
++	PIDFD_INFO_COREDUMP                   = 0x10
++	PIDFD_COREDUMPED                      = 0x1
++	PIDFD_COREDUMP_SKIP                   = 0x2
++	PIDFD_COREDUMP_USER                   = 0x4
++	PIDFD_COREDUMP_ROOT                   = 0x8
++	PIDFD_INFO_SIZE_VER0                  = 0x40
++	PIDFD_GET_INFO                        = 0xc058ff0b
+ )
+ 
+ const SizeofPidfdInfo = 0x58
+@@ -4606,6 +5255,35 @@ type PidfdInfo struct {
+ 	Supported_mask  uint64
+ }
+ 
++type SysvIpcPerm struct {
++	Key  int32
++	Uid  uint32
++	Gid  uint32
++	Cuid uint32
++	Cgid uint32
++	Mode uint32
++	_    [0]uint8
++	Seq  uint16
++	_    uint16
++	_    uint32
++	_    uint32
++}
++type SysvShmDesc struct {
++	Perm       SysvIpcPerm
++	Segsz      uint32
++	Atime      uint32
++	Atime_high uint32
++	Dtime      uint32
++	Dtime_high uint32
++	Ctime      uint32
++	Ctime_high uint32
++	Cpid       int32
++	Lpid       int32
++	Nattch     uint32
++	_          uint32
++	_          uint32
++}
++
+ const (
+ 	IPC_CREAT   = 0x200
+ 	IPC_EXCL    = 0x400
+@@ -4945,7 +5623,7 @@ const (
+ 	NL80211_ATTR_MAC_HINT                                   = 0xc8
+ 	NL80211_ATTR_MAC_MASK                                   = 0xd7
+ 	NL80211_ATTR_MAX_AP_ASSOC_STA                           = 0xca
+-	NL80211_ATTR_MAX                                        = 0x16e
++	NL80211_ATTR_MAX                                        = 0x16f
+ 	NL80211_ATTR_MAX_CRIT_PROT_DURATION                     = 0xb4
+ 	NL80211_ATTR_MAX_CSA_COUNTERS                           = 0xce
+ 	NL80211_ATTR_MAX_HW_TIMESTAMP_PEERS                     = 0x143
+@@ -5333,7 +6011,7 @@ const (
+ 	NL80211_CMD_LEAVE_MESH                                  = 0x45
+ 	NL80211_CMD_LEAVE_OCB                                   = 0x6d
+ 	NL80211_CMD_LINKS_REMOVED                               = 0x9a
+-	NL80211_CMD_MAX                                         = 0xa7
++	NL80211_CMD_MAX                                         = 0xa8
+ 	NL80211_CMD_MICHAEL_MIC_FAILURE                         = 0x29
+ 	NL80211_CMD_MODIFY_LINK_STA                             = 0x97
+ 	NL80211_CMD_NAN_MATCH                                   = 0x78
+@@ -6464,6 +7142,7 @@ const (
+ )
+ 
+ const (
++	GPIO_GET_CHIPINFO_IOCTL          = 0x8044b401
+ 	GPIO_V2_GET_LINEINFO_IOCTL       = 0xc100b405
+ 	GPIO_V2_GET_LINE_IOCTL           = 0xc250b407
+ 	GPIO_V2_LINE_GET_VALUES_IOCTL    = 0xc010b40e
+@@ -6544,6 +7223,9 @@ const (
+ 	IPMI_SYSTEM_INTERFACE_ADDR_TYPE = 0xc
+ 	IPMI_BMC_CHANNEL                = 0xf
+ 	IPMI_RESPONSE_RECV_TYPE         = 0x1
++
++	IPMICTL_SEND_COMMAND = 0x8014690d
++	IPMICTL_RECEIVE_MSG  = 0xc018690c
+ )
+ 
+ type IPMISystemInterfaceAddr struct {
+@@ -6558,3 +7240,16 @@ type IPMIMsg struct {
+ 	Len   uint16
+ 	Data  *uint8
+ }
++type IPMIReq struct {
++	Addr  *uint8
++	Len   uint32
++	Msgid int32
++	Msg   IPMIMsg
++}
++type IPMIRecv struct {
++	Recv_type int32
++	Addr      *uint8
++	Addr_len  uint32
++	Msgid     int32
++	Msg       IPMIMsg
++}

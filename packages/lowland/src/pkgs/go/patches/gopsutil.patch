@@ -1,0 +1,6 @@
+The guest's login records have 64-bit times, as those of arm64 do.
+
+diff --git a/host/host_linux_arm64.go b/host/host_linux_wasm32.go
+similarity index 100%
+copy from host/host_linux_arm64.go
+copy to host/host_linux_wasm32.go

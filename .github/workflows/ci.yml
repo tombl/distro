@@ -40,11 +40,13 @@ jobs:
         run: |
           mkdir built
           install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#build-seed)" built/seed.erofs
+          install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#go-seed)" built/go-seed.erofs
           install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#linux)/vmlinux.wasm" built/vmlinux.wasm
           install -m644 "$(nix build --no-link --print-out-paths --print-build-logs .#guest-agent.initramfs)" built/agent.cpio
       - name: Check the seeds are the ones packages build on
         run: |
           node packages/lowland/ci/packages.ts seed built/seed.erofs
+          node packages/lowland/ci/packages.ts seed built/go-seed.erofs go
       - uses: actions/upload-artifact@v4
         with:
           name: bootstrap
@@ -270,7 +272,7 @@ jobs:
           tar -xf packages/packages.tar.zst -C store
           nix shell --inputs-from "$GITHUB_WORKSPACE" nixpkgs#rclone --command \
             "$GITHUB_WORKSPACE/.github/scripts/publish-cache.sh" \
-            store manifest/manifest.json "r2:$BUCKET" bootstrap/seed.erofs
+            store manifest/manifest.json "r2:$BUCKET" bootstrap/seed.erofs bootstrap/go-seed.erofs
 
   unit:
     name: Unit tests and types
@@ -683,6 +685,7 @@ jobs:
             mv "$1" "seeds/${url##*/}"
           }
           prepare "$RUNNER_TEMP/bootstrap/seed.erofs"
+          prepare "$RUNNER_TEMP/bootstrap/go-seed.erofs" go
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
