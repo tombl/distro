@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // The 3D half of lowland's gpuDevice(): runs GL streams from SUBMIT_3D.
-import create from "../build/lowland-gl.mjs";
+import create_gl from "./lowland-gl.js";
 
 /**
  * Draws on `canvas`. Pass the result's `renderer` and `sink` to `gpuDevice`.
  * With `vsync`, a frame's fence signals when the browser next draws.
  */
 export async function glRenderer(canvas, { vsync = true } = {}) {
-  const { lg } = await create();
+  const lg = create_gl();
   const gl = lg.init(canvas);
   const clients = new Map();
   const next_frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -47,10 +47,11 @@ export async function glRenderer(canvas, { vsync = true } = {}) {
       clients.get(context).resources.delete(id);
     },
     submit(context, commands, buffer) {
-      const length = lg.stage(commands);
+      const client = clients.get(context);
+      const length = lg.stage(client, commands);
       const [reply_resource, reply_length] = lg.header();
       const frames = lg.frames;
-      const reply = lg.run(clients.get(context), lg.staging + 8, length - 8, reply_length);
+      const reply = lg.run(client, 8, length - 8, reply_length);
       if (reply_length) buffer(reply_resource).write(0, reply);
       if (vsync && lg.frames !== frames) return next_frame();
       fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));

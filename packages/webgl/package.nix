@@ -66,14 +66,13 @@ let
     WAYLAND_PROTOCOLS = pkgs.wayland-protocols;
     GUEST_CC = "${sdk}/bin/clang";
     GUEST_CXX = "${sdk}/bin/clang++";
-    EMCC = "${pkgs.emscripten}/bin/emcc";
   };
   nativeBuildInputs = [
     pkgs.nodejs_26
     pkgs.wayland-scanner
   ];
   setup = ''
-    export HOME=$PWD EM_CACHE=$PWD/emcache GUEST_AR=$(ls ${sdk}/bin/*-ar | head -1)
+    export HOME=$PWD GUEST_AR=$(ls ${sdk}/bin/*-ar | head -1)
   '';
 
   libraries = pkgs.stdenvNoCC.mkDerivation {
@@ -146,7 +145,7 @@ let
       mkdir -p $out/build
       cp -r webgl/demo webgl/host $out
       cd webgl/build
-      cp lowland-gl.* bench share isolation es2gears eglgears kmscube glmark2-es2 glmark2.tar wayland.tar $out/build
+      cp bench share isolation leak contexts es2gears eglgears kmscube glmark2-es2 glmark2.tar wayland.tar $out/build
     '';
   };
 in

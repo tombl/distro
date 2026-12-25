@@ -2,13 +2,11 @@
 //   ?run=es2gears&env=WIDTH=640,FRAMES=100
 //   The default is a Wayland compositor with some clients. Drag the gears.
 //   ?clients=es2gears-wayland picks the clients, ?bare starts nothing
-//   vsync=0 lets frames run free; gpu=0 leaves out virtio-gpu, so vsock carries GL
+//   vsync=0 lets frames run free
 import { blockDevice, bootMachine, gpuDevice, inputDevices } from "/lowland/dist/machine/index.js";
 import { guestAgent } from "/lowland/dist/guest/index.js";
 import { forwardInput } from "/lowland/dist/browser/display.js";
-import create from "/build/lowland-gl.mjs";
 
-const GL_PORT = 7070;
 const params = new URLSearchParams(location.search);
 const canvas = document.querySelector("#screen");
 const element = document.querySelector("#log");
@@ -21,25 +19,17 @@ const bytes = async (path) => {
   return new Uint8Array(await response.arrayBuffer());
 };
 
-const gpu = params.get("gpu") !== "0";
 const vsync = params.get("vsync") !== "0";
 const devices = [];
-let lg, gl;
-if (gpu) {
-  const { glRenderer } = await import("/host/renderer.js");
-  const { renderer, sink, ...rest } = await glRenderer(canvas, { vsync });
-  ({ lg, gl } = rest);
-  const size = {
-    width: Number(params.get("width") ?? 1280),
-    height: Number(params.get("height") ?? 720),
-  };
-  const input = (globalThis.input = inputDevices());
-  forwardInput(canvas, input);
-  devices.push(gpuDevice({ ...size, sink, renderer }), input.keyboard, input.pointer);
-} else {
-  ({ lg } = await create());
-  gl = lg.init(canvas);
-}
+const { glRenderer } = await import("/host/renderer.js");
+const { renderer, sink, lg, gl } = await glRenderer(canvas, { vsync });
+const size = {
+  width: Number(params.get("width") ?? 1280),
+  height: Number(params.get("height") ?? 720),
+};
+const input = (globalThis.input = inputDevices());
+forwardInput(canvas, input);
+devices.push(gpuDevice({ ...size, sink, renderer }), input.keyboard, input.pointer);
 globalThis.lg = lg;
 let shown = 0;
 setInterval(() => {
@@ -50,27 +40,6 @@ setInterval(() => {
 const info = gl.getExtension("WEBGL_debug_renderer_info");
 log(`host: ${gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)}\n`);
 
-async function serve(connection) {
-  const client = lg.create();
-  try {
-    for (;;) {
-      const header = await connection.readExactly(8);
-      if (header.byteLength < 8) return;
-      const view = new DataView(header.buffer, header.byteOffset, 8);
-      const length = view.getUint32(0, true);
-      const reply_length = view.getUint32(4, true);
-      const batch = length ? await connection.readExactly(length) : new Uint8Array();
-      const reply = lg.execute(client, batch, reply_length);
-      if (reply_length) await connection.write(reply.slice());
-    }
-  } catch (error) {
-    log(`GL stream failed: ${error.stack}\n`);
-    throw error;
-  } finally {
-    lg.destroy(client);
-  }
-}
-
 const rootfs = await bytes("/rootfs.erofs");
 const root = blockDevice({
   capacity: rootfs.byteLength,
@@ -80,20 +49,10 @@ const root = blockDevice({
     return source.byteLength;
   },
 });
-// The agent owns the machine's only vsock device, so borrow it as it is added.
-const borrow = {
-  configure(setup) {
-    const { add } = setup.devices;
-    setup.devices.add = (...devices) => {
-      for (const device of devices) device.listen?.(GL_PORT, serve);
-      add(...devices);
-    };
-  },
-};
 const agent = guestAgent();
 const machine = await bootMachine({
   cpus: Number(params.get("cpus") ?? 2),
-  plugins: [borrow, agent, root, ...devices],
+  plugins: [agent, root, ...devices],
 });
 globalThis.machine = machine;
 machine.closed.catch((error) => log(`machine failed: ${error.stack}\n`));

@@ -24,7 +24,6 @@ struct gl_transport {
 	void (*close)(struct gl_transport *);
 	int drm_fd; /* -1 when not a GPU device */
 };
-struct gl_transport *gl_transport_open(void);
 struct gl_transport *gl_drm_open(void);
 
 /* Buffers that processes share. Each returns a GEM handle, or 0. Importing a
