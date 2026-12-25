@@ -1,0 +1,86 @@
+ 
+ [38;5;196m██████[38;5;240m╗ [38;5;196m████████[38;5;240m╗ [38;5;196m██████[38;5;240m╗ [38;5;196m██████[38;5;240m╗
+ [38;5;160m██[38;5;239m╔══[38;5;160m██[38;5;239m╗╚══[38;5;160m██[38;5;239m╔══╝[38;5;160m██[38;5;239m╔═══[38;5;160m██[38;5;239m╗[38;5;160m██[38;5;239m╔══[38;5;160m██[38;5;239m╗   [38;5;160m██[38;5;239m╗    [38;5;160m██[38;5;239m╗
+ [38;5;124m██████[38;5;238m╔╝   [38;5;124m██[38;5;238m║   [38;5;124m██[38;5;238m║   [38;5;124m██[38;5;238m║[38;5;124m██████[38;5;238m╔╝ [38;5;124m██████[38;5;238m╗[38;5;124m██████[38;5;238m╗
+ [38;5;88m██[38;5;237m╔══[38;5;88m██[38;5;237m╗   [38;5;88m██[38;5;237m║   [38;5;88m██[38;5;237m║   [38;5;88m██[38;5;237m║[38;5;88m██[38;5;237m╔═══╝  ╚═[38;5;88m██[38;5;237m╔═╝╚═[38;5;88m██[38;5;237m╔═╝
+ [38;5;52m██████[38;5;236m╔╝   [38;5;52m██[38;5;236m║   ╚[38;5;52m██████[38;5;236m╔╝[38;5;52m██[38;5;236m║        ╚═╝    ╚═╝
+ [38;5;235m╚═════╝    ╚═╝    ╚═════╝ ╚═╝      [1;3;38;5;240mMakefile v1.6[0m
+[1;92mPLATFORM     [1;93m?| [0mLinux
+[1;96mARCH         [1;93m?| [0mwasm32
+[1;95mGPU_SUPPORT  [1;94m:| [0mfalse
+[1;93mCXX          [1;93m?| [0mc++ [1;93m([97m23.1.8[93m)
+[1;94mTHREADS      [1;94m:| [0m4
+[1;92mREQFLAGS     [1;91m!| [0m-std=c++23
+[1;91mWARNFLAGS    [1;94m:| [0m-Wall -Wextra -pedantic
+[1;94mOPTFLAGS     [1;94m:| [0m-O2 
+[1;93mLDCXXFLAGS   [1;94m:| [0m-pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector 
+[1;95mCXXFLAGS     [1;92m+| [0;37m$([92mREQFLAGS[37m) $([93mLDCXXFLAGS[37m) $([94mOPTFLAGS[37m) $([91mWARNFLAGS[37m) 
+[1;95mLDFLAGS      [1;92m+| [0;37m$([93mLDCXXFLAGS[37m) $([94mOPTFLAGS[37m) $([91mWARNFLAGS[37m) 
+mkdir -p bin
+mkdir -p obj/linux
+
+[1;92mBuilding btop++ [91m([97mv1.4.7[91m) [93mLinux [96mwasm32[0m
+
+[1;93mCommand 'lowdown' not found: skipping generating man page btop.1[0m
+[1mConfiguring obj/config.h[0m
+sed -e "s|@GIT_COMMIT@||" -e "s|@CONFIGURE_COMMAND@|make STATIC= GPU_SUPPORT=false RSMI_STATIC=|" -e "s|@COMPILER@|c++|" -e "s|@COMPILER_VERSION@|23.1.8|" src/config.h.in | tee obj/config.h > /dev/null
+[1;97mCompiling src/btop.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop.o src/btop.cpp
+[1;97mCompiling src/btop_cli.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop_cli.o src/btop_cli.cpp
+[1;97mCompiling src/btop_config.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop_config.o src/btop_config.cpp
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+[1;97mCompiling src/btop_draw.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop_draw.o src/btop_draw.cpp
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+[1;92m22%[10D[5C-> [1;37mobj/btop.o [100D[38C[1;93m([1;97m512.0KiB[1;93m) [92m([97m30s[92m)[0m
+[1;97mCompiling src/btop_input.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop_input.o src/btop_input.cpp
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+[1;92m7%[10D[5C-> [1;37mobj/btop_cli.o [100D[38C[1;93m([1;97m256.0KiB[1;93m) [92m([97m14s[92m)[0m
+[1;97mCompiling src/btop_log.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop_log.o src/btop_log.cpp
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+[1;92m30%[10D[5C-> [1;37mobj/btop_config.o [100D[38C[1;93m([1;97m448.0KiB[1;93m) [92m([97m47s[92m)[0m
+[1;92m37%[10D[5C-> [1;37mobj/btop_draw.o [100D[38C[1;93m([1;97m1.0MiB[1;93m) [92m([97m48s[92m)[0m
+[1;97mCompiling src/btop_menu.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop_menu.o src/btop_menu.cpp
+[1;92m37%[10D[5C-> [1;37mobj/btop_input.o [100D[38C[1;93m([1;97m448.0KiB[1;93m) [92m([97m17s[92m)[0m
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+[1;97mCompiling src/btop_shared.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop_shared.o src/btop_shared.cpp
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+[1;97mCompiling src/btop_theme.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop_theme.o src/btop_theme.cpp
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+[1;92m67%[10D[5C-> [1;37mobj/btop_log.o [100D[38C[1;93m([1;97m256.0KiB[1;93m) [92m([97m32s[92m)[0m
+[1;92m67%[10D[5C-> [1;37mobj/btop_theme.o [100D[38C[1;93m([1;97m448.0KiB[1;93m) [92m([97m21s[92m)[0m
+[1;92m67%[10D[5C-> [1;37mobj/btop_shared.o [100D[38C[1;93m([1;97m384.0KiB[1;93m) [92m([97m22s[92m)[0m
+[1;92m67%[10D[5C-> [1;37mobj/btop_menu.o [100D[38C[1;93m([1;97m832.0KiB[1;93m) [92m([97m23s[92m)[0m
+[1;97mCompiling src/btop_tools.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/btop_tools.o src/btop_tools.cpp
+[1;97mCompiling src/main.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/main.o src/main.cpp
+[1;97mCompiling src/linux/btop_collect.cpp[0m
+c++ -std=c++23 -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic -isystem include -Isrc -Iobj -MMD -c -o obj/linux/btop_collect.o src/linux/btop_collect.cpp
+c++c++: : warning: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+c++: warning: argument unused during compilation: '-fstack-clash-protection' [-Wunused-command-line-argument]
+[1;92m75%[10D[5C-> [1;37mobj/main.o [100D[38C[1;93m([1;97m64.0KiB[1;93m) [92m([97m06s[92m)[0m
+[1;92m90%[10D[5C-> [1;37mobj/btop_tools.o [100D[38C[1;93m([1;97m384.0KiB[1;93m) [92m([97m28s[92m)[0m
+[1;92m90%[10D[5C-> [1;37mobj/linux/btop_collect.o [100D[38C[1;93m([1;97m768.0KiB[1;93m) [92m([97m28s[92m)[0m
+
+[1;92mLinking and optimizing binary[37m...[0m
+c++ -o bin/btop obj/btop.o obj/btop_cli.o obj/btop_config.o obj/btop_draw.o obj/btop_input.o obj/btop_log.o obj/btop_menu.o obj/btop_shared.o obj/btop_theme.o obj/btop_tools.o obj/main.o obj/linux/btop_collect.o -pthread -DFMT_HEADER_ONLY -D_GLIBCXX_ASSERTIONS -D_FILE_OFFSET_BITS=64 -fexceptions -fstack-clash-protection  -fstack-protector  -O2  -Wall -Wextra -pedantic
+[1;92m100% -> [1;37mbin/btop [100D[38C[1;93m([1;97m3.2MiB[1;93m) [92m([97m01s[92m)[0m
+
+[1;92mBuild complete in [92m([97m01m:54s[92m)[0m
+[1;92mInstalling binary to: [1;97m/out//bin/btop[0m
+[1;92mInstalling doc to: [1;97m/out//share/doc/btop[0m
+[1;92mInstalling themes to: [1;97m/out//share/btop/themes[0m
+[1;92mInstalling desktop entry to: [1;97m/out//share/applications/btop.desktop[0m
+[1;92mInstalling PNG icon to: [1;97m/out//share/icons/hicolor/48x48/apps/btop.png[0m
+[1;92mInstalling SVG icon to: [1;97m/out//share/icons/hicolor/scalable/apps/btop.svg[0m

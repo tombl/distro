@@ -1,0 +1,132 @@
+configure: loading site script /etc/config.site
+checking for gcc... no
+checking for cc... cc
+checking whether the C compiler works... yes
+checking for C compiler default output file name... a.out
+checking for suffix of executables... 
+checking whether we are cross compiling... no
+checking for suffix of object files... o
+checking whether the compiler supports GNU C... yes
+checking whether cc accepts -g... yes
+checking for cc option to enable C11 features... none needed
+checking whether cc understands -c and -o together... yes
+checking whether C compiler accepts -Wall... yes
+checking whether C compiler accepts -Wextra... yes
+checking whether C compiler accepts -Wformat=2... yes
+checking whether C compiler accepts -std=gnu99... yes
+checking for cc options needed to detect all undeclared functions... none needed
+checking whether strlcpy is declared... yes
+checking whether strlcat is declared... yes
+checking whether strndup is declared... yes
+checking whether pledge is declared... no
+checking whether unveil is declared... no
+checking for stdio.h... yes
+checking for stdlib.h... yes
+checking for string.h... yes
+checking for inttypes.h... yes
+checking for stdint.h... yes
+checking for strings.h... yes
+checking for sys/stat.h... yes
+checking for sys/types.h... yes
+checking for unistd.h... yes
+checking whether reallocarray is declared... yes
+checking for sys/stat.h... (cached) yes
+checking for a BSD-compatible install... /usr/bin/install -c
+checking whether sleep supports fractional seconds... yes
+checking filesystem timestamp resolution... 2
+checking whether build environment is sane... yes
+checking for a race-free mkdir -p... /bin/mkdir -p
+checking for gawk... no
+checking for mawk... no
+checking for nawk... no
+checking for awk... awk
+checking whether make sets $(MAKE)... yes
+checking whether make supports the include directive... yes (GNU style)
+checking whether make supports nested variables... yes
+checking xargs -n works... yes
+checking dependency style of cc... gcc3
+checking build system type... wasm32-unknown-linux-musl
+checking host system type... wasm32-unknown-linux-musl
+checking how to print strings... printf
+checking for a sed that does not truncate output... /bin/sed
+checking for grep that handles long lines and -e... /bin/grep
+checking for egrep... /bin/grep -E
+checking for fgrep... /bin/grep -F
+checking for ld used by cc... wasm-ld
+checking if the linker (wasm-ld) is GNU ld... no
+checking for BSD- or MS-compatible name lister (nm)... no
+checking for dumpbin... no
+checking for link... link -dump
+checking the name lister (nm) interface... BSD nm
+checking whether ln -s works... yes
+checking the maximum length of command line arguments... 65536
+checking how to convert wasm32-unknown-linux-musl file names to wasm32-unknown-linux-musl format... func_convert_file_noop
+checking how to convert wasm32-unknown-linux-musl file names to toolchain format... func_convert_file_noop
+checking for wasm-ld option to reload object files... -r
+checking for file... :
+checking for objdump... no
+checking how to recognize dependent libraries... pass_all
+checking for dlltool... no
+checking how to associate runtime and link libraries... printf %s\n
+checking for ranlib... ranlib
+checking for ar... ar
+checking for archiver @FILE support... @
+checking for strip... no
+checking command to parse nm output from cc object... failed
+checking for sysroot... no
+checking for a working dd... /bin/dd
+checking how to truncate binary pipes... /bin/dd bs=4096 count=1
+checking for mt... mt
+checking if mt is a manifest tool... no
+checking for dlfcn.h... yes
+checking for objdir... .libs
+checking if cc supports -fno-rtti -fno-exceptions... yes
+checking for cc option to produce PIC... -fPIC -DPIC
+checking if cc PIC flag -fPIC -DPIC works... yes
+checking if cc static flag -static works... yes
+checking if cc supports -c -o file.o... yes
+checking if cc supports -c -o file.o... (cached) yes
+checking whether the cc linker (wasm-ld) supports shared libraries... yes
+checking dynamic linker characteristics... GNU/Linux ld.so
+checking how to hardcode library paths into programs... unsupported
+checking whether stripping libraries is possible... no
+checking if libtool supports shared libraries... yes
+checking whether to build shared libraries... no
+checking whether to build static libraries... yes
+checking for cc option to enable large file support... none needed
+checking how to run the C preprocessor... cc -E
+checking whether the compiler supports GNU C... (cached) yes
+checking whether cc accepts -g... (cached) yes
+checking for cc option to enable C11 features... (cached) none needed
+checking whether cc understands -c and -o together... (cached) yes
+checking whether ln -s works... yes
+checking that generated files are newer than configure... done
+configure: creating ./config.status
+config.status: creating Makefile
+config.status: creating Kyuafile
+config.status: creating libpkgconf.pc
+config.status: creating tests/Kyuafile
+config.status: creating tests/test_env.sh
+config.status: creating libpkgconf/config.h
+config.status: executing depfiles commands
+config.status: executing libtool commands
+  CC       cli/pkgconf-main.o
+  CC       cli/pkgconf-getopt_long.o
+  CC       cli/pkgconf-renderer-msvc.o
+  CC       libpkgconf/audit.lo
+  CC       libpkgconf/buffer.lo
+  CC       libpkgconf/cache.lo
+  CC       libpkgconf/client.lo
+  CC       libpkgconf/pkg.lo
+  CC       libpkgconf/bsdstubs.lo
+  CC       libpkgconf/fragment.lo
+  CC       libpkgconf/argvsplit.lo
+  CC       libpkgconf/fileio.lo
+  CC       libpkgconf/tuple.lo
+  CC       libpkgconf/dependency.lo
+  CC       libpkgconf/queue.lo
+  CC       libpkgconf/path.lo
+  CC       libpkgconf/personality.lo
+  CC       libpkgconf/parser.lo
+  CCLD     libpkgconf.la
+  CCLD     pkgconf

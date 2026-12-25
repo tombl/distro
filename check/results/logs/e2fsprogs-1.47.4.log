@@ -1,0 +1,545 @@
+configure: loading site script /etc/config.site
+checking for gcc... no
+checking for cc... cc
+checking whether the C compiler works... yes
+checking for C compiler default output file name... a.out
+checking for suffix of executables... 
+checking whether we are cross compiling... no
+checking for suffix of object files... o
+checking whether the compiler supports GNU C... yes
+checking whether cc accepts -g... yes
+checking for cc option to enable C11 features... none needed
+checking for stdio.h... yes
+checking for stdlib.h... yes
+checking for string.h... yes
+checking for inttypes.h... yes
+checking for stdint.h... yes
+checking for strings.h... yes
+checking for sys/stat.h... yes
+checking for sys/types.h... yes
+checking for unistd.h... yes
+checking for wchar.h... yes
+checking for minix/config.h... no
+checking whether it is safe to define __EXTENSIONS__... yes
+checking whether _XOPEN_SOURCE should be defined... no
+Generating configuration file for e2fsprogs version 1.47.4
+Package version 1.47.4 release 
+Release date is March, 2025
+checking build system type... wasm32-unknown-linux-musl
+checking host system type... wasm32-unknown-linux-musl
+checking for dlopen in -ldl... (cached) no
+checking whether the compiler supports GNU C... (cached) yes
+checking whether cc accepts -g... (cached) yes
+checking for cc option to enable C11 features... (cached) none needed
+checking how to run the C preprocessor... cc -E
+checking for additional special compiler flags... (none)
+Disabling maintainer mode by default
+Disabling symlinks for install by default
+Disabling relative symlinks for install by default
+Disabling symlinks for build by default
+Disabling verbose make commands
+Disabling ELF shared libraries by default
+Disabling BSD shared libraries by default
+Disabling profiling libraries by default
+Disabling journal debugging by default
+Disabling blkid debugging by default
+Enabling testio debugging by default
+Disabling ext4 developer features by default
+checking for pkg-config... no
+Enabling private uuid library by default
+checking for pkg-config... no
+Enabling private blkid library by default
+Disabling use of backtrace
+Disabling debugfs support
+Disabling e2image support
+Disabling e2resize support
+Disabling e4defrag support
+Not building fsck wrapper
+Not building e2initrd helper
+Disabling thread local support
+Disabling pthread support
+Not building uuidd
+Disabling mmp support
+Disabling tdb support
+Enabling bitmap statistics support by default
+Disabling additional bitmap statistics by default
+checking whether make sets $(MAKE)... yes
+checking for a BSD-compatible install... /usr/bin/install -c
+checking for a race-free mkdir -p... /bin/mkdir -p
+checking whether NLS is requested... no
+checking for msgfmt... no
+checking for gmsgfmt... :
+checking for xgettext... no
+checking for msgmerge... no
+checking for ld... wasm-ld
+checking if the linker (wasm-ld) is GNU ld... no
+checking for shared library run path origin... done
+checking 32-bit host C ABI... yes
+checking for ELF binary format... no
+checking for the common suffixes of directories in the library search path... lib,lib,lib
+checking for CFPreferencesCopyAppValue... no
+checking for CFLocaleCopyPreferredLanguages... no
+checking whether to use NLS... no
+checking whether make sets $(MAKE)... (cached) yes
+checking for gawk... no
+checking for mawk... no
+checking for nawk... no
+checking for awk... awk
+checking for GNU make... make
+checking for ln... /bin/ln
+checking whether ln -s works... yes
+checking for mv... /bin/mv
+checking for cp... /bin/cp
+checking for rm... /bin/rm
+checking for chmod... /bin/chmod
+checking for gawk... (cached) awk
+checking for grep that handles long lines and -e... /bin/grep
+checking for egrep... /bin/grep -E
+checking for sed... /bin/sed
+checking for perl... perl
+checking for ldconfig... :
+checking for ar... ar
+checking for ranlib... ranlib
+checking for strip... no
+checking for makeinfo... no
+checking for dirent.h... yes
+checking for errno.h... yes
+checking for execinfo.h... no
+checking for getopt.h... yes
+checking for malloc.h... yes
+checking for mntent.h... yes
+checking for paths.h... yes
+checking for pthread.h... yes
+checking for semaphore.h... yes
+checking for setjmp.h... yes
+checking for signal.h... yes
+checking for stdarg.h... yes
+checking for stdint.h... (cached) yes
+checking for stdlib.h... (cached) yes
+checking for termios.h... yes
+checking for termio.h... no
+checking for unistd.h... (cached) yes
+checking for utime.h... yes
+checking for attr/xattr.h... no
+checking for linux/falloc.h... yes
+checking for linux/fd.h... yes
+checking for linux/fsmap.h... yes
+checking for linux/fsverity.h... yes
+checking for linux/major.h... yes
+checking for linux/loop.h... yes
+checking for linux/types.h... yes
+checking for net/if_dl.h... no
+checking for netinet/in.h... yes
+checking for sys/acl.h... no
+checking for sys/disklabel.h... no
+checking for sys/disk.h... no
+checking for sys/file.h... yes
+checking for sys/ioctl.h... yes
+checking for sys/key.h... no
+checking for sys/mkdev.h... no
+checking for sys/mman.h... yes
+checking for sys/mount.h... yes
+checking for sys/prctl.h... yes
+checking for sys/random.h... yes
+checking for sys/resource.h... yes
+checking for sys/select.h... yes
+checking for sys/socket.h... yes
+checking for sys/sockio.h... no
+checking for sys/stat.h... (cached) yes
+checking for sys/syscall.h... yes
+checking for sys/sysmacros.h... yes
+checking for sys/time.h... yes
+checking for sys/types.h... (cached) yes
+checking for sys/un.h... yes
+checking for sys/wait.h... yes
+checking for sys/xattr.h... yes
+checking for a dd(1) program that supports iflag=fullblock... dd
+checking for net/if.h... yes
+checking for vprintf... yes
+checking for struct dirent.d_reclen... yes
+checking for struct stat.st_atim... yes
+checking for ssize_t... yes
+checking for cc options needed to detect all undeclared functions... none needed
+checking whether llseek is declared... no
+checking whether lseek64 is declared... yes
+checking whether fsmap_sizeof is declared... yes
+checking for  option for large files... none needed
+checking size of short... 2
+checking size of int... 4
+checking size of long... 4
+checking size of long long... 8
+checking size of off_t... 8
+checking size of time_t... 8
+checking size of void *... 4
+checking whether byte ordering is bigendian... no
+checking for __uNN types... using <asm/types.h>
+checking for inttypes.h... (cached) yes
+checking for intptr_t... yes
+checking whether struct stat has a st_flags field... no
+checking for struct sockaddr.sa_len... no
+checking for __secure_getenv... no
+checking for add_key... no
+checking for backtrace... no
+checking for chflags... no
+checking for dlopen... (cached) no
+checking for fadvise64... no
+checking for fallocate... yes
+checking for fallocate64... no
+checking for fchown... yes
+checking for fcntl... yes
+checking for fdatasync... yes
+checking for fstat64... no
+checking for fsync... yes
+checking for ftruncate64... no
+checking for futimes... yes
+checking for getcwd... yes
+checking for getdtablesize... yes
+checking for getentropy... yes
+checking for gethostname... yes
+checking for getmntinfo... no
+checking for getpwuid_r... yes
+checking for getrandom... yes
+checking for getrlimit... yes
+checking for getrusage... yes
+checking for jrand48... yes
+checking for keyctl... no
+checking for llistxattr... yes
+checking for llseek... no
+checking for lseek64... no
+checking for mallinfo... no
+checking for mallinfo2... no
+checking for mbstowcs... yes
+checking for memalign... yes
+checking for mempcpy... yes
+checking for mmap... no
+checking for msync... no
+checking for nanosleep... yes
+checking for open64... no
+checking for pathconf... yes
+checking for posix_fadvise... yes
+checking for posix_fadvise64... no
+checking for posix_memalign... yes
+checking for prctl... yes
+checking for pread... yes
+checking for pwrite... yes
+checking for pread64... no
+checking for pwrite64... no
+checking for qsort_r... yes
+checking for secure_getenv... yes
+checking for setmntent... yes
+checking for setresgid... yes
+checking for setresuid... yes
+checking for snprintf... yes
+checking for srandom... yes
+checking for stpcpy... yes
+checking for strcasecmp... yes
+checking for strdup... yes
+checking for strnlen... yes
+checking for strptime... yes
+checking for strtoull... yes
+checking for sync_file_range... yes
+checking for sysconf... yes
+checking for usleep... yes
+checking for utime... yes
+checking for utimes... yes
+checking for valloc... yes
+checking for socket in -lsocket... no
+checking for magic_file in -lmagic... no
+Disabling libarchive support
+checking for clock_gettime in -lrt... yes
+Disabling fuse2fs
+checking for optreset... yes
+GL_THREADS_API:
+checking for sem_init... yes
+checking whether qsort_r is GNU version... yes
+checking whether qsort_r is BSD version... no
+checking for unified diff option... -u
+checking for mount 'nosuid' option... yes
+checking for mount 'nodev' option... yes
+checking whether we can link with -static... yes
+checking for FS_IOC_READ_VERITY_METADATA ioctl... yes
+configure: creating ./config.status
+config.status: creating MCONFIG
+config.status: creating Makefile
+config.status: creating util/Makefile
+config.status: creating util/subst.conf
+config.status: creating util/gen-tarball
+config.status: creating util/install-symlink
+config.status: creating lib/et/Makefile
+config.status: creating lib/ss/Makefile
+config.status: creating lib/e2p/Makefile
+config.status: creating lib/ext2fs/Makefile
+config.status: creating lib/ext2fs/ext2_types.h
+config.status: creating lib/uuid/Makefile
+config.status: creating lib/uuid/uuid.pc
+config.status: creating lib/uuid/uuid_types.h
+config.status: creating lib/blkid/Makefile
+config.status: creating lib/blkid/blkid.pc
+config.status: creating lib/blkid/blkid_types.h
+config.status: creating lib/support/Makefile
+config.status: creating lib/ss/ss.pc
+config.status: creating lib/et/com_err.pc
+config.status: creating lib/e2p/e2p.pc
+config.status: creating lib/ext2fs/ext2fs.pc
+config.status: creating misc/Makefile
+config.status: creating ext2ed/Makefile
+config.status: creating e2fsck/Makefile
+config.status: creating debugfs/Makefile
+config.status: creating tests/Makefile
+config.status: creating tests/progs/Makefile
+config.status: creating tests/fuzz/Makefile
+config.status: creating resize/Makefile
+config.status: creating doc/Makefile
+config.status: creating po/Makefile.in
+config.status: creating scrub/Makefile
+config.status: creating lib/config.h
+config.status: executing po-directories commands
+config.status: creating po/POTFILES
+config.status: creating po/Makefile
+cd ./util ; make subst
+make[1]: Entering directory '/build/util'
+	CREATE dirpaths.h
+	CC subst.c
+	LD subst
+make[1]: Leaving directory '/build/util'
+cd ./util ; make symlinks
+make[1]: Entering directory '/build/util'
+	CC symlinks.c
+	LD symlinks
+make[1]: Leaving directory '/build/util'
+make[1]: Entering directory '/build'
+make[1]: 'util/subst.conf' is up to date.
+make[1]: Leaving directory '/build'
+make[1]: Entering directory '/build'
+make[1]: 'lib/config.h' is up to date.
+make[1]: Leaving directory '/build'
+make[1]: Entering directory '/build'
+	SUBST lib/dirpaths.h
+make[1]: Leaving directory '/build'
+make[1]: Entering directory '/build'
+cd .; CONFIG_FILES=./lib/ext2fs/ext2_types.h ./config.status
+config.status: creating ./lib/ext2fs/ext2_types.h
+config.status: creating lib/config.h
+config.status: lib/config.h is unchanged
+config.status: executing po-directories commands
+make[1]: Leaving directory '/build'
+make[1]: Entering directory '/build'
+cd .; CONFIG_FILES=./lib/blkid/blkid_types.h ./config.status
+config.status: creating ./lib/blkid/blkid_types.h
+config.status: creating lib/config.h
+config.status: lib/config.h is unchanged
+config.status: executing po-directories commands
+make[1]: Leaving directory '/build'
+make[1]: Entering directory '/build'
+cd .; CONFIG_FILES=./lib/uuid/uuid_types.h ./config.status
+config.status: creating ./lib/uuid/uuid_types.h
+config.status: creating lib/config.h
+config.status: lib/config.h is unchanged
+config.status: executing po-directories commands
+make[1]: Leaving directory '/build'
+make[1]: Entering directory '/build/lib/et'
+	SUBST compile_et
+make[1]: Leaving directory '/build/lib/et'
+make[1]: Entering directory '/build/lib/ext2fs'
+	SUBST ext2_err.et
+	COMPILE_ET ext2_err.et
+make[1]: Leaving directory '/build/lib/ext2fs'
+make[1]: Entering directory '/build/lib/support'
+	COMPILE_ET prof_err.et
+make[1]: Leaving directory '/build/lib/support'
+make: Entering directory '/build/lib/et'
+	CC error_message.c
+	CC et_name.c
+	CC init_et.c
+	CC com_err.c
+	CC com_right.c
+	GEN_LIB libcom_err.a
+make: Leaving directory '/build/lib/et'
+make: Entering directory '/build/lib/uuid'
+	CP uuid.h
+	CC clear.c
+	CC compare.c
+	CC copy.c
+	CC gen_uuid.c
+	CC isnull.c
+	CC pack.c
+	CC parse.c
+	CC unpack.c
+	CC unparse.c
+	CC uuid_time.c
+	GEN_LIB libuuid.a
+	CC tst_uuid.o
+	LD uuid_time
+	SUBST uuid.3
+	SUBST uuid_clear.3
+	SUBST uuid_compare.3
+	SUBST uuid_copy.3
+	SUBST uuid_generate.3
+	SUBST uuid_is_null.3
+	SUBST uuid_parse.3
+	SUBST uuid_time.3
+	SUBST uuid_unparse.3
+	LD tst_uuid
+make: Leaving directory '/build/lib/uuid'
+make: Entering directory '/build/lib/blkid'
+	CP blkid.h
+	CC cache.c
+	CC dev.c
+	CC devname.c
+	CC devno.c
+	CC getsize.c
+	CC llseek.c
+	CC probe.c
+	CC read.c
+	CC resolve.c
+	CC save.c
+	CC tag.c
+	CC version.c
+	GEN_LIB libblkid.a
+	SUBST libblkid.3
+make: Leaving directory '/build/lib/blkid'
+make: Entering directory '/build/lib/support'
+	CC cstring.c
+	CC mkquota.c
+	CC plausible.c
+	CC profile.c
+	CC parse_qtype.c
+	CC print_fs_flags.c
+	CC profile_helpers.c
+	CC prof_err.c
+	CC quotaio.c
+	CC quotaio_v2.c
+	CC quotaio_tree.c
+	CC dict.c
+	CC devname.c
+	GEN_LIB libsupport.a
+make: Leaving directory '/build/lib/support'
+make: Entering directory '/build/lib/ext2fs'
+	CC gen_crc32ctable
+	CC test_io.c
+	CC ext2_err.c
+	CC alloc.c
+	CC alloc_sb.c
+	CC alloc_stats.c
+	CC alloc_tables.c
+	CC atexit.c
+	CC badblocks.c
+	CC bb_inode.c
+	CC bitmaps.c
+	CC bitops.c
+	CC blkmap64_ba.c
+	CC blkmap64_rb.c
+	CC blknum.c
+	CC block.c
+	CC bmap.c
+	CC check_desc.c
+	CC closefs.c
+	CC crc16.c
+	GEN32CTABLE crc32c_table.h
+	CC csum.c
+	CC dblist.c
+	CC dblist_dir.c
+	CC dirblock.c
+	CC dirhash.c
+	CC dir_iterate.c
+	CC expanddir.c
+	CC ext_attr.c
+	CC extent.c
+	CC fallocate.c
+	CC fileio.c
+	CC finddev.c
+	CC flushb.c
+	CC freefs.c
+	CC gen_bitmap.c
+	CC gen_bitmap64.c
+	CC get_num_dirs.c
+	CC get_pathname.c
+	CC getenv.c
+	CC getsize.c
+	CC getsectsize.c
+	CC hashmap.c
+	CC i_block.c
+	CC icount.c
+	CC ind_block.c
+	CC initialize.c
+	CC inline.c
+	CC inline_data.c
+	CC inode.c
+	CC io_manager.c
+	CC ismounted.c
+	CC link.c
+	CC llseek.c
+	CC lookup.c
+	CC mkdir.c
+	CC mkjournal.c
+	CC mmp.c
+	CC namei.c
+	CC native.c
+	CC newdir.c
+	CC nls_utf8.c
+	CC openfs.c
+	CC orphan.c
+	CC progress.c
+	CC punch.c
+	CC qcow2.c
+	CC read_bb.c
+	CC read_bb_file.c
+	CC res_gdt.c
+	CC rw_bitmaps.c
+	CC sha512.c
+	CC swapfs.c
+	CC symlink.c
+	CC undo_io.c
+	CC unix_io.c
+	CC sparse_io.c
+	CC unlink.c
+	CC valid_blk.c
+	CC version.c
+	CC rbtree.c
+	CC crc32c.c
+	GEN_LIB libext2fs.a
+make: Leaving directory '/build/lib/ext2fs'
+make: Entering directory '/build/lib/e2p'
+	CC feature.c
+	CC fgetflags.c
+	CC fsetflags.c
+	CC fgetversion.c
+	CC fsetversion.c
+	CC getflags.c
+	CC getversion.c
+	CC hashstr.c
+	CC iod.c
+	CC ls.c
+	CC ljs.c
+	CC mntopts.c
+	CC parse_num.c
+	CC pe.c
+	CC pf.c
+	CC ps.c
+	CC setflags.c
+	CC setversion.c
+	CC uuid.c
+	CC ostype.c
+	CC percent.c
+	CC crypto_mode.c
+	CC fgetproject.c
+	CC fsetproject.c
+	CC encoding.c
+	CC errcode.c
+	GEN_LIB libe2p.a
+make: Leaving directory '/build/lib/e2p'
+make: Entering directory '/build/misc'
+	CC mke2fs.c
+	CC util.c
+if test -f ./mke2fs.conf.custom.in ; then \
+	cp ./mke2fs.conf.custom.in mke2fs.conf; \
+else \
+	cp ./mke2fs.conf.in mke2fs.conf; \
+fi
+	CC mk_hugefiles.c
+	CC create_inode.c
+	CC create_inode_libarchive.c
+	PROFILE_TO_C mke2fs.conf
+	CC default_profile.c
+	LD mke2fs
+make: Leaving directory '/build/misc'

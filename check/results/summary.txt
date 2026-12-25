@@ -1,0 +1,168 @@
+[272 s] built make in 272 s
+[885 s] built patch in 613 s
+[923 s] built zlib in 39 s
+[936 s] built bzip2 in 13 s
+[996 s] built zstd in 60 s
+[1219 s] built pkgconf in 223 s
+[1250 s] built lua in 32 s
+[1301 s] built ca-certificates in 50 s
+[1480 s] built xz in 596 s
+[1638 s] built ncurses in 754 s
+[2326 s] built perl in 1442 s
+[2544 s] built readline in 217 s
+[2659 s] built file in 333 s
+[2891 s] built openssl in 565 s
+[2959 s] built sqlite3 in 68 s
+[3688 s] built curl in 797 s
+[3689 s] built busybox in 0 s
+[3719 s] FAILED bash after 31 s
+ pipeline_pgrp = mypid;
+-
+-	  /* Check for running command in backquotes. */
+-	  /* XXX - do this if (flags & FORK_NOJOB)? */
+-	  if (pipeline_pgrp == shell_pgrp)
+-	    ignore_tty_job_signals ();
+-	  else
+-	    default_tty_job_signals ();
+-
+-	  /* Set the process group before trying to mess with the terminal's
+-	     process group.  This is mandated by POSIX. */
+-	  /* This is in accordance with the Posix 1003.1 standard,
+-	     section B.7.2.4, which says that trying to set the terminal
+-	     process group with tcsetpgrp() to an unused pgrp value (like
+-	     this would have for the first child) is an error.  Section
+-	     B.4.3.3, p. 237 also covers this, in the context of job control
+-	     shells. */
+-	  if ((flags & FORK_NOJOB) == 0 && setpgid (mypid, pipeline_pgrp) < 0)
+-	    sys_error (_("child setpgid (%ld to %ld)"), (long)mypid, (long)pipeline_pgrp);
+-
+-	  /* By convention (and assumption above), if
+-	     pipeline_pgrp == shell_pgrp, we are making a child for
+-	     command substitution.
+-	     In this case, we don't want to give the terminal to the
+-	     shell's process group (we could be in the middle of a
+-	     pipeline, for example). */
+-	  if ((flags & FORK_NOTERM) == 0 && async_p == 0 && pipeline_pgrp != shell_pgrp && ((subshell_environment&(SUBSHELL_ASYNC|SUBSHELL_PIPE)) == 0) && running_in_background == 0)
+-	    give_terminal_to (pipeline_pgrp, 0);
+-
+-#if defined (PGRP_PIPE)
+-	  if (pipeline_pgrp == mypid)
+-	    pipe_read (pgrp_pipe);
+-#endif
+-	}
+-      else			/* Without job control... */
+-	{
+-	  if (pipeline_pgrp == 0)
+-	    pipeline_pgrp = shell_pgrp;
+-
+-	  /* If these signals are set to SIG_DFL, we encounter the curious
+-	     situation of an interactive ^Z to a running process *working*
+-	     and stopping the process, but being unable to do anything with
+-	     that process to change its state.  On the other hand, if they
+-	     are set to SIG_IGN, jobs started from scripts do not stop when
+-	     the shell running the script gets a SIGTSTP and stops. */
+-
+-	  default_tty_job_signals ();
+-	}
+-
+-#if defined (PGRP_PIPE)
+-      /* Release the process group pipe, since our call to setpgid ()
+-	 is done.  The last call to sh_closepipe is done in stop_pipeline. */
+-      sh_closepipe (pgrp_pipe);
+-#endif /* PGRP_PIPE */
+-
+-      /* Don't set last_asynchronous_pid in the child */
+-
+-#if defined (RECYCLES_PIDS)
+-      if (last_asynchronous_pid == mypid)
+-	/* Avoid pid aliasing.  1 seems like a safe, unusual pid value. */
+-	last_asynchronous_pid = 1;
+-#endif
+-    }
+-  else
++  /* bash_clone returns only in the parent. */
+     {
+       /* In the parent.  Remember the pid of the child just created
+ 	 as the proper pgrp if this is the first child. */
+patching file execute_cmd.c
+Hunk 2 FAILED 2522/2522.
+   expand_aliases = expaliases_flag;
+   cmdflags = command->flags;
+ 
+-  coproc_pid = make_child (p = savestring (tcmd), FORK_ASYNC);
++  coproc_pid = make_child_fork (p = savestring (tcmd), FORK_ASYNC);
+ 
+   if (coproc_pid == 0)
+     {
+[3726 s] built apk-tools in 38 s
+[3821 s] built btop in 132 s
+[4132 s] built dropbear in 405 s
+[4161 s] built erofs-utils in 29 s
+[4290 s] built e2fsprogs in 469 s
+[4304 s] FAILED gawk after 15 s
+patch ended with code 1
+patching file builtin.c
+patching file io.c
+patching file io.c
+Hunk 3 FAILED 2161/2188.
+ 	push_pty_line_disciplines(slave);
+ 	set_slave_pty_attributes(slave);
+ 
+-	switch (*pid = no_fork()) {
+-	case 0:
+-		/* Child process */
+-		setsid();
+-
+-#ifdef TIOCSCTTY
+-		ioctl(slave, TIOCSCTTY, 0);
+-#endif
+-
+-		if (close(master) == -1)
+-			fatal(_("close of master pty failed: %s"), strerror(errno));
+-		if (close(1) == -1)
+-			fatal(_("close of stdout in child failed: %s"),
+-				strerror(errno));
+-		if (dup(slave) != 1)
+-			fatal(_("moving slave pty to stdout in child failed (dup: %s)"), strerror(errno));
+-		if (close(0) == -1)
+-			fatal(_("close of stdin in child failed: %s"),
+-				strerror(errno));
+-		if (dup(slave) != 0)
+-			fatal(_("moving slave pty to stdin in child failed (dup: %s)"), strerror(errno));
+-		if (close(slave))
+-			fatal(_("close of slave pty failed: %s"), strerror(errno));
+-
+-		/* stderr does NOT get dup'ed onto child's stdout */
+-
+-		signal(SIGPIPE, SIG_DFL);
+-
+-		execl("/bin/sh", "sh", "-c", command, NULL);
+-		_exit(errno == ENOENT ? 127 : 126);
+-
+-	case -1:
++	{
++		const size_t child_stack_size = 64 * 1024;
++		char *child_stack;
++		struct pty_child_args args = {
++			.master = master,
++			.slave = slave,
++			.command = command,
++		};
++
++		emalloc(child_stack, char *, child_stack_size, "pty clone stack");
++		*pid = clone(pty_child, child_stack + child_stack_size,
++			     SIGCHLD, &args);
++		save_errno = errno;
++		free(child_stack);
++		errno = save_errno;
++	}
++	if (*pid < 0) {
+ 		save_errno = errno;
+ 		close(master);
+ 		close(slave);
+ 		errno = save_errno;
+ 		return false;
+-
+ 	}
+[4465 s] built diffutils in 746 s
+[4608 s] built git in 304 s

@@ -1,0 +1,48 @@
+make[1]: Entering directory '/build/src'
+make all SYSCFLAGS="-DLUA_USE_POSIX"
+make[2]: Entering directory '/build/src'
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lapi.o lapi.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX   -c lcode.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lctype.o lctype.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o ldebug.o ldebug.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o ldo.o ldo.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o ldump.o ldump.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lfunc.o lfunc.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lgc.o lgc.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX   -c llex.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lmem.o lmem.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lobject.o lobject.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lopcodes.o lopcodes.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX   -c lparser.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lstate.o lstate.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lstring.o lstring.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o ltable.o ltable.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o ltm.o ltm.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lundump.o lundump.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lvm.o lvm.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lzio.o lzio.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lauxlib.o lauxlib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lbaselib.o lbaselib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lcorolib.o lcorolib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o ldblib.o ldblib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o liolib.o liolib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lmathlib.o lmathlib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o loadlib.o loadlib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o loslib.o loslib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lstrlib.o lstrlib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o ltablib.o ltablib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lutf8lib.o lutf8lib.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o linit.o linit.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o lua.o lua.c
+cc -O2 -Wall -Wextra -DLUA_COMPAT_5_3 -DLUA_USE_POSIX    -c -o luac.o luac.c
+ar rcu liblua.a lapi.o lcode.o lctype.o ldebug.o ldo.o ldump.o lfunc.o lgc.o llex.o lmem.o lobject.o lopcodes.o lparser.o lstate.o lstring.o ltable.o ltm.o lundump.o lvm.o lzio.o lauxlib.o lbaselib.o lcorolib.o ldblib.o liolib.o lmathlib.o loadlib.o loslib.o lstrlib.o ltablib.o lutf8lib.o linit.o 
+ranlib liblua.a
+cc -o lua   lua.o liblua.a -lm  
+cc -o luac   luac.o liblua.a -lm  
+make[2]: Leaving directory '/build/src'
+make[1]: Leaving directory '/build/src'
+cd src && mkdir -p /out/bin /out/include /out/lib /out/share/man/man1 /out/usr/share/lua/5.4 /out/usr/lib/lua/5.4
+cd src && install -p -m 0755 lua luac /out/bin
+cd src && install -p -m 0644 lua.h luaconf.h lualib.h lauxlib.h lua.hpp /out/include
+cd src && install -p -m 0644 liblua.a /out/lib
+cd doc && install -p -m 0644 lua.1 luac.1 /out/share/man/man1

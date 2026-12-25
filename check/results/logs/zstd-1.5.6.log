@@ -1,0 +1,54 @@
+make: Entering directory '/build/programs'
+CC obj/conf_323656d02c54bb14a0c582141720fc61/debug.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/entropy_common.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/error_private.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/fse_decompress.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/pool.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/threading.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/xxhash.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_common.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/fse_compress.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/hist.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/huf_compress.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_compress.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_compress_literals.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_compress_sequences.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_compress_superblock.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_double_fast.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_fast.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_lazy.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_ldm.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_opt.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstdmt_compress.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/huf_decompress.o
+AS obj/conf_323656d02c54bb14a0c582141720fc61/huf_decompress_amd64.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_ddict.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_decompress.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_decompress_block.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/cover.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/divsufsort.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/fastcover.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zdict.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_v05.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_v06.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstd_v07.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/benchfn.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/benchzstd.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/datagen.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/dibio.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/fileio.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/fileio_asyncio.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/lorem.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/timefn.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/util.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstdcli.o
+CC obj/conf_323656d02c54bb14a0c582141720fc61/zstdcli_trace.o
+==> no threads, building without multithreading support
+==> no zlib, building zstd without .gz support
+==> no liblzma, building zstd without .xz/.lzma support
+==> no liblz4, building zstd without .lz4 support
+LINK obj/conf_323656d02c54bb14a0c582141720fc61/zstd
+wasm-ld: warning: unknown -z value: noexecstack
+wasm-ld: warning: unknown -z value: cet-report=error
+zstd build completed
+make: Leaving directory '/build/programs'

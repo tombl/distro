@@ -1,0 +1,1026 @@
+configure: loading site script /etc/config.site
+checking whether to enable maintainer-specific portions of Makefiles... no
+checking whether make supports nested variables... yes
+checking whether to enable debug build options... no
+checking whether to enable compiler optimizer... (assumed) yes
+checking whether to enable strict compiler warnings... no
+checking whether to enable compiler warnings as errors... no
+checking whether to enable hiding of library internal symbols... yes
+checking whether to enable c-ares for DNS lookups... no
+checking whether to disable dependency on -lrt... (assumed no)
+checking whether to enable HTTPSRR support... no
+checking whether to enable ECH support... no
+checking whether to enable SSL session export support... no
+checking whether to enable HTTP/3 proxy support... no
+checking for path separator... :
+checking for sed... /bin/sed
+checking for grep... /bin/grep
+checking that grep -E works... yes
+checking for ar... /usr/bin/ar
+checking for a BSD-compatible install... /usr/bin/install -c
+checking for gcc... no
+checking for cc... cc
+checking whether the C compiler works... yes
+checking for C compiler default output file name... a.out
+checking for suffix of executables... 
+checking whether we are cross compiling... no
+checking for suffix of object files... o
+checking whether the compiler supports GNU C... yes
+checking whether cc accepts -g... yes
+checking for cc option to enable C11 features... none needed
+checking whether cc understands -c and -o together... yes
+checking how to run the C preprocessor... cc -E
+checking for stdio.h... yes
+checking for stdlib.h... yes
+checking for string.h... yes
+checking for inttypes.h... yes
+checking for stdint.h... yes
+checking for strings.h... yes
+checking for sys/stat.h... yes
+checking for sys/types.h... yes
+checking for unistd.h... yes
+checking for stdatomic.h... yes
+checking if _Atomic is available... yes
+checking whether build environment is sane... yes
+checking for a race-free mkdir -p... ./install-sh -c -d
+checking for gawk... no
+checking for mawk... no
+checking for nawk... no
+checking for awk... awk
+checking whether make sets $(MAKE)... yes
+checking whether make supports the include directive... yes (GNU style)
+checking dependency style of cc... gcc3
+checking curl version... 8.21.0
+checking for perl... no
+checking for httpd... /usr/sbin/httpd
+checking for apxs... no
+configure: apxs not in PATH, http tests disabled
+checking for danted... no
+checking for danted... no
+checking for sshd... no
+checking for sshd... no
+checking for sftp-server... no
+checking for sftp-server... no
+checking for nghttpx... no
+checking for caddy... no
+checking build system type... wasm32-unknown-linux-musl
+checking host system type... wasm32-unknown-linux-musl
+checking for grep that handles long lines and -e... (cached) /bin/grep
+checking for egrep... /bin/grep -E
+checking if OS is AIX (to define _ALL_SOURCE)... no
+checking if _THREAD_SAFE is already defined... no
+checking if _THREAD_SAFE is actually needed... no
+checking if _THREAD_SAFE is onwards defined... no
+checking if _REENTRANT is already defined... no
+checking if _REENTRANT is actually needed... no
+checking if _REENTRANT is onwards defined... no
+checking for special C compiler options needed for large files... no
+checking for _FILE_OFFSET_BITS value needed for large files... no
+checking how to print strings... printf
+checking for a sed that does not truncate output... (cached) /bin/sed
+checking for fgrep... /bin/grep -F
+checking for ld used by cc... wasm-ld
+checking if the linker (wasm-ld) is GNU ld... no
+checking for BSD- or MS-compatible name lister (nm)... no
+checking for dumpbin... no
+checking for link... link -dump
+checking the name lister (nm) interface... BSD nm
+checking whether ln -s works... yes
+checking the maximum length of command line arguments... 65536
+checking how to convert wasm32-unknown-linux-musl file names to wasm32-unknown-linux-musl format... func_convert_file_noop
+checking how to convert wasm32-unknown-linux-musl file names to toolchain format... func_convert_file_noop
+checking for wasm-ld option to reload object files... -r
+checking for file... no
+checking for objdump... no
+checking how to recognize dependent libraries... pass_all
+checking for dlltool... no
+checking how to associate runtime and link libraries... printf %s\n
+checking for archiver @FILE support... @
+checking for strip... no
+checking for ranlib... ranlib
+checking command to parse nm output from cc object... failed
+checking for sysroot... no
+checking for a working dd... /bin/dd
+checking how to truncate binary pipes... /bin/dd bs=4096 count=1
+checking for mt... mt
+checking if mt is a manifest tool... no
+checking for dlfcn.h... yes
+checking for objdir... .libs
+checking if cc supports -fno-rtti -fno-exceptions... yes
+checking for cc option to produce PIC... -fPIC -DPIC
+checking if cc PIC flag -fPIC -DPIC works... yes
+checking if cc static flag -static works... yes
+checking if cc supports -c -o file.o... yes
+checking if cc supports -c -o file.o... (cached) yes
+checking whether the cc linker (wasm-ld) supports shared libraries... yes
+checking dynamic linker characteristics... GNU/Linux ld.so
+checking how to hardcode library paths into programs... unsupported
+checking whether stripping libraries is possible... no
+checking if libtool supports shared libraries... yes
+checking whether to build shared libraries... no
+checking whether to build static libraries... yes
+checking whether to build shared libraries with -version-info... yes
+checking whether to build shared libraries with -no-undefined... no
+checking whether to build shared libraries with -mimpure-text... no
+checking whether to build shared libraries with PIC... yes
+checking whether to build static libraries with PIC... no
+checking whether to build shared libraries only... no
+checking whether to build static libraries only... yes
+checking for windres... no
+checking if cpp -P is needed... no
+checking if compiler is DEC/Compaq/HP C... no
+checking if compiler is HP-UX C... no
+checking if compiler is IBM C... no
+checking if compiler is Intel C... no
+checking if compiler is clang... yes
+checking if compiler is xlclang... no
+checking if compiler is Apple clang... no
+checking compiler version... clang '2301' (raw: 'clang version 23.1.8' / '23.1')
+checking if compiler is GNU C... no
+checking if compiler is SunPro C... no
+checking if compiler is Tiny C... no
+checking for code coverage support... no
+checking whether build target is a native Windows one... no
+checking if compiler accepts some basic options... yes
+configure: compiler options added: -Qunused-arguments -Werror-implicit-function-declaration 
+checking if compiler optimizer assumed setting might be used... no
+checking if compiler halts on compilation errors... yes
+checking if compiler halts on negative sized arrays... yes
+checking if compiler halts on function prototype mismatch... yes
+checking if compiler supports hiding library internal symbols... yes
+checking whether build target supports Win32 crypto API... no
+checking whether to build libcurl and curl in "unity" mode... no
+checking whether to support http... yes
+checking whether to support ftp... yes
+checking whether to support file... yes
+checking whether to support IPFS... yes
+checking whether to support ldap... no
+checking whether to support ldaps... no
+checking whether to support rtsp... yes
+checking whether to support proxies... yes
+checking whether to support dict... yes
+checking whether to support telnet... yes
+checking whether to support tftp... yes
+checking whether to support pop3... yes
+checking whether to support imap... yes
+checking whether to support smb... no
+checking whether to support smtp... yes
+checking whether to support gopher... yes
+checking whether to support mqtt... no
+checking enable curl_global_init_mem debug build... no
+checking whether to provide built-in manual... no
+checking whether to build documentation... no
+checking whether to enable generation of C code... yes
+checking whether to use libgcc... no
+checking whether to use libbacktrace... no
+checking if X/Open network library is required... no
+checking for gethostbyname... yes
+checking whether build target is a native Windows one... (cached) no
+checking for proto/bsdsocket.h... no
+checking for connect in libraries... yes
+checking for sys/types.h... (cached) yes
+checking for monotonic clock_gettime... yes
+checking for clock_gettime in libraries... no additional lib required
+checking if monotonic clock_gettime works... yes
+checking for sys/types.h... (cached) yes
+checking for raw monotonic clock_gettime... yes
+checking for pkg-config... /bin/pkg-config
+checking for zlib options with pkg-config... found
+checking for zlib.h... yes
+configure: found both libz and libz.h header
+checking whether to enable IPv6... yes
+checking if struct sockaddr_in6 has sin6_scope_id member... yes
+checking if argv can be written to... yes
+checking if GSS-API support is requested... no
+checking whether to enable Windows native SSL/TLS... no
+checking whether to enable Amiga native SSL/TLS (AmiSSL v5)... no
+checking for pkg-config... (cached) /bin/pkg-config
+checking for openssl options with pkg-config... found
+configure: pkg-config: SSL_LIBS: "-lssl -lcrypto"
+configure: pkg-config: SSL_LDFLAGS: ""
+configure: pkg-config: SSL_CPPFLAGS: ""
+checking for HMAC_Update in -lcrypto... yes
+checking for SSL_connect in -lssl... yes
+checking for openssl/rsa.h... yes
+checking for openssl/crypto.h... yes
+checking for openssl/pem.h... yes
+checking for openssl/ssl.h... yes
+checking for openssl/err.h... yes
+checking for AWS-LC... no
+checking for BoringSSL... no
+checking for LibreSSL... no
+checking for OpenSSL >= v3... checking for SSL_set_quic_use_legacy_codepoint... no
+checking for SSL_set_quic_tls_cbs... yes
+configure: OpenSSL with QUIC APIv2
+checking for DES support in OpenSSL... yes
+checking for SRP support in OpenSSL... yes
+checking whether to enable Apple OS native certificate validation... no
+configure: built with one SSL backend
+checking whether to use native CA store... no
+checking default CA cert bundle/path... configure: want no CA no
+no
+checking whether to use OpenSSL's built-in CA store... no
+checking CA cert bundle path to embed in the curl tool... no
+checking whether versioned symbols are wanted... no
+checking whether to build with libidn2... no
+checking for sys/types.h... (cached) yes
+checking for sys/select.h... yes
+checking for sys/ioctl.h... yes
+checking for unistd.h... (cached) yes
+checking for arpa/inet.h... yes
+checking for net/if.h... yes
+checking for netinet/in.h... yes
+checking for netinet/in6.h... no
+checking for sys/un.h... yes
+checking for linux/tcp.h... yes
+checking for netinet/tcp.h... yes
+checking for netinet/udp.h... yes
+checking for netdb.h... yes
+checking for sys/sockio.h... no
+checking for sys/param.h... yes
+checking for termios.h... yes
+checking for termio.h... no
+checking for fcntl.h... yes
+checking for io.h... no
+checking for pwd.h... yes
+checking for utime.h... yes
+checking for sys/utime.h... no
+checking for sys/poll.h... yes
+checking for poll.h... yes
+checking for sys/resource.h... yes
+checking for libgen.h... yes
+checking for locale.h... yes
+checking for stdbool.h... yes
+checking for sys/filio.h... no
+checking for sys/eventfd.h... yes
+checking for an ANSI C-conforming const... yes
+checking for size_t... yes
+checking for sys/types.h... (cached) yes
+checking for struct timeval... yes
+checking runtime libs availability... fine
+checking size of size_t... 4
+checking size of long... 4
+checking size of int... 4
+checking size of time_t... 8
+checking size of off_t... 8
+checking size of curl_off_t... 8
+checking size of curl_socket_t... 4
+checking for ssize_t... yes
+checking for bool... yes
+checking for sa_family_t... yes
+checking for suseconds_t... yes
+checking if time_t is unsigned... no
+checking for struct sockaddr_storage... yes
+checking for sys/select.h... (cached) yes
+checking for select... yes
+checking for sys/types.h... (cached) yes
+checking for recv... yes
+checking for sys/types.h... (cached) yes
+checking for send... yes
+checking for sys/types.h... (cached) yes
+checking for unistd.h... (cached) yes
+checking if alarm can be linked... yes
+checking if alarm is prototyped... yes
+checking if alarm is compilable... yes
+checking if alarm usage allowed... yes
+checking if alarm might be used... yes
+checking for sys/types.h... (cached) yes
+checking for strings.h... (cached) yes
+checking for sys/types.h... (cached) yes
+checking for libgen.h... (cached) yes
+checking if basename can be linked... yes
+checking if basename is prototyped... yes
+checking if basename is compilable... yes
+checking if basename usage allowed... yes
+checking if basename might be used... yes
+checking if closesocket can be linked... no
+checking if closesocket might be used... no
+checking for sys/types.h... (cached) yes
+checking if CloseSocket can be linked... no
+checking if CloseSocket might be used... no
+checking for sys/types.h... (cached) yes
+checking for unistd.h... (cached) yes
+checking for fcntl.h... (cached) yes
+checking if fcntl can be linked... yes
+checking if fcntl is prototyped... yes
+checking if fcntl is compilable... yes
+checking if fcntl usage allowed... yes
+checking if fcntl might be used... yes
+checking if fcntl O_NONBLOCK is compilable... yes
+checking if fcntl O_NONBLOCK usage allowed... yes
+checking if fcntl O_NONBLOCK might be used... yes
+checking whether build target is a native Windows one... (cached) no
+checking for sys/types.h... (cached) yes
+checking for netdb.h... (cached) yes
+checking if freeaddrinfo can be linked... yes
+checking if freeaddrinfo is prototyped... yes
+checking if freeaddrinfo is compilable... yes
+checking if freeaddrinfo usage allowed... yes
+checking if freeaddrinfo might be used... yes
+checking for sys/types.h... (cached) yes
+checking for sys/xattr.h... yes
+checking if fsetxattr can be linked... yes
+checking if fsetxattr is prototyped... yes
+checking if fsetxattr takes 5 args.... yes
+checking if fsetxattr is compilable... yes
+checking if fsetxattr usage allowed... yes
+checking if fsetxattr might be used... yes
+checking for sys/types.h... (cached) yes
+checking if getaddrinfo can be linked... yes
+checking if getaddrinfo is prototyped... yes
+checking if getaddrinfo is compilable... yes
+checking if getaddrinfo seems to work... yes
+checking if getaddrinfo usage allowed... yes
+checking if getaddrinfo might be used... yes
+checking if getaddrinfo is thread-safe... yes
+checking if gethostbyname_r can be linked... yes
+checking if gethostbyname_r is prototyped... yes
+checking if gethostbyname_r takes 3 args.... no
+checking if gethostbyname_r takes 5 args.... no
+checking if gethostbyname_r takes 6 args.... yes
+checking if gethostbyname_r is compilable... yes
+checking if gethostbyname_r usage allowed... yes
+checking if gethostbyname_r might be used... yes
+checking if gethostname can be linked... yes
+checking if gethostname is prototyped... yes
+checking if gethostname is compilable... yes
+checking for gethostname arg 2 data type... size_t
+checking if gethostname usage allowed... yes
+checking if gethostname might be used... yes
+checking for sys/types.h... (cached) yes
+checking for netinet/in.h... (cached) yes
+checking for ifaddrs.h... yes
+checking if getifaddrs can be linked... yes
+checking if getifaddrs is prototyped... yes
+checking if getifaddrs is compilable... yes
+checking if getifaddrs seems to work... yes
+checking if getifaddrs usage allowed... yes
+checking if getifaddrs might be used... yes
+checking if getpeername can be linked... yes
+checking if getpeername is prototyped... yes
+checking if getpeername is compilable... yes
+checking if getpeername usage allowed... yes
+checking if getpeername might be used... yes
+checking if getsockname can be linked... yes
+checking if getsockname is prototyped... yes
+checking if getsockname is compilable... yes
+checking if getsockname usage allowed... yes
+checking if getsockname might be used... yes
+checking for sys/types.h... (cached) yes
+checking if gmtime_r can be linked... yes
+checking if gmtime_r is prototyped... yes
+checking if gmtime_r is compilable... yes
+checking if gmtime_r seems to work... yes
+checking if gmtime_r usage allowed... yes
+checking if gmtime_r might be used... yes
+checking for sys/types.h... (cached) yes
+checking for unistd.h... (cached) yes
+checking for sys/ioctl.h... (cached) yes
+checking for stropts.h... yes
+checking if ioctl can be linked... yes
+checking if ioctl is prototyped... yes
+checking if ioctl is compilable... yes
+checking if ioctl usage allowed... yes
+checking if ioctl might be used... yes
+checking if ioctl FIONBIO is compilable... yes
+checking if ioctl FIONBIO usage allowed... yes
+checking if ioctl FIONBIO might be used... yes
+checking if ioctl SIOCGIFADDR is compilable... yes
+checking if ioctl SIOCGIFADDR usage allowed... yes
+checking if ioctl SIOCGIFADDR might be used... yes
+checking if ioctlsocket can be linked... no
+checking if ioctlsocket might be used... no
+checking if IoctlSocket can be linked... no
+checking if IoctlSocket might be used... no
+checking if localtime_r can be linked... yes
+checking if localtime_r is prototyped... yes
+checking if localtime_r is compilable... yes
+checking if localtime_r seems to work... yes
+checking if localtime_r usage allowed... yes
+checking if localtime_r might be used... yes
+checking if memrchr can be linked... yes
+checking if memrchr is prototyped... yes
+checking if memrchr is compilable... yes
+checking if memrchr usage allowed... yes
+checking if memrchr might be used... yes
+checking for sys/types.h... (cached) yes
+checking if sigaction can be linked... yes
+checking if sigaction is prototyped... yes
+checking if sigaction is compilable... yes
+checking if sigaction usage allowed... yes
+checking if sigaction might be used... yes
+checking if siginterrupt can be linked... yes
+checking if siginterrupt is prototyped... yes
+checking if siginterrupt is compilable... yes
+checking if siginterrupt usage allowed... yes
+checking if siginterrupt might be used... yes
+checking if signal can be linked... yes
+checking if signal is prototyped... yes
+checking if signal is compilable... yes
+checking if signal usage allowed... yes
+checking if signal might be used... yes
+checking for sys/types.h... (cached) yes
+checking if sigsetjmp can be linked... yes
+checking if sigsetjmp is prototyped... yes
+checking if sigsetjmp is compilable... yes
+checking if sigsetjmp usage allowed... yes
+checking if sigsetjmp might be used... yes
+checking if socket can be linked... yes
+checking if socket is prototyped... yes
+checking if socket is compilable... yes
+checking if socket usage allowed... yes
+checking if socket might be used... yes
+checking if socketpair can be linked... yes
+checking if socketpair is prototyped... yes
+checking if socketpair is compilable... yes
+checking if socketpair usage allowed... yes
+checking if socketpair might be used... yes
+checking if strerror_r can be linked... yes
+checking if strerror_r is prototyped... yes
+checking if strerror_r is compilable... yes
+checking if strerror_r is glibc like... no
+checking if strerror_r is POSIX like... yes
+checking if strerror_r seems to work... yes
+checking if strerror_r usage allowed... yes
+checking if strerror_r might be used... yes
+checking for accept4... yes
+checking for eventfd... yes
+checking for fnmatch... yes
+checking for geteuid... yes
+checking for getpass_r... no
+checking for getppid... yes
+checking for getpwuid... yes
+checking for getpwuid_r... yes
+checking for getrlimit... yes
+checking for gettimeofday... yes
+checking for mach_absolute_time... no
+checking for pipe... yes
+checking for poll... yes
+checking for sendmmsg... yes
+checking for sendmsg... yes
+checking for setlocale... yes
+checking for setrlimit... yes
+checking for utime... yes
+checking for utimes... yes
+checking for pipe2... yes
+checking for if_nametoindex... yes
+checking for realpath... yes
+checking for sched_yield... yes
+checking for sys/types.h... (cached) yes
+checking for netinet/in.h... (cached) yes
+checking for arpa/inet.h... (cached) yes
+checking if inet_ntop can be linked... yes
+checking if inet_ntop is prototyped... yes
+checking if inet_ntop is compilable... yes
+checking if inet_ntop seems to work... yes
+checking if inet_ntop usage allowed... yes
+checking if inet_ntop might be used... yes
+checking if inet_pton can be linked... yes
+checking if inet_pton is prototyped... yes
+checking if inet_pton is compilable... yes
+checking if inet_pton seems to work... yes
+checking if inet_pton usage allowed... yes
+checking if inet_pton might be used... yes
+checking if strcasecmp can be linked... yes
+checking if strcasecmp is prototyped... yes
+checking if strcasecmp is compilable... yes
+checking if strcasecmp usage allowed... yes
+checking if strcasecmp might be used... yes
+checking if strcmpi can be linked... no
+checking if strcmpi might be used... no
+checking if stricmp can be linked... no
+checking if stricmp might be used... no
+checking if memset_s can be linked... no
+checking if memset_s might be used... no
+checking for memset_explicit... no
+checking for fseeko... yes
+checking for cc options needed to detect all undeclared functions... none needed
+checking whether fseeko is declared... yes
+checking how to set a socket into non-blocking mode... fcntl O_NONBLOCK
+checking whether to enable the threaded resolver... no
+checking for pthread.h... yes
+checking for pthread_create... yes
+checking for dirent.h... yes
+checking for opendir... yes
+checking convert -I options to -isystem... yes
+checking whether to enable curl_easy_setopt()/curl_easy_getinfo() type checking... yes
+checking whether to enable verbose strings... yes
+checking whether to enable SSPI support (Windows native builds only)... no
+checking whether to enable basic authentication method... yes
+checking whether to enable bearer authentication method... yes
+checking whether to enable digest authentication method... yes
+checking whether to enable kerberos authentication method... yes
+checking whether to enable negotiate authentication method... yes
+checking whether to enable aws sig methods... yes
+checking whether to support NTLM... no
+checking whether to enable TLS-SRP authentication... yes
+checking whether to enable Unix domain sockets... auto
+checking for struct sockaddr_un.sun_path... yes
+checking whether to support cookies... yes
+checking whether to support socketpair... yes
+checking whether to support HTTP authentication... yes
+checking whether to support DoH... yes
+checking whether to support the MIME API... yes
+checking whether to support binding connections locally... yes
+checking whether to support the form API... yes
+checking whether to support date parsing... yes
+checking whether to support netrc parsing... yes
+checking whether to support progress-meter... yes
+checking whether to support the SHA-512/256 hash algorithm... yes
+checking whether to support DNS shuffling... yes
+checking whether to support curl_easy_option*... yes
+checking whether to support alt-svc... yes
+checking whether to support headers-api... yes
+checking whether to support HSTS... yes
+checking whether to enable HTTPS-RR support... no
+checking for SSL_set0_wbio... yes
+checking whether to support WebSockets... yes
+checking whether hiding of library internal symbols does actually happen... yes
+checking if this build supports HTTPS-proxy... yes
+checking that generated files are newer than configure... done
+configure: creating ./config.status
+config.status: creating Makefile
+config.status: creating docs/Makefile
+config.status: creating docs/examples/Makefile
+config.status: creating docs/libcurl/Makefile
+config.status: creating docs/libcurl/opts/Makefile
+config.status: creating docs/cmdline-opts/Makefile
+config.status: creating include/Makefile
+config.status: creating include/curl/Makefile
+config.status: creating src/Makefile
+config.status: creating lib/Makefile
+config.status: creating scripts/Makefile
+config.status: creating lib/libcurl.vers
+config.status: creating tests/Makefile
+config.status: creating tests/config
+config.status: creating tests/configurehelp.pm
+config.status: creating tests/certs/Makefile
+config.status: creating tests/data/Makefile
+config.status: creating tests/server/Makefile
+config.status: creating tests/libtest/Makefile
+config.status: creating tests/unit/Makefile
+config.status: creating tests/tunit/Makefile
+config.status: creating tests/http/config.ini
+config.status: creating tests/http/Makefile
+config.status: creating projects/Makefile
+config.status: creating projects/vms/Makefile
+config.status: creating libcurl.pc
+config.status: creating curl-config
+config.status: creating lib/curl_config.h
+config.status: executing depfiles commands
+config.status: executing libtool commands
+configure: Configured to build curl/libcurl:
+
+  Host setup:       wasm32-unknown-linux-musl
+  Install prefix:   /
+  Compiler:         cc
+   CFLAGS:          -O2 -Qunused-arguments -Werror-implicit-function-declaration
+   CFLAGS extras:   
+   CPPFLAGS:        -D_GNU_SOURCE
+   LDFLAGS:         
+     curl-config:   
+   LIBS:            -lssl -lcrypto -lssl -lcrypto -lz
+
+  curl version:     8.21.0
+  SSL:              enabled (OpenSSL)
+  SSH:              no       (--with-{libssh,libssh2})
+  zlib:             enabled
+  brotli:           no       (--with-brotli)
+  zstd:             no       (--with-zstd)
+  GSS-API:          no       (--with-gssapi)
+  GSASL:            no       (--with-gsasl)
+  TLS-SRP:          enabled
+  resolver:         blocking (--enable-ares / --enable-threaded-resolver)
+  IPv6:             enabled
+  Unix sockets:     enabled
+  IDN:              no       (--with-{libidn2,winidn})
+  Build docs:       no
+  Build libcurl:    Shared=no, Static=yes
+  Built-in manual:  no       (--enable-manual)
+  --libcurl option: enabled  (--disable-libcurl-option)
+  Type checking:    enabled  (--disable-typecheck)
+  Verbose errors:   enabled  (--disable-verbose)
+  Code coverage:    disabled
+  SSPI:             no       (--enable-sspi)
+  CA native:        no
+  CA cert bundle:   no
+  CA cert path:     no
+  CA cert embed:    no
+  CA fallback:      no
+  LDAP:             no       (--enable-ldap / --with-ldap-lib / --with-lber-lib)
+  LDAPS:            no       (--enable-ldaps)
+  IPFS/IPNS:        enabled
+  RTSP:             enabled
+  PSL:              no       (--with-libpsl)
+  Alt-svc:          enabled  (--disable-alt-svc)
+  Headers API:      enabled  (--disable-headers-api)
+  HSTS:             enabled  (--disable-hsts)
+  HTTP1:            enabled  (internal)
+  HTTP2:            no       (--with-nghttp2)
+  HTTP3:            no       (--with-ngtcp2 --with-nghttp3, --with-quiche)
+  proxy-HTTP3:      no      (--enable-proxy-http3)
+  ECH:              no      (--enable-ech)
+  HTTPS RR:         no      (--enable-httpsrr)
+  SSLS-EXPORT:      no      (--enable-ssls-export)
+  Protocols:        dict file ftp ftps gopher gophers http https imap imaps ipfs ipns mqtt mqtts pop3 pop3s rtsp smtp smtps telnet tftp ws wss
+  Features:         alt-svc HSTS HTTPS-proxy IPv6 Largefile libz SSL threadsafe TLS-SRP UnixSockets
+
+Making all in lib
+make[1]: Entering directory '/build/lib'
+make  all-am
+make[2]: Entering directory '/build/lib'
+  CC       libcurl_la-altsvc.lo
+  CC       libcurl_la-amigaos.lo
+  CC       libcurl_la-asyn-ares.lo
+  CC       libcurl_la-asyn-base.lo
+  CC       libcurl_la-asyn-thrdd.lo
+  CC       libcurl_la-bufq.lo
+  CC       libcurl_la-bufref.lo
+  CC       libcurl_la-cf-dns.lo
+  CC       libcurl_la-cf-h1-proxy.lo
+  CC       libcurl_la-cf-h2-proxy.lo
+  CC       libcurl_la-cf-haproxy.lo
+  CC       libcurl_la-cf-https-connect.lo
+  CC       libcurl_la-cf-ip-happy.lo
+  CC       libcurl_la-cf-recvbuf.lo
+  CC       libcurl_la-cf-setup.lo
+  CC       libcurl_la-cf-socket.lo
+  CC       libcurl_la-cfilters.lo
+  CC       libcurl_la-conncache.lo
+  CC       libcurl_la-connect.lo
+  CC       libcurl_la-content_encoding.lo
+  CC       libcurl_la-cookie.lo
+  CC       libcurl_la-creds.lo
+  CC       libcurl_la-cshutdn.lo
+  CC       libcurl_la-curl_addrinfo.lo
+  CC       libcurl_la-curl_endian.lo
+  CC       libcurl_la-curl_fnmatch.lo
+  CC       libcurl_la-curl_fopen.lo
+  CC       libcurl_la-curl_get_line.lo
+  CC       libcurl_la-curl_gethostname.lo
+  CC       libcurl_la-curl_gssapi.lo
+  CC       libcurl_la-curl_memrchr.lo
+  CC       libcurl_la-curl_ntlm_core.lo
+  CC       libcurl_la-curl_range.lo
+  CC       libcurl_la-curl_sasl.lo
+  CC       libcurl_la-curl_sha512_256.lo
+  CC       libcurl_la-curl_share.lo
+  CC       libcurl_la-curl_sspi.lo
+  CC       libcurl_la-curl_threads.lo
+  CC       libcurl_la-curl_trc.lo
+  CC       libcurl_la-cw-out.lo
+  CC       libcurl_la-cw-pause.lo
+  CC       libcurl_la-dict.lo
+  CC       libcurl_la-dnscache.lo
+  CC       libcurl_la-doh.lo
+  CC       libcurl_la-dynhds.lo
+  CC       libcurl_la-easy.lo
+  CC       libcurl_la-easygetopt.lo
+  CC       libcurl_la-easyoptions.lo
+  CC       libcurl_la-escape.lo
+  CC       libcurl_la-fake_addrinfo.lo
+  CC       libcurl_la-file.lo
+  CC       libcurl_la-fileinfo.lo
+  CC       libcurl_la-formdata.lo
+  CC       libcurl_la-ftp.lo
+  CC       libcurl_la-ftplistparser.lo
+  CC       libcurl_la-getenv.lo
+  CC       libcurl_la-getinfo.lo
+  CC       libcurl_la-gopher.lo
+  CC       libcurl_la-hash.lo
+  CC       libcurl_la-headers.lo
+  CC       libcurl_la-hmac.lo
+  CC       libcurl_la-hostip.lo
+  CC       libcurl_la-hostip4.lo
+  CC       libcurl_la-hostip6.lo
+  CC       libcurl_la-hsts.lo
+  CC       libcurl_la-http.lo
+  CC       libcurl_la-http1.lo
+  CC       libcurl_la-http2.lo
+  CC       libcurl_la-http_aws_sigv4.lo
+  CC       libcurl_la-http_chunks.lo
+  CC       libcurl_la-http_digest.lo
+  CC       libcurl_la-http_negotiate.lo
+  CC       libcurl_la-http_ntlm.lo
+  CC       libcurl_la-http_proxy.lo
+  CC       libcurl_la-httpsrr.lo
+  CC       libcurl_la-idn.lo
+  CC       libcurl_la-if2ip.lo
+  CC       libcurl_la-imap.lo
+  CC       libcurl_la-ldap.lo
+  CC       libcurl_la-llist.lo
+  CC       libcurl_la-macos.lo
+  CC       libcurl_la-md4.lo
+  CC       libcurl_la-md5.lo
+  CC       libcurl_la-memdebug.lo
+  CC       libcurl_la-mime.lo
+  CC       libcurl_la-mprintf.lo
+  CC       libcurl_la-mqtt.lo
+  CC       libcurl_la-multi.lo
+  CC       libcurl_la-multi_ev.lo
+  CC       libcurl_la-multi_ntfy.lo
+  CC       libcurl_la-netrc.lo
+  CC       libcurl_la-openldap.lo
+  CC       libcurl_la-parsedate.lo
+  CC       libcurl_la-peer.lo
+  CC       libcurl_la-pingpong.lo
+  CC       libcurl_la-pop3.lo
+  CC       libcurl_la-progress.lo
+  CC       libcurl_la-protocol.lo
+  CC       libcurl_la-proxy.lo
+  CC       libcurl_la-psl.lo
+  CC       libcurl_la-rand.lo
+  CC       libcurl_la-ratelimit.lo
+  CC       libcurl_la-request.lo
+  CC       libcurl_la-rtsp.lo
+  CC       libcurl_la-select.lo
+  CC       libcurl_la-sendf.lo
+  CC       libcurl_la-setopt.lo
+  CC       libcurl_la-sha256.lo
+  CC       libcurl_la-slist.lo
+  CC       libcurl_la-smb.lo
+  CC       libcurl_la-smtp.lo
+  CC       libcurl_la-socketpair.lo
+  CC       libcurl_la-socks.lo
+  CC       libcurl_la-socks_gssapi.lo
+  CC       libcurl_la-socks_sspi.lo
+  CC       libcurl_la-splay.lo
+  CC       libcurl_la-strcase.lo
+  CC       libcurl_la-strequal.lo
+  CC       libcurl_la-strerror.lo
+  CC       libcurl_la-system_win32.lo
+  CC       libcurl_la-telnet.lo
+  CC       libcurl_la-tftp.lo
+  CC       libcurl_la-thrdpool.lo
+  CC       libcurl_la-thrdqueue.lo
+  CC       libcurl_la-transfer.lo
+  CC       libcurl_la-uint-bset.lo
+  CC       libcurl_la-uint-hash.lo
+  CC       libcurl_la-uint-spbset.lo
+  CC       libcurl_la-uint-table.lo
+  CC       libcurl_la-url.lo
+  CC       libcurl_la-urlapi.lo
+  CC       libcurl_la-version.lo
+  CC       libcurl_la-ws.lo
+  CC       vauth/libcurl_la-cleartext.lo
+  CC       vauth/libcurl_la-cram.lo
+  CC       vauth/libcurl_la-digest.lo
+  CC       vauth/libcurl_la-digest_sspi.lo
+  CC       vauth/libcurl_la-gsasl.lo
+  CC       vauth/libcurl_la-krb5_gssapi.lo
+  CC       vauth/libcurl_la-krb5_sspi.lo
+  CC       vauth/libcurl_la-ntlm.lo
+  CC       vauth/libcurl_la-ntlm_sspi.lo
+  CC       vauth/libcurl_la-oauth2.lo
+  CC       vauth/libcurl_la-spnego_gssapi.lo
+  CC       vauth/libcurl_la-spnego_sspi.lo
+  CC       vauth/libcurl_la-vauth.lo
+  CC       vtls/libcurl_la-apple.lo
+  CC       vtls/libcurl_la-cipher_suite.lo
+  CC       vtls/libcurl_la-gtls.lo
+  CC       vtls/libcurl_la-hostcheck.lo
+  CC       vtls/libcurl_la-keylog.lo
+  CC       vtls/libcurl_la-mbedtls.lo
+  CC       vtls/libcurl_la-openssl.lo
+  CC       vtls/libcurl_la-rustls.lo
+  CC       vtls/libcurl_la-schannel.lo
+  CC       vtls/libcurl_la-schannel_verify.lo
+  CC       vtls/libcurl_la-vtls.lo
+  CC       vtls/libcurl_la-vtls_config.lo
+  CC       vtls/libcurl_la-vtls_scache.lo
+  CC       vtls/libcurl_la-vtls_spack.lo
+  CC       vtls/libcurl_la-wolfssl.lo
+  CC       vtls/libcurl_la-x509asn1.lo
+  CC       vquic/libcurl_la-capsule.lo
+  CC       vquic/libcurl_la-cf-capsule.lo
+  CC       vquic/libcurl_la-cf-ngtcp2.lo
+  CC       vquic/libcurl_la-cf-ngtcp2-cmn.lo
+  CC       vquic/libcurl_la-cf-ngtcp2-proxy.lo
+  CC       vquic/libcurl_la-cf-quiche.lo
+  CC       vquic/libcurl_la-vquic.lo
+  CC       vquic/libcurl_la-vquic-tls.lo
+  CC       vssh/libcurl_la-libssh.lo
+  CC       vssh/libcurl_la-libssh2.lo
+  CC       vssh/libcurl_la-vssh.lo
+  CC       curlx/libcurl_la-base64.lo
+  CC       curlx/libcurl_la-basename.lo
+  CC       curlx/libcurl_la-dynbuf.lo
+  CC       curlx/libcurl_la-fopen.lo
+  CC       curlx/libcurl_la-inet_ntop.lo
+  CC       curlx/libcurl_la-inet_pton.lo
+  CC       curlx/libcurl_la-multibyte.lo
+  CC       curlx/libcurl_la-nonblock.lo
+  CC       curlx/libcurl_la-snprintf.lo
+  CC       curlx/libcurl_la-strcopy.lo
+  CC       curlx/libcurl_la-strdup.lo
+  CC       curlx/libcurl_la-strerr.lo
+  CC       curlx/libcurl_la-strparse.lo
+  CC       curlx/libcurl_la-timediff.lo
+  CC       curlx/libcurl_la-timeval.lo
+  CC       curlx/libcurl_la-version_win32.lo
+  CC       curlx/libcurl_la-wait.lo
+  CC       curlx/libcurl_la-warnless.lo
+  CC       curlx/libcurl_la-winapi.lo
+  CCLD     libcurl.la
+make[2]: Leaving directory '/build/lib'
+make[1]: Leaving directory '/build/lib'
+Making all in docs
+make[1]: Entering directory '/build/docs'
+Making all in .
+make[2]: Entering directory '/build/docs'
+make[2]: Nothing to be done for 'all-am'.
+make[2]: Leaving directory '/build/docs'
+Making all in cmdline-opts
+make[2]: Entering directory '/build/docs/cmdline-opts'
+make[2]: Nothing to be done for 'all'.
+make[2]: Leaving directory '/build/docs/cmdline-opts'
+Making all in libcurl
+make[2]: Entering directory '/build/docs/libcurl'
+Making all in opts
+make[3]: Entering directory '/build/docs/libcurl/opts'
+make[3]: Nothing to be done for 'all'.
+make[3]: Leaving directory '/build/docs/libcurl/opts'
+make[3]: Entering directory '/build/docs/libcurl'
+make[3]: Nothing to be done for 'all-am'.
+make[3]: Leaving directory '/build/docs/libcurl'
+make[2]: Leaving directory '/build/docs/libcurl'
+make[1]: Leaving directory '/build/docs'
+Making all in src
+make[1]: Entering directory '/build/src'
+  CC       curl-config2setopts.o
+  CC       curl-slist_wc.o
+  CC       curl-terminal.o
+  CC       curl-tool_cb_dbg.o
+  CC       curl-tool_cb_hdr.o
+  CC       curl-tool_cb_prg.o
+  CC       curl-tool_cb_rea.o
+  CC       curl-tool_cb_see.o
+  CC       curl-tool_cb_soc.o
+  CC       curl-tool_cb_wrt.o
+  CC       curl-tool_cfgable.o
+  CC       curl-tool_dirhie.o
+  CC       curl-tool_doswin.o
+  CC       curl-tool_easysrc.o
+  CC       curl-tool_filetime.o
+  CC       curl-tool_findfile.o
+  CC       curl-tool_formparse.o
+  CC       curl-tool_getparam.o
+  CC       curl-tool_getpass.o
+  CC       curl-tool_help.o
+  CC       curl-tool_helpers.o
+  CC       curl-tool_ipfs.o
+  CC       curl-tool_libinfo.o
+  CC       curl-tool_listhelp.o
+  CC       curl-tool_main.o
+  CC       curl-tool_msgs.o
+  CC       curl-tool_operate.o
+  CC       curl-tool_operhlp.o
+  CC       curl-tool_paramhlp.o
+  CC       curl-tool_parsecfg.o
+  CC       curl-tool_progress.o
+  CC       curl-tool_setopt.o
+  CC       curl-tool_ssls.o
+  CC       curl-tool_stderr.o
+  CC       curl-tool_urlglob.o
+  CC       curl-tool_util.o
+  CC       curl-tool_vms.o
+  CC       curl-tool_writeout.o
+  CC       curl-tool_writeout_json.o
+  CC       curl-tool_xattr.o
+  CC       curl-var.o
+  CC       curl-tool_hugehelp.o
+echo '/* !checksrc! disable COPYRIGHT all */' > tool_ca_embed.c
+echo 'extern const void *curl_ca_embed; const void *curl_ca_embed;' >> tool_ca_embed.c
+  CC       curlinfo.o
+  CC       toolx/curl-tool_time.o
+  CC       curl-tool_ca_embed.o
+  CCLD     curlinfo
+  CCLD     curl
+make[1]: Leaving directory '/build/src'
+Making all in scripts
+make[1]: Entering directory '/build/scripts'
+make[1]: Nothing to be done for 'all'.
+make[1]: Leaving directory '/build/scripts'
+make[1]: Entering directory '/build'
+make[1]: Nothing to be done for 'all-am'.
+make[1]: Leaving directory '/build'
+Making install in lib
+make[1]: Entering directory '/build/lib'
+make[2]: Entering directory '/build/lib'
+ .././install-sh -c -d '/out//lib'
+ /bin/sh ../libtool   --mode=install /usr/bin/install -c   libcurl.la '/out//lib'
+libtool: install: /usr/bin/install -c .libs/libcurl.lai /out//lib/libcurl.la
+libtool: install: /usr/bin/install -c .libs/libcurl.a /out//lib/libcurl.a
+libtool: install: chmod 644 /out//lib/libcurl.a
+libtool: install: ranlib /out//lib/libcurl.a
+libtool: warning: remember to run 'libtool --finish //lib'
+make[2]: Nothing to be done for 'install-data-am'.
+make[2]: Leaving directory '/build/lib'
+make[1]: Leaving directory '/build/lib'
+Making install in docs
+make[1]: Entering directory '/build/docs'
+Making install in .
+make[2]: Entering directory '/build/docs'
+make[3]: Entering directory '/build/docs'
+make[3]: Nothing to be done for 'install-exec-am'.
+make[3]: Leaving directory '/build/docs'
+make[2]: Leaving directory '/build/docs'
+Making install in cmdline-opts
+make[2]: Entering directory '/build/docs/cmdline-opts'
+make[3]: Entering directory '/build/docs/cmdline-opts'
+make[3]: Nothing to be done for 'install-exec-am'.
+make[3]: Leaving directory '/build/docs/cmdline-opts'
+make[2]: Leaving directory '/build/docs/cmdline-opts'
+Making install in libcurl
+make[2]: Entering directory '/build/docs/libcurl'
+Making install in opts
+make[3]: Entering directory '/build/docs/libcurl/opts'
+make[4]: Entering directory '/build/docs/libcurl/opts'
+make[4]: Nothing to be done for 'install-exec-am'.
+make[4]: Leaving directory '/build/docs/libcurl/opts'
+make[3]: Leaving directory '/build/docs/libcurl/opts'
+make[3]: Entering directory '/build/docs/libcurl'
+make[4]: Entering directory '/build/docs/libcurl'
+make[4]: Nothing to be done for 'install-exec-am'.
+ ../.././install-sh -c -d '/out//share/aclocal'
+ /usr/bin/install -c -m 644 libcurl.m4 '/out//share/aclocal'
+make[4]: Leaving directory '/build/docs/libcurl'
+make[3]: Leaving directory '/build/docs/libcurl'
+make[2]: Leaving directory '/build/docs/libcurl'
+make[1]: Leaving directory '/build/docs'
+Making install in src
+make[1]: Entering directory '/build/src'
+make[2]: Entering directory '/build/src'
+ .././install-sh -c -d '/out//bin'
+  /bin/sh ../libtool   --mode=install /usr/bin/install -c curl '/out//bin'
+libtool: install: /usr/bin/install -c curl /out//bin/curl
+make[2]: Nothing to be done for 'install-data-am'.
+make[2]: Leaving directory '/build/src'
+make[1]: Leaving directory '/build/src'
+Making install in scripts
+make[1]: Entering directory '/build/scripts'
+make[2]: Entering directory '/build/scripts'
+ .././install-sh -c -d '/out//bin'
+ /usr/bin/install -c wcurl '/out//bin'
+make[2]: Nothing to be done for 'install-data-am'.
+make[2]: Leaving directory '/build/scripts'
+make[1]: Leaving directory '/build/scripts'
+make[1]: Entering directory '/build'
+make[2]: Entering directory '/build'
+ ./install-sh -c -d '/out//bin'
+ /usr/bin/install -c curl-config '/out//bin'
+ ./install-sh -c -d '/out//lib/pkgconfig'
+ /usr/bin/install -c -m 644 libcurl.pc '/out//lib/pkgconfig'
+make  install-data-hook
+make[3]: Entering directory '/build'
+(cd include && make install)
+make[4]: Entering directory '/build/include'
+Making install in curl
+make[5]: Entering directory '/build/include/curl'
+make[6]: Entering directory '/build/include/curl'
+make[6]: Nothing to be done for 'install-exec-am'.
+ ../.././install-sh -c -d '/out//include/curl'
+ /usr/bin/install -c -m 644 curl.h curlver.h easy.h mprintf.h stdcheaders.h multi.h typecheck-gcc.h system.h urlapi.h options.h header.h websockets.h '/out//include/curl'
+make[6]: Leaving directory '/build/include/curl'
+make[5]: Leaving directory '/build/include/curl'
+make[5]: Entering directory '/build/include'
+make[6]: Entering directory '/build/include'
+make[6]: Nothing to be done for 'install-exec-am'.
+make[6]: Nothing to be done for 'install-data-am'.
+make[6]: Leaving directory '/build/include'
+make[5]: Leaving directory '/build/include'
+make[4]: Leaving directory '/build/include'
+(cd docs && make install)
+make[4]: Entering directory '/build/docs'
+Making install in .
+make[5]: Entering directory '/build/docs'
+make[6]: Entering directory '/build/docs'
+make[6]: Nothing to be done for 'install-exec-am'.
+make[6]: Leaving directory '/build/docs'
+make[5]: Leaving directory '/build/docs'
+Making install in cmdline-opts
+make[5]: Entering directory '/build/docs/cmdline-opts'
+make[6]: Entering directory '/build/docs/cmdline-opts'
+make[6]: Nothing to be done for 'install-exec-am'.
+make[6]: Leaving directory '/build/docs/cmdline-opts'
+make[5]: Leaving directory '/build/docs/cmdline-opts'
+Making install in libcurl
+make[5]: Entering directory '/build/docs/libcurl'
+Making install in opts
+make[6]: Entering directory '/build/docs/libcurl/opts'
+make[7]: Entering directory '/build/docs/libcurl/opts'
+make[7]: Nothing to be done for 'install-exec-am'.
+make[7]: Leaving directory '/build/docs/libcurl/opts'
+make[6]: Leaving directory '/build/docs/libcurl/opts'
+make[6]: Entering directory '/build/docs/libcurl'
+make[7]: Entering directory '/build/docs/libcurl'
+make[7]: Nothing to be done for 'install-exec-am'.
+ ../.././install-sh -c -d '/out//share/aclocal'
+ /usr/bin/install -c -m 644 libcurl.m4 '/out//share/aclocal'
+make[7]: Leaving directory '/build/docs/libcurl'
+make[6]: Leaving directory '/build/docs/libcurl'
+make[5]: Leaving directory '/build/docs/libcurl'
+make[4]: Leaving directory '/build/docs'
+make[3]: Leaving directory '/build'
+make[2]: Leaving directory '/build'
+make[1]: Leaving directory '/build'

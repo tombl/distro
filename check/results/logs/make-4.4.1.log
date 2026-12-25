@@ -1,0 +1,601 @@
+configure: loading site script /etc/config.site
+checking for a BSD-compatible install... /usr/bin/install -c
+checking whether build environment is sane... yes
+checking for a race-free mkdir -p... ./build-aux/install-sh -c -d
+checking for gawk... no
+checking for mawk... no
+checking for nawk... no
+checking for awk... awk
+checking whether make sets $(MAKE)... no
+checking whether make supports nested variables... no
+checking whether make supports the include directive... no
+checking for gcc... no
+checking for cc... cc
+checking whether the C compiler works... yes
+checking for C compiler default output file name... a.out
+checking for suffix of executables... 
+checking whether we are cross compiling... no
+checking for suffix of object files... o
+checking whether the compiler supports GNU C... yes
+checking whether cc accepts -g... yes
+checking for cc option to enable C11 features... none needed
+checking whether cc understands -c and -o together... yes
+checking whether the compiler is clang... yes
+checking for compiler option needed when checking for declarations... -Werror=implicit-function-declaration
+checking dependency style of cc... none
+checking for stdio.h... yes
+checking for stdlib.h... yes
+checking for string.h... yes
+checking for inttypes.h... yes
+checking for stdint.h... yes
+checking for strings.h... yes
+checking for sys/stat.h... yes
+checking for sys/types.h... yes
+checking for unistd.h... yes
+checking for wchar.h... yes
+checking for minix/config.h... no
+checking for sys/param.h... yes
+checking for stdbool.h... yes
+checking for vfork.h... no
+checking whether it is safe to define __EXTENSIONS__... yes
+checking whether _XOPEN_SOURCE should be defined... no
+checking whether the compiler supports GNU C... (cached) yes
+checking whether cc accepts -g... (cached) yes
+checking for cc option to enable C11 features... (cached) none needed
+checking whether cc understands -c and -o together... (cached) yes
+checking whether the compiler is clang... (cached) yes
+checking for compiler option needed when checking for declarations... (cached) -Werror=implicit-function-declaration
+checking dependency style of cc... (cached) none
+checking for g++... no
+checking for c++... c++
+checking whether the compiler supports GNU C++... yes
+checking whether c++ accepts -g... yes
+checking for c++ option to enable C++11 features... none needed
+checking dependency style of c++... none
+checking build system type... wasm32-unknown-linux-musl
+checking host system type... wasm32-unknown-linux-musl
+checking how to run the C preprocessor... cc -E
+checking for grep that handles long lines and -e... /bin/grep
+checking for egrep... /bin/grep -E
+checking for Minix Amsterdam compiler... no
+checking for ar... ar
+checking for ranlib... ranlib
+checking for cc option to enable large file support... none needed
+checking for size_t... yes
+checking for working alloca.h... yes
+checking for alloca... yes
+checking for eaccess... yes
+checking for cc options needed to detect all undeclared functions... none needed
+checking host CPU and C ABI... wasm32
+checking for C compiler option to allow warnings... -Wno-error
+checking for alloca as a compiler built-in... yes
+checking for getloadavg... yes
+checking for sys/loadavg.h... no
+checking whether getloadavg is declared... yes
+checking if system libc has working GNU glob... no
+checking whether system uses MSDOS-style paths... no
+checking for bool, true, false... no
+checking for ranlib... (cached) ranlib
+checking how to run the C preprocessor... cc -E
+checking for ar... ar
+checking for perl... perl
+checking whether byte ordering is bigendian... no
+checking for a sed that does not truncate output... /bin/sed
+checking whether NLS is requested... no
+checking for msgfmt... no
+checking for gmsgfmt... :
+checking for xgettext... no
+checking for msgmerge... no
+checking for ld used by cc... wasm-ld
+checking if the linker (wasm-ld) is GNU ld... no
+checking for shared library run path origin... done
+checking for CFPreferencesCopyAppValue... no
+checking for CFLocaleCopyCurrent... no
+checking whether to use NLS... no
+checking for library containing strerror... none required
+checking for library containing getpwnam... none required
+checking for dirent.h that defines DIR... yes
+checking for library containing opendir... none required
+checking whether stat file-mode macros are broken... no
+checking for stdlib.h... (cached) yes
+checking for string.h... (cached) yes
+checking for strings.h... (cached) yes
+checking for locale.h... yes
+checking for unistd.h... (cached) yes
+checking for limits.h... yes
+checking for memory.h... yes
+checking for sys/param.h... (cached) yes
+checking for sys/resource.h... yes
+checking for sys/timeb.h... yes
+checking for sys/time.h... yes
+checking for sys/select.h... yes
+checking for sys/file.h... yes
+checking for fcntl.h... yes
+checking for spawn.h... yes
+checking for an ANSI C-conforming const... yes
+checking for uid_t in sys/types.h... yes
+checking for pid_t... yes
+checking for off_t... yes
+checking for size_t... (cached) yes
+checking for ssize_t... yes
+checking for unsigned long long int... yes
+checking for long long int... yes
+checking for intmax_t... yes
+checking for uintmax_t... yes
+checking for sig_atomic_t... yes
+checking for nanoseconds field of struct stat... st_mtim.tv_nsec
+checking whether to use high resolution file timestamps... yes
+checking for library containing clock_gettime... none required
+checking for standard gettimeofday... yes
+checking for strtoll... yes
+checking for strdup... yes
+checking for strndup... yes
+checking for stpcpy... yes
+checking for memrchr... yes
+checking for mempcpy... yes
+checking for umask... yes
+checking for mkstemp... yes
+checking for mktemp... yes
+checking for fdopen... yes
+checking for dup... yes
+checking for dup2... yes
+checking for getcwd... yes
+checking for realpath... yes
+checking for sigsetmask... no
+checking for sigaction... yes
+checking for getgroups... yes
+checking for seteuid... yes
+checking for setegid... yes
+checking for setlinebuf... yes
+checking for setreuid... yes
+checking for setregid... yes
+checking for mkfifo... yes
+checking for getrlimit... yes
+checking for setrlimit... yes
+checking for setvbuf... yes
+checking for pipe... yes
+checking for strerror... yes
+checking for strsignal... yes
+checking for lstat... yes
+checking for readlink... yes
+checking for atexit... yes
+checking for isatty... yes
+checking for ttyname... yes
+checking for pselect... yes
+checking for posix_spawn... yes
+checking for posix_spawnattr_setsigmask... yes
+checking whether bsd_signal is declared... yes
+checking for fork... (cached) no
+checking for vfork... (cached) no
+checking for strcasecmp... yes
+checking for strncasecmp... yes
+checking for strcmpi... no
+checking for strncmpi... no
+checking for stricmp... no
+checking for strnicmp... no
+checking for working strcoll... yes
+checking whether closedir returns void... no
+checking for struct dirent.d_type... yes
+checking for pkg-config... no
+checking whether sys_siglist is declared... no
+checking whether _sys_siglist is declared... no
+checking whether __sys_siglist is declared... no
+checking for sys/wait.h... yes
+checking for waitpid... yes
+checking for wait3... yes
+checking for union wait... no
+checking for SA_RESTART... yes
+checking whether dlopen is declared... yes
+checking whether dlsym is declared... yes
+checking whether dlerror is declared... yes
+checking for posix_spawn that fails synchronously... yes
+checking for location of SCCS get command... get
+checking if malloc debugging is wanted... no
+checking that generated files are newer than configure... done
+configure: creating ./config.status
+config.status: creating build.cfg
+config.status: creating tests/config-flags.pm
+config.status: creating Makefile
+config.status: creating lib/Makefile
+config.status: creating doc/Makefile
+config.status: creating po/Makefile.in
+config.status: creating src/config.h
+config.status: executing depfiles commands
+config.status: executing po-directories commands
+config.status: creating po/POTFILES
+config.status: creating po/Makefile
+config.status: creating ./lib/alloca.h__
+config.status: creating ./lib/fnmatch.h__
+config.status: creating ./lib/glob.h__
+compiling lib/concat-filename.c...
+compiling lib/findprog-in.c...
+compiling lib/fnmatch.c...
+./lib/fnmatch.c:124:14: warning: a function declaration without a prototype is deprecated in all versions of C and is treated as a zero-parameter prototype in C23, conflicting with a previous declaration [-Wdeprecated-non-prototype]
+  124 | extern char *getenv ();
+      |              ^
+/usr/include/stdlib.h:53:7: note: conflicting prototype is here
+   53 | char *getenv (const char *);
+      |       ^
+1 warning generated.
+compiling lib/glob.c...
+creating libgnu.a...
+compiling src/ar.c...
+compiling src/arscan.c...
+compiling src/commands.c...
+compiling src/default.c...
+compiling src/dir.c...
+compiling src/expand.c...
+compiling src/file.c...
+compiling src/function.c...
+compiling src/getopt.c...
+./src/getopt.c:390:28: warning: passing arguments to 'getenv' without a prototype is deprecated in all versions of C and is not supported in C23 [-Wdeprecated-non-prototype]
+  390 |   posixly_correct = getenv ("POSIXLY_CORRECT");
+      |                            ^
+In file included from ./src/getopt.c:98:
+./src/getopt.h:105:12: warning: a function declaration without a prototype is deprecated in all versions of C and is treated as a zero-parameter prototype in C23, conflicting with a subsequent definition [-Wdeprecated-non-prototype]
+  105 | extern int getopt ();
+      |            ^
+./src/getopt.c:953:1: note: conflicting prototype is here
+  953 | getopt (int argc, char *const *argv, const char *optstring)
+      | ^
+2 warnings generated.
+compiling src/getopt1.c...
+compiling src/guile.c...
+compiling src/hash.c...
+compiling src/implicit.c...
+compiling src/job.c...
+compiling src/load.c...
+compiling src/loadapi.c...
+compiling src/main.c...
+In file included from ./src/main.c:26:
+./src/getopt.h:105:12: warning: a function declaration without a prototype is deprecated in all versions of C and is treated as a zero-parameter prototype in C23, conflicting with a previous declaration [-Wdeprecated-non-prototype]
+  105 | extern int getopt ();
+      |            ^
+/usr/include/unistd.h:129:5: note: conflicting prototype is here
+  129 | int getopt(int, char * const [], const char *);
+      |     ^
+./src/main.c:872:11: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  872 |       if (streq (output_sync_option, "none"))
+      |           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/main.c:874:16: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  874 |       else if (streq (output_sync_option, "line"))
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/main.c:876:16: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  876 |       else if (streq (output_sync_option, "target"))
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/main.c:878:16: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  878 |       else if (streq (output_sync_option, "recurse"))
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/main.c:1540:13: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1540 |         if (streq (v->name, "SHELL"))
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+6 warnings generated.
+compiling src/misc.c...
+compiling src/output.c...
+compiling src/read.c...
+./src/read.c:1902:30: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1902 |       if (!posix_pedantic && streq (nm, ".POSIX"))
+      |                              ^~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/read.c:1918:32: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1918 |       if (!second_expansion && streq (nm, ".SECONDEXPANSION"))
+      |                                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/read.c:1925:25: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1925 |       if (!one_shell && streq (nm, ".ONESHELL"))
+      |                         ^~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/read.c:1992:7: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1992 |   if (streq (file->name, ".WAIT"))
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+4 warnings generated.
+compiling src/remake.c...
+compiling src/rule.c...
+compiling src/shuffle.c...
+compiling src/signame.c...
+compiling src/strcache.c...
+compiling src/variable.c...
+./src/variable.c:411:47: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  411 |   if (variable_changenum != last_changenum && streq (var->name, ".VARIABLES"))
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/variable.c:1142:33: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1142 |                              || streq (v->name, MAKEFLAGS_NAME)))
+      |                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/variable.c:1146:29: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1146 |         if (!added_SHELL && streq (v->name, "SHELL"))
+      |                             ^~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/variable.c:1153:33: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1153 |         if (!found_makelevel && streq (v->name, MAKELEVEL_NAME))
+      |                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/variable.c:1166:37: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1166 |             if (!found_makeflags && streq (v->name, MAKEFLAGS_NAME))
+      |                                     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/variable.c:1194:34: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1194 |             if (!found_mflags && streq (v->name, "MFLAGS"))
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/variable.c:1251:7: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1251 |   if (streq (var->name, MAKEFLAGS_NAME))
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/variable.c:1254:12: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1254 |   else if (streq (var->name, RECIPEPREFIX_NAME))
+      |            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+./src/variable.c:1421:21: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1421 |                 if (streq (varname, MAKEFLAGS_NAME)
+      |                     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+9 warnings generated.
+compiling src/version.c...
+compiling src/vpath.c...
+compiling src/posixos.c...
+./src/posixos.c:876:7: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  876 |   if (streq (tdir, DEFAULT_TMPDIR))
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+./src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+1 warning generated.
+compiling src/remote-stub.c...
+linking make...
+done.
+Making install in lib
+make[1]: Entering directory '/build/lib'
+/build/./make  install-recursive
+make[2]: Entering directory '/build/lib'
+make[3]: Entering directory '/build/lib'
+make[4]: Entering directory '/build/lib'
+make[4]: Nothing to be done for 'install-exec-am'.
+make[4]: Nothing to be done for 'install-data-am'.
+make[4]: Leaving directory '/build/lib'
+make[3]: Leaving directory '/build/lib'
+make[2]: Leaving directory '/build/lib'
+make[1]: Leaving directory '/build/lib'
+Making install in po
+make[1]: Entering directory '/build/po'
+if test "make" = "gettext-tools"; then \
+  .././build-aux/install-sh -c -d /out//share/gettext/po; \
+  for file in Makefile.in.in remove-potcdate.sin quot.sed boldquot.sed en@quot.header en@boldquot.header insert-header.sin Rules-quot   Makevars.template; do \
+    /usr/bin/install -c -m 644 ./$file \
+		    /out//share/gettext/po/$file; \
+  done; \
+  for file in Makevars; do \
+    rm -f /out//share/gettext/po/$file; \
+  done; \
+else \
+  : ; \
+fi
+make[1]: Leaving directory '/build/po'
+Making install in doc
+make[1]: Entering directory '/build/doc'
+make[2]: Entering directory '/build/doc'
+make[2]: Nothing to be done for 'install-exec-am'.
+ .././build-aux/install-sh -c -d '/out//share/info'
+ /usr/bin/install -c -m 644 ./make.info ./make.info-1 ./make.info-2 ./make.info-3 '/out//share/info'
+make[2]: Leaving directory '/build/doc'
+make[1]: Leaving directory '/build/doc'
+make[1]: Entering directory '/build'
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/ar.o src/ar.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/arscan.o src/arscan.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/commands.o src/commands.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/default.o src/default.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/dir.o src/dir.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/expand.o src/expand.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/file.o src/file.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/function.o src/function.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/getopt.o src/getopt.c
+src/getopt.c:390:28: warning: passing arguments to 'getenv' without a prototype is deprecated in all versions of C and is not supported in C23 [-Wdeprecated-non-prototype]
+  390 |   posixly_correct = getenv ("POSIXLY_CORRECT");
+      |                            ^
+In file included from src/getopt.c:98:
+src/getopt.h:105:12: warning: a function declaration without a prototype is deprecated in all versions of C and is treated as a zero-parameter prototype in C23, conflicting with a subsequent definition [-Wdeprecated-non-prototype]
+  105 | extern int getopt ();
+      |            ^
+src/getopt.c:953:1: note: conflicting prototype is here
+  953 | getopt (int argc, char *const *argv, const char *optstring)
+      | ^
+2 warnings generated.
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/getopt1.o src/getopt1.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/guile.o src/guile.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/hash.o src/hash.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/implicit.o src/implicit.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/job.o src/job.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/load.o src/load.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/loadapi.o src/loadapi.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/main.o src/main.c
+In file included from src/main.c:26:
+src/getopt.h:105:12: warning: a function declaration without a prototype is deprecated in all versions of C and is treated as a zero-parameter prototype in C23, conflicting with a previous declaration [-Wdeprecated-non-prototype]
+  105 | extern int getopt ();
+      |            ^
+/usr/include/unistd.h:129:5: note: conflicting prototype is here
+  129 | int getopt(int, char * const [], const char *);
+      |     ^
+src/main.c:872:11: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  872 |       if (streq (output_sync_option, "none"))
+      |           ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/main.c:874:16: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  874 |       else if (streq (output_sync_option, "line"))
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/main.c:876:16: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  876 |       else if (streq (output_sync_option, "target"))
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/main.c:878:16: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  878 |       else if (streq (output_sync_option, "recurse"))
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/main.c:1540:13: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1540 |         if (streq (v->name, "SHELL"))
+      |             ^~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+6 warnings generated.
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/misc.o src/misc.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/output.o src/output.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/read.o src/read.c
+src/read.c:1902:30: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1902 |       if (!posix_pedantic && streq (nm, ".POSIX"))
+      |                              ^~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/read.c:1918:32: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1918 |       if (!second_expansion && streq (nm, ".SECONDEXPANSION"))
+      |                                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/read.c:1925:25: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1925 |       if (!one_shell && streq (nm, ".ONESHELL"))
+      |                         ^~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/read.c:1992:7: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1992 |   if (streq (file->name, ".WAIT"))
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+4 warnings generated.
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/remake.o src/remake.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/rule.o src/rule.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/shuffle.o src/shuffle.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/signame.o src/signame.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/strcache.o src/strcache.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/variable.o src/variable.c
+src/variable.c:411:47: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  411 |   if (variable_changenum != last_changenum && streq (var->name, ".VARIABLES"))
+      |                                               ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/variable.c:1142:33: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1142 |                              || streq (v->name, MAKEFLAGS_NAME)))
+      |                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/variable.c:1146:29: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1146 |         if (!added_SHELL && streq (v->name, "SHELL"))
+      |                             ^~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/variable.c:1153:33: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1153 |         if (!found_makelevel && streq (v->name, MAKELEVEL_NAME))
+      |                                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/variable.c:1166:37: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1166 |             if (!found_makeflags && streq (v->name, MAKEFLAGS_NAME))
+      |                                     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/variable.c:1194:34: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1194 |             if (!found_mflags && streq (v->name, "MFLAGS"))
+      |                                  ^~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/variable.c:1251:7: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1251 |   if (streq (var->name, MAKEFLAGS_NAME))
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/variable.c:1254:12: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1254 |   else if (streq (var->name, RECIPEPREFIX_NAME))
+      |            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+src/variable.c:1421:21: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+ 1421 |                 if (streq (varname, MAKEFLAGS_NAME)
+      |                     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+9 warnings generated.
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/version.o src/version.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/vpath.o src/vpath.c
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/posixos.o src/posixos.c
+src/posixos.c:876:7: warning: result of comparison against a string literal is unspecified (use an explicit string comparison function instead) [-Wstring-compare]
+  876 |   if (streq (tdir, DEFAULT_TMPDIR))
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/makeint.h:327:9: note: expanded from macro 'streq'
+  327 |    ((a) == (b) || \
+      |         ^  ~~~
+1 warning generated.
+cc -DHAVE_CONFIG_H   -Isrc -I./src -Ilib -I./lib -DLIBDIR=\"//lib\" -DLOCALEDIR=\"//share/locale\" -DINCLUDEDIR=\"//include\"    -O2 -c -o src/remote-stub.o src/remote-stub.c
+cc  -O2   -o make src/ar.o src/arscan.o src/commands.o src/default.o src/dir.o src/expand.o src/file.o src/function.o src/getopt.o src/getopt1.o src/guile.o src/hash.o src/implicit.o src/job.o src/load.o src/loadapi.o src/main.o src/misc.o src/output.o src/read.o src/remake.o src/rule.o src/shuffle.o src/signame.o src/strcache.o src/variable.o src/version.o src/vpath.o  src/posixos.o  src/remote-stub.o   lib/libgnu.a   
+make[2]: Entering directory '/build'
+ ./build-aux/install-sh -c -d '/out//bin'
+  /usr/bin/install -c make '/out//bin'
+ ./build-aux/install-sh -c -d '/out//include'
+ /usr/bin/install -c -m 644 src/gnumake.h '/out//include'
+ ./build-aux/install-sh -c -d '/out//share/man/man1'
+ /usr/bin/install -c -m 644 doc/make.1 '/out//share/man/man1'
+make[2]: Leaving directory '/build'
+make[1]: Leaving directory '/build'

@@ -1,0 +1,23 @@
+
+If compilation produces errors, or a large number of warnings,
+please read README.COMPILATION.PROBLEMS -- you might be able to
+adjust the flags in this Makefile to improve matters.
+
+Also in README.COMPILATION.PROBLEMS are some hints that may help
+if your build produces an executable which is unable to correctly
+handle so-called 'large files' -- files of size 2GB or more.
+
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64 -c huffman.c
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64 -c blocksort.c
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64 -c crctable.c
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64 -c randtable.c
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64 -c compress.c
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64 -c decompress.c
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64 -c bzlib.c
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64 -c bzip2.c
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64 -c bzip2recover.c
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64  -o bzip2recover bzip2recover.o
+rm -f libbz2.a
+ar cq libbz2.a blocksort.o huffman.o crctable.o randtable.o compress.o decompress.o bzlib.o
+ranlib libbz2.a
+cc -Wall -Winline -O2 -g -D_FILE_OFFSET_BITS=64  -o bzip2 bzip2.o -L. -lbz2

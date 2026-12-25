@@ -1,0 +1,3 @@
+patching file lib/sigsegv.in.h
+patching file lib/stackvma.c
+patching file lib/stackvma.h

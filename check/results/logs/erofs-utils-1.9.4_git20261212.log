@@ -1,0 +1,51 @@
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o mkfs/main.o mkfs/main.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/base64.o lib/base64.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/bitops.o lib/bitops.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/blobchunk.o lib/blobchunk.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/block_list.o lib/block_list.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/cache.o lib/cache.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/compress.o lib/compress.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/compress_hints.o lib/compress_hints.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/compressor.o lib/compressor.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/config.o lib/config.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/data.o lib/data.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/decompress.o lib/decompress.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/dedupe.o lib/dedupe.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/dedupe_ext.o lib/dedupe_ext.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/dir.o lib/dir.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/diskbuf.o lib/diskbuf.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/exclude.o lib/exclude.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/fragments.o lib/fragments.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/global.o lib/global.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/gzran.o lib/gzran.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/importer.o lib/importer.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/inode.o lib/inode.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/io.o lib/io.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/kite_deflate.o lib/kite_deflate.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/manifest.o lib/manifest.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/metabox.o lib/metabox.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/namei.o lib/namei.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/rebuild.o lib/rebuild.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/sha256.o lib/sha256.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/super.o lib/super.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/tar.o lib/tar.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/uuid.o lib/uuid.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/uuid_unparse.o lib/uuid_unparse.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/vmdk.o lib/vmdk.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/xattr.o lib/xattr.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/xxhash.o lib/xxhash.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/zmap.o lib/zmap.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/compressor_deflate.o lib/compressor_deflate.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/compressor_liblzma.o lib/compressor_liblzma.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/deltas/dm_persistent.o lib/deltas/dm_persistent.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/backends/nbd.o lib/backends/nbd.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/remotes/oci.o lib/remotes/oci.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o lib/remotes/docker_config.o lib/remotes/docker_config.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o dump/main.o dump/main.c
+cc -O2 -Wall -D_GNU_SOURCE= -D_FILE_OFFSET_BITS=64 -DHAVE_CONFIG_H -I. -Iinclude -Ilib  -c -o fsck/main.o fsck/main.c
+ar rcs liberofs.a lib/base64.o lib/bitops.o lib/blobchunk.o lib/block_list.o lib/cache.o lib/compress.o lib/compress_hints.o lib/compressor.o lib/config.o lib/data.o lib/decompress.o lib/dedupe.o lib/dedupe_ext.o lib/dir.o lib/diskbuf.o lib/exclude.o lib/fragments.o lib/global.o lib/gzran.o lib/importer.o lib/inode.o lib/io.o lib/kite_deflate.o lib/manifest.o lib/metabox.o lib/namei.o lib/rebuild.o lib/sha256.o lib/super.o lib/tar.o lib/uuid.o lib/uuid_unparse.o lib/vmdk.o lib/xattr.o lib/xxhash.o lib/zmap.o lib/compressor_deflate.o lib/compressor_liblzma.o lib/deltas/dm_persistent.o lib/backends/nbd.o lib/remotes/oci.o lib/remotes/docker_config.o
+cc -o mkfs.erofs mkfs/main.o liberofs.a -llzma -lz
+cc -o dump.erofs dump/main.o liberofs.a -llzma -lz
+cc -o fsck.erofs fsck/main.o liberofs.a -llzma -lz
+install -Dt "/out/bin" mkfs.erofs dump.erofs fsck.erofs
+install -Dm644 -t "/out/share/man/man1" man/mkfs.erofs.1 man/dump.erofs.1 man/fsck.erofs.1

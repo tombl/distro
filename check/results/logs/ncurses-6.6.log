@@ -1,0 +1,968 @@
+configure: loading site script /etc/config.site
+checking for ggrep... no
+checking for grep... grep
+checking for egrep... grep -E
+Configuring NCURSES 6.6 ABI 6 (Fri Dec 25 10:25:26 UTC 2026)
+checking for package version... 6.6
+checking for package patch date... 20251230
+checking build system type... wasm32-unknown-linux-musl
+checking host system type... wasm32-unknown-linux-musl
+checking target system type... wasm32-unknown-linux-musl
+Configuring for linux-musl
+checking for fgrep... grep -F
+checking for prefix... /
+checking for gcc... no
+checking for cc... cc
+checking for C compiler default output... a.out
+checking whether the C compiler works... yes
+checking whether we are cross compiling... no
+checking for executable suffix... 
+checking for object suffix... o
+checking whether we are using the GNU C compiler... yes
+checking whether cc accepts -g... yes
+checking version of cc... 23.1.8
+checking if this is really Intel C compiler... no
+checking if this is really Clang C compiler... yes
+checking version of cc... 23.1.8
+checking if option -Qunused-arguments works... yes
+checking if option -Wno-error=implicit-function-declaration works... yes
+checking for cc option to accept ANSI C... none needed
+checking $CFLAGS variable... ok
+checking $CC variable... ok
+checking how to run the C preprocessor... cc -E
+checking whether cc needs -traditional... no
+checking whether cc understands -c and -o together... yes
+checking for ldconfig... no
+checking if you want to ensure bool is consistent with C++... yes
+checking for g++... no
+checking for c++... c++
+checking whether we are using the GNU C++ compiler... yes
+checking whether c++ accepts -g... yes
+checking if c++ works... yes
+checking version of c++... 23.1.8
+checking if you want to build C++ binding and demo... no
+checking if you want to build with Ada... no
+checking if you want to install terminal database... yes
+checking if you want to install manpages... no
+checking if you want to build programs such as tic... yes
+checking if you want to build test-programs... no
+checking if you wish to install curses.h... yes
+checking for mawk... no
+checking for gawk... no
+checking for nawk... no
+checking for awk... awk
+checking for a BSD compatible install... /usr/bin/install -c
+checking for lint... no
+checking for cppcheck... no
+checking for splint... no
+checking whether ln -s works... yes
+checking if ln -s -f options work... yes
+checking for long file names... yes
+checking if you want to use pkg-config... yes
+checking for pkg-config... none
+configure: WARNING: pkg-config is not installed
+checking for pkg-config library directory... auto
+checking for search-list... 
+checking if we should install .pc files... no
+checking if we should assume mixed-case filenames... auto
+checking if filesystem supports mixed-case filenames... yes
+checking whether make sets ${MAKE}... yes
+checking for ".PHONY" make-support... yes
+checking for exctags... no
+checking for ctags... no
+checking for exetags... no
+checking for etags... no
+checking for ctags... no
+checking for etags... no
+checking for ranlib... ranlib
+checking for ld... wasm-ld
+checking for ar... ar
+checking for nm... nm
+checking for ar... (cached) ar
+checking for options to update archives... (cached) -curv
+checking for an installation directory prefix... (none)
+checking if installation directory prefix should be merged... no
+checking if libtool -version-number should be used... yes
+checking if you want to build libraries with libtool... no
+checking if you want to build shared libraries... no
+checking if you want to build static libraries... yes
+checking if you want to build debug libraries... no
+checking if you want to build profiling libraries... no
+checking for specified models...  normal
+checking for default model... normal
+checking if you want to have a library-prefix... auto
+checking for PATH separator... :
+checking for ANSI C header files... yes
+checking for sys/types.h... yes
+checking for sys/stat.h... yes
+checking for stdlib.h... yes
+checking for string.h... yes
+checking for memory.h... yes
+checking for strings.h... yes
+checking for inttypes.h... yes
+checking for stdint.h... yes
+checking for unistd.h... yes
+checking whether exit is declared... yes
+checking for dirent.h that defines DIR... yes
+checking for opendir in -ldir... no
+checking if you want to build a separate terminfo library... no
+checking if you want to build a separate tic library... no
+checking for default loader flags... (none)
+checking for an rpath option... -Wl,-rpath,
+checking whether to use release or ABI version in shared library file names... auto
+checking which cc option to use... -fPIC
+checking if you want to link with the GPM mouse library... maybe
+checking for gpm.h... no
+checking if you want to use PCRE2 for regular-expressions... no
+checking if you want to disable library suffixes... no
+checking if you want to disable extra LDFLAGS for package-scripts... no
+checking for extra suffix to append to header/library paths... (none)
+checking if you wish to install ncurses overwriting curses... no
+checking if external terminfo-database is used... yes
+checking which terminfo source-file will be installed... ${top_srcdir}/misc/terminfo.src
+checking whether to use hashed database instead of directory/tree... no
+checking for list of fallback terminal descriptions... (none)
+checking for tic... no
+checking for infocmp... no
+checking if you want modern xterm or antique... xterm-new
+checking if xterm backspace-key sends BS or DEL... DEL
+checking for list of terminfo directories... /share/terminfo:/usr/share/terminfo:/etc/terminfo
+checking for default terminfo directory... /share/terminfo
+checking if big-core option selected... yes
+checking if big-strings option selected... yes
+checking if you want termcap-fallback support... no
+checking if ~/.terminfo is wanted... yes
+checking for conventional multiuser system... no
+checking for unistd.h... (cached) yes
+checking for remove... yes
+checking for unlink... yes
+checking if link/symlink functions work...  link symlink
+checking if tic should use symbolic links... yes
+checking if you want broken-linker support code... no
+checking if tputs should process BSD-style prefix padding... no
+checking if the POSIX test-macros are already defined... no
+checking if _XOPEN_SOURCE really is set... no
+checking if we should define _XOPEN_SOURCE... no
+checking if SIGWINCH is defined... yes
+checking for nl_langinfo and CODESET... yes
+checking if you want wide-character code... yes
+configure: WARNING: _XOPEN_SOURCE feature test macro appears to be predefined
+checking for wchar.h... yes
+checking for wctype.h... yes
+checking if wchar.h can be used as is... yes
+checking if wcwidth agrees graphics are single-width... yes
+checking for putwc... yes
+checking for btowc... yes
+checking for wctob... yes
+checking for wmemchr... yes
+checking for mbtowc... yes
+checking for wctomb... yes
+checking for mblen... yes
+checking for mbrlen... yes
+checking for mbrtowc... yes
+checking for wcsrtombs... yes
+checking for mbsrtowcs... yes
+checking for wcstombs... yes
+checking for mbstowcs... yes
+checking for wcwidth... yes
+checking if we must include wchar.h to declare mbstate_t... yes
+checking if we must include wchar.h to declare wchar_t... no
+checking if we must include wchar.h to declare wint_t... yes
+checking whether to enable _LP64 definition in curses.h... yes
+checking for special C compiler options needed for large files... no
+checking for _FILE_OFFSET_BITS value needed for large files... no
+checking for _LARGE_FILES value needed for large files... no
+checking for _LARGEFILE_SOURCE value needed for large files... no
+checking for fseeko... yes
+checking whether to use struct dirent64... no
+checking if you want tparm not to use X/Open fixed-parameter list... yes
+checking if you want to enable wattr* macros... no
+checking for X11 rgb file... ${exec_prefix}/lib/X11/rgb.txt
+checking for type of bool... auto
+checking for alternate terminal capabilities file... Caps
+checking for type of chtype... uint32_t
+checking for type of ospeed... short
+checking for type of mmask-t... uint32_t
+checking for size CCHARW_MAX... 5
+checking for signed char... yes
+checking size of signed char... 1
+checking whether to use signed chars for Boolean array in term.h... no
+checking for type of tparm-arg... intptr_t
+checking if RCS identifiers should be compiled-in... no
+checking if you want to build with function extensions... yes
+checking if you want to build with SCREEN extensions... yes
+checking if you want to build with terminal-driver... no
+checking for extended use of const keyword... yes
+checking if you want to use extended colors... yes
+checking if you want to extend support for direct color... no
+checking if you want to use extended mouse encoding... yes
+checking if you want to use extended putwin/screendump... yes
+checking if you want $NCURSES_NO_PADDING code... yes
+checking if you want SIGWINCH handler... yes
+checking if you want user-definable terminal capabilities like termcap... yes
+checking if you want to link with the pthread library... no
+checking if you want reentrant code... no
+checking whether curses library structures should be opaque... yes
+checking whether form library structures should be opaque... yes
+checking whether menu library structures should be opaque... yes
+checking whether panel library structures should be opaque... yes
+checking if you want all development code... no
+checking if you want to check screensize of serial terminals... no
+checking if you want hard-tabs code... no
+checking if you want limited support for xmc... no
+checking if you do not want to assume colors are white-on-black... yes
+checking if you want hashmap scrolling-optimization code... yes
+checking if you want colorfgbg code... no
+checking if you want to use gcc -fvisibility option... no
+checking if you want interop bindings... yes
+checking if you want experimental safe-sprintf code... no
+checking if you want wgetch-events code... no
+checking if you want to see long compiling messages... yes
+checking if you want to install stripped executables... no
+checking if install accepts -p option... yes
+checking if install needs to be told about ownership... ./config.guess: unable to guess system type
+
+This script (version 2025-07-10), has failed to recognize the
+operating system you are using. If your script is old, overwrite *all*
+copies of config.guess and config.sub with the latest versions from:
+
+  https://git.savannah.gnu.org/cgit/config.git/plain/config.guess
+and
+  https://git.savannah.gnu.org/cgit/config.git/plain/config.sub
+
+If ./config.guess has already been updated, send the following data and any
+information you think might be pertinent to config-patches@gnu.org to
+provide the necessary information to handle your system.
+
+config.guess timestamp = 2025-07-10
+
+uname -m = wasm
+uname -r = 7.1.5
+uname -s = Linux
+uname -v = #16e06e42 SMP 2026-12-25
+
+/usr/bin/uname -p = 
+/bin/uname -X     = 
+
+hostinfo               = 
+/bin/universe          = 
+/usr/bin/arch -k       = 
+/bin/arch              = wasm
+/usr/bin/oslevel       = 
+/usr/convex/getsysinfo = 
+
+UNAME_MACHINE = "wasm"
+UNAME_RELEASE = "7.1.5"
+UNAME_SYSTEM  = "Linux"
+UNAME_VERSION = "#16e06e42 SMP 2026-12-25"
+no
+checking if you want to use C11 _Noreturn feature... no
+checking if you want to turn on gcc warnings... no
+checking for cc __attribute__ directives... 
+... scanf
+... printf
+... unused
+... noreturn
+checking if you want to work around bogus compiler/loader warnings... no
+checking if you want to enable runtime assertions... no
+checking if you want to use dmalloc for testing... no
+checking if you want to use dbmalloc for testing... no
+checking if you want to use valgrind for testing... no
+checking if you want to perform memory-leak testing... no
+checking whether to add trace feature to all models... no
+checking if we want to use GNAT projects... yes
+checking if -lm needed for math functions... no
+checking whether time.h and sys/time.h may both be included... yes
+checking for regcomp... yes
+checking for regular-expression headers... regex.h
+checking for alloca.h... yes
+checking for fcntl.h... yes
+checking for getopt.h... yes
+checking for limits.h... yes
+checking for locale.h... yes
+checking for malloc.h... yes
+checking for math.h... yes
+checking for poll.h... yes
+checking for sys/auxv.h... yes
+checking for sys/fsuid.h... yes
+checking for sys/ioctl.h... yes
+checking for sys/param.h... yes
+checking for sys/poll.h... yes
+checking for sys/select.h... yes
+checking for sys/time.h... yes
+checking for sys/times.h... yes
+checking for unistd.h... (cached) yes
+checking for wctype.h... (cached) yes
+checking for getopt.h... (cached) yes
+checking for header declaring getopt variables... unistd.h
+checking if external environ is declared... no
+checking if external environ exists... yes
+checking for getenv... yes
+checking for putenv... yes
+checking for setenv... yes
+checking for strdup... yes
+checking if getenv returns consistent values... yes
+checking if sys/time.h works with sys/select.h... yes
+checking for an ANSI C-conforming const... yes
+checking for inline... inline
+checking for signal global datatype... volatile sig_atomic_t
+checking if unsigned literals are legal... yes
+checking if external errno is declared... yes
+checking if external errno exists... no
+checking if data-only library module links... yes
+checking for clock_gettime... yes
+checking if clock_gettime links... yes
+checking for fpathconf... yes
+checking for getcwd... yes
+checking for getauxval... yes
+checking for getegid... yes
+checking for geteuid... yes
+checking for getopt... yes
+checking for getuid... yes
+checking for issetugid... yes
+checking for localeconv... yes
+checking for poll... yes
+checking for remove... (cached) yes
+checking for select... yes
+checking for setbuf... yes
+checking for setbuffer... yes
+checking for setfsuid... yes
+checking for setvbuf... yes
+checking for sigaction... yes
+checking for sigvec... no
+checking for snprintf... yes
+checking for strdup... (cached) yes
+checking for strstr... yes
+checking for sysconf... yes
+checking for tcgetpgrp... yes
+checking for times... yes
+checking for tsearch... yes
+checking for vsnprintf... yes
+checking if _PATH_TTYS is defined in ttyent.h... no
+checking for isascii... yes
+checking whether sigaction needs _POSIX_SOURCE... no
+checking if nanosleep really works... yes
+checking for sgtty.h... no
+checking for termio.h... no
+checking for termios.h... yes
+checking for unistd.h... (cached) yes
+checking for sys/ioctl.h... (cached) yes
+checking for sys/termio.h... no
+checking whether termios.h needs _POSIX_SOURCE... no
+checking for tcgetattr... yes
+checking for vsscanf function or workaround... vsscanf
+checking for unistd.h... (cached) yes
+checking for working mkstemp... yes
+checking whether setvbuf arguments are reversed... no
+checking for intptr_t... yes
+checking for ssize_t... yes
+checking for type sigaction_t... no
+checking declaration of size-change... yes
+checking for memmove... yes
+checking for posix_openpt... yes
+checking if poll really works... yes
+checking if MB_LEN_MAX is usable... no
+configure: WARNING: MB_LEN_MAX is missing/inconsistent in system headers
+checking for va_copy... yes
+checking for pid_t... yes
+checking for unistd.h... (cached) yes
+checking for vfork.h... no
+checking for fork... (cached) no
+checking for vfork... (cached) no
+checking if fopen accepts explicit binary mode... yes
+checking for cc_t... yes
+checking for speed_t... yes
+checking for tcflag_t... yes
+checking for sigset_t... yes
+checking for openpty in -lutil... yes
+checking for openpty header... pty.h
+checking if we can include stdbool.h... yes
+checking for builtin bool type... no
+checking if we already have C++ library... yes
+checking whether c++ understands -c and -o together... yes
+checking how to run the C++ preprocessor... c++ -E
+checking for new... yes
+checking for exception... yes
+checking for typeinfo... yes
+checking for iostream... yes
+checking if iostream uses std-namespace... yes
+checking for builtin bool type... yes
+checking for bool... yes
+checking size of bool... 1
+checking for type of bool... unsigned char
+checking for special defines needed for etip.h...  
+checking if c++ accepts override keyword... yes
+checking if c++ accepts parameter initialization... no
+checking if c++ accepts static_cast... yes
+checking for wchar_t... yes
+checking size of wchar_t... 4
+checking for library subsets... ticlib+termlib+ext_tinfo+base+widechar+ext_funcs
+checking default library suffix... w
+checking default library-dependency suffix... w.a
+checking default object directory... objects
+checking c++ library-dependency suffix... w.a
+checking if linker supports switching between static/dynamic... yes
+checking where we will install curses.h... ${prefix}/include/ncursesw
+checking for desired basename for form library... form
+checking for desired basename for menu library... menu
+checking for desired basename for panel library... panel
+checking for desired basename for cxx library... ncurses++
+checking for src modules... ncurses progs panel menu form
+checking for tbl... no
+checking if  supports 'x' column modifier... yes
+checking format of man pages... normal
+checking for man page renaming... no
+checking if man page aliases will be installed... yes
+checking if man page symlinks should be used... yes
+checking for man page tbl... no
+checking for defines to add to ncursesw6-config script...  -D_BSD_SOURCE -DNCURSES_WIDECHAR
+package: ncursesw
+checking for linker search path... /usr/lib
+configure: creating ./config.status
+config.status: creating include/MKterm.h.awk
+config.status: creating include/curses.head
+config.status: creating include/ncurses_dll.h
+config.status: creating include/nc_win32.h
+config.status: creating include/termcap.h
+config.status: creating include/unctrl.h
+config.status: creating man/MKterminfo.tmp
+config.status: creating man/man_db.renames
+config.status: creating include/Makefile
+config.status: creating ncurses/Makefile
+config.status: creating progs/Makefile
+config.status: creating panel/Makefile
+config.status: creating menu/Makefile
+config.status: creating form/Makefile
+config.status: creating misc/Makefile
+config.status: creating misc/run_tic.sh
+config.status: creating misc/ncurses-config
+config.status: creating man/ncursesw6-config.1
+config.status: creating Makefile
+config.status: creating include/ncurses_cfg.h
+Appending rules for normal model (ncurses: ticlib+termlib+ext_tinfo+base+widechar+ext_funcs)
+Appending rules for normal model (progs: ticlib+termlib+ext_tinfo+base+widechar+ext_funcs)
+Appending rules for normal model (panel: ticlib+termlib+ext_tinfo+base+widechar+ext_funcs)
+Appending rules for normal model (menu: ticlib+termlib+ext_tinfo+base+widechar+ext_funcs)
+Appending rules for normal model (form: ticlib+termlib+ext_tinfo+base+widechar+ext_funcs)
+creating headers.sh
+
+** Configuration summary for NCURSES 6.6 20251230:
+
+       extended funcs: yes
+       xterm terminfo: xterm-new
+           ABI suffix: w
+
+        bin directory: //bin
+        lib directory: //lib
+    include directory: //include/ncursesw
+        man directory: //share/man
+   terminfo directory: /share/terminfo
+
+** Include-directory is not in a standard location
+( cd include && make DESTDIR="" RPATH_LIST="//lib" all )
+make[1]: Entering directory '/build/include'
+cat curses.head >curses.h
+/bin/sh ./MKhashsize.sh ./Caps ./Caps-ncurses >hashsize.h
+AWK=awk /bin/sh ./MKkey_defs.sh ./Caps ./Caps-ncurses >>curses.h
+AWK=awk /bin/sh ./MKncurses_def.sh ./ncurses_defs >ncurses_def.h
+AWK=awk /bin/sh ./MKparametrized.sh ./Caps ./Caps-ncurses >parametrized.h
+touch config.h
+awk -f MKterm.h.awk ./Caps ./Caps-ncurses > term.h
+/bin/sh ./edit_cfg.sh ../include/ncurses_cfg.h term.h
+** edit: HAVE_TCGETATTR 1
+** edit: HAVE_TERMIOS_H 1
+/bin/sh -c 'if test "0" = "1" ; then cat ./curses.events >>curses.h ; fi'
+/bin/sh -c 'if test "cchar_t" = "cchar_t" ; then cat ./curses.wide >>curses.h ; fi'
+cat ./curses.tail >>curses.h
+** edit: HAVE_TERMIO_H 0
+** edit: BROKEN_LINKER 0
+make[1]: Leaving directory '/build/include'
+( cd ncurses && make DESTDIR="" RPATH_LIST="//lib" all )
+make[1]: Entering directory '/build/ncurses'
+awk -f ./tinfo/MKcodes.awk bigstrings=1 ../include/Caps ../include/Caps-ncurses >codes.c
+cc -o make_hash -DHAVE_CONFIG_H -DUSE_BUILD_CC -I../ncurses -I. -I../include -I./../include -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  ./tinfo/make_hash.c  
+/bin/sh -e ./tty/MKexpanded.sh "cc -E" -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG > expanded.c
+/bin/sh -e ./tinfo/MKfallback.sh /share/terminfo ../misc/terminfo.src "" ""  >fallback.c
+FGREP="grep -F" /bin/sh -e ./base/MKlib_gen.sh "cc -E -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG" "awk" generated <../include/curses.h >lib_gen.c
+AWK=awk USE_SIGWINCH=1 /bin/sh ./tinfo/MKkeys_list.sh ../include/Caps ../include/Caps-ncurses | LC_ALL=C sort >keys.list
+FGREP="grep -F" /bin/sh -e ./base/MKlib_gen.sh "cc -E -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG" "awk" implemented <../include/curses.h >link_test.c
+awk -f ./tinfo/MKnames.awk bigstrings=1 ../include/Caps ../include/Caps-ncurses >names.c
+echo | awk -f ./base/MKunctrl.awk bigstrings=1 >unctrl.c
+cc -o make_keys -DHAVE_CONFIG_H -DUSE_BUILD_CC -I../ncurses -I. -I../include -I./../include -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  ./tinfo/make_keys.c  
+... made make_hash
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tty/hardscroll.c -o ../objects/hardscroll.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tty/hashmap.c -o ../objects/hashmap.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_addch.c -o ../objects/lib_addch.o
+... made make_keys
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_addstr.c -o ../objects/lib_addstr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_beep.c -o ../objects/lib_beep.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_bkgd.c -o ../objects/lib_bkgd.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_box.c -o ../objects/lib_box.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_chgat.c -o ../objects/lib_chgat.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_clear.c -o ../objects/lib_clear.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_clearok.c -o ../objects/lib_clearok.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_clrbot.c -o ../objects/lib_clrbot.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_clreol.c -o ../objects/lib_clreol.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_color.c -o ../objects/lib_color.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_colorset.c -o ../objects/lib_colorset.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_delch.c -o ../objects/lib_delch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_delwin.c -o ../objects/lib_delwin.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_echo.c -o ../objects/lib_echo.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_endwin.c -o ../objects/lib_endwin.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_erase.c -o ../objects/lib_erase.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_flash.c -o ../objects/lib_flash.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/lib_gen.c -o ../objects/lib_gen.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_getch.c -o ../objects/lib_getch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_getstr.c -o ../objects/lib_getstr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_hline.c -o ../objects/lib_hline.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_immedok.c -o ../objects/lib_immedok.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_inchstr.c -o ../objects/lib_inchstr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_initscr.c -o ../objects/lib_initscr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_insch.c -o ../objects/lib_insch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_insdel.c -o ../objects/lib_insdel.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_insnstr.c -o ../objects/lib_insnstr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_instr.c -o ../objects/lib_instr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_isendwin.c -o ../objects/lib_isendwin.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_leaveok.c -o ../objects/lib_leaveok.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_mouse.c -o ../objects/lib_mouse.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_move.c -o ../objects/lib_move.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tty/lib_mvcur.c -o ../objects/lib_mvcur.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_mvwin.c -o ../objects/lib_mvwin.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_newterm.c -o ../objects/lib_newterm.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_newwin.c -o ../objects/lib_newwin.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_nl.c -o ../objects/lib_nl.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_overlay.c -o ../objects/lib_overlay.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_pad.c -o ../objects/lib_pad.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_printw.c -o ../objects/lib_printw.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_redrawln.c -o ../objects/lib_redrawln.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_refresh.c -o ../objects/lib_refresh.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_restart.c -o ../objects/lib_restart.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_scanw.c -o ../objects/lib_scanw.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_screen.c -o ../objects/lib_screen.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_scroll.c -o ../objects/lib_scroll.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_scrollok.c -o ../objects/lib_scrollok.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_scrreg.c -o ../objects/lib_scrreg.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_set_term.c -o ../objects/lib_set_term.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slk.c -o ../objects/lib_slk.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkatr_set.c -o ../objects/lib_slkatr_set.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkatrof.c -o ../objects/lib_slkatrof.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkatron.c -o ../objects/lib_slkatron.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkatrset.c -o ../objects/lib_slkatrset.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkattr.c -o ../objects/lib_slkattr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkclear.c -o ../objects/lib_slkclear.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkcolor.c -o ../objects/lib_slkcolor.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkinit.c -o ../objects/lib_slkinit.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slklab.c -o ../objects/lib_slklab.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkrefr.c -o ../objects/lib_slkrefr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slkset.c -o ../objects/lib_slkset.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_slktouch.c -o ../objects/lib_slktouch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_touch.c -o ../objects/lib_touch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tty/lib_tstp.c -o ../objects/lib_tstp.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_ungetch.c -o ../objects/lib_ungetch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tty/lib_vidattr.c -o ../objects/lib_vidattr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_vline.c -o ../objects/lib_vline.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_wattroff.c -o ../objects/lib_wattroff.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_wattron.c -o ../objects/lib_wattron.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_winch.c -o ../objects/lib_winch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_window.c -o ../objects/lib_window.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/nc_panel.c -o ../objects/nc_panel.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/safe_sprintf.c -o ../objects/safe_sprintf.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tty/tty_update.c -o ../objects/tty_update.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./trace/varargs.c -o ../objects/varargs.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/vsscanf.c -o ../objects/vsscanf.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_freeall.c -o ../objects/lib_freeall.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/charable.c -o ../objects/charable.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_add_wch.c -o ../objects/lib_add_wch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_box_set.c -o ../objects/lib_box_set.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_cchar.c -o ../objects/lib_cchar.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_erasewchar.c -o ../objects/lib_erasewchar.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_get_wch.c -o ../objects/lib_get_wch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_get_wstr.c -o ../objects/lib_get_wstr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_hline_set.c -o ../objects/lib_hline_set.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_in_wch.c -o ../objects/lib_in_wch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_in_wchnstr.c -o ../objects/lib_in_wchnstr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_ins_wch.c -o ../objects/lib_ins_wch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_inwstr.c -o ../objects/lib_inwstr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_key_name.c -o ../objects/lib_key_name.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_pecho_wchar.c -o ../objects/lib_pecho_wchar.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_slk_wset.c -o ../objects/lib_slk_wset.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_unget_wch.c -o ../objects/lib_unget_wch.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_vid_attr.c -o ../objects/lib_vid_attr.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_vline_set.c -o ../objects/lib_vline_set.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_wacs.c -o ../objects/lib_wacs.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./widechar/lib_wunctrl.c -o ../objects/lib_wunctrl.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/expanded.c -o ../objects/expanded.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/legacy_coding.c -o ../objects/legacy_coding.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/lib_dft_fgbg.c -o ../objects/lib_dft_fgbg.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_print.c -o ../objects/lib_print.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/new_pair.c -o ../objects/new_pair.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/resizeterm.c -o ../objects/resizeterm.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/use_screen.c -o ../objects/use_screen.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/use_window.c -o ../objects/use_window.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/wresize.c -o ../objects/wresize.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/access.c -o ../objects/access.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/add_tries.c -o ../objects/add_tries.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/alloc_ttype.c -o ../objects/alloc_ttype.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/codes.c -o ../objects/codes.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/comp_error.c -o ../objects/comp_error.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/comp_hash.c -o ../objects/comp_hash.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/db_iterator.c -o ../objects/db_iterator.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/doalloc.c -o ../objects/doalloc.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/entries.c -o ../objects/entries.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/fallback.c -o ../objects/fallback.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/free_ttype.c -o ../objects/free_ttype.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/getenv_num.c -o ../objects/getenv_num.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/home_terminfo.c -o ../objects/home_terminfo.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_acs.c -o ../objects/lib_acs.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_baudrate.c -o ../objects/lib_baudrate.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_cur_term.c -o ../objects/lib_cur_term.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_data.c -o ../objects/lib_data.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_has_cap.c -o ../objects/lib_has_cap.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_kernel.c -o ../objects/lib_kernel.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_longname.c -o ../objects/lib_longname.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_napms.c -o ../objects/lib_napms.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_options.c -o ../objects/lib_options.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_raw.c -o ../objects/lib_raw.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_setup.c -o ../objects/lib_setup.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_termcap.c -o ../objects/lib_termcap.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_termname.c -o ../objects/lib_termname.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_tgoto.c -o ../objects/lib_tgoto.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_ti.c -o ../objects/lib_ti.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_tparm.c -o ../objects/lib_tparm.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_tputs.c -o ../objects/lib_tputs.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./trace/lib_trace.c -o ../objects/lib_trace.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/lib_ttyflags.c -o ../objects/lib_ttyflags.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tty/lib_twait.c -o ../objects/lib_twait.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/name_match.c -o ../objects/name_match.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/names.c -o ../objects/names.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/obsolete.c -o ../objects/obsolete.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/read_entry.c -o ../objects/read_entry.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/read_termcap.c -o ../objects/read_termcap.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/strings.c -o ../objects/strings.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/tries.c -o ../objects/tries.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/trim_sgr0.c -o ../objects/trim_sgr0.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/unctrl.c -o ../objects/unctrl.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./trace/visbuf.c -o ../objects/visbuf.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/alloc_entry.c -o ../objects/alloc_entry.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/captoinfo.c -o ../objects/captoinfo.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/comp_expand.c -o ../objects/comp_expand.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/comp_parse.c -o ../objects/comp_parse.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/comp_scan.c -o ../objects/comp_scan.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/parse_entry.c -o ../objects/parse_entry.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/write_entry.c -o ../objects/write_entry.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/define_key.c -o ../objects/define_key.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/hashed_db.c -o ../objects/hashed_db.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/key_defined.c -o ../objects/key_defined.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/keybound.c -o ../objects/keybound.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/keyok.c -o ../objects/keyok.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./base/version.c -o ../objects/version.o
+/bin/sh -e ./tinfo/MKcaptab.sh awk 1 ./tinfo/MKcaptab.awk ../include/Caps ../include/Caps-ncurses > comp_captab.c
+/bin/sh -e ./tinfo/MKuserdefs.sh awk 1 ../include/Caps ../include/Caps-ncurses > comp_userdefs.c
+awk -f ./base/MKkeyname.awk use_sigwinch=1 bigstrings=1 keys.list > lib_keyname.c
+./make_keys keys.list > init_keytry.h
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/comp_userdefs.c -o ../objects/comp_userdefs.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/./tinfo/init_keytry.c -o ../objects/init_keytry.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/lib_keyname.c -o ../objects/lib_keyname.o
+cc -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../ncurses/comp_captab.c -o ../objects/comp_captab.o
+ar -curv ../lib/libncursesw.a ../objects/hardscroll.o ../objects/hashmap.o ../objects/lib_addch.o ../objects/lib_addstr.o ../objects/lib_beep.o ../objects/lib_bkgd.o ../objects/lib_box.o ../objects/lib_chgat.o ../objects/lib_clear.o ../objects/lib_clearok.o ../objects/lib_clrbot.o ../objects/lib_clreol.o ../objects/lib_color.o ../objects/lib_colorset.o ../objects/lib_delch.o ../objects/lib_delwin.o ../objects/lib_echo.o ../objects/lib_endwin.o ../objects/lib_erase.o ../objects/lib_flash.o ../objects/lib_gen.o ../objects/lib_getch.o ../objects/lib_getstr.o ../objects/lib_hline.o ../objects/lib_immedok.o ../objects/lib_inchstr.o ../objects/lib_initscr.o ../objects/lib_insch.o ../objects/lib_insdel.o ../objects/lib_insnstr.o ../objects/lib_instr.o ../objects/lib_isendwin.o ../objects/lib_leaveok.o ../objects/lib_mouse.o ../objects/lib_move.o ../objects/lib_mvcur.o ../objects/lib_mvwin.o ../objects/lib_newterm.o ../objects/lib_newwin.o ../objects/lib_nl.o ../objects/lib_overlay.o ../objects/lib_pad.o ../objects/lib_printw.o ../objects/lib_redrawln.o ../objects/lib_refresh.o ../objects/lib_restart.o ../objects/lib_scanw.o ../objects/lib_screen.o ../objects/lib_scroll.o ../objects/lib_scrollok.o ../objects/lib_scrreg.o ../objects/lib_set_term.o ../objects/lib_slk.o ../objects/lib_slkatr_set.o ../objects/lib_slkatrof.o ../objects/lib_slkatron.o ../objects/lib_slkatrset.o ../objects/lib_slkattr.o ../objects/lib_slkclear.o ../objects/lib_slkcolor.o ../objects/lib_slkinit.o ../objects/lib_slklab.o ../objects/lib_slkrefr.o ../objects/lib_slkset.o ../objects/lib_slktouch.o ../objects/lib_touch.o ../objects/lib_tstp.o ../objects/lib_ungetch.o ../objects/lib_vidattr.o ../objects/lib_vline.o ../objects/lib_wattroff.o ../objects/lib_wattron.o ../objects/lib_winch.o ../objects/lib_window.o ../objects/nc_panel.o ../objects/safe_sprintf.o ../objects/tty_update.o ../objects/varargs.o ../objects/vsscanf.o ../objects/lib_freeall.o ../objects/charable.o ../objects/lib_add_wch.o ../objects/lib_box_set.o ../objects/lib_cchar.o ../objects/lib_erasewchar.o ../objects/lib_get_wch.o ../objects/lib_get_wstr.o ../objects/lib_hline_set.o ../objects/lib_in_wch.o ../objects/lib_in_wchnstr.o ../objects/lib_ins_wch.o ../objects/lib_inwstr.o ../objects/lib_key_name.o ../objects/lib_pecho_wchar.o ../objects/lib_slk_wset.o ../objects/lib_unget_wch.o ../objects/lib_vid_attr.o ../objects/lib_vline_set.o ../objects/lib_wacs.o ../objects/lib_wunctrl.o ../objects/expanded.o ../objects/legacy_coding.o ../objects/lib_dft_fgbg.o ../objects/lib_print.o ../objects/new_pair.o ../objects/resizeterm.o ../objects/use_screen.o ../objects/use_window.o ../objects/wresize.o ../objects/access.o ../objects/add_tries.o ../objects/alloc_ttype.o ../objects/codes.o ../objects/comp_captab.o ../objects/comp_error.o ../objects/comp_hash.o ../objects/comp_userdefs.o ../objects/db_iterator.o ../objects/doalloc.o ../objects/entries.o ../objects/fallback.o ../objects/free_ttype.o ../objects/getenv_num.o ../objects/home_terminfo.o ../objects/init_keytry.o ../objects/lib_acs.o ../objects/lib_baudrate.o ../objects/lib_cur_term.o ../objects/lib_data.o ../objects/lib_has_cap.o ../objects/lib_kernel.o ../objects/lib_keyname.o ../objects/lib_longname.o ../objects/lib_napms.o ../objects/lib_options.o ../objects/lib_raw.o ../objects/lib_setup.o ../objects/lib_termcap.o ../objects/lib_termname.o ../objects/lib_tgoto.o ../objects/lib_ti.o ../objects/lib_tparm.o ../objects/lib_tputs.o ../objects/lib_trace.o ../objects/lib_ttyflags.o ../objects/lib_twait.o ../objects/name_match.o ../objects/names.o ../objects/obsolete.o ../objects/read_entry.o ../objects/read_termcap.o ../objects/strings.o ../objects/tries.o ../objects/trim_sgr0.o ../objects/unctrl.o ../objects/visbuf.o ../objects/alloc_entry.o ../objects/captoinfo.o ../objects/comp_expand.o ../objects/comp_parse.o ../objects/comp_scan.o ../objects/parse_entry.o ../objects/write_entry.o ../objects/define_key.o ../objects/hashed_db.o ../objects/key_defined.o ../objects/keybound.o ../objects/keyok.o ../objects/version.o
+ranlib ../lib/libncursesw.a
+cc -o report_offsets -DHAVE_CONFIG_H -DUSE_BUILD_CC -I../ncurses -I. -I../include -I./../include -DHAVE_CONFIG_H -DBUILDING_NCURSES -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  ./report_offsets.c  
+... made report_offsets
+./report_offsets
+Size/offsets of data structures:
+    4   attr_t
+    4   chtype
+   28   cchar_t
+   28   color_t
+   20   colorpair_t
+    4   mmask_t
+    4   rgb_bits_t
+   20   MEVENT
+    1   NCURSES_BOOL
+   12   TRIES
+
+Sizes of buffers/arrays:
+    5   CCHARW_MAX
+    8   EV_MAX
+  137   FIFO_SIZE
+  256   NAMESIZE
+   16   MB_LEN_MAX
+ 4096   PATH_MAX
+
+ 1324   SCREEN
+    0   SCREEN._ifd
+  128   SCREEN._fifo
+  676   SCREEN._fifohead
+  876   SCREEN._direct_color
+ 1156   SCREEN._panelHook
+ 1204   SCREEN.jump
+ 1268   SCREEN.rsp
+ 1276 + SCREEN._no_padding
+ 1277 + SCREEN._use_ritm
+ 1278 + SCREEN._assumed_color
+ 1296 + SCREEN._resize
+ 1304 n SCREEN._windowlist
+ 1308 s SCREEN.use_tioctl
+ 1309 w SCREEN._screen_acs_fix
+ 1312 c SCREEN._ordered_pairs
+
+  504   TERMINAL
+    0   TERMINAL.type
+   40   TERMINAL.Filedes
+   44   TERMINAL.Ottyb
+  104   TERMINAL.Nttyb
+  164   TERMINAL._baudrate
+  168   TERMINAL._termname
+  172   TERMINAL.tparm_state
+  464 c TERMINAL.type2
+
+   40   TERMTYPE
+   20 + TERMTYPE.ext_str_table
+   38 + TERMTYPE.ext_Strings
+
+  292   TPARM_STATE
+    4   TPARM_STATE.stack
+  164   TPARM_STATE.stack_ptr
+  168   TPARM_STATE.out_buff
+  180   TPARM_STATE.fmt_buff
+  188   TPARM_STATE.static_vars
+
+  108   WINDOW
+   76 w WINDOW._bkgrnd
+  104 c WINDOW._color
+
+  272   NCURSES_GLOBALS
+   12   NCURSES_GLOBALS.init_signals
+   68   NCURSES_GLOBALS.tgetent_cache
+  184   NCURSES_GLOBALS.dbd_vars
+  232   NCURSES_GLOBALS.cached_tparm
+  240 + NCURSES_GLOBALS.home_terminfo
+  248 + NCURSES_GLOBALS.safeprint_rows
+  252 w NCURSES_GLOBALS.key_name
+
+  384   NCURSES_PRESCREEN
+   12   NCURSES_PRESCREEN.tparm_state
+  304   NCURSES_PRESCREEN.saved_tty
+  308   NCURSES_PRESCREEN.use_tioctl
+  312   NCURSES_PRESCREEN._outch
+  316 n NCURSES_PRESCREEN.rippedoff
+  380 + NCURSES_PRESCREEN._no_padding
+make[1]: Leaving directory '/build/ncurses'
+( cd progs && make DESTDIR="" RPATH_LIST="//lib" all )
+make[1]: Entering directory '/build/progs'
+/bin/sh ./MKtermsort.sh awk ./../include/Caps >termsort.h
+echo "#ifndef __TRANSFORM_H"					>transform.h
+echo "#define __TRANSFORM_H 1"					>>transform.h
+echo "#include <progs.priv.h>"					>>transform.h
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/tparm_type.c -o ../objects/tparm_type.o
+echo "extern bool same_program(const char *, const char *);"	>>transform.h
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/infocmp.c -o ../objects/infocmp.o
+/bin/sh -c 'if test -n "" ; then echo "#define SUFFIX_IGNORED \"\"">>transform.h; fi'
+echo "#define PROG_CAPTOINFO \"`echo captoinfo|   sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\""		>>transform.h
+echo "#define PROG_INFOTOCAP \"`echo infotocap|   sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\""		>>transform.h
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/clear.c -o ../objects/clear.o
+echo "#define PROG_CLEAR     \"`echo clear|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\""		>>transform.h
+echo "#define PROG_RESET     \"`echo reset|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\""		>>transform.h
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/clear_cmd.c -o ../objects/clear_cmd.o
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/tty_settings.c -o ../objects/tty_settings.o
+echo "#define PROG_INIT      \"`echo init|        sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\""		>>transform.h
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/tabs.c -o ../objects/tabs.o
+echo "#endif /* __TRANSFORM_H */"				>>transform.h
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/reset_cmd.c -o ../objects/reset_cmd.o
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/tset.c -o ../objects/tset.o
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/toe.c -o ../objects/toe.o
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/tic.c -o ../objects/tic.o
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/dump_entry.c -o ../objects/dump_entry.o
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/transform.c -o ../objects/transform.o
+cc ../objects/clear.o ../objects/clear_cmd.o ../objects/tty_settings.o -L../lib  -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -static -lncursesw -dynamic   -o clear
+cc ../objects/tabs.o ../objects/tty_settings.o -L../lib  -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -static -lncursesw -dynamic   -o tabs
+cc -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../progs/tput.c -o ../objects/tput.o
+cc ../objects/tset.o ../objects/reset_cmd.o ../objects/transform.o ../objects/tty_settings.o -L../lib  -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -static -lncursesw -dynamic   -o tset
+cc ../objects/toe.o -L../lib  -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -L../lib -static -lncursesw -lncursesw -dynamic   -o toe
+cc ../objects/tic.o ../objects/dump_entry.o ../objects/tparm_type.o ../objects/transform.o -L../lib  -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -L../lib -static -lncursesw -lncursesw -dynamic   -o tic
+cc ../objects/infocmp.o ../objects/dump_entry.o -L../lib  -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -L../lib -static -lncursesw -lncursesw -dynamic   -o infocmp
+cc ../objects/tput.o ../objects/clear_cmd.o ../objects/reset_cmd.o ../objects/tparm_type.o ../objects/transform.o ../objects/tty_settings.o -L../lib  -DHAVE_CONFIG_H -DACTUAL_TIC="\"`echo tic|       sed 's/$//'|sed 's,x,x,'|sed 's/$//'`\"" -I../progs -I../ncurses -I../ncurses -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -static -lncursesw -dynamic   -o tput
+make[1]: Leaving directory '/build/progs'
+( cd panel && make DESTDIR="" RPATH_LIST="//lib" all )
+make[1]: Entering directory '/build/panel'
+rm -f ../include/panel.h
+cp ./panel.h ../include/panel.h
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/panel.c -o ../objects/panel.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_above.c -o ../objects/p_above.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_below.c -o ../objects/p_below.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_bottom.c -o ../objects/p_bottom.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_delete.c -o ../objects/p_delete.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_hide.c -o ../objects/p_hide.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_hidden.c -o ../objects/p_hidden.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_move.c -o ../objects/p_move.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_new.c -o ../objects/p_new.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_replace.c -o ../objects/p_replace.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_show.c -o ../objects/p_show.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_top.c -o ../objects/p_top.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_update.c -o ../objects/p_update.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_user.c -o ../objects/p_user.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_PANEL -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../panel/p_win.c -o ../objects/p_win.o
+ar -curv ../lib/libpanelw.a ../objects/panel.o ../objects/p_above.o ../objects/p_below.o ../objects/p_bottom.o ../objects/p_delete.o ../objects/p_hide.o ../objects/p_hidden.o ../objects/p_move.o ../objects/p_new.o ../objects/p_replace.o ../objects/p_show.o ../objects/p_top.o ../objects/p_update.o ../objects/p_user.o ../objects/p_win.o
+ranlib ../lib/libpanelw.a
+make[1]: Leaving directory '/build/panel'
+( cd menu && make DESTDIR="" RPATH_LIST="//lib" all )
+make[1]: Entering directory '/build/menu'
+rm -f ../include/menu.h
+cp ./menu.h ../include/menu.h
+rm -f ../include/eti.h
+cp ./eti.h ../include/eti.h
+rm -f ../include/mf_common.h
+cp ./mf_common.h ../include/mf_common.h
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_attribs.c -o ../objects/m_attribs.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_cursor.c -o ../objects/m_cursor.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_driver.c -o ../objects/m_driver.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_format.c -o ../objects/m_format.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_global.c -o ../objects/m_global.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_hook.c -o ../objects/m_hook.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_item_cur.c -o ../objects/m_item_cur.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_item_nam.c -o ../objects/m_item_nam.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_item_new.c -o ../objects/m_item_new.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_item_opt.c -o ../objects/m_item_opt.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_item_top.c -o ../objects/m_item_top.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_item_use.c -o ../objects/m_item_use.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_item_val.c -o ../objects/m_item_val.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_item_vis.c -o ../objects/m_item_vis.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_items.c -o ../objects/m_items.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_new.c -o ../objects/m_new.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_opts.c -o ../objects/m_opts.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_pad.c -o ../objects/m_pad.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_pattern.c -o ../objects/m_pattern.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_post.c -o ../objects/m_post.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_req_name.c -o ../objects/m_req_name.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_scale.c -o ../objects/m_scale.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_spacing.c -o ../objects/m_spacing.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_sub.c -o ../objects/m_sub.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_userptr.c -o ../objects/m_userptr.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_MENU -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../menu/m_win.c -o ../objects/m_win.o
+ar -curv ../lib/libmenuw.a ../objects/m_attribs.o ../objects/m_cursor.o ../objects/m_driver.o ../objects/m_format.o ../objects/m_global.o ../objects/m_hook.o ../objects/m_item_cur.o ../objects/m_item_nam.o ../objects/m_item_new.o ../objects/m_item_opt.o ../objects/m_item_top.o ../objects/m_item_use.o ../objects/m_item_val.o ../objects/m_item_vis.o ../objects/m_items.o ../objects/m_new.o ../objects/m_opts.o ../objects/m_pad.o ../objects/m_pattern.o ../objects/m_post.o ../objects/m_req_name.o ../objects/m_scale.o ../objects/m_spacing.o ../objects/m_sub.o ../objects/m_userptr.o ../objects/m_win.o
+ranlib ../lib/libmenuw.a
+make[1]: Leaving directory '/build/menu'
+( cd form && make DESTDIR="" RPATH_LIST="//lib" all )
+make[1]: Entering directory '/build/form'
+rm -f ../include/form.h
+cp ./form.h ../include/form.h
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_arg.c -o ../objects/fld_arg.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_attr.c -o ../objects/fld_attr.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_current.c -o ../objects/fld_current.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_def.c -o ../objects/fld_def.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_dup.c -o ../objects/fld_dup.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_ftchoice.c -o ../objects/fld_ftchoice.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_ftlink.c -o ../objects/fld_ftlink.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_info.c -o ../objects/fld_info.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_just.c -o ../objects/fld_just.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_link.c -o ../objects/fld_link.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_max.c -o ../objects/fld_max.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_move.c -o ../objects/fld_move.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_newftyp.c -o ../objects/fld_newftyp.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_opts.c -o ../objects/fld_opts.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_pad.c -o ../objects/fld_pad.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_page.c -o ../objects/fld_page.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_stat.c -o ../objects/fld_stat.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_type.c -o ../objects/fld_type.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fld_user.c -o ../objects/fld_user.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_cursor.c -o ../objects/frm_cursor.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_data.c -o ../objects/frm_data.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_def.c -o ../objects/frm_def.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_driver.c -o ../objects/frm_driver.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_hook.c -o ../objects/frm_hook.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_opts.c -o ../objects/frm_opts.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_page.c -o ../objects/frm_page.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_post.c -o ../objects/frm_post.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_req_name.c -o ../objects/frm_req_name.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_scale.c -o ../objects/frm_scale.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_sub.c -o ../objects/frm_sub.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_user.c -o ../objects/frm_user.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/frm_win.c -o ../objects/frm_win.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fty_alnum.c -o ../objects/fty_alnum.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fty_alpha.c -o ../objects/fty_alpha.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fty_enum.c -o ../objects/fty_enum.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fty_generic.c -o ../objects/fty_generic.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fty_int.c -o ../objects/fty_int.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fty_ipv4.c -o ../objects/fty_ipv4.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fty_num.c -o ../objects/fty_num.o
+cc -I../ncurses -DHAVE_CONFIG_H -DBUILDING_FORM -I. -I../include -D_BSD_SOURCE -DNDEBUG -O2 -Qunused-arguments -Wno-error=implicit-function-declaration  -DNCURSES_STATIC -c ../form/fty_regex.c -o ../objects/fty_regex.o
+ar -curv ../lib/libformw.a ../objects/fld_arg.o ../objects/fld_attr.o ../objects/fld_current.o ../objects/fld_def.o ../objects/fld_dup.o ../objects/fld_ftchoice.o ../objects/fld_ftlink.o ../objects/fld_info.o ../objects/fld_just.o ../objects/fld_link.o ../objects/fld_max.o ../objects/fld_move.o ../objects/fld_newftyp.o ../objects/fld_opts.o ../objects/fld_pad.o ../objects/fld_page.o ../objects/fld_stat.o ../objects/fld_type.o ../objects/fld_user.o ../objects/frm_cursor.o ../objects/frm_data.o ../objects/frm_def.o ../objects/frm_driver.o ../objects/frm_hook.o ../objects/frm_opts.o ../objects/frm_page.o ../objects/frm_post.o ../objects/frm_req_name.o ../objects/frm_scale.o ../objects/frm_sub.o ../objects/frm_user.o ../objects/frm_win.o ../objects/fty_alnum.o ../objects/fty_alpha.o ../objects/fty_enum.o ../objects/fty_generic.o ../objects/fty_int.o ../objects/fty_ipv4.o ../objects/fty_num.o ../objects/fty_regex.o
+ranlib ../lib/libformw.a
+make[1]: Leaving directory '/build/form'
+( cd misc && make DESTDIR="" RPATH_LIST="//lib" all )
+make[1]: Entering directory '/build/misc'
+WHICH_XTERM=xterm-new \
+XTERM_KBS=DEL \
+datadir=//share \
+/bin/sh ./gen_edit.sh >run_tic.sed
+** using DEL for XTerm backspace-key
+echo '** adjusting tabset paths'
+** adjusting tabset paths
+sed -f run_tic.sed ../misc/terminfo.src >terminfo.tmp
+make[1]: Leaving directory '/build/misc'
+( cd "include" && make DESTDIR="/out" RPATH_LIST="//lib" install.libs )
+make[1]: Entering directory '/build/include'
+mkdir -p /out//include/ncursesw
+installing curses.h in /out//include/ncursesw
+installing unctrl.h in /out//include/ncursesw
+installing ncurses_dll.h in /out//include/ncursesw
+installing term.h in /out//include/ncursesw
+installing termcap.h in /out//include/ncursesw
+installing ./term_entry.h in /out//include/ncursesw
+make[1]: Leaving directory '/build/include'
+( cd "ncurses" && make DESTDIR="/out" RPATH_LIST="//lib" install.libs )
+make[1]: Entering directory '/build/ncurses'
+mkdir -p /out//lib
+installing ../lib/libncursesw.a as /out//lib/libncursesw.a
+/usr/bin/install -c -m 644 ../lib/libncursesw.a /out//lib/libncursesw.a
+make[1]: Leaving directory '/build/ncurses'
+( cd "progs" && make DESTDIR="/out" RPATH_LIST="//lib" install.libs )
+make[1]: Entering directory '/build/progs'
+make[1]: Nothing to be done for 'install.libs'.
+make[1]: Leaving directory '/build/progs'
+( cd "panel" && make DESTDIR="/out" RPATH_LIST="//lib" install.libs )
+make[1]: Entering directory '/build/panel'
+installing ../lib/libpanelw.a as /out//lib/libpanelw.a
+/usr/bin/install -c -m 644 ../lib/libpanelw.a /out//lib/libpanelw.a
+installing ./panel.h in /out//include/ncursesw
+make[1]: Leaving directory '/build/panel'
+( cd "menu" && make DESTDIR="/out" RPATH_LIST="//lib" install.libs )
+make[1]: Entering directory '/build/menu'
+installing ../lib/libmenuw.a as /out//lib/libmenuw.a
+/usr/bin/install -c -m 644 ../lib/libmenuw.a /out//lib/libmenuw.a
+installing ./eti.h in /out//include/ncursesw
+installing ./menu.h in /out//include/ncursesw
+make[1]: Leaving directory '/build/menu'
+( cd "form" && make DESTDIR="/out" RPATH_LIST="//lib" install.libs )
+make[1]: Entering directory '/build/form'
+installing ../lib/libformw.a as /out//lib/libformw.a
+/usr/bin/install -c -m 644 ../lib/libformw.a /out//lib/libformw.a
+installing ./form.h in /out//include/ncursesw
+make[1]: Leaving directory '/build/form'
+( cd misc && make DESTDIR="/out" RPATH_LIST="//lib" install.libs )
+make[1]: Entering directory '/build/misc'
+mkdir -p /out//bin
+/usr/bin/install -c ncurses-config /out//bin/ncursesw6-config
+make[1]: Leaving directory '/build/misc'
+( cd "include" && make DESTDIR="/out" RPATH_LIST="//lib" install.includes )
+make[1]: Entering directory '/build/include'
+installing curses.h in /out//include/ncursesw
+installing unctrl.h in /out//include/ncursesw
+installing ncurses_dll.h in /out//include/ncursesw
+installing term.h in /out//include/ncursesw
+installing termcap.h in /out//include/ncursesw
+installing ./term_entry.h in /out//include/ncursesw
+make[1]: Leaving directory '/build/include'
+( cd "panel" && make DESTDIR="/out" RPATH_LIST="//lib" install.includes )
+make[1]: Entering directory '/build/panel'
+installing ./panel.h in /out//include/ncursesw
+make[1]: Leaving directory '/build/panel'
+( cd "menu" && make DESTDIR="/out" RPATH_LIST="//lib" install.includes )
+make[1]: Entering directory '/build/menu'
+installing ./eti.h in /out//include/ncursesw
+installing ./menu.h in /out//include/ncursesw
+make[1]: Leaving directory '/build/menu'
+( cd "form" && make DESTDIR="/out" RPATH_LIST="//lib" install.includes )
+make[1]: Entering directory '/build/form'
+installing ./form.h in /out//include/ncursesw
+make[1]: Leaving directory '/build/form'
