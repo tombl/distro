@@ -1,6 +1,7 @@
-# A page that lends the visitor's serial ports and USB devices to a guest.
+# A page that lends the visitor's serial ports, USB and Bluetooth devices to a guest.
 # `nix run .#devices` serves it on http://localhost:8000.
 {
+  bluez-tools,
   busybox,
   dfu-util,
   lowland,
@@ -14,6 +15,7 @@ let
   rootfs = mkImage {
     name = "devices-rootfs";
     packages = [
+      bluez-tools
       busybox
       dfu-util
       socat

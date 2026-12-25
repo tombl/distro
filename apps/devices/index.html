@@ -44,8 +44,11 @@
         font: inherit;
         padding: 0.35rem 0.7rem;
       }
-      code {
-        font-size: 0.85rem;
+      input {
+        font: inherit;
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 0.25rem;
       }
       .try {
         display: block;
@@ -102,6 +105,18 @@
       </section>
       <section data-kind="usb">
         <h2>USB device</h2>
+        <button data-connect="real">Choose a device</button>
+        <button data-connect="fake">Use a fake one</button>
+        <p class="status"></p>
+      </section>
+      <section data-kind="bluetooth">
+        <h2>Bluetooth LE device</h2>
+        <p>
+          <label>
+            Service IDs of your own, if the device has any
+            <input id="services" placeholder="fff0, 12345678-…" />
+          </label>
+        </p>
         <button data-connect="real">Choose a device</button>
         <button data-connect="fake">Use a fake one</button>
         <p class="status"></p>
