@@ -28,6 +28,7 @@ export { default as lua } from "./lua/recipe.ts";
 export { default as make } from "./make/recipe.ts";
 export { default as ncurses } from "./ncurses/recipe.ts";
 export { default as openssl } from "./openssl/recipe.ts";
+export { default as opus } from "./opus/recipe.ts";
 export { default as patch } from "./patch/recipe.ts";
 export { default as perl } from "./perl/recipe.ts";
 export { default as pkgconf } from "./pkgconf/recipe.ts";
