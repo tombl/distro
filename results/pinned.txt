@@ -1,0 +1,10 @@
+lowland-check-tests-integration PASS 489s
+linux-check-headers PASS 15s
+formatting PASS 7s
+runner-check-tests PASS 43s
+basic-init-check-wallclock PASS 11s
+basic-init-check-timer PASS 7s
+browser-tests-check-chromium PASS 85s
+browser-tests-check-firefox PASS 123s
+browser-tests-check-webkit PASS 92s
+PINNED DONE

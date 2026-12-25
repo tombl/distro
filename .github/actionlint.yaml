@@ -1,5 +1,0 @@
-paths:
-  .github/workflows/ci.yml:
-    ignore:
-      # concurrency.queue is newer than actionlint 1.7.12.
-      - 'unexpected key "queue" for "concurrency" section'

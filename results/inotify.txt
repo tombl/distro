@@ -1,0 +1,4 @@
+debug=false PASS 182s /nix/store/qx7mpkvdi7sdlrhhqqq69migyy2v5zwl-linux-0.0.0 CONFIG_IP_PNP_DHCP=y CONFIG_INOTIFY_USER=y CONFIG_DEBUG_KERNEL=y  5653850
+debug=true PASS 203s /nix/store/qgi3prhpll1n1ym005g4gylb71xvlq8m-linux-0.0.0 CONFIG_IP_PNP_DHCP=y CONFIG_INOTIFY_USER=y CONFIG_DEBUG_KERNEL=y CONFIG_DEBUG_INFO=y  64869162
+lowland-check-tests-integration PASS 380s
+INOTIFY DONE

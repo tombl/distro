@@ -1,0 +1,111 @@
+From d7e26f55b1c9d93b520f753fc68238c0e77903a2 Mon Sep 17 00:00:00 2001
+From: Thomas Stokes <git@tombl.dev>
+Date: Fri, 25 Dec 2026 11:09:29 +0000
+Subject: [PATCH] local: clock
+
+---
+ packages/lowland/src/guest/clock.test.ts | 51 ++++++++++++++++++++++++
+ packages/lowland/src/machine/wasm.ts     |  5 +++
+ packages/lowland/test/host-sleep.ts      |  9 +++++
+ 3 files changed, 65 insertions(+)
+ create mode 100644 packages/lowland/src/guest/clock.test.ts
+ create mode 100644 packages/lowland/test/host-sleep.ts
+
+diff --git a/packages/lowland/src/guest/clock.test.ts b/packages/lowland/src/guest/clock.test.ts
+new file mode 100644
+index 0000000..a3c5b1c
+--- /dev/null
++++ b/packages/lowland/src/guest/clock.test.ts
+@@ -0,0 +1,51 @@
++// SPDX-License-Identifier: MIT
++
++import assert from "node:assert/strict";
++import { execFile } from "node:child_process";
++import { test } from "node:test";
++import { fileURLToPath } from "node:url";
++import { promisify } from "node:util";
++import { guest_test, type TestGuest } from "../../test/guest.ts";
++
++/** Fails unless the guest has the host's time. */
++async function assert_same_time(guest: TestGuest) {
++  const before = Date.now();
++  await guest.fs.writeFile("/tmp/now", new Uint8Array());
++  const time = (await guest.fs.stat("/tmp/now")).mtime!.getTime();
++  const after = Date.now();
++  // Linux takes a file's time from its last tick, and there are 100 a second.
++  assert.ok(before - 50 <= time && time <= after + 5, `${time} is outside ${before} to ${after}`);
++}
++
++const slept_at = Number(process.env["SLEEP_AT"]);
++
++if (slept_at) {
++  guest_test("a guest's clock catches up after its host slept", async (_t, fixture) => {
++    const guest = await fixture.spawn();
++    await assert_same_time(guest);
++    assert.ok(Date.now() < slept_at, "the host slept before the guest was ready");
++    while (Date.now() < slept_at) await new Promise((resolve) => setTimeout(resolve, 100));
++    for (let i = 0; ; i++) {
++      try {
++        return await assert_same_time(guest);
++      } catch (error) {
++        if (i === 50) throw error;
++        await new Promise((resolve) => setTimeout(resolve, 100));
++      }
++    }
++  });
++} else {
++  guest_test("a guest's clock starts at the host's time", async (_t, fixture) => {
++    await assert_same_time(await fixture.spawn());
++  });
++
++  test("a guest's clock catches up after its host slept", async () => {
++    const sleep = new URL("../../test/host-sleep.ts", import.meta.url).href;
++    const { NODE_TEST_CONTEXT: _, ...env } = process.env;
++    await promisify(execFile)(
++      process.execPath,
++      ["--import", sleep, fileURLToPath(import.meta.url)],
++      { env: { ...env, SLEEP_AT: String(Date.now() + 15_000) }, timeout: 60_000 },
++    );
++  });
++}
+diff --git a/packages/lowland/src/machine/wasm.ts b/packages/lowland/src/machine/wasm.ts
+index 18256bb..f475a95 100644
+--- a/packages/lowland/src/machine/wasm.ts
++++ b/packages/lowland/src/machine/wasm.ts
+@@ -181,6 +181,8 @@ export interface Imports {
+     return_address(_level: number): number;
+     /** Unix time in nanoseconds, monotonically advancing during this session. */
+     get_now_nsec(): bigint;
++    /** The host's wall clock in milliseconds, which keeps going while it sleeps. */
++    get_wall_msec(): number;
+     get_stacktrace(buf: number, size: number): void;
+     spawn_worker(
+       fn: number,
+@@ -343,6 +345,9 @@ export function kernel_imports({
+       return BigInt(Math.round((performance.now() + performance.timeOrigin) * 200)) * 5000n;
+     },
+ 
++    // performance.now() can stop while the host sleeps, and this does not.
++    get_wall_msec: () => Date.now(),
++
+     get_stacktrace: (buf, size) => {
+       const address = buf >>> 0;
+       const capacity = size >>> 0;
+diff --git a/packages/lowland/test/host-sleep.ts b/packages/lowland/test/host-sleep.ts
+new file mode 100644
+index 0000000..c89805b
+--- /dev/null
++++ b/packages/lowland/test/host-sleep.ts
+@@ -0,0 +1,9 @@
++// SPDX-License-Identifier: MIT
++
++// Loaded with --import, so it also runs in the machine's workers. A host that
++// sleeps stops performance.now() but not Date.now(), so to a guest, a jump in
++// Date.now() is the same thing.
++
++const slept_at = Number(process.env["SLEEP_AT"]);
++const now = Date.now;
++Date.now = () => (now() < slept_at ? now() : now() + 3_600_000);
+-- 
+2.55.0
+

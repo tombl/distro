@@ -1,9 +1,0 @@
-// The machine and everything a browser loads must compile without Node's types.
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "noEmit": true,
-    "types": []
-  },
-  "exclude": ["src/node", "src/**/*.test.ts"]
-}

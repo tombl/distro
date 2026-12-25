@@ -1,0 +1,13 @@
+all.wasm busybox-check-networking PASS 11s 
+all.wasm kselftests-check-futex PASS 9s vm-test-kselftests-futex> # Totals: pass:4 fail:0 xfail:0 xpass:0 skip:0 error:0|vm-test-kselftests-futex> # Totals: pass:13 fail:0 xfail:0 xpass:0 skip:0 error:0|
+all.wasm kselftests-check-kcmp PASS 7s 
+all.wasm kselftests-check-mqueue PASS 7s 
+all.wasm kselftests-check-openat2 PASS 6s vm-test-kselftests-openat2> # Totals: pass:116 fail:0 xfail:0 xpass:0 skip:0 error:0|
+all.wasm kselftests-check-pidfd PASS 13s vm-test-kselftests-pidfd> # Totals: pass:4 fail:0 xfail:0 xpass:0 skip:0 error:0|vm-test-kselftests-pidfd> # Totals: pass:5 fail:0 xfail:0 xpass:0 skip:0 error:0|
+ipv6.wasm busybox-check-networking PASS 17s 
+ipv6.wasm curl-check-transfers PASS 7s 
+ipv6.wasm socat-check-addresses PASS 11s 
+ipv6.wasm git-check-remote PASS 9s 
+ipv6.wasm dropbear-check-session PASS 10s 
+wasm.wasm busybox-check-networking FAIL 309s error: Cannot build '/nix/store/cn5xw6z2rg16dsr868xlb6g3sda4bwjz-vm-test-busybox-networking.drv'.|
+RERUN DONE

@@ -1,0 +1,22 @@
+distro-clock lowland-check-tests-integration PASS 487s
+distro-clock runner-check-tests PASS 45s
+distro-clock linux-check-headers PASS 13s
+distro-clock formatting PASS 7s
+distro-clock browser-tests-check-chromium PASS 98s
+distro-clock browser-tests-check-firefox PASS 135s
+distro-clock browser-tests-check-webkit PASS 104s
+distro-split basic-init-check-inotify PASS 279s
+distro-split linux-check-headers PASS 14s
+distro-split formatting PASS 7s
+distro-split by-name PASS 7s
+distro-split lowland-check-tests-integration PASS 213s
+distro-split coreutils-check-textops PASS 8s
+warning: Git tree '/home/user/workspace/repos/distro-613' is dirty
+wasm defconfig: canonical
+wasm 6ef2b9e4596d raw=6293274 brotli=1700531 warnings=1876 took=187s
+monitoring defconfig: canonical
+monitoring 8724e432280b raw=6311522 brotli=1705601 warnings=1597 took=177s
+ALL DONE
+monitoring.wasm basic-init-check-monitoring PASS 12s 
+monitoring.wasm basic-init-check-boot PASS 4s 
+HALVES DONE

@@ -1,0 +1,1 @@
+Patches on distro#613 (036ac6b6): the test for each feature, and host-sleep's host half. Each still needs its kernel pin, and waits for distro#613 and for its linux PR to merge.

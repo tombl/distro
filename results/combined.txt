@@ -1,0 +1,101 @@
+start-only.wasm lowland-check-tests-integration FAIL 216s lowland-integration-test>   ✔ rejects after a panic with diagnostics visible (5124.913976ms)|error: Cannot build '/nix/store/4b0qi4hlqihx15hqaxvs6hd2m93ybrps-lowland-integration-test-0.0.0.drv'.|
+all.wasm lowland-check-tests-integration PASS 207s lowland-integration-test>   ✔ rejects after a panic with diagnostics visible (4236.275527ms)|
+all.wasm runner-check-tests PASS 50s linux-runner-integration-test>   ✔ PID 1 exit is a visible nonzero panic (2061.711005ms)|linux-runner-integration-test>   ✔ explicit panic is visible and nonzero (2089.279186ms)|
+all.wasm basic-init-check-auxv PASS 13s 
+all.wasm basic-init-check-boot PASS 5s 
+all.wasm basic-init-check-brk PASS 6s 
+all.wasm basic-init-check-c-cleanup PASS 6s 
+all.wasm basic-init-check-cancellation PASS 6s 
+all.wasm basic-init-check-clone PASS 6s 
+all.wasm basic-init-check-clone-fd PASS 7s 
+all.wasm basic-init-check-clone-job-control PASS 6s 
+all.wasm basic-init-check-clone-latency PASS 6s 
+all.wasm basic-init-check-clone-memory-limit PASS 5s 
+all.wasm basic-init-check-clone-multithreaded-no-vm PASS 6s 
+all.wasm basic-init-check-clone-nested PASS 7s 
+all.wasm basic-init-check-clone-no-vm PASS 5s 
+all.wasm basic-init-check-clone-proc-reader PASS 19s 
+all.wasm basic-init-check-clone-return PASS 6s 
+all.wasm basic-init-check-clone-signal-handler PASS 6s 
+all.wasm basic-init-check-clone-signals PASS 5s 
+all.wasm basic-init-check-clone-tid PASS 6s 
+all.wasm basic-init-check-clone-tls PASS 5s 
+all.wasm basic-init-check-cpu-limit PASS 8s vm-test-basic-init-cpu-limit> used 427940 us, throttled 21 times|
+all.wasm basic-init-check-credentials PASS 6s 
+all.wasm basic-init-check-cwd PASS 6s 
+all.wasm basic-init-check-cxx-exceptions PASS 7s 
+all.wasm basic-init-check-epoll PASS 6s 
+all.wasm basic-init-check-eventfd-unix PASS 6s 
+all.wasm basic-init-check-exec-args PASS 7s 
+all.wasm basic-init-check-executor-config PASS 7s 
+all.wasm basic-init-check-futex PASS 6s 
+all.wasm basic-init-check-futex-mm PASS 6s 
+all.wasm basic-init-check-initcpio PASS 6s 
+all.wasm basic-init-check-inotify PASS 6s 
+all.wasm basic-init-check-ipv6 PASS 6s 
+all.wasm basic-init-check-kernel-memory-growth PASS 7s 
+all.wasm basic-init-check-large-executable PASS 6s 
+all.wasm basic-init-check-malloc PASS 6s 
+all.wasm basic-init-check-malloc-failure PASS 7s 
+all.wasm basic-init-check-malloc-thread PASS 7s 
+all.wasm basic-init-check-memory-abi PASS 6s 
+all.wasm basic-init-check-monitoring PASS 6s 
+all.wasm basic-init-check-named-semaphore PASS 9s 
+all.wasm basic-init-check-packet-socket PASS 4s 
+all.wasm basic-init-check-posix-spawn-stress PASS 15s 
+all.wasm basic-init-check-proc-self-mem PASS 6s 
+all.wasm basic-init-check-pthread-getattr-main PASS 6s 
+all.wasm basic-init-check-pthread-no-tls PASS 6s 
+all.wasm basic-init-check-ptrace PASS 6s 
+all.wasm basic-init-check-pty PASS 6s 
+all.wasm basic-init-check-ramfs-fallocate PASS 5s 
+all.wasm basic-init-check-ramfs-truncate PASS 5s 
+all.wasm basic-init-check-remote-memory PASS 16s 
+all.wasm basic-init-check-scheduler-handoff PASS 7s 
+all.wasm basic-init-check-setjmp PASS 6s 
+all.wasm basic-init-check-signal-correctness PASS 7s 
+all.wasm basic-init-check-signal-exec PASS 44s 
+all.wasm basic-init-check-signal-handler-escape PASS 6s 
+all.wasm basic-init-check-signal-syscall-return PASS 6s 
+all.wasm basic-init-check-signal-syscall-return-sjlj PASS 6s 
+all.wasm basic-init-check-signal-temporary-mask PASS 6s 
+all.wasm basic-init-check-sigsetjmp PASS 6s 
+all.wasm basic-init-check-sigsetjmp-handler PASS 6s 
+all.wasm basic-init-check-stdint-limits PASS 6s 
+all.wasm basic-init-check-stdio-unbuffered-proc PASS 6s 
+all.wasm basic-init-check-syscall-64bit-args PASS 6s 
+all.wasm basic-init-check-syscall-latency PASS 7s 
+all.wasm basic-init-check-thread-local PASS 6s 
+all.wasm basic-init-check-thread-local-destructors PASS 7s 
+all.wasm basic-init-check-thread-trap PASS 7s 
+all.wasm basic-init-check-threads PASS 6s 
+all.wasm basic-init-check-timer PASS 7s 
+all.wasm basic-init-check-tls PASS 6s 
+all.wasm basic-init-check-uapi-ptrace PASS 6s 
+all.wasm basic-init-check-user-copy-partial PASS 7s 
+all.wasm basic-init-check-user-memory-growth PASS 6s 
+all.wasm basic-init-check-user-memory-rlimit PASS 6s 
+all.wasm basic-init-check-user-value-atomic PASS 43s 
+all.wasm basic-init-check-vfork-exec PASS 29s 
+all.wasm basic-init-check-vfork-exec-smp PASS 30s 
+all.wasm basic-init-check-vsock PASS 6s 
+all.wasm basic-init-check-wallclock PASS 6s 
+all.wasm busybox-check-interactive PASS 8s 
+all.wasm busybox-check-networking FAIL 304s error: Cannot build '/nix/store/2rmc3qqj612zdrcq9cm0adqhp38098vd-vm-test-busybox-networking.drv'.|
+all.wasm busybox-check-processes PASS 10s 
+all.wasm busybox-check-shell PASS 12s 
+all.wasm busybox-check-smoke PASS 6s 
+all.wasm coreutils-check-fileops PASS 8s 
+all.wasm coreutils-check-programs PASS 6s 
+all.wasm coreutils-check-spawn PASS 10s 
+all.wasm coreutils-check-textops PASS 8s 
+all.wasm curl-check-transfers PASS 8s 
+all.wasm kselftests-check-futex FAIL 3s error: Cannot build '/nix/store/hj32iayp4l7ssy44vjg98z5f75vl45yz-kselftests-static-wasm32-unknown-linux-musl-0.0.0.drv'.|error: Cannot build '/nix/store/bnmbrw93lhsm4sn2v6iy2a9vz8bb9fj9-kselftests-futex-bin.drv'.|
+all.wasm kselftests-check-kcmp FAIL 3s error: Cannot build '/nix/store/hj32iayp4l7ssy44vjg98z5f75vl45yz-kselftests-static-wasm32-unknown-linux-musl-0.0.0.drv'.|error: Cannot build '/nix/store/g1j2hm5dqdlzh78fhjv8gcmh2anhnq6j-kselftests-kcmp-bin.drv'.|
+all.wasm kselftests-check-mqueue FAIL 3s error: Cannot build '/nix/store/hj32iayp4l7ssy44vjg98z5f75vl45yz-kselftests-static-wasm32-unknown-linux-musl-0.0.0.drv'.|error: Cannot build '/nix/store/mabnyldj6mvxq5qc6kb0d41hz0yxaiyn-kselftests-mqueue-bin.drv'.|
+all.wasm kselftests-check-openat2 FAIL 3s error: Cannot build '/nix/store/hj32iayp4l7ssy44vjg98z5f75vl45yz-kselftests-static-wasm32-unknown-linux-musl-0.0.0.drv'.|error: Cannot build '/nix/store/jws2l0nwk5qddcp56hx3v9hq1fd244p8-kselftests-openat2-bin.drv'.|
+all.wasm kselftests-check-pidfd FAIL 3s error: Cannot build '/nix/store/hj32iayp4l7ssy44vjg98z5f75vl45yz-kselftests-static-wasm32-unknown-linux-musl-0.0.0.drv'.|error: Cannot build '/nix/store/gip8q8rw7lqgszhqbz8liqpqx7vjhl9n-kselftests-pidfd-bin.drv'.|
+all.wasm ltp-check-filesystem PASS 42s 
+all.wasm ltp-check-process PASS 32s 
+all.wasm socat-check-addresses PASS 12s 
+COMBINED DONE

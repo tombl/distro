@@ -1,0 +1,14 @@
+wasm.wasm basic-init-check-boot PASS 22s 
+wasm.wasm basic-init-check-inotify FAIL 5s vm-test-basic-init-inotify> test failed: inotify_init1: Function not implemented|error: Cannot build '/nix/store/2j7zfzqgimi8bswlmb0dafyc4qfwfygx-vm-test-basic-init-inotify.drv'.|
+wasm.wasm basic-init-check-ipv6 FAIL 6s vm-test-basic-init-ipv6> test failed: socket(AF_INET6): Address family not supported by protocol|error: Cannot build '/nix/store/4v6gk3lx9gvxx2fbz3srs71g1aqd99c6-vm-test-basic-init-ipv6.drv'.|
+wasm.wasm basic-init-check-packet-socket FAIL 6s vm-test-basic-init-packet-socket> test failed: socket(AF_PACKET): Address family not supported by protocol|error: Cannot build '/nix/store/pb7y8azg97lkjnnm5hj5yjldjl6r5iac-vm-test-basic-init-packet-socket.drv'.|
+wasm.wasm basic-init-check-cpu-limit FAIL 6s vm-test-basic-init-cpu-limit> test failed: mount cgroup2: No such file or directory|error: Cannot build '/nix/store/07pd5miqlvvyay0m6mzznhj9czxbyqrn-vm-test-basic-init-cpu-limit.drv'.|
+wasm.wasm basic-init-check-monitoring FAIL 6s vm-test-basic-init-monitoring> test failed: /proc/self/io: No such file or directory|error: Cannot build '/nix/store/igyw8ya94q2ism9b6w4cl4s8bbrqa0ki-vm-test-basic-init-monitoring.drv'.|
+wasm.wasm basic-init-check-executor-config FAIL 7s vm-test-basic-init-executor-config> test failed: namespaces: status 0xa00, want exit 0|error: Cannot build '/nix/store/0193z3y0impvi0n257aydzgsylzkk67a-vm-test-basic-init-executor-config.drv'.|
+inotify.wasm basic-init-check-inotify PASS 12s 
+ipv6.wasm basic-init-check-ipv6 PASS 12s 
+packet.wasm basic-init-check-packet-socket FAIL 22s vm-test-basic-init-packet-socket> test failed: nothing arrived|error: Cannot build '/nix/store/3cfi5262cgjc5j6x32qjcsxx459lmbsc-vm-test-basic-init-packet-socket.drv'.|
+cgroup-cpu.wasm basic-init-check-cpu-limit PASS 13s vm-test-basic-init-cpu-limit> used 411620 us, throttled 20 times|
+monitoring.wasm basic-init-check-monitoring PASS 13s 
+executor-config.wasm basic-init-check-executor-config PASS 12s 
+host-sleep.wasm basic-init-check-boot FAIL 10s vm-test-basic-init-boot> vm test error: machine failed to boot: LinkError: WebAssembly.instantiate(): Import #29 "kernel" "get_wall_msec": function import requires a callable|error: Cannot build '/nix/store/ypk70gyk4gvrdf3m3nji9vdzw6diwmdg-vm-test-basic-init-boot.drv'.|

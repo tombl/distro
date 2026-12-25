@@ -1,0 +1,12 @@
+wasm be70ec941bbf raw=6289248 brotli=1699280 warnings=1872 took=262s
+inotify 1020f05fc625 raw=6324136 brotli=1708060 warnings=1553 took=204s
+ipv6 f9d1404cb278 raw=6686986 brotli=1801360 warnings=1637 took=230s
+packet a136602c869c raw=6329443 brotli=1711608 warnings=996 took=123s
+cgroup-cpu 0d8c4ed1b6ae raw=6407263 brotli=1729007 warnings=1608 took=194s
+monitoring 8af09ccff6ab raw=6307496 brotli=1704660 warnings=1597 took=185s
+host-sleep 958845c0e28e raw=6289742 brotli=1699378 warnings=1866 took=177s
+executor-config 077542c25bc7 raw=6468381 brotli=1745798 warnings=1902 took=177s
+90-cpu 16bcaf5e8e68 raw=6503765 brotli=1755146 warnings=1908 took=225s
+all 9898ff60e864 raw=6998713 brotli=1884176 warnings=2011 took=218s
+start-only f4221ee04c0e raw=6289284 brotli=1699343 warnings=1872 took=190s
+cpu-interrupt ac460b8b2e3b raw=6411368 brotli=1730558 warnings=1893 took=188s

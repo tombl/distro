@@ -1,0 +1,18 @@
+warning: Git tree '/home/user/workspace/repos/distro-613' is dirty
+warning: ignoring untrusted flake configuration setting 'extra-substituters'.
+Pass '--accept-flake-config' to trust it
+warning: ignoring untrusted flake configuration setting 'extra-trusted-public-keys'.
+Pass '--accept-flake-config' to trust it
+cpu-interrupt defconfig: canonical
+cpu-interrupt ac460b8b2e3b raw=6411368 brotli=1730558 warnings=1893 took=188s
+ALL DONE
+cpu-interrupt.wasm basic-init-check-cpu-limit PASS 16s vm-test-basic-init-cpu-limit> used 427165 us, throttled 21 times|
+cpu-interrupt.wasm basic-init-check-scratch-cpu-compute PASS 10s vm-test-basic-init-scratch-cpu-compute> used 3490205 us, throttled 33 times|
+vm-test-basic-init-scratch-cpu-compute> compute only: wall 3.54 s, cpu 3.49 s = 98%
+cpu-interrupt.wasm basic-init-check-cpu-limit PASS 8s vm-test-basic-init-cpu-limit> used 423970 us, throttled 21 times|
+cpu-interrupt.wasm basic-init-check-scratch-cpu-compute PASS 9s vm-test-basic-init-scratch-cpu-compute> used 3410030 us, throttled 33 times|
+vm-test-basic-init-scratch-cpu-compute> compute only: wall 3.45 s, cpu 3.41 s = 99%
+cpu-interrupt.wasm basic-init-check-cpu-limit PASS 8s vm-test-basic-init-cpu-limit> used 425980 us, throttled 21 times|
+cpu-interrupt.wasm basic-init-check-scratch-cpu-compute PASS 10s vm-test-basic-init-scratch-cpu-compute> used 4234565 us, throttled 41 times|
+vm-test-basic-init-scratch-cpu-compute> compute only: wall 4.30 s, cpu 4.23 s = 98%
+INTERRUPT DONE

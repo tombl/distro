@@ -1,5 +1,0 @@
-dist/
-node_modules/
-/agent.img
-/vmlinux.wasm
-*.wat.ts

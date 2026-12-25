@@ -1,0 +1,14 @@
+warning: Git tree '/home/user/workspace/repos/distro-613' is dirty
+wasm defconfig: canonical
+wasm 1924d3a0aac8 raw=5612520 brotli=1522944 warnings=1871 took=175s
+clock defconfig: canonical
+clock a00321cf4a57 raw=5612723 brotli=1523161 warnings=1871 took=176s
+monitoring defconfig: canonical
+monitoring f488d6a3e106 raw=5630547 brotli=1528298 warnings=1881 took=185s
+builds defconfig: canonical
+builds aa0e2030bf70 raw=5788386 brotli=1568287 warnings=1623 took=191s
+ALL DONE
+monitoring.wasm basic-init-check-monitoring PASS 12s 
+builds.wasm basic-init-check-executor-config PASS 13s 
+clock.wasm lowland-check-tests-integration PASS 234s lowland-integration-test>   ✔ rejects after a panic with diagnostics visible (3841.596077ms)|
+NEWEST DONE
