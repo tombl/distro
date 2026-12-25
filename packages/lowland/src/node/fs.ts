@@ -210,6 +210,7 @@ interface Handle {
   readonly file?: FileHandle;
 }
 
+/** Options for {@link NodeFS}. */
 export interface NodeFSOptions {
   /** Reject all operations which could modify the shared directory. */
   readOnly?: boolean;
@@ -228,6 +229,7 @@ export interface NodeFSOptions {
  */
 export class NodeFS implements FS<Node, Handle> {
   readonly root: Node;
+  /** Whether the guest's changes are refused. */
   readonly readOnly: boolean;
   readonly #root_path: Promise<string>;
   readonly #nodes = new Map<string, Node>();

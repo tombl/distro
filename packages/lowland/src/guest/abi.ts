@@ -152,7 +152,7 @@ const mount_flags = scalar_group("MS_", {
   REC: 16384,
 });
 
-/** Linux mount flags accepted by {@link Guest.mount}. */
+/** Flags for `guest.mount()`. Combine them with `|`. */
 export const MountFlags = mount_flags.values;
 
 const unmount_flags = scalar_group("MNT_", {
@@ -160,7 +160,7 @@ const unmount_flags = scalar_group("MNT_", {
   DETACH: 2,
 });
 
-/** Linux unmount flags accepted by {@link Guest.unmount}. */
+/** Flags for `guest.unmount()`. */
 export const UnmountFlags = unmount_flags.values;
 
 // ---------------------------------------------------------------------------
@@ -278,6 +278,7 @@ export const SIG = sig.values;
  * ```
  */
 export class SystemError extends Error {
+  /** The errno's name, or `undefined` for one that isn't listed here. */
   readonly code?: `E${keyof typeof E}`;
 
   constructor(errno: number) {
@@ -288,9 +289,11 @@ export class SystemError extends Error {
   }
 }
 
-/** The wire contract was violated (truncated reply, bad handshake echo, a
- *  malformed kernel structure). Always poisons the session: both endpoints
- *  ship together, so a violation means corruption, not incompatibility. */
+/**
+ * The guest's agent sent something that makes no sense, such as half a reply.
+ * It ships with the library, so this means a bug or damaged memory, not a wrong
+ * version. The session ends.
+ */
 export class ProtocolError extends Error {
   constructor(message: string) {
     super(message);

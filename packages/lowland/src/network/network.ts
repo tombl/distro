@@ -109,6 +109,7 @@ export interface Network extends Disposable {
    * ```
    */
   connect(options: TcpConnectOptions): Promise<TcpConnection>;
+  /** Opens a UDP flow to a port on an attached guest. Nothing is sent yet, so it can't tell if anyone listens. */
   connect(options: UdpConnectOptions): Promise<UdpConnection>;
   /** Closes every connection and detaches every guest. */
   close(): void;
@@ -120,6 +121,7 @@ export interface NetworkAttachment extends MachinePluginProvider {
   readonly address: string;
   /** Connects to a port on this guest — `network.connect` with the address filled in. */
   connect(options: Omit<TcpConnectOptions, "hostname">): Promise<TcpConnection>;
+  /** Opens a UDP flow to a port on this guest. */
   connect(options: Omit<UdpConnectOptions, "hostname">): Promise<UdpConnection>;
 }
 

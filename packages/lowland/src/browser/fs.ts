@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
 
+/**
+ * What only works in browsers: sharing a directory with a guest.
+ *
+ * @module
+ */
+
 import {
   checked_number,
   type FS,

@@ -51,6 +51,7 @@ export interface Machine extends Disposable, AsyncDisposable {
   close(): void;
 }
 
+/** The guest's kernel panicked. The kernel's console says why. */
 export class MachinePanicError extends Error {
   constructor() {
     super("kernel panic");
